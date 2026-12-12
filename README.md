@@ -27,6 +27,8 @@ Describe a task in your terminal or agent chat. Kugg creates a card, runs the st
 
 A **workspace** groups repositories, boards and jobs. Try the demo board, build your own in the editor or define it in YAML. The CLI includes the dashboard, a local worker and an MCP bridge for Claude Code, GitHub Copilot CLI and Codex.
 
+Senast uppdaterad: 2026-12-12
+
 ## Installation
 
 Install Kugg globally from the GitHub-hosted NuGet feed with the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0).
