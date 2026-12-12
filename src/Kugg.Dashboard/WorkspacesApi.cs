@@ -15,7 +15,14 @@ internal sealed class WorkspacesApi(DashboardContext context)
     /// <param name="Remove">True to take the checkout off the workspace instead.</param>
     private sealed record RepositoryRequest(string Workspace, string Path, bool Remove = false);
 
-    public (int, string, byte[]) List() => Json(context.Index.Workspaces().Select(workspace =>
+    public (int, string, byte[]) List()
+    {
+        // A dashboard poll can arrive after creation writes the manifest but before it publishes the boards.
+        using var hold = Workspaces.Exclusive();
+        return Json(context.Index.Workspaces().Select(Describe));
+    }
+
+    private static object Describe(WorkspaceInfo workspace)
     {
         (string Mode, List<string> Templates) settings;
         string[] inherited = [];
@@ -38,7 +45,7 @@ internal sealed class WorkspacesApi(DashboardContext context)
             workspace.RepositoryRoot, WorkspaceFolder = workspace.RepositoryRoot == null ? null : workspace.Folder,
             Repositories = WorkspaceRepos.Of(workspace).Select(r => new { r.Identity, r.Name, r.Path, Present = Directory.Exists(r.Path) }),
         };
-    }));
+    }
 
     // Older dashboards send Preset for a copy or Mode and Templates for automatic updates.
     private sealed record CreateRequest(string Name, string? CopyFrom = null, string Mode = Workspaces.LocalMode, bool Empty = false, List<string>? Templates = null,

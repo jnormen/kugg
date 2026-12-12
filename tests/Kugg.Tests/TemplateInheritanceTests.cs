@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Kugg.Boards;
+using Kugg.Dashboard;
 using Kugg.Engine;
 
 namespace Kugg.Tests;
@@ -6,6 +8,37 @@ namespace Kugg.Tests;
 public sealed class TemplateInheritanceTests
 {
     private static string Name() => "Template " + Guid.NewGuid().ToString("N");
+
+    [Fact]
+    public async Task DashboardCannotListAnInheritedWorkspaceBeforeItsBoardsAreInstalled()
+    {
+        var ws = WorkspaceSetup.Create(Name(), empty: true);
+        try
+        {
+            var index = new BoardIndex(ws.Folder, () => [], () => [ws]);
+            var api = new WorkspacesApi(new DashboardContext("http://localhost/", ws.Folder, index));
+            using var started = new ManualResetEventSlim();
+            Task<(int, string, byte[])> read;
+            using (Workspaces.Exclusive())
+            {
+                Workspaces.SetMode(ws, Workspaces.FollowTemplateMode, ["enterprise"]);
+                read = Task.Run(() =>
+                {
+                    started.Set();
+                    return api.List();
+                }, TestContext.Current.CancellationToken);
+                Assert.True(started.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+                FirstStart.Refresh(ws);
+            }
+            var (status, _, body) = await read;
+            Assert.Equal(200, status);
+            using var response = JsonDocument.Parse(body);
+            var row = Assert.Single(response.RootElement.EnumerateArray());
+            Assert.Equal(3, row.GetProperty("boards").GetArrayLength());
+            Assert.Equal(3, row.GetProperty("inheritedBoards").GetArrayLength());
+        }
+        finally { TestWorkspace.DeleteWorkspace(ws); }
+    }
 
     [Fact]
     public void OnlyChangedLinkedBoardsRefreshAndCustomDocumentsSurvive()

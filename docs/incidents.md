@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## The workspace picker showed a half-installed template
+
+**What happened.** A dashboard poll during creation saw three inherited board IDs and zero installed boards. Opening settings immediately showed all three as new and disabled their checkboxes.
+
+**Rule.** Read the workspace list under the same lock as creation. Test a read between saving inheritance and publishing the boards.
+
 ## Creating a workspace mixed template choice with future updates
 
 **What happened.** The same template appeared as a copy and under “Follow templates”. The distinction was unclear. A refresh could replace the whole workspace on every startup, including boards the owner added.
