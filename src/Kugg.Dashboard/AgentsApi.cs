@@ -39,7 +39,7 @@ internal sealed class AgentsApi(DashboardContext context, AgentScheduler schedul
                         var state = store.State(id);
                         var stale = doc.Revision != state.Revision;
                         agents.Add(new { id, doc.Definition.Spec, doc.Revision, stale, next = stale ? null : state.Next,
-                            runs = state.Runs.Select(r => new { r.Id, r.Trigger, r.Started, r.Ended, r.Status }) });
+                            runs = state.Runs.Select(r => new { r.Id, r.Trigger, r.Started, r.Ended, r.Status, proposal = r.Proposal?.Status }) });
                     }
                     catch (Exception e) when (Expected(e)) { agents.Add(new { id, error = e.Message }); }
                 }
@@ -96,7 +96,10 @@ internal sealed class AgentsApi(DashboardContext context, AgentScheduler schedul
             }
             var id = input.Id ?? "";
             var saved = store.Get(id);
-            if (action == "open") return Json(new { saved.Definition, saved.Yaml, saved.Markdown, saved.Revision, store.State(id).Runs });
+            if (action == "open") return Json(new { saved.Definition, saved.Yaml, saved.Markdown, saved.Revision,
+                warning = SkillProposals.RestoredByTemplate(ws) ? SkillProposals.TemplateWarning : null,
+                runs = store.State(id).Runs.Select(r => new { r.Id, r.Trigger, r.Started, r.Ended, r.Status, r.Report,
+                    proposal = r.Proposal == null ? null : new { r.Proposal.Skill, r.Proposal.Status, r.Proposal.Base, r.Proposal.Body } }) });
             if (input.Revision != saved.Revision) return Text(409, "Agent changed. Reload first.");
             switch (action)
             {
@@ -111,6 +114,13 @@ internal sealed class AgentsApi(DashboardContext context, AgentScheduler schedul
                 case "stop":
                     if (store.State(id).Active is not { } current || current.Id != input.Run) return Text(409, "Run has ended.");
                     scheduler.Stop(current);
+                    break;
+                case "apply":
+                    if (!input.Confirm) return Text(400, "Confirm the change to the skill.");
+                    SkillProposals.Change(ws, id, input.Run ?? "", apply: true);
+                    break;
+                case "revert":
+                    SkillProposals.Change(ws, id, input.Run ?? "", apply: false);
                     break;
                 default: return Text(404, "Unknown agent action.");
             }

@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Kugg.Dashboard;
 
 internal sealed record AgentRun(string Id, DateTimeOffset Started, string Trigger, string Status,
-    DateTimeOffset? Ended = null, string? Report = null, JobOwner? Owner = null);
+    DateTimeOffset? Ended = null, string? Report = null, JobOwner? Owner = null, SkillProposal? Proposal = null);
 internal sealed record AgentState(string? Revision, DateTimeOffset? Next, List<AgentRun> Runs)
 {
     internal AgentRun? Active => Runs.FirstOrDefault() is { Ended: null } run ? run : null;

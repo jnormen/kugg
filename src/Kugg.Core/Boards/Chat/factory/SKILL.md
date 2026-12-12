@@ -24,3 +24,7 @@ Share the card ID and URL. Follow the board and card returned by each turn, incl
 - While `working`, call `wait_card` with `stopOnStep: true`. Carry `stepCount` and `eventCount` forward as `afterSteps` and `afterEvents`. Report each new step summary once. A quiet wait window means wait again.
 - When `waiting`, ask the exact question, wait for the user and pass their answer to `answer_card`. Never invent approval or discard unfinished work.
 - On `done`, give the result and relevant links. On `failed` or `stopped`, report the reason and any preserved progress. Use `resume_card` or `stop_card` only on request. Require an explicit request for cancellation or discarding work.
+
+## Optimizer suggestions
+
+When asked about suggestions, proposals or optimizing skills, choose the workspace as above and call `list_skill_proposals`. For each pending one show the skill, the scores and proposed edits from its report, and any warning. Ask whether to apply it. Call `apply_skill_proposal` only after an explicit yes for that suggestion. Use `revert_skill_proposal` when asked to undo one. With none listed, say that an optimizer run under Agents produces them.

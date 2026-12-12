@@ -348,7 +348,8 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
             .WithTools<WorkspaceTools>()
             .WithTools<RunnerTools>()
             .WithTools<InsightsTools>()
-            .WithTools<MemoryTools>();
+            .WithTools<MemoryTools>()
+            .WithTools<SkillProposalTools>();
     }
 
     private void ConfigurePipeline(WebApplication app, CancellationTokenSource stopping, bool background)

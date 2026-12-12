@@ -86,7 +86,7 @@ const FactoryAgents = (() => {
         <h2>Run a task on its own</h2><p>Write instructions in AGENT.md, choose a model and run manually or on a schedule.</p>
         ${button('new','Create your first agent','primary')}</div>`}</section>
       ${local?`<section class="ag-tool"><div><strong>SkillOpt Sleep</strong> <small>${tool}</small>
-        <p>Review suggested improvements from recent coding sessions. Your skills stay unchanged.</p></div>
+        <p>Review suggested improvements from recent coding sessions. Nothing changes until you apply a suggestion.</p></div>
         <div class="ag-actions">${skillOpt.installed?button('check','Check version'):button('install','Install SkillOpt')}${button('optimize','Optimize','primary')}</div></section>`:''}
       <p class="ag-caption">Schedules keep Kugg running when tabs close. Missed runs are skipped while the server is offline. Times are shown in your browser’s time zone.</p>
       <small class="ag-caption">Local agent files · ${esc(folder)}</small>`
@@ -97,10 +97,34 @@ const FactoryAgents = (() => {
     return `<article data-agent-id="${esc(a.id)}"><div><strong>${esc(s.name)}</strong>
       <small>${s.execution==='remote'?'Remote · Team':'Local'} · ${esc(s.cli)} · ${esc(s.model)}</small>
       ${s.skill?'<small>SkillOpt · '+esc(s.skill)+'</small>':''}</div>
-      <div><span class="ag-status ${esc(status)}">${esc(status)}</span><small>${last?time(last.started):'No runs yet'}</small></div>
+      <div><span class="ag-status ${esc(status)}">${esc(status)}</span><small>${last?time(last.started):'No runs yet'}</small>
+      ${a.runs.some(r=>r.proposal==='pending')?'<small class="ag-waiting">Suggestion to review</small>':''}</div>
       <div>${a.stale?'<span class="ag-error">Review changes to resume</span>':a.next?'Next · '+time(a.next):s.schedule?'Paused':'Manual'}
       <small>${s.schedule?esc(s.schedule.cron+' · '+s.schedule.timeZone):'No schedule'}</small></div>
       <div class="ag-actions">${last?button('history','History'):''}${active(a)?button('stop','Stop','danger'):button('edit','Edit')+button('run','Run now','primary')+button('delete','Delete','ws-remove')}</div></article>`
+  }
+  // What an optimizer run proposes for a skill, with the one action that fits its state.
+  function suggestion(r) {
+    const p=r.proposal
+    if(!p) return ''
+    const applied=p.status==='applied'
+    return `<section class="ag-proposal" data-run="${esc(r.id)}"><div><strong>Suggestion for ${esc(p.skill)}</strong>
+      <span class="ag-status ${applied?'completed':'ready'}">${applied?'Applied':'Not applied'}</span></div>
+      <details><summary>Proposed instructions</summary><pre>${esc(p.body)}</pre></details>
+      <div class="ag-actions">${applied?button('revert','Undo'):button('apply','Apply to this workspace','primary')}</div></section>`
+  }
+  async function decide(cmd,body,run,dialog,warning) {
+    const skill='<strong>'+esc(run.proposal.skill)+'</strong>'
+    const sure=cmd==='apply'
+      ? await confirmAction({title:'Apply this suggestion?',html:`Kugg writes the proposed instructions to this workspace’s own copy of ${skill}. New cards in this workspace use them. The skill’s header, global skills and other workspaces stay as they are. You can undo this from the run history.${warning?'<p class="ag-error">'+esc(warning)+'</p>':''}`,yes:'Apply',no:'Cancel',icon:'save',tone:'primary'})
+      : await confirmAction({title:'Undo this suggestion?',html:`The workspace’s ${skill} goes back to what it was before the suggestion was applied. The suggestion stays in the history.`,yes:'Undo',no:'Keep it',icon:'cancel'})
+    if(!sure) return
+    await post(cmd,{...body,run:run.id,confirm:true})
+    // The close event is queued: take the old history out now, so two never show at once.
+    dialog.close()
+    dialog.remove()
+    await refresh()
+    return action('history',body.id)
   }
   function removeAgent(id,name,revision) {
     return confirmRemoval({noun:'agent',name,detail:id,
@@ -129,8 +153,12 @@ const FactoryAgents = (() => {
     if(cmd==='history') {
       const item=await post('open',{id})
       const d=modal(a.spec.name+' · Run history',item.runs.map((r,i)=>`<details ${i?'':'open'}><summary>${time(r.started)} · ${esc(r.trigger)} · ${esc(r.status)}</summary>
-        <small>${r.ended?'Finished '+time(r.ended):'In progress'}</small><pre>${esc(r.report)}</pre></details>`).join('')+'<footer>'+button('close','Close')+'</footer>')
-      d.querySelector('button').onclick=()=>d.close()
+        <small>${r.ended?'Finished '+time(r.ended):'In progress'}</small><pre>${esc(r.report)}</pre>${suggestion(r)}</details>`).join('')+'<footer>'+button('close','Close')+'</footer>')
+      d.querySelector('[data-agent-action=close]').onclick=()=>d.close()
+      d.onclick=e=>{
+        const b=e.target.closest('[data-agent-action=apply],[data-agent-action=revert]')
+        if(b) once(b,()=>decide(b.dataset.agentAction,body,item.runs.find(r=>r.id===b.closest('[data-run]').dataset.run),d,item.warning).catch(showError))
+      }
       return
     }
     if(cmd==='edit') return edit(await post('open',{id}))

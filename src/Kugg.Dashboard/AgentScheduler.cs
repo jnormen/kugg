@@ -94,9 +94,10 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
         try
         {
             string status, report;
+            SkillProposal? proposal = null;
             try
             {
-                report = await execution.RunAsync(ws, doc, run.Id, () => Update(run with { Status = "running" }), cancel.Token);
+                (report, proposal) = await execution.RunAsync(ws, doc, run.Id, () => Update(run with { Status = "running" }), cancel.Token);
                 status = "completed";
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)
@@ -106,7 +107,7 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
             }
             catch (Exception e) when (e is not OutOfMemoryException) { status = "failed"; report = e.Message; }
             Update(run with { Status = status, Report = report.Length > 32000 ? report[..32000] + "…" : report,
-                Ended = clock.GetUtcNow(), Owner = null });
+                Ended = clock.GetUtcNow(), Owner = null, Proposal = proposal });
         }
         catch (Exception e) when (e is not OutOfMemoryException) { warn("Could not save agent result: " + e.Message); }
         finally

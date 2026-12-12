@@ -55,3 +55,8 @@
   .ag-tool small {display:block;margin:4px 0}
   .ag-list article,.ag-tool {padding:14px}
 }
+.ag-proposal {border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px;display:grid;gap:10px;min-width:0}
+.ag-proposal .ag-status {text-transform:none;margin-left:8px}
+.ag-proposal pre {margin:8px 0 0}
+.ag-list small.ag-waiting {color:var(--accent)}
+.ag-proposal details {border:0;padding:0}

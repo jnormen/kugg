@@ -77,7 +77,7 @@ internal static class SkillOpt
             ?? throw new InvalidDataException("Choose an existing workspace or global skill.");
     }
 
-    internal static async Task<string> RunAsync(WorkspaceInfo ws, AgentSpec spec, CancellationToken token)
+    internal static async Task<AgentResult> RunAsync(WorkspaceInfo ws, AgentSpec spec, CancellationToken token)
     {
         if (!Installed) throw new InvalidOperationException("Install SkillOpt in Agents first.");
         var runner = new ProcessRunner();
@@ -94,7 +94,10 @@ internal static class SkillOpt
             File.WriteAllText(Path.Combine(dir, "SKILL.md"), target.Profile.Body);
             var result = await runner.CaptureAsync(Python, "-I -X utf8 run.py", dir, token, maxCharsPerStream: 32000, outputEncoding: Encoding.UTF8);
             if (!result.Succeeded) throw new InvalidOperationException("SkillOpt failed. " + result.Error[^Math.Min(800, result.Error.Length)..]);
-            return result.Output;
+            // The run leaves the instructions it proposes beside its report, when it proposes any.
+            var proposed = Path.Combine(dir, "proposal.md");
+            return new(result.Output, File.Exists(proposed) && File.ReadAllText(proposed) is { Length: > 0 } body
+                ? new SkillProposal(target.Id, target.Profile.Body, body) : null);
         }
         finally { Directory.Delete(dir, true); }
     }

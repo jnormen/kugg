@@ -4,11 +4,14 @@ namespace Kugg.Dashboard;
 
 /// <summary>Compile a Markdown agent into a single repository-free step. Local and team runs use
 /// identical instructions, delivery checks and model selection. No board is added to the workspace.</summary>
+/// <summary>What a run delivers: its report and, from an optimizer, the instructions it proposes.</summary>
+internal sealed record AgentResult(string Report, SkillProposal? Proposal = null);
+
 internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner, bool local)
 {
     internal static readonly TimeSpan Limit = TimeSpan.FromMinutes(60);
 
-    public async Task<string> RunAsync(WorkspaceInfo workspace, AgentDocument document, string runId,
+    public async Task<AgentResult> RunAsync(WorkspaceInfo workspace, AgentDocument document, string runId,
         Action running, CancellationToken token)
     {
         var spec = document.Definition.Spec;
@@ -37,9 +40,9 @@ internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner
         store.Board.Update(board => board.Jobs.Add(job));
         try
         {
-            if (remote) return await RunRemoteAsync(new(definition, job, step, store, key), running, token);
+            if (remote) return new(await RunRemoteAsync(new(definition, job, step, store, key), running, token));
             var runner = new CardRunner(store, testRunner ?? new AgentCli(spec.Cli, processes), processes, _ => { }, Limit);
-            return Report(await runner.RunTakenStepAsync(key, definition, job, step, token));
+            return new(Report(await runner.RunTakenStepAsync(key, definition, job, step, token)));
         }
         finally
         {

@@ -1,8 +1,12 @@
-"""Run one bounded, proposal-only SkillOpt Sleep cycle for the selected project."""
+"""Run one bounded, proposal-only SkillOpt Sleep cycle for the selected project.
+
+The cycle changes no file of the project or the skill. A proposal is left in proposal.md
+for Kugg to offer: the owner applies it."""
 import json
 from pathlib import Path
 from skillopt_sleep.config import SleepConfig
 from skillopt_sleep.cycle import run_sleep_cycle
+from skillopt_sleep.memory import apply_edits
 
 spec = json.loads(Path("input.json").read_text(encoding="utf-8"))
 config = SleepConfig()
@@ -31,7 +35,13 @@ else:
     if not report.accepted or not report.edits:
         print("No validated improvement.", report.no_edits_reason or report.gate_action)
     else:
-        print("Proposed edits for manual review. No files changed.")
+        print("Proposed edits. Nothing changes until you apply them.")
+        edits = [edit for edit in report.edits if edit.target == "skill"]
+        base = Path("SKILL.md").read_text(encoding="utf-8")
+        # SkillOpt's own function, so the proposed text is exactly what it scored.
+        proposed, applied = apply_edits(base, edits)
+        if applied and proposed.strip() != base.strip():
+            Path("proposal.md").write_text(proposed, encoding="utf-8")
         for edit in report.edits:
             if edit.target != "skill":
                 continue

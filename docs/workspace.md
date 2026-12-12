@@ -618,7 +618,11 @@ Choose a connected repository, a workspace or global skill, the source of the se
 
 **Review the data and cost before enabling runs.** SkillOpt 0.2.0 reads archived Codex sessions or Claude Code project history on this machine. Kugg selects the exact project directory, up to five recent sessions over 72 hours and up to four tasks per run. Sessions may include other work mentioned in the same conversation. Session excerpts, the skill body and project context such as `CLAUDE.md` may go to the model provider. These are CLI sessions, separate from Kugg's card metrics. Runs can incur multiple model calls, outside board cost limits. Repeated runs can analyze the same sessions.
 
-The optimizer compares proposed edits with the starting instructions. Open the run history to see the scores and proposed edits when available. With no usable history, a run can finish without a proposal. Treat all output as a suggestion. The optimizer receives a temporary copy of the skill body without the permissions header. Review and apply any wanted edits yourself under **Settings → Skills**.
+The optimizer compares proposed edits with the starting instructions. Open the run history to see the scores and proposed edits when available. With no usable history, a run can finish without a proposal. Treat all output as a suggestion. The optimizer receives a temporary copy of the skill body without the permissions header, and a run changes no skill.
+
+A run that proposes edits keeps the full proposed instructions with its report. In **Agents → History**, open **Proposed instructions** to read them and choose **Apply to this workspace**. Kugg writes them to the workspace's own copy of the skill and keeps the skill's header, so access, tools and models stay as declared. Global skills and other workspaces are not changed. **Undo** puts the skill back as it was. Kugg refuses to undo when you edited the skill after applying, and refuses to apply a suggestion made from instructions that have changed since: run the optimizer again. From an agent CLI, ask `/factory` for the suggestions: it lists them with `list_skill_proposals` and applies one after you agree.
+
+A workspace whose boards all inherit a template gets the packaged skills back at the next template update, which replaces an applied suggestion. Kugg says so before you apply. To keep the change, turn off **Inherit template updates** for at least one board.
 
 ## Step and agent fields
 

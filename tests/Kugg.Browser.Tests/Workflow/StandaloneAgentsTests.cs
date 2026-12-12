@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using static Microsoft.Playwright.Assertions;
 
 namespace Kugg.Browser.Tests;
@@ -64,5 +65,85 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await Expect(Action("install")).ToBeVisibleAsync();
         await Action("start").ClickAsync();
         await Expect(page.Locator(".ag-dialog .ag-error")).ToContainTextAsync("Install SkillOpt");
+    }
+
+    [Theory]
+    [InlineData(1440)]
+    [InlineData(390)]
+    public async Task AnOptimizerSuggestionIsAppliedAndUndoneFromTheRunHistory(int width)
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-agents");
+        var form = page.Locator(".ag-form");
+        ILocator Action(string id) => page.Locator($"[data-agent-action='{id}']:visible").First;
+        await Action("new").ClickAsync();
+        await form.Locator("[name=name]").FillAsync("Heron tuner");
+        await form.Locator("[name=markdown]").FillAsync("Report your findings.");
+        await Action("save").ClickAsync();
+        var row = page.Locator("[data-agent-id=heron-tuner]");
+        await Action("run").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(row.Locator(".ag-status")).ToHaveTextAsync("completed");
+
+        // An optimizer run leaves the instructions it proposes on its run. Record one as it would.
+        // The demo workspace has its own copy of the packaged skill, beside the global one.
+        bool Intake(string file) => file.Replace('\\', '/').EndsWith("/skills/workflow/intake/SKILL.md", StringComparison.Ordinal);
+        var files = Directory.EnumerateFiles(ws.Home, "SKILL.md", SearchOption.AllDirectories).Where(Intake).ToList();
+        var copy = Assert.Single(files, file => file.Replace('\\', '/').Contains("/workspaces/demo-workspace/"));
+        var shared = Assert.Single(files, file => file != copy);
+        var original = File.ReadAllText(copy);
+        var text = original.ReplaceLineEndings("\n");
+        var body = text[(text.IndexOf("\n---\n", 4, StringComparison.Ordinal) + 5)..].TrimStart('\n');
+        var stateFile = Assert.Single(Directory.EnumerateFiles(ws.Home, "state.json", SearchOption.AllDirectories),
+            file => Path.GetFileName(Path.GetDirectoryName(file)) == "heron-tuner");
+        var state = JsonNode.Parse(File.ReadAllText(stateFile))!;
+        state["runs"]![0]!["proposal"] = new JsonObject { ["skill"] = "workflow/intake", ["base"] = body, ["body"] = body + "\n- Count the herons before asking.\n", ["status"] = "pending" };
+        File.WriteAllText(stateFile, state.ToJsonString());
+
+        await page.ReloadAsync();
+        await Expect(row).ToContainTextAsync("Suggestion to review");
+        await Action("history").ClickAsync();
+        var suggestion = page.Locator(".ag-dialog .ag-proposal");
+        await Expect(suggestion).ToContainTextAsync("Suggestion for workflow/intake");
+        await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Not applied");
+        await suggestion.Locator("summary").ClickAsync();
+        await Expect(suggestion.Locator("pre")).ToContainTextAsync("Count the herons before asking.");
+        await BrowserLayout.CheckAsync(page, "suggestion to review");
+
+        // Cancelling changes nothing.
+        await Action("apply").ClickAsync();
+        await Expect(page.Locator("dialog.confirm")).ToContainTextAsync("own copy of workflow/intake");
+        await page.Locator("dialog.confirm button[value=no]").ClickAsync();
+        await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Not applied");
+        Assert.Equal(original, File.ReadAllText(copy));
+
+        await Action("apply").ClickAsync();
+        // Every board of the demo inherits its template: the owner is told the change will not last.
+        await Expect(page.Locator("dialog.confirm")).ToContainTextAsync("next template update");
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Applied");
+        Assert.Contains("Count the herons before asking.", File.ReadAllText(copy));
+        Assert.StartsWith("---", File.ReadAllText(copy));
+        Assert.DoesNotContain("Count the herons", File.ReadAllText(shared));
+        await BrowserLayout.CheckAsync(page, "applied suggestion");
+
+        // An edit after applying is the owner's: undoing is refused and says why.
+        var written = File.ReadAllText(copy);
+        File.WriteAllText(copy, written + "\nOwner's rule.\n");
+        await Action("revert").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(page.Locator(".ag-dialog .ag-error")).ToContainTextAsync("edited after");
+        File.WriteAllText(copy, written);
+
+        await Action("revert").ClickAsync();
+        await page.Locator("dialog.confirm button[value=no]").ClickAsync();
+        Assert.Equal(written, File.ReadAllText(copy));
+        await Action("revert").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Not applied");
+        Assert.Equal(original, File.ReadAllText(copy));
+        await Expect(Action("apply")).ToBeVisibleAsync();
     }
 }

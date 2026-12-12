@@ -66,7 +66,7 @@ public sealed class StandaloneAgentTests
         var writer = new Writer();
         await using var server = await McpDashboard.StartAsync(ws.Folder, writer);
         var execution = new AgentExecution(server.Server.Queue, writer, true);
-        Assert.Equal("Pear harvest", await execution.RunAsync(ws, Document(), "first", () => { }, token));
+        Assert.Equal("Pear harvest", (await execution.RunAsync(ws, Document(), "first", () => { }, token)).Report);
         Assert.Contains("Count pears.", writer.Prompt);
         Assert.Equal("my-model", Assert.Single(writer.Inputs).Model);
         Assert.NotEqual(ws.Folder, writer.Inputs[0].WorkingDirectory);
@@ -77,7 +77,7 @@ public sealed class StandaloneAgentTests
             Team = true, Clis = ["claude"], Agents = _ => writer, RegistryPath = null, Home = "another-machine"
         };
         Assert.True(await external.RunOnceAsync(3, token));
-        Assert.Equal("Pear harvest", await remote.WaitAsync(TimeSpan.FromSeconds(10), token));
+        Assert.Equal("Pear harvest", (await remote.WaitAsync(TimeSpan.FromSeconds(10), token)).Report);
         Assert.Equal(2, writer.Inputs.Count);
         Assert.Contains("Count pears.", writer.Prompt);
         Assert.DoesNotContain(Workspaces.Boards(ws), key => key.StartsWith("agent-"));
@@ -159,6 +159,126 @@ public sealed class StandaloneAgentTests
         Assert.Null(paused.Revision);
         Assert.Null(paused.Next);
         Assert.Null(paused.Active);
+    }
+
+    [Fact]
+    public void AnOptimizerSuggestionIsAppliedToTheWorkspaceCopyAndCanBeUndone()
+    {
+        SkillCatalog.EnsureGlobalSkills();
+        var ws = Workspaces.Create("Heron pond");
+        const string id = "workflow/spec";
+        SkillEntry Current() => SkillOpt.Skills(ws).Single(s => s.Id == id);
+        var shared = Current();
+        Assert.Equal(SkillCatalog.GlobalScope, shared.Scope);
+        var sharedText = File.ReadAllText(shared.SkillFile);
+        var proposal = new SkillProposal(id, shared.Profile.Body, shared.Profile.Body + "\n\n## Learned\n- Ask about herons first.\n");
+
+        var applied = SkillProposals.Apply(ws, proposal);
+        var copy = Current();
+        Assert.Equal(SkillCatalog.WorkspaceScope, copy.Scope);
+        Assert.EndsWith("- Ask about herons first.", copy.Profile.Body.TrimEnd());
+        // What the skill may do comes from its header, which no suggestion touches.
+        Assert.Equal((shared.Profile.Access, shared.Profile.Name), (copy.Profile.Access, copy.Profile.Name));
+        Assert.Equal(shared.Profile.Models, copy.Profile.Models);
+        Assert.Equal(shared.Profile.Skills, copy.Profile.Skills);
+        Assert.Equal(shared.Profile.AllowedTools, copy.Profile.AllowedTools);
+        Assert.Equal(shared.Files.Order(), copy.Files.Order());
+        Assert.Equal(sharedText, File.ReadAllText(shared.SkillFile));
+        Assert.Equal(SkillProposal.Applied, applied.Status);
+        Assert.Throws<InvalidOperationException>(() => SkillProposals.Apply(ws, applied));
+        // A second suggestion made from the earlier instructions is stale now.
+        Assert.Throws<InvalidOperationException>(() => SkillProposals.Apply(ws, proposal));
+
+        var undone = SkillProposals.Revert(ws, applied);
+        Assert.Equal(SkillProposal.Pending, undone.Status);
+        Assert.False(Directory.Exists(copy.Directory));
+        Assert.Equal(SkillCatalog.GlobalScope, Current().Scope);
+        Assert.Throws<InvalidOperationException>(() => SkillProposals.Revert(ws, undone));
+
+        // An owner's edit after applying is theirs: undoing must not discard it.
+        var again = SkillProposals.Apply(ws, undone);
+        File.AppendAllText(Current().SkillFile, "\nThe owner's own rule.\n");
+        Assert.Throws<InvalidOperationException>(() => SkillProposals.Revert(ws, again));
+
+        // A skill the workspace already owns is replaced and restored, not removed.
+        var owned = Current();
+        var ownedText = File.ReadAllText(owned.SkillFile);
+        var next = SkillProposals.Apply(ws, new SkillProposal(id, owned.Profile.Body, "Write the specification in three lines."));
+        Assert.Equal("Write the specification in three lines.", Current().Profile.Body.Trim());
+        SkillProposals.Revert(ws, next);
+        Assert.Equal(ownedText, File.ReadAllText(owned.SkillFile));
+
+        // A suggestion whose header would no longer parse, or for a skill that is gone, changes nothing.
+        Assert.Throws<InvalidOperationException>(() => SkillProposals.Apply(ws, new SkillProposal("workflow/heron", "a", "b")));
+    }
+
+    [Fact]
+    public void ApplyingASuggestionIsRecordedOnItsRun()
+    {
+        SkillCatalog.EnsureGlobalSkills();
+        var ws = Workspaces.Create("Otter creek");
+        var clock = new Clock();
+        var store = new AgentStore(ws);
+        using var hold = Workspaces.Exclusive();
+        store.Save(Document(), null, clock.Now);
+        var body = SkillOpt.Skills(ws).Single(s => s.Id == "workflow/intake").Profile.Body;
+        var state = store.State("orchard");
+        store.Write("orchard", state with { Runs = [
+            new AgentRun("second", clock.Now, "manual", "completed", clock.Now, "No validated improvement."),
+            new AgentRun("first", clock.Now, "manual", "completed", clock.Now, "Proposed edits.",
+                Proposal: new SkillProposal("workflow/intake", body, body + "\n- Count the otters.\n"))] });
+
+        Assert.Throws<InvalidOperationException>(() => SkillProposals.Change(ws, "orchard", "second", apply: true));
+        Assert.Throws<InvalidOperationException>(() => SkillProposals.Change(ws, "orchard", "missing", apply: true));
+        Assert.Equal(SkillProposal.Applied, SkillProposals.Change(ws, "orchard", "first", apply: true).Proposal!.Status);
+        Assert.Equal(SkillProposal.Applied, store.State("orchard").Runs[1].Proposal!.Status);
+        Assert.Contains("Count the otters.", SkillOpt.Skills(ws).Single(s => s.Id == "workflow/intake").Profile.Body);
+        Assert.Equal(SkillProposal.Pending, SkillProposals.Change(ws, "orchard", "first", apply: false).Proposal!.Status);
+        Assert.Equal(SkillCatalog.GlobalScope, SkillOpt.Skills(ws).Single(s => s.Id == "workflow/intake").Scope);
+        Assert.Null(store.State("orchard").Runs[1].Proposal!.Written);
+    }
+
+    [Fact]
+    public async Task SuggestionsAreListedAppliedAndUndoneOverMcp()
+    {
+        SkillCatalog.EnsureGlobalSkills();
+        var ws = Workspaces.Create("Kingfisher bank");
+        var clock = new Clock();
+        var token = TestContext.Current.CancellationToken;
+        var body = SkillOpt.Skills(ws).Single(s => s.Id == "workflow/triage").Profile.Body;
+        using (Workspaces.Exclusive())
+        {
+            var store = new AgentStore(ws);
+            store.Save(Document(), null, clock.Now);
+            store.Write("orchard", store.State("orchard") with { Runs = [
+                new AgentRun("dawn", clock.Now, "manual", "completed", clock.Now, "Score 0.500 → 0.750",
+                    Proposal: new SkillProposal("workflow/triage", body, body + "\n- Name the kingfisher.\n"))] });
+        }
+        await using var server = await McpDashboard.StartAsync(ws.Folder, new Writer());
+        async Task<(bool Error, JsonElement Value, string Text)> Call(string tool, string? run = null)
+        {
+            var args = new Dictionary<string, object?> { ["workspace"] = ws.Id };
+            if (run != null) (args["agent"], args["run"]) = ("orchard", run);
+            var result = await server.Client.CallToolAsync(tool, args, cancellationToken: token);
+            var text = Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(result.Content)).Text;
+            return (result.IsError == true, result.IsError == true ? default : JsonDocument.Parse(text).RootElement, text);
+        }
+
+        var listed = Assert.Single((await Call("list_skill_proposals")).Value.EnumerateArray());
+        Assert.Equal(("orchard", "dawn", "workflow/triage", "pending"), (listed.GetProperty("agent").GetString(), listed.GetProperty("run").GetString(),
+            listed.GetProperty("skill").GetString(), listed.GetProperty("status").GetString()));
+        Assert.Contains("0.750", listed.GetProperty("report").GetString());
+        Assert.Contains("Name the kingfisher.", listed.GetProperty("proposedInstructions").GetString());
+
+        var missing = await Call("apply_skill_proposal", "dusk");
+        Assert.True(missing.Error);
+        Assert.Contains("no suggestion", missing.Text);
+        Assert.Equal("applied", (await Call("apply_skill_proposal", "dawn")).Value.GetProperty("status").GetString());
+        Assert.Contains("Name the kingfisher.", SkillOpt.Skills(ws).Single(s => s.Id == "workflow/triage").Profile.Body);
+        Assert.True((await Call("apply_skill_proposal", "dawn")).Error);
+        Assert.Equal("pending", (await Call("revert_skill_proposal", "dawn")).Value.GetProperty("status").GetString());
+        Assert.Equal(body, SkillOpt.Skills(ws).Single(s => s.Id == "workflow/triage").Profile.Body);
+        Assert.Equal("pending", Assert.Single((await Call("list_skill_proposals")).Value.EnumerateArray()).GetProperty("status").GetString());
     }
 
     [Fact]
