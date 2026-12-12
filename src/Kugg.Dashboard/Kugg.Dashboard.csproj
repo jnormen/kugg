@@ -20,6 +20,7 @@
     <Using Include="Kugg.Processes" />
     <Using Include="Kugg.Engine" />
     <PackageReference Include="Markdig" Version="1.6.0" />
+    <PackageReference Include="Cronos" Version="0.13.0" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
   </ItemGroup>
 
@@ -30,6 +31,9 @@
     <EmbeddedResource Include="dashboard.js" LogicalName="Kugg.Dashboard.dashboard.js" />
     <EmbeddedResource Include="dashboard-icons.js" LogicalName="Kugg.Dashboard.dashboard-icons.js" />
     <EmbeddedResource Include="dashboard-monitor.js" LogicalName="Kugg.Dashboard.dashboard-monitor.js" />
+    <EmbeddedResource Include="skillopt.py" LogicalName="Kugg.Dashboard.skillopt.py" />
+    <EmbeddedResource Include="dashboard-agents.js" LogicalName="Kugg.Dashboard.dashboard-agents.js" />
+    <EmbeddedResource Include="agents.css" LogicalName="Kugg.Dashboard.agents.css" />
     <EmbeddedResource Include="dashboard-signals.js" LogicalName="Kugg.Dashboard.dashboard-signals.js" />
     <EmbeddedResource Include="board-editor.js" LogicalName="Kugg.Dashboard.board-editor.js" />
     <EmbeddedResource Include="dashboard-tab.js" LogicalName="Kugg.Dashboard.dashboard-tab.js" />

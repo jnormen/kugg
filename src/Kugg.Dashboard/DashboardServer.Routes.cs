@@ -21,6 +21,8 @@ public sealed partial class DashboardServer
         ["/guide/flow.css"] = ("flow.css", "text/css"),
         ["/guide/flow.js"] = ("flow.js", "text/javascript"),
         ["/dashboard.css"] = ("dashboard.css", "text/css"),
+        ["/agents.css"] = ("agents.css", "text/css"),
+        ["/dashboard-agents.js"] = ("dashboard-agents.js", "text/javascript"),
         ["/signalr.min.js"] = ("signalr.min.js", "text/javascript"),
         ["/dashboard.js"] = ("dashboard.js", "text/javascript"),
         ["/dashboard-arcade.js"] = ("dashboard-arcade.js", "text/javascript"),
@@ -38,6 +40,10 @@ public sealed partial class DashboardServer
         var api = app.MapGroup("/api");
         MapCoreApi(api, stopping, token);
         MapWorkspaceAndEditorApi(api, token);
+        var agents = new AgentsApi(Context, _scheduler!, RunnerClock, OwnRunner);
+        api.MapGet("/agents", (string? workspace, bool? setup) => Result(agents.List(workspace, setup == true)));
+        api.MapPost("/agents/{action}", async (HttpRequest request, string action) =>
+            Result(await agents.ActionAsync(request, action, token)));
         MapRunnerApi(api, token);
     }
 

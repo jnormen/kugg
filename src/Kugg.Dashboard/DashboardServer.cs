@@ -106,6 +106,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     private GuideApi? _guide;
     private BoardEditorApi? _editor;
     private SkillsApi? _skills;
+    private AgentScheduler? _scheduler;
 
     /// <summary>What runs the cards' agents instead of an agent CLI on this machine: a test's own.</summary>
     internal IAgentRunner? Agents { get; init; }
@@ -174,6 +175,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     {
         _cardRuns = new CardRuns(cancellationToken, Output, CardFailed, CardRunCrashed);
         var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _scheduler = new(Context, new(Queue, Agents, OwnRunner), RunnerClock, stopping.Token, ReportFailure);
         var app = Build(stopping, idleExit is not null);
         try { await app.StartAsync(CancellationToken.None); }
         catch (IOException e)
@@ -281,6 +283,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     {
         await using var _ = app;
         using var __ = stopping;
+        var schedules = _scheduler!.ServeAsync();
         var idle = idleExit is { } limit ? IdleWatchAsync(limit, stopping) : Task.CompletedTask;
         try { await Task.Delay(Timeout.Infinite, stopping.Token); }
         catch (OperationCanceledException) { /* stopped: Ctrl+C, the caller, POST /api/stop or idle */ }
@@ -288,6 +291,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         using var shutdown = new CancellationTokenSource(ShutdownGrace);
         await app.StopAsync(shutdown.Token);
         await idle;
+        await schedules;
         try { await ownRunner; }
         catch (OperationCanceledException) { }
         try { await Runs.WhenAll(); }
@@ -373,7 +377,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
             {
                 await Task.Delay(tick, stopping.Token);
                 var requests = Interlocked.Exchange(ref _requests, 0);
-                quiet = requests == 0 && Volatile.Read(ref _activeRequests) == 0 && Runs.IsEmpty ? quiet + 1 : 0;
+                quiet = requests == 0 && Volatile.Read(ref _activeRequests) == 0 && Runs.IsEmpty && _scheduler?.KeepAlive != true ? quiet + 1 : 0;
                 var grace = Volatile.Read(ref _hasSeenTab) && !Volatile.Read(ref _servesAgents) ? TabGrace : limit;
                 if (quiet * tick < grace)
                     continue;

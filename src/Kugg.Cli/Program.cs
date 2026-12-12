@@ -56,6 +56,9 @@ static CommandApp BuildApp()
         cfg.AddCommand<InitCommand>("init")
             .WithDescription("Re-run setup: install /factory skill and connect kugg MCP (also runs automatically on first 'kugg').");
 
+        cfg.AddCommand<SkillOptCommand>("skillopt")
+            .WithDescription("Install, check or update the optional SkillOpt tool in a private Python environment.");
+
         cfg.AddCommand<UpdateCommand>("update")
             .WithDescription("Check for and install a newer version of the kugg CLI.");
 

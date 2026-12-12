@@ -549,6 +549,44 @@ By default the progress line uses the step name and column icon. Adjacent steps 
 
 Opening a card selects **Details**. When the card has no typed fields yet, Details shows the original request if available. The **Reports** tab reads as the card's story: what you asked (the feature and the spec), then each step visit in order with the report every agent wrote, then the result (the PR or the decision). A report shows its first line folded; unfold it for the model, the time it took and its run's log. A member still at work shows as a row without a report, and a visit that sent the card back says who sent it and where. The raw CLI output of each run is under **Runs** and **Timeline**. The **Details** tab shows the card fields, followed by every question the card asked you, each with your answer and any advice underneath, and the instructions you gave when you resumed it. The runner keeps each question in the job folder as `question-<visit>.md`. When a workspace job requests a decision, select **Read question and respond** on the card. The details open on the Details tab with the open question formatted and the answer form under it.
 
+## Standalone agents
+
+Choose **Agents → New agent** in a workspace. Write the task and the expected report in `AGENT.md`. Pick the CLI and model, or use `automatic` for the CLI default. Switch between **Settings** and **YAML** to inspect or edit the definition. Save, then choose **Run now**. **History** shows the last ten runs and their reports, up to 32,000 characters per report.
+
+The agent runs a single task in a separate working directory without a repository checkout. It can use the tools and credentials available to its CLI. A separate working directory provides no operating system sandbox. Use trusted instructions. Local means the machine hosting the dashboard. Remote sends the instructions to a compatible external `kugg-runner --team` through the usual queue, with leases, heartbeats and report validation. A remote task waits in **Queued** until that runner connects. The one-hour limit includes queue time. Stop an active task on the server that started it.
+
+Kugg keeps `agent.yaml`, `AGENT.md` and local run state in the directory shown under Agents, below `workspaces/.agents/` in Kugg's home folder. Keep Agent documents separate from board YAML. A checkout alone cannot enable unattended execution. If you edit the files on disk, open the editor and save again to authorize the changed schedule. Disconnecting a repo workspace pauses its schedules.
+
+```yaml
+kind: Agent
+id: morning-digest
+spec:
+  name: Morning digest
+  task: prompt
+  instructions: ./AGENT.md
+  execution: local
+  cli: codex
+  model: automatic
+  schedule:
+    enabled: false
+    cron: "0 8 * * 1-5"
+    timeZone: Europe/Stockholm
+```
+
+Omit `schedule` for a manual agent. The five cron fields are minute, hour, day of month, month and weekday. This example means 08:00 Monday through Friday in Stockholm. The editor previews the next occurrence in the browser's time zone. Kugg uses Cronos, including its daylight-saving behavior and its requirement that both day fields match if both are constrained.
+
+Enabling a schedule keeps a local background dashboard running after tabs close. The server checks every ten seconds. An occurrence that overlaps another run of the agent or is at least one minute late is skipped. A stopped server or sleeping computer cannot start agents. Restart the server to resume future schedules. A process interruption is recorded and the unfinished task is never automatically replayed. A manual run leaves the schedule unchanged.
+
+### Optimize a skill
+
+Open **Insights → Optimize** or **Agents → Optimize**. Install Microsoft SkillOpt Sleep on the dashboard host using **Install SkillOpt** or `kugg skillopt install`. This creates an isolated Python environment under Kugg's tools directory and downloads a tested release and dependencies from PyPI. Python 3.10+ with venv is needed only for this feature. No separate daemon is needed. Interactive `kugg` checks PyPI at most daily after installation. `kugg update` and `kugg skillopt check` request a fresh check. Use `kugg skillopt update` to install the version supported by this Kugg build. A newer upstream release waits for a compatible Kugg version.
+
+Choose a connected repository, a workspace or global skill, the source of the sessions and the CLI that should evaluate the skill. A workspace copy takes precedence over a global one. Save the optimizer for later or choose **Save & run**. Each optimizer is a local Agent with `task: skillopt`, `repository` (absolute checkout path), `skill` (for example `workflow/spec`) and `source` (`codex` or `claude`) in place of `instructions`. It can use the same schedule as a prompt agent.
+
+**Review the data and cost before enabling runs.** SkillOpt 0.2.0 reads archived Codex sessions or Claude Code project history on this machine. Kugg selects the exact project directory, up to five recent sessions over 72 hours and up to four tasks per run. Sessions may include other work mentioned in the same conversation. Session excerpts, the skill body and project context such as `CLAUDE.md` may go to the model provider. These are CLI sessions, separate from Kugg's card metrics. Runs can incur multiple model calls, outside board cost limits. Repeated runs can analyze the same sessions.
+
+The optimizer compares proposed edits with the starting instructions. Open the run history to see the scores and proposed edits when available. With no usable history, a run can finish without a proposal. Treat all output as a suggestion. The optimizer receives a temporary copy of the skill body without the permissions header. Review and apply any wanted edits yourself under **Settings → Skills**.
+
 ## Step and agent fields
 
 Every file referenced by a column's `steps` list has the same structure. Pick a name for the work, give it at least one member and declare where its results go. The name has no effect on what happens: a step named `review` can write a summary. The members' instructions and skills determine the work.

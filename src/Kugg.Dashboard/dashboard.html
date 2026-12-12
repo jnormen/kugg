@@ -11,6 +11,7 @@
 </script>
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/dashboard.css">
+<link rel="stylesheet" href="/agents.css">
 </head>
 <body>
 <header id="browser-status">
@@ -49,6 +50,7 @@
     <a href="#view-jobs" data-monitor="jobs" title="Jobs">Jobs</a>
     <a href="#view-boards" data-monitor="boards" title="Dashboards">Dashboards</a>
     <a href="#view-insights" data-monitor="insights" title="Insights">Insights</a>
+    <a href="#view-agents" data-monitor="agents" title="Agents">Agents</a>
   </div>
   <div class="rail-foot">
     <a class="guide-link" href="/guide" data-icon="guide" title="Workspace guide">Guide</a>
@@ -166,7 +168,7 @@
       typeof Element.prototype.replaceChildren === 'function' && window.CSS && typeof CSS.escape === 'function') {
     document.body.replaceChild(shell.content, statusMessage)
     var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
-      '/board-editor.js', '/signalr.min.js', '/dashboard.js']
+      '/board-editor.js', '/dashboard-agents.js', '/signalr.min.js', '/dashboard.js']
     scripts.forEach(function (src) {
       var script = document.createElement('script')
       script.async = false

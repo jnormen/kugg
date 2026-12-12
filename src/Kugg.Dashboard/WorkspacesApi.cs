@@ -108,6 +108,7 @@ internal sealed class WorkspacesApi(DashboardContext context)
             foreach (var source in context.Index.All().Where(b => b.Workspace.Id == id))
                 if (source.Open().Board.Read().Jobs.Any(card => card.Assignment != null || card.IsWorking && card.Owner?.IsAlive() == true))
                     return Text(409, "Stop the running cards before deleting this workspace.");
+            new AgentStore(workspace).PauseForDisconnect();
             Workspaces.Delete(workspace);
             FirstStart.ClearError(workspace);
             return Text(200, workspace.RepositoryRoot == null ? "Workspace deleted." : "Workspace disconnected.");

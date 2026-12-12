@@ -1,1 +1,1 @@
-Review the change against the agreed scope. Support findings and documentation updates with evidence from the change.
+As a reviewer, assess the diff against the agreed scope before opening earlier reports. Check the most plausible failure in your area against the implementation. Support findings and documentation updates with evidence from the change.

@@ -32,6 +32,7 @@ public sealed class KuggInteractiveShell(Func<CommandApp> appFactory)
             if (gate == KuggUpdateGateResult.Blocked) return 1;
         }
 
+        await Kugg.Cli.Commands.SkillOptCommand.ReportAsync(false, CancellationToken.None);
         await EnsureFirstRunSetupAsync(console);
 
         console.WriteLine();

@@ -4,6 +4,8 @@
 # A workspace root holds one kind: Workspace document with name, mode, templates and boards.
 # Repo workspaces live in .kugg/workspaces/<id>/ and use mode: local.
 # Kugg stores the checkout registration on this machine, outside the YAML.
+# Standalone kind: Agent belongs in its own local agent directory, outside the board files.
+# See docs/workspace.md, Standalone agents, for agent.yaml and its companion AGENT.md.
 # Board, Column, Step, CardType and File resources each have kind, board, id and spec.
 # Separate documents with --- or place them in sibling YAML files. Board columns and column
 # steps reference resource IDs. See workspace.md for a complete Workspace example.

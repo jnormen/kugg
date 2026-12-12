@@ -56,7 +56,7 @@ internal static class BoardVersions
         Path.Combine(BoardFolders.StateFolder(repo, key), "versions", version);
 
     /// <summary>The first 12 hex digits of a hash over every file's path and content, in path order.</summary>
-    private static string Hash(string folder)
+    internal static string Hash(string folder)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)

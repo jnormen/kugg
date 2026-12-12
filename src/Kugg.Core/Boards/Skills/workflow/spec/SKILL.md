@@ -23,6 +23,8 @@ Include:
 3. **Acceptance criteria** (`AC-1`, `AC-2`, …) — each testable, stating how to verify it (unit test, integration test, command, or inspection).
 4. **Decisions** (`D-1`, …) — only real architecture or contract decisions; omit if none.
 
+Before finalizing, consider how the proposed solution is most likely to fail in use. If that exposes a gap within scope, sharpen the relevant acceptance criterion or its verification method.
+
 ## Choose outcome
 - `OWNER_APPROVAL_REQUIRED` if scope is uncertain, a part was left out or inferred, business decisions remain, or risk is elevated.
 - `READY_TO_BUILD` if scope and ACs are clear and low-risk.

@@ -23,6 +23,8 @@ Decide whether branch `{{branch}}` may merge into `{{base}}` without a human loo
 - **High → `ASK` owner** (include PR URL & commit SHA): touches auth/security/secrets, database schema/migrations, payments/public external contracts, CI/CD/IaC/new dependencies, weakens/removes tests, or exceeds ~400 non-test/non-doc lines.
 - **Medium / Low → `APPROVED`**: contained within `spec.md`, verified, and cleanly revertible.
 
+Before reporting any decision, consider the strongest evidence against it in the material already reviewed. Revise the decision only if that evidence changes which rule above applies.
+
 ## Report (`{{output}}`)
 ```markdown
 ## Summary

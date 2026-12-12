@@ -62,11 +62,16 @@ kugg run "Add pagination to the orders API"
 | `kugg resume` | Resume a failed or stopped card. |
 | `kugg status` | Check the server, active cards and agent connections. |
 | `kugg init` | Repeat setup after changing agent CLIs. |
+| `kugg skillopt install` | Install the optional SkillOpt tool in a private Python environment. Use `kugg skillopt check` to check PyPI. |
 | `kugg down` | Stop the local server and keep your boards and cards. |
 
 In **Jobs**, **Create** puts a card in the board’s configured entry column. Use **Copy CLI command** on a waiting card to start it from an agent CLI. The [MCP guide](docs/mcp.md) explains how live progress and questions appear in chat.
 
 > **Local use** · The server currently has no user login or per-runner credentials. Keep it on a trusted machine and bound to localhost. See the [deployment plan](docs/spec-delad-server.html#kvar).
+
+## Standalone agents
+
+Open **Agents** in a workspace to write an `AGENT.md`, pick a model and CLI, and run it locally or on a team runner. Schedules are opt-in and need a running server. **Insights → Optimize** sets up a local SkillOpt Sleep agent for a connected project. Review proposals in **Agents → History**. [Agent YAML, scheduling and session privacy](docs/workspace.md#standalone-agents).
 
 ## Updates
 

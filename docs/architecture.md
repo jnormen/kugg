@@ -14,6 +14,19 @@ choose the work. Step and agent names have no execution semantics. A factory can
 combine or omit the example's work and have no PR workflow. A member's assigned skill can carry scripts and describe when to run them. The [architecture contract](../AGENTS.md)
 and regression tests apply to every orchestration change.
 
+## Standalone agents (built)
+
+The dashboard host owns the [standalone agent scheduler](workspace.md#standalone-agents).
+The scheduler reads local Agent documents and records the next occurrence under the workspace
+write lock before dispatch. It binds an enabled schedule to the saved YAML and Markdown revision.
+A manual or scheduled run has one process owner and a separate run ID. An interrupted run
+remains in history and a later occurrence starts fresh.
+
+For prompt tasks the dashboard materializes one immutable, repository-free step. Local runs use
+the existing step runner. Remote runs use the team queue and its lease protocol. SkillOpt Sleep
+is a separate, optional local tool with a fixed invocation and a disposable copy of a skill body.
+It returns a report for manual review. Neither execution path adds a board to the workspace.
+
 ## The parts
 
 | Part | What it is | What it does | What it never does |

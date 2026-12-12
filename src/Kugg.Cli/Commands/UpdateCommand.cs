@@ -25,6 +25,7 @@ public sealed class UpdateCommand : AsyncCommand<UpdateSettings>
         var console = AnsiConsole.Console;
         if (!KuggTheme.InShell) KuggBanner.WriteCompact(console);
 
+        await SkillOptCommand.ReportAsync(true, cancellationToken);
         var updater = new KuggUpdater(feed: settings.Source);
         var latest = await KuggUpdateGate.RunWithSpinnerAsync(console, "Checking for Kugg updates...",
             () => updater.GetLatestStableAsync(cancellationToken));

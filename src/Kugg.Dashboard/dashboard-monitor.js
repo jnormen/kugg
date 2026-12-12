@@ -49,6 +49,7 @@ const MENU_ICON = {
   jobs: '<rect x="3" y="4" width="4" height="4" rx="1"/><rect x="9" y="4" width="12" height="4" rx="1"/><rect x="3" y="10" width="4" height="4" rx="1"/>'
     + '<rect x="9" y="10" width="12" height="4" rx="1"/><rect x="3" y="16" width="4" height="4" rx="1"/><rect x="9" y="16" width="8" height="4" rx="1"/>',
   insights: '<path d="M11 3.05A9 9 0 1 0 20.95 13H11z"/><path d="M13 1.05V11h9.95A10 10 0 0 0 13 1.05z"/>',
+  agents: '<path d="M12 3v4M9 3h6M2 12v4m20-4v4"/><rect x="5" y="7" width="14" height="13" rx="4"/><path d="M9 12v2m6-2v2"/>',
   settings: '<path d="M19.14 12.94a7.1 7.1 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54a7 7 0 0 0-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58a7.1 7.1 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32a.5.5 0 0 0 .59.22l2.39-.96a7 7 0 0 0 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96a.5.5 0 0 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/>',
   guide: '<path d="M2 5.2C4.8 4 8.3 4.1 11 5.8v14.7c-2.7-1.5-6.2-1.6-9-.5z"/><path d="M22 5.2c-2.8-1.2-6.3-1.1-9 .6v14.7c2.7-1.5 6.2-1.6 9-.5z"/>',
   widen: '<path d="M5.6 5.4 12.2 12l-6.6 6.6-1.6-1.6 5-5-5-5z"/><path d="M12.6 5.4 19.2 12l-6.6 6.6-1.6-1.6 5-5-5-5z"/>',
@@ -138,6 +139,7 @@ function initMonitor() {
     editor.requested = monitorView === 'editor' && params.has('board') ? activeWorkspace + '/' + params.get('board') : ''
     // Each view draws the page body from scratch: what one view left there is never taken for another's.
     if (monitorView !== previous) {
+      if(previous==='agents') FactoryAgents.leave()
       if(previous==='insights') FactorySignals.closeGlobal()
       shown.delete($('monitor-body')); $('monitor-body').replaceChildren(); entering = true
     }
@@ -159,7 +161,8 @@ function initMonitor() {
     const current = document.querySelector('[data-monitor][aria-current=page]')
     $('monitor-title').textContent = current.textContent
     skillScope = ''; workspacesShown = ''; skillRequest++; finishedLimit = 50
-    $('monitor-controls').innerHTML = monitorView === 'insights' ? periodControl() : ''
+    $('monitor-controls').inert=false
+    $('monitor-controls').innerHTML = monitorView === 'insights' ? periodControl() + (DEMO_MODE ? '' : '<button type="button" class="btn" data-optimize>Optimize</button>') : ''
     renderMonitor(visible())
     playEntrance()
     if (focus && monitorView!=='boards') (inSettings ? current : $('monitor-title')).focus()
@@ -168,6 +171,7 @@ function initMonitor() {
   // The menu entry of the view a job's page was opened from leads back to that view.
   rail.addEventListener('click',e=>{ if(open && e.target.closest('[data-monitor]')) closeDrawer() })
   $('monitor-controls').onclick = e => {
+    if(e.target.closest('[data-optimize]')) { FactoryAgents.optimize();return }
     const period=e.target.closest('[data-period]')
     if(!period) return
     insightsPeriod=period.dataset.period
@@ -219,6 +223,7 @@ function renderMonitor(jobs) {
   $('monitor-scope').textContent=!loaded?'Loading…':activeWorkspace
     ? (boards.size===1?[...boards][0]:boards.size+' boards')
     : [repos.size===1?[...repos][0]:repos.size+' workspaces', boards.size===1?[...boards][0]:boards.size+' boards'].join(' / ')
+  if(monitorView==='agents') { FactoryAgents.render();return }
   if(monitorView==='skills') {renderSkills(sources.filter(r=>r.workspaceId));return}
   if(LIBRARY[monitorView]) {renderLibrary(sources.filter(r=>r.workspaceId));return}
   if(monitorView==='editor' || monitorView==='cards') {renderBoardEditor();return}
