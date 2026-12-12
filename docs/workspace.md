@@ -86,6 +86,9 @@ Use **Jobs** with **All boards** selected, or start a card from an agent CLI. On
 | `issue: Export now uses twice the memory` | Bug Factory → Diagnose | Establish a baseline and repeat the measurement under the same conditions against an agreed target. |
 | `story: Let me export selected rows` | Dark Factory → Spec | Define the user outcome and test each acceptance criterion. |
 | `task: Update the export library` | Dark Factory → Spec | Specify the technical change and how to verify it. |
+| `Add today's date under the README heading` | Dark Factory → Text edit | Nothing is specified or tested. The approval step still reads the diff before the merge. |
+
+**Triage** sends a card straight to **Text edit** when it only changes wording in documentation or other text files and what to write is already decided. That card skips specification, checks, acceptance, review and the documentation step, and goes from the edit to the pull request, approval and merge. The editor returns the card to **Spec** when the change turns out to need code, configuration or a decision. Approval asks you before merging when such a card changed anything but text. To change what counts as a text edit, edit the `TEXT_EDIT` route's condition on the Orchestrator's triage step, or remove the route to send every card through the full path.
 
 **Bug Factory** asks for missing evidence before changing code. Elevated risk requires owner approval even with auto checkpoints enabled. Failed checks or verification send the card back to **Fix**. A verified correction enters **Dark Factory › Review** with its original worktree, specification, evidence and answers. It skips story planning and still receives the full review.
 

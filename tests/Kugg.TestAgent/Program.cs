@@ -45,15 +45,30 @@ switch (role)
     case "intake" when enterprise:
         Require(prompt.Contains("## Card type:") && !prompt.Contains("DIRECT_BUILD:"), "Missing intake types or unexpected shortcut");
         if (prompt.Contains("Choose the card type"))
-            File.WriteAllText(output + ".type", title.StartsWith("Fast", StringComparison.Ordinal) ? "story" : "bug");
+            File.WriteAllText(output + ".type", title.StartsWith("Fast", StringComparison.Ordinal) ? "story" : title.StartsWith("Text", StringComparison.Ordinal) ? "task" : "bug");
         Outcome(title.StartsWith("Reject", StringComparison.Ordinal) ? "REJECT" : "ACCEPT");
         report = $"## Title\n{title}\n";
         break;
     case "dispatcher":
         var type = Regex.Match(prompt, @"## Card type: \w+ \((\w+)\)").Groups[1].Value;
         Require(type.Length > 0 && prompt.Contains("intake=ACCEPT"), "Triage lacks the intake decision or card type");
-        Outcome(type.ToUpperInvariant());
+        Require(prompt.Contains("TEXT_EDIT"), "Triage is not offered the text edit route");
+        Outcome(title.StartsWith("Text", StringComparison.Ordinal) ? "TEXT_EDIT" : type.ToUpperInvariant());
         report = $"## Classification\n{type} based on the request.\n";
+        break;
+    case "editor":
+        Require(!File.Exists(Path.Combine(job, "spec.md")) && prompt.Contains("NEEDS_SPEC"), "The text edit expects no specification and a way back to one");
+        if (title.StartsWith("Text and code", StringComparison.Ordinal))
+        {
+            Outcome("NEEDS_SPEC");
+            report = "The greeting itself changes too.";
+            break;
+        }
+        Directory.CreateDirectory("docs");
+        File.WriteAllText("docs/greeting.md", "# Greeting\n\nUpdated wording.\n");
+        await CommitChangesAsync(job);
+        Outcome("DONE");
+        report = "## Summary\n- The greeting page reads better.\n";
         break;
     case "investigator":
         if (title.StartsWith("Unclear", StringComparison.Ordinal) && !prompt.Contains("The owner has answered."))

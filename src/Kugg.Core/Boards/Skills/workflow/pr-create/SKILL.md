@@ -13,8 +13,8 @@ skills: [workflow/pr-description]
 Prepare the pull request description and publish the branch.
 
 ## Steps
-1. Read `{{job_dir}}/spec.md`, `git log {{base}}..HEAD --oneline`, `git diff --stat {{base}}...HEAD`, and the latest checks/acceptance/review reports.
-2. Write `{{job_dir}}/pr.md` (under 3,500 characters) with: summary of changes, AC evidence table, test results, and any notable risks or follow-ups.
+1. Read `{{job_dir}}/spec.md` when the card has one, otherwise the request and the owner's answers. Read `git log {{base}}..HEAD --oneline`, `git diff --stat {{base}}...HEAD`, and the latest checks/acceptance/review reports the card's route produced.
+2. Write `{{job_dir}}/pr.md` (under 3,500 characters) with: summary of changes, AC evidence table and test results where the card has them, and any notable risks or follow-ups. Say so when the card came without checks or review.
 3. Check `git remote`:
    - If `origin` exists: push `{{branch}}` (`git push -u origin {{branch}}`).
    - Create or update the PR targeting `{{base}}` using `gh pr` (GitHub) or `az repos pr` (Azure DevOps) with the content of `{{job_dir}}/pr.md`.

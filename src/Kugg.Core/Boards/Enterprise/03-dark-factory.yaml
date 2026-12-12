@@ -24,3 +24,34 @@ spec: |
   For a correction originally verified by Bug Factory, preserve the original baseline and regression test.
   Recheck the trigger and the neighbouring case, or repeat the issue measurement under comparable conditions.
   Include this evidence in the checks and acceptance reports before returning to review.
+---
+kind: Column
+board: dark-factory
+id: build-and-test
+spec:
+  name: Build & test
+  instructions: ./instructions/build-and-test.md
+  description: Build it, run the checks, verify each acceptance criterion.
+  icon: build
+  color: var(--accent)
+  emptyText: No items
+  steps: [edit, build, gate, mutation, acceptance]
+---
+kind: Step
+board: dark-factory
+id: edit
+spec:
+  id: edit
+  name: Text edit
+  marker: { label: build, icon: docs }
+  agents:
+    - id: editor
+      skill: workflow/text-edit
+      skills: [workflow/git-commit]
+  routes:
+    - outcome: NEEDS_SPEC
+      when: The change needs code, configuration, tests or a decision nobody has made.
+      to: spec
+    - outcome: DONE
+      when: The wording is changed and committed, and nothing else was touched.
+      to: pr

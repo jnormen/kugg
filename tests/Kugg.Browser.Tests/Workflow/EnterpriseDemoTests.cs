@@ -79,6 +79,41 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         }
     }
 
+    [Theory]
+    [InlineData("Text enterprise greeting", false)]
+    [InlineData("Text and code enterprise greeting", true)]
+    public async Task ADecidedTextEditSkipsSpecificationChecksAndReview(string request, bool needsSpec)
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
+        var started = await ws.StartAsync(ws.Source.Id, request, auto: true);
+        Assert.True(started.Status == HttpStatusCode.Accepted, started.Text);
+
+        var card = await WorkflowWorkspace.WaitForAsync(async () =>
+        {
+            var entry = (await ws.BoardAsync("dark-factory")).Jobs.SingleOrDefault();
+            if (entry == null || entry.Live) return null;
+            Assert.True(entry.Job.Stage != "failed", entry.Job.Note);
+            return entry.Job.Stage is "needs-human" or "merged" ? entry.Job : null;
+        }, "the text edit to merge or ask", seconds: 100, pollMilliseconds: 350);
+
+        Assert.Equal("task", card.Type);
+        Assert.Contains(card.Events, e => e.StepId == "triage" && e.Outcome == "TEXT_EDIT" && e.Destination == "workspace/dark-factory/edit");
+        Assert.Empty((await ws.BoardAsync("orchestrator")).Jobs);
+        if (needsSpec)
+        {
+            // The editor found more than wording: the card takes the full path from the specification.
+            Assert.Contains(card.Events, e => e.StepId == "edit" && e.Outcome == "NEEDS_SPEC" && e.Destination == "spec");
+            Assert.Contains(card.Steps, s => s.Step == "spec-writer");
+            Assert.False(File.Exists(Path.Combine(ws.Repo, "docs", "greeting.md")));
+            return;
+        }
+        Assert.Equal("merged", card.Stage);
+        Assert.Contains(card.Events, e => e.StepId == "edit" && e.Outcome == "DONE" && e.Destination == "pr");
+        Assert.Contains(card.Events, e => e.StepId == "approve" && e.Outcome == "APPROVED");
+        Assert.Equal(["intake", "dispatcher", "editor", "pr-create", "approver", "merge"], card.Steps.Select(s => s.Step));
+        Assert.Contains("Updated wording.", File.ReadAllText(Path.Combine(ws.Repo, "docs", "greeting.md")));
+    }
+
     [Fact]
     public async Task OnlyTheOrchestratorAcceptsNewWorkAndRejectsDuplicatesBeforeHandoff()
     {

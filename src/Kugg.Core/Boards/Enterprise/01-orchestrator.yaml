@@ -26,7 +26,7 @@ board: orchestrator
 id: triage
 spec:
   name: Triage
-  description: Bugs and issues → Bug Factory · Stories and tasks → Dark Factory
+  description: Bugs and issues → Bug Factory · Stories and tasks → Dark Factory · Text edits → straight to the edit
   icon: trigger
   color: var(--t-task)
   background: "#218676"
@@ -71,6 +71,9 @@ spec:
     - id: dispatcher
       skill: workflow/triage
   routes:
+    - outcome: TEXT_EDIT
+      when: Whatever the type, the card only changes wording in documentation or other text files, what to write is already decided, and no code, configuration, build or behaviour changes.
+      to: workspace/dark-factory/edit
     - outcome: BUG
       when: A bug breaks behaviour that should already work.
       to: workspace/bug-factory/diagnose
@@ -88,5 +91,5 @@ kind: File
 board: orchestrator
 id: instructions.md
 spec: |
-  Intake checks scope and identifies the type. Triage sends bugs and issues to Bug Factory and planned work to Dark Factory.
+  Intake checks scope and identifies the type. Triage sends bugs and issues to Bug Factory and planned work to Dark Factory. A decided wording change in documentation skips specification, checks and review.
   Respect a type supplied by the owner. If scope or type is uncertain, use ASK with one concrete question before proceeding.

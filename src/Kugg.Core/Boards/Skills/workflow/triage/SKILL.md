@@ -18,5 +18,9 @@ the request combines unrelated goals or the expected behaviour is unclear, use A
 question. Honour a supplied type and the owner's clarification. If the type needs changing, explain
 how to resubmit with the right prefix. Never silently route a card under another type.
 
+A board may also offer an outcome for a kind of change instead of a type, described by its condition.
+Choose it only when the request and the intake report show that the whole condition holds. In doubt,
+choose the outcome of the type. The card keeps its type either way.
+
 Give the classification and the decisive evidence in the requested report field. Leave diagnosis,
 specification and implementation to the receiving team.
