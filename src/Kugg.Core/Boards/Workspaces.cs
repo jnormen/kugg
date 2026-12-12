@@ -250,6 +250,16 @@ public static class Workspaces
         Save(ws.Folder, model);
     }
 
+    internal static string ManifestWithoutBoard(WorkspaceInfo workspace, string key)
+    {
+        var model = ReadFile(workspace.Folder);
+        if (model.Boards.RemoveAll(entry => Path.GetFileName(entry.TrimEnd('/')) == key) == 0)
+            throw new InvalidOperationException("The board is no longer listed in this workspace.");
+        if (model.Mode == FollowTemplateMode && model.Templates.RemoveAll(id => id == key) > 0 && model.Templates.Count == 0)
+            model.Mode = LocalMode;
+        return Writer.Serialize(model).ReplaceLineEndings("\n");
+    }
+
     public static WorkspaceInfo? DefaultWorkspace()
     {
         var file = Path.Combine(Root, DefaultFileName);

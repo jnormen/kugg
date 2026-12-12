@@ -101,13 +101,14 @@ public sealed partial class DashboardServer
         workspaces.MapGet("", () => Result(WorkspacesApi.List()));
         workspaces.MapPost("/create", async (HttpRequest request) => Result(await WorkspacesApi.CreateAsync(request, token)));
         workspaces.MapPost("/move", async (HttpRequest request) => Result(await WorkspacesApi.MoveAsync(request, token)));
-        workspaces.MapPost("/{id}/delete", (HttpRequest request, string id) => Result(WorkspacesApi.Delete(request, id)));
+        workspaces.MapPost("/{id}/delete", async (HttpRequest request, string id) => Result(await WorkspacesApi.DeleteAsync(request, id, token)));
         workspaces.MapPost("/rename", async (HttpRequest request) => Result(await WorkspacesApi.RenameAsync(request, token)));
         workspaces.MapPost("/repository", async (HttpRequest request) => Result(await WorkspacesApi.RepositoryAsync(request, token)));
 
         var workspace = api.MapGroup("/workspace");
         workspace.MapPost("/run", async (HttpRequest request) => Result(await CardsApi.StartCardAsync(request, token)));
         workspace.MapPost("/answer", async (HttpRequest request) => Result(await CardsApi.AnswerAsync(request, token)));
+        workspace.MapPost("/delete-card", async (HttpRequest request) => Result(await CardsApi.DeleteAsync(request, token)));
         foreach (var kind in new[] { "skill", "memory" })
             workspace.MapPost("/" + kind, async (HttpRequest request) => Result(await GuideApi.SaveDocumentAsync(request, token, kind)));
 
@@ -122,6 +123,7 @@ public sealed partial class DashboardServer
         var editor = api.MapGroup("/board-editor");
         editor.MapGet("", (string? id) => Result(EditorApi.OpenBoardEditor(id)));
         editor.MapPost("/create", async (HttpRequest request) => Result(await EditorApi.CreateAsync(request, token)));
+        editor.MapPost("/delete", async (HttpRequest request) => Result(await EditorApi.DeleteAsync(request, token)));
         editor.MapPost("/text", async (HttpRequest request) => Result(await EditorApi.TextAsync(request, token)));
         editor.MapPost("/save", async (HttpRequest request) => Result(await EditorApi.SaveAsync(request, token)));
         editor.MapPost("/publish", async (HttpRequest request) => Result(await EditorApi.PublishAsync(request, token)));

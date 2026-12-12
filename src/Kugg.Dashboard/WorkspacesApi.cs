@@ -98,11 +98,20 @@ internal sealed class WorkspacesApi(DashboardContext context)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Text(422, e.Message); }
     }
 
-    public (int, string, byte[]) Delete(HttpRequest request, string id)
+    private sealed record DeleteRequest(string Name, string? RepositoryRoot = null);
+
+    public async Task<(int, string, byte[])> DeleteAsync(HttpRequest request, string id, CancellationToken token)
     {
         if (!context.FromThisPage(request, "workspace")) return Text(403, "Same-origin workspace request required.");
+        if (BodyLength(request) is < 1 or > 65536) return Text(400, "Confirm the workspace name.");
+        DeleteRequest? confirmation;
+        try { confirmation = await JsonSerializer.DeserializeAsync<DeleteRequest>(request.Body, BoardJson.Options, token); }
+        catch (JsonException) { return Text(400, "Invalid request."); }
+        if (string.IsNullOrEmpty(confirmation?.Name)) return Text(400, "Confirm the workspace name.");
         using var hold = Workspaces.Exclusive();
-        if (context.Index.Workspaces().FirstOrDefault(w => w.Id == id) is not { } workspace) return Text(404, "Workspace not found.");
+        if (!context.Index.Workspaces().Any(w => w.Id == id) || Workspaces.Find(id) is not { } workspace) return Text(404, "Workspace not found.");
+        if (confirmation.Name != workspace.Name || confirmation.RepositoryRoot != workspace.RepositoryRoot)
+            return Text(409, "The workspace name or location does not match. Refresh and try again.");
         try
         {
             foreach (var source in context.Index.All().Where(b => b.Workspace.Id == id))

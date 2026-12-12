@@ -100,7 +100,12 @@ const FactoryAgents = (() => {
       <div><span class="ag-status ${esc(status)}">${esc(status)}</span><small>${last?time(last.started):'No runs yet'}</small></div>
       <div>${a.stale?'<span class="ag-error">Review changes to resume</span>':a.next?'Next · '+time(a.next):s.schedule?'Paused':'Manual'}
       <small>${s.schedule?esc(s.schedule.cron+' · '+s.schedule.timeZone):'No schedule'}</small></div>
-      <div class="ag-actions">${last?button('history','History'):''}${active(a)?button('stop','Stop','danger'):button('edit','Edit')+button('run','Run now','primary')}</div></article>`
+      <div class="ag-actions">${last?button('history','History'):''}${active(a)?button('stop','Stop','danger'):button('edit','Edit')+button('run','Run now','primary')+button('delete','Delete','ws-remove')}</div></article>`
+  }
+  function removeAgent(id,name,revision) {
+    return confirmRemoval({noun:'agent',name,detail:id,
+      effect:'Kugg will remove this agent, its schedule and its run history from the list.',
+      path:'/api/agents/delete',body:{workspace:activeWorkspace,id,revision}})
   }
   async function install() {
     if(!await confirmAction({title:'Install SkillOpt?',html:'Kugg creates a separate Python environment on this server and downloads SkillOpt and its dependencies from PyPI. No sessions are read during installation.',yes:'Install',no:'Cancel',icon:'save',tone:'primary'})) return false
@@ -129,6 +134,10 @@ const FactoryAgents = (() => {
       return
     }
     if(cmd==='edit') return edit(await post('open',{id}))
+    if(cmd==='delete') {
+      if(await removeAgent(id,a.spec.name,a.revision)) await refresh()
+      return
+    }
     if(cmd==='stop') {
       if(await confirmAction({title:'Stop '+a.spec.name+'?',html:'This cancels the current run. The schedule stays unchanged.',yes:'Stop',no:'Cancel',icon:'stop'}))
         await post('stop',{...body,run:a.runs[0].id})
@@ -265,8 +274,8 @@ const FactoryAgents = (() => {
         return
       }
       if(cmd==='delete') {
-        if(await confirmAction({title:'Delete agent?',html:'Remove this agent, schedule and run history from the list.',yes:'Delete',no:'Cancel',icon:'trash'})) {
-          await post('delete',{id:item.definition.id,revision:item.revision}); d.close(); goToList()
+        if(await removeAgent(item.definition.id,item.definition.spec.name,item.revision)) {
+          d.close(); goToList()
         }
         return
       }

@@ -104,6 +104,40 @@ internal static class WorkspaceDocuments
         Folder = Directory.CreateDirectory(Path.Combine(workspace.Folder, ".staging-" + Guid.NewGuid().ToString("N"))).FullName
     };
 
+    // Keep an exact copy of the affected files, including any comments and unmanaged board assets.
+    // The staged publish removes this board's documents even when several boards share a YAML file.
+    internal static void RemoveBoard(WorkspaceInfo workspace, string key, string archive)
+    {
+        var board = Workspaces.BoardFolder(workspace, key);
+        BoardFolders.CheckTarget(workspace.Folder, board);
+        var manifest = Workspaces.ManifestPath(workspace.Folder);
+        var replacement = Workspaces.ManifestWithoutBoard(workspace, key);
+        var edits = new Dictionary<string, string?>();
+        foreach (var (file, docs) in Files(workspace.Folder))
+        {
+            if (file != manifest && !docs.Any(d => BoardIdOf(d) == key)) continue;
+            BoardFolders.CheckTarget(workspace.Folder, file);
+            File.Copy(file, Path.Combine(archive, Path.GetFileName(file)));
+            var keep = docs.Where(d => BoardIdOf(d) != key)
+                .Select(d => file == manifest && IsWorkspace(d) ? replacement : d).ToArray();
+            edits[file] = keep.Length == 0 ? null : Join(keep);
+        }
+        if (!edits.ContainsKey(manifest)) throw new InvalidDataException("The workspace manifest is missing.");
+        var inventory = InventoryPath(board);
+        BoardFolders.CheckTarget(workspace.Folder, inventory);
+        if (File.Exists(inventory))
+        {
+            File.Copy(inventory, Path.Combine(archive, Path.GetFileName(inventory)));
+            edits[inventory] = null;
+        }
+        var savedBoard = Path.Combine(archive, "board");
+        BoardFolders.Snapshot(board, savedBoard);
+        if (Directory.EnumerateFileSystemEntries(savedBoard, ".git", SearchOption.AllDirectories).Any())
+            throw new InvalidOperationException("Move the Git checkout outside this board before deleting it.");
+        edits[board] = null;
+        PublishEdits(workspace, edits);
+    }
+
     private static void PublishEdits(WorkspaceInfo workspace, Dictionary<string, string?> edits)
     {
         if (edits.Count == 0) return;

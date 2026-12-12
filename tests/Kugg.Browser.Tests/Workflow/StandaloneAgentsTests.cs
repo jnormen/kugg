@@ -46,8 +46,15 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await page.ReloadAsync();
         await Expect(row).ToContainTextAsync("Weekly digest");
         await BrowserLayout.CheckAsync(page, "saved agent");
-        await Action("edit").ClickAsync();
-        await Action("delete").ClickAsync();
+        await row.Locator("[data-agent-action=delete]").ClickAsync();
+        await page.GetByText("Keep agent").ClickAsync();
+        if (width > 400)
+        {
+            await Action("edit").ClickAsync();
+            await form.Locator("[data-agent-action=delete]").ClickAsync();
+        }
+        else await row.Locator("[data-agent-action=delete]").ClickAsync();
+        await page.Locator("dialog[open] [name=confirmation]").FillAsync("Weekly digest");
         await LiveChecks.ConfirmDialogAsync(page);
         await Expect(row).ToHaveCountAsync(0);
         await page.Locator("[data-monitor=insights]").ClickAsync();

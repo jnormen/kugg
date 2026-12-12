@@ -103,6 +103,10 @@ internal static class Cards
         // The card runs on the board as it is now: later changes reach new cards only.
         var version = BoardVersions.Save(card.Root, card.Workspace);
         var definition = BoardDefinition.Load(BoardVersions.FolderOf(card.Root, card.Workspace, version));
+        // A board can be archived during the snapshot. Recheck before writing the new card.
+        using var hold = Workspaces.Exclusive();
+        if (BoardFolders.DirectoryFor(card.Root, card.Workspace) != live.Folder || !File.Exists(Path.Combine(live.Folder, "board.yaml")))
+            throw new InvalidOperationException("The board moved or was removed. Refresh and try again.");
         var state = CardStore.Runtime(card.Root, card.Workspace);
         var setup = new CardSetup(state, definition, version, type, title, source, origin);
         return SaveNewCard(card, setup);

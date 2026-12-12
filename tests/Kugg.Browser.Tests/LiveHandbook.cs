@@ -180,6 +180,7 @@ internal sealed partial class LiveChecks
         await Find("dialog[open]").GetByText("Keep workspace").ClickAsync();
         await Expect(sandbox).ToBeVisibleAsync();
         await sandbox.Locator("[data-ws-delete]").ClickAsync();
+        await Find("dialog[open] [name=confirmation]").FillAsync("Local sandbox");
         await Find("dialog[open]").GetByText("Delete workspace", new() { Exact = true }).ClickAsync();
         await Expect(Find("[data-ws-new]")).ToBeVisibleAsync();
         await Expect(sandbox).ToHaveCountAsync(0);
@@ -221,6 +222,8 @@ internal sealed partial class LiveChecks
                 await Expect(Find("[data-edit-board]")).ToHaveCountAsync(1);
                 await BrowserLayout.CheckAsync(page, "repository workspace", allSizes: true);
                 await Click("[data-ws-delete]");
+                await Expect(Find("dialog[open] [value=yes]")).ToBeDisabledAsync();
+                await Find("dialog[open] [name=confirmation]").FillAsync("Orbit");
                 await Find("dialog[open] [value=yes]").ClickAsync();
                 await Expect(Find("[data-ws-new]")).ToBeVisibleAsync();
                 await Expect(row).ToHaveCountAsync(0);

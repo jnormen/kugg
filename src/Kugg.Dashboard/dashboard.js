@@ -927,7 +927,8 @@ async function refreshDrawer() {
     // not on the document below.
     `<span class="d-actions">${hasChange(job) ? `<button class="rv-btn inline" data-review data-repo="${esc(repo.id)}" data-job="${esc(job.id)}">${icon('diff')}Review</button>` : ''}${
       canCopyTakeover ? copyCliButton(repo.id, job.id, true, waitingCli ? 'Copy CLI command' : 'Take over in CLI') : ''}${
-      waitingCli ? '' : prNeedsHuman(job) ? pullRequestLink(job.pullRequest.url) : decisionLabel(job, repo, live) ? actionButton(job, repo, live, true) : ''}</span>`].join('')
+      waitingCli ? '' : prNeedsHuman(job) ? pullRequestLink(job.pullRequest.url) : decisionLabel(job, repo, live) ? actionButton(job, repo, live, true) : ''}${
+      DEMO_MODE || live || job.assignment ? '' : '<button type="button" class="btn ws-remove" data-delete-card>' + buttonLabel('trash','Delete card') + '</button>'}</span>`].join('')
   const waits = answerable(job, repo, live)
   const conversationTab = document.querySelector('.d-tab[data-tab="conversation"]')
   const changesTab = document.querySelector('.d-tab[data-tab="changes"]')
@@ -2440,6 +2441,22 @@ async function stopCard(button) {
   }
 }
 document.addEventListener('click', async (e) => {
+  if (e.target.closest('[data-delete-card]') && open) {
+    const entry = findOpen()
+    if (!entry) return
+    const {repo, job} = entry
+    const removed = await confirmRemoval({
+      noun:'card', name:job.id, detail:repo.workspaceName + ' · ' + job.title,
+      effect:'Kugg will archive this card and its history. Its files, Git branch and worktree stay on disk.',
+      path:'/api/workspace/delete-card', body:{workspace:repo.id, job:job.id, updated:job.updated}
+    })
+    if (removed) {
+      closeDrawer()
+      if (boardFocus?.repo === repo.id && boardFocus.job === job.id) clearBoardFilter()
+      await pollLoop()
+    }
+    return
+  }
   const stop = e.target.closest('[data-stop]')
   if (stop) { e.stopPropagation(); return stopCard(stop) }
   const fold = e.target.closest('[data-fold]')

@@ -9,7 +9,7 @@ namespace Kugg.Dashboard;
 internal sealed class AgentsApi(DashboardContext context, AgentScheduler scheduler, TimeProvider clock, bool local)
 {
     private sealed record Request(string Workspace, string? Id = null, string? Revision = null, string? Yaml = null,
-        AgentDefinition? Definition = null, string? Markdown = null, string? Run = null, bool Confirm = false);
+        AgentDefinition? Definition = null, string? Markdown = null, string? Run = null, bool Confirm = false, string? Name = null);
 
     private WorkspaceInfo Workspace(string? id)
     {
@@ -100,7 +100,10 @@ internal sealed class AgentsApi(DashboardContext context, AgentScheduler schedul
             if (input.Revision != saved.Revision) return Text(409, "Agent changed. Reload first.");
             switch (action)
             {
-                case "delete": store.Delete(id, input.Revision); break;
+                case "delete":
+                    if (input.Name != saved.Definition.Spec.Name) return Text(409, "Confirm the current agent name.");
+                    store.Delete(id, input.Revision);
+                    break;
                 case "run":
                     if (saved.Definition.Spec.Task == "skillopt" && !input.Confirm) return Text(400, "Confirm transcript analysis.");
                     scheduler.Start(ws, saved, "manual");

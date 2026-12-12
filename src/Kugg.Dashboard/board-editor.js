@@ -815,7 +815,8 @@ function drawInspector() {
 
 function boardForm() {
   const model = editor.model
-  return `<h2>${esc(model.name)} <small>board</small></h2>
+  return `<div class="be-title"><h2>${esc(model.name)} <small>board</small></h2>
+    <button type="button" class="btn ws-remove" data-be="delete">${buttonLabel('trash','Delete board')}</button></div>
     <p class="metric-note">ID <code>${esc(model.id)}</code></p>
     ${field('Name', model.name, v => { model.name = v })}
     ${field('Uses a Git repository', (model.repository || 'required') !== 'none', on => { model.repository = on ? 'required' : 'none' }, {type: 'checkbox', hint: 'Cards work in a Git worktree and branch. Uncheck for analysis, discovery or operations boards that need no repository.'})}
@@ -1007,7 +1008,9 @@ const inheritedModels = step => step.models.length ? `step's: ${step.models.join
 
 // Optional task instructions in instructions/, written here, or none when the skill's own text is enough.
 function taskField(target, label, base, hint) {
-  const texts = editor.model.texts, files = [...new Set([...Object.keys(editor.choices.taskTexts), ...Object.keys(texts)])].sort()
+  const model = editor.model, texts = model.texts
+  const files = [...new Set([...Object.keys(editor.choices.taskTexts), ...Object.keys(texts)])]
+    .filter(file => !model.removedInstructions?.includes(file)).sort()
   const current = target.instructions || ''
   const board = target === editor.model
   const options = [...(board && current ? [] : [['', board ? 'Choose a file' : 'none']]), ...files.map(f => [f, f.replace('./instructions/', '')]),
@@ -1020,13 +1023,27 @@ function taskField(target, label, base, hint) {
   }, {options, hint})
   if (!current) return select
   const content = texts[current] ?? editor.choices.taskTexts[current]
-  if (content !== undefined) return select + field('Text of ' + current.replace('./instructions/', ''), content, v => { texts[current] = v }, {rows: 7})
+  if (content !== undefined) {
+    const text = field('Text of ' + current.replace('./instructions/', ''), content, v => { texts[current] = v }, {rows: 7})
+    if (!current.startsWith('./instructions/') && !board) return select + text
+    const remove = async () => {
+      if (!await confirmAction({title:'Delete instruction file?', icon:'trash', yes:'Delete file', no:'Keep file',
+        html:'<p>' + esc(current) + ' will be removed when you publish. Other references must be cleared before publishing.</p>'})) return
+      if (editor.model !== model || target.instructions !== current) return
+      target.instructions = label === 'Extra instructions' ? '' : null
+      delete texts[current]
+      if (Object.hasOwn(editor.choices.taskTexts, current) || !current.startsWith('./instructions/'))
+        (model.removedInstructions ??= []).push(current)
+      changed({inspector:true})
+    }
+    return select + text + act('Delete instruction file', remove, {symbol:'trash',tone:'ws-remove'})
+  }
   return select + '<p class="metric-note">Edit this file in its folder or under Skills.</p>'
 }
 
 function uniqueTaskFile(base) {
   const slug = base.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^[^A-Za-z]+/, '') || 'task'
-  const taken = new Set([...Object.keys(editor.choices.taskTexts), ...Object.keys(editor.model.texts)])
+  const taken = new Set([...Object.keys(editor.choices.taskTexts), ...Object.keys(editor.model.texts), ...(editor.model.removedInstructions || [])])
   for (let n = 1; ; n++) { const name = `./instructions/${slug}${n > 1 ? '-' + n : ''}.md`; if (!taken.has(name)) return name }
 }
 
@@ -1251,6 +1268,15 @@ async function onEditorClick(event) {
     return $('be-test').querySelector('.btn.primary, #be-answer')?.focus()
   }
   if (command === 'new') return openNewBoard(target)
+  if (command === 'delete') return once(target, async () => {
+    const board = editableBoards().find(b => b.id === editor.board)
+    if (!board) return
+    try {
+      const ws = (await workspaceList()).find(item => item.id === board.teamId)
+      if (!ws || editor.board !== board.id) return
+      await removeBoard(board, ws)
+    } catch (error) { $('be-status').textContent = error.message }
+  })
   if (command === 'publish') return once(target, publishDraft)
   if (command === 'discard') return once(target, discardDraft)
 }

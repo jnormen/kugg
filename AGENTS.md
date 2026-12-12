@@ -24,6 +24,13 @@ with none of them.
 
 ## Completion evidence
 
+Every user-facing Add, New, Create, Import or Upload action must ship with a
+discoverable inverse in the same management view. Use Delete for owned items and
+Remove or Disconnect for links. Preserve external files. Explain the effect,
+offer cancellation and require an exact name match for workspace and board
+removal, checked again by the server. Test creation, cancellation, rejection and
+successful removal, including narrow layouts.
+
 For engine, schema or routing changes, run regression tests using a factory with
 arbitrary names, custom skills/instructions, reordered or combined work, and
 without the template's review/PR strategy. Verify recovery as well as a fresh

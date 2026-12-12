@@ -1004,6 +1004,7 @@ body.monitor-open .layout {grid-template-columns:minmax(0,1fr)}
 .ws-row .ws-name {flex:none;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ws-row small {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ws-row .btn {flex:none;min-height:26px;padding:2px 6px}
+.ws-board-actions {display:flex;flex-wrap:wrap;gap:8px}
 .skill-group summary {cursor:pointer}.skill-group summary small {margin-left:10px}
 .skill-group > .metric-note {margin:0 0 10px}
 .skill-group > [data-create] {margin:0 0 14px}
@@ -1035,6 +1036,14 @@ body.monitor-open .layout {grid-template-columns:minmax(0,1fr)}
 .skill-editor select {background:var(--sunken);color:var(--text);border:1px solid var(--line-strong);border-radius:6px;padding:8px;font:inherit}
 .skill-editor label.check {display:flex;align-items:center;gap:8px}
 .skill-editor footer {display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.skill-editor.confirm-removal {width:min(29rem,94vw);overflow-wrap:anywhere}
+.confirm-removal strong {white-space:pre-wrap;user-select:all}
+.confirm-removal input {min-width:0;width:100%;box-sizing:border-box}
+.confirm-removal [role=alert] {color:var(--stop)}
+.confirm-removal footer {justify-content:flex-end;margin-top:20px}
+.confirm-removal .danger {order:1}
+.btn.ws-remove {color:var(--stop)}
+.btn.ws-remove:hover {border-color:var(--stop);background:var(--stop-soft)}
 .run-log {width:min(70rem,96vw)}
 .run-log pre {white-space:pre-wrap;overflow-wrap:anywhere;background:var(--sunken);padding:12px;border-radius:8px;max-height:65dvh;overflow:auto;font:12px/1.5 var(--mono)}
 #new-card {white-space:nowrap}
@@ -1237,11 +1246,13 @@ body.be-resizing iframe {pointer-events:none}
   .skill-group.ws-summary {flex-wrap:wrap;padding:16px;gap:12px}
   .ws-summary h2 {flex-basis:100%}
   .ws-shortcuts {width:100%}
-  .ws-shortcuts a {flex:1}
+  .ws-shortcuts .btn {flex:1;justify-content:center;padding-inline:6px}
   .settings-open .ws-row {flex-wrap:wrap}
   .settings-open .ws-row .ws-name {max-width:calc(100% - 25px)}
   .settings-open .ws-row small {flex-basis:100%;order:1}
   .settings-open .ws-row .btn {margin-left:auto}
+  .settings-open .ws-board-actions {order:2;width:100%}
+  .settings-open .ws-board-actions .btn {flex:1;min-height:34px;justify-content:center}
 }
 .skill-group[data-workspace][draggable=true] {cursor:grab}
 .ws-open {color:inherit;text-decoration:none}

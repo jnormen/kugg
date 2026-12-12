@@ -7,6 +7,150 @@ namespace Kugg.Browser.Tests;
 public sealed class WorkspaceNavigationTests(BrowserFixture browser)
 {
     [Fact]
+    public async Task EditorCanRemoveAnInstructionFromADraftAndDiscardTheRemoval()
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-editor?board=dark-factory");
+        var file = page.Locator("#be-form label").Filter(new() { HasText = "Board instructions" }).Locator("select");
+        var remove = page.GetByRole(AriaRole.Button, new() { Name = "Delete instruction file" });
+        await Expect(file).ToHaveValueAsync("./instructions.md");
+        await file.SelectOptionAsync("+new");
+        await remove.ClickAsync();
+        await page.GetByRole(AriaRole.Alertdialog).GetByText("Keep file").ClickAsync();
+        await Expect(file).ToHaveValueAsync("./instructions/board-instructions.md");
+        await remove.ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(file).ToHaveValueAsync("");
+        await Expect(remove).ToHaveCountAsync(0);
+        await Expect(page.Locator("[data-be=discard]")).ToBeVisibleAsync();
+        await page.Locator("[data-be=discard]").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(file).ToHaveValueAsync("./instructions.md");
+    }
+
+    [Fact]
+    public async Task CardDeletionRejectsStaleConfirmationAndPreservesItsFilesAndNumber()
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        var id = workspace.Source.Id;
+        var created = await workspace.StartAsync(id, "Pick pears", tool: null, model: null);
+        Assert.Equal(HttpStatusCode.Accepted, created.Status);
+        var card = Assert.Single((await workspace.BoardAsync(workspace.Source.WorkspaceId)).Jobs).Job;
+        var stale = await workspace.PostAsync("/api/workspace/delete-card",
+            new { workspace = id, job = card.Id, name = card.Id, updated = card.Updated.AddMinutes(-1) });
+        Assert.Equal(HttpStatusCode.Conflict, stale.Status);
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-jobs");
+        await page.Locator(".job-row .monitor-open-job").ClickAsync();
+        await page.Locator("#board .card .open-btn").ClickAsync();
+        var button = page.Locator("[data-delete-card]");
+        await button.ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Alertdialog);
+        await dialog.GetByText("Keep card").ClickAsync();
+        await button.ClickAsync();
+        await dialog.GetByRole(AriaRole.Textbox).FillAsync(card.Id);
+        await dialog.GetByText("Delete card", new() { Exact = true }).ClickAsync();
+        await Expect(dialog).ToHaveCountAsync(0);
+        await Expect(page.Locator("#board .card")).ToHaveCountAsync(0);
+        Assert.Empty((await workspace.BoardAsync(workspace.Source.WorkspaceId)).Jobs);
+        Assert.Contains(Directory.EnumerateFiles(Path.Combine(workspace.Home, "cards"), "feature.md", SearchOption.AllDirectories),
+            path => File.ReadAllText(path) == "Pick pears");
+        var next = await workspace.StartAsync(id, "Pick pears", tool: null, model: null);
+        Assert.Equal(HttpStatusCode.Accepted, next.Status);
+        Assert.NotEqual(created.Text, next.Text);
+    }
+
+    [Fact]
+    public async Task BoardDeletionRequiresThePublishedNameAndPreservesTheNeighbour()
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        const string id = "demo-workspace/orchard";
+        const string name = "Spring harvest";
+        var creation = await workspace.PostAsync("/api/board-editor/create", new
+        {
+            repository = workspace.Source.RepositoryId, id = "orchard", name, template = false
+        });
+        Assert.Equal(HttpStatusCode.OK, creation.Status);
+        var folder = workspace.Folder("orchard");
+        Assert.Equal(HttpStatusCode.Conflict, (await workspace.PostAsync("/api/board-editor/delete", new { id, name = "orchard" })).Status);
+        Assert.True(File.Exists(Path.Combine(folder, "board.yaml")));
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-workspaces");
+        await page.Locator($"[data-edit-board='{id}']").ClickAsync();
+        await page.Locator("[data-be=delete]").ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Alertdialog);
+        await Expect(dialog).ToContainTextAsync(name);
+        await dialog.GetByText("Keep board").ClickAsync();
+        await page.Locator("[data-monitor=workspaces]").ClickAsync();
+        await page.SetViewportSizeAsync(390, 844);
+        await page.Locator($"[data-delete-board='{id}']").ClickAsync();
+        var input = dialog.GetByRole(AriaRole.Textbox);
+        var confirm = dialog.GetByRole(AriaRole.Button, new() { Name = "Delete board" });
+        await input.FillAsync("orchard");
+        await Expect(confirm).ToBeDisabledAsync();
+        await input.FillAsync(name);
+        await confirm.ClickAsync();
+        await Expect(dialog).ToHaveCountAsync(0);
+        await Expect(page.Locator("[data-edit-board]")).ToHaveCountAsync(1);
+        await Expect(page.Locator("[data-edit-board]")).ToHaveAttributeAsync("data-edit-board", workspace.Source.Id);
+        Assert.False(Directory.Exists(folder));
+        await page.ReloadAsync();
+        await Expect(page.Locator("[data-edit-board]")).ToHaveCountAsync(1);
+    }
+
+    [Fact]
+    public async Task WorkspaceListRequiresTheCurrentExactNameBeforeDeletingOnlyThatWorkspace()
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        const string name = "Tea & Coffee";
+        var creation = await workspace.PostAsync("/api/workspaces/create", new { name, empty = true });
+        Assert.Equal(HttpStatusCode.OK, creation.Status);
+        using var created = System.Text.Json.JsonDocument.Parse(creation.Text);
+        var id = created.RootElement.GetProperty("id").GetString();
+        var delete = $"/api/workspaces/{id}/delete";
+        Assert.Equal(HttpStatusCode.BadRequest, (await workspace.PostAsync(delete, new { })).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await workspace.PostAsync(delete, new { name = "tea & coffee" })).Status);
+
+        await using var context = await browser.NewContextAsync(width: 390);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/");
+        var row = page.Locator($"[data-workspace='{id}']");
+        var button = row.GetByRole(AriaRole.Button, new() { Name = "Delete workspace " + name });
+        await button.ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Alertdialog);
+        var input = dialog.GetByRole(AriaRole.Textbox);
+        var confirm = dialog.GetByRole(AriaRole.Button, new() { Name = "Delete workspace" });
+        await Expect(input).ToBeFocusedAsync();
+        await Expect(confirm).ToBeDisabledAsync();
+        await input.FillAsync(name);
+        await Expect(confirm).ToBeEnabledAsync();
+        await input.FillAsync(name + " ");
+        await Expect(confirm).ToBeDisabledAsync();
+        await input.PressAsync("Enter");
+        await Expect(dialog).ToBeVisibleAsync();
+        await input.PressAsync("Escape");
+        await Expect(row).ToBeVisibleAsync();
+        await button.ClickAsync();
+        await Expect(input).ToHaveValueAsync("");
+        await input.FillAsync(name);
+        var rename = await workspace.PostAsync("/api/workspaces/rename", new { workspace = id, name = "Bakery" });
+        Assert.Equal(HttpStatusCode.OK, rename.Status);
+        await confirm.ClickAsync();
+        await Expect(dialog.GetByRole(AriaRole.Alert)).ToContainTextAsync("does not match");
+        await dialog.GetByText("Keep workspace").ClickAsync();
+        await page.ReloadAsync();
+        await row.Locator("[data-ws-delete]").ClickAsync();
+        await input.FillAsync("Bakery");
+        await confirm.ClickAsync();
+        await Expect(row).ToHaveCountAsync(0);
+        await Expect(page.Locator("[data-workspace=demo-workspace]")).ToBeVisibleAsync();
+    }
+
+    [Fact]
     public async Task SameBoardKeyInTwoWorkspacesKeepsJobsAndSettingsSeparate()
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();

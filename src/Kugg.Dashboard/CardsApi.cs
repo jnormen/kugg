@@ -21,6 +21,41 @@ internal sealed class CardsApi(DashboardContext context, CardRuns runs, IAgentRu
         DateTimeOffset? InterruptedAt = null, string? Consult = null, bool Stop = false, bool Remember = false, bool DiscardUnfinishedWork = false, DateTimeOffset? ReleaseAt = null);
     private sealed record NewCard(string Workspace, string Request, bool Auto = false, string? Tool = null, string? Model = null, string? Reference = null, string? Repository = null);
     private sealed record ValidatedCard(NewCard Input, string? Tool, string? Model);
+    private sealed record DeleteCard(string Workspace, string Job, string Name, DateTimeOffset Updated);
+
+    public async Task<(int, string, byte[])> DeleteAsync(HttpRequest request, CancellationToken token)
+    {
+        var (edit, error) = await TryReadBodyAsync<DeleteCard>(request, "Invalid request size.", "Invalid request.", token);
+        if (error is { } failed) return failed;
+        if (edit == null || string.IsNullOrEmpty(edit.Job) || edit.Job != edit.Name) return Text(400, "Confirm the card ID.");
+        using var hold = Workspaces.Exclusive();
+        if (context.FindBoard(edit.Workspace) is not { } target) return Text(404, "Board not found.");
+        // A transferred card is displayed as id~origin. Always change its original store.
+        var parts = edit.Job.Split('~');
+        var home = parts.Length == 1 ? target.BoardKey : parts[1];
+        if (parts.Length > 2 || !Workspaces.Boards(target.Workspace).Contains(home))
+            return Text(404, "Card not found.");
+        try
+        {
+            var source = CardStore.Runtime(target.Repo.Path, home);
+            BoardFolders.CheckTarget(KuggHome.Directory, source.StateDirectory);
+            source.Board.Update(state =>
+            {
+                var card = state.Jobs.SingleOrDefault(job => job.Id == parts[0]);
+                if (card == null || card.Updated != edit.Updated || (card.Workflow?.CurrentWorkspace ?? home) != target.BoardKey)
+                    throw new InvalidOperationException("The card changed or moved. Refresh and try again.");
+                if (card.Assignment != null || card.Owner?.IsAlive() == true)
+                    throw new InvalidOperationException("Stop the card before deleting it.");
+                // Preserve the record and job directory, including any unfinished work and the allocated ID.
+                AtomicFile.Write(Path.Combine(source.StateDirectory, $".deleted-card-{Guid.NewGuid():N}.json"),
+                    JsonSerializer.Serialize(card, BoardJson.Options));
+                state.Jobs.Remove(card);
+            });
+            return Text(200, "Card deleted.");
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException or JsonException)
+        { return Text(409, e.Message); }
+    }
 
     public async Task<(int, string, byte[])> AnswerAsync(HttpRequest request, CancellationToken token)
     {

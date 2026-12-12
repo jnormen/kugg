@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Creation was easier to find than removal
+
+**What happened.** The workspace list offered creation while deletion was an icon inside settings. A click on a generic confirmation was enough. Boards, cards and instruction files also lacked a matching removal action.
+
+**Rule.** Pair creation with visible removal and links with disconnection. Require an exact name for workspace and board removal, including a server check against current state. Test cancellation, stale confirmations, active work and isolation of archived data.
+
 ## A locally green run missed a scheduler failure before push
 
 **What happened.** The telemetry test passed locally when it ran before the agent directory existed. In build #6 another test had already created the directory, activating the scheduler. The follow-up push went out while local browser checks were still running.

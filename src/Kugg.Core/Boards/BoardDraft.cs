@@ -11,7 +11,7 @@ namespace Kugg.Boards;
 internal sealed record BoardModel(string Id, string Name, string Start, int MaxVisits, decimal? MaxCostUsd,
     List<BoardColumn> Columns, List<BoardStep> Steps, Dictionary<string, string> Texts, string? Instructions = null,
     Dictionary<string, CardTypeDefinition>? CardTypes = null, string? ResumeAfterQuestion = null, string? QuestionColumn = null, string? Color = null,
-    string Repository = BoardDefinition.RepositoryRequired);
+    string Repository = BoardDefinition.RepositoryRequired, List<string>? RemovedInstructions = null);
 
 /// <summary>A step and the board-relative file it lives in. A new step has no file yet.</summary>
 internal sealed record BoardStep(string? File, StepDefinition Step);
@@ -74,6 +74,7 @@ internal sealed class BoardDraft(string repo, string key)
     /// <summary>Keep <paramref name="model"/> as the draft, whatever rules it breaks.</summary>
     public BoardEditorState Save(string @base, BoardModel model)
     {
+        using var hold = Workspaces.Exclusive();
         var live = ReadLive();
         var stored = new Stored(@base, DateTimeOffset.Now, model);
         lock (Gate) WriteAtomically(DraftPath, JsonSerializer.Serialize(stored, Json));
@@ -314,7 +315,8 @@ internal sealed class BoardDraft(string repo, string key)
             if (field.Instructions is not { } reference) continue;
             if (!reference.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException($"{id}.{field.Id}: instructions must reference a Markdown file.");
-            if (!changes.TryGetValue(reference, out var text) || text == null) BoardDefinition.Resolve(Folder, reference);
+            if (!changes.TryGetValue(reference, out var text)) BoardDefinition.Resolve(Folder, reference);
+            else if (text == null) throw new InvalidDataException($"{reference} is removed but still used by {id}.{field.Id}.");
         }
     }
 
@@ -346,6 +348,18 @@ internal sealed class BoardDraft(string repo, string key)
         var board = BoardYamlWriter.Board(model, column => StepPaths(column, files));
         if (board != live.Board) changes["./board.yaml"] = board;
         RenderCardTypes(model, live, changes);
+        foreach (var path in model.RemovedInstructions ?? [])
+        {
+            if (string.IsNullOrEmpty(path) || model.Texts.ContainsKey(path) ||
+                !(path.StartsWith("./instructions/", StringComparison.Ordinal) && TaskFile.IsMatch(path) ||
+                  path == live.Model.Instructions && IsBoardTextFile(path)))
+                throw new InvalidDataException("Only a board instruction file can be removed.");
+            var file = BoardDefinition.Resolve(Folder, path);
+            BoardFolders.CheckTarget(Folder, file);
+            if (BoardDefinition.ReadText(file).StartsWith("---", StringComparison.Ordinal))
+                throw new InvalidDataException("Remove skills in Settings.");
+            changes[path] = null;
+        }
         foreach (var (path, text) in model.Texts.Where(t => live.Model.Texts.GetValueOrDefault(t.Key) != t.Value))
         {
             CheckTaskText(path, text, model.Instructions);

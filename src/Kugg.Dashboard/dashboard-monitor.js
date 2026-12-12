@@ -70,7 +70,7 @@ async function once(button, work) {
 // The one confirmation for every action that interrupts, removes or publishes something: what happens,
 // then yes or no. The safe choice has the focus, and a double-click on the opening button cannot reach
 // the yes button.
-function confirmAction({title, html, yes, icon, no, tone = 'danger'}) {
+function confirmAction({title, html, yes, icon, no, tone = 'danger', match}) {
   return new Promise(resolve => {
     const dialog = document.createElement('dialog')
     dialog.className = 'skill-editor confirm'
@@ -81,13 +81,56 @@ function confirmAction({title, html, yes, icon, no, tone = 'danger'}) {
       + buttonLabel(icon, yes) + '</button><button class="btn" value="no">' + esc(no) + '</button></footer></form>'
     dialog.querySelector('h2').textContent = title
     dialog.querySelector('#confirm-body').innerHTML = html
-    const confirm = dialog.querySelector('[value=yes]')
+    const form = dialog.querySelector('form'), confirm = form.querySelector('[value=yes]'), cancel = form.querySelector('[value=no]')
+    let input, busy = false, ready = false
+    const update = () => { confirm.disabled = busy || !ready || !!input && (!input.value || input.value !== match.value) }
     confirm.disabled = true
-    setTimeout(() => { confirm.disabled = false }, 400)
-    dialog.onclose = () => { dialog.remove(); resolve(dialog.returnValue === 'yes') }
+    if (match) {
+      dialog.classList.add('confirm-removal')
+      form.querySelector('footer').insertAdjacentHTML('beforebegin',
+        '<label><span>Type <strong></strong> to confirm</span><input name="confirmation" autocapitalize="off" autocomplete="off" spellcheck="false"></label><div role="alert"></div>')
+      form.querySelector('label strong').textContent = match.value
+      input = form.elements.confirmation
+      input.oninput = update
+      dialog.oncancel = event => { if (busy) event.preventDefault() }
+      form.onsubmit = async event => {
+        if (event.submitter === cancel && !busy) return
+        event.preventDefault()
+        update()
+        if (confirm.disabled) return
+        busy = cancel.disabled = input.readOnly = true
+        update()
+        confirm.setAttribute('aria-busy','true')
+        try {
+          await match.send(input.value)
+          dialog.close('yes')
+        } catch (error) {
+          form.querySelector('[role=alert]').textContent = error.message
+          busy = cancel.disabled = input.readOnly = false
+          confirm.removeAttribute('aria-busy')
+          update()
+        }
+      }
+    }
+    const timer = setTimeout(() => { ready = true; update() }, 400)
+    dialog.onclose = () => { clearTimeout(timer); dialog.remove(); resolve(dialog.returnValue === 'yes') }
     document.body.append(dialog)
     dialog.showModal()
-    dialog.querySelector('[value=no]').focus()
+    ;(input || cancel).focus()
+  })
+}
+
+function confirmRemoval({noun, name, detail, effect, path, body, disconnect = false}) {
+  const action = disconnect ? 'Disconnect' : 'Delete'
+  return confirmAction({
+    title: action + ' ' + noun + '?', icon: disconnect ? 'repo' : 'trash',
+    yes: action + ' ' + noun, no: 'Keep ' + noun,
+    html: '<p class="metric-note">' + esc(detail) + '</p><p>' + esc(effect) + '</p>',
+    match: {value: name, send: async typed => {
+      const result = await fetch(path, {method: 'POST', headers: {'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},
+        body: JSON.stringify({...body, name: typed})})
+      if (!result.ok) throw Error(await result.text() || 'Could not ' + action.toLowerCase() + ' this ' + noun + '.')
+    }}
   })
 }
 
@@ -1102,6 +1145,25 @@ function workspaceOrigin(ws) {
     : '<span class="ws-origin" title="Stored in Kugg’s workspace folder">GLOBAL</span>'
 }
 
+function workspaceRemoveButton(ws, compact = false) {
+  const action = ws.repositoryRoot ? 'Disconnect' : 'Delete'
+  return `<button type="button" class="btn ws-remove" data-ws-delete aria-label="${action} workspace ${esc(ws.name)}">
+    ${buttonLabel(ws.repositoryRoot ? 'repo' : 'trash', compact ? action : action + ' workspace')}</button>`
+}
+
+async function removeWorkspace(ws) {
+  const disconnect = !!ws.repositoryRoot
+  const removed = await confirmRemoval({
+    noun:'workspace', name:ws.name, disconnect,
+    detail:disconnect ? ws.workspaceFolder : 'Global · ' + ws.id + ' · ' + ws.boards.length + (ws.boards.length === 1 ? ' board' : ' boards'),
+    effect:disconnect
+      ? 'This disconnects the workspace from this machine and pauses its schedules. All repository files stay in place. You can reopen it later.'
+      : 'Kugg will archive this workspace, including its boards, cards, drafts and skills, and stop its schedules. Linked repositories stay on disk. You cannot undo this here.',
+    path:'/api/workspaces/' + encodeURIComponent(ws.id) + '/delete', body:{repositoryRoot:ws.repositoryRoot}
+  })
+  if (removed) location.replace('/')
+}
+
 function workspaceRow(ws,view) {
   const kinds=data.repos.filter(r=>r.teamId===ws.id).flatMap(repo=>repo.jobs.map(e=>jobKind(cardStatus(e.job,e.live))))
   const waiting=kinds.filter(kind=>kind==='needs').length
@@ -1113,7 +1175,24 @@ function workspaceRow(ws,view) {
     <div class="ws-shortcuts">
       <a class="btn" href="${workspaceLink(ws.id)}">${icon('job')} Jobs</a>
       <a class="btn" href="${workspaceLink(ws.id,'boards')}">${icon('board')} Boards</a>
+      ${workspaceRemoveButton(ws,true)}
     </div></section>`
+}
+
+async function removeBoard(board, ws) {
+  const follows = ws.mode === 'follow-template' && ws.templates.includes(board.workspaceId)
+  const effect = 'Kugg will archive this board, its cards and draft. Other boards and Git branches stay in place.'
+    + (ws.repositoryRoot ? ' This edits the workspace YAML in your checkout.' : '')
+    + (follows ? ' This stops following its template.' + (ws.templates.length === 1 ? ' The workspace will switch to local mode.' : '') : '')
+  const removed = await confirmRemoval({
+    noun:'board', name:board.workspaceName, detail:ws.name + ' · ' + board.id, effect,
+    path:'/api/board-editor/delete', body:{id:board.id, repositoryRoot:ws.repositoryRoot}
+  })
+  if (removed) {
+    if (monitorView === 'editor') location.replace('#view-workspaces')
+    await pollLoop()
+    await renderWorkspaces(true)
+  }
 }
 
 function workspaceOverview(ws) {
@@ -1124,17 +1203,20 @@ function workspaceOverview(ws) {
     ${ws.loadError?`<div class="be-alert" role="alert"><b>Workspace could not be loaded</b><p>${esc(ws.loadError)}</p></div>`:''}
     <p class="metric-note">${ws.mode==='follow-template'?'Follows '+esc(ws.templates.join(', '))+'. Workspace definitions are replaced at startup.':ws.mode==='local'?'Local workspace.':'Workspace settings could not be read.'}</p>
     <p class="ws-actions"><button type="button" class="btn" data-ws-rename="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('edit','Edit workspace')}</button>
-      <button type="button" class="btn quiet" data-ws-delete aria-label="${ws.repositoryRoot?'Disconnect':'Delete'} ${esc(ws.name)}" title="${ws.repositoryRoot?'Disconnect':'Delete'} workspace">${ws.repositoryRoot?'Disconnect':actionIcon('trash')}</button></p>
+      ${workspaceRemoveButton(ws)}</p>
     <p role="status" class="metric-note"></p></section>
     <section class="skill-group"><h2>Boards <small>${boards.length}</small></h2>
       <p class="ws-actions"><button type="button" class="btn" data-ws-board>${buttonLabel('plus','New board')}</button></p>
       ${boards.map(b=>`<div class="ws-row">${icon('board')}<span class="ws-name">${esc(b.workspaceName)}</span><small>${esc(b.workspaceId)}</small>
-        <a class="btn" data-edit-board="${esc(b.id)}" href="#view-editor?board=${encodeURIComponent(b.workspaceId)}">${buttonLabel('edit','Edit board')}</a></div>`).join('')}
+        <div class="ws-board-actions">
+          <a class="btn" data-edit-board="${esc(b.id)}" href="#view-editor?board=${encodeURIComponent(b.workspaceId)}">${buttonLabel('edit','Edit board')}</a>
+          <button type="button" class="btn ws-remove" data-delete-board="${esc(b.id)}" aria-label="Delete board ${esc(b.workspaceName)}">${buttonLabel('trash','Delete board')}</button>
+        </div></div>`).join('')}
     </section>
     <section class="skill-group"><h2>Repositories <small>${ws.repositories.length}</small></h2>
-      <p class="ws-actions" ${ws.repositoryRoot?'hidden':''}><button type="button" class="btn" data-repo-add="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('plus','New repository')}</button></p>
+      <p class="ws-actions" ${ws.repositoryRoot?'hidden':''}><button type="button" class="btn" data-repo-add="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('plus','Add repository')}</button></p>
       ${ws.repositories.map(r=>`<div class="ws-row">${actionIcon('repo')}<span class="ws-name" title="${esc(r.identity)}">${esc(r.name)}</span><small>${esc(r.path)}${r.present?'':' · not on this machine'}</small>
-        <button type="button" class="btn quiet" ${ws.repositoryRoot?'hidden':''} data-repo-remove="${esc(ws.id)}" data-path="${esc(r.path)}" data-name="${esc(r.name)}" title="Remove repository" aria-label="Remove ${esc(r.name)}">${actionIcon('trash')}</button></div>`).join('') || '<p>No repository yet. A card that needs one waits until one is chosen.</p>'}
+        <button type="button" class="btn ws-remove" ${ws.repositoryRoot?'hidden':''} data-repo-remove="${esc(ws.id)}" data-path="${esc(r.path)}" data-name="${esc(r.name)}" title="Remove repository" aria-label="Remove ${esc(r.name)}">${buttonLabel('trash','Remove')}</button></div>`).join('') || '<p>No repository yet. A card that needs one waits until one is chosen.</p>'}
       <p role="status" class="metric-note"></p></section>`
 }
 
@@ -1167,7 +1249,8 @@ async function renderWorkspaces(force=false) {
     setHtml(host,html)
     for(const row of host.querySelectorAll('[data-workspace]')) {
       row.draggable=list.length>1
-      row.onclick=event=>{if(!event.target.closest('a')) row.querySelector('.ws-open').click()}
+      row.onclick=event=>{if(!event.target.closest('a,button')) row.querySelector('.ws-open').click()}
+      row.querySelector('[data-ws-delete]').onclick=()=>removeWorkspace(list.find(ws=>ws.id===row.dataset.workspace))
     }
     bindWorkspaceOrder(host)
     playEntrance()
@@ -1182,18 +1265,11 @@ async function renderWorkspaces(force=false) {
   setHtml(host,html)
   playEntrance()
   host.querySelector('[data-ws-board]').onclick=event=>openNewBoard(event.currentTarget)
-  const row=host.querySelector('[data-workspace]')
-  const remove=row.querySelector('[data-ws-delete]')
-  remove.onclick=()=>once(remove,async()=>{
-    if(ws.repositoryRoot) {
-      if(!await confirmAction({title:'Disconnect '+ws.name+'?',icon:'repo',yes:'Disconnect',no:'Keep workspace',
-        html:'<p>Remove the link from this machine. All files in the repository stay in place. You can open the workspace again later.</p>'})) return
-    } else if(!await confirmAction({title:'Delete '+ws.name+'?',icon:'trash',yes:'Delete workspace',no:'Keep workspace',
-      html:'<p>Its boards, cards, drafts and skills will disappear from Kugg. Kugg keeps an internal archive. Linked Git repositories and their files stay on disk.</p>'})) return
-    const result=await fetch('/api/workspaces/'+encodeURIComponent(ws.id)+'/delete',{method:'POST',headers:{'X-Kugg-Dashboard':'workspace'}})
-    if(!result.ok){row.querySelector('[role=status]').textContent=await result.text();return}
-    location.replace('/')
-  })
+  host.querySelector('[data-ws-delete]').onclick=()=>removeWorkspace(ws)
+  for (const button of host.querySelectorAll('[data-delete-board]')) {
+    const board = data.repos.find(b=>b.id===button.dataset.deleteBoard)
+    button.onclick=()=>removeBoard(board,ws)
+  }
   for(const add of host.querySelectorAll('[data-repo-add]')) add.onclick=()=>openRepositoryDialog(add,()=>renderWorkspaces(true))
   const rename=host.querySelector('[data-ws-rename]')
   rename.onclick=()=>openRenameDialog(rename,ws)

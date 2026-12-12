@@ -28,6 +28,33 @@ public sealed class BoardDraftTests : IDisposable
     }
 
     [Fact]
+    public void DeletingAnInstructionOnlyTakesEffectOnPublishAndRefusesSharedOrUnrelatedFiles()
+    {
+        using var hold = Workspaces.Exclusive();
+        BoardDraft.CreateEmpty(_repo, "fresh", "Orchard");
+        var ws = WorkspaceRepos.Join(_repo);
+        Workspaces.AddBoard(ws, "fresh");
+        WorkspaceDocuments.Export(ws, "fresh");
+        var board = new BoardDraft(_repo, "fresh");
+        var opened = board.Open();
+        var file = Path.Combine(BoardFolders.DirectoryFor(_repo, "fresh"), "instructions", "work.md");
+        const string relative = "./instructions/work.md";
+        var model = opened.Model with { RemovedInstructions = [relative] };
+        model.Texts.Remove(relative);
+        Assert.NotNull(board.Save(opened.Base, model).Problem);
+        Assert.NotNull(board.Save(opened.Base, model with { RemovedInstructions = ["./config.md"] }).Problem);
+        model.Columns[0].Instructions = null;
+        Assert.Null(board.Save(opened.Base, model).Problem);
+        Assert.True(System.IO.File.Exists(file));
+        board.Discard();
+        Assert.True(System.IO.File.Exists(file));
+        board.Save(opened.Base, model);
+        board.Publish();
+        WorkspaceDocuments.LoadLocal(ws);
+        Assert.False(System.IO.File.Exists(file));
+    }
+
+    [Fact]
     public void Publish_RefusesToOverwriteAWorkspaceDocumentEditedDuringTheDraft()
     {
         var draft = Template();

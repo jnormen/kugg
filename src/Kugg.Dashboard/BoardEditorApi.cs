@@ -16,6 +16,7 @@ internal sealed class BoardEditorApi(DashboardContext context)
     /// <param name="NewWorkspace">The name of a workspace to make for the board, instead of an existing owner.</param>
     private sealed record NewBoardRequest(string Repository, string Id, string Name, bool Template, string? Instructions = null, string? NewWorkspace = null, string? RepositoryMode = null);
     private sealed record BoardTextRequest(string Id, string Base, BoardModel Model, string Path, string Text);
+    private sealed record DeleteBoardRequest(string Id, string Name, string? RepositoryRoot = null);
 
     private const long MaxBoardRequest = 4 * 1024 * 1024;
 
@@ -67,6 +68,18 @@ internal sealed class BoardEditorApi(DashboardContext context)
     /// as JSON from this dashboard; the YAML is written by a serializer.</summary>
     public Task<(int, string, byte[])> CreateAsync(HttpRequest request, CancellationToken token) =>
         ReadAsync<NewBoardRequest>(request, CreateBoard, token);
+
+    public Task<(int, string, byte[])> DeleteAsync(HttpRequest request, CancellationToken token) =>
+        ReadAsync<DeleteBoardRequest>(request, edit =>
+        {
+            if (string.IsNullOrEmpty(edit?.Name)) return Text(400, "Confirm the board name.");
+            using var hold = Workspaces.Exclusive();
+            if (context.FindBoard(edit.Id) is not { } board) return Text(404, "Board not found.");
+            if (edit.RepositoryRoot != board.Workspace.RepositoryRoot) return Text(409, "The workspace changed. Refresh and try again.");
+            try { BoardRemoval.Archive(board.Workspace, board.BoardKey, edit.Name); }
+            catch (JsonException) { return Text(409, "The card store could not be read. Repair it before deleting this board."); }
+            return Text(200, "Board deleted.");
+        }, token);
 
     public Task<(int, string, byte[])> TextAsync(HttpRequest request, CancellationToken token) =>
         ReadAsync<BoardTextRequest>(request, SaveText, token);

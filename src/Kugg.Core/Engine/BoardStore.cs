@@ -68,7 +68,7 @@ public sealed class BoardStore(string stateDirectory)
         }));
     }
 
-    private FileStream AcquireLock()
+    internal FileStream AcquireLock()
     {
         Directory.CreateDirectory(stateDirectory);
         for (var attempt = 0; ; attempt++)
