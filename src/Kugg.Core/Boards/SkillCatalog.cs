@@ -17,6 +17,7 @@ internal sealed record SkillEntry(
     /// it can be opened and mended, but what it declares (access, tools, models) is unknown: no
     /// step may run it as if it declared nothing.</summary>
     public string? HeaderError { get; init; }
+    public int HeaderLines { get; init; }
 }
 
 /// <summary>
@@ -207,7 +208,7 @@ internal static class SkillCatalog
         }
     }
 
-    private static SkillEntry? ResolveInMap(string skillId, IReadOnlyDictionary<string, SkillEntry> all)
+    internal static SkillEntry? ResolveInMap(string skillId, IReadOnlyDictionary<string, SkillEntry> all)
     {
         if (all.TryGetValue(skillId, out var exact)) return exact;
         if (!skillId.Contains('/'))
@@ -225,12 +226,16 @@ internal static class SkillCatalog
         string? headerError = null;
         try { profile = SkillProfile.Parse(text); }
         catch (InvalidDataException e) { profile = new(null, null, null, [], null, null, [], [], text); headerError = e.Message; }
-        var files = Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
-            .Where(f => !File.GetAttributes(f).HasFlag(FileAttributes.ReparsePoint))
+        var files = Directory.EnumerateFiles(directory, "*", new EnumerationOptions
+            { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false })
             .Select(f => Path.GetRelativePath(directory, f).Replace('\\', '/'))
             .Order(StringComparer.Ordinal)
             .ToList();
-        return new(id, folder, name, scope, directory, skillFile, profile, files) { HeaderError = headerError };
+        return new(id, folder, name, scope, directory, skillFile, profile, files)
+        {
+            HeaderError = headerError,
+            HeaderLines = text.ReplaceLineEndings("\n").Count(c => c == '\n') - profile.Body.ReplaceLineEndings("\n").Count(c => c == '\n')
+        };
     }
 
     private static bool IsPlainFile(string path) =>

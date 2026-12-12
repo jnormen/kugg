@@ -67,6 +67,7 @@ kugg run "Add pagination to the orders API"
 | `kugg resume` | Resume a failed or stopped card. |
 | `kugg status` | Check the server, active cards and agent connections. |
 | `kugg init` | Repeat setup after changing agent CLIs. |
+| `kugg skillspector install` | Install the optional static [skill scanner](docs/workspace.md#check-a-skill) on the local dashboard host. Use `kugg skillspector check` or `kugg skillspector remove` to verify or remove it. |
 | `kugg skillopt install` | Install the optional SkillOpt tool in a private Python environment. Use `kugg skillopt check` to check PyPI. |
 | `kugg down` | Stop the local server and keep your boards and cards. |
 

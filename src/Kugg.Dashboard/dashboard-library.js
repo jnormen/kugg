@@ -15,8 +15,8 @@ const DashboardLibrary = (() => {
     if (!response.ok) throw Error(await response.text() || 'Could not load this item.')
     return text ? response.text() : response.json()
   }
-  async function post(url, payload) {
-    const response = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'}, body:JSON.stringify(payload)})
+  async function post(url, payload, signal) {
+    const response = await fetch(url, {signal,method:'POST', headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'}, body:JSON.stringify(payload)})
     if (!response.ok) throw Error(await response.text() || 'Could not save this change.')
     return response
   }
@@ -52,7 +52,7 @@ const DashboardLibrary = (() => {
     const host = $('monitor-body')
     if (DEMO_MODE) return setHtml(host, '<p class="lane-empty">Open a workspace to manage skills and decisions.</p>')
     const key = JSON.stringify(boards.map(b => [b.id, b.workspaceName]))
-    if (visit && (visit.key === key || visit.editing || visit.busy || visit.dialog?.open)) return
+    if (visit && (visit.key === key || visit.editing || visit.busy || visit.dialog?.open || visit.scan)) return
     const state = visit = {key}
     const memory = monitorView === 'memory', noun = memory ? 'decision' : 'skill'
     const params = new URLSearchParams(location.hash.split('?')[1])
@@ -177,7 +177,7 @@ const DashboardLibrary = (() => {
       selected = item
       markSelection()
       file = nextFile || mainFile
-      tab = nextFile ? 'Files' : 'Overview'
+      tab = nextFile ? 'Files' : tab === 'Quality' && !message ? 'Quality' : 'Overview'
       read(message)
     }
     async function read(message) {
@@ -194,6 +194,100 @@ const DashboardLibrary = (() => {
         if (active() && current === request) failure(error, () => read())
       }
     }
+    // Keep progress visible while the user reads another skill. Requests capture the
+    // board and scope at the start, even if the board picker changes during a batch.
+    const activity = document.createElement('div')
+    activity.className = 'lib-activity'
+    activity.hidden = true
+    host.prepend(activity)
+    const scanTarget = item => ({...target(item.scope), id:item.id})
+    function scanRequest(input, run, signal) {
+      return post('/api/skills/scan',{...input,run},signal).then(response => response.json())
+    }
+    function scanOutput(report) {
+      const states = {
+        unavailable:'SkillSpector is unavailable on this server.',
+        unscanned:'No scan yet.', stale:'Files or scanner changed. Scan again.',
+        partial:'Incomplete scan. Some content could not be inspected.',
+        complete:report.total ? 'Scan complete.' : 'No findings in this static scan.'
+      }
+      const findings = report.findings || []
+      const date = ['partial','complete'].includes(report.state) ? ' · ' + new Date(report.scanned).toLocaleString() : ''
+      return `<p class="${report.state === 'complete' && !report.total ? 'lib-success' : ''}">${esc(states[report.state])}${esc(date)}</p>`
+        + (report.total ? `<strong>${report.total} finding${report.total === 1 ? '' : 's'}${report.total > findings.length ? ' · first '+findings.length+' shown' : ''}</strong>` : '')
+        + findings.map(f => `<div class="lib-finding"><strong>${esc(f.severity)} ${esc(f.rule)}</strong> <code>${esc(f.file)}${f.line ? ' · line '+esc(f.line) : ''}</code>
+            <p>${esc(f.explanation || f.finding)}</p>${f.recommendation ? `<p class="metric-note">${esc(f.recommendation)}</p>` : ''}</div>`).join('')
+    }
+    async function showReport() {
+      const output = find('[data-report]')
+      if (!output) return
+      const id = ++reportRequest
+      try {
+        const report = await scanRequest(scanTarget(selected),false)
+        if (id === reportRequest && output.isConnected) output.innerHTML = scanOutput(report)
+      } catch (e) { if (id === reportRequest) output.textContent = e.message }
+    }
+    let reportRequest = 0
+    async function scanBatch(entries) {
+      const controller = new AbortController()
+      state.scan = controller
+      const queue = entries.map(scanTarget)
+      let done = 0, findings = 0, incomplete = 0
+      const notes = []
+      activity.hidden = false
+      activity.innerHTML = '<span role="status"></span><button class="btn quiet">Cancel scan</button>'
+      activity.querySelector('button').onclick = () => controller.abort()
+      function toggle() {
+        for (const button of document.querySelectorAll('.lib [data-scan],.lib [data-scan-all],.lib [data-upload],#monitor-controls [data-skill-upload]')) button.disabled = !!state.scan
+      }
+      toggle()
+      for (const input of queue) {
+        activity.querySelector('span').textContent = `Scanning ${done+1} of ${queue.length} · ${input.id}`
+        try {
+          const result = await scanRequest(input,true,controller.signal)
+          if (result.state !== 'complete') incomplete++
+          findings += result.total || 0
+          if (result.state !== 'complete' || result.total) notes.push(`${input.id} · ${result.state} · ${result.total || 0} findings`)
+        } catch (error) {
+          if (controller.signal.aborted) break
+          incomplete++
+          notes.push(input.id + ' · ' + error.message)
+        }
+        done++
+        if (done < queue.length && selected?.scope === input.scope && selected.id === input.id) showReport()
+      }
+      if (!active()) return
+      state.scan = null
+      toggle()
+      const summary = (controller.signal.aborted ? 'Scan cancelled · ' : '') + `${done} of ${queue.length} processed · ${incomplete ? incomplete+' incomplete · ' : ''}${findings} finding${findings === 1 ? '' : 's'}`
+      activity.innerHTML = (notes.length ? `<details ${queue.length === 1 ? 'open' : ''}><summary>${esc(summary)} · Review results</summary>
+        ${notes.map(n => `<p>${esc(n)}</p>`).join('')}</details>` : `<span role="status">${esc(summary)}</span>`)
+        + '<button class="btn quiet">Dismiss</button>'
+      activity.querySelector('button').onclick = () => { activity.hidden = true }
+      showReport()
+    }
+    function quality(item, use, copies) {
+      const {errors,suggestions,estimatedTokens} = item.quality
+      const advice = [...suggestions]
+      if (!use.rows.length && !use.unavailable.length) advice.push('No assignments found on published boards in this workspace.')
+      const issues = (label,values) => values.length ? `<div class="lib-issues"><strong>${label}</strong>
+        <ul>${values.map(v => '<li>'+esc(v)+'</li>').join('')}</ul></div>` : ''
+      const blocked = catalog.shared ? 'Open a local dashboard on the machine with the CLI sessions to optimize.'
+        : item.scope === 'board' ? 'SkillOpt supports workspace and global skills. This board copy is separate.'
+        : item.scope === 'global' && copies.some(s=>s.scope === 'workspace') ? 'Select the workspace copy to optimize this skill.'
+        : item.headerError ? 'Repair the skill header before optimizing.' : ''
+      const disabled = state.scan ? 'disabled' : ''
+      return `<section class="lib-check"><div><h3>Validation</h3><span>≈ ${estimatedTokens.toLocaleString()} tokens · instructions only</span></div>
+        ${errors.length ? issues('Needs attention',errors) : '<p class="lib-success">No header or reference errors found.</p>'}
+        ${issues('Suggestions',advice)}</section>
+        <section class="lib-check"><div><h3>Security</h3>${catalog.scanner ? `<button class="btn" data-scan ${disabled}>Scan</button><button class="btn quiet" data-scan-all title="Scan every skill in the selected source, including hidden search results" ${disabled}>Scan all (${items.length})</button>` : ''}</div>
+        <p class="metric-note">SkillSpector ${esc(catalog.scannerVersion)} · No model calls. Dependency names and versions may be sent to OSV.dev.</p>
+        ${catalog.scanner ? '<div data-report role="status">Reading last scan…</div>' :
+          catalog.shared ? '<p>Scanner unavailable. Ask the server administrator to configure SkillSpector.</p>' :
+          '<details><summary>Scanner not installed · Setup</summary><p>On the dashboard host, run <code>kugg skillspector install</code> and reopen Skills. Requires Git and either uv or Python 3.10+. Use <code>kugg skillspector check</code> to verify or <code>kugg skillspector remove</code> to uninstall.</p></details>'}</section>
+        <section class="lib-check"><div><h3>Optimization</h3><button class="btn" data-optimize-skill ${blocked ? 'disabled' : ''}>Optimize</button></div>
+        <p class="metric-note">${blocked || 'SkillOpt uses model tokens and recent repository sessions, which may include other tasks. Review proposals in Agents → History before applying.'}</p></section>`
+    }
     function draw(message = '') {
       const item = selected, companion = file !== mainFile
       const use = memory ? null : usages(maps, item, board)
@@ -202,7 +296,7 @@ const DashboardLibrary = (() => {
         ? `<label>Source <select aria-label="Skill version">${options(copies.map((s,i) => [s.scope,scopes[s.scope] + (i ? ' · Overridden' : ' · Active')]),item.scope)}</select></label>`
         : esc(memory ? board.workspaceName : scopes[item.scope])
       const tabs = memory ? '' : `<div class="lib-tabs" role="group" aria-label="Skill details">
-        ${['Overview','Files','Used in'].map(name => `<button data-section="${name}" aria-pressed="${tab === name}">${name}</button>`).join('')}</div>`
+        ${['Overview','Files','Used in','Quality'].map(name => `<button data-section="${name}" aria-pressed="${tab === name}">${name}${name === 'Quality' && item.quality.errors.length ? ' ('+item.quality.errors.length+')' : ''}</button>`).join('')}</div>`
       pane.innerHTML = `<div class="lib-head"><div class="lib-meta"><code>${esc(item.id)}</code>${sourcePicker}</div>
         <div class="lib-title"><h2 tabindex="-1">${esc(title(item))}</h2>
         <button class="btn" data-edit>${buttonLabel('edit',companion ? 'Edit file' : 'Edit ' + noun)}</button></div>
@@ -216,6 +310,8 @@ const DashboardLibrary = (() => {
         content = `<div class="lib-actions"><button class="btn" data-upload>${buttonLabel('upload','Upload file')}</button>${del}</div>
           <div class="skill-files">${[mainFile,...item.files].map(name => `<button class="btn quiet" aria-pressed="${file === name}" data-file="${esc(name)}">${esc(name)}</button>`).join('')}</div>
           <pre class="lib-code">${esc(source)}</pre>`
+      } else if (tab === 'Quality') {
+        content = quality(item,use,copies)
       } else if (tab === 'Used in') {
         content = `<h3>Published boards in this workspace</h3>` + (use.rows.map(({source:b,step,agent,role}) =>
           `<a class="lib-use" href="${esc(detailUrl(b,step.id))}"><span><small>${esc(b.workspaceName)} / ${esc(step.name)}</small>${esc(agent.name || agent.id)}</span><small>${role}</small>${actionIcon('right')}</a>`).join('')
@@ -241,8 +337,19 @@ const DashboardLibrary = (() => {
         showList(item.id)
       }
       find('[data-edit]').onclick = () => edit(false)
+      if (tab === 'Quality') {
+        showReport()
+        if (catalog.scanner) {
+          find('[data-scan]').onclick = () => scanBatch([item])
+          find('[data-scan-all]').onclick = () => scanBatch(items)
+        }
+        find('[data-optimize-skill]').onclick = e => once(e.currentTarget,()=>FactoryAgents.optimizeSkill(item))
+      }
       if (find('[data-remove]')) find('[data-remove]').onclick = remove
-      if (find('[data-upload]')) find('[data-upload]').onclick = () => upload(item)
+      if (find('[data-upload]')) {
+        find('[data-upload]').disabled = !!state.scan
+        find('[data-upload]').onclick = () => upload(item)
+      }
       for (const button of pane.querySelectorAll('[data-section]')) button.onclick = () => {
         tab = button.dataset.section
         if (companion) { file = mainFile; read() }
@@ -359,6 +466,7 @@ const DashboardLibrary = (() => {
       dialog.innerHTML = `<form><h2 id="lib-upload-title">${item ? 'Upload files to '+esc(item.id) : 'Upload skills'}</h2>
         ${item ? `<p>${esc(scopeName(item.scope))}</p>` : destination(filter.value || 'workspace')}
         <p class="metric-note">${item ? 'Upload SKILL.md or companion files.' : 'Each Markdown file becomes a skill in this folder.'} Matching files will be replaced.</p>
+        <p class="metric-note">${catalog.scanner ? 'Uploads are scanned without model calls. Package names and versions may be sent to OSV.dev.' : 'Security scanner unavailable. See Quality for setup.'}</p>
         <label>Files<input type="file" name="files" multiple required accept="${item ? '.md,.txt,.json,.yaml,.yml,.sh,.ps1,.cs,.ts,.js,.py' : '.md'}"></label>
         <p role="alert"></p><footer><button type="submit" class="btn primary">${buttonLabel('upload','Upload')}</button>
         <button type="button" class="btn">Cancel</button></footer></form>`
@@ -377,6 +485,7 @@ const DashboardLibrary = (() => {
           const response = await post('/api/skills/upload',{...target(scope),folder:item ? null : folderOf(form) || null,skill:item?.id || null,files})
           const {uploaded} = await response.json()
           dialog.close()
+          if (catalog.scanner) scanBatch([...new Set(uploaded.map(f => f.id))].map(id => ({scope,id})))
           refresh(uploaded[0].id,scope,item ? uploaded[0].file : null,'Uploaded')
         } catch (error) {
           state.busy = form.inert = false
@@ -408,5 +517,5 @@ const DashboardLibrary = (() => {
     if (!memory) controls.querySelector('[data-skill-upload]').onclick = () => upload()
     load(skillId)
   }
-  return {render, canLeave, leave() { visit?.dialog?.close(); visit = null }}
+  return {render, canLeave, leave() { visit?.scan?.abort(); visit?.dialog?.close(); visit = null }}
 })()

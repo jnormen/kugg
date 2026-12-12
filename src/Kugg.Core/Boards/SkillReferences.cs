@@ -143,7 +143,7 @@ internal static class SkillReferences
 
     /// <summary>The segments of <paramref name="target"/> taken from the folder of <paramref name="from"/>,
     /// or null when it climbs above the skills folder or has a segment no skill file may have.</summary>
-    private static List<string>? Combine(string from, string target)
+    internal static List<string>? Combine(string from, string target)
     {
         var parts = from.Split('/').SkipLast(1).ToList();
         foreach (var segment in target.Split('/'))

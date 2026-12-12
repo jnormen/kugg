@@ -59,6 +59,9 @@ static CommandApp BuildApp()
         cfg.AddCommand<SkillOptCommand>("skillopt")
             .WithDescription("Install, check or update the optional SkillOpt tool in a private Python environment.");
 
+        cfg.AddCommand<SkillSpectorCommand>("skillspector")
+            .WithDescription("Install, check or remove Kugg's optional static skill scanner.");
+
         cfg.AddCommand<UpdateCommand>("update")
             .WithDescription("Check for and install a newer version of the kugg CLI.");
 

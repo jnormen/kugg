@@ -118,6 +118,7 @@ public sealed partial class DashboardServer
         skills.MapGet("", (string? workspace, string? board) => Result(SkillsApi.List(workspace, board)));
         skills.MapGet("/file", (string? scope, string? workspace, string? board, string? id, string? file) =>
             Result(SkillsApi.ReadFile(scope, workspace, board, id, file)));
+        skills.MapPost("/scan", async (HttpRequest request) => Result(await SkillsApi.ScanAsync(request, token)));
         skills.MapPost("/save", async (HttpRequest request) => Result(await SkillsApi.SaveAsync(request, token)));
         skills.MapPost("/upload", async (HttpRequest request) => Result(await SkillsApi.UploadAsync(request, token)));
         skills.MapPost("/delete", async (HttpRequest request) => Result(await SkillsApi.DeleteAsync(request, token)));

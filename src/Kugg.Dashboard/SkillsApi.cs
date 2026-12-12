@@ -7,10 +7,10 @@ using static Kugg.Dashboard.DashboardHttp;
 
 namespace Kugg.Dashboard;
 
-/// <summary>Two-tier skill library API (<c>/api/skills</c>): browse global and workspace skills
+/// <summary>Board, workspace and global skill library API (<c>/api/skills</c>): browse global and workspace skills
 /// grouped by folder, read/edit <c>SKILL.md</c> and companion files, and upload files into folders
 /// or skills. All writes are same-origin protected and confined to their skill root.</summary>
-internal sealed class SkillsApi(DashboardContext context)
+internal sealed class SkillsApi(DashboardContext context, bool shared = false)
 {
     private const long MaxRequestBytes = 2 * 1024 * 1024;
     private static readonly string[] DefaultFolders = ["workflow", "experts", "review", "docs", "guidelines"];
@@ -36,6 +36,8 @@ internal sealed class SkillsApi(DashboardContext context)
             ? SkillCatalog.ReadRoot(Path.Combine(boardFolder, "skills"), SkillCatalog.BoardScope)
             : [];
 
+        var visible = boardSkills.Concat(workspaceSkills).Concat(globalSkills).DistinctBy(entry => entry.Id)
+            .ToDictionary(entry => entry.Id, StringComparer.Ordinal);
         var folders = new HashSet<string>(DefaultFolders, StringComparer.Ordinal);
         foreach (var entry in globalSkills.Concat(workspaceSkills).Concat(boardSkills))
             if (entry.Folder is { Length: > 0 } folder) folders.Add(folder);
@@ -45,9 +47,12 @@ internal sealed class SkillsApi(DashboardContext context)
             WorkspaceId = wsInfo?.Id,
             WorkspaceName = wsInfo?.Name,
             Folders = folders.Order(StringComparer.Ordinal).ToArray(),
-            Global = globalSkills.Select(Describe),
-            Workspace = workspaceSkills.Select(Describe),
-            Board = boardSkills.Select(Describe),
+            Scanner = SkillScanner.Command(shared) != null,
+            Shared = shared,
+            ScannerVersion = SkillScanner.Version,
+            Global = globalSkills.Select(s => Describe(s, visible)),
+            Workspace = workspaceSkills.Select(s => Describe(s, visible)),
+            Board = boardSkills.Select(s => Describe(s, visible)),
         });
     }
 
@@ -67,6 +72,32 @@ internal sealed class SkillsApi(DashboardContext context)
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         { return Text(400, e.Message); }
+    }
+
+    private sealed record ScanRequest(string Scope, string? Workspace, string? Board, string Id, bool Run);
+
+    internal async Task<(int, string, byte[])> ScanAsync(HttpRequest request, CancellationToken token)
+    {
+        if (!context.FromThisPage(request, "workspace")) return Text(403, "Same-origin workspace request required.");
+        if (BodyLength(request) is < 1 or > 4096) return Text(400, "Invalid scan request size.");
+        ScanRequest? input;
+        try { input = await JsonSerializer.DeserializeAsync<ScanRequest>(request.Body, BoardJson.Options, token); }
+        catch (JsonException) { return Text(400, "Invalid scan request."); }
+        if (input == null || !SkillCatalog.IsSkillId(input.Id)) return Text(400, "Invalid skill ID.");
+        var root = ResolveRoot(input.Scope, input.Workspace, input.Board, out var error);
+        if (root == null) return Text(404, error ?? "Unknown scope.");
+        try
+        {
+            if (ConfinedFile.Resolve(root, input.Id + "/SKILL.md") is not { } main) return Text(404, "Skill not found.");
+            if (SkillScanner.Command(shared) is not { } command) return Json(new { state = "unavailable" });
+            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(request.HttpContext.RequestAborted, token);
+            return Json(await SkillScanner.InspectAsync(command, Path.GetDirectoryName(main)!, input.Run, cancel.Token));
+        }
+        catch (OperationCanceledException) { return Text(408, "Scan cancelled or timed out."); }
+        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException) { return Text(422, ex.Message); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
+            or JsonException or KeyNotFoundException or FormatException)
+        { return Text(422, "Could not read the skill or scanner report. Check SkillSpector and try again."); }
     }
 
     public async Task<(int, string, byte[])> SaveAsync(HttpRequest request, CancellationToken token)
@@ -274,9 +305,10 @@ internal sealed class SkillsApi(DashboardContext context)
         }
     }
 
-    private static object Describe(SkillEntry entry) => new
+    private static object Describe(SkillEntry entry, IReadOnlyDictionary<string, SkillEntry> visible) => new
     {
         entry.Id,
+        entry.HeaderError,
         entry.Folder,
         entry.Name,
         Title = entry.Profile.Name,
@@ -289,7 +321,8 @@ internal sealed class SkillsApi(DashboardContext context)
         entry.Profile.Skills,
         IsSubagent = entry.Profile.AllowedTools.Count > 0 || entry.Profile.Models.Count > 0 || entry.Profile.Skills.Count > 0 || entry.Profile.Access != null || entry.Profile.Effort != null,
         entry.Scope,
-        entry.Files,
+        Files = entry.Files.Where(f => f != "SKILL.md"),
+        Quality = SkillQuality.Check(entry, visible),
     };
 
     private static bool IsSafeCompanionPath(string relative)

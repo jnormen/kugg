@@ -57,6 +57,7 @@ jobs:
               '/Kugg.Browser.Tests/*/JobsTests/SelectingRowFocusesItsBoardCard'
               '/Kugg.Browser.Tests/*/MermaidDiagramTests/HandbookRendersOfflineOnDemandAndRedrawsWhenTheThemeChanges'
               '/Kugg.Browser.Tests/*/WorkspaceNavigationTests'
+              '/Kugg.Browser.Tests/*/SkillQualityViewTests'
               '/Kugg.Browser.Tests/*/RepolessBoardUiTests')
           fi
           dotnet test --solution Kugg.slnx -c Release --no-build "${args[@]}"
@@ -107,6 +108,30 @@ jobs:
           ARTIFACT_URL: ${{ steps.packages.outputs.artifact-url }}
         run: |
           echo "[Download test packages]($ARTIFACT_URL) · 30 days" >> "$GITHUB_STEP_SUMMARY"
+
+  skill-scan:
+    name: Skill security (advisory)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install SkillSpector 2.13.0
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/scanner"
+          "$RUNNER_TEMP/scanner/bin/python" -I -m pip --isolated install --quiet "git+https://github.com/NVIDIA/SkillSpector@091a509b3d6ba8ff5be528966e1f43c2e68cf214"
+          echo "$RUNNER_TEMP/scanner/bin" >> "$GITHUB_PATH"
+      - name: Scan packaged skills without model calls
+        run: python3.12 -I tools/scan-skills.py
+      - name: Upload skill reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: skill-scan
+          path: artifacts/skill-scan/
+          retention-days: 14
 
   release:
     if: github.repository == 'jnormen/kugg' && github.event_name == 'push' && github.ref == 'refs/heads/main'

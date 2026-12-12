@@ -152,7 +152,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     private CardFilesApi FilesApi => _files ??= new(Context);
     private GuideApi GuideApi => _guide ??= new(Context);
     private BoardEditorApi EditorApi => _editor ??= new(Context);
-    private SkillsApi SkillsApi => _skills ??= new(Context);
+    private SkillsApi SkillsApi => _skills ??= new(Context, AnyAddress || !OwnRunner);
 
     /// <summary>The host's log (Aspire shows it); null until the server is built.</summary>
     private ILogger? _logger;

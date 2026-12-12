@@ -210,13 +210,23 @@ const FactoryAgents = (() => {
     if(monitorView==='agents') refresh()
     else location.hash='#view-agents'
   }
-  async function edit(item=null,optimizer=false,data=null) {
+  async function optimizeSkill(item) {
+    try {
+      const data = await get(true)
+      if (!data.local) throw Error('Open a local dashboard on the machine with the repository and CLI sessions.')
+      data.skills = data.skills.filter(s => s.id === item.id && s.scope === item.scope)
+      if (!data.skills.length) throw Error('This skill version is unavailable to SkillOpt. Refresh Skills first.')
+      if (monitorView === 'skills') await edit(null,true,data,item)
+    } catch (error) { showError(error) }
+  }
+  async function edit(item=null,optimizer=false,data=null,target=null) {
     data ||= await get(false)
     const s=item?.definition.spec, skill=s?s.task==='skillopt':optimizer
     if(skill && !data.skills) data=await get(true)
     const used=new Set(data.agents.map(a=>a.id))
-    let defaultId='skillopt'
-    for(let i=2;used.has(defaultId);i++) defaultId='skillopt-'+i
+    const prefix=target ? ('optimize-'+target.id.toLowerCase().replace(/[^a-z0-9]+/g,'-')).slice(0,55) : 'skillopt'
+    let defaultId=prefix
+    for(let i=2;used.has(defaultId);i++) defaultId=prefix+'-'+i
     const input=(key,label,value,extra='')=>`<label>${label}<input name="${key}" value="${esc(value)}" ${extra}></label>`
     const select=(key,label,values)=>`<label>${label}<select name="${key}">${options(values)}</select></label>`
     const zone=Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
@@ -225,12 +235,12 @@ const FactoryAgents = (() => {
     const d=modal(title,`<form class="ag-form">
       <div class="ag-switch">${button('form','Settings')+button('yaml','YAML')}</div>
       <div data-settings>
-        <div class="skill-row">${input('name','Name',s?.name??(skill?'SkillOpt Sleep':''),'required maxlength="100"')+input('id','Agent ID',item?.definition.id??(skill?defaultId:''),item?'readonly':'required maxlength="63"')}</div>
+        <div class="skill-row">${input('name','Name',s?.name??(target?('Optimize '+target.id).slice(0,100):skill?'SkillOpt Sleep':''),'required maxlength="100"')+input('id','Agent ID',item?.definition.id??(skill?defaultId:''),item?'readonly':'required maxlength="63"')}</div>
         <div class="ag-grid">${select('execution','Run on',choices)+select('cli','CLI',data.clis.map(c=>[c,c]))+input('model','Model',s?.model||'automatic','required')}</div>
         <small data-location></small>
         ${skill?`${select('repository','Repository',data.repositories.map(p=>[p,p]))}
           <div class="skill-row">${select('skill','Target skill',data.skills.map(v=>[v.id,v.id+' · '+v.scope]))+select('source','Session history',[['codex','Codex · archived sessions'],['claude','Claude Code']])}</div>
-          <div class="ag-notice">${!data.repositories.length?'Connect a repository in Settings first. ':''}${!data.skills.length?'Add a skill in Settings first. ':''}Uses up to five sessions started in this repository in the last 72 hours. The provider may receive excerpts, project context and skill instructions. Each run can incur charges. Review proposals in History.</div>`:''}
+          <div class="ag-notice">${!data.repositories.length?'Connect a repository in Settings first. ':''}${!data.skills.length?'Add a skill in Skills first. ':''}Uses up to five sessions started in this repository in the last 72 hours. The provider may receive excerpts, project context and skill instructions. Each run can incur charges. Review proposals in History.</div>`:''}
         <label class="check"><input type="checkbox" name="scheduled" ${s?.schedule?'checked':''}> Set a schedule</label>
         <div data-schedule hidden>
           <div class="skill-row">${input('cron','Cron · minute hour day month weekday',s?.schedule?.cron||'0 8 * * 1-5')+input('zone','Time zone',s?.schedule?.timeZone||zone)}</div>
@@ -323,6 +333,7 @@ const FactoryAgents = (() => {
       const body=payload(), result=await post('preview',body)
       const {id,spec}=result.definition
       if((spec.task==='skillopt')!==skill || (item && id!==item.definition.id)) throw Error('Keep the same task type and existing agent ID.')
+      if(target && spec.skill!==target.id) throw Error('Keep the selected skill or open Agents to choose another.')
       if(cmd==='form') {fill(result.definition);generated=result.yaml;mode(false);return}
       if(cmd==='yaml') {field('yaml').value=result.yaml;mode(true);return}
       const start=cmd==='start', enabled=spec.schedule?.enabled
@@ -330,15 +341,15 @@ const FactoryAgents = (() => {
       if((enabled||start) && !await confirmAction({title:enabled?'Enable unattended runs?':'Run SkillOpt now?',
           html:risk(spec)+(enabled?' <p>Next · '+time(result.next)+' (your time) · '+esc(spec.schedule.timeZone)+' schedule'+(start?' plus one run now':'')+'.</p>':''),
           yes:start?'Save & run':'Enable schedule',no:'Cancel',icon:'save',tone:'primary'})) return
-      const saved=await post('save',{...body,id,revision:item?.revision,confirm:true})
+      const saved=await post('save',{...body,id,revision:item?.revision,confirm:true,skillScope:target?.scope})
       d.close()
       goToList()
-      if(start){await post('run',{id,revision:saved.revision,confirm:true});goToList()}
+      if(start){await post('run',{id,revision:saved.revision,confirm:true,skillScope:target?.scope});goToList()}
     }
     f.onclick=e=>{
       const b=e.target.closest('button')
       if(b) once(b,()=>command(b.dataset.agentAction).catch(showError))
     }
   }
-  return {render,leave,optimize}
+  return {render,leave,optimize,optimizeSkill}
 })()

@@ -9,7 +9,7 @@ namespace Kugg.Dashboard;
 internal sealed class AgentsApi(DashboardContext context, AgentScheduler scheduler, TimeProvider clock, bool local)
 {
     private sealed record Request(string Workspace, string? Id = null, string? Revision = null, string? Yaml = null,
-        AgentDefinition? Definition = null, string? Markdown = null, string? Run = null, bool Confirm = false, string? Name = null);
+        AgentDefinition? Definition = null, string? Markdown = null, string? Run = null, bool Confirm = false, string? Name = null, string? SkillScope = null);
 
     private WorkspaceInfo Workspace(string? id)
     {
@@ -84,7 +84,10 @@ internal sealed class AgentsApi(DashboardContext context, AgentScheduler schedul
                 if (input.Id != doc.Definition.Id) return Text(400, "The agent ID cannot change.");
                 if (!local && spec.Execution == "local") return Text(400, "Choose a remote runner on this server.");
                 if (spec.Task == "skillopt" && (input.Revision == null || spec.Schedule?.Enabled == true))
-                    SkillOpt.Target(ws, spec);
+                {
+                    var target = SkillOpt.Target(ws, spec);
+                    if (input.SkillScope != null && target.Scope != input.SkillScope) return Text(409, "Skill source changed. Reopen Skills.");
+                }
                 if (spec.Schedule?.Enabled == true)
                 {
                     if (!input.Confirm) return Text(400, "Confirm unattended execution.");
@@ -109,6 +112,9 @@ internal sealed class AgentsApi(DashboardContext context, AgentScheduler schedul
                     break;
                 case "run":
                     if (saved.Definition.Spec.Task == "skillopt" && !input.Confirm) return Text(400, "Confirm transcript analysis.");
+                    if (input.SkillScope != null && saved.Definition.Spec.Task == "skillopt" &&
+                        SkillOpt.Target(ws, saved.Definition.Spec).Scope != input.SkillScope)
+                        return Text(409, "Skill source changed. Reopen Skills.");
                     scheduler.Start(ws, saved, "manual");
                     break;
                 case "stop":

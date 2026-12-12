@@ -32,6 +32,7 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
 
     public string Repo => Path.Combine(_root, "Smoke repository");
     public string Home => Path.Combine(_root, "state");
+    public string ScannerPath => Path.Combine(_root, "bin", OperatingSystem.IsWindows() ? "skillspector.cmd" : "skillspector");
     public string Url { get; }
     public BoardSnapshot Source { get; private set; } = null!;
 
@@ -97,6 +98,8 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
             "--port", _http.BaseAddress!.Port.ToString(), "--parent", Environment.ProcessId.ToString());
         if (runners) start.ArgumentList.Add("--runners");
         start.Environment["KUGG_FACTORY_HOME"] = Home;
+        // Never run an operator's installed scanner from a browser fixture.
+        start.Environment["KUGG_SKILLSPECTOR"] = runners ? "" : ScannerPath;
         start.Environment["KUGG_TEST_AGENT_DLL"] = BrowserFixture.AgentDll;
         start.Environment["AI_AGENT"] = "codex";
         start.Environment["PATH"] = bin + Path.PathSeparator + start.Environment["PATH"];

@@ -209,6 +209,11 @@ public sealed class SkillCatalogTests : IDisposable
         Assert.True(listDoc.RootElement.GetProperty("global").GetArrayLength() > 0);
         Assert.Contains("experts", listDoc.RootElement.GetProperty("folders").EnumerateArray().Select(e => e.GetString()));
 
+        using (var invalid = await Post("api/skills/scan", new { scope = "workspace", workspace = sample.Workspace.Id, id = "../other", run = true }))
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        using (var outside = await http.PostAsync(dashboard.Server.Url + "api/skills/scan", new StringContent("{}"), token))
+            Assert.Equal(HttpStatusCode.Forbidden, outside.StatusCode);
+
         // 2. Create a workspace expert skill.
         using (var saved = await Post("api/skills/save", new
         {
