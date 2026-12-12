@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## YAML opened a different part of the board
+
+**What happened.** Selecting a column and choosing YAML could show the previously opened file or the first changed file. The editor kept the file choice independently of the selection on the board.
+
+**Rule.** When opening YAML, resolve the selected part against the saved draft. Use its actual file and locate inline columns in the displayed board text. Keep manual file choices during redraws.
+
 ## Passed acceptance criteria were shown as gaps
 
 **What happened.** A card passed acceptance on all five criteria and merged, while the dashboard marked every criterion "Gap" in yellow and red. The acceptance skill writes its table as AC, Verified by, Result, Notes. The dashboard read the second column as the result, so it judged the verification method instead of the verdict.

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using YamlDotNet.RepresentationModel;
 
 namespace Kugg.Boards;
 
@@ -27,7 +28,8 @@ internal sealed record BoardFile(string Path, string Text, string Kind);
 /// <see cref="Problem"/> is the first rule the board breaks. <see cref="Stale"/> says the board's files
 /// changed after the draft was started, so the draft cannot be published over them.</summary>
 internal sealed record BoardEditorState(string Base, bool Drafted, bool Stale, DateTimeOffset? SavedAt, BoardModel Model,
-    string? Problem, IReadOnlyList<BoardChange> Changes, IReadOnlyList<BoardFile> Files);
+    string? Problem, IReadOnlyList<BoardChange> Changes, IReadOnlyList<BoardFile> Files,
+    IReadOnlyDictionary<string, string> StepFiles, IReadOnlyList<long> ColumnLines);
 
 /// <summary>
 /// The board editor's side of a workspace folder. It reads the YAML the engine reads, keeps changes as a
@@ -278,16 +280,30 @@ internal sealed class BoardDraft(string repo, string key)
     {
         string? problem = null;
         Dictionary<string, string?> rendered = [];
+        Dictionary<string, string> stepFiles = [];
         try
         {
-            rendered = Render(model, live);
+            stepFiles = StepFiles(model, live);
+            rendered = Render(model, live, stepFiles);
             Validate(model, rendered, live.Model.CardTypes!);
         }
         catch (Exception e) when (e is InvalidDataException or IOException)
         {
             problem = Plain(e);
         }
-        return new(@base, savedAt.HasValue, savedAt.HasValue && @base != fingerprint, savedAt, model, problem, Describe(rendered), Files(live, rendered));
+        var files = Files(live, rendered);
+        var lines = model.Columns.Any(c => c.File == null) ? ColumnLines(files.Single(f => f.Path == "./board.yaml").Text) : [];
+        return new(@base, savedAt.HasValue, savedAt.HasValue && @base != fingerprint, savedAt, model, problem, Describe(rendered), files, stepFiles, lines);
+    }
+
+    // Inline columns share board.yaml. Use the actual file shown, including any original comments.
+    private static long[] ColumnLines(string text)
+    {
+        var yaml = new YamlStream();
+        yaml.Load(new StringReader(text));
+        return yaml.Documents[0].RootNode is YamlMappingNode root &&
+            root.Children.TryGetValue("columns", out var node) && node is YamlSequenceNode columns
+            ? [.. columns.Children.Select(column => column.Start.Line)] : [];
     }
 
     private string Plain(Exception e) => e.Message.Replace(Folder + ": ", "").Replace(Folder, ".");
@@ -337,12 +353,12 @@ internal sealed class BoardDraft(string repo, string key)
             c.Value == null ? "removed" : File.Exists(Path.Combine(Folder, c.Key[2..])) ? "changed" : "added"))];
 
     /// <summary>The files the model changes: board-relative path and new text, or null for a file it removes.</summary>
-    private Dictionary<string, string?> Render(BoardModel model, Live live)
+    private Dictionary<string, string?> Render(BoardModel model, Live live, Dictionary<string, string>? files = null)
     {
         if (model.Steps.Any(s => s.Step.Agents.Any(a => a is null) || s.Step.Routes.Any(r => r is null)))
             throw new InvalidDataException("A step has an empty member or route.");
         var changes = new Dictionary<string, string?>(StringComparer.Ordinal);
-        var files = StepFiles(model, live);
+        files ??= StepFiles(model, live);
         RenderSteps(model, live, files, changes);
         RenderColumns(model, live, files, changes);
         var board = BoardYamlWriter.Board(model, column => StepPaths(column, files));

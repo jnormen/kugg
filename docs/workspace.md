@@ -290,7 +290,7 @@ The board editor and the field reference below show the contents of each resourc
 
 In your workspace, choose **Settings › Overview › New board**. Give the board an ID unique to that workspace. Start with one step and its end states or copy Dark Factory. Kugg writes the new definitions to `board-<id>.yaml` in the workspace folder.
 
-The editor shows the board as it looks on the dashboard: its columns, with each step drawn as a card that lists its members and where each outcome leads. Select a column or a step to edit it in the panel on the right; the board's name at the top of the panel returns to its settings. Drag the panel's edge to make it wider, or move the edge with the arrow keys.
+The editor shows each step as a card listing its members and where each outcome leads. Select a column or a step to edit it in the panel. To return to board settings, click the space between or around the columns, or choose the board's name at the top of the panel. Drag the panel's edge to make it wider, or move the edge with the arrow keys.
 
 | Part | What you set |
 | --- | --- |
@@ -298,7 +298,9 @@ The editor shows the board as it looks on the dashboard: its columns, with each 
 | Column | Click a column heading or any blank space in the column to edit its name, appearance and shared instruction file. The step cards and **Add step** have their own actions. Drag it by its heading to move it, or use the arrows in the panel; delete it there. |
 | Step | Name, ID, whether its members run together or one after another, whether the step runs at all, and model preferences. Uncheck **Run this step** to switch it off: its card on the board gets a dashed frame and reads **off**, and a card that reaches it moves straight on by the route you choose under **While off, cards follow**. Each member has its own instructions, skills, models and icon. Its routes: outcome, when, where it leads, and whether to ask you first. Drag it within its column or to another one, or use the arrows and the column menu in the panel; delete it there. |
 
-Switch the view at the top: **Board** to edit, **Routes** for the draft's flow map with every branch and return, **YAML** for the board-relative files used by the runner (for example `./steps/check-issue.yaml`), the changed ones marked. The YAML is coloured and can be edited: what you type changes the draft as the Board view would, and text the parser cannot read changes nothing until it can, with the line named in the panel. Comments are not kept. **Test a card** runs a demo card through the draft without running anything.
+Select a board, column or step in **Board**, then choose **YAML** to open its file. For a column defined in `board.yaml`, the editor highlights its first line. You can also choose another file from the list, which marks changed files. Edits update the draft. If the parser cannot read the text, the panel identifies the line and the draft stays unchanged until you correct it.
+
+Choose **Routes** to see the draft's flow map with every branch and return. **Test a card** moves a demo card through the draft without running agents.
 
 Each change is saved as a draft, apart from the board's files, and checked by the same rules the engine uses when it loads the board. The first rule the draft breaks is shown at the top of the panel, with a button that selects the step it is about, and in short in the status line. Half-done work can stay as a draft for as long as you like: the board's files do not change.
 
@@ -498,7 +500,7 @@ See the [Dark Factory column files](../src/Kugg.Core/Boards/Template/). The flow
 | `emptyText` | Text, optional | Message inside an empty column, e.g. `No open questions`. Omit to leave the column empty. |
 | `icon` | Icon name or emoji, optional | Symbol next to the heading and default symbol for this column's progress markers. Omit for a text-only heading. |
 | `color` | Text, optional | Colour of the column's icon and of its frame when it is highlighted. Quote three- or six-digit hex colors, e.g. `"#d98224"`, because YAML treats a leading `#` as a comment. Theme colors such as `var(--attn)` follow the dashboard theme. |
-| `background` | Text, optional | Tints the column's background, in the same forms as `color`. Omit it and the column takes the board's `color`. |
+| `background` | Text, optional | Tints the column's background, in the same forms as `color`. Choose **Inherit** beside **Background** to remove this field and follow the board's `color`. |
 | `instructions` | Markdown file, optional | Every agent in this column reads it after the board instructions. Set it in **Column instructions**. |
 | `highlight` | Boolean, default `false` | Set to `true` to emphasize the heading and card outlines. Cards needing attention strengthen the highlight. |
 | `compact` | Boolean, default `false` | Set on a working column to hide the progress line on its cards and omit its steps from the line elsewhere. The steps still execute. |

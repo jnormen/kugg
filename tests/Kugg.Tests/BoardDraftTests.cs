@@ -337,9 +337,26 @@ public sealed class BoardDraftTests : IDisposable
         // Assert
         Assert.Equal("changed", saved.Files.Single(f => f.Path == "./columns/intake.yaml").Kind);
         Assert.Equal("unchanged", saved.Files.Single(f => f.Path == "./board.yaml").Kind);
+        Assert.Equal("./steps/triage.yaml", saved.StepFiles["triage"]);
+        Assert.Equal("./steps/review.yaml", saved.StepFiles["review"]);
         Assert.Contains("id: triage", saved.Files.Single(f => f is { Path: "./steps/triage.yaml", Kind: "added" }).Text);
         Assert.Equal(new BoardFile("./steps/review.yaml", review, "unchanged"), saved.Files.Single(f => f.Path == "./steps/review.yaml"));
         Assert.Contains(saved.Files, f => f is { Path: "./columns/spec.yaml", Kind: "unchanged" });
+    }
+
+    [Fact]
+    public void DraftKeepsTheResolvedStepPathWhenTheDefaultNameIsTaken()
+    {
+        var draft = Template();
+        System.IO.File.WriteAllText(File("steps/triage.yaml"), "# Unrelated file\n");
+        var opened = draft.Open();
+        var saved = draft.Save(opened.Base, WithStep(opened.Model, "Intake", Triage()));
+
+        Assert.Null(saved.Problem);
+        Assert.Equal("./steps/triage-2.yaml", saved.StepFiles["triage"]);
+        var reopened = draft.Open();
+        Assert.Equal(saved.StepFiles["triage"], reopened.StepFiles["triage"]);
+        Assert.Contains("id: triage", reopened.Files.Single(f => f.Path == reopened.StepFiles["triage"]).Text);
     }
 
     [Fact]

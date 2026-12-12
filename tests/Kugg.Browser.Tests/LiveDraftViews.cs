@@ -95,7 +95,7 @@ internal sealed partial class LiveChecks
         await EditorField("Text of ./instructions.md").FillAsync("Bugs in the order service only.");
         await Click("[data-view=yaml]");
         await SavedDraft();
-        await Click("[data-file-view='./board.yaml']");
+        await Expect(Find("#be-code-text")).ToHaveAttributeAsync("data-path", "./board.yaml");
         await Expect(Find("#be-code-text")).ToHaveValueAsync(new Regex("instructions: ./instructions.md"));
         await Click("[data-view=board]");
         await Click("[data-be=new]");
@@ -137,12 +137,44 @@ internal sealed partial class LiveChecks
         await OpenColumnYaml();
         await Expect(Find("#be-code-text")).ToHaveAttributeAsync("data-path", "./columns/column.yaml");
         await Expect(Find("#be-code-text")).ToHaveValueAsync(new Regex("instructions: ./instructions/column.md"));
+        await Click("[data-view=board]");
+        await Find("#be-canvas .lane.be-sel .be-add").ClickAsync();
+        await Click("[data-view=yaml]");
+        await Expect(Find("#be-code-text")).ToHaveAttributeAsync("data-path", "./steps/step.yaml");
+        await Expect(Find("#be-code-text")).ToHaveValueAsync(new Regex("name: New step"));
+        await CheckInlineColumnYamlAsync();
         await Click("[data-be=discard]:not([hidden])");
         await ConfirmDialogAsync(page);
         await Expect(Find("[data-be=discard]")).ToBeHiddenAsync();
         await Click("[data-monitor=boards]");
         await Wait("getComputedStyle(document.querySelector('#monitor-page')).display === 'none' && document.querySelector('#board').getBoundingClientRect().height > 0",
             "Board fills its space after leaving settings");
+    }
+
+    private async Task CheckInlineColumnYamlAsync()
+    {
+        await Click("[data-file-view='./board.yaml']");
+        var yaml = Find("#be-code-text");
+        var manifest = await yaml.InputValueAsync();
+        await yaml.FillAsync(manifest.Replace("file: ./columns/column.yaml",
+            "name: Inline column\n    steps: [./steps/step.yaml]", StringComparison.Ordinal));
+        await SavedDraft();
+        await Click("[data-view=board]");
+        var size = page.ViewportSize!;
+        await page.SetViewportSizeAsync(390, 800);
+        await Click("#be-canvas [aria-label='Inline column'] .lane-head");
+        await Click("[data-view=yaml]");
+        await Expect(yaml).ToHaveAttributeAsync("data-path", "./board.yaml");
+        Assert.True(await yaml.EvaluateAsync<bool>("""
+            text => {
+                const pre = text.previousElementSibling, marker = getComputedStyle(pre, '::before')
+                const top = parseFloat(marker.top) - pre.scrollTop
+                const line = Number(pre.style.getPropertyValue('--column-line'))
+                return text.clientWidth > 200 && top >= 0 && top + parseFloat(marker.height) <= text.clientHeight
+                    && text.value.split('\n')[line - 1]?.includes('name: Inline column')
+            }
+            """), "The editor should show and mark the selected inline column on a narrow screen.");
+        await page.SetViewportSizeAsync(size.Width, size.Height);
     }
 
     private async Task CheckComposerAsync()

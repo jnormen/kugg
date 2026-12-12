@@ -186,7 +186,7 @@ async function switchEditorBoard(id) {
 }
 
 async function openEditorBoard(id) {
-  Object.assign(editor, {board: id, state: {boardId: id}, model: null, selection: {kind: 'board'}, cardField: null, test: null, file: '', edits: 0, timer: null})
+  Object.assign(editor, {board: id, state: {boardId: id}, model: null, selection: {kind: 'board'}, cardField: null, test: null, file: './board.yaml', edits: 0, timer: null})
   if ($('be-board-list')) {
     drawBoardList(editableBoards(),id)
     if (id && activeWorkspace && location.hash.includes('?board=')) {
@@ -406,7 +406,8 @@ function drawRoutes() {
 // with the engine's parser into the draft; text it cannot read changes nothing, and the panel names the
 // line. The file being typed in keeps its text: the server's rendering would move the caret.
 function drawCode() {
-  const files = (editor.state?.files || []).filter(f => f.path.endsWith('.yaml'))
+  const stepFiles = new Set(Object.values(editor.state?.stepFiles || {}))
+  const files = (editor.state?.files || []).filter(f => f.path.endsWith('.yaml') || stepFiles.has(f.path))
   if (!files.some(f => f.path === editor.file)) editor.file = (files.find(f => f.kind !== 'unchanged') || files[0])?.path || ''
   const shown = files.find(f => f.path === editor.file), tone = {added: 'good', changed: 'warn', removed: 'stop'}
   setHtml($('be-yaml').querySelector('.files'), files.map(f => `<button type="button" class="file" data-file-view="${esc(f.path)}" aria-current="${f.path === editor.file}">
@@ -425,6 +426,7 @@ function drawCode() {
 
 function paintCode() {
   const text = $('be-code-text'), code = $('be-yaml').querySelector('pre code')
+  code.parentElement.style.removeProperty('--column-line')
   code.innerHTML = window.Prism?.languages.yaml ? Prism.highlight(text.value + '\n', Prism.languages.yaml, 'yaml') : esc(text.value + '\n')
   syncCodeScroll()
 }
@@ -752,22 +754,26 @@ function optionMarkup(options, value) {
 }
 function colorOptions(current) {
   const theme = [...THEME_COLORS]
-  const options = [['', 'Default'], {group: 'Theme (adapts to light & dark)', options: theme}]
+  const options = [['', 'Inherit'], {group: 'Theme (adapts to light & dark)', options: theme}]
   if (current && !theme.some(([key]) => key === current)) {
     if (Object.hasOwn(EXTRA_THEME_COLORS, current)) theme.push([current, EXTRA_THEME_COLORS[current]])
     else options.push([current, /^#[0-9a-f]{3,6}$/i.test(current) ? `Custom (${current})` : current, true])
   }
   return options
 }
-function field(label, value, set, {type = 'text', hint = '', options = null, list = '', mono = false, rows = 0, placeholder = '', commit = false, color = false, inherited = '', glyph = undefined} = {}) {
+function field(label, value, set, {type = 'text', hint = '', options = null, list = '', mono = false, rows = 0, placeholder = '', commit = false, color = false, inherited, glyph = undefined} = {}) {
   const n = formFields.push(set) - 1, id = 'be-f' + n
   const attrs = `id="${id}" data-f="${n}"${commit ? ' data-commit' : ''}${placeholder ? ` placeholder="${esc(placeholder)}"` : ''}${hint ? ` aria-describedby="${id}-hint"` : ''}`
   const control = type === 'checkbox' ? `<input type="checkbox" ${attrs} ${value ? 'checked' : ''}>`
     : options ? `<select ${attrs}>${optionMarkup(options, value)}</select>`
     : rows ? `<textarea ${attrs} rows="${rows}" class="${mono ? 'mono' : ''}" spellcheck="${!mono}">${esc(value ?? '')}</textarea>`
     : `<input type="${type}" ${attrs} value="${esc(value ?? '')}"${list ? ` list="${list}"` : ''} class="${mono ? 'mono' : ''}">`
-  const shown = glyph !== undefined ? `<span class="be-swatch"><i class="be-glyph" title="Shown">${configuredIcon(glyph)}</i>${control}</span>`
-    : !color ? control : `<span class="be-swatch"><input type="color" data-f="${n}"${inherited ? ` data-inherited="${esc(inherited)}"` : ''} class="${value ? '' : 'unset'}" value="${hexOf(value || inherited)}" aria-label="Pick ${esc(label.toLowerCase())}" title="Pick a custom colour">${control}</span>`
+  if (color) {
+    const reset = inherited === undefined ? '' : act('Inherit', () => { set(''); changed({inspector: true}) }, {title: 'Inherit the board’s colour'})
+    const picker = `<input type="color" data-f="${n}"${reset ? ` data-inherited="${esc(inherited)}"` : ''} class="${value ? '' : 'unset'}" value="${hexOf(value || inherited)}" aria-label="Pick ${esc(label.toLowerCase())}" title="Pick a custom colour">`
+    return `<div class="be-field"><span><label for="${id}">${esc(label)}</label></span><span class="be-swatch">${picker}${control}${reset}</span><small id="${id}-hint">${esc(hint)}</small></div>`
+  }
+  const shown = glyph === undefined ? control : `<span class="be-swatch"><i class="be-glyph" title="Shown">${configuredIcon(glyph)}</i>${control}</span>`
   return type === 'checkbox'
     ? `<label class="be-check">${control} ${esc(label)}${hint ? `<small id="${id}-hint">${esc(hint)}</small>` : ''}</label>`
     : `<label class="be-field" for="${id}"><span>${esc(label)}</span>${shown}${hint ? `<small id="${id}-hint">${esc(hint)}</small>` : ''}</label>`
@@ -830,7 +836,8 @@ function boardForm() {
     ${model.maxCostUsd == null ? '' : field('Cost limit (USD)', model.maxCostUsd || '', v => { model.maxCostUsd = Number(v) }, {type: 'number', placeholder: 'Enter a positive amount'})}
     <h3 class="be-h">How a change reaches cards</h3>
     <ul class="be-notes"><li>Select a column or a step on the board to edit it. Every change is kept as a draft and checked by the rules the engine uses.</li>
-      <li><b>Test a card</b> moves a demo card through the draft. <b>Routes</b> and <b>YAML</b> show the draft another way.</li>
+      <li>Click the space between columns for board settings. <b>YAML</b> opens the selected board, column or step.</li>
+      <li><b>Test a card</b> moves a demo card through the draft. <b>Routes</b> shows the draft as a flow map.</li>
       <li><b>Publish</b> writes the YAML in your checkout: commit it like any other change. A card that already started keeps the version it started with.</li>
       <li>Every field is described in the <a href="/guide#handbook" target="_blank" rel="noopener">handbook ↗</a>.</li></ul>`
 }
@@ -851,19 +858,31 @@ function resumeField(settings, board = false) {
     {options, hint: 'The selected step receives the answer and continues the work.'})
 }
 
-async function openColumnYaml(column) {
-  const board = editor.board
+async function openSelectionYaml() {
+  const {board, selection, view} = editor
+  if (!editor.model) return
   if (editor.saving) await editor.saving
   if (editor.board !== board) return
   if (editor.edits !== (editor.state?.savedEdits ?? 0)) {
     clearTimeout(editor.timer)
     await saveDraft()
   }
-  if (editor.board !== board || !editor.state?.files.some(f => f.path === column.file)) return
-  editor.file = column.file
+  if (editor.board !== board || editor.selection !== selection || editor.view !== view || editor.error || !$('be-yaml')) return
+  const {kind, id} = selection
+  const path = kind === 'column' ? editor.model.columns[id]?.file
+    : kind === 'step' ? editor.state.stepFiles[id] || findStep(id)?.file : null
+  // Inline columns live in the board manifest. Manual file choices survive subsequent redraws.
+  editor.file = path || './board.yaml'
   editor.view = 'yaml'
   drawView()
   showEditorStatus()
+  const text = $('be-code-text')
+  const line = kind === 'column' && !path && editor.state.columnLines[id]
+  if (line) $('be-yaml').querySelector('pre').style.setProperty('--column-line', line)
+  text.scrollTop = line ? (line - 1) * parseFloat(getComputedStyle(text).lineHeight) : 0
+  text.scrollLeft = 0
+  syncCodeScroll()
+  $('be-yaml').querySelector('[aria-current=true]')?.scrollIntoView({block: 'nearest', inline: 'nearest'})
 }
 
 function columnForm(index) {
@@ -871,14 +890,14 @@ function columnForm(index) {
   const states = pickList('States', 'State', editor.choices.states, column.states, list => { column.states = list })
   const move = by => () => { columns.splice(index + by, 0, ...columns.splice(index, 1)); editor.selection = {kind: 'column', id: index + by}; changed({inspector: true}) }
   return `<div class="be-title"><h2>${esc(column.name || 'Column')} <small>column</small></h2><span class="be-order">${index > 0 ? act('', move(-1), {symbol: 'left', title: 'Move column left'}) : ''}${index < columns.length - 1 ? act('', move(1), {symbol: 'right', title: 'Move column right'}) : ''}${act('', () => deleteColumn(index), {symbol: 'trash', tone: 'quiet', title: 'Delete column'})}</span></div>
-    ${column.file ? act(column.file.slice(2), () => openColumnYaml(column), {tone: 'quiet', title: 'Edit this column’s YAML'}) : ''}
+    ${column.file ? act(column.file.slice(2), openSelectionYaml, {tone: 'quiet', title: 'Edit this column’s YAML'}) : ''}
     ${field('Name', column.name, v => { for (const owner of [editor.model, ...stepsOf(editor.model)]) {
       if (column.name && owner.questionColumn === column.name) owner.questionColumn = v || null
     } column.name = v })}
     ${field('Description', column.description, v => { column.description = orNull(v) }, {hint: 'Under the column name on the board.'})}
     <div class="be-row">${field('Icon', column.icon || '', v => { column.icon = orNull(v) }, {options: iconOptions(column.icon)})}
       ${field('Icon colour', column.color || '', v => { column.color = orNull(v) }, {options: colorOptions(column.color), color: true, hint: 'Theme colours adapt to light and dark mode. Click the swatch for a custom colour.'})}</div>
-    ${field('Background', column.background, v => { column.background = orNull(v) }, {color: true, inherited: editor.model.color, placeholder: 'inherit', hint: 'Tints this column. Empty: the board’s colour.'})}
+    ${field('Background', column.background, v => { column.background = orNull(v) }, {color: true, inherited: editor.model.color ?? '', placeholder: 'inherit', hint: 'Inherit uses the board’s colour and follows any changes to it.'})}
     ${field('Text when empty', column.emptyText, v => { column.emptyText = orNull(v) })}
     ${column.states.includes('needs-human') ? field('Frame the cards while one waits for you', column.highlight, v => { column.highlight = v }, {type: 'checkbox', hint: 'Every card here gets a frame in the column’s colour, and the heading stands out, as Needs you does on the board.'}) : ''}
     ${!column.states.length ? taskField(column, 'Column instructions', column.name, 'Read by every agent in every step in this column.') : ''}
@@ -1212,7 +1231,10 @@ function onEditorInput(event) {
         custom.textContent = `Custom (${picker.value})`
       }
       companion.value = picker.value
-    } else picker.value = hexOf(companion.value || picker.dataset.inherited || '')
+    } else {
+      if (picker.dataset.inherited !== undefined && companion.value.trim().toLowerCase() === 'inherit') companion.value = ''
+      picker.value = hexOf(companion.value || picker.dataset.inherited || '')
+    }
     picker.classList.toggle('unset', !companion.value)
   }
   formFields[n](event.target.type === 'checkbox' ? event.target.checked : event.target.value, event.target)
@@ -1227,10 +1249,20 @@ function syncColorSwatches() {
 }
 new MutationObserver(syncColorSwatches).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']})
 
+function selectPart(select) {
+  const [kind, id] = select.split(/:(.*)/s)
+  editor.selection = {kind, id: kind === 'column' ? Number(id) : id}
+  if (editor.view !== 'board' && kind !== 'board') { editor.view = 'board'; drawView(); showEditorStatus() }
+  markSelection()
+  drawInspector()
+  drawCheck()
+}
+
 async function onEditorClick(event) {
   // A click here is the editor's own: the dashboard would take a step, drawn as a card, for a job's card.
   event.stopPropagation()
   if (event.target.closest('.be-test-card')) return
+  if (event.target.id === 'be-canvas' && editor.model) return selectPart('board')
   const target = event.target.closest('button') || event.target.closest('#be-canvas section.lane')?.querySelector('.lane-head')
   if (!target) return
   if (target.dataset.openBoard) return switchEditorBoard(target.dataset.openBoard)
@@ -1244,16 +1276,8 @@ async function onEditorClick(event) {
   }
   if (target.dataset.a !== undefined) return formActions[target.dataset.a]?.()
   if (target.dataset.testAct) return onTestAction(target.dataset.testAct)
-  const select = target.dataset.sel
-  if (select) {
-    const [kind, id] = select.split(/:(.*)/s)
-    editor.selection = {kind, id: kind === 'column' ? Number(id) : id}
-    if (editor.view !== 'board' && kind !== 'board') { editor.view = 'board'; drawView(); showEditorStatus() }
-    markSelection()
-    drawInspector()
-    drawCheck()
-    return
-  }
+  if (target.dataset.sel) return selectPart(target.dataset.sel)
+  if (target.dataset.view === 'yaml') return openSelectionYaml()
   if (target.dataset.view) { editor.view = target.dataset.view; drawView(); return showEditorStatus() }
   if (target.dataset.fileView) { editor.file = target.dataset.fileView; return drawCode() }
   if (target.dataset.addStep !== undefined) return addStep(Number(target.dataset.addStep))

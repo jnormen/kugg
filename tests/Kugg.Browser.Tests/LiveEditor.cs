@@ -54,6 +54,7 @@ internal sealed partial class LiveChecks
 
     private async Task CheckColumnAndReviewAsync()
     {
+        await page.GetByLabel("Pick colour", new() { Exact = true }).FillAsync("#224466");
         await Click("[data-sel='column:0']");
         await Expect(Find("#be-form .be-h").Filter(new() { HasTextRegex = new Regex("^Triggers") })).ToBeVisibleAsync();
         const string triggers = "[...document.querySelectorAll('#be-form .be-card select')].map(s => s.value).join()";
@@ -64,9 +65,8 @@ internal sealed partial class LiveChecks
         await Wait(triggers + " === 'mcp'", "Removed the dashboard trigger");
         await addTrigger.ClickAsync();
         await Wait(triggers + " === 'mcp,dashboard'", "Adding the free trigger source");
-        var iconColourField = Find("#be-form .be-field > span").And(page.GetByText("Icon colour", new() { Exact = true })).First.Locator("..");
-        var iconColour = iconColourField.Locator("select");
-        var iconSwatch = iconColourField.Locator("input[type=color]");
+        var iconColour = page.GetByLabel("Icon colour", new() { Exact = true });
+        var iconSwatch = page.GetByLabel("Pick icon colour", new() { Exact = true });
         await Expect(iconColour).ToHaveValueAsync("var(--muted)");
         await Expect(iconColour.Locator("option:checked")).ToHaveTextAsync("Grey");
         await iconColour.SelectOptionAsync("var(--good)");
@@ -74,8 +74,40 @@ internal sealed partial class LiveChecks
         await iconSwatch.FillAsync("#3366cc");
         await Expect(iconColour).ToHaveValueAsync("#3366cc");
         await Expect(iconColour.Locator("option:checked")).ToHaveTextAsync("Custom (#3366cc)");
+        await iconColour.SelectOptionAsync(new SelectOptionValue { Label = "Inherit" });
+        await Expect(iconColour).ToHaveValueAsync("");
+        var background = page.GetByLabel("Pick background", new() { Exact = true });
+        await Expect(background).ToHaveValueAsync("#224466");
+        await background.FillAsync("#884422");
+        await Click("[data-view=yaml]");
+        var yaml = Find("#be-code-text");
+        await Expect(yaml).ToHaveAttributeAsync("data-path", "./columns/intake.yaml");
+        await Expect(yaml).ToHaveValueAsync(new Regex("background: .*#884422"));
+        await Expect(yaml).Not.ToHaveValueAsync(new Regex("(?m)^color:"));
+        await Click("[data-view=board]");
+        await Find("#be-form").GetByRole(AriaRole.Button, new() { Name = "Inherit the board’s colour" }).ClickAsync();
+        await Expect(background).ToHaveValueAsync("#224466");
+        var backgroundText = page.GetByLabel("Background", new() { Exact = true });
+        await Expect(backgroundText).ToHaveValueAsync("");
+        await backgroundText.FillAsync("#884422");
+        await backgroundText.FillAsync("inherit");
+        await Expect(background).ToHaveValueAsync("#224466");
+        await Click("[data-view=yaml]");
+        await Expect(yaml).Not.ToHaveValueAsync(new Regex("(?m)^background:"));
+        await Click("[data-view=board]");
         await iconColour.SelectOptionAsync("var(--muted)");
         await Layout("the column that receives new cards");
+        await Find("#be-canvas").ClickAsync(new() { Position = new() { X = 6, Y = 6 } });
+        await Expect(Find("#be-form h2 small")).ToHaveTextAsync("board");
+        await Expect(Find("#be-canvas .be-sel")).ToHaveCountAsync(0);
+        await Click("[data-view=yaml]");
+        await Expect(yaml).ToHaveAttributeAsync("data-path", "./board.yaml");
+        await Expect(yaml).ToHaveValueAsync(new Regex("color: .*#224466"));
+        await Click("[data-view=board]");
+        await page.GetByLabel("Pick colour", new() { Exact = true }).FillAsync("#446688");
+        await Click("[data-sel='column:0']");
+        await Expect(background).ToHaveValueAsync("#446688");
+        await Expect(backgroundText).ToHaveValueAsync("");
         await Find("[data-sel='step:build']").EvaluateAsync("el => el.closest('.lane-body').click()");
         await Expect(Find("#be-form h2")).ToContainTextAsync("Build & test");
         var field = EditorField("Column instructions");
@@ -99,7 +131,7 @@ internal sealed partial class LiveChecks
         await Expect(Find("#be-status")).ToContainTextAsync("ready to publish", new() { Timeout = 30_000 });
         await Layout("the Review editor with five skill assignments");
         await Click("[data-view=yaml]");
-        await Click("[data-file-view='./steps/review.yaml']");
+        await Expect(yaml).ToHaveAttributeAsync("data-path", "./steps/review.yaml");
         await Expect(Find("#be-code-text")).ToHaveValueAsync(new Regex("backup-review-model"));
         await Click("[data-view=board]");
     }
