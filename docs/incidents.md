@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A card failed because its own worktree was registered as the checkout
+
+**What happened.** A card failed at its sixth step with "branch is already used by worktree". The agent CLI of the previous step had started Kugg inside the card's worktree. Kugg registered that folder as a repository, and because it has the same address as the real checkout it replaced the checkout in the workspace's list. The next step resolved the worktree as the checkout, derived a different worktree path from it and asked Git to check the card's branch out a second time.
+
+**Rule.** A folder under the engine's worktree directory is never a checkout. Refuse it in the workspace's repository list and in the registry, and skip it when Kugg starts there. Test with a real worktree that shares the checkout's address.
+
 ## Empty boards crowded the top of the dashboard
 
 **What happened.** The empty workspace layout compressed every board into a short strip. Adding the first card anywhere in the workspace made every open board a full screen tall.

@@ -53,6 +53,10 @@ public static class WorkspaceRepos
     /// replaces the first: the workspace's cards for it then work in the one used last.</summary>
     public static WorkspaceRepo Add(WorkspaceInfo workspace, string root)
     {
+        // A process started inside a card's worktree shares the repository's address. Listing it would
+        // replace the real checkout, and the card's next step would look for its worktree somewhere else.
+        if (KuggHome.IsCardWorktree(root))
+            throw new InvalidOperationException($"'{root}' is a card's worktree, not a checkout. Add the repository it was made from.");
         var repo = WorkspaceRepo.At(root);
         using (Workspaces.Exclusive())
         {

@@ -161,7 +161,8 @@ public static class KuggLocalHost
         try
         {
             var gitPath = Path.Combine(repoRoot, GitMarker);
-            if (Directory.Exists(gitPath) || File.Exists(gitPath))
+            // An agent CLI working on a card starts Kugg inside the card's worktree: that is not a checkout.
+            if ((Directory.Exists(gitPath) || File.Exists(gitPath)) && !Kugg.Boards.KuggHome.IsCardWorktree(repoRoot))
                 RepoRegistry.Register(repoRoot);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

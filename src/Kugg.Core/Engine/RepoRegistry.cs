@@ -34,7 +34,7 @@ public static class RepoRegistry
         try
         {
             var repos = JsonSerializer.Deserialize<List<RegisteredRepo>>(BoardDefinition.ReadText(registryPath), BoardJson.Options) ?? [];
-            return [.. repos.Where(r => System.IO.Directory.Exists(r.Path)).Select(r => r with { Address = RepoAddress.Of(r.Path) })];
+            return [.. repos.Where(r => System.IO.Directory.Exists(r.Path) && !KuggHome.IsCardWorktree(r.Path)).Select(r => r with { Address = RepoAddress.Of(r.Path) })];
         }
         catch (Exception e) when (e is JsonException or IOException)
         {
@@ -53,6 +53,8 @@ public static class RepoRegistry
 
     internal static RegisteredRepo Remember(string repoRoot, string registryPath)
     {
+        if (KuggHome.IsCardWorktree(repoRoot))
+            throw new InvalidOperationException($"'{repoRoot}' is a card's worktree, not a checkout. Register the repository it was made from.");
         var repo = Describe(repoRoot);
         using var mutex = new Mutex(false, "Kugg.RepoRegistry." + KuggHome.ShortHash(registryPath));
         try { mutex.WaitOne(); }

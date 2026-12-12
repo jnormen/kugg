@@ -597,6 +597,43 @@ public sealed class RemoteRunnerTests
     }
 
     [Fact]
+    public async Task CardWorktree_IsNeverRegisteredAsACheckout_WhenKuggStartsInsideIt()
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var git = new GitCli(new ProcessRunner());
+        await git.RunAsync(sample.Repo, "remote remove origin", token);
+        Assert.True((await git.RunAsync(sample.Repo, "remote add origin https://example.test/pond/heron.git", token)).Succeeded);
+        WorkspaceRepos.Add(sample.Workspace, sample.Repo);
+        var identity = WorkspaceRepo.At(sample.Repo).Identity;
+        var worktree = Path.Combine(KuggHome.CardWorktrees, Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            Assert.True((await git.EnsureWorktreeAsync(sample.Repo, worktree, "workspace/pond/001-heron", "main", token)).Succeeded);
+            // The worktree answers to the repository's address, exactly as the real checkout does.
+            Assert.Equal(identity, WorkspaceRepo.At(worktree).Identity);
+
+            // An agent CLI running a step starts Kugg with the worktree as its repository.
+            Kugg.Cli.Server.KuggLocalHost.TryRegisterRepo(worktree);
+            Kugg.Cli.Server.KuggLocalHost.TryRegisterRepo(Path.Combine(worktree, "."));
+
+            Assert.Throws<InvalidOperationException>(() => WorkspaceRepos.Add(sample.Workspace, worktree));
+            Assert.Throws<InvalidOperationException>(() => RepoRegistry.Remember(worktree, Path.Combine(sample.Root, "reg", "repos.json")));
+            Assert.True(KuggHome.IsCardWorktree(Path.Combine(worktree, "src")));
+            Assert.False(KuggHome.IsCardWorktree(sample.Repo));
+            Assert.False(KuggHome.IsCardWorktree(KuggHome.CardWorktrees));
+            // The next step still finds the checkout the card started from.
+            Assert.Equal(sample.Repo, WorkspaceRepos.CheckoutOf(sample.Workspace, identity));
+            Assert.DoesNotContain(RepoRegistry.All(), repo => KuggHome.IsCardWorktree(repo.Path));
+            Assert.Null(WorkspaceRepos.WorkspaceOf(worktree));
+        }
+        finally
+        {
+            await git.RunAsync(sample.Repo, $"worktree remove --force \"{worktree}\"", CancellationToken.None);
+        }
+    }
+
+    [Fact]
     public async Task PrepareAsync_AllowsUnfinishedWorkForWriteStepAndRejectsForReadOnlyOrDivergedOrigin()
     {
         using var sample = await SampleRepository.CreateAsync(("craft", "done"));
