@@ -101,7 +101,7 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 <p><strong>Dashboarden börjar på Workspaces.</strong> Välj ett namn för Jobs eller genvägen Boards för Dashboards. Jobb, tavlor, Insights och guidens tavellista följer arbetsytan i länken. Den infällbara menyn har kvar Guide och Settings längst ned. Under Settings → Overview finns tavlor, repon och Edit board. Editorn visar sin sidolista när det finns flera tavlor.</p>
 <p><strong>Startpunkten beror på källan.</strong> Jobs visar arbetsyta, tavla och kolumn före Create. Kortet hamnar i kolumnen för <code>dashboard</code> och väntar på att ett CLI tar över. Med Copy CLI command fortsätter samma kort. <code>/factory</code> och <code>kugg run</code> skapar kort via <code>mcp</code>. Flera tavlor i samma arbetsyta kan ta emot kort från samma källa.</p>
 <h2 id="kvar">Nästa steg</h2>
-<p>För dashboarden föreslår vi att börja med <a href="#skill-quality">kvalitetskontroller i Skills</a>. Arbetet kan göras oberoende av förberedelserna för delad drift.</p>
+<p><a href="#skill-quality">Skills → Quality</a> finns i <a href="https://github.com/jnormen/kugg/releases/tag/v0.2.30">v0.2.30</a>. Nästa steg är att granska skanningsrapporten och låta användare jämföra två versioner av en skill med egna testfall. Det arbetet kan fortsätta parallellt med förberedelserna för delad drift.</p>
 <h3 id="flytt">Distribution från GitHub</h3>
 <p>En ren klon innehåller allt som behövs för att bygga Kugg med .NET och köra det med Aspire.</p>
 <div class="panel verdict"><strong>Genomfört i källkoden</strong>
@@ -114,7 +114,7 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 <li>Bygg och testa från en ren klon av repot. Kör <code>aspire run</code> från roten. Kontrollera <code>/health</code>, Workspaces, MCP och ett kort på en egendefinierad tavla före och efter omstart. Prova även Windows.</li>
 <li><a href="../README.md#installation">Installera via NuGet-indexet på GitHub Pages</a> och prova uppdatering från föregående version. Byggartefaktens tidsgräns på 30 dagar gäller enbart kopian i Actions.</li>
 </ol>
-<h3 id="skill-quality">Kvalitetskontroller i Skills <span class="tag">Byggt i källkoden</span></h3>
+<h3 id="skill-quality">Kvalitetskontroller i Skills <span class="tag">Publicerat i v0.2.30</span></h3>
 <p>Skills och Memory har egna menyval. I <a href="workspace.md#check-a-skill">Skills → Quality</a> får den som skriver en skill återkoppling även utan körhistorik. Att öppna, ladda upp eller spara en skill kräver inga modelltokens.</p>
 <ol>
 <li><strong>Validering.</strong> Kugg kontrollerar metadata, relativa Markdown-länkar och beroenden till andra skills. Vyn skiljer fel från råd och uppskattar instruktionernas tokenstorlek lokalt.</li>
@@ -975,7 +975,7 @@ databasversionen ska dessutom uppfylla kraven nedan.</p>
 <p><strong>I dag:</strong> ett svar du sparar med Remember blir en fil i tavlans mapp <code>memory/</code>. Den läses in i varje prompt, också för kort som redan körs.</p>
 <p><strong>Risken på en delad server:</strong> om vem som helst som svarar på ett kort kan skriva stående beslut direkt in i varje framtida prompt kringgår det PR-granskningen av tavlan.</p>
 <ul><li class="rec">På servern per tavla (utanför tavelrepot), men bara <strong>tavlans ägare</strong> får spara eller godkänna ett stående beslut. Andra kan föreslå det.</li><li>I tavelrepot: editorn sparar beslutet som en PR, och det gäller först efter granskning</li></ul>
-<p class="quiet">Besluten styr vad agenterna gör. De syns och kan tas bort under Settings › Memory, som i dag.</p></div>
+<p class="quiet">Besluten styr vad agenterna gör. Välj Memory i sidomenyn och välj tavla för att läsa, ändra eller ta bort beslut.</p></div>
 
 <h3>Om utförarna</h3>
 <div class="panel q"><h3>7. Hur väljer ett kort utförare?</h3>
