@@ -1,0 +1,165 @@
+using Kugg.Boards;
+using static Kugg.Engine.Workflow;
+
+namespace Kugg.Engine;
+
+/// <summary>Asks an expert skill (from <c>experts/</c>) for advice on an open question while a card
+/// waits for its owner. Writes <c>consult-&lt;visit&gt;-&lt;expert&gt;.md</c> without moving the card.</summary>
+internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agent, ProcessRunner processes, TimeSpan stepTimeout)
+{
+    /// <summary>Consultations one question may get. Each costs a run, and a third opinion rarely changes the answer.</summary>
+    internal const int MaxConsultations = 3;
+
+    private const string DefaultConsultInstructions =
+        "You are being consulted for advice on an open question while the card waits for its owner. "
+        + "Do not modify repository files. Inspect the codebase as needed and write concise, actionable advice to {{output}}.\n\n"
+        + "**Question:**\n{{question}}";
+
+    internal sealed record Request(string Home, string ExpectedWorkspace, string JobId, string ExpertId,
+        CardGuard? Guard = null, Action? Accepted = null);
+
+    private sealed record PreparedConsult(
+        string Directory, Card Job, StepMember Member, string Slug, string Output,
+        string Worktree, bool UsesRepository, string PromptFile, StepRun Run, string Log);
+
+    private sealed record ConsultContext(
+        string Directory, BoardDefinition Live, Card Job, string Current, StepMember Member, string Slug, string Output, string Worktree);
+
+    private readonly CardWorktrees _worktrees = new(workspace, new GitCli(processes));
+    private string _configPath = workspace.ConfigPath;
+    private StepRunner? _steps;
+
+    private StepRunner Steps => _steps ??= new(workspace, agent, processes, new(stepTimeout, () => _configPath, MissingModels.Default));
+
+    internal async Task<string> ConsultAsync(Request request, CancellationToken token)
+    {
+        var directory = workspace.JobDirectory(request.JobId);
+        using var lease = CardStore.RunnerLease(directory);
+        using var stop = new CardRunner.StopRequest(directory, token);
+        var prepared = await PrepareConsultAsync(directory, request, stop.Token);
+        return await ExecuteConsultAsync(prepared, stop, request.Accepted);
+    }
+
+    private async Task<PreparedConsult> PrepareConsultAsync(string directory, Request request, CancellationToken token)
+    {
+        var job = workspace.Board.Find(request.JobId) ?? throw new InvalidOperationException("Unknown workspace job.");
+        var progress = job.Progress;
+        var current = progress.CurrentWorkspace ?? request.Home;
+        if (current != request.ExpectedWorkspace) throw new InvalidOperationException($"This card has moved to '{current}'.");
+        CardAction.Consult.Require(job);
+        // The action is only there for a card that waits, so of what the caller saw only the visit is left to compare.
+        if (request.Guard != null && progress.Visit != request.Guard.Visit)
+            throw new InvalidOperationException("This card has already moved. Refresh the board.");
+        if (!SkillCatalog.IsSkillId(request.ExpertId)) throw new InvalidDataException($"Invalid expert '{request.ExpertId}'.");
+
+        var live = BoardDefinition.Load(BoardFolders.DirectoryFor(workspace.Home, current));
+        _configPath = CardRepository.SettingsFile(workspace, current, CardStore.DefinitionFolder(workspace.Home, job, current));
+        var expert = SkillCatalog.ResolveExpert(request.ExpertId, live.Folder)
+            ?? throw new InvalidOperationException($"Unknown expert '{request.ExpertId}'. Only skills in the '{SkillCatalog.ExpertsFolder}/' folder can be consulted.");
+        var slug = SkillCatalog.SplitId(expert.Id).Name;
+        var output = Path.Combine(directory, $"consult-{progress.Visit}-{slug}.md");
+        if (!File.Exists(output) && Directory.GetFiles(directory, $"consult-{progress.Visit}-*.md").Length >= MaxConsultations)
+            throw new InvalidOperationException($"This question already has {MaxConsultations} consultations. Answer it, or request changes.");
+
+        var member = new StepMember { Id = slug, Skill = expert.Id };
+        member.Apply(expert);
+        var usesRepository = live.Board.UsesRepository && !string.IsNullOrEmpty(job.Branch);
+        var worktree = await ResolveConsultWorktreeAsync(live, job, usesRepository, token);
+        var promptFile = WriteConsultPrompt(new(directory, live, job, current, member, slug, output, worktree));
+        var (run, log) = Steps.NewRun(request.JobId, $"consult-{slug}", new(progress.Visit, progress.PausedAt ?? job.Stage, "Consultation", member.Icon, false, current));
+        run.Agent = expert.Id;
+        run.Skills = [.. member.AssignedSkills()];
+        return new(directory, job, member, slug, output, worktree, usesRepository, promptFile, run, log);
+    }
+
+    private async Task<string> ResolveConsultWorktreeAsync(BoardDefinition live, Card job, bool usesRepository, CancellationToken token)
+    {
+        if (usesRepository) return await _worktrees.AttachAsync(job, token);
+        var folder = Steps.WorkingFolder(live, job);
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
+    private string WriteConsultPrompt(ConsultContext context)
+    {
+        var consultTask = SkillCatalog.Resolve(SkillCatalog.ConsultSkill, context.Live.Folder) is { } consultSkill
+            ? StepPrompts.SkillInstructions(context.Live, consultSkill.Id)
+            : DefaultConsultInstructions;
+        // The question is data for the agent, placed where the consult skill asks for it.
+        var template = StepPrompts.AgentInstructions(context.Live, context.Member) + "\n\n" + consultTask
+            + BoardMemory.ForAgents(workspace.Home, context.Current)
+            + $"\n\nTime budget for this consultation: {Steps.TimeBudgetLabel()}. If you hit an environment, credential, tool or skill problem, note it briefly under a `## Harness issues` heading in your advice.";
+        var prompt = Steps.Prompt(context.Job, new(context.Slug, context.Output, context.Worktree), template)
+            .Replace("{{question}}", context.Job.Note ?? "", StringComparison.Ordinal);
+        var promptFile = Path.Combine(context.Directory, $"consult-{context.Job.Progress.Visit}-{context.Slug}.prompt.txt");
+        File.WriteAllText(promptFile, prompt);
+        return promptFile;
+    }
+
+    private async Task<string> ExecuteConsultAsync(PreparedConsult consult, CardRunner.StopRequest stop, Action? accepted)
+    {
+        var name = $"consult-{consult.Slug}";
+        var label = consult.Member.Name ?? consult.Slug;
+        workspace.Board.UpdateJob(consult.Job.Id, j =>
+        {
+            j.Owner = JobOwner.Current();
+            j.Running[name] = DateTimeOffset.Now;
+            j.Log($"Asked {label} for advice");
+        });
+        accepted?.Invoke();
+        try
+        {
+            File.Delete(consult.Output);
+            var exit = await RunConsultAgentAsync(consult, stop.Token);
+            if (!StepRunner.HasContent(consult.Output))
+                throw new InvalidOperationException(NoOutputMessage(consult.Slug, exit, consult.Run.Log));
+            workspace.Board.UpdateJob(consult.Job.Id, j => j.Log($"Advice from {label}: {Path.GetFileName(consult.Output)}"));
+            return consult.Output;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            if (error is not OperationCanceledException) CardRunner.RecordError(consult.Directory, error);
+            // The dialog shows this while the card waits: the owner sees why no advice came.
+            var reason = NoAdviceReason(error, stop.Requested);
+            workspace.Board.UpdateJob(consult.Job.Id, j => j.Log(Headline($"No advice from {label}: {reason}")));
+            throw;
+        }
+        finally
+        {
+            workspace.Board.UpdateJob(consult.Job.Id, j => j.StopRuns());
+        }
+    }
+
+    private Task<int> RunConsultAgentAsync(PreparedConsult consult, CancellationToken token)
+    {
+        var config = Steps.ReadConfig();
+        Task<int> RunOnceAsync() => agent.RunAsync(new()
+        {
+            Role = consult.Slug, PromptFile = consult.PromptFile, WorkingDirectory = consult.Worktree, LogBase = consult.Log,
+            Timeout = stepTimeout, QuietLimit = config.StallTimeout, RepeatLimit = config.RepeatLimit, Lean = config.LeanAgents,
+            Model = consult.Member.Models.FirstOrDefault() ?? consult.Job.Progress.StartingModel, Effort = consult.Member.Effort,
+            ReportFile = consult.Output, AllowedTools = consult.Member.AllowedTools,
+            Environment = Steps.CardEnvironment(consult.Job, consult.Directory, workingDirectory: consult.Worktree),
+        }, consult.Run, snapshot => Steps.SaveStep(consult.Job.Id, snapshot), token);
+        // A consulted expert only advises: the worktree is put back whatever access its own file gives it.
+        return consult.UsesRepository
+            ? Steps.LeavingWorktreeUntouchedAsync(consult.Job.Id, consult.Worktree, consult.Member.Name ?? consult.Slug, token, RunOnceAsync)
+            : RunOnceAsync();
+    }
+
+    /// <summary>Why a consulted agent wrote no advice. <paramref name="log"/> is relative to the card,
+    /// so it still fits in a card event.</summary>
+    private static string NoOutputMessage(string agentId, int exit, string? log) => exit switch
+    {
+        -1 => $"{agentId} was stopped before it gave advice: it ran out of time or went quiet; see {log}",
+        _ => $"{agentId} gave no advice (exit {exit}); see {log}",
+    };
+
+    /// <summary>The reason a card event gives for a consultation that ended without advice.</summary>
+    private static string NoAdviceReason(Exception error, bool stopRequested) => error switch
+    {
+        OperationCanceledException when stopRequested => "stopped by the owner",
+        OperationCanceledException => "stopped",
+        _ => error.Message,
+    };
+}

@@ -1,0 +1,19 @@
+kind: Step
+board: dark-factory
+id: intake
+spec:
+  id: intake
+  name: Intake
+  agents:
+    - id: intake
+      skill: workflow/intake
+  routes:
+    - outcome: REJECT
+      when: The request does not belong here, duplicates what exists or costs far more than it is worth.
+      to: rejected
+    - outcome: DIRECT_BUILD
+      when: A small, low-risk change has complete owner-supplied criteria, a known verification method and no outstanding decisions.
+      to: build
+    - outcome: ACCEPT
+      when: The request fits this repository and needs specification or risk assessment.
+      to: spec

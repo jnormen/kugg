@@ -1,0 +1,26 @@
+kind: CardType
+board: dark-factory
+id: issue
+spec:
+  id: issue
+  name: Issue
+  fields:
+    - id: title
+      label: Title
+      type: text
+      description: Short summary of the task.
+    - id: problem
+      fillAt: spec
+      writer: spec-writer
+      label: Problem and impact
+      type: markdown
+      icon: issue
+      description: Explain the current technical problem, the evidence for it and the risk or cost of leaving it unresolved.
+    - id: acceptance
+      fillAt: spec
+      writer: spec-writer
+      label: Acceptance criteria
+      type: scenarios
+      icon: test
+      description: Observable conditions for completing this issue.
+      instructions: ./card-types/scenarios.md

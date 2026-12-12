@@ -1,0 +1,365 @@
+using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.NamingConventions;
+
+namespace Kugg.Boards;
+
+/// <param name="Folder">The workspace's directory containing its YAML definitions and repository list.</param>
+public sealed record WorkspaceInfo(string Id, string Name, string Folder);
+
+/// <summary>
+/// The Workspace document names the workspace and lists its boards. <see cref="WorkspaceRepos"/>
+/// tracks the repositories where its cards can run.
+/// </summary>
+public static class Workspaces
+{
+    public const string LocalMode = "local";
+    public const string FollowTemplateMode = "follow-template";
+    internal const string DemoId = "demo-workspace";
+    private const string WorkspaceFileName = HomeLayout.WorkspaceFile;
+    internal const string BoardsFolderName = ".boards";
+    private const string DefaultFileName = HomeLayout.DefaultWorkspaceFile;
+
+    /// <summary><c>workspace.yaml</c>: the workspace's name and its boards, in the order they are shown.</summary>
+    private sealed class WorkspaceYaml
+    {
+        public string Kind { get; set; } = "Workspace";
+        public string Mode { get; set; } = LocalMode;
+        public List<string> Templates { get; set; } = [];
+        public string Name { get; set; } = "";
+        public List<string> Boards { get; set; } = [];
+    }
+
+    private static readonly IDeserializer Reader = new DeserializerBuilder().WithNamingConvention(CamelCaseNamingConvention.Instance)
+        .WithDuplicateKeyChecking().WithEnforceNullability().Build();
+    private static readonly ISerializer Writer = new SerializerBuilder().WithNamingConvention(CamelCaseNamingConvention.Instance).Build();
+
+    private static readonly Lock Gate = new();
+
+    [ThreadStatic] private static int _held;
+
+    /// <summary>Hold the workspaces' files for a change: one writer at a time, across threads and across
+    /// processes (the CLI and the dashboard write the same files). Nested holds on a thread are one hold.</summary>
+    internal static IDisposable Exclusive()
+    {
+        Gate.Enter();
+        try
+        {
+            return new Hold(_held++ == 0 ? OpenExclusiveFile() : null);
+        }
+        catch
+        {
+            _held--;
+            Gate.Exit();
+            throw;
+        }
+    }
+
+    private static FileStream OpenExclusiveFile()
+    {
+        Directory.CreateDirectory(Root);
+        var path = Path.Combine(Root, ".lock");
+        for (var attempt = 1; ; attempt++)
+        {
+            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (attempt < 200) { Thread.Sleep(25); }
+        }
+    }
+
+    private sealed class Hold(FileStream? file) : IDisposable
+    {
+        public void Dispose()
+        {
+            file?.Dispose();
+            _held--;
+            Gate.Exit();
+        }
+    }
+
+    public static string Root => HomeLayout.Workspaces;
+
+    public static IReadOnlyList<WorkspaceInfo> All() =>
+        !Directory.Exists(Root) ? []
+            : [.. Directory.EnumerateDirectories(Root).Where(d => !Path.GetFileName(d).StartsWith('.')).Select(Read).OfType<WorkspaceInfo>().OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)];
+
+    private static string OrderFile => Path.Combine(Root, ".display-order");
+
+    internal static IEnumerable<WorkspaceInfo> InDisplayOrder(IEnumerable<WorkspaceInfo> workspaces)
+    {
+        var ranks = Ranks(OrderFile);
+        return workspaces.OrderBy(w => ranks.GetValueOrDefault(w.Id, int.MaxValue))
+            .ThenBy(w => w.Name, StringComparer.OrdinalIgnoreCase).ThenBy(w => w.Id, StringComparer.Ordinal);
+    }
+
+    internal static bool Move(string workspace, string target, bool after)
+    {
+        using var hold = Exclusive();
+        var ids = InDisplayOrder(All()).Select(w => w.Id).ToList();
+        return MoveEntry(OrderFile, ids, workspace, target, after);
+    }
+
+    private static Dictionary<string, int> Ranks(string file) =>
+        (File.Exists(file) ? File.ReadAllLines(file) : []).Distinct().Index().ToDictionary(item => item.Item, item => item.Index);
+
+    internal static bool MoveBoard(WorkspaceInfo workspace, string board, string target, bool after)
+    {
+        using var hold = Exclusive();
+        return MoveEntry(Path.Combine(workspace.Folder, ".display-order"), Boards(workspace).ToList(), board, target, after);
+    }
+
+    private static bool MoveEntry(string file, List<string> ids, string item, string target, bool after)
+    {
+        if (item == target || !ids.Contains(target) || !ids.Remove(item)) return false;
+        ids.Insert(ids.IndexOf(target) + (after ? 1 : 0), item);
+        AtomicFile.Write(file, string.Join(Environment.NewLine, ids));
+        return true;
+    }
+
+    internal static bool WasDeleted(string id) => Directory.Exists(Path.Combine(Root, ".deleted-" + id));
+
+    internal static void Delete(WorkspaceInfo workspace)
+    {
+        using var hold = Exclusive();
+        var current = Find(workspace.Id) ?? throw new InvalidOperationException("Workspace no longer exists.");
+        BoardFolders.CheckTarget(Root, current.Folder);
+        foreach (var repo in All().SelectMany(WorkspaceRepos.Of))
+        {
+            var relative = Path.GetRelativePath(current.Folder, repo.Path);
+            if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                throw new InvalidOperationException("Move the Git checkout outside the workspace folder before deleting this workspace.");
+        }
+        // One rename withdraws the whole workspace. Reserve its ID because card stores use it.
+        Directory.Move(current.Folder, Path.Combine(Root, ".deleted-" + current.Id));
+    }
+
+    public static WorkspaceInfo? Find(string id) =>
+        BoardDefinition.IsId(id) ? Read(Path.Combine(Root, id)) : null;
+
+    /// <summary>Make a workspace. Its ID comes from its name, made unique.</summary>
+    public static WorkspaceInfo Create(string name)
+    {
+        var slug = Slug(name, "workspace");
+        using (Exclusive())
+        {
+            var id = slug;
+            for (var n = 2; Directory.Exists(Path.Combine(Root, id)) || WasDeleted(id); n++) id = $"{slug}-{n}";
+            var folder = Path.Combine(Root, id);
+            Directory.CreateDirectory(Path.Combine(folder, BoardsFolderName));
+            Save(folder, new WorkspaceYaml { Name = name.Trim() });
+            return new(id, name.Trim(), folder);
+        }
+    }
+
+    /// <summary>The workspace with this ID, made when this machine does not have it: a runner works
+    /// on cards of a workspace that was made on the server.</summary>
+    public static WorkspaceInfo Ensure(string id, string name)
+    {
+        if (!BoardDefinition.IsId(id)) throw new InvalidDataException($"Invalid workspace '{id}'.");
+        using (Exclusive())
+        {
+            if (Find(id) is { } known) return known;
+            if (WasDeleted(id)) throw new InvalidOperationException("This workspace was deleted.");
+            var folder = Path.Combine(Root, id);
+            Directory.CreateDirectory(Path.Combine(folder, BoardsFolderName));
+            Save(folder, new WorkspaceYaml { Name = name.Trim() });
+            return new(id, name.Trim(), folder);
+        }
+    }
+
+    /// <summary>Give the workspace another name. Its ID and folder stay: boards and cards are found by them.</summary>
+    public static WorkspaceInfo Rename(WorkspaceInfo workspace, string name)
+    {
+        using (Exclusive())
+        {
+            var model = ReadFile(workspace.Folder);
+            model.Name = name.Trim();
+            Save(workspace.Folder, model);
+            return workspace with { Name = model.Name };
+        }
+    }
+
+    /// <summary>The workspace a new repository joins. A new installation defaults to Demo Workspace.</summary>
+    public static WorkspaceInfo Default(string? repoRoot)
+    {
+        using (Exclusive())
+        {
+            if (DefaultWorkspace() is { } known) return known;
+            var workspace = WasDeleted(DemoId) ? InDisplayOrder(All()).FirstOrDefault() ?? throw new InvalidOperationException("Create a workspace first.") : Demo();
+            File.WriteAllText(Path.Combine(Root, DefaultFileName), workspace.Id);
+            return workspace;
+        }
+    }
+
+    internal static WorkspaceInfo Demo()
+    {
+        using (Exclusive())
+        {
+            if (Find(DemoId) is { } existing) return existing;
+            var demo = Ensure(DemoId, "Demo Workspace");
+            SetMode(demo, FollowTemplateMode, ["dark-factory"]);
+            return demo;
+        }
+    }
+
+    internal static (string Mode, List<string> Templates) Settings(WorkspaceInfo ws)
+    {
+        var model = ReadFile(ws.Folder);
+        return (model.Mode, model.Templates);
+    }
+
+    internal static void ValidateMode(string mode, List<string> templates)
+    {
+        if (mode is not (LocalMode or FollowTemplateMode) ||
+            mode == FollowTemplateMode && (templates.Count == 0 || templates.Any(id => !BoardTemplate.Ids.Contains(id))))
+            throw new InvalidDataException("Choose local, or follow a known template.");
+    }
+
+    internal static void SetMode(WorkspaceInfo ws, string mode, List<string> templates)
+    {
+        ValidateMode(mode, templates);
+        using (Exclusive())
+        {
+            var model = ReadFile(ws.Folder);
+            model.Mode = mode;
+            model.Templates = mode == LocalMode ? [] : templates.Distinct().ToList();
+            Save(ws.Folder, model);
+        }
+    }
+
+    internal static void ReplaceBoards(WorkspaceInfo ws, List<string> boards)
+    {
+        var model = ReadFile(ws.Folder);
+        model.Boards = boards;
+        Save(ws.Folder, model);
+    }
+
+    public static WorkspaceInfo? DefaultWorkspace()
+    {
+        var file = Path.Combine(Root, DefaultFileName);
+        return File.Exists(file) ? Find(File.ReadAllText(file).Trim()) : null;
+    }
+
+    /// <summary>The workspace's boards that exist, in display order, defaulting to the manifest order.</summary>
+    public static IReadOnlyList<string> Boards(WorkspaceInfo workspace)
+    {
+        var ranks = Ranks(Path.Combine(workspace.Folder, ".display-order"));
+        return [.. ListedBoards(workspace.Folder).Select(entry => Path.GetFileName(entry.TrimEnd('/'))).Where(BoardDefinition.IsId)
+            .Where(key => File.Exists(Path.Combine(BoardFolder(workspace, key), "board.yaml"))).Distinct().OrderBy(key => ranks.GetValueOrDefault(key, int.MaxValue))];
+    }
+
+    public static string BoardFolder(WorkspaceInfo workspace, string key)
+    {
+        var legacy = Path.Combine(workspace.Folder, "boards");
+        var generated = Path.Combine(workspace.Folder, BoardsFolderName);
+        return Path.Combine(Directory.Exists(legacy) && !Directory.Exists(generated) ? legacy : generated, key);
+    }
+
+    public static string SkillsFolder(WorkspaceInfo workspace) => Path.Combine(workspace.Folder, "skills");
+
+    /// <summary>List a board in <c>workspace.yaml</c>, after the others.</summary>
+    public static void AddBoard(WorkspaceInfo workspace, string key)
+    {
+        using (Exclusive())
+        {
+            var model = ReadFile(workspace.Folder);
+            var entry = key;
+            if (model.Boards.Any(b => Path.GetFileName(b) == key)) return;
+            model.Boards.Add(entry);
+            Save(workspace.Folder, model);
+        }
+    }
+
+    /// <summary>Where the cards of the board in <paramref name="boardFolder"/> are kept.</summary>
+    public static string StateFolderOf(string boardFolder)
+    {
+        var full = Path.GetFullPath(boardFolder);
+        var parent = Path.GetDirectoryName(full)!;
+        if (Path.GetFileName(parent) == BoardsFolderName)
+            full = Path.Combine(Path.GetDirectoryName(parent)!, "boards", Path.GetFileName(full));
+        return Path.Combine(HomeLayout.Cards, KuggHome.ShortHash(full));
+    }
+
+    /// <summary>An ID from a name: lower-case letters and digits, the rest as '-', starting with a letter.</summary>
+    internal static string Slug(string name, string fallback)
+    {
+        var slug = new string([.. name.Trim().ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-')]).Trim('-');
+        return slug.Length == 0 ? fallback : char.IsAsciiLetter(slug[0]) ? slug : $"{fallback}-{slug}";
+    }
+
+    internal static string ManifestPath(string folder)
+    {
+        var standard = Path.Combine(folder, WorkspaceFileName);
+        if (!Directory.Exists(folder)) return standard;
+        static bool ContainsManifest(string path) => WorkspaceResources.Split(BoardDefinition.ReadText(path)).Any(WorkspaceResources.IsWorkspace);
+        if (File.Exists(standard) && ContainsManifest(standard)) return standard;
+        return WorkspaceResources.YamlFiles(folder).FirstOrDefault(p => p != standard && ContainsManifest(p)) ?? standard;
+    }
+
+    private static WorkspaceInfo? Read(string folder)
+    {
+        var id = Path.GetFileName(folder);
+        // A workspace removed while it is read is not there.
+        try
+        {
+            if (!File.Exists(ManifestPath(folder))) return null;
+            var name = ReadFile(folder).Name;
+            return new(id, string.IsNullOrWhiteSpace(name) ? id : name, folder);
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) when (!File.Exists(Path.Combine(folder, WorkspaceFileName))) { return null; }
+        // One workspace's broken file must not hide the others: it is listed, and says what is wrong.
+        catch (YamlDotNet.Core.YamlException e) { return new(id, $"{id} ({WorkspaceFileName} does not load: line {e.Start.Line})", folder); }
+    }
+
+    private static List<string> ListedBoards(string folder)
+    {
+        try { return ReadFile(folder).Boards; }
+        catch (YamlDotNet.Core.YamlException) { return []; }
+    }
+
+    private static WorkspaceYaml ReadFile(string folder)
+    {
+        var documents = WorkspaceResources.Split(BoardDefinition.ReadText(ManifestPath(folder)));
+        var matches = documents.Where(WorkspaceResources.IsWorkspace).ToArray();
+        if (matches.Length != 1) throw new YamlDotNet.Core.YamlException("Expected one Workspace document in the workspace manifest.");
+        var workspace = Reader.Deserialize<WorkspaceYaml>(matches[0]) ?? throw new YamlDotNet.Core.YamlException("Missing Workspace.");
+        if (workspace.Kind != "Workspace") throw new YamlDotNet.Core.YamlException("Expected kind: Workspace.");
+        return workspace;
+    }
+
+    private static void Save(string folder, WorkspaceYaml model)
+    {
+        var path = ManifestPath(folder);
+        var metadata = Writer.Serialize(model).ReplaceLineEndings("\n");
+        var documents = File.Exists(path) ? WorkspaceResources.Split(BoardDefinition.ReadText(path)) : [];
+        AtomicFile.Write(path, documents.Length == 0 ? metadata :
+            WorkspaceResources.Join(documents.Select(document => WorkspaceResources.IsWorkspace(document) ? metadata : document)));
+    }
+}
+
+/// <summary>Write a file whole or not at all: readers never see half of it.</summary>
+internal static class AtomicFile
+{
+    public static void Write(string path, string text, string? temp = null)
+    {
+        temp ??= $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(temp, text);
+            Retry(() => { File.Move(temp, path, overwrite: true); return 0; });
+        }
+        finally { File.Delete(temp); }
+    }
+
+    /// <summary>A Windows reader or scanner can briefly block replacement of the old file.</summary>
+    internal static T Retry<T>(Func<T> action)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return action(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 40)
+            {
+                Thread.Sleep(50);
+            }
+        }
+    }
+}

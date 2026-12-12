@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" role="img" aria-label="Kugg, AI factory">
+  <title>Kugg</title>
+  <!-- The Kugg logo: the mark from src/Kugg.Dashboard/kugg-mark.svg over the name, on a night background. -->
+  <defs>
+    <radialGradient id="night" cx=".5" cy=".45" r=".75">
+      <stop offset="0" stop-color="#151240"/>
+      <stop offset="1" stop-color="#070a22"/>
+    </radialGradient>
+    <radialGradient id="glow" cx=".55" cy=".4" r=".4">
+      <stop offset="0" stop-color="#6d5cff" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#6d5cff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="band" x1="300" y1="0" x2="940" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#d27cf6"/>
+      <stop offset=".42" stop-color="#8f6dff"/>
+      <stop offset=".78" stop-color="#46b9ff"/>
+      <stop offset="1" stop-color="#2af0f0"/>
+    </linearGradient>
+    <linearGradient id="star" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e4d4ff"/>
+      <stop offset="1" stop-color="#a98bff"/>
+    </linearGradient>
+    <linearGradient id="tagline" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d27cf6"/>
+      <stop offset=".5" stop-color="#8f6dff"/>
+      <stop offset="1" stop-color="#46b9ff"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="14"/></filter>
+    <g id="mark">
+      <path fill="url(#band)" stroke="url(#band)" stroke-width="14" stroke-linejoin="round" fill-rule="evenodd" d="
+        M 300 640 Q 300 590 345 560 L 522 442 L 537 452 L 537 548 L 700 442 L 715 452 L 715 548 L 760 516
+        L 786 345 Q 790 330 805 330 L 862 330 Q 876 330 878 345 L 935 690 Q 942 765 868 765 L 352 765 Q 300 765 300 712 Z
+        M 370 632 L 370 690 Q 370 705 386 705 L 856 705 Q 870 705 870 690 L 870 520 Q 868 505 852 512 L 685 628 L 680 535 L 505 645 L 498 535 Z"/>
+      <path fill="url(#star)" d="M 895 175 Q 902 246 980 258 Q 902 270 895 340 Q 888 270 810 258 Q 888 246 895 175 Z"/>
+    </g>
+  </defs>
+  <rect width="1254" height="1254" fill="url(#night)"/>
+  <rect width="1254" height="1254" fill="url(#glow)"/>
+  <g filter="url(#soft)" opacity=".55"><use href="#mark"/></g>
+  <use href="#mark"/>
+  <text x="627" y="990" text-anchor="middle" fill="#ffffff" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="190" font-weight="600" letter-spacing="4">Kugg</text>
+  <text x="627" y="1078" text-anchor="middle" fill="url(#tagline)" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="52" font-weight="500" letter-spacing="26">AI FACTORY</text>
+</svg>

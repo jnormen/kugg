@@ -1,0 +1,418 @@
+using System.Text;
+
+namespace Kugg.Engine;
+
+/// <summary>What one run of an agent is given. The step is stopped when it runs longer than
+/// <see cref="Timeout"/> (status <c>timeout</c>), when the agent does nothing for
+/// <see cref="QuietLimit"/> (status <c>stalled</c>) or when it makes the same call
+/// <see cref="RepeatLimit"/> times in a row (status <c>looping</c>): a command that hangs would
+/// otherwise hold the job in its stage for the whole timeout while the CLI's heartbeats make it
+/// look alive.</summary>
+public sealed record AgentRunOptions
+{
+    /// <summary>The agent's name, for the log.</summary>
+    public required string Role { get; init; }
+
+    /// <summary>The file with the full prompt: the CLI is only told to read it.</summary>
+    public required string PromptFile { get; init; }
+
+    public required string WorkingDirectory { get; init; }
+
+    /// <summary>The path of the run's log files, without an extension.</summary>
+    public required string LogBase { get; init; }
+
+    public required TimeSpan Timeout { get; init; }
+    public required TimeSpan QuietLimit { get; init; }
+
+    /// <summary>config.md's <c>repeatLimit</c>. <c>0</c> turns the check off.</summary>
+    public int RepeatLimit { get; init; }
+
+    /// <summary>Run a lean session (config.md's <c>agentTools</c>); without it the agent gets
+    /// whatever its CLI has on this machine.</summary>
+    public bool Lean { get; init; }
+
+    /// <summary>The model to run on. Without one, the CLI's own default.</summary>
+    public string? Model { get; init; }
+
+    /// <summary>Optional reasoning effort level (<c>low</c>, <c>medium</c>, <c>high</c>, <c>max</c>).</summary>
+    public string? Effort { get; init; }
+
+    /// <summary>The file the prompt tells the agent to write its report to. </summary>
+    public string? ReportFile { get; init; }
+
+    /// <summary>Optional tool allowlist from a Markdown subagent's <c>tools:</c> header (e.g. Read, Grep, Glob).</summary>
+    public IReadOnlyList<string> AllowedTools { get; init; } = [];
+
+    /// <summary>What the agent's process is told about the card through its environment.</summary>
+    public IReadOnlyDictionary<string, string> Environment { get; init; } = new Dictionary<string, string>();
+
+}
+
+/// <summary>
+/// Runs one agent headlessly in Claude Code, Codex or GitHub Copilot. The full prompt is
+/// written to a file and the CLI is only told to read it: that keeps the command line short and
+/// free of quoting trouble on every shell, and leaves the exact prompt on disk for debugging.
+///
+/// Every CLI runs in its machine-readable mode, so the step can be followed while it runs: each
+/// output line is saved as-is to <c>logs/&lt;step&gt;.jsonl</c>, read by an <see cref="AgentStream"/>
+/// into the step's <see cref="StepRun"/> (activity, models, tokens, cost), and written as a
+/// readable line to <c>logs/&lt;step&gt;.log</c>.
+///
+/// Agents run unattended, so each CLI is started with its approvals turned off — they could not be
+/// answered anyway. That is why every card runs in its own worktree on its own branch, and why
+/// nothing reaches the base branch without the approver's APPROVE or a human's approval of the
+/// card. Flags verified against each CLI's <c>--help</c> and real output
+/// (claude 2.1.326, codex-cli 0.169.0, copilot 1.0.115).
+///
+/// Every agent CLI runs with its configured tools, MCP servers and skills by default
+/// (<c>agentTools: all</c>). Set <c>agentTools: lean</c> in the board’s <c>config.md</c> to restrict Claude Code
+/// to <see cref="ClaudeTools"/> (see <see cref="LeanArguments"/>). Step-level <c>tools:</c>
+/// allowlists in Markdown frontmatter are always enforced.
+/// </summary>
+/// <summary>What runs one agent of a step and fills in its <see cref="StepRun"/>: an agent CLI
+/// started on this machine (<see cref="AgentCli"/>), or the developer's own CLI over MCP.</summary>
+public interface IAgentRunner
+{
+    /// <summary>What runs the agents, as a card and its runs record it: <c>claude</c>, <c>codex</c>, <c>copilot</c> or <c>mcp</c>.</summary>
+    string Tool { get; }
+
+    /// <summary>Run the agent until it ends; returns its exit code (0 when it finished).</summary>
+    Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken cancellationToken);
+}
+
+public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
+{
+    public static readonly IReadOnlyList<string> Supported = ["claude", "codex", "copilot"];
+
+    /// <summary>How often a running step's progress is written to board.json.</summary>
+    private static readonly TimeSpan FlushEvery = TimeSpan.FromSeconds(2);
+
+    /// <summary>The built-in tools a lean Claude agent gets: shell, files, search and the web. Left
+    /// out on purpose: scheduling and background-session tools (an agent that ends its turn to wait
+    /// has not written its file), subagents, and everything that comes from an MCP server.</summary>
+    public const string ClaudeTools = "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch";
+
+    /// <summary>How long the CLI gets to print its help. One that takes longer is started without
+    /// the lean flags, as before, rather than holding up every step.</summary>
+    private static readonly TimeSpan HelpTimeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>Variables that make an agent CLI bill an API key or a cloud account instead of the
+    /// login it was signed in with (claude login, codex login, copilot's GitHub sign-in). Agents
+    /// started by the factory never see them, so a key left in someone's environment is not
+    /// charged without them knowing.</summary>
+    public static readonly IReadOnlyList<string> ApiKeyVariables =
+    [
+        "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+        "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+        "OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY",
+    ];
+
+    private Task<string?>? _helpProbe;
+
+    public string Tool { get; } = tool;
+
+    /// <summary>Why the runner stopped a run before its CLI ended.</summary>
+    internal enum StopReason { Timeout, Stalled, Looping }
+
+    /// <summary>The first supported CLI on PATH, in <see cref="Supported"/> order.</summary>
+    public static string? Detect(ProcessRunner runner) => Supported.FirstOrDefault(t => runner.Locate(t) is not null);
+
+    /// <summary>The supported CLI this process was started from, read from the environment it
+    /// inherited: the <c>AI_AGENT</c> convention, or Claude Code's <c>CLAUDECODE=1</c>. Null in a
+    /// plain terminal.</summary>
+    public static string? Calling(Func<string, string?> environment)
+    {
+        var agent = environment("AI_AGENT");
+        if (!string.IsNullOrWhiteSpace(agent) && Supported.FirstOrDefault(t => agent.Contains(t, StringComparison.OrdinalIgnoreCase)) is { } named)
+            return named;
+        return environment("CLAUDECODE") == "1" ? "claude" : null;
+    }
+
+    /// <summary>Run an agent as <paramref name="options"/> say. <paramref name="run"/> is filled as
+    /// output arrives, and <paramref name="flush"/> is called with it every couple of seconds and
+    /// once at the end. Returns the CLI's exit code, or -1 when the run was stopped.</summary>
+    public async Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken cancellationToken)
+    {
+        var instruction = $"Read the file '{options.PromptFile.Replace('\\', '/')}' and follow its instructions exactly. Nobody answers while you run: work on your own.";
+        var usageFile = options.LogBase + ".usage.json";
+        var wantsLean = (options.Lean || options.AllowedTools.Count > 0) && Tool == "claude";
+        var wantsEffort = !string.IsNullOrWhiteSpace(options.Effort);
+        var help = wantsLean || wantsEffort ? await ProbedHelpAsync() : null;
+        var leanArguments = wantsLean ? (help is null ? "" : LeanArguments(help, options.AllowedTools, options.ReportFile != null, options.Lean)) : null;
+        var effortArguments = wantsEffort && help is not null ? EffortArguments(Tool, help, options.Effort) : null;
+        var arguments = Arguments(Tool, instruction, usageFile, leanArguments ?? "", options.Model, effortArguments);
+        AgentStream stream = Tool == "copilot" ? new CopilotStream(usageFile) : AgentStream.For(Tool);
+        run.Tool = Tool;
+        using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timer.CancelAfter(options.Timeout);
+        var output = new RunOutput(options, stream, run, flush, timer);
+        var watchdog = StopWhenQuietAsync(output, options.QuietLimit, timer);
+
+        int exit;
+        try
+        {
+            output.Note($"$ {Tool} {arguments}");
+            if (leanArguments is { Length: 0 })
+                output.Note($"[factory] lean flags unavailable: `{Tool} --help` named none of them or did not answer in {HelpTimeout.TotalSeconds:0}s, so {options.Role} runs with every tool this machine's CLI has.");
+            exit = await runner.RunTailedAsync(Tool, arguments, options.WorkingDirectory, output.Accept, timer.Token, ChildEnvironment(options), ApiKeyVariables, Encoding.UTF8);
+            run.Status = exit == 0 ? StepStatus.Done : StepStatus.Error;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            output.Stopped(wentQuiet: await watchdog);
+            exit = -1;
+        }
+        finally
+        {
+            await timer.CancelAsync();
+            await watchdog;
+            output.Dispose();
+        }
+
+        stream.Finish(run);
+        run.Ended = DateTimeOffset.Now;
+        run.DurationMs ??= (long)(run.Ended.Value - run.Started).TotalMilliseconds;
+        flush(run.Snapshot());
+        return exit;
+    }
+
+    private Dictionary<string, string> ChildEnvironment(AgentRunOptions options)
+    {
+        var environment = new Dictionary<string, string>(options.Environment);
+        // Copilot only loads the repo's skills in -p mode when the folder is trusted.
+        if (Tool == "copilot") environment["COPILOT_ALLOW_ALL"] = "true";
+        return environment;
+    }
+
+    /// <summary>
+    /// The output of one run, shared under one lock by the threads that deliver its lines, the
+    /// watchdog and the runner: the two log files (every line as it came in <c>.jsonl</c>, the
+    /// readable ones in <c>.log</c>), the stream reader and the step's progress.
+    /// </summary>
+    private sealed class RunOutput : IDisposable
+    {
+        private readonly object _gate = new();
+        private readonly AgentRunOptions _options;
+        private readonly AgentStream _stream;
+        private readonly StepRun _run;
+        private readonly Action<StepRun> _flush;
+        private readonly CancellationTokenSource _timer;
+        private readonly StreamWriter _raw;
+        private readonly StreamWriter _log;
+        private DateTimeOffset _lastFlush = DateTimeOffset.MinValue;
+        private bool _looping;
+        private bool _closed;
+
+        public RunOutput(AgentRunOptions options, AgentStream stream, StepRun run, Action<StepRun> flush, CancellationTokenSource timer)
+        {
+            (_options, _stream, _run, _flush, _timer) = (options, stream, run, flush, timer);
+            if (Path.GetDirectoryName(options.LogBase) is { Length: > 0 } logs)
+                Directory.CreateDirectory(logs);
+            _raw = new StreamWriter(options.LogBase + ".jsonl", append: true) { AutoFlush = true };
+            _log = new StreamWriter(options.LogBase + ".log", append: true) { AutoFlush = true };
+        }
+
+        /// <summary>Take one line of the CLI's output: save it, read it into the step's progress, stop
+        /// the run when the agent goes in circles and pass the progress on when the board is due it.</summary>
+        public void Accept(string line)
+        {
+            StepRun? snapshot = null;
+            var stop = false;
+            lock (_gate)
+            {
+                // A killed process can still deliver buffered lines after we stop waiting; those are dropped
+                // instead of written to a closed log on a thread-pool thread.
+                if (_closed)
+                    return;
+                _raw.WriteLine(line);
+                if (_stream.Accept(line, _run) is { } readable)
+                    _log.WriteLine($"[{DateTime.Now:HH:mm:ss}] {readable}");
+                if (_options.RepeatLimit > 0 && !_looping && _stream.Repeats >= _options.RepeatLimit)
+                    _looping = stop = true;
+                if (DateTimeOffset.Now - _lastFlush >= FlushEvery)
+                {
+                    _lastFlush = DateTimeOffset.Now;
+                    snapshot = _run.Snapshot();
+                }
+            }
+            if (stop)
+                _ = _timer.CancelAsync();
+            if (snapshot is not null)
+                _flush(snapshot);
+        }
+
+        /// <summary>Write a line of the runner's own to the readable log.</summary>
+        public void Note(string text)
+        {
+            lock (_gate) _log.WriteLine(text);
+        }
+
+        public bool IsQuiet()
+        {
+            lock (_gate) return IsStalled(_run, _options.QuietLimit, DateTimeOffset.Now);
+        }
+
+        /// <summary>Record on the step and in the readable log that the runner stopped the run, and why.
+        /// <paramref name="wentQuiet"/> is the watchdog's word.</summary>
+        public void Stopped(bool wentQuiet)
+        {
+            lock (_gate)
+            {
+                var reason = WhyStopped(_looping, wentQuiet);
+                _run.Status = Status(reason);
+                _log.WriteLine(StopNote(reason, _options, _run.Recent.LastOrDefault()));
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_gate)
+            {
+                _closed = true;
+                _raw.Dispose();
+                _log.Dispose();
+            }
+        }
+    }
+
+    /// <summary>The watchdog: stop the step when the agent has been quiet for too long. True when it
+    /// did, false when the step ended first.</summary>
+    private static async Task<bool> StopWhenQuietAsync(RunOutput output, TimeSpan quietLimit, CancellationTokenSource timer)
+    {
+        var every = TimeSpan.FromMilliseconds(Math.Clamp(quietLimit.TotalMilliseconds / 4, 50, 5000));
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(every, timer.Token);
+                if (!output.IsQuiet())
+                    continue;
+                await timer.CancelAsync();
+                return true;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Why a run that the runner stopped was stopped. Going in circles says the most about
+    /// what went wrong, so it comes before going quiet; a run that did neither ran out of time.</summary>
+    internal static StopReason WhyStopped(bool looping, bool wentQuiet) => (looping, wentQuiet) switch
+    {
+        (true, _) => StopReason.Looping,
+        (false, true) => StopReason.Stalled,
+        _ => StopReason.Timeout,
+    };
+
+    /// <summary>The status a stopped run gets on its card. The engine reads these.</summary>
+    internal static string Status(StopReason reason) => reason switch
+    {
+        StopReason.Looping => StepStatus.Looping,
+        StopReason.Stalled => StepStatus.Stalled,
+        _ => StepStatus.Timeout,
+    };
+
+    /// <summary>What the readable log says about a stopped run. <paramref name="lastAction"/> is the
+    /// last thing the agent did, when it did anything.</summary>
+    internal static string StopNote(StopReason reason, AgentRunOptions options, string? lastAction) => reason switch
+    {
+        StopReason.Looping => $"[factory] {options.Role} made the same call {options.RepeatLimit} times in a row and was stopped. Last: {lastAction ?? "nothing yet"}",
+        StopReason.Stalled => $"[factory] {options.Role} did nothing for {options.QuietLimit.TotalMinutes:0} min and was stopped. Last: {lastAction ?? "nothing yet"}",
+        _ => $"[factory] {options.Role} timed out after {options.Timeout.TotalMinutes:0} min and was stopped.",
+    };
+
+    /// <summary>True when the agent's last sign of work (its start, before the first one) is older
+    /// than <paramref name="quietLimit"/>.</summary>
+    public static bool IsStalled(StepRun run, TimeSpan quietLimit, DateTimeOffset now) =>
+        now - (run.LastEventAt ?? run.Started) > quietLimit;
+
+    /// <summary>The flags that make a Claude session lean, limited to the ones this machine's CLI
+    /// knows (read from its <c>--help</c>), so an older CLI is never started with a flag it rejects:
+    /// no MCP servers, only <see cref="ClaudeTools"/>, and no skill listing. The agents read their
+    /// skills as files from the workspace's <c>skills/</c> folder, so nothing the prompts rely on is lost.
+    /// Measured on claude 2.1.326: about 11k tokens of fixed context per turn instead of 33k, and
+    /// no unattended agent holding a mail or drive connector.</summary>
+    public static string LeanArguments(string help, IReadOnlyList<string>? allowedTools = null, bool needsReportWrite = false, bool lean = true)
+    {
+        var tools = EffectiveClaudeTools(allowedTools, needsReportWrite);
+        List<(string Flag, string Argument)> flags = [];
+        if (lean) flags.Add(("--strict-mcp-config", "--strict-mcp-config"));
+        if (lean || allowedTools is { Count: > 0 }) flags.Add(("--tools", $"--tools {tools}"));
+        if (lean) flags.Add(("--disable-slash-commands", "--disable-slash-commands"));
+        return string.Join(' ', flags.Where(f => help.Contains(f.Flag, StringComparison.Ordinal)).Select(f => f.Argument));
+    }
+
+    /// <summary>Tools passed to Claude's <c>--tools</c>. When a Markdown subagent declares an allowlist
+    /// (e.g. <c>Read, Grep, Glob</c>), keep only those tools plus <c>Write</c> when Kugg expects a report
+    /// file (worktree edits are still reverted by read-only enforcement).</summary>
+    internal static string EffectiveClaudeTools(IReadOnlyList<string>? allowedTools, bool needsReportWrite)
+    {
+        if (allowedTools is not { Count: > 0 }) return ClaudeTools;
+        var list = allowedTools.Where(t => !string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (needsReportWrite && !list.Contains("Write", StringComparer.OrdinalIgnoreCase)) list.Add("Write");
+        return string.Join(',', list);
+    }
+
+    /// <summary>The CLI flag that passes a reasoning effort level when the installed CLI's <c>--help</c>
+    /// advertises support for it, or empty when unsupported.</summary>
+    public static string EffortArguments(string tool, string help, string? effort)
+    {
+        if (string.IsNullOrWhiteSpace(effort) || !Boards.SkillProfile.IsEffort(effort)) return "";
+        var level = effort.Trim().ToLowerInvariant();
+        return tool switch
+        {
+            "claude" when help.Contains("--effort", StringComparison.Ordinal) => $"--effort {level}",
+            "copilot" when help.Contains("--reasoning-effort", StringComparison.Ordinal) => $"--reasoning-effort {level}",
+            "codex" when help.Contains("--config", StringComparison.Ordinal) => $"-c model_reasoning_effort={level}",
+            _ => "",
+        };
+    }
+
+    /// <summary>The CLI's help text, probed once per run: every step shares the answer. A probe
+    /// that timed out is not kept, so the next step asks again instead of the whole run going
+    /// without them.</summary>
+    private async Task<string?> ProbedHelpAsync()
+    {
+        var probe = _helpProbe ??= ProbeHelpAsync(Tool, runner);
+        var help = await probe;
+        if (help is null)
+            _helpProbe = null;
+        return help;
+    }
+
+    /// <summary>Null when the CLI did not print its help in time.</summary>
+    private static async Task<string?> ProbeHelpAsync(string tool, ProcessRunner runner)
+    {
+        var help = new StringBuilder();
+        using var timer = new CancellationTokenSource(HelpTimeout);
+        try
+        {
+            await runner.RunTailedAsync(tool, "--help", workingDirectory: null, line => { lock (help) help.AppendLine(line); }, timer.Token, outputEncoding: Encoding.UTF8);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        return help.ToString();
+    }
+
+    public static string Arguments(string tool, string instruction, string usageFile, string leanArguments, string? model = null, string? effortArguments = null)
+    {
+        if (model is not null && !Boards.BoardDefinition.ModelId(model))
+            throw new ArgumentException("Invalid model ID.", nameof(model));
+        var modelOption = model is null ? ""
+            : Boards.BoardDefinition.IsAutomaticModel(model) ? (tool == "copilot" ? " --model auto" : "")
+            : $" --model {model}";
+        var effortOption = string.IsNullOrWhiteSpace(effortArguments) ? "" : $" {effortArguments.Trim()}";
+        var quoted = $"\"{instruction}\"";
+        return tool switch
+        {
+            "claude" => $"-p {quoted} --permission-mode bypassPermissions{modelOption}{effortOption} --output-format stream-json --verbose {leanArguments}".TrimEnd(),
+            "codex" => $"exec --json --dangerously-bypass-approvals-and-sandbox{modelOption}{effortOption} {quoted}",
+            "copilot" => $"-p {quoted} --allow-all --no-ask-user --output-format json --usage-output-file \"{usageFile}\"{modelOption}{effortOption}",
+            _ => throw new InvalidOperationException($"Unsupported AI CLI '{tool}'. Use one of: {string.Join(", ", Supported)}."),
+        };
+    }
+}

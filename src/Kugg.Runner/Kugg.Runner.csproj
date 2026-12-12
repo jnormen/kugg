@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Kugg.Runner: does the work of cards a Kugg server keeps, on the machine that has the
+       repository and the agent CLIs. It needs Kugg.Core and, to export what it measures, OpenTelemetry. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Kugg.Runner</RootNamespace>
+    <!-- Installed as a tool, so the machine that has the repositories gets the command kugg-runner:
+         dotnet tool install -g Kugg.Runner -->
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>kugg-runner</ToolCommandName>
+    <PackageId>Kugg.Runner</PackageId>
+    <Description>Kugg's worker: runs the steps of cards a Kugg server keeps, with the agent CLIs on this machine.</Description>
+    <Version>0.1.10</Version>
+    <Authors>unSquared</Authors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kugg.Core\Kugg.Core.csproj" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
+  </ItemGroup>
+
+</Project>

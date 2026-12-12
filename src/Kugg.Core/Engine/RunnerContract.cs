@@ -1,0 +1,83 @@
+namespace Kugg.Engine;
+
+/// <summary>One file that travels between the server and a runner, named without a path of either
+/// machine.</summary>
+/// <param name="Root">Which folder it belongs to: <c>card</c> (the card's own folder), <c>version</c>
+/// (the board's definition as the card runs on it) or <c>board</c> (the board's standing decisions and settings).</param>
+/// <param name="Path">Its path below that folder, with forward slashes.</param>
+/// <param name="Content">Its bytes, base64.</param>
+/// <param name="Deleted">Remove the file when applying a report.</param>
+internal sealed record RunnerFile(string Root, string Path, string Content, bool Deleted = false)
+{
+    public const string Card = "card", Version = "version", Board = "board";
+}
+
+/// <summary>One visit of a card to a step, as a runner gets it: which work it is, the lease it holds
+/// on it for this attempt, and everything the step reads: the card, its files, the board's version.</summary>
+/// <param name="Assignment">The work's ID: the same for every attempt at it.</param>
+/// <param name="Board">The board the card is on now; <paramref name="HomeBoard"/> the one it started on, which keeps its files.</param>
+/// <param name="Attempt">1 for the first runner that takes it, one more each time a lease on it is lost.</param>
+/// <param name="LeaseId">What the runner sends with each pulse and with its report. A new attempt has a new one.</param>
+/// <param name="LeaseSeconds">How long the lease lasts without a pulse.</param>
+/// <param name="Cli">The agent CLI the card runs in: only a runner that has it is given the work.</param>
+/// <param name="Repository">The repository the card works in, as its address without scheme.</param>
+internal sealed record StepAssignment(string Assignment, string WorkspaceId, string WorkspaceName, string Board, string HomeBoard, string Version,
+    string Card, string Step, int Visit, IReadOnlyList<string> Members, int Attempt, string LeaseId, int LeaseSeconds, string? Cli, string? Repository)
+{
+    /// <summary>The card as the server has it.</summary>
+    public Card? State { get; init; }
+
+    public bool SharesCardStore { get; init; }
+
+    /// <summary>True when the board uses a Git repository checkout and card branch; false for repository-less boards.</summary>
+    public bool UsesRepository { get; init; } = true;
+
+    public string? PreparedHead { get; init; }
+    public bool PreparedPublication { get; init; } = true;
+    public bool PreparedMerge { get; init; }
+
+    public IReadOnlyList<RunnerFile> Files { get; init; } = [];
+
+    /// <summary>The server's span of this step, as a W3C <c>traceparent</c>: the runner's spans join its trace.
+    /// Null when the server reports no telemetry.</summary>
+    public string? TraceParent { get; init; }
+}
+
+/// <summary>A step handed out to runners, as the card remembers it.</summary>
+/// <param name="Id">The assignment's ID.</param>
+/// <param name="Attempt">How many runners have taken it so far.</param>
+/// <param name="LeaseId">The lease of the runner that has it, or null while it waits for one.</param>
+public sealed record StepLease(string Id, string Step, int Visit, int Attempt, string? LeaseId)
+{
+    public DateTimeOffset? CheckAfter { get; init; }
+}
+
+/// <summary>What one member delivered, as a runner reports it.</summary>
+internal sealed record MemberResult(string Member, string Outcome, string Report);
+
+/// <summary>What a runner asks and says.</summary>
+/// <param name="Clis">With a request for work: the agent CLIs the runner has.</param>
+/// <param name="Repositories">With a request for work: the repositories it has checked out.</param>
+/// <param name="Owners">With a request for work: whose runner this is, as the names its checkouts
+/// commit under (<c>git config user.name</c>). A card someone started is given only to that person's runner.</param>
+/// <param name="Team">With a request for work: true for a team's runner, which takes the cards handed
+/// to the team and no person's own.</param>
+/// <param name="State">With a pulse or a report: the card as the step has left it so far.</param>
+/// <param name="Files">With a report: the files the step wrote in the card's folder.</param>
+/// <param name="Error">With a report: why the step failed, instead of results.</param>
+/// <param name="Home">The Kugg folder the runner works in (<see cref="RunnerLimits.HomeOf"/>). A runner
+/// that shares the server's has written the card and its files there already: the server takes neither again.</param>
+internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyList<string>? Repositories = null, int? WaitSeconds = null,
+    string? Assignment = null, string? LeaseId = null, IReadOnlyList<MemberResult>? Results = null,
+    Card? State = null, IReadOnlyList<RunnerFile>? Files = null, string? Error = null, string? Home = null,
+    IReadOnlyList<string>? Owners = null, bool Team = false, string? PublishedHead = null, bool CanPublish = false, bool RequiresPublication = true, Guid? CompletedCleanup = null, bool AcceptCleanups = false);
+
+/// <summary>The answer to a pulse: <see cref="Stop"/> when the owner stopped the card, so the runner ends the step at once.</summary>
+internal sealed record PulseAnswer(bool Stop);
+
+/// <summary>A finished or cancelled card whose remote branch and runner worktree should be cleaned up
+/// by a runner that has a checkout of <paramref name="Repository"/>.</summary>
+internal sealed record BranchCleanup(string Repository, string Branch, string Base, string CardId, string? ExpectedHead)
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+}

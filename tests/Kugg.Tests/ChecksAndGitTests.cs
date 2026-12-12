@@ -1,0 +1,373 @@
+using Kugg.Boards;
+using Kugg.Dashboard;
+using Kugg.Engine;
+
+namespace Kugg.Tests;
+
+public sealed class ChecksAndGitTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("factory-").FullName;
+
+    public void Dispose()
+    {
+        // git writes its objects read-only, which Directory.Delete refuses on Windows.
+        foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+            File.SetAttributes(file, FileAttributes.Normal);
+        Directory.Delete(_root, recursive: true);
+    }
+
+    [Fact]
+    public void Inspect_FindsDotNetStack_When_RepoIsAnApi()
+    {
+        // Arrange
+        Write("Service.slnx", "<Solution />");
+        Write("src/Api/Api.csproj", """<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>""");
+        Write("src/AppHost/AppHost.csproj", """<Project Sdk="Aspire.AppHost.Sdk/13.0.0"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>""");
+        Write("tests/Api.Tests/Api.Tests.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFrameworks>net10.0;net11.0</TargetFrameworks></PropertyGroup>
+              <ItemGroup><PackageReference Include="xunit.v3" Version="4.0.3" /><PackageReference Include="NSubstitute" Version="5.3.0" /></ItemGroup>
+            </Project>
+            """);
+        Write("AGENTS.md", "# rules");
+
+        // Act
+        var sut = RepoProfile.Inspect(_root);
+
+        // Assert
+        Assert.Equal(["Service.slnx"], sut.Solutions);
+        Assert.Equal(["net10.0", "net11.0"], sut.TargetFrameworks);
+        Assert.Equal(["tests/Api.Tests/Api.Tests.csproj"], sut.TestProjects);
+        Assert.Equal(["NSubstitute", "xUnit v3"], sut.TestFrameworks);
+        Assert.True(sut.HasAspire);
+        Assert.False(sut.HasFrontend);
+        Assert.Equal(["dotnet test Service.slnx"], sut.TestCommands);
+        Assert.Equal(["AGENTS.md"], sut.ConventionFiles);
+    }
+
+    [Theory]
+    [InlineData("""{ "dependencies": { "react": "19.0.0" }, "scripts": { "test": "vitest" } }""", "React")]
+    [InlineData("""{ "dependencies": { "vue": "3.5.0" } }""", "Vue")]
+    [InlineData("""{ "devDependencies": { "nuxt": "4.0.0" } }""", "Vue (Nuxt)")]
+    [InlineData("""{ "scripts": { "build": "vite build" } }""", "Web front end")]
+    public void Inspect_FindsTheFrontend_When_RepoHasAJavaScriptPackage(string packageJson, string kind)
+    {
+        // Arrange
+        Write("web/package.json", packageJson);
+
+        // Act
+        var sut = RepoProfile.Inspect(_root);
+
+        // Assert
+        Assert.Equal(kind, Assert.Single(sut.Frontends).Kind);
+        Assert.True(sut.HasFrontend);
+    }
+
+    [Fact]
+    public void Inspect_UsesTheLockfilesPackageManager_When_FrontendHasTests()
+    {
+        Write("web/package.json", """{ "dependencies": { "react": "19.0.0" }, "scripts": { "test": "vitest" } }""");
+        Write("web/pnpm-lock.yaml", "");
+
+        Assert.Contains("cd web && pnpm test", RepoProfile.Inspect(_root).TestCommands);
+    }
+
+    [Fact]
+    public void Inspect_IgnoresPackagesInNodeModules_And_PlainToolingPackageJson()
+    {
+        Write("node_modules/react/package.json", """{ "dependencies": { "react": "19.0.0" } }""");
+        Write("package.json", """{ "devDependencies": { "prettier": "3.0.0" } }""");
+
+        Assert.Empty(RepoProfile.Inspect(_root).Frontends);
+    }
+
+    [Fact]
+    public void Inspect_DetectsBlazor_When_RazorComponentsExist()
+    {
+        // Arrange
+        Write("src/App/Pages/Home.razor", "<h1>Hi</h1>");
+
+        // Act
+        var sut = RepoProfile.Inspect(_root);
+
+        // Assert
+        Assert.True(sut.HasBlazor);
+        Assert.True(sut.HasFrontend);
+    }
+
+    [Theory]
+    [InlineData("VERDICT: PASS", "good")]
+    [InlineData("GATE: PASS", "good")]
+    [InlineData("APPROVE", "good")]
+    [InlineData("VERDICT: CHANGES", "warn")]
+    [InlineData("GATE: FAIL", "stop")]
+    [InlineData("HEALTH: ALERT", "stop")]
+    [InlineData("ESCALATE", "stop")]
+    [InlineData("# Spec: x", null)]
+    public void Tone_ColoursEveryVerdictLine(string content, string? expected)
+    {
+        Write("file.md", content);
+
+        Assert.Equal(expected, ReportTone.Of(Path.Combine(_root, "file.md")));
+    }
+
+    [Theory]
+    [InlineData("bug: Login crashes on empty password", "bug", "Login crashes on empty password")]
+    [InlineData("Feature: Add a wishlist", "story", "Add a wishlist")]
+    [InlineData("chore: bump packages", "task", "bump packages")]
+    [InlineData("Add rate limiting: per client", null, "Add rate limiting: per client")]
+    [InlineData("bug:", null, "bug:")]
+    public void SplitPrefix_ReadsTheCardTypeFromAKnownPrefixOnly(string text, string? type, string rest)
+    {
+        Assert.Equal((type, rest), JobType.SplitPrefix(text));
+    }
+
+    [Fact]
+    public void JobOwner_IsAliveForThisProcess_AndDeadForAnExitedOne()
+    {
+        Assert.True(JobOwner.Current().IsAlive());
+        Assert.False(new JobOwner(int.MaxValue, DateTime.UtcNow, Environment.MachineName).IsAlive());
+        Assert.True(new JobOwner(int.MaxValue, DateTime.UtcNow, "some-other-machine").IsAlive());
+    }
+
+    [Fact]
+    public void NextJobId_NumbersAfterTheHighestExistingJob()
+    {
+        var workspace = new BoardRuntime(_root, Path.Combine(_root, "factory"));
+        Directory.CreateDirectory(workspace.JobDirectory("002-old"));
+        Directory.CreateDirectory(workspace.JobDirectory("007-older"));
+
+        Assert.Equal("008-add-rate-limiting-to-the", workspace.NextJobId("Add rate limiting to the Orders API!"));
+    }
+
+    [Theory]
+    [InlineData("Lägg till rate limiting", "lagg-till-rate-limiting")]
+    [InlineData("!!!", "job")]
+    public void Slug_IsAsciiKebabCase(string text, string expected) =>
+        Assert.Equal(expected, BoardRuntime.Slug(text));
+
+    [Fact]
+    public async Task Board_KeepsEveryUpdate_When_WritersRaceInParallel()
+    {
+        var board = new BoardStore(Path.Combine(_root, "factory"));
+        board.Update(state => state.Jobs.Add(new Card { Id = "001-x", Title = "x", Branch = "factory/001-x", Base = "main" }));
+        var reviewers = Enumerable.Range(0, 20).Select(i => $"r{i}").ToList();
+
+        await Task.WhenAll(reviewers.Select(r => Task.Run(() => board.UpdateJob("001-x", job => job.Feedback.Add(r)))));
+
+        Assert.Equal(reviewers.Order(), board.Find("001-x")!.Feedback.Order());
+    }
+
+    [Fact]
+    public void Board_IgnoresLateWorkerProgressAfterStopOrReassignment()
+    {
+        var directory = Path.Combine(_root, "factory");
+        var navigator = new BoardStore(directory);
+        var worker = new BoardStore(directory) { WorkerLeaseId = "first" };
+        var card = new Card { Id = "001-x", Title = "x", Branch = "factory/001-x", Base = "main", Assignment = new("a", "work", 1, 1, "first") };
+        navigator.Update(state => state.Jobs.Add(card));
+        Assert.Equal("working", worker.UpdateJob(card.Id, j => j.Note = "working").Note);
+        foreach (var lease in new StepLease?[] { null, new("a", "work", 1, 2, "second") })
+        {
+            var current = navigator.UpdateJob(card.Id, j => j.Assignment = lease);
+            worker.UpdateJob(card.Id, j => j.Note = "late update");
+            var saved = navigator.Find(card.Id)!;
+            Assert.Equal((current.Note, current.Updated, lease), (saved.Note, saved.Updated, saved.Assignment));
+        }
+    }
+
+    [Fact]
+    public async Task Board_ReadsTheCards_When_ItsFileIsBeingReplacedAtTheMomentOfTheRead()
+    {
+        // Arrange: a writer between "board.json is gone" and "board.json.tmp is moved in", as Windows
+        // shows a replace to a reader for a moment.
+        var directory = Path.Combine(_root, "factory");
+        var board = new BoardStore(directory);
+        board.Update(state => state.Jobs.Add(new Card { Id = "001-x", Title = "x", Branch = "factory/001-x", Base = "main" }));
+        var file = Path.Combine(directory, "board.json");
+        File.Move(file, file + ".tmp");
+        var replaced = Task.Run(async () => { await Task.Delay(150); File.Move(file + ".tmp", file); }, TestContext.Current.CancellationToken);
+
+        // Act
+        var state = board.Read();
+        await replaced;
+
+        // Assert
+        Assert.Equal(["001-x"], state.Jobs.Select(j => j.Id));
+    }
+
+    [Theory]
+    [InlineData("main", "factory/001-x", null, "main...factory/001-x")]
+    [InlineData("release/2026.11", "factory/002-y", null, "release/2026.11...factory/002-y")]
+    [InlineData("main", "factory/001-x", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567~1 0123456789abcdef0123456789abcdef01234567")]
+    [InlineData("main", "factory/001-x", "HEAD; rm -rf /", null)]
+    [InlineData("main --output=x", "factory/001-x", null, null)]
+    [InlineData("-c", "factory/001-x", null, null)]
+    [InlineData("main", "factory/../x", null, null)]
+    [InlineData("main", "factory/\"x\"", null, null)]
+    public void DiffRange_ComparesTheBranch_OrTheMergeCommit_AndRefusesAnythingButPlainRefs(string baseBranch, string branch, string? mergeCommit, string? expected)
+    {
+        // Arrange
+        var job = new Card { Id = "001-x", Title = "x", Branch = branch, Base = baseBranch, MergeCommit = mergeCommit };
+
+        // Act
+        var range = CardFilesApi.DiffRange(job);
+
+        // Assert
+        Assert.Equal(expected, range);
+    }
+
+    [Fact]
+    public async Task DiffRange_IsWhatTheBranchChanges_InARealRepo()
+    {
+        // Arrange: main, and a job branch that edits one file and adds another.
+        var git = new GitCli(new ProcessRunner());
+        async Task<string> Git(string arguments)
+        {
+            var result = await git.RunAsync(_root, arguments, TestContext.Current.CancellationToken);
+            Assert.True(result.Succeeded, arguments);
+            return result.Output;
+        }
+        await Git("init -q -b main");
+        await Git("config user.email factory@example.com");
+        await Git("config user.name factory");
+        Write("src/A.cs", "// v1\n");
+        await Git("add -A");
+        await Git("commit -q -m init");
+        await Git("checkout -q -b factory/001-x");
+        Write("src/A.cs", "// v2\n");
+        Write("src/B.cs", "// new\n");
+        await Git("add -A");
+        await Git("commit -q -m change");
+        var job = new Card { Id = "001-x", Title = "x", Branch = "factory/001-x", Base = "main" };
+
+        // Act
+        var diff = await Git($"diff --no-color --no-ext-diff --find-renames {CardFilesApi.DiffRange(job)}");
+
+        // Assert
+        Assert.Contains("diff --git a/src/A.cs b/src/A.cs", diff);
+        Assert.Contains("+// v2", diff);
+        Assert.Contains("new file mode", diff);
+    }
+
+    [Fact]
+    public async Task BranchDiff_NamesAFileAsItIsOnDisk_When_ItsNameIsNotAscii()
+    {
+        // Arrange
+        Write("src/A.cs", "// v1\n");
+        var sut = await RepoWithFirstCommit();
+        await Git(sut, "checkout -q -b factory/001-x");
+        Write("src/Räksmörgås.cs", "// new\n");
+        await Git(sut, "add -A");
+        await Git(sut, "commit -q -m change");
+
+        // Act
+        var diff = await sut.BranchDiffAsync(_root, "main", "--name-only", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(diff.Succeeded, diff.Combined);
+        Assert.Equal("src/Räksmörgås.cs", diff.Output);
+    }
+
+    [Fact]
+    public async Task Restore_Throws_When_GitCannotPutTheWorktreeBack()
+    {
+        // Arrange
+        Write("src/A.cs", "// v1\n");
+        var sut = await RepoWithFirstCommit();
+        Write("src/A.cs", "// changed by a read-only agent\n");
+
+        // Act
+        var act = () => sut.RestoreAsync(_root, "no-such-commit", TestContext.Current.CancellationToken);
+
+        // Assert
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(act);
+        Assert.StartsWith("could not restore the worktree:", thrown.Message);
+    }
+
+    [Fact]
+    public async Task Restore_NamesEachPathInFull_When_AFileIsChangedButNotStaged()
+    {
+        // Arrange
+        Write("src/A.cs", "// v1\n");
+        var sut = await RepoWithFirstCommit();
+        var head = await sut.CleanHeadAsync(_root, TestContext.Current.CancellationToken)
+            ?? throw new InvalidOperationException("The new repository should have no changes.");
+        Write("src/A.cs", "// changed by a read-only agent\n");
+        Write("stray.txt", "left behind\n");
+
+        // Act
+        var undone = await sut.RestoreAsync(_root, head, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal("src/A.cs, stray.txt", undone);
+        Assert.StartsWith("// v1", File.ReadAllText(Path.Combine(_root, "src", "A.cs")));
+        Assert.False(File.Exists(Path.Combine(_root, "stray.txt")));
+    }
+
+    [Fact]
+    public void StatusPaths_KeepsTheWholePath_When_TheStatusColumnStartsWithASpace()
+    {
+        // Arrange
+        const string porcelain = " M src/Api/Program.cs\r\nM  staged.cs\r\n?? new file.txt\r\nR  old.cs -> renamed.cs";
+
+        // Act
+        var sut = GitCli.StatusPaths(porcelain);
+
+        // Assert
+        Assert.Equal(["src/Api/Program.cs", "staged.cs", "new file.txt", "old.cs -> renamed.cs"], sut);
+    }
+
+    [Fact]
+    public async Task SetAsideUntracked_MovesTheLinkNotWhatItPointsTo_When_AnUntrackedFolderIsALink()
+    {
+        // Arrange
+        Write("src/A.cs", "// v1\n");
+        var git = await RepoWithFirstCommit();
+        var outside = Directory.CreateTempSubdirectory("outside-").FullName;
+        File.WriteAllText(Path.Combine(outside, "precious.md"), "outside the worktree\n");
+        var link = Path.Combine(_root, "link");
+        if (OperatingSystem.IsWindows())
+            Assert.True((await new ProcessRunner().CaptureAsync("cmd", $"/c mklink /J \"{link}\" \"{outside}\"", cancellationToken: TestContext.Current.CancellationToken)).Succeeded);
+        else
+            Directory.CreateSymbolicLink(link, outside);
+        var leftovers = Path.Combine(_root, "..", Path.GetFileName(_root) + "-leftovers");
+
+        try
+        {
+            // Act
+            var sut = await git.SetAsideUntrackedAsync(_root, leftovers, TestContext.Current.CancellationToken);
+
+            // Assert
+            Assert.Null(sut.Failed);
+            Assert.Equal(["link"], sut.Moved);
+            Assert.Equal("outside the worktree\n", File.ReadAllText(Path.Combine(outside, "precious.md")));
+            Assert.NotNull(new DirectoryInfo(Path.Combine(leftovers, "link")).LinkTarget);
+            Assert.False(Directory.Exists(link));
+        }
+        finally
+        {
+            if (Directory.Exists(leftovers)) Directory.Delete(leftovers, recursive: true);
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    /// <summary>Make the test folder a repo on <c>main</c> with one commit of what the test has written.</summary>
+    private async Task<GitCli> RepoWithFirstCommit()
+    {
+        var git = new GitCli(new ProcessRunner());
+        foreach (var arguments in new[] { "init -q -b main", "config user.email factory@example.com", "config user.name factory", "add -A", "commit -q --allow-empty -m init" })
+            await Git(git, arguments);
+        return git;
+    }
+
+    private async Task Git(GitCli git, string arguments) =>
+        Assert.True((await git.RunAsync(_root, arguments, TestContext.Current.CancellationToken)).Succeeded, arguments);
+
+    private void Write(string relativePath, string content)
+    {
+        var path = Path.Combine(_root, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+    }
+}

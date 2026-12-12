@@ -1,0 +1,115 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using Kugg.Boards;
+
+[assembly: Xunit.v3.Parallelization(MaxThreads = 4)]
+
+namespace Kugg.Tests;
+
+/// <summary>The tests keep their cards, boards and teams in a factory folder of their own, never in the
+/// one on this machine: set once, before any test reads it, and inherited by every process they start.</summary>
+internal static class TestHome
+{
+#pragma warning disable CA2255 // A test assembly sets up its own process before its tests run.
+    [ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void Isolate()
+    {
+        if (Environment.GetEnvironmentVariable("KUGG_FACTORY_HOME") is { Length: > 0 }) return;
+        Environment.SetEnvironmentVariable("KUGG_FACTORY_HOME", Directory.CreateTempSubdirectory("kugg-test-home-").FullName);
+    }
+}
+
+/// <summary>A workspace of the test's own for a checkout: tests run side by side in one factory folder, and
+/// would otherwise share the default workspace and each other's boards.</summary>
+internal static class TestWorkspace
+{
+    // Only directories allocated by this fixture are removed at checkout teardown.
+    private static readonly ConcurrentDictionary<string, WorkspaceInfo> Owned = new();
+
+    public static Kugg.Boards.WorkspaceInfo Join(string root)
+    {
+        var workspace = Kugg.Boards.Workspaces.Create("Test " + Guid.NewGuid().ToString("N")[..8]);
+        Kugg.Boards.WorkspaceRepos.Add(workspace, root);
+        Owned[root] = workspace;
+        return workspace;
+    }
+
+    /// <summary>A new temporary folder that belongs to a workspace of its own.</summary>
+    public static string NewCheckout(string prefix)
+    {
+        var root = Directory.CreateTempSubdirectory(prefix).FullName;
+        Join(root);
+        return root;
+    }
+
+    // Keep the advertised repository identity while fetching from a real, isolated origin.
+    public static async Task RedirectOriginAsync(string repo, string address)
+    {
+        var bare = repo + ".git";
+        var token = TestContext.Current.CancellationToken;
+        var git = new Kugg.Engine.GitCli(new ProcessRunner());
+        foreach (var command in new[] { $"clone --bare . \"{bare}\"", $"config \"url.{new Uri(bare).AbsoluteUri}.insteadOf\" \"{address}\"" })
+        {
+            var result = await git.RunAsync(repo, command, token);
+            Assert.True(result.Succeeded, result.Combined);
+        }
+    }
+
+    // Workflow fixtures supply their own steps. Only template tests need the packaged agents and skills.
+    public static string CreateEmptyBoard(string root, WorkspaceInfo workspace, string key)
+    {
+        BoardDraft.CreateEmpty(root, key, "Sample");
+        Workspaces.AddBoard(workspace, key);
+        return Workspaces.BoardFolder(workspace, key);
+    }
+
+    /// <summary>Git marks object files read-only, which prevents recursive deletion on Windows.</summary>
+    public static void DeleteCheckout(string root)
+    {
+        foreach (var (checkout, workspace) in Owned)
+        {
+            if (checkout != root && !checkout.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)) continue;
+            if (!Owned.TryRemove(checkout, out _)) continue;
+            DeleteWorkspace(workspace);
+        }
+        DeleteDirectory(root);
+    }
+
+    internal static void DeleteWorkspace(WorkspaceInfo workspace)
+    {
+        // A parallel startup may be staging boards in this workspace. Wait for it before retiring the directory.
+        var retired = Path.Combine(KuggHome.Directory, $".retired-{Guid.NewGuid():N}");
+        using (Workspaces.Exclusive()) BoardFolders.MoveDirectory(workspace.Folder, retired);
+        DeleteDirectory(retired);
+    }
+
+    internal static void DeleteDirectory(string root)
+    {
+        if (!Directory.Exists(root)) return;
+        if (OperatingSystem.IsWindows())
+        {
+            foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+            {
+                var attributes = File.GetAttributes(file);
+                if (attributes.HasFlag(FileAttributes.ReadOnly))
+                    File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly);
+            }
+        }
+        // A stopped tool or a Windows scanner can still hold the checkout directory after
+        // its files have gone. Use the same cleanup window as the browser's workflow fixture.
+        var cleanup = Stopwatch.StartNew();
+        for (var attempt = 1; ; attempt++)
+        {
+            try { Directory.Delete(root, recursive: true); return; }
+            catch (Exception e) when (cleanup.Elapsed < TimeSpan.FromSeconds(15) && e is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(Math.Min(attempt * 150, 1000));
+            }
+        }
+    }
+
+    /// <summary>The ID of board <paramref name="key"/> of the checkout's workspace.</summary>
+    public static string BoardId(string root, string key) => $"{Kugg.Boards.WorkspaceRepos.WorkspaceOf(root)!.Id}/{key}";
+}

@@ -1,0 +1,127 @@
+# Workspace board & step YAML — parameter reference
+# Full board-authoring guide in docs/workspace.md
+#
+# A workspace root holds one kind: Workspace document with name, mode, templates and boards.
+# Board, Column, Step, CardType and File resources each have kind, board, id and spec.
+# Separate documents with --- or place them in sibling YAML files. Board columns and column
+# steps reference resource IDs. See workspace.md for a complete Workspace example.
+# Board spec keys:
+#   id, name, start, color, repository (<required | none>, default: required),
+#   maxVisits, maxCostUsd, instructions, resumeAfterQuestion, questionColumn, columns.
+#   Set 'repository: none' for boards that work without a Git repository (analysis,
+#   discovery, outcome or operations boards). Cards on a 'repository: none' board
+#   run in an isolated workspace directory without Git worktrees or branches; handing
+#   one off to a 'repository: required' board pauses it to choose a repository.
+#
+# Below are the fields within a Step resource's spec. <...> denotes a value type.
+# A dash denotes one item in a list. Indentation determines which object owns
+# a field. The same field map applies to every step; unknown schema keys are errors.
+# The shipped template is one editable factory, not a set of engine-defined roles.
+# Names, order and strategy belong to YAML, skills and instructions.
+
+id: <string>                     # Required. Stable step ID, unique on the board. Not a runtime state name.
+name: <string>                   # Required. Display name. Has no execution semantics.
+
+instructions: <file>             # Optional. Board-relative Markdown shared by every member in this step.
+
+questionColumn: <column name>    # Optional. Overrides where an unanswered agent question is displayed.
+resumeAfterQuestion: <step-id>   # Optional. Inherit from the board when omitted. '@current' resumes the asking step.
+marker:                          # Optional. Customize this step on the card progress line.
+  label: <text>                  # Required with marker. Adjacent matching markers in one column share a position.
+  icon: <string>                 # Optional. Icon name or emoji. Defaults to the column icon.
+
+models: [<model-id>, ...]        # Optional. Ordered model preferences for this step's members.
+effort: <low | medium | high | max>  # Optional. Default reasoning effort for this step's members (passed to Claude, Codex or Copilot when supported).
+execution: <parallel | sequential>  # Optional. Default: parallel.
+disabled: <true | false>         # Optional. Default: false. A step that is off runs no members: a card that reaches it follows whenDisabled at once.
+whenDisabled: <outcome>          # Optional. One of this step's route outcomes: where a card goes while the step is off. Required when a step that is off has several routes.
+
+agents:                          # Required. One or more members (subagents driven by a skill and/or instructions).
+
+  - id: <string>                 # Required unless skill is set (then it defaults to the skill's name). Unique within this step.
+    skill: <skill-id>            # Optional. Primary skill or Markdown subagent (e.g. workflow/build, review/security-review).
+    name: <text>                 # Optional. Display name (defaults from the primary skill's frontmatter).
+    description: <text>          # Optional. Describe the assignment (defaults from the primary skill's frontmatter).
+    access: <read-only | write>  # Optional. Defaults from the primary skill (inferred read-only when frontmatter tools are read-only) or write.
+    instructions: <file>         # Optional. Extra board-relative Markdown read after the primary skill.
+    skills: [<skill-id>, ...]    # Optional. Supporting skills/guidelines (e.g. guidelines/csharp-15, docs/to-adr).
+    models: [<model-id>, ...]    # Optional. First choice followed by fallbacks. Overrides the primary skill and step lists.
+    effort: <low | medium | high | max>  # Optional. Overrides the primary skill and step effort.
+    icon: <string>               # Optional. Dashboard icon. Overrides the primary skill's icon.
+
+routes:                          # Required. Ordered list of one or more possible exits.
+  - outcome: <string>            # Author-chosen result ID. An agent returns this exact value.
+    when: <text>                 # Required for named outcomes; omitted for 'completed'.
+    to: <destination>            # Step ID, declared state, workspace/<board> or workspace/<board>/<step> in the same workspace.
+    approval:                    # Optional on any route. Pause for a human response.
+      mode: <always | unless-auto>  # Required if approval is present. When to pause.
+      question: <text>           # Optional fixed question. Otherwise show the reports behind the outcome.
+      onRework: <step-id>        # Optional. On "Request changes", send feedback to this step on the current board.
+
+# Skills and Markdown subagents (two-tier catalog)
+#
+# Global skills:    ~/.kugg/skills/[<folder>/]<name>/SKILL.md
+# Workspace skills: ~/.kugg/workspaces/<workspace>/skills/[<folder>/]<name>/SKILL.md
+# Board overrides:  <board>/skills/[<folder>/]<name>/SKILL.md
+# Precedence: Board > Workspace > Global. Card snapshots materialize all resolved skills.
+# Skills in the 'experts/' folder are listed in Needs you -> Get advice.
+#
+# Frontmatter supports both standard SKILL.md and Markdown subagent headers:
+#   name, description, icon, model / models, access (read-only | write),
+#   tools: Read, Grep, Glob (restricts Claude --tools and infers read-only when no write/shell tool is listed),
+#   skills: [skill-a, skill-b]
+
+# Rules for the runner (apply to all steps)
+#
+# Work: the runner starts the step's members, reads the outcome each returned
+# and follows the matching route. It does nothing else: what the work means is
+# in the skills and instructions. PR preparation, CI, commits and approval risk
+# are never inferred from names, IDs or positions. Strategies may combine or
+# reorder work; a factory may have no PR/merge work at all.
+#
+# Model selection: use the member's list (which inherits from its primary skill),
+# otherwise the step's, otherwise the starting model recorded for the job. An
+# empty list also inherits. Try the next entry only if the CLI reports the model
+# unavailable before work starts. With no list and no starting model, the AI CLI
+# uses its default.
+#
+# The model `automatic` (or `auto`) leaves the choice to the AI CLI: Copilot
+# picks a model itself (`--model auto`), Claude and Codex run their own
+# default. List it last as a fallback.
+#
+# Scheduling: parallel starts the listed members together. Sequential starts
+# each after the previous member finishes (e.g. builder, then workflow/git-commit).
+# Wait for all results before selecting a route.
+#
+# Agent outcomes: the runner gives each agent the card context, its skills,
+# instructions and the declared outcome names and meanings. The agent writes
+# its report and the chosen ID in <report>.outcome. 'when' is natural-language
+# guidance; it is not evaluated as code. The ID is matched without regard to
+# case. An agent that delivers no valid ID gets one more run; a second miss
+# fails the step.
+#
+# Selecting the route: the earliest route in list order that any member
+# returned wins. The runner follows 'to' directly. It does not run steps
+# between source and destination in board display order.
+#
+# Asking the owner: any agent may write ASK as its outcome and open its report
+# with the question. No route is needed. ASK comes before every route. The
+# card waits, and the answer runs the same step again. In a sequential step
+# the members after the asking agent wait for that run.
+#
+# A step that is off: 'disabled: true' keeps the step, its members and its
+# routes on the board without running them. A card that reaches it, by a
+# route, a trigger, a handoff or an answer, is recorded as skipped and follows
+# the route of 'whenDisabled' (the only route when the step has one) exactly as
+# if the step had returned that outcome: an approval on that route still asks.
+# Steps that are off must lead to a step that runs, a state or another board.
+#
+# Completion: 'completed' is reserved for successful work with a single exit.
+# It must be the sole outcome, without 'when'. No choice is requested from an
+# agent.
+#
+# Human response: always pauses even on an automatic run. unless-auto pauses
+# on a manual run only. Open the waiting card to read and answer its question.
+# Save the human's answer on the job and follow 'to', passing that answer to the
+# destination. If onRework is configured, also allow an explicit change request,
+# which follows onRework instead of 'to'.

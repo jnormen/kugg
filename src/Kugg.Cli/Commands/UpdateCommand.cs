@@ -1,0 +1,61 @@
+using System.ComponentModel;
+using Kugg.Cli.Tooling;
+using Kugg.Cli.Ui;
+using Spectre.Console;
+using Spectre.Console.Cli;
+
+namespace Kugg.Cli.Commands;
+
+public sealed class UpdateSettings : CommandSettings
+{
+    [CommandOption("--check")]
+    [Description("Only report whether a newer version of kugg is available; do not install anything.")]
+    public bool CheckOnly { get; init; }
+
+    [CommandOption("--source <SOURCE>")]
+    [Description("Trusted NuGet v3 index or local package folder for this check and installation.")]
+    public string? Source { get; init; }
+}
+
+/// <summary>Checks the NuGet feed for a newer version of <c>Kugg.Cli</c> and installs it.</summary>
+public sealed class UpdateCommand : AsyncCommand<UpdateSettings>
+{
+    public override async Task<int> ExecuteAsync(CommandContext context, UpdateSettings settings, CancellationToken cancellationToken)
+    {
+        var console = AnsiConsole.Console;
+        if (!KuggTheme.InShell) KuggBanner.WriteCompact(console);
+
+        var updater = new KuggUpdater(feed: settings.Source);
+        var latest = await KuggUpdateGate.RunWithSpinnerAsync(console, "Checking for Kugg updates...",
+            () => updater.GetLatestStableAsync(cancellationToken));
+
+        if (!latest.Ok)
+        {
+            KuggTheme.Warn(console, $"Update check skipped — {Markup.Escape(KuggUpdater.SkipReason(latest.Failure))} (installed v{updater.CurrentVersion}).");
+            return 0;
+        }
+
+        if (latest.Version <= updater.CurrentVersion)
+        {
+            KuggTheme.Success(console, $"kugg v{updater.CurrentVersion} is up to date.");
+            return 0;
+        }
+
+        console.MarkupLine($"  current [{KuggTheme.SkyHex}]v{updater.CurrentVersion}[/] → latest [{KuggTheme.GoodHex}]v{latest.Version}[/] [{KuggTheme.WarnHex}](update available)[/]");
+        if (settings.CheckOnly)
+            return 0;
+
+        var result = await KuggUpdateGate.RunWithSpinnerAsync(console, $"Installing kugg v{latest.Version}...",
+            () => updater.UpdateAsync(latest.Version!, cancellationToken));
+
+        if (!result.Succeeded)
+        {
+            KuggTheme.Error(console, $"Update failed: {Markup.Escape(result.Combined)}");
+            return 1;
+        }
+
+        KuggTheme.RestartRequired = true;
+        KuggTheme.Success(console, $"kugg v{latest.Version} is installed. Run [{KuggTheme.CyanHex}]kugg[/] again to use it.");
+        return 0;
+    }
+}

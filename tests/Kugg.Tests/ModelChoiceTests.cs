@@ -1,0 +1,104 @@
+using Kugg.Boards;
+using Kugg.Engine;
+
+namespace Kugg.Tests;
+
+/// <summary>An agent CLI cannot be asked which models it has, so a step tries its models in order. A
+/// run that never starts gives way to the next model whatever its error says, and when none starts
+/// the card asks its owner for one.</summary>
+public sealed class ModelChoiceTests
+{
+    /// <summary>An agent CLI that starts only on the models it has. On another it ends with an error
+    /// in words of its own, having taken no turn and written nothing.</summary>
+    private sealed class PickyAgent(string says, params string[] has) : IAgentRunner
+    {
+        public List<string?> Tried { get; } = [];
+        public string Tool => "codex";
+
+        public async Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken cancellationToken)
+        {
+            lock (Tried) Tried.Add(options.Model);
+            if (!has.Contains(options.Model))
+            {
+                await File.WriteAllTextAsync(options.LogBase + ".jsonl", "{\"type\":\"turn.failed\",\"error\":{\"message\":\"" + says + "\"}}\n", cancellationToken);
+                run.Turns = 0;
+                return 1;
+            }
+            var file = options.ReportFile ?? throw new InvalidOperationException("No report file.");
+            await File.WriteAllTextAsync(file, $"Done on {options.Model}.\n", cancellationToken);
+            return 0;
+        }
+    }
+
+    private static async Task<(SampleRepository Sample, string Card)> CardAsync(string models)
+    {
+        var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var step = Path.Combine(BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key), "steps", "work.yaml");
+        File.WriteAllText(step, File.ReadAllText(step).Replace("    instructions:", $"    models: [{models}]\n    instructions:"));
+        var card = await Cards.CreateAsync(new(sample.Repo, SampleRepository.Key, "Write a greeting") { Tool = "codex", Source = ColumnTrigger.Mcp }, TestContext.Current.CancellationToken);
+        return (sample, card);
+    }
+
+    private static Task RunAsync(SampleRepository sample, string card, IAgentRunner agent, string? answer = null) =>
+        Cards.ExecuteAsync(new(sample.Repo, SampleRepository.Key, card) { Agents = agent, Answer = answer }, TextWriter.Null, _ => { }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task Step_TriesTheNextModel_When_TheCliDoesNotStartOnOne_WhateverItSays()
+    {
+        // Arrange: the CLI turns the first model down in words nobody has seen before.
+        var (sample, card) = await CardAsync("first-pick, gpt-5.5");
+        using var _ = sample;
+        var agent = new PickyAgent("Your plan has no seat for that one.", "gpt-5.5");
+
+        // Act
+        await RunAsync(sample, card, agent);
+
+        // Assert: no error reached the card; its history says what happened.
+        var sut = sample.Card(card);
+        Assert.Equal("done", sut.Stage);
+        Assert.Equal(["first-pick", "gpt-5.5"], agent.Tried);
+        Assert.Contains(sut.Events, e => e.Text.Contains("codex did not start on first-pick") && e.Text.Contains("Trying gpt-5.5"));
+    }
+
+    [Fact]
+    public async Task Card_FailsWithTheClisWords_When_NoModelStarts_And_TheCliDoesNotBlameTheModel()
+    {
+        // Arrange: the CLI dies on every model for a reason that is not the model.
+        var (sample, card) = await CardAsync("pick-a, pick-b");
+        using var _ = sample;
+        var agent = new PickyAgent("You are not signed in.");
+
+        // Act
+        await RunAsync(sample, card, agent);
+
+        // Assert: both were tried, and the card failed as any failed run does, to be resumed once the reason is fixed.
+        var sut = sample.Card(card);
+        Assert.Equal((Stage.Failed, "work"), (sut.Stage, sut.FailedAt));
+        Assert.Equal(["pick-a", "pick-b"], agent.Tried);
+    }
+
+    [Fact]
+    public async Task Card_AsksItsOwnerForAModel_When_TheCliStartsOnNoneOfTheSteps()
+    {
+        // Arrange
+        var (sample, card) = await CardAsync("opus-x, sonnet-x");
+        using var _ = sample;
+        var agent = new PickyAgent("The model is not supported with this account.", "gpt-5.5");
+
+        // Act: every model of the step is turned down; the owner names another; the card goes on with it.
+        await RunAsync(sample, card, agent);
+        var asked = sample.Card(card);
+        var refused = await Record.ExceptionAsync(() => RunAsync(sample, card, agent, "use something that works please"));
+        await RunAsync(sample, card, agent, "gpt-5.5");
+        var sut = sample.Card(card);
+
+        // Assert: a question, not a failure; an answer that is no model's name is refused; the model is kept on the card.
+        Assert.Equal(Stage.NeedsHuman, asked.Stage);
+        Assert.Contains("Which model should codex use", asked.Note);
+        Assert.Contains("opus-x, sonnet-x", asked.Note);
+        Assert.Contains("The model is not supported with this account.", asked.Note);
+        Assert.Contains("is not a model's name", Assert.IsType<InvalidOperationException>(refused).Message);
+        Assert.Equal(("done", "gpt-5.5"), (sut.Stage, sut.Progress.ChosenModel));
+        Assert.Equal(["opus-x", "sonnet-x", "gpt-5.5"], agent.Tried);
+    }
+}

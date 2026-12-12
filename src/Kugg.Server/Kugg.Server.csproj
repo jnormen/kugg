@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Kugg.Server: the dashboard and its MCP tools in one process. Aspire's
+       AppHost runs it; so can anyone, with dotnet run and this project (see Program.cs for its options). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Kugg.Server</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <Version>0.1.2</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kugg.Dashboard\Kugg.Dashboard.csproj" />
+    <ProjectReference Include="..\Kugg.ServiceDefaults\Kugg.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>

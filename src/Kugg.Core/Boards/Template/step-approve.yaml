@@ -1,0 +1,18 @@
+kind: Step
+board: dark-factory
+id: approve
+spec:
+  id: approve
+  name: Approval
+  questionColumn: Approve
+  marker: { label: approve, icon: approve }
+  agents:
+    - id: approver
+      skill: workflow/pr-approve
+  routes:
+    - outcome: CHANGES
+      when: The change cannot merge as it is and the builder can fix it.
+      to: build
+    - outcome: APPROVED
+      when: The change may merge without a human looking.
+      to: merge

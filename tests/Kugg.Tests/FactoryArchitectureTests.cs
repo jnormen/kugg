@@ -1,0 +1,71 @@
+using System.Text.RegularExpressions;
+using Kugg.Boards;
+
+namespace Kugg.Tests;
+
+/// <summary>Architecture fitness tests: the example factory must not become an engine dependency.</summary>
+public sealed class FactoryArchitectureTests
+{
+    private static string Root
+    {
+        get
+        {
+            for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+                if (File.Exists(Path.Combine(dir.FullName, "Kugg.slnx"))) return dir.FullName;
+            throw new DirectoryNotFoundException("Cannot locate Kugg.slnx.");
+        }
+    }
+
+    [Fact]
+    public void PackagedSkillsMatchOnlyKuggsOwnSourceFiles()
+    {
+        var boards = Path.Combine(Root, "src", "Kugg.Core", "Boards");
+        Check("Skills", KuggSkills.GlobalFiles(), "");
+        Check("Guidelines", KuggSkills.WorkspaceFiles(), "guidelines/");
+        Check("Chat", KuggSkills.FilesFor("factory"), "");
+        Assert.Contains(KuggSkills.FilesFor("factory"), f => f.RelativePath == "factory/SKILL.md");
+
+        void Check(string directory, IEnumerable<PackagedSkillFile> embedded, string prefix)
+        {
+            var folder = Path.Combine(boards, directory);
+            var expected = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                .Where(path => !Path.GetFileName(path).StartsWith('.'))
+                .ToDictionary(path => prefix + Path.GetRelativePath(folder, path).Replace('\\', '/'));
+            var actual = embedded.ToDictionary(f => f.RelativePath);
+            Assert.NotEmpty(expected);
+            Assert.Equal(expected.Keys.Order(), actual.Keys.Order());
+            foreach (var (id, path) in expected)
+                Assert.Equal(File.ReadAllBytes(path), actual[id].Content);
+        }
+    }
+
+    [Fact]
+    public void SolutionContainsOnlyProjectsWithinKugg()
+    {
+        var root = Root;
+        var projects = System.Xml.Linq.XDocument.Load(Path.Combine(root, "Kugg.slnx")).Descendants("Project");
+        Assert.NotEmpty(projects);
+        foreach (var project in projects)
+        {
+            var file = Path.GetFullPath(project.Attribute("Path")!.Value, root);
+            Assert.StartsWith(root + Path.DirectorySeparatorChar, file, StringComparison.Ordinal);
+            Assert.True(File.Exists(file), file);
+        }
+    }
+
+    [Fact]
+    public void RuntimeAndLoaderDoNotKnowTemplateRolesOrPullRequestStrategy()
+    {
+        string[] paths = ["Kugg.Core/Engine/CardRunner.Run.cs", "Kugg.Core/Engine/CardRunner.Context.cs",
+            "Kugg.Core/Engine/StepRunner.cs", "Kugg.Core/Engine/RemoteRunner.cs",
+            "Kugg.Core/Engine/Workflow.cs", "Kugg.Core/Boards/BoardDefinitionLoader.cs", "Kugg.Dashboard/RunnerQueue.cs"];
+        foreach (var path in paths)
+        {
+            var source = File.ReadAllText(Path.Combine(Root, "src", path));
+            Assert.DoesNotContain("PullRequest", source);
+            Assert.DoesNotMatch(new Regex("(?:\\.Skill|\\.Id|\\.Stage)\\s*==\\s*\"(?:approver|approve|merge|checks|build|spec|review|docs|intake|gate|acceptance)\""), source);
+        }
+        Assert.DoesNotContain(typeof(StepDefinition).GetProperties(), property => property.Name is "PullRequest" or "Settings");
+        Assert.DoesNotContain(typeof(StepMember).GetProperties(), property => property.Name is "Tool" or "Tools");
+    }
+}

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspace icons · Kugg</title>
+<link rel="icon" href="/kugg-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/guide/flow.css">
+<style>
+  ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .6rem; list-style: none; padding: 0; }
+  li { display: flex; align-items: center; gap: .7rem; background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; padding: .8rem; }
+  svg { width: 1.25rem; height: 1.25rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+<body class="guide-resource"><main>
+  <a href="/guide#handbook">← Workspace handbook</a>
+  <h1>Workspace icons</h1>
+  <p>Use the name in a column, step marker or agent, for example <code>icon: review</code>. You can also use an emoji, such as <code>icon: "🦆"</code>.</p>
+  <ul aria-label="Available icons"></ul>
+</main>
+<script src="/dashboard-icons.js"></script>
+<script>
+  document.querySelector('ul').innerHTML = Object.keys(ICON).sort().map(name =>
+    `<li><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg><code>${name}</code></li>`).join('')
+</script>
+</html>

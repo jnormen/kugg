@@ -1,0 +1,17 @@
+kind: Board
+board: dark-factory
+id: dark-factory
+spec:
+  id: dark-factory
+  name: Dark Factory
+  color: "#19222e"
+  start: intake
+  instructions: ./instructions.md
+  columns:
+    - intake
+    - spec
+    - build-and-test
+    - review
+    - approve
+    - needs-you
+    - done

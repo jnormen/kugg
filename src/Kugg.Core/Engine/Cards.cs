@@ -1,0 +1,327 @@
+using Kugg.Boards;
+
+namespace Kugg.Engine;
+
+/// <summary>What the command line or the dashboard asks of one card. At most one of the answer,
+/// the instructions, <see cref="Consult"/>, <see cref="Cancel"/> and <see cref="Stop"/> is given:
+/// without any, the card is resumed.</summary>
+internal sealed record CardRequest(string Root, string Workspace, string Job)
+{
+    public string? Tool { get; init; }
+    public int TimeoutMinutes { get; init; } = Cards.DefaultTimeoutMinutes;
+
+    /// <summary>The owner's answer to a waiting card, or the changes asked for with <see cref="Rework"/>.</summary>
+    public string? Answer { get; init; }
+    public bool Rework { get; init; }
+    public string? Instructions { get; init; }
+    public bool DiscardUnfinishedWork { get; init; }
+    public bool Remember { get; init; }
+    public string? Consult { get; init; }
+    public bool Cancel { get; init; }
+    public bool Stop { get; init; }
+    public CardGuard? Guard { get; init; }
+
+    /// <summary>What runs the card's agents instead of an agent CLI started here: a test's own.
+    /// Null for an agent CLI on this machine.</summary>
+    public IAgentRunner? Agents { get; init; }
+
+    /// <summary>What runs the card's steps instead of this process: a server that hands each step to a runner.</summary>
+    public IStepExecutor? Steps { get; init; }
+
+    /// <summary>Called once the request has been taken on: the dashboard answers its page then,
+    /// and the work goes on in the background.</summary>
+    public Action? Accepted { get; init; }
+}
+
+/// <summary>Start a card and do what is asked of one. The command line and the dashboard both come
+/// here, so a card behaves the same whichever of them started it.</summary>
+/// <summary>A card to put on a board: the repository, the board and what is asked, the model it
+/// starts on, whether it may pass its own checkpoints, the agent CLI that runs it, the ticket or URL
+/// the request came from and the trigger that receives it.</summary>
+internal sealed record NewCard(string Root, string Workspace, string Request)
+{
+    /// <summary>The trigger the card comes in by (<see cref="ColumnTrigger.Active"/>): the board's
+    /// column that lists it receives the card. Set by the caller, never by what a client sends.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Source { get; init; } = "";
+
+    public string? Model { get; init; }
+    public bool Auto { get; init; }
+    public string? Tool { get; init; }
+    public string? Reference { get; init; }
+
+    /// <summary>Hand the card to the team's runners instead of its starter's own.</summary>
+    public bool TeamRuns { get; init; }
+    public bool Runners { get; init; }
+
+    /// <summary>True when the card is created without an agent CLI and stays in its trigger column until a CLI claims it.</summary>
+    public bool AwaitingTakeover { get; init; }
+
+    /// <summary>The repository the card works in when this machine has no checkout of it: a server
+    /// whose workers have the code. The base branch may be empty; the worker that takes the card's
+    /// first step fills it in from its checkout.</summary>
+    public CardRepository.Origin? Origin { get; init; }
+}
+
+internal static class Cards
+{
+    /// <summary>How long a single agent step may run, in minutes, unless the caller names another limit.</summary>
+    public const int DefaultTimeoutMinutes = 60;
+
+    private const int ExitSuccess = 0;
+    private const int ExitFailure = 1;
+    private const int ExitNeedsHuman = 2;
+
+    private sealed record CardSetup(
+        BoardRuntime State, BoardDefinition Definition, string Version,
+        string? Type, string Title, string? Reference, CardRepository.Origin? Origin);
+
+    private sealed record CardTarget(BoardRuntime State, string Home, Card Job);
+
+    private sealed record MemoryNote(string? Question, string Answer);
+
+    /// <summary>The agent CLI that runs a card's agents: the one asked for, else the one this process
+    /// was started from, else the first one installed.</summary>
+    public static string AgentTool(string? requested, ProcessRunner processes)
+    {
+        var tool = requested ?? AgentCli.Calling(Environment.GetEnvironmentVariable) ?? AgentCli.Detect(processes);
+        if (tool == null || !AgentCli.Supported.Contains(tool) || processes.Locate(tool) == null)
+            throw new InvalidOperationException("Choose an installed agent with --tool claude, codex or copilot.");
+        return tool;
+    }
+
+    /// <summary>Put a new card on the board, in the column whose triggers list its source, at the board's
+    /// current version, and return its id.</summary>
+    public static async Task<string> CreateAsync(NewCard card, CancellationToken cancellationToken)
+    {
+        var live = ValidateNewCard(card);
+        var source = Reference(card.Reference);
+        var (type, title) = JobType.SplitPrefix(card.Request);
+        if (string.IsNullOrWhiteSpace(title)) throw new InvalidDataException("Enter a request for the card.");
+        var origin = await ResolveOriginAsync(card, live.Board.UsesRepository, cancellationToken);
+        // The card runs on the board as it is now: later changes reach new cards only.
+        var version = BoardVersions.Save(card.Root, card.Workspace);
+        var definition = BoardDefinition.Load(BoardVersions.FolderOf(card.Root, card.Workspace, version));
+        var state = CardStore.Runtime(card.Root, card.Workspace);
+        var setup = new CardSetup(state, definition, version, type, title, source, origin);
+        return SaveNewCard(card, setup);
+    }
+
+    private static BoardDefinition ValidateNewCard(NewCard card)
+    {
+        var live = BoardDefinition.Load(BoardFolders.DirectoryFor(card.Root, card.Workspace));
+        if (!ColumnTrigger.Active.Contains(card.Source))
+            throw new InvalidOperationException($"A new card needs its source: {string.Join(", ", ColumnTrigger.Active)}.");
+        live.EntryStep(card.Source);
+        // Includes and skill references are resolved when a prompt is put together: a broken one
+        // must refuse the card here, not fail it at the step that uses it.
+        foreach (var member in live.Steps.Values.SelectMany(step => step.Agents))
+            StepPrompts.AgentInstructions(live, member);
+        if (card.Model != null && !BoardDefinition.ModelId(card.Model))
+            throw new InvalidDataException("Invalid starting model.");
+        return live;
+    }
+
+    // Null on a workspace without a checkout here: the card waits for its repository (unless the board does not use Git).
+    private static async Task<CardRepository.Origin?> ResolveOriginAsync(NewCard card, bool usesRepository, CancellationToken token)
+    {
+        if (!usesRepository) return null;
+        if (card.Origin is { Repo.Length: > 0 }) return card.Origin;
+        return await CardRepository.OriginAsync(card.Root, token);
+    }
+
+    private static string SaveNewCard(NewCard card, CardSetup setup)
+    {
+        var id = "";
+        setup.State.Board.Update(board =>
+        {
+            id = setup.State.NextJobId(setup.Title);
+            var jobDir = setup.State.JobDirectory(id);
+            Directory.CreateDirectory(jobDir);
+            var started = BuildNewCard(id, jobDir, card, setup);
+            LogNewCardEvents(started, card, setup);
+            File.WriteAllText(Path.Combine(jobDir, "feature.md"), setup.Title);
+            board.Jobs.Add(started);
+        });
+        return id;
+    }
+
+    private static Card BuildNewCard(string id, string jobDir, NewCard card, CardSetup setup)
+    {
+        var usesRepository = setup.Definition.Board.UsesRepository;
+        var worktree = usesRepository
+            ? Path.Combine(KuggHome.Directory, "wt", KuggHome.ShortHash(setup.State.StateDirectory + id))
+            : Path.Combine(jobDir, "workspace");
+        if (!usesRepository) Directory.CreateDirectory(worktree);
+        return new Card
+        {
+            Id = id, Title = setup.Title, Type = setup.Type,
+            Base = setup.Origin?.Base ?? "", Branch = usesRepository ? $"workspace/{card.Workspace}/{id}" : "",
+            Worktree = worktree, Stage = setup.Definition.EntryStep(card.Source), Source = card.Source,
+            Repo = setup.Origin?.Repo, AutoBuild = card.Auto, Reference = setup.Reference,
+            TeamRuns = card.TeamRuns, StartedBy = setup.Origin?.StartedBy ?? card.Origin?.StartedBy,
+            BoardVersions = { [card.Workspace] = setup.Version },
+            Workflow = new()
+            {
+                Workspace = card.Workspace, StartingModel = card.Model,
+                VisitLimit = setup.Definition.Board.MaxVisits, CostLimit = setup.Definition.Board.MaxCostUsd,
+            },
+            Tool = card.Tool, AwaitingTakeover = card.AwaitingTakeover,
+        };
+    }
+
+    private static void LogNewCardEvents(Card started, NewCard card, CardSetup setup)
+    {
+        started.Log($"Created in {setup.Definition.Board.Name} from {card.Source}", workspace: card.Workspace);
+        started.Log(card.AwaitingTakeover ? "Waiting for a CLI to take over" : $"Starting model: {card.Model ?? "tool default"}");
+        if (setup.Reference != null) started.Log($"Reference: {setup.Reference}");
+        if (setup.Definition.Board.UsesRepository && setup.Origin == null && !card.AwaitingTakeover)
+            CardRepository.AwaitRepository(started, card.Root, card.Runners);
+    }
+
+    /// <summary>A card's reference as it is stored, or null when none was given. It reaches shell
+    /// commands as an environment variable, and <c>cmd.exe</c> expands <c>%KUGG_REF%</c> as text
+    /// before it parses the line: only characters no shell gives a meaning to are let through.</summary>
+    public static string? Reference(string? value)
+    {
+        const int MaxLength = 200;
+        const string Punctuation = "._:/#@+~=?,-";
+        var text = value?.Trim();
+        if (string.IsNullOrEmpty(text)) return null;
+        if (text.Length > MaxLength || !text.All(c => char.IsAsciiLetterOrDigit(c) || Punctuation.Contains(c)))
+            throw new InvalidDataException($"A reference is a key or a URL of at most {MaxLength} characters: letters, digits and {string.Join(' ', Punctuation.AsEnumerable())}");
+        return text;
+    }
+
+    /// <summary>Do what is asked of a card, write how it went to <paramref name="output"/> and return
+    /// the command's exit code. A card that fails is also reported through <paramref name="reportFailure"/>.</summary>
+    public static async Task<int> ExecuteAsync(CardRequest request, TextWriter output, Action<string> reportFailure, CancellationToken token)
+    {
+        var (home, job) = CardStore.FindCard(request.Root, request.Workspace, request.Job)
+            ?? throw new InvalidOperationException($"No card '{request.Job}' on workspace '{request.Workspace}'. Check its current board in the dashboard.");
+        var board = request.Root;
+        if (job.AwaitingRepositoryAt != null) (request, job) = await CardRepository.AssignAsync(request, home, job, token);
+        var checkout = ResolveCheckoutRoot(request, job, board);
+        request = request with { Root = checkout };
+        var target = new CardTarget(CardStore.Runtime(board, home, checkout), home, job);
+        if (request.Stop) return RequestStop(request, target.State, job, output);
+        if (request.Cancel) return await CancelAsync(request, target, output);
+        return await RunCardRequestAsync(request, target, output, reportFailure, token);
+    }
+
+    private static string ResolveCheckoutRoot(CardRequest request, Card job, string board)
+    {
+        // Stopping or cancelling a card needs no checkout; neither does a card whose steps run on workers.
+        if (request.Stop || request.Cancel || request.Steps != null)
+        {
+            var existing = job.Repo is { } identity ? CardRepository.CheckoutOf(identity, board) : null;
+            return existing ?? board;
+        }
+        return CardRepository.RootFor(job, board);
+    }
+
+    private static async Task<int> RunCardRequestAsync(
+        CardRequest request, CardTarget target, TextWriter output, Action<string> reportFailure, CancellationToken token)
+    {
+        var accepted = request.Remember && request.Answer != null && target.Job.Stage == Stage.NeedsHuman
+            ? RememberThenAccept(request, target.State, target.Job, request.Answer)
+            : request.Accepted;
+        if (request.Consult is { } consultant)
+        {
+            var processes = new ProcessRunner();
+            var agents = ResolveAgent(request, target.Job, processes);
+            var consultation = new CardConsultation(target.State, agents, processes, TimeSpan.FromMinutes(Math.Max(request.TimeoutMinutes, 1)));
+            var advice = await consultation.ConsultAsync(new(target.Home, request.Workspace, target.Job.Id, consultant, request.Guard, accepted), token);
+            output.WriteLine($"Advice from {consultant}: {advice}");
+            output.WriteLine("The card still waits for your answer.");
+            return ExitNeedsHuman;
+        }
+        var runner = Runner(request, target.State, target.Job, reportFailure);
+        var result = await runner.RunWorkflowAsync(new(target.Home, request.Workspace, target.Job.Id)
+        {
+            Answer = request.Answer, Rework = request.Rework, Instructions = request.Instructions,
+            DiscardUnfinishedWork = request.DiscardUnfinishedWork, Guard = request.Guard, Accepted = accepted,
+        }, token);
+        var active = result.Workflow?.CurrentWorkspace ?? target.Home;
+        var reference = active == target.Home ? result.Id : $"{result.Id}~{target.Home}";
+        output.WriteLine($"{reference} on {active}: {result.Stage} {Workflow.Headline(result.Note ?? "")}");
+        return ExitCode(result.Stage);
+    }
+
+    /// <summary>What a command returns for where a card was left: 0 when it ended well, 2 when it
+    /// waits for its owner, 1 for anything else.</summary>
+    public static int ExitCode(string stage) => stage switch
+    {
+        Stage.Merged or "done" => ExitSuccess,
+        Stage.NeedsHuman => ExitNeedsHuman,
+        _ => ExitFailure,
+    };
+
+    /// <summary>Tell the card's runner, in whatever process it runs, to stop: it watches for this file.</summary>
+    private static int RequestStop(CardRequest request, BoardRuntime state, Card job, TextWriter output)
+    {
+        CardAction.Stop.Require(job);
+        File.WriteAllText(Path.Combine(state.JobDirectory(job.Id), CardRunner.StopRequest.FileName), "");
+        request.Accepted?.Invoke();
+        output.WriteLine($"{request.Job}: stop requested. Its runner stops within a few seconds.");
+        return ExitSuccess;
+    }
+
+    private static async Task<int> CancelAsync(CardRequest request, CardTarget target, TextWriter output)
+    {
+        CardRunner.Cancel(target.State, target.Job, new(target.Home, request.Workspace, request.Guard));
+        var cancelled = target.State.Board.Find(target.Job.Id) ?? target.Job;
+        await new CardWorktrees(target.State, new GitCli(new ProcessRunner())).ReleaseAsync(cancelled, request.Steps != null, request.Steps);
+        request.Accepted?.Invoke();
+        output.WriteLine($"{request.Job} cancelled.");
+        return ExitSuccess;
+    }
+
+    /// <summary>A runner on the agent CLI the request names, else the one the card started with.</summary>
+    private static CardRunner Runner(CardRequest request, BoardRuntime state, Card job, Action<string> reportFailure)
+    {
+        var processes = new ProcessRunner();
+        return new CardRunner(state, ResolveAgent(request, job, processes), processes, reportFailure,
+            TimeSpan.FromMinutes(Math.Max(request.TimeoutMinutes, 1))) { Executor = request.Steps };
+    }
+
+    private static IAgentRunner ResolveAgent(CardRequest request, Card job, ProcessRunner processes) =>
+        // A card whose steps a runner runs needs no agent CLI where the navigator is (except local consultation).
+        request.Agents ?? (request.Steps != null && request.Consult == null
+            ? new AgentsElsewhere(request.Tool ?? job.Tool ?? AgentCli.Supported[0])
+            : new AgentCli(AgentTool(request.Tool ?? job.Tool, processes), processes));
+
+    /// <summary>The agents of a card whose steps run on a runner: this process records the card's
+    /// agent CLI and never starts one.</summary>
+    private sealed class AgentsElsewhere(string tool) : IAgentRunner
+    {
+        public string Tool => tool;
+
+        public Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException($"{options.Role} runs on a runner, not in the process that keeps the card.");
+    }
+
+    /// <summary>What to call once the runner has taken the card, when the answer is also kept for
+    /// future cards: the memory is written then, not before, so a refused answer leaves none.</summary>
+    private static Action RememberThenAccept(CardRequest request, BoardRuntime state, Card job, string answer)
+    {
+        var note = new MemoryNote(job.Note, answer);
+        return () =>
+        {
+            var remembered = Remembered(state.Home, request.Workspace, job, note);
+            state.Board.UpdateJob(job.Id, j => j.Log(remembered));
+            request.Accepted?.Invoke();
+        };
+    }
+
+    /// <summary>Keep the answer for future cards and return the card event that says how it went.
+    /// A memory folder that cannot be written must not fail the card: the answer still goes through.</summary>
+    private static string Remembered(string root, string key, Card job, MemoryNote note)
+    {
+        try { return $"Remembered for future cards: memory/{Path.GetFileName(BoardMemory.Remember(root, key, job, note.Question, note.Answer))}"; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return $"Not remembered for future cards: {e.Message}";
+        }
+    }
+}

@@ -1,0 +1,53 @@
+# Incidents
+
+Each entry is a fault that happened while building or running Kugg, its cause and the rule it left behind. Read this before you simplify a check or remove a rule: most of them are here because something broke.
+
+Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
+
+## A runner returned before a handoff started
+
+**What happened.** The three-board test timed out while its first step was still waiting for a runner. Test dashboards shared the pending branch cleanup directory. A successful runner poll can handle only cleanup, leaving the expected step in the queue.
+
+**Rule.** Give each test dashboard a separate cleanup store. Use an explicit shared directory when testing recovery across restarts.
+
+## Standalone checkout failed before the first build
+
+**What happened.** Building a copy of Kugg on its own failed with MSB3202. The solution named a project outside its root, and some skill inputs would silently disappear in a separate checkout.
+
+**Rule.** Keep all build inputs under the Kugg root. Check the solution paths and compare embedded skills with Kugg's own source files. Verify a separate copy with a clean package cache, including Aspire and the server image. A parent repository may package Kugg as a downstream consumer.
+
+## Parallel tests could interrupt board editing and dragging
+
+**What happened.** A concurrent startup refreshed a test workspace between an external edit and a publish assertion. The activity splitter test also used mouse coordinates immediately after viewport changes.
+
+**Rule.** Hold the workspace write lock across the synchronous conflict scenario. Let Playwright wait for the splitter to receive pointer events before measuring it, and verify capture before dragging.
+
+## Questions that got no answer were read as "no"
+
+**What happened.** A review of Kugg for one kind of fault found eleven places where code asked something, got no answer and still acted on one. None had been reported by an owner. The ones that could lose work:
+
+- A card's worktree folder that had lost its `.git` was deleted, with the work in it, when re-attaching it failed.
+- A list of repositories that could not be read (`repos.json` of a workspace, or the machine's registry) was taken as empty and written back with one entry.
+- `git status` failing before a read-only step was logged as "the worktree has uncommitted changes", and the step's changes were then not undone.
+- A skill whose header had a mistake in it ran with write access and every tool, whatever the header asked for.
+- `get_card` over MCP said "No card" when the board's cards could not be read.
+
+**Cause.** One return value for two answers: `null`, `[]` or `false` meant both "no" and "could not tell", and the caller could only act on "no".
+
+**Rule.** A check that runs a command, reads a file or parses something has three answers: yes, no and could not tell. "Could not tell" throws or takes the side that loses nothing: keep the folder, do not write the list, refuse the board. `UnknownIsNotNoTests` holds one test per fixed place. Each asks something that cannot be answered and checks that nothing was concluded.
+
+## A step that was switched off showed on every card as not reached
+
+**What happened.** Steps got a `disabled` switch, and the template got a mutation step that ships off. Every card on the board then showed one more mark in its row of steps, titled "Mutation tests — not reached". A card never reaches a step that is off, so the mark would have stayed grey on every card for good.
+
+**Cause.** The runner skipped the step, but the board draws a card's remaining steps from the column's step list, and nothing told the board the step was off. The engine and the page each had their own idea of which steps a card goes through.
+
+**Rule.** A setting that changes which steps run is sent to the dashboard with the step (`BoardsApi.DescribeSteps`), and every view that lists a card's steps reads it. `PackagedDashboardTests` counts the marks on a card and caught this before it was shipped.
+
+## The stop rate counted the way forward as a send-back
+
+**What happened.** Insights got a count of how often each step sends a card back. In its first version a builder that finished rework and passed the card on to the checks was counted as sending it back, so the step doing the rework looked like the one stopping cards.
+
+**Cause.** "Back" was defined as "to a step the card has already been in". After one round of rework every step ahead has been visited, so every route counted.
+
+**Rule.** A route leads back only when its destination was first reached before the step that chose it. A measure of how often something stops work is tested with a card that goes round twice, not only once.

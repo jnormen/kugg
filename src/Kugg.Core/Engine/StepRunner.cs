@@ -1,0 +1,425 @@
+using Kugg.Boards;
+using System.Diagnostics;
+using System.Globalization;
+using static Kugg.Engine.StepDelivery;
+using static Kugg.Engine.Workflow;
+
+namespace Kugg.Engine;
+
+/// <summary>Runs the members of one step of a card: each agent and tool, in parallel or in turn as the
+/// step says, with its prompt, its models and its retries, and keeps what each one delivered. What
+/// the card does next is not decided here: <see cref="CardRunner"/> navigates, <see cref="Workflow"/>
+/// holds the board's rules. With MCP the members run in the developer's own CLI instead.</summary>
+internal sealed partial class StepRunner(BoardRuntime workspace, IAgentRunner agent, ProcessRunner runner, StepSettings settings)
+{
+    /// <summary>The file beside a member's report that records it was delivered: a resumed visit
+    /// does not run that member again.</summary>
+    internal const string ReceiptFile = StepDelivery.ReceiptFile;
+
+    internal IReadOnlyList<MemoryNote>? AssignedMemory { get; init; }
+
+    private readonly GitCli _git = new(runner);
+    private StepPromptBuilder? _prompts;
+
+    private StepPromptBuilder Prompts => _prompts ??= new(workspace, settings, AssignedMemory);
+
+    internal async Task<List<MemberReport>> RunMembersAsync(BoardDefinition definition, Card job, StepDefinition step,
+        string visit, CancellationToken token)
+    {
+        if (step.Execution == "parallel")
+            return [.. await Task.WhenAll(step.Agents.Select(member => RunAgentAsync(new(definition, job, step, member, visit), token)))];
+        var reports = new List<MemberReport>();
+        foreach (var member in step.Agents)
+        {
+            reports.Add(await RunAgentAsync(new(definition, job, step, member, visit), token));
+            // The rest of the step waits for the owner's answer too.
+            if (reports[^1].Outcome == BoardDefinition.Ask && !DeclaresAsk(step)) break;
+        }
+        return reports;
+    }
+
+    /// <summary>Run the work of read-only agents: whatever it changed in the worktree is undone and
+    /// logged on the card, also when the work failed or the owner stopped it, so nothing a read-only
+    /// agent left behind is there for the next commit. The check needs a clean start to compare
+    /// with: a worktree with uncommitted changes is left as the work leaves it. A worktree that
+    /// cannot be put back fails the card, so no later step builds on what was left.</summary>
+    internal async Task<T> LeavingWorktreeUntouchedAsync<T>(string jobId, string worktree, string who, CancellationToken token, Func<Task<T>> work)
+    {
+        var untouched = await _git.CleanHeadAsync(worktree, token);
+        if (untouched == null)
+            workspace.Board.UpdateJob(jobId, j => j.Log($"{who}: the worktree has uncommitted changes, so what a read-only agent changes is not undone"));
+        T result;
+        try { result = await work(); }
+        catch
+        {
+            await TryUndoAfterErrorAsync(jobId, worktree, who, untouched);
+            throw;
+        }
+        await UndoReadOnlyChangesAsync(jobId, worktree, who, untouched);
+        return result;
+    }
+
+    private async Task TryUndoAfterErrorAsync(string jobId, string worktree, string who, string? untouched)
+    {
+        // The card ends with the work's own error: a failed undo is only logged next to it.
+        try { await UndoReadOnlyChangesAsync(jobId, worktree, who, untouched); }
+        catch (InvalidOperationException error)
+        {
+            workspace.Board.UpdateJob(jobId, j => j.Log(Headline($"{who}: {error.Message}")));
+        }
+    }
+
+    private async Task UndoReadOnlyChangesAsync(string jobId, string worktree, string who, string? untouched)
+    {
+        if (untouched != null && await _git.RestoreAsync(worktree, untouched, CancellationToken.None) is { } undone)
+            workspace.Board.UpdateJob(jobId, j => j.Log($"{who}: undid changes made by a read-only agent: {undone}"));
+    }
+
+    /// <summary>What an agent is told about the answers and instructions the owner left for this step.</summary>
+    internal static string WorkspaceFeedback(IReadOnlyList<string> feedback, string jobDirectory) =>
+        StepPromptBuilder.WorkspaceFeedback(feedback, jobDirectory);
+
+    /// <summary>What a member delivered, or null when it has not: a receipt without the member or its
+    /// outcome says nothing, and the member runs again.</summary>
+    internal static MemberReport? ReadReceipt(string file) => StepDelivery.ReadReceipt(file);
+
+    /// <summary>What an agent is told about the card through its environment.</summary>
+    internal Dictionary<string, string> CardEnvironment(Card job, string visit, string? output = null, string? workingDirectory = null)
+    {
+        var workdir = workingDirectory ?? StepDelivery.Worktree(job);
+        var variables = new Dictionary<string, string>
+        {
+            ["KUGG_JOB"] = job.Id,
+            ["KUGG_JOB_DIR"] = workspace.JobDirectory(job.Id),
+            ["KUGG_VISIT_DIR"] = visit,
+            ["KUGG_REPO"] = string.IsNullOrEmpty(job.Branch) ? "" : workspace.Root,
+            ["KUGG_WORKTREE"] = workdir,
+            ["KUGG_CONFIG"] = settings.ConfigPath(),
+            ["KUGG_BASE"] = job.Base,
+            ["KUGG_BRANCH"] = job.Branch,
+            ["KUGG_REF"] = job.Reference ?? "",
+            ["KUGG_TIMEOUT_MINUTES"] = ((int)settings.Timeout.TotalMinutes).ToString(CultureInfo.InvariantCulture),
+        };
+        if (output != null)
+        {
+            variables["KUGG_OUTPUT"] = output;
+            variables["KUGG_OUTCOME"] = output + StepDelivery.OutcomeExtension;
+        }
+        return variables;
+    }
+
+    /// <summary>A run named <paramref name="name"/> that is about to start, and the path of its log
+    /// without the extension: an agent CLI writes more than one file there.</summary>
+    internal (StepRun Run, string LogBase) NewRun(string jobId, string name, StepVisit place)
+    {
+        var directory = workspace.JobDirectory(jobId);
+        var logs = Path.Combine(directory, StepDelivery.LogsFolder);
+        Directory.CreateDirectory(logs);
+        var logBase = Path.Combine(logs, $"{place.Visit}-{name}-{Guid.NewGuid():N}");
+        var run = new StepRun { Step = name, WorkspaceRun = place, Log = Path.GetRelativePath(directory, logBase + ".log").Replace('\\', '/') };
+        return (run, logBase);
+    }
+
+    /// <summary>Where a member of a step runs: the card's visit, the step and the board it is on.</summary>
+    private static StepVisit MemberRun(Card job, StepDefinition step, StepMember member) =>
+        new(job.Progress.Visit, step.Id, step.Name, member.Icon, step.Execution == "parallel" && step.Agents.Count > 1, job.Progress.Board);
+
+    private MemberReport Deliver(Card job, StepMember member, MemberReport report)
+    {
+        workspace.Board.UpdateJob(job.Id, j => MarkDelivered(j, member.Id, report.Outcome));
+        return report;
+    }
+
+    private static void MarkDelivered(Card job, string member, string outcome) => job.Progress.Activities[member] = outcome;
+
+    internal string TimeBudgetLabel() => Prompts.TimeBudgetLabel();
+
+    private sealed record DeliveredRun(StepRun Run, string Outcome, List<CardFieldValue>? Fields, string? Model);
+
+    private async Task<MemberReport> RunAgentAsync(MemberTask task, CancellationToken token)
+    {
+        var (definition, job, step, member, visit) = task;
+        var receipt = Path.Combine(visit, member.Id + ReceiptFile);
+        if (StepDelivery.ReadReceipt(receipt) is { } delivered) return Deliver(job, member, delivered);
+        var typeDefinition = ResolveFieldType(definition, job, step, member);
+        var unfinishedWork = await UnfinishedWorkNoteAsync(task);
+        var prompt = Prompts.WritePrompt(task, typeDefinition, unfinishedWork);
+        using var activity = KuggTelemetry.StartAgent(step.Id, member.Id, agent.Tool);
+        Running(job, member.Id, true);
+        DeliveredRun finished;
+        try { finished = await RunUntilDeliveredAsync(task, prompt, typeDefinition, token); }
+        catch (Exception error)
+        {
+            KuggTelemetry.AgentFailed(activity, error);
+            throw;
+        }
+        finally { Running(job, member.Id, false); }
+        return FinalizeAgentRun(task, receipt, finished, typeDefinition);
+    }
+
+    private static CardTypeDefinition? ResolveFieldType(BoardDefinition definition, Card job, StepDefinition step, StepMember member)
+    {
+        var typeDefinition = definition.CardTypeFor(job.Type, step.Id);
+        return typeDefinition?.WritesFields(step.Id, member.Id) == true ? typeDefinition : null;
+    }
+
+    private MemberReport FinalizeAgentRun(MemberTask task, string receipt, DeliveredRun delivered, CardTypeDefinition? typeDefinition)
+    {
+        var (definition, job, step, member, _) = task;
+        var (title, type) = StepDelivery.TitleAndType(task.Output);
+        delivered.Run.Outcome = delivered.Outcome;
+        if (delivered.Run.Status == StepStatus.Running) delivered.Run.Status = StepStatus.Done;
+        delivered.Run.Ended ??= DateTimeOffset.Now;
+        var snapshot = delivered.Run.Snapshot();
+        KuggTelemetry.AgentEnded(Activity.Current, new(job.Progress.Board, step.Id, member.Id, snapshot, delivered.Outcome, delivered.Model));
+        var fieldType = delivered.Fields is { Count: > 0 } && typeDefinition == null
+            ? definition.CardTypeFor(type, step.Id)
+            : typeDefinition;
+        var report = new MemberReport(member.Id, delivered.Outcome, File.ReadAllText(task.Output));
+        workspace.Board.UpdateJob(job.Id, j =>
+        {
+            if (title != null) j.Title = title;
+            j.Type ??= type;
+            if (delivered.Fields is { Count: > 0 } && fieldType != null) StepDelivery.MergeFields(j, delivered.Fields, fieldType);
+            StepDelivery.RecordStep(j, snapshot);
+            MarkDelivered(j, member.Id, report.Outcome);
+        });
+        return StepDelivery.SaveReceipt(receipt, report);
+    }
+
+    /// <summary>Run the agent until it delivers. A model its CLI does not have gives way to the next
+    /// one listed, and a run that can still deliver gets one more go, once. Anything else fails the member.</summary>
+    private async Task<DeliveredRun> RunUntilDeliveredAsync(
+        MemberTask task, PreparedPrompt prompt, CardTypeDefinition? type, CancellationToken token)
+    {
+        var models = ModelsFor(task.Step, task.Member, task.Job.Progress.StartingModel, task.Job.Progress.ChosenModel);
+        var (modelIndex, mayRetry, keepReport) = (settings.Missing.FirstToTry(agent.Tool, models), true, false);
+        while (true)
+        {
+            PrepareAttemptFiles(task.Output, keepReport);
+            keepReport = false;
+            var attempt = await AttemptAsync(task, prompt, models[modelIndex], token);
+            var (fields, deliveryError) = TryReadDelivery(task, attempt, type, mayRetry);
+            var diagnostic = RecordStartupDiagnostic(attempt, task.Output, models[modelIndex]);
+            var action = DecideAttempt(attempt, new(deliveryError, diagnostic, modelIndex + 1 < models.Count, mayRetry));
+            if (await TryCompleteAttemptAsync(action, task, new(models, modelIndex, attempt, fields, diagnostic)) is { } completed)
+                return completed;
+            if (action == AttemptAction.TryNextModel)
+            {
+                modelIndex = AdvanceToNextModel(task, models, modelIndex, diagnostic);
+                continue;
+            }
+            mayRetry = false;
+            keepReport = attempt is { Exit: 0, HasReport: true };
+            File.AppendAllText(prompt.File, BuildRetryNote(task.Step, task.Output, attempt, deliveryError));
+        }
+    }
+
+    private sealed record AttemptOutcome(List<string?> Models, int ModelIndex, AgentAttempt Attempt, List<CardFieldValue>? Fields, string? Diagnostic);
+
+    private string? RecordStartupDiagnostic(AgentAttempt attempt, string output, string? model)
+    {
+        if (!NeverStarted(attempt, output)) return null;
+        var diagnostic = StepDiagnostics.LastWords(attempt);
+        if (StepDiagnostics.NamesMissingModel(diagnostic))
+            settings.Missing.Remember(agent.Tool, model);
+        return diagnostic;
+    }
+
+    private async Task<DeliveredRun?> TryCompleteAttemptAsync(AttemptAction action, MemberTask task, AttemptOutcome outcome)
+    {
+        var model = outcome.Models[outcome.ModelIndex];
+        if (action == AttemptAction.Deliver && outcome.Attempt.Delivered is { } delivered)
+            return new(outcome.Attempt.Run, delivered, outcome.Fields, model);
+        if (action == AttemptAction.AskForModel)
+            return new(outcome.Attempt.Run, BoardDefinition.Ask, AskForModel(task, outcome.Models, outcome.Diagnostic ?? ""), model);
+        if (action == AttemptAction.Fail)
+            throw new InvalidOperationException(await WhyFailedAsync(task, outcome.Attempt));
+        return null;
+    }
+
+    private static void PrepareAttemptFiles(string output, bool keepReport)
+    {
+        // A retry for a missing outcome keeps the report the agent is asked to finish.
+        if (!keepReport) File.Delete(output);
+        File.Delete(output + StepDelivery.OutcomeExtension);
+    }
+
+    private (List<CardFieldValue>? Fields, string? Error) TryReadDelivery(
+        MemberTask task, AgentAttempt attempt, CardTypeDefinition? type, bool mayRetry)
+    {
+        if (attempt.Delivered is not { } outcome) return (null, null);
+        try { return (ReadDelivery(task, outcome, type), null); }
+        catch (Exception error) when (mayRetry && error is InvalidDataException or FileNotFoundException)
+        {
+            return (null, error.Message);
+        }
+    }
+
+    private int AdvanceToNextModel(MemberTask task, List<string?> models, int currentIndex, string? diagnostic)
+    {
+        var next = currentIndex + 1 + settings.Missing.FirstToTry(agent.Tool, models[(currentIndex + 1)..]);
+        var message = $"{task.Member.Id}: {agent.Tool} did not start on {StepDiagnostics.NamedModel(models[currentIndex])} ({diagnostic}). Trying {StepDiagnostics.NamedModel(models[next])}.";
+        workspace.Board.UpdateJob(task.Job.Id, j => j.Log(Headline(message)));
+        return next;
+    }
+
+    private static string BuildRetryNote(StepDefinition step, string output, AgentAttempt attempt, string? deliveryError)
+    {
+        if (deliveryError != null)
+            return $"\nYour delivery is incomplete: {deliveryError}\nCorrect the missing or invalid output and deliver the report and outcome again.\n";
+        var outcomeFile = Chooses(step) ? output + StepDelivery.OutcomeExtension : null;
+        return StepDiagnostics.RetryNote(attempt.Run, attempt.Stopped, outcomeFile);
+    }
+
+    internal enum AttemptAction { Deliver, Retry, TryNextModel, AskForModel, Fail }
+
+    internal static AttemptAction DecideAttempt(AgentAttempt attempt, AttemptDecisionContext context)
+    {
+        if (attempt.Delivered != null && context.DeliveryError == null) return AttemptAction.Deliver;
+        if (context.StartupError != null)
+        {
+            if (context.HasNextModel) return AttemptAction.TryNextModel;
+            return StepDiagnostics.NamesMissingModel(context.StartupError) ? AttemptAction.AskForModel : AttemptAction.Fail;
+        }
+        return context.MayRetry && attempt.CanStillDeliver ? AttemptAction.Retry : AttemptAction.Fail;
+    }
+
+    /// <summary>The card fields an agent delivered with <paramref name="outcome"/>. Refuses a delivery
+    /// that lacks what the card needs: a card type a later step depends on, or a required field.</summary>
+    private List<CardFieldValue>? ReadDelivery(MemberTask task, string outcome, CardTypeDefinition? type)
+    {
+        var (definition, job, step, member, _) = task;
+        var output = task.Output;
+        if (job.Type == null && step.Agents.Count == 1 && step.Routes.Find(r => r.Outcome == outcome) is { } route)
+            definition.CardTypeFor(StepDelivery.TitleAndType(output).Type, route.To);
+        if (outcome == BoardDefinition.Ask) return null;
+        if (job.Type == null && definition.TypesToClassify(step).Any())
+        {
+            var classified = StepDelivery.TitleAndType(output).Type ?? throw new InvalidDataException("Deliver the card type in the report's .type file.");
+            type = definition.CardTypeFor(classified, step.Id);
+        }
+        return type?.ReadFields(step.Id, member.Id, output);
+    }
+
+    /// <summary>The models a member tries, in order: its own list (which after load includes its
+    /// agent's), else the step's, else the card's starting model.</summary>
+    /// <param name="chosen">The model the card's owner named for it: tried before the others.</param>
+    internal static List<string?> ModelsFor(StepDefinition step, StepMember member, string? startingModel, string? chosen = null)
+    {
+        var preferences = member.Models.Count != 0 ? member.Models : step.Models;
+        List<string?> models = preferences.Count > 0 ? [.. preferences] : [startingModel];
+        return chosen == null ? models : [chosen, .. models.Where(model => model != chosen)];
+    }
+
+    /// <summary>Run the agent once on <paramref name="model"/>, and read what it left behind.</summary>
+    private async Task<AgentAttempt> AttemptAsync(MemberTask task, PreparedPrompt prompt, string? model, CancellationToken token)
+    {
+        var (definition, job, step, member, visit) = task;
+        var output = task.Output;
+        var workdir = WorkingFolder(definition, job);
+        var (run, log) = NewRun(job.Id, member.Id, MemberRun(job, step, member));
+        run.Agent = member.Skill ?? member.Id;
+        run.Access = StepDelivery.IsReadOnly(member) ? StepDelivery.ReadOnlyAccess : "write";
+        run.PromptFiles = prompt.Sources;
+        run.DefinitionRoot = CardStore.DefinitionFolder(workspace.Home, job, job.Progress.Board);
+        run.Skills = [.. member.AssignedSkills()];
+        var config = ReadConfig();
+        void Count(string ended) => KuggTelemetry.AttemptEnded(Activity.Current, new(job.Progress.Board, step.Id, member.Id, run, ended, model));
+        int exit;
+        try
+        {
+            exit = await agent.RunAsync(new()
+            {
+                Role = member.Id, PromptFile = prompt.File, WorkingDirectory = workdir, LogBase = log,
+                Timeout = settings.Timeout, QuietLimit = config.StallTimeout, RepeatLimit = config.RepeatLimit, Lean = config.LeanAgents,
+                Model = model, Effort = member.Effort ?? step.Effort, ReportFile = output, AllowedTools = member.AllowedTools,
+                Environment = CardEnvironment(job, visit, workingDirectory: workdir),
+            }, run, s => SaveStep(job.Id, s), token);
+        }
+        catch (Exception error)
+        {
+            Count(error is OperationCanceledException ? StepStatus.Stopped : StepStatus.Error);
+            throw;
+        }
+        var outcomeFile = output + StepDelivery.OutcomeExtension;
+        var written = File.Exists(outcomeFile) ? File.ReadAllText(outcomeFile).Trim() : "";
+        var attempt = new AgentAttempt(run, exit, log, HasContent(output), written, Chosen(step, written));
+        Count(attempt.Delivered ?? run.Status);
+        return attempt;
+    }
+
+    /// <summary>The outcome an agent chose, by its declared ID, or null when it named none the step
+    /// has. Agents vary the case; the ID decides the route. A step with one automatic exit needs no
+    /// choice, and any agent may ask the owner instead.</summary>
+    internal static string? Chosen(StepDefinition step, string written)
+    {
+        var declared = step.Routes.FirstOrDefault(r => r.Outcome.Equals(written, StringComparison.OrdinalIgnoreCase))?.Outcome;
+        if (written.Equals(BoardDefinition.Ask, StringComparison.OrdinalIgnoreCase)) return declared ?? BoardDefinition.Ask;
+        return Chooses(step) ? declared : BoardDefinition.Completed;
+    }
+
+    /// <summary>True when the run never got going: its CLI ended with an error, took no turn, used no
+    /// tool and wrote nothing. No reported turn is not enough: a CLI reports a turn only when it ends,
+    /// and a run that died inside its first turn may have changed the worktree for minutes. An agent CLI cannot be asked which models it has (Copilot has no list), so a model
+    /// is known to be missing only by starting it: this is that answer, read from what the run did
+    /// and not from the words of its error.</summary>
+    private static bool NeverStarted(AgentAttempt attempt, string output) =>
+        attempt.Exit != 0 && !attempt.Stopped && attempt.Run.Status != StepStatus.Timeout
+        && !File.Exists(output) && attempt.Run.Turns is null or 0 && attempt.Run.Signals.Count == 0;
+
+    /// <summary>The file in the card's folder that says the question of a visit asks for a model: the
+    /// owner's answer to it is a model's name, kept on the card.</summary>
+    internal static string ModelQuestionFile(int visit) => $"model-question-{visit}";
+
+    /// <summary>Ask the card's owner which model to use: the member's report is the question.</summary>
+    private List<CardFieldValue>? AskForModel(MemberTask task, List<string?> models, string said)
+    {
+        File.WriteAllText(task.Output,
+            $"**Question:** Which model should {agent.Tool} use for this card?\n\n"
+            + $"{agent.Tool} did not start {task.Member.Id} on any of the step's models: {string.Join(", ", models.Select(StepDiagnostics.NamedModel))}. "
+            + $"It said: {said}\n\n"
+            + $"Answer with the name of a model {agent.Tool} has. Every agent of this card then tries it first. "
+            + "If the reason is not the model (the CLI is not signed in, for example), fix that and answer `automatic`.\n");
+        File.WriteAllText(Path.Combine(workspace.JobDirectory(task.Job.Id), ModelQuestionFile(task.Job.Progress.Visit)), agent.Tool);
+        return null;
+    }
+
+    private async Task<string> WhyFailedAsync(MemberTask task, AgentAttempt attempt)
+    {
+        var workNote = await UnfinishedWorkNoteAsync(task);
+        return StepDiagnostics.WhyFailed(task.Step, attempt, workNote);
+    }
+
+    private async Task<string?> UnfinishedWorkNoteAsync(MemberTask task)
+    {
+        if (!task.Definition.Board.UsesRepository || StepDelivery.IsReadOnly(task.Member))
+            return null;
+        var workdir = WorkingFolder(task.Definition, task.Job);
+        if (!Directory.Exists(workdir)) return null;
+        var status = await _git.RunAsync(workdir, "status --porcelain", CancellationToken.None);
+        return status.Succeeded ? StepDiagnostics.FormatUnfinishedWork(status.Output) : null;
+    }
+
+    internal void SaveStep(string jobId, StepRun snapshot) =>
+        workspace.Board.UpdateJob(jobId, j => StepDelivery.RecordStep(j, snapshot));
+
+    /// <summary>Fill the placeholders an agent's instructions may use: where the card, its job folder
+    /// and its worktree are, and where the target member writes its report.</summary>
+    internal string Prompt(Card job, PromptTarget target, string template) =>
+        Prompts.Fill(job, target, template);
+
+    /// <summary>The workspace's config.md from the checkout, read fresh each time: its owner may edit it between steps.</summary>
+    internal RepoConfig ReadConfig() => RepoConfig.Load(settings.ConfigPath());
+
+    internal static string Worktree(Card job) => StepDelivery.Worktree(job);
+
+    internal string WorkingFolder(BoardDefinition definition, Card job) =>
+        Prompts.WorkingFolder(definition, job);
+
+    internal void Running(Card job, string name, bool on) =>
+        workspace.Board.UpdateJob(job.Id, j => { if (on) j.Running[name] = DateTimeOffset.Now; else j.Running.Remove(name); });
+
+    /// <summary>True for a file with text in it. One that holds only blank lines says nothing.</summary>
+    internal static bool HasContent(string path) => File.Exists(path) && !string.IsNullOrWhiteSpace(File.ReadAllText(path));
+}

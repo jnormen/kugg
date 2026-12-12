@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Kugg.Cli: standalone dotnet global tool (`kugg`) for Kugg AI factories. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Kugg.Cli</RootNamespace>
+    <AssemblyName>kugg</AssemblyName>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>kugg</ToolCommandName>
+    <PackageId>Kugg.Cli</PackageId>
+    <Version>0.1.14</Version>
+    <Authors>unSquared</Authors>
+    <Description>Kugg AI factory CLI — run, watch and answer agent factory cards with zero-token live streaming and auto-starting MCP.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\Kugg.Core\Kugg.Core.csproj" />
+    <ProjectReference Include="..\Kugg.Dashboard\Kugg.Dashboard.csproj" />
+    <ProjectReference Include="..\Kugg.ServiceDefaults\Kugg.ServiceDefaults.csproj" />
+    <InternalsVisibleTo Include="Kugg.Tests" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1" />
+    <PackageReference Include="Spectre.Console.Cli" Version="0.57.2" />
+  </ItemGroup>
+
+</Project>

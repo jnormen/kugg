@@ -1,0 +1,116 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Kugg.Boards;
+
+using static Kugg.Dashboard.DashboardHttp;
+using Kugg.Engine;
+
+namespace Kugg.Dashboard;
+
+/// <summary>A card's files and diff: <c>/api/file</c> and <c>/api/diff</c>.</summary>
+internal sealed partial class CardFilesApi(DashboardContext context)
+{
+    /// <summary>The most a diff answer carries: past this the page shows what it has and says the rest is cut.</summary>
+    private const int MaxDiffChars = 2_000_000;
+
+    /// <summary>The most of a log the page gets: its end, where a failed run says why.</summary>
+    private const int MaxLogBytes = 512 * 1024;
+
+    public (int, string, byte[]) ReadJobFile(string? repoId, string? relativePath)
+    {
+        var repo = context.FindBoard(repoId);
+        if (repo is null || string.IsNullOrWhiteSpace(relativePath))
+            return Text(404, "not found");
+
+        var storage = repo.Open();
+        var parts = relativePath.Split('/', 2);
+        if (parts[0].Contains('~'))
+        {
+            var card = CardStore.FindCard(repo.Repo.Path, repo.BoardKey, parts[0]);
+            if (card == null || parts.Length != 2) return Text(404, "Unknown card.");
+            storage = CardStore.Runtime(repo.Repo.Path, card.Value.Home);
+            relativePath = card.Value.Job.Id + "/" + parts[1];
+        }
+        var full = ConfinedFile.Resolve(storage.JobsDirectory, relativePath);
+        if (full == null) return Text(404, "not found");
+        // A run's readable log sits in the job's logs folder. Nothing else there is served.
+        var log = full.EndsWith(".log", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(Path.GetDirectoryName(full)) == "logs";
+        if (!log && !full.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+            return Text(404, "not found");
+
+        return log ? (200, "text/plain", Tail(full)) : (200, "text/markdown", File.ReadAllBytes(full));
+    }
+
+    private static byte[] Tail(string path)
+    {
+        // The agent may still be writing it.
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var length = stream.Length;
+        var bytes = new byte[Math.Min(MaxLogBytes, length)];
+        stream.Position = length - bytes.Length;
+        stream.ReadExactly(bytes);
+        if (bytes.Length == length) return bytes;
+        var line = Array.IndexOf(bytes, (byte)'\n');
+        var start = line + 1;
+        // A single long line can fill the window. Skip any partial UTF-8 character at its start.
+        while (start < bytes.Length && (bytes[start] & 0xC0) == 0x80) start++;
+        return [.. "[earlier output left out]\n"u8, .. bytes.AsSpan(start)];
+    }
+
+    /// <summary>What a job changes, as one unified diff — see <see cref="DiffRange"/>.</summary>
+    public async Task<(int, string, byte[])> ReadJobDiffAsync(string? repoId, string? jobId, CancellationToken token)
+    {
+        var repo = context.FindBoard(repoId);
+        if (repo is null || string.IsNullOrWhiteSpace(jobId))
+            return Text(404, "not found");
+        Card? job;
+        try { job = jobId.Contains('~')
+                ? CardStore.FindCard(repo.Repo.Path, repo.BoardKey, jobId)?.Job : repo.Open().Board.Find(jobId); }
+        catch (Exception e) when (e is JsonException or IOException) { job = null; }
+        if (job != null)
+        {
+            var home = jobId.Contains('~') ? CardStore.FindCard(repo.Repo.Path, repo.BoardKey, jobId)?.Home : repo.BoardKey;
+            var saved = Path.Combine(CardStore.Runtime(repo.Repo.Path, home ?? repo.BoardKey).JobDirectory(job.Id), CardChanges.FileName);
+            if (File.Exists(saved))
+            {
+                var changes = JsonSerializer.Deserialize<CardChanges>(await File.ReadAllTextAsync(saved, token), BoardJson.Options);
+                if (changes != null) return Json(changes with { Url = job.PullRequest?.Url ?? changes.Url });
+            }
+        }
+        if (job is null || DiffRange(job) is not { } range)
+            return Text(404, "nothing to show: the job has no branch to compare");
+
+        var processes = new ProcessRunner();
+        if (processes.Locate("git") is null
+            || (!Directory.Exists(Path.Combine(repo.Repo.Path, ".git")) && !File.Exists(Path.Combine(repo.Repo.Path, ".git"))))
+            return Text(404, job.Stage == Stage.Merged
+                ? "the branch is gone and the merge commit was not recorded"
+                : "the job's branch is not there yet");
+
+        var diff = await new GitCli(processes)
+            .RunAsync(repo.Repo.Path, $"diff --no-color --no-ext-diff --find-renames {range}", token, MaxDiffChars + 1);
+        if (!diff.Succeeded)
+            return Text(404, job.Stage == Stage.Merged
+                ? "the branch is gone and the merge commit was not recorded"
+                : "the job's branch is not there yet");
+        var truncated = diff.Output.Length > MaxDiffChars;
+        return Json(new { Range = range, Patch = truncated ? TextPreview.Prefix(diff.Output, MaxDiffChars) : diff.Output, Truncated = truncated });
+    }
+
+    /// <summary>The git range a job's change is: its branch against the base it merges into while the
+    /// job runs, the merge commit against its first parent (~1, safe in any shell) once it is merged. Null when the board's
+    /// names are not plain ref names: only those reach the git command line.</summary>
+    public static string? DiffRange(Card job)
+    {
+        if (job.MergeCommit is { } merge)
+            return CommitId().IsMatch(merge) ? $"{merge}~1 {merge}" : null;
+        return RefName().IsMatch(job.Base) && RefName().IsMatch(job.Branch) && !$"{job.Base}{job.Branch}".Contains("..", StringComparison.Ordinal)
+            ? $"{job.Base}...{job.Branch}" : null;
+    }
+
+    [GeneratedRegex("^[0-9a-f]{40}$")]
+    private static partial Regex CommitId();
+
+    [GeneratedRegex("^[A-Za-z0-9_][A-Za-z0-9._/-]*$")]
+    private static partial Regex RefName();
+}

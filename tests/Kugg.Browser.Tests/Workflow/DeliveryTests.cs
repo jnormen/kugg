@@ -1,0 +1,114 @@
+using System.Net;
+using Kugg.Boards;
+using Kugg.Engine;
+using Xunit;
+
+namespace Kugg.Browser.Tests;
+
+public sealed class DeliveryTests(BrowserFixture browser)
+{
+    [Fact]
+    public async Task PackagedCliInstallsLaunchersAndMergesAfterHumanRework()
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        var boardId = workspace.Source.Id;
+        async Task<Card[]> Jobs() => (await workspace.BoardAsync("dark-factory")).Jobs.Select(e => e.Job).ToArray();
+        foreach (var launcher in new[] { ".claude", ".agents" })
+            Assert.Contains("name: factory", File.ReadAllText(Path.Combine(workspace.Repo, launcher, "skills/factory/SKILL.md")));
+        ConfigureDeliveryBoard(workspace);
+        var folder = workspace.Folder("dark-factory");
+        File.AppendAllText(Path.Combine(folder, "card-types/task.yaml"),
+            "\n  - id: decision\n    label: Approval summary\n    type: markdown\n    description: Record the approval decision.\n    fillAt: approve\n    writer: approver\n");
+        var paused = await workspace.RunAsync(boardId, "Risky greeting", auto: true);
+        Assert.Equal(paused.Id, Assert.Single(await Jobs()).Id);
+        Assert.Equal("needs-human", paused.Stage);
+        Assert.Equal("spec", paused.Workflow!.PausedAt);
+        await workspace.CheckUiAsync(browser, "--rework", paused.Id);
+
+        var revision = await WorkflowWorkspace.WaitForAsync(async () =>
+            (await Jobs()).SingleOrDefault(card => card.Stage == "needs-human" && card.Workflow!.Visit > paused.Workflow.Visit),
+            "revised specification");
+        Assert.Equal(HttpStatusCode.Conflict, await workspace.SubmitAsync(boardId, paused));
+        Assert.Equal(HttpStatusCode.Accepted, await workspace.SubmitAsync(boardId, revision));
+
+        var first = await WorkflowWorkspace.WaitForAsync(async () =>
+        {
+            var entry = Assert.Single((await workspace.BoardAsync("dark-factory")).Jobs);
+            var card = entry.Job;
+            if (card.Workflow!.Visit != revision.Workflow!.Visit)
+                Assert.True(card.Stage is not ("failed" or "needs-human"), card.Note);
+            return !entry.Live && card.Stage == "merged" ? card : null;
+        }, "approved work to merge", seconds: 100);
+        Assert.Equal("Factory test", first.StartedBy);
+        Assert.Equal("Card: Risky greeting", first.Title);
+        Assert.Equal("task", first.Type);
+        Assert.Equal(40, first.MergeCommit?.Length);
+        Assert.Contains(workspace.CardFiles(first.Id + "/visit-*/spec-writer.prompt.txt"),
+            path => File.ReadAllText(path).Contains("the owner's answer or change request"));
+
+        Assert.Collection(first.CardFields!,
+            objective =>
+            {
+                Assert.Equal("objective", objective.Id);
+                Assert.Equal("Write a greeting.", objective.Text);
+            },
+            acceptance =>
+            {
+                Assert.Equal(first.CardFields![0].Visit, acceptance.Visit);
+                Assert.Equal(new CardScenario("AC-1", "a fresh checkout", "I read greeting.txt", "I see Hello.", "inspection — greeting.txt"),
+                    Assert.Single(acceptance.Scenarios!));
+            },
+            approval =>
+            {
+                Assert.Equal("decision", approval.Id);
+                Assert.Equal("Ready to merge.", approval.Text);
+                Assert.True(approval.Visit > first.CardFields![1].Visit);
+            });
+        var steps = first.Steps.Select(s => s.Step).ToHashSet();
+        foreach (var expected in new[] { "intake", "spec-writer", "builder", "checks", "acceptance", "docs", "pr-create", "approver", "merge",
+            "security", "test", "code", "observability", "accessibility" })
+            Assert.Contains(expected, steps);
+        Assert.Contains(first.Events, e => e.Outcome == "PASS" && e.StepId == "gate");
+        var security = first.Steps.First(s => s.Step == "security");
+        Assert.Equal("PASS", security.Outcome);
+        Assert.Contains("review/security-review", security.Skills);
+        Assert.Equal("PASS", first.Steps.First(s => s.Step == "checks").Outcome);
+        await WaitForCleanCheckout(workspace, first);
+        var greeting = Path.Combine(workspace.Repo, "greeting.txt");
+        Assert.Equal("Hello Risky greeting", File.ReadAllText(greeting).Trim());
+        string Report(Card card, string name) => File.ReadAllText(Assert.Single(workspace.CardFiles($"{card.Id}/visit-*/{name}.md")));
+        Assert.StartsWith("GATE: PASS", Report(first, "checks"));
+    }
+
+    [Fact]
+    public async Task RejectedCardLeavesACleanCheckoutForTheNextAutomaticDelivery()
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        var boardId = workspace.Source.Id;
+        ConfigureDeliveryBoard(workspace);
+        var rejected = await workspace.RunAsync(boardId, "Reject duplicate");
+        Assert.Equal("rejected", rejected.Stage);
+        Assert.Equal("Already up to date.", rejected.Note);
+        await WaitForCleanCheckout(workspace, rejected);
+
+        var fast = await workspace.RunAsync(boardId, "Direct greeting");
+        Assert.Equal(fast.Id, (await workspace.BoardAsync("dark-factory")).Jobs[^1].Job.Id);
+        Assert.True(fast.Stage == "merged", fast.Note);
+        Assert.DoesNotContain(fast.Events, e => e.Text.StartsWith("Waiting for a response", StringComparison.Ordinal));
+        Assert.Contains(fast.Events, e => e.StepId == "intake" && e.Outcome == "DIRECT_BUILD");
+        Assert.DoesNotContain(fast.Steps, s => s.Step == "spec-writer");
+        foreach (var member in new[] { "builder", "checks", "acceptance", "security", "approver", "merge" })
+            Assert.Contains(fast.Steps, s => s.Step == member);
+        Assert.Equal("Hello Direct greeting", File.ReadAllText(Path.Combine(workspace.Repo, "greeting.txt")).Trim());
+    }
+
+    private static Task WaitForCleanCheckout(WorkflowWorkspace workspace, Card card) => WorkflowWorkspace.UntilAsync(async () =>
+        !Directory.Exists(card.Worktree) && !(await workspace.GitAsync("branch", "--list", card.Branch)).Contains(card.Branch));
+
+    private static void ConfigureDeliveryBoard(WorkflowWorkspace workspace)
+    {
+        File.WriteAllText(Path.Combine(workspace.Folder("dark-factory"), "config.md"), "## Test commands\n- `git --version`\n");
+        // The deterministic reviewers wait for all five members to start before they report.
+        workspace.AddAccessibilityReviewer();
+    }
+}

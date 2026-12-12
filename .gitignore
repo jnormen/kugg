@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+.artifacts/
+artifacts/
+TestResults/
+.aspire/
+.vs/
+.idea/
+.DS_Store

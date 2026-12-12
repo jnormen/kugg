@@ -1,0 +1,14 @@
+kind: Step
+board: dark-factory
+id: build
+spec:
+  id: build
+  name: Implementation
+  marker: { label: build, icon: build }
+  agents:
+    - id: builder
+      skill: workflow/build
+      skills: [workflow/git-commit, guidelines/add-feature, guidelines/add-endpoint, guidelines/add-mcp-tool, guidelines/add-test, guidelines/snapshot-testing, guidelines/csharp-15, review/ui-review, review/ux-review, review/observability-review, docs/to-adr]
+  routes:
+    - outcome: completed
+      to: gate

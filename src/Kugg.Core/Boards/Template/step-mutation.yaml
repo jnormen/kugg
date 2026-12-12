@@ -1,0 +1,21 @@
+kind: Step
+board: dark-factory
+id: mutation
+spec:
+  id: mutation
+  name: Mutation tests
+  marker: { label: test, icon: gate }
+  disabled: true
+  whenDisabled: PASS
+  agents:
+    - skill: workflow/mutation-check
+  routes:
+    - outcome: FAIL
+      when: A fault planted in the card's changed code survived the tests.
+      to: build
+    - outcome: UNMEASURED
+      when: The mutation run could not be completed, so nothing was measured.
+      to: acceptance
+    - outcome: PASS
+      when: The tests caught every fault planted in the card's changed code.
+      to: acceptance

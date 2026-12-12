@@ -1,0 +1,26 @@
+kind: CardType
+board: dark-factory
+id: bug
+spec:
+  id: bug
+  name: Bug
+  fields:
+    - id: title
+      label: Title
+      type: text
+      description: Short summary of the task.
+    - id: reproduction
+      fillAt: spec
+      writer: spec-writer
+      label: Reproduction and expected behaviour
+      type: markdown
+      icon: bug
+      description: Describe the trigger, observed failure and expected behaviour. Separate confirmed facts from missing information.
+    - id: acceptance
+      fillAt: spec
+      writer: spec-writer
+      label: Acceptance criteria
+      type: scenarios
+      icon: test
+      description: Observable conditions for completing this bug.
+      instructions: ./card-types/scenarios.md

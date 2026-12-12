@@ -1,0 +1,26 @@
+kind: CardType
+board: dark-factory
+id: story
+spec:
+  id: story
+  name: Story
+  fields:
+    - id: title
+      label: Title
+      type: text
+      description: Short summary of the task.
+    - id: intent
+      fillAt: spec
+      writer: spec-writer
+      label: Intent
+      type: markdown
+      icon: story
+      description: Describe who benefits, what they want to do and why. Use “As a … I want … so that …”.
+    - id: acceptance
+      fillAt: spec
+      writer: spec-writer
+      label: Acceptance criteria
+      type: scenarios
+      icon: test
+      description: Observable conditions for completing this story.
+      instructions: ./card-types/scenarios.md

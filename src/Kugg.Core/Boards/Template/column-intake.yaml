@@ -1,0 +1,13 @@
+kind: Column
+board: dark-factory
+id: intake
+spec:
+  name: Intake
+  instructions: ./instructions/intake.md
+  compact: true
+  description: Is it worth building, and at what scope?
+  icon: intake
+  color: var(--muted)
+  emptyText: No items
+  steps: [intake]
+  triggers: [mcp, dashboard]

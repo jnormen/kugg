@@ -1,0 +1,107 @@
+using Kugg.Boards;
+
+namespace Kugg.Engine;
+
+/// <summary>
+/// The repository a card works in: which checkout on this machine that is, the workspace that records it,
+/// and the settings the card's agents and tools read from it. A workspace's board holds cards of several
+/// repositories, so each card finds its own here.
+/// </summary>
+internal static class CardRepository
+{
+    /// <summary>The checkout a card works in: <paramref name="fallback"/> when it is the card's repository
+    /// (or the card names none), else the workspace's or the registry's checkout of it.</summary>
+    internal static string RootFor(Card job, string fallback) =>
+        job.Repo is not { } identity ? fallback
+            : CheckoutOf(identity, fallback) ?? throw new InvalidOperationException($"Card {job.Id} works in {identity}, which is not checked out on this machine. "
+                + "Clone it and add it to the workspace under Settings › Workspaces.");
+
+    /// <summary>This machine's checkout of the repository <paramref name="identity"/>, found from the
+    /// checkout at <paramref name="near"/>: that one when it is the repository, else its workspace's.
+    /// Null when the workspace has none: a card never works in another workspace's repository.</summary>
+    internal static string? CheckoutOf(string identity, string near) =>
+        WorkspaceRepos.Is(WorkspaceRepo.At(near), identity) ? near
+            : WorkspaceRepos.WorkspaceOf(near) is { } workspace ? WorkspaceRepos.CheckoutOf(workspace, identity) : null;
+
+    /// <summary>Where a new card in <paramref name="root"/> starts from: its base branch, who started it
+    /// and the repository. Null for a workspace's own folder, where there is no repository yet.</summary>
+    internal sealed record Origin(string Base, string? StartedBy, string Repo);
+
+    internal static async Task<Origin?> OriginAsync(string root, CancellationToken token)
+    {
+        if (WorkspaceRepos.IsWorkspaceFolder(WorkspaceRepo.At(root).Path) != null) return null;
+        if (WorkspaceRepos.WorkspaceOf(root) is { } workspace) WorkspaceRepos.Add(workspace, root);
+        var git = new GitCli(new ProcessRunner());
+        var branch = await git.CurrentBranchAsync(root, token) ?? throw new InvalidOperationException("Check out a base branch.");
+        if (!(await git.RunAsync(root, "rev-parse --verify HEAD", token)).Succeeded) throw new InvalidOperationException("Make a first commit in this repo.");
+        var name = await git.RunAsync(root, "config user.name", token);
+        return new(branch, name.Succeeded && !string.IsNullOrWhiteSpace(name.Output) ? name.Output.Trim() : null, WorkspaceRepo.At(root).Identity);
+    }
+
+    /// <summary>Hold a new card without a repository before its first step, asking which repository it is for.</summary>
+    internal static void AwaitRepository(Card card, string root, bool runners)
+    {
+        card.AwaitingRepositoryAt = card.Stage;
+        card.Stage = Stage.NeedsHuman;
+        var workspace = WorkspaceRepos.WorkspaceOf(root);
+        var names = workspace == null ? [] : WorkspaceRepos.Of(workspace).Select(r => r.Name).ToList();
+        card.Note = runners ? RunnerRepositoryQuestion : $"{RepositoryQuestion} " + (names.Count > 0
+            ? $"Answer with one of: {string.Join(", ", names)}."
+            : "Add it to the workspace under Settings › Workspaces, then answer with its name.");
+        card.Log(card.Note);
+    }
+
+    internal const string RepositoryQuestion = "Which repository is this for?";
+
+    internal const string RunnerRepositoryQuestion = RepositoryQuestion + " Enter the Git remote address of a repository checked out on the runner.";
+
+    /// <summary>Give a waiting card the repository the answer names (its name or address), and let it
+    /// start at the step it waited before. Without an answer, the card keeps waiting.</summary>
+    internal static async Task<(CardRequest, Card)> AssignAsync(CardRequest request, string home, Card card, CancellationToken token)
+    {
+        if (request.Answer is not { } answer) return (request, card);
+        if (request.Rework) throw new InvalidOperationException("Choose a repository to start this card.");
+        var workspace = WorkspaceRepos.WorkspaceOf(request.Root) ?? throw new InvalidOperationException($"Card {card.Id} is on no workspace's board.");
+        var wanted = answer.Trim();
+        var address = RepoAddress.Normalize(wanted);
+        var repo = WorkspaceRepos.Of(workspace).FirstOrDefault(r => Directory.Exists(r.Path) && (string.Equals(r.Name, wanted, StringComparison.OrdinalIgnoreCase)
+            || WorkspaceRepos.Is(r, wanted) || r.Identity == address));
+        Origin origin;
+        if (repo != null)
+            origin = await OriginAsync(repo.Path, token)
+                ?? throw new InvalidOperationException($"{repo.Path} is not a repository.");
+        else if (request.Steps?.ExternalRunnersOnly == true)
+        {
+            // As for a card started over MCP, the runner matches this identity and supplies its base branch.
+            var parts = address.Split('/', 2);
+            if (parts.Length != 2 || Uri.CheckHostName(parts[0]) == UriHostNameType.Unknown || parts[1].Length == 0
+                || wanted.IndexOfAny(['\\', '?', '#']) >= 0 || Path.IsPathRooted(wanted) || wanted.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Enter the Git remote address of a repository on the runner.");
+            origin = new("", card.StartedBy, address);
+        }
+        else throw new InvalidOperationException($"{workspace.Name} has no matching checkout. Add the repository to the workspace first.");
+        var store = CardStore.Runtime(request.Root, home);
+        var updated = store.Board.UpdateJob(card.Id, job =>
+        {
+            if (job.Stage != Stage.NeedsHuman || job.AwaitingRepositoryAt == null || job.Ended != null
+                || (job.Workflow?.CurrentWorkspace ?? home) != request.Workspace || request.Guard?.Matches(job) == false)
+                throw new InvalidOperationException("This repository question has already changed. Refresh the board.");
+            (job.Repo, job.Base, job.Stage, job.Note) = (origin.Repo, origin.Base, job.AwaitingRepositoryAt!, null);
+            if (string.IsNullOrEmpty(job.Branch)) job.Branch = $"workspace/{home}/{job.Id}";
+            var jobDir = store.JobDirectory(job.Id);
+            if (string.IsNullOrEmpty(job.Worktree) || job.Worktree.StartsWith(jobDir, StringComparison.OrdinalIgnoreCase))
+                job.Worktree = Path.Combine(KuggHome.Directory, "wt", KuggHome.ShortHash(store.StateDirectory + job.Id));
+            job.StartedBy ??= origin.StartedBy;
+            job.AwaitingRepositoryAt = null;
+            job.Log($"Repository: {repo?.Name ?? origin.Repo}");
+        });
+        // The answer consumed the waiting guard. Guard the resume against the state we just saved.
+        return (request with { Root = repo?.Path ?? request.Root, Answer = null, Guard = request.Guard == null ? null : new(updated.Progress.Visit, updated.Updated) }, updated);
+    }
+
+    internal static string SettingsFile(BoardRuntime store, string workspace, string snapshot)
+    {
+        var live = Path.Combine(BoardFolders.DirectoryFor(store.Home, workspace), "config.md");
+        return File.Exists(live) ? live : Path.Combine(snapshot, "config.md");
+    }
+}

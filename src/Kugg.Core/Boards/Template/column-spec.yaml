@@ -1,0 +1,11 @@
+kind: Column
+board: dark-factory
+id: spec
+spec:
+  name: Spec
+  instructions: ./instructions/spec.md
+  description: What to build, and how each criterion is verified.
+  icon: spec
+  color: var(--t-story)
+  emptyText: No items
+  steps: [spec]

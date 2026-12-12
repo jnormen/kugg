@@ -1,0 +1,45 @@
+# Kugg architecture contract
+
+Kugg runs user-defined factories. YAML defines their steps, members, skills, models,
+instructions, triggers, outcomes and routes. The shipped template is one editable
+example. Users may rename, remove, reorder and combine its parts or build a factory
+with none of them.
+
+## Before implementing or reviewing a change
+
+1. Put workflow strategy in YAML, skills and instructions. The engine must not
+   identify an approval, build, review, checks, commit or merge step by its name,
+   skill ID or position.
+2. Keep the step schema generic. Do not add PR, CI, review-risk or release policy
+   to the step runner or loader. No hidden before/after workflow actions.
+3. Keep skill capabilities generic and declared in frontmatter (`access`, `tools`,
+   `model`/`models`, `skills`). Read-only protection and allowed CLI tools come
+   from declared metadata, never from a skill's name.
+4. Validate structural contracts: references, supported execution modes, confined
+   paths and the protocol. Do not prohibit a user's strategy merely because the
+   template uses separate steps or a different ordering.
+5. Preserve platform integrity: lease ownership, atomic persistence, exact source
+   verification and repository-enforced permissions/policies. These protect the
+   execution protocol; they do not choose when a factory approves or merges.
+
+## Completion evidence
+
+For engine, schema or routing changes, run regression tests using a factory with
+arbitrary names, custom skills/instructions, reordered or combined work, and
+without the template's review/PR strategy. Verify recovery as well as a fresh
+run. Reviewers must reject template-dependent runtime decisions even when all
+template tests pass. Update the handbook's factory contract when the protocol
+changes.
+
+## Standalone build
+
+Run `dotnet build Kugg.slnx -c Release` and `dotnet test --solution Kugg.slnx -c Release --no-build` from this directory. The browser tests use stable Chrome. For dashboard changes also run `PW_CHANNEL=msedge dotnet run --project tests/Kugg.Browser.Tests -c Release --no-build`.
+
+Keep all build inputs under this solution root. The CLI, server and worker share Kugg.Core's embedded content under `src/Kugg.Core/Boards`. Place global skills in `Skills`, workspace defaults in `Guidelines` and the chat launcher in `Chat/factory`. Keep referenced files beside their skill. Check packaging with `FactoryArchitectureTests` and the consuming board tests. The Docker context and Aspire working directory are the solution root.
+
+## Incidents
+
+[docs/incidents.md](docs/incidents.md) lists faults that happened, each with its cause and
+the rule it left behind. Read it before simplifying a check or removing a rule. Add an
+entry when a fault reaches the owner, or when a test catches a change that would have
+broken a rule: what happened, the cause and the rule, newest first.

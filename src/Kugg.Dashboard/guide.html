@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+  const guideTheme = localStorage.getItem('factory.theme') || 'dark'
+  if (guideTheme !== 'system') document.documentElement.dataset.theme = guideTheme
+</script>
+<link rel="stylesheet" href="/theme.css">
+<title>Workspace handbook · Kugg</title>
+<link rel="icon" href="/kugg-mark.svg" type="image/svg+xml">
+<style>
+:root {
+  font: 16px/1.55 "Inter","Segoe UI",sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+button,select,input,textarea {
+  font: inherit;
+}
+button,select {
+  cursor: pointer;
+}
+button,a,input,select,textarea,summary {
+  outline-offset: 3px;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+}
+[hidden] {
+  display: none!important;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px clamp(18px,4vw,72px);
+  background: var(--panel);
+  color: white;
+  gap: 15px;
+}
+header a {
+  color: inherit;
+  text-decoration: none;
+  font-size: .88rem;
+}
+header .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 1rem;
+}
+.logo {
+  width: 26px;
+  height: 26px;
+  display: block;
+  flex: none;
+}
+.shell {
+  max-width: 1680px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 220px minmax(0,1fr);
+  gap: clamp(24px,3vw,56px);
+  padding: 35px clamp(18px,4vw,72px) 70px;
+}
+aside nav {
+  position: sticky;
+  top: 18px;
+  max-height: 94vh;
+  overflow: auto;
+}
+nav strong {
+  display: block;
+  font-size: .75rem;
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  color: var(--muted);
+  margin: 5px 0 12px;
+}
+nav a {
+  display: block;
+  color: var(--muted);
+  line-height: 1.35;
+  text-decoration: none;
+  padding: 7px 11px;
+  font-size: .86rem;
+  border-left: 2px solid var(--line);
+}
+nav a:hover,nav a[aria-current] {
+  background: var(--card-hover);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+main {
+  min-width: 0;
+}
+h1,h2,h3 {
+  line-height: 1.17;
+  letter-spacing: -.03em;
+}
+h1 {
+  font-size: clamp(2.3rem,4.3vw,4.1rem);
+  margin: 0 0 8px;
+  font-weight: 650;
+}
+.lede {
+  color: var(--muted);
+  margin: 0 0 26px;
+  max-width: 68ch;
+}
+article {
+  max-width: 90ch;
+  margin: 48px 0 0;
+}
+article h1 {
+  font-size: 2rem;
+}
+article h2 {
+  font-size: 1.65rem;
+  margin: 2.5rem 0 .8rem;
+  border-top: 1px solid var(--line);
+  padding-top: 1.4rem;
+}
+article h3 {
+  font-size: 1.18rem;
+  margin: 1.9rem 0 .65rem;
+}
+article p,article li {
+  max-width: 78ch;
+}
+article li {
+  margin-bottom: .5rem;
+}
+article .diagram { margin: 18px 0; overflow-x: auto; }
+article .diagram svg { max-width: 100%; height: auto; }
+article pre {
+  background: var(--card);
+  color: var(--text);
+  padding: 16px;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+article code {
+  font:  .89em/1.5 "IBM Plex Mono",Consolas,monospace;
+}
+article :not(pre)>code {
+  background: var(--sunken);
+  border-radius: 4px;
+  padding: 1px 4px;
+  overflow-wrap: anywhere;
+}
+article table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  background: var(--panel);
+  font-size: .92rem;
+}
+article th,article td {
+  border: 1px solid var(--line);
+  padding: 8px 11px;
+  text-align: left;
+  vertical-align: top;
+}
+article th {
+  background: var(--card-hover);
+}
+article h2,article h3 {
+  scroll-margin-top: 18px;
+}
+@media(max-width:1050px) {
+  .shell {
+    grid-template-columns:1fr
+  }
+  aside nav {
+    position: static;
+    max-height: none;
+  }
+  aside details:not([open]) nav {
+    display:none
+  }
+  aside summary {
+    cursor: pointer;
+    color: var(--accent);
+  }
+  .shell {
+    gap:14px
+  }
+}
+@media(min-width:1051px) {
+  aside details {
+    position: sticky;
+    top: 18px;
+  }
+  aside summary {
+    display:none
+  }
+}
+@media(max-width:730px) {
+  .shell {
+    padding-top:18px
+  }
+  .lede {
+    margin-bottom:18px
+  }
+}
+</style>
+<link rel="stylesheet" href="/guide/flow.css">
+<header class="guide-header"><a class="brand" href="/"><img class="logo" src="/kugg-mark.svg" alt="">Kugg</a><div class="guide-tabs" aria-label="Guide views"><a href="#flow-map">Flow map</a><a href="#handbook">Handbook</a></div><a class="dashboard-link" href="/">Dashboard ↗</a></header>
+<section id="flow-map" aria-label="Workspace flow map">
+<div class="map-rail" id="map-rail"><div class="rail-heading">Your boards</div><div id="flow-outline"></div>
+<div class="rail-actions"><label id="flow-source" hidden>View <select id="flow-job" aria-label="Configuration or job snapshot"></select></label><button id="flow-reload">↻ &nbsp; Reload YAML</button><button id="flow-readme" disabled>↓ &nbsp; Download README</button></div></div>
+<div class="map-main"><div class="map-heading"><button class="rail-toggle" id="rail-toggle" aria-label="Toggle workspace navigation" aria-controls="map-rail">☰</button><div><div class="map-crumb" id="flow-crumb">Workspace</div><h1 id="flow-title">Flow map</h1></div><a id="flow-edit" class="flow-edit" href="/#view-editor" hidden>Edit board</a><button id="flow-test" hidden>Test this board</button><button id="flow-view" hidden>Workflow routes</button><button id="flow-back" hidden>← Workflow routes</button></div>
+<div id="flow-viewport" tabindex="0" aria-label="Flow diagram. Use arrow keys to pan, plus and minus to zoom, and zero to fit."><div id="flow-graph" hidden></div></div>
+<div class="map-foot"><div class="map-legend"><span class="structure-key" hidden>Board → step → agent, tool or skill</span><span class="route-key"><i></i>Route</span><span class="route-key"><i></i>Return</span></div><div class="camera"><button id="motion" aria-label="Pause route animation" title="Pause route animation">Ⅱ</button><button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom-level">100%</output><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-fit" title="Fit diagram (0)">Fit</button></div></div>
+<p id="flow-status" role="status"></p></div>
+<div id="inspector" hidden><div class="inspector-head"><span>Inspector</span><button id="close-inspector" aria-label="Close inspector">×</button></div><div id="flow-details"></div></div>
+</section>
+<div class="shell">
+<aside><details id="menu" open><summary>Contents</summary><nav aria-label="Handbook contents"><strong>Workspace handbook</strong><a href="#flow-map">Your flow map</a><div id="sections"></div></nav></details></aside>
+<main>
+<h1>Workspace handbook</h1>
+<p class="lede">How a board works and every field in its YAML. To create or change a board, use the <a href="/#view-editor">board editor</a> in the dashboard: it writes this YAML for you and lets you test a card on it first.</p>
+
+<article id="handbook"><!-- handbook --></article>
+</main></div>
+<dialog id="skill-explorer" aria-labelledby="explorer-title">
+  <div class="explorer-heading">
+    <div><small id="explorer-origin"></small><h2 id="explorer-title">Skill references</h2></div>
+    <button type="button" id="explorer-close" aria-label="Close skill references">Close</button>
+  </div>
+  <nav id="explorer-trail" aria-label="Reference trail"></nav>
+  <p id="explorer-status" role="status"></p>
+  <div class="explorer-layout">
+    <section aria-label="File relationships"><h3>Referenced here</h3><div id="explorer-links"></div></section>
+    <section aria-label="File source"><h3>Source</h3><pre id="explorer-source" tabindex="0"></pre></section>
+  </div>
+</dialog>
+<script src="/guide/prism-yaml.min.js" data-manual defer></script>
+<script src="/guide/guide.js" defer></script>
+<script src="/guide/mermaid-diagrams.js" defer></script>
+<script src="/dashboard-icons.js" defer></script><script src="/guide/flow.js" defer></script>
+</html>

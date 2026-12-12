@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Kugg.Dashboard: the page that shows every board, and its JSON API, on Kestrel. It reads
+       and starts cards through Kugg.Core. Hosted by Kugg.Server or Kugg.Cli. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Kugg.Dashboard</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\Kugg.Core\Kugg.Core.csproj" />
+    <InternalsVisibleTo Include="kugg" />
+    <InternalsVisibleTo Include="Kugg.Tests" />
+    <Using Include="Kugg.Processes" />
+    <Using Include="Kugg.Engine" />
+    <PackageReference Include="Markdig" Version="1.6.0" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="signalr.min.js" LogicalName="Kugg.Dashboard.signalr.min.js" />
+    <EmbeddedResource Include="dashboard.html" LogicalName="Kugg.Dashboard.dashboard.html" />
+    <EmbeddedResource Include="dashboard.css" LogicalName="Kugg.Dashboard.dashboard.css" />
+    <EmbeddedResource Include="dashboard.js" LogicalName="Kugg.Dashboard.dashboard.js" />
+    <EmbeddedResource Include="dashboard-icons.js" LogicalName="Kugg.Dashboard.dashboard-icons.js" />
+    <EmbeddedResource Include="dashboard-monitor.js" LogicalName="Kugg.Dashboard.dashboard-monitor.js" />
+    <EmbeddedResource Include="dashboard-signals.js" LogicalName="Kugg.Dashboard.dashboard-signals.js" />
+    <EmbeddedResource Include="board-editor.js" LogicalName="Kugg.Dashboard.board-editor.js" />
+    <EmbeddedResource Include="dashboard-tab.js" LogicalName="Kugg.Dashboard.dashboard-tab.js" />
+    <EmbeddedResource Include="icons.html" LogicalName="Kugg.Dashboard.icons.html" />
+    <EmbeddedResource Include="guide.html" LogicalName="Kugg.Dashboard.guide.html" />
+    <EmbeddedResource Include="guide.js" LogicalName="Kugg.Dashboard.guide.js" />
+    <EmbeddedResource Include="prism-yaml.min.js" LogicalName="Kugg.Dashboard.prism-yaml.min.js" />
+    <EmbeddedResource Include="mermaid.min.js" LogicalName="Kugg.Dashboard.mermaid.min.js" />
+    <EmbeddedResource Include="mermaid-diagrams.js" LogicalName="Kugg.Dashboard.mermaid-diagrams.js" />
+    <EmbeddedResource Include="theme.css" LogicalName="Kugg.Dashboard.theme.css" />
+    <EmbeddedResource Include="kugg-mark.svg" LogicalName="Kugg.Dashboard.kugg-mark.svg" />
+    <EmbeddedResource Include="flow.css" LogicalName="Kugg.Dashboard.flow.css" />
+    <EmbeddedResource Include="flow.js" LogicalName="Kugg.Dashboard.flow.js" />
+    <EmbeddedResource Include="..\..\AGENTS.md" LogicalName="Kugg.Dashboard.factory-contract.md" />
+    <EmbeddedResource Include="..\..\docs\architecture.md" LogicalName="Kugg.Dashboard.architecture.md" />
+    <EmbeddedResource Include="..\..\docs\mcp.md" LogicalName="Kugg.Dashboard.mcp.md" />
+    <EmbeddedResource Include="..\..\docs\workspace.md" LogicalName="Kugg.Dashboard.workspace.md" />
+    <EmbeddedResource Include="dashboard-demo.js" LogicalName="Kugg.Dashboard.dashboard-demo.js" />
+    <EmbeddedResource Include="dashboard-arcade.js" LogicalName="Kugg.Dashboard.dashboard-arcade.js" />
+  </ItemGroup>
+
+</Project>

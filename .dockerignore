@@ -1,0 +1,9 @@
+*
+!global.json
+!README.md
+!AGENTS.md
+!docs/
+!src/
+**/bin
+**/obj
+**/.DS_Store

@@ -1,0 +1,241 @@
+using Kugg.Boards;
+using Kugg.Engine;
+
+namespace Kugg.Tests;
+
+/// <summary>A step that is switched off on a board of the owner's own: it runs nothing, and its cards
+/// follow the route the board names for it. The steps here have names no template uses.</summary>
+public sealed class DisabledStepTests
+{
+    private sealed class Elsewhere : IStepExecutor
+    {
+        public List<string> Ran { get; } = [];
+
+        public Task<List<MemberReport>> RunAsync(StepWork work, CancellationToken token)
+        {
+            Ran.Add(work.Step.Id);
+            return Task.FromResult(work.Step.Agents.Select(member => new MemberReport(member.Id, "completed", $"{work.Step.Id} is done.\n")).ToList());
+        }
+    }
+
+    private sealed class NoAgent : IAgentRunner
+    {
+        public string Tool => "claude";
+
+        public Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("The navigator ran an agent itself.");
+    }
+
+    private static string StepFile(SampleRepository sample, string step) =>
+        Path.Combine(Workspaces.BoardFolder(sample.Workspace, SampleRepository.Key), "steps", $"{step}.yaml");
+
+    /// <summary>Write <paramref name="step"/> again with <paramref name="yaml"/> after its ID and name.</summary>
+    private static void Rewrite(SampleRepository sample, string step, string yaml) =>
+        File.WriteAllText(StepFile(sample, step), $"id: {step}\nname: {step}\n{yaml}");
+
+    private const string OneMember = "agents:\n  - id: code\n    instructions: ./instructions/work.md\n";
+
+    private static Task<string> NewCardAsync(SampleRepository sample) =>
+        Cards.CreateAsync(new(sample.Repo, SampleRepository.Key, "Write a greeting") { Tool = "claude", Source = ColumnTrigger.Mcp }, TestContext.Current.CancellationToken);
+
+    private static Task<int> RunAsync(SampleRepository sample, string card, Elsewhere steps, string? answer = null) =>
+        Cards.ExecuteAsync(new(sample.Repo, SampleRepository.Key, card) { Agents = new NoAgent(), Steps = steps, Answer = answer },
+            TextWriter.Null, _ => { }, TestContext.Current.CancellationToken);
+
+    private static BoardDefinition Load(SampleRepository sample) =>
+        BoardDefinition.Load(Workspaces.BoardFolder(sample.Workspace, SampleRepository.Key));
+
+    [Fact]
+    public async Task Navigator_PassesTheStepBy_When_ItIsOff_AndHasOneRoute()
+    {
+        // Arrange: three steps, the middle one off.
+        using var sample = await SampleRepository.CreateAsync(("draft", "polish"), ("polish", "ship"), ("ship", "done"));
+        Rewrite(sample, "polish", $"disabled: true\n{OneMember}routes:\n  - outcome: completed\n    to: ship\n");
+        var card = await NewCardAsync(sample);
+        var sut = new Elsewhere();
+
+        // Act
+        await RunAsync(sample, card, sut);
+
+        // Assert: the step that is off ran nothing, the card's history says so, and the card ended.
+        Assert.Equal(["draft", "ship"], sut.Ran);
+        var left = sample.Card(card);
+        Assert.Equal("done", left.Stage);
+        Assert.Contains(left.Events, e => e.Text == "Skipped polish: the step is off" && e.StepId == "polish");
+    }
+
+    [Fact]
+    public async Task Navigator_FollowsTheNamedOutcome_When_TheStepThatIsOffHasSeveralRoutes()
+    {
+        // Arrange: the step that is off would send a card back with REDO; the board names FINE for it.
+        using var sample = await SampleRepository.CreateAsync(("draft", "inspect"), ("inspect", "ship"), ("ship", "done"));
+        Rewrite(sample, "inspect", $"disabled: true\nwhenDisabled: FINE\n{OneMember}routes:\n"
+            + "  - outcome: REDO\n    when: Something is wrong.\n    to: draft\n  - outcome: FINE\n    when: Nothing is wrong.\n    to: ship\n");
+        var card = await NewCardAsync(sample);
+        var sut = new Elsewhere();
+
+        // Act
+        await RunAsync(sample, card, sut);
+
+        // Assert
+        Assert.Equal(["draft", "ship"], sut.Ran);
+        Assert.Contains(sample.Card(card).Events, e => e is { StepId: "inspect", Outcome: "FINE", Destination: "ship" });
+    }
+
+    [Fact]
+    public async Task Navigator_StartsAtTheNextStep_When_TheStepANewCardEntersIsOff()
+    {
+        // Arrange
+        using var sample = await SampleRepository.CreateAsync(("sort", "draft"), ("draft", "done"));
+        Rewrite(sample, "sort", $"disabled: true\n{OneMember}routes:\n  - outcome: completed\n    to: draft\n");
+        var card = await NewCardAsync(sample);
+        var sut = new Elsewhere();
+
+        // Act
+        await RunAsync(sample, card, sut);
+
+        // Assert
+        Assert.Equal(["draft"], sut.Ran);
+        Assert.Equal("done", sample.Card(card).Stage);
+    }
+
+    [Fact]
+    public async Task Navigator_WaitsForTheOwner_AndGoesOnAfterTheAnswer_When_TheRouteOfTheStepThatIsOffAsksFirst()
+    {
+        // Arrange: the route a skipped card follows asks its owner before the card moves on.
+        using var sample = await SampleRepository.CreateAsync(("draft", "polish"), ("polish", "ship"), ("ship", "done"));
+        Rewrite(sample, "polish", $"disabled: true\n{OneMember}routes:\n  - outcome: completed\n    to: ship\n    approval:\n      mode: always\n");
+        var card = await NewCardAsync(sample);
+        var sut = new Elsewhere();
+
+        // Act: the first run stops at the question; a second one answers it.
+        await RunAsync(sample, card, sut);
+        var waiting = sample.Card(card);
+        await RunAsync(sample, card, sut, answer: "Go on.");
+
+        // Assert: the owner was told nothing ran, and the answer took the card on from where it waited.
+        Assert.Equal(Stage.NeedsHuman, waiting.Stage);
+        Assert.Contains("polish is switched off on this board, so it did not run", waiting.Note);
+        Assert.Equal(["draft", "ship"], sut.Ran);
+        Assert.Equal("done", sample.Card(card).Stage);
+    }
+
+    [Fact]
+    public async Task Navigator_RunsTheStep_When_ItNamesAnOutcomeForBeingOff_ButIsOn()
+    {
+        // Arrange
+        using var sample = await SampleRepository.CreateAsync(("draft", "polish"), ("polish", "done"));
+        Rewrite(sample, "polish", $"whenDisabled: completed\n{OneMember}routes:\n  - outcome: completed\n    to: done\n");
+        var card = await NewCardAsync(sample);
+        var sut = new Elsewhere();
+
+        // Act
+        await RunAsync(sample, card, sut);
+
+        // Assert
+        Assert.Equal(["draft", "polish"], sut.Ran);
+    }
+
+    [Fact]
+    public void SkipDisabled_KeepsWhatTheCardWasGiven_When_NoStepHasReadItYet()
+    {
+        // Arrange: a card carrying its owner's change request into a step that is off.
+        var step = new StepDefinition
+        {
+            Id = "polish", Name = "Polish", Disabled = true,
+            Routes = [new RouteDefinition { Outcome = "completed", To = "ship" }],
+        };
+        var ship = new StepDefinition { Id = "ship", Name = "Ship", Routes = [new RouteDefinition { Outcome = "completed", To = "done" }] };
+        var definition = new BoardDefinition
+        {
+            Folder = "sample", ReadSource = _ => "",
+            Board = new("sample", "Sample", "polish", [], BoardDefinition.DefaultMaxVisits, null),
+            Steps = new() { ["polish"] = step, ["ship"] = ship },
+        };
+        var sut = new Card { Id = "001-card", Title = "Card", Branch = "work/001-card", Base = "main", Stage = "polish", Workflow = new(), Feedback = ["response-3.md"] };
+
+        // Act
+        Workflow.SkipDisabled(sut, new(definition, "sample", new HashSet<string>()), step);
+
+        // Assert
+        Assert.Equal("ship", sut.Stage);
+        Assert.Equal(["response-3.md"], sut.Feedback);
+    }
+
+    [Fact]
+    public void Template_ShipsItsMutationStepOff_AndPassesCardsOnToTheStepAfterIt()
+    {
+        // Arrange
+        var template = BoardDefinition.Default.Value;
+
+        // Act
+        var sut = template.Steps["mutation"];
+
+        // Assert: a card that passed the checks reaches the same step as before the mutation step was added.
+        Assert.True(sut.Disabled);
+        Assert.Equal("mutation", template.Steps["gate"].Routes.Single(r => r.Outcome == "PASS").To);
+        Assert.Equal("acceptance", sut.Routes.Single(r => r.Outcome == sut.SkipOutcome).To);
+    }
+
+    [Fact]
+    public async Task Load_Throws_When_AStepThatIsOffHasSeveralRoutes_AndNamesNone()
+    {
+        // Arrange
+        using var sample = await SampleRepository.CreateAsync(("draft", "inspect"), ("inspect", "done"));
+        Rewrite(sample, "inspect", $"disabled: true\n{OneMember}routes:\n"
+            + "  - outcome: REDO\n    when: Something is wrong.\n    to: draft\n  - outcome: FINE\n    when: Nothing is wrong.\n    to: done\n");
+
+        // Act
+        var sut = Assert.Throws<InvalidDataException>(() => Load(sample));
+
+        // Assert
+        Assert.Contains("is off and has several routes. Name the outcome its cards follow in whenDisabled: REDO, FINE.", sut.Message);
+    }
+
+    [Fact]
+    public async Task Load_Throws_When_WhenDisabledNamesAnOutcomeTheStepHasNoRouteFor()
+    {
+        // Arrange: the step is on, and the mistake is found all the same.
+        using var sample = await SampleRepository.CreateAsync(("draft", "done"));
+        Rewrite(sample, "draft", $"whenDisabled: FINE\n{OneMember}routes:\n  - outcome: completed\n    to: done\n");
+
+        // Act
+        var sut = Assert.Throws<InvalidDataException>(() => Load(sample));
+
+        // Assert
+        Assert.Contains("Unknown outcome 'FINE' for whenDisabled", sut.Message);
+    }
+
+    [Fact]
+    public async Task Load_Throws_When_StepsThatAreOffLeadOnlyToEachOther()
+    {
+        // Arrange
+        using var sample = await SampleRepository.CreateAsync(("draft", "polish"), ("polish", "draft"));
+        foreach (var (step, to) in new[] { ("draft", "polish"), ("polish", "draft") })
+            Rewrite(sample, step, $"disabled: true\n{OneMember}routes:\n  - outcome: completed\n    to: {to}\n");
+
+        // Act
+        var sut = Assert.Throws<InvalidDataException>(() => Load(sample));
+
+        // Assert
+        Assert.Contains("Steps that are off lead only to each other: draft, polish.", sut.Message);
+    }
+
+    [Fact]
+    public async Task Step_WritesTheSwitchAndItsOutcome_When_TheStepIsOff()
+    {
+        // Arrange
+        using var sample = await SampleRepository.CreateAsync(("draft", "inspect"), ("inspect", "done"));
+        Rewrite(sample, "inspect", $"disabled: true\nwhenDisabled: FINE\n{OneMember}routes:\n"
+            + "  - outcome: REDO\n    when: Something is wrong.\n    to: draft\n  - outcome: FINE\n    when: Nothing is wrong.\n    to: done\n");
+        var loaded = Load(sample);
+
+        // Act
+        var sut = BoardYamlWriter.Step(loaded.Steps["inspect"]);
+        var on = BoardYamlWriter.Step(loaded.Steps["draft"]);
+
+        // Assert: the editor writes what the loader read, and nothing for a step that is on.
+        Assert.Contains("disabled: true\nwhenDisabled: FINE\n", sut);
+        Assert.DoesNotContain("isabled", on);
+    }
+}

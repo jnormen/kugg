@@ -1,0 +1,183 @@
+using System.Text.Json.Nodes;
+
+namespace Kugg.Browser.Tests;
+
+public sealed class RepolessBoardUiTests(BrowserFixture browser)
+{
+    [Fact]
+    public async Task CreateAndRunRepolessBoardHidesRepositoryPickerAndPassesLayoutChecks()
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        var consoleErrors = new List<string>();
+        var pageErrors = new List<string>();
+        var failedRequests = new List<string>();
+        page.Console += (_, msg) => { if (msg.Type == "error") consoleErrors.Add(msg.Text); };
+        page.PageError += (_, err) => pageErrors.Add(err);
+        page.Response += (_, res) => { if (res.Status >= 400) failedRequests.Add($"{res.Status} {res.Url}"); };
+
+        // 1. Open Settings › Boards and wait for the initial board to load before creating a new one.
+        await page.GotoAsync(workspace.Url + "/#view-editor");
+        await Assertions.Expect(page.Locator("#be-form h2")).ToContainTextAsync("demo-dark-factory");
+        var newBoardBtn = page.GetByRole(AriaRole.Button, new() { Name = "New board" });
+        await Assertions.Expect(newBoardBtn).ToBeVisibleAsync();
+        await newBoardBtn.ClickAsync();
+
+        var dialog = page.Locator("dialog[open]");
+        await Assertions.Expect(dialog).ToBeVisibleAsync();
+        await dialog.Locator("input[name='name']").FillAsync("Discovery");
+        var dialogRepoCheck = dialog.GetByLabel("Uses a Git repository");
+        await Assertions.Expect(dialogRepoCheck).ToBeCheckedAsync();
+        await dialogRepoCheck.UncheckAsync();
+        await Assertions.Expect(dialogRepoCheck).Not.ToBeCheckedAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Create board" }).ClickAsync();
+        await Assertions.Expect(dialog).ToBeHiddenAsync();
+        await Assertions.Expect(page.Locator("#be-form h2")).ToContainTextAsync("Discovery");
+
+        // 2. Verify Board Editor opens on the new repo-less board with the checkbox unchecked.
+        var editorRepoCheck = page.Locator("#be-form").GetByLabel("Uses a Git repository");
+        await Assertions.Expect(editorRepoCheck).ToBeVisibleAsync();
+        await Assertions.Expect(editorRepoCheck).Not.ToBeCheckedAsync();
+
+        // Check layout of Board Editor (including the new checkbox) at 1440px and 390px in both themes & fonts.
+        await BrowserLayout.CheckAsync(page, "board editor (repo-less, dark)", allSizes: true);
+        await page.Locator("#theme").ClickAsync();
+        await BrowserLayout.CheckAsync(page, "board editor (repo-less, light)", allSizes: true);
+        await page.Locator("#theme").ClickAsync();
+
+        // 3. Add the Dashboard trigger to the Work column and publish the board so it appears in Jobs.
+        await page.Locator("#be-canvas [data-sel='column:0']").ClickAsync();
+        var addTriggerBtn = page.Locator("#be-form").GetByRole(AriaRole.Button, new() { Name = "Trigger", Exact = true });
+        await Assertions.Expect(addTriggerBtn).ToBeVisibleAsync();
+        await addTriggerBtn.ClickAsync();
+        await page.Locator("#be-form .be-card select").Last.SelectOptionAsync("dashboard");
+        var publishBtn = page.Locator("[data-be='publish']");
+        await Assertions.Expect(publishBtn).ToBeEnabledAsync();
+        await publishBtn.ClickAsync();
+        var confirmDialog = page.Locator("dialog[open]");
+        await Assertions.Expect(confirmDialog).ToBeVisibleAsync();
+        await confirmDialog.GetByRole(AriaRole.Button, new() { Name = "Yes, publish" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#be-status")).ToContainTextAsync("Published.");
+
+        // 4. Leave the view for Jobs, then return to Settings › Boards and confirm state persists (AGENTS.md rule 8).
+        await page.GetByRole(AriaRole.Link, new() { Name = "Jobs" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#composer")).ToBeVisibleAsync();
+
+        await page.GetByRole(AriaRole.Link, new() { Name = "Settings" }).ClickAsync();
+        await page.Locator("[data-edit-board='demo-workspace/discovery']").ClickAsync();
+        await Assertions.Expect(page.Locator("#be-form").GetByLabel("Uses a Git repository")).Not.ToBeCheckedAsync();
+
+        // 5. Return to Jobs: verify Repository selector is hidden for Discovery and visible for Dark Factory.
+        await page.GetByRole(AriaRole.Link, new() { Name = "Jobs" }).ClickAsync();
+        var composer = page.Locator("#composer");
+        var boardSelect = composer.Locator("select[name='board']");
+        var repoSelect = composer.Locator("select[name='repository']");
+
+        await Assertions.Expect(boardSelect).ToBeVisibleAsync();
+        var discoveryId = (await workspace.BoardAsync("discovery")).Id;
+        var discoveryOption = boardSelect.Locator("option").Filter(new() { HasText = "Discovery" });
+        await Assertions.Expect(discoveryOption).ToHaveAttributeAsync("value", discoveryId);
+        await boardSelect.SelectOptionAsync(discoveryId);
+        await Assertions.Expect(repoSelect).ToBeHiddenAsync();
+
+        await BrowserLayout.CheckAsync(page, "jobs composer (repo-less, dark)", allSizes: true);
+        await page.Locator("#theme").ClickAsync();
+        await BrowserLayout.CheckAsync(page, "jobs composer (repo-less, light)", allSizes: true);
+        await page.Locator("#theme").ClickAsync();
+
+        await boardSelect.SelectOptionAsync(workspace.Source.Id);
+        await Assertions.Expect(repoSelect).ToBeVisibleAsync();
+
+        // 6. Create an unclaimed card from the dashboard composer (no hardcoded CLI/model), verify it sits
+        //    in its trigger column with a Copy CLI command button, and check layout in both themes.
+        await Assertions.Expect(discoveryOption).ToHaveAttributeAsync("value", discoveryId);
+        await boardSelect.SelectOptionAsync(discoveryId);
+        await Assertions.Expect(repoSelect).ToBeHiddenAsync();
+        await composer.Locator("textarea[name='request']").FillAsync("Unclaimed discovery question");
+        await composer.GetByRole(AriaRole.Button, new() { Name = "Create" }).ClickAsync();
+        await Assertions.Expect(composer.Locator("[role=status]")).ToContainTextAsync("Created.");
+        await Assertions.Expect(composer.Locator("[role=status] [data-copy-cli]")).ToBeVisibleAsync();
+
+        await page.GetByRole(AriaRole.Link, new() { Name = "Board" }).ClickAsync();
+        await page.Locator("#workspace").SelectOptionAsync(new SelectOptionValue { Label = "Discovery" });
+        var unclaimedCard = page.Locator(".card", new() { HasTextString = "Unclaimed discovery question" });
+        await Assertions.Expect(unclaimedCard).ToBeVisibleAsync();
+        await Assertions.Expect(unclaimedCard.Locator(".c-state")).ToContainTextAsync("waiting for CLI");
+        await Assertions.Expect(unclaimedCard.Locator("[data-copy-cli]")).ToBeVisibleAsync();
+        await BrowserLayout.CheckAsync(page, "unclaimed card on board (dark)", allSizes: true);
+        await page.Locator("#theme").ClickAsync();
+        await BrowserLayout.CheckAsync(page, "unclaimed card on board (light)", allSizes: true);
+        await page.Locator("#theme").ClickAsync();
+
+        await unclaimedCard.ClickAsync();
+        await Assertions.Expect(page.Locator("#d-title")).ToContainTextAsync("Unclaimed discovery question");
+        await Assertions.Expect(page.Locator(".cli-cmd")).ToContainTextAsync("/factory take over ");
+        await Assertions.Expect(page.Locator("#d-doc [data-copy-cli]")).ToBeVisibleAsync();
+        await page.Keyboard.PressAsync("Escape");
+
+        // 7. Start a card on Discovery with an explicit CLI (as a CLI/runner does) and verify it finishes cleanly.
+        var started = await workspace.StartAsync(discoveryId, "Analyze market fit for enterprise rollout");
+        Assert.Equal(System.Net.HttpStatusCode.Accepted, started.Status);
+        var startedId = started.Text.Trim();
+
+        JsonNode? lastDiscovery = null;
+        var completed = await WorkflowWorkspace.WaitForAsync(async () =>
+        {
+            var json = JsonNode.Parse(await workspace.GetTextAsync("/api/boards"))!;
+            lastDiscovery = json["repos"]!.AsArray().FirstOrDefault(r => (string?)r!["workspaceId"] == "discovery");
+            var card = lastDiscovery?["jobs"]?.AsArray().Select(e => e?["job"]).FirstOrDefault(j => (string?)j?["id"] == startedId);
+            var stage = (string?)card?["stage"];
+            if (stage is "failed" or "rejected" or "needs-human")
+                throw new InvalidOperationException($"Unexpected card stage '{stage}': {card?.ToJsonString()}");
+            return stage == "done" ? card : null;
+        }, "the repo-less card to finish");
+
+        Assert.Null(completed["repo"]);
+        Assert.Null(completed["awaitingRepositoryAt"]);
+
+        // 8. Open the completed repo-less card drawer on the Discovery board:
+        //    no Changes tab should be shown, and every visible tab opens cleanly with zero console/HTTP errors.
+        await page.GetByRole(AriaRole.Link, new() { Name = "Board" }).ClickAsync();
+        await page.Locator("#workspace").SelectOptionAsync(new SelectOptionValue { Label = "Discovery" });
+        var doneCard = page.Locator(".card", new() { HasTextString = "Analyze market fit for enterprise rollout" });
+        await Assertions.Expect(doneCard).ToBeVisibleAsync();
+        await doneCard.ClickAsync();
+
+        var drawer = page.Locator(".drawer[open], .drawer.open, #drawer");
+        await Assertions.Expect(page.Locator("#d-title")).ToContainTextAsync("Analyze market fit for enterprise rollout");
+        await Assertions.Expect(page.Locator("[data-tab='changes']")).ToBeHiddenAsync();
+        foreach (var tab in new[] { "details", "conversation", "reports", "runs", "timeline" })
+        {
+            var btn = page.Locator($"[data-tab='{tab}']");
+            if (await btn.IsVisibleAsync())
+            {
+                await btn.ClickAsync();
+                await Assertions.Expect(btn).ToHaveAttributeAsync("aria-selected", "true");
+            }
+        }
+        await page.Keyboard.PressAsync("Escape");
+
+        // 8. Toggle 'Uses a Git repository' back ON for the existing Discovery board, publish, and confirm Jobs shows the repo picker.
+        await page.GetByRole(AriaRole.Link, new() { Name = "Settings" }).ClickAsync();
+        await page.Locator("[data-edit-board='demo-workspace/discovery']").ClickAsync();
+        await Assertions.Expect(page.Locator("#be-form h2")).ToContainTextAsync("Discovery");
+        var toggleCheck = page.Locator("#be-form").GetByLabel("Uses a Git repository");
+        await Assertions.Expect(toggleCheck).Not.ToBeCheckedAsync();
+        await toggleCheck.CheckAsync();
+        await Assertions.Expect(toggleCheck).ToBeCheckedAsync();
+        await Assertions.Expect(publishBtn).ToBeEnabledAsync();
+        await publishBtn.ClickAsync();
+        await Assertions.Expect(confirmDialog).ToBeVisibleAsync();
+        await confirmDialog.GetByRole(AriaRole.Button, new() { Name = "Yes, publish" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#be-status")).ToContainTextAsync("Published.");
+
+        await page.GetByRole(AriaRole.Link, new() { Name = "Jobs" }).ClickAsync();
+        await boardSelect.SelectOptionAsync((await workspace.BoardAsync("discovery")).Id);
+        await Assertions.Expect(repoSelect).ToBeVisibleAsync();
+
+        Assert.Empty(consoleErrors);
+        Assert.Empty(pageErrors);
+        Assert.Empty(failedRequests);
+    }
+}

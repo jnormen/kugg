@@ -1,0 +1,188 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace Kugg.Browser.Tests;
+
+internal sealed partial class LiveChecks
+{
+    private async Task CheckHandbookAsync()
+    {
+        await Go("/guide");
+        await Expect(Find("#flow-readme")).ToBeEnabledAsync();
+        await Expect(Find("#flow-graph button").First).ToBeVisibleAsync();
+        await Wait("document.querySelector('.skill-board [data-kind=board]') && [...document.querySelectorAll('#flow-outline button')].every(b => b.dataset.board)",
+            "Board overview and board selectors");
+        await Find(".skill-board [data-kind=skill][aria-label='review/observability-review']").PressAsync("Enter");
+        await Expect(Find("#flow-details pre").First).ToContainTextAsync("name:");
+        await Expect(Find("#skill-explorer[open]")).ToBeVisibleAsync();
+        await Find("#explorer-links button").Filter(new() { HasText = "signal-bars.md" }).ClickAsync();
+        await Expect(Find("#explorer-status")).ToHaveTextAsync("review/observability-review/signal-bars.md");
+        await Expect(Find("#explorer-source")).Not.ToBeEmptyAsync();
+        await Click("#explorer-trail button");
+        await Expect(Find("#explorer-title")).ToHaveTextAsync("review/observability-review");
+        await Expect(Find("#explorer-links button").First).ToBeVisibleAsync();
+        await Click("#explorer-close");
+        await Click("#flow-view");
+        await Wait("document.querySelector('#flow-viewport').clientHeight > innerHeight * .55 && document.querySelectorAll('.wires path.wire').length > 4 && !!document.querySelector('animateMotion')",
+            "The route map fills its viewport and draws animated wires");
+        await Click("#zoom-fit");
+        await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.NoPreference });
+        var packet = Find(".wires circle").First;
+        var start = await packet.EvaluateAsync<double[]>("el => { const r = el.getBoundingClientRect(); return [r.x, r.y] }");
+        await Wait("Math.hypot(document.querySelector('.wires circle').getBoundingClientRect().x - arg[0], document.querySelector('.wires circle').getBoundingClientRect().y - arg[1]) > 2",
+            "Visible route motion", start);
+        await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+        await Wait("document.querySelector('.wires').animationsPaused()", "Reduced motion pauses the wires");
+        await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.NoPreference });
+        var fitted = await Find("#zoom-level").InnerTextAsync();
+        await Click("#zoom-in");
+        await Expect(Find("#zoom-level")).Not.ToHaveTextAsync(fitted);
+        await Click("#zoom-fit");
+        await Expect(Find("#zoom-level")).ToHaveTextAsync(fitted);
+        await Find("#flow-graph button[aria-label=Review]").PressAsync("Enter");
+        await Click("#flow-details .drill");
+        await Find("#flow-graph button[aria-label=accessibility]").First.PressAsync("Enter");
+        await Expect(Find("#flow-details")).ToContainTextAsync("accessibility");
+        await Click("#flow-back");
+        await Expect(Find("#flow-details")).ToContainTextAsync("accessibility");
+        var board = Uri.EscapeDataString((await Find("#flow-outline [aria-pressed=true]").GetAttributeAsync("data-board"))!);
+        var readme = await http.GetStringAsync("/guide/map?id=" + board + "&format=readme");
+        foreach (var label in new[] { "```mermaid", "accessibility", "security-review", "CHANGES", "subgraph col2[\"Build #38; test\"]", "Column YAML: ./columns/build-and-test.yaml" })
+            Assert.Contains(label, readme);
+        using var missing = await http.GetAsync("/guide/map?id=" + board + "&skill=" + Uri.EscapeDataString("../board.yaml"));
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        await Click("#flow-details li details summary");
+        await Expect(Find("#flow-details li details[open] pre").First).ToContainTextAsync("name:");
+        await Find("#flow-details button").Filter(new() { HasTextRegex = new Regex("^CHANGES") }).First.ClickAsync();
+        await Expect(Find("#flow-graph [aria-pressed=true]")).ToHaveAttributeAsync("aria-label", "Implementation");
+
+        // Mobile emulation also sets the layout viewport used by the diagram's fit control.
+        var session = await page.Context.NewCDPSessionAsync(page);
+        try
+        {
+            await session.SendAsync("Emulation.setDeviceMetricsOverride",
+                new Dictionary<string, object> { ["width"] = 390, ["height"] = 760, ["deviceScaleFactor"] = 1, ["mobile"] = true });
+            await Click("#close-inspector");
+            await Click("#rail-toggle");
+            await Click("#flow-reload");
+            await Wait("!document.querySelector('#flow-readme').disabled && parseInt(document.querySelector('#zoom-level').textContent) >= 90",
+                "Readable mobile start");
+            Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= innerWidth"));
+            if (!await Find("#flow-outline").IsVisibleAsync()) await Click("#rail-toggle");
+            await Wait("document.querySelector('#flow-outline').checkVisibility()", "Board list on a phone");
+            await Click("#flow-outline button");
+            await Wait("document.querySelector('#inspector').hidden && !document.querySelector('#flow-outline').checkVisibility()",
+                "Choosing a board on a phone closes the rail");
+        }
+        finally
+        {
+            await session.SendAsync("Emulation.clearDeviceMetricsOverride");
+            await session.DetachAsync();
+            await page.SetViewportSizeAsync(1440, 1000);
+        }
+
+        await Click(".guide-tabs a[href='#handbook']");
+        await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
+        await Wait("getComputedStyle(document.documentElement).colorScheme === 'dark'", "Guide keeps its dark theme");
+        await Expect(Find("#playground")).ToHaveCountAsync(0);
+        await Expect(Find(".guide-tabs a")).ToHaveTextAsync(["Flow map", "Handbook"]);
+        await Expect(Find("#handbook code.language-yaml .token.key").First).ToBeAttachedAsync();
+        const string yamlUrl = "/guide/source/steps/spec.yaml";
+        using var yamlPage = new HttpRequestMessage(HttpMethod.Get, yamlUrl);
+        yamlPage.Headers.Add("Accept", "text/html");
+        using var response = await http.SendAsync(yamlPage);
+        Assert.Contains("<code class=\"language-yaml\">", await response.Content.ReadAsStringAsync());
+        Assert.Matches(@"(?m)^id: spec\b", await http.GetStringAsync(yamlUrl));
+        await Wait("document.querySelector('#handbook #route-and-approval-fields') && document.querySelectorAll('#handbook table').length > 8",
+            "Handbook route and approval tables");
+
+        await Go("/");
+        await Expect(Find("[data-ws-new]")).ToBeVisibleAsync();
+        await Click(".ws-open");
+        await Click("[data-settings]");
+        const string drawn = "#monitor-body .ws-row .ws-name";
+        await Expect(Find(drawn).Last).ToBeVisibleAsync();
+        await Expect(Find(".ws-row svg").Last).ToBeVisibleAsync();
+        await Expect(Find("[data-repo-add]")).ToBeVisibleAsync();
+        await Click("[data-monitor=jobs]");
+        await Expect(Find("[data-repo-add]")).ToHaveCountAsync(0);
+        await Click("[data-settings]");
+        await Expect(Find(drawn).Last).ToBeVisibleAsync();
+        var edit = Find("[data-ws-rename]").First;
+        await edit.ClickAsync();
+        var dialog = Find("#rename-dialog-title").Locator("..");
+        var mode = dialog.Locator("select[name=mode]");
+        await Expect(mode).ToHaveValueAsync("follow-template");
+        await mode.SelectOptionAsync("local");
+        await BrowserLayout.CheckAsync(page, "workspace settings", allSizes: true);
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Save workspace" }).ClickAsync();
+        await Expect(Find(".skill-group .metric-note").First).ToContainTextAsync("Local workspace");
+        await edit.ClickAsync();
+        await Expect(mode).ToHaveValueAsync("local");
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+        await Click(".workspace-path a");
+        await Click("[data-ws-new]");
+        var createWorkspace = Find("dialog[open]");
+        await createWorkspace.Locator("input[name=name]").FillAsync("Local sandbox");
+        await createWorkspace.Locator("select[name=from]").SelectOptionAsync("#empty");
+        await createWorkspace.GetByRole(AriaRole.Button, new() { Name = "Create workspace" }).ClickAsync();
+        var sandbox = Find("#monitor-body .skill-group").Filter(new() { HasText = "Local sandbox" });
+        await Expect(sandbox.Locator("h2")).ToContainTextAsync("0 boards");
+        await sandbox.Locator(".ws-open").ClickAsync();
+        await Click("[data-settings]");
+        await Expect(Find("[data-edit-board]")).ToHaveCountAsync(0);
+        await Expect(Find("[data-ws-board]")).ToBeVisibleAsync();
+        await Click("[data-ws-rename]");
+        await Find("dialog[open] [name=importBoard]").SelectOptionAsync("dark-factory");
+        var saved = await page.RunAndWaitForResponseAsync(
+            () => Find("dialog[open]").GetByRole(AriaRole.Button, new() { Name = "Save workspace" }).ClickAsync(),
+            response => response.Request.Method == "POST" && new Uri(response.Url).AbsolutePath == "/api/workspaces/rename");
+        Assert.True(saved.Ok, $"Import returned {saved.Status}");
+        await Expect(Find("[data-edit-board]")).ToHaveCountAsync(1);
+        await Click(".workspace-path a");
+        await Expect(sandbox.Locator("h2")).ToContainTextAsync("1 board");
+        // The neighbour has a new layout position before release. Cancelling restores the old order.
+        Assert.True(await sandbox.EvaluateAsync<bool>("""
+            source => {
+                const first = source.parentNode.querySelector('[data-workspace]'), before = first.offsetTop;
+                const dt = new DataTransfer();
+                function send(el, type) {
+                    const box = el.getBoundingClientRect();
+                    el.dispatchEvent(new DragEvent(type, {bubbles:true, cancelable:true, dataTransfer:dt,
+                        clientX:box.left+20, clientY:box.top+10}));
+                }
+                send(source, 'dragstart');
+                send(first, 'dragover');
+                const preview = first.offsetTop > before && getComputedStyle(source).outlineStyle === 'solid';
+                send(source, 'dragend');
+                return preview && first.offsetTop === before && !document.querySelector('.sort-space');
+            }
+            """));
+        await sandbox.Locator("h2").DragToAsync(Find("[data-workspace]").First.Locator("h2"));
+        await Expect(Find("[data-workspace]").First).ToHaveAttributeAsync("data-workspace", "local-sandbox");
+        await sandbox.GetByRole(AriaRole.Link, new() { Name = "Boards" }).ClickAsync();
+        await Expect(Find("#workspace option")).ToHaveCountAsync(2);
+        await Expect(Find("#board .lane").First).ToBeVisibleAsync();
+        await Expect(Find("#workspace-name")).ToHaveTextAsync("Local sandbox");
+        await Click("[data-settings]");
+        await Expect(Find("[data-workspace]").First).ToHaveAttributeAsync("data-workspace", "local-sandbox");
+        await BrowserLayout.CheckAsync(page, "workspaces and their repositories", allSizes: true);
+        await Click("[data-edit-board]");
+        await Expect(Find("[data-open-board]")).ToHaveCountAsync(1);
+        await Expect(Find("[data-open-board]")).ToHaveAttributeAsync("data-open-board", "local-sandbox/dark-factory");
+        await Click("[data-be=new]");
+        await Expect(Find("dialog[open] [name=repository]")).ToHaveCountAsync(0);
+        await Find("dialog[open]").GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+        await Click("[data-monitor=workspaces]");
+        await sandbox.Locator("[data-ws-delete]").ClickAsync();
+        await Find("dialog[open]").GetByText("Keep workspace").ClickAsync();
+        await Expect(sandbox).ToBeVisibleAsync();
+        await sandbox.Locator("[data-ws-delete]").ClickAsync();
+        await Find("dialog[open]").GetByText("Delete workspace", new() { Exact = true }).ClickAsync();
+        await Expect(Find("[data-ws-new]")).ToBeVisibleAsync();
+        await Expect(sandbox).ToHaveCountAsync(0);
+    }
+}
+

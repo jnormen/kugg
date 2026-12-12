@@ -1,0 +1,11 @@
+kind: Column
+board: dark-factory
+id: approve
+spec:
+  name: Approve
+  instructions: ./instructions/approve.md
+  description: PR creation, approval and merge
+  icon: approve
+  color: var(--good)
+  emptyText: No items
+  steps: [pr, approve, merge]

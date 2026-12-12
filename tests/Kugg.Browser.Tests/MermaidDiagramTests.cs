@@ -1,0 +1,117 @@
+using System.Diagnostics;
+using static Microsoft.Playwright.Assertions;
+
+namespace Kugg.Browser.Tests;
+
+public sealed class MermaidDiagramTests(BrowserFixture browser)
+{
+    [Fact]
+    public async Task HandbookShowsTheDefaultBoardShortcutAndReturnRoutes()
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/guide#default-board-routes");
+        var diagram = page.Locator("#default-board-routes ~ .diagram").First;
+        await Expect(diagram.Locator("svg")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        foreach (var label in new[] { "DIRECT_BUILD", "ACCEPT", "REJECT", "OWNER_APPROVAL_REQUIRED", "CHANGES", "BLOCKED", "MERGED" })
+            await Expect(diagram.Locator("svg")).ToContainTextAsync(label);
+        await BrowserLayout.CheckAsync(page, "Default board routes", allSizes: true);
+        await diagram.ScrollIntoViewIfNeededAsync();
+        await page.EvaluateAsync("document.documentElement.dataset.theme = 'light'");
+        await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "neutral");
+        await BrowserLayout.CheckAsync(page, "Default board routes in light theme", allSizes: true);
+    }
+
+    [Fact]
+    public async Task HandbookRendersOfflineOnDemandAndRedrawsWhenTheThemeChanges()
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        var requests = new List<string>();
+        page.Request += (_, request) => requests.Add(request.Url);
+        await page.GotoAsync("/guide");
+        await Expect(page.Locator("html")).ToHaveAttributeAsync("data-guide", "map");
+        Assert.DoesNotContain(requests, url => url.EndsWith("/mermaid.min.js", StringComparison.Ordinal));
+        await page.GotoAsync("/guide#how-a-trigger-works");
+        var diagram = page.Locator("#how-a-trigger-works ~ .diagram").First;
+        await Expect(diagram.Locator("svg")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "dark");
+        await Expect(diagram).ToContainTextAsync("Which column lists");
+        Assert.Contains(browser.Url + "/guide/mermaid.min.js", requests);
+        Assert.DoesNotContain(requests, url => new Uri(url).Host != "localhost");
+        await BrowserLayout.CheckAsync(page, "Mermaid handbook", allSizes: true);
+
+        await diagram.ScrollIntoViewIfNeededAsync();
+        await page.EvaluateAsync("document.documentElement.dataset.theme = 'light'");
+        await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "neutral", new() { Timeout = 30_000 });
+        await BrowserLayout.CheckAsync(page, "Mermaid handbook in light theme", allSizes: true);
+        await page.Locator(".guide-tabs a[href='#flow-map']").ClickAsync();
+        await page.Locator(".guide-tabs a[href='#handbook']").ClickAsync();
+        await diagram.ScrollIntoViewIfNeededAsync();
+        await Expect(diagram.Locator("svg")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        if (Environment.GetEnvironmentVariable("KUGG_MERMAID_SCREENSHOTS") == "after")
+            await CaptureAsync(browser.Url + "/guide#how-a-trigger-works", "guide");
+    }
+
+    [Fact]
+    public async Task HandbookKeepsReadableMermaidSourceWhenTheRuntimeCannotLoad()
+    {
+        await using var context = await browser.NewContextAsync(390);
+        await context.RouteAsync("**/mermaid.min.js", route => route.AbortAsync());
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/guide#how-a-trigger-works");
+        var diagram = page.Locator("#how-a-trigger-works ~ .diagram").First;
+        await Expect(diagram.GetByRole(AriaRole.Status)).ToContainTextAsync("Mermaid source is shown below");
+        await Expect(diagram.Locator("code.language-mermaid")).ToContainTextAsync("flowchart TD");
+        await Expect(diagram.Locator("svg")).ToHaveCountAsync(0);
+        await BrowserLayout.CheckAsync(page, "Mermaid source fallback", allSizes: true);
+    }
+
+    [Fact]
+    public async Task HtmlPlanKeepsOnlyMermaidSourceAndRendersEveryDiagramOffline()
+    {
+        var path = Path.Combine(BrowserFixture.RepoRoot, "docs/spec-delad-server.html");
+        var source = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain("<svg", source, StringComparison.OrdinalIgnoreCase);
+        foreach (var dark in new[] { true, false })
+        {
+            await using var context = await browser.NewContextAsync(1440, dark);
+            var page = await context.NewPageAsync();
+            await context.RouteAsync("http://**/*", route => route.AbortAsync());
+            await context.RouteAsync("https://**/*", route => route.AbortAsync());
+            await page.GotoAsync(new Uri(path).AbsoluteUri);
+            var diagrams = page.Locator(".diagram");
+            await Expect(diagrams).ToHaveCountAsync(9);
+            for (var index = 0; index < 9; index++)
+            {
+                var diagram = diagrams.Nth(index);
+                await diagram.ScrollIntoViewIfNeededAsync();
+                await Expect(diagram.Locator("svg")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+                await Expect(diagram.GetByRole(AriaRole.Img)).ToHaveAccessibleNameAsync(new System.Text.RegularExpressions.Regex(".+"));
+                await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", dark ? "dark" : "neutral");
+            }
+            await BrowserLayout.CheckAsync(page, "Mermaid HTML plan", allSizes: true);
+        }
+        if (Environment.GetEnvironmentVariable("KUGG_MERMAID_SCREENSHOTS") == "after")
+            await CaptureAsync(new Uri(path).AbsoluteUri + "#g-delning", "plan");
+    }
+
+    private static async Task CaptureAsync(string url, string name)
+    {
+        var folder = Path.Combine(BrowserFixture.RepoRoot, "artifacts/mermaid");
+        Directory.CreateDirectory(folder);
+        foreach (var theme in new[] { "dark", "light" })
+        {
+            var start = new ProcessStartInfo("node")
+            {
+                WorkingDirectory = BrowserFixture.RepoRoot, UseShellExecute = false, CreateNoWindow = true,
+                ArgumentList = { "tools/screenshot.mjs", url, Path.Combine(folder, $"after-{name}-{theme}.png"),
+                    "--theme", theme, "--at", "5000", "--eval",
+                    $"document.documentElement.dataset.theme = '{theme}'; document.querySelector(location.hash)?.scrollIntoView();" }
+            };
+            using var process = Process.Start(start)!;
+            await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(0, process.ExitCode);
+        }
+    }
+}

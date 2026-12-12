@@ -1,0 +1,14 @@
+kind: Step
+board: dark-factory
+id: docs
+spec:
+  id: docs
+  name: Documentation
+  marker: { label: docs, icon: docs }
+  agents:
+    - id: docs
+      skill: workflow/docs
+      skills: [workflow/git-commit, docs/documentation-workflow, docs/suggest-doc-modules]
+  routes:
+    - outcome: completed
+      to: pr

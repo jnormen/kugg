@@ -1,0 +1,149 @@
+namespace Kugg.Engine;
+
+/// <summary>Publish only descendants of the version the server handed out.</summary>
+internal sealed class RunnerBranch(GitCli git)
+{
+    internal async Task<string?> PrepareAsync(string repo, Card card, CancellationToken token, bool allowUnfinishedWork = false, bool discardUnfinishedWork = false)
+    {
+        var remotes = await RunAsync(repo, "remote", token);
+        if (!remotes.Split('\n', StringSplitOptions.TrimEntries).Contains("origin"))
+        {
+            if (card.PublishedHead != null) throw new IOException("This card needs its published origin.");
+            return null;
+        }
+        await ValidateBranchesAsync(repo, card, token);
+        return await AttachPublishedAsync(repo, card, allowUnfinishedWork, discardUnfinishedWork, token);
+    }
+
+    private async Task ValidateBranchesAsync(string repo, Card card, CancellationToken token)
+    {
+        var branch = card.Branch;
+        foreach (var name in new[] { branch, card.Base })
+        {
+            if (name.Contains('"') || name.Any(char.IsWhiteSpace) || name.StartsWith('-'))
+                throw new InvalidDataException("Invalid Git branch name.");
+            await RunAsync(repo, $"check-ref-format refs/heads/{name}", token);
+        }
+        if (branch == card.Base) throw new InvalidDataException("The card branch must differ from its base branch.");
+    }
+
+    private async Task<string?> AttachPublishedAsync(string repo, Card card, bool allowUnfinishedWork, bool discardUnfinishedWork, CancellationToken token)
+    {
+        var branch = card.Branch;
+        if (card.PublishedHead != null)
+            await RunAsync(repo, $"fetch --no-tags origin refs/heads/{card.Base}:refs/remotes/origin/{card.Base}", token);
+        var source = card.PublishedHead == null ? card.Base : branch;
+        await RunAsync(repo, $"fetch --no-tags origin refs/heads/{source}:refs/remotes/origin/{source}", token);
+        var start = await RunAsync(repo, $"rev-parse refs/remotes/origin/{source}", token);
+        if (card.PublishedHead != null && start != card.PublishedHead) throw Changed(branch);
+        var tree = StepRunner.Worktree(card);
+        var attached = await git.EnsureWorktreeAsync(repo, tree, branch, start, token);
+        if (!attached.Succeeded) throw new IOException(attached.Combined);
+        if (await git.CurrentBranchAsync(tree, token) != branch)
+            throw new IOException($"The runner worktree at '{tree}' is on a different branch. Inspect it before resuming.");
+        if (discardUnfinishedWork)
+        {
+            await RunAsync(tree, "reset --hard HEAD", token);
+            await RunAsync(tree, "clean -fd", token);
+        }
+        return await ResolveWorktreeBaseAsync(tree, card, start, allowUnfinishedWork, token);
+    }
+
+    private readonly record struct WorktreeCheck(string Tree, string Head, string Start, bool Dirty, bool DescendsFromStart);
+
+    private async Task<string> ResolveWorktreeBaseAsync(string tree, Card card, string start, bool allowUnfinishedWork, CancellationToken token)
+    {
+        var dirty = (await RunAsync(tree, "status --porcelain", token)).Length != 0;
+        var head = await RunAsync(tree, "rev-parse HEAD", token);
+        var descendsFromStart = head == start || (await git.RunAsync(tree, $"merge-base --is-ancestor {start} {head}", token)).Succeeded;
+        var state = new WorktreeCheck(tree, head, start, dirty, descendsFromStart);
+        if (allowUnfinishedWork && card.PublishedHead == null && await TryFindUnpublishedBaseAsync(state, token) is { } unpublishedBase)
+            return unpublishedBase;
+        if (dirty)
+        {
+            // A write step interrupted by a timeout or stop leaves unfinished work on top of the accepted commit;
+            // keep it on resume instead of deadlocking the owner, unless origin moved ahead or this step is read-only.
+            if (allowUnfinishedWork && descendsFromStart) return start;
+            throw new IOException($"The runner worktree at '{tree}' contains unfinished work. Inspect it before resuming.");
+        }
+        if (head == start || (allowUnfinishedWork && descendsFromStart)) return start;
+        await RunAsync(tree, $"merge --ff-only {start}", token);
+        if (await RunAsync(tree, "rev-parse HEAD", token) != start) throw Changed(card.Branch);
+        return start;
+    }
+
+    private async Task<string?> TryFindUnpublishedBaseAsync(WorktreeCheck state, CancellationToken token)
+    {
+        // Before anything has been published, origin/<base> moving ahead must not deadlock an interrupted
+        // write step that still holds uncommitted edits or local unpushed commits from an earlier base.
+        if (!state.Dirty && state.DescendsFromStart) return null;
+        var common = await git.RunAsync(state.Tree, $"merge-base {state.Head} {state.Start}", token);
+        var baseCommit = common.Succeeded ? common.Output.Trim() : "";
+        return baseCommit.Length > 0 && (state.Dirty || state.Head != baseCommit) ? baseCommit : null;
+    }
+
+    internal async Task<string?> StageAsync(string repo, Card card, string start, string assignment, CancellationToken token)
+    {
+        var tree = StepRunner.Worktree(card);
+        if (await git.CurrentBranchAsync(tree, token) != card.Branch) throw Changed(card.Branch);
+        if ((await RunAsync(tree, "status --porcelain", token)).Length != 0)
+            throw new IOException("The step left uncommitted files. A write step must commit its intended output before handoff.");
+        var head = await RunAsync(tree, "rev-parse HEAD", token);
+        if (head == card.PublishedHead) return head;
+        // A step that added no commits before anything was published must not create a remote branch.
+        if (card.PublishedHead == null && head == start) return null;
+        await RunAsync(tree, $"merge-base --is-ancestor {start} {head}", token);
+        await RunAsync(repo, $"push origin {head}:{PendingRef(assignment, head)}", token);
+        return head;
+    }
+
+    /// <summary>Remove a finished or cancelled card's branch from <c>origin</c>, if it was pushed.
+    /// Never touches the base branch or any branch outside <c>workspace/</c>. Best-effort: never fails an ended card.</summary>
+    internal async Task<string?> DeleteRemoteBranchAsync(string repo, string branch, string baseBranch, string expectedHead, CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(branch) || branch == baseBranch || !branch.StartsWith("workspace/", StringComparison.Ordinal))
+            return null;
+        var target = $"refs/heads/{branch}";
+        var remote = await RunAsync(repo, $"ls-remote --refs origin {target}", token);
+        if (remote.Length == 0) return null;
+        if (!remote.StartsWith(expectedHead + "\t", StringComparison.Ordinal))
+            return $"Remote branch {branch} kept: its head changed after publication.";
+        await RunAsync(repo, $"push --force-with-lease={target}:{expectedHead} origin :{target}", token);
+        return $"Remote branch {branch} removed";
+    }
+
+    // The server has saved the report before it authorizes this transition. Every retry uses
+    // the same two object IDs, including when a different machine completes the assignment.
+    internal async Task PublishAsync(string repo, Card card, string assignment, string head, CancellationToken token)
+    {
+        var target = $"refs/heads/{card.Branch}";
+        var pending = PendingRef(assignment, head);
+        var refs = await RunAsync(repo, $"ls-remote --refs origin {target} {pending}", token);
+        var tips = refs.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Trim().Split('\t')).ToDictionary(parts => parts[1], parts => parts[0]);
+        if (tips.GetValueOrDefault(target) == head)
+        {
+            if (tips.GetValueOrDefault(pending) == head) await RemovePendingAsync(repo, pending, head, token);
+            return;
+        }
+        if (tips.GetValueOrDefault(target) != card.PublishedHead || tips.GetValueOrDefault(pending) != head)
+            throw Changed(card.Branch);
+        await RunAsync(repo, $"fetch --no-tags origin {pending}", token);
+        await RunAsync(repo, $"push --force-with-lease={target}:{card.PublishedHead} origin {head}:{target}", token);
+        await RemovePendingAsync(repo, pending, head, token);
+    }
+
+    // A cleanup failure cannot invalidate a published commit.
+    private Task<ProcessResult> RemovePendingAsync(string repo, string pending, string head, CancellationToken token) =>
+        git.RunAsync(repo, $"push --force-with-lease={pending}:{head} origin :{pending}", token);
+
+    private static string PendingRef(string assignment, string head) => $"refs/heads/kugg-pending/{assignment}/{head}";
+    private static InvalidOperationException Changed(string branch) =>
+        new($"Branch '{branch}' differs from the card's accepted commit. Check its history before resuming.");
+
+    private async Task<string> RunAsync(string repo, string command, CancellationToken token)
+    {
+        var result = await git.RunAsync(repo, command, token);
+        return result.Succeeded ? result.Output.Trim() : throw new IOException(result.Combined);
+    }
+}

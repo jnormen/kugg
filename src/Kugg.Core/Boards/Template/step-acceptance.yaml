@@ -1,0 +1,17 @@
+kind: Step
+board: dark-factory
+id: acceptance
+spec:
+  id: acceptance
+  name: Acceptance
+  marker: { label: test, icon: acceptance }
+  agents:
+    - id: acceptance
+      skill: workflow/acceptance
+  routes:
+    - outcome: CHANGES
+      when: A criterion is not met, or cannot be verified by its rule.
+      to: build
+    - outcome: PASS
+      when: Every acceptance criterion holds on the commit the checks passed.
+      to: review

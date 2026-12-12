@@ -1,0 +1,18 @@
+kind: Step
+board: dark-factory
+id: gate
+spec:
+  id: gate
+  name: Tests & scans
+  marker: { label: test, icon: gate }
+  agents:
+    - id: checks
+      skill: workflow/test-checks
+      skills: [review/code-health]
+  routes:
+    - outcome: FAIL
+      when: A test command, a protected path or a security scan failed.
+      to: build
+    - outcome: PASS
+      when: Every check passed.
+      to: mutation

@@ -1,0 +1,111 @@
+using System.Reflection;
+using System.Text;
+using Kugg.Cli.Commands;
+using Kugg.Cli.Tooling;
+using Kugg.Cli.Ui;
+using Spectre.Console;
+using Spectre.Console.Cli;
+
+// Keep `kugg mcp` completely clean on stdio (UTF-8 without BOM, zero banners/markup on stdout).
+var isMcp = args.Length > 0 && args[0].Equals("mcp", StringComparison.OrdinalIgnoreCase);
+if (isMcp)
+{
+    var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    Console.InputEncoding = utf8NoBom;
+    Console.OutputEncoding = utf8NoBom;
+}
+else
+{
+    try
+    {
+        Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        Console.InputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    }
+    catch (IOException)
+    {
+        // Ignore on redirected / non-interactive consoles.
+    }
+}
+
+// A concurrent Windows self-update can move this global-tool installation while a command or
+// local server is running. Pre-load its packaged assemblies so later steps keep working.
+if (OperatingSystem.IsWindows() && Path.GetFullPath(AppContext.BaseDirectory).StartsWith(
+    Path.Combine(KuggLockedToolReplacer.GlobalToolsRoot, ".store") + Path.DirectorySeparatorChar,
+    StringComparison.OrdinalIgnoreCase) && AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") is string assemblies)
+{
+    foreach (var library in assemblies.Split(Path.PathSeparator).Where(path =>
+                 string.Equals(Path.GetDirectoryName(path), Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory),
+                     StringComparison.OrdinalIgnoreCase)))
+        Assembly.Load(AssemblyName.GetAssemblyName(library));
+}
+
+if (args.Length == 0 && AnsiConsole.Profile.Capabilities.Interactive)
+    return await new KuggInteractiveShell(BuildApp).RunAsync();
+
+return await BuildApp().RunAsync(args);
+
+static CommandApp BuildApp()
+{
+    var app = new CommandApp();
+    app.Configure(cfg =>
+    {
+        cfg.SetApplicationName("kugg");
+        cfg.SetApplicationVersion(KuggBanner.Version);
+        cfg.ValidateExamples();
+
+        cfg.AddCommand<InitCommand>("init")
+            .WithDescription("Re-run setup: install /factory skill and connect kugg MCP (also runs automatically on first 'kugg').");
+
+        cfg.AddCommand<UpdateCommand>("update")
+            .WithDescription("Check for and install a newer version of the kugg CLI.");
+
+        cfg.AddCommand<RunCommand>("run")
+            .WithDescription("Start a new card on a board and stream it live in this terminal (0 tokens).")
+            .WithExample("run", "\"Fix pagination in Orders API\"");
+
+        cfg.AddCommand<WatchCommand>("watch")
+            .WithDescription("Attach zero-token live streaming and inline Q&A to any active card.")
+            .WithExample("watch", "001");
+
+        cfg.AddCommand<CardsCommand>("cards")
+            .WithDescription("List cards across boards with stage, usage and latest activity.");
+
+        cfg.AddCommand<AnswerCommand>("answer")
+            .WithDescription("Answer a card waiting in Needs you (or --rework to request changes).");
+
+        cfg.AddCommand<ResumeCommand>("resume")
+            .WithDescription("Resume a failed, stopped or interrupted card.");
+
+        cfg.AddCommand<StopCommand>("stop")
+            .WithDescription("Pause a running card (or --cancel to permanently cancel a waiting/failed card).");
+
+        cfg.AddCommand<DashboardCommand>("dashboard")
+            .WithDescription("Open the Kugg board in your browser (auto-starts local server when local).");
+
+        cfg.AddCommand<StartCommand>("start")
+            .WithDescription("Start the local Kugg server in the background.");
+
+        cfg.AddCommand<DownCommand>("down")
+            .WithDescription("Stop the local Kugg server. Boards and cards stay on disk.");
+
+        cfg.AddCommand<ServeCommand>("serve")
+            .WithDescription("Run the Kugg server in the foreground.");
+
+        cfg.AddCommand<ConnectCommand>("connect")
+            .WithDescription("Point kugg CLI and MCP at a remote Kugg server URL, or 'local'.")
+            .WithExample("connect", "https://kugg.example.com");
+
+        cfg.AddCommand<StatusCommand>("status")
+            .WithDescription("Show target server, health, active cards and MCP setup.");
+
+        cfg.AddCommand<RunnerCommand>("runner")
+            .WithDescription("Run a local Kugg worker against a shared remote Kugg server.");
+
+        cfg.AddCommand<McpCommand>("mcp")
+            .WithDescription("Run the auto-starting stdio MCP bridge (used by Claude Code, Copilot CLI and Codex).");
+
+        cfg.AddCommand<VersionCommand>("version")
+            .WithDescription("Show the Kugg banner and version.");
+    });
+    return app;
+}

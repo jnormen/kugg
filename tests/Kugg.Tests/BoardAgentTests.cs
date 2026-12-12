@@ -1,0 +1,463 @@
+using Kugg.Boards;
+using Kugg.Engine;
+
+namespace Kugg.Tests;
+
+public sealed class BoardAgentTests : IDisposable
+{
+    private readonly string _repo = TestWorkspace.NewCheckout("workspace-agent-tests-");
+    public void Dispose() => TestWorkspace.DeleteCheckout(_repo);
+
+    private string Workspace()
+    {
+        BoardInstaller.Create(_repo, "sample");
+        return BoardFolders.DirectoryFor(_repo, "sample");
+    }
+
+    /// <summary>Take the models and skills off a step's members, so a test can set its own.</summary>
+    internal static void ClearModelsAndSkills(string folder, string id)
+    {
+        var path = Path.Combine(folder, "steps", id + ".yaml");
+        var text = File.ReadAllText(path).ReplaceLineEndings("\n");
+        text = System.Text.RegularExpressions.Regex.Replace(text, "(?m)^    (models|skills): .*\\n", "");
+        File.WriteAllText(path, text);
+    }
+
+    private static void Rewrite(string file, string old, string replacement)
+    {
+        var text = File.ReadAllText(file).ReplaceLineEndings("\n");
+        Assert.Contains(old, text);
+        File.WriteAllText(file, text.Replace(old, replacement));
+    }
+
+    private static Card Job(int visit, int? visitLimit, decimal? costLimit, decimal spent) => new()
+    {
+        Id = "001-card", Title = "Card", Branch = "workspace/sample/001-card", Base = "main",
+        Workflow = new() { Workspace = "sample", Visit = visit, VisitLimit = visitLimit, CostLimit = costLimit },
+        Steps = [new StepRun { Step = "builder", CostUsd = spent }],
+    };
+
+    [Fact]
+    public void Parse_ReadsHeaderAndBody_When_FileHasHeader()
+    {
+        // Arrange
+        const string text = "---\nname: Architect\ndescription: Advises on design.\nicon: spec\nmodels: [opus, sonnet]\n"
+            + "access: read-only\nskills: [review/design-review, docs/to-adr]\ntools: Read, Grep, Glob\n---\n\nGround advice in the ADRs.\n";
+
+        // Act
+        var sut = SkillProfile.Parse(text);
+
+        // Assert
+        Assert.Equal(("Architect", "Advises on design.", "spec", SkillProfile.ReadOnly), (sut.Name, sut.Description, sut.Icon, sut.Access));
+        Assert.Equal(["opus", "sonnet"], sut.Models);
+        Assert.Equal(["review/design-review", "docs/to-adr"], sut.Skills);
+        Assert.Equal(["Read", "Grep", "Glob"], sut.AllowedTools);
+        Assert.Equal("Ground advice in the ADRs.\n", sut.Body);
+    }
+
+    [Fact]
+    public void Parse_ReturnsDefaults_When_FileHasNoHeader()
+    {
+        // Arrange
+        const string text = "Compare the issue with known incidents.\n";
+
+        // Act
+        var sut = SkillProfile.Parse(text);
+
+        // Assert
+        Assert.Null(sut.Access);
+        Assert.Empty(sut.Skills);
+        Assert.Empty(sut.AllowedTools);
+        Assert.Equal(text, sut.Body);
+        Assert.Equal(text, SkillProfile.Instructions(text));
+    }
+
+    [Theory]
+    [InlineData("---\naccess: admin\n---\nBody")]
+    [InlineData("---\nname: Unclosed\nBody")]
+    [InlineData("---\nskills: [review, review]\n---\nBody")]
+    [InlineData("---\nmodels: ['not a model']\n---\nBody")]
+    public void Parse_Throws_When_HeaderIsInvalid(string text)
+    {
+        // Arrange
+        var act = () => SkillProfile.Parse(text);
+
+        // Act
+        var error = Record.Exception(act);
+
+        // Assert
+        Assert.IsType<InvalidDataException>(error);
+    }
+
+    [Fact]
+    public void Files_YieldsBoardRelativePathsAndText_When_TemplateIsRead()
+    {
+        // Arrange
+        string[] expected = ["board.yaml", "steps/review.yaml", "instructions.md", "instructions/review.md"];
+
+        // Act
+        var sut = BoardTemplate.Files().ToDictionary(file => file.Path, file => file.Text);
+
+        // Assert
+        Assert.Subset(sut.Keys.ToHashSet(), expected.ToHashSet());
+        Assert.DoesNotContain(sut.Keys, path => path.Contains('\\'));
+        Assert.StartsWith("id: dark-factory", sut["board.yaml"]);
+    }
+
+    [Fact]
+    public void MembersReadSharedInstructionsThenSkillAndOwnInstructions()
+    {
+        var folder = Workspace();
+        File.WriteAllText(Path.Combine(folder, "instructions", "review.md"), "Shared review rules");
+        File.WriteAllText(Path.Combine(folder, "instructions", "review-security.md"), "Inspect security boundaries");
+        Rewrite(Path.Combine(folder, "steps", "review.yaml"),
+            "  - id: security\n    skill: review/security-review\n",
+            "  - id: security\n    skill: review/security-review\n    instructions: ./instructions/review-security.md\n");
+        var board = BoardDefinition.Load(folder);
+        var step = board.Steps["review"];
+        foreach (var member in step.Agents)
+        {
+            var prompt = StepPrompts.AgentInstructions(board, member);
+            Assert.Contains("Shared review rules", prompt);
+            Assert.Equal(member.Id == "security", prompt.Contains("Inspect security boundaries"));
+            if (member.Id == "security")
+                Assert.True(prompt.IndexOf("Shared review rules", StringComparison.Ordinal) < prompt.IndexOf("Inspect security boundaries", StringComparison.Ordinal));
+        }
+        var security = step.Agents.Single(a => a.Id == "security");
+        Assert.Equal(("Security reviewer", "security", "read-only"), (security.Name, security.Icon, security.Access));
+        Assert.Equal(["opus", "claude-opus-5.5", "automatic"], security.Models);
+    }
+
+    [Fact]
+    public void Load_ReadsSkillMembers_When_StepListsSkills()
+    {
+        // Arrange
+        var folder = Workspace();
+
+        // Act
+        var definition = BoardDefinition.Load(folder);
+        var sut = definition.Steps["gate"].Agents.Single();
+
+        // Assert
+        Assert.Equal(("checks", "workflow/test-checks"), (sut.Id, sut.Skill));
+        Assert.Equal(["builder"], definition.Steps["build"].Agents.Select(a => a.Id));
+        Assert.Contains("workflow/git-commit", definition.Steps["build"].Agents[0].Skills);
+    }
+
+    [Theory]
+    [InlineData("board.yaml", "./columns/spec.yaml", "./columns/../board.yaml", "Use ./columns/<id>.yaml.")]
+    [InlineData("board.yaml", "./columns/spec.yaml", "./columns/intake.yaml", "Duplicate column file './columns/intake.yaml'.")]
+    [InlineData("board.yaml", "file: ./columns/spec.yaml", "file: ./columns/spec.yaml\n  name: Spec", "The board entry contains only its file.")]
+    [InlineData("columns/spec.yaml", "name: Spec", "file: ./columns/intake.yaml", "a column file cannot reference another column.")]
+    [InlineData("columns/spec.yaml", "name: Spec\n", "name: ' '\n", "Invalid column ' '.")]
+    [InlineData("columns/spec.yaml", "name: Spec\n", "name: Intake\n", "Duplicate column 'Intake'.")]
+    [InlineData("columns/done.yaml", "states: [merged, rejected, done]", "states: [merged, rejected, finished]", "Invalid state 'finished'.")]
+    [InlineData("columns/done.yaml", "states: [merged, rejected, done]", "states: [merged, rejected, failed]", "Duplicate state 'failed'.")]
+    [InlineData("steps/gate.yaml", "id: gate\n", "id: merged\n", "Invalid step 'merged'.")]
+    [InlineData("steps/gate.yaml", "id: gate\n", "id: build\n", "Duplicate step 'build'.")]
+    [InlineData("steps/review.yaml", "  - id: code\n", "  - id: 1st\n", "Invalid member '1st' in ./steps/review.yaml.")]
+    [InlineData("steps/review.yaml", "  - id: code\n", "  - id: security\n", "Repeated member 'security' in ./steps/review.yaml.")]
+    [InlineData("steps/review.yaml", "  - id: code\n", "  - id: code\n    models: ['not a model']\n", "Invalid model on 'code' in ./steps/review.yaml.")]
+    [InlineData("steps/review.yaml", "  - id: code\n", "  - id: code\n    skills: ['not a skill']\n", "Invalid skill on 'code' in ./steps/review.yaml.")]
+    [InlineData("steps/review.yaml", "  - id: code\n", "  - id: code\n    skills: [docs/to-adr, docs/to-adr]\n", "Repeated skill on 'code' in ./steps/review.yaml.")]
+    [InlineData("steps/review.yaml", "  - outcome: PASS\n", "  - outcome: 1st\n", "Invalid outcome '1st' in ./steps/review.yaml.")]
+    [InlineData("steps/review.yaml", "  - outcome: PASS\n", "  - outcome: CHANGES\n", "Duplicate outcome 'CHANGES' in ./steps/review.yaml.")]
+    public void Load_NamesTheFault_When_AnEntryIsInvalidOrRepeated(string file, string old, string replacement, string expected)
+    {
+        // Arrange
+        var folder = Workspace();
+        if (file == "steps/review.yaml") ClearModelsAndSkills(folder, "review");
+        Rewrite(Path.Combine(folder, file), old, replacement);
+
+        // Act
+        var error = Record.Exception(() => BoardDefinition.Load(folder));
+
+        // Assert
+        Assert.EndsWith(expected, Assert.IsType<InvalidDataException>(error).Message);
+    }
+
+    [Theory]
+    [InlineData("maxVisits: 0")]
+    [InlineData("maxCostUsd: -1")]
+    public void Load_Throws_When_LimitIsNotPositive(string limit)
+    {
+        // Arrange
+        var folder = Workspace();
+        Rewrite(Path.Combine(folder, "board.yaml"), "start: intake", "start: intake\n" + limit);
+
+        // Act
+        var error = Record.Exception(() => BoardDefinition.Load(folder));
+
+        // Assert
+        Assert.IsType<InvalidDataException>(error);
+    }
+
+    [Fact]
+    public void Load_ReadsLimits_When_BoardSetsThem()
+    {
+        // Arrange
+        var folder = Workspace();
+        var unset = BoardDefinition.Load(folder).Board;
+        Rewrite(Path.Combine(folder, "board.yaml"), "start: intake", "start: intake\nmaxVisits: 12\nmaxCostUsd: 7.5");
+
+        // Act
+        var sut = BoardDefinition.Load(folder).Board;
+
+        // Assert
+        Assert.Equal((BoardDefinition.DefaultMaxVisits, (decimal?)null), (unset.MaxVisits, unset.MaxCostUsd));
+        Assert.Equal((12, 7.5m), (sut.MaxVisits, sut.MaxCostUsd));
+    }
+
+    [Fact]
+    public void AgentInstructions_PutsTheBoardFirst_When_BoardNamesInstructions()
+    {
+        // Arrange
+        var folder = Workspace();
+        File.WriteAllText(Path.Combine(folder, "instructions.md"), "This board fixes bugs in the order service.\n");
+        var definition = BoardDefinition.Load(folder);
+        var builder = definition.Steps["build"].Agents.Single(a => a.Id == "builder");
+
+        // Act
+        var sut = StepPrompts.AgentInstructions(definition, builder);
+
+        // Assert
+        var board = sut.IndexOf("This board fixes bugs in the order service.", StringComparison.Ordinal);
+        var skill = sut.IndexOf("# Build — card", StringComparison.Ordinal);
+        Assert.Equal("./instructions.md", definition.Board.Instructions);
+        Assert.True(board >= 0 && skill > board);
+    }
+
+    [Fact]
+    public void AgentInstructions_LeavesTheBoardOut_When_BoardNamesNoInstructions()
+    {
+        // Arrange
+        var folder = Workspace();
+        Rewrite(Path.Combine(folder, "board.yaml"), "instructions: ./instructions.md\n", "");
+        var definition = BoardDefinition.Load(folder);
+
+        // Act
+        var sut = StepPrompts.AgentInstructions(definition, definition.Steps["spec"].Agents.Single());
+
+        // Assert
+        Assert.Null(definition.Board.Instructions);
+        Assert.DoesNotContain("About this board", sut);
+    }
+
+    [Theory]
+    [InlineData("instructions: ./missing.md", typeof(FileNotFoundException))]
+    [InlineData("instructions: ./board.yaml", typeof(InvalidDataException))]
+    public void Load_Throws_When_BoardInstructionsAreNotAMarkdownFileOfTheBoard(string line, Type expected)
+    {
+        // Arrange
+        var folder = Workspace();
+        Rewrite(Path.Combine(folder, "board.yaml"), "instructions: ./instructions.md", line);
+
+        // Act
+        var error = Record.Exception(() => BoardDefinition.Load(folder));
+
+        // Assert
+        Assert.IsType(expected, error);
+    }
+
+    [Fact]
+    public void AgentInstructions_PutsSkillBeforeMemberInstructions_When_StepHasBoth()
+    {
+        // Arrange
+        var folder = Workspace();
+        File.WriteAllText(Path.Combine(folder, "instructions", "extra-build.md"), "Extra build constraint.");
+        Rewrite(Path.Combine(folder, "steps", "build.yaml"),
+            "  - id: builder\n    skill: workflow/build\n",
+            "  - id: builder\n    skill: workflow/build\n    instructions: ./instructions/extra-build.md\n");
+        var definition = BoardDefinition.Load(folder);
+        var builder = definition.Steps["build"].Agents.Single(a => a.Id == "builder");
+
+        // Act
+        var sut = StepPrompts.AgentInstructions(definition, builder);
+
+        // Assert
+        var skill = sut.IndexOf("# Build — card", StringComparison.Ordinal);
+        var extra = sut.IndexOf("Extra build constraint.", StringComparison.Ordinal);
+        Assert.True(skill >= 0 && extra > skill);
+        Assert.DoesNotContain("access: write", sut);
+        Assert.DoesNotContain("{{include:", sut);
+        Assert.Contains("guidelines/add-feature/SKILL.md", sut);
+    }
+
+    [Fact]
+    public void Create_ShipsStepsAndSkillsWithoutToolsOrAgentFiles_When_WorkspaceIsAdded()
+    {
+        // Arrange
+        var folder = Workspace();
+
+        // Act
+        var sut = BoardDefinition.Load(folder);
+
+        // Assert
+        Assert.Equal(["intake", "spec", "build", "gate", "mutation", "acceptance", "review", "docs", "pr", "approve", "merge"], sut.Steps.Keys);
+        Assert.False(Directory.Exists(Path.Combine(folder, "operations")));
+        Assert.False(Directory.Exists(Path.Combine(folder, "tools")));
+        Assert.False(Directory.Exists(Path.Combine(folder, "agents")));
+        Assert.Equal(SkillProfile.Write, sut.Steps["build"].Agents[0].Access);
+        Assert.All(sut.Steps["review"].Agents, a => Assert.Equal(SkillProfile.ReadOnly, a.Access));
+        Assert.Equal("workflow/pr-merge", sut.Steps["merge"].Agents.Single().Skill);
+        Assert.Contains(SkillCatalog.ExpertsForBoard(folder), e => e.Id == "experts/architect");
+    }
+
+    [Fact]
+    public void Create_TellsTheSpecWriterHowCriteriaAreVerified_When_WorkspaceIsAdded()
+    {
+        // Arrange
+        var definition = BoardDefinition.Load(Workspace());
+
+        // Act
+        var sut = StepPrompts.AgentInstructions(definition, definition.Steps["spec"].Agents.Single());
+
+        // Assert
+        Assert.Contains("Acceptance criteria", sut);
+        Assert.Contains("unit test, integration test, command, or inspection", sut);
+    }
+
+    [Fact]
+    public void WorkspaceFeedback_DescribesEachKind_When_AnswersAndInstructionsWait()
+    {
+        // Arrange
+        string[] feedback = ["response-3.md", "instructions-4.md"];
+
+        // Act
+        var sut = StepRunner.WorkspaceFeedback(feedback, "C:/jobs/001-card");
+
+        // Assert
+        Assert.Contains("`C:/jobs/001-card/response-3.md` — the owner's answer or change request", sut);
+        Assert.Contains("`C:/jobs/001-card/instructions-4.md` — the owner's instructions", sut);
+    }
+
+    [Fact]
+    public void WorkspaceFeedback_IsEmpty_When_NothingWaits()
+    {
+        // Arrange
+        string[] feedback = [];
+
+        // Act
+        var sut = StepRunner.WorkspaceFeedback(feedback, "C:/jobs/001-card");
+
+        // Assert
+        Assert.Equal("", sut);
+    }
+
+    [Theory]
+    [InlineData(3, 3, null, 0, "step visits")]
+    [InlineData(1, 60, 5, 5, "$5.00")]
+    public void LimitReached_AsksTheHuman_When_VisitsOrSpendHitTheLimit(int visit, int visitLimit, int? costLimit, int spent, string expected)
+    {
+        // Arrange
+        var job = Job(visit, visitLimit, costLimit, spent);
+
+        // Act
+        var sut = Workflow.LimitReached(job);
+
+        // Assert
+        Assert.Contains(expected, sut);
+    }
+
+    [Theory]
+    [InlineData(2, 3, 5, 4)]
+    [InlineData(40, null, null, 100)]
+    public void LimitReached_ReturnsNull_When_CardIsWithinItsLimits(int visit, int? visitLimit, int? costLimit, int spent)
+    {
+        // Arrange
+        var job = Job(visit, visitLimit, costLimit, spent);
+
+        // Act
+        var sut = Workflow.LimitReached(job);
+
+        // Assert
+        Assert.Null(sut);
+    }
+
+    [Fact]
+    public void ExtendLimits_GrantsAFreshAllowance_When_CardIsAtItsLimits()
+    {
+        // Arrange
+        var job = Job(visit: 6, visitLimit: 6, costLimit: 5, spent: 8);
+        var board = new BoardLayout("sample", "Sample", "read", [], MaxVisits: 6, MaxCostUsd: 5);
+
+        // Act
+        Workflow.ExtendLimits(job, board);
+
+        // Assert
+        Assert.Equal((12, 13m), (job.Workflow!.VisitLimit, job.Workflow.CostLimit));
+        Assert.Null(Workflow.LimitReached(job));
+    }
+
+    [Fact]
+    public void Load_NamesTheFileAndLine_When_AStepFileHasATypo()
+    {
+        // Arrange
+        var folder = Workspace();
+        Rewrite(Path.Combine(folder, "steps", "gate.yaml"), "routes:", "rotes:");
+
+        // Act
+        var error = Record.Exception(() => BoardDefinition.Load(folder));
+
+        // Assert
+        var message = Assert.IsType<InvalidDataException>(error).Message;
+        Assert.Contains("./steps/gate.yaml, line 8: ", message);
+        Assert.Contains("'rotes' is not a key here", message);
+        Assert.DoesNotContain("StepDefinition", message);
+    }
+
+    [Fact]
+    public void Load_RefusesBoard_When_AMemberReferencesAMissingSkill()
+    {
+        // Arrange
+        var folder = Workspace();
+        Rewrite(Path.Combine(folder, "steps", "gate.yaml"), "skill: workflow/test-checks", "skill: workflow/missing-skill");
+
+        // Act
+        var error = Record.Exception(() => BoardDefinition.Load(folder));
+
+        // Assert
+        Assert.Contains("Unknown skill 'workflow/missing-skill'", Assert.IsType<InvalidDataException>(error).Message);
+    }
+
+    [Fact]
+    public void StopRuns_ReleasesTheCardAndClosesItsOpenRuns_When_ARunnerLeavesIt()
+    {
+        // Arrange
+        var sut = Job(visit: 2, visitLimit: null, costLimit: null, spent: 0);
+        sut.Owner = JobOwner.Current();
+        sut.Running["builder"] = DateTimeOffset.Now;
+        sut.Steps.Add(new StepRun { Step = "code", Status = "done" });
+
+        // Act
+        sut.StopRuns();
+
+        // Assert
+        Assert.Null(sut.Owner);
+        Assert.Empty(sut.Running);
+        Assert.Equal(["stopped", "done"], sut.Steps.Select(run => run.Status));
+        Assert.NotNull(sut.Steps[0].Ended);
+        Assert.Null(sut.Steps[1].Ended);
+    }
+
+    [Theory]
+    [InlineData("build", false, true)]
+    [InlineData("build", true, false)]
+    [InlineData(Stage.NeedsHuman, false, false)]
+    [InlineData(Stage.Failed, false, false)]
+    [InlineData("stopped", false, false)]
+    public void IsWorking_IsTrueOnlyInAStep_When_TheCardHasNotEnded(string stage, bool ended, bool expected)
+    {
+        // Arrange
+        var sut = Job(visit: 2, visitLimit: null, costLimit: null, spent: 0);
+        sut.Stage = stage;
+        sut.Ended = ended ? DateTimeOffset.Now : null;
+
+        // Act
+        var working = sut.IsWorking;
+
+        // Assert
+        Assert.Equal(expected, working);
+    }
+
+}

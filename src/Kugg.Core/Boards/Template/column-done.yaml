@@ -1,0 +1,10 @@
+kind: Column
+board: dark-factory
+id: done
+spec:
+  name: Done
+  description: merged · rejected
+  icon: done
+  color: var(--done)
+  emptyText: No items
+  states: [merged, rejected, done]

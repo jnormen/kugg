@@ -1,0 +1,150 @@
+using System.Text;
+using Kugg.Boards;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using static Kugg.Dashboard.DashboardHttp;
+
+namespace Kugg.Dashboard;
+
+public sealed partial class DashboardServer
+{
+    /// <summary>The scripts and style sheets that are served exactly as they are embedded.</summary>
+    private static readonly Dictionary<string, (string Resource, string ContentType)> StaticAssets = new()
+    {
+        ["/guide/mermaid.min.js"] = ("mermaid.min.js", "text/javascript"),
+        ["/guide/mermaid-diagrams.js"] = ("mermaid-diagrams.js", "text/javascript"),
+        ["/guide/guide.js"] = ("guide.js", "text/javascript"),
+        ["/guide/prism-yaml.min.js"] = ("prism-yaml.min.js", "text/javascript"),
+        ["/theme.css"] = ("theme.css", "text/css"),
+        ["/kugg-mark.svg"] = ("kugg-mark.svg", "image/svg+xml"),
+        ["/guide/flow.css"] = ("flow.css", "text/css"),
+        ["/guide/flow.js"] = ("flow.js", "text/javascript"),
+        ["/dashboard.css"] = ("dashboard.css", "text/css"),
+        ["/signalr.min.js"] = ("signalr.min.js", "text/javascript"),
+        ["/dashboard.js"] = ("dashboard.js", "text/javascript"),
+        ["/dashboard-arcade.js"] = ("dashboard-arcade.js", "text/javascript"),
+        ["/dashboard-icons.js"] = ("dashboard-icons.js", "text/javascript"),
+        ["/dashboard-monitor.js"] = ("dashboard-monitor.js", "text/javascript"),
+        ["/dashboard-signals.js"] = ("dashboard-signals.js", "text/javascript"),
+        ["/board-editor.js"] = ("board-editor.js", "text/javascript"),
+        ["/dashboard-tab.js"] = ("dashboard-tab.js", "text/javascript"),
+    };
+
+    private void MapDashboard(WebApplication app, CancellationTokenSource stopping, bool background)
+    {
+        var token = stopping.Token;
+        MapPagesAndGuide(app, background, token);
+        var api = app.MapGroup("/api");
+        MapCoreApi(api, stopping, token);
+        MapWorkspaceAndEditorApi(api, token);
+        MapRunnerApi(api, token);
+    }
+
+    private void MapPagesAndGuide(WebApplication app, bool background, CancellationToken token)
+    {
+        (int, string, byte[]) Page(string html) => BuildPage(html, background);
+
+        foreach (var (path, asset) in StaticAssets)
+            app.MapGet(path, () => TypedResults.Stream(EmbeddedResource(asset.Resource), asset.ContentType + "; charset=utf-8"));
+        foreach (var path in new[] { "/", "/index.html", "/demo" })
+            app.MapGet(path, () => Result(Page(DashboardHtml())));
+        app.MapGet("/guide", () => Result(Page(Kugg.Dashboard.GuideApi.GuidePage.Value)));
+        app.MapGet("/icons", () => Result(Page(DashboardHtml("icons.html"))));
+        app.MapGet("/dashboard-demo.js", () => TypedResults.Text(DemoScript(), "text/javascript"));
+        app.MapGet("/guide/map", (HttpRequest request) => Result(GuideApi.GuideMap(Kugg.Dashboard.GuideApi.GuideQuery.Parse(Query(request)))));
+        app.MapGet("/guide/source/{**path}", (HttpRequest request, string path) =>
+            Result(Kugg.Dashboard.GuideApi.GuideSource(path, !request.Query.ContainsKey("raw") && AcceptsHtml(request), Page)));
+        if (background) MapTabWebSocket(app, token);
+    }
+
+    private static (int, string, byte[]) BuildPage(string html, bool background)
+    {
+        if (background)
+            html = html.Replace("<title>", "<script defer src=\"/dashboard-tab.js\"></script><title>");
+        return (StatusCodes.Status200OK, "text/html", Encoding.UTF8.GetBytes(html));
+    }
+
+    private void MapTabWebSocket(WebApplication app, CancellationToken token)
+    {
+        app.MapGet("/api/tab", async (HttpContext context) =>
+        {
+            if (context.WebSockets.IsWebSocketRequest && Context.SameOrigin(context.Request)) await TrackTabAsync(context, token);
+            else context.Response.StatusCode = StatusCodes.Status404NotFound;
+        });
+    }
+
+    private void MapCoreApi(RouteGroupBuilder api, CancellationTokenSource stopping, CancellationToken token)
+    {
+        api.MapPost("/stop", (HttpContext context) =>
+        {
+            if (!context.Request.Headers.ContainsKey(StopHeader)) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            context.Response.OnCompleted(() => stopping.CancelAsync());
+            return Results.NoContent();
+        });
+        api.MapGet("/instance", () => Result(Json(new { Dashboard = "kugg", Version, DashboardBuild, CliManaged, HomeDirectory = KuggHome.Directory })));
+        api.MapGet("/boards", (long? revision, BoardsApi boards, BoardChanges changes) => Result(boards.Snapshot(revision, changes)));
+        api.MapGet("/card/wait", (HttpContext context) => CardWaitEndpoint.ServeWaitAsync(context, AgentCards, token));
+        api.MapGet("/file", (string? repo, string? path) => Result(FilesApi.ReadJobFile(repo, path)));
+        api.MapGet("/diff", async (string? repo, string? job) => Result(await FilesApi.ReadJobDiffAsync(repo, job, token)));
+    }
+
+    private void MapWorkspaceAndEditorApi(RouteGroupBuilder api, CancellationToken token)
+    {
+        var workspaces = api.MapGroup("/workspaces");
+        workspaces.MapGet("", () => Result(WorkspacesApi.List()));
+        workspaces.MapPost("/create", async (HttpRequest request) => Result(await WorkspacesApi.CreateAsync(request, token)));
+        workspaces.MapPost("/move", async (HttpRequest request) => Result(await WorkspacesApi.MoveAsync(request, token)));
+        workspaces.MapPost("/{id}/delete", (HttpRequest request, string id) => Result(WorkspacesApi.Delete(request, id)));
+        workspaces.MapPost("/rename", async (HttpRequest request) => Result(await WorkspacesApi.RenameAsync(request, token)));
+        workspaces.MapPost("/repository", async (HttpRequest request) => Result(await WorkspacesApi.RepositoryAsync(request, token)));
+
+        var workspace = api.MapGroup("/workspace");
+        workspace.MapPost("/run", async (HttpRequest request) => Result(await CardsApi.StartCardAsync(request, token)));
+        workspace.MapPost("/answer", async (HttpRequest request) => Result(await CardsApi.AnswerAsync(request, token)));
+        foreach (var kind in new[] { "skill", "memory" })
+            workspace.MapPost("/" + kind, async (HttpRequest request) => Result(await GuideApi.SaveDocumentAsync(request, token, kind)));
+
+        var skills = api.MapGroup("/skills");
+        skills.MapGet("", (string? workspace, string? board) => Result(SkillsApi.List(workspace, board)));
+        skills.MapGet("/file", (string? scope, string? workspace, string? board, string? id, string? file) =>
+            Result(SkillsApi.ReadFile(scope, workspace, board, id, file)));
+        skills.MapPost("/save", async (HttpRequest request) => Result(await SkillsApi.SaveAsync(request, token)));
+        skills.MapPost("/upload", async (HttpRequest request) => Result(await SkillsApi.UploadAsync(request, token)));
+        skills.MapPost("/delete", async (HttpRequest request) => Result(await SkillsApi.DeleteAsync(request, token)));
+
+        var editor = api.MapGroup("/board-editor");
+        editor.MapGet("", (string? id) => Result(EditorApi.OpenBoardEditor(id)));
+        editor.MapPost("/create", async (HttpRequest request) => Result(await EditorApi.CreateAsync(request, token)));
+        editor.MapPost("/text", async (HttpRequest request) => Result(await EditorApi.TextAsync(request, token)));
+        editor.MapPost("/save", async (HttpRequest request) => Result(await EditorApi.SaveAsync(request, token)));
+        editor.MapPost("/publish", async (HttpRequest request) => Result(await EditorApi.PublishAsync(request, token)));
+        editor.MapPost("/discard", async (HttpRequest request) => Result(await EditorApi.DiscardAsync(request, token)));
+    }
+
+    private void MapRunnerApi(RouteGroupBuilder api, CancellationToken token)
+    {
+        var runner = new RunnerApi(Queue);
+        var runners = api.MapGroup("/runner");
+        runners.MapPost("/take", async (HttpRequest request) => Result(await runner.TakeAsync(request, token)));
+        runners.MapPost("/pulse", async (HttpRequest request) => Result(await runner.PulseAsync(request, token)));
+        runners.MapPost("/prepare", async (HttpRequest request) => Result(await runner.PrepareAsync(request, token)));
+        runners.MapPost("/report", async (HttpRequest request) => Result(await runner.ReportAsync(request, token)));
+        runners.MapPost("/cleanup", async (HttpRequest request) => Result(await runner.CleanupAsync(request, token)));
+    }
+
+    private static IResult Result((int Status, string Type, byte[] Body) reply) =>
+        new DashboardReply(reply.Status, reply.Type, reply.Body);
+
+    private sealed record DashboardReply(int Status, string Type, byte[] Body) : IResult
+    {
+        public Task ExecuteAsync(HttpContext context)
+        {
+            context.Response.StatusCode = Status;
+            if (Status == StatusCodes.Status204NoContent) return Task.CompletedTask;
+            context.Response.ContentType = Type + "; charset=utf-8";
+            context.Response.ContentLength = Body.Length;
+            return context.Response.Body.WriteAsync(Body, context.RequestAborted).AsTask();
+        }
+    }
+}

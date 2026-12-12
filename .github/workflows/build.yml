@@ -1,0 +1,104 @@
+name: Build Kugg
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      full_browser_tests:
+        description: Run the full Chrome suite
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kugg-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Build Release including Aspire
+        run: dotnet build Kugg.slnx -c Release
+
+      - name: Test Kugg and dashboard
+        env:
+          FULL_BROWSER_TESTS: ${{ inputs.full_browser_tests || startsWith(github.ref, 'refs/tags/v') }}
+          PW_CHANNEL: chrome
+        run: |
+          if ! command -v google-chrome >/dev/null; then
+            pwsh tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps chrome
+          fi
+          args=()
+          if [[ "$FULL_BROWSER_TESTS" != true ]]; then
+            args+=(--minimum-expected-tests 11 --filter-query
+              '/!Kugg.Browser.Tests'
+              '/Kugg.Browser.Tests/*/StartupTests/SupportedBrowserOpensDashboard'
+              '/Kugg.Browser.Tests/*/JobsTests/SelectingRowFocusesItsBoardCard'
+              '/Kugg.Browser.Tests/*/MermaidDiagramTests/HandbookRendersOfflineOnDemandAndRedrawsWhenTheThemeChanges'
+              '/Kugg.Browser.Tests/*/WorkspaceNavigationTests'
+              '/Kugg.Browser.Tests/*/RepolessBoardUiTests')
+          fi
+          dotnet test --solution Kugg.slnx -c Release --no-build "${args[@]}"
+
+      - name: Pack both tools
+        run: |
+          dotnet pack src/Kugg.Cli -c Release --no-build -o artifacts/nuget
+          dotnet pack src/Kugg.Runner -c Release --no-build -o artifacts/nuget
+
+      - name: Install and verify the actual packages
+        run: |
+          scratch=$(mktemp -d)
+          export NUGET_PACKAGES="$scratch/packages"
+          export KUGG_FACTORY_HOME="$scratch/factory"
+          for package in Kugg.Cli Kugg.Runner; do
+            dotnet tool install "$package" --tool-path "$scratch/tools" --source "$PWD/artifacts/nuget"
+          done
+          "$scratch/tools/kugg" --version
+          git init -q "$scratch/sample"
+          "$scratch/tools/kugg-runner" register "$scratch/sample"
+
+      - name: Upload NuGet packages
+        id: packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kugg-nuget
+          path: artifacts/nuget/*.nupkg
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Show installation instructions
+        env:
+          ARTIFACT_URL: ${{ steps.packages.outputs.artifact-url }}
+        run: |
+          {
+            echo "## [Download kugg-nuget]($ARTIFACT_URL)"
+            echo
+            echo 'Install or update the CLI with the packages from this run. Requires the .NET 11 SDK and GitHub CLI signed in.'
+            echo
+            echo '```sh'
+            echo 'packages=$(mktemp -d)'
+            echo "gh run download $GITHUB_RUN_ID --repo $GITHUB_REPOSITORY --name kugg-nuget --dir \"\$packages\""
+            echo 'dotnet tool update --global Kugg.Cli --source "$packages"'
+            echo 'kugg --version'
+            echo '```'
+            echo
+            echo 'For a separate worker, run `dotnet tool update --global Kugg.Runner --source "$packages"`.'
+          } >> "$GITHUB_STEP_SUMMARY"

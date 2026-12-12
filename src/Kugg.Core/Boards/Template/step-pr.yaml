@@ -1,0 +1,14 @@
+kind: Step
+board: dark-factory
+id: pr
+spec:
+  id: pr
+  name: Pull request
+  questionColumn: Approve
+  marker: { label: pr, icon: approve }
+  agents:
+    - id: pr-create
+      skill: workflow/pr-create
+  routes:
+    - outcome: completed
+      to: approve

@@ -1,0 +1,21 @@
+kind: Step
+board: dark-factory
+id: merge
+spec:
+  id: merge
+  name: Merge
+  questionColumn: Approve
+  marker: { label: merge, icon: merge }
+  agents:
+    - id: merge
+      skill: workflow/pr-merge
+  routes:
+    - outcome: BLOCKED
+      when: The branch conflicts with its base, checks fail, or the PR cannot merge yet.
+      to: merge
+      approval:
+        mode: always
+        onRework: build
+    - outcome: MERGED
+      when: The branch is merged.
+      to: merged

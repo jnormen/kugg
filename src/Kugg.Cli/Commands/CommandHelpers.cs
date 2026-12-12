@@ -1,0 +1,132 @@
+using Kugg.Cli.Client;
+using Kugg.Cli.Server;
+using Kugg.Cli.Ui;
+using Spectre.Console;
+
+namespace Kugg.Cli.Commands;
+
+internal sealed record CardSelectionQuery(
+    string? CardId,
+    Func<CardSnapshot, bool>? Filter = null,
+    string PromptTitle = "Select a card");
+
+/// <summary>Shared server connection and board/card selection helpers for CLI commands.</summary>
+internal static class CommandHelpers
+{
+    public static HttpClient CreateHttpClient() => new() { Timeout = TimeSpan.FromMinutes(2) };
+
+    public static async Task<(KuggServerClient? Client, string ServerUrl, GitContext Git)> ConnectAsync(
+        IAnsiConsole console,
+        HttpClient http,
+        string? serverOverride = null,
+        int? portOverride = null,
+        CancellationToken ct = default,
+        bool requireCurrentBuild = false)
+    {
+        var config = KuggConfig.Load();
+        var serverUrl = config.ResolveServerUrl(serverOverride, portOverride);
+        var git = await KuggServerClient.DetectGitContextAsync(Environment.CurrentDirectory, ct);
+
+        var ensured = await KuggLocalHost.EnsureRunningAsync(http, serverUrl, git.Root, cancellationToken: ct, requireCurrentBuild: requireCurrentBuild);
+        if (!ensured.Ready)
+        {
+            KuggTheme.Error(console, Markup.Escape(ensured.Error ?? $"Cannot reach Kugg at {serverUrl}."));
+            return (null, serverUrl, git);
+        }
+
+        if (ensured.StartedNow)
+            KuggTheme.Success(console, $"Started local Kugg server on [{KuggTheme.CyanHex}]{Markup.Escape(KuggConfig.DisplayUrl(serverUrl))}[/]");
+
+        return (new KuggServerClient(http, serverUrl), serverUrl, git);
+    }
+
+    public static async Task<(BoardSnapshot? Board, CardSnapshot? Card)> ResolveCardAsync(
+        KuggServerClient client,
+        IAnsiConsole console,
+        CardSelectionQuery query,
+        CancellationToken ct = default)
+    {
+        var snap = await client.GetBoardsAsync(cancellationToken: ct);
+        var all = snap.SafeRepos
+            .SelectMany(board => board.SafeJobs.Select(card => (Board: board, Card: card)))
+            .OrderByDescending(entry => entry.Card.Job.Created)
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(query.CardId))
+            return FindById(all, query.CardId, console);
+
+        var candidates = query.Filter is null ? all : all.Where(entry => query.Filter(entry.Card)).ToList();
+        if (candidates.Count == 0)
+        {
+            KuggTheme.Info(console, "No matching cards found.");
+            return (null, null);
+        }
+
+        if (candidates.Count == 1 || !console.Profile.Capabilities.Interactive || Console.IsInputRedirected)
+            return candidates[0];
+
+        return console.Prompt(
+            new SelectionPrompt<(BoardSnapshot Board, CardSnapshot Card)>()
+                .Title($"[{KuggTheme.PurpleHex}]{Markup.Escape(query.PromptTitle)}[/]")
+                .HighlightStyle(new Style(KuggTheme.BrandCyan, decoration: Decoration.Bold))
+                .UseConverter(FormatCardChoice)
+                .AddChoices(candidates));
+    }
+
+    public static BoardSnapshot? ResolveBoard(BoardsSnapshot snap, IAnsiConsole console, string? boardId)
+    {
+        var boards = snap.SafeRepos.Where(board => string.IsNullOrEmpty(board.ConfigurationError)).ToList();
+        if (boards.Count == 0)
+        {
+            KuggTheme.Error(console, "No boards available on this Kugg server.");
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(boardId))
+        {
+            var match = boards.FirstOrDefault(board =>
+                string.Equals(board.Id, boardId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(board.Name, boardId, StringComparison.OrdinalIgnoreCase));
+            if (match is null)
+                KuggTheme.Error(console, $"Board [{KuggTheme.SkyHex}]{Markup.Escape(boardId)}[/] not found.");
+            return match;
+        }
+
+        if (boards.Count == 1 || !console.Profile.Capabilities.Interactive || Console.IsInputRedirected)
+            return boards[0];
+
+        return console.Prompt(
+            new SelectionPrompt<BoardSnapshot>()
+                .Title($"[{KuggTheme.PurpleHex}]Select a board[/]")
+                .HighlightStyle(new Style(KuggTheme.BrandCyan, decoration: Decoration.Bold))
+                .UseConverter(FormatBoardChoice)
+                .AddChoices(boards));
+    }
+
+    public static string? DetectDefaultCli() => CliProbe.DetectDefaultAgentCli();
+
+    internal static string FormatCardChoice((BoardSnapshot Board, CardSnapshot Card) entry)
+    {
+        var job = entry.Card.Job;
+        return Markup.Escape($"{job.Id}  [{job.Stage}]  {job.Title}  ({entry.Board.Name})");
+    }
+
+    internal static string FormatBoardChoice(BoardSnapshot board)
+    {
+        var suffix = string.IsNullOrWhiteSpace(board.WorkspaceName) ? "" : $" · {board.WorkspaceName}";
+        return Markup.Escape($"{board.Name}  ({board.Id}){suffix}");
+    }
+
+    private static (BoardSnapshot? Board, CardSnapshot? Card) FindById(
+        List<(BoardSnapshot Board, CardSnapshot Card)> all,
+        string cardId,
+        IAnsiConsole console)
+    {
+        var match = all.FirstOrDefault(entry =>
+            string.Equals(entry.Card.Job.Id, cardId, StringComparison.OrdinalIgnoreCase)
+            || entry.Card.Job.Id.StartsWith(cardId, StringComparison.OrdinalIgnoreCase));
+        if (match.Card is null)
+            KuggTheme.Error(console, $"Card [{KuggTheme.SkyHex}]{Markup.Escape(cardId)}[/] not found.");
+        return match;
+    }
+}

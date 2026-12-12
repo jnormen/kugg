@@ -1,0 +1,1321 @@
+'use strict'
+
+// The board editor: the board itself in edit mode. Its columns and steps look as they do on the
+// board, and a panel beside them edits the part selected. The YAML in workspaces/<board>/ stays the
+// source of truth: every change is kept as a draft on the server, checked by the engine's own loader,
+// and reaches the folder only when it is published whole. A test card runs through the draft's
+// routes on the same columns, and the draft can be read as its routes or as the YAML it writes.
+
+// Theme colours offered for icons and highlights: they adapt between light and dark mode.
+// Extra tokens remain recognised cleanly when already present in YAML.
+const THEME_COLORS = [
+  ['var(--accent)', 'Blue'],
+  ['var(--t-story)', 'Sky blue'],
+  ['var(--t-task)', 'Teal'],
+  ['var(--good)', 'Green'],
+  ['var(--warn)', 'Yellow'],
+  ['var(--attn)', 'Orange'],
+  ['var(--stop)', 'Red'],
+  ['var(--muted)', 'Grey'],
+]
+const EXTRA_THEME_COLORS = {
+  'var(--done)': 'Done blue',
+  'var(--t-bug)': 'Bug red',
+  'var(--t-issue)': 'Issue orange',
+}
+const SAVE_DELAY_MS = 700
+const CODE_DELAY_MS = 600
+const PANEL_WIDTH = 400
+const TEST_QUESTION = 'A demo agent asks: which evidence should I use to continue?'
+// A link from the guide's flow map names the board to open.
+const editor = {board: new URLSearchParams(location.search).get('board') || '', state: null, choices: null, model: null, selection: {kind: 'board'}, view: 'board', test: null, file: '',
+  cardType: '', cardField: null, timer: null, codeTimer: null, saving: null, edits: 0, error: ''}
+// Setters and actions of the form on screen, by number: an input or button names its own in data-f or data-a.
+let formFields = [], formActions = []
+
+const editorPost = (path, body) => fetch('/api/board-editor/' + path, {method: 'POST',
+  headers: {'Content-Type': 'application/json', 'X-Kugg-Dashboard': 'workspace'}, body: JSON.stringify(body)})
+const editableBoards = () => {
+  if (monitorView === 'cards' && !location.hash.includes('?workspace=')) return visibleSources().filter(source => source.workspaceId)
+  const boards = data.repos.filter(source => source.workspaceId)
+  if (!editor.workspace) editor.workspace = boards.find(b => b.id === editor.board)?.teamId || visibleSources().find(b => b.workspaceId)?.teamId
+  return boards.filter(b => b.teamId === editor.workspace)
+}
+const stepsOf = model => model.steps.map(entry => entry.step)
+const findStep = id => editor.model.steps.find(entry => entry.step.id === id)
+const stepName = id => findStep(id)?.step.name || id
+const declaredStates = () => editor.model.columns.flatMap(column => column.states)
+const csv = value => value.split(/[\s,]+/).filter(Boolean)
+const orNull = value => value.trim() ? value : null
+const memberId = member => member.id || (member.skill ? member.skill.split('/').pop() : '') || 'member'
+const ready = () => editor.model && !editor.state?.problem
+
+function renderBoardEditor() {
+  const host = $('monitor-body')
+  if (host.querySelector('#be-root')) return refreshBoardChoice()
+  setHtml(host, `<div id="be-root" class="be${monitorView === 'cards' ? ' be-types' : ''}">
+    ${monitorView === 'cards' ? '' : `<nav class="be-board-list" aria-label="Workspace boards">
+      <strong>Boards</strong>
+      <button type="button" class="btn quiet" data-be="new">${buttonLabel('plus','New board')}</button>
+      <div id="be-board-list"></div></nav>`}
+    <div class="be-bar">
+      ${monitorView === 'cards' ? `<label class="repo-select"><span class="sr">Board</span>${icon('intake')}<select id="be-board"></select></label>` : ''}
+      <div class="seg" role="group" aria-label="Show the draft as">
+        <button type="button" data-view="board" aria-pressed="true">Board</button><button type="button" data-view="routes" aria-pressed="false">Routes</button><button type="button" data-view="yaml" aria-pressed="false">YAML</button></div>
+      <button type="button" class="btn" data-be="test" aria-pressed="false">${buttonLabel('resume', 'Test a card')}</button>
+      <span class="be-status" id="be-status" role="status"></span>
+      <button type="button" class="btn quiet" data-be="discard" hidden>${buttonLabel('cancel', 'Discard draft')}</button>
+      <button type="button" class="btn primary" data-be="publish" disabled>${buttonLabel('save', 'Publish')}</button>
+    </div>
+    <div id="be-test" class="be-test" hidden></div>
+    <div class="be-main">
+      <div class="be-stage">
+        <section class="board be-board" id="be-canvas" aria-label="Columns and steps of the draft"></section>
+        <section class="be-card-types" id="be-cards" aria-label="Card types of the draft" hidden></section>
+        <iframe class="be-flow" id="be-routes" title="Routes of the draft" hidden></iframe>
+        <p class="lane-empty" id="be-routes-note" hidden>The routes are drawn when the draft breaks no rule. The panel on the right says what to fix.</p>
+        <div class="be-yaml" id="be-yaml" hidden>
+          <nav class="files" aria-label="Files of the board"></nav>
+          <div class="be-code"><p class="metric-note" id="be-code-note"></p>
+            <div class="be-source"><pre aria-hidden="true"><code></code></pre><textarea id="be-code-text" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div></div>
+        </div>
+      </div>
+      <div class="be-split" id="be-split" role="separator" aria-orientation="vertical" aria-label="Width of the panel" tabindex="0" title="Drag to change the width of the panel. Double-click resets it."></div>
+      <aside class="be-inspector" id="be-inspector" aria-label="Edit the selected part"><div id="be-check"></div><div id="be-form"></div></aside>
+    </div></div>`)
+  const root = host.querySelector('#be-root')
+  root.addEventListener('click', onEditorClick)
+  dragAndDrop($('be-canvas'))
+  root.addEventListener('input', onEditorInput)
+  root.addEventListener('change', onEditorInput)
+  root.addEventListener('focusout', event => {
+    if (event.target.id === 'be-code-text' && editor.codeTimer) flushCode()
+  })
+  $('be-code-text').addEventListener('scroll', syncCodeScroll)
+  if ($('be-board')) $('be-board').onchange = event => switchEditorBoard(event.target.value)
+  resizablePanel(root)
+  refreshBoardChoice({rebuilt: true})
+}
+
+// The panel is as wide as the owner drags it, between a readable form and a board that still shows.
+function resizablePanel(root) {
+  const split = $('be-split'), main = root.querySelector('.be-main')
+  let width = Number(localStorage.getItem('factory.editorPanel')) || PANEL_WIDTH
+  const set = wanted => {
+    const max = Math.max(320, Math.min(900, main.clientWidth - 360))
+    width = Math.round(Math.min(max, Math.max(300, wanted)))
+    root.style.setProperty('--be-panel', width + 'px')
+    split.setAttribute('aria-valuemin', '300')
+    split.setAttribute('aria-valuemax', String(max))
+    split.setAttribute('aria-valuenow', String(width))
+  }
+  const keep = () => localStorage.setItem('factory.editorPanel', String(width))
+  set(width)
+  split.onpointerdown = event => {
+    event.preventDefault()
+    split.setPointerCapture(event.pointerId)
+    document.body.classList.add('be-resizing')
+    split.onpointermove = move => set(main.getBoundingClientRect().right - move.clientX)
+    split.onpointerup = () => { split.onpointermove = null; document.body.classList.remove('be-resizing'); keep() }
+  }
+  split.onkeydown = event => {
+    const by = {ArrowLeft: 24, ArrowRight: -24}[event.key]
+    if (by) { event.preventDefault(); set(width + by); keep() }
+  }
+  split.ondblclick = () => { set(PANEL_WIDTH); keep() }
+}
+
+// The board menu follows the boards in view; the board being edited stays chosen while it exists.
+// Another view replaces the editor's markup, so a return draws the board, draft and view kept in memory.
+function refreshBoardChoice({rebuilt = false} = {}) {
+  const boards = editableBoards(), select = $('be-board')
+  if (editor.requested && loaded && monitorView === 'editor') {
+    const requested = editor.requested
+    editor.requested = ''
+    if (!boards.some(b => b.id === requested)) {
+      location.replace('#view-workspaces')
+      return
+    }
+    if (editor.board !== requested) { switchEditorBoard(requested); return }
+  }
+  const selected = boards.some(b => b.id === editor.board) ? editor.board : boards[0]?.id || ''
+  if (select) {
+    setHtml(select, boards.map(b => `<option value="${esc(b.id)}" ${b.id === selected ? 'selected' : ''}>${esc(b.workspaceName)} · ${esc(ownerName(b))}</option>`).join(''))
+    select.disabled = !boards.length
+  } else drawBoardList(boards,selected)
+  if (!boards.length) {
+    if (editor.state?.boardId !== '' || rebuilt) switchEditorBoard('')
+    return
+  }
+  if (editor.state?.boardId !== selected || rebuilt && !editor.model) switchEditorBoard(selected)
+  else if (rebuilt) drawEditor()
+}
+
+function drawBoardList(boards,selected) {
+  const list=$('be-board-list')
+  const nav=list.parentElement, add=$('be-root').querySelector('[data-be=new]')
+  nav.hidden=boards.length<=1
+  const destination=nav.hidden?$('be-root').querySelector('.be-bar'):nav
+  if(add.parentElement!==destination) destination.insertBefore(add,nav.hidden?destination.firstChild:list)
+  const html='<section>'+boards.map(board=>`<div class="be-board-row" data-board="${esc(board.id)}">
+      <button type="button" class="btn quiet" data-open-board="${esc(board.id)}" aria-current="${board.id===selected}" draggable="${boards.length>1}"
+        title="${esc(board.workspaceName)}${boards.length>1?' · Drag to change dashboard order':''}">${icon('board')}<span>${esc(board.workspaceName)}</span></button>
+      <small role="status"></small></div>`).join('')+'</section>'
+  if(shown.get(list)===html) return
+  setHtml(list,html)
+  for(const section of list.querySelectorAll('section')) {
+    const rows=[...section.querySelectorAll('[data-board]')]
+    bindOrderedRows(rows,'[draggable=true]',async (row,target,after)=>{
+      const board=boards.find(b=>b.id===row.dataset.board)
+      const other=boards.find(b=>b.id===target.dataset.board)
+      await moveInWorkspace({workspace:board.teamId,board:board.workspaceId,target:other.workspaceId,after})
+      await pollLoop()
+    },row=>list.querySelector('[data-open-board="'+CSS.escape(row.dataset.board)+'"]'))
+  }
+}
+
+async function switchEditorBoard(id) {
+  if (editor.model && id !== editor.board) {
+    if (editor.codeTimer) await flushCode()
+    await editor.saving
+    clearTimeout(editor.timer)
+    if (editor.edits !== (editor.state?.savedEdits ?? 0)) await saveDraft()
+    if (editor.error) { if ($('be-board')) $('be-board').value = editor.board; return }
+  }
+  if ($('be-root')) await openEditorBoard(id)
+}
+
+async function openEditorBoard(id) {
+  Object.assign(editor, {board: id, state: {boardId: id}, model: null, selection: {kind: 'board'}, cardField: null, test: null, file: '', edits: 0, timer: null})
+  if ($('be-board-list')) {
+    drawBoardList(editableBoards(),id)
+    if (id && activeWorkspace && location.hash.includes('?board=')) {
+      history.replaceState(null,'','#view-editor?board='+encodeURIComponent(id.split('/')[1]))
+    }
+  }
+  const surface = () => $(monitorView === 'cards' ? 'be-cards' : 'be-canvas')
+  $('be-cards').hidden = monitorView !== 'cards'
+  $('be-canvas').hidden = monitorView === 'cards'
+  setHtml(surface(), id ? '<p class="lane-empty">Reading the board…</p>' : '<p class="lane-empty">This workspace has no boards yet. Choose New board to create its first board.</p>')
+  $('be-form').innerHTML = ''
+  showEditorStatus()
+  if (!id) return
+  try {
+    const response = await fetch('/api/board-editor?' + new URLSearchParams({id}), {cache: 'no-store'})
+    if (!response.ok) throw Error(await response.text())
+    const opened = await response.json()
+    if (editor.board !== id) return
+    editor.choices = opened.choices
+    editor.model = opened.state.model
+    editor.state = {...opened.state, model: undefined, boardId: id}
+    editor.error = ''
+    drawEditor()
+  } catch (error) {
+    if (editor.board !== id || !surface()) return
+    setHtml(surface(), `<div class="be-problem">This board cannot be edited here: ${esc(error.message)}
+      <p class="metric-note">Fix the YAML file named above by hand, then choose the board again.</p></div>`)
+    showEditorStatus()
+  }
+}
+
+function drawEditor() {
+  drawView()
+  drawInspector()
+  showEditorStatus()
+}
+
+// ---- Saving --------------------------------------------------------------------------------
+function changed({inspector = false} = {}) {
+  editor.edits++
+  keepTestOnBoard()
+  if (monitorView === 'cards') drawCardTypes()
+  else drawCanvas()
+  if (inspector) drawInspector()
+  clearTimeout(editor.timer)
+  editor.timer = setTimeout(saveDraft, SAVE_DELAY_MS)
+  showEditorStatus()
+}
+
+async function saveDraft() {
+  if (editor.saving) { editor.timer = setTimeout(saveDraft, SAVE_DELAY_MS); return }
+  const id = editor.board, edits = editor.edits
+  editor.saving = (async () => {
+    try {
+      const response = await editorPost('save', {id, base: editor.state.base, model: editor.model})
+      if (!response.ok) throw Error(await response.text())
+      const saved = await response.json()
+      if (editor.board !== id) return
+      editor.state = {...saved, model: undefined, boardId: id, savedEdits: edits}
+      editor.error = ''
+    } catch (error) { editor.error = error.message }
+  })()
+  showEditorStatus()
+  await editor.saving
+  editor.saving = null
+  if (editor.board !== id) return
+  if (!ready()) editor.test = null
+  drawView()
+  showEditorStatus()
+}
+
+const pendingEdits = () => editor.timer && editor.edits !== (editor.state?.savedEdits ?? 0) || !!editor.saving
+
+function showEditorStatus() {
+  const root = $('be-root')
+  if (!root) return
+  $('be-form').inert = !!editor.codeSaving || !!editor.codeTimer
+  const status = $('be-status'), state = editor.state || {}, files = state.changes?.length || 0
+  const publish = root.querySelector('[data-be=publish]'), discard = root.querySelector('[data-be=discard]'), test = root.querySelector('[data-be=test]')
+  status.className = 'be-status' + (editor.error || state.problem || state.stale ? ' bad' : '')
+  status.textContent = !editor.model ? '' : editor.error ? 'Could not save the draft: ' + editor.error
+    : pendingEdits() || editor.codeTimer ? 'Saving the draft…'
+    : (state.drafted ? `Draft saved ${state.savedAt ? clock(state.savedAt) : ''} · ${files ? files + (files === 1 ? ' file changes' : ' files change') : 'no file changes'}` : 'No changes')
+      + ' · ' + (state.problem ? 'not ready: ' + state.problem : state.stale ? 'the files changed meanwhile' : state.drafted && files ? 'ready to publish' : 'no problems')
+  status.title = status.textContent
+  discard.hidden = !state.drafted
+  publish.disabled = !editor.model || !state.drafted || !!state.problem || !!state.stale || !files || pendingEdits() || !!editor.codeTimer || !!editor.codeSaving || !!editor.error
+  publish.title = state.stale ? 'The files changed after this draft was started.' : state.problem ? 'Fix the problem first.' : !files ? 'Nothing to publish.' : 'Write the draft into the board\'s files.'
+  test.disabled = !ready()
+  test.title = ready() ? 'Move a demo card through the draft\'s routes. Nothing runs and nothing is saved.' : 'Fix the problem first.'
+  test.setAttribute('aria-pressed', String(!!editor.test))
+  for (const button of root.querySelectorAll('[data-view]')) button.setAttribute('aria-pressed', String(button.dataset.view === editor.view))
+  drawCheck()
+  drawTestBar()
+}
+
+// What stops the draft from being published, at the top of the panel, with the way to the step it names.
+function drawCheck() {
+  const host = $('be-check'), state = editor.state || {}
+  if (!host) return
+  const at = state.problem && problemStep(state.problem), here = editor.selection.kind === 'step' && editor.selection.id === at
+  setHtml(host, state.stale
+    ? '<div class="be-alert" role="alert"><b>The board\'s files changed after this draft was started.</b><p>Publishing is off so nothing is overwritten. Discard the draft to continue from the files as they are.</p></div>'
+    : state.problem ? `<div class="be-alert" role="alert"><b>Not ready to publish</b><p>${esc(state.problem)}</p>${
+      at && !here ? `<button type="button" class="btn" data-sel="step:${esc(at)}">Show ${esc(stepName(at))}</button>` : ''}</div>` : '')
+}
+
+// The step a loader message is about: it names the step's file or ID.
+function problemStep(problem) {
+  return editor.model?.steps.find(entry => (entry.file && problem.includes(entry.file)) || problem.includes(`'${entry.step.id}'`)
+    || problem.includes(`./steps/${entry.step.id}.yaml`))?.step.id
+}
+
+// ---- Views: the board, its routes, its YAML ------------------------------------------------------
+function drawView() {
+  const canvas = $('be-canvas'), routes = $('be-routes'), yaml = $('be-yaml')
+  if (!canvas) return
+  const cards = monitorView === 'cards'
+  canvas.hidden = cards || editor.view !== 'board'
+  routes.hidden = cards || editor.view !== 'routes' || !ready()
+  $('be-routes-note').hidden = cards || editor.view !== 'routes' || ready()
+  yaml.hidden = cards || editor.view !== 'yaml'
+  $('be-cards').hidden = !cards
+  if (cards) return drawCardTypes()
+  if (editor.view === 'board') drawCanvas()
+  if (editor.view === 'routes' && ready()) drawRoutes()
+  if (editor.view === 'yaml') drawCode()
+}
+
+// The Cards tab shares the selected board and its draft with the board editor.
+function drawCardTypes() {
+  const host = $('be-cards')
+  if (!host) return
+  const types = Object.values(editor.model?.cardTypes || {})
+  if (!types.some(t => t.id === editor.cardType)) {
+    editor.cardType = (types.find(t => t.id === 'story') || types[0])?.id || ''
+    editor.cardField = null
+  }
+  const cards = types.map(type => `<button type="button" class="card be-step t-${esc(type.id)}" data-card-type="${esc(type.id)}"
+    aria-pressed="${editor.cardType === type.id}"><span class="c-head"><span class="c-type">${configuredIcon(type.id)}${esc(type.id)}</span></span>
+    <span class="c-title">${esc(type.name)}</span><span class="be-field-names">${type.fields.map(f => esc(f.label)).join(' · ')}</span></button>`)
+  setHtml(host, cards.join('') || '<p class="lane-empty">This board has no card type definitions.</p>')
+}
+
+function cardTypeForm() {
+  const type = editor.model.cardTypes?.[editor.cardType]
+  if (!type) return ''
+  const selected = type.fields.find(f => f.id === editor.cardField)
+  if (selected) return cardFieldForm(type, selected)
+  const rows = type.fields.map(f => `<button class="be-row-link" type="button" data-card-field="${esc(f.id)}">
+    ${configuredIcon(f.icon || 'spec')}<span><b>${esc(f.label)}</b><small>${esc(f.id)} · ${esc(f.type)}</small></span></button>`).join('')
+  return `<h2 tabindex="-1">${esc(type.name)} <small>card type</small></h2>
+    ${field('Name', type.name, v => { type.name = v })}
+    <h3 class="be-h">Fields</h3><div class="be-list">${rows}</div>
+    <div class="be-actions">${act('Add field', () => {
+      const id = uniqueId('field', type.fields.map(f => f.id))
+      type.fields.push({id, label:'New field', type:'markdown', description:'', icon:null, instructions:null})
+      editor.cardField = id
+      changed({inspector:true})
+    }, {symbol:'plus'})}</div>`
+}
+
+function cardFieldForm(type, f) {
+  const shell = f.id === 'title', index = type.fields.indexOf(f)
+  const selected = f.fillAt || '', writer = f.writer || ''
+  const agentsOf = step => step?.agents || []
+  const agents = agentsOf(findStep(selected)?.step)
+  const assign = (step, agent) => {
+    f.fillAt = step || null
+    f.writer = agent || null
+  }
+  const eligible = stepsOf(editor.model).filter(s => agentsOf(s).length)
+  const choices = [['', 'Unassigned'], ...eligible.map(s => [s.id, s.name || s.id])]
+  if (selected && !eligible.some(s => s.id === selected)) choices.push([selected, selected + ' (unavailable)'])
+  const assignment = field('Fill this field at step', selected, id => {
+    const candidates = agentsOf(findStep(id)?.step)
+    assign(id, candidates.length === 1 ? memberId(candidates[0]) : '')
+  }, {options: choices, hint: 'The selected agent receives this field’s description and instruction file.'})
+    + (selected && agents.length > 1 ? field('Agent to fill this field', writer, id => assign(selected, id),
+      {options: [['', 'Choose an agent'], ...agents.map(m => [memberId(m), m.name || memberId(m)])]}) : '')
+  const move = by => () => {
+    type.fields.splice(index + by, 0, ...type.fields.splice(index, 1))
+    changed({inspector:true})
+  }
+  const remove = async () => {
+    if (!await confirmAction({title:'Remove field from this card type?', icon:'trash', yes:'Remove field', no:'Keep field',
+      html:`<p>${esc(f.label)} will be removed from the draft of ${esc(type.name)}.</p>`})) return
+    type.fields.splice(index, 1)
+    editor.cardField = null
+    changed({inspector:true})
+  }
+  const rename = (id, input) => {
+    if (f.id === id || idRefused(input, id, id === 'title' || type.fields.some(other => other.id === id))) return
+    f.id = editor.cardField = id
+  }
+  return `<nav class="be-crumbs"><button type="button" data-card-type="${esc(type.id)}">${esc(type.name)}</button></nav>
+    <div class="be-title"><h2 tabindex="-1">${esc(f.label || 'Field')} <small>field</small></h2><span class="be-order">
+      ${index > 0 ? act('', move(-1), {symbol:'up', title:'Move field up'}) : ''}${index < type.fields.length - 1 ? act('', move(1), {symbol:'down', title:'Move field down'}) : ''}
+      ${shell ? '' : act('', remove, {symbol:'trash', title:'Remove field'})}</span></div>
+    ${shell ? '<p class="metric-note">The title is shared by the card and the board.</p>' : field('ID', f.id, rename, {commit:true, mono:true})}
+    ${shell ? '' : field('Label', f.label, v => { f.label = v })}
+    ${shell ? '' : field('Format', f.type, v => { f.type = v }, {options:[['text','Text'],['markdown','Markdown'],['scenarios','Acceptance scenarios']]})}
+    ${field('Description for the agent', f.description, v => { f.description = v }, {rows:3})}
+    ${field('Instruction file', f.instructions, v => { f.instructions = orNull(v) }, {mono:true, placeholder:'./card-types/scenarios.md'})}
+    ${shell ? '' : field('Icon', f.icon || '', v => { f.icon = orNull(v) }, {options:iconOptions(f.icon), glyph:f.icon})}
+    ${assignment}`
+}
+
+// The routes are the guide's flow map of the draft, without the guide around it.
+function drawRoutes() {
+  const frame = $('be-routes'), version = editor.state?.savedAt || 'files'
+  const src = '/guide?' + new URLSearchParams({board: editor.board, draft: '1', embed: '1', v: version}) + '#flow-map'
+  if (frame.getAttribute('src') !== src) frame.setAttribute('src', src)
+}
+
+// The YAML the draft writes, coloured and editable. What is typed goes to the server, which reads it
+// with the engine's parser into the draft; text it cannot read changes nothing, and the panel names the
+// line. The file being typed in keeps its text: the server's rendering would move the caret.
+function drawCode() {
+  const files = (editor.state?.files || []).filter(f => f.path.endsWith('.yaml'))
+  if (!files.some(f => f.path === editor.file)) editor.file = (files.find(f => f.kind !== 'unchanged') || files[0])?.path || ''
+  const shown = files.find(f => f.path === editor.file), tone = {added: 'good', changed: 'warn', removed: 'stop'}
+  setHtml($('be-yaml').querySelector('.files'), files.map(f => `<button type="button" class="file" data-file-view="${esc(f.path)}" aria-current="${f.path === editor.file}">
+    <span class="v ${tone[f.kind] || ''}" title="${esc(f.kind)}"></span>${esc(f.path.replace('./', ''))}</button>`).join(''))
+  const text = $('be-code-text'), removed = shown?.kind === 'removed'
+  $('be-code-note').textContent = !shown ? '' : removed ? `${shown.path.replace('./', '')} is removed when you publish.`
+    : `${shown.path.replace('./', '')} · ${shown.kind}. What you type here changes the board as it would in the Board view. Comments are not kept.`
+  text.setAttribute('aria-label', 'YAML of ' + (shown?.path.replace('./', '') || 'the board'))
+  text.readOnly = removed || !shown
+  if (document.activeElement !== text || text.dataset.path !== editor.file) {
+    text.value = removed ? '' : shown?.text || ''
+    text.dataset.path = editor.file
+  }
+  paintCode()
+}
+
+function paintCode() {
+  const text = $('be-code-text'), code = $('be-yaml').querySelector('pre code')
+  code.innerHTML = window.Prism?.languages.yaml ? Prism.highlight(text.value + '\n', Prism.languages.yaml, 'yaml') : esc(text.value + '\n')
+  syncCodeScroll()
+}
+
+function syncCodeScroll() {
+  const text = $('be-code-text'), pre = $('be-yaml').querySelector('pre')
+  pre.scrollTop = text.scrollTop
+  pre.scrollLeft = text.scrollLeft
+}
+
+function flushCode() {
+  clearTimeout(editor.codeTimer)
+  editor.codeTimer = null
+  return saveCode(editor.pendingCode)
+}
+
+async function saveCode({id, path, value}) {
+  editor.codeSaving = true
+  await editor.saving
+  // The model goes along whole, so a form change that waited to be saved is in it too.
+  clearTimeout(editor.timer)
+  editor.timer = null
+  editor.saving = (async () => {
+    try {
+      const response = await editorPost('text', {id, base: editor.state.base, model: editor.model, path, text: value})
+      if (!response.ok) throw Error(await response.text())
+      const saved = await response.json()
+      if (editor.board !== id) return
+      editor.model = saved.model
+      editor.state = {...saved, model: undefined, boardId: id, savedEdits: editor.edits}
+      editor.error = ''
+    } catch (error) { editor.error = error.message }
+  })()
+  showEditorStatus()
+  await editor.saving
+  editor.saving = null
+  editor.codeSaving = false
+  if (editor.board !== id) return
+  keepTestOnBoard()
+  drawInspector()
+  drawView()
+  showEditorStatus()
+}
+
+function drawCanvas() {
+  const model = editor.model, canvas = $('be-canvas')
+  if (!model || !canvas || editor.view !== 'board') return
+  const focus = focusKey(canvas), bad = editor.state?.problem && problemStep(editor.state.problem)
+  const testLane = editor.test && testColumn()
+  const lanes = model.columns.map((column, index) => {
+    const steps = column.steps.map(id => stepCard(id, column, id === bad)).join('')
+    const body = (testLane === index ? `<div class="be-test-card">${card({job: testJob(), repo: testRepo(), live: testLive()})}</div>` : '')
+      + (column.states.length ? `<div class="lane-empty">Holds the cards that are ${column.states.map(esc).join(', ')}</div>`
+        : steps + `<button type="button" class="be-add" data-add-step="${index}">${actionIcon('plus')}<span>Add step</span></button>`)
+    const graphic = column.icon && (Object.hasOwn(ICON, column.icon) ? icon(column.icon) : esc(column.icon))
+    return `<section class="lane${column.highlight ? ' emphasis' : ''}${column.background || model.color ? ' tinted' : ''}" style="--lc:${esc(column.color || 'currentColor')}${column.background || model.color ? ';--tint:' + esc(column.background || model.color) : ''}" aria-label="${esc(column.name)}">
+      <button type="button" class="lane-head" data-sel="column:${index}" draggable="true" title="Edit this column, or drag it to move it">
+        ${graphic ? `<span class="ico">${graphic}</span>` : ''}<span class="lane-title">${esc(column.name || 'Unnamed column')}</span>${triggerMark(column.triggers)}<span class="count">${column.states.length ? column.states.length : column.steps.length}</span></button>
+      ${column.description ? `<div class="lane-sub">${esc(column.description)}</div>` : ''}
+      <div class="lane-body">${body}</div></section>`
+  }).join('')
+  setHtml(canvas, lanes + `<button type="button" class="lane be-ghost" data-be="add-column">${actionIcon('plus')}<span>Add column</span></button>`)
+  markSelection()
+  restoreFocus(canvas, focus)
+}
+
+// Preview the move in the canvas. Only a drop changes the draft.
+function dragAndDrop(canvas) {
+  let dragged=null, target=null, lifted=null, lanes=[]
+  function finish() {
+    lifted?.finish()
+    dragged=target=lifted=null
+  }
+  canvas.addEventListener('dragstart',event=>{
+    const part=event.target.closest?.('[data-sel][draggable=true]')
+    if(!part || !editor.model) return
+    const [kind,id]=part.dataset.sel.split(/:(.*)/s)
+    lanes=[...canvas.querySelectorAll('.lane:not(.be-ghost)')]
+    dragged={kind,id}
+    event.dataTransfer.effectAllowed='move'
+    event.dataTransfer.setData('text/plain',part.dataset.sel)
+    const column=kind==='column'
+    lifted=liftPanel(column ? lanes[Number(id)] : part,event,column ? lanes : [...canvas.querySelectorAll('.be-step,.be-add')])
+  })
+  canvas.addEventListener('dragover',event=>{
+    if(!lifted) return
+    if(event.target===lifted.space){event.preventDefault();return}
+    const lane=event.target.closest?.('.lane'), at=lanes.indexOf(lane)
+    if(dragged.kind==='column' && lane?.classList.contains('be-ghost')) {
+      target={index:lanes.length}
+      lifted.place(canvas,lane)
+    } else if(at<0) {target=null;return}
+    else if(dragged.kind==='column') {
+      const box=lane.getBoundingClientRect(), after=event.clientX>box.left+box.width/2
+      target={index:at+(after?1:0)}
+      lifted.place(canvas,after?lane.nextSibling:lane)
+    } else {
+      if(editor.model.columns[at].states.length){target=null;return}
+      const cards=[...lane.querySelectorAll('.be-step:not(.sort-lifted)')]
+      const before=cards.find(card=>event.clientY<card.getBoundingClientRect().top+card.offsetHeight/2)
+      const steps=editor.model.columns[at].steps
+      target={column:at,index:before ? steps.indexOf(before.dataset.sel.slice(5)) : steps.length}
+      const add=lane.querySelector('.be-add')
+      lifted.place(add.parentNode,before || add)
+    }
+    event.preventDefault()
+  })
+  canvas.addEventListener('drop',event=>{
+    if(!dragged || !target) return
+    event.preventDefault()
+    const {kind,id}=dragged, to=target
+    finish()
+    if(kind==='column') moveColumn(Number(id),to.index)
+    else placeStep(id,to.column,to.index)
+  })
+  canvas.addEventListener('dragend',finish)
+}
+
+function placeStep(id, columnIndex, index) {
+  const columns = editor.model.columns, from = columns.find(c => c.steps.includes(id)), to = columns[columnIndex]
+  if (!from || !to) return
+  const old = from.steps.indexOf(id)
+  from.steps.splice(old, 1)
+  to.steps.splice(from === to && old < index ? index - 1 : index, 0, id)
+  editor.selection = {kind: 'step', id}
+  changed({inspector: true})
+}
+
+function moveColumn(from, to) {
+  const columns = editor.model.columns
+  if (to === from || to === from + 1) return
+  const [column] = columns.splice(from, 1)
+  const at = to > from ? to - 1 : to
+  columns.splice(at, 0, column)
+  editor.selection = {kind: 'column', id: at}
+  changed({inspector: true})
+}
+
+function markSelection() {
+  const {kind, id} = editor.selection, key = kind === 'board' ? '' : kind + ':' + id
+  for (const part of $('be-canvas').querySelectorAll('[data-sel]')) {
+    const on = part.dataset.sel === key
+    part.setAttribute('aria-current', String(on))
+    ;(part.classList.contains('lane-head') ? part.closest('.lane') : part).classList.toggle('be-sel', on)
+  }
+}
+
+// A step drawn as a card: its icon and ID, its name, who works in it and where each outcome leads.
+function stepCard(id, column, bad) {
+  const step = findStep(id)?.step
+  if (!step) return `<div class="card tone-stop">Missing step ${esc(id)}</div>`
+  const now = editor.test && !editor.test.pending && editor.test.stage === id
+  const members = step.agents.map(member => `<span class="member" title="${esc(memberLabel(member))}">${configuredIcon(memberIcon(member))}</span>`).join('')
+  const start = id === editor.model.start
+  // The badge is neutral: on the board its colour says what kind of card it is.
+  const membersRun = step.agents.length > 1 ? (step.execution === 'sequential' ? 'in turn' : 'together') : ''
+  const routeLine = route => `<li><b>${esc(route.outcome || '?')}</b> → ${esc(destinationName(route.to))}${route.approval ? ' · asks you' : ''}${step.disabled && route === skipRoute(step) ? ' · followed while off' : ''}</li>`
+  return `<button type="button" class="card be-step${bad ? ' tone-stop' : ''}${now ? ' be-now' : ''}${step.disabled ? ' be-off' : ''}" style="--tc:${start ? 'var(--accent)' : 'var(--muted)'}" data-sel="step:${esc(id)}" draggable="true">
+    <span class="c-head"><span class="c-type">${configuredIcon(stepIconOf(step, column))}${start ? 'Start' : 'Step'}</span><span class="c-id">${esc(id)}</span>
+      <span class="c-state">${step.disabled ? 'off' : membersRun}</span></span>
+    <span class="c-title">${esc(step.name || id)}</span>
+    <span class="c-crew"><small>${step.agents.length === 1 ? '1 member' : step.agents.length + ' members'}</small>${members || '<i>add a member</i>'}</span>
+    <ul class="be-routes">${step.routes.map(routeLine).join('') || '<li><i>no routes yet</i></li>'}</ul></button>`
+}
+
+// The route a card follows through a step that is off: the one the step names, or its only one.
+const skipRoute = step => step.routes.find(route => route.outcome === step.whenDisabled) || (step.routes.length === 1 ? step.routes[0] : null)
+
+// The step's own icon when it names one, else the icon its members share, else its column's.
+const stepIconOf = (step, column) => step.marker?.icon || sharedIconOf(step, column)
+const sharedIconOf = (step, column) => {
+  const icons = step.agents.map(m => memberIcon(m))
+  return new Set(icons).size === 1 ? icons[0] : column.icon || 'reviewer'
+}
+// A member by its ID and primary skill.
+function memberLabel(member) {
+  const id = memberId(member)
+  return member.skill && member.skill !== id ? `${id} · ${member.skill}` : id
+}
+const skillDetail = id => (editor.choices?.skillDetails || []).find(s => s.id === id)
+const memberIcon = member => member.icon || skillDetail(member.skill)?.icon || 'reviewer'
+function destinationName(to) {
+  if (!to) return 'nowhere yet'
+  if (findStep(to)) return editor.model.name + ' / ' + stepName(to)
+  if (!to.startsWith('workspace/')) return to
+  const [, board, step] = to.split('/')
+  const target = routeBoard(board)
+  const name = target?.workspaceName || board
+  if (step) return name + ' / ' + (target?.stepDefinitions?.[step]?.name || step)
+  const start = target?.stepDefinitions?.[target.start]?.name || target?.start
+  return name + ' / ' + (start ? start + ' (board default)' : 'Board default')
+}
+
+function routeBoard(board) {
+  const workspace = editor.board.split('/')[0]
+  return data.repos.find(source => source.id === workspace + '/' + board)
+}
+
+// ---- Test a card: a demo card moved through the draft's routes, drawn as a real card -------------
+function startTest() {
+  editor.test = {stage: null, pending: null, visits: [], started: Date.now(), automatic: false}
+  enterStep(editor.model.start)
+}
+
+// A test on a step that a change removed starts again.
+function keepTestOnBoard() {
+  const test = editor.test
+  if (test && !findStep(test.pending?.from || test.stage) && !declaredStates().includes(test.stage) && !test.stage.startsWith('workspace/')) startTest()
+}
+
+function chooseOutcome(route) {
+  const test = editor.test, approval = route.approval
+  test.visits.at(-1).outcome = route.outcome
+  if (route.to === 'needs-human' || (approval && (approval.mode === 'always' || !test.automatic)))
+    test.pending = {from: test.stage, to: route.to === 'needs-human' ? test.stage : route.to, rework: approval?.onRework, question: approval?.question || TEST_QUESTION}
+  else enterStep(route.to)
+}
+
+function enterStep(id) {
+  const test = editor.test
+  test.stage = id
+  test.pending = null
+  const step = findStep(id)?.step
+  if (!step) return
+  test.visits.push({stepId: id, outcome: null})
+  // A step that is off runs nothing: the card follows the route the step names for it. A draft whose
+  // steps that are off lead only to each other stops at the one it comes back to.
+  const route = step.disabled && skipRoute(step), skipped = test.visits.filter(v => v.skipped && v.stepId === id).length
+  if (!route || skipped) return
+  test.visits.at(-1).skipped = true
+  chooseOutcome(route)
+}
+
+const testFinished = () => !editor.test.pending && !findStep(editor.test.stage)
+const testLive = () => !testFinished() && !editor.test.pending
+function testColumn() {
+  const test = editor.test, columns = editor.model.columns
+  const index = columns.findIndex(c => test.pending ? (test.pending.column ? c.name === test.pending.column : c.states.includes('needs-human')) : c.steps.includes(test.stage) || c.states.includes(test.stage))
+  return index >= 0 ? index : test.pending ? columns.findIndex(c => c.steps.includes(test.pending.from)) : -1
+}
+
+function testRepo() {
+  const model = editor.model
+  return {id: 'board-editor-test', name: model.name, columns: model.columns,
+    stepDefinitions: Object.fromEntries(stepsOf(model).map(s => [s.id, {name: s.name, disabled: s.disabled, agents: s.agents.map(memberId),
+      icons: Object.fromEntries(s.agents.map(m => [memberId(m), memberIcon(m)]))}]))}
+}
+
+// The card the engine would record: one run per member and visit, and the outcome each visit ended with.
+function testJob() {
+  const test = editor.test, at = i => new Date(test.started + i * 60000).toISOString()
+  const finished = testFinished(), running = !finished && !test.pending
+  const steps = [], events = []
+  test.visits.forEach((visit, i) => {
+    const step = findStep(visit.stepId)?.step
+    if (!step) return
+    const now = running && i === test.visits.length - 1
+    if (visit.skipped) events.push({at: at(i), text: `Skipped ${step.name}: the step is off`, stepId: visit.stepId})
+    else for (const member of step.agents) steps.push({step: memberId(member), status: now ? 'running' : 'done', started: at(i), ended: now ? null : at(i),
+      lastEventAt: at(i), outcome: visit.outcome, recent: ['simulated: nothing runs'], tool: 'test',
+      workspaceRun: {visit: i + 1, stepId: visit.stepId, stepName: step.name, icon: memberIcon(member)}})
+    if (visit.outcome) events.push({at: at(i), text: `${step.name}: ${visit.outcome}`, stepId: visit.stepId, outcome: visit.outcome})
+  })
+  const here = findStep(test.pending?.from || test.stage)?.step
+  return {id: '000-test-card', title: 'Test card', type: 'task', stage: test.pending ? 'needs-human' : test.stage, created: at(0), updated: at(test.visits.length),
+    ended: finished ? at(test.visits.length) : null, decision: null, steps, events, reviews: {}, history: [], running: {}, note: test.pending?.question || null, actions: [],
+    workflow: {workspace: 'test', visit: test.visits.length, stepName: here?.name, pausedAt: test.pending?.from,
+      activities: Object.fromEntries((here?.agents || []).map(m => [memberId(m), 'pending'])), icons: {}}}
+}
+
+function drawTestBar() {
+  const bar = $('be-test')
+  if (!bar) return
+  bar.hidden = !editor.test || !editor.model
+  if (bar.hidden) return setHtml(bar, '')
+  const test = editor.test, step = findStep(test.stage)?.step
+  const choice = (label, title = '', tone = '') => `<button type="button" class="btn ${tone}" data-test-act="${esc(label)}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</button>`
+  let html = '<b>Test card</b> '
+  if (test.pending) html += `<span>waits for you in <b>${esc(editor.model.columns[testColumn()]?.name || stepName(test.pending.from))}</b>: ${esc(test.pending.question)}</span><label class="sr" for="be-answer">Demo answer</label><input id="be-answer" placeholder="A demo answer">
+    ${choice('Send answer', 'Continue to ' + destinationName(test.pending.to), 'primary')}${test.pending.rework ? choice('Request changes', 'Back to ' + destinationName(test.pending.rework)) : ''}`
+  else if (step) html += `<span>in <b>${esc(step.name)}</b>: choose the outcome its members return</span>
+    ${step.routes.map(route => choice(route.outcome, route.when || '', 'primary')).join('')}
+    ${step.agents.length && !step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? choice('ASK', 'Pause for an answer, then follow the configured resume step.') : ''}`
+  else html += `<span>${test.stage.startsWith('workspace/') ? 'Handed over to ' + esc(destinationName(test.stage)) : 'Finished in <b>' + esc(test.stage) + '</b>'}.</span>`
+  const auto = stepsOf(editor.model).some(s => s.routes.some(r => r.approval?.mode === 'unless-auto'))
+  html += `<span class="be-test-end">${auto ? `<label class="be-check"><input type="checkbox" data-test-auto ${test.automatic ? 'checked' : ''}> Run as with --auto</label>` : ''}
+    ${choice('Restart', '', 'quiet')}${choice('End test', '', 'quiet')}</span>`
+  setHtml(bar, html)
+}
+
+function onTestAction(label) {
+  const test = editor.test, step = findStep(test.stage)?.step
+  if (label === 'End test') editor.test = null
+  else if (label === 'Restart') startTest()
+  else if (label === 'Send answer' || label === 'Request changes') {
+    const answer = $('be-answer')
+    if (!answer.value.trim()) { answer.setCustomValidity('Write a demo answer first.'); answer.reportValidity(); return }
+    enterStep(label === 'Send answer' ? test.pending.to : test.pending.rework)
+  } else if (label === 'ASK' && !step?.routes.some(r => r.outcome.toUpperCase() === 'ASK')) {
+    const target = step?.resumeAfterQuestion || editor.model.resumeAfterQuestion
+    chooseOutcome({outcome: 'ASK', to: target && target !== '@current' ? target : test.stage, approval: {mode:'always'}})
+    test.pending.column = step?.questionColumn || editor.model.questionColumn
+  }
+  else if (step) chooseOutcome(step.routes.find(r => r.outcome === label))
+  if (editor.view !== 'board') editor.view = 'board'
+  drawView()
+  showEditorStatus()
+  showTestCard()
+  $('be-test').querySelector('#be-answer, .btn.primary')?.focus()
+}
+
+const showTestCard = () => $('be-canvas').querySelector('.be-test-card')?.scrollIntoView({block: 'nearest', inline: 'nearest'})
+
+// ---- The panel: a form for what is selected ------------------------------------------------------
+// field() and act() return markup and remember what the input or button does.
+// A colour as the browser's colour picker takes it: six hex digits. A theme colour is read from the page.
+function hexOf(value) {
+  const text = /^var\(/.test(value || '') ? getComputedStyle(document.documentElement).getPropertyValue(value.slice(4, -1)).trim() : value || ''
+  return /^#[0-9a-f]{6}$/i.test(text) ? text : /^#[0-9a-f]{3}$/i.test(text) ? '#' + [...text.slice(1)].map(c => c + c).join('') : '#808080'
+}
+function optionMarkup(options, value) {
+  return options.map(item => Array.isArray(item)
+    ? `<option value="${esc(item[0])}"${item[2] ? ' data-custom' : ''} ${item[0] === value ? 'selected' : ''}>${esc(item[1])}</option>`
+    : `<optgroup label="${esc(item.group)}">${optionMarkup(item.options, value)}</optgroup>`).join('')
+}
+function colorOptions(current) {
+  const theme = [...THEME_COLORS]
+  const options = [['', 'Default'], {group: 'Theme (adapts to light & dark)', options: theme}]
+  if (current && !theme.some(([key]) => key === current)) {
+    if (Object.hasOwn(EXTRA_THEME_COLORS, current)) theme.push([current, EXTRA_THEME_COLORS[current]])
+    else options.push([current, /^#[0-9a-f]{3,6}$/i.test(current) ? `Custom (${current})` : current, true])
+  }
+  return options
+}
+function field(label, value, set, {type = 'text', hint = '', options = null, list = '', mono = false, rows = 0, placeholder = '', commit = false, color = false, inherited = '', glyph = undefined} = {}) {
+  const n = formFields.push(set) - 1, id = 'be-f' + n
+  const attrs = `id="${id}" data-f="${n}"${commit ? ' data-commit' : ''}${placeholder ? ` placeholder="${esc(placeholder)}"` : ''}${hint ? ` aria-describedby="${id}-hint"` : ''}`
+  const control = type === 'checkbox' ? `<input type="checkbox" ${attrs} ${value ? 'checked' : ''}>`
+    : options ? `<select ${attrs}>${optionMarkup(options, value)}</select>`
+    : rows ? `<textarea ${attrs} rows="${rows}" class="${mono ? 'mono' : ''}" spellcheck="${!mono}">${esc(value ?? '')}</textarea>`
+    : `<input type="${type}" ${attrs} value="${esc(value ?? '')}"${list ? ` list="${list}"` : ''} class="${mono ? 'mono' : ''}">`
+  const shown = glyph !== undefined ? `<span class="be-swatch"><i class="be-glyph" title="Shown">${configuredIcon(glyph)}</i>${control}</span>`
+    : !color ? control : `<span class="be-swatch"><input type="color" data-f="${n}"${inherited ? ` data-inherited="${esc(inherited)}"` : ''} class="${value ? '' : 'unset'}" value="${hexOf(value || inherited)}" aria-label="Pick ${esc(label.toLowerCase())}" title="Pick a custom colour">${control}</span>`
+  return type === 'checkbox'
+    ? `<label class="be-check">${control} ${esc(label)}${hint ? `<small id="${id}-hint">${esc(hint)}</small>` : ''}</label>`
+    : `<label class="be-field" for="${id}"><span>${esc(label)}</span>${shown}${hint ? `<small id="${id}-hint">${esc(hint)}</small>` : ''}</label>`
+}
+function act(label, run, {symbol = '', tone = '', title = ''} = {}) {
+  const n = formActions.push(run) - 1
+  return `<button type="button" class="btn ${tone}" data-a="${n}"${title ? ` title="${esc(title)}" aria-label="${esc(title)}"` : ''}>${symbol ? actionIcon(symbol) : ''}${label ? `<span>${esc(label)}</span>` : ''}</button>`
+}
+// The empty choice names the icon shown without one, and where that icon comes from.
+const iconOptions = (current, shown = '', from = '') => [['', shown ? `${shown} (${from})` : 'none'], ...Object.keys(ICON).map(name => [name, name]), ...(current && !Object.hasOwn(ICON, current) ? [[current, current]] : [])]
+
+// What had the focus, so a redraw can give it back: a field or button by its number, else the heading.
+function focusKey(host) {
+  const active = host.contains(document.activeElement) ? document.activeElement : null
+  return !active ? null : active.id ? '#' + active.id : active.dataset.a !== undefined ? `[data-a="${active.dataset.a}"]`
+    : active.dataset.sel ? `[data-sel="${CSS.escape(active.dataset.sel)}"]` : active.dataset.be ? `[data-be="${active.dataset.be}"]`
+    : active.dataset.addStep !== undefined ? `[data-add-step="${active.dataset.addStep}"]` : 'h2'
+}
+const restoreFocus = (host, key) => key && (host.querySelector(key) || host.querySelector('h2'))?.focus({preventScroll: true})
+
+function drawInspector() {
+  const host = $('be-form'), aside = $('be-inspector')
+  if (!host || !editor.model) return
+  const focus = focusKey(host), shown = JSON.stringify(editor.selection), top = aside.dataset.shown === shown ? aside.scrollTop : 0
+  formFields = []; formActions = []
+  if (monitorView === 'cards') {
+    host.innerHTML = cardTypeForm()
+    const selected = editor.cardType + ':' + editor.cardField
+    if (aside.dataset.shown !== selected) aside.scrollTop = 0
+    aside.dataset.shown = selected
+    restoreFocus(host, focus)
+    return
+  }
+  const {kind, id} = editor.selection
+  const step = kind === 'step' && findStep(id)?.step, column = kind === 'column' && editor.model.columns[id]
+  const html = column ? columnForm(id) : step ? stepForm(step) : boardForm()
+  const crumbs = [`<button type="button" data-sel="board">${esc(editor.model.name)}</button>`]
+  if (step) crumbs.push(`<span>${esc(editor.model.columns.find(c => c.steps.includes(step.id))?.name || '')}</span>`)
+  host.innerHTML = (kind === 'board' ? '' : `<nav class="be-crumbs" aria-label="Where you are">${crumbs.join('<i>›</i>')}</nav>`)
+    + html.replace('<h2>', '<h2 tabindex="-1">')
+  aside.dataset.shown = shown
+  aside.scrollTop = top
+  restoreFocus(host, focus)
+}
+
+function boardForm() {
+  const model = editor.model
+  return `<h2>${esc(model.name)} <small>board</small></h2>
+    <p class="metric-note">ID <code>${esc(model.id)}</code></p>
+    ${field('Name', model.name, v => { model.name = v })}
+    ${field('Uses a Git repository', (model.repository || 'required') !== 'none', on => { model.repository = on ? 'required' : 'none' }, {type: 'checkbox', hint: 'Cards work in a Git worktree and branch. Uncheck for analysis, discovery or operations boards that need no repository.'})}
+    ${field('Colour', model.color, v => { model.color = orNull(v) }, {color: true, placeholder: 'none', hint: 'Tints every column of the board. A column with a background of its own keeps that.'})}
+    ${taskField(model, 'Board instructions', 'board-instructions', INTENT_HINT)}
+    ${resumeField(model, true)}
+    ${field('Start step', model.start, v => { model.start = v }, {options: [...stepsOf(model).map(s => [s.id, s.name || s.id]),
+      ...(stepsOf(model).some(s => s.id === model.start) ? [] : [[model.start, model.start + ' (unknown)']])], hint: 'Used when a handoff chooses the board default. A handoff can also name a specific step. New cards enter through their source trigger.'})}
+    <div class="be-row">${field('Ask you after (step visits)', model.maxVisits, v => { model.maxVisits = Number(v) || 0 }, {type: 'number', hint: 'Stops a card that goes round.'})}
+      ${field('Ask you after (USD spent)', model.maxCostUsd ?? '', v => { model.maxCostUsd = v === '' ? null : Number(v) }, {type: 'number', placeholder: 'no limit', hint: 'As the CLIs report it.'})}</div>
+    <h3 class="be-h">How a change reaches cards</h3>
+    <ul class="be-notes"><li>Select a column or a step on the board to edit it. Every change is kept as a draft and checked by the rules the engine uses.</li>
+      <li><b>Test a card</b> moves a demo card through the draft. <b>Routes</b> and <b>YAML</b> show the draft another way.</li>
+      <li><b>Publish</b> writes the YAML in your checkout: commit it like any other change. A card that already started keeps the version it started with.</li>
+      <li>Every field is described in the <a href="/guide#handbook" target="_blank" rel="noopener">handbook ↗</a>.</li></ul>`
+}
+
+const INTENT_HINT = 'Every agent reads this file. Describe the board’s purpose, what counts as done and when to ask someone for a decision.'
+const INTENT_PLACEHOLDER = 'This board handles … for …\nIn scope: …\nOut of scope: …\nDone means: …'
+
+function resumeField(settings, board = false) {
+  const inherited = editor.model.resumeAfterQuestion
+  const options = [['', board ? 'Step that asked' : 'Board default · ' + (inherited && inherited !== '@current' ? stepName(inherited) : 'step that asked')],
+    ...(!board ? [['@current', 'Step that asked']] : []), ...stepsOf(editor.model).map(s => [s.id, s.name || s.id])]
+  const waiting = editor.model.columns.find(c => c.states.includes('needs-human'))?.name || 'Column of the step that asked'
+  const columns = [['', board ? waiting + ' (automatic)' : 'Board default · ' + (editor.model.questionColumn || waiting)],
+    ...editor.model.columns.map(c => [c.name, c.name])]
+  return field('Wait for an answer in', settings.questionColumn || '', v => { settings.questionColumn = orNull(v) },
+    {options: columns, hint: 'An agent’s question pauses the card in this column until someone answers.'})
+    + field('Resume after a question', (board && settings.resumeAfterQuestion === '@current' ? '' : settings.resumeAfterQuestion) || '', v => { settings.resumeAfterQuestion = orNull(v) },
+    {options, hint: 'The selected step receives the answer and continues the work.'})
+}
+
+async function openColumnYaml(column) {
+  const board = editor.board
+  if (editor.saving) await editor.saving
+  if (editor.board !== board) return
+  if (editor.edits !== (editor.state?.savedEdits ?? 0)) {
+    clearTimeout(editor.timer)
+    await saveDraft()
+  }
+  if (editor.board !== board || !editor.state?.files.some(f => f.path === column.file)) return
+  editor.file = column.file
+  editor.view = 'yaml'
+  drawView()
+  showEditorStatus()
+}
+
+function columnForm(index) {
+  const columns = editor.model.columns, column = columns[index]
+  const states = pickList('States', 'State', editor.choices.states, column.states, list => { column.states = list })
+  const move = by => () => { columns.splice(index + by, 0, ...columns.splice(index, 1)); editor.selection = {kind: 'column', id: index + by}; changed({inspector: true}) }
+  return `<div class="be-title"><h2>${esc(column.name || 'Column')} <small>column</small></h2><span class="be-order">${index > 0 ? act('', move(-1), {symbol: 'left', title: 'Move column left'}) : ''}${index < columns.length - 1 ? act('', move(1), {symbol: 'right', title: 'Move column right'}) : ''}${act('', () => deleteColumn(index), {symbol: 'trash', tone: 'quiet', title: 'Delete column'})}</span></div>
+    ${column.file ? act(column.file.slice(2), () => openColumnYaml(column), {tone: 'quiet', title: 'Edit this column’s YAML'}) : ''}
+    ${field('Name', column.name, v => { for (const owner of [editor.model, ...stepsOf(editor.model)]) {
+      if (column.name && owner.questionColumn === column.name) owner.questionColumn = v || null
+    } column.name = v })}
+    ${field('Description', column.description, v => { column.description = orNull(v) }, {hint: 'Under the column name on the board.'})}
+    <div class="be-row">${field('Icon', column.icon || '', v => { column.icon = orNull(v) }, {options: iconOptions(column.icon)})}
+      ${field('Icon colour', column.color || '', v => { column.color = orNull(v) }, {options: colorOptions(column.color), color: true, hint: 'Theme colours adapt to light and dark mode. Click the swatch for a custom colour.'})}</div>
+    ${field('Background', column.background, v => { column.background = orNull(v) }, {color: true, inherited: editor.model.color, placeholder: 'inherit', hint: 'Tints this column. Empty: the board’s colour.'})}
+    ${field('Text when empty', column.emptyText, v => { column.emptyText = orNull(v) })}
+    ${column.states.includes('needs-human') ? field('Frame the cards while one waits for you', column.highlight, v => { column.highlight = v }, {type: 'checkbox', hint: 'Every card here gets a frame in the column’s colour, and the heading stands out, as Needs you does on the board.'}) : ''}
+    ${!column.states.length ? taskField(column, 'Column instructions', column.name, 'Read by every agent in every step in this column.') : ''}
+    ${!column.states.length ? field('Leave these steps out of the path', column.compact, v => { column.compact = v }, {type: 'checkbox', hint: 'Cards in this column show no row of step marks, and the rows on other cards skip these steps.'}) : ''}
+    ${!column.states.length ? triggerFields(column) : ''}
+    ${column.steps.length ? `<p class="metric-note">Holds ${column.steps.length} ${column.steps.length === 1 ? 'step' : 'steps'}: select one on the board to edit it.</p>`
+      : `${states}
+        <p class="metric-note">The end and waiting states whose cards are shown here. A column holds either steps or states: with no state, add a step to it on the board.</p>`}`
+}
+
+// Where new cards come in: a list on the column, added and removed like a step's routes. A source
+// reaches one column, so choosing it here takes it off the column that had it.
+const triggerSources = [
+  ['mcp', 'An agent CLI', '/factory in Claude Code, Codex or Copilot, over MCP.'],
+  ['dashboard', 'The dashboard', 'Start under Jobs, and New card on the board.'],
+]
+
+function triggerFields(column) {
+  const triggers = column.triggers || (column.triggers = [])
+  const holder = source => editor.model.columns.find(c => c !== column && (c.triggers || []).some(t => t.source === source))
+  const take = source => { for (const other of editor.model.columns) if (other !== column) other.triggers = (other.triggers || []).filter(t => t.source !== source) }
+  const free = triggerSources.map(([s]) => s).filter(s => !triggers.some(t => t.source === s))
+  const rows = triggers.map((trigger, i) => {
+    const options = triggerSources.filter(([s]) => s === trigger.source || free.includes(s))
+      .map(([s, label]) => [s, label + (holder(s) ? ` (moves it from ${holder(s).name})` : '')])
+    // A source for later (jira, github, …) stays as the YAML has it.
+    if (!triggerSources.some(([s]) => s === trigger.source)) options.push([trigger.source, trigger.source + ' (starts no cards yet)'])
+    const remove = () => { triggers.splice(i, 1); changed({inspector: true}) }
+    return `<div class="be-card"><div class="be-card-head"><span class="ico">${triggerIcon(trigger.source)}</span><b>${esc(triggerLabel(trigger.source))}</b>
+        <span class="be-order">${act('', remove, {symbol: 'trash', tone: 'quiet', title: 'Remove trigger'})}</span></div>
+      ${field('Source', trigger.source, v => { take(v); trigger.source = v; changed({inspector: true}) },
+        {options, hint: triggerSources.find(([s]) => s === trigger.source)?.[2] || ''})}</div>`
+  }).join('')
+  const add = () => {
+    const source = free.find(s => !holder(s)) || free[0]
+    take(source)
+    triggers.push({source, settings: null})
+    changed({inspector: true})
+  }
+  return `<h3 class="be-h">Triggers <small>where new cards come in</small></h3>
+    ${rows || '<p class="metric-note">No trigger: cards reach this column only by a route.</p>'}
+    ${free.length ? `<div class="be-actions">${act('Trigger', add, {symbol: 'plus'})}</div>`
+      : '<p class="metric-note">Both sources that start cards today are on this column, so there is none left to add.</p>'}
+    <p class="metric-note">A new card enters this column’s first step. Where it goes next is set by the steps’ routes.</p>`
+}
+
+async function deleteColumn(index) {
+  const column = editor.model.columns[index]
+  if (column.steps.length && !await confirmAction({title: 'Delete this column and its steps?', icon: 'trash', yes: 'Yes, delete them', no: 'No, keep them',
+    html: `<p><b>${esc(column.name)}</b> holds ${column.steps.map(id => esc(stepName(id))).join(', ')}. They are removed from the draft, with their routes.</p>`})) return
+  editor.model.steps = editor.model.steps.filter(entry => !column.steps.includes(entry.step.id))
+  for (const id of column.steps) updateStepReferences(id, null)
+  for (const owner of [editor.model, ...stepsOf(editor.model)]) if (owner.questionColumn === column.name) owner.questionColumn = null
+  editor.model.columns.splice(index, 1)
+  editor.selection = {kind: 'board'}
+  changed({inspector: true})
+}
+
+function stepForm(step) {
+  const model = editor.model, column = model.columns.find(c => c.steps.includes(step.id)) || model.columns[0], position = column.steps.indexOf(step.id)
+  const stepColumns = model.columns.map((c, i) => [i, c]).filter(([, c]) => !c.states.length)
+  const move = by => () => { column.steps.splice(position + by, 0, ...column.steps.splice(position, 1)); changed({inspector: true}) }
+  return `<div class="be-title"><h2>${esc(step.name || step.id)} <small>step</small></h2><span class="be-order">${position > 0 ? act('', move(-1), {symbol: 'up', title: 'Move up in its column'}) : ''}${position < column.steps.length - 1 ? act('', move(1), {symbol: 'down', title: 'Move down in its column'}) : ''}${act('', () => deleteStep(step), {symbol: 'trash', tone: 'quiet', title: 'Delete step'})}</span></div>
+    <div class="be-row">${field('Name', step.name, v => { step.name = v })}
+      ${field('ID', step.id, (v, input) => renameStep(step, v, input), {mono: true, commit: true, hint: 'Routes lead to this ID.'})}</div>
+    ${field('Members run', step.execution, v => { step.execution = v }, {options: [['parallel', 'together'], ['sequential', 'one after another, in the order below']]})}
+    ${field('Run this step', !step.disabled, on => { step.disabled = !on; changed({inspector: true}) }, {type: 'checkbox', hint: 'Uncheck to switch the step off. Its members then run nothing, and a card that reaches it moves straight on by one of its routes.'})}
+    ${step.disabled && step.routes.length > 1 ? field('While off, cards follow', step.whenDisabled || '', v => { step.whenDisabled = orNull(v); changed() }, {options: [...(step.routes.some(r => r.outcome === step.whenDisabled) ? [] : [['', 'choose an outcome']]), ...step.routes.filter(r => r.outcome).map(r => [r.outcome, `${r.outcome} → ${destinationName(r.to)}`])], hint: 'The card moves on as if the step had returned this outcome.'}) : ''}
+    ${field('Icon', step.marker?.icon || '', v => { const icon = orNull(v), label = step.marker?.label ?? null
+      // A marker needs a label: one made here for its icon is labelled with the step's ID, and goes when it has neither.
+      step.marker = icon || label ? {label: label ?? step.id, icon} : null }, {options: iconOptions(step.marker?.icon, sharedIconOf(step, column), step.agents.length && new Set(step.agents.map(m => memberIcon(m))).size === 1 ? 'its members\' icon' : 'its column\'s icon'), glyph: stepIconOf(step, column), hint: 'Drawn on the step\'s card and on its outcomes.'})}
+    <div class="be-row">${field('Default models for this step', step.models.join(', '), v => { step.models = csv(v) }, {mono: true, placeholder: 'Use the card’s starting model', hint: 'Agents inherit this list unless they set their own. First model, then fallbacks in order.'})}
+      ${field('Default effort', step.effort || '', v => { step.effort = orNull(v) }, {options: [['', 'CLI default'], ['low', 'low'], ['medium', 'medium'], ['high', 'high'], ['max', 'max']], hint: 'Reasoning effort passed to Claude, Codex or Copilot when supported.'})}</div>
+    ${step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? '<p class="metric-note">The explicit ASK route handles questions for this step.</p>' : resumeField(step)}
+    ${taskField(step, 'Shared step instructions', step.id + '-shared', 'Read by every member in this step.')}
+    <h3 class="be-h">Members <small>skills and subagents that do the work</small></h3>
+    ${step.agents.map((member, i) => memberForm(step, member, i)).join('') || '<p class="metric-note">No member yet: add a member and assign its skill.</p>'}
+    <div class="be-actions">${act('Member', () => addMember(step), {symbol: 'plus'})}</div>
+    <h3 class="be-h">Routes <small>where each outcome sends the card</small></h3>
+    <p class="metric-note">A member picks one outcome by its description. The first route in the list wins when members disagree. Any member can also ask you (ASK) without a route. A single route named <code>completed</code> needs no choice.</p>
+    ${step.routes.map((route, i) => routeForm(step, route, i)).join('')}
+    <div class="be-actions">${act('Route', () => { step.routes.push({outcome: step.routes.length ? '' : 'completed', when: null, to: '', approval: null}); changed({inspector: true}) }, {symbol: 'plus'})}</div>
+    <h3 class="be-h">Place</h3>
+    ${field('Column', model.columns.indexOf(column), v => moveStep(step, column, model.columns[Number(v)]), {options: stepColumns.map(([i, c]) => [i, c.name])})}`
+}
+
+function memberForm(step, member, index) {
+  function updateWriter(oldId, newId) {
+    if (oldId === newId) return
+    for (const type of Object.values(editor.model.cardTypes || {}))
+      for (const f of type.fields) if (f.fillAt === step.id && f.writer === oldId) {
+        f.writer = newId
+        if (!newId) f.fillAt = null
+      }
+  }
+  const setId = (key, value) => {
+    const old = memberId(member)
+    member[key] = value
+    updateWriter(old, memberId(member))
+  }
+  const remove = () => { updateWriter(memberId(member), null); step.agents.splice(index, 1); changed({inspector: true}) }
+  const move = by => () => { step.agents.splice(index + by, 0, ...step.agents.splice(index, 1)); changed({inspector: true}) }
+  const order = `${index > 0 ? act('', move(-1), {symbol: 'up', title: 'Earlier'}) : ''}${index < step.agents.length - 1 ? act('', move(1), {symbol: 'down', title: 'Later'}) : ''}${act('', remove, {symbol: 'trash', tone: 'quiet', title: 'Remove member'})}`
+  const head = `<div class="be-card-head"><span class="member">${configuredIcon(memberIcon(member))}</span><b>${esc(memberLabel(member))}</b><span class="be-order">${order}</span></div>`
+  const details = editor.choices?.skillDetails || []
+  const skillOptions = [['', 'choose a skill (optional)'], ...details.map(s => [s.id, `${s.id} (${s.scope})`])]
+  if (member.skill && !details.some(s => s.id === member.skill)) skillOptions.push([member.skill, member.skill + ' (not found)'])
+  const profile = skillDetail(member.skill)
+  const accessDefault = profile?.access ? `default from skill (${profile.access})` : 'default (write)'
+  const effortDefault = profile?.effort ? `from skill (${profile.effort})` : step.effort ? `from step (${step.effort})` : 'CLI default'
+  const modelHint = profile?.models?.length ? `skill's: ${profile.models.join(', ')}` : inheritedModels(step)
+  return `<div class="be-card">${head}
+    <div class="be-row">${field('Skill', member.skill || '', v => setId('skill', orNull(v)), {options: skillOptions, hint: profile?.description || 'Primary skill or subagent defining how this member works.'})}
+      ${field('Member ID', member.id || '', v => setId('id', v), {mono: true, commit: true, placeholder: member.skill ? member.skill.split('/').pop() : 'needed without a skill'})}</div>
+    ${field('Name', member.name || '', v => { member.name = orNull(v) }, {placeholder: profile?.title || ''})}
+    ${field('Description', member.description || '', v => { member.description = orNull(v) }, {rows: 2, placeholder: profile?.description || ''})}
+    <div class="be-row">${field('Access', member.access || '', v => { member.access = orNull(v) }, {options: [['', accessDefault], ['read-only','read-only'], ['write','write']]})}
+      ${field('Effort', member.effort || '', v => { member.effort = orNull(v) }, {options: [['', effortDefault], ['low', 'low'], ['medium', 'medium'], ['high', 'high'], ['max', 'max']]})}</div>
+    ${field('Models', member.models.join(', '), v => { member.models = csv(v) }, {mono: true, placeholder: modelHint, hint: 'First choice, followed by fallbacks in order.'})}
+    ${taskField(member, 'Extra instructions', step.id + '-' + memberId(member), 'Optional local instructions read alongside the skill.')}
+    ${pickList('Supporting skills', 'Skill', editor.choices.skills, member.skills, list => { member.skills = list })}
+    ${field('Icon', member.icon || '', v => { member.icon = orNull(v) }, {options: iconOptions(member.icon, profile?.icon || 'reviewer', profile?.icon ? 'from skill' : 'default'), glyph: memberIcon(member)})}</div>`
+}
+
+// The models a member runs on when it names none: the step's, else the card's.
+const inheritedModels = step => step.models.length ? `step's: ${step.models.join(', ')}` : 'the card\'s model'
+
+// Optional task instructions in instructions/, written here, or none when the skill's own text is enough.
+function taskField(target, label, base, hint) {
+  const texts = editor.model.texts, files = [...new Set([...Object.keys(editor.choices.taskTexts), ...Object.keys(texts)])].sort()
+  const current = target.instructions || ''
+  const board = target === editor.model
+  const options = [...(board && current ? [] : [['', board ? 'Choose a file' : 'none']]), ...files.map(f => [f, f.replace('./instructions/', '')]),
+    ...(current && !files.includes(current) ? [[current, current]] : []), ['+new', 'New instruction file…']]
+  const select = field(label, current, v => {
+    if (v !== '+new') { target.instructions = v || (label === 'Extra instructions' ? '' : null); return }
+    const name = uniqueTaskFile(base)
+    texts[name] = ''
+    target.instructions = name
+  }, {options, hint})
+  if (!current) return select
+  const content = texts[current] ?? editor.choices.taskTexts[current]
+  if (content !== undefined) return select + field('Text of ' + current.replace('./instructions/', ''), content, v => { texts[current] = v }, {rows: 7})
+  return select + '<p class="metric-note">Edit this file in its folder or under Skills.</p>'
+}
+
+function uniqueTaskFile(base) {
+  const slug = base.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^[^A-Za-z]+/, '') || 'task'
+  const taken = new Set([...Object.keys(editor.choices.taskTexts), ...Object.keys(editor.model.texts)])
+  for (let n = 1; ; n++) { const name = `./instructions/${slug}${n > 1 ? '-' + n : ''}.md`; if (!taken.has(name)) return name }
+}
+
+// Several of a known set (a member's skills and tools, a column's states), edited as a list like a step's
+// routes: each chosen one is a row with its choice and a bin, and the button adds the next free one.
+function pickList(legend, noun, names, chosen, set) {
+  if (!names.length) return ''
+  const free = names.filter(name => !chosen.includes(name))
+  const rows = chosen.map((name, i) => {
+    const options = [name, ...free].map(n => [n, n])
+    const n = formFields.push(v => { set(chosen.map((c, at) => at === i ? v : c)); changed({inspector: true}) }) - 1
+    return `<div class="be-card be-pick"><div class="be-card-head"><select data-f="${n}" id="be-f${n}" aria-label="${esc(noun)}">${options.map(([key, text]) => `<option value="${esc(key)}" ${key === name ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select>
+      <span class="be-order">${act('', () => { set(chosen.filter((_, at) => at !== i)); changed({inspector: true}) }, {symbol: 'trash', tone: 'quiet', title: 'Remove ' + noun.toLowerCase()})}</span></div></div>`
+  }).join('')
+  return `<h3 class="be-h">${esc(legend)}</h3>${rows || `<p class="metric-note">None added.</p>`}
+    ${free.length ? `<div class="be-actions">${act(noun, () => { set([...chosen, free[0]]); changed({inspector: true}) }, {symbol: 'plus'})}</div>` : ''}`
+}
+
+function routeForm(step, route, index) {
+  const model = editor.model
+  const targets = [['', 'choose where it goes'],
+    ...stepsOf(model).map(s => [s.id, destinationName(s.id)]),
+    ...declaredStates().filter(s => !['failed', 'stopped'].includes(s)).map(s => [s, 'State · ' + s]),
+    ...editor.choices.boards.flatMap(to => {
+      const board = routeBoard(to.slice(10))
+      const steps = (board?.columns || []).flatMap(column => column.steps || [])
+      return [to, ...steps.map(id => to + '/' + id)].map(value => [value, destinationName(value)])
+    })]
+  if (route.to && !targets.some(([key]) => key === route.to)) targets.push([route.to, route.to + ' (unknown)'])
+  const remove = () => { if (step.whenDisabled === route.outcome) step.whenDisabled = null; step.routes.splice(index, 1); changed({inspector: true}) }
+  const move = by => () => { step.routes.splice(index + by, 0, ...step.routes.splice(index, 1)); changed({inspector: true}) }
+  // The outcome a step follows while it is off is named by its ID: a rename takes it along.
+  const rename = v => { const named = step.whenDisabled && step.whenDisabled === route.outcome; route.outcome = v.trim(); if (named) step.whenDisabled = orNull(route.outcome) }
+  const approval = route.approval
+  const back = stepIndex(route.to) >= 0 && stepIndex(route.to) < stepIndex(step.id)
+  return `<div class="be-card"><div class="be-card-head"><b>${esc(route.outcome || 'New outcome')}</b><span class="metric-note">→ ${esc(destinationName(route.to))}${back ? ' · sends the card back' : ''}</span>
+      <span class="be-order">${index > 0 ? act('', move(-1), {symbol: 'up', title: 'Earlier: wins over the routes below'}) : ''}${index < step.routes.length - 1 ? act('', move(1), {symbol: 'down', title: 'Later'}) : ''}${act('', remove, {symbol: 'trash', tone: 'quiet', title: 'Remove route'})}</span></div>
+    ${field('Outcome', route.outcome, rename, {mono: true, placeholder: 'PASS, CHANGES, …'})}
+    ${field('Leads to', route.to, v => { route.to = v }, {options: targets})}
+    ${route.outcome === 'completed' ? '' : field('When', route.when, v => { route.when = orNull(v) }, {rows: 2, hint: 'What the agent reads to choose this outcome.'})}
+    ${field('Ask me before it moves on', !!approval, on => { route.approval = on ? {mode: 'always', question: null, onRework: null} : null; changed({inspector: true}) }, {type: 'checkbox'})}
+    ${approval ? `<div class="be-row">${field('When to ask', approval.mode, v => { approval.mode = v }, {options: [['always', 'always'], ['unless-auto', 'only on a manual run']]})}
+      ${field('On “request changes”, go to', approval.onRework || '', v => { approval.onRework = orNull(v) }, {options: [['', 'no change requests'], ...stepsOf(model).map(s => [s.id, s.name || s.id])]})}</div>
+      ${field('Question', approval.question, v => { approval.question = orNull(v) }, {placeholder: 'empty: show the reports behind the outcome'})}` : ''}</div>`
+}
+
+const stepIndex = id => editor.model.columns.flatMap(c => c.steps).indexOf(id)
+
+// ---- Changes that touch more than one place -----------------------------------------------
+// An ID is taken over only when it is free: two steps with one ID could not be told apart again.
+function idRefused(input, id, taken) {
+  const reason = !/^[A-Za-z][A-Za-z0-9_-]*$/.test(id) ? 'Start with a letter; use letters, digits, - or _.' : taken ? 'Another one already has this ID.' : ''
+  input.setCustomValidity(reason)
+  if (reason) input.reportValidity()
+  return !!reason
+}
+
+function updateStepReferences(old, id) {
+  for (const type of Object.values(editor.model.cardTypes || {})) {
+    for (const field of type.fields.filter(f => f.fillAt === old)) {
+      field.fillAt = id
+      if (!id) field.writer = null
+    }
+  }
+  for (const settings of [editor.model, ...stepsOf(editor.model)])
+    if (settings.resumeAfterQuestion === old) settings.resumeAfterQuestion = id
+}
+
+function renameStep(step, id, input) {
+  const old = step.id, model = editor.model
+  if (id === old || idRefused(input, id, stepsOf(model).some(s => s !== step && s.id === id))) return
+  step.id = id
+  for (const column of model.columns) column.steps = column.steps.map(s => s === old ? id : s)
+  updateStepReferences(old, id)
+  if (model.start === old) model.start = id
+  for (const other of stepsOf(model)) for (const route of other.routes) {
+    if (route.to === old) route.to = id
+    if (route.approval?.onRework === old) route.approval.onRework = id
+  }
+  if (editor.test) for (const visit of editor.test.visits) if (visit.stepId === old) visit.stepId = id
+  if (editor.test?.stage === old) editor.test.stage = id
+  editor.selection = {kind: 'step', id}
+}
+
+function moveStep(step, from, to) {
+  if (!to || to === from) return
+  from.steps = from.steps.filter(s => s !== step.id)
+  to.steps.push(step.id)
+  changed({inspector: true})
+}
+
+async function deleteStep(step) {
+  const model = editor.model, incoming = stepsOf(model).filter(s => s !== step && s.routes.some(r => r.to === step.id)).map(s => s.name || s.id)
+  if (!await confirmAction({title: 'Delete this step?', icon: 'trash', yes: 'Yes, delete it', no: 'No, keep it',
+    html: `<p><b>${esc(step.name || step.id)}</b> is removed from the draft.${incoming.length ? ` Routes from ${incoming.map(esc).join(', ')} still lead to it: change them before you publish.` : ''}</p>`})) return
+  model.steps = model.steps.filter(entry => entry.step !== step)
+  updateStepReferences(step.id, null)
+  for (const column of model.columns) column.steps = column.steps.filter(s => s !== step.id)
+  editor.selection = {kind: 'board'}
+  changed({inspector: true})
+}
+
+function uniqueId(base, taken) {
+  for (let n = 1; ; n++) { const id = n > 1 ? `${base}-${n}` : base; if (!taken.includes(id)) return id }
+}
+
+function addStep(columnIndex) {
+  const model = editor.model, column = model.columns[columnIndex]
+  const id = uniqueId('step', stepsOf(model).map(s => s.id))
+  const all = model.columns.flatMap(c => c.steps), after = column.steps.at(-1) ?? all.filter(s => stepIndex(s) < columnIndex).at(-1)
+  const next = all[all.indexOf(after) + 1]
+  model.steps.push({file: null, step: {id, instructions: null, name: 'New step', marker: null, execution: 'parallel', disabled: false, whenDisabled: null, agents: [], models: [], effort: null,
+    routes: [{outcome: 'completed', when: null, to: next || declaredStates().find(s => s === 'done') || '', approval: null}]}})
+  column.steps.push(id)
+  editor.selection = {kind: 'step', id}
+  changed({inspector: true})
+}
+
+function addMember(step) {
+  step.agents.push({id: '', skill: null, instructions: '', skills: [], models: [], effort: null, icon: null,
+    name: null, description: null, access: null})
+  changed({inspector: true})
+}
+
+function addColumn() {
+  const taken = [
+    ...editor.model.columns.map(c => c.file), ...Object.keys(editor.model.texts), ...Object.keys(editor.choices.taskTexts),
+    ...(editor.state?.files || []).map(f => f.path)
+  ].filter(Boolean).map(path => path.split('/').pop().replace(/\.(yaml|md)$/, ''))
+  const id = uniqueId('column', taken), instructions = './instructions/' + id + '.md'
+  editor.model.texts[instructions] = ''
+  editor.model.columns.push({file: './columns/' + id + '.yaml', instructions, name: 'New column', description: null, icon: null, color: 'var(--accent)', emptyText: null, highlight: false, compact: false, steps: [], states: [], triggers: []})
+  editor.selection = {kind: 'column', id: editor.model.columns.length - 1}
+  changed({inspector: true})
+}
+
+// ---- Events --------------------------------------------------------------------------------
+function onEditorInput(event) {
+  if (event.target.matches('[data-test-auto]')) { editor.test.automatic = event.target.checked; return }
+  if (event.target.id === 'be-answer') { event.target.setCustomValidity(''); return }
+  if (event.target.id === 'be-code-text') {
+    if (event.type !== 'input') return
+    paintCode()
+    clearTimeout(editor.codeTimer)
+    editor.pendingCode = {id:editor.board, path:event.target.dataset.path, value:event.target.value}
+    editor.codeTimer = setTimeout(flushCode, CODE_DELAY_MS)
+    return showEditorStatus()
+  }
+  const n = event.target.dataset?.f
+  if (n === undefined || !formFields[n]) return
+  // Text is applied as it is typed; a menu or a box when it changes. An ID is applied when the field
+  // is left, so a half-typed one never renames anything.
+  const commit = event.target.dataset.commit !== undefined
+  const typing = event.type === 'input' && !commit && event.target.matches('input:not([type=checkbox]), textarea')
+  const picking = event.type === 'change' && (commit || event.target.matches('select, input[type=checkbox]'))
+  if (!typing && !picking) return
+  // A colour is one value in two controls: the swatch picker and either a theme-colour menu or a hex box.
+  const pair = event.target.closest('.be-swatch')?.querySelectorAll('[data-f]')
+  if (pair?.length === 2) {
+    const [picker, companion] = pair
+    if (event.target === picker) {
+      if (companion.tagName === 'SELECT') {
+        let custom = companion.querySelector('option[data-custom]')
+        if (!custom) { custom = document.createElement('option'); custom.dataset.custom = ''; companion.append(custom) }
+        custom.value = picker.value
+        custom.textContent = `Custom (${picker.value})`
+      }
+      companion.value = picker.value
+    } else picker.value = hexOf(companion.value || picker.dataset.inherited || '')
+    picker.classList.toggle('unset', !companion.value)
+  }
+  formFields[n](event.target.type === 'checkbox' ? event.target.checked : event.target.value, event.target)
+  changed({inspector: picking})
+}
+
+function syncColorSwatches() {
+  for (const swatch of document.querySelectorAll('#be-form .be-swatch')) {
+    const [picker, companion] = swatch.querySelectorAll('[data-f]')
+    if (picker?.type === 'color' && companion) picker.value = hexOf(companion.value || picker.dataset.inherited || '')
+  }
+}
+new MutationObserver(syncColorSwatches).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']})
+
+async function onEditorClick(event) {
+  // A click here is the editor's own: the dashboard would take a step, drawn as a card, for a job's card.
+  event.stopPropagation()
+  if (event.target.closest('.be-test-card')) return
+  const target = event.target.closest('button') || event.target.closest('#be-canvas section.lane')?.querySelector('.lane-head')
+  if (!target) return
+  if (target.dataset.openBoard) return switchEditorBoard(target.dataset.openBoard)
+  if (target.dataset.cardType || target.dataset.cardField !== undefined) {
+    if (target.dataset.cardType) editor.cardType = target.dataset.cardType
+    editor.cardField = target.dataset.cardField ?? null
+    drawEditor()
+    $('be-form h2')?.focus({preventScroll: true})
+    if (matchMedia('(max-width:1100px)').matches) $('be-form').scrollIntoView({block:'nearest'})
+    return
+  }
+  if (target.dataset.a !== undefined) return formActions[target.dataset.a]?.()
+  if (target.dataset.testAct) return onTestAction(target.dataset.testAct)
+  const select = target.dataset.sel
+  if (select) {
+    const [kind, id] = select.split(/:(.*)/s)
+    editor.selection = {kind, id: kind === 'column' ? Number(id) : id}
+    if (editor.view !== 'board' && kind !== 'board') { editor.view = 'board'; drawView(); showEditorStatus() }
+    markSelection()
+    drawInspector()
+    drawCheck()
+    return
+  }
+  if (target.dataset.view) { editor.view = target.dataset.view; drawView(); return showEditorStatus() }
+  if (target.dataset.fileView) { editor.file = target.dataset.fileView; return drawCode() }
+  if (target.dataset.addStep !== undefined) return addStep(Number(target.dataset.addStep))
+  const command = target.dataset.be
+  if (command === 'add-column') return addColumn()
+  if (command === 'test') {
+    if (editor.test) editor.test = null
+    else { startTest(); editor.view = 'board' }
+    drawView()
+    showEditorStatus()
+    showTestCard()
+    return $('be-test').querySelector('.btn.primary, #be-answer')?.focus()
+  }
+  if (command === 'new') return openNewBoard(target)
+  if (command === 'publish') return once(target, publishDraft)
+  if (command === 'discard') return once(target, discardDraft)
+}
+
+async function publishDraft() {
+  if (editor.timer) { clearTimeout(editor.timer); editor.timer = null; await saveDraft() }
+  const state = editor.state
+  if (state.problem || state.stale || !state.changes?.length) return showEditorStatus()
+  const changes = state.changes.map(c => `<li><code>${esc(c.path.replace('./', ''))}</code> ${esc(c.kind)}</li>`).join('')
+  if (!await confirmAction({title: 'Publish this board?', icon: 'save', yes: 'Yes, publish', no: 'Not yet', tone: 'primary',
+    html: `<p>These files of the board change:</p><ul>${changes}</ul>
+      <p>Cards that already started keep the version they started with. New cards use this one.</p>`})) return
+  const response = await editorPost('publish', {id: editor.board, base: null, model: null})
+  if (!response.ok) { editor.error = await response.text(); return showEditorStatus() }
+  await openEditorBoard(editor.board)
+  $('be-status').textContent = 'Published. New cards on this board use it.'
+}
+
+async function discardDraft() {
+  if (!await confirmAction({title: 'Discard the draft?', icon: 'trash', yes: 'Yes, discard it', no: 'No, keep it',
+    html: '<p>Every change since the last publish is dropped. The board\'s files stay as they are.</p>'})) return
+  clearTimeout(editor.timer); editor.timer = null
+  await editor.saving
+  const response = await editorPost('discard', {id: editor.board, base: null, model: null})
+  if (!response.ok) { editor.error = await response.text(); return showEditorStatus() }
+  await openEditorBoard(editor.board)
+}
+
+// A new board: empty, or from the Dark Factory template, as Kugg's first start makes it.
+async function openNewBoard(trigger) {
+  const workspace = editor.workspace
+  if (!workspace) { location.hash = 'view-workspaces'; return }
+  const dialog = document.createElement('dialog')
+  dialog.className = 'skill-editor'
+  dialog.setAttribute('aria-labelledby', 'be-new-title')
+  dialog.innerHTML = `<form><h2 id="be-new-title">New board</h2>
+    <label><span>Name</span><input name="name" class="prose" required maxlength="100" placeholder="Support triage"></label>
+    <label><span>ID <small>the board’s folder in the workspace and how commands name the board</small></span><input name="id" required maxlength="60" pattern="[A-Za-z][A-Za-z0-9_\\-]*" class="mono"></label>
+    <fieldset class="be-set"><legend>Start from</legend>
+      <label class="check"><input type="radio" name="from" value="empty" checked> One step and its end states, to build up yourself</label>
+      <label class="check"><input type="radio" name="from" value="template"> The Dark Factory: intake, spec, build, checks, review, approve, merge</label></fieldset>
+    <label class="check"><input type="checkbox" name="usesRepository" checked> Uses a Git repository <small>uncheck for analysis, discovery or operations boards that need no repository</small></label>
+    <label><span>What this board is for <small>optional · ${esc(INTENT_HINT)}</small></span><textarea name="instructions" class="prose" rows="5" maxlength="20000" placeholder="${esc(INTENT_PLACEHOLDER)}"></textarea></label>
+    <p role="status"></p><footer><button type="submit" class="btn primary">${buttonLabel('plus', 'Create board')}</button><button type="button" class="btn">Cancel</button></footer></form>`
+  const form = dialog.querySelector('form'), status = form.querySelector('[role=status]'), create = form.querySelector('[type=submit]')
+  let typedId = false
+  form.elements.name.oninput = () => { if (!typedId) form.elements.id.value = form.elements.name.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '') }
+  form.elements.id.oninput = () => { typedId = true }
+  form.querySelector('[type=button]').onclick = () => dialog.close()
+  dialog.onclose = () => { dialog.remove(); if (trigger.isConnected) trigger.focus() }
+
+  form.onsubmit = event => {
+    event.preventDefault()
+    if (!form.reportValidity()) return
+    once(create, async () => {
+      status.textContent = 'Creating…'
+      const response = await editorPost('create', {repository: '@workspace/' + workspace, id: form.elements.id.value,
+        name: form.elements.name.value, template: form.elements.from.value === 'template',
+        repositoryMode: form.elements.usesRepository.checked ? 'required' : 'none', instructions: orNull(form.elements.instructions.value)})
+      if (!response.ok) { status.textContent = await response.text(); return }
+      const {id} = await response.json()
+      dialog.close()
+      await pollLoop()
+      if (monitorView === 'workspaces') location.hash = 'view-editor?board=' + encodeURIComponent(id.split('/')[1])
+      else if (monitorView === 'editor') await switchEditorBoard(id)
+    })
+  }
+  document.body.append(dialog); dialog.showModal(); form.elements.name.focus()
+}

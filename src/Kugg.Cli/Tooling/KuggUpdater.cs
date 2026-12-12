@@ -1,0 +1,282 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using System.Reflection;
+using System.Security;
+using System.Text.Json.Serialization;
+using Kugg.Cli.Server;
+using Kugg.Processes;
+
+namespace Kugg.Cli.Tooling;
+
+public enum KuggFeedFailure
+{
+    None,
+    NotConfigured,
+    SignInRequired,
+    Unreachable,
+    NotPublished,
+}
+
+public sealed record KuggLatestVersion(Version? Version, KuggFeedFailure Failure)
+{
+    public bool Ok => Version is not null;
+
+    public static KuggLatestVersion Found(Version version) => new(version, KuggFeedFailure.None);
+    public static KuggLatestVersion Failed(KuggFeedFailure failure) => new(null, failure);
+}
+
+/// <summary>
+/// Checks the NuGet v3 feed for the latest published <c>Kugg.Cli</c> version and performs
+/// safe self-updates (including Windows locked-shim replacement).
+/// </summary>
+public sealed class KuggUpdater
+{
+    public const string PackageId = "Kugg.Cli";
+    public const string CommandName = "kugg";
+    private const int LookupTimeoutSeconds = 8;
+    private const int LockTimeoutMinutes = 2;
+    private const int LockRetryDelayMs = 250;
+
+    private readonly ProcessRunner _runner;
+    private readonly string _feed;
+    private readonly Func<HttpClient> _httpFactory;
+
+    public KuggUpdater(
+        ProcessRunner? runner = null,
+        string? feed = null,
+        Version? currentVersion = null,
+        Func<HttpClient>? httpFactory = null)
+    {
+        _runner = runner ?? new ProcessRunner();
+        // Until a release source is selected, never auto-install a namesake from a public feed.
+        var source = (feed ?? Environment.GetEnvironmentVariable("KUGG_NUGET_FEED"))?.Trim() ?? "";
+        // A persistent relative path would let the current checkout supply an automatic update.
+        _feed = feed != null && Directory.Exists(source) ? Path.GetFullPath(source) : source;
+        CurrentVersion = Normalize(currentVersion ?? Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0));
+        _httpFactory = httpFactory ?? (() => new HttpClient { Timeout = TimeSpan.FromSeconds(LookupTimeoutSeconds) });
+    }
+
+    public Version CurrentVersion { get; }
+    public string FeedUrl => _feed;
+
+    public async Task<KuggLatestVersion> GetLatestStableAsync(CancellationToken cancellationToken)
+    {
+        if (_feed.Length == 0) return KuggLatestVersion.Failed(KuggFeedFailure.NotConfigured);
+        try
+        {
+            if (Path.IsPathFullyQualified(_feed) && Directory.Exists(_feed))
+            {
+                var files = Directory.EnumerateFiles(_feed, $"{PackageId}.*.nupkg", new EnumerationOptions
+                {
+                    MatchCasing = MatchCasing.CaseInsensitive,
+                });
+                return Latest([.. files.Select(f => Path.GetFileNameWithoutExtension(f)[(PackageId.Length + 1)..])]);
+            }
+
+            using var http = _httpFactory();
+            var service = new Uri(_feed, UriKind.Absolute);
+            if (service.Scheme != Uri.UriSchemeHttps)
+                return KuggLatestVersion.Failed(KuggFeedFailure.Unreachable);
+            var index = await http.GetFromJsonAsync<ServiceIndex>(service, cancellationToken);
+            var address = index?.Resources?.FirstOrDefault(r => r.Type == "PackageBaseAddress/3.0.0")?.Address;
+            if (!Uri.TryCreate(address, UriKind.Absolute, out var packages) || packages.Scheme != Uri.UriSchemeHttps)
+                return KuggLatestVersion.Failed(KuggFeedFailure.Unreachable);
+            var url = $"{packages.AbsoluteUri.TrimEnd('/')}/{PackageId.ToLowerInvariant()}/index.json";
+            var versions = await http.GetFromJsonAsync<FlatContainerIndex>(url, cancellationToken);
+            return Latest(versions?.Versions);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            return KuggLatestVersion.Failed(KuggFeedFailure.SignInRequired);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            return KuggLatestVersion.Failed(KuggFeedFailure.NotPublished);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException
+            or IOException or UnauthorizedAccessException or UriFormatException)
+        {
+            return KuggLatestVersion.Failed(KuggFeedFailure.Unreachable);
+        }
+    }
+
+    private static KuggLatestVersion Latest(string[]? versions) =>
+        ParseLatestStable(versions) is { } latest
+            ? KuggLatestVersion.Found(latest)
+            : KuggLatestVersion.Failed(KuggFeedFailure.NotPublished);
+
+    public static string SkipReason(KuggFeedFailure failure) => failure switch
+    {
+        KuggFeedFailure.NotConfigured => "set KUGG_NUGET_FEED or pass --source to choose a trusted update source",
+        KuggFeedFailure.SignInRequired => "the feed requires authentication. Use dotnet tool update with your NuGet credentials",
+        KuggFeedFailure.NotPublished => "Kugg.Cli is not yet published to the feed",
+        _ => "the NuGet feed was unreachable",
+    };
+
+    public async Task<ProcessResult> UpdateAsync(Version version, CancellationToken cancellationToken)
+    {
+        var toolsRoot = KuggLockedToolReplacer.GlobalToolsRoot;
+        try
+        {
+            Directory.CreateDirectory(toolsRoot);
+            using var lease = await AcquireUpdateLockAsync(toolsRoot, cancellationToken);
+
+            var installed = await FindInstalledVersionAsync(cancellationToken);
+            var executable = OperatingSystem.IsWindows() ? $"{CommandName}.exe" : CommandName;
+            var shim = Path.Combine(toolsRoot, executable);
+
+            if (Version.TryParse(installed, out var current) && current >= version)
+            {
+                if (File.Exists(shim) && (await VerifyVersionAsync(shim, current, cancellationToken)).Succeeded)
+                    return new ProcessResult(0, $"Already installed v{current}.", "");
+                version = current;
+            }
+
+            var sources = BuildIsolatedSourceArgument();
+            var package = $"{PackageId} --version {version}";
+            if (!OperatingSystem.IsWindows() || installed is null)
+            {
+                var update = await _runner.CaptureAsync("dotnet", $"tool update -g {package}{sources}", cancellationToken: cancellationToken);
+                return update.Succeeded ? await VerifyVersionAsync(shim, version, cancellationToken) : update;
+            }
+
+            return await ReplaceLockedWindowsToolAsync(toolsRoot, installed, version, package, sources, executable, shim, cancellationToken);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return new ProcessResult(1, "", ex.Message);
+        }
+    }
+
+    internal static Version? ParseLatestStable(string[]? versions) =>
+        versions?
+            .Where(v => !v.Contains('-', StringComparison.Ordinal))
+            .Select(v => Version.TryParse(v, out var parsed) ? Normalize(parsed) : null)
+            .Where(v => v is not null)
+            .Select(v => v!)
+            .DefaultIfEmpty()
+            .Max();
+
+    private async Task<string?> FindInstalledVersionAsync(CancellationToken ct)
+    {
+        var list = await _runner.CaptureAsync("dotnet", "tool list -g", cancellationToken: ct);
+        if (!list.Succeeded) return null;
+        var row = list.Output.Split('\n')
+            .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .FirstOrDefault(fields => fields.Length >= 2 && fields[0].Equals(PackageId, StringComparison.OrdinalIgnoreCase));
+        return row?[1].Trim();
+    }
+
+    private async Task<ProcessResult> ReplaceLockedWindowsToolAsync(
+        string toolsRoot,
+        string installed,
+        Version version,
+        string package,
+        string sources,
+        string executable,
+        string shim,
+        CancellationToken ct)
+    {
+        var staging = Directory.CreateTempSubdirectory("kugg-update-");
+        try
+        {
+            var staged = await _runner.CaptureAsync("dotnet", $"tool install --tool-path \"{staging.FullName}\" {package}{sources}", cancellationToken: ct);
+            if (!staged.Succeeded) return staged;
+
+            var nupkg = staging.EnumerateFiles($"kugg.cli.{version}.nupkg", SearchOption.AllDirectories).Single();
+            var localConfig = Path.Combine(staging.FullName, "local.config");
+            File.WriteAllText(localConfig, ConfigForSource(nupkg.DirectoryName!));
+
+            var stagedCheck = await VerifyVersionAsync(Path.Combine(staging.FullName, executable), version, ct);
+            if (!stagedCheck.Succeeded) return stagedCheck;
+
+            ct.ThrowIfCancellationRequested();
+            KuggLockedToolReplacer.CleanUp(toolsRoot);
+            var moved = KuggLockedToolReplacer.MoveAside(toolsRoot, PackageId, installed, CommandName);
+            var activated = false;
+            try
+            {
+                var install = await _runner.CaptureAsync("dotnet", $"tool install -g {package} --configfile \"{localConfig}\"", cancellationToken: ct);
+                if (!install.Succeeded) return install;
+
+                var check = await VerifyVersionAsync(shim, version, ct);
+                activated = check.Succeeded;
+                if (!activated) await _runner.CaptureAsync("dotnet", $"tool uninstall -g {PackageId}", cancellationToken: ct);
+                return check;
+            }
+            finally
+            {
+                if (!activated) KuggLockedToolReplacer.Restore(moved);
+            }
+        }
+        finally
+        {
+            try { staging.Delete(recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private async Task<ProcessResult> VerifyVersionAsync(string shim, Version version, CancellationToken ct)
+    {
+        try
+        {
+            var result = await _runner.CaptureAsync(shim, "--version", cancellationToken: ct);
+            return result.Succeeded && result.Output.Trim() == version.ToString()
+                ? result
+                : new ProcessResult(1, result.Combined, $"The kugg command at {shim} did not report v{version}.");
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            return new ProcessResult(1, "", ex.Message);
+        }
+    }
+
+    private string BuildIsolatedSourceArgument()
+    {
+        var path = Path.Combine(KuggConfig.DirectoryFor(KuggConfig.DefaultHome), "nuget.kugg-only.config");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, ConfigForSource(_feed));
+        return $" --configfile \"{path}\"";
+    }
+
+    private static string ConfigForSource(string source) => $"""
+        <?xml version="1.0" encoding="utf-8"?>
+        <configuration>
+          <packageSources>
+            <clear />
+            <add key="kugg" value="{SecurityElement.Escape(source)}" />
+          </packageSources>
+        </configuration>
+        """;
+
+    private static async Task<FileStream> AcquireUpdateLockAsync(string toolsRoot, CancellationToken ct)
+    {
+        var path = Path.Combine(toolsRoot, ".kugg-cli-update.lock");
+        var elapsed = Stopwatch.StartNew();
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (elapsed.Elapsed < TimeSpan.FromMinutes(LockTimeoutMinutes))
+            {
+                await Task.Delay(LockRetryDelayMs, ct);
+            }
+        }
+    }
+
+    private sealed record ServiceIndex(FeedResource[]? Resources);
+    private sealed record FeedResource(
+        [property: JsonPropertyName("@type")] string Type,
+        [property: JsonPropertyName("@id")] string Address);
+
+    private static Version Normalize(Version version) =>
+        new(version.Major, version.Minor, Math.Max(0, version.Build));
+
+    private sealed record FlatContainerIndex(string[]? Versions);
+}

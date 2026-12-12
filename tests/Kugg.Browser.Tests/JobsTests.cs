@@ -1,0 +1,214 @@
+using System.Text.RegularExpressions;
+using static Microsoft.Playwright.Assertions;
+
+namespace Kugg.Browser.Tests;
+
+public sealed class JobsTests(BrowserFixture browser)
+{
+    private static readonly Dictionary<string, string[]> FilterTones = new()
+    {
+        ["needs"] = ["tone-warn"],
+        ["running"] = [],
+        ["failed"] = ["tone-stop"],
+        ["rejected"] = ["tone-quiet"],
+        ["cancelled"] = ["tone-quiet"],
+        ["done"] = ["tone-done"]
+    };
+
+    private static async Task<IPage> OpenJobsAsync(IBrowserContext context)
+    {
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-jobs", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await page.WaitForFunctionAsync("() => typeof firstPoll !== 'undefined' && firstPoll.then(() => { clearTimeout(pollTimer); return true })");
+        await Expect(page.Locator("[data-monitor=jobs]")).ToHaveAttributeAsync("aria-current", "page");
+        return page;
+    }
+
+    private static Task<int> CountAsync(ILocator chip) => chip.Locator(".count").EvaluateAsync<int>("el => Number(el.textContent)");
+
+    [Theory, ClassData<DashboardConfigurations>]
+    public async Task PageUsesSelectedThemeAndColorScheme(int width, bool dark)
+    {
+        await using var context = await browser.NewContextAsync(width, dark);
+        var page = await OpenJobsAsync(context);
+        await Expect(page.Locator("html")).ToHaveAttributeAsync("data-theme", dark ? "dark" : "light");
+        Assert.Equal(dark, await page.EvaluateAsync<bool>("matchMedia('(prefers-color-scheme: dark)').matches"));
+    }
+
+    [Theory, ClassData<DashboardConfigurations>]
+    public async Task AllJobsShowBadgeTitleAndTime(int width, bool dark)
+    {
+        await using var context = await browser.NewContextAsync(width, dark);
+        var page = await OpenJobsAsync(context);
+        var all = page.Locator("[data-jobs-all]");
+        await Expect(all).ToHaveAttributeAsync("aria-pressed", "true");
+        var total = await CountAsync(all);
+        Assert.True(total > 1);
+        var rows = page.Locator("#monitor-body .job-row");
+        await Expect(rows).ToHaveCountAsync(total);
+        foreach (var part in new[] { ".jr-badge[role=img]", ".monitor-open-job", ".jr-when" })
+            await Expect(rows.Locator(part)).ToHaveCountAsync(total);
+        await BrowserLayout.CheckAsync(page, "all demo jobs");
+    }
+
+    [Theory, ClassData<DashboardConfigurations>]
+    public async Task FilterShowsOnlyItsJobsAndAllRestoresList(int width, bool dark)
+    {
+        await using var context = await browser.NewContextAsync(width, dark);
+        var page = await OpenJobsAsync(context);
+        foreach (var kind in FilterTones.Keys)
+            await CheckFilterAndRestoreAsync(page, kind);
+    }
+
+    private static async Task CheckFilterAndRestoreAsync(IPage page, string kind)
+    {
+        var chip = page.Locator($"[data-jobs-filter={kind}]");
+        var all = page.Locator("[data-jobs-all]");
+        var count = await CountAsync(chip);
+        await chip.ClickAsync();
+        await Expect(chip).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(all).ToHaveAttributeAsync("aria-pressed", "false");
+        foreach (var other in FilterTones.Keys.Where(k => k != kind))
+            await Expect(page.Locator($"[data-jobs-filter={other}]")).ToHaveAttributeAsync("aria-pressed", "false");
+        var rows = page.Locator("#monitor-body .job-row");
+        await Expect(rows).ToHaveCountAsync(count);
+        if (count == 0) await Expect(page.Locator("#monitor-body .lane-empty")).ToHaveTextAsync("No job matches these filters.");
+        var tones = await rows.EvaluateAllAsync<string[]>("rows => rows.map(r => [...r.classList].find(c => c.startsWith('tone-')))");
+        foreach (var tone in tones)
+        {
+            if (kind == "running") Assert.DoesNotContain(tone, FilterTones.Values.SelectMany(t => t));
+            else Assert.Contains(tone, FilterTones[kind]);
+        }
+        await all.ClickAsync();
+        await Expect(all).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(rows).ToHaveCountAsync(await CountAsync(all));
+    }
+
+    [Fact]
+    public async Task CancelledJobMovesFromRunningToCancelledInCountsAndResults()
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await OpenJobsAsync(context);
+        var all = page.Locator("[data-jobs-all]");
+        var cancelled = page.Locator("[data-jobs-filter=cancelled]");
+        var running = page.Locator("[data-jobs-filter=running]");
+        var originalTotal = await CountAsync(all);
+        var originalCancelled = await CountAsync(cancelled);
+        var originalRunning = await CountAsync(running);
+        var jobId = await page.EvaluateAsync<string>("""
+            () => {
+              const {job} = data.repos.flatMap(repo => repo.jobs).find(entry => entry.job.stage === 'build' && entry.live)
+              job.stage = 'rejected'
+              job.decision = 'cancelled'
+              render()
+              return job.id
+            }
+            """);
+        Assert.Equal(originalTotal, await CountAsync(all));
+        Assert.Equal(originalCancelled + 1, await CountAsync(cancelled));
+        Assert.Equal(originalRunning - 1, await CountAsync(running));
+        var job = page.Locator($".monitor-open-job[data-job='{jobId}']");
+        await running.ClickAsync();
+        await Expect(job).ToHaveCountAsync(0);
+        await all.ClickAsync();
+        await cancelled.ClickAsync();
+        await Expect(job).ToBeVisibleAsync();
+    }
+
+    [Theory, ClassData<DashboardConfigurations>]
+    public async Task SelectingRowFocusesItsBoardCard(int width, bool dark)
+    {
+        await using var context = await browser.NewContextAsync(width, dark);
+        var page = await OpenJobsAsync(context);
+        var row = page.Locator("#monitor-body .job-row").First;
+        var job = await row.Locator(".monitor-open-job").GetAttributeAsync("data-job");
+        await row.Locator(".jr-side").ClickAsync();
+        await Expect(page).ToHaveURLAsync(new Regex("#view-boards$"));
+        await Expect(page.Locator("#monitor-page")).ToBeHiddenAsync();
+        await using var focused = await page.WaitForFunctionAsync("id => document.activeElement?.closest('.card')?.dataset.job === id", job);
+        await BrowserLayout.CheckAsync(page, "board opened from job");
+    }
+
+    [Fact]
+    public async Task SelectingJobWithRetiredStageFocusesItsCardInTheOwningWorkspace()
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await OpenJobsAsync(context);
+        await page.EvaluateAsync("""
+            () => {
+              const original = data.repos.find(repo => repo.jobs.length && repo.columns)
+              original.workspaceId = 'shared'
+              const local = structuredClone(original)
+              Object.assign(local, {id: 'local/shared', teamId: 'local', teamName: 'Local', workspaceId: 'shared'})
+              local.jobs = [local.jobs[0]]
+              Object.assign(local.jobs[0].job, {stage: 'retired', ended: local.jobs[0].job.created})
+              data.repos.push(local)
+              render()
+            }
+            """);
+
+        var link = page.Locator(".monitor-open-job[data-repo='local/shared']");
+        var jobId = await link.GetAttributeAsync("data-job");
+        await link.ClickAsync();
+
+        await Expect(page).ToHaveURLAsync(new Regex("#view-boards$"));
+        await Expect(page.Locator("#repo")).ToHaveValueAsync("team:local");
+        await Expect(page.Locator("#workspace")).ToHaveValueAsync("shared");
+        await Expect(page.Locator($"#unplaced .card.lit[data-repo='local/shared'][data-job='{jobId}'] .open-btn")).ToBeFocusedAsync();
+        await Expect(page.Locator("body.open #drawer")).ToHaveCountAsync(0);
+    }
+
+    [Theory, ClassData<DashboardConfigurations>]
+    public async Task LongTitlesActionsAndDaysOldStartsFit(int width, bool dark)
+    {
+        await using var context = await browser.NewContextAsync(width, dark);
+        var page = await OpenJobsAsync(context);
+        await page.EvaluateAsync("""
+            () => {
+              const jobs = data.repos.flatMap(r => r.jobs)
+              const building = jobs.find(e => e.job.stage === 'build').job
+              const merged = jobs.find(e => e.job.stage === 'merged').job
+              building.steps.find(s => s.status === 'running').recent.push('Rewrite ' + 'the very long last action of the builder '.repeat(8))
+              merged.stage = 'rejected'
+              merged.startedBy = 'A long owner name '.repeat(5)
+              merged.title = 'A finished job ' + 'with a title far too long for one line '.repeat(8)
+              for (const e of jobs.filter(e => !e.job.ended)) e.job.created = new Date(Date.now() - 141 * 3600000 - 7 * 60000).toISOString()
+              render()
+            }
+            """);
+        await Expect(page.Locator(".jr-when").Filter(new() { HasText = "started 5d 21h ago" }).First).ToBeVisibleAsync();
+        await Expect(page.Locator(".monitor-open-job").Filter(new() { HasText = "far too long for one line" })).ToBeVisibleAsync();
+        await BrowserLayout.CheckAsync(page, "jobs with long titles and days-old starts");
+        var rejected = page.Locator(".job-row").Filter(new() { Has = page.Locator(".jr-badge[aria-label=rejected]") }).First;
+        await page.Locator("[data-jobs-filter=done]").ClickAsync();
+        await Expect(rejected).ToHaveCountAsync(0);
+        await page.Locator("[data-jobs-all]").ClickAsync();
+        await page.Locator("[data-jobs-filter=rejected]").ClickAsync();
+        await Expect(rejected.Locator(".jr-status .c-state")).ToHaveTextAsync("Rejected");
+        await Expect(page.Locator(".job-row")).ToHaveCountAsync(await CountAsync(page.Locator("[data-jobs-filter=rejected]")));
+        await Expect(rejected.Locator(".monitor-open-job")).ToHaveCSSAsync("text-decoration-line", "line-through");
+        await page.Locator("[data-monitor=boards]").ClickAsync();
+        await page.Locator("[data-monitor=jobs]").ClickAsync();
+        await Expect(rejected.Locator(".jr-status .c-state")).ToBeVisibleAsync();
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task UntypedCardTypeBadgeHasReadableContrast(bool dark)
+    {
+        await using var context = await browser.NewContextAsync(dark: dark);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-boards", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await page.WaitForFunctionAsync("() => typeof firstPoll !== 'undefined' && firstPoll.then(() => { clearTimeout(pollTimer); return true })");
+        await page.EvaluateAsync("""
+            () => {
+              const entry = data.repos.flatMap(r => r.jobs)[0]
+              entry.job.type = null
+              entry.job.stage = 'intake'
+              render()
+            }
+            """);
+        await Expect(page.Locator(".lane-body .card.t-none .c-type")).ToHaveTextAsync("Job");
+        await BrowserLayout.CheckAsync(page, "untyped card in intake", allSizes: true);
+    }
+}
+

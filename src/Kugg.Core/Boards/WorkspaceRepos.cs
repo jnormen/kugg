@@ -1,0 +1,160 @@
+using System.Text.Json;
+
+namespace Kugg.Boards;
+
+/// <param name="Identity">The repository's git address, or the path of one without a remote.</param>
+/// <param name="Path">Where it is checked out on this machine.</param>
+public sealed record WorkspaceRepo(string Identity, string Name, string Path)
+{
+    /// <summary>The repository checked out at <paramref name="root"/>, named by the last part of its
+    /// address (the same on every machine), or by its folder without a remote.</summary>
+    public static WorkspaceRepo At(string root)
+    {
+        var path = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(root));
+        var address = RepoAddress.Of(path);
+        return new(address ?? path, address?.Split('/')[^1] ?? new DirectoryInfo(path).Name, path);
+    }
+}
+
+/// <summary>
+/// The repositories a workspace works in, in <c>workspaces/&lt;id&gt;/repos.json</c>: each one's identity and
+/// this machine's checkout of it. A checkout belongs to one workspace, and through it finds its boards.
+/// </summary>
+public static class WorkspaceRepos
+{
+    private const string FileName = "repos.json";
+
+    public static IReadOnlyList<WorkspaceRepo> Of(WorkspaceInfo workspace)
+    {
+        var file = Path.Combine(workspace.Folder, FileName);
+        if (!File.Exists(file)) return [];
+        // A workspace removed while it is read has no repositories.
+        try { return JsonSerializer.Deserialize<List<WorkspaceRepo>>(BoardDefinition.ReadText(file), BoardJson.Options) ?? []; }
+        catch (Exception e) when (e is JsonException or IOException) { return []; }
+    }
+
+    /// <summary>The list as it must be known before it is written again, or before a checkout is given
+    /// to another workspace. A list that is there but cannot be read is not an empty list: writing
+    /// from it would drop every repository on it. Throws instead, naming the file.</summary>
+    private static IReadOnlyList<WorkspaceRepo> Known(WorkspaceInfo workspace)
+    {
+        var file = Path.Combine(workspace.Folder, FileName);
+        try { return JsonSerializer.Deserialize<List<WorkspaceRepo>>(BoardDefinition.ReadText(file), BoardJson.Options) ?? []; }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return []; }
+        catch (JsonException e)
+        {
+            throw new InvalidDataException($"The repository list of workspace '{workspace.Name}' cannot be read, so it was not changed: {file}. Fix or restore the file. {e.Message}", e);
+        }
+    }
+
+    /// <summary>Record the checkout at <paramref name="root"/>. A second clone of the same repository
+    /// replaces the first: the workspace's cards for it then work in the one used last.</summary>
+    public static WorkspaceRepo Add(WorkspaceInfo workspace, string root)
+    {
+        var repo = WorkspaceRepo.At(root);
+        using (Workspaces.Exclusive())
+        {
+            var repos = Known(workspace);
+            if (repos.Contains(repo)) return repo;
+            // A repository whose folder is away for the moment (an unmounted drive) stays on the list.
+            var kept = repos.Where(r => r.Identity != repo.Identity && !SamePath(r.Path, repo.Path));
+            AtomicFile.Write(Path.Combine(workspace.Folder, FileName),
+                JsonSerializer.Serialize(kept.Append(repo).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase), BoardJson.Options));
+            return repo;
+        }
+    }
+
+    /// <summary>Give the checkout at <paramref name="root"/> to <paramref name="workspace"/>, taking it off any
+    /// other workspace: a checkout belongs to one workspace.</summary>
+    public static WorkspaceRepo Assign(WorkspaceInfo workspace, string root)
+    {
+        var path = WorkspaceRepo.At(root).Path;
+        using (Workspaces.Exclusive())
+        {
+            foreach (var other in Workspaces.All().Where(w => w.Id != workspace.Id)) Remove(other, path);
+            return Add(workspace, path);
+        }
+    }
+
+    /// <summary>Take the checkout at <paramref name="root"/> off <paramref name="workspace"/>. Its cards stay on the boards.</summary>
+    public static void Remove(WorkspaceInfo workspace, string root)
+    {
+        var path = WorkspaceRepo.At(root).Path;
+        using (Workspaces.Exclusive())
+        {
+            var repos = Known(workspace);
+            if (!repos.Any(r => SamePath(r.Path, path))) return;
+            AtomicFile.Write(Path.Combine(workspace.Folder, FileName),
+                JsonSerializer.Serialize(repos.Where(r => !SamePath(r.Path, path)), BoardJson.Options));
+        }
+    }
+
+    /// <summary>The workspace of the checkout at <paramref name="root"/>: a checkout no workspace has yet
+    /// joins the default workspace, made on first use.</summary>
+    public static WorkspaceInfo Join(string root)
+    {
+        if (WorkspaceOf(root) is { } member) return member;
+        // "No workspace has it" must be known, not assumed from a list that could not be read: the
+        // checkout would otherwise end up in two workspaces.
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        if (Workspaces.All().FirstOrDefault(w => Known(w).Any(r => SamePath(r.Path, path))) is { } unlisted) return unlisted;
+        var workspace = Workspaces.Default(root);
+        Add(workspace, root);
+        return workspace;
+    }
+
+    /// <summary>The workspace the checkout at <paramref name="root"/> belongs to, or null. A workspace's own folder
+    /// belongs to the workspace: it stands in for a checkout where the workspace has none on this machine.</summary>
+    public static WorkspaceInfo? WorkspaceOf(string root)
+    {
+        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        if (IsWorkspaceFolder(path) is { } own) return own;
+        return MembershipCache.Find(path, () => Workspaces.All().FirstOrDefault(workspace => Of(workspace).Any(r => SamePath(r.Path, path))));
+    }
+
+    /// <summary>This machine's checkout of <paramref name="identity"/> in <paramref name="workspace"/>, or null.</summary>
+    public static string? CheckoutOf(WorkspaceInfo workspace, string identity) =>
+        Of(workspace).FirstOrDefault(r => Is(r, identity) && Directory.Exists(r.Path))?.Path;
+
+    /// <summary>True when <paramref name="identity"/> names this repository: its address, or its folder for a
+    /// card that started before the repository had a remote.</summary>
+    internal static bool Is(WorkspaceRepo repo, string identity) => repo.Identity == identity || SamePath(repo.Path, identity);
+
+    /// <summary>The workspace whose folder <paramref name="path"/> is, or null.</summary>
+    public static WorkspaceInfo? IsWorkspaceFolder(string path) =>
+        SamePath(Path.GetDirectoryName(path) ?? "", Workspaces.Root) ? Workspaces.Find(Path.GetFileName(path)) : null;
+
+    private static bool SamePath(string first, string second) =>
+        string.Equals(Path.TrimEndingDirectorySeparator(first), Path.TrimEndingDirectorySeparator(second),
+            OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Which workspace each checkout belongs to, as last read. A board's folder is found through its
+    /// checkout's workspace on every poll of the dashboard; the answers hold until a workspace's files change.
+    /// Goes away once boards are found by their workspace instead of through a checkout.
+    /// </summary>
+    private static class MembershipCache
+    {
+        /// <summary>A stamp and the answers read under it, replaced as one: a reader never sees one
+        /// stamp with another stamp's answers.</summary>
+        private sealed record Known(string Stamp, Dictionary<string, WorkspaceInfo?> Workspaces);
+
+        private static Known _known = new("", new(StringComparer.Ordinal));
+
+        public static WorkspaceInfo? Find(string path, Func<WorkspaceInfo?> read)
+        {
+            var stamp = Stamp();
+            var known = Volatile.Read(ref _known);
+            if (known.Stamp != stamp) Volatile.Write(ref _known, known = new(stamp, new(StringComparer.Ordinal)));
+            lock (known.Workspaces)
+            {
+                if (known.Workspaces.TryGetValue(path, out var workspace)) return workspace;
+                return known.Workspaces[path] = read();
+            }
+        }
+
+        private static string Stamp() => !Directory.Exists(Workspaces.Root) ? ""
+            : string.Join('|', Directory.EnumerateDirectories(Workspaces.Root).Order().Select(folder =>
+                $"{folder}:{File.GetLastWriteTimeUtc(Path.Combine(folder, FileName)).Ticks}:{File.GetLastWriteTimeUtc(Path.Combine(folder, HomeLayout.WorkspaceFile)).Ticks}"));
+    }
+}

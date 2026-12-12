@@ -1,0 +1,417 @@
+using System.Collections.Concurrent;
+using System.Text.Json.Serialization;
+using Kugg.Boards;
+using Kugg.Engine;
+
+namespace Kugg.Dashboard;
+
+/// <summary>Where a card stands, and what the agent CLI that asked does next.</summary>
+/// <param name="Status"><c>working</c>: the dashboard runs the card. <c>waiting</c>: the card waits
+/// for an answer. <c>done</c>, <c>failed</c>, <c>stopped</c>: the card left the line or stands still.</param>
+/// <param name="Next">What the CLI does now, in words: the turn explains itself.</param>
+/// <param name="Question">What a waiting card asks.</param>
+/// <param name="Note">How a card that no longer runs ended or why it stands still.</param>
+/// <param name="Url">The dashboard's address, where the person follows and answers the card.</param>
+internal sealed record CardTurn(string Board, string Card, string Stage, string Status, string Next, string Url,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Question = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Note = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Visit = null);
+
+/// <summary>Result of MCP <c>wait_card</c>: the card's current turn together with newly emitted milestone
+/// lines, the active agent's current action and cursors for the next <c>wait_card</c> call.</summary>
+internal sealed record CardWaitTurn(
+    string Board,
+    string Card,
+    string Stage,
+    string Status,
+    string Next,
+    string Url,
+    IReadOnlyList<string> Progress,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActiveAction = null,
+    int StepCount = 0,
+    int EventCount = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Question = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Note = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Visit = null);
+
+/// <summary>Execution dependencies shared by MCP card operations.</summary>
+internal sealed record CardExecutionHost(IAgentRunner? Agents, IStepExecutor Steps, bool ExternalRunnersOnly = false);
+
+/// <summary>Cards an agent CLI starts and answers over MCP. The dashboard runs such a card as it runs
+/// one started on the page: in this process, with an agent CLI it starts without a window. The
+/// session that asked is free at once: no call waits for the card's work.</summary>
+internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, CardExecutionHost host)
+{
+    private const int StopWaitSeconds = 5;
+    private const int StopPollMilliseconds = 100;
+
+    /// <summary>How often a wait looks at the card.</summary>
+    private static readonly TimeSpan Look = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>The run of each card this class started and that has not ended, by its job folder.</summary>
+    private readonly ConcurrentDictionary<string, Task> _running = new();
+
+    internal sealed record LaunchOptions(string? Cli, string? Model, string? Reference, bool Team, string? StartedBy = null);
+
+    /// <summary>Optional guidance or worktree cleanup passed when resuming or taking over a card.</summary>
+    public sealed record RetryOptions(string? Instructions = null, bool DiscardUnfinishedWork = false);
+
+    internal sealed record TakeOverRequest(LaunchOptions Launch, CardRepository.Origin? Source = null, RetryOptions? Retry = null);
+
+    internal sealed record AnswerOptions(bool Rework = false, int? Visit = null);
+
+    public async Task<CardTurn> CreateAsync(string boardId, string request, LaunchOptions options, CardRepository.Origin? source,
+        CancellationToken token)
+    {
+        var board = BoardLayout(boardId);
+        var usesRepository = BoardIndex.Definition(board, out _)?.Board.UsesRepository ?? true;
+        var starter = string.IsNullOrWhiteSpace(options.StartedBy) ? source?.StartedBy : options.StartedBy.Trim();
+        var (root, origin) = ResolveCreateTarget(board, usesRepository, source, starter);
+        var tool = AgentTool(options.Cli);
+        var id = await Cards.CreateAsync(new(root, board.BoardKey, request.Trim())
+        {
+            Model = options.Model, Tool = tool, Reference = options.Reference,
+            Source = ColumnTrigger.Mcp, TeamRuns = options.Team, Runners = host.ExternalRunnersOnly, Origin = origin,
+        }, token);
+        // A card without its repository waits for the answer; there is nothing to run yet.
+        if (CardStore.Runtime(root, board.BoardKey).Board.Find(id)?.AwaitingRepositoryAt == null)
+            await StartAsync(Find(boardId, id), new(root, board.BoardKey, id) { Agents = host.Agents, Steps = host.Steps });
+        // A card that fails or asks at once (a model its agent CLI does not have, a first question) says
+        // so in this answer: a session that cannot be woken later would otherwise never hear of it.
+        return await WaitAsync(boardId, id, FirstLook, token);
+    }
+
+    private (string Root, CardRepository.Origin? Origin) ResolveCreateTarget(
+        BoardSource board, bool usesRepository, CardRepository.Origin? source, string? starter)
+    {
+        if (usesRepository && source != null)
+        {
+            ValidateOrigin(source);
+            var caller = RepoAddress.Normalize(source.Repo);
+            if (caller != board.Repo.Identity)
+                return ResolveExternalRepoTarget(board, source, caller, starter);
+        }
+        return (board.Repo.Path, starter is { Length: > 0 } ? new("", starter, "") : null);
+    }
+
+    private (string Root, CardRepository.Origin? Origin) ResolveExternalRepoTarget(
+        BoardSource board, CardRepository.Origin source, string caller, string? starter)
+    {
+        if (WorkspaceRepos.CheckoutOf(board.Workspace, caller) is { } checkout)
+            return (checkout, null);
+        // A server whose workers hold the checkouts needs no local copy: the card carries its repository's address.
+        if (host.ExternalRunnersOnly)
+            return (board.Workspace.Folder, source with { Repo = caller, StartedBy = starter });
+        throw new ModelContextProtocol.McpException(
+            $"{caller} is not one of {board.Workspace.Name}'s repositories on this machine. Add it under Settings › Workspaces in the dashboard, then try again.");
+    }
+
+    /// <summary>How many seconds a new card is watched before its first turn is given.</summary>
+    internal int FirstLook { get; init; } = 5;
+
+    /// <summary>Claim a card that has no active agent (unclaimed, stopped, failed, or waiting for a runner)
+    /// and start it with this CLI, owner and repository.</summary>
+    public async Task<CardTurn> TakeOverAsync(string boardId, string cardId, TakeOverRequest request, CancellationToken token)
+    {
+        var options = request.Launch;
+        var card = Find(boardId, cardId);
+        ValidateTakeOverEligible(cardId, card.Job, options);
+        var tool = AgentTool(options.Cli);
+        var starter = string.IsNullOrWhiteSpace(options.StartedBy) ? request.Source?.StartedBy : options.StartedBy.Trim();
+        var (repoId, baseBranch) = await ResolveTakeOverRepositoryAsync(card, request.Source, token);
+        card = await EnsureTakeOverStoppedAsync(boardId, cardId, card, token);
+        ApplyTakeOver(card, new(tool, options, starter, repoId, baseBranch));
+        card = Find(boardId, cardId);
+        await StartAsync(card, RetryRequest(card, request.Retry, tool));
+        return await WaitAsync(boardId, cardId, FirstLook, token);
+    }
+
+    private static void ValidateTakeOverEligible(string cardId, Card job, LaunchOptions options)
+    {
+        if (job.Ended != null)
+            throw new ModelContextProtocol.McpException($"Card '{cardId}' has left the line: it is in {job.Stage}.");
+        if (job.Stage == Stage.NeedsHuman && job.AwaitingRepositoryAt == null)
+            throw new ModelContextProtocol.McpException($"Card '{cardId}' waits for an answer: use answer_card.");
+        if (options.Model != null && !BoardDefinition.ModelId(options.Model))
+            throw new ModelContextProtocol.McpException("Invalid starting model.");
+    }
+
+    private sealed record TakeOverUpdate(string Tool, LaunchOptions Options, string? Starter, string? RepoId, string? BaseBranch);
+
+    private async Task<(string? RepoId, string? BaseBranch)> ResolveTakeOverRepositoryAsync(
+        FoundCard card, CardRepository.Origin? source, CancellationToken token)
+    {
+        var baseBranch = source?.Base?.Trim();
+        if (BoardIndex.Definition(card.Board, out _)?.Board.UsesRepository == false) return (null, baseBranch);
+        if (source != null)
+        {
+            ValidateOrigin(source);
+            var caller = RepoAddress.Normalize(source.Repo);
+            if (WorkspaceRepos.CheckoutOf(card.Board.Workspace, caller) != null || host.ExternalRunnersOnly || caller == card.Board.Repo.Identity)
+                return (caller, baseBranch);
+            throw new ModelContextProtocol.McpException($"{caller} is not one of {card.Board.Workspace.Name}'s repositories on this machine. Add it under Settings › Workspaces or call attach_repository, then try again.");
+        }
+        if (!string.IsNullOrEmpty(card.Job.Repo)) return (null, baseBranch);
+        var detected = await CardRepository.OriginAsync(card.Board.Repo.Path, token)
+            ?? throw new ModelContextProtocol.McpException("This board uses a Git repository and the card has none yet. Pass repo (the output of 'git remote get-url origin') to attach it.");
+        return (detected.Repo, string.IsNullOrEmpty(baseBranch) ? detected.Base : baseBranch);
+    }
+
+    private async Task<FoundCard> EnsureTakeOverStoppedAsync(string boardId, string cardId, FoundCard card, CancellationToken token)
+    {
+        if (!IsRunning(card)) return card;
+        if (card.Job.Assignment is not { LeaseId: null })
+            throw new ModelContextProtocol.McpException($"Card '{cardId}' is already running on an agent. Call stop_card first if you want to take it over.");
+        await StopAsync(boardId, cardId, cancel: false, token);
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(StopWaitSeconds);
+        while (IsRunning(Find(boardId, cardId)) && DateTimeOffset.UtcNow < deadline)
+            await Task.Delay(StopPollMilliseconds, token);
+        var updated = Find(boardId, cardId);
+        if (IsRunning(updated))
+            throw new ModelContextProtocol.McpException($"Card '{cardId}' is still stopping. Try take_over_card again in a moment.");
+        return updated;
+    }
+
+    private static void ApplyTakeOver(FoundCard card, TakeOverUpdate update)
+    {
+        var found = CardStore.FindCard(card.Board.Repo.Path, card.Board.BoardKey, card.Reference)
+            ?? throw new ModelContextProtocol.McpException($"No card '{card.Job.Id}' on board '{card.BoardId}'. Ask list_cards for the IDs.");
+        var store = CardStore.Runtime(card.Board.Repo.Path, found.Home);
+        store.Board.UpdateJob(found.Job.Id, job => ApplyTakeOverFields(job, update));
+    }
+
+    private static void ApplyTakeOverFields(Card job, TakeOverUpdate update)
+    {
+        job.Tool = update.Tool;
+        job.AwaitingTakeover = false;
+        job.TeamRuns = update.Options.Team;
+        if (update.Options.Model != null) job.Progress.StartingModel = update.Options.Model;
+        if (update.Starter is { Length: > 0 }) job.StartedBy = update.Starter;
+        if (update.RepoId != null) job.Repo = update.RepoId;
+        if (string.IsNullOrEmpty(job.Base) && update.BaseBranch is { Length: > 0 }) job.Base = update.BaseBranch;
+        ResumeAwaitingRepository(job);
+        job.Log(FormatTakeOverLog(update));
+    }
+
+    private static void ResumeAwaitingRepository(Card job)
+    {
+        if (job.AwaitingRepositoryAt == null || string.IsNullOrEmpty(job.Repo)) return;
+        job.Stage = job.AwaitingRepositoryAt;
+        job.AwaitingRepositoryAt = null;
+        job.Note = null;
+    }
+
+    private static string FormatTakeOverLog(TakeOverUpdate update)
+    {
+        var who = update.Starter is { Length: > 0 } ? $" by {update.Starter}" : "";
+        var modelNote = update.Options.Model is { Length: > 0 } ? $" ({update.Options.Model})" : "";
+        return $"Taken over{who} with {update.Tool}{modelNote}";
+    }
+
+    private CardRequest RetryRequest(FoundCard card, RetryOptions? retry, string? tool = null) =>
+        new(card.Board.Repo.Path, card.Board.BoardKey, card.Reference)
+        {
+            Tool = tool, Agents = host.Agents, Steps = host.Steps,
+            Instructions = string.IsNullOrWhiteSpace(retry?.Instructions) ? null : retry.Instructions.Trim(),
+            DiscardUnfinishedWork = retry?.DiscardUnfinishedWork == true,
+        };
+
+    private static void ValidateOrigin(CardRepository.Origin source)
+    {
+        if (IsInvalidRepositoryAddress(source.Repo))
+            throw new ModelContextProtocol.McpException("Invalid repository address.");
+        if (source.Base.Length > 0 && IsInvalidBranchName(source.Base))
+            throw new ModelContextProtocol.McpException("Invalid base branch name.");
+    }
+
+    private static bool IsInvalidRepositoryAddress(string repo) =>
+        string.IsNullOrWhiteSpace(repo) || repo.TrimStart().StartsWith('-') || repo.Any(char.IsControl);
+
+    private static bool IsInvalidBranchName(string branch) =>
+        branch.StartsWith('-') || branch.Contains("..", StringComparison.Ordinal) || branch.Any(IsInvalidBranchChar);
+
+    private static bool IsInvalidBranchChar(char ch) =>
+        char.IsWhiteSpace(ch) || char.IsControl(ch) || ch is '"' or '\'' or '~' or '^' or ':' or '?' or '*' or '[' or '\\';
+
+    /// <summary>Run a card again that failed, that its owner stopped or whose run was interrupted.</summary>
+    public async Task<CardTurn> ResumeAsync(string boardId, string cardId, CancellationToken token, RetryOptions? retry = null)
+    {
+        var card = Find(boardId, cardId);
+        if (card.Job.Ended != null)
+            throw new ModelContextProtocol.McpException($"Card '{cardId}' has left the line: it is in {card.Job.Stage}.");
+        if (card.Job.AwaitingTakeover)
+            throw new ModelContextProtocol.McpException($"Card '{cardId}' has no agent CLI yet: call take_over_card with this CLI, startedBy and repo.");
+        if (card.Job.Stage == Stage.NeedsHuman)
+            throw new ModelContextProtocol.McpException($"Card '{cardId}' waits for an answer: use answer_card.");
+        if (IsRunning(card))
+        {
+            if (!string.IsNullOrWhiteSpace(retry?.Instructions) || retry?.DiscardUnfinishedWork == true)
+                throw new ModelContextProtocol.McpException($"Card '{cardId}' is already running. Call stop_card first if you want to resume with new instructions or discard unfinished work.");
+            return Turn(boardId, cardId);
+        }
+        await StartAsync(card, RetryRequest(card, retry));
+        return Turn(boardId, cardId);
+    }
+
+    public async Task<CardTurn> AnswerAsync(string boardId, string cardId, string answer, AnswerOptions options, CancellationToken token)
+    {
+        var card = Find(boardId, cardId);
+        if (card.Job.Stage != Stage.NeedsHuman)
+            throw new ModelContextProtocol.McpException($"Card '{cardId}' does not wait for an answer: it is in {card.Job.Stage}.");
+        await StartAsync(card, new(card.Board.Repo.Path, card.Board.BoardKey, card.Job.Id)
+        {
+            Agents = host.Agents, Steps = host.Steps, Answer = answer, Rework = options.Rework,
+            Guard = new(options.Visit ?? card.Job.Progress.Visit, null),
+        });
+        return Turn(boardId, cardId);
+    }
+
+    /// <summary>Stop a running card (so it can be resumed later) or permanently cancel a non-running card.</summary>
+    public async Task<CardTurn> StopAsync(string boardId, string cardId, bool cancel, CancellationToken token)
+    {
+        var card = Find(boardId, cardId);
+        if (card.Job.Ended != null) return Turn(boardId, cardId);
+        if (!cancel) return await StopRunningCardAsync(card, boardId, cardId);
+        await CancelCardAsync(card, token);
+        return Turn(boardId, cardId);
+    }
+
+    private async Task<CardTurn> StopRunningCardAsync(FoundCard card, string boardId, string cardId)
+    {
+        if (!IsRunning(card))
+        {
+            if (card.Job.StoppedByOwner) return Turn(boardId, cardId);
+            throw new ModelContextProtocol.McpException($"Card '{cardId}' is not running (stage {card.Job.Stage}). Pass cancel=true to cancel it.");
+        }
+        var (refused, _) = await runs.StartAsync(accepted =>
+            Cards.ExecuteAsync(new(card.Board.Repo.Path, card.Board.BoardKey, card.Job.Id)
+            {
+                Stop = true, Steps = host.Steps, Accepted = accepted,
+            }, runs.Output, runs.ReportFailure, runs.Token));
+        if (refused != null) throw new ModelContextProtocol.McpException(refused);
+        return new(card.BoardId, card.Reference, card.Job.Stage, "stopping",
+            "Stop requested. The card's runner stops within a few seconds; call resume_card later if you want to continue it.",
+            url, Note: card.Job.Note);
+    }
+
+    private async Task CancelCardAsync(FoundCard card, CancellationToken token)
+    {
+        var guard = new CardGuard(card.Job.Progress.Visit, card.Job.Stage == Stage.NeedsHuman ? null : card.Job.Updated);
+        var (cancelRefused, cancelRun) = await runs.StartAsync(accepted =>
+            Cards.ExecuteAsync(new(card.Board.Repo.Path, card.Board.BoardKey, card.Job.Id)
+            {
+                Cancel = true, Steps = host.Steps, Guard = guard, Accepted = accepted,
+            }, runs.Output, runs.ReportFailure, runs.Token));
+        if (cancelRefused != null) throw new ModelContextProtocol.McpException(cancelRefused);
+        await cancelRun.WaitAsync(token);
+    }
+
+    /// <summary>Verify the board and card exist before starting a streaming HTTP response.</summary>
+    public void EnsureExists(string boardId, string cardId) => _ = Find(boardId, cardId);
+
+    /// <summary>Where the card stands once it needs its owner or no longer runs, or after
+    /// <paramref name="seconds"/> while it still works. Without a limit the request is held for as
+    /// long as the card works: the one who waits is a background command, not a model.
+    /// When <paramref name="onProgress"/> is supplied, compact live progress lines are flushed as steps advance.</summary>
+    public Task<CardTurn> WaitAsync(string boardId, string cardId, int? seconds, CancellationToken token,
+        Func<string, Task>? onProgress = null) =>
+        McpCardWatcher.WaitAsync(() => ReadSnapshot(boardId, cardId), new(Look, seconds, onProgress), token);
+
+    /// <summary>Wait for a card over MCP, streaming live stage, tool and step-summary updates via
+    /// <see cref="McpCardWatcher.WatchRequest.OnProgress"/> and returning as soon as the card settles, a new step finishes
+    /// (when <see cref="McpCardWatcher.WatchRequest.StopOnStep"/> is true), or <see cref="McpCardWatcher.WatchRequest.Seconds"/> elapses.</summary>
+    public Task<CardWaitTurn> WatchAsync(string boardId, string cardId, McpCardWatcher.WatchRequest request, CancellationToken token) =>
+        McpCardWatcher.WatchAsync(() => ReadSnapshot(boardId, cardId), Look, request, token);
+
+    private McpCardWatcher.CardSnapshot ReadSnapshot(string boardId, string cardId)
+    {
+        var found = Find(boardId, cardId);
+        return new(found.Job, found.Folder, Turn(found));
+    }
+
+    /// <summary>A turn as the background command prints it for the session that reads it.</summary>
+    public static string Text(CardTurn turn)
+    {
+        var text = new System.Text.StringBuilder($"Card {turn.Card} on {turn.Board}: {turn.Status} (stage {turn.Stage}).\n");
+        if ((turn.Question ?? turn.Note) is { Length: > 0 } says) text.Append($"\n{says.Trim()}\n");
+        if (turn.Visit is { } visit) text.Append($"\nVisit: {visit}\n");
+        return text.Append($"\n{turn.Next}\nDashboard: {turn.Url}\n").ToString();
+    }
+
+    /// <param name="BoardId">The board the card is on now, and <paramref name="Reference"/> its ID there:
+    /// a card a route sent to another board is <c>&lt;id&gt;~&lt;board it started on&gt;</c>.</param>
+    private sealed record FoundCard(BoardSource Board, Card Job, string Folder, string BoardId, string Reference);
+
+    private BoardSource BoardLayout(string boardId) =>
+        index.Find(boardId) is { BoardKey: not null } board ? board
+            : throw new ModelContextProtocol.McpException($"No board '{boardId}' with cards to run. Ask list_boards for the IDs.");
+
+    private FoundCard Find(string boardId, string cardId)
+    {
+        var board = BoardLayout(boardId);
+        if (CardStore.FindCard(board.Repo.Path, board.BoardKey, cardId) is { } found)
+            return new(board, found.Job, CardStore.Runtime(board.Repo.Path, found.Home).JobDirectory(found.Job.Id), boardId, cardId);
+        // A route sent the card to another board: the CLI that started it still names the board it started on.
+        var home = CardStore.Runtime(board.Repo.Path, board.BoardKey);
+        if (!cardId.Contains('~') && home.Board.Find(cardId) is { Workflow.CurrentWorkspace: { } now } moved
+            && index.Find(board.IdOf(now)) is { BoardKey: not null } there)
+            return new(there, moved, home.JobDirectory(moved.Id), there.Id, $"{moved.Id}~{board.BoardKey}");
+        throw new ModelContextProtocol.McpException($"No card '{cardId}' on board '{boardId}'. Ask list_cards for the IDs.");
+    }
+
+    /// <summary>The agent CLI the card runs in: the one the session names, which is the one the
+    /// person works in, else the first one installed beside the dashboard.</summary>
+    private string AgentTool(string? cli)
+    {
+        if (cli != null && !AgentCli.Supported.Contains(cli))
+            throw new ModelContextProtocol.McpException($"cli is one of {string.Join(", ", AgentCli.Supported)}: the agent CLI this session runs in. Leave it out for the first one installed.");
+        if (host.Agents != null) return cli ?? host.Agents.Tool;
+        if (cli != null) return cli;
+        return host.ExternalRunnersOnly ? AgentCli.Supported[0] : AgentCli.Detect(new ProcessRunner()) ?? AgentCli.Supported[0];
+    }
+
+    /// <summary>True while a runner in this process works on the card: one this class started, or one
+    /// the page started (an answer given there), which the card's live owner shows.</summary>
+    private bool IsRunning(FoundCard card) =>
+        _running.TryGetValue(card.Folder, out var run) && !run.IsCompleted || card.Job.Owner?.IsAlive() == true;
+
+    private async Task StartAsync(FoundCard card, CardRequest request)
+    {
+        var (refused, run) = await runs.StartAsync(accepted =>
+            Cards.ExecuteAsync(request with { Accepted = accepted }, runs.Output, runs.ReportFailure, runs.Token));
+        if (refused != null) throw new ModelContextProtocol.McpException(refused);
+        _running[card.Folder] = run;
+        _ = run.ContinueWith(ended => _running.TryRemove(KeyValuePair.Create(card.Folder, ended)), TaskScheduler.Default);
+    }
+
+    private CardTurn Turn(string boardId, string cardId) => Turn(Find(boardId, cardId));
+
+    private CardTurn Turn(FoundCard card)
+    {
+        var job = card.Job;
+        CardTurn Says(string status, string next, string? question = null, string? note = null, int? visit = null) =>
+            new(card.BoardId, card.Reference, job.Stage, status, next, url, question, note, visit);
+        if (IsRunning(card))
+            return Says(McpCardWatcher.WorkingStatus,
+                "The dashboard runs the card by itself: this session does none of its work. "
+                + $"Tell the person the card's ID and the dashboard's address, then call wait_card(board: \"{card.BoardId}\", card: \"{card.Reference}\") "
+                + "to stream live step progress in this session and receive its question or end directly over MCP. "
+                + $"Scripts outside MCP can also stream {McpCardWatcher.WaitCommand(url, card.BoardId, card.Reference)}.");
+        return job.Stage switch
+        {
+            Stage.NeedsHuman => Says("waiting", McpCardWatcher.WaitingNext(job), question: job.Note, visit: job.Progress.Visit),
+            Stage.Failed => Says("failed",
+                "The card failed: tell the person why (note). Leave it as it is. Only when the person asks to run it again, "
+                + "call resume_card: it goes on from the step that failed.", note: job.Note),
+            _ when job.Ended != null => Says("done",
+                "The card has left the line: tell the person how it ended (stage and note). get_card lists its events and report files.", note: job.Note),
+            _ when job.AwaitingTakeover => Says("waiting-for-cli",
+                "The card was created without an agent CLI and waits to be claimed. Call take_over_card with this CLI, startedBy and repo to start it.", note: job.Note),
+            _ when job.StoppedByOwner => Says(StepStatus.Stopped,
+                "The owner stopped this card on the dashboard: tell the person, and leave it stopped. Only when the person asks to run it again, "
+                + "call resume_card.", note: job.Note),
+            _ => Says(StepStatus.Stopped,
+                "The card is not running: its run was interrupted, or it waits for its repository. Tell the person; resume_card runs it on when they ask.", note: job.Note),
+        };
+    }
+}

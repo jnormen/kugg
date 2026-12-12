@@ -1,0 +1,51 @@
+using Kugg.Engine;
+
+namespace Kugg.Dashboard;
+
+/// <summary>Pure matching, validation and runner-description helpers used by <see cref="RunnerQueue"/>.</summary>
+internal static class RunnerMatching
+{
+    private const int Sha1HexLength = 40;
+    private const int Sha256HexLength = 64;
+
+    internal static string RunnerKey(RunnerCall runner) =>
+        runner.Home ?? string.Join("|", [runner.Team ? "team" : "own",
+            string.Join(",", (runner.Owners ?? []).Order(StringComparer.Ordinal)),
+            string.Join(",", (runner.Clis ?? []).Order(StringComparer.OrdinalIgnoreCase)),
+            string.Join(",", (runner.Repositories ?? []).Order(StringComparer.OrdinalIgnoreCase))]);
+
+    /// <summary>Which runner a card waits for, in words.</summary>
+    internal static string WhichRunner(Card job, bool usesRepository = true)
+    {
+        var owner = job.StartedBy is { } starter ? $"{starter}'s own" : "anyone's";
+        if (job.TeamRuns) owner = "the team's";
+        return owner + (job.Tool is { } cli ? $", with {cli}" : "")
+            + (usesRepository && job.Repo is { } repository ? $" and {repository}" : "");
+    }
+
+    internal static bool IsValidCommitId(string head) =>
+        head.Length is Sha1HexLength or Sha256HexLength && head.All(char.IsAsciiHexDigit);
+
+    /// <summary>The rule for who runs a card, asked every time its step is handed out, also after a
+    /// pause or a lost lease: the runner has the card's agent CLI and repository, and it is the
+    /// team's runner for a card handed to the team, else a runner of the person who started the card.</summary>
+    internal static bool MayTake(RunnerCall runner, Card job, bool usesRepository = true)
+    {
+        if (!HasMatchingTool(runner, job)) return false;
+        if (usesRepository && !HasMatchingRepository(runner, job)) return false;
+        return MatchesOwner(runner, job);
+    }
+
+    private static bool HasMatchingTool(RunnerCall runner, Card job) =>
+        job.Tool is not { } cli || (runner.Clis ?? []).Contains(cli, StringComparer.OrdinalIgnoreCase);
+
+    private static bool HasMatchingRepository(RunnerCall runner, Card job) =>
+        runner.Repositories == null || job.Repo is not { } repository
+        || runner.Repositories.Contains(repository, StringComparer.OrdinalIgnoreCase);
+
+    private static bool MatchesOwner(RunnerCall runner, Card job)
+    {
+        if (job.TeamRuns || runner.Team) return job.TeamRuns && runner.Team;
+        return job.StartedBy is not { } starter || (runner.Owners ?? []).Contains(starter, StringComparer.Ordinal);
+    }
+}

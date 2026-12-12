@@ -1,0 +1,56 @@
+  /* Graphite in dark, paper in light. data-theme pins one; without it the OS decides. */
+  :root {
+  /* Motion: a strong ease-out for anything that enters or answers a press. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    color-scheme: light;
+    --bg: #f3f3f1; --panel: #ffffff; --lane: #e9e9e6; --card: #ffffff; --card-hover: #fafaf9; --sunken: #f1f1ef;
+    --line: #dededa; --line-strong: #c9c9c4;
+    --text: #1b1c1f; --muted: #5e6068; --faint: #8f9199;
+    --accent: #2563eb; --accent-soft: #ebf1fe; --brand: #e2001a;
+    --good: #0a7d3e; --warn: #c2410c; --stop: #d11a1a; --done: #2563eb; --on-warn: #ffffff;
+    /* The same hues as the dark theme, deep enough for white: green, orange for what waits for you
+       (yellow does not read on white), red, blue. Status surfaces are light tints of them; the colour is
+       carried by the text, icon and border. Each text colour passes 4.5:1 on its tint and on white. */
+    --good-soft: #e6f6eb; --warn-soft: #ffedd5; --stop-soft: #feebec;
+    --attn: #c44100; --attn-soft: #fff1e7; /* 4.6:1 on its tint, 5.1:1 on white (WCAG AA for text) */
+    --t-story: #1f6bff; --t-bug: #e42a2a; --t-issue: #ef7300; --t-task: #00a891;
+    --shadow: 0 1px 2px rgb(20 20 25 / .08); --shadow-lift: 0 10px 22px -12px rgb(20 20 25 / .35);
+    --shadow-card: 0 1px 2px rgb(20 20 25 / .10), 0 4px 12px -4px rgb(20 20 25 / .22);
+    --shadow-pick: 0 8px 18px -8px rgb(20 20 25 / .45), 0 3px 8px rgb(20 20 25 / .14);
+    /* A placeholder's bar and the light that sweeps across it while a view waits for its first data. */
+    --sk: #e6e6e2; --sk-shine: #f6f6f4;
+    --mono: "Cascadia Mono", ui-monospace, Consolas, monospace;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #161719; --panel: #1d1e21; --lane: #202124; --card: #2a2b2f; --card-hover: #313237; --sunken: #232427;
+    --line: #34353a; --line-strong: #44464c;
+    --text: #ececee; --muted: #a5a7af; --faint: #74767e;
+    --accent: #6c8cff; --accent-soft: rgb(108 140 255 / .12); --brand: #ff3348;
+    --good: #1fe07a; --warn: #ffbe0b; --stop: #ff4f4f; --done: #6c8cff; --on-warn: #161719;
+    --good-soft: rgb(31 224 122 / .26); --warn-soft: rgb(255 190 11 / .26); --stop-soft: rgb(255 79 79 / .26);
+    --attn: #ff6a10; --attn-soft: rgb(255 106 16 / .26);
+    --t-story: #3d8bff; --t-bug: #ff4848; --t-issue: #ff8a00; --t-task: #00dcc0;
+    --shadow: 0 1px 2px rgb(0 0 0 / .4); --shadow-lift: 0 14px 26px -14px rgb(0 0 0 / .8);
+    --shadow-card: 0 1px 2px rgb(0 0 0 / .5), 0 6px 16px -6px rgb(0 0 0 / .75);
+    --shadow-pick: 0 8px 18px -8px rgb(0 0 0 / .65), 0 4px 10px rgb(0 0 0 / .25);
+    --sk: #2f3034; --sk-shine: #3d3e43;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #161719; --panel: #1d1e21; --lane: #202124; --card: #2a2b2f; --card-hover: #313237; --sunken: #232427;
+      --line: #34353a; --line-strong: #44464c;
+      --text: #ececee; --muted: #a5a7af; --faint: #74767e;
+      --accent: #6c8cff; --accent-soft: rgb(108 140 255 / .12); --brand: #ff3348;
+      --good: #1fe07a; --warn: #ffbe0b; --stop: #ff4f4f; --done: #6c8cff; --on-warn: #161719;
+      --good-soft: rgb(31 224 122 / .26); --warn-soft: rgb(255 190 11 / .26); --stop-soft: rgb(255 79 79 / .26);
+    --attn: #ff6a10; --attn-soft: rgb(255 106 16 / .26);
+      --t-story: #3d8bff; --t-bug: #ff4848; --t-issue: #ff8a00; --t-task: #00dcc0;
+      --shadow: 0 1px 2px rgb(0 0 0 / .4); --shadow-lift: 0 14px 26px -14px rgb(0 0 0 / .8);
+      --shadow-card: 0 1px 2px rgb(0 0 0 / .5), 0 6px 16px -6px rgb(0 0 0 / .75);
+      --shadow-pick: 0 8px 18px -8px rgb(0 0 0 / .65), 0 4px 10px rgb(0 0 0 / .25);
+      --sk: #2f3034; --sk-shine: #3d3e43;
+    }
+  }
+

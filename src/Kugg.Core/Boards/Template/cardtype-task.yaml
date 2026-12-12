@@ -1,0 +1,26 @@
+kind: CardType
+board: dark-factory
+id: task
+spec:
+  id: task
+  name: Task
+  fields:
+    - id: title
+      label: Title
+      type: text
+      description: Short summary of the task.
+    - id: objective
+      fillAt: spec
+      writer: spec-writer
+      label: Objective
+      type: markdown
+      icon: task
+      description: Describe the technical change, its scope and the observable result.
+    - id: acceptance
+      fillAt: spec
+      writer: spec-writer
+      label: Acceptance criteria
+      type: scenarios
+      icon: test
+      description: Observable conditions for completing this task.
+      instructions: ./card-types/scenarios.md

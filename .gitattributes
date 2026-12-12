@@ -1,0 +1,2 @@
+# Preserve the bytes of embedded templates on every platform.
+src/Kugg.Core/Boards/Template/** text eol=lf

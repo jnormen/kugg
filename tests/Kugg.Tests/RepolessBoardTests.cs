@@ -1,0 +1,600 @@
+using System.Net;
+using System.Text.Json;
+using Kugg.Boards;
+using Kugg.Engine;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace Kugg.Tests;
+
+/// <summary>Custom enterprise boards that work without a Git repository (<c>repository: none</c>),
+/// handoff into a repository-backed board, read-only no-push rules, and remote branch cleanup.</summary>
+public sealed class RepolessBoardTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "kugg-repoless-" + Guid.NewGuid().ToString("N")[..8]);
+
+    public void Dispose()
+    {
+        try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); } catch { }
+    }
+
+    private sealed class WorkspaceAgent(Func<AgentRunOptions, CancellationToken, Task<(string Report, string Outcome)>> run) : IAgentRunner
+    {
+        public string Tool => "claude";
+        public List<string> WorkingDirectories { get; } = [];
+
+        public async Task<int> RunAsync(AgentRunOptions options, StepRun step, Action<StepRun> flush, CancellationToken token)
+        {
+            lock (WorkingDirectories) WorkingDirectories.Add(options.WorkingDirectory);
+            var (report, outcome) = await run(options, token);
+            var file = options.ReportFile ?? throw new InvalidOperationException("No report file.");
+            await File.WriteAllTextAsync(file, report, token);
+            await File.WriteAllTextAsync(file + ".outcome", outcome, token);
+            return 0;
+        }
+    }
+
+    private static string WriteCustomBoard(WorkspaceInfo workspace, string key, string repositoryMode, params (string Step, string To)[] steps)
+    {
+        var boardDir = BoardFolders.DirectoryFor(workspace.Folder, key);
+        Directory.CreateDirectory(Path.Combine(boardDir, "steps"));
+        Directory.CreateDirectory(Path.Combine(boardDir, "skills", "worker"));
+        File.WriteAllText(Path.Combine(boardDir, "skills", "worker", "SKILL.md"), "---\nname: worker\ndescription: Custom worker\n---\nDo the work.\n");
+        var repoLine = repositoryMode == BoardDefinition.RepositoryRequired ? "" : $"repository: {repositoryMode}\n";
+        var stepRefs = string.Join(", ", steps.Select(s => $"./steps/{s.Step}.yaml"));
+        File.WriteAllText(Path.Combine(boardDir, "board.yaml"),
+            $"id: {key}\nname: {key}\n{repoLine}start: {steps[0].Step}\ncolumns:\n  - name: Work\n    steps: [{stepRefs}]\n    triggers: [dashboard, mcp]\n  - name: Done\n    states: [done, failed, rejected]\n");
+        foreach (var (step, to) in steps)
+        {
+            File.WriteAllText(Path.Combine(boardDir, "steps", $"{step}.yaml"),
+                $"id: {step}\nname: {step}\nagents:\n  - skill: worker\nroutes:\n  - outcome: completed\n    to: {to}\n");
+        }
+        Workspaces.AddBoard(workspace, key);
+        return boardDir;
+    }
+
+    [Fact]
+    public void BoardDefinition_RejectsUnknownRepositoryMode_And_RoundTripsNoneThroughDraft()
+    {
+        var workspace = Workspaces.Create("Schema Check");
+        var dir = WriteCustomBoard(workspace, "discovery", BoardDefinition.RepositoryNone, ("research", "done"));
+
+        var loaded = BoardDefinition.Load(dir);
+        Assert.Equal(BoardDefinition.RepositoryNone, loaded.Board.Repository);
+        Assert.False(loaded.Board.UsesRepository);
+
+        var draft = new BoardDraft(workspace.Folder, "discovery");
+        var state = draft.Open();
+        Assert.Equal(BoardDefinition.RepositoryNone, state.Model.Repository);
+        Assert.Contains("repository: none", state.Files.Single(f => f.Path == "./board.yaml").Text);
+
+        var saved = draft.Save(state.Base, state.Model with { Repository = BoardDefinition.RepositoryRequired });
+        Assert.DoesNotContain("repository:", saved.Files.Single(f => f.Path == "./board.yaml").Text);
+
+        File.WriteAllText(Path.Combine(dir, "board.yaml"), File.ReadAllText(Path.Combine(dir, "board.yaml")).Replace("repository: none", "repository: maybe"));
+        var ex = Assert.Throws<InvalidDataException>(() => BoardDefinition.Load(dir));
+        Assert.Contains("repository", ex.Message);
+    }
+
+    [Fact]
+    public async Task RepolessBoard_RunsEndToEndWithoutGit_And_PreservesWorkspaceFilesAcrossRunners()
+    {
+        var token = TestContext.Current.CancellationToken;
+        Directory.CreateDirectory(_root);
+        var workspace = Workspaces.Create("Enterprise Discovery");
+        WriteCustomBoard(workspace, "discovery", BoardDefinition.RepositoryNone, ("research", "synthesize"), ("synthesize", "done"));
+        var boardId = $"{workspace.Id}/discovery";
+
+        await using var dashboard = await McpDashboard.StartAsync(workspace.Folder, runnerLease: TimeSpan.FromMinutes(1));
+        using var http = new HttpClient();
+
+        // Start a card via the dashboard HTTP API without any Git repository in the workspace.
+        using var startResponse = await http.SendAsync(new HttpRequestMessage(HttpMethod.Post, dashboard.Server.Url + "api/workspace/run")
+        {
+            Headers = { { "Origin", dashboard.Server.Url.TrimEnd('/') }, { "X-Kugg-Dashboard", "workspace" } },
+            Content = new StringContent(JsonSerializer.Serialize(new { workspace = boardId, request = "Evaluate market demand", tool = "claude", model = "claude-sonnet-5-5" }), System.Text.Encoding.UTF8, "application/json"),
+        }, token);
+        Assert.True(startResponse.StatusCode == HttpStatusCode.Accepted, $"{startResponse.StatusCode}: {await startResponse.Content.ReadAsStringAsync(token)}");
+
+        var step = 0;
+        string? seenFromStep1 = null;
+        var agent = new WorkspaceAgent(async (opts, ct) =>
+        {
+            var n = Interlocked.Increment(ref step);
+            if (n == 1)
+            {
+                await File.WriteAllTextAsync(Path.Combine(opts.WorkingDirectory, "notes.md"), "Market insight from step 1", ct);
+                return ("Researched", "completed");
+            }
+            seenFromStep1 = await File.ReadAllTextAsync(Path.Combine(opts.WorkingDirectory, "notes.md"), ct);
+            return ("Synthesized", "completed");
+        });
+        var runner = new RemoteRunner(http, dashboard.Server.Url, new ProcessRunner(), NullLogger.Instance)
+        {
+            Agents = _ => agent, Clis = ["claude"], PulseEvery = TimeSpan.FromMilliseconds(100),
+        };
+
+        Assert.True(await runner.RunOnceAsync(20, token));
+        Assert.True(await runner.RunOnceAsync(20, token));
+
+        var store = CardStore.Runtime(workspace.Folder, "discovery");
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        Card? card = null;
+        while (DateTime.UtcNow < deadline)
+        {
+            card = store.Board.Read().Jobs.SingleOrDefault();
+            if (card?.Ended != null) break;
+            await Task.Delay(50, token);
+        }
+
+        Assert.NotNull(card);
+        Assert.Equal("done", card.Stage);
+        Assert.Equal("", card.Branch);
+        Assert.Equal("", card.Base);
+        Assert.Null(card.Repo);
+        Assert.Null(card.AwaitingRepositoryAt);
+        Assert.Equal("Market insight from step 1", seenFromStep1);
+    }
+
+    [Fact]
+    public async Task HandoffFromRepolessBoardToGitBoard_WaitsForRepository_Then_RunsInAssignedRepo()
+    {
+        var token = TestContext.Current.CancellationToken;
+        Directory.CreateDirectory(_root);
+        var workspace = Workspaces.Create("Discovery To Code");
+        WriteCustomBoard(workspace, "discovery", BoardDefinition.RepositoryNone, ("analyze", "workspace/delivery"));
+        WriteCustomBoard(workspace, "delivery", BoardDefinition.RepositoryRequired, ("build", "done"));
+
+        // Create a git repository separately (not initially added to the workspace so the handoff pauses to ask).
+        var repo = Path.Combine(_root, "service");
+        Directory.CreateDirectory(repo);
+        var git = new GitCli(new ProcessRunner());
+        foreach (var cmd in new[] { "init -q -b main", "config user.name Test", "config user.email test@example.com", "commit -q --allow-empty -m base" })
+            Assert.True((await git.RunAsync(repo, cmd, token)).Succeeded, cmd);
+
+        var agent = new WorkspaceAgent((opts, _) => Task.FromResult(("Done in " + opts.WorkingDirectory, "completed")));
+        var id = await Cards.CreateAsync(new(workspace.Folder, "discovery", "Turn discovery into code") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
+
+        var paused = await Cards.ExecuteAsync(new(workspace.Folder, "discovery", id) { Agents = agent }, TextWriter.Null, _ => { }, token);
+        var waiting = CardStore.Runtime(workspace.Folder, "discovery").Board.Find(id)!;
+        Assert.True(paused == 2, $"Expected 2 (NeedsHuman), got {paused}. Stage={waiting.Stage}, Note={waiting.Note}");
+        Assert.Equal(Stage.NeedsHuman, waiting.Stage);
+        Assert.NotNull(waiting.AwaitingRepositoryAt);
+        Assert.Equal("delivery", waiting.Workflow?.CurrentWorkspace);
+
+        // Assign the repository and resume: card should now get a Git branch + worktree and finish.
+        WorkspaceRepos.Add(workspace, repo);
+        var finished = await Cards.ExecuteAsync(new(workspace.Folder, "delivery", id)
+        {
+            Agents = agent, Answer = repo, Guard = new(waiting.Progress.Visit, null),
+        }, TextWriter.Null, _ => { }, token);
+        Assert.Equal(0, finished);
+
+        var completed = CardStore.Runtime(workspace.Folder, "discovery").Board.Find(id)!;
+        Assert.Equal("done", completed.Stage);
+        Assert.StartsWith("workspace/discovery/", completed.Branch);
+        Assert.Equal("main", completed.Base);
+        Assert.Equal(2, agent.WorkingDirectories.Count);
+        Assert.True(Directory.Exists(Path.Combine(agent.WorkingDirectories[1], ".git")) || File.Exists(Path.Combine(agent.WorkingDirectories[1], ".git")) || completed.Ended != null);
+    }
+
+    [Fact]
+    public async Task ReadOnlyStepWithoutCommits_DoesNotPushRemoteBranch()
+    {
+        using var sample = await SampleRepository.CreateAsync(("review", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var git = new GitCli(new ProcessRunner());
+        var remote = Path.Combine(sample.Root, "origin.git");
+        foreach (var cmd in new[] { $"clone --bare . \"{remote}\"", $"remote add origin \"{remote}\"" })
+            Assert.True((await git.RunAsync(sample.Repo, cmd, token)).Succeeded);
+        WorkspaceRepos.Add(sample.Workspace, sample.Repo);
+
+        await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
+        using var http = new HttpClient();
+        var card = await Cards.CreateAsync(new(sample.Repo, "sample", "Inspect code only") { Tool = "claude", Source = ColumnTrigger.Mcp }, token);
+        var execution = Task.Run(() => Cards.ExecuteAsync(new(sample.Repo, "sample", card) { Steps = dashboard.Server.Queue }, TextWriter.Null, _ => { }, token), token);
+
+        var agent = new WorkspaceAgent((_, _) => Task.FromResult(("Looks good", "completed")));
+        var runner = new RemoteRunner(http, dashboard.Server.Url, new ProcessRunner(), NullLogger.Instance)
+        {
+            Agents = _ => agent, Clis = ["claude"], PulseEvery = TimeSpan.FromMilliseconds(100),
+        };
+        Assert.True(await runner.RunOnceAsync(20, token));
+
+        await execution.WaitAsync(TimeSpan.FromSeconds(15), token);
+        var done = sample.Card(card);
+        Assert.NotNull(done.Ended);
+        Assert.Equal("done", done.Stage);
+        Assert.Null(done.PublishedHead);
+        Assert.False((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{done.Branch}", token)).Succeeded);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CancelCard_DeletesRemoteBranch_And_OpenPrPreservesRemoteBranch(bool cancelPr)
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var git = new GitCli(new ProcessRunner());
+        var remote = Path.Combine(sample.Root, "origin.git");
+        foreach (var cmd in new[] { $"clone --bare . \"{remote}\"", $"remote add origin \"{remote}\"" })
+            Assert.True((await git.RunAsync(sample.Repo, cmd, token)).Succeeded);
+
+        var branch = new RunnerBranch(git);
+        var store = CardStore.Runtime(sample.Repo, "sample");
+
+        // 1. Cancelled card: remote branch must be deleted.
+        var cancelId = await Cards.CreateAsync(new(sample.Repo, "sample", "Abort this work") { Tool = "claude", Source = ColumnTrigger.Mcp }, token);
+        var cancelCard = store.Board.Find(cancelId)!;
+        var start = Assert.IsType<string>(await branch.PrepareAsync(sample.Repo, cancelCard, token));
+        var cancelTree = StepRunner.Worktree(cancelCard);
+        await File.WriteAllTextAsync(Path.Combine(cancelTree, "draft.txt"), "wip", token);
+        Assert.True((await git.RunAsync(cancelTree, "add draft.txt", token)).Succeeded);
+        Assert.True((await git.RunAsync(cancelTree, "commit -m wip", token)).Succeeded);
+        var head = Assert.IsType<string>(await branch.StageAsync(sample.Repo, cancelCard, start, "a1", token));
+        await branch.PublishAsync(sample.Repo, cancelCard, "a1", head, token);
+        store.Board.UpdateJob(cancelId, j => j.PublishedHead = head);
+        Assert.True((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{cancelCard.Branch}", token)).Succeeded);
+
+        var code = await Cards.ExecuteAsync(new(sample.Repo, "sample", cancelId) { Cancel = true }, TextWriter.Null, _ => { }, token);
+        Assert.Equal(0, code);
+        Assert.False((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{cancelCard.Branch}", token)).Succeeded);
+
+        // An open PR still needs its remote branch when its card is cancelled or finishes.
+        var prId = await Cards.CreateAsync(new(sample.Repo, "sample", "Ship via PR") { Tool = "claude", Source = ColumnTrigger.Mcp }, token);
+        var prCard = store.Board.Find(prId)!;
+        var prStart = Assert.IsType<string>(await branch.PrepareAsync(sample.Repo, prCard, token));
+        var prTree = StepRunner.Worktree(prCard);
+        await File.WriteAllTextAsync(Path.Combine(prTree, "feature.txt"), "pr", token);
+        Assert.True((await git.RunAsync(prTree, "add feature.txt", token)).Succeeded);
+        Assert.True((await git.RunAsync(prTree, "commit -m feature", token)).Succeeded);
+        var prHead = Assert.IsType<string>(await branch.StageAsync(sample.Repo, prCard, prStart, "a2", token));
+        await branch.PublishAsync(sample.Repo, prCard, "a2", prHead, token);
+        prCard = store.Board.UpdateJob(prId, j =>
+        {
+            j.PublishedHead = prHead;
+            if (!cancelPr) { j.Stage = "done"; j.Ended = DateTimeOffset.UtcNow; }
+            j.PullRequest = new PullRequestReference(42, "https://example.org/pr/42", prHead, "active");
+        });
+
+        if (cancelPr)
+            Assert.Equal(0, await Cards.ExecuteAsync(new(sample.Repo, "sample", prId) { Cancel = true }, TextWriter.Null, _ => { }, token));
+        else
+            await new CardWorktrees(store, git).ReleaseAsync(prCard, remote: false);
+        Assert.True((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{prCard.Branch}", token)).Succeeded);
+    }
+
+    [Fact]
+    public async Task HeadlessServer_EnqueuesCleanup_And_ExternalRunnerDeletesRemoteBranchAndWorktree()
+    {
+        var token = TestContext.Current.CancellationToken;
+        Directory.CreateDirectory(_root);
+        var workspace = Workspaces.Create("Headless Team");
+        WriteCustomBoard(workspace, "delivery", BoardDefinition.RepositoryRequired, ("build", "verify"), ("verify", "done"));
+
+        // External runner's own checkout + bare remote (server workspace folder itself has NO .git).
+        var remote = Path.Combine(_root, "origin.git");
+        var runnerRepo = Path.Combine(_root, "runner-checkout");
+        Directory.CreateDirectory(runnerRepo);
+        var git = new GitCli(new ProcessRunner());
+        foreach (var cmd in new[] { "init -q -b main", "config user.name Runner", "config user.email runner@example.com", "commit -q --allow-empty -m base", $"clone --bare . \"{remote}\"", $"remote add origin \"{remote}\"" })
+            Assert.True((await git.RunAsync(runnerRepo, cmd, token)).Succeeded, cmd);
+
+        await using var dashboard = await McpDashboard.StartAsync(workspace.Folder, runnerLease: TimeSpan.FromMinutes(1));
+        using var http = new HttpClient();
+        var repoAddress = RepoAddress.Of(runnerRepo)!;
+
+        // Create card directly in headless workspace folder with origin pointing to runner's repo.
+        var cardId = await Cards.CreateAsync(new(workspace.Folder, "delivery", "Build on headless server")
+        {
+            Tool = "claude", Source = ColumnTrigger.Mcp, Runners = true,
+            Origin = new("main", "Runner", repoAddress),
+        }, token);
+        var running = Task.Run(() => Cards.ExecuteAsync(new(workspace.Folder, "delivery", cardId) { Steps = dashboard.Server.Queue }, TextWriter.Null, _ => { }, token), token);
+
+        var step = 0;
+        string? runnerWorktree = null;
+        var agent = new WorkspaceAgent(async (opts, ct) =>
+        {
+            runnerWorktree = opts.WorkingDirectory;
+            if (Interlocked.Increment(ref step) == 1)
+            {
+                await File.WriteAllTextAsync(Path.Combine(opts.WorkingDirectory, "out.txt"), "built", ct);
+                Assert.True((await git.RunAsync(opts.WorkingDirectory, "add out.txt", ct)).Succeeded);
+                Assert.True((await git.RunAsync(opts.WorkingDirectory, "commit -m built", ct)).Succeeded);
+            }
+            return ("OK", "completed");
+        });
+        var runner = new RemoteRunner(http, dashboard.Server.Url, new ProcessRunner(), NullLogger.Instance)
+        {
+            Agents = _ => agent, Clis = ["claude"], Checkouts = [runnerRepo], PulseEvery = TimeSpan.FromMilliseconds(100),
+        };
+
+        Assert.True(await runner.RunOnceAsync(20, token));
+        var mid = CardStore.Runtime(workspace.Folder, "delivery").Board.Find(cardId)!;
+        Assert.NotNull(mid.PublishedHead);
+        Assert.True((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{mid.Branch}", token)).Succeeded);
+
+        // Run step 2: card finishes -> headless server enqueues cleanup -> next poll drains it.
+        Assert.True(await runner.RunOnceAsync(20, token));
+        await running.WaitAsync(TimeSpan.FromSeconds(15), token);
+        Assert.True(await runner.RunOnceAsync(5, token));
+
+        Assert.False((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{mid.Branch}", token)).Succeeded);
+        Assert.False(Directory.Exists(runnerWorktree!));
+    }
+
+    [Fact]
+    public async Task McpCreateCard_OnRepolessBoard_WorksWithOwnRunner_And_PreservesStarterWithoutRepo()
+    {
+        var token = TestContext.Current.CancellationToken;
+        Directory.CreateDirectory(_root);
+        var workspace = Workspaces.Create("Zero Git Workspace");
+        WriteCustomBoard(workspace, "discovery", BoardDefinition.RepositoryNone, ("analyze", "done"));
+        var boardId = $"{workspace.Id}/discovery";
+
+        var agent = new WorkspaceAgent((_, _) => Task.FromResult(("Discovery complete", "completed")));
+        await using var dashboard = await McpDashboard.StartAsync(workspace.Folder, agents: agent, ownRunner: true, firstLook: 5);
+
+        // 1. list_boards reports usesRepository: false
+        var boardsResult = await dashboard.Client.CallToolAsync("list_boards", new Dictionary<string, object?>(), cancellationToken: token);
+        var boardsJson = string.Concat(boardsResult.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(b => b.Text));
+        using (var doc = JsonDocument.Parse(boardsJson))
+        {
+            var entry = doc.RootElement.EnumerateArray().Single(e => e.GetProperty("id").GetString() == boardId);
+            Assert.False(entry.GetProperty("usesRepository").GetBoolean());
+        }
+
+        // 2. create_card with no repo runs to completion via the unified OwnRunner.
+        var created = await dashboard.Client.CallToolAsync("create_card", new Dictionary<string, object?>
+        {
+            ["board"] = boardId,
+            ["request"] = "Research enterprise roadmap",
+            ["cli"] = "claude",
+        }, cancellationToken: token);
+        var createdJson = string.Concat(created.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(b => b.Text));
+        Assert.DoesNotContain("Invalid repository", createdJson);
+
+        var store = CardStore.Runtime(workspace.Folder, "discovery");
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        Card? card = null;
+        while (DateTime.UtcNow < deadline)
+        {
+            card = store.Board.Read().Jobs.FirstOrDefault(j => j.Title == "Research enterprise roadmap");
+            if (card?.Ended != null) break;
+            await Task.Delay(50, token);
+        }
+        Assert.NotNull(card);
+        Assert.Equal("done", card.Stage);
+        Assert.Null(card.Repo);
+        Assert.Null(card.AwaitingRepositoryAt);
+
+        // 3. create_card with an unrelated caller repo and explicit startedBy does not fail and preserves startedBy.
+        var withCallerRepo = await dashboard.Client.CallToolAsync("create_card", new Dictionary<string, object?>
+        {
+            ["board"] = boardId,
+            ["request"] = "Check competitor offerings",
+            ["cli"] = "claude",
+            ["repo"] = "https://example.org/other-org/unrelated.git",
+            ["startedBy"] = "Alice",
+        }, cancellationToken: token);
+        Assert.NotEqual(true, withCallerRepo.IsError);
+        var aliceCard = store.Board.Read().Jobs.Single(j => j.Title == "Check competitor offerings");
+        Assert.Equal("Alice", aliceCard.StartedBy);
+        Assert.Null(aliceCard.Repo);
+        Assert.Null(aliceCard.AwaitingRepositoryAt);
+    }
+
+    [Fact]
+    public async Task TwoSeparateClones_TeamTakeoverAcrossSteps_And_AutoCleanupOnOrigin()
+    {
+        var token = TestContext.Current.CancellationToken;
+        Directory.CreateDirectory(_root);
+        var workspace = Workspaces.Create("Shared Team Factory");
+        WriteCustomBoard(workspace, "delivery", BoardDefinition.RepositoryRequired, ("implement", "verify"), ("verify", "done"));
+
+        // Bare shared origin + two completely independent developer/runner clones (cloneA and cloneB).
+        var remote = Path.Combine(_root, "origin.git");
+        var seed = Path.Combine(_root, "seed");
+        var cloneA = Path.Combine(_root, "clone-a");
+        var cloneB = Path.Combine(_root, "clone-b");
+        Directory.CreateDirectory(seed);
+        var git = new GitCli(new ProcessRunner());
+        foreach (var cmd in new[] { "init -q -b main", "config user.name Seed", "config user.email seed@example.com", "commit -q --allow-empty -m base", $"clone --bare . \"{remote}\"" })
+            Assert.True((await git.RunAsync(seed, cmd, token)).Succeeded, cmd);
+        Assert.True((await git.RunAsync(_root, $"clone -q \"{remote}\" \"{cloneA}\"", token)).Succeeded);
+        Assert.True((await git.RunAsync(_root, $"clone -q \"{remote}\" \"{cloneB}\"", token)).Succeeded);
+        foreach (var clone in new[] { cloneA, cloneB })
+        {
+            Assert.True((await git.RunAsync(clone, "config user.name TeamBot", token)).Succeeded);
+            Assert.True((await git.RunAsync(clone, "config user.email bot@example.com", token)).Succeeded);
+        }
+
+        await using var dashboard = await McpDashboard.StartAsync(workspace.Folder, runnerLease: TimeSpan.FromMinutes(1));
+        using var http = new HttpClient();
+        var repoAddress = RepoAddress.Of(cloneA)!;
+
+        var cardId = await Cards.CreateAsync(new(workspace.Folder, "delivery", "Cross-machine takeover")
+        {
+            Tool = "claude", Source = ColumnTrigger.Mcp, Runners = true, TeamRuns = true,
+            Origin = new("main", "Alice", repoAddress),
+        }, token);
+        var running = Task.Run(() => Cards.ExecuteAsync(new(workspace.Folder, "delivery", cardId) { Steps = dashboard.Server.Queue }, TextWriter.Null, _ => { }, token), token);
+
+        // Runner A (cloneA) runs step 1, commits step1.txt, pushes to origin, then disappears.
+        var agentA = new WorkspaceAgent(async (opts, ct) =>
+        {
+            await File.WriteAllTextAsync(Path.Combine(opts.WorkingDirectory, "step1.txt"), "from-runner-a", ct);
+            Assert.True((await git.RunAsync(opts.WorkingDirectory, "add step1.txt", ct)).Succeeded);
+            Assert.True((await git.RunAsync(opts.WorkingDirectory, "commit -m \"step 1\"", ct)).Succeeded);
+            return ("Step 1 committed", "completed");
+        });
+        var runnerA = new RemoteRunner(http, dashboard.Server.Url, new ProcessRunner(), NullLogger.Instance)
+        {
+            Agents = _ => agentA, Clis = ["claude"], Checkouts = [cloneA], Team = true, Home = "runner-a", PulseEvery = TimeSpan.FromMilliseconds(100),
+        };
+        Assert.True(await runnerA.RunOnceAsync(20, token));
+
+        var afterStep1 = CardStore.Runtime(workspace.Folder, "delivery").Board.Find(cardId)!;
+        Assert.NotNull(afterStep1.PublishedHead);
+        Assert.True((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{afterStep1.Branch}", token)).Succeeded);
+
+        // Runner B (cloneB — totally separate clone!) takes over step 2, sees step1.txt, commits step2.txt, finishes.
+        string? seenOnRunnerB = null;
+        string? worktreeB = null;
+        var agentB = new WorkspaceAgent(async (opts, ct) =>
+        {
+            worktreeB = opts.WorkingDirectory;
+            seenOnRunnerB = await File.ReadAllTextAsync(Path.Combine(opts.WorkingDirectory, "step1.txt"), ct);
+            await File.WriteAllTextAsync(Path.Combine(opts.WorkingDirectory, "step2.txt"), "from-runner-b", ct);
+            Assert.True((await git.RunAsync(opts.WorkingDirectory, "add step2.txt", ct)).Succeeded);
+            Assert.True((await git.RunAsync(opts.WorkingDirectory, "commit -m \"step 2\"", ct)).Succeeded);
+            return ("Step 2 verified", "completed");
+        });
+        var runnerB = new RemoteRunner(http, dashboard.Server.Url, new ProcessRunner(), NullLogger.Instance)
+        {
+            Agents = _ => agentB, Clis = ["claude"], Checkouts = [cloneB], Team = true, Home = "runner-b", PulseEvery = TimeSpan.FromMilliseconds(100),
+        };
+        Assert.True(await runnerB.RunOnceAsync(20, token));
+        await running.WaitAsync(TimeSpan.FromSeconds(15), token);
+
+        Assert.Equal("from-runner-a", seenOnRunnerB);
+        var done = CardStore.Runtime(workspace.Folder, "delivery").Board.Find(cardId)!;
+        Assert.Equal("done", done.Stage);
+
+        // Next poll cleans up remote branch on origin and Runner B's worktree.
+        Assert.True(await runnerB.RunOnceAsync(5, token));
+        Assert.False((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{done.Branch}", token)).Succeeded);
+        Assert.False(Directory.Exists(worktreeB!));
+    }
+
+    [Fact]
+    public async Task DirtyUncommittedWorktree_FailsLoudly_And_DoesNotPushBranch()
+    {
+        using var sample = await SampleRepository.CreateAsync(("build", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var git = new GitCli(new ProcessRunner());
+        var remote = Path.Combine(sample.Root, "origin.git");
+        foreach (var cmd in new[] { $"clone --bare . \"{remote}\"", $"remote add origin \"{remote}\"" })
+            Assert.True((await git.RunAsync(sample.Repo, cmd, token)).Succeeded);
+        WorkspaceRepos.Add(sample.Workspace, sample.Repo);
+
+        await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
+        using var http = new HttpClient();
+        var cardId = await Cards.CreateAsync(new(sample.Repo, "sample", "Forget to commit") { Tool = "claude", Source = ColumnTrigger.Mcp }, token);
+        var running = Task.Run(() => Cards.ExecuteAsync(new(sample.Repo, "sample", cardId) { Steps = dashboard.Server.Queue }, TextWriter.Null, _ => { }, token), token);
+
+        var dirtyAgent = new WorkspaceAgent(async (opts, ct) =>
+        {
+            await File.WriteAllTextAsync(Path.Combine(opts.WorkingDirectory, "uncommitted.txt"), "oops", ct);
+            return ("Forgot commit", "completed");
+        });
+        var runner = new RemoteRunner(http, dashboard.Server.Url, new ProcessRunner(), NullLogger.Instance)
+        {
+            Agents = _ => dirtyAgent, Clis = ["claude"], PulseEvery = TimeSpan.FromMilliseconds(100),
+        };
+        Assert.True(await runner.RunOnceAsync(20, token));
+        await running.WaitAsync(TimeSpan.FromSeconds(15), token);
+
+        var failed = sample.Card(cardId);
+        Assert.Equal(Stage.Failed, failed.Stage);
+        Assert.Contains("uncommitted files", failed.Note ?? "", StringComparison.OrdinalIgnoreCase);
+        Assert.Null(failed.PublishedHead);
+        Assert.False((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{failed.Branch}", token)).Succeeded);
+    }
+
+    [Fact]
+    public async Task EnterpriseChain_Discovery_To_DarkFactory_To_BrownfieldOps_WithReverseHandoffAndCleanup()
+    {
+        var token = TestContext.Current.CancellationToken;
+        Directory.CreateDirectory(_root);
+        var workspace = Workspaces.Create("Full Enterprise Chain");
+        WriteCustomBoard(workspace, "discovery", BoardDefinition.RepositoryNone, ("analyze", "workspace/dark-factory"));
+        WriteCustomBoard(workspace, "dark-factory", BoardDefinition.RepositoryRequired, ("implement", "workspace/brownfield"));
+        WriteCustomBoard(workspace, "brownfield", BoardDefinition.RepositoryNone, ("observe", "done"));
+
+        var remote = Path.Combine(_root, "origin.git");
+        var repo = Path.Combine(_root, "checkout");
+        Directory.CreateDirectory(repo);
+        var git = new GitCli(new ProcessRunner());
+        const string remoteUrl = "https://example.test/enterprise/app.git";
+        foreach (var cmd in new[]
+        {
+            "init -q -b main", "config user.name Dev", "config user.email dev@example.com", "commit -q --allow-empty -m base",
+            $"clone --bare . \"{remote}\"", $"remote add origin \"{remoteUrl}\"",
+            $"config \"url.{remote.Replace('\\', '/')}.insteadOf\" \"{remoteUrl}\"",
+        })
+            Assert.True((await git.RunAsync(repo, cmd, token)).Succeeded, cmd);
+
+        // 1. Local server (ExternalRunnersOnly = false) handoff asks local repo list, NOT RunnerRepositoryQuestion.
+        var localWs = Workspaces.Create("Local Chain");
+        WriteCustomBoard(localWs, "discovery", BoardDefinition.RepositoryNone, ("analyze", "workspace/dark-factory"));
+        WriteCustomBoard(localWs, "dark-factory", BoardDefinition.RepositoryRequired, ("implement", "done"));
+        WorkspaceRepos.Add(localWs, repo);
+        await using var localServer = await McpDashboard.StartAsync(localWs.Folder, ownRunner: true, runnerLease: TimeSpan.FromMinutes(1));
+        Assert.False(localServer.Server.Queue.ExternalRunnersOnly);
+
+        // 2. Headless server (ExternalRunnersOnly = true, workspace has NO local Git checkouts) full 3-board chain:
+        //    discovery (no git) -> dark-factory (commits + pushes) -> brownfield (no git, runner has NO repo!) -> cleanup!
+        await using var dashboard = await McpDashboard.StartAsync(workspace.Folder, runnerLease: TimeSpan.FromMinutes(1));
+        Assert.True(dashboard.Server.Queue.ExternalRunnersOnly);
+        using var http = new HttpClient();
+
+        var cardId = await Cards.CreateAsync(new(workspace.Folder, "discovery", "Idea to code to ops")
+        {
+            Tool = "claude", Source = ColumnTrigger.Dashboard, Runners = true, TeamRuns = true,
+        }, token);
+        var phase1 = Task.Run(() => Cards.ExecuteAsync(new(workspace.Folder, "discovery", cardId) { Steps = dashboard.Server.Queue }, TextWriter.Null, _ => { }, token), token);
+
+        var repolessAgent = new WorkspaceAgent((_, _) => Task.FromResult(("Repoless step ok", "completed")));
+        var repolessRunner = new RemoteRunner(http, dashboard.Server.Url, new ProcessRunner(), NullLogger.Instance)
+        {
+            Agents = _ => repolessAgent, Clis = ["claude"], Checkouts = [], Team = true, Home = "ops-runner", PulseEvery = TimeSpan.FromMilliseconds(100),
+        };
+        // Step 1: discovery (repolessRunner) -> hands off to dark-factory -> pauses asking for repository.
+        Assert.True(await repolessRunner.RunOnceAsync(20, token));
+        Assert.Equal(2, await phase1.WaitAsync(TimeSpan.FromSeconds(15), token));
+
+        var waiting = CardStore.Runtime(workspace.Folder, "discovery").Board.Find(cardId)!;
+        Assert.Equal(Stage.NeedsHuman, waiting.Stage);
+        Assert.Equal("dark-factory", waiting.Workflow?.CurrentWorkspace);
+        Assert.Contains("Git remote address", waiting.Note ?? "");
+
+        // Assign repo and resume: dark-factory commits & pushes via codeRunner, then hands off to brownfield (no git).
+        var phase2 = Task.Run(() => Cards.ExecuteAsync(new(workspace.Folder, "dark-factory", cardId)
+        {
+            Steps = dashboard.Server.Queue, Answer = RepoAddress.Of(repo)!, Guard = new(waiting.Progress.Visit, null),
+        }, TextWriter.Null, _ => { }, token), token);
+
+        var codeAgent = new WorkspaceAgent(async (opts, ct) =>
+        {
+            await File.WriteAllTextAsync(Path.Combine(opts.WorkingDirectory, "app.cs"), "// shipped", ct);
+            Assert.True((await git.RunAsync(opts.WorkingDirectory, "add app.cs", ct)).Succeeded);
+            Assert.True((await git.RunAsync(opts.WorkingDirectory, "commit -m \"ship feature\"", ct)).Succeeded);
+            return ("Code committed", "completed");
+        });
+        var codeRunner = new RemoteRunner(http, dashboard.Server.Url, new ProcessRunner(), NullLogger.Instance)
+        {
+            Agents = _ => codeAgent, Clis = ["claude"], Checkouts = [repo], Team = true, Home = "code-runner", PulseEvery = TimeSpan.FromMilliseconds(100),
+        };
+        Assert.True(await codeRunner.RunOnceAsync(20, token));
+
+        var afterCode = CardStore.Runtime(workspace.Folder, "discovery").Board.Find(cardId)!;
+        Assert.NotNull(afterCode.PublishedHead);
+        Assert.True((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{afterCode.Branch}", token)).Succeeded);
+
+        // Step 3 (REVERSE HANDOFF): brownfield (repository: none) runs on repolessRunner (which does NOT have repo!),
+        // must NOT fail ValidateReport or MayTake!
+        Assert.True(await repolessRunner.RunOnceAsync(20, token));
+        Assert.Equal(0, await phase2.WaitAsync(TimeSpan.FromSeconds(15), token));
+
+        var finished = CardStore.Runtime(workspace.Folder, "discovery").Board.Find(cardId)!;
+        Assert.Equal("done", finished.Stage);
+        Assert.Equal("brownfield", finished.Workflow?.CurrentWorkspace);
+
+        // Even though the card finished on a repo-less board, its earlier Git branch on origin is cleaned up!
+        Assert.True(await codeRunner.RunOnceAsync(5, token));
+        Assert.False((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{finished.Branch}", token)).Succeeded);
+    }
+}

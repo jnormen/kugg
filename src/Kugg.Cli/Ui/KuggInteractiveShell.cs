@@ -1,0 +1,123 @@
+using System.Text;
+using Kugg.Cli.Mcp;
+using Kugg.Cli.Server;
+using Kugg.Cli.Tooling;
+using Spectre.Console;
+using Spectre.Console.Cli;
+
+namespace Kugg.Cli.Ui;
+
+/// <summary>
+/// Interactive shell started when running bare <c>kugg</c> with no arguments: draws the animated
+/// banner and version, runs the startup auto-update check, ensures <c>/factory</c> and MCP are
+/// configured on first run, and opens the command palette (<c>↓</c> / <c>/</c>).
+/// </summary>
+public sealed class KuggInteractiveShell(Func<CommandApp> appFactory)
+{
+    public async Task<int> RunAsync()
+    {
+        var console = AnsiConsole.Console;
+        var config = KuggConfig.Load();
+        var serverLabel = KuggConfig.DisplayUrl(config.ResolveServerUrl());
+
+        KuggBanner.Write(console, serverLabel);
+
+        var gate = await KuggUpdateGate.EnsureLatestAsync(console, cancellationToken: CancellationToken.None);
+        if (gate == KuggUpdateGateResult.Updated) return 0;
+        if (gate == KuggUpdateGateResult.Blocked) return 1;
+
+        await EnsureFirstRunSetupAsync(console);
+
+        console.WriteLine();
+        KuggTheme.InShell = true;
+
+        while (true)
+        {
+            var pick = KuggPalette.Read(console, KuggCommandsIndex.Commands);
+            if (pick.ShouldExit) break;
+
+            var tokens = Tokenize(pick.Line);
+            if (tokens.Length == 0) continue;
+
+            var head = tokens[0].ToLowerInvariant();
+            if (head is "exit" or "quit") break;
+            if (head is "help" or "?")
+            {
+                PrintHelp(console);
+                continue;
+            }
+
+            console.WriteLine();
+            try
+            {
+                var exitCode = await appFactory().RunAsync(tokens);
+                if (KuggTheme.RestartRequired) return exitCode;
+            }
+            catch (OperationCanceledException)
+            {
+                KuggTheme.Info(console, "Cancelled.");
+            }
+            catch (Exception ex)
+            {
+                KuggTheme.Error(console, Markup.Escape(ex.Message));
+            }
+            console.WriteLine();
+        }
+
+        KuggTheme.Info(console, "See you at the factory.");
+        return 0;
+    }
+
+    private static async Task EnsureFirstRunSetupAsync(IAnsiConsole console)
+    {
+        if (!KuggMcpSetup.IsSetupNeeded()) return;
+
+        var report = await KuggUpdateGate.RunWithSpinnerAsync(
+            console,
+            "First run: installing /factory skill and connecting kugg MCP...",
+            () => KuggMcpSetup.InstallAsync(ct: CancellationToken.None));
+
+        var okMcp = report.McpClients.Count(r => r.Ok);
+        KuggTheme.Success(console, $"Installed /factory skill and connected kugg MCP ({okMcp} agent CLI(s) ready).");
+    }
+
+    private static void PrintHelp(IAnsiConsole console)
+    {
+        console.WriteLine();
+        console.MarkupLine($"[bold {KuggTheme.PurpleHex}]Kugg commands[/]");
+        var width = KuggCommandsIndex.Commands.Max(c => c.Name.Length);
+        foreach (var cmd in KuggCommandsIndex.Commands)
+            console.MarkupLine($"  [{KuggTheme.SkyHex}]{Markup.Escape(cmd.Name.PadRight(width))}[/]  [{KuggTheme.MutedHex}]{Markup.Escape(cmd.Description)}[/]");
+        console.WriteLine();
+    }
+
+    internal static string[] Tokenize(string line)
+    {
+        var tokens = new List<string>();
+        var current = new StringBuilder();
+        char? quote = null;
+
+        foreach (var ch in line)
+        {
+            if (quote.HasValue)
+            {
+                if (ch == quote.Value) { quote = null; continue; }
+                current.Append(ch);
+                continue;
+            }
+            if (ch is '"' or '\'')
+            {
+                quote = ch;
+                continue;
+            }
+            if (char.IsWhiteSpace(ch))
+            {
+                if (current.Length > 0) { tokens.Add(current.ToString()); current.Clear(); }
+                continue;
+            }
+            current.Append(ch);
+        }
+        if (current.Length > 0) tokens.Add(current.ToString());
+        return [.. tokens];
+    }
+}

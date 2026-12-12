@@ -1,0 +1,241 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Kugg.Processes;
+
+// Invoked through codex, gitleaks and trivy shims on the isolated checkout's PATH.
+switch (args[0])
+{
+    case "gitleaks": File.WriteAllText(Argument("--report-path"), "[]"); return 0;
+    case "trivy": File.WriteAllText(Argument("--output"), """{"Results":[]}"""); return 0;
+    case "codex": break;
+    default: throw new ArgumentException($"Unknown fixture tool {args[0]}");
+}
+
+string Argument(string name)
+{
+    var index = Array.IndexOf(args, name);
+    return index >= 0 ? args[index + 1] : throw new ArgumentException($"Missing {name}");
+}
+
+var promptFile = Regex.Match(string.Join(" ", args), @"Read the file '(.+?)' and follow").Groups[1].Value;
+var visit = Path.GetDirectoryName(promptFile)!;
+var job = Directory.GetParent(visit)!.FullName;
+var role = Path.GetFileName(promptFile)[..^".prompt.txt".Length];
+var output = Path.Combine(visit, role + ".md");
+var prompt = File.ReadAllText(promptFile);
+if (role.StartsWith("consult-", StringComparison.Ordinal))
+{
+    File.WriteAllText("consult-stray.txt", "stray");
+    await WaitUntilAsync(() => !File.Exists(Path.Combine(visit, "hold-consult")), 60);
+    if (!role.EndsWith("-reader", StringComparison.Ordinal))
+        File.WriteAllText(output, "## Recommendation\nContinue.\n\n## Draft answer\nGo ahead.\n");
+    return 0;
+}
+
+var title = File.ReadAllText(Path.Combine(job, "feature.md"));
+var retry = prompt.Contains("Your delivery is incomplete");
+void Outcome(string value) => File.WriteAllText(output + ".outcome", value);
+const string criteria = "## Acceptance criteria\n- AC-1 **Given** a fresh checkout\n  **When** I read greeting.txt\n  **Then** I see Hello.\n  Verify: inspection — greeting.txt\n";
+string report;
+switch (role)
+{
+    case "intake":
+        if (title.StartsWith("Direct greeting", StringComparison.Ordinal))
+        {
+            Require(prompt.Contains("DIRECT_BUILD") && prompt.Contains("spec.md"), "Intake lacks direct-build handoff instructions");
+            File.WriteAllText(Path.Combine(job, "spec.md"), criteria);
+            Outcome("DIRECT_BUILD");
+        }
+        else Outcome(title.StartsWith("Reject", StringComparison.Ordinal) ? "REJECT" : "accept");
+        File.WriteAllText(output + ".title", $"Card: {title}\n");
+        if (title != "Risky greeting" || retry) File.WriteAllText(output + ".type", "task\n");
+        report = "Already up to date.";
+        break;
+    case "spec-writer":
+        ReadEvent(0);
+        var heading = Regex.Match(prompt, @"^- ## (.+?) \(markdown\)", RegexOptions.Multiline);
+        Require(heading.Success && prompt.Contains("stable AC-1"), "Specification prompt lacks a field or stable AC-1");
+        var spec = $"## {heading.Groups[1].Value}\nWrite a greeting.\n\n" + (title != "Risky greeting" || retry ? criteria : "");
+        File.WriteAllText(Path.Combine(job, "spec.md"), spec);
+        Outcome(title.StartsWith("Fast", StringComparison.Ordinal) ? "READY_TO_BUILD" : "OWNER_APPROVAL_REQUIRED");
+        report = "The specification is ready.\n\n" + spec;
+        break;
+    case "builder":
+        Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("Verify: inspection"), "Builder lacks the acceptance criterion");
+        File.WriteAllText("greeting.txt", $"Hello {title}\n");
+        await CommitChangesAsync(job);
+        report = "Implemented AC-1.";
+        break;
+    case "commit":
+        await CommitChangesAsync(job);
+        report = "Committed changes.";
+        break;
+    case "checks":
+        Outcome("PASS");
+        report = "GATE: PASS\n\nAll checks passed.";
+        break;
+    case "pr-create":
+        report = "Pull request ready.";
+        break;
+    case "merge":
+        {
+            var runner = new ProcessRunner();
+            var common = await runner.CaptureAsync("git", "rev-parse --git-common-dir", Environment.CurrentDirectory, cancellationToken: CancellationToken.None);
+            Require(common.Succeeded, common.Combined);
+            var repoDir = Path.GetDirectoryName(Path.GetFullPath(common.Output.Trim(), Environment.CurrentDirectory))!;
+            var branch = await runner.CaptureAsync("git", "rev-parse --abbrev-ref HEAD", Environment.CurrentDirectory, cancellationToken: CancellationToken.None);
+            Require(branch.Succeeded, branch.Combined);
+            var merged = await runner.CaptureAsync("git", $"merge --no-ff {branch.Output.Trim()} -m \"Merge {branch.Output.Trim()}\"", repoDir, cancellationToken: CancellationToken.None);
+            Require(merged.Succeeded, merged.Combined);
+            Outcome("MERGED");
+            report = "Merged.";
+            break;
+        }
+    case "acceptance":
+        Outcome("PASS");
+        report = "| AC | Result | Evidence |\n| --- | --- | --- |\n| AC-1 | verified | greeting.txt contains Hello. |\n";
+        break;
+    case "docs":
+        // Real CLIs emit UTF-8 bytes even when their Windows parent has a legacy console code page.
+        Console.OpenStandardOutput().Write("""{"type":"item.completed","item":{"type":"agent_message","text":"Läser sökvägen 東京 🚀"}}"""u8);
+        Console.OpenStandardOutput().Write("\n"u8);
+        Console.OpenStandardError().Write("Kontrollerar ändringen 🧪\n"u8);
+        Directory.CreateDirectory("docs");
+        File.WriteAllText("docs/greeting.md", "# Greeting\n\nWhat greeting.txt says and when it changes.\n");
+        await CommitChangesAsync(job);
+        report = "## Summary\n- The greeting is documented.\n";
+        break;
+    case "approver":
+        Outcome("APPROVED");
+        report = "Approved." + (prompt.Contains("Record the approval decision.") ? "\n\n## Approval summary\nReady to merge." : "");
+        break;
+    case "reader":
+        File.WriteAllText("stray.txt", "stray");
+        if (prompt.Contains("did not deliver")) Outcome("go\n");
+        report = "Read.";
+        break;
+    case "maker":
+        File.WriteAllText("made.txt", "made\n");
+        report = "Made.";
+        break;
+    case "probe":
+        {
+            var runner = new ProcessRunner();
+            var branch = await runner.CaptureAsync("git", "rev-parse --abbrev-ref HEAD", Environment.CurrentDirectory, cancellationToken: CancellationToken.None);
+            var verify = await runner.CaptureAsync("git", $"rev-parse --verify {branch.Output.Trim()}", Environment.CurrentDirectory, cancellationToken: CancellationToken.None);
+            Outcome(verify.Succeeded ? "GREEN" : "RED");
+            var reference = Environment.GetEnvironmentVariable("KUGG_REF") ?? "";
+            report = $"exited with {(verify.Succeeded ? 0 : 1)}\ncame-from {reference}";
+            break;
+        }
+    case "broken":
+        {
+            var runner = new ProcessRunner();
+            var verify = await runner.CaptureAsync("git", "rev-parse --verify refs/heads/no-such-branch", Environment.CurrentDirectory, cancellationToken: CancellationToken.None);
+            Outcome(verify.Succeeded ? "GREEN" : "RED");
+            report = $"exited with {(verify.Succeeded ? 0 : 1)}";
+            break;
+        }
+    case "looper":
+        report = "Again.";
+        break;
+    case "circler":
+        for (var i = 0; i < 40; i++)
+            Console.WriteLine("""{"type":"item.started","item":{"id":"i","type":"command_execution","command":"dotnet test"}}""");
+        goto case "slow";
+    case "slow":
+        await Task.Delay(TimeSpan.FromMinutes(2));
+        report = "Finished too late.";
+        break;
+    case "asker":
+        if (prompt.Contains("The owner has answered"))
+            report = $"Painted it {File.ReadAllText(Directory.GetFiles(job, "response-*.md").Single())}.";
+        else
+        {
+            Outcome("ask");
+            report = "Which colour should it be?";
+        }
+        break;
+    case "signal-reader":
+        var hold = Path.Combine(Environment.GetEnvironmentVariable("KUGG_FACTORY_HOME")!, "hold-signals");
+        // The workflow test deletes the marker in finally, after inspecting all three live cards.
+        for (var i = 0; File.Exists(hold); i++)
+        {
+            ReadEvent(i);
+            await Task.Delay(500);
+        }
+        report = "Read the feature.";
+        break;
+    case "handoff-agent":
+        report = $"Read card: {title}. Completed {Path.GetFileName(visit)}.";
+        break;
+    case "worker":
+        report = $"Completed {title}.";
+        break;
+    case "first":
+        Require(!File.Exists(output) && Argument("--model") == "inherited", "Unexpected first run or model");
+        report = "First report.";
+        break;
+    case "second":
+        Require(File.ReadAllText(Path.Combine(visit, "first.md")) == "First report." &&
+            prompt.Contains("Earlier in this step") && prompt.Contains("first.md"), "Missing sequential handoff");
+        if (Argument("--model") == "unavailable")
+        {
+            Console.WriteLine("unknown model");
+            return 1;
+        }
+        Require(Argument("--model") == "available", "Unexpected fallback model");
+        var attempt = Path.Combine(visit, "attempt");
+        if (!File.Exists(attempt))
+        {
+            File.WriteAllText(attempt, "");
+            return 1;
+        }
+        report = "Second report.";
+        break;
+    default:
+        string[] reviewers = ["security", "code", "test", "observability", "accessibility"];
+        Require(reviewers.Contains(role), $"Unexpected test agent {role}");
+        File.WriteAllText(Path.Combine(visit, role + ".started"), "");
+        await WaitUntilAsync(() => reviewers.All(r => File.Exists(Path.Combine(visit, r + ".started"))), 20);
+        Outcome("PASS");
+        report = "Reviewed.";
+        break;
+}
+File.WriteAllText(output, report);
+return 0;
+
+static void ReadEvent(int offset) => Console.WriteLine(JsonSerializer.Serialize(new
+{
+    type = "item.started",
+    item = new { id = "read-" + offset, type = "mcp_tool_call", server = "workspace", tool = "read", arguments = new { path = "feature.md", offset } }
+}));
+
+static void Require(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+}
+
+static async Task CommitChangesAsync(string job)
+{
+    var runner = new ProcessRunner();
+    var status = await runner.CaptureAsync("git", "status --porcelain", Environment.CurrentDirectory, cancellationToken: CancellationToken.None);
+    if (string.IsNullOrWhiteSpace(status.Output)) return;
+    var add = await runner.CaptureAsync("git", "add -A", Environment.CurrentDirectory, cancellationToken: CancellationToken.None);
+    Require(add.Succeeded, add.Combined);
+    var commit = await runner.CaptureAsync("git", $"commit -m \"workspace({Path.GetFileName(job)}): changes\"", Environment.CurrentDirectory, cancellationToken: CancellationToken.None);
+    Require(commit.Succeeded, commit.Combined);
+}
+
+static async Task WaitUntilAsync(Func<bool> ready, int seconds)
+{
+    var timer = Stopwatch.StartNew();
+    while (!ready())
+    {
+        if (timer.Elapsed.TotalSeconds > seconds) throw new TimeoutException("Timed out waiting in the test agent");
+        await Task.Delay(100);
+    }
+}
+

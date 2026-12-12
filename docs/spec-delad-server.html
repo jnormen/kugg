@@ -1,0 +1,1021 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kugg · målbild och plan</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --paper:#f6f6f0; --card:#fffefa; --ink:#193235; --muted:#4a6363; --line:#c8d6ce;
+  --green:#16564f; --tint:#e7f2eb; --amber:#f9edce; --amber-ink:#6b4a0c;
+  --red:#b3261e; --red-tint:#fbe9e7; --blue:#2a5d8f; --blue-tint:#e6eff8;
+}
+:root[data-theme="dark"] {
+    --paper:#141a1a; --card:#1c2424; --ink:#e6efec; --muted:#a3b8b3; --line:#34413f;
+    --green:#7fd1c3; --tint:#1f3531; --amber:#3d3418; --amber-ink:#f1d58a;
+    --red:#ff8a80; --red-tint:#3b1f1d; --blue:#8fbdf0; --blue-tint:#1c2c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper:#141a1a; --card:#1c2424; --ink:#e6efec; --muted:#a3b8b3; --line:#34413f;
+    --green:#7fd1c3; --tint:#1f3531; --amber:#3d3418; --amber-ink:#f1d58a;
+    --red:#ff8a80; --red-tint:#3b1f1d; --blue:#8fbdf0; --blue-tint:#1c2c3d;
+  }
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--paper); color:var(--ink); font:18px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif }
+.wrap { max-width:1040px; margin:0 auto; padding:0 20px 80px }
+header { padding:48px 0 8px }
+h1 { font:700 clamp(30px,5vw,44px)/1.15 Georgia, "Times New Roman", serif; margin:0 0 10px }
+h2 { font:700 clamp(24px,3.6vw,32px)/1.2 Georgia, "Times New Roman", serif; margin:64px 0 12px; scroll-margin-top:70px }
+h3 { font-size:21px; margin:26px 0 8px; line-height:1.3 }
+h3[id] { scroll-margin-top:90px }
+p { margin:0 0 14px; max-width:74ch }
+.lead { font-size:21px; color:var(--muted) }
+a { color:var(--green) }
+code { font:.88em ui-monospace, SFMono-Regular, Menlo, monospace; background:var(--tint); padding:.1em .35em; border-radius:4px; overflow-wrap:anywhere }
+nav { position:sticky; top:0; z-index:5; background:var(--paper); border-bottom:1px solid var(--line); margin:0 -20px; padding:10px 20px; display:flex; overflow-x:auto; white-space:nowrap; gap:18px; font-size:16px }
+nav a { text-decoration:none; font-weight:600 }
+nav a:hover { text-decoration:underline }
+.panel { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px 24px; margin:18px 0 }
+.verdict { border-left:6px solid var(--green) }
+.ask { border-left:6px solid var(--amber-ink) }
+ul, ol { margin:0 0 14px; padding-left:24px; max-width:74ch }
+li { margin:7px 0 }
+figure { margin:22px 0; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 14px 12px }
+.diagram { overflow-x:auto; margin:14px 0 }
+.diagram svg { display:block; max-width:100%; height:auto; margin:auto }
+figcaption { font-size:16px; color:var(--muted); padding:8px 8px 0; max-width:80ch }
+.step { display:grid; grid-template-columns:44px 1fr; gap:4px 14px; margin:16px 0 }
+.step b.n { display:grid; place-items:center; width:38px; height:38px; border-radius:50%; background:var(--green); color:var(--paper); font-size:17px }
+.step > div { min-width:0 }
+.step p { margin:0 0 6px; max-width:none }
+.quiet { color:var(--muted); font-size:16px }
+table { width:100%; border-collapse:collapse; margin:14px 0; font-size:17px }
+th, td { text-align:left; vertical-align:top; padding:10px 12px; border-bottom:1px solid var(--line) }
+thead th { background:var(--tint) }
+.table { overflow-x:auto }
+pre { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; overflow-x:auto; font-size:15px; line-height:1.55 }
+pre code { background:none; padding:0 }
+.pair { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:14px 0 }
+.pair > div { min-width:0; border-radius:10px; padding:14px 16px; background:var(--tint) }
+.pair > div.alt { background:var(--blue-tint) }
+.pair p, .pair ul { margin-bottom:0; max-width:none }
+.tag { display:block; font-size:14px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; margin-bottom:4px; color:var(--green) }
+.alt .tag { color:var(--blue) }
+@media (max-width:720px) { body { font-size:17px } .pair { grid-template-columns:1fr } figure { overflow-x:auto } .panel { padding:18px 16px } }
+.q { border-left:6px solid var(--blue); }
+.q h3 { margin-top:0 }
+.q .rec { color:var(--green); font-weight:600 }
+.tag { display:inline-block; font-size:14px; font-weight:600; padding:1px 9px; border-radius:99px; background:var(--tint); color:var(--green); margin-left:6px }
+.tag.warn { background:var(--amber); color:var(--amber-ink) }
+td code, th code { white-space:nowrap }
+.scroll { overflow-x:auto }
+pre { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; overflow-x:auto; font:15px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace }
+:where(h2,h3,h4,div,tr)[id] { scroll-margin-top:78px }
+.scroll :is(td,th) { overflow-wrap:anywhere }
+.scroll code { white-space:normal }
+@media (max-width:720px) {
+  nav { overflow-x:auto; flex-wrap:nowrap; white-space:nowrap; display:flex; gap:14px }
+  .scroll table { min-width:630px }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>Kugg lokalt och på en delad server</h1>
+<p class="lead">Kugg ska ha ett eget repo och kunna startas med Aspire. En person ska kunna arbeta lokalt utan inloggning. Flera team ska kunna dela en skyddad server med samma arbetsytor, tavlor och kort.</p>
+</header>
+<nav>
+<a href="#plan">Status</a><a href="#kvar">Nästa steg</a><a href="#mal">Målbild</a><a href="#malet">M1–M10</a><a href="#prov">Driftprov</a><a href="#fortsatt">Starta</a><a href="#tavelprov">Tavelprov</a><a href="#brister">Begränsningar</a><a href="#historik">Historik</a><a href="#fragor">Frågor</a>
+</nav>
+
+<h2 id="plan">Status 12 december 2026</h2>
+<p class="quiet">Kugg.Cli 0.1.14 och Kugg.Runner 0.1.10.</p>
+<div class="panel verdict">
+<p><strong>Kugg byggs fristående i <a href="https://github.com/jnormen/kugg">jnormen/kugg</a>.</strong> För delad drift återstår behörighetskontroller, beständig lagring och <a href="#prov">driftprov</a>.</p>
+<p>Det går redan att arbeta lokalt med <code>kugg</code>, dashboarden, MCP och arbetare. SignalR uppdaterar öppna sidor. Behåll lokal åtkomst tills serverns behörighetskontroller finns och är provade.</p>
+</div>
+<p><strong>Dashboarden börjar på Workspaces.</strong> Välj ett namn för Jobs eller genvägen Boards för Dashboards. Jobb, tavlor, Insights och guidens tavellista följer arbetsytan i länken. Den infällbara menyn har kvar Guide och Settings längst ned. Under Settings → Overview finns tavlor, repon och Edit board. Editorn visar sin sidolista när det finns flera tavlor.</p>
+<p><strong>Startpunkten beror på källan.</strong> Jobs visar arbetsyta, tavla och kolumn före Create. Kortet hamnar i kolumnen för <code>dashboard</code> och väntar på att ett CLI tar över. Med Copy CLI command fortsätter samma kort. <code>/factory</code> och <code>kugg run</code> skapar kort via <code>mcp</code>. Flera tavlor i samma arbetsyta kan ta emot kort från samma källa.</p>
+<h2 id="kvar">Nästa steg</h2>
+<h3 id="flytt">Distribution från GitHub</h3>
+<p>En ren klon innehåller allt som behövs för att bygga Kugg med .NET och köra det med Aspire.</p>
+<div class="panel verdict"><strong>Genomfört i källkoden</strong>
+<p>Lösningen, testerna och Dockerbygget utgår från mappen med <code>Kugg.slnx</code>. Startskripten kör Kugg.Cli. Kugg.Core bäddar in sina egna skills, riktlinjer och <code>/factory</code>. Tavlorna kan fortsätta använda samma ID:n. Uppdateringar hämtas från en uttryckligen vald källa.</p>
+<p><a href="https://github.com/jnormen/kugg/actions/workflows/build.yml">Build Kugg</a> bygger lösningen inklusive Aspire, kör tester och provinstallerar Kugg.Cli och Kugg.Runner. Båda NuGet-paketen samlas i <code>kugg-nuget</code>. Vanliga körningar använder rökprov i Chrome. Taggar som börjar med <code>v</code> kör hela Chrome-sviten, som också kan väljas manuellt.</p>
+<p class="quiet">Prov 12 december på macOS. Första försöket med enbart Kugg stoppades av en extern projektreferens, MSB3202. Efter frikopplingen kunde en isolerad kopia hämta beroenden med tom paketcache från NuGet.org, bygga i Release och starta via Aspire. Hälsokontrollen svarade Healthy och MCP listade demotavlan. Podman kunde bygga och starta serverimagen. CLI:t installerades och uppdaterades från lokala testpaket i en separat användarprofil.</p></div>
+<h3>Kontroll inför en ny version</h3>
+<ol>
+<li>Höj berörda paketversioner. Bygg och testa i Release.</li>
+<li>Bygg och testa från en ren klon av repot. Kör <code>aspire run</code> från roten. Kontrollera <code>/health</code>, Workspaces, MCP och ett kort på en egendefinierad tavla före och efter omstart. Prova även Windows.</li>
+<li><a href="../README.md#install-a-github-actions-build">Installera från den hämtade artefakten</a> och prova en uppdatering från föregående version. Artefakten sparas i 30 dagar. För längre lagring behövs en permanent distributionskanal.</li>
+</ol>
+<h3>Inför delad drift</h3>
+<p>Prova följande två delar med Aspire. Teknikvalen är förslag och behöver utvärderas tillsammans med <a href="#lagen">de två driftlägena</a>.</p>
+<div class="pair">
+<div><strong>2. Identitet och behörigheter</strong>
+<p>Utvärdera Keycloak som identitetsleverantör via OpenID Connect (OIDC). Låt Kugg besluta om åtkomst till arbetsytor och tavlor oberoende av leverantör.</p>
+<p>Verifiera användaren i webben och MCP, och ge varje arbetare en egen identitet som kan spärras. Pröva läsning, ändring och administration per arbetsyta och tavla. Begränsa även filer, signaler, sökningar och summeringar på servern.</p>
+<p><strong>Godkänt när</strong> två användare med olika rättigheter ser rätt data även via direktlänkar och API. En spärrad arbetare ska nekas nya uppdrag. En indragen rättighet ska slå igenom även på en öppen anslutning. Se <a href="#drift">säkerhetskraven</a>.</p></div>
+<div class="alt"><strong>3. Databas och återställning</strong>
+<p>Prova PostgreSQL via Entity Framework Core (EF Core) med Npgsql. Behåll filer för lokal drift. Migrera kort, tavelversioner, händelser och uppdrag för delad drift. Spara aviseringsposter i samma transaktion som ändringen. Låt SignalR förmedla att ny data finns.</p>
+<p><strong>Godkänt när</strong> en import och återläsning från backup bevarar historik, rapporter och versionskopplingar. Avbryt mellan sparande och avisering. Efter omstart ska klienterna hitta ändringen och ett väntande kort fortsätta en gång. Se <a href="#lagring">datamodellen</a>.</p></div>
+</div>
+<h2 id="mal">Målbild</h2>
+<p><strong>Ett fristående Kugg i <a href="https://github.com/jnormen/kugg">jnormen/kugg</a>.</strong> Källkod, tester, handbok, mallar, byggverktyg och Aspire ska fungera från en enda klon. <a href="#flytt">Flyttprovet</a> avgör när beroendena är borta.</p>
+<h3 id="lagen">Förslag till två driftlägen</h3>
+<div class="pair">
+<div><strong>Lokalt på egen dator</strong><p>Starta utan inloggning med filer och en lokal arbetare. Inga konton, Keycloak eller PostgreSQL behövs. Tillåt läget endast när tjänsten är åtkomlig via loopback på en betrodd dator. Behåll kontroller av värd och ursprung.</p></div>
+<div class="alt"><strong>Skyddat på egen dator eller i ett team</strong><p>Kräv verifierad identitet och pröva varje användares och arbetares rättigheter på servern. Använd alltid detta läge vid åtkomst över nätet. Föreslagen utvecklingsmiljö i Aspire omfattar även PostgreSQL och Keycloak.</p></div>
+</div>
+<p><strong>Prova gränsen mellan lägena.</strong> Koppla bort identitetstjänsten och databasen. Det lokala filläget ska fortfarande starta. Neka delad start med avstängd inloggning. Saknad konfiguration eller avbrott i skyddat läge får aldrig öppna anonym åtkomst. Prova också en container med porten publicerad enbart på värddatorns loopback.</p>
+<h3>Gemensam arbetsmodell</h3>
+<p>En Kugg-server kan betjäna flera team. Arbetsytan samlar tavlor, repon och egna skills. Tavlan bestämmer hur arbetet startar och fortsätter. Ett kort sparar sin tavelversion, sina beslut och sitt resultat. Samma modell gäller lokalt och i delad drift.</p>
+<p>Två arbetsytor kan ha var sin <code>dark-factory</code>. Länken <code>/?workspace=demo-workspace#view-jobs</code> väljer sidan. Det fullständiga ID:t <code>demo-workspace/dark-factory</code> väljer tavlan. Vid delad drift ska servern dessutom pröva varje anrop mot användarens eller arbetarens behörigheter.</p>
+<figure>
+<pre class="mermaid" aria-label="Målbild för lokal och skyddad drift från samma Kugg-repo">
+flowchart TD
+  Repo["jnormen/kugg"] --&gt; Aspire["aspire run"]
+  Aspire --&gt; Local["Lokal Kugg-server&lt;br/&gt;Endast egen dator"]
+  Aspire --&gt; Protected["Skyddad Kugg-server&lt;br/&gt;Behörighet per arbetsyta"]
+  Local --- Files["Lokala filer"]
+  Protected --- IdP["OIDC&lt;br/&gt;Förslag · Keycloak"]
+  Protected --- Data["EF Core och Npgsql&lt;br/&gt;PostgreSQL"]
+</pre>
+<figcaption>Föreslagen utvecklingsmiljö. Båda lägena använder samma dashboard, CLI, MCP och körprotokoll för arbetare. Det skyddade läget ska gå att prova på en enda dator.</figcaption>
+</figure>
+<div class="panel verdict"><strong>I dag</strong><p>Den lokala servern använder filer, en kö som återskapas från korten och SignalR för aviseringar. Den kan köra en inbyggd arbetare. Containeralternativet skiljer servern från arbetarna. <a href="#kvar">Nästa steg</a> beskriver vad som krävs för delad drift.</p></div>
+<h2 id="malet">Tio mål och hur vi verifierar dem</h2>
+<p>Användaren bestämmer sin factory i YAML. Samma motor kör egna tavlor med eller utan kodrepo. Tavlans konfiguration styr steg, medlemmar, skills, modeller, triggers och rutter. Ett kort behåller den version det startade med.</p>
+<p class="quiet">Lägg till datum, revision, miljö och observerat resultat vid nya prov. Skilj på automatiserade prov med lokala testagenter och installationer hos ett team.</p>
+<div class="scroll"><table>
+<thead><tr><th>Mål</th><th>Vad ska fungera?</th><th>Vad finns i dag?</th><th>Nästa kontroll</th></tr></thead>
+<tbody>
+<tr id="mal-m1"><th scope="row">M1</th><td>Servern kan köras utan klon eller agent-CLI.</td><td>Containerimagen använder externa arbetare. Lokal standardstart kan även köra en inbyggd arbetare. Podman har tidigare provats på Mac och Windows.</td><td>Kör ett kort med server och utcheckning på olika datorer efter behörighetsprovet.</td></tr>
+<tr id="mal-m2"><th scope="row">M2</th><td>Personliga arbetare använder utvecklarens lokala agent-CLI och repo.</td><td>Personliga kort och teamkort kan styras till olika arbetare. En tavla med <code>repository: none</code> behöver ingen utcheckning.</td><td>Kör uppgifter med och utan Git. Kontrollera vilken arbetare som tog varje steg.</td></tr>
+<tr id="mal-m3"><th scope="row">M3</th><td>MCP kan starta, följa och besvara kort.</td><td><code>kugg mcp</code> förmedlar anrop. <code>wait_card</code> kan strömma förlopp och lämnar tillbaka positionen för nästa anrop.</td><td>Prova Claude Code och Copilot CLI i riktiga sessioner. Notera hur varje klient visar en fråga.</td></tr>
+<tr id="mal-m4"><th scope="row">M4</th><td>Samma fråga kan besvaras i webben och från ett CLI.</td><td>Kortets fråga sparas på servern. Arbetaren kan ta annat arbete medan kortet väntar.</td><td>Svara från båda håll. Kontrollera att bara det första giltiga svaret används och att arbetet fortsätter en gång.</td></tr>
+<tr id="mal-m5"><th scope="row">M5</th><td>Ett workspace avgränsar arbetet i dashboarden.</td><td><code>WorkspaceNavigationTests</code> använder två arbetsytor med samma tavelnyckel. Jobb, tavlor, signaler, inställningar och Guide följer rätt arbetsyta. Reports och Changes finns på kortet.</td><td>Prova <a href="#tavelprov">tavelprovet</a> med egna data. Verifiera separat att servern avvisar otillåten åtkomst.</td></tr>
+<tr id="mal-m6"><th scope="row">M6</th><td>Kugg kan byggas och köras från eget repo.</td><td><code>Kugg.Cli</code> har bland annat <code>run</code>, <code>watch</code>, <code>answer</code>, <code>dashboard</code>, <code>connect</code> och <code>runner</code>. Tavlor skapas i webben eller YAML.</td><td>Genomför <a href="#flytt">startprovet med Aspire</a>. Separata CLI-kommandon för att lista och skapa tavlor återstår i det ursprungliga målet.</td></tr>
+<tr id="mal-m7"><th scope="row">M7</th><td>Accepterat arbete överlever avbrott.</td><td>Tester täcker bland annat förlorad lease, två kloner och avbrott före och efter push. Ett väntande kort behåller sin tavelversion.</td><td>Stoppa server och arbetare på olika datorer. Kontrollera kvittens, historik och accepterad commit efter omstart.</td></tr>
+<tr id="mal-m8"><th scope="row">M8</th><td>Flera team kan dela en server med behörigheter och tillförlitliga uppdateringar.</td><td>SignalR, återanslutning och filbaserad lagring finns. Val av serveradress och arbetsyta ger ingen verifierad användaridentitet.</td><td>Genomför <a href="#kvar">behörighets- och databasproven</a>. Molnkörning och Jira följs separat.</td></tr>
+<tr id="mal-m9"><th scope="row">M9</th><td>Samma version fungerar på Mac och Windows, i Chrome och Edge.</td><td>Det finns kompletta lokala sviter och valbara webbläsarsviter i CI. Äldre resultat är daterade i historiken.</td><td>Kör samma revision på båda systemen och redovisa fulla körningar och rökprov var för sig.</td></tr>
+<tr id="mal-m10"><th scope="row">M10</th><td>Handbok, arkitektur och plan beskriver samma produkt.</td><td>Handboken visar arbetsytor, kortstart och konfiguration. Arkitekturen beskriver identiteter, körning och lagring. Planen skiljer på levererat, driftprov och senare funktioner.</td><td>Kontrollera handbokens exempel och diagrammen utan nätverk. Uppdatera vid ändrade API:er, lagring eller behörigheter.</td></tr>
+</tbody></table></div>
+
+<h2 id="prov">Driftprov före bredare användning</h2>
+<p>Verifiera de lokala delarna redan nu. Vänta med prov över flera datorer tills åtkomstkontrollerna är på plats. Anteckna revision, paket, operativsystem, deltagande klienter och kort-ID för varje genomfört prov.</p>
+<h3>Nyinstallation och uppgradering</h3>
+<p>Gör nästa paketprov på två installationer. Starta en från tom volym. På den andra, börja med föregående paket, en följd demo, en ändrad lokal tavla och ett väntande kort. Byt till en version med en synlig malländring. Kontrollera vilken image som faktiskt körs när användaren avböjer respektive accepterar omstart. Registrera versionerna för CLI, serverimage och arbetare.</p>
+<p>Godkänt när den tomma volymen får demon, den uppgraderade demon visar den nya mallen, den lokala tavlan och dess skills finns kvar, och det väntande kortet fortsätter från sin sparade version med tidigare rapporter och beslut. En separat workspace med ogiltig YAML ska visa ett begripligt fel medan de giltiga fortfarande går att öppna. Provet täcker uppdatering och databevarande inför delad drift.</p>
+<h3>Klienter, arbetare och leverans</h3>
+<ul>
+<li><strong>Klienter.</strong> Kör <code>/factory</code> i Claude Code och Copilot CLI. Följ <code>wait_card</code> till en fråga. Svara från CLI respektive dashboard och kontrollera att kortet fortsätter en gång.</li>
+<li><strong>Två datorer.</strong> Kör utan klon på servern. Låt en annan arbetare ta över från den accepterade versionen efter ett avbrott. Kontrollera samtidigt att arbetsytorna hålls isär.</li>
+<li><strong>Distribution.</strong> Kontrollera CLI-paketet i en tom användarprofil. Verifiera även en separat serverimage och ett arbetarpaket om de ska distribueras.</li>
+<li><strong>Leverans med PR.</strong> För fabriker som använder PR, prova skapande, granskning, policyväntan, merge och sparad diff i ett riktigt testrepo. Skilj på simulerade API-svar och ett verifierat varv hos respektive Git-leverantör.</li>
+</ul>
+<h3 id="senare">Separata produktönskemål</h3>
+<p>Dessa finns kvar i den bredare målbilden. De kan prioriteras separat från den första delade installationen.</p>
+<ul>
+<li id="egen-cli"><strong>Val i CLI och chatt.</strong> Den nya <code>/factory</code>-instruktionen ber användaren välja arbetsyta och vid behov ett anslutet repo utanför Git. Prova den i riktiga agentklienter. I <code>kugg run</code> kan du ange ett fullständigt tavel-ID. Att lista och skapa tavlor direkt i CLI:t är ett separat önskemål.</li>
+<li><strong>Repo och arbetare.</strong> Automatisk upptäckt av repon hos Git-leverantören, en arbetarvy och en kontroll för att lämna över till teamet i webben.</li>
+<li><strong>Molnkörning och ärenden.</strong> Val av isolerad molnarbetare per kort, sedan Jira med dubblettskydd och återrapportering. Reserverade triggernamn tar ännu inte emot ärenden.</li>
+<li><strong>Öppna designfrågor.</strong> Flera repon under ett överordnat kort och <a href="#fria-agenter">schemalagda fria agenter</a>. Frågorna om fria agenter behöver besvaras av ägaren innan det spåret planeras eller byggs.</li>
+</ul>
+<h2 id="fortsatt">Starta lokalt på en ny dator</h2>
+<p>Följ <a href="../README.md#installation">installationsguiden</a> för att installera CLI:t. Kör <code>kugg dashboard</code> för att öppna Workspaces. Kör <code>kugg init</code> för att installera den medföljande chattinstruktionen <code>/factory</code> och ansluta ditt agent-CLI till MCP. Stäng den lokala servern med <code>kugg down</code>.</p>
+<p>Utan global installation kan du köra från katalogen med <code>Kugg.slnx</code>. Välj ett av följande startalternativ.</p>
+<pre>./start.ps1 dashboard   # PowerShell
+./start.sh dashboard    # macOS eller Linux
+aspire run              # AppHost med telemetri</pre>
+<p>Startskripten använder den inbyggda arbetaren på port 5171. Aspire startar Kugg på port 5180. För en <a href="architecture.md#the-server-in-a-container">server i container med separata arbetare</a> bygger du från samma katalog med <code>docker build -t kugg-server .</code></p>
+
+<h3 id="tavelprov">Manuellt prov av tavlan</h3>
+<ol>
+<li>Skapa två arbetsytor med samma tavelnyckel. Öppna dem i var sin flik. Kontrollera att Jobs, Dashboards, Insights, Guide och Settings visar rätt tavlor, repon och kort efter omladdning. Kontrollera att det går att fälla in och ut menyn.</li>
+<li>Öppna samma arbetsyta i två flikar. Skapa ett kort i Jobs, kontrollera startkolumnen och använd Copy CLI command för att ta över. Besvara en fråga i den andra fliken. Öppna den första igen och kontrollera historiken.</li>
+<li>Gå till Settings → Overview → Edit board. Med en tavla ska editorn visa arbetsytan utan sidolista. Lägg till en andra tavla, byt ordning och kontrollera ordningen i Dashboards.</li>
+<li>Flytta dashboardens trigger till en annan kolumn i tavlans inställningar och publicera. Nästa kort från dashboarden ska börja där. Starta sedan ett kort med <code>/factory</code> och kontrollera att det går till kolumnen med MCP-triggern.</li>
+<li>Prova ett workspace med två repon och ett nytt workspace utan repo. Kontrollera vilket repo kortet tillhör och att ett kort som behöver ett repo väntar på ägarens svar. Öppna dashboarden från en katalog utanför Git och kontrollera att tavlorna går att nå därifrån.</li>
+</ol>
+<h3 id="produktbeslut">Produktbeslut och öppen designfråga</h3>
+<p>Ett jobb är arbetet som utförs. Kortet är hur jobbet visas på tavlan. Ett workspace äger sina tavlor, skills och repon. Varje kort använder sin sparade tavelversion. På en ny installation följer Demo Workspace mallen dark-factory. Byte till local behåller den installerade kopian. Befintliga workspaces utan ett uttryckligt läge läses som lokala.</p>
+<p><strong>Beslut 9 december — en enda motor, enterprise-tavlor utan repo och automatisk branch-städning:</strong></p>
+<ul>
+<li><strong>Samma motor lokalt och vid delad körning.</strong> Servern använder <code>RunnerQueue</code>. Den lokala standardstarten har en inbyggd arbetare. Med <code>--runners</code> utför externa arbetare stegen.</li>
+<li><strong>Git-repo styrs per tavla (<code>repository: required | none</code>):</strong> I Board Editor sätts detta med en enkel kryssruta (<em>Uses a Git repository</em>), medan <code>board.yaml</code> lagrar namngivet värde så att framtida lägen (t.ex. <code>optional</code> eller greenfield-tavlor som skapar ett nytt repo under resans gång) kan läggas till utan brytande ändringar:
+  <ul>
+  <li><strong><code>repository: none</code></strong> — för analys-, discovery-, outcome- och brownfield/drift-tavlor (t.ex. Jira-epic → nätanalys → splitta till user stories → överlämning till Dark Factory, eller logganalys som skapar buggkort). Ingen repoväljare, ingen worktree, ingen Git-push — kortets rapporter/artefakter på servern räcker för överlämning mellan runners.</li>
+  <li><strong><code>repository: required</code></strong> ger kortet en arbetskopia och en gren. Vid publicering till en konfigurerad fjärrserver sparas accepterad commit så att nästa arbetare kan fortsätta från rätt version.</li>
+  </ul>
+</li>
+<li><strong>Städning.</strong> Arbetaren tar bort rena arbetskopior när kortet avslutas eller avbryts. Lokala ändringar bevaras. En fjärrgren tas bara bort om den fortfarande pekar på accepterad commit och ingen öppen PR behöver den.</li>
+</ul>
+<p><strong>En agent per kolumn</strong> är en möjlig framtida funktion. A kan spara tillståndet ”klart för granskning”. B kan då reservera kortet och läsa A:s rapport innan arbetet fortsätter. Hur reservationen återtas om B försvinner behöver beslutas innan funktionen byggs. Dagens tavlor använder deklarerade rutter.</p>
+<p>Andra öppna förslag är ett överordnat kort med ett kort per repo samt anslutningar för externa triggers på workspace-nivå. <a href="#kvar">Den aktuella arbetsordningen</a> anger vad som är prioriterat.</p>
+<h3 id="felsok">Om det inte fungerar</h3>
+<div class="scroll"><table>
+<tr><th>Det du ser</th><th>Vad det beror på</th><th>Gör så här</th></tr>
+<tr><td>Ditt CLI säger att MCP-servern <code>kugg</code> inte går att nå ("failed to initialize", "error sending request")</td><td>Servern var inte igång när sessionen startade, eller har startats om sedan dess. En session kopplar bara upp sig när den startar.</td><td>Kontrollera att servern svarar: öppna <code>http://localhost:5171</code>. Gör den inte det: kör startskriptet. Koppla sedan upp sessionen igen (<code>/mcp</code> i Claude Code och Copilot CLI, eller starta om sessionen).</td></tr>
+<tr><td>Samma fel, fast sidan öppnas i webbläsaren</td><td>Containern lyssnar bara på <code>127.0.0.1</code>. Ett CLI som bara provar IPv6 för namnet <code>localhost</code> når den inte. Så är det med GitHub Copilot CLI (sett 7 december).</td><td>Byt adressen i CLI:ts MCP-inställning till <code>http://127.0.0.1:5171/mcp</code>. Servern svarar på den sedan 7 december.</td></tr>
+<tr><td>Startskriptet säger att ingen container-motor körs</td><td>Docker eller Podman är inte igång.</td><td>Starta Docker Desktop, eller <code>podman machine start</code>, och kör skriptet igen.</td></tr>
+<tr><td>Kortet visar Waiting for CLI</td><td>Kortet skapades i Jobs och väntar på att någon tar över.</td><td>Klicka på Copy CLI command och klistra in kommandot i ditt agent-CLI.</td></tr>
+<tr><td>Kortet väntar på en arbetare</td><td>Det finns ännu ingen matchande ledig arbetare.</td><td>Kontrollera <code>runner_status</code>, valt CLI, ägare och repo. Kontrollera även arbetarens logg och att rätt utcheckning finns på datorn där den körs.</td></tr>
+<tr><td>Kortet väntar på "någons egen" arbetare och din tar det inte</td><td>Kortet tas av arbetaren vars klon checkar in under samma namn som startade kortet (<code>git config user.name</code>).</td><td>Kontrollera att namnet är detsamma i klonen som i den session som startade kortet.</td></tr>
+<tr><td>Tests &amp; scans faller på ett kort som inte rört koden</td><td>Steget kör repots hela testsvit. Faller den på huvudgrenen faller den för varje kort.</td><td>Laga testerna på huvudgrenen. Kontrollera även eventuella extra testkommandon i tavlans <code>config.md</code>.</td></tr>
+</table></div>
+<div class="note"><strong>Grundprincip: Kugg kör användarens factory.</strong> Steg är YAML och har inga inbyggda roller eller låsta krav. Namn och ordning är användarens val. Strategin definieras av steg, modeller, instruktioner, uttryckligt valda verktyg, triggers, utfall och rutter. Grundmallen är ett redigerbart exempel. Motorn känner bara körprotokollet. <a href="../AGENTS.md">Arkitekturregeln</a> och regressionstester med egna factories ska följas vid varje ändring.</div>
+
+<h3 id="brister">Begränsningar och kontrollpunkter</h3>
+<div class="scroll"><table>
+<tr><th>Område</th><th>Vad</th></tr>
+<tr><td>Behörighet</td><td>Webbläsaren avgränsar innehållet efter att den har läst <code>/api/boards</code>. MCP har en egen räckvidd. <code>get_insights</code> utan tavel-ID summerar hela servern. En arbetsyta i adressen och ett ägarnamn från Git ger inget åtkomstskydd.</td></tr>
+<tr><td>Arbetaren</td><td>Loggfiler över 8 MB stannar hos arbetaren. En avbruten körning före push kan lämna opublicerade ändringar i arbetskopian. Arbetaren förbereder rapporten på servern före push till kortgrenen, så nästa arbetare kan slutföra eller kvittera samma publicering utan en ny agentkörning. Fjärrgren (<code>workspace/…</code>) och worktree städas automatiskt vid avslut och avbrott (öppna PR:er behåller sin fjärrgren).</td></tr>
+<tr><td>Kön</td><td>Tre förlorade leaser ger Failed, inte Needs you som specen säger. En utgången lease upptäcks först när en arbetare frågar efter arbete. Kön ligger i minnet och återskapas från korten vid start.</td></tr>
+<tr><td>Dashboard och CLI</td><td>Väljaren i Jobs visar anslutna repon som finns på servern. Ett repo kan också anges när ett CLI tar över. När två tavlor har samma namn behövs ett entydigt ID, till exempel <code>support/triage</code>. Kontrollera att kortlänkar från CLI:t öppnar rätt arbetsyta även när två tavlor har samma kortnummer.</td></tr>
+<tr><td>Verifiering</td><td>De automatiserade testerna använder isolerade repon och lokala testagenter. Prova också verkliga klienter, uppgradering och PR-flöde enligt <a href="#prov">driftproven</a>.</td></tr>
+<tr><td>Kostnad</td><td>Codex rapporterar tokens men ingen kostnad, så kort som körs i Codex visar ingen summa och räknas inte mot tavlans kostnadsgräns (<code>maxCostUsd</code>). Claude rapporterar kostnad, Copilot rapporterar premium-anrop. En uppskattning kräver en pristabell per modell som någon håller aktuell.</td></tr>
+<tr><td>Modeller</td><td>Ett agent-CLI kan inte tillfrågas om vilka modeller det har, så en modell provas genom att startas. Startar den inte tas nästa i stegets lista. Går ingen, och CLI:t säger att modellen är skälet, frågar kortet sin ägare efter en modell. Dör körningen av ett annat skäl faller steget och körs om med Resume.</td></tr>
+<tr><td>Uppgradering</td><td>Den följda demon läser mallen i den startade imagen. Startaren jämför image-taggar. En källkodsändring under samma tagg ger ingen signal om ombyggnad. Ett verkligt byte mellan två installerade versioner med både lokal och följd workspace ingår i nästa paketprov.</td></tr>
+<tr><td>Start</td><td>Verifiera samtidig start mot en tom datamapp. Äldre prov visade en konflikt när två processer skapade den första tavlan.</td></tr>
+</table></div>
+
+<h3 id="granska">Granskningar som bör göras mot målet</h3>
+<div class="scroll"><table>
+<tr><th>Granskning</th><th>Vad den ska svara på</th></tr>
+<tr><td>Säkerhet</td><td>Är alla åtkomstvägar till samma kort skyddade, inklusive MCP, filer, historik, direkta API-anrop och SignalR? Hur spärras en arbetare?</td></tr>
+<tr><td>Kontraktet mellan server och arbetare</td><td>Håller lease, puls, omsänd rapport och omstart i alla ordningar? Kan två arbetare någonsin utföra samma steg?</td></tr>
+<tr><td>Arkitekturen mot M1, M2 och M6</td><td>Fungerar servern utan klon och kan varje komponent byggas från en ren Kugg-klon?</td></tr>
+<tr><td>Migrering</td><td>Går det att återställa kort, väntande frågor, uppdrag och rapporter tillsammans, även om två arbetsytor har samma tavelnyckel?</td></tr>
+<tr><td>Dashboarden mot M5</td><td>Vad saknas på varje flik när servern saknar koden?</td></tr>
+</table></div>
+
+<h3 id="dok">Dokumenten</h3>
+<div class="scroll"><table>
+<tr><th>Dokument</th><th>Innehåll</th></tr>
+<tr><td><a href="architecture.md">architecture.md</a></td><td>Delarna, vem som pratar med vem i vilket protokoll, ett korts väg, frågor från båda håll, leasen, fristående start.</td></tr>
+<tr><td><a href="runners.md">runners.md</a></td><td>Server och arbetare: vad som händer med ett kort, vad som händer när något går fel, vilken arbetare som tar ett kort.</td></tr>
+<tr><td><a href="mcp.md">mcp.md</a></td><td>MCP-verktygen och hur ett kort körs när ett CLI startar det.</td></tr>
+<tr><td><a href="workspace.md">workspace.md</a></td><td>Handboken: tavlor, steg, agenter, rutter och dashboarden.</td></tr>
+<tr><td>Det här dokumentet</td><td>Målet, läget och planen först. Därefter underlaget: grunderna, rekommendationen, kontraktet, hur andra gör och frågorna.</td></tr>
+</table></div>
+
+<h3 id="delarna">Så hänger det ihop</h3>
+<div class="scroll"><table>
+<tr><th>Del</th><th>Vad den gör</th><th>Version 1</th><th>Senare</th></tr>
+<tr><td><strong>Servern</strong></td><td>Dashboarden, MCP, kön och korten. Rör aldrig kod, har ingen klon och inga agent-CLI:er.</td><td>En container (Ubuntu), lokalt eller på en annan server. Data på en volym.</td><td>AKS, PostgreSQL, sidan live med SignalR, inloggning.</td></tr>
+<tr><td><strong>Arbetaren</strong></td><td>Hämtar ett steg från servern, startar agenten, kör verktygen och rapporterar. Ringer ut till servern.</td><td>På utvecklarens dator: startar <code>claude</code>, <code>codex</code> eller <code>copilot</code> utan fönster, i det lokala repot, med den vanliga inloggningen.</td><td>Samma program i en container i molnet, med API-nyckel eller Foundry. Väljs per kort.</td></tr>
+<tr><td><strong>MCP</strong></td><td>Styrytan: starta kort, se vad som händer, få frågor och svara. Pekar på serverns adress.</td><td>I utvecklarens agent-CLI.</td><td>Oförändrat, även när agenterna körs i molnet.</td></tr>
+<tr><td><strong><code>kugg</code></strong></td><td>Fristående CLI med lokal serverstart, MCP-brygga, körning, uppföljning och svar.</td><td>Finns i Kugg.Cli.</td><td>Val av arbetsyta före tavla och repo.</td></tr>
+<tr><td><strong><code>kugg</code></strong></td><td>Startar servern lokalt, ansluter MCP och kan följa kort.</td><td>Byggt.</td><td>Välj en distributionskanal för uppdateringar.</td></tr>
+</table></div>
+<p class="quiet">Vilka verktyg och skills som hanterar en PR eller merge bestäms av tavlan. En egen factory kan helt sakna sådana steg.</p>
+<h2 id="historik">Historik och beslutsunderlag</h2>
+<p><a href="#lagring">Lagring</a> · <a href="#drift">Säkerhet</a> · <a href="#yaml">Tavlor</a> · <a href="#triggers">Ärenden</a> · <a href="#dok">Dokument</a> · <a href="#felsok">Felsökning</a></p>
+<p>Följande daterade anteckningar bevarar tidigare prov och vägval. Beskrivningar av ”i dag” i underlaget från 6–9 december avser läget då. Se <a href="#plan">aktuell status</a> för senare ändringar.</p>
+<h2 id="laget">Utgångsläget den 6 december</h2>
+<p>Kugg fungerar för en utvecklare på en dator. Ett enda program gör allt: håller reda på korten, läser tavlorna, startar agenterna och kör testerna i ditt repo. Allt ligger som filer i mappen <code>Kugg</code> på din dator.</p>
+<figure>
+<pre class="mermaid" aria-label="I dag gör ett program allt på utvecklarens dator">
+flowchart TD
+  subgraph Computer["Din dator"]
+    K["Kugg: kort, rutter, webbsida och MCP&lt;br/&gt;Startar agenter, kör tester och Git"]
+    Files["Mappen Kugg&lt;br/&gt;Tavlor i YAML, kort och versioner"]
+    Repo["Ditt repo&lt;br/&gt;Koden och en arbetskopia per kort"]
+    K --- Files
+    K --- Repo
+  end
+  You["Du&lt;br/&gt;Webbsidan på localhost eller /factory i ett agent-CLI"] --&gt; K
+</pre>
+<figcaption>Ingen inloggning, inget delat. Det räcker för en person, men två personer kan inte se samma kort.</figcaption>
+</figure>
+
+<h2 id="grunderna">Grunderna: kö, runner och agent</h2>
+<p class="lead">Läs det här först. Det förklarar orden från grunden: vad som händer i programmet i dag, vad som måste ändras när tavlan flyttar till en server, och hur det skiljer sig från code-factory. Skälen och jämförelserna kommer i <a href="#runner">rekommendationen</a> efteråt.</p>
+<p class="quiet">I det här avsnittet: <a href="#g-kort">det korta svaret</a> · <a href="#g-idag">i dag</a> · <a href="#g-agent">agenten</a> · <a href="#g-delning">varför dela</a> · <a href="#g-runner">runnern</a> · <a href="#g-ko">kön</a> · <a href="#g-flode">flödet och kön</a> · <a href="#g-polare">code-factory</a> · <a href="#g-exempel">ett kort hela vägen</a> · <a href="#g-mcp">MCP</a> · <a href="#g-nytt">vad som är nytt</a> · <a href="#g-ord">ordlista</a></p>
+<h3 id="g-kort">Det korta svaret</h3>
+<div class="panel verdict">
+<p><strong>Ditt flöde är kvar, precis som det är.</strong> Tavlans YAML säger vad som händer när ett steg är klart, och motorn följer den. Inget av det byts ut.</p>
+<p><strong>En runner</strong> är den halva av dagens program som startar agenter och kör tester, utbruten till ett eget program. Den behövs först när tavlan ligger på en annan dator än koden.</p>
+<p><strong>Kön</strong> är en lista på servern med "det här steget ska köras nu". Motorn lägger dit en rad när flödet har valt nästa steg, och runnern hämtar den. Kön bestämmer ingenting. Den är bara platsen där arbetet lämnas över mellan två program.</p>
+</div>
+<p>Du känner troligen igen uppdelningen från Azure Pipelines, där den är likadan:</p>
+<div class="scroll"><table>
+<tr><th>Azure Pipelines</th><th>Kugg</th><th>Vad den gör</th></tr>
+<tr><td>Pipelinens YAML</td><td>Tavlans YAML (steg och rutter)</td><td>Säger vad som ska hända och i vilken ordning</td></tr>
+<tr><td>Azure DevOps</td><td>Kugg-servern (motorn)</td><td>Läser YAML, håller ordning på körningen, väljer nästa jobb</td></tr>
+<tr><td>Jobb som väntar i en agent pool</td><td>Uppdrag i kön</td><td>"Det här ska köras, av någon som kan"</td></tr>
+<tr><td>Build-agenten (egen eller Microsofts)</td><td>Runnern (din dator, teamets eller hos servern)</td><td>Ett program som hämtar ett jobb, kör det och rapporterar</td></tr>
+<tr><td><code>dotnet build</code> i ett jobb</td><td>Agenten: <code>claude -p</code> i ett steg</td><td>Det som faktiskt gör arbetet, startas och avslutas</td></tr>
+</table></div>
+<p class="quiet">Ett namn krockar: det Azure kallar "agent" är det vi kallar runner. Hos oss är agenten AI-programmet som runnern startar.</p>
+
+<h3 id="g-idag">I dag: ett program gör allt</h3>
+<p>När du kör <code>kugg</code> startar ett enda program på din dator. Det har tre delar som anropar varandra direkt, som vanliga metoder i samma process.</p>
+<figure>
+<pre class="mermaid" aria-label="I dag: sidan och MCP, motorn och stegköraren ligger i samma program, som startar agenten som en process.">
+flowchart TD
+  subgraph Kugg["kugg: ett program på din dator"]
+    UI["Sidan och MCP&lt;br/&gt;Klick och anrop från /factory"] --&gt; Engine["Motorn&lt;br/&gt;Läser YAML, kör steg och väljer rutt"]
+    Engine --&gt; Runner["Stegköraren&lt;br/&gt;Startar agenten, kör tester och commit, läser rapporten"]
+    Engine --- Files["Kortets mapp&lt;br/&gt;feature.md, stegrapporter, frågor, svar och händelser"]
+    Runner --- Worktree["Arbetskopian&lt;br/&gt;Egen mapp och gren per kort"]
+  end
+  Runner --&gt; Agent["Agentprocess&lt;br/&gt;Startas, arbetar och avslutas"]
+  Agent --&gt; Worktree
+  Agent --&gt; Files
+</pre>
+<figcaption>I koden heter delarna <code>DashboardServer</code>, <code>CardRunner</code> (motorn), <code>StepRunner</code> och <code>AgentCli</code> (stegköraren). Ordet "runner" i de namnen är inte samma sak som runnern längre ner.</figcaption>
+</figure>
+<p>Motorn är i grunden en slinga. Förenklat ser den ut så här:</p>
+<pre><code>// Motorn i dag (CardRunner), förenklat
+while (!kort.ÄrKlart)
+{
+    var steg   = tavla.Steg(kort.Steg);              // t.ex. "build"
+    var utfall = await KörSteg(steg, kort);          // startar agenten och väntar på den
+    var rutt   = steg.Rutter.First(r => r.Utfall == utfall);
+
+    if (rutt.KräverSvar) { kort.Fråga = ...; return; }   // kortet går till Needs you
+    kort.Steg = rutt.Till;                           // t.ex. "gate"
+}</code></pre>
+<p>Raden <code>steg.Rutter.First(...)</code> är ditt flöde. Den läser det som står i stegets YAML, till exempel i Dark Factorys intake:</p>
+<pre><code>routes:
+  - outcome: REJECT
+    to: rejected
+  - outcome: ACCEPT
+    to: spec</code></pre>
+<p>Det finns ingen kö här, och ingen behövs. <code>KörSteg</code> är ett vanligt metodanrop: motorn ber stegköraren starta agenten, väntar tills den är klar och får tillbaka utfallet. Allt sker i samma program på samma dator.</p>
+
+<h3 id="g-agent">Vad en agent är hos oss</h3>
+<p>En agent är inget som lever och väntar. Den är en process som startas för ett steg och avslutas när steget är klart, ungefär som <code>dotnet test</code>.</p>
+<ol>
+<li>Stegköraren skriver en fil med instruktionerna: stegets uppgift, var koden ligger, vilka rapporter som finns från tidigare steg, och var den nya rapporten ska skrivas.</li>
+<li>Den startar <code>claude -p "läs den här filen och gör det som står"</code> i kortets arbetskopia. För Codex är det <code>codex exec</code>, för Copilot <code>copilot -p</code>.</li>
+<li>Agenten läser, ändrar kod, kör kommandon och skriver till sist två filer: rapporten och utfallet (ett ord, till exempel <code>ACCEPT</code>).</li>
+<li>Processen avslutas. Stegköraren läser de två filerna och lämnar utfallet till motorn.</li>
+</ol>
+<p>Nästa steg får en ny agent. Den vet ingenting om den förra, mer än det som står i kortets filer. Därför är kortets mapp minnet, och därför spelar det ingen roll att en agent har stängts av.</p>
+
+<h3 id="g-delning">Varför programmet måste delas i två</h3>
+<p>Du vill att tavlan ska ligga på en server som alla når, också du från telefonen. Då uppstår ett problem med raden <code>KörSteg</code>:</p>
+<ul>
+<li>Motorn ligger nu på servern, men koden ligger på din dator. Servern har inget repo att starta agenten i.</li>
+<li>Servern kan inte heller starta något på din dator. Den når den inte: din dator sitter bakom en brandvägg och har ingen adress som går att ringa upp utifrån.</li>
+</ul>
+<p>Lösningen är att dela programmet där motorn anropar stegköraren. Motorn stannar på servern. Stegköraren flyttar till datorn som har koden. Eftersom servern inte kan ringa upp den datorn får det gå åt andra hållet: datorn frågar servern om det finns något att göra.</p>
+<figure>
+<pre class="mermaid" aria-label="Efter delningen: servern har sidan, motorn, kön och kortets filer. Runnern har slingan, stegköraren, agenten och arbetskopian.">
+flowchart TD
+  subgraph Server["Servern: kan stå var som helst"]
+    UI["Sidan och MCP&lt;br/&gt;Skapa kort, se läget, svara"] --&gt; Engine["Motorn&lt;br/&gt;Läser YAML och väljer nästa steg"]
+    Engine --&gt; Queue["Kön&lt;br/&gt;Väntande uppdrag"]
+    Engine --- Files["Kortets filer&lt;br/&gt;Rapporter, frågor och svar"]
+  end
+  subgraph Worker["Runnern: på datorn som har koden"]
+    Loop["Slingan&lt;br/&gt;Hämtar uppdrag, skickar puls och rapport"] --&gt; Executor["Stegköraren&lt;br/&gt;Samma kod som i dag"]
+    Executor --&gt; Agent["Agenten&lt;br/&gt;CLI-process"]
+    Agent --&gt; Worktree["Arbetskopian&lt;br/&gt;Koden och kortets gren"]
+  end
+  Loop &lt;--&gt;|HTTPS| Queue
+  Loop --&gt; Files
+</pre>
+<figcaption>Samma delar som i förra bilden, fördelade på två program. Pilen märkt HTTPS är det enda nya: runnern frågar servern "har du något åt mig?". I dag, när allt ligger på din dator, är de två halvorna samma program och pilen är ett metodanrop.</figcaption>
+</figure>
+
+<h3 id="g-runner">Vad en runner är</h3>
+<p>Runnern är ett vanligt program. Den har ingen AI i sig och kostar inga token. Hela dess arbete är den här slingan:</p>
+<pre><code>// Runnern, förenklat
+while (true)
+{
+    var uppdrag = await server.HämtaUppdrag(väntaSekunder: 30);  // "har du något åt mig?"
+    if (uppdrag is null) continue;                                // nej: fråga igen
+
+    // Kör stegets medlemmar och verktyg tillsammans. Pulsen fortsätter tills rapporten kvitteras.
+    using var puls = HållLeaseMedPuls(uppdrag.LeaseId, intervallSekunder: 5);
+    var mapp = git.Arbetskopia(uppdrag.Repo, uppdrag.Head);
+    var resultat = await KörSteg(uppdrag, mapp, puls.Stoppsignal);
+    await PushaMedLease(uppdrag, resultat.Head, puls.Stoppsignal);
+    await server.LämnaRapport(uppdrag.Id, uppdrag.LeaseId, resultat);
+}</code></pre>
+<p>Tre saker att lägga märke till:</p>
+<ul>
+<li><strong>Runnern vet ingenting om flödet.</strong> Den vet inte vad som kommer efter build. Den får ett uppdrag, gör det och lämnar tillbaka utfallet. Flödet finns bara på servern.</li>
+<li><strong>Frågan "har du något åt mig?" hålls öppen.</strong> Servern svarar inte direkt "nej" utan väntar upp till en halv minut, och svarar i samma ögonblick som ett uppdrag dyker upp. Det kallas en lång fråga (long poll). Resultatet blir nästan lika snabbt som om servern kunde ringa upp, men går igenom varje brandvägg.</li>
+<li><strong>Pulsen är till för när något går sönder.</strong> Om din dator stängs av mitt i ett steg kan runnern inte säga till. Servern märker det på att pulsen uteblir, och lägger tillbaka uppdraget i kön.</li>
+</ul>
+
+<h3 id="g-ko">Vad kön är</h3>
+<p>Kön är en lista på servern. Varje rad är ett uppdrag: ett steg av ett kort som ska köras nu. Så här kan den se ut ett ögonblick:</p>
+<div class="scroll"><table>
+<tr><th>Uppdrag</th><th>Kort</th><th>Steg</th><th>Repo</th><th>Läge</th></tr>
+<tr><td><code>7f3a</code></td><td>012 Filter på ordrar</td><td>build</td><td>orders-api</td><td>Tagen av din runner, gäller till 14:32</td></tr>
+<tr><td><code>81c0</code></td><td>013 Export till CSV</td><td>spec</td><td>orders-api</td><td>Väntar</td></tr>
+<tr><td><code>9a2e</code></td><td>009 Ny logga</td><td>review</td><td>webshop</td><td>Väntar (ingen runner har det repot)</td></tr>
+</table></div>
+<ul>
+<li><strong>Vem lägger dit en rad?</strong> Motorn, när flödet har valt nästa steg.</li>
+<li><strong>Vem tar en rad?</strong> En behörig runner med rätt repo och CLI. För ett personligt kort måste runnern tillhöra den som skapade kortet. Raden märks "tagen" så att ingen annan tar den.</li>
+<li><strong>Vad betyder "gäller till 14:32"?</strong> Det är leasen. Varje puls flyttar fram tiden. Kommer ingen puls går tiden ut, och raden blir "väntar" igen.</li>
+<li><strong>När försvinner raden?</strong> När runnern lämnar rapporten. Då läser motorn utfallet och flödet väljer nästa steg, som blir en ny rad.</li>
+</ul>
+<p>Ett kort som väntar på ditt svar har ingen rad i kön alls. Det finns inget att köra förrän du har svarat. Därför kostar väntan ingenting, hur lång den än är.</p>
+<p class="quiet">Du har redan en sådan lista, i liten skala. När ett kort körs med <code>/factory</code> i dag lägger motorn stegets arbete i en lista i minnet (<code>McpAgents</code>) och väntar på att din CLI-session ska hämta det med <code>take_card</code>. Det nya är att listan sparas så att den överlever en omstart, och att den som hämtar är ett program i stället för en AI-session.</p>
+
+<h3 id="g-flode">Flödet bestämmer, kön lämnar över (och motorn väntar inte i minnet)</h3>
+<p>Det här är punkten där allt hänger ihop: flödet (<code>Workflow</code>) är redan rena funktioner. När motorn flyttar till servern försvinner <code>while</code>-slingan i RAM — varje inkommande händelse (skapat kort, rapport, svar) blir en kort transaktion som väljer nästa steg, sparar och avslutar direkt:</p>
+<div class="pair">
+<div><span class="tag">I dag (lokalt, en process)</span><pre><code>while (!kort.ÄrKlart)
+{
+    var utfall = await KörSteg(steg, kort);
+    var rutt   = Workflow.VäljRutt(steg, utfall);
+    if (rutt.KräverSvar) { kort.Fråga = ...; return; }
+    kort.Steg = rutt.Till;
+}</code></pre></div>
+<div class="alt"><span class="tag">Med server och runner (händelsestyrt)</span><pre><code>// Körs vid rapport eller svar — inget väntar i RAM
+var kort = lagring.Läs(händelse.KortId);
+var rutt = Workflow.VäljRutt(kort, händelse);
+
+if (rutt.KräverSvar) kort.PausaMedFråga(...);
+else if (!rutt.ÄrSlut) kö.LäggTill(rutt.Till, kort);
+
+lagring.SparaITransaktion(kort, kö, händelselogg, outbox);</code></pre></div>
+</div>
+<p>Allt i flödet är som förut: tavlans YAML, rutterna, frågorna, gränserna och omförsöken. Men eftersom inget <code>await</code> ligger kvar i minnet mellan stegen kan servern startas om mitt i ett steg — eller köras i flera instanser — utan att ett enda kort tappas.</p>
+
+<h3 id="g-polare">Jämfört med code-factory</h3>
+<p>Du minns rätt: i code-factory är varje roll en agent som väntar på jobb. Skillnaden mot oss är just vem som väntar, och vem som bestämmer vad som kommer sedan.</p>
+<figure>
+<pre class="mermaid" aria-label="I code-factory väntar en öppen AI-session per roll på jobb. I Kugg väntar en runner utan AI, och agenter startas per steg.">
+flowchart TD
+  subgraph Other["code-factory"]
+    ServerA["Servern&lt;br/&gt;Kö per roll och regler för vad som får bli klart"]
+    ServerA --&gt; Planner["Planerare&lt;br/&gt;Öppen AI-session"]
+    ServerA --&gt; Builder["Byggare&lt;br/&gt;Öppen AI-session"]
+    ServerA --&gt; Reviewer["Granskare&lt;br/&gt;Öppen AI-session"]
+  end
+  subgraph Kugg["Kugg med runner"]
+    ServerB["Servern&lt;br/&gt;YAML-flöde, nästa steg och uppdragskö"] --&gt; Runner["Runnern&lt;br/&gt;Ingen AI, väntar på uppdrag"]
+    Runner --&gt; Spec["Agent för spec&lt;br/&gt;Startas och avslutas"]
+    Runner --&gt; Build["Agent för build&lt;br/&gt;Startas och avslutas"]
+    Runner --&gt; Review["Agent för review&lt;br/&gt;Startas och avslutas"]
+  end
+</pre>
+<figcaption>I code-factory frågar tre AI-sessioner efter jobb, var och en ungefär var 25:e sekund, och varje fråga är en modelltur. I Kugg med runner frågar ett vanligt program, och en agent finns bara medan ett steg körs.</figcaption>
+</figure>
+<div class="scroll"><table>
+<tr><th></th><th>code-factory</th><th>Kugg i dag</th><th>Kugg med runner</th></tr>
+<tr><td><strong>Vem bestämmer nästa steg?</strong></td><td>Servern lägger ett nytt jobb till nästa roll när det förra är klart</td><td>Motorn, efter tavlans YAML</td><td>Samma: motorn, efter tavlans YAML</td></tr>
+<tr><td><strong>Vem väntar på arbete?</strong></td><td>En öppen AI-session per roll</td><td>Från sidan: ingen. Med <code>/factory</code>: din CLI-session.</td><td>Runnern, ett program utan AI</td></tr>
+<tr><td><strong>Vad är en agent?</strong></td><td>En session som lever länge och tar jobb efter jobb</td><td>En process per steg</td><td>Samma: en process per steg</td></tr>
+<tr><td><strong>Vad kostar väntan?</strong></td><td>En modelltur var 25:e sekund per session</td><td>Från sidan: inget. Med <code>/factory</code>: en modelltur var 50:e sekund.</td><td>Inget</td></tr>
+<tr><td><strong>Fönster som måste stå öppna</strong></td><td>Ett per roll</td><td>Från sidan: inget. Med <code>/factory</code>: ett.</td><td>Inget</td></tr>
+</table></div>
+<p>Så svaret på din fråga är: ja, hos din polare är kön själva flödet, och agenterna står vid var sin station och väntar. Hos dig är flödet tavlans YAML, och det ska det fortsätta vara. Det vi lånar av code-factory är inte stationerna, utan hur deras kö håller reda på vem som har tagit ett jobb och vad som händer om den försvinner.</p>
+<p class="quiet">Beskrivningen av code-factory bygger på en genomläsning av koden 7 december. Jag har inte kört den.</p>
+
+<h3 id="g-exempel">Ett kort hela vägen</h3>
+<p>Samma kort som i tabellen under "Vad kön är", med servern på en egen adress och runnern på din dator.</p>
+<div class="step"><b class="n">1</b><div><p><strong>Du skriver <code>/factory lägg till filter på ordrar</code> i Claude Code.</strong> Skillen gör ett MCP-anrop, <code>create_card</code>. Servern skapar kort 012 och svarar direkt med id och adress. Din session är klar med sitt.</p></div></div>
+<div class="step"><b class="n">2</b><div><p><strong>Motorn läser tavlan:</strong> ett nytt kort börjar i steget intake. Den lägger uppdraget "intake för kort 012, repo orders-api" i kön.</p></div></div>
+<div class="step"><b class="n">3</b><div><p><strong>Runnern på din dator har sin fråga öppen</strong> och får svaret i samma ögonblick: uppdraget, med instruktionerna som text och namnet på grenen.</p></div></div>
+<div class="step"><b class="n">4</b><div><p><strong>Runnern skapar arbetskopian och startar agenten.</strong> Medan den arbetar skickar runnern puls. Agenten skriver sin rapport och utfallet <code>ACCEPT</code>, och avslutas. Runnern skickar båda till servern.</p></div></div>
+<div class="step"><b class="n">5</b><div><p><strong>Motorn slår upp utfallet i flödet:</strong> <code>ACCEPT</code> leder till spec. Ett nytt uppdrag i kön. Runnern hämtar det, startar en ny agent, och så vidare genom build, gate och review.</p></div></div>
+<div class="step"><b class="n">6</b><div><p><strong>Granskaren har en fråga.</strong> Dess utfall är <code>ASK</code>. Motorn ser i flödet att det kräver ett svar, sparar frågan och flyttar kortet till Needs you. Inget uppdrag läggs i kön. Ingen agent körs, och runnern är ledig för andra kort.</p></div></div>
+<div class="step"><b class="n">7</b><div><p><strong>Tre timmar senare svarar du från telefonen.</strong> Servern sparar svaret bredvid frågan. Motorn går vidare enligt flödet och lägger review i kön igen, nu med frågan och svaret i instruktionerna.</p></div></div>
+<div class="step"><b class="n">8</b><div><p><strong>Runnern hämtar uppdraget och startar en ny agent.</strong> Den läser kortets filer, där ditt svar står, och fortsätter. Den förra agenten behövs inte. Kortet går vidare till Done.</p></div></div>
+<p>Om din dator var avstängd i steg 7 ligger uppdraget kvar i kön tills en av dina registrerade runners med rätt repo och CLI kan ta det.</p>
+
+<h3 id="g-mcp">Var kommer MCP in?</h3>
+<p>MCP är sättet ditt agent-CLI pratar med servern på. Det är ett antal verktyg som sessionen kan anropa, ungefär som ett litet API. Med runnern behövs det till tre saker:</p>
+<ul>
+<li><strong>Skapa ett kort</strong> (<code>create_card</code>): steg 1 ovan.</li>
+<li><strong>Se läget</strong> (<code>list_cards</code>, <code>get_card</code>): när du frågar "hur går det med 012?".</li>
+<li><strong>Svara</strong> (<code>answer_card</code>): om du hellre svarar i chatten än på sidan.</li>
+</ul>
+<p>Runnern använder inte MCP. Den är inget AI och behöver inga verktyg i den meningen, bara tre vanliga HTTP-anrop: hämta uppdrag, puls och lämna rapport.</p>
+<p class="quiet">I dag används MCP också till att utföra kortet: din session hämtar stegets arbete med <code>take_card</code>, kör det och står sedan och frågar igen. Det är den delen som kostar token och går sönder när fönstret stängs, och det är den som runnern tar över. Vill du följa arbetet i terminalen kan du starta runnern i förgrunden för just ditt kort. Den startar en ny agent för steget.</p>
+
+<h3 id="g-nytt">Vad som redan finns, och vad som är nytt</h3>
+<div class="scroll"><table>
+<tr><th>Del</th><th>Läge</th><th>Var i koden</th></tr>
+<tr><td>Flödet: steg, rutter, frågor, gränser</td><td><span class="tag">Finns</span></td><td>Tavlans YAML, <code>Workflow</code>, <code>CardRunner</code></td></tr>
+<tr><td>Starta en agent utan fönster och läsa dess rapport</td><td><span class="tag">Finns</span></td><td><code>StepRunner</code>, <code>AgentCli</code></td></tr>
+<tr><td>Köra stegets verktyg: tester, commit, merge</td><td><span class="tag">Finns</span></td><td><code>StepRunner</code>, <code>ToolCommands</code></td></tr>
+<tr><td>Pausa kortet vid en fråga och fortsätta efter svaret</td><td><span class="tag">Finns</span></td><td><code>Workflow</code>, <code>CardRunner</code></td></tr>
+<tr><td>En lista med arbete som väntar på att hämtas</td><td><span class="tag warn">I minnet</span></td><td><code>McpAgents</code>: försvinner vid omstart, har ingen lease</td></tr>
+<tr><td>Runnerns slinga över HTTPS</td><td><span class="tag warn">Nytt</span></td><td>Tre anrop: hämta uppdrag, puls, lämna rapport</td></tr>
+<tr><td>Lease och puls</td><td><span class="tag warn">Nytt</span></td><td>En tid på varje taget uppdrag</td></tr>
+<tr><td>Kortets filer på servern, grenen pushad efter varje steg</td><td><span class="tag warn">Nytt</span></td><td>I dag ligger allt på din disk</td></tr>
+</table></div>
+<p>Det nya är alltså inte en annan sorts system. Det är skarven mellan motorn och stegköraren, gjord så att de kan stå på olika datorer.</p>
+
+<h3 id="g-ord">Ordlista</h3>
+<div class="scroll"><table>
+<tr><th>Ord</th><th>Betyder</th></tr>
+<tr><td><strong>Tavla</strong></td><td>YAML-filerna som beskriver kolumner, steg och rutter. Det är flödet.</td></tr>
+<tr><td><strong>Kort</strong></td><td>Ett önskemål som går genom tavlan. Har en mapp med sina filer och en gren i repot.</td></tr>
+<tr><td><strong>Steg</strong></td><td>En station i flödet, till exempel build. Har en eller flera agenter och verktyg.</td></tr>
+<tr><td><strong>Utfall</strong></td><td>Ordet ett steg slutar med, till exempel <code>ACCEPT</code> eller <code>ASK</code>.</td></tr>
+<tr><td><strong>Rutt</strong></td><td>Raden i YAML som säger vart ett utfall leder.</td></tr>
+<tr><td><strong>Motorn</strong></td><td>Koden som följer flödet: kör steget, läser utfallet, väljer rutten.</td></tr>
+<tr><td><strong>Agent</strong></td><td>AI-programmet som gör ett stegs arbete. En process som startas och avslutas.</td></tr>
+<tr><td><strong>Utan fönster</strong> (headless)</td><td>Att starta ett agent-CLI från ett program i stället för att sitta i det och skriva.</td></tr>
+<tr><td><strong>Uppdrag</strong></td><td>Ett steg av ett kort som ska köras, med instruktionerna. Det runnern hämtar.</td></tr>
+<tr><td><strong>Kö</strong></td><td>Listan på servern med uppdrag som inte är klara.</td></tr>
+<tr><td><strong>Runner</strong></td><td>Programmet som hämtar uppdrag, startar agenten och lämnar rapporten. Ingen AI.</td></tr>
+<tr><td><strong>Lång fråga</strong> (long poll)</td><td>Ett anrop som servern låter vänta tills det finns ett svar, i stället för att svara "nej" direkt.</td></tr>
+<tr><td><strong>Lease</strong></td><td>Tiden ett taget uppdrag gäller. Går den ut får någon annan ta det.</td></tr>
+<tr><td><strong>Puls</strong></td><td>Runnerns "jag håller på", som förlänger leasen.</td></tr>
+<tr><td><strong>MCP</strong></td><td>Sättet ett agent-CLI anropar verktyg på en server. Hos oss: skapa kort, se läget, svara.</td></tr>
+<tr><td><strong>Skill</strong></td><td>Instruktionerna som lär ett agent-CLI vad <code>/factory</code> ska göra.</td></tr>
+</table></div>
+
+
+<h2 id="runner">Rekommendation 7 december: runnern utför, MCP styr</h2>
+<p class="quiet">Underlag: en genomgång av <a href="https://github.com/ardelity/code-factory">ardelity/code-factory</a>, av hur byggsystem och agentprodukter kopplar en lokal arbetare till en server, av vad Claude Code, Codex och Copilot CLI klarar utan fönster, och av MCP mot en fjärrserver. "Uppmätt" är prov vi kört själva. Resten är leverantörernas dokumentation, läst 7 december 2026. Källorna står sist i avsnittet.</p>
+<p>Orden kö, runner, agent, lease och puls förklaras i <a href="#grunderna">Grunderna</a> ovanför.</p>
+<div class="panel verdict">
+<p><strong>Slutsatsen:</strong> det som kör fast är inte MCP, utan att en chattsession används som arbetare. En session kan inte väckas utifrån, den försvinner när fönstret stängs, och varje minut den väntar kostar en modelltur. Byggsystemen och de nya agentprodukterna har alla landat i samma lösning:</p>
+<ol>
+<li><strong>Servern äger korten och kör aldrig kod.</strong> Den håller kön, frågorna, svaren och rapporterna, och väljer nästa steg.</li>
+<li><strong>En runner utför.</strong> Det är ett vanligt program utan AI på datorn som har repot. Den frågar servern efter arbete, startar agenten utan fönster, kör stegets verktyg och rapporterar.</li>
+<li><strong>MCP är styrytan.</strong> Från vilket CLI som helst: skapa kort, se läget, svara. Varje anrop svarar på sekunder. Ingen session väntar.</li>
+<li><strong>En fråga till dig är ett läge på servern.</strong> Den håller ingen agent vid liv. När du svarar, om en minut eller en vecka, läggs uppdraget i kön igen och en ny agent tar det.</li>
+<li><strong>Kortets filer är minnet.</strong> En ny agent läser dem, så inget går förlorat när den gamla är borta.</li>
+</ol>
+<p>Motorn startar <code>claude -p</code>, <code>codex exec</code> och <code>copilot -p</code> utan fönster för kort från sidan. Verktyget <code>create_card</code> startar kortet i motorn. Sessionen väntar på resultatet.</p>
+</div>
+
+<h3>Varför dagens väg kör fast</h3>
+<div class="scroll"><table>
+<tr><th>Problem</th><th>I dag, när sessionen är arbetaren</th><th>Med runnern</th></tr>
+<tr><td><strong>Väntan kostar token</strong></td><td><code>/factory</code> anropar <code>take_card</code> var 50:e sekund så länge kortet arbetar eller väntar. Varje anrop är en modelltur där hela samtalet skickas igen.</td><td>Runnern är inget AI. Att vänta kostar ingenting.</td></tr>
+<tr><td><strong>Klientens tidsgräns</strong></td><td>Claude Code avbryter ett MCP-anrop efter cirka 60 sekunder (uppmätt med 2.1.335, fast dokumentationen anger längre). Codex har 60 sekunder som standard. För Copilot säger källorna 30 eller 180.</td><td>Inget anrop väntar längre än några sekunder.</td></tr>
+<tr><td><strong>Sessionen försvinner</strong></td><td>Stängt fönster, sovande dator eller fullt samtal: kortet står stilla tills någon kör <code>/factory</code> igen, eller tills övertagandet efter två minuter.</td><td>En agent startas per uppdrag och avslutas när det är klart. Det finns ingen session att tappa.</td></tr>
+<tr><td><strong>Ingen kan väcka en session</strong></td><td>MCP kan inte ge en agent en ny tur. Claude Code kan väckas på omvägar, Copilot delvis, Codex inte alls.</td><td>Ingen behöver väckas.</td></tr>
+<tr><td><strong>Samtalet fylls</strong></td><td>Varje uppdrags instruktioner och varje väntetur hamnar i huvudsamtalet (fynd 8 i granskningen).</td><td>Sessionen ser kortets id och läge, inget mer.</td></tr>
+<tr><td><strong>Tre klienter, tre beteenden</strong></td><td>Skillen måste få tre olika modeller att hålla en slinga vid liv i timmar.</td><td>Samma program startar alla tre. Skillen blir några rader.</td></tr>
+</table></div>
+<p class="quiet">Räkneexempel, inte uppmätt: en session med 100 000 token i samtalet som väntar med ett anrop var 50:e sekund gör 72 turer i timmen. Med cacheläsning till en tiondel av priset motsvarar det ungefär 700 000 token indata per timme, bara för att vänta på ett kort.</p>
+
+<h3>Så hänger det ihop</h3>
+<figure>
+<pre class="mermaid" aria-label="Ett agent-CLI och webbläsaren pratar med servern. Runnern på datorn med repot ringer ut till servern och startar agenten.">
+flowchart TD
+  CLI["Agent-CLI med MCP&lt;br/&gt;Skapar kort, ser läget och svarar&lt;br/&gt;Ingen slinga eller väntan"] --&gt;|Korta MCP-anrop| Server
+  Browser["Webbläsaren&lt;br/&gt;Tavlan och Needs you&lt;br/&gt;Senare även Jira och Teams"] --&gt;|HTTPS| Server
+  Server["Servern&lt;br/&gt;Kort, tavlor, rutter och uppdragskö&lt;br/&gt;Lease, frågor, svar och rapporter&lt;br/&gt;Kör aldrig kod eller ringer upp någon"]
+  subgraph Computer["Din dator eller teamets"]
+    Runner["Runnern: ingen AI&lt;br/&gt;Hämtar arbete, kör verktyg, skickar puls och rapport&lt;br/&gt;Inga tokens medan den väntar"]
+    Agent["Agenten utan fönster&lt;br/&gt;claude -p, codex exec, copilot -p&lt;br/&gt;Lever medan steget körs"]
+    Repo["Repot&lt;br/&gt;Arbetskopia och gren per kort"]
+    Runner --&gt; Agent --&gt; Repo
+  end
+  Runner &lt;--&gt;|HTTPS utåt: arbete, puls och rapport| Server
+</pre>
+<figcaption>Alla pilar går in mot servern. Runnern ringer ut med vanlig HTTPS, så den fungerar bakom brandvägg och på hemmanät. I dag är servern och runnern samma program på din dator (<code>kugg</code>). Delningen i avsnittet <a href="#delning">Server och utförare</a> gör dem till två.</figcaption>
+</figure>
+
+<h3>Ett kort, från start till klart</h3>
+<ol>
+<li>Du skriver <code>/factory</code> och ditt önskemål i valfritt CLI. Skillen anropar <code>create_card</code> och får tillbaka kortets id och adress. Sessionen är fri direkt.</li>
+<li>Servern lägger första stegets uppdrag i kön, märkt med kortets repo och vem som skapade det.</li>
+<li>Din runner har en fråga öppen hos servern: "har du något åt mig?". Den får uppdraget med en lease, alltså en tidsgräns som runnern förlänger med en puls så länge den arbetar.</li>
+<li>Runnern skapar arbetskopian, startar agenten utan fönster, kör stegets verktyg (tester, commit), pushar kortets gren och skickar rapport och utfall.</li>
+<li>Servern väljer rutt från tavlans YAML och köar nästa uppdrag. Så går det, steg för steg.</li>
+<li>Kommer ingen puls släpper servern uppdraget när leasen går ut, och köar det för en behörig runner. Efter tre förlorade leaser för samma uppdrag hamnar kortet i Needs you.</li>
+</ol>
+
+<h3>Needs you: frågan väntar på servern, inte i en agent</h3>
+<figure>
+<pre class="mermaid" aria-label="En fråga avslutar uppdraget. Svaret lägger det i kön igen och en ny agent fortsätter.">
+sequenceDiagram
+  participant R as Runnern
+  participant S as Servern
+  actor U as Du
+  R-&gt;&gt;S: Rapport: ASK och frågan
+  Note over R: Agenten avslutas, runnern blir ledig
+  Note over S: Needs you, uppdraget avslutat, ingen lease
+  Note over R,U: Timmar eller dagar: inget körs, inga tokens
+  U-&gt;&gt;S: Svar på sidan eller via answer_card
+  Note over S: Samma steg köas med svaret
+  R-&gt;&gt;S: Har du något åt mig?
+  S--&gt;&gt;R: Uppdrag med steg, fråga och svar
+  Note over R: Ny agent läser kortets filer
+</pre>
+<figcaption>Motorn pausar redan kortet så här. Det nya är att ingen session står och väntar på svaret, och att en behörig runner kan fortsätta.</figcaption>
+</figure>
+<ul>
+<li><strong>Var du kan svara:</strong> på sidan, var du än är, eller med <code>answer_card</code> från vilket CLI som helst. Det behöver inte vara det CLI eller den dator som startade kortet. Senare också från ärendet i Jira.</li>
+<li><strong>Om datorn som körde kortet är avstängd:</strong> kortets gren pushas efter varje steg och kortets filer ligger på servern, så en annan behörig runner med rätt repo och CLI kan ta nästa uppdrag. Finns ingen annan väntar uppdraget i kön tills din dator är igång. Sidan ska visa det: "väntar på en runner".</li>
+<li><strong>Om du vill få frågan i ditt CLI:</strong> ett vanligt HTTP-anrop mot servern, <code>curl …/api/card/wait?board=…&amp;card=…</code>, som servern svarar på först när kortet behöver dig eller är klart, och då med frågan som text. Det kräver inget installerat utöver curl. Kört som bakgrundskommando väcker det sessionen i Claude Code och i Copilot CLI. Codex kan inte väckas, där ser du frågan på sidan. Anropet är inget AI och kostar inga token. Ett CLI som har en tidsgräns för bakgrundskommandon avbryter det när gränsen nås, och sessionen får då en tur för att starta det igen. Byggt 7 december.</li>
+</ul>
+
+<h3>Kontexten: kortets filer är minnet</h3>
+<p>Varje stegs agent startar redan ny och läser kortets filer: önskemålet, specen, varje stegs rapport och utfall, varje fråga och svar. Koden ligger på kortets gren. Därför förlorar kortet ingenting när en agent stängs av, och en ny kan starta var som helst där filerna och grenen finns.</p>
+<p>För en delad server krävs två saker som saknas i dag: kortets filer lagras på servern (nu ligger de på din disk), och grenen pushas efter varje steg.</p>
+<p>Alla tre CLI:erna kan dessutom fortsätta samma samtal med ett sparat id. Det ska inte vara standard, av två skäl:</p>
+<ul>
+<li>Samtalet ligger på datorn som körde det. En annan runner kan inte öppna det.</li>
+<li>Leverantörens cache lever fem minuter, som mest en timme. Efter det skickas hela samtalet om till fullt pris. En ny agent som läser några filer är billigare än ett långt samtal som värms upp igen.</li>
+</ul>
+<p>Spara ändå samtalets id på stegbesöket. Då går det att senare fortsätta samma samtal när svaret kommer inom några minuter på samma dator. Det byggs sist, och bara om en mätning visar att det sparar något.</p>
+
+<h3>Var kan runnern stå?</h3>
+<p>Runnern behöver fyra saker: repot (det kan klonas), ett agent-CLI, åtkomst till en modell, och rätt att pusha kortets gren. Var den står spelar ingen roll för servern, eftersom kontraktet är detsamma. Det finns tre lägen, och de kan blandas per workspace eller per kort.</p>
+<div class="scroll"><table>
+<tr><th>Läge</th><th>Installation</th><th>Modell och konto</th><th>Passar när</th></tr>
+<tr><td><strong>Din dator</strong></td><td>Runnern är ett eget program. Du anger serverns adress och en nyckel en gång.</td><td>Den inloggning dina CLI:er redan har</td><td>Egna kort. Agenten arbetar i din lokala utcheckning. Resultatet pushas till repot. Körs bara när datorn är igång.</td></tr>
+<tr><td><strong>Teamets maskin</strong></td><td>Samma program som en tjänst eller en container på en maskin ni äger</td><td>Teamets nyckel, eller modeller i Foundry</td><td>Kort från ärenden, och kort som ska gå när ingen dator är på. Koden stannar i ert nät.</td></tr>
+<tr><td><strong>Hos servern</strong> (molnrunner)</td><td>Ingen hos användaren. Tjänsten startar en container per kort som klonar repot.</td><td>Foundry eller en API-nyckel, betalt per token. Inga personliga abonnemang.</td><td>En ren SaaS-upplevelse: logga in och kör. Koden körs hos den som driver tjänsten, som behöver läs- och skrivrätt till repot.</td></tr>
+</table></div>
+<p><strong>Så gör Warp:</strong> standard är att agenterna körs hos Warp. Den som vill ha koden hos sig startar en tjänst på egna maskiner (<code>oz-agent-worker</code>), som ringer ut till Warp och kör varje uppgift i en egen container. Vilken arbetare som tar en körning väljs i factory-filen. Warp behåller köerna och historiken i båda fallen.</p>
+<p><strong>Mot Foundry:</strong> en runner utan inloggad person kör agenterna mot modeller i Microsoft Foundry. Claude Code har det dokumenterat, Codex ställs in med Azure som modelleverantör, och Copilot CLI tar en egen nyckel och adress (det sista har vi bara från andrahandskällor). Inget är provat av oss.</p>
+<p class="quiet">"På samma server" betyder samma drift, inte samma process. Agenterna körs med godkännanden avstängda, så varje kort får en egen container som kastas efteråt, och servern rör fortfarande aldrig koden. Börja med din dator (steg 3) och teamets maskin (steg 7). Molnrunnern är samma program i en container och kan komma när det finns en kund som vill slippa installera något.</p>
+
+<h3>Vad de tre CLI:erna klarar</h3>
+<div class="scroll"><table>
+<tr><th></th><th>Claude Code</th><th>Codex</th><th>Copilot CLI</th></tr>
+<tr><td><strong>Starta utan fönster</strong> (motorn gör det redan)</td><td><code>claude -p</code> med <code>--output-format stream-json</code></td><td><code>codex exec --json</code></td><td><code>copilot -p</code> med <code>--output-format json</code></td></tr>
+<tr><td><strong>Bestämma samtalets id i förväg</strong></td><td><code>--session-id</code></td><td>Nej. Id:t kommer i första händelsen, <code>thread.started</code>.</td><td><code>--session-id</code></td></tr>
+<tr><td><strong>Fortsätta ett samtal</strong></td><td><code>--resume</code></td><td><code>codex exec resume</code></td><td><code>--resume</code></td></tr>
+<tr><td><strong>Väcka en öppen session</strong></td><td>Ja, när ett bakgrundskommando slutar</td><td>Nej, önskemålet är öppet hos OpenAI</td><td>När ett bakgrundskommando slutar (från 0.0.422, inte provat av oss)</td></tr>
+<tr><td><strong>Tidsgräns för ett MCP-anrop</strong></td><td>Cirka 60 s uppmätt</td><td>60 s</td><td>30 s eller 180 s, källorna säger olika</td></tr>
+<tr><td><strong>MCP Tasks</strong> (anrop som svarar senare)</td><td>Ja, från 2.1.304</td><td>Nej</td><td>Bara bakom <code>--experimental</code></td></tr>
+<tr><td><strong>Fjärr-MCP med förregistrerad app</strong></td><td><code>--client-id</code></td><td><code>--oauth-client-id</code></td><td><code>oauthClientId</code></td></tr>
+</table></div>
+<p>Det som fungerar lika i alla tre är vanliga verktygsanrop som svarar snabbt, och start utan fönster. Därför byggs allt bärande på de två. Tasks, väckning och annat som bara en klient har får bli bekvämligheter ovanpå.</p>
+<p><strong>Alla CLI:er i världen:</strong> att skapa kort och svara fungerar från varje klient som talar MCP. Att utföra kräver en adapter per agent i runnern, och i dag finns tre. Agent Client Protocol (ACP) är det enda gemensamma protokollet för att styra en agent: Copilot och Gemini talar det själva, Claude och Codex genom adaptrar, och ett tiotal andra agenter har det inbyggt. Det saknar en officiell .NET-klient och Copilots stöd är en förhandsversion, så det är rätt väg för en fjärde agent, inte för att byta ut de tre som fungerar.</p>
+
+<h3>Från code-factory</h3>
+<p><a href="https://github.com/ardelity/code-factory">code-factory</a> är byggt på .NET 11, PostgreSQL och React som en enda tjänst. Det löser inte vårt problem: en öppen session måste stå och fråga efter arbete var 25:e sekund, servern startar aldrig något, och deras spec skjuter uttryckligen agenter utan fönster till senare. Stänger man datorn stannar arbetet, och att vänta kostar token, precis som hos oss. Serversidan är däremot genomtänkt.</p>
+<div class="scroll"><table>
+<tr><th>Idé</th><th>Hur de gör</th><th>Hos oss</th></tr>
+<tr><td><strong>Frågan som ett läge i kön</strong></td><td>Agenten avslutar uppdraget med "behöver människa" och frågorna. Svaret läggs i uppdragets indata och uppdraget köas igen. Vilken session som helst fortsätter.</td><td>Motorn pausar redan kortet på servern. Vi tar resten: svaret köar uppdraget till en runner som får köra kortet.</td></tr>
+<tr><td><strong>Lease, puls och städare</strong></td><td>Fem minuters lease, puls minst var 60:e sekund, tre försök och sedan blockerat. Avbrott som en människa orsakat räknas inte som försök. En sen rapport får svaret "leasen är förlorad".</td><td>In i kontraktet. Det löser att arbete som en död session har tagit i dag står kvar tills stegets tidsgräns på 60 minuter.</td></tr>
+<tr><td><strong>Händelselogg med en markör per mottagare</strong></td><td>Varje mottagare kvitterar det senaste den sett. Databasens avisering är bara en väckning, tabellen är sanningen.</td><td>När PostgreSQL kommer. Ger sidan live och runnern samma källa.</td></tr>
+<tr><td><strong>Regler som servern håller</strong></td><td>"Klart" nekas utan pull request och grönt bygge. Granskaren får inte vara samma agent som byggde.</td><td>Tavlans verktyg och rutter gör det första. Det andra är värt en regel på steget.</td></tr>
+<tr><td><strong>Täckning</strong></td><td>En rad som visar roller med köat arbete men ingen ansluten session.</td><td>Sidan visar repon med köade uppdrag men ingen runner.</td></tr>
+<tr><td><strong>Nycklar som kan dras in</strong></td><td>Personliga nycklar som sparas som hash.</td><td>Så loggar runnern in mot servern.</td></tr>
+</table></div>
+<p class="quiet">Det vi inte tar: sessionen som arbetare, och att en modell pollar. De mäter varken token eller kostnad, vilket vi redan gör per agentkörning.</p>
+
+<h3>Hur andra kopplar en arbetare till en server</h3>
+<div class="scroll"><table>
+<tr><th>Produkt</th><th>Hur arbetaren når servern</th><th>Hur ett tappat jobb upptäcks</th><th>En fråga till en människa</th></tr>
+<tr><td><strong>GitHub Actions runner</strong></td><td>HTTPS utåt, en lång fråga i taget</td><td>Jobbets lås förnyas var 60:e sekund. Ett jobb som inte hämtas inom 60 sekunder köas om.</td><td></td></tr>
+<tr><td><strong>Azure Pipelines-agent</strong></td><td>"Agenten inleder alltid", lång fråga över HTTP</td><td>Inte dokumenterat</td><td></td></tr>
+<tr><td><strong>Buildkite</strong></td><td>HTTPS-pollning. En ström är tillval, med pollning som reserv.</td><td>Tre minuter utan puls</td><td></td></tr>
+<tr><td><strong>Temporal</strong></td><td>Arbetare pollar köer, inga öppna portar</td><td>En pulstid per aktivitet. Arbetet måste tåla att köras om.</td><td>En signal som sparas. Att vänta kostar ingen körtid.</td></tr>
+<tr><td><strong>Claude Code, egen runner</strong></td><td>HTTPS utåt. Varje fråga förnyar leasen.</td><td>Cirka 60 sekunder utan fråga, sedan köas sessionen om</td><td>Vilande sessioner släpps och fortsätter på en ny runner vid nästa meddelande</td></tr>
+<tr><td><strong>Claude Code Remote Control</strong></td><td>HTTPS utåt, pollar efter arbete</td><td>Avslutas efter cirka tio minuter utan nät</td><td>Står öppen tills den besvaras, från webb eller telefon</td></tr>
+<tr><td><strong>Copilot CLI remote control</strong></td><td>CLI:t pollar GitHub</td><td>Inte tillgänglig medan datorn sover</td><td>Från webb eller mobil, första svaret gäller</td></tr>
+<tr><td><strong>Warp Factories</strong></td><td>En tjänst på kundens maskin ringer ut. Standard är Warps egen drift.</td><td>Inte kontrollerat</td><td>Inte kontrollerat</td></tr>
+<tr><td><strong>Omnara</strong></td><td>En tjänst på datorn ringer ut</td><td>Agenten lever på servern. Datorn kan kopplas bort utan att den dör.</td><td>Webb, Slack eller API</td></tr>
+</table></div>
+<div class="panel verdict">
+<p><strong>Mönstret:</strong> ingen server ringer upp en arbetare. Arbetaren ringer ut med vanlig HTTPS och håller en fråga öppen. Strömmar som WebSocket läggs bara till för att visa något live, med pollning som reserv. Ett jobb har en lease som arbetaren förnyar. En fråga till en människa sparas på servern och kostar inget medan den väntar.</p>
+<p><strong>MCP som styryta med en separat arbetare</strong> är också hur GitHubs MCP-server lämnar arbete till Copilot-agenten och hur Devins MCP skapar sessioner. MCP-specens egen text om Tasks säger samma sak: lämna tillbaka ett handtag i stället för att låta anropet vänta.</p>
+</div>
+
+<h3>Det här väljer vi bort</h3>
+<ul>
+<li><strong>Chattsessionen som arbetare.</strong> Runnern kör hela steget även när du följer ett kort i terminalen.</li>
+<li><strong>MCP Tasks, elicitation och Claude Codes channels som bärande delar.</strong> Bara Claude Code har Tasks utan flagga. En körning utan fönster avbryter en fråga som ställs den vägen. Channels är en förhandsversion som bara fungerar lokalt.</li>
+<li><strong>ACP nu.</strong> Se ovan: senare, för fler agenter.</li>
+<li><strong>A2A.</strong> Ingen av de tre CLI:erna talar det.</li>
+<li><strong>WebSocket eller SignalR mellan runner och server.</strong> En lång fråga räcker, går genom varje proxy och är lättare att göra säker mot omsändning. SignalR är för sidan.</li>
+<li><strong>Att alltid fortsätta samma samtal.</strong> En kall cache gör det dyrare än en ny agent som läser kortets filer.</li>
+</ul>
+
+<h3>Vad som ändras i planen</h3>
+<ul>
+<li><a href="#ordning">Ordningen</a> får två små steg först, båda på localhost: runnern kör kort från <code>/factory</code> direkt, och kommandot som väntar på ett kort.</li>
+<li>Delningen mellan server och utförare bygger runnern från början. Den runner som förut kom efter lagringen blir teamets runner i steg 7: samma program som en tjänst på en maskin teamet äger.</li>
+<li>Kontraktet får det som code-factory och byggsystemen har: lease med puls, räknade försök, och en rapport som tål att skickas två gånger.</li>
+<li><a href="#fragor">Fråga 7</a> har en ny rekommendation, och fråga 17 ett svar om Entra.</li>
+</ul>
+
+<h3>Bestämt 7 december</h3>
+<p class="quiet">Du valde de gröna alternativen i R1 till R4. R1 och R4 är byggda, se <a href="#ordning">ordningen</a>.</p>
+<div class="panel q"><h3>R1. Hur kör jag ett kort från /factory?</h3>
+<p>Sessionen skapar kortet. Runnern arbetar i bakgrunden eller i förgrunden för det valda kortet. I båda fallen sköter runnern verktyg och puls medan agenten arbetar.</p>
+<p class="quiet">Kortet körs med samma CLI som det skapades från, om tavlan inte säger något annat. Skillen skickar med namnet.</p></div>
+<div class="panel q"><h3>R2. Vad får en agent utan fönster göra?</h3>
+<p>I dag startas agenterna med alla godkännanden avstängda, i kortets egen arbetskopia. Så körs kort från sidan redan. Med runnern som huvudväg gäller det alla kort.</p>
+<ul><li class="rec">Behåll det på utvecklarens egen dator. En teamrunner kör varje kort i en container (fråga 8).</li><li>En snävare lista per steg i tavlans YAML: vilka kommandon och vilka mappar</li></ul></div>
+<div class="panel q"><h3>R3. Hur hålls runnern igång på din dator?</h3>
+<ul><li class="rec">Den startas tillsammans med dashboarden som i dag. Runnern kan också startas separat. Mot en delad server startas den med serverns adress och ligger kvar i bakgrunden så länge du är inloggad.</li><li>En tjänst som startar med datorn</li></ul>
+<p class="quiet">Är runnern inte igång väntar uppdragen i kön. Inget går förlorat, men inget körs heller.</p></div>
+<div class="panel q"><h3>R4. Ska kommandot som väntar på ett kort byggas?</h3>
+<ul><li class="rec">Ja, det är litet. Det ger frågan i sessionen i Claude Code och Copilot utan att en enda token går åt medan kortet arbetar. Undantaget är ett CLI som avbryter bakgrundskommandon efter en viss tid: då kostar det en tur per avbrott att starta om kommandot.</li><li>Nej, sidan räcker</li></ul></div>
+
+<p class="quiet">Källor. Arbetare och server: <a href="https://docs.github.com/en/actions/reference/runners/self-hosted-runners">GitHub Actions runner</a>, <a href="https://learn.microsoft.com/en-us/azure/devops/pipelines/agents/agents">Azure Pipelines-agenten</a>, <a href="https://buildkite.com/docs/agent/v3/lifecycle">Buildkite</a>, <a href="https://docs.temporal.io/task-queue">Temporal</a> (<a href="https://learn.temporal.io/tutorials/ai/building-durable-ai-applications/human-in-the-loop/">frågor till människor</a>), <a href="https://code.claude.com/docs/en/self-hosted-environments">Claude Codes egna runners</a>, <a href="https://code.claude.com/docs/en/remote-control">Claude Code Remote Control</a>, <a href="https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/about-remote-control">Copilot CLI remote control</a>, <a href="https://docs.omnara.com/machines/overview">Omnara</a>, <a href="https://docs.warp.dev/factories/self-hosting/">Warp</a>. Foundry: <a href="https://code.claude.com/docs/en/microsoft-foundry">Claude Code</a>, <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/codex">Codex</a>. Utan fönster: <a href="https://code.claude.com/docs/en/cli-reference">Claude Code CLI</a>, <a href="https://developers.openai.com/codex/cli/reference">Codex CLI</a>, <a href="https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference">Copilot CLI</a>, <a href="https://agentclientprotocol.com/get-started/agents">ACP</a>. Cache: <a href="https://code.claude.com/docs/en/prompt-caching.md">Claude Code</a>, <a href="https://platform.claude.com/docs/en/build-with-claude/prompt-caching">Anthropic</a>, <a href="https://developers.openai.com/api/docs/guides/prompt-caching">OpenAI</a>. MCP: <a href="https://modelcontextprotocol.io/specification/2026-07-28/changelog">specen 2026-07-28</a>, <a href="https://modelcontextprotocol.io/extensions/tasks/overview">Tasks</a>, <a href="https://code.claude.com/docs/en/mcp">Claude Code</a>, <a href="https://developers.openai.com/codex/mcp">Codex</a> (<a href="https://github.com/openai/codex/issues/20312">väckning</a>, <a href="https://github.com/openai/codex/issues/48617">Tasks</a>), <a href="https://github.com/github/copilot-cli/blob/main/changelog.md">Copilot CLI:s ändringslogg</a>, <a href="https://learn.microsoft.com/en-us/entra/agent-id/client-id-metadata-documents">Entra</a>, <a href="https://github.com/github/github-mcp-server">GitHubs MCP-server</a>, <a href="https://docs.devin.ai/work-with-devin/devin-mcp">Devins MCP</a>.</p>
+
+<h2 id="ursprungliga-etapper">Etapper i det ursprungliga förslaget</h2>
+<p class="quiet">Tidigare förslag. Aktuell prioritering finns under <a href="#kvar">Nästa steg</a>.</p>
+<div class="scroll"><table>
+<tr><th>Del</th><th>Vad det är</th><th>Varför</th></tr>
+<tr><td><strong>1. Dela servern från utföraren</strong></td><td>Servern håller kort och väljer steg. Utföraren skapar grenen, kör agenter och tester, och rapporterar.</td><td>I dag kör servern själv kod i repot. En delad server kan inte ha allas kloner och köra allas kommandon.</td></tr>
+<tr><td><strong>2. Kontrakt utan sökvägar</strong></td><td>Uppdrag får id, ägare och tidsgräns. Rapporter laddas upp. Samma anrop två gånger ger samma svar.</td><td>I dag pekar uppdragen på filer på serverns disk, och ett omskickat anrop skapar två kort.</td></tr>
+<tr><td><strong>3. Lagring bakom ett gränssnitt</strong></td><td>Allt nås med workspace-, tavel- och kort-id. Först filer, sedan PostgreSQL.</td><td>I dag hittas en tavla via en repo-sökväg på disken.</td></tr>
+<tr><td><strong>4. Tavlor som granskade filer</strong></td><td>YAML i ett repo, publicerat till servern som versioner. <a href="#yaml">Förslaget</a>.</td><td>Den som ändrar tavlan bestämmer vad som körs. Det ska gå att granska.</td></tr>
+<tr><td><strong>5. Runner</strong></td><td>Ett litet program utan AI som tar uppdrag ur kön: på utvecklarens dator för egna kort, och på en maskin teamet äger för kort från ärenden.</td><td>Ingen session behöver stå öppen, och att vänta kostar inga token. Kort från ärenden har ingen utvecklare vid ett CLI.</td></tr>
+<tr><td><strong>6. Ärenden som triggers</strong></td><td>Jira först: ett ärende blir ett kort, och kortets läge skrivs tillbaka.</td><td>Målet du beskrev.</td></tr>
+<tr><td><strong>7. Sidan live</strong></td><td>Sidan får ändringar när de sker i stället för att fråga varannan sekund.</td><td>Flera tittar samtidigt, och servern ska inte läsa allt om hela tiden.</td></tr>
+<tr><td><strong>8. Inloggning och rättigheter</strong></td><td>Samma inloggning för sidan och MCP. Ägare per workspace får ändra tavlor.</td><td>Sist, enligt dig. Servern lyssnar inte utanför localhost innan detta finns.</td></tr>
+</table></div>
+
+<h2 id="delning">Server och utförare</h2>
+<p class="quiet">Kontraktsförslaget nedan beskriver den delade installationen. För anrop och fält som redan finns, se <a href="architecture.md#who-talks-to-whom-and-how">aktuellt protokoll</a> och <a href="runners.md">arbetarna</a>.</p>
+<div class="scroll"><table>
+<tr><th>Servern (koordinatorn)</th><th>Runnern (i bakgrunden eller i terminalen)</th></tr>
+<tr><td>Skapar kortet och låser tavlans version</td><td>Har repot utcheckat</td></tr>
+<tr><td>Väljer nästa steg från rutterna</td><td>Skapar kortets gren och arbetskopia</td></tr>
+<tr><td>Bygger uppdraget: instruktioner, vilka filer som ska lämnas</td><td>Kör agenten med rätt modell</td></tr>
+<tr><td>Tar emot rapport och utfall, sparar dem</td><td>Kör tavlans verktyg: tester, commit, merge</td></tr>
+<tr><td>Ställer frågor till människor och tar emot svar</td><td>Ångrar ändringar från agenter som bara får läsa</td></tr>
+<tr><td>Håller tidsgränser och ser när en utförare försvunnit</td><td>Skickar puls medan den arbetar</td></tr>
+</table></div>
+<figure>
+<pre class="mermaid" aria-label="Ett steg: utföraren hämtar uppdraget, arbetar, skickar puls och lämnar rapporten">
+sequenceDiagram
+  participant W as Utföraren
+  participant S as Servern
+  W-&gt;&gt;S: Ge mig nästa uppdrag för kort 012
+  S--&gt;&gt;W: Uppdrag 7f3a: build, instruktioner, gren, basversion, giltigt 10 min
+  Note over W: Agenten arbetar i utvecklarens utcheckning
+  W-&gt;&gt;S: Puls: jag håller på, förläng tiden
+  W-&gt;&gt;S: Rapport för 7f3a: text, PASS, commit a1b2c3
+  Note over S: Sparar, väljer rutt och flyttar kortet
+  S--&gt;&gt;W: Kvittens och nästa uppdrag om det finns
+</pre>
+<figcaption>Skickas steg 4 två gånger ger servern samma kvittens. Kommer ingen puls släpps uppdraget, och en behörig runner kan ta det.</figcaption>
+</figure>
+
+<h2 id="kontrakt">Kontraktet</h2>
+<p>MCP används för att skapa kort, läsa läget och svara. Tabellen visar hur körningen flyttar till runnern.</p>
+<div class="scroll"><table>
+<tr><th>I dag</th><th>Efter</th></tr>
+<tr><td>Uppdraget pekar på filer på serverns disk (<code>promptFile</code>, <code>workingDirectory</code>, <code>report</code>)</td><td>Uppdraget innehåller texten med logiska referenser (inga serversökvägar). Runnern skapar en lokal tillfällig kortmapp och binder lokala sökvägar innan agenten startas.</td></tr>
+<tr><td>Rapporten, titel, typ och kortfält läses från filer bredvid rapporten</td><td>Rapport, utfall, <code>title</code>, <code>type</code>, <code>cardFields</code>, pushad <code>head</code> och <code>sessionId</code> skickas som parametrar i runnerns HTTPS-rapport</td></tr>
+<tr><td>Tidigare rapporter läses från kortets mapp</td><td>Utföraren får dem som en del av uppdragets underlag i HTTPS-svaret vid tilldelning</td></tr>
+<tr><td>Diff och kontroller behöver ett tillförlitligt underlag</td><td>Uppdraget anger målgrenen <code>base</code> och kortets startpunkt <code>baseCommit</code>. För kontroller och Changes hämtar runnern målgrenens aktuella SHA och använder <code>git diff målgrenens-SHA...head</code>. Rapporten sparar båda SHA-värdena så att samma diff går att återskapa. Skyddade sökvägar ska hämtas från tavlans godkända inställningar. <span class="tag">7 dec</span></td></tr>
+<tr><td>Vem som helst kan ta ett kort</td><td>Servern kontrollerar kortets tilldelningsregel. En behörig runner får en egen tidsbegränsad lease för försöket och förlänger den med puls.</td></tr>
+<tr><td>Omskickat <code>create_card</code> ger två kort</td><td>Anropet bär en nyckel. Samma nyckel ger samma kort.</td></tr>
+<tr><td>Ett kort "lever" om en process-id finns på samma maskin</td><td>Ett kort lever så länge dess lease gäller. Serverns klocka avgör väntetider och tystnadsvarning; löpnummer ordnar händelser inom försöket.</td></tr>
+<tr><td>Väntande uppdrag ligger i serverns minne</td><td>Uppdrag är rader i lagringen och motorn är händelsestyrd — allt överlever en omstart</td></tr>
+<tr><td>Sessionen väntar på kortet med <code>take_card</code> i en slinga</td><td><code>create_card</code> svarar direkt med kortets id. Runnern hämtar uppdragen. <span class="tag">7 dec</span></td></tr>
+<tr><td>Arbete som en försvunnen session har tagit väntar till stegets tidsgräns</td><td>Leasen går ut, försöket räknas och uppdraget köas igen. Efter tre förlorade leaser för samma uppdrag hamnar kortet i Needs you. Servern nekar rapporter för utgångna försök. <span class="tag">7 dec</span></td></tr>
+<tr><td>Ett svar väcker den session som väntar</td><td>Ett svar köar stegets uppdrag igen, med frågan och svaret i. Servern prövar samma tilldelningsregel som vid kortstart. <span class="tag">7 dec</span></td></tr>
+<tr><td>Stegets medlemmar körs tillsammans, i en arbetskopia</td><td>Samma: ett uppdrag är ett helt steg, och en runner tar hela. <a href="#k-regler">Förtydligande 1</a> <span class="tag">7 dec</span></td></tr>
+<tr><td>Inget pushas, och arbetskopian ligger kvar på datorn</td><td>Uppdraget bär <code>baseCommit</code> och <code>head</code>; push måste utgå från serverns accepterade SHA; beteendet vid en oväntad fjärr-commit måste avgöras före implementation, PR skiljer <code>PR_OPENED</code> från <code>MERGED</code>, och gamla arbetskopior städas. <a href="#k-regler">Förtydligande 2</a> <span class="tag">7 dec</span></td></tr>
+<tr><td>Sidan läser rader, kostnad, signaler, logg och diff från disken. Stop är en fil i kortets mapp.</td><td>Pulsen bär filtrerade loggrader, kostnad och signaler. Stop avbryter direkt. Servern prövar budgeten före nästa steg. <a href="#k-regler">Förtydligande 3</a> <span class="tag">7 dec</span></td></tr>
+<tr><td>Motorn startar kortets agent-CLI på samma dator och rensar API-nycklar</td><td>Runnern säger vilka CLI:er den har; auth-profil skiljer egen dator från teamrunner. <a href="#k-regler">Förtydligande 4</a> <span class="tag">7 dec</span></td></tr>
+</table></div>
+<p><strong>Kört kontrakt, 10 december.</strong> Här är ett utdrag av de fält arbetaren får för ett steg. Medlemmarna anges med ID. Medlemmarnas instruktioner, skills och rutter kommer från den version av tavlan som följer med uppdraget.</p>
+<pre>{
+  "workspaceId": "neighborhood", "board": "neighbor", "homeBoard": "neighbor",
+  "card": "001-timeout", "step": "check-issue", "visit": 1,
+  "members": ["neighbor"], "usesRepository": false, "repository": null
+}</pre>
+<p>Varje tilldelning har också ett uppdrags-ID, en version, ett försöksnummer och en lease. Arbetaren hämtar steget, skickar puls och rapporterar via HTTP. För kod som ska publiceras förbereds rapporten före push. Se <a href="runners.md">runnerprotokollet</a> och <a href="architecture.md">komponenternas anrop</a> för detaljer. MCP används mellan klienten och servern.</p>
+
+<h3 id="k-regler">Fyra förtydliganden <span class="tag">7 dec</span></h3>
+<p class="quiet">Tillagda efter en kontroll mot motorns kod och tidigare skisser. Varje punkt slår också fast vad vi medvetet väljer bort, och varför.</p>
+<div class="step"><b class="n">1</b><div><p><strong>Ett uppdrag är ett helt steg, och en runner tar hela.</strong> Uppdraget listar stegets medlemmar: agenter och verktyg, med körsättet (<code>execution</code>). Rapporten har ett resultat per medlem (inklusive eventuella <code>title</code>, <code>type</code>, <code>cardFields</code> och <code>sessionId</code>), och servern väljer rutt av dem som i dag. Råd från en agent är ett uppdrag av samma slag, med en medlem som bara får läsa.</p><p class="quiet">Varför: byggaren lämnar ändringar som verktyget <code>commit</code> sedan sparar, och granskarna delar en arbetskopia som återställs efter steget. Stegköraren kör dem redan tillsammans. Verktyg (<code>checks</code>, <code>commit</code>, <code>merge</code>/PR) förblir deterministisk kod i runnern — de översätts aldrig till fria LLM-instruktioner.</p><p class="quiet"><strong>Skydd för kontroller i delad drift.</strong> Tavlans <code>config.md</code> innehåller extra testkommandon, skyddade sökvägar och gränser. I dag kan inställningar läsas om mellan steg. För delad drift föreslås att säkerhetskritiska inställningar låses vid kortstart så att ändringar på kortets gren inte kan påverka dem.</p><p class="quiet">Efter viloläge eller nätavbrott begär runnern en ny lease. Servern tilldelar den atomärt om uppdraget fortfarande är ledigt och får köras. En utgången lease får aldrig användas för puls, push eller rapport. Om samma runner kommer tillbaka kan den återanvända ett helt färdigt lokalt resultat när servern bekräftar att ingen annan haft uppdraget sedan dess och att besök, indata och godkänd <code>head</code> är oförändrade. Runnern verifierar arbetskopians commit och rapport innan den lämnar resultatet med den nya leasen. Saknas ett verifierbart resultat, eller har en annan runner tagit över, körs steget om från senast godkända commit. Tidigare godkända steg ligger kvar. Försöken i kön räknar bara förlorade leaser. Agentens eget omförsök och bytet till nästa modell sker i runnern som i dag. Ett fel i steget rapporteras som fel, och kortet hamnar i Failed som i dag.</p><p class="quiet">Inte med: ett uppdrag per medlem som olika utförare kan ta. Två runners kan inte dela en arbetskopia.</p></div></div>
+<div class="step"><b class="n">2</b><div><p><strong>Varje uppdrag utgår från den commit servern har accepterat.</strong> Kortet behöver både startpunkten och senast accepterade SHA.</p><p class="quiet"><strong>Motprov 9 december:</strong> Ett isolerat Git-repo tog emot en granskares commit på kortgrenen. En ny arbetare utgick från serverns äldre commit och pushade med force-with-lease mot den nyligen observerade fjärr-SHA:n. Git accepterade pushen och granskarens commit försvann ur grenens historik. En aktiv runnerlease visar vem som får köra steget men säger inget om vem som gjorde en tidigare push. Vid oväntad SHA bevarar arbetaren grenen. I nuvarande implementation hamnar kortet i Failed med felorsaken. Ett särskilt Needs you-flöde återstår. Ett avbrutet eget försök får återupptas automatiskt först när uppdrag och exakt pushad SHA kan verifieras. Ett tidigare godkännande gäller bara den granskade versionen.</p><p class="quiet"><strong>Städning och PR-avslut (<code>PR_OPENED</code> ≠ <code>MERGED</code>):</strong> runnern rensar lokala arbetskopior med en TTL (och när ett kort avslutats eller tagits över), så pausade kort inte lämnar byggartefakter kvar på disken. Eftersom lokal <code>merge</code> i <code>GitCli</code> förutsätter en utcheckad <code>main</code>-gren är push och pull request standardavslut på delade runners (fråga 9). Implementerat 9 december: PR-referensen sparas på kortet. <code>steps/merge.yaml</code> använder <code>WAITING</code> för en pågående PR och återkontrolleras genom korta uppdrag (inte <em>Done</em>). Kortet flyttas till <em>Done</em> först när PR:n slås ihop, eller till <em>Needs you</em>/avbrutet om PR:n stängs utan merge (via webhook från GitHub/Azure DevOps, eller via enkel PR-statuskontroll/bekräftelse innan webhooks byggts). Utan server pushas ingenting, som i dag.</p></div></div>
+<div class="step"><b class="n">3</b><div><p><strong>Pulsen bär det sidan visar (inklusive Signals), och svaret bär stopp.</strong> Var femte sekund medan ett steg körs skickar runnern pågående rader, status, tokens, kostnad och en batch med nya <code>ToolSignal</code>-händelser (med försök, löpnummer och reporelativa sökvägar — aldrig filinnehåll eller absoluta sökvägar). Stop eller förlorad lease avbryter körningen direkt. Om <code>maxCostUsd</code> passeras får steget gå klart. Servern sparar resultatet och prövar budgeten innan nästa steg får ett uppdrag. Vid överskriden gräns väntar kortet på ägarens svar. Vid avslutat steg skickas den filtrerade loggen och diffen mot målgrenen enligt kontraktet ovan.</p><p class="quiet">Varför: i dag läser sidan allt detta och <em>Insights → Signals</em> från kortets mapp och repot på samma disk, och Stop är en fil i kortets mapp. Med <code>ToolSignal</code> i pulsen fortsätter Signals fungera live utan ett fjärde anrop (<code>run_publish</code>), och serverns mottagningstid styr väntetider och tystnadsvarningar.</p><p class="quiet">Medan steget körs visar Logs de senaste raderna och Changes läget vid förra stegets slut.</p></div></div>
+<div class="step"><b class="n">4</b><div><p><strong>Runnern säger vilka agent-CLI:er den har, och profilen styr inloggningen.</strong> Servern sparar vid kortstart om kortet ska köras personligt eller av teamet. Kort från CLI och sida är personliga som standard. Ärendekort och kort som skaparen uttryckligen lämnat till teamet går till teamets runners. Vid varje tilldelning, även efter paus eller avbrott, kontrollerar servern runneridentitet, workspace, tillåtet repo och tillgängligt CLI. För personliga kort måste den registrerade runnerns ägare vara kortets skapare. Ett kort väntar om ingen behörig runner är tillgänglig. Kortet har ett CLI, som i dag (<code>cli</code>). Sidan visar "väntar på en runner med codex". Modellerna följer med som en lista per medlem.</p><p class="quiet"><strong>Auth-profil per runner:</strong> i dag rensar <code>AgentCli</code> API- och Foundry-variabler (<code>ANTHROPIC_API_KEY</code>, <code>CLAUDE_CODE_USE_FOUNDRY</code>, <code>OPENAI_API_KEY</code>, <code>CODEX_API_KEY</code> m.fl.) så den lokala inloggningen används. Det blir nu en explicit profil: på <em>utvecklarens dator</em> rensas nycklarna som i dag; på <em>teamets eller molnets runner</em> släpps konfigurerade team-/Foundry-nycklar uttryckligen igenom (personliga konsumentabonnemang används aldrig på delade maskiner, och lägen som Claude Code <code>--bare</code> kräver API-nyckel).</p><p class="quiet">Inte med: att servern håller reda på vilka modeller varje runner har. Copilot kan inte lista sina modeller, så det går bara att få veta genom att prova. Runnern gör det redan och minns svaret.</p></div></div>
+
+<h2 id="lagring">Lagring</h2>
+<p><strong>Föreslagen modell för delad drift.</strong> Lokal lagring använder filer i dag. Lägg ett gemensamt gränssnitt framför filerna och PostgreSQL. Prova EF Core med Npgsql för databasen. Testa schemamigrering på en tidigare version och import från filer som två separata fall. Bevara hela tavelidentiteten vid migrering. Kortnummer och tavelnycklar kan återkomma i olika arbetsytor.</p>
+<div class="scroll"><table>
+<tr><th>Tabell</th><th>Innehåll</th></tr>
+<tr><td><code>workspace</code></td><td>id, namn</td></tr>
+<tr><td><code>repository</code></td><td>workspace, git-adress, namn</td></tr>
+<tr><td><code>board</code></td><td>workspace, nyckel, aktuell version</td></tr>
+<tr><td><code>board_version</code></td><td>tavla, hash, filerna (i fillager), var den kom ifrån (commit)</td></tr>
+<tr><td><code>card</code></td><td>ett dokument per kort (JSONB) inklusive skapare, personlig körning eller teamkörning, senaste godkända <code>head</code>, <code>baseCommit</code>, fält och <code>sessionId</code> per stegbesök, med versionskolumn (optimistisk samtidighetskontroll så två skrivningar eller samtidiga svar på en fråga inte krockar)</td></tr>
+<tr><td><code>card_event</code></td><td>händelser och signaler, en rad per händelse i stället för att skriva om hela kortet</td></tr>
+<tr><td><code>board_outbox</code></td><td>aviseringar för tavlans livevy (SignalR), skrivna i samma transaktion som kortändringen så kortflyttar och frågor aldrig tappas</td></tr>
+<tr><td><code>assignment</code></td><td>kort, steg, besök, utförarhistorik, lease-id per tilldelning, försök, status, kvittens</td></tr>
+<tr><td><code>artifact</code></td><td>rapporter, loggar och diffar (i fillager, med innehållshash)</td></tr>
+<tr><td><code>memory</code></td><td>stående beslut per tavla, ägarstyrda om <a href="#fragor">fråga 19</a> får det svaret</td></tr>
+</table></div>
+<p class="quiet">Granskningen avrådde från att börja med planens tjugo tabeller. Kortet som ett dokument räcker tills vi vet vilka frågor som ställs mot det. Namnen som lagras byts här: <code>teamId</code> blir workspace, <code>workspaceId</code> blir tavla.</p>
+
+<h2 id="yaml">Tavlornas källor och ägarskap</h2>
+<p><strong>Beslutat och implementerat.</strong> En workspace har en mapp med ett Workspace-dokument. Board, Column, Step, CardType och File kan delas upp på filer eller samlas med <code>---</code>. Flera tavlor kan dela workspace. Mallföljning gäller hela workspacen vid serverstart. I en lokal workspace är det ägarens publicerade dokument som gäller. <code>repository: required</code> eller <code>none</code> på tavlan styr om arbetaren behöver en utcheckning för kortet.</p>
+<p><strong>Underlag för beslutet.</strong> Kubernetes grupperar relaterade resurser i filer med flera dokument. GitHub Actions skiljer på att skapa ett arbetsflöde från en mall och att anropa ett återanvändbart flöde. Argo CD har separata val för automatisk synkronisering, återställning av lokala ändringar och borttagning. För Kugg räcker en uttalad ägare och ett tillfälle för uppdatering: engångsimport för lokala ändringar, omläsning vid serverstart för demon. <a href="https://kubernetes.io/docs/concepts/workloads/management/">Kubernetes</a> · <a href="https://docs.github.com/en/actions/concepts/workflows-and-actions/reusing-workflow-configurations">GitHub Actions</a> · <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD</a>.</p>
+<h3>Alternativ för framtida teamgranskning</h3>
+<p>Ett versionshanterat tavelrepo är ett möjligt tillägg när ett team behöver PR-granska gemensamma tavlor. Då behöver vi besluta vem som får publicera, hur editorn hanterar samtidiga ändringar och vilken revision som ska kunna återställas. En sådan källa bör leverera samma YAML-dokument till befintlig validering och versionslagring. Tabellen och figuren är tidigare skisser för det beslutet.</p>
+<p>En tavla är YAML och Markdown. I dag ligger filerna i mappen Kugg och ändras i editorn. På en delad server bestämmer den som ändrar tavlan vad som körs på andras kod. Det bör gå att granska, som en pipeline.</p>
+<div class="scroll"><table>
+<tr><th></th><th>A. Bara på servern</th><th>B. I varje kodrepo</th><th>C. Ett tavelrepo per workspace <span class="tag">förslag</span></th></tr>
+<tr><td><strong>Var</strong></td><td>Serverns lagring, ändras i editorn</td><td><code>.kugg/</code> i varje repo, som <code>.github/workflows</code></td><td>Ett eget git-repo med workspacens tavlor</td></tr>
+<tr><td><strong>Granskning</strong></td><td>Ingen diff, bara en logg</td><td>Pull request</td><td>Pull request</td></tr>
+<tr><td><strong>En tavla, många repon</strong></td><td>Ja</td><td>Nej, kopior som glider isär</td><td>Ja</td></tr>
+<tr><td><strong>Ändra utan git</strong></td><td>Ja</td><td>Nej</td><td>Ja: editorn sparar som en gren och ett förslag</td></tr>
+<tr><td><strong>Passar er modell</strong></td><td>Som i dag</td><td>Krockar med att en tavla tar kort för flera repon</td><td>Ja</td></tr>
+</table></div>
+<figure>
+<pre class="mermaid" aria-label="Förslag C: ändring i tavelrepot, granskning, publicering till servern, nya kort på nya versionen">
+flowchart TD
+  Edit["1. Ändra&lt;br/&gt;I Git eller editorn som sparar en gren"] --&gt; Review["2. Granska&lt;br/&gt;PR med kontroll som laddar tavlan och testar rutterna"]
+  Review --&gt; Publish["3. Publicera&lt;br/&gt;Merge skickar en ny tavelversion till servern"]
+  Publish --&gt; Run["4. Kör&lt;br/&gt;Nya kort tar nya versionen, startade kort behåller sin&lt;br/&gt;Versionen pekar på en commit"]
+  Publish --&gt; Invalid["Om tavlan inte går att ladda&lt;br/&gt;Behåll senaste fungerande version"]
+  Config["Tavlans config.md&lt;br/&gt;Extra testkommandon och skyddade sökvägar"] --&gt; Review
+</pre>
+<figcaption>Samma idé som en pipeline: filen granskas, och en körning är låst till den version den startade på. Det bygger vidare på versionerna som redan finns.</figcaption>
+</figure>
+<p>När editorn sparar ett förslag skapar servern gren, commit och pull request via Git-leverantörens API. Integrationen får skrivrätt till tavelrepot och förslagsgrenen. Den skyddade målgrenen följer repots vanliga granskningsregler.</p>
+<p>Med dagens format skulle ett sådant repo kunna innehålla samma workspace-dokument som ägaren redan använder lokalt. En eventuell Git-integration bör bevara deras resurs-ID:n och låta pågående kort läsa sina sparade versioner.</p>
+
+<h2 id="andra">Hur andra gör</h2>
+<p class="quiet">Kontrollerat mot leverantörernas dokumentation 6 december 2026. "Ej bekräftat" betyder att det inte gick att se i en förstahandskälla.</p>
+<div class="scroll"><table>
+<tr><th>Produkt</th><th>Var definitionen ligger</th><th>Ändring och version</th><th>Var det körs</th><th>Vad som startar</th></tr>
+<tr><td><strong>Warp</strong> (Factories)</td><td>Ett träd av YAML och Markdown med rot i <code>factory.yaml</code>: i ett repo Warp sköter (redigerbart i webben), eller i ert eget GitHub-repo (webben blir då skrivskyddad)</td><td>Merge till main uppdaterar. En kontroll validerar pull requests. Den senaste giltiga behålls om något är fel.</td><td>Warps moln, en egen worker, eller ett CLI i er utcheckning</td><td>GitHub-händelser, schema, webhook, Slack, Linear, Jira, API</td></tr>
+<tr><td><strong>Factory</strong> (Droids)</td><td>Delat: agentens beteende i repot (<code>AGENTS.md</code>). Automationer skapas i webbappen.</td><td>Ingen granskning av automationer beskrivs</td><td>Deras dator, er egen, eller GitHub Actions</td><td>Schema, Slack, GitHub-händelser, kommentarer</td></tr>
+<tr><td><strong>Machinist</strong> (öppen källkod; osäkert om det är den du menar)</td><td>En mapp <code>factory/</code> som checkas in: pipelines, agenter, prompter</td><td>Git, sedan ett kommando som laddar om. Ingen versionslista.</td><td>Servern kör aldrig ett steg; runners ringer upp den</td><td>Etikett på GitHub-ärende, Linear, webb, API, MCP, schema</td></tr>
+<tr><td><strong>GitHub Agentic Workflows</strong> (<a href="https://github.blog/changelog/2026-10-28-github-agentic-workflows-generally-available/">allmänt tillgängligt 28 oktober 2026</a>)</td><td>Markdown i <code>.github/workflows</code>, kompilerad till en låsfil som checkas in</td><td>Vanlig pull request. Texten gäller från nästa körning.</td><td>GitHub Actions / microVM; skrivskyddad agent, skrivningar går genom kontrollerade <em>Safe Outputs</em> med hotdetektering och <code>gh aw forecast</code></td><td>Actions-händelser, schema, kommandon, etiketter</td></tr>
+<tr><td><strong>GitHub Copilot-agenten</strong></td><td><code>.github/agents/</code> i repot, eller centralt i organisationens <code>.github-private</code></td><td>Versionen är filens commit. En uppgift behåller sin version inom samma pull request.</td><td>GitHubs sandlåda eller Actions-runners</td><td>Tilldelat ärende, agentpanelen</td></tr>
+<tr><td><strong>GitHub Actions / Azure Pipelines</strong></td><td>YAML i repot. Delade mallar i ett centralt repo, refererade med version.</td><td>Azure löser referenser en gång när körningen startar. Organisationen kan kräva en viss mall.</td><td>Runners, egna eller värdens</td><td>Push, pull request, schema, manuellt</td></tr>
+<tr><td><strong>Devin</strong></td><td>Skills i repot eller i webbappen. Automationer i webbappen eller via Terraform.</td><td>Ser alltid versionen på grenen den arbetar på</td><td>Deras moln (ej bekräftat)</td><td>Slack, GitHub, Linear, Jira, schema, webhook</td></tr>
+<tr><td><strong>Grok Build</strong> (<a href="https://forum.cursor.com/t/cursor-is-now-grok-build/179623">tidigare Cursor</a>)</td><td>Regler i repot. Teamregler och automationer på servern.</td><td>Granskningslogg, ingen granskning före</td><td>Molnagenter eller egna maskiner</td><td>Schema, GitHub, Slack, Linear, webhook</td></tr>
+<tr><td><strong>n8n</strong></td><td>På servern, ändras i webben. Kan synkas till en git-gren.</td><td>Push och pull mot git; konflikter upptäcks inte</td><td>Er instans</td><td>Det mesta</td></tr>
+</table></div>
+<div class="panel verdict">
+<p><strong>Mönstret:</strong> nästan alla delar definitionen i två. Hur agenten arbetar ligger i repot, och vad som startar den ligger på servern. Warp och GitHub Agentic Workflows lägger även det i git.</p>
+<p><strong>Närmast oss:</strong> Warp. En definition i ett eget repo som listar flera kodrepon, validering av pull requests, och en webb som kan redigera samma filer. Machinist har samma uppdelning mellan server och runners som granskningen föreslår.</p>
+<p><strong>Ingen gör det här:</strong> en ändring i webben som blir en pull request i kundens eget repo. Warp kommer närmast, med gren och merge i sin egen panel.</p>
+</div>
+
+<h2 id="triggers">Ärenden som startar kort</h2>
+<div class="scroll"><table>
+<tr><th>Behövs</th><th>Vad det är</th></tr>
+<tr><td>Koppling per workspace</td><td>Adress och hemlighet till Jira ligger på workspacen, aldrig i tavlans YAML som agenterna läser</td></tr>
+<tr><td>Inkorg med dubblettskydd</td><td>Varje leverans har ett id. Samma leverans två gånger ger ett kort.</td></tr>
+<tr><td>Signaturkontroll</td><td>Servern tar bara emot anrop som bevisligen kommer från Jira</td></tr>
+<tr><td>Regel på kolumnen</td><td><code>- jira: { project: UNI, status: Ready }</code> säger vilka ärenden kolumnen tar emot. Formatet finns redan.</td></tr>
+<tr><td>Ärende till repo</td><td>En regel som säger vilket kodrepo ärendet gäller. Saknas den väntar kortet, som i dag.</td></tr>
+<tr><td>Ett kort per ärende</td><td>Kortets referens är ärendets nyckel. Kortets läge skrivs tillbaka som kommentar eller status.</td></tr>
+<tr><td>Någon som utför</td><td>En teamrunner som är registrerad för rätt workspace och repo tar kortet. Är alla sådana runners avstängda ligger kortet kvar i teamets kö.</td></tr>
+<tr><td>Ärendets text är data <span class="tag">7 dec</span></td><td>Texten hamnar i kortets fil, som agenterna redan läser som data och inte som instruktioner. Den läggs aldrig in i själva instruktionerna.</td></tr>
+<tr><td>Svar från ärendet <span class="tag">7 dec</span></td><td>Ett svar är en instruktion till agenten. En kommentar i Jira räknas som svar bara när den kommer från en person som får svara på kortet. Därför byggs det efter inloggningen.</td></tr>
+</table></div>
+<p class="quiet">Ett kort från ett ärende körs utan att någon ser på, med godkännanden avstängda. Att märka text som "data" i prompten räcker inte som säkerhetsgräns: isoleringen i <a href="#drift">Säkerhet, livevy och drift</a> nedan och en hotmodell ska vara på plats innan första Jira-kopplingen slås på.</p>
+
+<h2 id="drift">Säkerhet, livevy och drift</h2>
+<p>Kraven gäller <a href="#lagen">skyddad drift</a>. Pröva dem även vid lokal utveckling med inloggning. Kraven på isolering av agentkörningar gäller i båda lägena.</p>
+
+<h3>Isolering på teamrunner och vid externa ärenden</h3>
+<p>När en agent körs obemannat utan godkännanden ger en instruktion i prompten eller en egen git-gren ingen säkerhetsgräns i sig. För teamets runner och framtida ärendetriggers gäller fem krav:</p>
+<ul>
+<li><strong>Container per kort:</strong> varje kort körs i en isolerad container som kastas efteråt. Repots godkända inställningar väljer en versionslåst byggavbild med rätt SDK och testverktyg, exempelvis webbläsare. Flera repon kan dela samma avbild.</li>
+<li><strong>Tvåfas-nätverk:</strong> nätverk tillåts under beroenderestore/setup, men stängs av eller brandväggas hårt under själva agentfasen (motsvarande GitHub Agentic Workflows och Codex Cloud).</li>
+<li><strong>Inga server- eller git-tokens i agentprocessen:</strong> runnern sköter själv <code>git fetch</code>/<code>push</code> och anropen mot servern. Agentens underprocess får aldrig servernyckeln eller en push-token i sin miljö.</li>
+<li><strong>Inga auto-laddade repo-hooks eller <code>.mcp.json</code>:</strong> i headless-körning stängs automatisk laddning av repots egna hooks och MCP-servrar av, så obetrodd kod på grenen inte kan köra godtyckliga kommandon vid start.</li>
+<li><strong>Skyddade inställningar.</strong> Hämta skyddade sökvägar och obligatoriska testkommandon från godkända tavelinställningar utanför kortets gren.</li>
+</ul>
+
+<h3>Behörighet, samtidighet och tokens</h3>
+<ul>
+<li><strong>Verifierad identitet styr allt:</strong> workspace-, tavel- och kort-id i en förfrågan är bara uppslagsvärden; servern härleder alltid behörighet från den inloggade användaren eller runnerns nyckel.</li>
+<li><strong>CSRF och skilda tokens:</strong> cookie-inloggad webb kräver CSRF-skydd på skrivningar. Användarens MCP- eller OIDC-token skickas aldrig vidare till GitHub eller Foundry — varje integration har egna avgränsade behörigheter.</li>
+<li><strong>Samtidiga svar:</strong> frågor och kort har en versionskolumn (optimistisk samtidighetskontroll), så två personer som svarar samtidigt inte skriver över varandra.</li>
+</ul>
+
+<h3>Livevy (SignalR) och Signals</h3>
+<p>Den lokala filbaserade servern skickar ett revisionsnummer för ändringar som sker tätt ihop.
+Dashboarden hämtar en ögonblicksbild vid start, ändring och återanslutning. Den delade
+databasversionen ska dessutom uppfylla kraven nedan.</p>
+<ul>
+<li><strong>Ingen tappad ändring vid laddning eller avbrott:</strong> webbläsaren prenumererar på SignalR <em>innan</em> den hämtar nuläget över HTTPS, buffrar händelser under hämtningen och tillämpar nyare kortversioner. Samma avstämning görs efter återanslutning.</li>
+<li><strong>Outbox för kortändringar, tak för pulser:</strong> kortflyttar, resultat och frågor skrivs till <code>board_outbox</code> i samma transaktion som kortändringen och levereras alltid. Visuella <code>ToolSignal</code>-pulser samlas och begränsas per prenumerant — äldre pulser får hoppas över om en tittare halkar efter.</li>
+<li><strong>Behörighet och innehåll:</strong> läsrätt prövas vid prenumeration och återanslutning, och pågående strömmar avslutas om åtkomst dras in. Vid tavelbyte får respektive tittare bara uppgifter om tavlor den får se. SignalR skickar bara resurs-id:n och reporelativa sökvägar — aldrig filinnehåll, absoluta sökvägar eller råa verktygsargument.</li>
+</ul>
+
+<h3>Observabilitet (OpenTelemetry) och vyparitet</h3>
+<ul>
+<li><strong>Loggar från runnern.</strong> Samma filter körs lokalt före både puls och logguppladdning. Skicka strukturerade statusrader från runnern och maskera identifierade hemligheter. Rå terminalutmatning, verktygsargument, miljövariabler och filinnehåll stannar lokalt. Servern kontrollerar kortets läsrätt även vid hämtning av loggar och diffar. Prova med ett testkommando som skriver ut innehållet i en lokal <code>.env</code> och verifiera att värdet saknas i puls, loggartefakt och telemetri.</li>
+<li><strong>Drifttelemetri utan hemligheter:</strong> servern exporterar traces, mätvärden och strukturerade loggar via OTLP (kötid, lease-utgång, omleveranser, fel). Promptar, svarstext, rapporter, råa agenttranskript, terminalutmatning och inloggningstokens får aldrig hamna i driftloggar eller OTLP-attribut. Ett exportavbrott får aldrig blockera en kortövergång.</li>
+<li><strong>Vyparitet bevisad med tester:</strong> varje vy i dagens dashboard — tavlan, <em>Details</em> (kortfält, acceptanskriterier och konversation), <em>Reports</em>, <em>Changes</em>, <em>Runs/Logs</em>, <em>Insights → Signals</em>, <em>Timeline</em>, ruttkartan, kostnads-/besöksgränser, råd från agent och tavelbyte — ska ha sin källa på servern och verifieras med <code>Kugg.Browser.Tests</code> mot den delade servern (inte bara demodata).</li>
+</ul>
+
+<h2 id="ideer">Idéer från "lights-on software factory"</h2>
+<p>Gojko Adzics mall för Claude Code (<a href="https://github.com/gojko/lights-on-software-factory">gojko/lights-on-software-factory</a>, läst 6 december 2026) ställer en "dark factory" (helt automatisk, agenter styr agenter, regler som text, människan dömer i slutet) mot en "lights-on factory" (plan först, plattformen styr, kontroller i kod, människan övervakar). Kugg är redan det senare: rutterna styr, kort stannar i Needs you, och <code>checks</code> är en kontroll i kod. Sex saker i hans lösning är värda att ta in.</p>
+<div class="scroll"><table>
+<tr><th>Idé</th><th>Hos honom</th><th>Hos oss</th><th>När</th></tr>
+<tr><td><strong>Steg med ägda filer</strong></td><td>Planen listar per steg vilka filer som skapas, ändras och tas bort, och vad steget beror på. Oberoende steg körs parallellt.</td><td>Ett planeringssteg före Build som ger en lista med delsteg. Flera byggare samtidigt utan krockar, och ett kort kan återupptas mitt i.</td><td>Efter utföraren</td></tr>
+<tr><td><strong>En granskare som motbevisar</strong></td><td>En agent som inget skriver och ska visa att varje stegs påstående inte stämmer.</td><td>Finns redan: steget Acceptance kontrollerar byggarens påståenden mot specens kriterier. Instruktionen säger nu att den först ska försöka motbevisa.</td><td>Klart</td></tr>
+<tr><td><strong>Kontroll efter varje filändring</strong></td><td>En hook kör lint på filen agenten sparade och skickar felet tillbaka direkt.</td><td>Utföraren sätter upp hooken från tavlans <code>config.md</code>. Fel rättas i samma steg i stället för i Tests &amp; scans.</td><td>Med utföraren</td></tr>
+<tr><td><strong>Vakt för kommandon</strong></td><td>Ett program godkänner eller nekar varje shell-kommando per roll.</td><td>En agent som bara får läsa stoppas i förväg i stället för att få ändringarna ångrade. Behövs på en runner utan människa.</td><td>Med runnern</td></tr>
+<tr><td><strong>Fasta svar</strong></td><td>Arbetaren svarar klar, klar med avvikelse eller inte klar.</td><td>Runnern skickar utfallet i sin rapport, med "avvikelse" som eget värde.</td><td>Med kontraktet</td></tr>
+<tr><td><strong>Fastnat och mätning</strong></td><td>En agent utan ny utdata på tio minuter märks som fast. Tid och tokens mäts per agent.</td><td>Finns: stall-varning och Insights. Lägg till verktygstid per agent.</td><td>Litet tillägg</td></tr>
+</table></div>
+<p class="quiet">Hans råd om regler: varje gång samma kritik ges två gånger ska den bli en kontroll som körs av sig själv, inte en rad till i en instruktion.</p>
+
+<h2 id="ordning">Tidigare arbetsordning från 7 december</h2>
+<p class="quiet">Ändrad 7 december: steg 1 och 2 är nya, och runnern byggs i steg 3 i stället för efter lagringen. Skälen står i <a href="#runner">rekommendationen</a>.</p>
+<div class="step"><b class="n">1</b><div><p><strong>Runnern kör kort från <code>/factory</code>, på localhost.</strong> <code>create_card</code> startar kortet i motorn, som ett kort från sidan. Skillen slutar vänta. När runnern blir en egen process i steg 3 tillkommer förgrundsläget för ett valt kort.</p><p><strong>Byggt 7 december.</strong> Verktygen <code>take_card</code> och <code>report_work</code> är borta, och <code>resume_card</code> kör om ett kort som stannat. De automatiska testerna går igenom. Kvar att prova för hand i en riktig session i vart och ett av de tre CLI:erna.</p><p class="quiet">Klart när: <code>/factory</code> i Claude Code, Codex och Copilot ger ett kort som når Needs you eller Done utan att sessionen gör fler anrop, och ett svar på sidan för kortet vidare med alla fönster stängda.</p></div></div>
+<div class="step"><b class="n">2</b><div><p><strong>Kommandot som väntar på ett kort.</strong> Det väntar tills kortet behöver dig eller är klart, och skriver då ut frågan. Skillen startar det som bakgrundskommando där CLI:t kan väckas av ett.</p><p><strong>Byggt 7 december</strong> som ett HTTP-anrop mot Kugg-servern, <code>GET /api/card/wait</code>, som sessionen kör med curl. Kvar att prova för hand i Claude Code och Copilot CLI.</p><p class="quiet">Klart när: frågan visas i en öppen Claude Code-session som inte har gjort ett enda anrop medan kortet arbetade.</p></div></div>
+<div class="step"><b class="n">3a</b><div><p><strong>Ett kort genom två processer.</strong> Börja med en server på localhost, fillagring och en personlig runner i en egen mapp. Motorn väljer nästa steg vid varje händelse. Kortets nya läge och nästa uppdrag sparas i samma fil med tempfil och atomär namnändring. Vid omstart köar servern saknade uppdrag för aktiva steg, nycklade på kort och besök. Runnern hämtar ett helt steg, håller leasen med puls och lämnar rapporten över HTTPS. Varje försök har egen lease och omskickad rapport får samma kvittens.</p><p><strong>Byggt 7 december</strong>, utom det som står sist. Med <code>Kugg.Server --runners</code> lämnar motorn varje steg till en kö. <code>Kugg.Runner</code> är ett eget program: det hämtar ett helt steg över HTTP, får kortet, kortets filer och tavlans version till sin egen Kugg-mapp, kör steget i sin egen klon och lämnar tillbaka rapportfilerna och kortets läge. Steget sparas på kortet, så en omstartad server erbjuder samma arbete igen och runnern som hade det behåller sin lease. Ett kort är sin startares eget, eller teamets med <code>team</code> i <code>create_card</code> och <code>Kugg.Runner --team</code>. <code>--own-runner</code> gör servern till sin egen runner. Beskrivet i <a href="runners.md">runners.md</a>. Avvikelser: tre förlorade leaser ger Failed, inte Needs you; kön ligger i minnet och återskapas från korten vid start, inte i en egen fil; identiteten är namnet i git, inte en inloggning; förgrundsläget för ett valt kort är inte byggt.</p><p class="quiet">Klart när ett kort skapas via MCP, körs av runnern, väntar på svar från sidan och fortsätter efter en omstart. Prova med separata filsystem, två personliga runneridentiteter och en teamidentitet i testet. Bara rätt runner får se och ta uppdraget, även efter omstart och i förgrundsläge.</p></div></div>
+<div class="step"><b class="n">3b</b><div><p><strong>Återhämtning, Git och livevy.</strong> Bygg resten av <a href="#k-regler">runnerkontraktet</a> med lokal lease-klocka, verifierad push, uppladdning av resultat per medlem, städning och filtrerade loggar. Prova delad drift före PostgreSQL och tavelrepot. Kör server och runner på var sin maskin i ett isolerat integrationstest, med servern bunden till localhost och anslutningen genom en autentiserad tunnel. Ordinarie nätåtkomst för användare öppnas i steg 6.</p><p class="quiet">Klart när testerna täcker viloläge med och utan övertagande, krasch under kortövergång och efter push men före rapport, samt avvisad rapport från ett gammalt försök. Efter synk med målgrenen ska en skyddad fil som bara ändrades där saknas i kortets diff. Kontrollera livevyn, Signals, Changes och Logs. Stop ska avbryta direkt. Om budgeten passeras ska resultatet sparas innan nästa steg pausas.</p></div></div>
+<div class="step"><b class="n">4</b><div><p><strong>Lagringsgränssnittet, sedan PostgreSQL.</strong> Filerna blir ett av två utföranden. Kön, <code>board_outbox</code>, händelseloggen och versionskontroll på kort och frågor hamnar i databasen.</p><p class="quiet">Klart när: samma tester går mot filer och mot databasen, och sidan visar samma sak.</p></div></div>
+<div class="step"><b class="n">5</b><div><p><strong>Tavlor från ett repo.</strong> Publicering av en version från tavelrepot, och validering av pull requests.</p><p class="quiet">Klart när: en merge ger en ny version på servern, och ett startat kort behåller sin.</p></div></div>
+<div class="step"><b class="n">6</b><div><p><strong>Inloggning, sidan live och vyparitet.</strong> En förregistrerad app hos identitetsleverantören för sidan och MCP, CSRF-skydd, skilda tokens mot GitHub/Foundry, en återkallningsbar nyckel per runner, SignalR enligt <a href="#drift">livevykraven</a> samt hemlighetsfri OTLP-telemetri. Därefter lyssnar servern utanför localhost.</p><p class="quiet">Klart när: ett kort skapas i ett CLI på en dator, körs av runnern på samma dator mot servern på en annan adress, frågan besvaras från en telefon, och <code>Kugg.Browser.Tests</code> passerar mot den delade servern.</p></div></div>
+<div class="step"><b class="n">7</b><div><p><strong>Teamets runner.</strong> Samma runner som i steg 3, körd som tjänst med auth-profil för team-/Foundry-nycklar (inga personliga abonnemang), container per kort, tvåfas-nätverk, inga server-/git-tokens i agentprocessen, avstängda repo-hooks/auto-MCP och PR-avslut (<code>PR_OPENED</code> → väntan på merge → <em>Done</em> vid merge eller <em>Needs you</em> om PR:n stängs).</p><p class="quiet">Klart när: ett kort skapat på sidan körs klart utan att någon utvecklares dator är igång, öppnar en PR (stannar i väntan på merge), och flyttas till <em>Done</em> när PR:n slås ihop.</p></div></div>
+<div class="step"><b class="n">8</b><div><p><strong>Jira.</strong> Inkorg, dubblettskydd, signaturkontroll, regel på kolumnen och svar tillbaka till ärendet. Isoleringen i <a href="#drift">Säkerhet, livevy och drift</a> och en hotmodell för text utifrån ska vara klara innan kopplingen slås på.</p><p class="quiet">Klart när: ett ärende som flyttas till Ready blir ett kort, och ärendet får en kommentar när kortet är klart.</p></div></div>
+<p class="quiet">Efter detta: tavlornas versionshistorik i editorn, en kolumn som är sin egen agent, att fortsätta samma samtal när svaret kommer inom cachetiden, och en ACP-adapter för fler agenter.</p>
+
+<h2 id="fragor">Tidigare frågor och öppna vägval</h2>
+<p>Frågorna dokumenterar diskussionen den 6–7 december. För aktuell status gäller <a href="#malet">måltabellen</a> och <a href="#kvar">nästa steg</a>. Lokal körning använder samma kö som externa arbetare och befintliga kort behåller sin version.</p>
+
+<h3>Ursprungliga frågor om YAML för framtida Git-integration</h3><p>För dagens lokala och mallföljande workspaces gäller <a href="#yaml">beslutet om källor och ägarskap</a>. Fråga 3 är avgjord för körande kort: de behåller sin tavelversion. Alternativen nedan hör till det tidigare förslaget för teamgranskning.</p>
+<div class="panel q"><h3>1. Var ska tavlornas filer ligga på en delad server?</h3>
+<ul><li>På servern, ändras bara i editorn</li><li>I varje kodrepo, som en pipeline</li><li class="rec">Ett tavelrepo per workspace, publicerat till servern (förslag C)</li></ul>
+<p class="quiet">Warp och Machinist: eget repo för definitionen. GitHub: i kodrepot, eller centralt i organisationens repo. Factory och Cursor: på servern.</p></div>
+<div class="panel q"><h3>2. Ska man kunna ändra en tavla i webben när filerna ligger i git?</h3>
+<ul><li>Nej, bara via git (som Warp med eget GitHub-repo: webben blir skrivskyddad)</li><li class="rec">Ja: editorn sparar en gren, och en ägare godkänner</li><li>Ja, direkt, och git är bara en kopia (som n8n)</li></ul>
+<p class="quiet">Ingen vi hittade öppnar en pull request i kundens repo från webben. Warp sköter gren och merge i sin egen panel.</p></div>
+<div class="panel q"><h3>3. Vad händer med kort som redan körs när tavlan ändras?</h3>
+<ul><li class="rec">De behåller sin version (som i dag, och som Azure Pipelines)</li><li>De byter till den nya vid nästa steg (som GitHubs förhandsversion gör med texten)</li><li>Ägaren väljer per ändring</li></ul></div>
+<div class="panel q"><h3>4. Får ett kodrepo ändra på tavlan för sin egen del?</h3>
+<ul><li class="rec">Bara inställningar som beskriver repot: testkommandon, skyddade sökvägar (äldre förslag med <code>kugg.md</code>, i dag ligger inställningarna i tavlans <code>config.md</code>)</li><li>Även egna steg eller agenter (Machinist låter repot ha en egen merge-policy)</li><li>Nej, allt bestäms centralt (som en obligatorisk mall i Azure)</li></ul></div>
+<div class="panel q"><h3>5. Ska skills ligga i tavlan eller refereras utifrån?</h3>
+<ul><li class="rec">I tavlan, så en version är komplett</li><li>Refereras som <code>ägare/repo@version</code> (som Warp; utan version laddas senaste)</li></ul></div>
+<div class="panel q"><h3>6. Var ska triggers från ärenden beskrivas?</h3>
+<ul><li class="rec">Regeln på kolumnen i YAML, hemligheten på workspacen på servern</li><li>Allt på servern (som Factory, Cursor, Devin)</li></ul></div>
+<div class="panel q"><h3>19. Var ska stående beslut ligga, och vem får spara dem? <span class="tag">7 dec</span></h3>
+<p><strong>I dag:</strong> ett svar du sparar med Remember blir en fil i tavlans mapp <code>memory/</code>. Den läses in i varje prompt, också för kort som redan körs.</p>
+<p><strong>Risken på en delad server:</strong> om vem som helst som svarar på ett kort kan skriva stående beslut direkt in i varje framtida prompt kringgår det PR-granskningen av tavlan.</p>
+<ul><li class="rec">På servern per tavla (utanför tavelrepot), men bara <strong>tavlans ägare</strong> får spara eller godkänna ett stående beslut. Andra kan föreslå det.</li><li>I tavelrepot: editorn sparar beslutet som en PR, och det gäller först efter granskning</li></ul>
+<p class="quiet">Besluten styr vad agenterna gör. De syns och kan tas bort under Settings › Memory, som i dag.</p></div>
+
+<h3>Om utförarna</h3>
+<div class="panel q"><h3>7. Hur väljer ett kort utförare?</h3>
+<p>Den som skapar ett kort i CLI:t eller på sidan får personlig körning som standard och kan uttryckligen välja teamets runner. För ärenden används teamets runner. Servern håller fast vid valet även när en dator är avstängd. Se <a href="#k-regler">reglerna för tilldelning</a>.</p></div>
+<div class="panel q"><h3>8. Var kör runnern, och med vems konto hos Claude, Codex eller Copilot?</h3>
+<ul><li>En maskin per team med teamets nyckel</li><li>En delad maskin för flera team</li><li class="rec">I en container per kort på teamets maskin eller hos servern, med teamets API-/Foundry-nyckel (se <a href="#drift">isolering</a>)</li></ul>
+<p class="quiet">I dag tar <code>AgentCli</code> bort API- och Foundry-nycklar ur agentens miljö. Det löses med auth-profiler (<a href="#k-regler">förtydligande 4</a>): personlig dator behåller CLI-inloggningen, medan team-/molnrunner släpper igenom teamets API-/Foundry-nycklar. Personliga abonnemang får inte användas på delade maskiner.</p></div>
+<div class="panel q"><h3>9. Hur kommer koden från utföraren till er, och när blir kortet klart?</h3>
+<ul><li class="rec">Utföraren pushar kortets gren och öppnar en pull request (<code>PR_OPENED</code> med PR-referens); kortet väntar då på merge. Först när PR:n slås ihop går kortet till <em>Done</em> (<code>MERGED</code>), och om den stängs utan merge till <em>Needs you</em>/avbrutet — via webhook från GitHub/Azure DevOps (eller PR-statuspollning/bekräftelse innan webhooks finns). (Standard för delade runners, eftersom lokal <code>GitCli.MergeAsync</code> förutsätter en utcheckad <code>main</code>-gren.)</li><li>Utföraren slår ihop själv, som merge-verktyget gör lokalt i dag</li></ul></div>
+
+<h3>Om idéerna från lights-on</h3>
+<p>Källan är <a href="https://github.com/gojko/lights-on-software-factory">gojko/lights-on-software-factory</a>, med delarna beskrivna i <a href="https://github.com/gojko/lights-on-software-factory/blob/master/ORCHESTRATOR.md">ORCHESTRATOR.md</a>, <a href="https://github.com/gojko/lights-on-software-factory/blob/master/REGULATOR.md">REGULATOR.md</a>, <a href="https://github.com/gojko/lights-on-software-factory/blob/master/LINTER-HOOK.md">LINTER-HOOK.md</a> och <a href="https://github.com/gojko/lights-on-software-factory/blob/master/WORKFLOW.md">WORKFLOW.md</a>. Så här skulle var och en märkas för dig.</p>
+<div class="panel q"><h3>10. Ska Build delas upp i flera små steg som körs samtidigt?</h3>
+<p><strong>I dag:</strong> en byggare gör hela kortet i ett svep. Går något fel börjar den om från början.</p>
+<p><strong>Med idén:</strong> efter Spec kommer ett planeringssteg som delar jobbet i delar och säger vilka filer varje del får röra. Delar som inte rör samma filer byggs samtidigt av var sin byggare. Du ser delarna på kortet, och ett avbrutet kort fortsätter med det som inte är klart.</p>
+<ul><li>Ja, som ett val per tavla</li><li>Ja, alltid i Dark Factory-mallen</li><li>Nej, en byggare räcker</li></ul></div>
+<div class="panel q"><h3>11. Ska fel fångas direkt när agenten sparar en fil?</h3>
+<p><strong>I dag:</strong> byggaren skriver klart, och först i nästa steg (Tests &amp; scans) körs kontrollerna. Faller de skickas kortet tillbaka till Build.</p>
+<p><strong>Med idén:</strong> varje gång agenten sparar en fil körs repots snabba kontroll (lint, format) på den filen, och agenten får felet direkt och rättar innan den går vidare. Färre varv mellan Build och Tests.</p>
+<ul><li>Ja, med kommandot angivet i tavlans <code>config.md</code></li><li>Nej, kontrollerna i Tests &amp; scans räcker</li></ul>
+<p class="quiet">Fungerar i Claude Code via hooks. Hur Codex och Copilot gör samma sak måste undersökas.</p></div>
+<div class="panel q"><h3>12. Ska en vakt stoppa kommandon innan de körs?</h3>
+<p><strong>I dag:</strong> en agent som bara får läsa kan ändå köra kommandon. Dess filändringar ångras efteråt, men ett <code>git push</code> eller ett nätverksanrop går inte att ångra.</p>
+<p><strong>Med idén:</strong> en regellista per roll säger vilka kommandon som får köras. En granskare får till exempel köra tester men inte <code>git push</code>. Nekas ett kommando får agenten veta varför.</p>
+<ul><li>Ja, på runnern, där ingen människa tittar på</li><li>Ja, överallt</li><li>Nej</li></ul></div>
+<div class="panel q"><h3>13. Ska "klar med avvikelse" vara ett eget svar?</h3>
+<p><strong>I dag:</strong> en agent väljer ett utfall som rutten känner till, till exempel <code>completed</code>.</p>
+<p><strong>Med idén:</strong> agenten kan säga "klar, men jag fick göra annorlunda än planen" och beskriva hur. Kortet går vidare, och avvikelsen syns för granskarna och för dig.</p>
+<ul><li>Ja</li><li>Nej, det får stå i rapporten</li></ul></div>
+<div class="panel q"><h3>14. Ska upprepad kritik bli kontroller?</h3>
+<p>Hans råd: när du ger samma kritik två gånger ska den bli en kontroll som körs av sig själv, inte en rad till i en instruktion. Vill du att Kugg hjälper till med det, till exempel att ett svar du sparar med <em>Remember</em> kan bli ett förslag på en lint-regel eller ett verktyg i tavlan?</p></div>
+
+<h3>Om det gamla och det lokala</h3>
+<div class="panel q"><h3>15. Ska Kugg fortsätta fungera helt lokalt, utan server?</h3>
+<ul><li class="rec">Ja, samma kod med fillagring och utföraren i samma program</li><li>Nej, alltid mot en server (även en lokal)</li></ul></div>
+<div class="panel q"><h3>16. Var ska servern köras först?</h3>
+<ul><li>Hos er i Azure (planen har redan Aspire)</li><li>På en maskin i ert nät</li><li>Som en tjänst flera kunder delar</li></ul></div>
+
+<h3>Senare</h3>
+<div class="panel q"><h3>17. Inloggning</h3>
+<p>Fungerar Keycloak via OIDC för webben och de MCP-klienter vi stöder? Prova inloggning, utloggning, utgången behörighet och återanslutning. Ge arbetarna egna återkallningsbara uppgifter. Kontrollera att en lokal användare kan välja skyddad drift på samma dator.</p>
+<p class="quiet">Microsoft Entra var ett tidigare alternativ. Valet av leverantör är öppet. Se <a href="#lagen">förslaget till driftlägen</a>.</p></div>
+<div class="panel q"><h3>18. Första ärendekällan</h3>
+<p>Jira hos er. Ska ett ärende bli ett kort när det skapas, när det får en viss status, eller när någon skriver en kommentar till Kugg?</p></div>
+
+<div class="panel q" id="fria-agenter"><h3>20. Fria agenter i YAML med schemalagda körningar</h3>
+<p><strong>Önskemål, inte implementerat.</strong> Kunna sätta upp fria agenter i YAML som kan ha egna scheman. Nästa åtgärd är att ställa frågorna nedan till dig, en i taget, och invänta svar innan vi bestämmer lösning, omfattning och plats i arbetsordningen.</p>
+<ul>
+<li>Vad ska en fri agent kunna göra? Exempelvis kontrollera ett state, utföra ett fristående uppdrag, skapa ett jobb eller lämna över arbete till en annan agent?</li>
+<li>Ska agenten kunna köras utan tavla och kort, kopplas till en kolumn eller stödja båda? Hur ska den dela state, resultat och historik med andra agenter och jobb?</li>
+<li>Hur vill du ange schemat: intervall, bestämda tider eller cron, och i vilken tidszon? Ska manuell start och andra triggers också vara möjliga?</li>
+<li>Vad ska hända om en körning fortfarande pågår när nästa ska starta, om en körning misslyckas eller om servern varit avstängd vid den planerade tiden?</li>
+<li>Hur vill du konfigurera modell, instruktioner, verktyg och behörigheter i YAML, och följa, pausa och återuppta agenten i dashboarden?</li>
+</ul>
+<p class="quiet">Följ factoryprincipen: beteende och strategi konfigureras av användaren; inga särskilda agentroller eller kolumnnamn byggs in som krav i motorn. Lägg till acceptanskriterier efter dialogen.</p></div>
+
+<p class="quiet">Underlag: <a href="mcp.md">Kugg över MCP</a>, <a href="https://github.com/ardelity/code-factory">ardelity/code-factory</a>.</p>
+</div>
+<script src="../src/Kugg.Dashboard/mermaid-diagrams.js" defer></script>
+</body>
+</html>

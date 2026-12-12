@@ -1,0 +1,45 @@
+kind: Step
+board: dark-factory
+id: review
+spec:
+  id: review
+  name: Review
+  marker: { label: review, icon: review }
+  execution: parallel
+  agents:
+    - id: security
+      skill: review/security-review
+      name: Security reviewer
+      description: "Reviews a change the way an attacker would: input, authentication and authorization, secrets, dependencies."
+      icon: security
+      models: [opus, claude-opus-5.5, automatic]
+      access: read-only
+    - id: code
+      skill: review/design-review
+      name: Code reviewer
+      description: "Reviews design, coupling, performance and fit with the repository's conventions."
+      icon: code
+      models: [sonnet, claude-sonnet-5.5, automatic]
+      access: read-only
+      skills: [review/performance-review]
+    - id: test
+      skill: review/test-mindset
+      name: Test reviewer
+      description: "Reviews whether the tests would catch the failures this change can cause."
+      icon: test
+      models: [sonnet, claude-sonnet-5.5, automatic]
+      access: read-only
+    - id: observability
+      skill: review/observability-review
+      name: Observability reviewer
+      description: "Reviews whether the change can be understood and debugged in production."
+      icon: observability
+      models: [sonnet, claude-sonnet-5.5, automatic]
+      access: read-only
+  routes:
+    - outcome: CHANGES
+      when: There is a finding the builder can fix.
+      to: build
+    - outcome: PASS
+      when: There is nothing to fix in your area.
+      to: docs

@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Kugg</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kugg.Dashboard" />
+    <InternalsVisibleTo Include="Kugg.Runner" />
+    <InternalsVisibleTo Include="kugg" />
+    <InternalsVisibleTo Include="Kugg.Tests" />
+    <Using Include="Kugg.Processes" />
+    <PackageReference Include="YamlDotNet" Version="18.1.1" />
+    <PackageReference Include="Markdig" Version="1.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The board template is embedded. A workspace's first board is made from it, and the
+         workspace edits its own copy. -->
+    <EmbeddedResource Include="Boards\Template\**\*.yaml;Boards\Template\**\*.yml" LogicalName="BoardTemplate/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Boards\Template\**\*.md" LogicalName="BoardAsset/dark-factory/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\docs\factory.schema.yaml" LogicalName="BoardAsset/dark-factory/step-reference.yaml" />
+  </ItemGroup>
+
+  <!-- Keep the public skill IDs stable across global, workspace and chat installations. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Boards\Skills\**\*" Exclude="Boards\**\.*" WithCulture="false" LogicalName="KuggSkills/global/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Boards\Guidelines\**\*" Exclude="Boards\**\.*" WithCulture="false" LogicalName="KuggSkills/workspace/guidelines/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Boards\Chat\**\*" Exclude="Boards\**\.*" WithCulture="false" LogicalName="KuggSkills/chat/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

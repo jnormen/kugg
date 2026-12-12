@@ -1,0 +1,11 @@
+kind: Column
+board: dark-factory
+id: build-and-test
+spec:
+  name: Build & test
+  instructions: ./instructions/build-and-test.md
+  description: Build it, run the checks, verify each acceptance criterion.
+  icon: build
+  color: var(--accent)
+  emptyText: No items
+  steps: [build, gate, mutation, acceptance]

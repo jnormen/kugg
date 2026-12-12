@@ -1,0 +1,177 @@
+using System.Diagnostics;
+using System.Text.Json.Serialization;
+
+namespace Kugg.Engine;
+
+/// <summary>One line of the job's timeline.</summary>
+public sealed record JobEvent(DateTimeOffset At, string Text,
+    string? Workspace = null, string? StepId = null, string? Outcome = null, string? Destination = null);
+public sealed record StepVisit(int Visit, string StepId, string StepName, string? Icon, bool Parallel, string? Workspace = null);
+public sealed record ToolSignal(long Sequence, DateTimeOffset At, string Tool, string? Path, bool BoardFile = false);
+
+/// <summary>The process running a job, so <c>resume</c> can tell a live job from an orphaned one.</summary>
+public sealed record JobOwner(int Pid, DateTime StartedUtc, string Machine)
+{
+    public static JobOwner Current()
+    {
+        using var self = Process.GetCurrentProcess();
+        return new JobOwner(self.Id, self.StartTime.ToUniversalTime(), Environment.MachineName);
+    }
+
+    /// <summary>True when the owning process still runs. Another machine's owner (a repo on a share)
+    /// counts as alive: it can't be checked from here, and guessing wrong would run the job twice.</summary>
+    public bool IsAlive()
+    {
+        if (!Machine.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+            return true;
+        try
+        {
+            using var process = Process.GetProcessById(Pid);
+            return Math.Abs((process.StartTime.ToUniversalTime() - StartedUtc).TotalSeconds) < StartTimeToleranceSeconds;
+        }
+        catch (ArgumentException) { return false; }          // no such process
+        catch (InvalidOperationException) { return false; }   // exited
+        catch (System.ComponentModel.Win32Exception) { return true; } // exists, but not ours to inspect
+    }
+
+    private const double StartTimeToleranceSeconds = 2;
+}
+
+/// <summary>A pull request associated with a card, shown on the card and in its summary.</summary>
+public sealed record PullRequestReference(int Id, string Url, string Head, string Status, string? MergeCommit = null,
+    bool RequiresHuman = false, string? ObservationStep = null, string? WaitReason = null);
+
+/// <summary>One card on a board. The engine keeps where it is (<see cref="Stage"/>, <see cref="Workflow"/>),
+/// what ran (<see cref="Steps"/>, <see cref="Events"/>) and who owns it.</summary>
+public sealed class Card
+{
+    public required string Id { get; set; }
+    public required string Title { get; set; }
+    public required string Branch { get; set; }
+    public required string Base { get; set; }
+
+    /// <summary>The merge commit on the base branch, once merged: what the job changed stays
+    /// viewable after its branch is deleted.</summary>
+    public string? MergeCommit { get; set; }
+
+    public string? PublishedHead { get; set; }
+
+    public PullRequestReference? PullRequest { get; set; }
+
+    /// <summary>The job's git worktree, recorded once it exists.</summary>
+    public string? Worktree { get; set; }
+
+    /// <summary>True when the owner asked to discard uncommitted files in the card's worktree
+    /// before retrying the interrupted step. Cleared once the worktree is prepared.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DiscardUnfinishedWork { get; set; }
+
+    public string Stage { get; set; } = "";
+    public Boards.WorkflowProgress? Workflow { get; set; }
+
+    /// <summary><see cref="Workflow"/> of a card the workspace engine runs: it always has one.</summary>
+    [JsonIgnore]
+    internal Boards.WorkflowProgress Progress => Workflow ?? throw new InvalidOperationException("Missing workflow state.");
+
+    /// <summary>Started with <c>--auto</c>: the card passes the checkpoints a board marks
+    /// <c>unless-auto</c> without waiting for a human.</summary>
+    public bool AutoBuild { get; set; }
+
+    /// <summary>story, bug, issue or task — see <see cref="JobType"/>. Null until known.</summary>
+    public string? Type { get; set; }
+
+    /// <summary>Fields extracted from the specification using the card's saved board definition.</summary>
+    public List<Kugg.Boards.CardFieldValue>? CardFields { get; set; }
+    public int? CardFieldsVisit { get; set; }
+
+    /// <summary>Where the request came from, as given when the card was created: a ticket key or a
+    /// URL. The engine never reads it. Tools get it as <c>KUGG_REF</c>, prompts as <c>{{ref}}</c>.</summary>
+    public string? Reference { get; set; }
+
+    /// <summary>The repository the card works in: its git address (<see cref="RepoAddress"/>), or the
+    /// local path of a repository without a remote.</summary>
+    public string? Repo { get; set; }
+
+    /// <summary>The version of each board the card runs on, by board key: see <see cref="Engine.BoardVersions"/>.</summary>
+    public Dictionary<string, string> BoardVersions { get; set; } = [];
+
+    /// <summary>Set while the card waits for its repository: the step it starts at once one is chosen.</summary>
+    public string? AwaitingRepositoryAt { get; set; }
+
+    /// <summary>The trigger the card came in by: <c>mcp</c>, <c>cli</c> or <c>dashboard</c>.</summary>
+    public string? Source { get; set; }
+
+    /// <summary>Who started the card: the repository's <c>git config user.name</c> when it was created,
+    /// the name on their commits. Null when git has none. Kept in the factory's own data, not the repo.</summary>
+    public string? StartedBy { get; set; }
+
+    /// <summary>True for a card handed to the team's runners. Otherwise the card is its starter's own:
+    /// only a runner of the person who started it takes its steps.</summary>
+    public bool TeamRuns { get; set; }
+
+    /// <summary>The step that waits for a runner or is with one, on a server that hands its steps out.
+    /// Kept with the card so a restarted server offers the same work again, and a runner that was
+    /// working on it through the restart can still hand it in.</summary>
+    public StepLease? Assignment { get; set; }
+
+    /// <summary>The owner's answers and instructions (files in the job folder) the next agents must read.</summary>
+    public List<string> Feedback { get; set; } = [];
+
+    public string? Decision { get; set; }
+    public string? Note { get; set; }
+    public string? FailedAt { get; set; }
+    public string? Tool { get; set; }
+
+    /// <summary>Agents running right now, and since when.</summary>
+    public Dictionary<string, DateTimeOffset> Running { get; set; } = [];
+
+    /// <summary>Every agent run of this job, with its tokens, cost and recent activity.</summary>
+    public List<StepRun> Steps { get; set; } = [];
+
+    public JobOwner? Owner { get; set; }
+    public List<JobEvent> Events { get; set; } = [];
+    public DateTimeOffset Created { get; set; } = DateTimeOffset.Now;
+    public DateTimeOffset Updated { get; set; } = DateTimeOffset.Now;
+    public DateTimeOffset? Ended { get; set; }
+
+    private const int MaxEvents = 200;
+
+    /// <summary>How the event of a run its owner stopped begins. The page tells such a stop from an
+    /// interrupted run by the same words.</summary>
+    internal const string StoppedByOwnerText = "Stopped by the owner";
+
+    /// <summary>True when the owner stopped the card's run and nothing has run on it since: the card
+    /// stays where it is until someone asks for it to go on.</summary>
+    internal bool StoppedByOwner => Events.LastOrDefault()?.Text.StartsWith(StoppedByOwnerText, StringComparison.Ordinal) == true;
+
+    /// <summary>True when the card was created without an agent CLI and waits to be claimed from a CLI.</summary>
+    public bool AwaitingTakeover { get; set; }
+
+    internal bool IsInterruptedWorkspaceJob => IsWorking && Owner?.IsAlive() != true;
+
+    /// <summary>True while a runner has work to do on this card (as opposed to waiting for a human).</summary>
+    public bool IsWorking => Workflow != null && Ended == null
+        && Stage is not (Engine.Stage.NeedsHuman or Engine.Stage.Failed or StepStatus.Stopped);
+
+    /// <summary>No runner works on the card any more: release it and close the runs it left open.</summary>
+    internal void StopRuns()
+    {
+        Owner = null;
+        Running.Clear();
+        foreach (var run in Steps.Where(s => s.Status == StepStatus.Running))
+        {
+            run.Status = StepStatus.Stopped;
+            run.Ended = DateTimeOffset.Now;
+        }
+    }
+
+    public void Log(string text, string? workspace = null, string? stepId = null) =>
+        Log(new JobEvent(DateTimeOffset.Now, text, Workspace: workspace, StepId: stepId));
+
+    public void Log(JobEvent entry)
+    {
+        Events.Add(entry);
+        if (Events.Count > MaxEvents)
+            Events.RemoveRange(0, Events.Count - MaxEvents);
+    }
+}

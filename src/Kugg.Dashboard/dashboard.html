@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kugg</title>
+<link rel="icon" href="/kugg-mark.svg" type="image/svg+xml">
+<script>
+  var initialTheme = localStorage.getItem('factory.theme') || 'dark'
+  if (initialTheme !== 'system') document.documentElement.dataset.theme = initialTheme
+</script>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/dashboard.css">
+</head>
+<body>
+<header id="browser-status">
+  <div class="brand"><img class="mark" src="/kugg-mark.svg" alt="">Kugg</div>
+  <p>Enable JavaScript to use Kugg.</p>
+</header>
+<template id="dashboard-shell" hidden>
+<header>
+  <div class="brand"><img class="mark" src="/kugg-mark.svg" alt="">Kugg</div>
+  <nav class="workspace-path" aria-label="Workspace navigation" hidden>
+    <a href="/">Workspaces</a><span aria-hidden="true">/</span><strong id="workspace-name"></strong>
+  </nav>
+  <label class="repo-select" title="Workspace" hidden><span class="sr">Workspace</span>
+    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M8 13h8M8 17h5"/></svg>
+    <select id="repo"></select></label>
+  <label class="repo-select" title="Board" hidden><span class="sr">Board</span><select id="workspace"></select></label>
+  <label class="repo-select" title="Repository the cards work in" hidden><span class="sr">Repository of the cards</span>
+    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11 7"/></svg>
+    <select id="card-repo"></select></label>
+  <button type="button" id="new-card" class="btn primary" hidden>New card</button>
+  <div class="spacer"></div>
+  <div class="kpis" id="kpis" aria-live="polite"></div>
+  <span class="conn" id="conn" title="connecting…"></span>
+
+  <button class="icon-btn" id="activity-toggle" aria-pressed="true" title="Activity">
+    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="sr">Activity panel</span></button>
+  <button class="icon-btn" id="arcade" aria-haspopup="dialog" title="Play Star Shift">
+    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 14C9 8 14 3 21 3c0 7-5 12-11 13zM10 9H6l-4 4 6 1m7 0v4l-4 4-1-6M6 17l-3 4 4-2"/><circle cx="15.5" cy="8.5" r="1.5"/></svg><span class="sr">Play Star Shift</span></button>
+  <button class="icon-btn" id="notify" aria-pressed="false" title="Desktop notifications when a job needs you or finishes">
+    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="sr">Notifications</span></button>
+  <button class="icon-btn" id="theme" title="Theme">
+    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg><span class="sr" id="theme-label">Theme</span></button>
+</header>
+<nav class="factory-rail" id="factory-rail" aria-label="Factory navigation">
+  <div id="factory-links">
+    <a href="#view-jobs" data-monitor="jobs" title="Jobs">Jobs</a>
+    <a href="#view-boards" data-monitor="boards" title="Dashboards">Dashboards</a>
+    <a href="#view-insights" data-monitor="insights" title="Insights">Insights</a>
+  </div>
+  <div class="rail-foot">
+    <a class="guide-link" href="/guide" data-icon="guide" title="Workspace guide">Guide</a>
+    <a href="#view-workspaces" data-icon="settings" data-settings title="Settings: workspace, boards, cards, skills and memory">Settings</a>
+    <button type="button" id="rail-slide" aria-controls="factory-links"><span class="rail-tile"></span><span class="rail-name"></span></button>
+  </div>
+</nav>
+<button class="alert" id="alert" hidden></button>
+<div class="layout">
+  <main class="board-area" aria-label="Factory board">
+    <div class="board" id="board"></div>
+    <section id="unplaced" hidden aria-label="Cards outside configured columns"></section>
+  </main>
+  <main id="monitor-page" hidden aria-labelledby="monitor-title">
+    <nav class="d-tabs settings-tabs" id="settings-tabs" aria-label="Settings" hidden>
+      <span class="settings-title">Settings</span>
+      <a class="d-tab" href="#view-workspaces" data-monitor="workspaces" data-setting>Overview</a>
+      <a class="d-tab" href="#view-editor" data-monitor="editor" data-setting>Boards</a>
+      <a class="d-tab" href="#view-cards" data-monitor="cards" data-setting>Cards</a>
+      <a class="d-tab" href="#view-skills" data-monitor="skills" data-setting>Skills</a>
+      <a class="d-tab" href="#view-memory" data-monitor="memory" data-setting>Memory</a>
+    </nav>
+    <div class="monitor-heading"><div><small id="monitor-scope"></small><h1 id="monitor-title" tabindex="-1"></h1></div><div id="monitor-controls"></div></div>
+    <form class="composer" id="composer" aria-label="New job" hidden>
+      <textarea name="request" rows="3" required aria-label="What should be done?" placeholder="Describe what should be done. Ctrl+Enter creates the card."></textarea>
+      <div id="job-destination" hidden></div>
+      <div class="composer-bar">
+        <select name="board" required aria-label="Board"></select>
+        <select name="repository" aria-label="Repository the card works in" title="Repository the card works in"></select>
+        <input name="reference" aria-label="Reference" placeholder="Reference" maxlength="200" pattern="[A-Za-z0-9._:\/#@+~=?,\-]*" title="Optional: the ticket this comes from, as a key or a link without spaces. Tools read it as KUGG_REF.">
+        <label class="check" title="Proceed through checkpoints marked unless-auto"><input type="checkbox" name="auto"> Auto checkpoints</label>
+        <span role="status"></span>
+        <button type="submit" class="btn primary"></button>
+      </div>
+    </form>
+    <div id="monitor-body"></div>
+  </main>
+  <!-- The answer form lives in the card's Conversation tab, under the question it answers. -->
+  <template id="reply-home">
+    <form id="reply-form" novalidate>
+      <details id="reply-ask" hidden>
+        <summary>Not sure? Get advice from an expert first</summary>
+        <p class="note">An expert skill from the <code>experts/</code> folder reads the card and the question and proposes an answer, which you can edit. It takes a few minutes and counts as one run. The card keeps waiting for you.</p>
+        <div class="reply-ask-row">
+          <label class="sr" for="reply-agent">Expert to ask</label>
+          <select id="reply-agent"></select>
+          <button type="button" class="btn" id="reply-consult" disabled>Get advice</button>
+        </div>
+        <p class="note" id="reply-agent-about"></p>
+        <p id="reply-ask-error" role="alert"></p>
+        <div id="reply-advice" aria-live="polite"></div>
+      </details>
+      <label id="reply-repo-label" class="repo-select" hidden><span>Repository</span><select id="reply-repo"></select></label>
+      <label for="reply-text">Your answer</label>
+      <div class="reply-suggestions" id="reply-suggestions" hidden></div>
+      <textarea id="reply-text" maxlength="12000" aria-describedby="reply-error"></textarea>
+      <label id="reply-keep" hidden><input type="checkbox" id="reply-remember"> Remember this decision for future cards on this board</label>
+      <p id="reply-error" role="alert"></p>
+      <div class="reply-buttons" id="reply-actions"></div>
+    </form>
+  </template>
+  <div class="be-split activity-split" id="activity-split" role="separator" aria-orientation="vertical" aria-label="Resize activity panel" tabindex="0" title="Drag to change the width of the activity panel. Double-click resets it."></div>
+  <aside class="activity" id="activity" aria-label="Activity">
+    <div class="a-head"><h2>Activity</h2><button class="icon-btn close" id="activity-close" aria-label="Hide activity">✕</button></div>
+    <div class="a-filter" id="a-filter" role="group" aria-label="Show"></div>
+    <ol class="a-list" id="a-list"></ol>
+  </aside>
+</div>
+
+<div class="scrim" data-close></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title" hidden>
+  <div class="d-head" id="d-head">
+    <div class="c-foot" id="d-top"></div>
+    <h3 id="d-title"></h3>
+    <div class="d-meta" id="d-meta"></div>
+    <button class="icon-btn close" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="d-tabs" role="tablist">
+    <button class="d-tab" role="tab" data-tab="details" aria-selected="true">Details</button>
+    <button class="d-tab" role="tab" data-tab="conversation" aria-selected="false">Conversation<span class="count" id="d-waiting" hidden></span></button>
+    <button class="d-tab" role="tab" data-tab="reports" aria-selected="false">Reports</button>
+    <button class="d-tab" role="tab" data-tab="changes" aria-selected="false">Changes</button>
+    <button class="d-tab" role="tab" data-tab="runs" aria-selected="false">Runs &amp; cost</button>
+    <button class="d-tab" role="tab" data-tab="timeline" aria-selected="false">Timeline</button>
+  </div>
+  <div class="d-body" id="d-body">
+    <article class="doc" id="d-doc"></article>
+  </div>
+</aside>
+
+<div class="rv-scrim" id="rv-scrim" data-review-close hidden></div>
+<section class="review-dialog" id="review" role="dialog" aria-modal="true" aria-labelledby="rv-title" hidden>
+  <div class="rv-head" id="rv-head">
+    <div class="c-foot" id="rv-top"></div>
+    <h3 id="rv-title"></h3>
+    <div class="d-meta" id="rv-meta"></div>
+    <button class="icon-btn close" data-review-close aria-label="Close the review">✕</button>
+  </div>
+  <div class="rv-body">
+    <div class="rv-sum" id="rv-sum"></div>
+    <div class="rv-chg" id="rv-chg" role="region" aria-label="Changed files"></div>
+  </div>
+  <div class="rv-foot" id="rv-foot"></div>
+</section>
+
+</template>
+<script>
+  // Keep the shell inert until the browser can poll boards, render visits and update controls.
+  var shell = document.getElementById('dashboard-shell')
+  var statusMessage = document.getElementById('browser-status')
+  if (shell.content && typeof window.fetch === 'function' && typeof Array.prototype.at === 'function' &&
+      typeof Object.hasOwn === 'function' && typeof String.prototype.replaceAll === 'function' &&
+      typeof window.ResizeObserver === 'function' &&
+      window.HTMLDialogElement && typeof HTMLDialogElement.prototype.showModal === 'function' &&
+      typeof Element.prototype.replaceChildren === 'function' && window.CSS && typeof CSS.escape === 'function') {
+    document.body.replaceChild(shell.content, statusMessage)
+    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
+      '/board-editor.js', '/signalr.min.js', '/dashboard.js']
+    scripts.forEach(function (src) {
+      var script = document.createElement('script')
+      script.async = false
+      script.src = src
+      if (src === '/guide/prism-yaml.min.js') script.setAttribute('data-manual', '')
+      document.body.appendChild(script)
+    })
+  } else {
+    statusMessage.getElementsByTagName('p')[0].textContent = 'Update your browser to use Kugg.'
+  }
+</script>
+</body>
+</html>

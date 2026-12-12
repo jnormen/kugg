@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Kugg.Cli/Kugg.Cli.csproj" />
+    <Project Path="src/Kugg.Core/Kugg.Core.csproj" />
+    <Project Path="src/Kugg.Dashboard/Kugg.Dashboard.csproj" />
+    <Project Path="src/Kugg.Runner/Kugg.Runner.csproj" />
+    <Project Path="src/Kugg.Server/Kugg.Server.csproj" />
+    <Project Path="src/Kugg.ServiceDefaults/Kugg.ServiceDefaults.csproj" />
+    <Project Path="src/Kugg.AppHost/Kugg.AppHost.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Kugg.Browser.Tests/Kugg.Browser.Tests.csproj" />
+    <Project Path="tests/Kugg.TestAgent/Kugg.TestAgent.csproj" />
+    <Project Path="tests/Kugg.Tests/Kugg.Tests.csproj" />
+  </Folder>
+</Solution>
