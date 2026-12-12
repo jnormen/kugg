@@ -402,7 +402,8 @@ flowchart TD
 | --- | --- | --- |
 | Built | Configurable boards, frozen card versions, runner queue, local file storage and SignalR | Test the same board key in two workspaces and reconnect a dashboard after an update. |
 | Built | Standalone `Kugg.Cli`, MCP bridge, `wait_card`, local server and external workers | The CLI runs and follows cards. Board creation and editing use the dashboard or YAML. |
-| Built locally | Server image, worker and standalone CLI | Verify [installation from a GitHub Actions build](../README.md#install-a-github-actions-build) after the move. Choose a permanent release channel separately. |
+| Verified on GitHub Actions | CLI and worker packages | [Install from the build artifact](../README.md#install-a-github-actions-build). Each run keeps the packages for 30 days. A permanent release channel remains open. |
+| Built locally | Server image | Build and test the [container](#the-server-in-a-container) separately. |
 | Shared deployment | User and runner identities, server-side workspace and board permissions | Verify access for two users and two workspaces, including direct API, MCP, files and SignalR requests. |
 | Proposed shared storage | PostgreSQL through EF Core, transactional notification outbox and artifact storage | Import a file-backed factory, resume a waiting card, recover a lease after restart and restore a backup. |
 | Later | Hosted workers, issue intake and repository discovery | Decide the first external provider and execution environment separately. |

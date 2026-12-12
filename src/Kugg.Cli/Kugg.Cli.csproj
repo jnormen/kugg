@@ -14,7 +14,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>kugg</ToolCommandName>
     <PackageId>Kugg.Cli</PackageId>
-    <Version>0.1.14</Version>
+    <Version>0.1.15</Version>
     <Authors>unSquared</Authors>
     <Description>Kugg AI factory CLI — run, watch and answer agent factory cards with zero-token live streaming and auto-starting MCP.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>

@@ -1,96 +1,147 @@
-# Kugg
+<p align="center">
+  <img src="https://raw.githubusercontent.com/jnormen/kugg/main/docs/brand/kugg-logo.svg" alt="Kugg AI Factory" width="184" height="184">
+</p>
 
-Boards of AI agents that take a card from request to result: the standalone CLI (`Kugg.Cli` / `kugg`),
-the boards and their engine (`Kugg.Core`), the dashboard and its MCP tools (`Kugg.Dashboard`), the
-server (`Kugg.Server`, also as an image: `Dockerfile`) and the worker (`Kugg.Runner`).
+<h1 align="center">Kugg</h1>
+
+<p align="center">
+  Run AI coding tasks on a board you control.
+</p>
+
+<p align="center">
+  <a href="https://github.com/jnormen/kugg/actions/workflows/build.yml"><img src="https://github.com/jnormen/kugg/actions/workflows/build.yml/badge.svg?branch=main" alt="Build Kugg on main"></a>
+</p>
+
+<p align="center">
+  <a href="#installation">Install</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#updates">Update</a> ·
+  <a href="https://github.com/jnormen/kugg/blob/main/docs/workspace.md">Handbook</a> ·
+  <a href="#github-actions">Builds</a>
+</p>
+
+Describe a task in your terminal or agent chat. Kugg creates a card, runs the steps your board defines and asks for input when a decision needs you. Follow the work in the dashboard, inspect the diff and read the agents’ reports on the same card.
+
+A **workspace** groups repositories, boards and jobs. Try the demo board, build your own in the editor or define it in YAML. The CLI includes the dashboard, a local worker and an MCP bridge for Claude Code, GitHub Copilot CLI and Codex.
 
 ## Installation
 
-Install the .NET 11 SDK and Git. For agent work, install and sign in to a supported agent CLI.
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) and [Git](https://git-scm.com/downloads). To run agent tasks, install and sign in to a supported agent CLI. You can try the dashboard first.
 
 ### Install a GitHub Actions build
 
-Sign in to GitHub, open [Actions → Build Kugg](https://github.com/jnormen/kugg/actions/workflows/build.yml) and choose a successful run from a trusted branch or tag. [Download the workflow artifact](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) named `kugg-nuget`. Extract it to an empty folder named `nuget`. From the directory containing that folder, run the following commands.
+**Using a browser** (all platforms)
+
+1. Sign in to GitHub and open [Build Kugg on main](https://github.com/jnormen/kugg/actions/workflows/build.yml?query=branch%3Amain+event%3Apush).
+2. Open the latest successful run. Under **Artifacts**, download **kugg-nuget**.
+3. Extract the ZIP into an empty folder called `nuget`. Open a terminal in its parent folder and run the commands below. The same commands work for a first install and an upgrade.
 
 ```sh
-dotnet tool install --global Kugg.Cli --source ./nuget
+dotnet tool update --global Kugg.Cli --source ./nuget
 kugg --version
 ```
 
-Each successful run also includes a download link and GitHub CLI commands in the run summary.
+**Using GitHub CLI** (macOS or Linux)
 
-The CLI includes a local worker. Install the separate worker only when a server delegates work to it.
+With [GitHub CLI](https://cli.github.com/) signed in (`gh auth login`), paste this block into Bash or Zsh. It downloads the latest successful push to `main`. You can run it outside a checkout.
 
-```sh
-dotnet tool install --global Kugg.Runner --source ./nuget
+```bash
+(
+  set -e
+  repo=jnormen/kugg
+  run=$(gh run list --repo "$repo" --workflow build.yml --branch main \
+    --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+  test -n "$run" || { echo "No successful build on main." >&2; exit 1; }
+  packages=$(mktemp -d)
+  gh run download "$run" --repo "$repo" --name kugg-nuget --dir "$packages"
+  dotnet tool update --global Kugg.Cli --source "$packages"
+  kugg --version
+)
 ```
 
-To update an existing CLI, download a newer package into a fresh folder and run `dotnet tool update --global Kugg.Cli --source ./nuget`. The artifact is a ZIP of packages, available for up to 30 days. It does not configure a NuGet feed.
+If the shell cannot find `kugg`, reopen your terminal and check that the .NET tools directory is on `PATH` (`$HOME/.dotnet/tools` on macOS and Linux, `%USERPROFILE%\.dotnet\tools` on Windows).
 
-### Build from source
+The ZIP also contains `Kugg.Runner`. Only install it if you need a [separate worker](https://github.com/jnormen/kugg/blob/main/docs/runners.md). From the parent of the extracted folder, run `dotnet tool update --global Kugg.Runner --source ./nuget`.
+
+## Quick start
+
+Open the dashboard to explore **Demo Workspace**. It runs locally on your machine.
+
+```sh
+kugg dashboard
+```
+
+Choose a workspace to see **Jobs** or use its **Boards** shortcut to view the board. Open **Settings → Overview** to manage repositories and edit boards. To keep your own changes to the demo template, create a **Local** workspace and import the template there.
+
+Run `kugg` in an interactive terminal for guided setup. On first use it installs the `/factory` skill and registers the `kugg mcp` bridge with your agent CLIs. You can then type `/factory <your task>` in an agent chat or start a card from a project directory.
+
+```sh
+kugg run "Add pagination to the orders API"
+```
+
+| Command | What it does |
+| --- | --- |
+| `kugg cards` | List active cards. |
+| `kugg watch 001` | Follow a card in the terminal. Use the ID from your board. |
+| `kugg answer` | Answer a question or request rework. |
+| `kugg resume` | Resume a failed or stopped card. |
+| `kugg status` | Check the server, active cards and agent connections. |
+| `kugg init` | Repeat setup after changing agent CLIs. |
+| `kugg down` | Stop the local server and keep your boards and cards. |
+
+In **Jobs**, **Create** puts a card in the board’s configured entry column. Use **Copy CLI command** on a waiting card to start it from an agent CLI. The [MCP guide](docs/mcp.md) explains how live progress and questions appear in chat.
+
+> **Local use** · The server currently has no user login or per-runner credentials. Keep it on a trusted machine and bound to localhost. See the [deployment plan](docs/spec-delad-server.html#kvar).
+
+## Updates
+
+Repeat either [installation method](#install-a-github-actions-build) to get a new GitHub build. Each artifact is a ZIP of NuGet packages kept for **30 days**. If it has expired, a maintainer can open [Build Kugg](https://github.com/jnormen/kugg/actions/workflows/build.yml), select **Run workflow** on `main` and share the new run. Use the browser instructions for a manual run.
+
+**Automatic updates are opt-in.** Kugg does not poll GitHub Actions. You can check an extracted folder for a newer stable CLI version and install it with the following commands.
+
+```sh
+kugg update --check --source ./nuget
+kugg update --source ./nuget
+```
+
+For updates when the interactive shell starts, set `KUGG_NUGET_FEED` to an absolute path to a trusted package directory or an HTTPS NuGet v3 index with anonymous read access. If you choose a directory, put new packages there yourself. For authenticated feeds, use `dotnet tool update` with your NuGet credentials.
+
+## GitHub Actions
+
+[Build Kugg](https://github.com/jnormen/kugg/actions/workflows/build.yml) runs on pushes to `main` or `master`, pull requests, tags starting with `v` and manual runs. The [workflow file](.github/workflows/build.yml) defines these steps.
+
+| Step | Result |
+| --- | --- |
+| Build | Compile the Release solution, including Aspire. |
+| Test | Run all non-browser tests and a Chrome smoke suite. Version tags and manual runs with **Run the full Chrome suite** selected run all Chrome tests. |
+| Pack | Create `Kugg.Cli` and `Kugg.Runner` as .NET tool packages. |
+| Verify | Install both packages on the temporary build machine, check the CLI version and register a test repository with the worker. |
+| Download | Upload both packages as `kugg-nuget` and add instructions to the run summary. |
+
+To ship an update, bump the version in the [CLI project](src/Kugg.Cli/Kugg.Cli.csproj) or [runner project](src/Kugg.Runner/Kugg.Runner.csproj) before pushing. A tag alone leaves the package versions unchanged. The workflow currently creates build artifacts only. It does not publish to a NuGet feed or create a GitHub Release.
+
+## Build from source
 
 Run these commands from the folder containing `Kugg.slnx`.
 
 ```sh
 dotnet build Kugg.slnx -c Release
-dotnet pack src/Kugg.Cli -c Release -o artifacts
-dotnet tool install --global Kugg.Cli --source ./artifacts
+dotnet pack src/Kugg.Cli -c Release --no-build -o artifacts
+dotnet tool update --global Kugg.Cli --source ./artifacts
 kugg --help
 ```
 
-For an existing global installation, use `dotnet tool update --global Kugg.Cli --source ./artifacts`. To run directly from source, use `dotnet run --project src/Kugg.Cli -- --help`.
+To run directly from source, use `dotnet run --project src/Kugg.Cli -- --help`.
 
-### Updates
-
-No update source is selected by default. To check a trusted local folder, run `kugg update --check --source ./artifacts`. Omit `--check` to install a newer stable version. The same source is used for discovery and installation. To enable automatic updates in the interactive shell, set `KUGG_NUGET_FEED` to an absolute directory of packages or an HTTPS NuGet v3 index with anonymous read access. For authenticated feeds use `dotnet tool update` with your NuGet credentials.
-
-## Quick start
-
-1. **Just run `kugg`** — draws the animated Kugg banner & version, checks for updates when configured,
-   installs the global `/factory` skill and registers the auto-starting `kugg mcp` bridge on first run
-   (Claude Code, GitHub Copilot CLI, Codex — no Docker needed), and opens the interactive prompt
-   (press `↓` or `/` to browse every command with descriptions):
-
-```powershell
-kugg
-```
-
-Or run any command directly:
-
-```powershell
-kugg run "Add pagination to Orders API" # start a card and stream live at 0 tokens + inline Q&A
-kugg dashboard                          # open Workspaces in your browser
-kugg cards                              # list active cards across boards
-kugg answer                             # answer a card waiting in Needs you (--rework for changes)
-kugg resume                             # resume a failed or stopped card
-kugg update                             # check for and install a newer kugg CLI
-kugg status                             # server health, active cards, MCP & /factory setup
-kugg init                               # optional: re-run setup (e.g. --server <url> or --http)
-```
-
-2. **Use `/factory` directly in Claude Code, Copilot CLI or Codex:**
-   Just type `/factory <your task>` (or ask about cards). `kugg mcp` automatically starts the local
-   Kugg server if it is not running and registers your current Git repository. `/factory` follows
-   live progress, step summaries and questions directly in chat over MCP (`wait_card` with live
-   `notifications/progress`) — no separate `kugg watch` terminal needed.
-
-   In the browser, select a workspace for **Jobs**, or use its **Boards** shortcut for **Dashboards**. **Settings › Overview** lists that workspace’s boards and repositories. In **Jobs**, **Create** puts the card in the configured entry column. Use **Copy CLI command** on a waiting card to start it from an agent CLI.
-
-3. **Point the CLI at another server**
-
-   The connection setting changes the target address. The current server has no user login or per-runner credentials. Keep the port local. See the [shared deployment plan](docs/spec-delad-server.html#kvar).
-
-```powershell
-kugg connect https://kugg.your-team.example   # switches CLI and all MCP clients at once
-kugg runner                                    # optional: run local worker steps for the shared server
-kugg connect local                             # switch back to local auto-start
-```
-
-## Start from source
+### Run from a checkout
 
 Run `./start.sh` on macOS or Linux, or `./start.ps1` in PowerShell. This starts the local server with its built-in worker. Pass `dashboard` to open Workspaces and `down` to stop the server. The scripts also accept `stop` alone for compatibility. To run a server with external workers, see [containers](docs/architecture.md#the-server-in-a-container).
 
-## Packaged skills
+### Connect to a server
+
+Use `kugg connect <url>` to change the server for the CLI and its MCP clients. Use `kugg runner` to run a worker and `kugg connect local` to switch back to local startup.
+
+### Packaged skills
 
 The [board sources](src/Kugg.Core/Boards/) include global skills in `Skills/`, editable workspace defaults in `Guidelines/` and the chat launcher in `Chat/factory/`. Kugg.Core embeds these files directly, including companion documents. No external plugin is needed. The factory uses stable skill IDs so custom boards and overrides keep working.
 
@@ -108,17 +159,7 @@ These artifacts and the accepted source commit follow the card to another worker
 
 See [Default board routes](docs/workspace.md#default-board-routes) for the diagram, including the Intake shortcut, owner approvals and returns to Build.
 
-## Try the current factory
-
-Start the server and worker with `./start.ps1` (or `./start.sh`), then open the dashboard with the same script and the `dashboard` argument. **Demo Workspace** follows `dark-factory`. On server startup it receives the template packaged with that server. To keep your own variant, create a **Local** workspace on the **Workspaces** start page and import the template there.
-
 The [developer guide](docs/workspace.md#build-a-board-that-asks-for-help) builds a complete repository-free board. The [architecture guide](docs/architecture.md#from-workspace-yaml-to-a-running-card) follows the files into a running card. For release work, see the [current verification plan](docs/spec-delad-server.html#kvar).
-
-## GitHub Actions
-
-[Build Kugg](.github/workflows/build.yml) runs for pull requests, pushes to `main` or `master`, tags starting with `v` and manual runs. The workflow builds the Release solution including Aspire, runs all non-browser tests and a Chrome smoke suite, then packs and installs both tools in an isolated folder. It checks the CLI version and registers a temporary repository with the worker before uploading `kugg-nuget`.
-
-Tags and manual runs with **Run the full Chrome suite** selected run every Chrome test. Package versions come from each tool’s project file. Bump the relevant version before distributing an update. A tag alone does not change it. Publishing to a permanent feed is a separate release decision.
 
 ## Run the tests
 
@@ -138,7 +179,7 @@ offline in the handbook and HTML plan; no generated diagram files are needed.
 
     aspire run
 
-Aspire starts `Kugg.Server` on http://localhost:5180 (Workspaces, health at `/health` and MCP at `/mcp`) so a CLI dashboard can still use 5171. Aspire opens its own dashboard on http://localhost:15180. There you see:
+Aspire starts `Kugg.Server` on http://localhost:5180 (Workspaces, health at `/health` and MCP at `/mcp`) so a CLI dashboard can still use 5171. Aspire opens its own dashboard on http://localhost:15180. The table lists the available diagnostics.
 
 | What | Where in Aspire |
 | --- | --- |
@@ -152,11 +193,12 @@ alone, or the CLI's dashboard) nothing is exported and the spans cost nothing.
 
 Point an agent CLI at http://localhost:5180/mcp (see the handbook) to see its calls arrive.
 
-- [Architecture](docs/architecture.md): the parts, who talks to whom in which protocol, a card from start to end in diagrams, and how to run a server with external workers.
+## Documentation
+
+- [Architecture](docs/architecture.md) covers the parts, who talks to whom in which protocol, a card from start to end in diagrams, and how to run a server with external workers.
 - [Workspace handbook](docs/workspace.md): boards, steps, agents, routes and the dashboard.
 - [Step reference](docs/factory.schema.yaml): workspace resources and the fields of a step.
 - [Incidents](docs/incidents.md): faults that happened, their causes and the rules they left behind.
 - [Kugg over MCP](docs/mcp.md): the tools, how a card runs when a CLI starts it, and what MCP can and cannot push.
 - [Server and runners](docs/runners.md): a server that keeps the cards, and runners that do their work on the machines that have the repositories.
 - [Target architecture and deployment modes](docs/spec-delad-server.html#mal), [next steps](docs/spec-delad-server.html#kvar) and [acceptance checks](docs/spec-delad-server.html#prov) (Swedish).
-- [Logo](docs/brand/kugg-logo.svg).
