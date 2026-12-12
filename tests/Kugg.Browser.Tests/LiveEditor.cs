@@ -54,8 +54,12 @@ internal sealed partial class LiveChecks
 
     private async Task CheckColumnAndReviewAsync()
     {
+        var canvas = Find("#be-canvas");
+        await Expect(canvas).ToHaveCSSAsync("outline-width", "2px");
         await page.GetByLabel("Pick colour", new() { Exact = true }).FillAsync("#224466");
         await Click("[data-sel='column:0']");
+        await Expect(canvas).ToHaveCSSAsync("outline-style", "none");
+        var columnColour = await Find("#be-canvas .lane.be-sel").EvaluateAsync<string>("el => getComputedStyle(el).outlineColor");
         await Expect(Find("#be-form .be-h").Filter(new() { HasTextRegex = new Regex("^Triggers") })).ToBeVisibleAsync();
         const string triggers = "[...document.querySelectorAll('#be-form .be-card select')].map(s => s.value).join()";
         var addTrigger = Find("#be-form .be-actions").GetByRole(AriaRole.Button, new() { Name = "Trigger", Exact = true });
@@ -97,9 +101,12 @@ internal sealed partial class LiveChecks
         await Click("[data-view=board]");
         await iconColour.SelectOptionAsync("var(--muted)");
         await Layout("the column that receives new cards");
-        await Find("#be-canvas").ClickAsync(new() { Position = new() { X = 6, Y = 6 } });
+        await canvas.ClickAsync(new() { Position = new() { X = 6, Y = 6 } });
         await Expect(Find("#be-form h2 small")).ToHaveTextAsync("board");
+        await Expect(canvas).ToHaveCSSAsync("outline-color", columnColour);
+        await Expect(canvas).ToHaveCSSAsync("outline-offset", "-2px");
         await Expect(Find("#be-canvas .be-sel")).ToHaveCountAsync(0);
+        await Layout("the selected board in the editor");
         await Click("[data-view=yaml]");
         await Expect(yaml).ToHaveAttributeAsync("data-path", "./board.yaml");
         await Expect(yaml).ToHaveValueAsync(new Regex("color: .*#224466"));
@@ -121,6 +128,8 @@ internal sealed partial class LiveChecks
         await Find("#be-form textarea").First.FillAsync("Use the shared build checklist.");
         await Layout("the column instruction file editor");
         await Click("[data-sel='step:review']");
+        await Expect(canvas).ToHaveCSSAsync("outline-style", "none");
+        await Expect(Find("#be-canvas .be-step.be-sel")).ToHaveAttributeAsync("data-sel", "step:review");
         const string member = "#be-form .be-card";
         await Expect(EditorField("Skill", member)).ToHaveValueAsync("review/security-review");
         await Expect(EditorField("Name", member)).ToHaveValueAsync("Security reviewer");

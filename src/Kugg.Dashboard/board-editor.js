@@ -566,8 +566,10 @@ function moveColumn(from, to) {
 }
 
 function markSelection() {
-  const {kind, id} = editor.selection, key = kind === 'board' ? '' : kind + ':' + id
-  for (const part of $('be-canvas').querySelectorAll('[data-sel]')) {
+  const canvas = $('be-canvas'), {kind, id} = editor.selection
+  const key = kind + ':' + id
+  canvas.classList.toggle('be-sel', kind === 'board')
+  for (const part of canvas.querySelectorAll('[data-sel]')) {
     const on = part.dataset.sel === key
     part.setAttribute('aria-current', String(on))
     ;(part.classList.contains('lane-head') ? part.closest('.lane') : part).classList.toggle('be-sel', on)
