@@ -28,6 +28,7 @@ internal sealed class WorkspacesApi(DashboardContext context)
         return new
         {
             workspace.Id, workspace.Name, settings.Mode, settings.Templates, AvailableTemplates = BoardTemplate.Ids,
+            TemplateSets = BoardTemplate.Sets,
             LoadError = problem, Boards = Workspaces.Boards(workspace),
             workspace.RepositoryRoot, WorkspaceFolder = workspace.RepositoryRoot == null ? null : workspace.Folder,
             Repositories = WorkspaceRepos.Of(workspace).Select(r => new { r.Identity, r.Name, r.Path, Present = Directory.Exists(r.Path) }),
@@ -37,7 +38,7 @@ internal sealed class WorkspacesApi(DashboardContext context)
     /// <param name="CopyFrom">The workspace whose boards the new one starts with, or null for a new
     /// Dark Factory board from the template. Repositories are never copied: one belongs to one workspace.</param>
     private sealed record CreateRequest(string Name, string? CopyFrom = null, string Mode = Workspaces.LocalMode, bool Empty = false, List<string>? Templates = null,
-        string? RepositoryFolder = null, bool OpenExisting = false);
+        string? RepositoryFolder = null, bool OpenExisting = false, string? Preset = null);
 
     public async Task<(int, string, byte[])> CreateAsync(HttpRequest request, CancellationToken token)
     {
@@ -69,7 +70,7 @@ internal sealed class WorkspacesApi(DashboardContext context)
                 if (create.OpenExisting) return Json(RepositoryWorkspace.Open(root, folder));
                 if (!WorkspaceRepos.SamePath(folder, root)) return Text(422, $"Select the root of the main Git checkout ({root}).");
             }
-            var workspace = WorkspaceSetup.Create(create.Name, source, create.Mode, create.Empty, create.Templates, root);
+            var workspace = WorkspaceSetup.Create(create.Name, source, create.Mode, create.Empty, create.Templates, root, create.Preset);
             return Json(workspace);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or InvalidOperationException or UnauthorizedAccessException or YamlDotNet.Core.YamlException) { return Text(422, e.Message); }

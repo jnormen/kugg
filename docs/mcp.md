@@ -31,7 +31,7 @@ The following tools read factory state:
 
 A browser tab’s workspace selection is local to that tab. MCP calls do not inherit it. To target a workspace explicitly, use `list_workspaces` for the workspace ID and attached repositories. Match that ID against the first part of the full IDs from `list_boards`. Check `usesRepository` and the configured triggers. For example, `support/dark-factory` and `demo-workspace/dark-factory` can have different entry columns and repositories.
 
-The bundled `/factory` asks for a workspace first when needed and offers its eligible boards. Outside Git, it offers that workspace’s repositories when the chosen board requires one. Give it a full board ID when names overlap. With the standalone CLI, use `kugg run --board demo-workspace/dark-factory "Check the release notes"`. Both use `create_card` and the `mcp` trigger. A card created in **Jobs** has already entered via `dashboard`. Use `take_over_card` with its board and card IDs to continue that card.
+The bundled `/factory` asks for a workspace first when needed and offers its eligible boards. Outside Git, it offers that workspace’s repositories when the chosen board requires one. Give it a full board ID when names overlap. On a fresh installation the [enterprise demo](workspace.md#enterprise-demo) accepts new cards on Orchestrator. Use `kugg run --board demo-workspace/orchestrator "task: Check the release notes"`. Older demos following the standalone template still receive cards on `demo-workspace/dark-factory`. Both use `create_card` and the `mcp` trigger. A card created in **Jobs** has already entered via `dashboard`. Use `take_over_card` with its board and card IDs to continue that card.
 
 ### Change settings
 

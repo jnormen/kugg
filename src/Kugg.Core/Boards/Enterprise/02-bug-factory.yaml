@@ -1,0 +1,136 @@
+kind: Board
+board: bug-factory
+id: bug-factory
+spec:
+  id: bug-factory
+  name: Bug Factory
+  color: "#9b4657"
+  start: diagnose
+  instructions: ./instructions.md
+  columns: [diagnose, fix, verify, needs-you]
+---
+kind: Column
+board: bug-factory
+id: diagnose
+spec:
+  name: Diagnose
+  description: Reproduce a bug or measure the impact of an issue.
+  icon: bug
+  color: var(--t-bug)
+  emptyText: No problems to investigate
+  steps: [diagnose]
+---
+kind: Column
+board: bug-factory
+id: fix
+spec:
+  name: Fix
+  description: Cover the failure, correct the cause and rerun the test.
+  icon: build
+  color: var(--stop)
+  background: "#943e49"
+  emptyText: No fixes in progress
+  steps: [fix]
+---
+kind: Column
+board: bug-factory
+id: verify
+spec:
+  name: Verify
+  description: Checks and independent verification → Dark Factory Review
+  icon: gate
+  color: var(--t-bug)
+  background: "#844157"
+  emptyText: No fixes awaiting verification
+  steps: [checks, verify]
+---
+kind: Step
+board: bug-factory
+id: diagnose
+spec:
+  id: diagnose
+  name: Establish the baseline
+  agents:
+    - id: investigator
+      skill: workflow/diagnose
+  routes:
+    - outcome: OWNER_APPROVAL_REQUIRED
+      when: The scope or risk requires an owner decision before changing the code.
+      to: fix
+      approval:
+        mode: always
+        question: Do you approve the proposed fix and its verification criteria?
+        onRework: diagnose
+    - outcome: CONFIRMED
+      when: The problem is demonstrated, the expected result is clear and the fix is low-risk.
+      to: fix
+---
+kind: Step
+board: bug-factory
+id: fix
+spec:
+  id: fix
+  name: Correct the cause
+  marker: { label: fix, icon: build }
+  agents:
+    - id: fixer
+      skill: workflow/repair
+      skills: [workflow/git-commit, guidelines/add-test]
+  routes:
+    - outcome: completed
+      to: checks
+---
+kind: Step
+board: bug-factory
+id: checks
+spec:
+  id: checks
+  name: Tests & scans
+  marker: { label: test, icon: gate }
+  agents:
+    - id: checks
+      skill: workflow/test-checks
+      skills: [review/code-health]
+  routes:
+    - outcome: FAIL
+      when: Build, tests, protected paths, security checks or revision verification failed.
+      to: fix
+    - outcome: PASS
+      when: All required checks passed on the recorded commit.
+      to: verify
+---
+kind: Step
+board: bug-factory
+id: verify
+spec:
+  id: verify
+  name: Verify the fix
+  marker: { label: verify, icon: acceptance }
+  instructions: ./instructions/verify.md
+  agents:
+    - id: verifier
+      skill: workflow/acceptance
+  routes:
+    - outcome: CHANGES
+      when: A criterion lacks evidence, the original problem persists or a regression was found.
+      to: fix
+    - outcome: PASS
+      when: Every criterion holds on the tested commit, including the original failing case or measured issue.
+      to: workspace/dark-factory/review
+---
+kind: File
+board: bug-factory
+id: instructions.md
+spec: |
+  Establish the problem, fix its cause and verify the evidence before handing the same card to Dark Factory for review.
+  Use ASK with a concrete question when a decision or missing prerequisite blocks the work. Respect the owner's answers.
+---
+kind: File
+board: bug-factory
+id: instructions/verify.md
+spec: |
+  Read the investigator's baseline and the fixer's before and after results. Independently try to disprove the fix.
+  For a bug, replay the original trigger and a neighbouring case on the checked revision. Inspect the regression
+  assertion and the evidence it failed for the original reason. For an issue, repeat the baseline measurement or
+  inspection under comparable conditions and compare it with the agreed threshold. Cite the results in your report.
+  Return CHANGES for a gap the fixer can address. Use ASK if a missing prerequisite needs the owner's help.

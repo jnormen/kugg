@@ -46,12 +46,12 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         _http.DefaultRequestHeaders.Add("X-Kugg-Dashboard", "workspace");
     }
 
-    public static async Task<WorkflowWorkspace> CreateAsync(bool runners = false)
+    public static async Task<WorkflowWorkspace> CreateAsync(bool runners = false, bool freshDemo = false)
     {
         var workspace = new WorkflowWorkspace();
         try
         {
-            await workspace.StartServerAsync(runners);
+            await workspace.StartServerAsync(runners, freshDemo);
             return workspace;
         }
         catch
@@ -61,8 +61,15 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         }
     }
 
-    private async Task StartServerAsync(bool runners)
+    private async Task StartServerAsync(bool runners, bool freshDemo)
     {
+        // Existing installations that follow the standalone board must keep their original workflow.
+        if (!freshDemo)
+        {
+            var demo = Directory.CreateDirectory(Path.Combine(Home, "workspaces", "demo-workspace"));
+            File.WriteAllText(Path.Combine(demo.FullName, "workspace.yaml"),
+                "kind: Workspace\nname: Demo Workspace\nmode: follow-template\ntemplates: [dark-factory]\nboards: [dark-factory]\n");
+        }
         Directory.CreateDirectory(Repo);
         var bin = Directory.CreateDirectory(Path.Combine(_root, "bin")).FullName;
         foreach (var name in new[] { "codex", "trivy", "gitleaks" })
@@ -107,8 +114,9 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         _server.BeginErrorReadLine();
         var initial = await WaitForAsync(async () => await BoardsAsync() is { Length: > 0 } boards ? boards : null,
             "the server to create the initial board");
-        Source = Assert.Single(initial);
-        Assert.Equal("dark-factory", Source.WorkspaceId);
+        Assert.Equal(freshDemo ? new[] { "orchestrator", "bug-factory", "dark-factory" } : ["dark-factory"],
+            initial.Select(board => board.WorkspaceId));
+        Source = initial[0];
     }
 
     private ProcessStartInfo StartInfo(string executable, params string[] arguments)

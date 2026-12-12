@@ -24,6 +24,7 @@
     <!-- The board template is embedded. A workspace's first board is made from it, and the
          workspace edits its own copy. -->
     <EmbeddedResource Include="Boards\Template\**\*.yaml;Boards\Template\**\*.yml" LogicalName="BoardTemplate/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Boards\Enterprise\*.yaml" LogicalName="EnterpriseTemplate/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Boards\Template\**\*.md" LogicalName="BoardAsset/dark-factory/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\docs\factory.schema.yaml" LogicalName="BoardAsset/dark-factory/step-reference.yaml" />
   </ItemGroup>

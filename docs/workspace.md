@@ -74,9 +74,28 @@ In **Board & skills**, each skill shows the agent and configured model preferenc
 
 Open **Flow map** in the guide and select your board in the left menu. **Edit board** opens it in the board editor. Each numbered group shows a configured step. Skill nodes show the skills assigned to each agent in YAML. Select a skill to read its source. Agents without linked skills show their instructions file. Choose **Workflow routes** to see branches, returns and handoffs. The board lists each column file in display order. Select a step to see its agent instructions, referenced workspace skills, execution order, model choices, outcomes and approval rules, and what the board is for when the Board document references its purpose. Choose an outcome to trace its destination. The moving points show possible routes from the selected step. Drag the canvas to pan, scroll to zoom and choose **Fit** to see the entire board. Use **Explore agents** to follow connections from a step to its agents and their assigned workspace skills. Selecting a skill opens its source. **Workflow routes** returns to the workflow. The map is read-only. **Reload YAML** picks up local edits. If a file is invalid, the guide shows the error.
 
+## Enterprise demo
+
+A fresh **Demo Workspace** follows three linked boards. Open **Dashboards › All boards** to see the flow. To try it alongside an existing workspace, select **Workspaces › New workspace › Start with › Enterprise demo · 3 linked boards**. This creates an editable local copy. You can choose global or repo storage.
+
+Use **Jobs** with **All boards** selected, or start a card from an agent CLI. Only **Orchestrator** accepts new cards. Its **Intake** checks scope, rejects duplicates and records the type. Supply a prefix such as `bug:` to set the type yourself. **Triage** checks the evidence and chooses an outcome. The Step document maps that outcome to a board and step.
+
+| Request | Where it goes | What the receiving team verifies |
+| --- | --- | --- |
+| `bug: The export truncates the last row` | Bug Factory → Diagnose | Reproduce the failure, show a failing regression test and verify the original trigger and a neighbouring case after the fix. |
+| `issue: Export now uses twice the memory` | Bug Factory → Diagnose | Establish a baseline and repeat the measurement under the same conditions against an agreed target. |
+| `story: Let me export selected rows` | Dark Factory → Spec | Define the user outcome and test each acceptance criterion. |
+| `task: Update the export library` | Dark Factory → Spec | Specify the technical change and how to verify it. |
+
+**Bug Factory** asks for missing evidence before changing code. Elevated risk requires owner approval even with auto checkpoints enabled. Failed checks or verification send the card back to **Fix**. A verified correction enters **Dark Factory › Review** with its original worktree, specification, evidence and answers. It skips story planning and still receives the full review.
+
+**Dark Factory** handles review, documentation, PR creation, approval and merge for both paths. Review or approval findings go through **Build & test** on this board, including the original regression check or measurement, before another review. The card appears once, on its current board. Find questions and stopped work under **Needs you** there. PR decisions stay in **Approve**. **Jobs** gives you one list across boards.
+
+These boards perform real work when run with an agent. To explore the routes without changing a repository, open **Guide › Flow map** or use a demo card in the board editor.
+
 ## Default board routes
 
-A new card enters **Intake**. Intake sends a small, reversible change straight to **Implementation** when the card already specifies the expected behavior and how to verify it. Intake records those criteria in the card’s `spec.md`. A card that needs specification visits **Specification** first. Both paths use the same checks, review and merge steps.
+In the standalone Dark Factory template, a new card enters **Intake**. Intake sends a small, reversible change straight to **Implementation** when the card already specifies the expected behavior and how to verify it. Intake records those criteria in the card’s `spec.md`. A card that needs specification visits **Specification** first. Both paths use the same checks, review and merge steps.
 
 ```mermaid
 flowchart TD
@@ -224,17 +243,17 @@ The server keeps its data in the factory home. Set `KUGG_FACTORY_HOME` to choose
 kind: Workspace
 name: Demo Workspace
 mode: follow-template
-templates: [dark-factory]
-boards: [dark-factory]
+templates: [enterprise]
+boards: [orchestrator, bug-factory, dark-factory]
 ```
 
-The board in **Demo Workspace** is displayed as **demo-dark-factory**. Its ID stays `dark-factory` so existing card history and board links still work. An upgrade keeps workspaces already on the volume. This can leave an older **Local** workspace alongside the demo. Select **Workspaces** in the header to return to the start page and open either workspace.
+Upgrading preserves existing workspace selections. A demo that already follows `dark-factory` keeps its single **demo-dark-factory** board and its own Intake. To switch it to the linked set, choose **Settings › Overview › Edit workspace › Follow templates**, select `enterprise` in place of `dark-factory`, save and restart the server. This replaces the workspace definitions. Finish active cards first or create a separate editable copy.
 
-For a local workspace use `mode: local`. **New workspace** offers an empty workspace, a local copy of Dark Factory, a copy of an existing workspace, or a workspace that follows Dark Factory. A local workspace can import Dark Factory later under **Edit workspace**. **New board** can also copy the template under another board ID. A workspace created with the older format defaults to local.
+For a local workspace use `mode: local`. **New workspace** offers an empty workspace, a local copy of Dark Factory or the [enterprise demo](#enterprise-demo), a copy of an existing workspace, or followed templates. **Edit workspace** can import standalone Dark Factory into a local workspace. **New board** can copy it under another board ID. The linked set is installed together to keep handoffs valid. Removing a board in a followed set stops following that set and keeps the remaining boards local.
 
 | What you want | Choose | At the next server startup |
 | --- | --- | --- |
-| Test the factory shipped with this server build | **Follow template**, with `dark-factory` selected | Kugg rebuilds this workspace's definitions and workspace skills from its template list. Extra boards and custom workspace skills in that workspace can be removed. |
+| Test a packaged workflow with each server update | **Follow templates**, with `enterprise` or `dark-factory` selected | Kugg rebuilds this workspace's definitions and workspace skills from its template list. Extra boards and custom workspace skills in that workspace can be removed. |
 | Keep your changes on this server | **Local** before editing | Kugg loads your documents from disk. A template imported here is a one-time copy. |
 | Try a second version alongside a board you already imported | **New board** from template, with a different board ID in a local workspace | Both boards keep their own definitions. Importing the same template ID through **Edit workspace** is refused. |
 

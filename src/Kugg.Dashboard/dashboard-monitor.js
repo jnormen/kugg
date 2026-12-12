@@ -1180,7 +1180,7 @@ function workspaceRow(ws,view) {
 }
 
 async function removeBoard(board, ws) {
-  const follows = ws.mode === 'follow-template' && ws.templates.includes(board.workspaceId)
+  const follows = ws.mode === 'follow-template' && ws.templates.some(t=>(ws.templateSets?.[t]||[t]).includes(board.workspaceId))
   const effect = 'Kugg will archive this board, its cards and draft. Other boards and Git branches stay in place.'
     + (ws.repositoryRoot ? ' This edits the workspace YAML in your checkout.' : '')
     + (follows ? ' This stops following its template.' + (ws.templates.length === 1 ? ' The workspace will switch to local mode.' : '') : '')
@@ -1407,19 +1407,24 @@ function bindOrderedRows(rows,handle,save,focusTarget) {
 }
 
 // A workspace follows or imports boards selected from the packaged catalog.
-function templatePicker(form, available, selected) {
+function templatePicker(form, singles, selected, sets={}) {
   const box=document.createElement('fieldset')
   box.className='be-set'
   form.querySelector('[role=status]').before(box)
   const ids=[...selected]
+  const available=[...singles,...Object.keys(sets)]
+  function choices(index) {
+    const taken=new Set(ids.filter((_,i)=>i!==index).flatMap(id=>sets[id]||[id]))
+    return available.filter(id=>(sets[id]||[id]).every(board=>!taken.has(board)))
+  }
   function draw() {
-    box.innerHTML='<legend>Templates</legend>'+ids.map((id,i)=>'<div class="be-card"><select aria-label="Template '+(i+1)+'">'+available.filter(t=>t===id||!ids.includes(t)).map(t=>'<option '+(t===id?'selected ':'')+'value="'+esc(t)+'">'+esc(t)+'</option>').join('')+'</select><button type="button" class="btn quiet" aria-label="Remove template">'+actionIcon('trash')+'</button></div>').join('')
-      +(ids.length<available.length?'<button type="button" class="btn" data-add>'+buttonLabel('plus','Template')+'</button>':'')
+    box.innerHTML='<legend>Templates</legend>'+ids.map((id,i)=>'<div class="be-card"><select aria-label="Template '+(i+1)+'">'+choices(i).map(t=>'<option '+(t===id?'selected ':'')+'value="'+esc(t)+'">'+esc(t)+(sets[t]?' · '+sets[t].length+' boards':'')+'</option>').join('')+'</select><button type="button" class="btn quiet" aria-label="Remove template">'+actionIcon('trash')+'</button></div>').join('')
+      +(choices().length?'<button type="button" class="btn" data-add>'+buttonLabel('plus','Template')+'</button>':'')
     box.querySelectorAll('.be-card').forEach((row,i)=>{
       row.querySelector('select').onchange=e=>{ids[i]=e.target.value;draw()}
       row.querySelector('button').onclick=()=>{ids.splice(i,1);draw()}
     })
-    if(box.querySelector('[data-add]')) box.querySelector('[data-add]').onclick=()=>{ids.push(available.find(t=>!ids.includes(t)));draw()}
+    if(box.querySelector('[data-add]')) box.querySelector('[data-add]').onclick=()=>{ids.push(choices()[0]);draw()}
   }
   draw()
   return {ids,box}
@@ -1433,12 +1438,13 @@ function openNewWorkspaceDialog(trigger,list) {
     +'<label><span>Storage</span><select name="storage"><option value="global">Global · on this machine</option><option value="repo">Repo · create in a Git repository</option><option value="open">Repo · open existing workspace</option></select></label>'
     +'<label hidden><span data-folder-label>Repository folder</span><input name="repositoryFolder" class="mono" spellcheck="false"><small data-folder-hint></small></label>'
     +'<label><span>Name</span><input name="name" required maxlength="100" class="prose" placeholder="unSquared"></label>'
-    +'<label><span>Start with</span><select name="from"><option value="">A local copy of Dark Factory</option><option value="#empty">An empty local workspace</option><option value="#follow">Follow templates · replace definitions at startup</option>'
+    +'<label><span>Start with</span><select name="from"><option value="">A local copy of Dark Factory</option><option value="#enterprise">Enterprise demo · 3 linked boards</option><option value="#empty">An empty local workspace</option><option value="#follow">Follow templates · replace definitions at startup</option>'
     +list.filter(ws=>ws.boards.length).map(ws=>'<option value="'+esc(ws.id)+'">A copy of the boards of '+esc(ws.name)+'</option>').join('')+'</select></label>'
+    +'<small data-preset hidden>Orchestrator sends bugs and issues to Bug Factory and stories to Dark Factory. All changes meet in Review. You can edit all three boards.</small>'
     +'<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn">Cancel</button></footer></form>'
   const form=dialog.querySelector('form'), status=form.querySelector('[role=status]'), save=form.querySelector('[type=submit]')
   const available=list[0]?.availableTemplates||['dark-factory']
-  const picker=templatePicker(form,available,[available[0]])
+  const picker=templatePicker(form,available,[available[0]],list[0]?.templateSets)
   const {storage,repositoryFolder,from}=form.elements
   const updateStorage=()=>{
     const repo=storage.value!=='global', open=storage.value==='open'
@@ -1452,6 +1458,7 @@ function openNewWorkspaceDialog(trigger,list) {
     from.querySelector('[value="#follow"]').disabled=repo
     if(repo && from.value==='#follow') from.value=''
     picker.box.hidden=repo || from.value!=='#follow'
+    form.querySelector('[data-preset]').hidden=open || from.value!=='#enterprise'
     save.innerHTML=open?buttonLabel('folder','Open workspace'):buttonLabel('plus','Create workspace')
     status.textContent=''
   }
@@ -1470,6 +1477,7 @@ function openNewWorkspaceDialog(trigger,list) {
         repositoryFolder:storage.value==='global'?null:repositoryFolder.value.trim(),
         openExisting,
         copyFrom:source.startsWith('#')?null:source||null,
+        preset:source==='#enterprise'?'enterprise':null,
         empty:source==='#empty',
         mode:follow?'follow-template':'local',
         templates:follow?picker.ids:[]
@@ -1499,7 +1507,7 @@ function openRenameDialog(trigger,ws) {
     )
   if(ws.repositoryRoot) form.elements.mode.closest('label').hidden=true
   form.elements.mode.value=ws.mode
-  const picker=templatePicker(form,ws.availableTemplates,ws.templates)
+  const picker=templatePicker(form,ws.availableTemplates,ws.templates,ws.templateSets)
   const updateMode=()=>{
     picker.box.hidden=form.elements.mode.value==='local'
     form.querySelector('[name=importBoard]').closest('label').hidden=!picker.box.hidden

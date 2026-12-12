@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Kugg.Boards;
 using Kugg.Cli.Ui;
 using Kugg.Engine;
 
@@ -26,6 +27,11 @@ public sealed record BoardSnapshot(
     List<CardSnapshot>? Jobs)
 {
     public IReadOnlyList<CardSnapshot> SafeJobs => Jobs ?? [];
+    public List<BoardColumn>? Columns { get; init; }
+
+    // Older servers omit columns. In that case the server validates the entry when the request arrives.
+    [JsonIgnore]
+    public bool AcceptsMcp => Columns == null || Columns.Any(c => c.Triggers.Any(t => t.Source == ColumnTrigger.Mcp));
 }
 
 public sealed record CardActionSummary(string Id, string Label);

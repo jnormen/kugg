@@ -35,12 +35,50 @@ if (role.StartsWith("consult-", StringComparison.Ordinal))
 }
 
 var title = File.ReadAllText(Path.Combine(job, "feature.md"));
+var enterprise = title.Contains("enterprise greeting", StringComparison.Ordinal);
 var retry = prompt.Contains("Your delivery is incomplete");
 void Outcome(string value) => File.WriteAllText(output + ".outcome", value);
 const string criteria = "## Acceptance criteria\n- AC-1 **Given** a fresh checkout\n  **When** I read greeting.txt\n  **Then** I see Hello.\n  Verify: inspection — greeting.txt\n";
 string report;
 switch (role)
 {
+    case "intake" when enterprise:
+        Require(prompt.Contains("## Card type:") && !prompt.Contains("DIRECT_BUILD:"), "Missing intake types or unexpected shortcut");
+        if (prompt.Contains("Choose the card type"))
+            File.WriteAllText(output + ".type", title.StartsWith("Fast", StringComparison.Ordinal) ? "story" : "bug");
+        Outcome(title.StartsWith("Reject", StringComparison.Ordinal) ? "REJECT" : "ACCEPT");
+        report = $"## Title\n{title}\n";
+        break;
+    case "dispatcher":
+        var type = Regex.Match(prompt, @"## Card type: \w+ \((\w+)\)").Groups[1].Value;
+        Require(type.Length > 0 && prompt.Contains("intake=ACCEPT"), "Triage lacks the intake decision or card type");
+        Outcome(type.ToUpperInvariant());
+        report = $"## Classification\n{type} based on the request.\n";
+        break;
+    case "investigator":
+        if (title.StartsWith("Unclear", StringComparison.Ordinal) && !prompt.Contains("The owner has answered."))
+        {
+            Outcome("ASK");
+            report = "Which greeting is expected?";
+            break;
+        }
+        var problem = prompt.Contains("## Card type: Issue") ? "Problem and impact" : "Reproduction and expected behaviour";
+        Require(prompt.Contains("dispatcher=") && prompt.Contains("## " + problem), "Missing issue or bug fields");
+        report = $"## {problem}\nNo greeting on a new checkout.\n\n" + criteria;
+        File.WriteAllText(Path.Combine(job, "spec.md"), report);
+        Outcome("CONFIRMED");
+        break;
+    case "fixer":
+        Require(File.Exists(Path.Combine(job, "spec.md")), "Fixer lacks baseline");
+        File.WriteAllText("greeting.txt", prompt.Contains("verifier=CHANGES") ? "Hello.\n" : "Hello\n");
+        await CommitChangesAsync(job);
+        report = "Added greeting.";
+        break;
+    case "verifier":
+        Require(prompt.Contains("replay the original trigger") && prompt.Contains("checks=PASS"), "Missing independent verification");
+        Outcome(File.ReadAllText("greeting.txt").Trim() == "Hello." ? "PASS" : "CHANGES");
+        report = "Checked punctuation.";
+        break;
     case "intake":
         if (title.StartsWith("Direct greeting", StringComparison.Ordinal))
         {
@@ -64,7 +102,12 @@ switch (role)
         break;
     case "builder":
         Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("Verify: inspection"), "Builder lacks the acceptance criterion");
-        File.WriteAllText("greeting.txt", $"Hello {title}\n");
+        if (enterprise && prompt.Contains("code=CHANGES"))
+        {
+            Require(prompt.Contains("original baseline and regression test"), "Rework lost the original acceptance rules");
+            File.WriteAllText("docs/review.md", "Keep the original greeting test.\n");
+        }
+        else File.WriteAllText("greeting.txt", $"Hello {title}\n");
         await CommitChangesAsync(job);
         report = "Implemented AC-1.";
         break;
@@ -196,12 +239,14 @@ switch (role)
         report = "Second report.";
         break;
     default:
-        string[] reviewers = ["security", "code", "test", "observability", "accessibility"];
+        string[] reviewers = enterprise ? ["security", "code", "test", "observability"] :
+            ["security", "code", "test", "observability", "accessibility"];
         Require(reviewers.Contains(role), $"Unexpected test agent {role}");
         File.WriteAllText(Path.Combine(visit, role + ".started"), "");
         await WaitUntilAsync(() => reviewers.All(r => File.Exists(Path.Combine(visit, r + ".started"))), 20);
-        Outcome("PASS");
-        report = "Reviewed.";
+        var correction = role == "code" && title == "Missing enterprise greeting" && !File.Exists("docs/review.md");
+        Outcome(correction ? "CHANGES" : "PASS");
+        report = correction ? "Document the regression test." : "Reviewed.";
         break;
 }
 File.WriteAllText(output, report);

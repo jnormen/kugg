@@ -65,6 +65,28 @@ public sealed class KuggCliTests : IDisposable
     }
 
     [Fact]
+    public void RunOffersOnlyBoardsThatReceiveMcpCards()
+    {
+        var output = new StringWriter();
+        var console = AnsiConsole.Create(new AnsiConsoleSettings { Interactive = InteractionSupport.No, Out = new AnsiConsoleOutput(output) });
+        var snapshot = JsonSerializer.Deserialize<BoardsSnapshot>("""
+            {"repos":[
+                {"id":"sample/archive","name":"sample","columns":[{"triggers":[]}]},
+                {"id":"sample/desk","name":"sample","columns":[{"triggers":[{"source":"dashboard"}]}]},
+                {"id":"sample/mail","name":"sample","columns":[{},{"triggers":[{"source":"mcp"}]}]}
+            ]}
+            """, BoardJson.Options)!;
+        Assert.Equal("sample/mail", CommandHelpers.ResolveBoard(snapshot, console, null)?.Id);
+        Assert.Equal("sample/mail", CommandHelpers.ResolveBoard(snapshot, console, "sample")?.Id);
+        Assert.Null(CommandHelpers.ResolveBoard(snapshot, console, "sample/desk"));
+        Assert.Contains("mcp trigger", output.ToString());
+        var closed = snapshot with { Repos = [snapshot.SafeRepos[0]] };
+        Assert.Null(CommandHelpers.ResolveBoard(closed, console, null));
+        var legacy = snapshot with { Repos = [snapshot.SafeRepos[0] with { Columns = null }] };
+        Assert.Equal("sample/archive", CommandHelpers.ResolveBoard(legacy, console, null)?.Id);
+    }
+
+    [Fact]
     public void WatchFollowsTheOriginCardAcrossBoardsWithCollidingIds()
     {
         BoardSnapshot Board(string team, string key, params string[] ids) => new($"{team}/{key}", "", key, key, team, team, key,

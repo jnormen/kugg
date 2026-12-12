@@ -1,0 +1,51 @@
+kind: CardType
+board: bug-factory
+id: bug
+spec:
+  id: bug
+  name: Bug
+  fields:
+    - id: title
+      label: Title
+      type: text
+      description: Short summary of the task.
+    - id: reproduction
+      fillAt: diagnose
+      writer: investigator
+      label: Reproduction and expected behaviour
+      type: markdown
+      icon: bug
+      description: Describe the trigger, observed failure and expected behaviour. Separate confirmed facts from missing information.
+    - id: acceptance
+      fillAt: diagnose
+      writer: investigator
+      label: Acceptance criteria
+      type: scenarios
+      icon: test
+      description: Observable conditions for completing this bug.
+---
+kind: CardType
+board: bug-factory
+id: issue
+spec:
+  id: issue
+  name: Issue
+  fields:
+    - id: title
+      label: Title
+      type: text
+      description: Short summary of the task.
+    - id: problem
+      fillAt: diagnose
+      writer: investigator
+      label: Problem and impact
+      type: markdown
+      icon: issue
+      description: Explain the current technical problem, the evidence for it and the risk or cost of leaving it unresolved.
+    - id: acceptance
+      fillAt: diagnose
+      writer: investigator
+      label: Acceptance criteria
+      type: scenarios
+      icon: test
+      description: Observable conditions for completing this issue.

@@ -210,7 +210,7 @@ public static class Workspaces
         {
             if (Find(DemoId) is { } existing) return existing;
             var demo = Ensure(DemoId, "Demo Workspace");
-            SetMode(demo, FollowTemplateMode, ["dark-factory"]);
+            SetMode(demo, FollowTemplateMode, [BoardTemplate.Enterprise]);
             return demo;
         }
     }
@@ -227,8 +227,11 @@ public static class Workspaces
     internal static void ValidateMode(string mode, List<string> templates)
     {
         if (mode is not (LocalMode or FollowTemplateMode) ||
-            mode == FollowTemplateMode && (templates.Count == 0 || templates.Any(id => !BoardTemplate.Ids.Contains(id))))
+            mode == FollowTemplateMode && (templates.Count == 0 || templates.Any(id => string.IsNullOrEmpty(id) ||
+                !BoardTemplate.Sets.ContainsKey(id) && !BoardTemplate.Ids.Contains(id))))
             throw new InvalidDataException("Choose local, or follow a known template.");
+        if (mode == FollowTemplateMode && templates.Distinct().SelectMany(BoardTemplate.BoardsOf).GroupBy(id => id).Any(g => g.Count() > 1))
+            throw new InvalidDataException("Choose templates that do not contain the same board.");
     }
 
     internal static void SetMode(WorkspaceInfo ws, string mode, List<string> templates)
@@ -255,7 +258,7 @@ public static class Workspaces
         var model = ReadFile(workspace.Folder);
         if (model.Boards.RemoveAll(entry => Path.GetFileName(entry.TrimEnd('/')) == key) == 0)
             throw new InvalidOperationException("The board is no longer listed in this workspace.");
-        if (model.Mode == FollowTemplateMode && model.Templates.RemoveAll(id => id == key) > 0 && model.Templates.Count == 0)
+        if (model.Mode == FollowTemplateMode && model.Templates.RemoveAll(id => BoardTemplate.BoardsOf(id).Contains(key)) > 0 && model.Templates.Count == 0)
             model.Mode = LocalMode;
         return Writer.Serialize(model).ReplaceLineEndings("\n");
     }

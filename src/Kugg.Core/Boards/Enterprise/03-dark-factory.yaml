@@ -1,0 +1,26 @@
+kind: Board
+board: dark-factory
+id: dark-factory
+spec:
+  id: dark-factory
+  name: Dark Factory
+  color: "#34527e"
+  start: spec
+  instructions: ./instructions.md
+  columns: [spec, build-and-test, review, approve, needs-you, done]
+---
+kind: File
+board: dark-factory
+id: instructions.md
+spec: |
+  Specify and build stories and tasks. Review, document and deliver every change, including verified fixes from Bug Factory.
+  Use ASK with a concrete question when a decision is missing. Respect the owner's answers.
+---
+kind: File
+board: dark-factory
+id: instructions/build-and-test.md
+spec: |
+  Work from the agreed specification and verification criteria. Address every review or approval finding.
+  For a correction originally verified by Bug Factory, preserve the original baseline and regression test.
+  Recheck the trigger and the neighbouring case, or repeat the issue measurement under comparable conditions.
+  Include this evidence in the checks and acceptance reports before returning to review.

@@ -75,21 +75,27 @@ internal static class CommandHelpers
 
     public static BoardSnapshot? ResolveBoard(BoardsSnapshot snap, IAnsiConsole console, string? boardId)
     {
-        var boards = snap.SafeRepos.Where(board => string.IsNullOrEmpty(board.ConfigurationError)).ToList();
-        if (boards.Count == 0)
-        {
-            KuggTheme.Error(console, "No boards available on this Kugg server.");
-            return null;
-        }
+        var available = snap.SafeRepos.Where(board => string.IsNullOrEmpty(board.ConfigurationError)).ToList();
+        var boards = available.Where(board => board.AcceptsMcp).ToList();
 
         if (!string.IsNullOrWhiteSpace(boardId))
         {
-            var match = boards.FirstOrDefault(board =>
-                string.Equals(board.Id, boardId, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(board.Name, boardId, StringComparison.OrdinalIgnoreCase));
+            var match = available.FirstOrDefault(board => string.Equals(board.Id, boardId, StringComparison.OrdinalIgnoreCase))
+                ?? boards.FirstOrDefault(board => string.Equals(board.Name, boardId, StringComparison.OrdinalIgnoreCase));
+            if (match is { AcceptsMcp: false })
+            {
+                KuggTheme.Error(console, $"Board {Markup.Escape(boardId)} does not accept new cards from MCP. Choose a board with an mcp trigger.");
+                return null;
+            }
             if (match is null)
                 KuggTheme.Error(console, $"Board [{KuggTheme.SkyHex}]{Markup.Escape(boardId)}[/] not found.");
             return match;
+        }
+
+        if (boards.Count == 0)
+        {
+            KuggTheme.Error(console, "No board on this Kugg server accepts new cards from MCP.");
+            return null;
         }
 
         if (boards.Count == 1 || !console.Profile.Capabilities.Interactive || Console.IsInputRedirected)

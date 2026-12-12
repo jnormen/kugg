@@ -1,0 +1,92 @@
+kind: Board
+board: orchestrator
+id: orchestrator
+spec:
+  id: orchestrator
+  name: Orchestrator
+  color: "#198766"
+  start: intake
+  instructions: ./instructions.md
+  columns: [intake, triage, needs-you, rejected]
+---
+kind: Column
+board: orchestrator
+id: intake
+spec:
+  name: Intake
+  description: Check scope, duplicates and missing decisions.
+  icon: intake
+  color: var(--good)
+  emptyText: Ready for new cards
+  steps: [intake]
+  triggers: [mcp, dashboard]
+---
+kind: Column
+board: orchestrator
+id: triage
+spec:
+  name: Triage
+  description: Bugs and issues → Bug Factory · Stories and tasks → Dark Factory
+  icon: trigger
+  color: var(--t-task)
+  background: "#218676"
+  emptyText: No cards to route
+  steps: [triage]
+---
+kind: Column
+board: orchestrator
+id: rejected
+spec:
+  name: Rejected
+  description: Duplicates and requests outside the agreed scope
+  icon: done
+  color: var(--muted)
+  emptyText: No rejected cards
+  states: [rejected]
+---
+kind: Step
+board: orchestrator
+id: intake
+spec:
+  id: intake
+  name: Intake
+  agents:
+    - id: intake
+      skill: workflow/intake
+  routes:
+    - outcome: REJECT
+      when: The request is a duplicate, outside this repository or explicitly out of scope.
+      to: rejected
+    - outcome: ACCEPT
+      when: The request belongs here and the work can be classified.
+      to: triage
+---
+kind: Step
+board: orchestrator
+id: triage
+spec:
+  id: triage
+  name: Route by card type
+  agents:
+    - id: dispatcher
+      skill: workflow/triage
+  routes:
+    - outcome: BUG
+      when: A bug breaks behaviour that should already work.
+      to: workspace/bug-factory/diagnose
+    - outcome: ISSUE
+      when: An issue is an existing technical problem with measurable impact.
+      to: workspace/bug-factory/diagnose
+    - outcome: STORY
+      when: A story adds or changes user-visible behaviour.
+      to: workspace/dark-factory/spec
+    - outcome: TASK
+      when: A task is planned technical work such as an upgrade or documentation.
+      to: workspace/dark-factory/spec
+---
+kind: File
+board: orchestrator
+id: instructions.md
+spec: |
+  Intake checks scope and identifies the type. Triage sends bugs and issues to Bug Factory and planned work to Dark Factory.
+  Respect a type supplied by the owner. If scope or type is uncertain, use ASK with one concrete question before proceeding.

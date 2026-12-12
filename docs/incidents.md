@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## The CLI offered boards that could only receive handoffs
+
+**What happened.** With three boards in the demo, `kugg run` offered all three even though only one accepted new MCP cards. The CLI discarded the triggers returned by the server.
+
+**Rule.** Select an entry board by its declared source. Test a handoff destination and a dashboard-only board ahead of the eligible board, including selection by explicit ID.
+
 ## Creation was easier to find than removal
 
 **What happened.** The workspace list offered creation while deletion was an icon inside settings. A click on a generic confirmation was enough. Boards, cards and instruction files also lacked a matching removal action.

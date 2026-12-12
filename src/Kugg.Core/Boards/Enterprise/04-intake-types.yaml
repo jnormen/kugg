@@ -1,0 +1,79 @@
+kind: CardType
+board: orchestrator
+id: bug
+spec:
+  id: bug
+  name: Bug
+  fields:
+    - id: title
+      label: Title
+      type: text
+      fillAt: intake
+      writer: intake
+      description: One line, at most 140 characters. An existing behaviour fails. Identify the trigger and the expected result.
+    - id: classification
+      label: Classification
+      type: markdown
+      fillAt: triage
+      writer: dispatcher
+      description: An existing behaviour fails. Identify the trigger and the expected result. Give one reason for the route.
+---
+kind: CardType
+board: orchestrator
+id: issue
+spec:
+  id: issue
+  name: Issue
+  fields:
+    - id: title
+      label: Title
+      type: text
+      fillAt: intake
+      writer: intake
+      description: One line, at most 140 characters. A current technical problem has observable impact or risk. Name the evidence.
+    - id: classification
+      label: Classification
+      type: markdown
+      fillAt: triage
+      writer: dispatcher
+      description: A current technical problem has observable impact or risk. Name the evidence. Give one reason for the route.
+---
+kind: CardType
+board: orchestrator
+id: story
+spec:
+  id: story
+  name: Story
+  fields:
+    - id: title
+      label: Title
+      type: text
+      fillAt: intake
+      writer: intake
+      description: One line, at most 140 characters. A user gains a new or changed capability. State the intended benefit.
+    - id: classification
+      label: Classification
+      type: markdown
+      fillAt: triage
+      writer: dispatcher
+      description: A user gains a new or changed capability. State the intended benefit. Give one reason for the route.
+---
+kind: CardType
+board: orchestrator
+id: task
+spec:
+  id: task
+  name: Task
+  fields:
+    - id: title
+      label: Title
+      type: text
+      fillAt: intake
+      writer: intake
+      description: One line, at most 140 characters. Planned technical work changes tooling, configuration, structure or documentation.
+    - id: classification
+      label: Classification
+      type: markdown
+      fillAt: triage
+      writer: dispatcher
+      description: Planned technical work changes tooling, configuration, structure or documentation. Give one reason for the route.

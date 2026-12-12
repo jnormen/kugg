@@ -57,12 +57,12 @@ public static class FirstStart
             var manifest = Workspaces.ManifestPath(ws.Folder);
             var workspaceFile = Path.Combine(image.Folder, Path.GetFileName(manifest));
             File.WriteAllText(workspaceFile, WorkspaceResources.Split(BoardDefinition.ReadText(manifest)).Single(WorkspaceResources.IsWorkspace));
-            Workspaces.ReplaceBoards(image, [.. templates.Distinct()]);
-            foreach (var template in templates.Distinct())
+            var boards = templates.Distinct().SelectMany(id => BoardTemplate.Materialize(id, ws.Id == Workspaces.DemoId)).ToList();
+            Workspaces.ReplaceBoards(image, [.. boards.Select(b => b.Board)]);
+            foreach (var (board, files) in boards)
             {
-                var name = ws.Id == Workspaces.DemoId ? $"demo-{template}" : null;
-                WorkspaceDocuments.Install(image, template, BoardTemplate.Files(template, name).ToDictionary(f => f.Path, f => f.Text));
-                WorkspaceDocuments.Export(image, template);
+                WorkspaceDocuments.Install(image, board, files);
+                WorkspaceDocuments.Export(image, board);
             }
             // Decisions saved by a card are runtime data, including on a board no longer followed.
             var liveBoards = Path.GetDirectoryName(Workspaces.BoardFolder(ws, DefaultBoard))!;

@@ -6,10 +6,12 @@ namespace Kugg.Engine;
 internal static class WorkspaceSetup
 {
     public static WorkspaceInfo Create(string name, WorkspaceInfo? copyFrom = null, string mode = Workspaces.LocalMode,
-        bool empty = false, List<string>? templates = null, string? repositoryRoot = null)
+        bool empty = false, List<string>? templates = null, string? repositoryRoot = null, string? preset = null)
     {
         templates ??= [];
         Workspaces.ValidateMode(mode, templates);
+        if (preset != null && (!BoardTemplate.Sets.ContainsKey(preset) || copyFrom != null || empty || mode != Workspaces.LocalMode || templates.Count != 0))
+            throw new InvalidDataException("A workspace preset must be the only source of a local workspace.");
         if (copyFrom != null && (empty || mode == Workspaces.FollowTemplateMode))
             throw new InvalidDataException("Choose a copy, an empty workspace, or followed templates.");
         using var hold = Workspaces.Exclusive();
@@ -27,6 +29,7 @@ internal static class WorkspaceSetup
                 FirstStart.Refresh(workspace, templates);
             }
             else if (copyFrom != null) CopyBoards(copyFrom, workspace);
+            else if (preset != null) FirstStart.Refresh(workspace, [preset]);
             else if (!empty)
             {
                 BoardInstaller.Create(workspace.Folder, FirstStart.DefaultBoard);

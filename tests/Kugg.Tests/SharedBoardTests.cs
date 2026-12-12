@@ -163,7 +163,7 @@ public sealed class SharedBoardTests : IDisposable
     }
 
     [Fact]
-    public async Task FirstStart_GivesANewRepositoryAWorkspaceWithANewDarkFactoryBoard()
+    public async Task FirstStart_GivesANewRepositoryOneIntakeAndTwoConnectedFactories()
     {
         // Arrange: no default workspace yet in this run's factory folder.
         var repo = await RepositoryAsync("fresh", "https://dev.azure.com/unSquared/Store/_git/fresh");
@@ -178,8 +178,9 @@ public sealed class SharedBoardTests : IDisposable
         try
         {
             Assert.Equal(("Demo Workspace", workspace.Id, workspace.Id), (workspace.Name, again.Id, outside.Id));
-            Assert.Equal([FirstStart.DefaultBoard], Workspaces.Boards(workspace));
-            Assert.Equal("demo-dark-factory", BoardDefinition.Load(Workspaces.BoardFolder(workspace, FirstStart.DefaultBoard)).Board.Name);
+            Assert.Equal(["enterprise"], Workspaces.Settings(workspace).Templates);
+            Assert.Equal(["orchestrator", "bug-factory", "dark-factory"], Workspaces.Boards(workspace));
+            AssertEnterpriseBoards(workspace);
             Assert.Empty(CardStore.Runtime(repo, FirstStart.DefaultBoard).Board.Read().Jobs);
             Assert.False(Directory.Exists(Path.Combine(repo, "workspaces")), "the board is the workspace's, not the repository's");
             Assert.False(File.Exists(Path.Combine(repo, "kugg.md")));
@@ -190,6 +191,71 @@ public sealed class SharedBoardTests : IDisposable
             File.Delete(Path.Combine(Workspaces.Root, HomeLayout.DefaultWorkspaceFile));
             TestWorkspace.DeleteWorkspace(workspace);
         }
+    }
+
+    private static void AssertEnterpriseBoards(WorkspaceInfo workspace)
+    {
+        var boards = Workspaces.Boards(workspace).ToDictionary(key => key,
+            key => BoardDefinition.Load(Workspaces.BoardFolder(workspace, key)));
+        Assert.Equal(["Orchestrator", "Bug Factory", "Dark Factory"], boards.Values.Select(b => b.Board.Name));
+        foreach (var board in boards.Values)
+        {
+            Assert.True(File.Exists(Path.Combine(board.Folder, "config.md")));
+            var waiting = Assert.Single(board.Board.Columns, c => c.States.Contains("needs-human"));
+            Assert.Equal("Needs you", waiting.Name);
+            Assert.Contains("failed", waiting.States);
+            Assert.Contains("stopped", waiting.States);
+            foreach (var source in new[] { "dashboard", "mcp" })
+                if (board.Board.Id == "orchestrator") Assert.Equal("intake", board.EntryStep(source));
+                else Assert.Throws<InvalidDataException>(() => board.EntryStep(source));
+            foreach (var route in board.Steps.Values.SelectMany(s => s.Routes))
+                if (RouteDefinition.Handoff(route.To) is { } target)
+                    Assert.Contains(target.Step ?? boards[target.Board].Board.Start, boards[target.Board].Steps.Keys);
+        }
+        var intake = boards["orchestrator"];
+        Assert.Equal(["bug", "issue", "story", "task"], intake.TypesToClassify(intake.Steps["intake"]).Select(t => t.Id));
+        var routes = intake.Steps["triage"].Routes.ToDictionary(r => r.Outcome, r => r.To);
+        Assert.Equal("workspace/bug-factory/diagnose", routes["BUG"]);
+        Assert.Equal(routes["BUG"], routes["ISSUE"]);
+        Assert.Equal("workspace/dark-factory/spec", routes["STORY"]);
+        Assert.Equal(routes["STORY"], routes["TASK"]);
+        var fixes = boards["bug-factory"];
+        Assert.Equal("fix", fixes.Steps["checks"].Routes.Single(r => r.Outcome == "FAIL").To);
+        Assert.Equal("fix", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "CHANGES").To);
+        Assert.Equal("workspace/dark-factory/review", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "PASS").To);
+        Assert.Equal("always", fixes.Steps["diagnose"].Routes.Single(r => r.Outcome == "OWNER_APPROVAL_REQUIRED").Approval?.Mode);
+        Assert.DoesNotContain("intake", boards["dark-factory"].Steps.Keys);
+        Assert.Equal("build", boards["dark-factory"].Steps["review"].Routes.Single(r => r.Outcome == "CHANGES").To);
+    }
+
+    [Fact]
+    public void EnterpriseCopyIsEditableAndItsHandoffsSurviveReload()
+    {
+        var workspace = WorkspaceSetup.Create("Factory " + Guid.NewGuid().ToString("N"), preset: "enterprise");
+        try
+        {
+            Assert.Equal(Workspaces.LocalMode, Workspaces.Settings(workspace).Mode);
+            Assert.Empty(Workspaces.Settings(workspace).Templates);
+            AssertEnterpriseBoards(workspace);
+            WorkspaceDocuments.LoadLocal(workspace);
+            AssertEnterpriseBoards(workspace);
+            Assert.Throws<InvalidOperationException>(() => BoardRemoval.Archive(workspace, "bug-factory", "Bug Factory"));
+            Assert.Throws<InvalidDataException>(() => Workspaces.ValidateMode(Workspaces.FollowTemplateMode, ["enterprise", "dark-factory"]));
+            Assert.Throws<InvalidDataException>(() => WorkspaceSetup.Create("Conflict", empty: true, preset: "enterprise"));
+        }
+        finally { TestWorkspace.DeleteWorkspace(workspace); }
+    }
+
+    [Fact]
+    public void RemovingTheEntryBoardStopsFollowingTheSetWithoutRecreatingIt()
+    {
+        Workspaces.SetMode(_team, Workspaces.FollowTemplateMode, ["enterprise"]);
+        FirstStart.Refresh(_team, ["enterprise"]);
+        BoardRemoval.Archive(_team, "orchestrator", "Orchestrator");
+        Assert.Equal(Workspaces.LocalMode, Workspaces.Settings(_team).Mode);
+        Assert.Empty(Workspaces.Settings(_team).Templates);
+        WorkspaceDocuments.LoadLocal(_team);
+        Assert.Equal(["bug-factory", "dark-factory"], Workspaces.Boards(_team));
     }
 
     [Fact]
