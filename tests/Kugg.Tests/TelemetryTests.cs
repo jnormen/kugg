@@ -504,6 +504,8 @@ public sealed class TelemetryTests : IDisposable
     public async Task StartAsync_AnswersAnErrorNobodyExpectedWithoutItsText_And_ReportsIt()
     {
         // Arrange: a server whose list of repositories cannot be read.
+        // Even with an agent library present, scheduling must not read the checkout registry.
+        Directory.CreateDirectory(AgentStore.Root);
         var reported = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var sut = new DashboardServer(FreePort(), _root)
         {

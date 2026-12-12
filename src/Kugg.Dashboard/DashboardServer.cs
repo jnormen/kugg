@@ -175,7 +175,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     {
         _cardRuns = new CardRuns(cancellationToken, Output, CardFailed, CardRunCrashed);
         var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _scheduler = new(Context, new(Queue, Agents, OwnRunner), RunnerClock, stopping.Token, ReportFailure);
+        _scheduler = new(AllWorkspaces, new(Queue, Agents, OwnRunner), RunnerClock, stopping.Token, ReportFailure);
         var app = Build(stopping, idleExit is not null);
         try { await app.StartAsync(CancellationToken.None); }
         catch (IOException e)

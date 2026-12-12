@@ -108,8 +108,7 @@ public sealed class StandaloneAgentTests
         var clock = new Clock();
         var token = TestContext.Current.CancellationToken;
         var writer = new Writer { Wait = true };
-        var context = new DashboardContext("http://localhost/", ws.Folder, new BoardIndex(ws.Folder, () => [], () => [ws]));
-        var scheduler = new AgentScheduler(context, new(new(), writer, true), clock, token, Assert.Fail);
+        var scheduler = new AgentScheduler(() => [ws], new(new(), writer, true), clock, token, Assert.Fail);
         using (Workspaces.Exclusive())
         {
             store.Save(doc, null, clock.Now);
@@ -119,7 +118,7 @@ public sealed class StandaloneAgentTests
         clock.Now = clock.Now.AddMinutes(1);
         scheduler.Tick();
         await writer.Ready.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
-        new AgentScheduler(context, new(new(), writer, true), clock, token, Assert.Fail).Tick();
+        new AgentScheduler(() => [ws], new(new(), writer, true), clock, token, Assert.Fail).Tick();
         using (Workspaces.Exclusive())
         {
             Assert.Throws<InvalidOperationException>(() => scheduler.Start(ws, doc, "manual"));

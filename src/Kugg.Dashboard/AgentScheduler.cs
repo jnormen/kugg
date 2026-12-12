@@ -2,7 +2,7 @@ using Kugg.Boards;
 
 namespace Kugg.Dashboard;
 
-internal sealed class AgentScheduler(DashboardContext context, AgentExecution execution, TimeProvider clock,
+internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspaces, AgentExecution execution, TimeProvider clock,
     CancellationToken stopping, Action<string> warn)
 {
     private readonly Dictionary<string, (CancellationTokenSource Cancel, Task Work)> _live = [];
@@ -33,7 +33,7 @@ internal sealed class AgentScheduler(DashboardContext context, AgentExecution ex
         if (!Directory.Exists(AgentStore.Root)) { _scheduled = false; return; }
         using var hold = Workspaces.Exclusive();
         var scheduled = false;
-        foreach (var ws in context.Index.Workspaces().Where(w => w.RepositoryError == null))
+        foreach (var ws in workspaces().Where(w => w.RepositoryError == null))
         {
             var store = new AgentStore(ws);
             foreach (var id in store.Ids())

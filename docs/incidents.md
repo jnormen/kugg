@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## An unreadable checkout registry blocked scheduled agents
+
+**What happened.** With an agent directory present, a test saw the same broken registry reported by the boards API and the scheduler. The scheduler used board discovery to find workspaces, so a failed checkout lookup also stopped it from checking schedules.
+
+**Rule.** Read schedules from the host's workspace list. Skip unavailable workspaces and keep scheduling independent of checkout discovery.
+
 ## An invalid upload could replace an existing skill file
 
 **What happened.** A batch containing a valid replacement and a second file without a name returned a validation error. The first file had already been overwritten.
