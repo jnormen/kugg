@@ -1,0 +1,58 @@
+#!/bin/sh
+# Git supplies the outgoing object IDs on stdin. With no arguments, verify HEAD.
+set -eu
+
+verify_commit() (
+    commit=$1
+    echo "Kugg: checking $commit in a clean directory"
+    scratch=$(mktemp -d "${TMPDIR:-/tmp}/kugg-check.XXXXXXXX")
+    trap 'rm -rf "$scratch"' EXIT
+    trap 'exit 1' HUP INT TERM
+    git archive --format=tar --output="$scratch/source.tar" "$commit"
+    # Test fixtures create their own repositories. Never point them at the caller's index.
+    unset $(git rev-parse --local-env-vars)
+    # MSBuild and the test host must agree on a single path (macOS /var is a symlink).
+    cd -P "$scratch"
+    scratch=$PWD
+    export TMPDIR="${scratch%/*}"
+    mkdir source
+    tar -xf source.tar -C source
+    cd source
+
+    export KUGG_FACTORY_HOME="$scratch/factory"
+    # Exercise startup on a machine that has already used agents, regardless of test order.
+    mkdir -p "$KUGG_FACTORY_HOME/workspaces/.agents"
+    version=0.2.0
+    dotnet build Kugg.slnx -c Release -p:Version="$version"
+    echo "Kugg: running the full test suite with Chrome"
+    PW_CHANNEL=chrome dotnet test --solution Kugg.slnx -c Release --no-build --minimum-expected-tests 11 > "$scratch/tests.log" 2>&1 || {
+        cat "$scratch/tests.log" >&2
+        exit 1
+    }
+    tail -n 10 "$scratch/tests.log"
+
+    for package in Kugg.Cli Kugg.Runner; do
+        dotnet pack "src/$package" -c Release --no-build -p:Version="$version" -o artifacts/nuget
+        NUGET_PACKAGES="$scratch/packages" dotnet tool install "$package" --tool-path "$scratch/tools" --source "$PWD/artifacts/nuget"
+    done
+    actual=$("$scratch/tools/kugg" --version)
+    [ "$actual" = "$version" ] || { echo "Expected CLI $version, got $actual" >&2; exit 1; }
+    git init -q "$scratch/sample"
+    "$scratch/tools/kugg-runner" register "$scratch/sample"
+    python3 tools/nuget-index.py "$version"
+    echo "Kugg: verified $commit"
+)
+
+if [ "$#" -eq 0 ]; then
+    verify_commit "$(git rev-parse --verify HEAD)" </dev/null
+    exit 0
+fi
+
+checked=""
+while read -r local_ref oid remote_ref old_oid; do
+    case "$oid" in *[!0]*) ;; *) continue ;; esac # deletion
+    commit=$(git rev-parse --verify "$oid^{commit}")
+    case " $checked " in *" $commit "*) continue ;; esac
+    verify_commit "$commit" </dev/null
+    checked="$checked $commit"
+done

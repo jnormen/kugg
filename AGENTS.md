@@ -35,6 +35,8 @@ changes.
 
 Run `dotnet build Kugg.slnx -c Release` and `dotnet test --solution Kugg.slnx -c Release --no-build` from this directory. The browser tests use stable Chrome. For dashboard changes also run `PW_CHANNEL=msedge dotnet run --project tests/Kugg.Browser.Tests -c Release --no-build`.
 
+Before pushing, wait for every required local check to pass, including Edge for dashboard changes. Use [tools/pre-push](tools/pre-push) as the Git hook or run it manually on the committed HEAD if the hook is absent. It builds and tests a clean copy of each outgoing tip and verifies both packages. Never bypass a failed check. When a failure depends on test order, reproduce the triggering state in the test itself.
+
 Keep all build inputs under this solution root. The CLI, server and worker share Kugg.Core's embedded content under `src/Kugg.Core/Boards`. Place global skills in `Skills`, workspace defaults in `Guidelines` and the chat launcher in `Chat/factory`. Keep referenced files beside their skill. Check packaging with `FactoryArchitectureTests` and the consuming board tests. The Docker context and Aspire working directory are the solution root.
 
 ## Incidents

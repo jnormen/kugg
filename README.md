@@ -127,6 +127,10 @@ Install stable Chrome for the full suite. Edge is needed for the second browser 
 
 The last command uses shell environment syntax. In PowerShell, set `$env:PW_CHANNEL = 'msedge'` first.
 
+Run `./tools/pre-push` to check the committed HEAD in a temporary directory. It runs the Release build, full Chrome and core suites, installs both local packages and checks the NuGet index generation. The test factory starts with an empty agent library already present. Dashboard changes also require the separate Edge run above.
+
+To run this automatically for each outgoing commit tip in a clone with the default Git hooks directory and no existing pre-push hook, run `install -m 755 tools/pre-push "$(git rev-parse --git-path hooks/pre-push)"` from a POSIX shell. Repeat after changing the script. If you already have a hook, integrate the checks there and preserve Git's standard input.
+
 The [tools/](tools/) directory holds the manual screenshot tools. `Kugg.TestAgent`
 is the local stand-in for agents in the automated workflow tests. Documentation diagrams stay as Mermaid source and render
 offline in the handbook and HTML plan; no generated diagram files are needed.

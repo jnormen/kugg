@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A locally green run missed a scheduler failure before push
+
+**What happened.** The telemetry test passed locally when it ran before the agent directory existed. In build #6 another test had already created the directory, activating the scheduler. The follow-up push went out while local browser checks were still running.
+
+**Rule.** Arrange the triggering state in the regression test. Check the outgoing commit in a clean directory with an existing agent library and wait for all required local results before pushing.
+
 ## An unreadable checkout registry blocked scheduled agents
 
 **What happened.** With an agent directory present, a test saw the same broken registry reported by the boards API and the scheduler. The scheduler used board discovery to find workspaces, so a failed checkout lookup also stopped it from checking schedules.
