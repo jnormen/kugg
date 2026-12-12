@@ -88,14 +88,24 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");
         var rows = page.Locator("#board .board-row");
         await Expect(rows.Locator(".board-row-head h2")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory"]);
-        await Expect(rows.Last).ToBeInViewportAsync();
+        await Expect(rows.Last.Locator(".board-row-head")).ToBeInViewportAsync();
+        await Expect(rows.First.Locator(".board-summary")).ToContainTextAsync("0 cards");
+        await rows.First.Locator(".board-name").ClickAsync();
+        await Expect(rows.First.Locator("[data-fold]")).ToHaveAttributeAsync("aria-expanded", "false");
+        await page.ReloadAsync();
+        await Expect(rows.First.Locator("[data-fold]")).ToHaveAttributeAsync("aria-expanded", "false");
+        await rows.First.Locator("[data-fold]").PressAsync("Enter");
+        await Expect(rows.First.Locator("[data-fold]")).ToBeFocusedAsync();
         await Expect(rows.Locator("[aria-label='Needs you']")).ToHaveCountAsync(3);
         await Expect(rows.Locator(".lane-trigger")).ToHaveCountAsync(1);
         foreach (var width in new[] { 1440, 390 })
         {
             await page.SetViewportSizeAsync(width, 900);
             Assert.True(await rows.Locator(".board-row-lanes").EvaluateAllAsync<bool>(
-                "rows => rows.every(el => el.scrollWidth <= el.clientWidth + 1)"));
+                "rows => rows.every(el => el.clientHeight >= 300 && el.scrollWidth <= el.clientWidth + 1)"));
+            await rows.Last.Locator(".board-row-lanes").ScrollIntoViewIfNeededAsync();
+            await Expect(rows.Last.Locator(".board-row-lanes")).ToBeInViewportAsync();
+            Assert.True(await page.Locator("#board").EvaluateAsync<bool>("el => el.scrollTop > 0"));
         }
         await page.Locator("#new-card").ClickAsync();
         await Expect(page.Locator("#composer select[name=board] option")).ToHaveCountAsync(1);

@@ -47,43 +47,49 @@ header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; back
 .board:empty + #unplaced { max-height: 100%; }
 .board { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 1fr); gap: 14px; padding: 18px 22px; overflow-x: auto; min-height: 0; }
 /* Several boards at once: a row per board, and each board's columns have the board's colour behind them. */
-.board.by-board { display: block; overflow: auto; }
-.board-row { display: flex; flex-direction: column; min-height: 100%; padding: 0 0 20px; }
-.board-row + .board-row { border-top: 1.5px dashed var(--line-strong); padding-top: 16px; }
+/* A single vertical scroll surface. Each open row grows with its busiest column. */
+.board.by-board { display: flex; flex-direction: column; gap: 0; overflow: auto; padding-block: 0 18px; scroll-padding-top: 56px; }
+.board-row { display: flex; flex-direction: column; flex: 1 0 auto; min-width: 0; padding-bottom: 18px; }
+.board-row + .board-row { border-top: 1px solid var(--line); }
 .board-row:last-child { padding-bottom: 0; }
-.board-row.closed { min-height: 0; padding-bottom: 6px; }
-.board-row.closed .board-row-head { padding-bottom: 2px; }
-.board-fold { flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
-.board-fold svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-@media (hover: hover) and (pointer: fine) { .board-fold:hover { color: var(--text); background: var(--sunken); } }
-.board-row-head .c-state { margin: 0; font-size: 12px; white-space: nowrap; }
+.board-row.closed { flex: none; padding-bottom: 0; }
+.board-row-head { position: sticky; top: 0; z-index: 3; background: var(--bg); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 0; min-width: 0; }
+.board-row-head h2 { margin: 0; font-size: 15px; font-weight: 650; min-width: 0; max-width: calc(100% - 38px); }
+.board-fold { display: flex; align-items: center; gap: 9px; max-width: 100%; min-height: 34px; padding: 0 6px; border: 0; border-radius: 6px; background: none; font: inherit; cursor: pointer; }
+.board-fold > svg { flex: none; width: 16px; height: 16px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.board-fold .ico { color: var(--bc); display: grid; place-items: center; }
+.board-fold .board-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) { .board-fold:hover { background: var(--sunken); } }
+.board-row-head small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.board-summary { display: flex; flex-wrap: wrap; align-items: center; margin-left: auto; gap: 5px 16px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.board-summary > span { white-space: nowrap; }
+.board-row-head .c-state { margin: 0; font-size: 12px; }
 .board-row-head .c-state.on { color: var(--accent); }
 .board-row-head .c-state.on i { background: var(--accent); }
 .board-needs { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px 0 8px; border-radius: 999px; background: var(--attn-soft); color: var(--attn); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .board-needs i { width: 8px; height: 8px; border-radius: 50%; background: var(--attn); animation: beat 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .board-needs i { animation: none; } }
-.board-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; padding: 2px 2px 10px; min-width: 0; }
-.board-row-head .ico { color: var(--bc); display: grid; place-items: center; }
-.board-row-head h2 { margin: 0; font-size: 14px; font-weight: 700; min-width: 0; max-width: calc(100% - 70px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.board-row-head small { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.board-row-head .count { min-width: 26px; height: 22px; padding: 0 8px; border-radius: 999px; display: grid; place-items: center; background: var(--sunken); color: var(--muted); font-size: 11.5px; }
 .board-info { flex: none; width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--line-strong); background: none; color: var(--muted); font: 600 11px/1 inherit; cursor: pointer; display: grid; place-items: center; }
 .board-info[aria-expanded="true"] { color: var(--bc); border-color: var(--bc); }
 @media (hover: hover) and (pointer: fine) { .board-info:hover { color: var(--bc); border-color: var(--bc); } }
 .board-row-purpose { margin: 0 2px 12px; color: var(--muted); font-size: 12.5px; max-width: 90ch; white-space: pre-line; }
-.board-row-lanes { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 1fr); gap: 14px; overflow-x: auto; align-items: stretch; }
-/* Show the complete flow in an empty workspace. Once cards arrive each open board gets its normal height. */
-.board.by-board:not(:has(.card)) .board-row { min-height: 0; }
-.board.by-board:not(:has(.card)) .board-row-lanes { flex: none; grid-auto-columns: minmax(154px, 1fr); gap: 10px; }
-.board.by-board:not(:has(.card)) .lane-head { padding-inline: 10px; gap: 5px; }
-.board.by-board:not(:has(.card)) .lane-head h2 { font-size: 11.5px; letter-spacing: .04em; }
-.board.by-board:not(:has(.card)) .lane-empty { padding-block: 12px; color: var(--muted); }
-.board.by-board:not(:has(.card)) .lane-sub { padding-inline: 10px; color: var(--muted); }
-@media (max-width: 760px) {
-  .board.by-board:not(:has(.card)) .board-row-lanes { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr)); }
-  .board.by-board:not(:has(.card)) .lane-body { display: none; }
+.board-row-lanes { flex: 1 0 auto; min-height: clamp(300px, 50dvh - 132px, 336px); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(232px, 1fr); gap: 14px; overflow-x: auto; align-items: stretch; }
+#board.by-board .lane-body { flex: 1 0 auto; overflow: visible; }
+.board-row .lane-empty { margin-block: auto; padding-block: 16px; color: var(--muted); }
+.board-row .lane-sub { color: var(--muted); }
+.board-row-lanes:not(:has(.card)) { grid-auto-columns: minmax(154px, 1fr); gap: 12px; }
+.board-row .lane { container-type: inline-size; }
+@container (width < 216px) {
+  .board-row .lane-head { padding-inline: 10px; gap: 5px; }
+  .board-row .lane-head h2 { font-size: 11.5px; letter-spacing: .025em; }
+  .board-row .lane-sub { padding-inline: 10px; }
 }
-.board-row .lane { min-height: 0; }
+@media (max-width: 760px) {
+  .board.by-board { scroll-padding-top: 82px; }
+  .board-summary { flex-basis: 100%; margin-left: 6px; gap: 4px 12px; }
+  .board-row-lanes:not(:has(.card)) { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr)); gap: 10px; }
+  .board-row-lanes:not(:has(.card)) .lane-body { display: none; }
+}
 .lane { display: flex; flex-direction: column; background: var(--lane); border-radius: 8px; min-height: 0; }
 .lane-head { display: flex; align-items: center; gap: 9px; padding: 14px 16px 12px; }
 .lane-head .ico { color: var(--lc); display: grid; place-items: center; }

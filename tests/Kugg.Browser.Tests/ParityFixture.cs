@@ -293,18 +293,45 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         await CheckAsync("laneHeights", new object?[] { 1, 1, 1 }, "the columns of one board are equally tall");
         await DefineAsync("const boardRows = () => [...doc.querySelectorAll('#board .board-row')]");
         await CheckAsync("[...doc.querySelectorAll('#board .lane-trigger')].map(m => [m.closest('.lane').getAttribute('aria-label'), m.getAttribute('aria-label'), [...m.querySelectorAll('.lane-tip-row')].map(r => [r.textContent, !!r.querySelector('svg')])])", new object?[] { new object?[] { "Kalle Anka", "New cards come in here from: An agent CLI, jira", new object?[] { new object?[] { "An agent CLI", true }, new object?[] { "jira", true } } } }, "only a column with triggers has the mark, and it names where its new cards come from");
-        await DefineAsync("const pageTall = (() => { const b = doc.querySelector('#board'), cs = page.getComputedStyle(b); return b.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) })()");
-        await CheckAsync("boardRows().map(row => Math.round(row.getBoundingClientRect().height) >= Math.round(pageTall) - 1)", new object?[] { true, true, true }, "an open board is a full page tall");
+        await CheckAsync("boardRows().every(row => row.querySelector('.board-row-lanes').clientHeight >= 300)", true, "open boards have room for a card even when their columns are empty");
+        await DefineAsync("""
+        const initialJobs = board.repos.map(r => r.jobs)
+        const extraBoards = Array.from({length:7}, (_,i) => ({...custom, workspaceId:'extra'+i, id:'alpha/extra'+i, jobs:[]}))
+        board.repos.push(...extraBoards)
+        for(const r of board.repos) r.jobs = []
+        """);
+        await page.EvaluateAsync("draw()");
+        await DefineAsync("const emptyHeights = boardRows().map(r => r.offsetHeight); repo.jobs = [entry]");
+        await page.EvaluateAsync("draw()");
+        await CheckAsync("boardRows().length === 10 && boardRows().slice(1).every((r,i) => r.offsetHeight === emptyHeights[i+1])", true, "the first card leaves the other nine empty boards at their original height");
+        await DefineAsync("board.repos.splice(3); board.repos.forEach((r,i) => r.jobs = initialJobs[i])");
+        await page.EvaluateAsync("draw()");
         await DefineAsync("const tintsOf = row => [...new Set([...row.querySelectorAll('.lane')].map(l => l.style.getPropertyValue('--tint')))]");
         await CheckAsync("boardRows().map(tintsOf)", new object?[] { new object?[] { "" }, new object?[] { "#6f93c4" }, new object?[] { "#6fae8f" } }, "a column takes the board’s colour unless it has a background of its own, and a board without a colour is not tinted");
         await DefineAsync("""
         const fold = async row => { active = null; row.querySelector('[data-fold]').click(); if (active) await active.finished }
         localStorage.removeItem('factory.boards.closed')
+        const scrollArea = doc.querySelector('#board')
+        const firstHeight = boardRows()[0].offsetHeight
+        beta.jobs = Array.from({length:8}, (_,i) => ({...placed('30'+i+'-busy', 'review', 1, 2), live:true}))
+        beta.jobs.push(placed('310-wait', 'needs-human', 1, 2), placed('311-done', 'done', 1, 2))
         """);
+        await page.EvaluateAsync("draw()");
+        await CheckAsync("boardRows()[0].offsetHeight === firstHeight && boardRows()[1].offsetHeight > scrollArea.clientHeight", true, "only the board with overflowing cards grows");
+        await CheckAsync("Array.from(boardRows()[1].querySelectorAll('.lane-body')).every(el => el.scrollHeight <= el.clientHeight + 1)", true, "all cards fit without nested vertical scrollbars");
+        await page.EvaluateAsync("scrollArea.scrollTop += boardRows()[1].getBoundingClientRect().top - scrollArea.getBoundingClientRect().top + 350");
+        await DefineAsync("const headingOffset = () => boardRows()[1].querySelector('.board-row-head').getBoundingClientRect().top - scrollArea.getBoundingClientRect().top");
+        await CheckAsync("Math.abs(headingOffset()) <= 1", true, "a long board keeps its heading in reach");
         await page.EvaluateAsync("fold(boardRows()[1])");
+        await CheckAsync("""
+            Math.abs(headingOffset()) <= 1 || (scrollArea.scrollTop + scrollArea.clientHeight >= scrollArea.scrollHeight - 1
+                && headingOffset() >= 0 && headingOffset() + boardRows()[1].offsetHeight <= scrollArea.clientHeight)
+            """, true, "a folded heading stays pinned or fully visible at the end of the scroll range");
+        await CheckAsync("[...boardRows()[1].querySelectorAll('.board-summary span')].map(el=>el.textContent)", new[] { "10 cards", "8 running", "1 needs you", "1 finished" }, "the collapsed heading summarizes the board");
         await CheckAsync("""[boardRows()[1].querySelectorAll('.lane').length, boardRows()[1].querySelector('h2').textContent, /^\d+ running$/.test(boardRows()[1].querySelector('.c-state').textContent), boardRows()[1].querySelector('[data-fold]').getAttribute('aria-expanded')]""", new object?[] { 0, await page.EvaluateAsync<JsonElement>("beta.workspaceName || beta.name"), true, "false" }, "a folded board keeps its heading with the number of running cards, and hides its columns");
         await CheckAsync("boardRows()[1].getBoundingClientRect().height < 60", true, "a folded board is one row tall");
         await page.EvaluateAsync("fold(boardRows()[1])");
+        await page.EvaluateAsync("scrollArea.scrollTop = 0");
         await DefineAsync("localStorage.removeItem('factory.boards.closed')");
         await CheckAsync("boardRows()[1].querySelectorAll('.lane').length", await page.EvaluateAsync<JsonElement>("beta.columns.length"), "unfolding a board shows its columns again");
         await DefineAsync("beta.jobs = [placed('205-check', 'acceptance', 5, 5)]");

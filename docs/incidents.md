@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Empty boards crowded the top of the dashboard
+
+**What happened.** The empty workspace layout compressed every board into a short strip. Adding the first card anywhere in the workspace made every open board a full screen tall.
+
+**Rule.** Give open boards a common minimum height and let each grow with its own cards. Test the first card, a long column, scrolling and collapsing while the board heading is pinned.
+
 ## The installed demo still showed one board after saving Enterprise
 
 **What happened.** A new demo used Enterprise, but the original installer had already selected Dark Factory for existing users. Changing the template saved the manifest alone. The old browser test even expected one board after saving. Restarting appended new boards after the existing delivery board.

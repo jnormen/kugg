@@ -140,7 +140,7 @@ function updateBoardNodes(container, html) {
       for(const attr of next.attributes)if(el.getAttribute(attr.name)!==attr.value)el.setAttribute(attr.name,attr.value)
       // Only containers whose children are separate board parts need reconciliation. Inside a
       // part, replace changed content while keeping sibling buttons and animation layers intact.
-      if(el.matches('article.card, .lane, .lane-body, .board-row, .board-row-lanes'))sync(el,next)
+      if(el.matches('article.card, .lane, .lane-body, .board-row, .board-row-lanes, .board-row-head, .board-row-head h2'))sync(el,next)
       else {
         const content=next.innerHTML
         if(boardPartContent.get(el)!==content && el.innerHTML!==content)el.innerHTML=content
@@ -512,13 +512,15 @@ function render() {
   // A picked card that this board no longer draws lets go, so the board is never all grey.
   if (boardFocus && !jobs.some(e => e.repo.id === boardFocus.repo && e.job.id === boardFocus.job)) boardFocus = null
   const count = (f) => jobs.filter(f).length
-  const running = count((e) => working(e.job) && e.live && !prIsWaiting(e.job))
+  const isRunning = e => working(e.job) && e.live && !prIsWaiting(e.job)
+  const running = count(isRunning)
   const waiting = jobs.filter(needsYou)
   const lanes = boardLanes()
   const success = ['merged', 'done'].filter(s => lanes.some(l => l.stages.includes(s)))
   if (!success.length) success.push('done')
   const completion = success.length > 1 ? 'finished' : success[0]
-  const completed = count(e => success.includes(e.job.stage))
+  const isFinished = e => success.includes(e.job.stage)
+  const completed = count(isFinished)
   const cost = spent(jobs)
   setHtml($('kpis'), `<div class="kpi"><b>${running}</b><span>running</span></div>
     <div class="kpi ${waiting.length ? 'hot' : ''}"><b>${waiting.length}</b><span>need you</span></div>
@@ -555,12 +557,21 @@ function render() {
       const purpose = (repo.purpose || '').replace(/^#+\s*/gm, '').trim()
       const open = openPurposes.has(repo.id)
       const closed = closedBoards.has(repo.id)
-      const busy = mine.filter((e) => working(e.job) && e.live).length
+      const busy = mine.filter(isRunning).length
+      const finished = mine.filter(isFinished).length
       const waits = mine.filter(needsYou).length
       return `<section class="board-row ${closed ? 'closed' : ''}" data-row="${esc(repo.id)}" style="--bc:${esc(repo.color || 'var(--line-strong)')}" aria-label="${esc(boardTitle(repo))}">
-        <div class="board-row-head"><button type="button" class="board-fold" data-fold="${esc(repo.id)}" aria-expanded="${!closed}" title="${closed ? 'Show this board' : 'Hide this board'}">${svgLine(closed ? 'm6 9 6 6 6-6' : 'm18 15-6-6-6 6')}</button><span class="ico">${icon('board')}</span><h2>${esc(repo.workspaceName || repo.name)}</h2><small>${esc(ownerName(repo))}</small><span class="count" title="Cards on this board">${mine.length}</span><span class="c-state ${busy ? 'on' : ''}" title="Cards an agent works on now"><i></i>${busy} running</span>${
-          waits ? `<span class="board-needs" title="Cards on this board that wait for you"><i></i>${waits} need${waits === 1 ? 's' : ''} you</span>` : ''}${
-          purpose ? `<button type="button" class="board-info" data-purpose="${esc(repo.id)}" aria-expanded="${open}" title="What this board is for">i</button>` : ''}</div>
+        <div class="board-row-head">
+          <h2><button type="button" class="board-fold" data-fold="${esc(repo.id)}" aria-expanded="${!closed}" title="${closed ? 'Expand' : 'Collapse'} ${esc(repo.workspaceName || repo.name)}">${svgLine(closed ? 'm9 6 6 6-6 6' : 'm6 9 6 6 6-6')}<span class="ico">${icon('board')}</span><span class="board-name">${esc(repo.workspaceName || repo.name)}</span></button></h2>
+          ${activeWorkspace ? '' : `<small>${esc(ownerName(repo))}</small>`}
+          ${purpose ? `<button type="button" class="board-info" data-purpose="${esc(repo.id)}" aria-expanded="${open}" aria-label="About ${esc(repo.workspaceName || repo.name)}" title="What this board is for">i</button>` : ''}
+          <div class="board-summary">
+            <span>${mine.length} card${mine.length === 1 ? '' : 's'}</span>
+            <span class="c-state ${busy ? 'on' : ''}"><i></i>${busy} running</span>
+            ${waits ? `<span class="board-needs"><i></i>${waits} need${waits === 1 ? 's' : ''} you</span>` : ''}
+            <span>${finished} finished</span>
+          </div>
+        </div>
         ${purpose && open ? `<p class="board-row-purpose">${esc(purpose.length > 400 ? purpose.slice(0, 400) + '…' : purpose)}</p>` : ''}
         ${closed ? '' : `<div class="board-row-lanes">${workspaceLanes(repo).map((lane) => laneHtml(lane, mine.filter((e) => laneKey(e) === lane.key).sort(boardOrder), repo.id + '|' + lane.key)).join('')}</div>`}</section>`
     }).join('')
@@ -2461,15 +2472,25 @@ document.addEventListener('click', async (e) => {
   if (stop) { e.stopPropagation(); return stopCard(stop) }
   const fold = e.target.closest('[data-fold]')
   if (fold) {
-    if (!closedBoards.delete(fold.dataset.fold)) closedBoards.add(fold.dataset.fold)
+    const top = fold.getBoundingClientRect().top
+    if (!closedBoards.delete(fold.dataset.fold)) {
+      closedBoards.add(fold.dataset.fold)
+      openPurposes.delete(fold.dataset.fold)
+    }
     localStorage.setItem('factory.boards.closed', JSON.stringify([...closedBoards]))
-    return render()
+    render()
+    // Keep the summary under the pointer when folding a long board from its sticky heading.
+    if (fold.isConnected) $('board').scrollTop += fold.getBoundingClientRect().top - top
+    return
   }
   const purpose = e.target.closest('[data-purpose]')
   if (purpose) {
     // What the board is for, under its name: shown and hidden by the i beside it.
-    if (!openPurposes.delete(purpose.dataset.purpose)) openPurposes.add(purpose.dataset.purpose)
-    return render()
+    const show = !openPurposes.delete(purpose.dataset.purpose)
+    if (show) openPurposes.add(purpose.dataset.purpose)
+    render()
+    if (show) purpose.closest('.board-row').querySelector('.board-row-purpose')?.scrollIntoView({block:'nearest'})
+    return
   }
   const copyCli = e.target.closest('[data-copy-cli]')
   if (copyCli) { e.stopPropagation(); copyToClipboard(takeoverCommand(copyCli.dataset.repo, copyCli.dataset.job), copyCli); return }
