@@ -84,17 +84,17 @@ internal sealed partial class LiveChecks(IPage page, HttpClient http)
         await Click("#drawer [data-close]");
 
         await Go("/#view-skills");
-        await Find("[data-skill-new=workspace]").First.ClickAsync();
-        var dialog = page.GetByRole(AriaRole.Dialog);
+        await Find("[data-skill-new]").ClickAsync();
+        var dialog = Find(".lib-editor");
         await dialog.Locator("input[name=name]").FillAsync("browser-check");
         await dialog.Locator("textarea[name=body]").FillAsync("First version");
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Save skill" }).ClickAsync();
-        var row = Find("details[data-skill-scope=workspace][data-skill-id=browser-check]");
-        await Expect(row.Locator("pre")).ToHaveTextAsync("First version");
-        await row.GetByRole(AriaRole.Button, new() { Name = "Edit skill" }).ClickAsync();
+        var row = Find("[data-skill-scope=workspace][data-skill-id=browser-check][aria-current=true]");
+        await Expect(Find(".lib-content .md")).ToHaveTextAsync("First version");
+        await Find("[data-edit]").ClickAsync();
         await dialog.Locator("textarea[name=body]").FillAsync("Second version");
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Save skill" }).ClickAsync();
-        await Expect(row.Locator("pre")).ToHaveTextAsync("Second version");
+        await Expect(Find(".lib-content .md")).ToHaveTextAsync("Second version");
         var wsId = await row.GetAttributeAsync("data-skill-ws");
         Task<HttpStatusCode> Save(string id, string? original, string? origin = null) =>
             Post("/api/skills/save", new { scope = "workspace", workspace = wsId, id, content = "Stale draft", original }, origin);

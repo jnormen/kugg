@@ -20,20 +20,17 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
             var page = await context.NewPageAsync();
             await page.GotoAsync(workspace.Url + "/#view-skills");
 
-            // Both Global and Workspace sections render with folder headings.
-            await Expect(page.Locator(".skill-group h2").First).ToContainTextAsync("Global skills");
-            await Expect(page.Locator(".skill-group .skill-folder code").Filter(new() { HasText = "experts/" }).First).ToBeVisibleAsync();
-            await Expect(page.Locator(".skill-group .skill-folder code").Filter(new() { HasText = "workflow/" }).First).ToBeVisibleAsync();
-            await Expect(page.Locator(".skill-group .skill-folder code").Filter(new() { HasText = "review/" }).First).ToBeVisibleAsync();
-            await Expect(page.Locator(".skill-group .skill-folder code").Filter(new() { HasText = "guidelines/" }).First).ToBeVisibleAsync();
-            // No Agents tab remains in Settings.
-            await Expect(page.Locator("#settings-tabs [data-monitor=agents]")).ToHaveCountAsync(0);
+            foreach (var folder in new[] { "experts", "workflow", "review", "guidelines" })
+                await Expect(page.Locator(".lib-folder").Filter(new() { HasText = folder })).ToBeVisibleAsync();
+            await Expect(page.Locator("#settings-tabs :is([data-monitor=agents],[data-monitor=skills],[data-monitor=memory])")).ToHaveCountAsync(0);
+            await Expect(page.Locator(".factory-rail [data-monitor=skills]")).ToHaveAttributeAsync("aria-current", "page");
+            await Expect(page.Locator(".factory-rail [data-monitor=memory]")).ToHaveCountAsync(1);
 
             if (dark)
             {
                 // 1. Create a workspace expert skill with subagent frontmatter.
-                await page.Locator("[data-skill-new=workspace]").First.ClickAsync();
-                var dialog = page.GetByRole(AriaRole.Dialog);
+                await page.Locator("[data-skill-new]").First.ClickAsync();
+                var dialog = page.Locator(".lib-editor");
                 await dialog.Locator("select[name=folder]").SelectOptionAsync("experts");
                 await dialog.Locator("input[name=name]").FillAsync("java-architect");
                 await dialog.Locator("textarea[name=body]").FillAsync("""
@@ -49,13 +46,14 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
                     Review JVM design decisions without editing files.
                     """);
                 await dialog.GetByRole(AriaRole.Button, new() { Name = "Save skill" }).ClickAsync();
-                var expertRow = page.Locator("details[data-skill-scope=workspace][data-skill-id='experts/java-architect']");
+                var expertRow = page.Locator("[data-skill-scope=workspace][data-skill-id='experts/java-architect']");
                 await Expect(expertRow).ToBeVisibleAsync();
-                await Expect(expertRow.Locator("summary")).ToContainTextAsync("tools: Read, Grep, Glob");
-                await Expect(expertRow.Locator("summary")).ToContainTextAsync("models: sonnet");
+                await Expect(page.Locator(".lib-content dl")).ToContainTextAsync("Read, Grep, Glob");
+                await Expect(page.Locator(".lib-content dl")).ToContainTextAsync("sonnet");
 
                 // 2. Upload a companion file into the new skill.
-                await expertRow.GetByRole(AriaRole.Button, new() { Name = "Upload file" }).ClickAsync();
+                await page.Locator("[data-section=Files]").ClickAsync();
+                await page.Locator("[data-upload]").ClickAsync();
                 var uploadDialog = page.GetByRole(AriaRole.Dialog);
                 await uploadDialog.Locator("input[type=file]").SetInputFilesAsync(new FilePayload
                 {
@@ -64,13 +62,24 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
                     Buffer = Encoding.UTF8.GetBytes("# JVM Checklist\n- Check thread pools.\n")
                 });
                 await uploadDialog.GetByRole(AriaRole.Button, new() { Name = "Upload" }).ClickAsync();
-                var chip = expertRow.Locator(".skill-files button").Filter(new() { HasText = "checklist.md" });
+                var chip = page.Locator(".skill-files button").Filter(new() { HasText = "checklist.md" });
                 await Expect(chip).ToBeVisibleAsync();
                 await chip.ClickAsync();
-                await Expect(expertRow.Locator("pre")).ToContainTextAsync("Check thread pools.");
+                await Expect(page.Locator(".lib-code")).ToContainTextAsync("Check thread pools.");
+                await page.Locator("[data-edit]").ClickAsync();
+                await dialog.Locator("textarea").FillAsync("Check pool sizes.");
+                await dialog.GetByText("Save file").ClickAsync();
+                await Expect(page.Locator(".lib-code")).ToContainTextAsync("Check pool sizes.");
+                await page.Locator("[data-remove]").ClickAsync();
+                await page.GetByText("No, keep it").ClickAsync();
+                await Expect(chip).ToBeVisibleAsync();
+                await page.Locator("[data-remove]").ClickAsync();
+                await LiveChecks.ConfirmDialogAsync(page);
+                await Expect(page.Locator(".lib-code")).ToContainTextAsync("Java Architect");
+                await Expect(chip).ToHaveCountAsync(0);
 
                 // 3. Upload a new skill file (.md) into a custom workspace folder.
-                await page.Locator("[data-skill-upload=workspace]").First.ClickAsync();
+                await page.Locator("[data-skill-upload]").First.ClickAsync();
                 var folderUpload = page.GetByRole(AriaRole.Dialog);
                 await folderUpload.Locator("select[name=folder]").SelectOptionAsync("+custom");
                 await folderUpload.Locator("input[name=customFolder]").FillAsync("team-java");
@@ -81,15 +90,15 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
                     Buffer = Encoding.UTF8.GetBytes("---\nname: Spring Rules\ndescription: Spring Boot guidelines.\n---\nUse constructor injection.\n")
                 });
                 await folderUpload.GetByRole(AriaRole.Button, new() { Name = "Upload" }).ClickAsync();
-                var uploadedRow = page.Locator("details[data-skill-scope=workspace][data-skill-id='team-java/spring-rules']");
+                var uploadedRow = page.Locator("[data-skill-scope=workspace][data-skill-id='team-java/spring-rules']");
                 await Expect(uploadedRow).ToBeVisibleAsync();
 
-                // 4. Leave Settings -> Skills and return: view must redraw cleanly.
+                // 4. Leave Skills and return: view must redraw cleanly.
                 await page.GotoAsync(workspace.Url + "/#view-jobs");
-                await Expect(page.Locator("[data-skill-new=global]")).ToHaveCountAsync(0);
+                await Expect(page.Locator("[data-skill-new]")).ToHaveCountAsync(0);
                 await page.GotoAsync(workspace.Url + "/#view-skills");
-                await Expect(page.Locator("details[data-skill-scope=workspace][data-skill-id='experts/java-architect']")).ToBeVisibleAsync();
-                await Expect(page.Locator("details[data-skill-scope=workspace][data-skill-id='team-java/spring-rules']")).ToBeVisibleAsync();
+                await Expect(page.Locator("[data-skill-scope=workspace][data-skill-id='experts/java-architect']")).ToBeVisibleAsync();
+                await Expect(page.Locator("[data-skill-scope=workspace][data-skill-id='team-java/spring-rules']")).ToBeVisibleAsync();
 
                 // 5. Verify layout at 1440px and 390px in both system and wide fonts.
                 await BrowserLayout.CheckAsync(page, "skills library (dark)", allSizes: true);
@@ -107,10 +116,21 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
 
                 // 7. Delete the uploaded custom skill and verify removal.
                 await page.GotoAsync(workspace.Url + "/#view-skills");
-                var toDelete = page.Locator("details[data-skill-scope=workspace][data-skill-id='team-java/spring-rules']");
-                await toDelete.Locator("summary").ClickAsync();
-                await toDelete.GetByRole(AriaRole.Button, new() { Name = "Delete skill" }).ClickAsync();
+                var toDelete = page.Locator("[data-skill-scope=workspace][data-skill-id='team-java/spring-rules']");
+                await page.SetViewportSizeAsync(390, 800);
+                await toDelete.ClickAsync();
+                await Expect(page.Locator(".lib-title")).ToContainTextAsync("Spring Rules");
+                await page.Locator("[data-remove]").ClickAsync();
+                await page.GetByText("No, keep it").ClickAsync();
+                await Expect(toDelete).ToBeVisibleAsync();
+                await page.RouteAsync("**/api/skills/delete", route => route.FulfillAsync(new() { Status = 403, Body = "Delete denied" }), new() { Times = 1 });
+                await page.Locator("[data-remove]").ClickAsync();
                 await LiveChecks.ConfirmDialogAsync(page);
+                await Expect(page.Locator(".lib-actions [role=alert]")).ToHaveTextAsync("Delete denied");
+                await Expect(toDelete).ToBeVisibleAsync();
+                await page.Locator("[data-remove]").ClickAsync();
+                await LiveChecks.ConfirmDialogAsync(page);
+                await Expect(expertRow).ToBeVisibleAsync();
                 await Expect(toDelete).ToHaveCountAsync(0);
             }
             else
@@ -118,5 +138,102 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
                 await BrowserLayout.CheckAsync(page, "skills library (light)", allSizes: true);
             }
         }
+    }
+
+    [Fact]
+    public async Task StepOpensActiveVersionAndShowsOnlyItsOwnAssignments()
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        const string id = "review/observability-review";
+        await using var context = await browser.NewContextAsync(390, true);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/#view-skills");
+        await page.Locator("[data-skill-new]").ClickAsync();
+        var form = page.Locator(".lib-editor");
+        await form.Locator("[name=scope]").SelectOptionAsync("board");
+        await form.Locator("[name=folder]").SelectOptionAsync("review");
+        await form.Locator("[name=name]").FillAsync("observability-review");
+        await form.Locator("textarea").FillAsync("---\nname: Board observer\ndescription: Check metrics.\n---\nBoard instructions");
+        await BrowserLayout.CheckAsync(page, "new board skill");
+        await form.GetByText("Save skill").ClickAsync();
+        await Expect(page.Locator(".lib-title")).ToContainTextAsync("Board observer");
+        await page.SetViewportSizeAsync(1440, 900);
+        await page.GotoAsync(workspace.Url + "/#view-editor");
+        await page.Locator("[data-sel='step:review']").ClickAsync();
+        await page.Locator($".be-skill-link[aria-label='Open skill {id}']").ClickAsync();
+        await Expect(page.Locator(".lib-title")).ToContainTextAsync("Board observer");
+        await Expect(page.Locator(".lib-content .md")).ToContainTextAsync("Board instructions");
+        var version = page.GetByLabel("Skill version");
+        await Expect(version).ToHaveValueAsync("board");
+        await page.Locator("[data-section='Used in']").ClickAsync();
+        await Expect(page.Locator(".lib-use").Filter(new() { HasText = "Primary" })).ToBeVisibleAsync();
+        await Expect(page.Locator(".lib-use").Filter(new() { HasText = "Supporting" })).ToBeVisibleAsync();
+        await version.SelectOptionAsync("global");
+        await Expect(page.Locator(".lib-item[aria-current=true]")).ToHaveAttributeAsync("data-skill-scope", "global");
+        await page.Locator("[data-section='Used in']").ClickAsync();
+        await Expect(page.Locator(".lib-content")).ToContainTextAsync("No matching assignments");
+        await version.SelectOptionAsync("board");
+        await Expect(page.Locator(".lib-title")).ToContainTextAsync("Board observer");
+        await page.Locator("[data-remove]").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(page.Locator(".lib-success")).ToContainTextAsync("Board version");
+        await Expect(page.Locator(".lib-item[aria-current=true]")).ToHaveAttributeAsync("data-skill-id", id);
+        await Expect(version).ToHaveValueAsync("workspace");
+        var search = page.GetByLabel("Search skills");
+        await search.FillAsync(id);
+        await Expect(page.Locator(".lib-item")).ToHaveCountAsync(1);
+        await Expect(page.Locator(".lib-item")).ToHaveAttributeAsync("data-skill-scope", "workspace");
+        await page.GetByText("Back to step").ClickAsync();
+        await Expect(page.Locator(".be-step.be-sel")).ToHaveAttributeAsync("data-sel", "step:review");
+    }
+
+    [Fact]
+    public async Task NarrowMemoryViewValidatesSearchesAndManagesDecisions()
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync(390, false);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/#view-memory");
+        await page.Locator("[data-create]").ClickAsync();
+        var form = page.Locator(".lib-editor");
+        await form.Locator("input[name=name]").FillAsync("sorting");
+        await form.Locator("textarea").FillAsync("---\ndate: [\n---\nBroken");
+        await form.GetByText("Save decision").ClickAsync();
+        await Expect(form.Locator("[role=alert]")).ToContainTextAsync("Invalid memory header");
+        await form.Locator("textarea").FillAsync("---\ndate: 2026-01-02\ncard: alpha\nstep: order\n---\n## Sorting\nNewest first.");
+        await form.GetByText("Save decision").ClickAsync();
+        await Expect(page.Locator(".lib-item")).ToContainTextAsync("2026-01-02");
+        var search = page.GetByLabel("Search decisions");
+        await search.FillAsync("missing");
+        await Expect(page.Locator(".lib-list")).ToContainTextAsync("No matches");
+        await search.FillAsync("alpha");
+        await Expect(page.Locator(".lib-content")).ToContainTextAsync("order");
+        await BrowserLayout.CheckAsync(page, "remembered decision");
+        await page.Locator("[data-edit]").ClickAsync();
+        await form.Locator("textarea").FillAsync("## Sorting\nOldest first.");
+        await form.GetByText("Cancel").ClickAsync();
+        await Expect(page.Locator(".lib-content")).ToContainTextAsync("Newest first.");
+        await page.Locator("[data-edit]").ClickAsync();
+        await form.Locator("textarea").FillAsync("## Sorting\nOldest first.");
+        await form.GetByText("Save decision").ClickAsync();
+        await Expect(page.Locator(".lib-content")).ToContainTextAsync("Oldest first.");
+        await page.Locator("[data-remove]").ClickAsync();
+        await page.GetByText("No, keep it").ClickAsync();
+        await Expect(page.Locator(".lib-item")).ToBeVisibleAsync();
+        // A stale delete must leave the other writer's version intact.
+        var update = await workspace.PostAsync("/api/workspace/memory", new
+        {
+            workspace = workspace.Source.Id, name = "sorting",
+            original = "## Sorting\nOldest first.", content = "## Sorting\nBy priority."
+        });
+        Assert.Equal(System.Net.HttpStatusCode.OK, update.Status);
+        await page.Locator("[data-remove]").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(page.Locator(".lib-actions [role=alert]")).ToContainTextAsync("has changed");
+        await page.ReloadAsync();
+        await Expect(page.Locator(".lib-content")).ToContainTextAsync("By priority.");
+        await page.Locator("[data-remove]").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(page.Locator(".lib-empty")).ToContainTextAsync("No decisions yet");
     }
 }

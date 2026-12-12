@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Removing a skill override lost the selection
+
+**What happened.** A browser test caught the library returning to the first row after deleting a board override. Deletion cleared the skill ID and a search could run before the refreshed list arrived.
+
+**Rule.** Keep the ID selected when another version exists. Wait for the deletion result and check the active source before searching again.
+
 ## YAML opened a different part of the board
 
 **What happened.** Selecting a column and choosing YAML could show the previously opened file or the first changed file. The editor kept the file choice independently of the selection on the board.

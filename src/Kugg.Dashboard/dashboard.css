@@ -1024,13 +1024,6 @@ body.monitor-open .layout {grid-template-columns:minmax(0,1fr)}
 .ws-board-actions {display:flex;flex-wrap:wrap;gap:8px}
 .skill-group summary {cursor:pointer}.skill-group summary small {margin-left:10px}
 .skill-group > .metric-note {margin:0 0 10px}
-.skill-group > [data-create] {margin:0 0 14px}
-.skill-group details > .btn {margin:12px 0 0}
-.skill-group details > pre {margin:10px 0 4px}
-.skill-folder {margin:12px 0 6px;font-size:13px;font-weight:600;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.skill-folder code {font-family:var(--mono);color:var(--text);font-size:12px}
-.skill-detail-bar {display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 8px}
-.skill-files {display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
 .skill-editor .skill-row {display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media (max-width:650px) { .skill-editor .skill-row {grid-template-columns:1fr} }
 .skill-editor {width:min(48rem,95vw);max-height:90dvh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line-strong);border-radius:12px;padding:22px}

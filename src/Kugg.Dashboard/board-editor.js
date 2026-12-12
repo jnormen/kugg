@@ -148,7 +148,24 @@ function refreshBoardChoice({rebuilt = false} = {}) {
     return
   }
   if (editor.state?.boardId !== selected || rebuilt && !editor.model) switchEditorBoard(selected)
-  else if (rebuilt) drawEditor()
+  else if (rebuilt) {
+    drawEditor()
+    if (editor.skillsChanged) refreshEditorSkills(selected)
+  }
+}
+
+// Refresh the choices after a library edit without replacing unsaved draft fields.
+async function refreshEditorSkills(id) {
+  try {
+    const response = await fetch('/api/board-editor?' + new URLSearchParams({id}), {cache:'no-store'})
+    if (!response.ok) return
+    const {choices} = await response.json()
+    if (editor.board !== id || !editor.model || !$('be-form')) return
+    editor.choices = choices
+    editor.skillsChanged = false
+    drawCanvas()
+    drawInspector()
+  } catch { /* Retain the current choices and retry on the next visit. */ }
 }
 
 function drawBoardList(boards,selected) {
@@ -206,6 +223,7 @@ async function openEditorBoard(id) {
     const opened = await response.json()
     if (editor.board !== id) return
     editor.choices = opened.choices
+    editor.skillsChanged = false
     editor.model = opened.state.model
     editor.state = {...opened.state, model: undefined, boardId: id}
     editor.error = ''
@@ -219,9 +237,16 @@ async function openEditorBoard(id) {
 }
 
 function drawEditor() {
+  const step = editor.requestedStep
+  editor.requestedStep = ''
+  if (step && findStep(step)) {
+    editor.selection = {kind:'step', id:step}
+    editor.view = 'board'
+  }
   drawView()
   drawInspector()
   showEditorStatus()
+  if (step) $('be-canvas')?.querySelector('.be-step.be-sel')?.scrollIntoView({block:'nearest',inline:'nearest'})
 }
 
 // ---- Saving --------------------------------------------------------------------------------
@@ -1014,13 +1039,14 @@ function memberForm(step, member, index) {
   return `<div class="be-card">${head}
     <div class="be-row">${field('Skill', member.skill || '', v => setId('skill', orNull(v)), {options: skillOptions, hint: profile?.description || 'Primary skill or subagent defining how this member works.'})}
       ${field('Member ID', member.id || '', v => setId('id', v), {mono: true, commit: true, placeholder: member.skill ? member.skill.split('/').pop() : 'needed without a skill'})}</div>
+    ${member.skill ? skillLink(member.skill, step.id) : ''}
     ${field('Name', member.name || '', v => { member.name = orNull(v) }, {placeholder: profile?.title || ''})}
     ${field('Description', member.description || '', v => { member.description = orNull(v) }, {rows: 2, placeholder: profile?.description || ''})}
     <div class="be-row">${field('Access', member.access || '', v => { member.access = orNull(v) }, {options: [['', accessDefault], ['read-only','read-only'], ['write','write']]})}
       ${field('Effort', member.effort || '', v => { member.effort = orNull(v) }, {options: [['', effortDefault], ['low', 'low'], ['medium', 'medium'], ['high', 'high'], ['max', 'max']]})}</div>
     ${field('Models', member.models.join(', '), v => { member.models = csv(v) }, {mono: true, placeholder: modelHint, hint: 'First choice, followed by fallbacks in order.'})}
     ${taskField(member, 'Extra instructions', step.id + '-' + memberId(member), 'Optional local instructions read alongside the skill.')}
-    ${pickList('Supporting skills', 'Skill', editor.choices.skills, member.skills, list => { member.skills = list })}
+    ${pickList('Supporting skills', 'Skill', editor.choices.skills, member.skills, list => { member.skills = list }, step.id)}
     ${field('Icon', member.icon || '', v => { member.icon = orNull(v) }, {options: iconOptions(member.icon, profile?.icon || 'reviewer', profile?.icon ? 'from skill' : 'default'), glyph: memberIcon(member)})}</div>`
 }
 
@@ -1070,17 +1096,22 @@ function uniqueTaskFile(base) {
 
 // Several of a known set (a member's skills and tools, a column's states), edited as a list like a step's
 // routes: each chosen one is a row with its choice and a bin, and the button adds the next free one.
-function pickList(legend, noun, names, chosen, set) {
+function pickList(legend, noun, names, chosen, set, stepId) {
   if (!names.length) return ''
   const free = names.filter(name => !chosen.includes(name))
   const rows = chosen.map((name, i) => {
     const options = [name, ...free].map(n => [n, n])
     const n = formFields.push(v => { set(chosen.map((c, at) => at === i ? v : c)); changed({inspector: true}) }) - 1
     return `<div class="be-card be-pick"><div class="be-card-head"><select data-f="${n}" id="be-f${n}" aria-label="${esc(noun)}">${options.map(([key, text]) => `<option value="${esc(key)}" ${key === name ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select>
-      <span class="be-order">${act('', () => { set(chosen.filter((_, at) => at !== i)); changed({inspector: true}) }, {symbol: 'trash', tone: 'quiet', title: 'Remove ' + noun.toLowerCase()})}</span></div></div>`
+      <span class="be-order">${stepId ? skillLink(name,stepId,true) : ''}${act('', () => { set(chosen.filter((_, at) => at !== i)); changed({inspector: true}) }, {symbol: 'trash', tone: 'quiet', title: 'Remove ' + noun.toLowerCase()})}</span></div></div>`
   }).join('')
   return `<h3 class="be-h">${esc(legend)}</h3>${rows || `<p class="metric-note">None added.</p>`}
     ${free.length ? `<div class="be-actions">${act(noun, () => { set([...chosen, free[0]]); changed({inspector: true}) }, {symbol: 'plus'})}</div>` : ''}`
+}
+
+function skillLink(skill, step, compact = false) {
+  const query = new URLSearchParams({board:editor.board.split('/')[1], skill, step})
+  return `<a class="be-skill-link" href="#view-skills?${esc(query)}" aria-label="Open skill ${esc(skill)}">${compact ? actionIcon('right') : 'Open skill ↗'}</a>`
 }
 
 function routeForm(step, route, index) {

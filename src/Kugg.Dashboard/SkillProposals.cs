@@ -62,7 +62,7 @@ internal static class SkillProposals
         var own = current.Scope == SkillCatalog.WorkspaceScope;
         if (!own)
         {
-            if (File.Exists(file)) throw new InvalidOperationException("The workspace copy of this skill cannot be read. Mend it under Settings › Skills first.");
+            if (File.Exists(file)) throw new InvalidOperationException("The workspace copy of this skill cannot be read. Mend it in Skills first.");
             // A skill keeps the files it refers to beside it: the copy needs them too.
             CopyFolder(current.Directory, Path.GetDirectoryName(file)!);
         }
@@ -76,7 +76,7 @@ internal static class SkillProposals
         if (proposal.Status != SkillProposal.Applied) throw new InvalidOperationException("This suggestion is not applied.");
         var file = WorkspaceFile(ws, proposal.Skill);
         if (!File.Exists(file) || File.ReadAllText(file) != proposal.Written)
-            throw new InvalidOperationException("The skill was edited after this suggestion was applied. Change it under Settings › Skills.");
+            throw new InvalidOperationException("The skill was edited after this suggestion was applied. Change it in Skills.");
         if (proposal.Previous != null) AtomicFile.Write(file, proposal.Previous);
         else
         {
@@ -88,7 +88,7 @@ internal static class SkillProposals
                 if (relative == SkillFile) continue;
                 var source = origin == null ? null : Path.Combine(origin, relative);
                 if (source == null || !File.Exists(source) || !File.ReadAllBytes(source).AsSpan().SequenceEqual(File.ReadAllBytes(extra)))
-                    throw new InvalidOperationException("The workspace copy of this skill holds files of its own. Remove the copy under Settings › Skills.");
+                    throw new InvalidOperationException("The workspace copy of this skill holds files of its own. Remove the copy in Skills.");
             }
             Directory.Delete(folder, recursive: true);
             var parent = Path.GetDirectoryName(folder);

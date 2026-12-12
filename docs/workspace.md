@@ -50,7 +50,7 @@ A board with `repository: required` needs Git on its worker. A board with `repos
 
 Open **Workspaces** and choose a name to see its **Jobs**, or use the **Boards** shortcut to go straight to **Dashboards**. The header shows where you are. Click **Workspaces** there to switch. A link such as `/?workspace=demo-workspace#view-jobs` opens the same workspace in a new tab. If a link points to a missing workspace, choose another on the start page.
 
-Inside a workspace, expand or collapse the navigation with the control at the foot of the rail. **Jobs**, **Dashboards** and **Insights** share the selected workspace. **Guide** and **Settings** stay at the bottom. The guide lists this workspace’s boards and opens the flow map for the selected board when the choice is unambiguous.
+Inside a workspace, expand or collapse the navigation with the control at the foot of the rail. **Jobs**, **Dashboards**, **Insights**, **Agents**, **Skills** and **Memory** share the selected workspace. **Guide** and **Settings** stay at the bottom. The guide lists this workspace’s boards and opens the flow map for the selected board when the choice is unambiguous.
 
 | View | How to use it |
 | --- | --- |
@@ -61,11 +61,11 @@ Inside a workspace, expand or collapse the navigation with the control at the fo
 | Figures in Insights | **Cost per finished card** divides the cost of every closed card, cancelled and rejected ones included, by the cards that finished. **Median wait for you** is the time from a question to your answer. **Finished without a return** is the share of finished cards that never went back to an earlier step. |
 | Agents in Insights | The **Agents** tab: one row per agent across the cards in view, with the makers of the models it ran: runs, cost, median time, the outcomes it returned and how often it was stopped or failed, with the skills its runs were given. Use it to see which agent or skill set earns its cost. |
 | Card breakdown in Insights | The **Cards** tab: one row per card, longest first. **Step returns** counts repeat entries into a step on the same workspace. Change requests count explicit human rework and recorded `CHANGES` outcomes. Escalations count every time a card stopped for a person. A handoff keeps the card's history together on its current board. Open a card to inspect the sequence. |
-| Skills | Create a workspace skill, expand one to read its source, or select **Edit skill**. **Assigned to** identifies YAML assignments. **Referenced by** identifies additional mentions in role instructions. |
+| Skills | Choose a board and search its active skills. **Overview** shows the instructions and settings. **Files** shows the Markdown source and companion files. **Used in** links to the steps and agents that use this version across published boards in this workspace. |
 | Workspaces | See board and repository counts, running jobs and jobs that need you. The **GLOBAL** and **REPO** badges show where definitions live. Choose **New workspace** to create one or open an existing repo workspace. Drag a workspace to reorder it, or focus its name and use Alt+↑ or Alt+↓. |
 | Settings › Overview | **Edit workspace** changes the name and controls template updates for both storage types. For **GLOBAL**, manage checkouts under **Repositories** or use **Delete workspace** to archive it. For **REPO**, use **Disconnect** to remove the local registration. In both cases the checkout stays on disk. Under **Boards** you can create, edit and delete individual boards. |
 | Cards in Settings | Choose a board, select a card type, then select a field. Edit its label, description for the agent, icon, format or Markdown instruction reference. Add, remove or reorder fields and choose **Fill this field at step**. Choose the writer when the step has several agents. **Unassigned** leaves the field alone. Cards and Boards share a draft. Review the YAML in Boards, then publish to use it for new cards. |
-| Memory | The decisions each board remembers, with the card and step each came from. Create, edit or delete one. Every agent on that board is told to follow them. |
+| Memory | Choose a board and search its decisions by title, date, card, question or step. Create, edit or delete a decision. Every agent on that board is told to follow them. |
 | New card | **New card** on a selected board opens **Jobs** with that board chosen. The form creates a card in the column with the `dashboard` trigger. When the card says **Waiting for CLI**, select **Copy CLI command** and paste it into your agent CLI to take over. If the board needs a repository and none is attached, the form offers **From your CLI on takeover**. A board with `repository: none` has no repository picker. |
 | Run log | In a card's **Runs & cost** tab, **log** next to a run opens what that agent did. Open it when a step failed or stalled. |
 | Signals | Open **Insights → Signals** to see the selected boards, their columns and steps, agents, instructions, skills and memory, even while idle. Routes between boards connect their graphs. Each running card sends its own coloured pulses through the shared nodes when a member starts, a prompt uses a file, or its CLI reports a tool call or path. Open **Map key** for the colours and line styles. Pick a file to see which configuration files link to it or which tool reported using it. Scroll or pinch to zoom, drag to pan, and click the zoom percentage to fit all boards. Dashed links show configured transfers between boards. |
@@ -306,7 +306,7 @@ Each change is saved as a draft, apart from the board's files, and checked by th
 
 **Publish** writes the draft into the board's YAML when it breaks no rule. Only the files that change are rewritten. A step file you did not touch keeps its own text and comments. A rewritten file loses its comments. Publishing is refused when someone changed the board's files after the draft was started: discard the draft and edit the board as it is now. A card that already started keeps the version of the board it started with. New cards use the published board.
 
-Edit members in the board editor, skills under **Settings › Skills**, and remembered decisions under **Settings › Memory**. The editor stores an agent's task text in `agents/<name>.md`. To run a script, include it in a skill, describe when to use it in `SKILL.md`, and assign the skill to the agent.
+Edit members in the board editor. Select **Open skill** on a member to read its active instructions and **Back to step** to return. You can also open **Skills** and **Memory** directly from the sidebar next to **Agents**. The editor stores an agent's task text in `agents/<name>.md`. To run a script, include it in a skill, describe when to use it in `SKILL.md`, and assign the skill to the agent.
 
 ## Build a board that asks for help
 
@@ -703,7 +703,11 @@ Model IDs start with a letter or digit and may contain letters, digits, dots, un
 
 ### Assign skills and edit their source
 
-Open **Settings › Skills**. Choose **New skill** under your workspace or **Global skills**. At the library level, **Upload files** imports Markdown skills. To add a script or reference to an existing skill, use the upload action on that skill. A workspace skill with the same ID overrides the global copy for boards in that workspace. To change one, expand its row and choose **Edit skill**. New jobs pick up the change when they snapshot the board. To assign the new skill, add its ID to the agent in the step file:
+Open **Skills** in the sidebar and choose a board. **Active skills** shows one version per ID. A board copy takes priority over a workspace copy, which takes priority over a global copy. Use **Source** to inspect another version when several exist. **Edit skill** changes the version you are viewing. Editing a global skill affects every workspace where that version is active. New jobs pick up changes when they snapshot the board.
+
+Choose **New skill** to select a destination and folder, or **Upload files** to import Markdown skills. To add a script or reference to an existing skill, open **Files** and choose **Upload file**. Uploads replace matching files. Select a companion file to edit or delete it. **Delete skill** removes the selected version and all its companion files after confirmation. A lower-priority version can then become active.
+
+To assign a skill, add its ID to the agent in the step file.
 
 ```yaml
 agents:

@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/dashboard.css">
 <link rel="stylesheet" href="/agents.css">
+<link rel="stylesheet" href="/library.css">
 </head>
 <body>
 <header id="browser-status">
@@ -51,10 +52,12 @@
     <a href="#view-boards" data-monitor="boards" title="Dashboards">Dashboards</a>
     <a href="#view-insights" data-monitor="insights" title="Insights">Insights</a>
     <a href="#view-agents" data-monitor="agents" title="Agents">Agents</a>
+    <a href="#view-skills" data-monitor="skills" title="Skills">Skills</a>
+    <a href="#view-memory" data-monitor="memory" title="Memory">Memory</a>
   </div>
   <div class="rail-foot">
     <a class="guide-link" href="/guide" data-icon="guide" title="Workspace guide">Guide</a>
-    <a href="#view-workspaces" data-icon="settings" data-settings title="Settings: workspace, boards, cards, skills and memory">Settings</a>
+    <a href="#view-workspaces" data-icon="settings" data-settings title="Settings: workspace, boards and cards">Settings</a>
     <button type="button" id="rail-slide" aria-controls="factory-links"><span class="rail-tile"></span><span class="rail-name"></span></button>
   </div>
 </nav>
@@ -70,8 +73,6 @@
       <a class="d-tab" href="#view-workspaces" data-monitor="workspaces" data-setting>Overview</a>
       <a class="d-tab" href="#view-editor" data-monitor="editor" data-setting>Boards</a>
       <a class="d-tab" href="#view-cards" data-monitor="cards" data-setting>Cards</a>
-      <a class="d-tab" href="#view-skills" data-monitor="skills" data-setting>Skills</a>
-      <a class="d-tab" href="#view-memory" data-monitor="memory" data-setting>Memory</a>
     </nav>
     <div class="monitor-heading"><div><small id="monitor-scope"></small><h1 id="monitor-title" tabindex="-1"></h1></div><div id="monitor-controls"></div></div>
     <form class="composer" id="composer" aria-label="New job" hidden>
@@ -167,7 +168,7 @@
       window.HTMLDialogElement && typeof HTMLDialogElement.prototype.showModal === 'function' &&
       typeof Element.prototype.replaceChildren === 'function' && window.CSS && typeof CSS.escape === 'function') {
     document.body.replaceChild(shell.content, statusMessage)
-    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
+    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-library.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
       '/board-editor.js', '/dashboard-agents.js', '/signalr.min.js', '/dashboard.js']
     scripts.forEach(function (src) {
       var script = document.createElement('script')

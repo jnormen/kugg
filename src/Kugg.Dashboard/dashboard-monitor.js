@@ -12,7 +12,7 @@ let jobsEnter = false
 // The board shows every card; with one card picked, that card keeps its colour and the rest turn grey
 // and faint, still in place and still seen working.
 let boardFocus = null
-let skillScope = '', skillRequest = 0, workspacesShown = '', workspaceRequest = 0
+let workspacesShown = '', workspaceRequest = 0
 
 // Icons for buttons, on the same 24px grid as the board icons. Kept apart from ICON, which is the
 // catalogue a board picks its column icons from.
@@ -49,6 +49,8 @@ const MENU_ICON = {
   jobs: '<rect x="3" y="4" width="4" height="4" rx="1"/><rect x="9" y="4" width="12" height="4" rx="1"/><rect x="3" y="10" width="4" height="4" rx="1"/>'
     + '<rect x="9" y="10" width="12" height="4" rx="1"/><rect x="3" y="16" width="4" height="4" rx="1"/><rect x="9" y="16" width="8" height="4" rx="1"/>',
   insights: '<path d="M11 3.05A9 9 0 1 0 20.95 13H11z"/><path d="M13 1.05V11h9.95A10 10 0 0 0 13 1.05z"/>',
+  skills: '<path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/>',
+  memory: '<path d="M12 5a4 4 0 0 0-8 1 4 4 0 0 0-1 7 4 4 0 0 0 2 6 4 4 0 0 0 7 0V5a4 4 0 0 1 8 1 4 4 0 0 1 1 7 4 4 0 0 1-2 6 4 4 0 0 1-7 0M4 6q0 4 4 4m12-4q0 4-4 4M5 19q-1-4 3-5m11 5q1-4-3-5"/>',
   agents: '<path d="M12 3v4M9 3h6M2 12v4m20-4v4"/><rect x="5" y="7" width="14" height="13" rx="4"/><path d="M9 12v2m6-2v2"/>',
   settings: '<path d="M19.14 12.94a7.1 7.1 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54a7 7 0 0 0-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58a7.1 7.1 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32a.5.5 0 0 0 .59.22l2.39-.96a7 7 0 0 0 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96a.5.5 0 0 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/>',
   guide: '<path d="M2 5.2C4.8 4 8.3 4.1 11 5.8v14.7c-2.7-1.5-6.2-1.6-9-.5z"/><path d="M22 5.2c-2.8-1.2-6.3-1.1-9 .6v14.7c2.7-1.5 6.2-1.6 9-.5z"/>',
@@ -157,7 +159,14 @@ function initMonitor() {
     slide(!document.body.classList.contains('rail-wide'))
     localStorage.setItem('factory.navigation', document.body.classList.contains('rail-wide') ? 'wide' : 'rail')
   }
+  let currentHash = location.hash
   function navigate(focus) {
+    if (!DashboardLibrary.canLeave()) {
+      history.replaceState(null, '', currentHash)
+      return
+    }
+    currentHash = location.hash
+    DashboardLibrary.leave()
     if (location.hash === '#view-signals') {
       insightsTab='signals'
       localStorage.setItem('factory.insightsTab', insightsTab)
@@ -180,6 +189,7 @@ function initMonitor() {
       return
     }
     editor.requested = monitorView === 'editor' && params.has('board') ? activeWorkspace + '/' + params.get('board') : ''
+    editor.requestedStep = editor.requested && params.get('step')
     // Each view draws the page body from scratch: what one view left there is never taken for another's.
     if (monitorView !== previous) {
       if(previous==='agents') FactoryAgents.leave()
@@ -188,7 +198,7 @@ function initMonitor() {
     }
     // A job's page belongs to the view it was opened from: another view closes it.
     if (open) closeDrawer()
-    // Boards, agents, skills and memory are settings: they open under the gear at the foot of the menu.
+    document.body.classList.toggle('library-open', monitorView === 'skills' || monitorView === 'memory')
     const inSettings = settings.includes(monitorView)
     document.body.classList.toggle('monitor-open',monitorView !== 'boards')
     document.body.classList.toggle('settings-open',inSettings)
@@ -203,7 +213,7 @@ function initMonitor() {
     $('new-card').hidden = DEMO_MODE || monitorView === 'jobs' || !visibleSources().some(r => r.workspaceId && takesDashboardCards(r))
     const current = document.querySelector('[data-monitor][aria-current=page]')
     $('monitor-title').textContent = current.textContent
-    skillScope = ''; workspacesShown = ''; skillRequest++; finishedLimit = 50
+    workspacesShown = ''; finishedLimit = 50
     $('monitor-controls').inert=false
     $('monitor-controls').innerHTML = monitorView === 'insights' ? periodControl() + (DEMO_MODE ? '' : '<button type="button" class="btn" data-optimize>Optimize</button>') : ''
     renderMonitor(visible())
@@ -252,7 +262,6 @@ function initMonitor() {
       jobsEnter=true; renderMonitor(visible()); jobsEnter=false
     }
     if(e.target.closest('.monitor-more')) {finishedLimit+=50;renderMonitor(visible())}
-    if(e.target.closest('[data-skills-retry]')) {skillScope='';renderMonitor(visible())}
   }
   initComposer()
   navigate(false)
@@ -261,14 +270,16 @@ function initMonitor() {
 function renderMonitor(jobs) {
   if(monitorView==='boards') return
   if(monitorView==='home') return
-  const sources=document.body.classList.contains('settings-open') ? data.repos : visibleSources()
+  const sources=document.body.matches('.settings-open,.library-open') ? data.repos : visibleSources()
   const repos=new Set(sources.map(ownerName)), boards=new Set(sources.map(r=>r.workspaceName).filter(Boolean))
   $('monitor-scope').textContent=!loaded?'Loading…':activeWorkspace
     ? (boards.size===1?[...boards][0]:boards.size+' boards')
     : [repos.size===1?[...repos][0]:repos.size+' workspaces', boards.size===1?[...boards][0]:boards.size+' boards'].join(' / ')
   if(monitorView==='agents') { FactoryAgents.render();return }
-  if(monitorView==='skills') {renderSkills(sources.filter(r=>r.workspaceId));return}
-  if(LIBRARY[monitorView]) {renderLibrary(sources.filter(r=>r.workspaceId));return}
+  if(monitorView==='skills' || monitorView==='memory') {
+    if (loaded) DashboardLibrary.render(data.repos.filter(r => r.workspaceId))
+    return
+  }
   if(monitorView==='editor' || monitorView==='cards') {renderBoardEditor();return}
   if(monitorView==='workspaces') {renderWorkspaces();return}
   const signals=monitorView==='insights' && insightsTab==='signals'
@@ -704,425 +715,6 @@ function stepReturns(job) {
     seen.add(key);last=key;answered=false
   }
   return returns
-}
-
-// Board memory: standing decisions agents on a board follow.
-const LIBRARY = {
-  memory: {noun:'decision', count:'decisions', field:'Decision', param:'memory', save:'/api/workspace/memory', remove:true,
-    note:'Every agent on this board is told to follow these. Save one from a card by ticking Remember when you answer.',
-    empty:'Nothing remembered yet.', hint:'State the decision in a line or two, and when it applies.',
-    template:id=>'---\ndate: '+new Date().toISOString().slice(0,10)+'\n---\n## '+(id||'Short title')+'\n\nDecided:\n',
-    rows:map=>(map.memory||[]).map(note=>({id:note.id, label:note.title||note.id,
-      usage:[note.date, note.card && 'from card '+note.card, note.step && 'asked at '+note.step, note.asked && 'asked: '+note.asked].filter(Boolean).join(' · ')||'Written by hand'}))}
-}
-
-const FOLDER_NOTES = {
-  experts: 'Listed in Needs you → Get advice',
-  workflow: 'Core step skills (specify, build, test, PR, merge)',
-  review: 'Code, security, architecture and PR review',
-  docs: 'Documentation and handbooks',
-  guidelines: 'Team coding standards and conventions',
-}
-
-function skillSummaryMeta(skill, usedBy) {
-  const parts = []
-  if (skill.description) {
-    const desc = skill.description.trim()
-    parts.push(desc.length > 140 ? desc.slice(0, 139).trimEnd() + '…' : desc)
-  }
-  if (skill.access) parts.push(skill.access)
-  if (skill.effort) parts.push('effort: ' + skill.effort)
-  if (skill.models?.length) parts.push('models: ' + skill.models.join(' → '))
-  if (skill.tools?.length) parts.push('tools: ' + skill.tools.join(', '))
-  if (skill.skills?.length) parts.push('skills: ' + skill.skills.join(', '))
-  if (skill.files?.length) parts.push(skill.files.length + (skill.files.length === 1 ? ' file' : ' files'))
-  if (usedBy?.length) parts.push('Used in ' + usedBy.join(', '))
-  return parts.join(' · ') || 'Available to assign'
-}
-
-function renderSkillRows(items, scope, workspaceId, boardId, usage) {
-  if (!items.length) return '<p class="metric-note">No skills here yet.</p>'
-  const groups = new Map()
-  for (const item of items) {
-    const key = item.folder || ''
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key).push(item)
-  }
-  const ordered = [...groups.keys()].sort((a, b) => !a ? 1 : !b ? -1 : a.localeCompare(b))
-  return ordered.map(folder => {
-    const list = groups.get(folder)
-    const note = FOLDER_NOTES[folder] || ''
-    const heading = '<div class="skill-folder">' + actionIcon('folder')
-      + '<code>' + esc(folder ? folder + '/' : '(top-level)') + '</code>'
-      + '<small>' + list.length + (list.length === 1 ? ' skill' : ' skills') + (note ? ' · ' + esc(note) : '') + '</small></div>'
-    const rows = list.map(item => {
-      const used = usage.get(item.id)
-      const label = item.title && item.title !== item.name ? item.name + ' · ' + item.title : item.name
-      return '<details data-skill-scope="' + esc(scope) + '" data-skill-ws="' + esc(workspaceId || '')
-        + '" data-skill-board="' + esc(boardId || '') + '" data-skill-id="' + esc(item.id)
-        + '" data-skill-files="' + esc(JSON.stringify(item.files || [])) + '">'
-        + '<summary>' + esc(label) + '<small>' + esc(skillSummaryMeta(item, used)) + '</small></summary>'
-        + '<div class="skill-detail-bar"></div><div class="skill-files"></div><pre></pre></details>'
-    }).join('')
-    return heading + rows
-  }).join('')
-}
-
-// Two-tier skill library: Global (~/.kugg/skills/) and Workspace (~/.kugg/workspaces/<ws>/skills/),
-// grouped by folder, with create, edit, multi-file upload and delete.
-async function renderSkills(sources) {
-  if (monitorView !== 'skills') return
-  const key = 'skills:' + JSON.stringify(sources.map(r => r.id))
-  if (key === skillScope) return
-  skillScope = key
-  const request = ++skillRequest, host = $('monitor-body')
-  if (DEMO_MODE) { setHtml(host, '<p class="lane-empty">The demo has no skill files to edit.</p>'); return }
-  setHtml(host, '<p class="metric-note">Reading skills…</p>')
-  try {
-    const workspaces = new Map()
-    for (const source of sources) {
-      const wsId = source.teamId || ''
-      if (wsId && !workspaces.has(wsId)) workspaces.set(wsId, {id: wsId, name: ownerName(source), board: source.id})
-    }
-    const [globalData, wsList, maps] = await Promise.all([
-      fetch('/api/skills').then(r => { if (!r.ok) throw Error('Skills unavailable'); return r.json() }),
-      Promise.all([...workspaces.values()].map(async ws => ({
-        ws,
-        data: await fetch('/api/skills?' + new URLSearchParams({workspace: ws.id, board: ws.board})).then(r => r.ok ? r.json() : null)
-      }))),
-      Promise.all(sources.map(s => fetch('/guide/map?' + new URLSearchParams({id: s.id, view: 'structure'})).then(r => r.ok ? r.json() : null).catch(() => null)))
-    ])
-    if (request !== skillRequest || monitorView !== 'skills') return
-    const usage = new Map()
-    const addUse = (id, where) => {
-      if (!id) return
-      if (!usage.has(id)) usage.set(id, [])
-      if (!usage.get(id).includes(where)) usage.get(id).push(where)
-    }
-    for (const map of maps.filter(Boolean)) {
-      for (const step of map.steps || []) {
-        for (const agent of step.agents || []) {
-          const where = map.board.name + ' / ' + step.name
-          if (agent.skill) addUse(agent.skill, where)
-          for (const s of agent.skills || []) addUse(s, where)
-        }
-      }
-    }
-    const allFolders = [...new Set([
-      ...(globalData.folders || []),
-      ...wsList.flatMap(x => x.data?.folders || [])
-    ])].sort()
-    const sections = []
-    const globalSkills = globalData.global || []
-    sections.push('<section class="skill-group">'
-      + '<h2>Global skills <small>' + globalSkills.length + (globalSkills.length === 1 ? ' skill' : ' skills') + '</small></h2>'
-      + '<p class="metric-note">Shared across every workspace and board. Put expert skills in <code>experts/</code> to list them under Needs you → Get advice.</p>'
-      + '<p class="ws-actions">'
-      + '<button type="button" class="btn" data-skill-new="global">' + buttonLabel('plus', 'New skill') + '</button>'
-      + '<button type="button" class="btn" data-skill-upload="global">' + buttonLabel('upload', 'Upload files') + '</button>'
-      + '</p>'
-      + renderSkillRows(globalSkills, 'global', '', '', usage) + '</section>')
-    for (const {ws, data: wsData} of wsList) {
-      if (!wsData) continue
-      const wsSkills = wsData.workspace || []
-      sections.push('<section class="skill-group">'
-        + '<h2>' + esc(ws.name) + ' <small>Workspace skills · ' + wsSkills.length + (wsSkills.length === 1 ? ' skill' : ' skills') + '</small></h2>'
-        + '<p class="metric-note">Available to every board in this workspace. A skill with the same ID as a global skill overrides it for this workspace.</p>'
-        + '<p class="ws-actions">'
-        + '<button type="button" class="btn" data-skill-new="workspace" data-ws="' + esc(ws.id) + '" data-ws-name="' + esc(ws.name) + '">' + buttonLabel('plus', 'New skill') + '</button>'
-        + '<button type="button" class="btn" data-skill-upload="workspace" data-ws="' + esc(ws.id) + '" data-ws-name="' + esc(ws.name) + '">' + buttonLabel('upload', 'Upload files') + '</button>'
-        + '</p>'
-        + renderSkillRows(wsSkills, 'workspace', ws.id, '', usage) + '</section>')
-    }
-    setHtml(host, sections.join(''))
-    playEntrance()
-    for (const btn of host.querySelectorAll('[data-skill-new]'))
-      btn.onclick = () => openSkillEditor({
-        scope: btn.dataset.skillNew, workspace: btn.dataset.ws || '', workspaceName: btn.dataset.wsName || '',
-        folders: allFolders, trigger: btn
-      })
-    for (const btn of host.querySelectorAll('[data-skill-upload]'))
-      btn.onclick = () => openSkillUpload({
-        scope: btn.dataset.skillUpload, workspace: btn.dataset.ws || '', workspaceName: btn.dataset.wsName || '',
-        folders: allFolders, trigger: btn
-      })
-    for (const item of host.querySelectorAll('details[data-skill-id]')) {
-      item.ontoggle = () => {
-        if (item.open && !item.dataset.loaded) loadSkillDetail(item, allFolders)
-      }
-    }
-  } catch (error) {
-    if (request !== skillRequest || monitorView !== 'skills') return
-    setHtml(host, '<p>Skills could not be loaded: ' + esc(error.message) + ' <button type="button" class="btn" data-skills-retry>' + buttonLabel('retry', 'Retry') + '</button></p>')
-  }
-}
-
-async function loadSkillDetail(item, folders, activeFile = 'SKILL.md') {
-  const scope = item.dataset.skillScope, ws = item.dataset.skillWs, board = item.dataset.skillBoard, id = item.dataset.skillId
-  const files = JSON.parse(item.dataset.skillFiles || '[]')
-  const bar = item.querySelector('.skill-detail-bar'), filesBar = item.querySelector('.skill-files'), body = item.querySelector('pre')
-  item.dataset.loaded = '1'
-  body.textContent = 'Loading…'
-  try {
-    const params = new URLSearchParams({scope, id, file: activeFile})
-    if (ws) params.set('workspace', ws)
-    if (board) params.set('board', board)
-    const res = await fetch('/api/skills/file?' + params, {cache: 'no-store'})
-    if (!res.ok) throw Error(await res.text() || 'Unavailable')
-    const source = await res.text()
-    body.textContent = source
-    bar.replaceChildren()
-    const edit = document.createElement('button')
-    edit.type = 'button'; edit.className = 'btn'; edit.innerHTML = buttonLabel('edit', activeFile === 'SKILL.md' ? 'Edit skill' : 'Edit ' + activeFile)
-    edit.onclick = () => openSkillEditor({scope, workspace: ws, board, folders, id, file: activeFile, original: source, trigger: edit})
-    const upload = document.createElement('button')
-    upload.type = 'button'; upload.className = 'btn'; upload.innerHTML = buttonLabel('upload', 'Upload file')
-    upload.onclick = () => openSkillUpload({scope, workspace: ws, board, folders, skill: id, trigger: upload})
-    const del = document.createElement('button')
-    del.type = 'button'; del.className = 'btn danger'; del.innerHTML = buttonLabel('trash', activeFile === 'SKILL.md' ? 'Delete skill' : 'Delete file')
-    del.onclick = () => once(del, async () => {
-      const isWhole = activeFile === 'SKILL.md'
-      const sure = await confirmAction({
-        title: isWhole ? 'Delete this skill?' : 'Delete this file?',
-        icon: 'trash', yes: 'Yes, delete it', no: 'No, keep it',
-        html: '<p><b>' + esc(isWhole ? id : id + '/' + activeFile) + '</b> is removed from ' + esc(scope) + ' skills. This cannot be undone here.</p>'
-      })
-      if (!sure) return
-      const r = await fetch('/api/skills/delete', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json', 'X-Kugg-Dashboard': 'workspace'},
-        body: JSON.stringify({scope, workspace: ws || null, board: board || null, id, file: isWhole ? null : activeFile})
-      })
-      if (!r.ok) { body.textContent = await r.text(); return }
-      skillScope = ''
-      await renderSkills(visibleSources().filter(s => s.workspaceId))
-    })
-    bar.append(edit, upload, del)
-    filesBar.replaceChildren()
-    if (files.length) {
-      for (const f of ['SKILL.md', ...files]) {
-        const chip = document.createElement('button')
-        chip.type = 'button'; chip.className = 'btn quiet'
-        chip.setAttribute('aria-pressed', String(f === activeFile))
-        chip.textContent = f
-        chip.onclick = () => loadSkillDetail(item, folders, f)
-        filesBar.append(chip)
-      }
-    }
-  } catch {
-    delete item.dataset.loaded
-    body.textContent = 'Could not load the file. Close and reopen to retry.'
-  }
-}
-
-function openSkillEditor({scope, workspace = '', workspaceName = '', board = '', folders = [], id = '', file = 'SKILL.md', original = null, trigger}) {
-  const isNew = !id
-  const slash = id.indexOf('/')
-  const currentFolder = slash > 0 ? id.slice(0, slash) : ''
-  const currentName = slash > 0 ? id.slice(slash + 1) : id
-  const dialog = document.createElement('dialog')
-  dialog.className = 'skill-editor'
-  dialog.setAttribute('aria-labelledby', 'skill-editor-title')
-  const folderOptions = [['', '(top-level)'], ...folders.map(f => [f, f + '/']), ['+custom', 'New folder…']]
-  const scopeLabel = scope === 'global' ? 'Global' : (workspaceName || workspace || 'Workspace')
-  dialog.innerHTML = '<form><h2 id="skill-editor-title"></h2>'
-    + (isNew ? '<div class="skill-row"><label><span>Folder</span><select name="folder">'
-      + folderOptions.map(([v, t]) => '<option value="' + esc(v) + '">' + esc(t) + '</option>').join('') + '</select></label>'
-      + '<label><span>Skill ID</span><input name="name" required pattern="[A-Za-z][A-Za-z0-9_\\-]*" maxlength="80" placeholder="my-skill"></label></div>'
-      + '<label hidden><span>New folder name</span><input name="customFolder" pattern="[A-Za-z][A-Za-z0-9_\\-]*" maxlength="60" placeholder="team-rules"></label>' : '')
-    + '<label><span>' + esc(file) + ' <small>Supports standard SKILL.md or subagent frontmatter (model, tools, skills)</small></span><textarea name="body" required rows="16" spellcheck="false"></textarea></label>'
-    + '<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn">Cancel</button></footer></form>'
-  const form = dialog.querySelector('form'), body = form.elements.body, status = form.querySelector('[role=status]'), save = form.querySelector('[type=submit]')
-  dialog.querySelector('h2').textContent = (isNew ? 'New skill' : 'Edit ' + id + (file === 'SKILL.md' ? '' : ' / ' + file)) + ' · ' + scopeLabel
-  save.innerHTML = buttonLabel('save', 'Save ' + (file === 'SKILL.md' ? 'skill' : 'file'))
-  const template = n => '---\nname: ' + (n || 'my-skill') + '\ndescription: Describe when and how to use this skill.\n---\n\n'
-  if (isNew) {
-    form.elements.folder.value = currentFolder
-    const customLabel = form.elements.customFolder.closest('label')
-    form.elements.folder.onchange = () => {
-      const custom = form.elements.folder.value === '+custom'
-      customLabel.hidden = !custom
-      form.elements.customFolder.required = custom
-      if (custom) form.elements.customFolder.focus()
-    }
-    body.value = template('')
-    let suggested = body.value
-    form.elements.name.oninput = () => {
-      if (body.value === suggested) { suggested = template(form.elements.name.value); body.value = suggested }
-    }
-  } else {
-    body.value = original ?? ''
-  }
-  form.querySelector('footer [type=button]').onclick = () => dialog.close()
-  dialog.onclose = () => { dialog.remove(); if (trigger?.isConnected) trigger.focus() }
-  form.onsubmit = async event => {
-    event.preventDefault()
-    await once(save, async () => {
-      status.textContent = 'Saving…'
-      try {
-        let targetId = id
-        if (isNew) {
-          const folder = form.elements.folder.value === '+custom' ? form.elements.customFolder.value.trim() : form.elements.folder.value
-          targetId = folder ? folder + '/' + form.elements.name.value.trim() : form.elements.name.value.trim()
-        }
-        const res = await fetch('/api/skills/save', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json', 'X-Kugg-Dashboard': 'workspace'},
-          body: JSON.stringify({scope, workspace: workspace || null, board: board || null, id: targetId, file, content: body.value, original})
-        })
-        if (!res.ok) throw Error(await res.text())
-        dialog.close()
-        skillScope = ''
-        await renderSkills(visibleSources().filter(s => s.workspaceId))
-        const row = [...$('monitor-body').querySelectorAll('details[data-skill-id]')].find(d => d.dataset.skillScope === scope && d.dataset.skillId === targetId)
-        if (row) { row.open = true; row.querySelector('summary').focus() }
-      } catch (error) { status.textContent = error.message }
-    })
-  }
-  document.body.append(dialog); dialog.showModal(); (isNew ? form.elements.name : body).focus()
-}
-
-function openSkillUpload({scope, workspace = '', workspaceName = '', board = '', folders = [], skill = '', trigger}) {
-  const dialog = document.createElement('dialog')
-  dialog.className = 'skill-editor'
-  dialog.setAttribute('aria-labelledby', 'skill-upload-title')
-  const scopeLabel = scope === 'global' ? 'Global' : (workspaceName || workspace || 'Workspace')
-  const folderOptions = [['', '(top-level)'], ...folders.map(f => [f, f + '/']), ['+custom', 'New folder…']]
-  dialog.innerHTML = '<form><h2 id="skill-upload-title"></h2>'
-    + (skill
-      ? '<p class="metric-note">Files are uploaded into skill <code>' + esc(skill) + '</code>. Upload <code>SKILL.md</code> to replace its instructions or add companion reference files.</p>'
-      : '<p class="metric-note">Upload one or more <code>.md</code> skill or subagent files. Each file becomes a skill in the chosen folder.</p>'
-        + '<label><span>Folder</span><select name="folder">' + folderOptions.map(([v, t]) => '<option value="' + esc(v) + '">' + esc(t) + '</option>').join('') + '</select></label>'
-        + '<label hidden><span>New folder name</span><input name="customFolder" pattern="[A-Za-z][A-Za-z0-9_\\-]*" maxlength="60" placeholder="team-rules"></label>')
-    + '<label><span>Files</span><input type="file" name="files" multiple required accept="' + (skill ? '.md,.txt,.json,.yaml,.yml,.sh,.ps1,.cs,.ts,.js,.py' : '.md') + '"></label>'
-    + '<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn">Cancel</button></footer></form>'
-  const form = dialog.querySelector('form'), status = form.querySelector('[role=status]'), submit = form.querySelector('[type=submit]')
-  dialog.querySelector('h2').textContent = (skill ? 'Upload files to ' + skill : 'Upload skills') + ' · ' + scopeLabel
-  submit.innerHTML = buttonLabel('upload', 'Upload')
-  if (!skill) {
-    const customLabel = form.elements.customFolder.closest('label')
-    form.elements.folder.onchange = () => {
-      const custom = form.elements.folder.value === '+custom'
-      customLabel.hidden = !custom
-      form.elements.customFolder.required = custom
-      if (custom) form.elements.customFolder.focus()
-    }
-  }
-  form.querySelector('footer [type=button]').onclick = () => dialog.close()
-  dialog.onclose = () => { dialog.remove(); if (trigger?.isConnected) trigger.focus() }
-  form.onsubmit = async event => {
-    event.preventDefault()
-    const picked = [...form.elements.files.files]
-    if (!picked.length) return
-    await once(submit, async () => {
-      status.textContent = 'Uploading…'
-      try {
-        const files = await Promise.all(picked.map(async f => ({name: f.name, content: await f.text()})))
-        const folder = skill ? null : (form.elements.folder.value === '+custom' ? form.elements.customFolder.value.trim() : form.elements.folder.value || null)
-        const res = await fetch('/api/skills/upload', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json', 'X-Kugg-Dashboard': 'workspace'},
-          body: JSON.stringify({scope, workspace: workspace || null, board: board || null, folder, skill: skill || null, files})
-        })
-        if (!res.ok) throw Error(await res.text())
-        dialog.close()
-        skillScope = ''
-        await renderSkills(visibleSources().filter(s => s.workspaceId))
-        if (skill) {
-          const row = [...$('monitor-body').querySelectorAll('details[data-skill-id]')].find(d => d.dataset.skillScope === scope && d.dataset.skillId === skill)
-          if (row) row.open = true
-        }
-      } catch (error) { status.textContent = error.message }
-    })
-  }
-  document.body.append(dialog); dialog.showModal(); (skill ? form.elements.files : form.elements.folder).focus()
-}
-
-async function renderLibrary(sources) {
-  const view=monitorView, kind=LIBRARY[view], key=view+JSON.stringify(sources.map(r=>r.id))
-  if(key===skillScope) return
-  skillScope=key
-  const request=++skillRequest, host=$('monitor-body')
-  setHtml(host,'<p class="metric-note">Reading workspace '+kind.count+'…</p>')
-  const sections=await Promise.all(sources.map(async source=>{
-    try {
-      const params=new URLSearchParams({id:source.id,view})
-      const response=await fetch('/guide/map?'+params)
-      if(!response.ok) throw Error(await response.text()||'Workspace unavailable')
-      const items=kind.rows(await response.json())
-      const rows=items.map(item=>'<details data-board="'+esc(source.id)+'" data-item="'+esc(item.id)+'"><summary>'+esc(item.label)+'<small>'+esc(item.usage)+'</small></summary><pre></pre></details>').join('')
-      return '<section class="skill-group"><h2>'+esc(source.workspaceName)+' <small>'+esc(ownerName(source))+' · '+items.length+' '+kind.count+'</small></h2>'+(kind.note?'<p class="metric-note">'+kind.note+'</p>':'')+'<button type="button" class="btn" data-create="'+esc(source.id)+'">'+buttonLabel('plus','New '+kind.noun)+'</button>'+(rows||'<p>'+kind.empty+'</p>')+'</section>'
-    } catch(error) {return '<p>'+esc(boardTitle(source))+' could not be loaded: '+esc(error.message)+' <button type="button" class="btn" data-skills-retry>'+buttonLabel('retry','Retry')+'</button></p>'}
-  }))
-  if(request!==skillRequest || monitorView!==view)return
-  setHtml(host,sections.join('')||'<p class="lane-empty">Select a configured workspace to browse its '+kind.count+'.</p>')
-  playEntrance()
-  for(const add of host.querySelectorAll('[data-create]')) add.onclick=()=>openLibraryEditor(view,add,add.dataset.create)
-  for(const item of host.querySelectorAll('details')) item.ontoggle=async()=>{
-    if(!item.open || item.dataset.loaded) return
-    const body=item.querySelector('pre');item.dataset.loaded='1';body.textContent='Loading…'
-    try {
-      const res=await fetch('/guide/map?'+new URLSearchParams({id:item.dataset.board,[kind.param]:item.dataset.item}))
-      if(!res.ok) throw Error()
-      const source=await res.text()
-      body.textContent=source
-      const edit=document.createElement('button')
-      edit.type='button'; edit.className='btn'; edit.innerHTML=buttonLabel('edit','Edit '+kind.noun)
-      edit.onclick=()=>openLibraryEditor(view,edit,item.dataset.board,item.dataset.item,source)
-      item.insertBefore(edit,body)
-    } catch {delete item.dataset.loaded;body.textContent='Could not load the source. Close and reopen to retry.'}
-  }
-}
-
-function openLibraryEditor(view,trigger,board,name='',original=null) {
-  const kind=LIBRARY[view], dialog=document.createElement('dialog')
-  dialog.className='skill-editor'
-  dialog.setAttribute('aria-labelledby','skill-editor-title')
-  dialog.innerHTML='<form><h2 id="skill-editor-title"></h2><label><span></span><input required pattern="[A-Za-z][A-Za-z0-9_\\-]*" maxlength="100"></label><label><span></span><textarea required rows="15" spellcheck="false"></textarea></label><p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn">Cancel</button></footer></form>'
-  const form=dialog.querySelector('form'), id=form.querySelector('input'), body=form.querySelector('textarea'), status=form.querySelector('[role=status]')
-  const post=payload=>fetch(kind.save,{method:'POST',headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},body:JSON.stringify({workspace:board,name:id.value,original,...payload})})
-  if(kind.remove && name) {
-    const remove=document.createElement('button')
-    remove.type='button'; remove.className='btn danger apart'; remove.innerHTML=buttonLabel('trash','Delete '+kind.noun)
-  remove.onclick=()=>once(remove,async()=>{
-      const sure=await confirmAction({title:'Delete this '+kind.noun+'?',icon:'trash',yes:'Yes, delete it',no:'No, keep it',
-        html:'<p><b>'+esc(name)+'</b> is removed from '+esc(board)+'. Agents stop following it from their next run. This cannot be undone here.</p>'})
-      if(!sure) return
-      const result=await post({content:'',delete:true})
-      if(!result.ok){status.textContent=await result.text();return}
-      dialog.close(); skillScope=''
-      renderLibrary(visibleSources().filter(r=>r.workspaceId))
-    })
-    form.querySelector('footer').append(remove)
-  }
-  const labels=form.querySelectorAll('label span')
-  labels[0].textContent=kind.noun[0].toUpperCase()+kind.noun.slice(1)+' ID'; labels[1].textContent=kind.field
-  dialog.querySelector('h2').textContent=(name?'Edit ':'New ')+kind.noun+' · '+board
-  id.value=name; id.readOnly=!!name
-  body.value=original ?? kind.template('')
-  let suggested=body.value
-  id.oninput=()=>{if(body.value===suggested){suggested=kind.template(id.value);body.value=suggested}}
-  body.placeholder=kind.hint
-  const cancel=form.querySelector('footer [type=button]'), save=form.querySelector('[type=submit]')
-  save.innerHTML=buttonLabel('save','Save '+kind.noun)
-  cancel.onclick=()=>dialog.close()
-  dialog.onclose=()=>{dialog.remove();if(trigger.isConnected)trigger.focus()}
-  form.onsubmit=async event=>{
-    event.preventDefault()
-    await once(save,async()=>{
-      status.textContent='Saving…'
-      try {
-        const result=await post({content:body.value})
-        if(!result.ok)throw Error(await result.text())
-        dialog.close()
-        skillScope=''
-        await renderLibrary(visibleSources().filter(r=>r.workspaceId))
-        const item=[...$('monitor-body').querySelectorAll('details')].find(item=>item.dataset.board===board && item.dataset.item===id.value)
-        if(item){item.open=true;item.querySelector('summary').focus()}
-      } catch(error){status.textContent=error.message}
-    })
-  }
-  document.body.append(dialog);dialog.showModal();(name?body:id).focus()
 }
 
 // Each workspace and the repositories it works in. Every board of a workspace takes cards for its
