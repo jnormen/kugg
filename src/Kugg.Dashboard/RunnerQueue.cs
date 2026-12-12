@@ -95,7 +95,7 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
     {
         // The step this card waited with when the server stopped: the same work, and the runner that had it keeps its lease.
         if (work.Job.Assignment is { } before && before.Step == work.Step.Id && before.Visit == work.Job.Progress.Visit)
-            return new(work) { Id = before.Id, Attempt = before.Attempt, LeaseId = before.LeaseId, Expires = now + Lease, Offered = now, CheckAfter = before.CheckAfter, TraceParent = traceParent };
+            return new(work) { Id = before.Id, Attempt = before.Attempt, LeaseId = before.LeaseId, Expires = before.Expires ?? now, Offered = now, CheckAfter = before.CheckAfter, TraceParent = traceParent };
         return new(work) { Offered = now, TraceParent = traceParent };
     }
 
@@ -217,8 +217,8 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
             var now = _clock.GetUtcNow();
             waiting.Expires = now + Lease;
             if (waiting.Runner is { } seen) seen.LastSeen = now;
-            if (waiting.Stopped) return new(true);
-            if (state != null && !Shares(home)) RunnerStepFiles.KeepState(waiting.Work, state);
+            if (state != null && !Shares(home)) RunnerStepFiles.KeepState(waiting.Work, state, waiting.Expires);
+            else Remember(waiting, null);
             return new(false);
         }
     }
@@ -282,8 +282,20 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
         if (report.PublishedHead is { } head && !RunnerMatching.IsValidCommitId(head))
             throw new InvalidDataException("Invalid commit ID.");
         var results = report.Results ?? [];
-        var missing = waiting.Work.Step.Agents.Select(member => member.Id).Except(results.Select(result => result.Member)).ToList();
-        if (missing.Count > 0 && !results.Any(result => result.Outcome == BoardDefinition.Ask))
+        var step = waiting.Work.Step;
+        var missing = step.Agents.Select(member => member.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var result in results)
+        {
+            if (result == null || !missing.Remove(result.Member))
+                throw new InvalidDataException("A report must name each assigned member at most once.");
+            if (string.IsNullOrWhiteSpace(result.Outcome) || StepRunner.Chosen(step, result.Outcome) != result.Outcome)
+                throw new InvalidDataException($"Invalid outcome for member '{result.Member}'.");
+        }
+        // A sequential step stops at an implicit ASK. Every other delivery must be complete.
+        var paused = step.Execution != "parallel" && !Workflow.DeclaresAsk(step) &&
+            results.LastOrDefault()?.Outcome == BoardDefinition.Ask &&
+            results.Select(r => r.Member).SequenceEqual(step.Agents.Take(results.Count).Select(m => m.Id));
+        if (missing.Count > 0 && !paused)
             throw new InvalidDataException($"The report lacks {string.Join(", ", missing)}.");
     }
 
@@ -297,7 +309,6 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
         lock (_gate)
         {
             var waiting = Held(assignment, lease);
-            if (waiting.Stopped) throw new LeaseLostException("The card was stopped.");
             ValidateReport(waiting, report);
             var path = RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id);
             if (File.Exists(path))
@@ -321,7 +332,7 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
     private static void Remember(Waiting waiting, string? says) =>
         waiting.Work.Store.Board.UpdateJob(waiting.Work.Job.Id, job =>
         {
-            job.Assignment = new(waiting.Id, waiting.Work.Step.Id, waiting.Work.Job.Progress.Visit, waiting.Attempt, waiting.LeaseId) { CheckAfter = waiting.CheckAfter };
+            job.Assignment = new(waiting.Id, waiting.Work.Step.Id, waiting.Work.Job.Progress.Visit, waiting.Attempt, waiting.LeaseId) { CheckAfter = waiting.CheckAfter, Expires = waiting.Expires };
             if (says != null) job.Log(says);
         });
 
@@ -408,7 +419,7 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
         var waiting = _waiting.FirstOrDefault(w => w.Id == assignment);
         if (waiting == null || waiting.Done.Task.IsCompleted)
             throw new LeaseLostException("This step no longer waits for a report: it was reported, or its card was stopped. Stop the work and ask for work again.");
-        if (waiting.LeaseId != leaseId || waiting.Expires <= _clock.GetUtcNow())
+        if (waiting.Stopped || waiting.LeaseId != leaseId || waiting.Expires <= _clock.GetUtcNow())
             throw new LeaseLostException("The lease on this step was lost: no pulse came in time, and the step was offered again. Stop the work and ask for work again.");
         return waiting;
     }

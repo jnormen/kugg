@@ -26,6 +26,7 @@ public static class WorkspaceRepos
 
     public static IReadOnlyList<WorkspaceRepo> Of(WorkspaceInfo workspace)
     {
+        if (workspace.RepositoryRoot is { } root) return [WorkspaceRepo.At(root)];
         var file = Path.Combine(workspace.Folder, FileName);
         if (!File.Exists(file)) return [];
         // A workspace removed while it is read has no repositories.
@@ -36,8 +37,9 @@ public static class WorkspaceRepos
     /// <summary>The list as it must be known before it is written again, or before a checkout is given
     /// to another workspace. A list that is there but cannot be read is not an empty list: writing
     /// from it would drop every repository on it. Throws instead, naming the file.</summary>
-    private static IReadOnlyList<WorkspaceRepo> Known(WorkspaceInfo workspace)
+    internal static IReadOnlyList<WorkspaceRepo> Known(WorkspaceInfo workspace)
     {
+        if (workspace.RepositoryRoot is { } root) return [WorkspaceRepo.At(root)];
         var file = Path.Combine(workspace.Folder, FileName);
         try { return JsonSerializer.Deserialize<List<WorkspaceRepo>>(BoardDefinition.ReadText(file), BoardJson.Options) ?? []; }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return []; }
@@ -54,6 +56,13 @@ public static class WorkspaceRepos
         var repo = WorkspaceRepo.At(root);
         using (Workspaces.Exclusive())
         {
+            if (workspace.RepositoryRoot is { } pinned)
+            {
+                if (!SamePath(pinned, repo.Path)) throw new InvalidOperationException("This workspace is locked to its repository.");
+                return repo;
+            }
+            if (WorkspaceOf(repo.Path) is { RepositoryRoot: not null })
+                throw new InvalidOperationException("This checkout belongs to a repository workspace. Disconnect it first.");
             var repos = Known(workspace);
             if (repos.Contains(repo)) return repo;
             // A repository whose folder is away for the moment (an unmounted drive) stays on the list.
@@ -71,6 +80,9 @@ public static class WorkspaceRepos
         var path = WorkspaceRepo.At(root).Path;
         using (Workspaces.Exclusive())
         {
+            if (workspace.RepositoryRoot != null) return Add(workspace, path);
+            if (WorkspaceOf(path) is { RepositoryRoot: not null })
+                throw new InvalidOperationException("This checkout belongs to a repository workspace. Disconnect it first.");
             foreach (var other in Workspaces.All().Where(w => w.Id != workspace.Id)) Remove(other, path);
             return Add(workspace, path);
         }
@@ -84,6 +96,7 @@ public static class WorkspaceRepos
         {
             var repos = Known(workspace);
             if (!repos.Any(r => SamePath(r.Path, path))) return;
+            if (workspace.RepositoryRoot != null) throw new InvalidOperationException("Disconnect the workspace to release this checkout.");
             AtomicFile.Write(Path.Combine(workspace.Folder, FileName),
                 JsonSerializer.Serialize(repos.Where(r => !SamePath(r.Path, path)), BoardJson.Options));
         }
@@ -121,10 +134,15 @@ public static class WorkspaceRepos
     internal static bool Is(WorkspaceRepo repo, string identity) => repo.Identity == identity || SamePath(repo.Path, identity);
 
     /// <summary>The workspace whose folder <paramref name="path"/> is, or null.</summary>
-    public static WorkspaceInfo? IsWorkspaceFolder(string path) =>
-        SamePath(Path.GetDirectoryName(path) ?? "", Workspaces.Root) ? Workspaces.Find(Path.GetFileName(path)) : null;
+    public static WorkspaceInfo? IsWorkspaceFolder(string path)
+    {
+        var parent = Path.GetDirectoryName(path);
+        if (parent == null || !SamePath(parent, Workspaces.Root) && Path.GetFileName(parent) != "workspaces") return null;
+        var workspace = Workspaces.Find(Path.GetFileName(path));
+        return workspace != null && SamePath(path, workspace.Folder) ? workspace : null;
+    }
 
-    private static bool SamePath(string first, string second) =>
+    internal static bool SamePath(string first, string second) =>
         string.Equals(Path.TrimEndingDirectorySeparator(first), Path.TrimEndingDirectorySeparator(second),
             OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
@@ -148,13 +166,14 @@ public static class WorkspaceRepos
             if (known.Stamp != stamp) Volatile.Write(ref _known, known = new(stamp, new(StringComparer.Ordinal)));
             lock (known.Workspaces)
             {
-                if (known.Workspaces.TryGetValue(path, out var workspace)) return workspace;
+                if (known.Workspaces.TryGetValue(path, out var workspace))
+                    return workspace?.RepositoryRoot == null ? workspace : Workspaces.Find(workspace.Id);
                 return known.Workspaces[path] = read();
             }
         }
 
         private static string Stamp() => !Directory.Exists(Workspaces.Root) ? ""
             : string.Join('|', Directory.EnumerateDirectories(Workspaces.Root).Order().Select(folder =>
-                $"{folder}:{File.GetLastWriteTimeUtc(Path.Combine(folder, FileName)).Ticks}:{File.GetLastWriteTimeUtc(Path.Combine(folder, HomeLayout.WorkspaceFile)).Ticks}"));
+                $"{folder}:{File.GetLastWriteTimeUtc(Path.Combine(folder, RepositoryWorkspace.Link)).Ticks}:{File.GetLastWriteTimeUtc(Path.Combine(folder, FileName)).Ticks}:{File.GetLastWriteTimeUtc(Path.Combine(folder, HomeLayout.WorkspaceFile)).Ticks}"));
     }
 }

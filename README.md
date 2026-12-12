@@ -46,6 +46,8 @@ kugg dashboard
 
 Choose a workspace to see **Jobs** or use its **Boards** shortcut to view the board. Open **Settings → Overview** to manage repositories and edit boards. To keep your own changes to the demo template, create a **Local** workspace and import the template there.
 
+For a factory that belongs to one checkout, choose **New workspace → Storage → Repo · create in a Git repository** and enter its root folder. Kugg saves the definitions in `.kugg/workspaces/<id>/`. After cloning, choose **Repo · open existing workspace** and enter that workspace folder. Kugg remembers your choice locally and never scans other repositories. [See workspace storage and modes](docs/workspace.md#workspaces-own-the-boards).
+
 For coding tasks, install [Git](https://git-scm.com/downloads) and sign in to a supported agent CLI. Run `kugg` in an interactive terminal for guided setup. On first use it installs the `/factory` skill and registers the `kugg mcp` bridge with your agent CLIs. You can then type `/factory <your task>` in an agent chat or start a card from a project directory.
 
 ```sh

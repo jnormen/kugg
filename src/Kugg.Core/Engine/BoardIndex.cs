@@ -36,7 +36,8 @@ internal sealed class BoardIndex(string homeRepo, Func<IReadOnlyList<RegisteredR
         var (shown, checkouts) = Checkouts();
         return [.. shown.SelectMany(workspace =>
         {
-            var through = checkouts.GetValueOrDefault(workspace.Id) ?? new RegisteredRepo(workspace.Id, workspace.Name, workspace.Folder);
+            var through = workspace.RepositoryRoot is { } checkout ? RepoRegistry.Describe(checkout)
+                : checkouts.GetValueOrDefault(workspace.Id) ?? new RegisteredRepo(workspace.Id, workspace.Name, workspace.Folder);
             return Kugg.Boards.Workspaces.Boards(workspace).Select(key => new BoardSource(through, key, workspace));
         })];
     }

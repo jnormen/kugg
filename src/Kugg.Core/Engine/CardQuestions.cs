@@ -30,8 +30,17 @@ internal sealed class CardQuestions(BoardRuntime workspace)
             j.Stage = progress.PausedAt ?? j.Stage;
             progress.Destination = progress.Rework = progress.PausedAt = progress.QuestionColumn = null;
             j.Note = null;
-            ExtendLimits(j, definition.Board);
+            // Answering an unrelated question does not authorize unreported spend.
+            if (progress.CostLimit == null || progress.PendingUnknownCosts != null)
+                ExtendLimits(j, definition.Board);
             Enter(j, definition, board, destination);
+            if (j.Stage == Stage.NeedsHuman && progress.Visit == job.Progress.Visit)
+            {
+                // A follow-up question needs its own reply file and stale-answer guard.
+                // No step ran, so keep the remaining visit allowance unchanged.
+                progress.Visit++;
+                progress.VisitLimit++;
+            }
         }));
     }
 

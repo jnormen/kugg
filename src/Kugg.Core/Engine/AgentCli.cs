@@ -65,9 +65,8 @@ public sealed record AgentRunOptions
 /// (claude 2.1.326, codex-cli 0.169.0, copilot 1.0.115).
 ///
 /// Every agent CLI runs with its configured tools, MCP servers and skills by default
-/// (<c>agentTools: all</c>). Set <c>agentTools: lean</c> in the board’s <c>config.md</c> to restrict Claude Code
-/// to <see cref="ClaudeTools"/> (see <see cref="LeanArguments"/>). Step-level <c>tools:</c>
-/// allowlists in Markdown frontmatter are always enforced.
+/// (<c>agentTools: all</c>). Skill tool names are provider hints, independent
+/// of worktree protection. An explicit lean setting must be supported by the selected CLI.
 /// </summary>
 /// <summary>What runs one agent of a step and fills in its <see cref="StepRun"/>: an agent CLI
 /// started on this machine (<see cref="AgentCli"/>), or the developer's own CLI over MCP.</summary>
@@ -92,8 +91,7 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
     /// has not written its file), subagents, and everything that comes from an MCP server.</summary>
     public const string ClaudeTools = "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch";
 
-    /// <summary>How long the CLI gets to print its help. One that takes longer is started without
-    /// the lean flags, as before, rather than holding up every step.</summary>
+    /// <summary>How long the CLI gets to advertise its capabilities.</summary>
     private static readonly TimeSpan HelpTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>Variables that make an agent CLI bill an API key or a cloud account instead of the
@@ -135,12 +133,12 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
     {
         var instruction = $"Read the file '{options.PromptFile.Replace('\\', '/')}' and follow its instructions exactly. Nobody answers while you run: work on your own.";
         var usageFile = options.LogBase + ".usage.json";
-        var wantsLean = (options.Lean || options.AllowedTools.Count > 0) && Tool == "claude";
+        var restricted = options.Lean || options.AllowedTools.Count > 0;
         var wantsEffort = !string.IsNullOrWhiteSpace(options.Effort);
-        var help = wantsLean || wantsEffort ? await ProbedHelpAsync() : null;
-        var leanArguments = wantsLean ? (help is null ? "" : LeanArguments(help, options.AllowedTools, options.ReportFile != null, options.Lean)) : null;
+        var help = restricted && Tool != "codex" || wantsEffort ? await ProbedHelpAsync() : null;
+        var toolArguments = ToolArguments(Tool, help, options.AllowedTools, options.ReportFile != null, options.Lean);
         var effortArguments = wantsEffort && help is not null ? EffortArguments(Tool, help, options.Effort) : null;
-        var arguments = Arguments(Tool, instruction, usageFile, leanArguments ?? "", options.Model, effortArguments);
+        var arguments = Arguments(Tool, instruction, usageFile, toolArguments, options.Model, effortArguments);
         AgentStream stream = Tool == "copilot" ? new CopilotStream(usageFile) : AgentStream.For(Tool);
         run.Tool = Tool;
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -152,9 +150,14 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         try
         {
             output.Note($"$ {Tool} {arguments}");
-            if (leanArguments is { Length: 0 })
-                output.Note($"[factory] lean flags unavailable: `{Tool} --help` named none of them or did not answer in {HelpTimeout.TotalSeconds:0}s, so {options.Role} runs with every tool this machine's CLI has.");
+            if (restricted && toolArguments.Length == 0)
+                output.Note($"[factory] Warning: {Tool} does not support this skill's tool list. Using the CLI's usual tools.");
             exit = await runner.RunTailedAsync(Tool, arguments, options.WorkingDirectory, output.Accept, timer.Token, ChildEnvironment(options), ApiKeyVariables, Encoding.UTF8);
+            if (exit == 0 && stream.ResultFailed)
+            {
+                output.Note($"[factory] {Tool} reported an error in its final result despite exit code 0.");
+                exit = 1;
+            }
             run.Status = exit == 0 ? StepStatus.Done : StepStatus.Error;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -180,7 +183,7 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
     {
         var environment = new Dictionary<string, string>(options.Environment);
         // Copilot only loads the repo's skills in -p mode when the folder is trusted.
-        if (Tool == "copilot") environment["COPILOT_ALLOW_ALL"] = "true";
+        if (Tool == "copilot" && !options.Lean && options.AllowedTools.Count == 0) environment["COPILOT_ALLOW_ALL"] = "true";
         return environment;
     }
 
@@ -328,20 +331,49 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
     public static bool IsStalled(StepRun run, TimeSpan quietLimit, DateTimeOffset now) =>
         now - (run.LastEventAt ?? run.Started) > quietLimit;
 
-    /// <summary>The flags that make a Claude session lean, limited to the ones this machine's CLI
-    /// knows (read from its <c>--help</c>), so an older CLI is never started with a flag it rejects:
-    /// no MCP servers, only <see cref="ClaudeTools"/>, and no skill listing. The agents read their
-    /// skills as files from the workspace's <c>skills/</c> folder, so nothing the prompts rely on is lost.
-    /// Measured on claude 2.1.326: about 11k tokens of fixed context per turn instead of 33k, and
-    /// no unattended agent holding a mail or drive connector.</summary>
-    public static string LeanArguments(string help, IReadOnlyList<string>? allowedTools = null, bool needsReportWrite = false, bool lean = true)
+    // A missing help response from a supported CLI must not silently broaden its tool set.
+    // Codex has no equivalent tool list. Its filesystem sandbox is a separate capability.
+    internal static string ToolArguments(string cli, string? help, IReadOnlyList<string> allowed, bool report, bool lean)
     {
-        var tools = EffectiveClaudeTools(allowedTools, needsReportWrite);
-        List<(string Flag, string Argument)> flags = [];
-        if (lean) flags.Add(("--strict-mcp-config", "--strict-mcp-config"));
-        if (lean || allowedTools is { Count: > 0 }) flags.Add(("--tools", $"--tools {tools}"));
-        if (lean) flags.Add(("--disable-slash-commands", "--disable-slash-commands"));
-        return string.Join(' ', flags.Where(f => help.Contains(f.Flag, StringComparison.Ordinal)).Select(f => f.Argument));
+        if (!lean && allowed.Count == 0) return "";
+        InvalidOperationException Unsupported(string requirement) =>
+            new($"{cli} cannot enforce the required tool policy ({requirement}). Check the installed CLI, agentTools and the skill's tools list.");
+        void Require(string flag)
+        {
+            if (help == null || !help.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Contains(flag))
+                throw Unsupported(flag);
+        }
+        switch (cli)
+        {
+            case "claude":
+                Require("--strict-mcp-config");
+                Require("--tools");
+                if (lean) Require("--disable-slash-commands");
+                return $"--strict-mcp-config --tools {EffectiveClaudeTools(allowed, report)}"
+                    + (lean ? " --disable-slash-commands" : "");
+            case "copilot":
+                Require("--available-tools");
+                Require("--disable-builtin-mcps");
+                string Map(string name) => name.ToLowerInvariant() switch
+                {
+                    "read" => "view",
+                    "write" => "create",
+                    "edit" => "edit",
+                    "bash" => OperatingSystem.IsWindows() ? "powershell" : "bash",
+                    "glob" => "glob",
+                    "grep" => "grep",
+                    "webfetch" => "web_fetch",
+                    _ => throw Unsupported(name),
+                };
+                IReadOnlyList<string> names = allowed.Count > 0 ? allowed : ["Read", "Write", "Edit", "Bash", "Glob", "Grep", "WebFetch"];
+                var tools = names.Select(Map).ToList();
+                if (report) tools.Add("create");
+                return "--disable-builtin-mcps --available-tools " + string.Join(" ", tools.Distinct());
+            case "codex" when !lean:
+                return "";
+            default:
+                throw Unsupported("lean");
+        }
     }
 
     /// <summary>Tools passed to Claude's <c>--tools</c>. When a Markdown subagent declares an allowlist
@@ -389,7 +421,8 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         using var timer = new CancellationTokenSource(HelpTimeout);
         try
         {
-            await runner.RunTailedAsync(tool, "--help", workingDirectory: null, line => { lock (help) help.AppendLine(line); }, timer.Token, outputEncoding: Encoding.UTF8);
+            var exit = await runner.RunTailedAsync(tool, "--help", workingDirectory: null, line => { lock (help) help.AppendLine(line); }, timer.Token, outputEncoding: Encoding.UTF8);
+            if (exit != 0) return null;
         }
         catch (OperationCanceledException)
         {
@@ -406,12 +439,13 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
             : Boards.BoardDefinition.IsAutomaticModel(model) ? (tool == "copilot" ? " --model auto" : "")
             : $" --model {model}";
         var effortOption = string.IsNullOrWhiteSpace(effortArguments) ? "" : $" {effortArguments.Trim()}";
+        var copilotTools = leanArguments.Length == 0 ? "--allow-all" : leanArguments + " --allow-all-tools";
         var quoted = $"\"{instruction}\"";
         return tool switch
         {
             "claude" => $"-p {quoted} --permission-mode bypassPermissions{modelOption}{effortOption} --output-format stream-json --verbose {leanArguments}".TrimEnd(),
             "codex" => $"exec --json --dangerously-bypass-approvals-and-sandbox{modelOption}{effortOption} {quoted}",
-            "copilot" => $"-p {quoted} --allow-all --no-ask-user --output-format json --usage-output-file \"{usageFile}\"{modelOption}{effortOption}",
+            "copilot" => $"-p {quoted} {copilotTools} --no-ask-user --output-format json --usage-output-file \"{usageFile}\"{modelOption}{effortOption}",
             _ => throw new InvalidOperationException($"Unsupported AI CLI '{tool}'. Use one of: {string.Join(", ", Supported)}."),
         };
     }

@@ -9,16 +9,21 @@ public static class FirstStart
     public const string DefaultBoard = "dark-factory";
 
     private static readonly ConcurrentDictionary<string, string> Errors = new();
-    internal static string? LoadError(WorkspaceInfo workspace) => Errors.GetValueOrDefault(workspace.Id);
+    internal static string? LoadError(WorkspaceInfo workspace) => workspace.RepositoryError ?? Errors.GetValueOrDefault(workspace.Id);
+    internal static void ClearError(WorkspaceInfo workspace) => Errors.TryRemove(workspace.Id, out _);
 
     /// <param name="repoRoot">The repository Kugg starts in, or null outside one.</param>
     public static WorkspaceInfo? Prepare(string? repoRoot)
     {
         using var hold = Workspaces.Exclusive();
         if (!Workspaces.WasDeleted(Workspaces.DemoId)) Workspaces.Demo();
-        if (Workspaces.All().Count == 0) return null;
-        var workspace = repoRoot == null ? Workspaces.Default(null) : WorkspaceRepos.Join(repoRoot);
-        foreach (var ws in Workspaces.All())
+        var workspaces = Workspaces.All();
+        if (workspaces.Count == 0) return null;
+        // A server with only repository workspaces has no default for unrelated checkouts.
+        var workspace = repoRoot != null ? WorkspaceRepos.Join(repoRoot)
+            : workspaces.All(ws => ws.RepositoryRoot != null) ? Workspaces.InDisplayOrder(workspaces).First()
+            : Workspaces.Default(null);
+        foreach (var ws in workspaces)
         {
             if (!Directory.Exists(ws.Folder)) continue;
             try
@@ -27,7 +32,7 @@ public static class FirstStart
                 Workspaces.ValidateMode(settings.Mode, settings.Templates);
                 if (settings.Mode == Workspaces.FollowTemplateMode) Refresh(ws, settings.Templates);
                 else WorkspaceDocuments.LoadLocal(ws);
-                Errors.TryRemove(ws.Id, out _);
+                ClearError(ws);
             }
             catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or YamlDotNet.Core.YamlException)
             {

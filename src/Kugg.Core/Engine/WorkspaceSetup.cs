@@ -6,13 +6,18 @@ namespace Kugg.Engine;
 internal static class WorkspaceSetup
 {
     public static WorkspaceInfo Create(string name, WorkspaceInfo? copyFrom = null, string mode = Workspaces.LocalMode,
-        bool empty = false, List<string>? templates = null)
+        bool empty = false, List<string>? templates = null, string? repositoryRoot = null)
     {
         templates ??= [];
         Workspaces.ValidateMode(mode, templates);
         if (copyFrom != null && (empty || mode == Workspaces.FollowTemplateMode))
             throw new InvalidDataException("Choose a copy, an empty workspace, or followed templates.");
         using var hold = Workspaces.Exclusive();
+        if (repositoryRoot != null)
+        {
+            if (mode != Workspaces.LocalMode) throw new InvalidDataException("A repository workspace must use local mode.");
+            RepositoryWorkspace.RequireFreeCheckout(repositoryRoot);
+        }
         var workspace = Workspaces.Create(name);
         try
         {
@@ -27,17 +32,18 @@ internal static class WorkspaceSetup
                 BoardInstaller.Create(workspace.Folder, FirstStart.DefaultBoard);
                 WorkspaceDocuments.Export(workspace, FirstStart.DefaultBoard);
             }
-            return workspace;
+            return repositoryRoot == null ? workspace : RepositoryWorkspace.Install(workspace, repositoryRoot);
         }
         catch
         {
-            Directory.Delete(workspace.Folder, recursive: true);
+            if (Directory.Exists(workspace.Folder) && !File.Exists(Path.Combine(workspace.Folder, RepositoryWorkspace.Link))) Directory.Delete(workspace.Folder, recursive: true);
             throw;
         }
     }
 
     private static void CopyBoards(WorkspaceInfo source, WorkspaceInfo workspace)
     {
+        RepositoryWorkspace.ValidateFiles(source);
         var skills = Workspaces.SkillsFolder(source);
         if (Directory.Exists(skills))
         {
@@ -84,10 +90,13 @@ internal static class WorkspaceSetup
     public static WorkspaceInfo Edit(WorkspaceInfo workspace, string name, string? mode, List<string>? templates, string? importBoard)
     {
         using var hold = Workspaces.Exclusive();
+        RepositoryWorkspace.ValidateFiles(workspace);
+        if (workspace.RepositoryRoot != null && mode == Workspaces.FollowTemplateMode)
+            throw new InvalidDataException("A repository workspace must use local mode.");
         if (mode != null) Workspaces.ValidateMode(mode, templates ?? []);
         var manifest = Workspaces.ManifestPath(workspace.Folder);
         var manifestName = Path.GetFileName(manifest);
-        var image = workspace with { Folder = Path.Combine(Workspaces.Root, ".editing-" + Guid.NewGuid().ToString("N")) };
+        var image = workspace with { Folder = Path.Combine(workspace.RepositoryRoot == null ? Workspaces.Root : workspace.Folder, ".editing-" + Guid.NewGuid().ToString("N")) };
         Directory.CreateDirectory(image.Folder);
         try
         {

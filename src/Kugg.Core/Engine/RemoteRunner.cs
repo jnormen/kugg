@@ -245,7 +245,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         PlacedStep? placed = null;
         try
         {
-            placed = await PlaceAsync(assignment, stop.Token);
+            placed = await RecoverCompletedAsync(assignment, stop.Token) ?? await PlaceAsync(assignment, stop.Token);
             report = await RunWithPulseAsync(placed, stop);
         }
         // The owner stopped the card, the lease was lost, or this runner stops: there is nothing to hand in.
@@ -269,7 +269,11 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         };
         using var handed = await HandInAsync(assignment, report, token);
         if (!handed.IsSuccessStatusCode) log.ReportRefused(assignment.Card, assignment.Step, await handed.Content.ReadAsStringAsync(token));
-        else if (failure == null) log.StepReported(assignment.Card, assignment.Step);
+        else
+        {
+            if (placed?.Completed is { } finished) Interlocked.CompareExchange(ref _unreported, null, finished);
+            if (failure == null) log.StepReported(assignment.Card, assignment.Step);
+        }
     }
 
     private List<RunnerFile>? TryCollectPartialFiles(PlacedStep? placed, StepAssignment assignment)
@@ -304,6 +308,8 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     {
         private readonly Dictionary<string, string> _before = Assignment.SharesCardStore ? [] : RunnerFileTransfer.Fingerprints(Store.JobDirectory(Job.Id));
         public bool TransferFailed { get; private set; }
+        public FinishedStep? Completed { get; set; }
+        public string? SourceHead { get; set; }
 
         internal List<RunnerFile> ChangedFiles()
         {
@@ -318,12 +324,24 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     private async Task<RunnerCall> RunOrRecoverAsync(PlacedStep placed, CancellationToken token)
     {
         var assignment = placed.Assignment;
-        var branch = new RunnerBranch(new GitCli(processes));
+        var branch = new RunnerBranch(new GitCli(processes), async ct =>
+        {
+            using var response = await PostAsync("pulse", new(Assignment: assignment.Assignment, LeaseId: assignment.LeaseId), ct);
+            if (response.StatusCode == HttpStatusCode.Conflict || await StopRequestedAsync(response, ct))
+                throw new OperationCanceledException("The runner lost authorization to publish.");
+        });
         var head = assignment.PreparedHead;
         var requiresPublication = assignment.PreparedPublication;
         if (head == null)
         {
-            var report = await ExecuteAsync(placed, branch, token);
+            var report = placed.Completed?.Report ?? await ExecuteAsync(placed, branch, token);
+            // Keep at most one complete, unacknowledged result. The ordinary take loop
+            // must secure a new lease before the runner can use it again.
+            if (!assignment.SharesCardStore)
+            {
+                placed.Completed = new(assignment, placed.Store, placed.Job, placed.SourceHead, report);
+                Interlocked.Exchange(ref _unreported, placed.Completed);
+            }
             requiresPublication = report.RequiresPublication;
             head = report.PublishedHead;
             if (head == null) return report;
@@ -360,6 +378,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         }
         var allowUnfinishedWork = step.Agents.Any(member => !StepDelivery.IsReadOnly(member));
         var start = await branch.PrepareAsync(store.Root, job, token, allowUnfinishedWork, job.DiscardUnfinishedWork);
+        placed.SourceHead = start;
         job = start != null && job.DiscardUnfinishedWork ? store.Board.UpdateJob(job.Id, j => j.DiscardUnfinishedWork = false) : job;
         var reports = await runner.RunTakenStepAsync(assignment.Board, definition, job, step, token);
         var head = start == null ? null : await branch.StageAsync(store.Root, job, start, assignment.Assignment, token);
@@ -419,9 +438,12 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         {
             using var answer = await PostAsync("pulse",
                 new RunnerCall(Assignment: assignment.Assignment, LeaseId: assignment.LeaseId, State: store.Board.Find(assignment.Card)), stop.Token);
-            if (answer.IsSuccessStatusCode) stop.CancelAfter(TimeSpan.FromSeconds(assignment.LeaseSeconds));
             var lost = answer.StatusCode == HttpStatusCode.Conflict;
-            if (!lost && !await StopRequestedAsync(answer, stop.Token)) return;
+            if (!lost && !await StopRequestedAsync(answer, stop.Token))
+            {
+                stop.CancelAfter(TimeSpan.FromSeconds(assignment.LeaseSeconds));
+                return;
+            }
             if (lost) log.LeaseLost(assignment.Card, assignment.Step);
             else log.StoppedByOwner(assignment.Card);
             await stop.CancelAsync();
@@ -435,7 +457,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     private static async Task<bool> StopRequestedAsync(HttpResponseMessage response, CancellationToken token)
     {
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<PulseAnswer>(BoardJson.Options, token) is { Stop: true };
+        return await response.Content.ReadFromJsonAsync<PulseAnswer>(BoardJson.Options, token) is not { Stop: false };
     }
 
     private Task<HttpResponseMessage> PostAsync(string action, RunnerCall call, CancellationToken token) =>

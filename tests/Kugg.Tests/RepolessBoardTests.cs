@@ -76,6 +76,148 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.Contains("repository", ex.Message);
     }
 
+    private sealed class Regrant(StepAssignment original, string? change) : HttpMessageHandler
+    {
+        private int _takes;
+        internal List<RunnerCall> Reports { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/take", StringComparison.Ordinal))
+            {
+                var step = original with { Attempt = ++_takes, LeaseId = $"lease-{_takes}" };
+                if (_takes == 2 && change == "reference") step.State!.Reference = "New owner input";
+                if (_takes == 2 && change == "file") step = step with { Files = [new RunnerFile(RunnerFile.Card, "feature.md", Convert.ToBase64String("Changed"u8))] };
+                return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(step, BoardJson.Options)) };
+            }
+            Assert.EndsWith("/report", request.RequestUri.AbsolutePath);
+            Reports.Add(JsonSerializer.Deserialize<RunnerCall>(await request.Content!.ReadAsStringAsync(token), BoardJson.Options)!);
+            return new(Reports.Count == 1 ? HttpStatusCode.Conflict : HttpStatusCode.OK);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData("file", 2)]
+    [InlineData("reference", 2)]
+    public async Task FreshLease_ReusesCompleteReportOnlyWithIdenticalInputs(string? change, int expectedCalls)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var workspace = Workspaces.Create("New grant");
+        WriteCustomBoard(workspace, "garden", BoardDefinition.RepositoryNone, ("pack", "done"));
+        var id = await Cards.CreateAsync(new(workspace.Folder, "garden", "Pick fruit") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
+        var job = CardStore.Runtime(workspace.Folder, "garden").Board.Find(id)!;
+        var assignment = new StepAssignment("same-work", workspace.Id, workspace.Name, "garden", "garden",
+            job.BoardVersions["garden"], id, "pack", job.Progress.Visit, ["worker"], 1, "lease-1", 600, "claude", null)
+            { State = job, UsesRepository = false };
+        var agent = new WorkspaceAgent((_, _) => Task.FromResult(("Basket", "completed")));
+        using var server = new Regrant(assignment, change);
+        using var http = new HttpClient(server);
+        var runner = new RemoteRunner(http, "http://localhost/", new ProcessRunner(), NullLogger.Instance)
+        {
+            Agents = _ => agent, Clis = ["claude"], Team = true, RegistryPath = null, PulseEvery = TimeSpan.FromMinutes(1),
+        };
+        Assert.True(await runner.RunOnceAsync(0, token));
+        Assert.True(await runner.RunOnceAsync(0, token));
+        Assert.Equal(["lease-1", "lease-2"], server.Reports.Select(r => r.LeaseId));
+        Assert.All(server.Reports, report => Assert.Null(report.Error));
+        Assert.Equal(expectedCalls, agent.WorkingDirectories.Count);
+    }
+
+    [Fact]
+    public async Task BudgetNeedsItsOwnAnswer_AndOnlyNewUnknownCostsPauseAgain()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var workspace = Workspaces.Create("Plants");
+        var dir = WriteCustomBoard(workspace, "garden", BoardDefinition.RepositoryNone, ("pick", "sort"), ("sort", "pack"), ("pack", "done"));
+        File.AppendAllText(Path.Combine(dir, "board.yaml"), "maxCostUsd: 4\n");
+        var id = await Cards.CreateAsync(new(workspace.Folder, "garden", "Pick fruit") { Tool = "codex", Source = ColumnTrigger.Dashboard }, token);
+        var store = CardStore.Runtime(workspace.Folder, "garden");
+        var agent = new WorkspaceAgent((_, _) => Task.FromResult(("Basket", "completed")));
+        var request = new CardRequest(workspace.Folder, "garden", id) { Agents = agent };
+        for (var n = 1; n <= 2; n++)
+        {
+            Assert.Equal(2, await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token));
+            var paused = store.Board.Find(id)!;
+            Assert.Equal(Stage.NeedsHuman, paused.Stage);
+            Assert.Contains("at least $0.00", paused.Note);
+            Assert.Equal(n, paused.Progress.PendingUnknownCosts);
+            Assert.Equal(n - 1, paused.Progress.ApprovedUnknownCosts);
+            request = request with { Answer = "Continue", Guard = new(paused.Progress.Visit, null) };
+        }
+        Assert.Equal(0, await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token));
+        Assert.Equal(3, agent.WorkingDirectories.Count);
+    }
+
+    [Fact]
+    public async Task CostQuestionAfterAnAnswer_PreservesBothRepliesAndRejectsAStaleAnswer()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var workspace = Workspaces.Create("Fruit selection");
+        var dir = WriteCustomBoard(workspace, "garden", BoardDefinition.RepositoryNone, ("pick", "done"));
+        File.AppendAllText(Path.Combine(dir, "board.yaml"), "maxCostUsd: 4\nmaxVisits: 2\n");
+        var id = await Cards.CreateAsync(new(workspace.Folder, "garden", "Pick fruit") { Tool = "codex", Source = ColumnTrigger.Dashboard }, token);
+        var store = CardStore.Runtime(workspace.Folder, "garden");
+        var calls = 0;
+        var agent = new WorkspaceAgent((_, _) => Task.FromResult(++calls == 1 ? ("Which fruit?", "ASK") : ("Picked pears", "completed")));
+        var request = new CardRequest(workspace.Folder, "garden", id) { Agents = agent };
+        Assert.Equal(2, await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token));
+        var first = store.Board.Find(id)!;
+        var answer = request with { Answer = "Pears", Guard = new(first.Progress.Visit, null) };
+        Assert.Equal(2, await Cards.ExecuteAsync(answer, TextWriter.Null, _ => { }, token));
+        var budget = store.Board.Find(id)!;
+        Assert.Contains("maxCostUsd", budget.Note);
+        Assert.False(answer.Guard!.Matches(budget));
+        Assert.Equal(1, budget.Progress.VisitLimit - budget.Progress.Visit);
+        var consent = request with { Answer = "Continue", Guard = new(budget.Progress.Visit, null) };
+        Assert.Equal(0, await Cards.ExecuteAsync(consent, TextWriter.Null, _ => { }, token));
+        string FileText(string kind, Card card) => File.ReadAllText(Path.Combine(store.JobDirectory(id), $"{kind}-{card.Progress.Visit}.md"));
+        Assert.Equal("Pears", FileText("response", first));
+        Assert.Contains("maxCostUsd", FileText("question", budget));
+        Assert.Equal("Continue", FileText("response", budget));
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task InvalidAutomaticOutcome_RetriesFailsAndResumesOnlyTheFailedStep()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var workspace = Workspaces.Create("Field notes");
+        WriteCustomBoard(workspace, "garden", BoardDefinition.RepositoryNone, ("gather-and-sort", "label"), ("label", "done"));
+        var id = await Cards.CreateAsync(new(workspace.Folder, "garden", "Label plants") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
+        var store = CardStore.Runtime(workspace.Folder, "garden");
+        var calls = 0;
+        var agent = new WorkspaceAgent((_, _) => Task.FromResult(("Notes", ++calls is 2 or 3 ? "FAIL" : "completed")));
+        var request = new CardRequest(workspace.Folder, "garden", id) { Agents = agent };
+        await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token);
+        var failed = store.Board.Find(id)!;
+        Assert.Equal(Stage.Failed, failed.Stage);
+        Assert.Equal("label", failed.FailedAt);
+        Assert.Contains("FAIL", failed.Note);
+        Assert.Equal(3, calls);
+        Assert.Equal(0, await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token));
+        Assert.Equal(4, calls);
+        Assert.Equal("done", store.Board.Find(id)!.Stage);
+    }
+
+    [Fact]
+    public async Task ForeignOwner_CannotBeReleasedWhileLocked_AndCanBeResumedAfterRelease()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var workspace = Workspaces.Create("Orchard");
+        WriteCustomBoard(workspace, "fruit", BoardDefinition.RepositoryNone, ("pick-and-pack", "done"));
+        var id = await Cards.CreateAsync(new(workspace.Folder, "fruit", "Pick apples") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
+        var store = CardStore.Runtime(workspace.Folder, "fruit");
+        var card = store.Board.UpdateJob(id, job => job.Owner = new(1, DateTime.UtcNow, "retired-host"));
+        using (CardStore.RunnerLease(store.JobDirectory(id)))
+            Assert.False(CardStore.ReleaseOrphan(store, card, stopping: true));
+        Assert.True(CardStore.ReleaseOrphan(store, card, stopping: true, confirmed: true));
+        Assert.Null(store.Board.Find(id)!.Owner);
+        Assert.Throws<InvalidOperationException>(() => CardStore.ReleaseOrphan(store, card, stopping: true, confirmed: true));
+        var agent = new WorkspaceAgent((_, _) => Task.FromResult(("Basket", "completed")));
+        Assert.Equal(0, await Cards.ExecuteAsync(new(workspace.Folder, "fruit", id) { Agents = agent }, TextWriter.Null, _ => { }, token));
+    }
+
     [Fact]
     public async Task RepolessBoard_RunsEndToEndWithoutGit_And_PreservesWorkspaceFilesAcrossRunners()
     {

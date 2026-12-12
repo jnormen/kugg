@@ -173,6 +173,24 @@ public sealed class RunnerQueueTests
     }
 
     [Fact]
+    public async Task Report_RejectsInvalidMembersAndOutcomesBeforeAcceptingAValidRetry()
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
+        var card = await NewCardAsync(dashboard, sample);
+        var taken = (await TakeAsync(dashboard, Claude)).Body;
+        var valid = new MemberResult("code", "completed", "Done");
+        async Task<HttpStatusCode> Send(params MemberResult[] results) =>
+            (await RunnerAsync(dashboard, "report", new RunnerCall(Assignment: taken.GetProperty("assignment").GetString(),
+                LeaseId: taken.GetProperty("leaseId").GetString(), Results: results))).Status;
+        Assert.Equal(HttpStatusCode.BadRequest, await Send(valid with { Outcome = "FAIL" }));
+        Assert.Equal(HttpStatusCode.BadRequest, await Send(valid with { Member = "other", Outcome = "ASK" }));
+        Assert.Equal(HttpStatusCode.BadRequest, await Send(valid, valid));
+        Assert.Equal(HttpStatusCode.OK, await Send(valid));
+        Assert.Equal("done", (await UntilAsync(sample, card, job => job.Ended != null)).Stage);
+    }
+
+    [Fact]
     public async Task Card_GoesThroughItsSteps_When_ARunnerTakesAndReportsEach()
     {
         // Arrange: the server has no agent of its own; a board of two steps.
@@ -214,6 +232,30 @@ public sealed class RunnerQueueTests
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, other.Status);
         Assert.Equal("work", right.Body.GetProperty("step").GetString());
+    }
+
+    [Fact]
+    public async Task Restart_DoesNotReviveAnExpiredLease()
+    {
+        using var sample = await SampleRepository.CreateAsync(("collect", "done"));
+        var clock = new LeaseClock();
+        var lease = TimeSpan.FromMinutes(2);
+        JsonElement old;
+        string card;
+        await using (var first = await McpDashboard.StartAsync(sample.Repo, runnerLease: lease, runnerClock: clock))
+        {
+            card = await NewCardAsync(first, sample);
+            old = (await TakeAsync(first, Claude)).Body;
+        }
+        clock.Advance(lease + TimeSpan.FromSeconds(1));
+        await using var restarted = await McpDashboard.StartAsync(sample.Repo, runnerLease: lease, runnerClock: clock);
+        await UntilAsync(sample, card, job => job.Owner != null);
+        Assert.Equal(HttpStatusCode.Conflict, (await RunnerAsync(restarted, "pulse", Lease(old))).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await RunnerAsync(restarted, "report", Report(old))).Status);
+        var fresh = (await TakeAsync(restarted, Claude)).Body;
+        Assert.NotEqual(old.GetProperty("leaseId").GetString(), fresh.GetProperty("leaseId").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(restarted, "report", Report(fresh))).Status);
+        Assert.Equal("done", (await UntilAsync(sample, card, job => job.Ended != null)).Stage);
     }
 
     [Fact]

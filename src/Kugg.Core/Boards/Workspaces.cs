@@ -4,7 +4,11 @@ using YamlDotNet.Serialization.NamingConventions;
 namespace Kugg.Boards;
 
 /// <param name="Folder">The workspace's directory containing its YAML definitions and repository list.</param>
-public sealed record WorkspaceInfo(string Id, string Name, string Folder);
+public sealed record WorkspaceInfo(string Id, string Name, string Folder)
+{
+    public string? RepositoryRoot { get; init; }
+    internal string? RepositoryError { get; init; }
+}
 
 /// <summary>
 /// The Workspace document names the workspace and lists its boards. <see cref="WorkspaceRepos"/>
@@ -103,6 +107,7 @@ public static class Workspaces
     internal static bool MoveBoard(WorkspaceInfo workspace, string board, string target, bool after)
     {
         using var hold = Exclusive();
+        RepositoryWorkspace.ValidateFiles(workspace);
         return MoveEntry(Path.Combine(workspace.Folder, ".display-order"), Boards(workspace).ToList(), board, target, after);
     }
 
@@ -120,6 +125,14 @@ public static class Workspaces
     {
         using var hold = Exclusive();
         var current = Find(workspace.Id) ?? throw new InvalidOperationException("Workspace no longer exists.");
+        if (current.RepositoryRoot != null)
+        {
+            // Detach only the local registration. Files in Git are owned by the checkout.
+            var registration = Path.Combine(Root, current.Id);
+            BoardFolders.CheckTarget(Root, registration);
+            Directory.Move(registration, Path.Combine(Root, ".detached-" + Guid.NewGuid().ToString("N")));
+            return;
+        }
         BoardFolders.CheckTarget(Root, current.Folder);
         foreach (var repo in All().SelectMany(WorkspaceRepos.Of))
         {
@@ -157,6 +170,8 @@ public static class Workspaces
         using (Exclusive())
         {
             if (Find(id) is { } known) return known;
+            if (File.Exists(Path.Combine(Root, id, RepositoryWorkspace.Link)))
+                throw new InvalidOperationException("The registered workspace is unavailable. Check its repository folder.");
             if (WasDeleted(id)) throw new InvalidOperationException("This workspace was deleted.");
             var folder = Path.Combine(Root, id);
             Directory.CreateDirectory(Path.Combine(folder, BoardsFolderName));
@@ -183,7 +198,7 @@ public static class Workspaces
         using (Exclusive())
         {
             if (DefaultWorkspace() is { } known) return known;
-            var workspace = WasDeleted(DemoId) ? InDisplayOrder(All()).FirstOrDefault() ?? throw new InvalidOperationException("Create a workspace first.") : Demo();
+            var workspace = WasDeleted(DemoId) ? InDisplayOrder(All()).FirstOrDefault(w => w.RepositoryRoot == null) ?? throw new InvalidOperationException("Create a workspace first.") : Demo();
             File.WriteAllText(Path.Combine(Root, DefaultFileName), workspace.Id);
             return workspace;
         }
@@ -202,7 +217,10 @@ public static class Workspaces
 
     internal static (string Mode, List<string> Templates) Settings(WorkspaceInfo ws)
     {
+        RepositoryWorkspace.ValidateFiles(ws);
         var model = ReadFile(ws.Folder);
+        if (ws.RepositoryRoot != null && model.Mode != LocalMode)
+            throw new InvalidDataException("A repository workspace must use local mode.");
         return (model.Mode, model.Templates);
     }
 
@@ -235,12 +253,13 @@ public static class Workspaces
     public static WorkspaceInfo? DefaultWorkspace()
     {
         var file = Path.Combine(Root, DefaultFileName);
-        return File.Exists(file) ? Find(File.ReadAllText(file).Trim()) : null;
+        return File.Exists(file) && Find(File.ReadAllText(file).Trim()) is { RepositoryRoot: null } workspace ? workspace : null;
     }
 
     /// <summary>The workspace's boards that exist, in display order, defaulting to the manifest order.</summary>
     public static IReadOnlyList<string> Boards(WorkspaceInfo workspace)
     {
+        if (workspace.RepositoryError != null || workspace.RepositoryRoot != null && !File.Exists(ManifestPath(workspace.Folder))) return [];
         var ranks = Ranks(Path.Combine(workspace.Folder, ".display-order"));
         return [.. ListedBoards(workspace.Folder).Select(entry => Path.GetFileName(entry.TrimEnd('/'))).Where(BoardDefinition.IsId)
             .Where(key => File.Exists(Path.Combine(BoardFolder(workspace, key), "board.yaml"))).Distinct().OrderBy(key => ranks.GetValueOrDefault(key, int.MaxValue))];
@@ -297,17 +316,33 @@ public static class Workspaces
     private static WorkspaceInfo? Read(string folder)
     {
         var id = Path.GetFileName(folder);
+        string? repository = null;
         // A workspace removed while it is read is not there.
         try
         {
-            if (!File.Exists(ManifestPath(folder))) return null;
+            var link = Path.Combine(folder, RepositoryWorkspace.Link);
+            if (File.Exists(link))
+            {
+                BoardFolders.CheckTarget(Root, link);
+                repository = File.ReadAllText(link);
+                folder = RepositoryWorkspace.Folder(repository, id);
+                var registered = new WorkspaceInfo(id, id, folder) { RepositoryRoot = repository };
+                // Keep the checkout reserved and allow Disconnect even if a branch
+                // removed the workspace or replaced it with a symbolic link.
+                try { RepositoryWorkspace.ValidateFiles(registered); }
+                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    return registered with { RepositoryError = e.Message };
+                }
+            }
+            if (!File.Exists(ManifestPath(folder))) return repository == null ? null : new(id, id, folder) { RepositoryRoot = repository };
             var name = ReadFile(folder).Name;
-            return new(id, string.IsNullOrWhiteSpace(name) ? id : name, folder);
+            return new(id, string.IsNullOrWhiteSpace(name) ? id : name, folder) { RepositoryRoot = repository };
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) when (!File.Exists(Path.Combine(folder, WorkspaceFileName))) { return null; }
         // One workspace's broken file must not hide the others: it is listed, and says what is wrong.
-        catch (YamlDotNet.Core.YamlException e) { return new(id, $"{id} ({WorkspaceFileName} does not load: line {e.Start.Line})", folder); }
+        catch (YamlDotNet.Core.YamlException e) { return new(id, $"{id} ({WorkspaceFileName} does not load: line {e.Start.Line})", folder) { RepositoryRoot = repository }; }
     }
 
     private static List<string> ListedBoards(string folder)

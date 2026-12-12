@@ -71,7 +71,11 @@ internal sealed partial class StepRunner(BoardRuntime workspace, IAgentRunner ag
 
     private async Task UndoReadOnlyChangesAsync(string jobId, string worktree, string who, string? untouched)
     {
-        if (untouched != null && await _git.RestoreAsync(worktree, untouched, CancellationToken.None) is { } undone)
+        if (untouched == null) return;
+        var card = workspace.Board.Find(jobId);
+        if (card == null || !await _git.IsCardWorktreeAsync(workspace.Root, worktree, card.Branch, CancellationToken.None))
+            throw new InvalidOperationException($"Cannot verify the card's worktree at '{worktree}'. Inspect it before resuming.");
+        if (await _git.RestoreAsync(worktree, untouched, CancellationToken.None) is { } undone)
             workspace.Board.UpdateJob(jobId, j => j.Log($"{who}: undid changes made by a read-only agent: {undone}"));
     }
 
@@ -268,6 +272,8 @@ internal sealed partial class StepRunner(BoardRuntime workspace, IAgentRunner ag
     {
         if (deliveryError != null)
             return $"\nYour delivery is incomplete: {deliveryError}\nCorrect the missing or invalid output and deliver the report and outcome again.\n";
+        if (!Chooses(step) && attempt.Outcome == null && attempt.Exit == 0 && attempt.HasReport)
+            return "\nYour outcome was invalid. Finish the task and report. On success leave the outcome file absent or write completed. If blocked, write ASK and explain what you need in the report.\n";
         var outcomeFile = Chooses(step) ? output + StepDelivery.OutcomeExtension : null;
         return StepDiagnostics.RetryNote(attempt.Run, attempt.Stopped, outcomeFile);
     }
@@ -356,7 +362,7 @@ internal sealed partial class StepRunner(BoardRuntime workspace, IAgentRunner ag
     {
         var declared = step.Routes.FirstOrDefault(r => r.Outcome.Equals(written, StringComparison.OrdinalIgnoreCase))?.Outcome;
         if (written.Equals(BoardDefinition.Ask, StringComparison.OrdinalIgnoreCase)) return declared ?? BoardDefinition.Ask;
-        return Chooses(step) ? declared : BoardDefinition.Completed;
+        return !Chooses(step) && written.Length == 0 ? BoardDefinition.Completed : declared;
     }
 
     /// <summary>True when the run never got going: its CLI ended with an error, took no turn, used no

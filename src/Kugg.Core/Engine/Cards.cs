@@ -19,6 +19,7 @@ internal sealed record CardRequest(string Root, string Workspace, string Job)
     public string? Consult { get; init; }
     public bool Cancel { get; init; }
     public bool Stop { get; init; }
+    public DateTimeOffset? ReleaseAt { get; init; }
     public CardGuard? Guard { get; init; }
 
     /// <summary>What runs the card's agents instead of an agent CLI started here: a test's own.
@@ -126,6 +127,12 @@ internal static class Cards
     private static async Task<CardRepository.Origin?> ResolveOriginAsync(NewCard card, bool usesRepository, CancellationToken token)
     {
         if (!usesRepository) return null;
+        if (WorkspaceRepos.WorkspaceOf(card.Root)?.RepositoryRoot is { } pinned)
+        {
+            if (card.Origin is { Repo.Length: > 0 } source && !WorkspaceRepos.Is(WorkspaceRepo.At(pinned), source.Repo))
+                throw new InvalidOperationException("This workspace is locked to its repository.");
+            return await CardRepository.OriginAsync(pinned, token);
+        }
         if (card.Origin is { Repo.Length: > 0 }) return card.Origin;
         return await CardRepository.OriginAsync(card.Root, token);
     }
@@ -261,6 +268,16 @@ internal static class Cards
     private static int RequestStop(CardRequest request, BoardRuntime state, Card job, TextWriter output)
     {
         CardAction.Stop.Require(job);
+        if (request.Guard is { } guard && guard.Visit != job.Progress.Visit ||
+            request.ReleaseAt is { } at && at != job.Updated)
+            throw new InvalidOperationException("The card changed. Refresh its status.");
+        if (CardStore.ReleaseOrphan(state, job, stopping: true, confirmed: request.ReleaseAt != null))
+        {
+            request.Accepted?.Invoke();
+            output.WriteLine($"{request.Job} released. Resume to continue.");
+            return ExitSuccess;
+        }
+        if (request.ReleaseAt != null) throw new InvalidOperationException("This card can no longer be released.");
         File.WriteAllText(Path.Combine(state.JobDirectory(job.Id), CardRunner.StopRequest.FileName), "");
         request.Accepted?.Invoke();
         output.WriteLine($"{request.Job}: stop requested. Its runner stops within a few seconds.");

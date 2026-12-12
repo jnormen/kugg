@@ -37,6 +37,13 @@ internal sealed partial class LiveChecks
         await Expect(Find("#be-canvas .card.be-step .c-head .c-type").First).ToBeVisibleAsync();
         var lanes = await Find("#be-canvas .lane").CountAsync();
         await EditorFills("on the first visit");
+        var budget = Find("#be-form .be-check").Filter(new() { HasText = "Enable cost limit" }).Locator("input");
+        await Expect(budget).Not.ToBeCheckedAsync();
+        await budget.CheckAsync();
+        await EditorField("Cost limit (USD)").FillAsync("7.50");
+        await SavedDraft();
+        await budget.UncheckAsync();
+        await Expect(EditorField("Cost limit (USD)")).ToHaveCountAsync(0);
         await CheckColumnAndReviewAsync();
         await CheckCardFieldEditorAsync();
         await CheckDraftSimulationAsync();

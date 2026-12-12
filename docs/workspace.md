@@ -16,6 +16,8 @@ paths, atomic persistence and verified source publication. It does not impose PR
 CI, risk, approval or release policy on a step. Architecture changes must satisfy the
 [factory contract for contributors](../AGENTS.md) and its regression tests.
 
+A runner reports each assigned member once, using the outcome ID declared by the step or the built-in `ASK`. A sequential step may stop early at an implicit `ASK`. The server validates the report before accepting it. Each follow-up question has a separate visit ID so a replayed reply cannot approve another question.
+
 ## How the pieces fit
 
 The server loads board definitions from the workspace. Each YAML document declares its `kind`. Put several documents in one file with `---` between them or split them across YAML files in the workspace folder.
@@ -26,7 +28,7 @@ The server loads board definitions from the workspace. Each YAML document declar
 | Worker | Kugg.Runner, or the server's own runner | Takes a step on lease, runs its members with the selected agent CLI and reports their outcomes to the server. |
 | Step | A `kind: Step` document in the workspace | What happens here? A step lists its agents, their order and a route for each outcome. |
 | Global skills | `<factory-home>/skills/[<folder>/]<name>/SKILL.md` | Reusable workflow steps, reviewers, docs, and `experts/` (for *Needs you* advice) shared across all boards and workspaces. Supports both `SKILL.md` and Markdown subagent headers (`model`, `tools`, `skills`). |
-| Workspace skills | `<factory-home>/workspaces/<ws>/skills/[<folder>/]<name>/SKILL.md` | Team- and stack-specific skills/guidelines (for example `guidelines/` for .NET or Java conventions) scoped to one workspace. |
+| Workspace skills | `<workspace-folder>/skills/[<folder>/]<name>/SKILL.md` | Team- and stack-specific skills/guidelines (for example `guidelines/` for .NET or Java conventions) scoped to one workspace. |
 
 The engine has no built-in step types. Intake, specification, build, checks, review and merge on the shipped board are steps and agents like the ones you write. To change what a step does, edit its files.
 
@@ -60,8 +62,8 @@ Inside a workspace, expand or collapse the navigation with the control at the fo
 | Agents in Insights | The **Agents** tab: one row per agent across the cards in view, with the makers of the models it ran: runs, cost, median time, the outcomes it returned and how often it was stopped or failed, with the skills its runs were given. Use it to see which agent or skill set earns its cost. |
 | Card breakdown in Insights | The **Cards** tab: one row per card, longest first. **Step returns** counts repeat entries into a step on the same workspace. Change requests count explicit human rework and recorded `CHANGES` outcomes. Escalations count every time a card stopped for a person. A handoff keeps the card's history together on its current board. Open a card to inspect the sequence. |
 | Skills | Create a workspace skill, expand one to read its source, or select **Edit skill**. **Assigned to** identifies YAML assignments. **Referenced by** identifies additional mentions in role instructions. |
-| Workspaces | See board and repository counts, running jobs and jobs that need you. Choose **New workspace** to create one. Drag a workspace to reorder it, or focus its name and use Alt+↑ or Alt+↓. |
-| Settings › Overview | **Edit workspace** changes its name or template settings. The trash button asks for confirmation before archiving the workspace. Linked checkouts stay on disk. **Boards** lists the current boards with **Edit board** and **New board**. **Repositories** lets you attach a checkout with **New repository** or remove the link. |
+| Workspaces | See board and repository counts, running jobs and jobs that need you. The **GLOBAL** and **REPO** badges show where definitions live. Choose **New workspace** to create one or open an existing repo workspace. Drag a workspace to reorder it, or focus its name and use Alt+↑ or Alt+↓. |
+| Settings › Overview | **Edit workspace** changes the name. For **GLOBAL**, you can change template settings, add or remove checkouts under **Repositories**, or use the trash button to archive the workspace. For **REPO**, use **Disconnect** to remove the local registration. In both cases the checkout stays on disk. **Boards** offers **Edit board** and **New board**. |
 | Cards in Settings | Choose a board, select a card type, then select a field. Edit its label, description for the agent, icon, format or Markdown instruction reference. Add, remove or reorder fields and choose **Fill this field at step**. Choose the writer when the step has several agents. **Unassigned** leaves the field alone. Cards and Boards share a draft. Review the YAML in Boards, then publish to use it for new cards. |
 | Memory | The decisions each board remembers, with the card and step each came from. Create, edit or delete one. Every agent on that board is told to follow them. |
 | New card | **New card** on a selected board opens **Jobs** with that board chosen. The form creates a card in the column with the `dashboard` trigger. When the card says **Waiting for CLI**, select **Copy CLI command** and paste it into your agent CLI to take over. If the board needs a repository and none is attached, the form offers **From your CLI on takeover**. A board with `repository: none` has no repository picker. |
@@ -125,7 +127,7 @@ Claude Code, Codex and GitHub Copilot CLI — or add the HTTP endpoint by hand:
 | `list_boards` | Every board: its ID (`<workspace-id>/<board-id>`), repository, name, start step, columns with their steps and triggers, and how many cards are in each stage. |
 | `list_cards` | The cards on one board, newest first, with the question a card waits on. |
 | `get_card` | One card: request, stage, note, branch, the actions it allows, its latest events and its report files. |
-| `get_step` | One step: its agents with their models, skills, and where each outcome routes the card. |
+| `get_step` | One step, including disabled status and the outcome followed while disabled: its agents with their models, skills, and where each outcome routes the card. |
 
 With `create_card`, `take_over_card`, `wait_card`, `answer_card`, `resume_card` and `stop_card`, the CLI starts, follows and answers cards directly over MCP: `/factory` creates the card and a worker runs its steps just as it would for a card started from Jobs. The session can be closed at any time and the card keeps running. While open, `/factory` calls `wait_card`, which streams live progress via MCP `notifications/progress` and returns step summaries, questions and the final result right in chat — no `curl` command and no separate terminal needed; you can also answer on the dashboard. See [Kugg over MCP](mcp.md). With another `--port`, use that port in the URL. Only this machine can connect, and a web page from another site is refused.
 
@@ -195,7 +197,15 @@ A containerized server stores the board on its volume. Creating a board in the d
 
 **Settings › Overview › Edit board** opens the same editor as **Settings › Boards**. With one board the editor uses the full width and **New board** is in the toolbar. With several boards the editor’s sidebar lets you switch boards and drag them to change their order.
 
-Every workspace has its own folder under `workspaces/` in the server's factory home. Set `KUGG_FACTORY_HOME` to choose that root. By default Kugg uses the operating system's local application data directory under `Kugg`. With a container this storage is on the server volume. On first start Kugg creates **Demo Workspace**. On server startup Kugg replaces the definitions and skills of each workspace that follows a template with the packaged versions. It preserves saved decisions, repository registrations, cards, reports and board history. To keep edits to template definitions or skills, choose **Settings › Overview › Edit workspace › Local** before restarting. If a workspace fails to load, its error appears under **Settings › Overview**.
+Choose **New workspace › Storage** on the start page. The **GLOBAL** or **REPO** badge shows where the workspace comes from.
+
+- **Global · on this machine** is the default. Definitions live in `<factory-home>/workspaces/<id>/`. You can connect several repositories.
+- **Repo · create in a Git repository** requires the absolute path to the main checkout on the machine running Kugg. Use an unassigned checkout or remove it from its previous workspace first. Kugg writes the workspace to `<checkout>/.kugg/workspaces/<id>/`. Its boards can use only this checkout for repository work. The workspace uses **Local** mode.
+- **Repo · open existing workspace** takes the full path to that workspace folder, including the ID. Use it after cloning the repo on another machine. The ID must be free on that machine.
+
+Kugg remembers the folder in a local registration and never scans your repositories for workspaces. To share the factory, commit its YAML, skills and generated `.gitignore`. Kugg rebuilds `.boards/` from the definitions. Cards and reports stay in the server's factory home. **Settings › Overview › Disconnect** removes the local link and leaves files in the checkout intact. After moving a checkout, disconnect the old path and open the new one. Card history is tied to the original path.
+
+The server keeps its data in the factory home. Set `KUGG_FACTORY_HOME` to choose that root. By default Kugg uses the operating system's local application data directory under `Kugg`. With a container this storage is on the server volume. On first start Kugg creates **Demo Workspace**. On server startup Kugg replaces the definitions and skills of each workspace that follows a template with the packaged versions. It preserves saved decisions, repository registrations, cards, reports and board history. To keep edits to template definitions or skills, choose **Settings › Overview › Edit workspace › Local** before restarting. If a workspace fails to load, its error appears under **Settings › Overview**.
 
 ```yaml
 kind: Workspace
@@ -215,7 +225,7 @@ For a local workspace use `mode: local`. **New workspace** offers an empty works
 | Keep your changes on this server | **Local** before editing | Kugg loads your documents from disk. A template imported here is a one-time copy. |
 | Try a second version alongside a board you already imported | **New board** from template, with a different board ID in a local workspace | Both boards keep their own definitions. Importing the same template ID through **Edit workspace** is refused. |
 
-These modes apply to the entire workspace. A local workspace can serve several repositories or contain boards with no repository. Opening an already running dashboard just reads the server. The packaged template follows the running server's version.
+These modes apply to the entire workspace. A **Global** workspace in **Local** mode can serve several repositories. Both storage options support boards that need no repository. Opening an already running dashboard just reads the server. The packaged template follows the running server's version.
 
 The editor creates `workspace.yaml`. A workspace can also put its Workspace document in another YAML file at the workspace root. Board, Column, Step, CardType and File documents can follow it after `---`, or live in sibling YAML files. The combination of board, kind and resource ID identifies a definition. Kugg materializes these documents in its private `.boards` directory for the runner. Existing board directories are still readable. Board and column lists set the order. The editor publishes changes to the workspace documents. The engine also builds the directory layout used by existing card snapshots. Skills use their normal SKILL.md and script layout.
 
@@ -245,7 +255,7 @@ The board editor and the field reference below show the contents of each resourc
 
 ### Edit a board in the dashboard
 
-In your workspace, choose **Settings › Overview › New board**. Give the board an ID unique to that workspace. Start with one step and its end states or copy Dark Factory. Kugg writes the new definitions to `workspaces/<workspace>/board-<id>.yaml`.
+In your workspace, choose **Settings › Overview › New board**. Give the board an ID unique to that workspace. Start with one step and its end states or copy Dark Factory. Kugg writes the new definitions to `board-<id>.yaml` in the workspace folder.
 
 The editor shows the board as it looks on the dashboard: its columns, with each step drawn as a card that lists its members and where each outcome leads. Select a column or a step to edit it in the panel on the right; the board's name at the top of the panel returns to its settings. Drag the panel's edge to make it wider, or move the edge with the arrow keys.
 
@@ -437,7 +447,7 @@ The following tables cover the YAML keys the loader accepts. Use the exact spell
 | `start` | Step ID, required | Default step for a handoff that names only this board (`to: workspace/<this board>`). It must be defined in one of the columns. New cards enter at the column whose `triggers` list their source instead: see [Where new cards come in](#where-new-cards-come-in). |
 | `columns` | List of column IDs, required | One entry such as `build-and-test` per column, left to right. Existing inline column definitions still load. |
 | `maxVisits` | Positive integer, default `60` | How many step visits a card may make before it stops and asks you. This bounds a loop between steps that has no exit of its own. Your answer grants the same allowance again. A clean run of the shipped board makes seven visits. |
-| `maxCostUsd` | Positive number, no default | Reported spend in USD at which the card stops and asks you. The check runs between steps, so the step that crosses the limit still finishes. It counts what the agent CLI reports: Claude in USD, Copilot in AI credits, Codex nothing. |
+| `maxCostUsd` | Positive number, no default | Select **Enable cost limit** and enter a positive USD amount. Without it, unknown costs never stop a card. With it, the card pauses before another step when the reported total reaches the threshold or an agent run has no reported cost. The amount shown is a lower bound. Your answer covers only the unknown runs shown. |
 | `questionColumn` | Column name, optional | Display an unanswered agent question here. Defaults to the column holding `needs-human`, or the asking step’s column if the board has no waiting column. |
 | `resumeAfterQuestion` | Step ID, optional | After an agent asks, send the answer to this step. Defaults to the asking step. |
 | `instructions` | Path to a Markdown file, optional | What the board is for, e.g. `./instructions.md`. Every agent on the board reads it first. See [Say what the board is for](#say-what-the-board-is-for). |
@@ -753,7 +763,7 @@ Routes describe work outcomes: what the step found or produced, and where the ca
 
 ### Who returns the outcome?
 
-* **A task with one automatic exit.** Use a single route `{ outcome: completed, to: done }` and omit `when`. Once the agent delivers its report successfully, the runner supplies `completed`. A skill whose only job is “write a summary” can use this form.
+* **A task with one automatic exit.** Use a single route `{ outcome: completed, to: done }` and omit `when`. After a successful report, an absent or empty outcome means `completed`. Explicit `completed` and `ASK` are accepted. Any other outcome on this automatic route gets one retry, then the card fails at this step. A skill whose only job is “write a summary” can use this form.
 * **An agent deciding between named outcomes.** The runner adds the configured outcome IDs, their `when` text and the return format to the prompt. The agent writes its report and the chosen ID in a separate `.outcome` file. Your skill can focus on how to check the issue. The runner matches the ID without regard to case. An agent that finishes without a valid ID gets one more run with the format repeated. The report it wrote stays in place for that run, so it only has to finish it. A second miss fails the step.
 * **An agent asking the owner.** The agent writes `ASK` as its outcome and opens its report with the question and the options it sees. No route is needed. The card waits, and **Send answer** continues at the step chosen under **Resume after a question** with the response. The step inherits the board setting and can override it. The default is the step that asked. In a sequential step, the members after the asking agent wait for that run.
 * **A step with its own `ASK` route.** Declaring a route named `ASK` turns the built-in question off for that step. The runner lists `ASK` with the other outcomes, gives it no priority and follows its route like any other.
@@ -807,6 +817,8 @@ To get a card out of a step it cannot finish, stop it. Then choose **Resume with
 
 At a human checkpoint, **Send answer** records your text as feedback and immediately follows the pending route. A reply such as `A` is feedback for that route. The dashboard refuses an answer shorter than two characters, so write `A.` or `option A`. An answer is always text for the agent: the word `cancel` in an answer does not cancel the card. To end the job, choose **Cancel card**. Cancellation closes the card in the `rejected` state with a **cancelled** decision, preserves its worktree and starts no further agent.
 
+If an owner cannot be inspected after a machine changes names, Kugg checks the exclusive card lock at startup and when you stop the run. A free lock on recognized local storage lets Kugg mark the card interrupted. On shared or unrecognized storage, choose **Stop run** and confirm **Release card** only after verifying that the previous runner stopped.
+
 ### When an agent gets stuck
 
 The runner watches every agent run the same way, whichever CLI runs it. No model is involved.
@@ -818,7 +830,7 @@ The runner watches every agent run the same way, whichever CLI runs it. No model
 | A run takes longer than `--timeout` | Stops the run and fails the card with that reason. |
 | The agent finishes without its report or without a valid outcome | Starts it once more with the format repeated. A report that only lacks its outcome is kept for that run. A second miss fails the card. |
 | The card keeps moving between steps | Pauses at `maxVisits` and asks you. |
-| The card costs more than `maxCostUsd` | Pauses and asks you. |
+| With a cost limit enabled, the card reaches `maxCostUsd` or an agent omits its cost | Pauses before the next step and asks whether to continue. |
 
 An agent gets one extra run, not one per reason. A card that failed this way shows the reason and the agent's last action. Choose **Resume with instructions** to tell the agent what to do differently, or **Cancel job**. You can also stop any running card yourself with **Stop job**.
 
@@ -938,7 +950,7 @@ Agents discover build and test commands in the repository selected for the card.
 | `## Protected paths` | List patterns for files the checks should protect against modification or deletion. A wildcard `*` can match across directories. |
 | `## Out of scope` | List what this board must never build, one bullet each. Intake rejects a request that is on the list and quotes the entry, however reasonable the request is. Write entries someone would plausibly ask for. |
 | `## Conventions` | Point agents to repository guidance to read while working. |
-| `## Settings` → `agentTools` | Default `all`. For Claude, `all` enables the caller's wider tool configuration. |
+| `## Settings` → `agentTools` | Omit for the default (all), or choose all or lean. Invalid values stop the run. Lean requires a compatible CLI. Claude and Copilot support restricted tool sets. Codex lacks an equivalent list, so an explicit lean request fails. With all, Codex logs a warning for a skill tool list and runs normally. Tool selection is independent of worktree restoration. |
 | `## Settings` → `stallWarningSeconds` | Default `300`. Seconds without agent output before the dashboard warns. |
 | `## Settings` → `stallTimeoutMinutes` | Default `20`. Minutes without agent output before the runner stops the stalled call. |
 | `## Settings` → `repeatLimit` | Default `12`. Identical calls in a row before the runner stops an agent as going in circles. `0` turns the check off. |
@@ -970,6 +982,6 @@ A card runs on a version of each board it visits: the board's YAML, agents, inst
 
 In **Flow map**, select the outcome leading to **Other workspaces**, then open the destination at its start step.
 
-Edit a local board in the board editor or edit the YAML documents in `workspaces/<workspace>/` and restart the service. Card data, board versions and worktrees live separately in the factory folder. A card that reaches an end state gives its worktree back. Its branch stays when it has commits the base branch lacks, and a worktree with uncommitted changes is kept. A cancelled card keeps both. Resuming an existing card uses its saved board version, even if the dashboard now shows an edited layout.
+Edit a local board in the board editor or edit the YAML documents in the workspace folder and restart the service. Card data, board versions and worktrees live separately in the factory folder. A card that reaches an end state gives its worktree back. Its branch stays when it has commits the base branch lacks, and a worktree with uncommitted changes is kept. A cancelled card keeps both. Resuming an existing card uses its saved board version, even if the dashboard now shows an edited layout.
 
-To run an isolated factory, set `KUGG_FACTORY_HOME` to a separate absolute directory for both the CLI and its dashboard. The workspaces, their boards, the repository registry and the cards for that session live there.
+To run an isolated factory, set `KUGG_FACTORY_HOME` to a separate absolute directory for both the CLI and its dashboard. This isolates global definitions, registrations and cards. Repo workspace definitions stay in the checkout. Use a separate clone if edits must also be isolated.

@@ -540,9 +540,11 @@ public sealed class BoardEngineTests : IDisposable
 
     [Theory]
     [InlineData("", "completed")]
-    [InlineData("LGTM", "completed")]
+    [InlineData("LGTM", null)]
+    [InlineData("FAIL", null)]
+    [InlineData("COMPLETED", "completed")]
     [InlineData("ask", "ASK")]
-    public void Chosen_NeedsNoChoice_When_TheStepHasOneAutomaticExit(string written, string expected)
+    public void Chosen_NeedsNoChoice_When_TheStepHasOneAutomaticExit(string written, string? expected)
     {
         // Arrange
         var step = Step(BoardDefinition.Completed);

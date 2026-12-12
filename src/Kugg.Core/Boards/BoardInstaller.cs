@@ -11,6 +11,7 @@ internal static class BoardInstaller
     public static void Create(string repo, string key)
     {
         var workspace = WorkspaceRepos.Join(repo);
+        RepositoryWorkspace.ValidateFiles(workspace);
         SkillCatalog.EnsureGlobalSkills();
         SkillCatalog.SeedWorkspaceSkills(workspace.Folder);
         var folder = BoardFolders.DirectoryFor(repo, key);

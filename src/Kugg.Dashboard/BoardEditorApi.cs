@@ -135,6 +135,7 @@ internal sealed class BoardEditorApi(DashboardContext context)
 
     private static void InstallBoard(NewBoardRequest request, string repositoryMode, RegisteredRepo repo, WorkspaceInfo workspace)
     {
+        RepositoryWorkspace.ValidateFiles(workspace);
         var folder = Workspaces.BoardFolder(workspace, request.Id);
         BoardFolders.CheckTarget(workspace.Folder, folder);
         if (Directory.Exists(folder) || WorkspaceResources.Files(workspace.Folder).Values.SelectMany(d => d)

@@ -375,6 +375,25 @@ public sealed class BoardAgentTests : IDisposable
     }
 
     [Fact]
+    public void UnknownCost_RequiresExplicitConsentOnlyWhenLimited()
+    {
+        var job = Job(1, 60, null, 2);
+        job.Steps.Add(new() { Step = "find", Agent = "owl", Tool = "codex" });
+        Assert.Null(Workflow.LimitReached(job));
+        job.Progress.CostLimit = 5;
+        var board = new BoardLayout("forest", "Forest", "find", [], MaxVisits: 60, MaxCostUsd: 5);
+        Assert.Contains("at least $2.00", Workflow.LimitReached(job));
+        job.Progress.PendingUnknownCosts = Workflow.UnknownCosts(job);
+        job.Steps.Add(new() { Step = "consult", Agent = "otter" });
+        Workflow.ExtendLimits(job, board);
+        Assert.Contains("unknown cost", Workflow.LimitReached(job));
+        job.Progress.PendingUnknownCosts = Workflow.UnknownCosts(job);
+        Workflow.ExtendLimits(job, board);
+        Assert.Null(Workflow.LimitReached(job));
+        Assert.Equal(5m, job.Progress.CostLimit);
+    }
+
+    [Fact]
     public void ExtendLimits_GrantsAFreshAllowance_When_CardIsAtItsLimits()
     {
         // Arrange

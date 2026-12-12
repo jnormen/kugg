@@ -177,6 +177,29 @@ public sealed class ChecksAndGitTests : IDisposable
     }
 
     [Fact]
+    public void Board_DoesNotOverwriteTheOnlyCopyAfterAnInterruptedReplacement()
+    {
+        var board = new BoardStore(_root);
+        var pending = Path.Combine(_root, "board.json.tmp");
+        File.WriteAllText(pending, "unfinished replacement");
+        Assert.Throws<IOException>(() => board.Update(_ => { }));
+        Assert.Equal("unfinished replacement", File.ReadAllText(pending));
+        Assert.False(File.Exists(Path.Combine(_root, "board.json")));
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("{\"jobs\":null}")]
+    public void Board_RefusesNullStateBeforeWriting(string contents)
+    {
+        var path = Path.Combine(_root, "board.json");
+        File.WriteAllText(path, contents);
+        Assert.Throws<System.Text.Json.JsonException>(() => new BoardStore(_root).Update(_ => { }));
+        Assert.Equal(contents, File.ReadAllText(path));
+    }
+
+    [Fact]
     public async Task Board_ReadsTheCards_When_ItsFileIsBeingReplacedAtTheMomentOfTheRead()
     {
         // Arrange: a writer between "board.json is gone" and "board.json.tmp is moved in", as Windows

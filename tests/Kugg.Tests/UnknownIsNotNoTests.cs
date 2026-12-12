@@ -26,6 +26,34 @@ public sealed class UnknownIsNotNoTests : IDisposable
         (await _git.RunAsync(repo, "rev-parse HEAD", TestContext.Current.CancellationToken)).Output.Trim();
 
     [Fact]
+    public async Task ExistingWorktree_MustBelongToTheCardBranchAndRepository()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var repo = await RepositoryAsync();
+        var tree = Path.Combine(_root, "tree");
+        Assert.True((await _git.EnsureWorktreeAsync(repo, tree, "card", "main", token)).Succeeded);
+        Assert.True((await _git.EnsureWorktreeAsync(repo, tree, "card", "main", token)).Succeeded);
+        var other = Directory.CreateDirectory(Path.Combine(_root, "other")).FullName;
+        Assert.True((await _git.RunAsync(other, "init -q -b main", token)).Succeeded);
+        Assert.False((await _git.EnsureWorktreeAsync(other, tree, "card", "main", token)).Succeeded);
+        Assert.True((await _git.RunAsync(tree, "switch -q -c personal", token)).Succeeded);
+        Assert.False((await _git.EnsureWorktreeAsync(repo, tree, "card", "main", token)).Succeeded);
+        Assert.Contains("kept", await _git.ReleaseAsync(repo, tree, "card", "main", token));
+        Assert.Equal("personal", await _git.CurrentBranchAsync(tree, token));
+    }
+
+    [Fact]
+    public async Task MissingGitMarker_CannotUseTheParentRepository()
+    {
+        var repo = await RepositoryAsync();
+        var tree = Directory.CreateDirectory(Path.Combine(repo, "empty")).FullName;
+        var token = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _git.CleanHeadAsync(tree, token));
+        var head = await HeadAsync(repo);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _git.RestoreAsync(tree, head, token));
+    }
+
+    [Fact]
     public async Task EnsureWorktree_LeavesTheFolder_When_ItHeldFilesAndIsNotAWorktree()
     {
         // Arrange: a card's folder that lost its .git, with the only copy of some work in it.

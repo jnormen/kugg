@@ -20,10 +20,12 @@ public sealed record JobOwner(int Pid, DateTime StartedUtc, string Machine)
 
     /// <summary>True when the owning process still runs. Another machine's owner (a repo on a share)
     /// counts as alive: it can't be checked from here, and guessing wrong would run the job twice.</summary>
-    public bool IsAlive()
+    public bool IsAlive() => Inspect() != false;
+
+    internal bool? Inspect()
     {
         if (!Machine.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
-            return true;
+            return null;
         try
         {
             using var process = Process.GetProcessById(Pid);
@@ -31,7 +33,7 @@ public sealed record JobOwner(int Pid, DateTime StartedUtc, string Machine)
         }
         catch (ArgumentException) { return false; }          // no such process
         catch (InvalidOperationException) { return false; }   // exited
-        catch (System.ComponentModel.Win32Exception) { return true; } // exists, but not ours to inspect
+        catch (System.ComponentModel.Win32Exception) { return null; } // exists, but not ours to inspect
     }
 
     private const double StartTimeToleranceSeconds = 2;

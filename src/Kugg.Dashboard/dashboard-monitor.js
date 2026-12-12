@@ -1091,13 +1091,19 @@ async function workspaceList() {
   return response.json()
 }
 
+function workspaceOrigin(ws) {
+  return ws.repositoryRoot
+    ? `<span class="ws-origin repo" title="${esc(ws.workspaceFolder)}">REPO</span>`
+    : '<span class="ws-origin" title="Stored in Kugg’s workspace folder">GLOBAL</span>'
+}
+
 function workspaceRow(ws,view) {
   const kinds=data.repos.filter(r=>r.teamId===ws.id).flatMap(repo=>repo.jobs.map(e=>jobKind(cardStatus(e.job,e.live))))
   const waiting=kinds.filter(kind=>kind==='needs').length
   const running=kinds.filter(kind=>kind==='running').length
   return `<section class="skill-group ws-summary" data-workspace="${esc(ws.id)}">
-    <h2><a class="ws-open" draggable="false" href="${workspaceLink(ws.id,view)}">${actionIcon('folder')} ${esc(ws.name)}</a>
-    <small>${ws.boards.length} ${ws.boards.length===1?'board':'boards'} · ${ws.repositories.length} ${ws.repositories.length===1?'repository':'repositories'}</small></h2>
+    <h2><a class="ws-open" draggable="false" href="${workspaceLink(ws.id,view)}">${actionIcon('folder')} ${esc(ws.name)}</a> ${workspaceOrigin(ws)}
+    <small>${ws.repositoryRoot?esc(ws.repositories[0].name)+' · ':''}${ws.boards.length} ${ws.boards.length===1?'board':'boards'} · ${ws.repositories.length} ${ws.repositories.length===1?'repository':'repositories'}</small></h2>
     <div class="ws-counts">${waiting?`<span>${waiting} need${waiting===1?'s':''} you</span>`:''}<small>${running} running</small></div>
     <div class="ws-shortcuts">
       <a class="btn" href="${workspaceLink(ws.id)}">${icon('job')} Jobs</a>
@@ -1108,11 +1114,12 @@ function workspaceRow(ws,view) {
 function workspaceOverview(ws) {
   const boards=data.repos.filter(r=>r.teamId===ws.id)
   return `<section class="skill-group" data-workspace="${esc(ws.id)}">
-    <h2>${actionIcon('folder')} ${esc(ws.name)}</h2>
+    <h2>${actionIcon('folder')} ${esc(ws.name)} ${workspaceOrigin(ws)}</h2>
+    ${ws.workspaceFolder?'<p class="metric-note ws-path">'+esc(ws.workspaceFolder)+'</p>':''}
     ${ws.loadError?`<div class="be-alert" role="alert"><b>Workspace could not be loaded</b><p>${esc(ws.loadError)}</p></div>`:''}
     <p class="metric-note">${ws.mode==='follow-template'?'Follows '+esc(ws.templates.join(', '))+'. Workspace definitions are replaced at startup.':ws.mode==='local'?'Local workspace.':'Workspace settings could not be read.'}</p>
     <p class="ws-actions"><button type="button" class="btn" data-ws-rename="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('edit','Edit workspace')}</button>
-      <button type="button" class="btn quiet" data-ws-delete aria-label="Delete ${esc(ws.name)}" title="Delete workspace">${actionIcon('trash')}</button></p>
+      <button type="button" class="btn quiet" data-ws-delete aria-label="${ws.repositoryRoot?'Disconnect':'Delete'} ${esc(ws.name)}" title="${ws.repositoryRoot?'Disconnect':'Delete'} workspace">${ws.repositoryRoot?'Disconnect':actionIcon('trash')}</button></p>
     <p role="status" class="metric-note"></p></section>
     <section class="skill-group"><h2>Boards <small>${boards.length}</small></h2>
       <p class="ws-actions"><button type="button" class="btn" data-ws-board>${buttonLabel('plus','New board')}</button></p>
@@ -1120,9 +1127,9 @@ function workspaceOverview(ws) {
         <a class="btn" data-edit-board="${esc(b.id)}" href="#view-editor?board=${encodeURIComponent(b.workspaceId)}">${buttonLabel('edit','Edit board')}</a></div>`).join('')}
     </section>
     <section class="skill-group"><h2>Repositories <small>${ws.repositories.length}</small></h2>
-      <p class="ws-actions"><button type="button" class="btn" data-repo-add="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('plus','New repository')}</button></p>
+      <p class="ws-actions" ${ws.repositoryRoot?'hidden':''}><button type="button" class="btn" data-repo-add="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('plus','New repository')}</button></p>
       ${ws.repositories.map(r=>`<div class="ws-row">${actionIcon('repo')}<span class="ws-name" title="${esc(r.identity)}">${esc(r.name)}</span><small>${esc(r.path)}${r.present?'':' · not on this machine'}</small>
-        <button type="button" class="btn quiet" data-repo-remove="${esc(ws.id)}" data-path="${esc(r.path)}" data-name="${esc(r.name)}" title="Remove repository" aria-label="Remove ${esc(r.name)}">${actionIcon('trash')}</button></div>`).join('') || '<p>No repository yet. A card that needs one waits until one is chosen.</p>'}
+        <button type="button" class="btn quiet" ${ws.repositoryRoot?'hidden':''} data-repo-remove="${esc(ws.id)}" data-path="${esc(r.path)}" data-name="${esc(r.name)}" title="Remove repository" aria-label="Remove ${esc(r.name)}">${actionIcon('trash')}</button></div>`).join('') || '<p>No repository yet. A card that needs one waits until one is chosen.</p>'}
       <p role="status" class="metric-note"></p></section>`
 }
 
@@ -1173,7 +1180,10 @@ async function renderWorkspaces(force=false) {
   const row=host.querySelector('[data-workspace]')
   const remove=row.querySelector('[data-ws-delete]')
   remove.onclick=()=>once(remove,async()=>{
-    if(!await confirmAction({title:'Delete '+ws.name+'?',icon:'trash',yes:'Delete workspace',no:'Keep workspace',
+    if(ws.repositoryRoot) {
+      if(!await confirmAction({title:'Disconnect '+ws.name+'?',icon:'repo',yes:'Disconnect',no:'Keep workspace',
+        html:'<p>Remove the link from this machine. All files in the repository stay in place. You can open the workspace again later.</p>'})) return
+    } else if(!await confirmAction({title:'Delete '+ws.name+'?',icon:'trash',yes:'Delete workspace',no:'Keep workspace',
       html:'<p>Its boards, cards, drafts and skills will disappear from Kugg. Kugg keeps an internal archive. Linked Git repositories and their files stay on disk.</p>'})) return
     const result=await fetch('/api/workspaces/'+encodeURIComponent(ws.id)+'/delete',{method:'POST',headers:{'X-Kugg-Dashboard':'workspace'}})
     if(!result.ok){row.querySelector('[role=status]').textContent=await result.text();return}
@@ -1338,24 +1348,54 @@ function openNewWorkspaceDialog(trigger,list) {
   const dialog=document.createElement('dialog')
   dialog.className='skill-editor'
   dialog.setAttribute('aria-labelledby','ws-new-title')
-  dialog.innerHTML='<form><h2 id="ws-new-title">New workspace</h2><label><span>Name</span><input name="name" required maxlength="100" class="prose" placeholder="unSquared"></label>'
-    +'<label><span>Start with <small>repositories are added afterwards</small></span><select name="from"><option value="">A local copy of Dark Factory</option><option value="#empty">An empty local workspace</option><option value="#follow">Follow templates · replace definitions at startup</option>'
+  dialog.innerHTML='<form><h2 id="ws-new-title">New workspace</h2>'
+    +'<label><span>Storage</span><select name="storage"><option value="global">Global · on this machine</option><option value="repo">Repo · create in a Git repository</option><option value="open">Repo · open existing workspace</option></select></label>'
+    +'<label hidden><span data-folder-label>Repository folder</span><input name="repositoryFolder" class="mono" spellcheck="false"><small data-folder-hint></small></label>'
+    +'<label><span>Name</span><input name="name" required maxlength="100" class="prose" placeholder="unSquared"></label>'
+    +'<label><span>Start with</span><select name="from"><option value="">A local copy of Dark Factory</option><option value="#empty">An empty local workspace</option><option value="#follow">Follow templates · replace definitions at startup</option>'
     +list.filter(ws=>ws.boards.length).map(ws=>'<option value="'+esc(ws.id)+'">A copy of the boards of '+esc(ws.name)+'</option>').join('')+'</select></label>'
     +'<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn">Cancel</button></footer></form>'
   const form=dialog.querySelector('form'), status=form.querySelector('[role=status]'), save=form.querySelector('[type=submit]')
   const available=list[0]?.availableTemplates||['dark-factory']
   const picker=templatePicker(form,available,[available[0]])
-  form.elements.from.onchange=()=>{picker.box.hidden=form.elements.from.value!=='#follow'}
-  form.elements.from.onchange()
-  save.innerHTML=buttonLabel('plus','Create workspace')
+  const {storage,repositoryFolder,from}=form.elements
+  const updateStorage=()=>{
+    const repo=storage.value!=='global', open=storage.value==='open'
+    repositoryFolder.closest('label').hidden=!repo
+    repositoryFolder.required=repo
+    repositoryFolder.placeholder=open?'~/src/orders/.kugg/workspaces/orders':'~/src/orders'
+    form.querySelector('[data-folder-label]').textContent=open?'Workspace folder':'Repository folder'
+    form.querySelector('[data-folder-hint]').textContent=open?'Select a trusted workspace under .kugg/workspaces/ on this machine.':'Choose the Git checkout root. Kugg saves definitions under .kugg/workspaces/ and locks this workspace to the repository.'
+    form.elements.name.closest('label').hidden=from.closest('label').hidden=open
+    form.elements.name.required=!open
+    from.querySelector('[value="#follow"]').disabled=repo
+    if(repo && from.value==='#follow') from.value=''
+    picker.box.hidden=repo || from.value!=='#follow'
+    save.innerHTML=open?buttonLabel('folder','Open workspace'):buttonLabel('plus','Create workspace')
+    status.textContent=''
+  }
+  storage.onchange=from.onchange=updateStorage
+  updateStorage()
   form.querySelector('footer [type=button]').onclick=()=>dialog.close()
   dialog.onclose=()=>{dialog.remove();if(trigger.isConnected)trigger.focus()}
   form.onsubmit=async event=>{
     event.preventDefault()
     await once(save,async()=>{
-      status.textContent='Creating…'
+      const openExisting=storage.value==='open'
+      const source=openExisting?'':from.value
+      const follow=source==='#follow'
+      const payload={
+        name:form.elements.name.value,
+        repositoryFolder:storage.value==='global'?null:repositoryFolder.value.trim(),
+        openExisting,
+        copyFrom:source.startsWith('#')?null:source||null,
+        empty:source==='#empty',
+        mode:follow?'follow-template':'local',
+        templates:follow?picker.ids:[]
+      }
+      status.textContent=openExisting?'Opening…':'Creating…'
       try {
-        const result=await fetch('/api/workspaces/create',{method:'POST',headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},body:JSON.stringify({name:form.elements.name.value,copyFrom:form.elements.from.value.startsWith("#")?null:form.elements.from.value||null,empty:form.elements.from.value==="#empty",mode:form.elements.from.value==="#follow"?"follow-template":"local",templates:form.elements.from.value==="#follow"?picker.ids:[]})})
+        const result=await fetch('/api/workspaces/create',{method:'POST',headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},body:JSON.stringify(payload)})
         if(!result.ok) throw Error(await result.text())
         const made=await result.json()
         dialog.close()
@@ -1376,6 +1416,7 @@ function openRenameDialog(trigger,ws) {
   form.elements.name.value=trigger.dataset.name
   form.elements.name.closest('label').insertAdjacentHTML('afterend','<label><span>Workspace definitions</span><select name="mode"><option value="local">Local · edit on this machine</option><option value="follow-template">Follow templates · replace definitions at startup</option></select></label>'
     )
+  if(ws.repositoryRoot) form.elements.mode.closest('label').hidden=true
   form.elements.mode.value=ws.mode
   const picker=templatePicker(form,ws.availableTemplates,ws.templates)
   const updateMode=()=>{

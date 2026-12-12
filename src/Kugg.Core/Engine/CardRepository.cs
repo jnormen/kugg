@@ -70,7 +70,7 @@ internal static class CardRepository
         if (repo != null)
             origin = await OriginAsync(repo.Path, token)
                 ?? throw new InvalidOperationException($"{repo.Path} is not a repository.");
-        else if (request.Steps?.ExternalRunnersOnly == true)
+        else if (workspace.RepositoryRoot == null && request.Steps?.ExternalRunnersOnly == true)
         {
             // As for a card started over MCP, the runner matches this identity and supplies its base branch.
             var parts = address.Split('/', 2);

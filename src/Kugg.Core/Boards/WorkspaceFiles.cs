@@ -5,7 +5,7 @@ internal static class WorkspaceFiles
 {
     internal static void Publish(WorkspaceInfo live, WorkspaceInfo image, IEnumerable<string> paths)
     {
-        BoardFolders.CheckTarget(Workspaces.Root, live.Folder);
+        BoardFolders.CheckTarget(live.RepositoryRoot ?? Workspaces.Root, live.Folder);
         var previous = image.Folder + "-previous";
         Directory.CreateDirectory(previous);
         var changes = new Stack<(string Path, bool Installed, bool Saved)>();

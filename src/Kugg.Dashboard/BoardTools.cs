@@ -156,7 +156,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
     }
 
     [McpServerTool(Name = "get_step", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("What one step of a board asks for: its name, whether its agents run in parallel or in turn, each member with its primary skill, models and supporting skills, and where each outcome routes the card.")]
+    [Description("What one step of a board asks for: its name, whether it is disabled, which outcome it follows while disabled, whether its agents run in parallel or in turn, each member with its primary skill, models and supporting skills, and where each outcome routes the card.")]
     public StepDetail GetStep(
         [Description("The board's ID from list_boards.")] string board,
         [Description("The step's ID, as list_boards lists it under a column.")] string step) =>
@@ -170,7 +170,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
         var found = definition.Steps.GetValueOrDefault(step)
             ?? throw new McpException($"No step '{step}' on board '{board}'. Steps: {string.Join(", ", definition.Steps.Keys)}.");
         return new StepDetail(
-            found.Id, found.Name, found.Execution,
+            found.Id, found.Name, found.Execution, found.Disabled, found.Disabled ? found.SkipOutcome : null,
             [.. found.Agents.Select(a => new StepAgent(a.Id, a.Skill, a.Name, a.Description, a.Models.Count > 0 ? a.Models : found.Models, [.. a.SupportingSkills()]))],
             [.. found.Routes.Select(r => new StepRoute(r.Outcome, r.When, r.To, r.Approval != null))]);
     }
@@ -200,7 +200,7 @@ internal sealed record CardDiffResult(string Board, string Card, string Range, s
 
 internal sealed record CardEvent(DateTimeOffset At, string Text);
 
-internal sealed record StepDetail(string Id, string Name, string Execution, IReadOnlyList<StepAgent> Agents, IReadOnlyList<StepRoute> Routes);
+internal sealed record StepDetail(string Id, string Name, string Execution, bool Disabled, string? WhenDisabled, IReadOnlyList<StepAgent> Agents, IReadOnlyList<StepRoute> Routes);
 
 internal sealed record StepAgent(string Id, string? Skill, string? Name, string? Description, IReadOnlyList<string> Models,
     IReadOnlyList<string> Skills);

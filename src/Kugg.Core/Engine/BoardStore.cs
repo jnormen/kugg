@@ -7,6 +7,7 @@ namespace Kugg.Engine;
 
 public sealed class BoardState
 {
+    [JsonRequired]
     public List<Card> Jobs { get; set; } = [];
 }
 
@@ -31,9 +32,14 @@ public sealed class BoardStore(string stateDirectory)
         for (var wait = 0; wait < 40 && !File.Exists(BoardPath) && File.Exists(BoardPath + ".tmp"); wait++)
             Thread.Sleep(25);
         if (!File.Exists(BoardPath))
-            return new BoardState();
+        {
+            if (File.Exists(BoardPath + ".tmp"))
+                throw new IOException($"Board replacement did not finish. Inspect '{BoardPath}.tmp' before retrying.");
+            if (!File.Exists(BoardPath)) return new BoardState();
+        }
         var text = AtomicFile.Retry(() => BoardDefinition.ReadText(BoardPath));
-        return JsonSerializer.Deserialize<BoardState>(text, BoardJson.Options) ?? new BoardState();
+        var state = JsonSerializer.Deserialize<BoardState>(text, BoardJson.Options);
+        return state is { Jobs: not null } ? state : throw new JsonException($"Missing card list in '{BoardPath}'.");
     }
 
     public Card? Find(string jobId) => Read().Jobs.FirstOrDefault(j => j.Id == jobId);

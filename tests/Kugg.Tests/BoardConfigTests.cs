@@ -54,11 +54,20 @@ public sealed class BoardConfigTests : IDisposable
     }
 
     [Theory]
+    [InlineData("some")]
+    [InlineData("laen")]
+    [InlineData("")]
+    public void Parse_RejectsInvalidToolPolicy(string value)
+    {
+        var error = Assert.Throws<InvalidDataException>(() => RepoConfig.Parse($"## Settings\n- agentTools: {value}\n"));
+        Assert.Contains("agentTools", error.Message);
+    }
+
+    [Theory]
     [InlineData("", false)]                                                 // default is all tools, consistent across CLIs
     [InlineData("## Settings\n- agentTools: lean\n", true)]
     [InlineData("## Settings\n- agentTools: LEAN\n", true)]
     [InlineData("## Settings\n- agentTools: All\n", false)]
-    [InlineData("## Settings\n- agentTools: some\n", false)]
     public void Parse_UsesAllAgentToolsByDefault_AndEnablesLeanWhenConfigured(string config, bool lean)
     {
         // Act

@@ -183,6 +183,51 @@ internal sealed partial class LiveChecks
         await Find("dialog[open]").GetByText("Delete workspace", new() { Exact = true }).ClickAsync();
         await Expect(Find("[data-ws-new]")).ToBeVisibleAsync();
         await Expect(sandbox).ToHaveCountAsync(0);
+        await CheckRepoWorkspaceAsync();
+    }
+
+    private async Task CheckRepoWorkspaceAsync()
+    {
+        var folder = Directory.CreateTempSubdirectory("kugg-browser-repo-");
+        try
+        {
+            var git = new Kugg.Engine.GitCli(new Kugg.Processes.ProcessRunner());
+            var token = TestContext.Current.CancellationToken;
+            Assert.True((await git.RunAsync(folder.FullName, "init -q -b main", token)).Succeeded);
+            var root = (await git.RunAsync(folder.FullName, "rev-parse --show-toplevel", token)).Output.Trim();
+            var workspace = Path.Combine(root, ".kugg", "workspaces", "orbit");
+            var row = Find("[data-workspace=orbit]");
+            await Expect(Find(".ws-origin").First).ToHaveTextAsync("GLOBAL");
+            foreach (var existing in new[] { false, true })
+            {
+                await Click("[data-ws-new]");
+                var dialog = Find("dialog[open]");
+                await dialog.Locator("[name=storage]").SelectOptionAsync(existing ? "open" : "repo");
+                var path = dialog.Locator("[name=repositoryFolder]");
+                await Expect(path).ToBeVisibleAsync();
+                Assert.True(await path.EvaluateAsync<bool>("el => el.required"));
+                if (!existing) await dialog.Locator("[name=name]").FillAsync("Orbit");
+                await path.FillAsync(existing ? workspace : root);
+                var result = await page.RunAndWaitForResponseAsync(
+                    () => dialog.Locator("button[type=submit]").ClickAsync(),
+                    response => new Uri(response.Url).AbsolutePath == "/api/workspaces/create");
+                Assert.True(result.Ok, await result.TextAsync());
+                await Expect(row.Locator(".ws-origin")).ToHaveTextAsync("REPO");
+                await row.Locator(".ws-open").ClickAsync();
+                await Click("[data-settings]");
+                await Expect(Find(".ws-path")).ToHaveTextAsync(workspace);
+                await Expect(Find("[data-repo-add]")).ToBeHiddenAsync();
+                await Expect(Find("[data-repo-remove]")).ToBeHiddenAsync();
+                await Expect(Find("[data-edit-board]")).ToHaveCountAsync(1);
+                await BrowserLayout.CheckAsync(page, "repository workspace", allSizes: true);
+                await Click("[data-ws-delete]");
+                await Find("dialog[open] [value=yes]").ClickAsync();
+                await Expect(Find("[data-ws-new]")).ToBeVisibleAsync();
+                await Expect(row).ToHaveCountAsync(0);
+                Assert.True(File.Exists(Path.Combine(workspace, "workspace.yaml")));
+            }
+        }
+        finally { folder.Delete(true); }
     }
 }
 

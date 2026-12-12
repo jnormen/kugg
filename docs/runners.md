@@ -41,8 +41,11 @@ Use `update` in place of `install` to upgrade the standalone runner.
    left it so far. The pulse keeps the lease, lets the server's page show the progress, and its
    answer says when the owner stopped the card.
 5. It hands in the step (`POST /api/runner/report`): what each member delivered, the card, and the
-   files the step wrote in the card's folder. The server writes them into the card's folder, follows
-   the route and queues the next step.
+   files the step wrote in the card's folder. The server checks the member IDs and outcomes before saving the report.
+   An invalid response can be corrected while the lease is valid. A sequential step can return a partial
+   report when it stops at an implicit `ASK`. The server follows the configured route after acceptance.
+
+If a CLI returns several results in a single invocation, Kugg checks the final result for a reported error as well as the process exit code. For example, a final Claude result with `is_error: true` fails the attempt even when the process exits with code zero.
 
 A question to the owner ends the step. The card waits on the server in **Needs you** with no runner
 busy; the answer puts the step in the queue again.
@@ -51,12 +54,12 @@ busy; the answer puts the step in the queue again.
 
 | What happens | What Kugg does |
 | --- | --- |
-| A runner stops answering | Its lease runs out after ten minutes without a pulse, and the step is offered again as a new attempt. A late report or pulse on the old lease is refused. |
+| A runner stops answering | Its lease runs out after ten minutes without a pulse, and the step is offered again as a new attempt. A late report or pulse on the old lease is refused. The runner polls for a new grant. A separate runner can reuse its last complete, unacknowledged result only on the immediately following attempt for the same assignment, with matching inputs, member receipts and verified Git revisions where applicable. Otherwise it runs the step again. |
 | Three runners in a row lose the same step | The card fails and says why. **Resume** offers the step again. |
 | The same report arrives twice | It is accepted twice: the runner cannot know whether the first one arrived. |
 | The owner stops the card | The runner hears it in its next pulse and ends the step. Its report is no longer taken. |
 | The step fails on the runner | The runner reports the error, and the card fails with the runner's words. |
-| The server restarts | The step is remembered on its card. The new server offers it again under the same ID, and the runner that had it keeps its lease: it tries its report again until the lease's time is over. |
+| The server restarts | The step is remembered on its card. The new server offers it again under the same ID, and the original expiry still applies. Restarting cannot extend a lease. |
 | No runner may take the card | The step waits. The card's history says whom it waits for. |
 
 ## Which runner takes a card

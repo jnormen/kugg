@@ -19,7 +19,7 @@ The following tools read factory state:
 | `list_boards` | Every board: ID (`<workspace-id>/<board-id>`), repository, name, start step, `usesRepository`, columns with their steps and triggers, cards per stage |
 | `list_cards` | The cards on one board, newest first, with the question a card waits on |
 | `get_card` | One card: request, stage, note, branch, allowed actions, latest events, report files |
-| `get_step` | One step: its agents with primary skill, models and supporting skills, and where each outcome routes |
+| `get_step` | One step, including disabled status and the outcome followed while disabled: its agents with primary skill, models and supporting skills, and where each outcome routes |
 | `list_workspaces` | Workspaces and their attached repositories |
 | `runner_status` | Online runners, capabilities, queued steps, active leases and pending cleanups |
 | `get_card_diff` | The changes made on a card's branch |
@@ -39,8 +39,8 @@ These tools change workspace and board configuration:
 
 | Tool | Does |
 | --- | --- |
-| `attach_repository` | Attaches a local checkout to a workspace |
-| `detach_repository` | Removes a repository from the workspace's list |
+| `attach_repository` | Attaches a local checkout to a global workspace. Disconnect a repo workspace in the dashboard before reassigning its checkout. |
+| `detach_repository` | Removes a checkout from a global workspace. A repo workspace keeps its checkout until you disconnect the workspace. |
 | `save_memory` | Creates or updates a standing decision for a board |
 
 Six tools start, follow and control a card, returning its current turn. On creation the server watches the card for up to five seconds so an early question or failure can reach the same CLI call.

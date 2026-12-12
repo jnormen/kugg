@@ -10,6 +10,7 @@ internal sealed partial class RemoteRunner
     {
         var job = assignment.State ?? throw new InvalidDataException("The assignment carries no card.");
         var workspace = Workspaces.Ensure(assignment.WorkspaceId, assignment.WorkspaceName);
+        RepositoryWorkspace.ValidateFiles(workspace);
         string checkout;
         if (assignment.UsesRepository)
         {
@@ -122,6 +123,8 @@ internal sealed partial class RemoteRunner
     /// runner was explicitly started with, else the one the workspace lists or has in another workspace.</summary>
     private string? Checkout(WorkspaceInfo workspace, string? repository)
     {
+        if (workspace.RepositoryRoot is { } pinned)
+            return repository != null && WorkspaceRepos.Is(WorkspaceRepo.At(pinned), repository) && Directory.Exists(pinned) ? pinned : null;
         if (repository == null)
             return Checkouts.FirstOrDefault(Directory.Exists)
                 ?? WorkspaceRepos.Of(workspace).Select(repo => repo.Path).FirstOrDefault(Directory.Exists);

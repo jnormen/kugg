@@ -250,7 +250,7 @@ who trust each other until there is a login.
 
 | What | Where | Who writes it |
 | --- | --- | --- |
-| Workspace and board definitions | YAML documents in `workspaces/<id>/`, identified by `kind`. A workspace can follow packaged templates or keep local definitions. | Workspaces → Settings → Overview, the board editor, or a text editor |
+| Workspace and board definitions | YAML documents identified by `kind`. Global definitions live in `workspaces/<id>/`. A registered checkout stores local definitions in `.kugg/workspaces/<id>/`. Its path is recorded in `workspaces/<id>/.repository` on the server. | Workspaces → Settings → Overview, the board editor, or a text editor |
 | Cards and their state | `cards/<board-hash>/board.json` | The server |
 | A card's files: request, reports, questions, answers, logs | `cards/<board-hash>/jobs/<card>/` | The server; a worker's step files arrive in its report |
 | The version of a board a card runs on | `cards/<board-hash>/versions/<hash>/` | The server, when a card starts |
@@ -265,7 +265,7 @@ who trust each other until there is a login.
 | Edit | `WorkspacesApi` passes mode changes and one-time imports to `WorkspaceSetup`. An import checks for conflicts before publication. Saving a mode change selects the source for next startup. `BoardDraft` validates board edits and publishes them back to the authored documents. |
 | Start or resume a card | The card records its board version. The runner receives that version with its lease. Changes to template definitions or assigned skills apply to future cards. Board memory and the board's `config.md` are live inputs. A handoff selects a version on the receiving board. |
 
-The board hash in the storage table identifies the workspace and board, so identically named boards in two workspaces have separate histories. The version hash identifies the captured definition. A startup refresh operates inside the workspace folder. Card state, versions, reports and logs live under the separate `cards/` root.
+The board hash comes from the full board path. Identically named boards in different workspaces have separate histories. Moving a repo workspace to a different checkout path changes the hash. Reopening it at the original path restores access to the original history. The version hash identifies the captured definition. A startup refresh operates inside the workspace folder. Card state, versions, reports and logs live under the separate `cards/` root.
 
 A worker sends a bounded `changes.json` with the exact source range and a stable
 Git/PR link. The server serves it without a checkout. `summary.md` is rebuilt from

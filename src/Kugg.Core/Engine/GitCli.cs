@@ -30,12 +30,42 @@ public sealed class GitCli(ProcessRunner runner)
         return result.Succeeded && result.Output.Length > 0 ? result.Output : null;
     }
 
+    private static bool HasGitMarker(string folder)
+    {
+        var marker = Path.Combine(folder, ".git");
+        return File.Exists(marker) || Directory.Exists(marker);
+    }
+
+    // Git walks up to a parent repository when the worktree loses its .git file.
+    // Even a valid checkout on a branch of the same name can belong to a different clone.
+    internal async Task<bool> IsCardWorktreeAsync(string repo, string tree, string branch, CancellationToken token)
+    {
+        if (!HasGitMarker(tree) || !HasGitMarker(repo) || await CurrentBranchAsync(tree, token) != branch) return false;
+        var expected = await CommonDirectoryAsync(repo, token);
+        return expected != null && expected == await CommonDirectoryAsync(tree, token);
+    }
+
+    internal async Task<string?> MainCheckoutAsync(string folder, CancellationToken token)
+    {
+        var common = await CommonDirectoryAsync(folder, token);
+        return Path.GetFileName(common) == ".git" ? Path.GetDirectoryName(common) : null;
+    }
+
+    private async Task<string?> CommonDirectoryAsync(string folder, CancellationToken token)
+    {
+        var result = await RunAsync(folder, "rev-parse --path-format=absolute --git-common-dir", token);
+        return result.Succeeded && Path.IsPathFullyQualified(result.Output) ? result.Output : null;
+    }
+
     /// <summary>Make sure the job's worktree exists on its branch: create both from <paramref name="baseBranch"/>
     /// the first time, re-attach the existing branch when only the folder is gone.</summary>
     public async Task<ProcessResult> EnsureWorktreeAsync(string repo, string worktree, string branch, string baseBranch, CancellationToken cancellationToken)
     {
-        if (Directory.Exists(Path.Combine(worktree, ".git")) || File.Exists(Path.Combine(worktree, ".git")))
-            return new ProcessResult(0, "exists", "");
+        if (HasGitMarker(worktree))
+            return await IsCardWorktreeAsync(repo, worktree, branch, cancellationToken)
+                ? new ProcessResult(0, "exists", "")
+                : new ProcessResult(1, "", $"Cannot verify repository and branch '{branch}' at '{worktree}'. Inspect it before resuming.");
+        if (!HasGitMarker(repo)) return new ProcessResult(1, "", $"Missing Git checkout at '{repo}'.");
 
         // What was in the folder before this call is not this call's to remove: without its .git it
         // cannot be told from a card's work that lost its pointer, and it may be the only copy.
@@ -123,6 +153,7 @@ public sealed class GitCli(ProcessRunner runner)
     /// changes. Throws when git fails: a worktree that cannot be read is not known to have changes.</summary>
     public async Task<string?> CleanHeadAsync(string worktree, CancellationToken cancellationToken)
     {
+        if (!HasGitMarker(worktree)) throw new InvalidOperationException($"could not read the worktree: missing .git at '{worktree}'");
         var status = await RunAsync(worktree, "status --porcelain", cancellationToken);
         if (!status.Succeeded) throw new InvalidOperationException($"could not read the worktree: {status.Combined}");
         if (status.Output.Length != 0) return null;
@@ -212,6 +243,7 @@ public sealed class GitCli(ProcessRunner runner)
     {
         async Task<string> GitAsync(string arguments)
         {
+            if (!HasGitMarker(worktree)) throw new InvalidOperationException($"could not restore the worktree: missing .git at '{worktree}'");
             var result = await RunAsync(worktree, arguments, cancellationToken);
             return result.Succeeded ? result.Output
                 : throw new InvalidOperationException($"could not restore the worktree: {result.Combined}");
@@ -243,9 +275,12 @@ public sealed class GitCli(ProcessRunner runner)
     /// The branch is kept when it has commits the base branch lacks: after a merge it has none.</summary>
     public async Task<string?> ReleaseAsync(string repo, string? worktree, string branch, string baseBranch, CancellationToken cancellationToken)
     {
+        if (!HasGitMarker(repo)) throw new IOException($"Missing Git checkout at '{repo}'.");
         var held = Directory.Exists(worktree);
         if (held && worktree != null)
         {
+            if (!await IsCardWorktreeAsync(repo, worktree, branch, cancellationToken))
+                return $"Worktree kept: cannot verify repository and branch '{branch}' at '{worktree}'.";
             var status = await RunAsync(worktree, "status --porcelain", cancellationToken);
             if (!status.Succeeded) throw new IOException(status.Combined);
             if (status.Output.Length != 0)

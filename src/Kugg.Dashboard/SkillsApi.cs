@@ -27,9 +27,10 @@ internal sealed class SkillsApi(DashboardContext context)
     {
         SkillCatalog.EnsureGlobalSkills();
         var (wsInfo, boardFolder) = ResolveContext(workspaceId, boardId);
+        if (wsInfo?.RepositoryError is { } problem) return Text(409, problem);
         var globalSkills = SkillCatalog.ReadRoot(HomeLayout.Skills, SkillCatalog.GlobalScope);
         var workspaceSkills = wsInfo != null
-            ? SkillCatalog.ReadRoot(Path.Combine(wsInfo.Folder, "skills"), SkillCatalog.WorkspaceScope)
+            ? SkillCatalog.ReadRoot(Workspaces.SkillsFolder(wsInfo), SkillCatalog.WorkspaceScope)
             : [];
         var boardSkills = boardFolder != null
             ? SkillCatalog.ReadRoot(Path.Combine(boardFolder, "skills"), SkillCatalog.BoardScope)
@@ -131,56 +132,62 @@ internal sealed class SkillsApi(DashboardContext context)
         if (targetSkill != null && (!SkillCatalog.IsSkillId(targetSkill) || HasReservedSegment(targetSkill)))
             return Text(400, "Invalid target skill ID.");
 
-        var uploaded = new List<object>();
         try
         {
             lock (_writeLock)
             {
-                Directory.CreateDirectory(root);
-                foreach (var item in upload.Files)
+                // Validate the full request before replacing any existing file.
+                var files = upload.Files.Select(item => PlanUpload(root, folder, targetSkill, item)).ToList();
+                foreach (var file in files)
                 {
-                    if (string.IsNullOrWhiteSpace(item.Name) || item.Content == null)
-                        return Text(400, "Every uploaded file needs a name and text content.");
-                    var cleanName = Path.GetFileName(item.Name.Replace('\\', '/')).Trim();
-                    if (!IsSafeCompanionPath(cleanName))
-                        return Text(400, $"Invalid file name '{item.Name}'.");
-
-                    string skillId;
-                    string relFile;
-                    if (targetSkill != null)
-                    {
-                        skillId = targetSkill;
-                        relFile = cleanName;
-                        if (relFile.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
-                        {
-                            relFile = "SKILL.md";
-                            SkillProfile.Parse(item.Content);
-                        }
-                    }
-                    else
-                    {
-                        if (!cleanName.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
-                            return Text(400, $"Upload '{cleanName}' into an existing skill, or upload Markdown (.md) files into a folder.");
-                        if (cleanName.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
-                            return Text(400, "Rename 'SKILL.md' to '<skill-name>.md' when uploading to a folder, or upload it into a specific skill.");
-                        var profile = SkillProfile.Parse(item.Content);
-                        var slug = DeriveSkillSlug(profile.Name, Path.GetFileNameWithoutExtension(cleanName));
-                        if (slug == null) return Text(400, $"Could not derive a skill ID from '{cleanName}'.");
-                        skillId = folder != null ? $"{folder}/{slug}" : slug;
-                        relFile = "SKILL.md";
-                    }
-
-                    var path = ConfinedFile.ResolveTarget(root, $"{skillId}/{relFile}")
-                        ?? throw new InvalidDataException($"Invalid target path for '{cleanName}'.");
-                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    WriteAtomic(path, item.Content, overwrite: true);
-                    uploaded.Add(new { Id = skillId, File = relFile });
+                    Directory.CreateDirectory(Path.GetDirectoryName(file.Path)!);
+                    WriteAtomic(file.Path, file.Content, overwrite: true);
                 }
+                return Json(new { Uploaded = files.Select(file => new { file.Id, file.File }) });
             }
-            return Json(new { Uploaded = uploaded });
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         { return Text(400, e.Message); }
+    }
+
+    private sealed record PlannedUpload(string Id, string File, string Path, string Content);
+
+    private static PlannedUpload PlanUpload(string root, string? folder, string? targetSkill, UploadFileItem item)
+    {
+        if (item == null || string.IsNullOrWhiteSpace(item.Name) || item.Content == null)
+            throw new InvalidDataException("Every uploaded file needs a name and text content.");
+        var cleanName = Path.GetFileName(item.Name.Replace('\\', '/')).Trim();
+        if (!IsSafeCompanionPath(cleanName))
+            throw new InvalidDataException($"Invalid file name '{item.Name}'.");
+
+        string skillId;
+        string relFile;
+        if (targetSkill != null)
+        {
+            skillId = targetSkill;
+            relFile = cleanName;
+            if (relFile.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
+            {
+                relFile = "SKILL.md";
+                SkillProfile.Parse(item.Content);
+            }
+        }
+        else
+        {
+            if (!cleanName.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"Upload '{cleanName}' into an existing skill, or upload Markdown (.md) files into a folder.");
+            if (cleanName.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Rename 'SKILL.md' to '<skill-name>.md' when uploading to a folder, or upload it into a specific skill.");
+            var profile = SkillProfile.Parse(item.Content);
+            var slug = DeriveSkillSlug(profile.Name, Path.GetFileNameWithoutExtension(cleanName));
+            if (slug == null) throw new InvalidDataException($"Could not derive a skill ID from '{cleanName}'.");
+            skillId = folder != null ? $"{folder}/{slug}" : slug;
+            relFile = "SKILL.md";
+        }
+
+        var path = ConfinedFile.ResolveTarget(root, $"{skillId}/{relFile}")
+            ?? throw new InvalidDataException($"Invalid target path for '{cleanName}'.");
+        return new(skillId, relFile, path, item.Content);
     }
 
     public async Task<(int, string, byte[])> DeleteAsync(HttpRequest request, CancellationToken token)
@@ -252,7 +259,8 @@ internal sealed class SkillsApi(DashboardContext context)
             {
                 var (ws, _) = ResolveContext(workspaceId, boardId);
                 if (ws == null) { error = "Workspace not found."; return null; }
-                return Path.Combine(ws.Folder, "skills");
+                if (ws.RepositoryError != null) { error = ws.RepositoryError; return null; }
+                return Workspaces.SkillsFolder(ws);
             }
             case SkillCatalog.BoardScope:
             {

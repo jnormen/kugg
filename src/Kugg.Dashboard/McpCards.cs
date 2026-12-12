@@ -100,7 +100,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         if (WorkspaceRepos.CheckoutOf(board.Workspace, caller) is { } checkout)
             return (checkout, null);
         // A server whose workers hold the checkouts needs no local copy: the card carries its repository's address.
-        if (host.ExternalRunnersOnly)
+        if (host.ExternalRunnersOnly && board.Workspace.RepositoryRoot == null)
             return (board.Workspace.Folder, source with { Repo = caller, StartedBy = starter });
         throw new ModelContextProtocol.McpException(
             $"{caller} is not one of {board.Workspace.Name}'s repositories on this machine. Add it under Settings › Workspaces in the dashboard, then try again.");
@@ -147,7 +147,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         {
             ValidateOrigin(source);
             var caller = RepoAddress.Normalize(source.Repo);
-            if (WorkspaceRepos.CheckoutOf(card.Board.Workspace, caller) != null || host.ExternalRunnersOnly || caller == card.Board.Repo.Identity)
+            if (WorkspaceRepos.CheckoutOf(card.Board.Workspace, caller) != null || (host.ExternalRunnersOnly && card.Board.Workspace.RepositoryRoot == null) || caller == card.Board.Repo.Identity)
                 return (caller, baseBranch);
             throw new ModelContextProtocol.McpException($"{caller} is not one of {card.Board.Workspace.Name}'s repositories on this machine. Add it under Settings › Workspaces or call attach_repository, then try again.");
         }

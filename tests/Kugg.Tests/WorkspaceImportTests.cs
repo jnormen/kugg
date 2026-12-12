@@ -11,6 +11,80 @@ public sealed class WorkspaceImportTests : IDisposable
     public void Dispose() => TestWorkspace.DeleteDirectory(_workspace.Folder);
 
     [Fact]
+    public async Task RepositoryWorkspace_IsExplicitPersistentAndConfinedToTheCheckout()
+    {
+        var repo = Directory.CreateTempSubdirectory("kugg-owned-").FullName;
+        var git = new GitCli(new ProcessRunner());
+        var token = TestContext.Current.CancellationToken;
+        var name = "Orchard " + Guid.NewGuid().ToString("N")[..8];
+        Assert.True((await git.RunAsync(repo, "init -q -b main", token)).Succeeded);
+        var ws = WorkspaceSetup.Create(name, repositoryRoot: repo);
+        try
+        {
+            Assert.Equal(Path.Combine(repo, ".kugg", "workspaces", ws.Id), ws.Folder);
+            Assert.Equal(ws, Workspaces.Find(ws.Id));
+            Assert.Equal(ws, WorkspaceRepos.Join(repo));
+            Assert.Equal(ws, WorkspaceRepos.Join(ws.Folder));
+            Assert.Equal(repo, Assert.Single(WorkspaceRepos.Of(ws)).Path);
+            Assert.Empty(WorkspaceRepos.Of(_workspace));
+            Assert.Throws<InvalidOperationException>(() => WorkspaceRepos.Add(ws, _workspace.Folder));
+            Assert.Throws<InvalidOperationException>(() => WorkspaceRepos.Assign(_workspace, repo));
+            Assert.Throws<InvalidOperationException>(() => WorkspaceRepos.Remove(ws, repo));
+            Assert.Throws<InvalidDataException>(() => WorkspaceSetup.Edit(ws, name, Workspaces.FollowTemplateMode, [Template], null));
+            Assert.Throws<InvalidOperationException>(() => WorkspaceSetup.Create(name, repositoryRoot: repo));
+            var board = Path.Combine(ws.Folder, $"board-{Template}.yaml");
+            var manifest = File.ReadAllText(board);
+            Assert.DoesNotContain(repo, manifest);
+            Assert.DoesNotContain(".boards/", (await git.RunAsync(repo, "status --porcelain --untracked-files=all", token)).Output);
+            Assert.False(File.Exists(Path.Combine(ws.Folder, "repos.json")));
+            Assert.False(Path.GetRelativePath(repo, BoardFolders.StateFolder(repo, Template)).StartsWith(".kugg", StringComparison.Ordinal));
+            WorkspaceSetup.Edit(ws, "Fruit", Workspaces.LocalMode, [], null);
+            Assert.Equal("Fruit", WorkspaceRepos.WorkspaceOf(repo)?.Name);
+            var moved = ws.Folder + "-moved";
+            Directory.Move(ws.Folder, moved);
+            try
+            {
+                var missing = Assert.IsType<WorkspaceInfo>(Workspaces.Find(ws.Id));
+                Assert.Empty(Workspaces.Boards(missing));
+                Assert.Throws<InvalidDataException>(() => WorkspaceSetup.Edit(missing, "Lost", null, null, null));
+                Assert.False(Directory.Exists(ws.Folder));
+                if (!OperatingSystem.IsWindows())
+                {
+                    Directory.CreateSymbolicLink(ws.Folder, moved);
+                    try
+                    {
+                        var linked = Assert.Single(Workspaces.All(), item => item.Id == ws.Id);
+                        Assert.Empty(Workspaces.Boards(linked));
+                        var skills = new Kugg.Dashboard.SkillsApi(new("http://localhost/", repo, new BoardIndex(repo, () => [])));
+                        Assert.Equal(409, skills.List(ws.Id, null).Item1);
+                        Assert.Equal(404, skills.ReadFile("workspace", ws.Id, null, "workflow/build", null).Item1);
+                        Assert.Throws<InvalidDataException>(() => BoardFolders.DirectoryFor(repo, Template));
+                        Assert.Throws<InvalidOperationException>(() => WorkspaceRepos.Assign(_workspace, repo));
+                        Workspaces.Delete(linked);
+                    }
+                    finally { Directory.Delete(ws.Folder); }
+                }
+                else Workspaces.Delete(missing);
+            }
+            finally { Directory.Move(moved, ws.Folder); }
+            Assert.Equal(manifest, File.ReadAllText(board));
+            Assert.Null(WorkspaceRepos.WorkspaceOf(repo));
+            Assert.Null(Workspaces.Find(ws.Id));
+            TestWorkspace.DeleteDirectory(Path.Combine(ws.Folder, ".boards"));
+            var opened = RepositoryWorkspace.Open(repo, ws.Folder);
+            Assert.Equal("Fruit", opened.Name);
+            Assert.Equal(Template, BoardDefinition.Load(BoardFolders.DirectoryFor(repo, Template)).Board.Id);
+            Assert.Equal(opened, WorkspaceRepos.WorkspaceOf(repo));
+            Assert.False(Directory.Exists(Path.Combine(repo, ".kugg", "workspaces", "unknown")));
+        }
+        finally
+        {
+            if (Workspaces.Find(ws.Id) != null) Workspaces.Delete(ws);
+            TestWorkspace.DeleteDirectory(repo);
+        }
+    }
+
+    [Fact]
     public void CopyIncludesTheLocalYamlAndItsAuthoredAssets()
     {
         BoardDraft.CreateEmpty(_workspace.Folder, "intake", "Inbox");

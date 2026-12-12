@@ -2412,10 +2412,24 @@ async function stopCard(button) {
   button.disabled = true
   label.textContent = 'Stopping…'
   try {
-    const res = await fetch('/api/workspace/answer', {method: 'POST',
+    const request = releaseAt => fetch('/api/workspace/answer', {method: 'POST',
       headers: {'Content-Type':'application/json', 'X-Kugg-Dashboard':'workspace'},
-      body: JSON.stringify({workspace: repo.id, job: job.id, visit: job.workflow.visit, answer: '', rework: false, stop: true})})
-    if (!res.ok) throw new Error(await res.text())
+      body: JSON.stringify({workspace: repo.id, job: job.id, visit: job.workflow.visit, answer: '', rework: false, stop: true, releaseAt})})
+    const res = await request()
+    if (!res.ok) {
+      const reason = await res.text()
+      if (res.status !== 409 || !reason.includes('Release card requires confirmation')) throw new Error(reason)
+      if (!await confirmAction({title: 'Release card?', icon: 'stop', yes: 'Release card', no: 'Keep ownership',
+        html: '<p>Storage may be shared. Only release this card if you have checked that the other machine stopped running it. Otherwise two runners could change the same work.</p>'})) {
+        stopping.delete(key)
+        button.removeAttribute('aria-busy')
+        button.disabled = false
+        label.textContent = 'Stop run'
+        return
+      }
+      const released = await request(job.updated)
+      if (!released.ok) throw new Error(await released.text())
+    }
     pollLoop()
   } catch (err) {
     stopping.delete(key)

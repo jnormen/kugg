@@ -15,6 +15,9 @@ public abstract class AgentStream
 {
     public const int RecentLines = 6;
 
+    // Some CLIs can exit successfully after reporting an error in the final result.
+    internal bool ResultFailed { get; private protected set; }
+
     private readonly RepeatDetector _repeats = new();
 
     /// <summary>How many times in a row the agent has made its latest call, or its latest pair of calls.</summary>
@@ -245,8 +248,8 @@ public sealed class ClaudeStream : AgentStream
             run.ThinkingTokens = all.Sum(m => Num(m, "thinkingTokens"));
         }
 
-        var isError = e.TryGetProperty("is_error", out var error) && error.ValueKind == JsonValueKind.True;
-        return $"■ result: {Str(e, "subtype") ?? "done"}{(isError ? " (error)" : "")}, {run.Turns} turns, ${run.CostUsd?.ToString("0.####", CultureInfo.InvariantCulture)}";
+        ResultFailed = e.TryGetProperty("is_error", out var error) && error.ValueKind == JsonValueKind.True;
+        return $"■ result: {Str(e, "subtype") ?? "done"}{(ResultFailed ? " (error)" : "")}, {run.Turns} turns, ${run.CostUsd?.ToString("0.####", CultureInfo.InvariantCulture)}";
 
     }
 }

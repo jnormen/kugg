@@ -18,19 +18,26 @@ internal sealed class WorkspacesApi(DashboardContext context)
     public (int, string, byte[]) List() => Json(context.Index.Workspaces().Select(workspace =>
     {
         (string Mode, List<string> Templates) settings;
+        var problem = FirstStart.LoadError(workspace);
         try { settings = Workspaces.Settings(workspace); }
-        catch (YamlDotNet.Core.YamlException) { settings = ("invalid", []); }
+        catch (Exception e) when (e is YamlDotNet.Core.YamlException or IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            settings = ("invalid", []);
+            problem = e.Message;
+        }
         return new
         {
             workspace.Id, workspace.Name, settings.Mode, settings.Templates, AvailableTemplates = BoardTemplate.Ids,
-            LoadError = FirstStart.LoadError(workspace), Boards = Workspaces.Boards(workspace),
+            LoadError = problem, Boards = Workspaces.Boards(workspace),
+            workspace.RepositoryRoot, WorkspaceFolder = workspace.RepositoryRoot == null ? null : workspace.Folder,
             Repositories = WorkspaceRepos.Of(workspace).Select(r => new { r.Identity, r.Name, r.Path, Present = Directory.Exists(r.Path) }),
         };
     }));
 
     /// <param name="CopyFrom">The workspace whose boards the new one starts with, or null for a new
     /// Dark Factory board from the template. Repositories are never copied: one belongs to one workspace.</param>
-    private sealed record CreateRequest(string Name, string? CopyFrom = null, string Mode = Workspaces.LocalMode, bool Empty = false, List<string>? Templates = null);
+    private sealed record CreateRequest(string Name, string? CopyFrom = null, string Mode = Workspaces.LocalMode, bool Empty = false, List<string>? Templates = null,
+        string? RepositoryFolder = null, bool OpenExisting = false);
 
     public async Task<(int, string, byte[])> CreateAsync(HttpRequest request, CancellationToken token)
     {
@@ -39,13 +46,30 @@ internal sealed class WorkspacesApi(DashboardContext context)
         CreateRequest? create;
         try { create = await JsonSerializer.DeserializeAsync<CreateRequest>(request.Body, BoardJson.Options, token); }
         catch (JsonException) { return Text(400, "Invalid request."); }
-        if (create == null || string.IsNullOrWhiteSpace(create.Name) || create.Name.Length > 100) return Text(400, "Give the workspace a name of at most 100 characters.");
+        if (create == null || !create.OpenExisting && (string.IsNullOrWhiteSpace(create.Name) || create.Name.Length > 100)) return Text(400, "Give the workspace a name of at most 100 characters.");
         WorkspaceInfo? source = null;
         if (create.CopyFrom is { Length: > 0 } from && (source = context.Index.Workspaces().FirstOrDefault(w => w.Id == from)) == null)
             return Text(404, "The workspace to copy was not found.");
         try
         {
-            var workspace = WorkspaceSetup.Create(create.Name, source, create.Mode, create.Empty, create.Templates);
+            string? root = null;
+            if (create.RepositoryFolder != null || create.OpenExisting)
+            {
+                var typed = create.RepositoryFolder?.Trim() ?? "";
+                if (typed.StartsWith("~/", StringComparison.Ordinal))
+                    typed = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + typed[1..];
+                if (!Path.IsPathFullyQualified(typed) || !Directory.Exists(typed))
+                    return Text(422, "Enter an existing absolute folder on the Kugg server.");
+                var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(typed));
+                var processes = new ProcessRunner();
+                if (processes.Locate("git") == null) return Text(422, "Repo workspaces require Git on the Kugg server.");
+                root = await new GitCli(processes).MainCheckoutAsync(folder, token);
+                if (root == null || !Directory.Exists(Path.Combine(root, ".git")))
+                    return Text(422, "Choose a Git repository with a main checkout.");
+                if (create.OpenExisting) return Json(RepositoryWorkspace.Open(root, folder));
+                if (!WorkspaceRepos.SamePath(folder, root)) return Text(422, $"Select the root of the main Git checkout ({root}).");
+            }
+            var workspace = WorkspaceSetup.Create(create.Name, source, create.Mode, create.Empty, create.Templates, root);
             return Json(workspace);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or InvalidOperationException or UnauthorizedAccessException or YamlDotNet.Core.YamlException) { return Text(422, e.Message); }
@@ -85,7 +109,8 @@ internal sealed class WorkspacesApi(DashboardContext context)
                 if (source.Open().Board.Read().Jobs.Any(card => card.Assignment != null || card.IsWorking && card.Owner?.IsAlive() == true))
                     return Text(409, "Stop the running cards before deleting this workspace.");
             Workspaces.Delete(workspace);
-            return Text(200, "Workspace deleted.");
+            FirstStart.ClearError(workspace);
+            return Text(200, workspace.RepositoryRoot == null ? "Workspace deleted." : "Workspace disconnected.");
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException or JsonException)
         {
@@ -121,6 +146,7 @@ internal sealed class WorkspacesApi(DashboardContext context)
         catch (JsonException) { return Text(400, "Invalid request."); }
         if (edit == null || string.IsNullOrWhiteSpace(edit.Path)) return Text(400, "Enter the repository's folder on this machine.");
         if (context.Index.Workspaces().FirstOrDefault(w => w.Id == edit.Workspace) is not { } workspace) return Text(404, "Workspace not found.");
+        if (workspace.RepositoryRoot != null) return Text(409, "This workspace is locked to its repository.");
         if (edit.Remove)
         {
             WorkspaceRepos.Remove(workspace, edit.Path);
@@ -135,10 +161,10 @@ internal sealed class WorkspacesApi(DashboardContext context)
         if (processes.Locate("git") is null)
             return Text(422, "Git is not installed on this Kugg server: repositories are checked out on the runners.");
         // The repository's main checkout, also when the folder is one of its worktrees (a card's own included).
-        var common = await new GitCli(processes).RunAsync(folder, "rev-parse --path-format=absolute --git-common-dir", token);
-        var root = common.Succeeded && Path.GetFileName(common.Output.Trim()) == ".git" ? Path.GetDirectoryName(common.Output.Trim()) : null;
+        var root = await new GitCli(processes).MainCheckoutAsync(folder, token);
         if (root == null) return Text(422, $"{folder} is not inside a Git repository with a checkout.");
-        WorkspaceRepos.Assign(workspace, root);
+        try { WorkspaceRepos.Assign(workspace, root); }
+        catch (InvalidOperationException e) { return Text(409, e.Message); }
         RepoRegistry.Register(root);
         return Json(WorkspaceRepo.At(root));
     }

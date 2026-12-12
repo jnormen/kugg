@@ -50,6 +50,7 @@ internal sealed record StepAssignment(string Assignment, string WorkspaceId, str
 public sealed record StepLease(string Id, string Step, int Visit, int Attempt, string? LeaseId)
 {
     public DateTimeOffset? CheckAfter { get; init; }
+    public DateTimeOffset? Expires { get; init; }
 }
 
 /// <summary>What one member delivered, as a runner reports it.</summary>
@@ -73,7 +74,7 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
     IReadOnlyList<string>? Owners = null, bool Team = false, string? PublishedHead = null, bool CanPublish = false, bool RequiresPublication = true, Guid? CompletedCleanup = null, bool AcceptCleanups = false);
 
 /// <summary>The answer to a pulse: <see cref="Stop"/> when the owner stopped the card, so the runner ends the step at once.</summary>
-internal sealed record PulseAnswer(bool Stop);
+internal sealed record PulseAnswer([property: System.Text.Json.Serialization.JsonRequired] bool Stop);
 
 /// <summary>A finished or cancelled card whose remote branch and runner worktree should be cleaned up
 /// by a runner that has a checkout of <paramref name="Repository"/>.</summary>

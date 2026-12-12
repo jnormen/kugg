@@ -3,7 +3,7 @@ namespace Kugg.Boards;
 /// <summary>
 /// What the engine reads back from a workspace's <c>config.md</c>:
 /// the bullet lists under some of its headings, and the <c>- name: value</c> items under
-/// <c>## Settings</c>. A setting that is missing or not usable has its default.
+/// <c>## Settings</c>. Missing settings use their defaults. Invalid tool policies are rejected.
 /// </summary>
 public sealed record RepoConfig
 {
@@ -69,7 +69,12 @@ public sealed record RepoConfig
             StallTimeout = TimeSpan.FromMinutes(Number("stallTimeoutMinutes") is int minutes and > 0 ? minutes : DefaultStallTimeoutMinutes),
             StallWarningSeconds = Number("stallWarningSeconds") is int seconds and > 0 ? seconds : DefaultStallWarningSeconds,
             RepeatLimit = Number("repeatLimit") is int limit and >= 0 ? limit : DefaultRepeatLimit,
-            LeanAgents = "lean".Equals(ReadSetting(markdown, "agentTools"), StringComparison.OrdinalIgnoreCase),
+            LeanAgents = ReadSetting(markdown, "agentTools")?.ToLowerInvariant() switch
+            {
+                null or "all" => false,
+                "lean" => true,
+                _ => throw new InvalidDataException("Invalid agentTools in config.md. Choose all or lean."),
+            },
         };
     }
 

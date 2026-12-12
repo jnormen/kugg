@@ -1,7 +1,7 @@
 namespace Kugg.Engine;
 
 /// <summary>Publish only descendants of the version the server handed out.</summary>
-internal sealed class RunnerBranch(GitCli git)
+internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? authorize = null)
 {
     internal async Task<string?> PrepareAsync(string repo, Card card, CancellationToken token, bool allowUnfinishedWork = false, bool discardUnfinishedWork = false)
     {
@@ -85,7 +85,7 @@ internal sealed class RunnerBranch(GitCli git)
     internal async Task<string?> StageAsync(string repo, Card card, string start, string assignment, CancellationToken token)
     {
         var tree = StepRunner.Worktree(card);
-        if (await git.CurrentBranchAsync(tree, token) != card.Branch) throw Changed(card.Branch);
+        if (!await git.IsCardWorktreeAsync(repo, tree, card.Branch, token)) throw Changed(card.Branch);
         if ((await RunAsync(tree, "status --porcelain", token)).Length != 0)
             throw new IOException("The step left uncommitted files. A write step must commit its intended output before handoff.");
         var head = await RunAsync(tree, "rev-parse HEAD", token);
@@ -93,6 +93,7 @@ internal sealed class RunnerBranch(GitCli git)
         // A step that added no commits before anything was published must not create a remote branch.
         if (card.PublishedHead == null && head == start) return null;
         await RunAsync(tree, $"merge-base --is-ancestor {start} {head}", token);
+        if (authorize != null) await authorize(token);
         await RunAsync(repo, $"push origin {head}:{PendingRef(assignment, head)}", token);
         return head;
     }
@@ -129,6 +130,7 @@ internal sealed class RunnerBranch(GitCli git)
         if (tips.GetValueOrDefault(target) != card.PublishedHead || tips.GetValueOrDefault(pending) != head)
             throw Changed(card.Branch);
         await RunAsync(repo, $"fetch --no-tags origin {pending}", token);
+        if (authorize != null) await authorize(token);
         await RunAsync(repo, $"push --force-with-lease={target}:{card.PublishedHead} origin {head}:{target}", token);
         await RemovePendingAsync(repo, pending, head, token);
     }

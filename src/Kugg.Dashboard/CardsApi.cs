@@ -18,7 +18,7 @@ internal sealed class CardsApi(DashboardContext context, CardRuns runs, IAgentRu
     private const int MaxBodyBytes = 65536;
 
     private sealed record CardReply(string Workspace, string Job, int Visit, string Answer, bool Rework, bool Cancel = false,
-        DateTimeOffset? InterruptedAt = null, string? Consult = null, bool Stop = false, bool Remember = false, bool DiscardUnfinishedWork = false);
+        DateTimeOffset? InterruptedAt = null, string? Consult = null, bool Stop = false, bool Remember = false, bool DiscardUnfinishedWork = false, DateTimeOffset? ReleaseAt = null);
     private sealed record NewCard(string Workspace, string Request, bool Auto = false, string? Tool = null, string? Model = null, string? Reference = null, string? Repository = null);
     private sealed record ValidatedCard(NewCard Input, string? Tool, string? Model);
 
@@ -91,7 +91,7 @@ internal sealed class CardsApi(DashboardContext context, CardRuns runs, IAgentRu
         var resumingInterrupted = !reply.Cancel && !reply.Stop && reply.InterruptedAt != null;
         return new(board.Repo.Path, board.BoardKey, reply.Job)
         {
-            Cancel = reply.Cancel, Stop = reply.Stop, Consult = reply.Consult, Remember = reply.Remember && !withoutText,
+            Cancel = reply.Cancel, Stop = reply.Stop, ReleaseAt = reply.ReleaseAt, Consult = reply.Consult, Remember = reply.Remember && !withoutText,
             Instructions = !reply.Cancel && reply.InterruptedAt != null && !string.IsNullOrWhiteSpace(reply.Answer) ? reply.Answer : null,
             DiscardUnfinishedWork = reply.DiscardUnfinishedWork && resumingInterrupted,
             Answer = withoutText ? null : reply.Answer, Rework = reply.Rework,

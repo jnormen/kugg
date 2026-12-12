@@ -4,11 +4,65 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## An invalid upload could replace an existing skill file
+
+**What happened.** A batch containing a valid replacement and a second file without a name returned a validation error. The first file had already been overwritten.
+
+**Rule.** Validate all names, skill metadata and destination paths before writing the first file. Each replacement still uses an atomic write.
+
+## Workspace skills remained available after the checkout path changed
+
+**What happened.** A test replaced a registered workspace directory with a symbolic link. Its boards became unavailable, but the skills API still treated the linked folder as the workspace root.
+
+**Rule.** Keep an unavailable checkout registered so its owner can disconnect it. Respect the same path check for the skill library and all file operations.
+
+## An interrupted board replacement could lose its only copy
+
+**What happened.** A test left only `board.json.tmp` on disk. After a short wait the store treated the board as new and overwrote the pending file. A JSON null or missing card list could also allow an update to proceed.
+
+**Rule.** Allow a new board only when both files are absent. After waiting for a replacement, report any incomplete write and preserve its contents. Require a card list when reading an existing board.
+
+## A CLI error could look successful
+
+**What happened.** A test CLI returned exit code zero with an error in its last result. Kugg logged the error but counted the run as successful.
+
+**Rule.** Honor both the process status and the final result. Test multiple results in one invocation because an earlier turn may have failed and recovered.
+
+## A card could mistake another checkout for its worktree
+
+**What happened.** Regression tests found that an existing Git marker was enough to accept another repository or branch. Without a marker, Git could answer from the enclosing checkout.
+
+**Rule.** Verify the branch and common Git directory before reusing or removing a worktree. Require its own Git marker before reading a clean head or restoring files.
+
+## The server acknowledged an invalid runner outcome
+
+**What happened.** A test submitted an undeclared outcome for an automatic route. The server accepted the report, then failed the card when it tried to route it.
+
+**Rule.** Validate member IDs and outcomes before saving or acknowledging a report. A partial response is allowed only when a sequential step stopped to ask its owner.
+
+## A cost question could reuse the previous answer
+
+**What happened.** A regression test answered an agent question on a board with a cost limit. The subsequent budget question kept the same visit, so a duplicate reply could authorize spending and overwrite the first response.
+
+**Rule.** Give consecutive questions distinct visits and response files. Preserve the remaining step allowance when no step ran.
+
+## A completed report could outlive a change to the card
+
+**What happened.** A runner recovery test changed the reference on the second lease. The runner reused the previous report because it compared transferred files and assignment metadata but missed prompt inputs stored on the card.
+
+**Rule.** Check the card inputs as well as the transferred files, lease sequence and source before reusing completed work.
+
 ## A test runner timed out waiting for a failed step
 
 **What happened.** The trace test timed out waiting for its own runner. Its poll watched the shared checkout registry. A write by another test could cancel the request while the server was assigning the step, leaving it leased beyond the test timeout.
 
 **Rule.** Runners with injected test agents use their fixture checkouts. Only tests exercising registry changes should watch a registry, with a path of their own.
+
+## A tool list blocked ordinary Codex cards
+
+**What happened.** Seven Chrome tests failed in Intake when Kugg made every skill tool list mandatory. Codex could not apply the requested names.
+
+**Rule.** Keep provider tool selection separate from repository write protection. Warn when Codex has no equivalent list. An explicit lean setting still requires support. Exercise the shipped factory as well as custom boards.
 
 ## A runner returned before a handoff started
 

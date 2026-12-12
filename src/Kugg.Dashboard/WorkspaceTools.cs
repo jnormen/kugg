@@ -20,7 +20,7 @@ internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
         {
             string mode;
             try { mode = Workspaces.Settings(workspace).Mode; }
-            catch (YamlDotNet.Core.YamlException) { mode = "invalid"; }
+            catch (Exception e) when (e is YamlDotNet.Core.YamlException or InvalidDataException or IOException or UnauthorizedAccessException) { mode = "invalid"; }
             return new WorkspaceSummary(
                 workspace.Id, workspace.Name, mode, [.. Workspaces.Boards(workspace)],
                 [.. WorkspaceRepos.Of(workspace).Select(r => new WorkspaceRepositorySummary(r.Identity, r.Name, r.Path, Directory.Exists(r.Path)))],
@@ -28,7 +28,7 @@ internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
         })];
 
     [McpServerTool(Name = "attach_repository", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Attach a local Git repository checkout on this server's machine to a workspace so its boards can run cards in it. On a headless/container server using external runners, register local checkouts on the host with 'kugg-runner register <path>' instead.")]
+    [Description("Attach a local Git repository checkout on this server's machine to a global workspace so its boards can run cards in it. On a headless/container server using external runners, register local checkouts on the host with 'kugg-runner register <path>' instead.")]
     public Task<AttachedRepository> AttachRepository(
         [Description("The workspace's ID from list_workspaces.")] string workspace,
         [Description("Folder path inside a Git repository checkout on this machine.")] string path,
@@ -51,8 +51,7 @@ internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
         var processes = new ProcessRunner();
         if (processes.Locate("git") is null)
             throw new McpException("Git is not installed on this Kugg server: register repositories on the machine running kugg-runner with 'kugg-runner register <path>'.");
-        var common = await new GitCli(processes).RunAsync(folder, "rev-parse --path-format=absolute --git-common-dir", token);
-        var root = common.Succeeded && Path.GetFileName(common.Output.Trim()) == ".git" ? Path.GetDirectoryName(common.Output.Trim()) : null;
+        var root = await new GitCli(processes).MainCheckoutAsync(folder, token);
         if (root == null)
             throw new McpException($"{folder} is not inside a Git repository with a checkout.");
         WorkspaceRepos.Assign(workspace, root);
@@ -62,7 +61,7 @@ internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
     }
 
     [McpServerTool(Name = "detach_repository", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Detach a repository from a workspace by its path, identity or name from list_workspaces.")]
+    [Description("Detach a repository from a global workspace by its path, identity or name from list_workspaces. For a repo workspace use Disconnect in the dashboard.")]
     public DetachedRepository DetachRepository(
         [Description("The workspace's ID from list_workspaces.")] string workspace,
         [Description("The repository's path, remote identity or name from list_workspaces.")] string repository) =>

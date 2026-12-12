@@ -20,7 +20,7 @@ internal static class RunnerStepFiles
 
     /// <summary>Take the card as the runner's step has left it: its runs, what each member delivered,
     /// its title and fields. Who keeps the card and where its worktree is on this machine stay the server's.</summary>
-    public static void KeepState(StepWork work, Card state)
+    public static void KeepState(StepWork work, Card state, DateTimeOffset? expires = null)
     {
         if (state.Id != work.Job.Id)
             throw new InvalidDataException($"The state is of card '{state.Id}', not of '{work.Job.Id}'.");
@@ -30,6 +30,8 @@ internal static class RunnerStepFiles
             if (index < 0) return;
             state.PublishedHead = board.Jobs[index].PublishedHead;
             (state.Owner, state.Worktree, state.Assignment) = (board.Jobs[index].Owner, board.Jobs[index].Worktree, board.Jobs[index].Assignment);
+            if (expires != null && state.Assignment != null)
+                state.Assignment = state.Assignment with { Expires = expires };
             board.Jobs[index] = state;
         });
     }

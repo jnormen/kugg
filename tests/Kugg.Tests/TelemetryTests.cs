@@ -104,6 +104,31 @@ public sealed class TelemetryTests : IDisposable
         Assert.True(AgentCli.IsStalled(run, TimeSpan.FromMinutes(20), started.Value.AddMinutes(21)));
     }
 
+    [Theory]
+    [InlineData(true, 1, "error")]
+    [InlineData(false, 0, "done")]
+    public async Task AgentCli_UsesTheLastResultWhenTheProcessExitsZero(bool lastFailed, int expected, string status)
+    {
+        var bin = Directory.CreateDirectory(Path.Combine(_root, "bin")).FullName;
+        var windows = OperatingSystem.IsWindows();
+        var script = Path.Combine(bin, windows ? "claude.cmd" : "claude");
+        string Emit(bool error)
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(new { type = "result", is_error = error });
+            return windows ? $"echo {json}\r\n" : $"echo '{json}'\n";
+        }
+        File.WriteAllText(script, (windows ? "@echo off\r\n" : "#!/bin/sh\n") + Emit(!lastFailed) + Emit(lastFailed));
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var run = new StepRun { Step = "weave" };
+        var exit = await new AgentCli("claude", ProcessRunner.WithFirstOnPath(bin)).RunAsync(new()
+        {
+            Role = "weaver", PromptFile = Path.Combine(_root, "task.md"), WorkingDirectory = _root,
+            LogBase = Path.Combine(_root, "logs", "weave"), Timeout = TimeSpan.FromMinutes(1), QuietLimit = TimeSpan.FromMinutes(1),
+        }, run, _ => { }, TestContext.Current.CancellationToken);
+        Assert.Equal(expected, exit);
+        Assert.Equal(status, run.Status);
+    }
+
     [Fact]
     public async Task AgentCli_StopsAStepThatGoesQuiet_AsStalled()
     {
@@ -531,7 +556,21 @@ public sealed class TelemetryTests : IDisposable
     }
 
     [Fact]
-    public async Task RunAsync_LogsThatLeanFlagsAreUnavailable_When_TheCliHelpNamesNone()
+    public void ToolLists_AreTranslatedWithoutWeakeningExplicitLean()
+    {
+        string[] tools = ["Read", "Grep", "Glob"];
+        Assert.Empty(AgentCli.ToolArguments("codex", null, tools, true, false));
+        Assert.Throws<InvalidOperationException>(() => AgentCli.ToolArguments("codex", null, tools, true, true));
+        Assert.Throws<InvalidOperationException>(() => AgentCli.ToolArguments("claude", null, tools, true, true));
+        Assert.Throws<InvalidOperationException>(() => AgentCli.ToolArguments("claude", "--tools", tools, true, true));
+        Assert.Equal("--strict-mcp-config --tools Read,Grep,Glob,Write",
+            AgentCli.ToolArguments("claude", "--strict-mcp-config --tools", tools, true, false));
+        Assert.Equal("--disable-builtin-mcps --available-tools view grep glob create",
+            AgentCli.ToolArguments("copilot", "--disable-builtin-mcps --available-tools", tools, true, false));
+    }
+
+    [Fact]
+    public async Task RunAsync_RefusesUnrestrictedLaunch_When_TheCliHelpNamesNone()
     {
         // Arrange: "claude" here is a script that answers everything, --help too, with one result event.
         var bin = Path.Combine(_root, "bin");
@@ -547,15 +586,14 @@ public sealed class TelemetryTests : IDisposable
         var logBase = Path.Combine(_root, "logs", "builder-r1");
         var sut = new AgentCli("claude", ProcessRunner.WithFirstOnPath(bin));
         // Act
-        var exit = await sut.RunAsync(new()
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.RunAsync(new()
         {
             Role = "builder", PromptFile = Path.Combine(_root, "prompt.md"), WorkingDirectory = _root, LogBase = logBase,
             Timeout = TimeSpan.FromMinutes(1), QuietLimit = TimeSpan.FromMinutes(1), Lean = true,
-        }, new StepRun { Step = "builder" }, _ => { }, TestContext.Current.CancellationToken);
+        }, new StepRun { Step = "builder" }, _ => { }, TestContext.Current.CancellationToken));
 
-        // Assert
-        Assert.Equal(0, exit);
-        Assert.Contains("[factory] lean flags unavailable", File.ReadAllText(logBase + ".log"));
+        Assert.Contains("cannot enforce", error.Message);
+        Assert.False(File.Exists(logBase + ".log"));
     }
 
     [Fact]

@@ -42,6 +42,53 @@ internal static class CardStore
             throw new InvalidOperationException("Another runner is working on this card. Stop it first.", e);
         }
     }
+    internal const string ReleaseRequired = "Release card requires confirmation";
+
+    // A foreign host name is inconclusive after a container restart. Never clear a
+    // different owner or visit, even if the snapshot was current before taking the lock.
+    internal static bool ReleaseOrphan(BoardRuntime store, Card observed, bool stopping = false, bool confirmed = false)
+    {
+        if (observed.Owner == null || observed.Owner.Inspect() != null || observed.Ended != null) return false;
+        var folder = store.JobDirectory(observed.Id);
+        if (!Directory.Exists(folder)) return false;
+        var local = IsLocal(folder);
+        if (!local && !stopping) return false;
+        FileStream lease;
+        try { lease = RunnerLease(folder); }
+        catch (InvalidOperationException e) when (e.InnerException is IOException && !confirmed) { return false; }
+        using (lease)
+        {
+            if (!local && !confirmed)
+                throw new InvalidOperationException(ReleaseRequired + ". Verify that no other machine is running the card.");
+            store.Board.UpdateJob(observed.Id, current =>
+            {
+                if (current.Owner != observed.Owner || current.Updated != observed.Updated ||
+                    current.Assignment != observed.Assignment || current.Workflow?.Visit != observed.Workflow?.Visit)
+                    throw new InvalidOperationException("The card changed before it could be released. Refresh its status.");
+                current.StopRuns();
+                current.Assignment = null;
+                current.Log($"{Card.StoppedByOwnerText} in {current.Stage} (previous runner unavailable)");
+            });
+            return true;
+        }
+    }
+
+    private static bool IsLocal(string folder)
+    {
+        try
+        {
+            var directory = new DirectoryInfo(folder);
+            for (var part = directory; part != null; part = part.Parent)
+                if (part.Attributes.HasFlag(FileAttributes.ReparsePoint)) return false;
+            var mount = DriveInfo.GetDrives().Where(d => Path.GetRelativePath(d.Name, directory.FullName)
+                is var path && !Path.IsPathRooted(path) && path != ".." && !path.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                .MaxBy(d => d.Name.Length);
+            return mount?.DriveType == DriveType.Fixed && mount.DriveFormat.ToLowerInvariant() is
+                "apfs" or "hfs" or "ntfs" or "refs" or "ext2" or "ext3" or "ext4" or "xfs" or "btrfs" or "overlay";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     /// <summary>The folder of the version of <paramref name="board"/> the card runs on.</summary>
     internal static string DefinitionFolder(string repo, Card job, string board) =>
         job.BoardVersions.TryGetValue(board, out var version) ? BoardVersions.FolderOf(repo, board, version)
@@ -78,6 +125,8 @@ internal static class CardStore
             progress.PendingStep = null;
             j.BoardVersions[target] = version;
             (progress.VisitLimit, progress.CostLimit) = Workflow.FreshAllowance(j, definition.Board);
+            progress.ApprovedUnknownCosts = Workflow.UnknownCosts(j);
+            progress.PendingUnknownCosts = null;
             j.Log($"Transferred from {from} to {target}", workspace: target);
             // What the card changed on the previous board is that board's history.
             j.MergeCommit = null;

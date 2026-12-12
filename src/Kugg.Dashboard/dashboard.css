@@ -1219,7 +1219,12 @@ body.be-resizing iframe {pointer-events:none}
 #job-destination span {display:inline-flex;align-items:center;gap:6px;max-width:100%}
 #job-destination svg.i {color:var(--accent)}
 .skill-group.ws-summary {display:flex;align-items:center;gap:16px;padding:18px 22px;cursor:pointer}
-.ws-summary h2 {min-width:0;flex:1;margin:0}
+.ws-summary h2 {min-width:0;flex:1;margin:0;display:flex;align-items:center;flex-wrap:wrap;gap:0 10px}
+.ws-origin {display:inline-flex;align-items:center;vertical-align:middle;border:1px solid var(--line);border-radius:5px;font:600 10px/1.5 system-ui;letter-spacing:.07em;padding:1px 6px;color:var(--muted)}
+.ws-origin.repo {color:var(--accent);background:var(--accent-soft);border-color:transparent}
+.ws-summary h2 small {flex-basis:100%;overflow-wrap:anywhere}
+.ws-path {overflow-wrap:anywhere}
+.skill-group [hidden],.skill-editor [hidden] {display:none!important}
 .ws-summary small {display:block;font-weight:400}
 .ws-summary h2 small {margin:3px 0 0 44px}
 .ws-summary .ws-open {display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}

@@ -254,6 +254,15 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         if (unreadable != null) RecoverySkipped(board.Id, unreadable);
         foreach (var card in cards)
         {
+            try
+            {
+                if (Kugg.Engine.CardStore.ReleaseOrphan(card.Store, card.Job)) continue;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                RecoverySkipped(board.Id, error.Message);
+                continue;
+            }
             if (!ShouldReofferCard(card.Job)) continue;
             _ = Runs.LaunchAsync(accepted => Kugg.Engine.Cards.ExecuteAsync(
                 new(board.Repo.Path, board.BoardKey, card.Job.Id) { Accepted = accepted, Agents = Agents, Steps = Queue },

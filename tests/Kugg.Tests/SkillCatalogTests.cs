@@ -250,6 +250,22 @@ public sealed class SkillCatalogTests : IDisposable
             Assert.Equal(HttpStatusCode.OK, companion.StatusCode);
         }
 
+        // A later validation error must not replace the first file of this batch.
+        using (var invalid = await Post("api/skills/upload", new
+        {
+            scope = "workspace",
+            workspace = sample.Workspace.Id,
+            skill = "java-stack/spring-boot",
+            files = new[]
+            {
+                new { name = "checklist.md", content = "Unvalidated replacement" },
+                new { name = "", content = "Missing name" }
+            }
+        }))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        }
+
         // 4. Read back uploaded files.
         var skillBody = await http.GetStringAsync(
             $"{dashboard.Server.Url}api/skills/file?scope=workspace&workspace={Uri.EscapeDataString(sample.Workspace.Id)}&id=java-stack%2Fspring-boot&file=SKILL.md", token);

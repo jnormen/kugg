@@ -8,6 +8,7 @@ internal static class BoardFolders
         if (!BoardDefinition.IsId(key)) throw new InvalidDataException($"Invalid board name '{key}'. Use letters, digits, '-' or '_'.");
         var workspace = WorkspaceRepos.WorkspaceOf(repo)
             ?? throw new InvalidOperationException($"{repo} is in no workspace. Add it under Settings › Workspaces in the dashboard.");
+        if (workspace.RepositoryError is { } error) throw new InvalidDataException(error);
         return Workspaces.BoardFolder(workspace, key);
     }
 
@@ -36,7 +37,7 @@ internal static class BoardFolders
 
     internal static void CheckTarget(string repo, string target)
     {
-        // A workspace's board lives in the factory folder, not in the repository: check from the workspaces' folder.
+        // Global workspaces are rooted in the factory home. Repo workspaces use the checkout.
         var root = !Inside(repo, target) && Inside(Workspaces.Root, target) ? Workspaces.Root : repo;
         var path = root;
         foreach (var part in Path.GetRelativePath(root, target).Split(Path.DirectorySeparatorChar))

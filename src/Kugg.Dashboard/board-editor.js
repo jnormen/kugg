@@ -825,7 +825,8 @@ function boardForm() {
     ${field('Start step', model.start, v => { model.start = v }, {options: [...stepsOf(model).map(s => [s.id, s.name || s.id]),
       ...(stepsOf(model).some(s => s.id === model.start) ? [] : [[model.start, model.start + ' (unknown)']])], hint: 'Used when a handoff chooses the board default. A handoff can also name a specific step. New cards enter through their source trigger.'})}
     <div class="be-row">${field('Ask you after (step visits)', model.maxVisits, v => { model.maxVisits = Number(v) || 0 }, {type: 'number', hint: 'Stops a card that goes round.'})}
-      ${field('Ask you after (USD spent)', model.maxCostUsd ?? '', v => { model.maxCostUsd = v === '' ? null : Number(v) }, {type: 'number', placeholder: 'no limit', hint: 'As the CLIs report it.'})}</div>
+      ${field('Enable cost limit', model.maxCostUsd != null, on => { model.maxCostUsd = on ? 0 : null }, {type: 'checkbox', hint: 'Pause before the next step if spending reaches the limit or a cost is unknown.'})}</div>
+    ${model.maxCostUsd == null ? '' : field('Cost limit (USD)', model.maxCostUsd || '', v => { model.maxCostUsd = Number(v) }, {type: 'number', placeholder: 'Enter a positive amount'})}
     <h3 class="be-h">How a change reaches cards</h3>
     <ul class="be-notes"><li>Select a column or a step on the board to edit it. Every change is kept as a draft and checked by the rules the engine uses.</li>
       <li><b>Test a card</b> moves a demo card through the draft. <b>Routes</b> and <b>YAML</b> show the draft another way.</li>

@@ -234,6 +234,8 @@ public sealed class WorkflowProgress
 
     /// <summary>The reported spend, in USD, at which the card next stops for a human.</summary>
     public decimal? CostLimit { get; set; }
+    public int ApprovedUnknownCosts { get; set; }
+    public int? PendingUnknownCosts { get; set; }
     public Dictionary<string, string> Activities { get; set; } = [];
     public Dictionary<string, string?> Icons { get; set; } = [];
 }
