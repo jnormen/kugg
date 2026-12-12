@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## The installed demo still showed one board after saving Enterprise
+
+**What happened.** A new demo used Enterprise, but the original installer had already selected Dark Factory for existing users. Changing the template saved the manifest alone. The old browser test even expected one board after saving. Restarting appended new boards after the existing delivery board.
+
+**Rule.** Upgrade the untouched sample while respecting explicit selections and owner changes. Publish the chosen template, board definitions and workspace settings together on Save. Exercise the installed single-board demo, verify all three names in order in Settings and Dashboards without restarting, and prove that a rejected save leaves the previous workspace intact.
+
 ## The workspace picker showed a half-installed template
 
 **What happened.** A dashboard poll during creation saw three inherited board IDs and zero installed boards. Opening settings immediately showed all three as new and disabled their checkboxes.

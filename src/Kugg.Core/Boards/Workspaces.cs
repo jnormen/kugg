@@ -29,6 +29,9 @@ public static class Workspaces
         public string Kind { get; set; } = "Workspace";
         public string Mode { get; set; } = LocalMode;
         public List<string> Templates { get; set; } = [];
+        // Distinguish an explicit selection on the demo from the old installation default.
+        [YamlMember(DefaultValuesHandling = DefaultValuesHandling.OmitDefaults)]
+        public bool TemplateSelected { get; set; }
         // The last packaged revision installed on each linked board. A missing map is a legacy workspace.
         [YamlMember(DefaultValuesHandling = DefaultValuesHandling.OmitNull)]
         public Dictionary<string, string>? InheritedBoards { get; set; }
@@ -239,11 +242,34 @@ public static class Workspaces
         return model.InheritedBoards;
     }
 
+    internal static bool IsOriginalDemo(WorkspaceInfo ws)
+    {
+        if (ws.Id != DemoId || ws.RepositoryRoot != null) return false;
+        var model = ReadFile(ws.Folder);
+        return !model.TemplateSelected && model.Name == "Demo Workspace" &&
+            model.Mode == FollowTemplateMode && model.Templates is ["dark-factory"] && model.Boards is ["dark-factory"];
+    }
+
     internal static void RecordRevisions(WorkspaceInfo workspace, Dictionary<string, string> revisions)
     {
         var model = ReadFile(workspace.Folder);
         model.InheritedBoards = revisions;
         Save(workspace.Folder, model);
+    }
+
+    // Insert missing boards in the template's order, preserving existing boards and any explicit display order.
+    internal static void IncludeTemplateBoards(WorkspaceInfo workspace, List<string> order, IEnumerable<string> installing)
+    {
+        var model = ReadFile(workspace.Folder);
+        var changed = false;
+        foreach (var key in installing)
+        {
+            if (model.Boards.Any(entry => Path.GetFileName(entry.TrimEnd('/')) == key)) continue;
+            var index = model.Boards.FindIndex(entry => order.IndexOf(Path.GetFileName(entry.TrimEnd('/'))) > order.IndexOf(key));
+            model.Boards.Insert(index < 0 ? model.Boards.Count : index, key);
+            changed = true;
+        }
+        if (changed) Save(workspace.Folder, model);
     }
 
     internal static void ValidateMode(string mode, List<string> templates)
@@ -273,6 +299,7 @@ public static class Workspaces
             }
             else model.InheritedBoards = null;
             model.Mode = mode;
+            model.TemplateSelected = ws.Id == DemoId && mode == FollowTemplateMode;
             model.Templates = mode == LocalMode ? [] : templates.Distinct().ToList();
             Save(ws.Folder, model);
         }

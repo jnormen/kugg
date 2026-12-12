@@ -44,7 +44,7 @@ Open the dashboard to explore **Demo Workspace**. It runs locally on your machin
 kugg dashboard
 ```
 
-On a fresh install, **Demo Workspace** opens with three linked boards. **Orchestrator** routes bugs and issues to **Bug Factory** and planned work to **Dark Factory**. Both paths meet in **Review**. Choose **Jobs** to start a card or **Boards** to see the workflow. Open **Settings → Overview** to manage repositories and edit boards.
+**Demo Workspace** uses the **Enterprise** template with three linked boards. An untouched demo from a previous installation upgrades automatically. To switch a customized demo, choose **Settings → Overview → Edit workspace → Inherit template updates → Enterprise**, confirm the replacement and save. **Orchestrator** routes bugs and issues to **Bug Factory** and planned work to **Dark Factory**. Both paths meet in **Review**. Choose **Jobs** to start a card or **Boards** to see the workflow. Open **Settings → Overview** to manage repositories and edit boards.
 
 Choose **New workspace → Start with → Enterprise template · 3 boards** for an independent copy of the demo workflow. Check **Inherit template updates** if you want Kugg to replace inherited board definitions when the template changes. You can turn updates off for individual boards in **Edit workspace**. See the [enterprise demo guide](docs/workspace.md#enterprise-demo) for example requests and handoffs.
 

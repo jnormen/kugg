@@ -9,6 +9,87 @@ public sealed class TemplateInheritanceTests
 {
     private static string Name() => "Template " + Guid.NewGuid().ToString("N");
 
+    [Theory]
+    [InlineData("original")]
+    [InlineData("legacy")]
+    [InlineData("legacy-edited")]
+    [InlineData("edited")]
+    [InlineData("skill")]
+    [InlineData("draft")]
+    [InlineData("explicit")]
+    [InlineData("independent")]
+    public void UpgradeOnlyReplacesTheUntouchedOldDemo(string scenario)
+    {
+        using var hold = Workspaces.Exclusive();
+        var ws = WorkspaceSetup.Create(Name(), empty: true) with { Id = Workspaces.DemoId, Name = "Demo Workspace" };
+        var state = Workspaces.StateFolderOf(Workspaces.BoardFolder(ws, "dark-factory"));
+        try
+        {
+            WorkspaceSetup.Edit(ws, ws.Name, Workspaces.FollowTemplateMode, ["dark-factory"], null);
+            var manifest = Workspaces.ManifestPath(ws.Folder);
+            if (scenario != "explicit")
+                File.WriteAllText(manifest, File.ReadAllText(manifest).Replace("templateSelected: true", ""));
+            if (scenario.StartsWith("legacy", StringComparison.Ordinal))
+                File.WriteAllText(manifest, "kind: Workspace\nname: Demo Workspace\nmode: follow-template\ntemplates: [dark-factory]\nboards: [dark-factory]\n");
+            var path = Path.Combine(ws.Folder, "board-dark-factory.yaml");
+            if (scenario is "edited" or "legacy-edited")
+                File.WriteAllText(path, File.ReadAllText(path).Replace("demo-dark-factory", "My delivery"));
+            var skill = Path.Combine(Workspaces.SkillsFolder(ws), "workflow", "intake", "SKILL.md");
+            if (scenario == "skill") File.AppendAllText(skill, "\nOwner guidance.\n");
+            if (scenario == "draft")
+                File.WriteAllText(Path.Combine(Directory.CreateDirectory(state).FullName, "board-draft.json"), "{}");
+            if (scenario == "independent")
+                WorkspaceSetup.Edit(ws, ws.Name, Workspaces.LocalMode, [], null);
+            var before = File.ReadAllText(path);
+            FirstStart.Refresh(ws);
+            FirstStart.Refresh(ws);
+            if (scenario is "original" or "legacy")
+            {
+                Assert.Equal(["enterprise"], Workspaces.Settings(ws).Templates);
+                Assert.Equal(["orchestrator", "bug-factory", "dark-factory"], Workspaces.Boards(ws));
+                Assert.Equal(3, Workspaces.Inheritance(ws).Count);
+            }
+            else
+            {
+                Assert.Equal(["dark-factory"], Workspaces.Boards(ws));
+                Assert.Equal(before, File.ReadAllText(path));
+                if (scenario == "skill") Assert.Contains("Owner guidance.", File.ReadAllText(skill));
+                if (scenario == "draft")
+                    Assert.Throws<InvalidOperationException>(() => WorkspaceSetup.Edit(ws, ws.Name, Workspaces.FollowTemplateMode, ["enterprise"], null));
+            }
+        }
+        finally
+        {
+            TestWorkspace.DeleteDirectory(state);
+            TestWorkspace.DeleteWorkspace(ws);
+        }
+    }
+
+    [Fact]
+    public void FailedTemplateSwitchRetainsThePreviousNameBoardsAndInheritance()
+    {
+        using var hold = Workspaces.Exclusive();
+        var ws = WorkspaceSetup.Create(Name(), template: "dark-factory", inherit: true);
+        try
+        {
+            var manifest = Workspaces.ManifestPath(ws.Folder);
+            var before = File.ReadAllText(manifest);
+            var yaml = Path.Combine(ws.Folder, "board-dark-factory.yaml");
+            var definition = File.ReadAllText(yaml);
+            var bad = Path.Combine(ws.Folder, "invalid.yaml");
+            File.WriteAllText(bad, "kind: Board\nboard: bad\nid: bad\nspec: {id: bad, name: Broken, start: missing}\n");
+            Assert.Throws<InvalidDataException>(() => WorkspaceSetup.Edit(ws, "New name", Workspaces.FollowTemplateMode, ["enterprise"], null));
+            Assert.Equal(before, File.ReadAllText(manifest));
+            Assert.Equal(definition, File.ReadAllText(yaml));
+            Assert.Equal(["dark-factory"], Workspaces.Boards(ws));
+            Assert.False(File.Exists(Path.Combine(ws.Folder, "board-orchestrator.yaml")));
+            File.Delete(bad);
+            WorkspaceSetup.Edit(ws, "New name", Workspaces.FollowTemplateMode, ["enterprise"], null);
+            Assert.Equal(["orchestrator", "bug-factory", "dark-factory"], Workspaces.Boards(ws));
+        }
+        finally { TestWorkspace.DeleteWorkspace(ws); }
+    }
+
     [Fact]
     public async Task DashboardCannotListAnInheritedWorkspaceBeforeItsBoardsAreInstalled()
     {
@@ -87,7 +168,7 @@ public sealed class TemplateInheritanceTests
             Assert.DoesNotContain("bug-factory", Workspaces.Inheritance(ws).Keys);
             WorkspaceSetup.Edit(ws, ws.Name, Workspaces.LocalMode, [], null);
             Assert.Empty(Workspaces.Inheritance(ws));
-            Assert.Throws<InvalidOperationException>(() => FirstStart.InstallCopy(ws, "enterprise"));
+            Assert.Throws<InvalidOperationException>(() => WorkspaceTemplates.InstallCopy(ws, "enterprise"));
             FirstStart.Refresh(ws);
             Assert.Equal("Repairs", BoardName("bug-factory"));
         }
@@ -123,9 +204,12 @@ public sealed class TemplateInheritanceTests
         using var hold = Workspaces.Exclusive();
         var root = Directory.CreateTempSubdirectory("kugg-inheritance-").FullName;
         Directory.CreateDirectory(Path.Combine(root, ".git"));
-        var ws = WorkspaceSetup.Create(Name(), repositoryRoot: root, template: "enterprise", inherit: true);
+        var ws = WorkspaceSetup.Create(Name(), repositoryRoot: root, template: "dark-factory");
         try
         {
+            WorkspaceSetup.Edit(ws, ws.Name, Workspaces.FollowTemplateMode, ["enterprise"], null,
+                ["orchestrator", "bug-factory", "dark-factory"]);
+            Assert.Equal(["orchestrator", "bug-factory", "dark-factory"], Workspaces.Boards(ws));
             WorkspaceSetup.Edit(ws, ws.Name, Workspaces.FollowTemplateMode, ["enterprise"], null, ["orchestrator", "dark-factory"]);
             var links = Workspaces.Inheritance(ws);
             links["orchestrator"] = "old";

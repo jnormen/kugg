@@ -107,7 +107,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
     }
 
     [Fact]
-    public async Task AnExistingDemoCanOptIntoTheWholeSetAtNextStartup()
+    public async Task SavingEnterpriseOnTheStandaloneDemoShowsAllBoardsWithoutRestart()
     {
         await using var ws = await WorkflowWorkspace.CreateAsync();
         await using var context = await browser.NewContextAsync();
@@ -121,15 +121,25 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await template.SelectOptionAsync("enterprise");
         await Expect(form.Locator("[data-boards] input:checked")).ToHaveCountAsync(3);
         await Expect(form.Locator("[name=replace]")).ToBeVisibleAsync();
+        await form.GetByRole(AriaRole.Button, new() { Name = "Save workspace" }).ClickAsync();
+        await Expect(form).ToBeVisibleAsync();
+        await Expect(page.Locator("[data-edit-board]")).ToHaveCountAsync(1);
         await form.Locator("[name=replace]").CheckAsync();
         await form.GetByRole(AriaRole.Button, new() { Name = "Save workspace" }).ClickAsync();
         await Expect(page.Locator("[data-workspace=demo-workspace]")).ToContainTextAsync("Inherits from Enterprise");
+        await Expect(page.Locator(".ws-row:has([data-edit-board]) .ws-name")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory"]);
+        await Expect(page.Locator(".ws-link-state")).ToHaveTextAsync(["Inherited", "Inherited", "Inherited"]);
         await edit.ClickAsync();
         await Expect(template).ToHaveValueAsync("enterprise");
         await form.Locator("[name=inherit]").UncheckAsync();
         await Expect(form.Locator("[name=importBoard] [value=enterprise]")).ToHaveCountAsync(0);
         await form.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
-        await Expect(page.Locator("[data-edit-board]")).ToHaveCountAsync(1);
+        await Expect(page.Locator("[data-edit-board]")).ToHaveCountAsync(3);
+        await page.Locator("[data-monitor='boards']").First.ClickAsync();
+        await Expect(page.Locator("#board .board-row-head h2")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory"]);
+        await Expect(page.Locator("#board .lane-trigger")).ToHaveCountAsync(1);
+        await page.ReloadAsync();
+        await Expect(page.Locator("#board .board-row-head h2")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory"]);
     }
 
     [Fact]

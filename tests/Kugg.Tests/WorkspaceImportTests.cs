@@ -151,18 +151,18 @@ public sealed class WorkspaceImportTests : IDisposable
         var skill = Path.Combine(Workspaces.SkillsFolder(_workspace), file.RelativePath);
         File.AppendAllText(skill, "\nLocal edit.\n");
         WorkspaceSetup.Edit(_workspace, _workspace.Name, "follow-template", [Template], null);
-        FirstStart.Refresh(_workspace);
         Assert.Equal(file.Content, File.ReadAllBytes(skill));
         Assert.Equal("Escalate to the shift lead.", File.ReadAllText(note));
     }
 
     [Fact]
-    public void ImportRejectsFollowedWorkspacesUntilSwitchedToLocal()
+    public void SavingInstallsTheBoardAndPreventsADuplicateImport()
     {
         WorkspaceSetup.Edit(_workspace, _workspace.Name, "follow-template", [Template], null);
         Assert.Throws<InvalidDataException>(() => WorkspaceSetup.Edit(_workspace, _workspace.Name, null, null, Template));
-        Assert.Empty(Workspaces.Boards(_workspace));
-        WorkspaceSetup.Edit(_workspace, _workspace.Name, "local", [], Template);
+        Assert.Equal([Template], Workspaces.Boards(_workspace));
+        WorkspaceSetup.Edit(_workspace, _workspace.Name, "local", [], null);
+        Assert.Throws<InvalidDataException>(() => WorkspaceSetup.Edit(_workspace, _workspace.Name, "local", [], Template));
         Assert.Equal("local", Workspaces.Settings(_workspace).Mode);
         Assert.Equal([Template], Workspaces.Boards(_workspace));
     }

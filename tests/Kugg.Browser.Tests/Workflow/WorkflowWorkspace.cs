@@ -63,12 +63,12 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
 
     private async Task StartServerAsync(bool runners, bool freshDemo)
     {
-        // Existing installations that follow the standalone board must keep their original workflow.
+        // Most workflow tests explicitly choose the standalone template, including its own intake.
         if (!freshDemo)
         {
             var demo = Directory.CreateDirectory(Path.Combine(Home, "workspaces", "demo-workspace"));
             File.WriteAllText(Path.Combine(demo.FullName, "workspace.yaml"),
-                "kind: Workspace\nname: Demo Workspace\nmode: follow-template\ntemplates: [dark-factory]\nboards: [dark-factory]\n");
+                "kind: Workspace\nname: Demo Workspace\nmode: follow-template\ntemplateSelected: true\ntemplates: [dark-factory]\nboards: [dark-factory]\n");
         }
         Directory.CreateDirectory(Repo);
         var bin = Directory.CreateDirectory(Path.Combine(_root, "bin")).FullName;

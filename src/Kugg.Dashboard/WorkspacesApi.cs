@@ -162,7 +162,7 @@ internal sealed class WorkspacesApi(DashboardContext context)
         {
             return Json(WorkspaceSetup.Edit(workspace, edit.Name, edit.Mode, edit.Templates, edit.ImportBoard, edit.InheritedBoards));
         }
-        catch (Exception e) when (e is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException) { return Text(422, e.Message); }
+        catch (Exception e) when (e is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException or JsonException) { return Text(422, e.Message); }
         catch (YamlDotNet.Core.YamlException) { return Text(422, $"{workspace.Id}'s workspace.yaml does not load: fix the file first."); }
     }
 

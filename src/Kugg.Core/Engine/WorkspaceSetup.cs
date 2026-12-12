@@ -25,7 +25,7 @@ internal static class WorkspaceSetup
                     Workspaces.SetMode(workspace, Workspaces.FollowTemplateMode, [template]);
                     FirstStart.Refresh(workspace);
                 }
-                else FirstStart.InstallCopy(workspace, template);
+                else WorkspaceTemplates.InstallCopy(workspace, template);
             }
             else if (copyFrom != null) CopyBoards(copyFrom, workspace);
             else if (!empty)
@@ -115,7 +115,10 @@ internal static class WorkspaceSetup
             if (mode != null) Workspaces.SetMode(image, mode, templates ?? [], inheritedBoards);
             var edited = Workspaces.Rename(image, name);
             paths.Add(manifestName);
-            WorkspaceFiles.Publish(workspace, image, paths);
+            if (mode == Workspaces.FollowTemplateMode)
+                WorkspaceTemplates.ApplySelection(workspace, image);
+            else
+                WorkspaceFiles.Publish(workspace, image, paths);
             return workspace with { Name = edited.Name };
         }
         finally { Directory.Delete(image.Folder, true); }

@@ -1201,7 +1201,7 @@ function workspaceOverview(ws) {
     <h2>${actionIcon('folder')} ${esc(ws.name)} ${workspaceOrigin(ws)}</h2>
     ${ws.workspaceFolder?'<p class="metric-note ws-path">'+esc(ws.workspaceFolder)+'</p>':''}
     ${ws.loadError?`<div class="be-alert" role="alert"><b>Workspace could not be loaded</b><p>${esc(ws.loadError)}</p></div>`:''}
-    <p class="metric-note">${esc(workspaceUpdateLabel(ws))}. ${ws.inheritedBoards?.length?'Only inherited boards receive template updates when Kugg starts.':'Your boards stay as you edit them.'}</p>
+    <p class="metric-note">${esc(workspaceUpdateLabel(ws))}. ${ws.inheritedBoards?.length?'Only inherited boards receive future template updates.':'Your boards stay as you edit them.'}</p>
     <p class="ws-actions"><button type="button" class="btn" data-ws-rename="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('edit','Edit workspace')}</button>
       ${workspaceRemoveButton(ws)}</p>
     <p role="status" class="metric-note"></p></section>
@@ -1429,7 +1429,7 @@ function inheritanceControl() {
 
 function updateInheritanceHint(form,repo) {
   form.querySelector('[data-inherit-hint]').textContent=form.elements.inherit.checked
-    ? 'At startup, Kugg updates inherited boards when their template changes. This replaces your edits.'+(repo?' This updates files in your Git checkout.':'')
+    ? 'Apply the selected template now. Future updates can replace edits to inherited boards.'+(repo?' This updates files in your Git checkout.':'')
     : 'Keep an independent copy. Your edits are safe from template updates.'
 }
 
@@ -1529,7 +1529,7 @@ function openRenameDialog(trigger,ws) {
     replace.checked=false
     replace.required=inherit.checked && changed.length>0
     replace.closest('label').hidden=!replace.required
-    form.querySelector('[data-warning]').textContent='Replace my current '+changed.map(workspaceTemplateName).join(', ')+' definitions at the next start.'
+    form.querySelector('[data-warning]').textContent='Replace my current board definitions when I save ('+changed.map(workspaceTemplateName).join(', ')+').'
     save.disabled=inherit.checked && !boards.length
     status.textContent=save.disabled?'Choose a board or turn off inheritance.':''
   }
@@ -1565,6 +1565,7 @@ function openRenameDialog(trigger,ws) {
           templates:inherit.checked?[template.value]:[],inheritedBoards:inherit.checked?selected():[],importBoard:inherit.checked?null:importBoard.value})})
         if(!result.ok) throw Error(await result.text())
         dialog.close()
+        await pollLoop()
         await renderWorkspaces(true)
         $('monitor-body').querySelector('[data-ws-rename="'+CSS.escape(id)+'"]')?.focus()
       } catch(error){status.textContent=error.message}
