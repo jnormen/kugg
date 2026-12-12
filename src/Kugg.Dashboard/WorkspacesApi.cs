@@ -18,8 +18,13 @@ internal sealed class WorkspacesApi(DashboardContext context)
     public (int, string, byte[]) List() => Json(context.Index.Workspaces().Select(workspace =>
     {
         (string Mode, List<string> Templates) settings;
+        string[] inherited = [];
         var problem = FirstStart.LoadError(workspace);
-        try { settings = Workspaces.Settings(workspace); }
+        try
+        {
+            settings = Workspaces.Settings(workspace);
+            if (settings.Mode == Workspaces.FollowTemplateMode) inherited = [.. Workspaces.Inheritance(workspace).Keys];
+        }
         catch (Exception e) when (e is YamlDotNet.Core.YamlException or IOException or InvalidDataException or UnauthorizedAccessException)
         {
             settings = ("invalid", []);
@@ -28,17 +33,16 @@ internal sealed class WorkspacesApi(DashboardContext context)
         return new
         {
             workspace.Id, workspace.Name, settings.Mode, settings.Templates, AvailableTemplates = BoardTemplate.Ids,
-            TemplateSets = BoardTemplate.Sets,
+            TemplateSets = BoardTemplate.Sets, InheritedBoards = inherited,
             LoadError = problem, Boards = Workspaces.Boards(workspace),
             workspace.RepositoryRoot, WorkspaceFolder = workspace.RepositoryRoot == null ? null : workspace.Folder,
             Repositories = WorkspaceRepos.Of(workspace).Select(r => new { r.Identity, r.Name, r.Path, Present = Directory.Exists(r.Path) }),
         };
     }));
 
-    /// <param name="CopyFrom">The workspace whose boards the new one starts with, or null for a new
-    /// Dark Factory board from the template. Repositories are never copied: one belongs to one workspace.</param>
+    // Older dashboards send Preset for a copy or Mode and Templates for automatic updates.
     private sealed record CreateRequest(string Name, string? CopyFrom = null, string Mode = Workspaces.LocalMode, bool Empty = false, List<string>? Templates = null,
-        string? RepositoryFolder = null, bool OpenExisting = false, string? Preset = null);
+        string? RepositoryFolder = null, bool OpenExisting = false, string? Preset = null, string? Template = null, bool Inherit = false);
 
     public async Task<(int, string, byte[])> CreateAsync(HttpRequest request, CancellationToken token)
     {
@@ -70,7 +74,13 @@ internal sealed class WorkspacesApi(DashboardContext context)
                 if (create.OpenExisting) return Json(RepositoryWorkspace.Open(root, folder));
                 if (!WorkspaceRepos.SamePath(folder, root)) return Text(422, $"Select the root of the main Git checkout ({root}).");
             }
-            var workspace = WorkspaceSetup.Create(create.Name, source, create.Mode, create.Empty, create.Templates, root, create.Preset);
+            var legacy = create.Mode == Workspaces.FollowTemplateMode;
+            if (create.Mode is not (Workspaces.LocalMode or Workspaces.FollowTemplateMode) ||
+                legacy && (create.Templates?.Count != 1 || create.Template != null || create.Preset != null || root != null) ||
+                create.Preset != null && (create.Template != null || create.Inherit || !BoardTemplate.Sets.ContainsKey(create.Preset)))
+                return Text(422, "Choose one template and whether to inherit updates.");
+            var template = legacy ? create.Templates![0] : create.Template ?? create.Preset;
+            var workspace = WorkspaceSetup.Create(create.Name, source, create.Empty, root, template, create.Inherit || legacy);
             return Json(workspace);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or InvalidOperationException or UnauthorizedAccessException or YamlDotNet.Core.YamlException) { return Text(422, e.Message); }
@@ -129,7 +139,8 @@ internal sealed class WorkspacesApi(DashboardContext context)
         }
     }
 
-    private sealed record RenameRequest(string Workspace, string Name, string? Mode = null, List<string>? Templates = null, string? ImportBoard = null);
+    private sealed record RenameRequest(string Workspace, string Name, string? Mode = null, List<string>? Templates = null, string? ImportBoard = null,
+        List<string>? InheritedBoards = null);
 
     public async Task<(int, string, byte[])> RenameAsync(HttpRequest request, CancellationToken token)
     {
@@ -142,7 +153,7 @@ internal sealed class WorkspacesApi(DashboardContext context)
         if (context.Index.Workspaces().FirstOrDefault(w => w.Id == edit.Workspace) is not { } workspace) return Text(404, "Workspace not found.");
         try
         {
-            return Json(WorkspaceSetup.Edit(workspace, edit.Name, edit.Mode, edit.Templates, edit.ImportBoard));
+            return Json(WorkspaceSetup.Edit(workspace, edit.Name, edit.Mode, edit.Templates, edit.ImportBoard, edit.InheritedBoards));
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException) { return Text(422, e.Message); }
         catch (YamlDotNet.Core.YamlException) { return Text(422, $"{workspace.Id}'s workspace.yaml does not load: fix the file first."); }

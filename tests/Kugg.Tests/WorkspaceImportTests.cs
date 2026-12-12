@@ -151,7 +151,7 @@ public sealed class WorkspaceImportTests : IDisposable
         var skill = Path.Combine(Workspaces.SkillsFolder(_workspace), file.RelativePath);
         File.AppendAllText(skill, "\nLocal edit.\n");
         WorkspaceSetup.Edit(_workspace, _workspace.Name, "follow-template", [Template], null);
-        FirstStart.Refresh(_workspace, [Template]);
+        FirstStart.Refresh(_workspace);
         Assert.Equal(file.Content, File.ReadAllBytes(skill));
         Assert.Equal("Escalate to the shift lead.", File.ReadAllText(note));
     }

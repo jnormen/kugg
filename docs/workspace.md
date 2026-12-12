@@ -63,7 +63,7 @@ Inside a workspace, expand or collapse the navigation with the control at the fo
 | Card breakdown in Insights | The **Cards** tab: one row per card, longest first. **Step returns** counts repeat entries into a step on the same workspace. Change requests count explicit human rework and recorded `CHANGES` outcomes. Escalations count every time a card stopped for a person. A handoff keeps the card's history together on its current board. Open a card to inspect the sequence. |
 | Skills | Create a workspace skill, expand one to read its source, or select **Edit skill**. **Assigned to** identifies YAML assignments. **Referenced by** identifies additional mentions in role instructions. |
 | Workspaces | See board and repository counts, running jobs and jobs that need you. The **GLOBAL** and **REPO** badges show where definitions live. Choose **New workspace** to create one or open an existing repo workspace. Drag a workspace to reorder it, or focus its name and use Alt+↑ or Alt+↓. |
-| Settings › Overview | **Edit workspace** changes the name. For **GLOBAL**, change template settings, manage checkouts under **Repositories** or use **Delete workspace** to archive it. For **REPO**, use **Disconnect** to remove the local registration. In both cases the checkout stays on disk. Under **Boards** you can create, edit and delete individual boards. |
+| Settings › Overview | **Edit workspace** changes the name and controls template updates for both storage types. For **GLOBAL**, manage checkouts under **Repositories** or use **Delete workspace** to archive it. For **REPO**, use **Disconnect** to remove the local registration. In both cases the checkout stays on disk. Under **Boards** you can create, edit and delete individual boards. |
 | Cards in Settings | Choose a board, select a card type, then select a field. Edit its label, description for the agent, icon, format or Markdown instruction reference. Add, remove or reorder fields and choose **Fill this field at step**. Choose the writer when the step has several agents. **Unassigned** leaves the field alone. Cards and Boards share a draft. Review the YAML in Boards, then publish to use it for new cards. |
 | Memory | The decisions each board remembers, with the card and step each came from. Create, edit or delete one. Every agent on that board is told to follow them. |
 | New card | **New card** on a selected board opens **Jobs** with that board chosen. The form creates a card in the column with the `dashboard` trigger. When the card says **Waiting for CLI**, select **Copy CLI command** and paste it into your agent CLI to take over. If the board needs a repository and none is attached, the form offers **From your CLI on takeover**. A board with `repository: none` has no repository picker. |
@@ -76,7 +76,7 @@ Open **Flow map** in the guide and select your board in the left menu. **Edit bo
 
 ## Enterprise demo
 
-A fresh **Demo Workspace** follows three linked boards. Open **Dashboards › All boards** to see the flow. To try it alongside an existing workspace, select **Workspaces › New workspace › Start with › Enterprise demo · 3 linked boards**. This creates an editable local copy. You can choose global or repo storage.
+A fresh **Demo Workspace** inherits the **Enterprise** template. Open **Dashboards › All boards** to see its three boards. To make your own copy, choose **New workspace › Start with › Enterprise template · 3 boards**. Leave **Inherit template updates** unchecked to keep your changes through upgrades.
 
 Use **Jobs** with **All boards** selected, or start a card from an agent CLI. Only **Orchestrator** accepts new cards. Its **Intake** checks scope, rejects duplicates and records the type. Supply a prefix such as `bug:` to set the type yourself. **Triage** checks the evidence and chooses an outcome. The Step document maps that outcome to a board and step.
 
@@ -219,7 +219,7 @@ A containerized server stores the board on its volume. Creating a board in the d
 Choose **New workspace › Storage** on the start page. The **GLOBAL** or **REPO** badge shows where the workspace comes from.
 
 - **Global · on this machine** is the default. Definitions live in `<factory-home>/workspaces/<id>/`. You can connect several repositories.
-- **Repo · create in a Git repository** requires the absolute path to the main checkout on the machine running Kugg. Use an unassigned checkout or remove it from its previous workspace first. Kugg writes the workspace to `<checkout>/.kugg/workspaces/<id>/`. Its boards can use only this checkout for repository work. The workspace uses **Local** mode.
+- **Repo · create in a Git repository** requires the absolute path to the main checkout on the machine running Kugg. Use an unassigned checkout or remove it from its previous workspace first. Kugg writes the workspace to `<checkout>/.kugg/workspaces/<id>/`. Its boards can use only this checkout for repository work. If you enable template updates, they write files in this checkout.
 - **Repo · open existing workspace** takes the full path to that workspace folder, including the ID. Use it after cloning the repo on another machine. The ID must be free on that machine.
 
 Kugg remembers the folder in a local registration and never scans your repositories for workspaces. To share the factory, commit its YAML, skills and generated `.gitignore`. Kugg rebuilds `.boards/` from the definitions. Cards and reports stay in the server's factory home. **Settings › Overview › Disconnect** removes the local link and leaves files in the checkout intact. After moving a checkout, disconnect the old path and open the new one. Card history is tied to the original path.
@@ -229,35 +229,32 @@ Kugg remembers the folder in a local registration and never scans your repositor
 Choose the item, check its ID or folder in the dialog and type the displayed name exactly, including capital letters and spaces. For cards, type the displayed card ID. **Keep** or **Escape** cancels the action. The server checks the confirmation again. Stop active runs first.
 
 - **Workspaces** and **Settings › Overview** offer **Delete** for a global workspace and **Disconnect** for a repo workspace. Both pause schedules. Kugg archives a global workspace and reserves its ID. Reopen a disconnected workspace with **New workspace › Repo · open existing workspace**.
-- **Delete board** appears next to **Edit board** and in the board inspector. Kugg archives the board, cards and draft, removes the board from the manifest and removes its definitions from the workspace YAML. In a repo workspace, review the resulting Git diff. Remove incoming handoffs and resolve cards shared between boards first. Deleting the last followed template switches the workspace to local mode.
+- **Delete board** appears next to **Edit board** and in the board inspector. Kugg archives the board, cards and draft, removes the board from the manifest and removes its definitions from the workspace YAML. In a repo workspace, review the resulting Git diff. Remove incoming handoffs and resolve cards shared between boards first. Deleting an inherited board stops updates for that board. The other boards keep their own settings.
 - **Agents › Delete** removes the agent, its schedule and its run history from the list. You can also delete it in the agent editor.
 - Open a card on **Boards** and choose **Delete card** to archive it. Its job files, branch and worktree stay on disk. Kugg keeps old job numbers reserved.
 
 Kugg has no undo button for archived items. **Delete instruction file** in the board editor is a draft change. You can discard it before publishing. Replace any remaining references to the file before you publish.
 
+### Templates and updates
+
+Under **New workspace › Start with**, choose **Enterprise** for the three-board workflow used by the demo or **Dark Factory** for a single board. To start without a template, choose **Empty workspace** or **Copy an existing workspace**. A copy of another workspace is always independent.
+
+| Inherit template updates | What happens when Kugg starts |
+| --- | --- |
+| Off (default) | Your workspace owns the copy. Kugg loads your files and keeps your edits. |
+| On | Kugg replaces a board's definition when its packaged version changes. Local edits to that inherited board can be lost. |
+
+**Settings › Overview** shows **Inherited** or **Independent** on every board. In **Edit workspace**, uncheck a board to keep its current version. For example, uncheck **Bug Factory** to customize it while **Orchestrator** and **Dark Factory** still receive updates. Clear **Inherit template updates** to keep all boards as they are. Enabling updates for an existing independent board requires confirmation and takes effect on the next server start. Check handoffs when customizing one part of a shared workflow.
+
+Boards you add yourself stay independent. When every board inherits, a changed board template also refreshes the packaged workspace skills. If a board is independent, Kugg keeps existing shared skills and adds missing defaults. Additional skills, saved decisions, repository registrations, cards, reports and board history stay in place.
+
 ### Startup and storage
 
-The server keeps its data in the factory home. Set `KUGG_FACTORY_HOME` to choose that root. By default Kugg uses the operating system's local application data directory under `Kugg`. With a container this storage is on the server volume. On first start Kugg creates **Demo Workspace**. On server startup Kugg replaces the definitions and skills of each workspace that follows a template with the packaged versions. It preserves saved decisions, repository registrations, cards, reports and board history. To keep edits to template definitions or skills, choose **Settings › Overview › Edit workspace › Local** before restarting. If a workspace fails to load, its error appears under **Settings › Overview**.
+Set `KUGG_FACTORY_HOME` to choose the server data directory. It defaults to the operating system's local application data directory under `Kugg`. Containers use the server volume. The running server supplies the templates. Opening a dashboard does not trigger an update. Load errors appear in **Settings › Overview**.
 
-```yaml
-kind: Workspace
-name: Demo Workspace
-mode: follow-template
-templates: [enterprise]
-boards: [orchestrator, bug-factory, dark-factory]
-```
+The manifest uses `mode: local` for independent workspaces. When you enable updates, Kugg saves `mode: follow-template`, the chosen template in `templates` and the last installed revision of each selected board in `inheritedBoards`. Kugg manages the revisions automatically. Older workspaces without this field keep their template selection and refresh all boards from that template once to record the revisions.
 
-Upgrading preserves existing workspace selections. A demo that already follows `dark-factory` keeps its single **demo-dark-factory** board and its own Intake. To switch it to the linked set, choose **Settings › Overview › Edit workspace › Follow templates**, select `enterprise` in place of `dark-factory`, save and restart the server. This replaces the workspace definitions. Finish active cards first or create a separate editable copy.
-
-For a local workspace use `mode: local`. **New workspace** offers an empty workspace, a local copy of Dark Factory or the [enterprise demo](#enterprise-demo), a copy of an existing workspace, or followed templates. **Edit workspace** can import standalone Dark Factory into a local workspace. **New board** can copy it under another board ID. The linked set is installed together to keep handoffs valid. Removing a board in a followed set stops following that set and keeps the remaining boards local.
-
-| What you want | Choose | At the next server startup |
-| --- | --- | --- |
-| Test a packaged workflow with each server update | **Follow templates**, with `enterprise` or `dark-factory` selected | Kugg rebuilds this workspace's definitions and workspace skills from its template list. Extra boards and custom workspace skills in that workspace can be removed. |
-| Keep your changes on this server | **Local** before editing | Kugg loads your documents from disk. A template imported here is a one-time copy. |
-| Try a second version alongside a board you already imported | **New board** from template, with a different board ID in a local workspace | Both boards keep their own definitions. Importing the same template ID through **Edit workspace** is refused. |
-
-These modes apply to the entire workspace. A **Global** workspace in **Local** mode can serve several repositories. Both storage options support boards that need no repository. Opening an already running dashboard just reads the server. The packaged template follows the running server's version.
+An existing demo based on Dark Factory keeps its single board. To switch it to the three-board workflow, finish active cards, open **Settings › Overview › Edit workspace**, enable **Inherit template updates**, choose **Enterprise**, confirm the replacement and restart the server. Create a separate workspace instead if you want to keep both versions.
 
 The editor creates `workspace.yaml`. A workspace can also put its Workspace document in another YAML file at the workspace root. Board, Column, Step, CardType and File documents can follow it after `---`, or live in sibling YAML files. The combination of board, kind and resource ID identifies a definition. Kugg materializes these documents in its private `.boards` directory for the runner. Existing board directories are still readable. Board and column lists set the order. The editor publishes changes to the workspace documents. The engine also builds the directory layout used by existing card snapshots. Skills use their normal SKILL.md and script layout.
 

@@ -113,14 +113,14 @@ internal sealed partial class LiveChecks
         var edit = Find("[data-ws-rename]").First;
         await edit.ClickAsync();
         var dialog = Find("#rename-dialog-title").Locator("..");
-        var mode = dialog.Locator("select[name=mode]");
-        await Expect(mode).ToHaveValueAsync("follow-template");
-        await mode.SelectOptionAsync("local");
+        var inherit = dialog.Locator("[name=inherit]");
+        await Expect(inherit).ToBeCheckedAsync();
+        await inherit.UncheckAsync();
         await BrowserLayout.CheckAsync(page, "workspace settings", allSizes: true);
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Save workspace" }).ClickAsync();
-        await Expect(Find(".skill-group .metric-note").First).ToContainTextAsync("Local workspace");
+        await Expect(Find(".skill-group .metric-note").First).ToContainTextAsync("Independent");
         await edit.ClickAsync();
-        await Expect(mode).ToHaveValueAsync("local");
+        await Expect(inherit).Not.ToBeCheckedAsync();
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
         await Click(".workspace-path a");
         await Click("[data-ws-new]");
@@ -207,7 +207,11 @@ internal sealed partial class LiveChecks
                 var path = dialog.Locator("[name=repositoryFolder]");
                 await Expect(path).ToBeVisibleAsync();
                 Assert.True(await path.EvaluateAsync<bool>("el => el.required"));
-                if (!existing) await dialog.Locator("[name=name]").FillAsync("Orbit");
+                if (!existing)
+                {
+                    await dialog.Locator("[name=name]").FillAsync("Orbit");
+                    await dialog.Locator("[name=from]").SelectOptionAsync("dark-factory");
+                }
                 await path.FillAsync(existing ? workspace : root);
                 var result = await page.RunAndWaitForResponseAsync(
                     () => dialog.Locator("button[type=submit]").ClickAsync(),

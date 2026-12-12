@@ -231,7 +231,7 @@ public sealed class SharedBoardTests : IDisposable
     [Fact]
     public void EnterpriseCopyIsEditableAndItsHandoffsSurviveReload()
     {
-        var workspace = WorkspaceSetup.Create("Factory " + Guid.NewGuid().ToString("N"), preset: "enterprise");
+        var workspace = WorkspaceSetup.Create("Factory " + Guid.NewGuid().ToString("N"), template: "enterprise");
         try
         {
             Assert.Equal(Workspaces.LocalMode, Workspaces.Settings(workspace).Mode);
@@ -241,20 +241,20 @@ public sealed class SharedBoardTests : IDisposable
             AssertEnterpriseBoards(workspace);
             Assert.Throws<InvalidOperationException>(() => BoardRemoval.Archive(workspace, "bug-factory", "Bug Factory"));
             Assert.Throws<InvalidDataException>(() => Workspaces.ValidateMode(Workspaces.FollowTemplateMode, ["enterprise", "dark-factory"]));
-            Assert.Throws<InvalidDataException>(() => WorkspaceSetup.Create("Conflict", empty: true, preset: "enterprise"));
+            Assert.Throws<InvalidDataException>(() => WorkspaceSetup.Create("Conflict", empty: true, template: "enterprise"));
         }
         finally { TestWorkspace.DeleteWorkspace(workspace); }
     }
 
     [Fact]
-    public void RemovingTheEntryBoardStopsFollowingTheSetWithoutRecreatingIt()
+    public void RemovingOneBoardKeepsTheOthersLinkedWithoutRecreatingIt()
     {
         Workspaces.SetMode(_team, Workspaces.FollowTemplateMode, ["enterprise"]);
-        FirstStart.Refresh(_team, ["enterprise"]);
+        FirstStart.Refresh(_team);
         BoardRemoval.Archive(_team, "orchestrator", "Orchestrator");
-        Assert.Equal(Workspaces.LocalMode, Workspaces.Settings(_team).Mode);
-        Assert.Empty(Workspaces.Settings(_team).Templates);
-        WorkspaceDocuments.LoadLocal(_team);
+        Assert.Equal(Workspaces.FollowTemplateMode, Workspaces.Settings(_team).Mode);
+        Assert.Equal(["bug-factory", "dark-factory"], Workspaces.Inheritance(_team).Keys);
+        FirstStart.Refresh(_team);
         Assert.Equal(["bug-factory", "dark-factory"], Workspaces.Boards(_team));
     }
 
@@ -547,8 +547,8 @@ public sealed class SharedBoardTests : IDisposable
         var state = Directory.CreateDirectory(Workspaces.StateFolderOf(folder));
         var report = Path.Combine(state.FullName, "sentinel.log");
         File.WriteAllText(report, "history");
-        File.WriteAllText(Path.Combine(_team.Folder, "old.yaml"), "obsolete");
-        FirstStart.Refresh(_team, ["dark-factory"]);
+        File.WriteAllText(Path.Combine(_team.Folder, "old.yaml"), "kind: File\nboard: dark-factory\nid: obsolete.md\nspec: obsolete\n");
+        FirstStart.Refresh(_team);
         Assert.False(File.Exists(Path.Combine(folder, "obsolete.md")));
         Assert.False(File.Exists(Path.Combine(_team.Folder, "old.yaml")));
         Assert.Equal("history", File.ReadAllText(report));

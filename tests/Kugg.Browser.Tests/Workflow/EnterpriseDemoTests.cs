@@ -116,18 +116,49 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         var edit = page.Locator("[data-ws-rename]");
         await edit.ClickAsync();
         var form = page.Locator("dialog[open]");
-        var template = form.GetByLabel("Template 1");
+        var template = form.Locator("[name=template]");
         await Expect(template).ToHaveValueAsync("dark-factory");
         await template.SelectOptionAsync("enterprise");
-        await Expect(form.Locator("[data-add]")).ToHaveCountAsync(0);
+        await Expect(form.Locator("[data-boards] input:checked")).ToHaveCountAsync(3);
+        await Expect(form.Locator("[name=replace]")).ToBeVisibleAsync();
+        await form.Locator("[name=replace]").CheckAsync();
         await form.GetByRole(AriaRole.Button, new() { Name = "Save workspace" }).ClickAsync();
-        await Expect(page.Locator("[data-workspace=demo-workspace]")).ToContainTextAsync("Follows enterprise");
+        await Expect(page.Locator("[data-workspace=demo-workspace]")).ToContainTextAsync("Inherits from Enterprise");
         await edit.ClickAsync();
         await Expect(template).ToHaveValueAsync("enterprise");
-        await form.Locator("[name=mode]").SelectOptionAsync("local");
+        await form.Locator("[name=inherit]").UncheckAsync();
         await Expect(form.Locator("[name=importBoard] [value=enterprise]")).ToHaveCountAsync(0);
         await form.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
         await Expect(page.Locator("[data-edit-board]")).ToHaveCountAsync(1);
+    }
+
+    [Fact]
+    public async Task TemplateUpdatesCanBeTurnedOffForOneBoardOrTheEntireWorkspace()
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url);
+        await page.Locator("[data-ws-new]").ClickAsync();
+        var form = page.Locator("dialog[open]");
+        await form.Locator("[name=name]").FillAsync("Linked");
+        var inherit = form.Locator("[name=inherit]");
+        await inherit.CheckAsync();
+        await form.Locator("[type=submit]").ClickAsync();
+        await Expect(page.Locator("[data-workspace=linked]")).ToContainTextAsync("Inherits from Enterprise");
+        await page.GotoAsync(ws.Url + "/?workspace=linked#view-workspaces");
+        var edit = page.Locator("[data-ws-rename]");
+        await edit.ClickAsync();
+        await Expect(inherit).ToBeCheckedAsync();
+        await form.Locator("[data-boards] input[value=bug-factory]").UncheckAsync();
+        await form.Locator("[type=submit]").ClickAsync();
+        var labels = page.Locator(".ws-link-state");
+        await Expect(labels).ToHaveTextAsync(["Inherited", "Independent", "Inherited"]);
+        await edit.ClickAsync();
+        await Expect(form.Locator("[data-boards] input:checked")).ToHaveCountAsync(2);
+        await inherit.UncheckAsync();
+        await form.Locator("[type=submit]").ClickAsync();
+        await Expect(labels).ToHaveTextAsync(["Independent", "Independent", "Independent"]);
     }
 
     [Fact]
@@ -140,11 +171,20 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await page.Locator("[data-ws-new]").ClickAsync();
         var form = page.Locator("dialog[open]");
         await form.Locator("[name=name]").FillAsync("Pilot");
-        await form.Locator("[name=from]").SelectOptionAsync("#enterprise");
+        await Expect(form.Locator("[name=from]")).ToHaveValueAsync("enterprise");
+        await Expect(form.Locator("[name=inherit]")).Not.ToBeCheckedAsync();
+        await form.Locator("[name=inherit]").CheckAsync();
+        await form.Locator("[name=from]").SelectOptionAsync("#copy");
+        await Expect(form.Locator("[name=inherit]")).ToBeHiddenAsync();
+        await form.Locator("[name=from]").SelectOptionAsync("#empty");
+        await Expect(form.Locator("[name=inherit]")).ToBeHiddenAsync();
+        await form.Locator("[name=from]").SelectOptionAsync("enterprise");
+        await Expect(form.Locator("[name=inherit]")).Not.ToBeCheckedAsync();
         await Expect(form.Locator("[data-preset]")).ToBeVisibleAsync();
         await form.Locator("[type=submit]").ClickAsync();
         var row = page.Locator("[data-workspace=pilot]");
         await Expect(row).ToContainTextAsync("3 boards");
+        await Expect(row).ToContainTextAsync("Independent");
         var remove = row.Locator("[data-ws-delete]");
         await remove.ClickAsync();
         await form.GetByRole(AriaRole.Textbox).FillAsync("pilot");

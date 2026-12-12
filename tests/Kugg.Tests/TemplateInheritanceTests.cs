@@ -1,0 +1,119 @@
+using Kugg.Boards;
+using Kugg.Engine;
+
+namespace Kugg.Tests;
+
+public sealed class TemplateInheritanceTests
+{
+    private static string Name() => "Template " + Guid.NewGuid().ToString("N");
+
+    [Fact]
+    public void OnlyChangedLinkedBoardsRefreshAndCustomDocumentsSurvive()
+    {
+        using var hold = Workspaces.Exclusive();
+        var ws = WorkspaceSetup.Create(Name(), template: "enterprise", inherit: true);
+        try
+        {
+            var template = Workspaces.Inheritance(ws);
+            Assert.Equal(3, template.Count);
+            Assert.All(template.Values, version => Assert.Equal(64, version.Length));
+            BoardDraft.CreateEmpty(ws.Folder, "custom", "Orchard");
+            Workspaces.AddBoard(ws, "custom");
+            WorkspaceDocuments.Export(ws, "custom");
+            string Yaml(string key) => Path.Combine(ws.Folder, $"board-{key}.yaml");
+            void Edit(string key, string original, string replacement) =>
+                File.WriteAllText(Yaml(key), File.ReadAllText(Yaml(key)).Replace("name: " + original, "name: " + replacement));
+            string BoardName(string key) => BoardDefinition.Load(Workspaces.BoardFolder(ws, key)).Board.Name;
+            Edit("orchestrator", "Orchestrator", "Intake team");
+            Edit("bug-factory", "Bug Factory", "Repairs");
+            Edit("dark-factory", "Dark Factory", "Delivery");
+            // A file can contain both inherited resources and independently authored ones.
+            File.AppendAllText(Yaml("orchestrator"), "---\n" + File.ReadAllText(Yaml("custom")));
+            File.Delete(Yaml("custom"));
+            var skill = Path.Combine(Workspaces.SkillsFolder(ws), "workflow", "intake", "SKILL.md");
+            File.AppendAllText(skill, "\nOwner guidance.\n");
+
+            FirstStart.Refresh(ws);
+            Assert.Equal("Intake team", BoardName("orchestrator"));
+            Assert.Equal("Repairs", BoardName("bug-factory"));
+            WorkspaceSetup.Edit(ws, ws.Name, Workspaces.FollowTemplateMode, ["enterprise"], null, ["orchestrator", "dark-factory"]);
+            WorkspaceSetup.Edit(ws, ws.Name, Workspaces.FollowTemplateMode, ["enterprise"], null);
+            var links = Workspaces.Inheritance(ws);
+            Assert.Equal(template["dark-factory"], links["dark-factory"]);
+            links["orchestrator"] = "earlier-release";
+            Workspaces.RecordRevisions(ws, links);
+            FirstStart.Refresh(ws);
+
+            Assert.Equal("Orchestrator", BoardName("orchestrator"));
+            Assert.Equal("Repairs", BoardName("bug-factory"));
+            Assert.Equal("Delivery", BoardName("dark-factory"));
+            Assert.Equal("Orchard", BoardName("custom"));
+            Assert.Contains("Owner guidance.", File.ReadAllText(skill));
+            Assert.Contains("custom", Workspaces.Boards(ws));
+            Assert.Equal(template["orchestrator"], Workspaces.Inheritance(ws)["orchestrator"]);
+            Assert.DoesNotContain("bug-factory", Workspaces.Inheritance(ws).Keys);
+            WorkspaceSetup.Edit(ws, ws.Name, Workspaces.LocalMode, [], null);
+            Assert.Empty(Workspaces.Inheritance(ws));
+            Assert.Throws<InvalidOperationException>(() => FirstStart.InstallCopy(ws, "enterprise"));
+            FirstStart.Refresh(ws);
+            Assert.Equal("Repairs", BoardName("bug-factory"));
+        }
+        finally { TestWorkspace.DeleteWorkspace(ws); }
+    }
+
+    [Fact]
+    public void InvalidLocalYamlCannotPartiallyApplyAnUpdate()
+    {
+        using var hold = Workspaces.Exclusive();
+        var ws = WorkspaceSetup.Create(Name(), template: "enterprise", inherit: true);
+        try
+        {
+            var versions = Workspaces.Inheritance(ws);
+            versions["dark-factory"] = "earlier-release";
+            Workspaces.RecordRevisions(ws, versions);
+            var file = Path.Combine(ws.Folder, "board-dark-factory.yaml");
+            var authored = File.ReadAllText(file).Replace("name: Dark Factory", "name: Our delivery");
+            File.WriteAllText(file, authored);
+            var broken = Path.Combine(ws.Folder, "custom.yaml");
+            File.WriteAllText(broken, "kind: Board\nboard: custom\nid: custom\nspec: {id: custom, name: Custom, start: missing}\n");
+            Assert.Throws<InvalidDataException>(() => FirstStart.Refresh(ws));
+            Assert.Equal(authored, File.ReadAllText(file));
+            Assert.Equal("earlier-release", Workspaces.Inheritance(ws)["dark-factory"]);
+            Assert.True(File.Exists(broken));
+        }
+        finally { TestWorkspace.DeleteWorkspace(ws); }
+    }
+
+    [Fact]
+    public void ARepositoryCanExplicitlyInheritAndThenKeepAnIndependentCopy()
+    {
+        using var hold = Workspaces.Exclusive();
+        var root = Directory.CreateTempSubdirectory("kugg-inheritance-").FullName;
+        Directory.CreateDirectory(Path.Combine(root, ".git"));
+        var ws = WorkspaceSetup.Create(Name(), repositoryRoot: root, template: "enterprise", inherit: true);
+        try
+        {
+            WorkspaceSetup.Edit(ws, ws.Name, Workspaces.FollowTemplateMode, ["enterprise"], null, ["orchestrator", "dark-factory"]);
+            var links = Workspaces.Inheritance(ws);
+            links["orchestrator"] = "old";
+            // A fresh checkout contains the authored YAML and skills, without generated board folders.
+            var skill = Path.Combine(Workspaces.SkillsFolder(ws), "workflow", "intake", "SKILL.md");
+            File.AppendAllText(skill, "\nOwner guidance.\n");
+            TestWorkspace.DeleteDirectory(Path.Combine(ws.Folder, Workspaces.BoardsFolderName));
+            Workspaces.RecordRevisions(ws, links);
+            FirstStart.Refresh(ws);
+            Assert.Contains("Owner guidance.", File.ReadAllText(skill));
+            Assert.NotEqual("old", Workspaces.Inheritance(ws)["orchestrator"]);
+            Assert.Equal(3, Workspaces.Boards(ws).Count);
+            WorkspaceSetup.Edit(ws, ws.Name, Workspaces.LocalMode, [], null);
+            Assert.Empty(Workspaces.Inheritance(ws));
+            Assert.Equal(3, Workspaces.Boards(ws).Count);
+            Assert.Equal(root, Workspaces.Find(ws.Id)?.RepositoryRoot);
+        }
+        finally
+        {
+            TestWorkspace.DeleteDirectory(Path.Combine(Workspaces.Root, ws.Id));
+            TestWorkspace.DeleteDirectory(root);
+        }
+    }
+}

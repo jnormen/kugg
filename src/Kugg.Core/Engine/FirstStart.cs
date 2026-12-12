@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Kugg.Boards;
 
 namespace Kugg.Engine;
@@ -28,10 +30,7 @@ public static class FirstStart
             if (!Directory.Exists(ws.Folder)) continue;
             try
             {
-                var settings = Workspaces.Settings(ws);
-                Workspaces.ValidateMode(settings.Mode, settings.Templates);
-                if (settings.Mode == Workspaces.FollowTemplateMode) Refresh(ws, settings.Templates);
-                else WorkspaceDocuments.LoadLocal(ws);
+                Refresh(ws);
                 ClearError(ws);
             }
             catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or YamlDotNet.Core.YamlException)
@@ -44,42 +43,82 @@ public static class FirstStart
         return workspace;
     }
 
-    internal static void Refresh(WorkspaceInfo ws, List<string> templates)
+    internal static void Refresh(WorkspaceInfo ws)
     {
-        Workspaces.ValidateMode(Workspaces.FollowTemplateMode, templates);
         using var hold = Workspaces.Exclusive();
-        BoardFolders.CheckTarget(Workspaces.Root, ws.Folder);
-        var image = ws with { Folder = Path.Combine(Workspaces.Root, ".template-" + Guid.NewGuid().ToString("N")) };
+        var (mode, templates) = Workspaces.Settings(ws);
+        Workspaces.ValidateMode(mode, templates);
+        if (mode == Workspaces.LocalMode) WorkspaceDocuments.LoadLocal(ws);
+        else Apply(ws, templates, Workspaces.Inheritance(ws));
+    }
+
+    internal static void InstallCopy(WorkspaceInfo ws, string template)
+    {
+        using var hold = Workspaces.Exclusive();
+        if (Workspaces.ListedBoards(ws.Folder).Count != 0)
+            throw new InvalidOperationException("A template copy requires a new workspace.");
+        Apply(ws, [template], null);
+    }
+
+    private static void Apply(WorkspaceInfo ws, List<string> templates, Dictionary<string, string>? revisions)
+    {
+        var updates = new Dictionary<string, Dictionary<string, string>>();
+        foreach (var (board, files) in templates.Distinct().SelectMany(id => BoardTemplate.Materialize(id, ws.Id == Workspaces.DemoId)))
+        {
+            if (revisions != null)
+            {
+                if (!revisions.TryGetValue(board, out var previous)) continue;
+                var hash = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(files.OrderBy(f => f.Key, StringComparer.Ordinal)));
+                var revision = Convert.ToHexStringLower(hash);
+                if (previous == revision) continue;
+                revisions[board] = revision;
+            }
+            updates.Add(board, files);
+        }
+        if (updates.Count == 0)
+        {
+            WorkspaceDocuments.LoadLocal(ws);
+            return;
+        }
+
+        // Stage beside the target, including local boards, shared YAML files and owner decisions.
+        // Only a changed, explicitly linked board gets a new definition.
+        BoardFolders.CheckTarget(ws.RepositoryRoot ?? Workspaces.Root, ws.Folder);
+        var image = ws with { Folder = Path.Combine(ws.Folder, ".staging-" + Guid.NewGuid().ToString("N")) };
         Directory.CreateDirectory(image.Folder);
         try
         {
+            var documents = WorkspaceResources.YamlFiles(ws.Folder).ToList();
+            foreach (var file in documents)
+            {
+                BoardFolders.CheckTarget(ws.Folder, file);
+                File.Copy(file, Path.Combine(image.Folder, Path.GetFileName(file)));
+            }
+            var boardRoot = Path.GetDirectoryName(Workspaces.BoardFolder(ws, DefaultBoard))!;
+            foreach (var folder in new[] { boardRoot, Workspaces.SkillsFolder(ws) })
+            {
+                BoardFolders.CheckTarget(ws.Folder, folder);
+                if (Directory.Exists(folder)) BoardFolders.Snapshot(folder, Path.Combine(image.Folder, Path.GetFileName(folder)));
+            }
             SkillCatalog.SeedWorkspaceSkills(image.Folder);
-            var manifest = Workspaces.ManifestPath(ws.Folder);
-            var workspaceFile = Path.Combine(image.Folder, Path.GetFileName(manifest));
-            File.WriteAllText(workspaceFile, WorkspaceResources.Split(BoardDefinition.ReadText(manifest)).Single(WorkspaceResources.IsWorkspace));
-            var boards = templates.Distinct().SelectMany(id => BoardTemplate.Materialize(id, ws.Id == Workspaces.DemoId)).ToList();
-            Workspaces.ReplaceBoards(image, [.. boards.Select(b => b.Board)]);
-            foreach (var (board, files) in boards)
+            // Shared skills may also serve independent boards. Only restore packaged defaults
+            // when the entire workspace inherits its definitions. Keep additional user skills.
+            if (revisions != null && Workspaces.ListedBoards(ws.Folder).All(revisions.ContainsKey))
+                foreach (var file in KuggSkills.GlobalFiles().Concat(KuggSkills.WorkspaceFiles()))
+                    File.WriteAllBytes(Path.Combine(Workspaces.SkillsFolder(image), file.RelativePath), file.Content);
+            foreach (var (board, files) in updates)
             {
                 WorkspaceDocuments.Install(image, board, files);
+                var memory = Path.Combine(Workspaces.BoardFolder(ws, board), "memory");
+                if (Directory.Exists(memory))
+                    BoardFolders.Snapshot(memory, Path.Combine(Workspaces.BoardFolder(image, board), "memory"));
+                Workspaces.AddBoard(image, board);
                 WorkspaceDocuments.Export(image, board);
             }
-            // Decisions saved by a card are runtime data, including on a board no longer followed.
-            var liveBoards = Path.GetDirectoryName(Workspaces.BoardFolder(ws, DefaultBoard))!;
-            if (Directory.Exists(liveBoards))
-            {
-                foreach (var board in Directory.EnumerateDirectories(liveBoards))
-                {
-                    var key = Path.GetFileName(board);
-                    var memory = Path.Combine(board, "memory");
-                    if (!BoardDefinition.IsId(key) || !Directory.Exists(memory)) continue;
-                    BoardFolders.CheckTarget(ws.Folder, memory);
-                    BoardFolders.Snapshot(memory, Path.Combine(Workspaces.BoardFolder(image, key), "memory"));
-                }
-            }
-            var paths = Directory.EnumerateFileSystemEntries(image.Folder).Select(Path.GetFileName).OfType<string>()
-                .Concat(WorkspaceResources.YamlFiles(ws.Folder).Select(Path.GetFileName).OfType<string>())
-                .Append("boards").Distinct();
+            if (revisions != null) Workspaces.RecordRevisions(image, revisions);
+            WorkspaceDocuments.LoadLocal(image);
+            var paths = Directory.EnumerateFileSystemEntries(image.Folder).Concat(documents)
+                .Select(Path.GetFileName).OfType<string>();
             WorkspaceFiles.Publish(ws, image, paths);
         }
         finally { Directory.Delete(image.Folder, true); }

@@ -103,7 +103,7 @@ public sealed class BoardRemovalTests : IDisposable
         using var hold = Workspaces.Exclusive();
         var ws = Workspace;
         Workspaces.SetMode(ws, Workspaces.FollowTemplateMode, [FirstStart.DefaultBoard]);
-        FirstStart.Refresh(ws, [FirstStart.DefaultBoard]);
+        FirstStart.Refresh(ws);
         BoardRemoval.Archive(ws, FirstStart.DefaultBoard, "Dark Factory");
         Assert.Equal(Workspaces.LocalMode, Workspaces.Settings(ws).Mode);
         WorkspaceDocuments.LoadLocal(ws);

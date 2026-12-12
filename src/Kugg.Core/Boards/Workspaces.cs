@@ -29,6 +29,9 @@ public static class Workspaces
         public string Kind { get; set; } = "Workspace";
         public string Mode { get; set; } = LocalMode;
         public List<string> Templates { get; set; } = [];
+        // The last packaged revision installed on each linked board. A missing map is a legacy workspace.
+        [YamlMember(DefaultValuesHandling = DefaultValuesHandling.OmitNull)]
+        public Dictionary<string, string>? InheritedBoards { get; set; }
         public string Name { get; set; } = "";
         public List<string> Boards { get; set; } = [];
     }
@@ -219,9 +222,28 @@ public static class Workspaces
     {
         RepositoryWorkspace.ValidateFiles(ws);
         var model = ReadFile(ws.Folder);
-        if (ws.RepositoryRoot != null && model.Mode != LocalMode)
-            throw new InvalidDataException("A repository workspace must use local mode.");
+        if (ws.RepositoryRoot != null && model.Mode != LocalMode && model.InheritedBoards == null)
+            throw new InvalidDataException("Choose the boards that may receive template updates in this repository.");
         return (model.Mode, model.Templates);
+    }
+
+    internal static Dictionary<string, string> Inheritance(WorkspaceInfo ws)
+    {
+        var model = ReadFile(ws.Folder);
+        if (model.Mode != FollowTemplateMode) return [];
+        ValidateMode(model.Mode, model.Templates);
+        var keys = model.Templates.Distinct().SelectMany(BoardTemplate.BoardsOf).ToHashSet();
+        if (model.InheritedBoards == null) return keys.ToDictionary(key => key, _ => "");
+        if (model.InheritedBoards.Count == 0 || !keys.IsSupersetOf(model.InheritedBoards.Keys))
+            throw new InvalidDataException("Select boards that belong to the chosen template.");
+        return model.InheritedBoards;
+    }
+
+    internal static void RecordRevisions(WorkspaceInfo workspace, Dictionary<string, string> revisions)
+    {
+        var model = ReadFile(workspace.Folder);
+        model.InheritedBoards = revisions;
+        Save(workspace.Folder, model);
     }
 
     internal static void ValidateMode(string mode, List<string> templates)
@@ -234,23 +256,26 @@ public static class Workspaces
             throw new InvalidDataException("Choose templates that do not contain the same board.");
     }
 
-    internal static void SetMode(WorkspaceInfo ws, string mode, List<string> templates)
+    internal static void SetMode(WorkspaceInfo ws, string mode, List<string> templates, List<string>? inheritedBoards = null)
     {
         ValidateMode(mode, templates);
         using (Exclusive())
         {
             var model = ReadFile(ws.Folder);
+            if (mode == FollowTemplateMode)
+            {
+                var available = templates.Distinct().SelectMany(BoardTemplate.BoardsOf).ToList();
+                var previous = model.Mode == mode && templates.SequenceEqual(model.Templates) ? model.InheritedBoards : null;
+                var selected = inheritedBoards ?? previous?.Keys.ToList() ?? available;
+                if (selected.Count == 0 || selected.Any(key => !available.Contains(key)))
+                    throw new InvalidDataException("Select at least one board from the template.");
+                model.InheritedBoards = selected.Distinct().ToDictionary(key => key, key => previous?.GetValueOrDefault(key) ?? "");
+            }
+            else model.InheritedBoards = null;
             model.Mode = mode;
             model.Templates = mode == LocalMode ? [] : templates.Distinct().ToList();
             Save(ws.Folder, model);
         }
-    }
-
-    internal static void ReplaceBoards(WorkspaceInfo ws, List<string> boards)
-    {
-        var model = ReadFile(ws.Folder);
-        model.Boards = boards;
-        Save(ws.Folder, model);
     }
 
     internal static string ManifestWithoutBoard(WorkspaceInfo workspace, string key)
@@ -258,8 +283,17 @@ public static class Workspaces
         var model = ReadFile(workspace.Folder);
         if (model.Boards.RemoveAll(entry => Path.GetFileName(entry.TrimEnd('/')) == key) == 0)
             throw new InvalidOperationException("The board is no longer listed in this workspace.");
-        if (model.Mode == FollowTemplateMode && model.Templates.RemoveAll(id => BoardTemplate.BoardsOf(id).Contains(key)) > 0 && model.Templates.Count == 0)
-            model.Mode = LocalMode;
+        if (model.Mode == FollowTemplateMode)
+        {
+            var inherited = Inheritance(workspace);
+            inherited.Remove(key);
+            model.InheritedBoards = inherited.Count == 0 ? null : inherited;
+            if (inherited.Count == 0)
+            {
+                model.Mode = LocalMode;
+                model.Templates.Clear();
+            }
+        }
         return Writer.Serialize(model).ReplaceLineEndings("\n");
     }
 
@@ -274,7 +308,7 @@ public static class Workspaces
     {
         if (workspace.RepositoryError != null || workspace.RepositoryRoot != null && !File.Exists(ManifestPath(workspace.Folder))) return [];
         var ranks = Ranks(Path.Combine(workspace.Folder, ".display-order"));
-        return [.. ListedBoards(workspace.Folder).Select(entry => Path.GetFileName(entry.TrimEnd('/'))).Where(BoardDefinition.IsId)
+        return [.. ListedBoards(workspace.Folder)
             .Where(key => File.Exists(Path.Combine(BoardFolder(workspace, key), "board.yaml"))).Distinct().OrderBy(key => ranks.GetValueOrDefault(key, int.MaxValue))];
     }
 
@@ -358,9 +392,9 @@ public static class Workspaces
         catch (YamlDotNet.Core.YamlException e) { return new(id, $"{id} ({WorkspaceFileName} does not load: line {e.Start.Line})", folder) { RepositoryRoot = repository }; }
     }
 
-    private static List<string> ListedBoards(string folder)
+    internal static List<string> ListedBoards(string folder)
     {
-        try { return ReadFile(folder).Boards; }
+        try { return [.. ReadFile(folder).Boards.Select(entry => Path.GetFileName(entry.TrimEnd('/'))).Where(BoardDefinition.IsId)]; }
         catch (YamlDotNet.Core.YamlException) { return []; }
     }
 

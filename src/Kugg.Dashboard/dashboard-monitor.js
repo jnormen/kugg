@@ -1170,7 +1170,7 @@ function workspaceRow(ws,view) {
   const running=kinds.filter(kind=>kind==='running').length
   return `<section class="skill-group ws-summary" data-workspace="${esc(ws.id)}">
     <h2><a class="ws-open" draggable="false" href="${workspaceLink(ws.id,view)}">${actionIcon('folder')} ${esc(ws.name)}</a> ${workspaceOrigin(ws)}
-    <small>${ws.repositoryRoot?esc(ws.repositories[0].name)+' · ':''}${ws.boards.length} ${ws.boards.length===1?'board':'boards'} · ${ws.repositories.length} ${ws.repositories.length===1?'repository':'repositories'}</small></h2>
+    <small>${ws.repositoryRoot?esc(ws.repositories[0].name)+' · ':''}${ws.boards.length} ${ws.boards.length===1?'board':'boards'} · ${ws.repositories.length} ${ws.repositories.length===1?'repository':'repositories'} · ${esc(workspaceUpdateLabel(ws))}</small></h2>
     <div class="ws-counts">${waiting?`<span>${waiting} need${waiting===1?'s':''} you</span>`:''}<small>${running} running</small></div>
     <div class="ws-shortcuts">
       <a class="btn" href="${workspaceLink(ws.id)}">${icon('job')} Jobs</a>
@@ -1180,10 +1180,10 @@ function workspaceRow(ws,view) {
 }
 
 async function removeBoard(board, ws) {
-  const follows = ws.mode === 'follow-template' && ws.templates.some(t=>(ws.templateSets?.[t]||[t]).includes(board.workspaceId))
+  const inherited = ws.inheritedBoards?.includes(board.workspaceId)
   const effect = 'Kugg will archive this board, its cards and draft. Other boards and Git branches stay in place.'
     + (ws.repositoryRoot ? ' This edits the workspace YAML in your checkout.' : '')
-    + (follows ? ' This stops following its template.' + (ws.templates.length === 1 ? ' The workspace will switch to local mode.' : '') : '')
+    + (inherited ? ' Template updates will no longer restore this board.' : '')
   const removed = await confirmRemoval({
     noun:'board', name:board.workspaceName, detail:ws.name + ' · ' + board.id, effect,
     path:'/api/board-editor/delete', body:{id:board.id, repositoryRoot:ws.repositoryRoot}
@@ -1201,13 +1201,13 @@ function workspaceOverview(ws) {
     <h2>${actionIcon('folder')} ${esc(ws.name)} ${workspaceOrigin(ws)}</h2>
     ${ws.workspaceFolder?'<p class="metric-note ws-path">'+esc(ws.workspaceFolder)+'</p>':''}
     ${ws.loadError?`<div class="be-alert" role="alert"><b>Workspace could not be loaded</b><p>${esc(ws.loadError)}</p></div>`:''}
-    <p class="metric-note">${ws.mode==='follow-template'?'Follows '+esc(ws.templates.join(', '))+'. Workspace definitions are replaced at startup.':ws.mode==='local'?'Local workspace.':'Workspace settings could not be read.'}</p>
+    <p class="metric-note">${esc(workspaceUpdateLabel(ws))}. ${ws.inheritedBoards?.length?'Only inherited boards receive template updates when Kugg starts.':'Your boards stay as you edit them.'}</p>
     <p class="ws-actions"><button type="button" class="btn" data-ws-rename="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('edit','Edit workspace')}</button>
       ${workspaceRemoveButton(ws)}</p>
     <p role="status" class="metric-note"></p></section>
     <section class="skill-group"><h2>Boards <small>${boards.length}</small></h2>
       <p class="ws-actions"><button type="button" class="btn" data-ws-board>${buttonLabel('plus','New board')}</button></p>
-      ${boards.map(b=>`<div class="ws-row">${icon('board')}<span class="ws-name">${esc(b.workspaceName)}</span><small>${esc(b.workspaceId)}</small>
+      ${boards.map(b=>`<div class="ws-row">${icon('board')}<span class="ws-name">${esc(b.workspaceName)}</span><small>${esc(b.workspaceId)}</small><span class="ws-link-state">${ws.inheritedBoards?.includes(b.workspaceId)?"Inherited":"Independent"}</span>
         <div class="ws-board-actions">
           <a class="btn" data-edit-board="${esc(b.id)}" href="#view-editor?board=${encodeURIComponent(b.workspaceId)}">${buttonLabel('edit','Edit board')}</a>
           <button type="button" class="btn ws-remove" data-delete-board="${esc(b.id)}" aria-label="Delete board ${esc(b.workspaceName)}">${buttonLabel('trash','Delete board')}</button>
@@ -1406,46 +1406,50 @@ function bindOrderedRows(rows,handle,save,focusTarget) {
   }
 }
 
-// A workspace follows or imports boards selected from the packaged catalog.
-function templatePicker(form, singles, selected, sets={}) {
-  const box=document.createElement('fieldset')
-  box.className='be-set'
-  form.querySelector('[role=status]').before(box)
-  const ids=[...selected]
-  const available=[...singles,...Object.keys(sets)]
-  function choices(index) {
-    const taken=new Set(ids.filter((_,i)=>i!==index).flatMap(id=>sets[id]||[id]))
-    return available.filter(id=>(sets[id]||[id]).every(board=>!taken.has(board)))
-  }
-  function draw() {
-    box.innerHTML='<legend>Templates</legend>'+ids.map((id,i)=>'<div class="be-card"><select aria-label="Template '+(i+1)+'">'+choices(i).map(t=>'<option '+(t===id?'selected ':'')+'value="'+esc(t)+'">'+esc(t)+(sets[t]?' · '+sets[t].length+' boards':'')+'</option>').join('')+'</select><button type="button" class="btn quiet" aria-label="Remove template">'+actionIcon('trash')+'</button></div>').join('')
-      +(choices().length?'<button type="button" class="btn" data-add>'+buttonLabel('plus','Template')+'</button>':'')
-    box.querySelectorAll('.be-card').forEach((row,i)=>{
-      row.querySelector('select').onchange=e=>{ids[i]=e.target.value;draw()}
-      row.querySelector('button').onclick=()=>{ids.splice(i,1);draw()}
-    })
-    if(box.querySelector('[data-add]')) box.querySelector('[data-add]').onclick=()=>{ids.push(choices()[0]);draw()}
-  }
-  draw()
-  return {ids,box}
+function workspaceTemplateName(id) {
+  return id.split('-').map(word=>word.charAt(0).toUpperCase()+word.slice(1)).join(' ')
+}
+
+function workspaceUpdateLabel(ws) {
+  if(ws.mode==='invalid') return 'Workspace settings unavailable'
+  return ws.inheritedBoards?.length ? 'Inherits from '+ws.templates.map(workspaceTemplateName).join(', ') : 'Independent'
+}
+
+function workspaceTemplateOptions(ws,creation=false) {
+  const sets=ws?.templateSets??{enterprise:['orchestrator','bug-factory','dark-factory']}
+  return [...Object.keys(sets),...(ws?.availableTemplates??['dark-factory'])].map(id=>{
+    const count=sets[id]?.length||1
+    return '<option value="'+esc(id)+'">'+esc(workspaceTemplateName(id))+(creation?' template':'')+' · '+count+(count===1?' board':' boards')+'</option>'
+  }).join('')
+}
+
+function inheritanceControl() {
+  return '<label class="ws-inherit"><input type="checkbox" name="inherit"><span><strong>Inherit template updates</strong><small data-inherit-hint></small></span></label>'
+}
+
+function updateInheritanceHint(form,repo) {
+  form.querySelector('[data-inherit-hint]').textContent=form.elements.inherit.checked
+    ? 'At startup, Kugg updates inherited boards when their template changes. This replaces your edits.'+(repo?' This updates files in your Git checkout.':'')
+    : 'Keep an independent copy. Your edits are safe from template updates.'
 }
 
 function openNewWorkspaceDialog(trigger,list) {
   const dialog=document.createElement('dialog')
   dialog.className='skill-editor'
   dialog.setAttribute('aria-labelledby','ws-new-title')
+  dialog.classList.add('ws-dialog')
+  const copies=list.filter(ws=>ws.boards.length)
   dialog.innerHTML='<form><h2 id="ws-new-title">New workspace</h2>'
+    +'<label><span>Name</span><input name="name" required maxlength="100" class="prose" placeholder="Workspace name"></label>'
     +'<label><span>Storage</span><select name="storage"><option value="global">Global · on this machine</option><option value="repo">Repo · create in a Git repository</option><option value="open">Repo · open existing workspace</option></select></label>'
     +'<label hidden><span data-folder-label>Repository folder</span><input name="repositoryFolder" class="mono" spellcheck="false"><small data-folder-hint></small></label>'
-    +'<label><span>Name</span><input name="name" required maxlength="100" class="prose" placeholder="unSquared"></label>'
-    +'<label><span>Start with</span><select name="from"><option value="">A local copy of Dark Factory</option><option value="#enterprise">Enterprise demo · 3 linked boards</option><option value="#empty">An empty local workspace</option><option value="#follow">Follow templates · replace definitions at startup</option>'
-    +list.filter(ws=>ws.boards.length).map(ws=>'<option value="'+esc(ws.id)+'">A copy of the boards of '+esc(ws.name)+'</option>').join('')+'</select></label>'
-    +'<small data-preset hidden>Orchestrator sends bugs and issues to Bug Factory and stories to Dark Factory. All changes meet in Review. You can edit all three boards.</small>'
+    +'<label><span>Start with</span><select name="from"><optgroup label="Templates">'+workspaceTemplateOptions(list[0],true)+'</optgroup><optgroup label="Without a template"><option value="#empty">Empty workspace</option>'
+    +(copies.length?'<option value="#copy">Copy an existing workspace</option>':'')+'</optgroup></select></label>'
+    +'<label hidden><span>Workspace to copy</span><select name="copyFrom">'+copies.map(ws=>'<option value="'+esc(ws.id)+'">'+esc(ws.name)+'</option>').join('')+'</select><small>Your copy is independent. Repositories stay with the original workspace.</small></label>'
+    +'<div class="ws-template"><small data-preset></small>'+inheritanceControl()+'</div>'
     +'<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn">Cancel</button></footer></form>'
   const form=dialog.querySelector('form'), status=form.querySelector('[role=status]'), save=form.querySelector('[type=submit]')
-  const available=list[0]?.availableTemplates||['dark-factory']
-  const picker=templatePicker(form,available,[available[0]],list[0]?.templateSets)
-  const {storage,repositoryFolder,from}=form.elements
+  const {storage,repositoryFolder,from,copyFrom,inherit}=form.elements
   const updateStorage=()=>{
     const repo=storage.value!=='global', open=storage.value==='open'
     repositoryFolder.closest('label').hidden=!repo
@@ -1455,14 +1459,17 @@ function openNewWorkspaceDialog(trigger,list) {
     form.querySelector('[data-folder-hint]').textContent=open?'Select a trusted workspace under .kugg/workspaces/ on this machine.':'Choose the Git checkout root. Kugg saves definitions under .kugg/workspaces/ and locks this workspace to the repository.'
     form.elements.name.closest('label').hidden=from.closest('label').hidden=open
     form.elements.name.required=!open
-    from.querySelector('[value="#follow"]').disabled=repo
-    if(repo && from.value==='#follow') from.value=''
-    picker.box.hidden=repo || from.value!=='#follow'
-    form.querySelector('[data-preset]').hidden=open || from.value!=='#enterprise'
+    copyFrom.closest('label').hidden=open || from.value!=='#copy'
+    form.querySelector('.ws-template').hidden=open || from.value.startsWith('#')
+    form.querySelector('[data-preset]').textContent=from.value==='enterprise'
+      ? 'Orchestrator routes requests to Bug Factory or Dark Factory. Both share one review process.'
+      : 'One board handles intake, implementation, review and delivery.'
+    updateInheritanceHint(form,repo)
     save.innerHTML=open?buttonLabel('folder','Open workspace'):buttonLabel('plus','Create workspace')
     status.textContent=''
   }
-  storage.onchange=from.onchange=updateStorage
+  from.onchange=()=>{inherit.checked=false;updateStorage()}
+  storage.onchange=inherit.onchange=updateStorage
   updateStorage()
   form.querySelector('footer [type=button]').onclick=()=>dialog.close()
   dialog.onclose=()=>{dialog.remove();if(trigger.isConnected)trigger.focus()}
@@ -1471,16 +1478,15 @@ function openNewWorkspaceDialog(trigger,list) {
     await once(save,async()=>{
       const openExisting=storage.value==='open'
       const source=openExisting?'':from.value
-      const follow=source==='#follow'
+      const usingTemplate=!openExisting && !source.startsWith('#')
       const payload={
         name:form.elements.name.value,
         repositoryFolder:storage.value==='global'?null:repositoryFolder.value.trim(),
         openExisting,
-        copyFrom:source.startsWith('#')?null:source||null,
-        preset:source==='#enterprise'?'enterprise':null,
-        empty:source==='#empty',
-        mode:follow?'follow-template':'local',
-        templates:follow?picker.ids:[]
+        copyFrom:source==='#copy'?copyFrom.value:null,
+        template:usingTemplate?source:null,
+        inherit:usingTemplate && inherit.checked,
+        empty:source==='#empty'
       }
       status.textContent=openExisting?'Opening…':'Creating…'
       try {
@@ -1500,21 +1506,52 @@ function openRenameDialog(trigger,ws) {
   const dialog=document.createElement('dialog')
   dialog.className='skill-editor'
   dialog.setAttribute('aria-labelledby','rename-dialog-title')
-  dialog.innerHTML='<form><h2 id="rename-dialog-title">Edit workspace</h2><label><span>Name <small>workspace display name</small></span><input name="name" required maxlength="100" class="prose"></label><p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn">Cancel</button></footer></form>'
-  const form=dialog.querySelector('form'), status=form.querySelector('[role=status]'), save=form.querySelector('[type=submit]'), id=trigger.dataset.wsRename
-  form.elements.name.value=trigger.dataset.name
-  form.elements.name.closest('label').insertAdjacentHTML('afterend','<label><span>Workspace definitions</span><select name="mode"><option value="local">Local · edit on this machine</option><option value="follow-template">Follow templates · replace definitions at startup</option></select></label>'
-    )
-  if(ws.repositoryRoot) form.elements.mode.closest('label').hidden=true
-  form.elements.mode.value=ws.mode
-  const picker=templatePicker(form,ws.availableTemplates,ws.templates,ws.templateSets)
-  const updateMode=()=>{
-    picker.box.hidden=form.elements.mode.value==='local'
-    form.querySelector('[name=importBoard]').closest('label').hidden=!picker.box.hidden
-  }
+  dialog.classList.add('ws-dialog')
   const imports=ws.availableTemplates.filter(id=>!ws.boards.includes(id))
-  picker.box.insertAdjacentHTML('afterend','<label><span>Import board</span><select name="importBoard"><option value="">Keep current boards</option>'+imports.map(id=>'<option value="'+esc(id)+'">'+esc(id)+'</option>').join('')+'</select></label>')
-  form.elements.mode.onchange=updateMode
+  dialog.innerHTML='<form><h2 id="rename-dialog-title">Edit workspace</h2>'
+    +'<label><span>Name</span><input name="name" required maxlength="100" class="prose"></label>'
+    +'<div class="ws-template">'+inheritanceControl()
+    +'<div data-links><label><span>Template</span><select name="template">'+workspaceTemplateOptions(ws)+'</select></label>'
+    +'<fieldset><legend>Boards that receive updates</legend><div data-boards></div></fieldset>'
+    +'<label class="check" hidden><input type="checkbox" name="replace"><span data-warning></span></label></div></div>'
+    +'<label><span>Import board</span><select name="importBoard"><option value="">Keep current boards</option>'+imports.map(id=>'<option value="'+esc(id)+'">'+esc(workspaceTemplateName(id))+'</option>').join('')+'</select></label>'
+    +'<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn">Cancel</button></footer></form>'
+  const form=dialog.querySelector('form'), status=form.querySelector('[role=status]'), save=form.querySelector('[type=submit]'), id=trigger.dataset.wsRename
+  const {name,inherit,template,importBoard,replace}=form.elements
+  name.value=trigger.dataset.name
+  const current=ws.templates[0], linked=ws.inheritedBoards||[]
+  inherit.checked=linked.length>0
+  if(current) template.value=current
+  const selected=()=>Array.from(form.querySelectorAll('[data-boards] input:checked'),el=>el.value)
+  function checkSelection() {
+    const boards=selected()
+    const changed=boards.filter(key=>ws.boards.includes(key) && (template.value!==current || !linked.includes(key)))
+    replace.checked=false
+    replace.required=inherit.checked && changed.length>0
+    replace.closest('label').hidden=!replace.required
+    form.querySelector('[data-warning]').textContent='Replace my current '+changed.map(workspaceTemplateName).join(', ')+' definitions at the next start.'
+    save.disabled=inherit.checked && !boards.length
+    status.textContent=save.disabled?'Choose a board or turn off inheritance.':''
+  }
+  function showTemplate() {
+    const keys=ws.templateSets?.[template.value]||[template.value]
+    form.querySelector('[data-boards]').innerHTML=keys.map(key=>{
+      const checked=current===template.value?linked.includes(key):true
+      const required=checked && !ws.boards.includes(key)
+      return '<label class="check"><input type="checkbox" value="'+esc(key)+'" '+(checked?'checked':'')+(required?' disabled':'')+'>'+esc(workspaceTemplateName(key))+(ws.boards.includes(key)?'':' · new')+'</label>'
+    }).join('')
+    checkSelection()
+  }
+  function updateMode() {
+    form.querySelector('[data-links]').hidden=!inherit.checked
+    importBoard.closest('label').hidden=inherit.checked || !imports.length
+    updateInheritanceHint(form,!!ws.repositoryRoot)
+    checkSelection()
+  }
+  form.querySelector('[data-boards]').onchange=checkSelection
+  template.onchange=showTemplate
+  inherit.onchange=updateMode
+  showTemplate()
   updateMode()
   save.innerHTML=buttonLabel('save','Save workspace')
   form.querySelector('footer [type=button]').onclick=()=>dialog.close()
@@ -1524,7 +1561,8 @@ function openRenameDialog(trigger,ws) {
     await once(save,async()=>{
       status.textContent='Saving…'
       try {
-        const result=await fetch('/api/workspaces/rename',{method:'POST',headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},body:JSON.stringify({workspace:id,name:form.elements.name.value,mode:form.elements.mode.value,templates:form.elements.mode.value==="local"?[]:picker.ids,importBoard:form.elements.mode.value==="local"?form.elements.importBoard.value:null})})
+        const result=await fetch('/api/workspaces/rename',{method:'POST',headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},body:JSON.stringify({workspace:id,name:form.elements.name.value,mode:inherit.checked?'follow-template':'local',
+          templates:inherit.checked?[template.value]:[],inheritedBoards:inherit.checked?selected():[],importBoard:inherit.checked?null:importBoard.value})})
         if(!result.ok) throw Error(await result.text())
         dialog.close()
         await renderWorkspaces(true)

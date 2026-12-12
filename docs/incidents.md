@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Creating a workspace mixed template choice with future updates
+
+**What happened.** The same template appeared as a copy and under “Follow templates”. The distinction was unclear. A refresh could replace the whole workspace on every startup, including boards the owner added.
+
+**Rule.** Offer each template once and make updates opt-in. Track revisions per inherited board. Test independent boards, shared documents, deleted boards and a repo checkout without generated files before changing refresh behavior.
+
 ## The CLI offered boards that could only receive handoffs
 
 **What happened.** With three boards in the demo, `kugg run` offered all three even though only one accepted new MCP cards. The CLI discarded the triggers returned by the server.

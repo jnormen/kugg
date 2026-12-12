@@ -46,7 +46,9 @@ internal static class BoardTemplate
             yield break;
         }
         var name = demo ? $"demo-{template}" : null;
-        yield return (template, Files(template, name).ToDictionary(f => f.Path, f => f.Text));
+        var standalone = Files(template, name).ToDictionary(f => f.Path, f => f.Text);
+        standalone.TryAdd("config.md", RepoConfig.BoardDefaults);
+        yield return (template, standalone);
     }
 
     public static IReadOnlyList<string> Ids { get; } = [.. Packaged.Where(f => f.Path == "board.yaml").Select(f => f.Board)];

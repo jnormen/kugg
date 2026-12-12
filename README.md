@@ -46,7 +46,7 @@ kugg dashboard
 
 On a fresh install, **Demo Workspace** opens with three linked boards. **Orchestrator** routes bugs and issues to **Bug Factory** and planned work to **Dark Factory**. Both paths meet in **Review**. Choose **Jobs** to start a card or **Boards** to see the workflow. Open **Settings → Overview** to manage repositories and edit boards.
 
-Upgrades keep your existing workspace selection. For an editable copy, choose **New workspace → Start with → Enterprise demo · 3 linked boards**. See the [enterprise demo guide](docs/workspace.md#enterprise-demo) for example requests and handoffs.
+Choose **New workspace → Start with → Enterprise template · 3 boards** for an independent copy of the demo workflow. Check **Inherit template updates** if you want Kugg to replace inherited board definitions when the template changes. You can turn updates off for individual boards in **Edit workspace**. See the [enterprise demo guide](docs/workspace.md#enterprise-demo) for example requests and handoffs.
 
 For a factory that belongs to one checkout, choose **New workspace → Storage → Repo · create in a Git repository** and enter its root folder. Kugg saves the definitions in `.kugg/workspaces/<id>/`. After cloning, choose **Repo · open existing workspace** and enter that workspace folder. Kugg remembers your choice locally and never scans other repositories. [See workspace storage and modes](docs/workspace.md#workspaces-own-the-boards).
 

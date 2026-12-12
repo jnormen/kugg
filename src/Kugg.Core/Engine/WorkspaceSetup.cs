@@ -5,31 +5,29 @@ namespace Kugg.Engine;
 /// <summary>Creates workspaces and imports their editable board definitions.</summary>
 internal static class WorkspaceSetup
 {
-    public static WorkspaceInfo Create(string name, WorkspaceInfo? copyFrom = null, string mode = Workspaces.LocalMode,
-        bool empty = false, List<string>? templates = null, string? repositoryRoot = null, string? preset = null)
+    public static WorkspaceInfo Create(string name, WorkspaceInfo? copyFrom = null, bool empty = false,
+        string? repositoryRoot = null, string? template = null, bool inherit = false)
     {
-        templates ??= [];
-        Workspaces.ValidateMode(mode, templates);
-        if (preset != null && (!BoardTemplate.Sets.ContainsKey(preset) || copyFrom != null || empty || mode != Workspaces.LocalMode || templates.Count != 0))
-            throw new InvalidDataException("A workspace preset must be the only source of a local workspace.");
-        if (copyFrom != null && (empty || mode == Workspaces.FollowTemplateMode))
-            throw new InvalidDataException("Choose a copy, an empty workspace, or followed templates.");
+        if (inherit && template == null)
+            throw new InvalidDataException("Choose a template to inherit.");
+        if (copyFrom != null && empty || template != null && (copyFrom != null || empty))
+            throw new InvalidDataException("Choose a template, an empty workspace or a copy.");
+        if (template != null) Workspaces.ValidateMode(Workspaces.FollowTemplateMode, [template]);
         using var hold = Workspaces.Exclusive();
-        if (repositoryRoot != null)
-        {
-            if (mode != Workspaces.LocalMode) throw new InvalidDataException("A repository workspace must use local mode.");
-            RepositoryWorkspace.RequireFreeCheckout(repositoryRoot);
-        }
+        if (repositoryRoot != null) RepositoryWorkspace.RequireFreeCheckout(repositoryRoot);
         var workspace = Workspaces.Create(name);
         try
         {
-            if (mode == Workspaces.FollowTemplateMode)
+            if (template != null)
             {
-                Workspaces.SetMode(workspace, mode, templates);
-                FirstStart.Refresh(workspace, templates);
+                if (inherit)
+                {
+                    Workspaces.SetMode(workspace, Workspaces.FollowTemplateMode, [template]);
+                    FirstStart.Refresh(workspace);
+                }
+                else FirstStart.InstallCopy(workspace, template);
             }
             else if (copyFrom != null) CopyBoards(copyFrom, workspace);
-            else if (preset != null) FirstStart.Refresh(workspace, [preset]);
             else if (!empty)
             {
                 BoardInstaller.Create(workspace.Folder, FirstStart.DefaultBoard);
@@ -90,12 +88,13 @@ internal static class WorkspaceSetup
         }
     }
 
-    public static WorkspaceInfo Edit(WorkspaceInfo workspace, string name, string? mode, List<string>? templates, string? importBoard)
+    public static WorkspaceInfo Edit(WorkspaceInfo workspace, string name, string? mode, List<string>? templates, string? importBoard,
+        List<string>? inheritedBoards = null)
     {
         using var hold = Workspaces.Exclusive();
         RepositoryWorkspace.ValidateFiles(workspace);
-        if (workspace.RepositoryRoot != null && mode == Workspaces.FollowTemplateMode)
-            throw new InvalidDataException("A repository workspace must use local mode.");
+        if (workspace.RepositoryRoot != null && mode == Workspaces.FollowTemplateMode && inheritedBoards == null)
+            throw new InvalidDataException("Select the boards that may receive updates in this repository.");
         if (mode != null) Workspaces.ValidateMode(mode, templates ?? []);
         var manifest = Workspaces.ManifestPath(workspace.Folder);
         var manifestName = Path.GetFileName(manifest);
@@ -108,12 +107,12 @@ internal static class WorkspaceSetup
             if (!string.IsNullOrEmpty(importBoard))
             {
                 if ((mode ?? Workspaces.Settings(workspace).Mode) != Workspaces.LocalMode)
-                    throw new InvalidDataException("Choose local mode to import an editable board.");
+                    throw new InvalidDataException("Turn off template updates to import a board here.");
                 if (!BoardTemplate.Ids.Contains(importBoard) || File.Exists(Path.Combine(Workspaces.BoardFolder(workspace, importBoard), "board.yaml")))
                     throw new InvalidDataException("Choose a template that has not been imported.");
                 StageImport(workspace, image, importBoard, manifest, paths);
             }
-            if (mode != null) Workspaces.SetMode(image, mode, templates ?? []);
+            if (mode != null) Workspaces.SetMode(image, mode, templates ?? [], inheritedBoards);
             var edited = Workspaces.Rename(image, name);
             paths.Add(manifestName);
             WorkspaceFiles.Publish(workspace, image, paths);
