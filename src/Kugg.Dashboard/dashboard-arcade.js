@@ -235,10 +235,11 @@ function jobMonitor(dialog) {
     for (const {job, repo, live} of jobs) {
       const [state, tone] = cardStatus(job, live)
       const key = JSON.stringify([repo.id, job.id])
-      if (tone === 'run' || tone === 'warn') watched.add(key)
+      // A failed card waits in the owner's column until it is resumed or cancelled: it is not over.
+      if (tone === 'run' || tone === 'warn' || (tone === 'stop' && !job.ended)) watched.add(key)
       if (watched.has(key)) rows.push({job, repo, state, tone, key})
     }
-    rows.sort((a, b) => (b.tone === 'warn') - (a.tone === 'warn') || ms(b.job.created) - ms(a.job.created))
+    rows.sort((a, b) => (b.tone === 'warn' || b.tone === 'stop') - (a.tone === 'warn' || a.tone === 'stop') || ms(b.job.created) - ms(a.job.created))
     $('star-count').textContent = rows.length
     const focus = list.contains(document.activeElement) && document.activeElement.dataset.key
     setHtml(list, rows.map(({job, repo, state, tone, key}) =>

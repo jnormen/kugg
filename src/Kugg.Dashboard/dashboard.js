@@ -74,7 +74,11 @@ const seenStages = new Map()
 const laneOf = new Map()   // card key → lane it was drawn in, to spot moves
 
 // A CSS identifier per card, unique across repos: "card-<repo>-<job>".
-const transitionName = (repo, job) => `card-${repo.id}-${job.id}`.replace(/[^a-zA-Z0-9_-]/g, '_')
+// A card keeps one name on every board it visits, so a handoff glides it to the next board the way
+// a step glides it to the next lane. The name comes from where the card started, not where it is.
+const transitionName = (repo, job) => repo.workspaceId
+  ? `card-${JSON.parse(originOf(repo, job.id)).join('-')}`.replace(/[^a-zA-Z0-9_-]/g, '_')
+  : `card-${repo.id}-${job.id}`.replace(/[^a-zA-Z0-9_-]/g, '_')
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 // Entrances. The board brings each column in with its cards already visible. The
@@ -161,7 +165,8 @@ function swapBoard(html, jobs) {
   let structural = false
   for (const e of jobs) {
     const key = transitionName(e.repo, e.job)
-    const lane = laneKey(e)
+    // The board is part of the place: two boards may name a lane alike.
+    const lane = JSON.stringify([e.repo.id, laneKey(e)])
     drawn.add(key)
     if (!laneOf.has(key)) structural = true
     else if (laneOf.get(key) !== lane) moved.push(key)
@@ -175,6 +180,14 @@ function swapBoard(html, jobs) {
     const board = $('board'), active = board.contains(document.activeElement) ? document.activeElement : null
     const held = active?.closest('.card')
     updateBoardNodes(board,html)
+    // Two cards with one name would cancel the whole transition: while a card is listed on both
+    // boards of a handoff, only the first keeps the name.
+    const named = new Set()
+    for (const card of board.querySelectorAll('article.card')) {
+      const name = card.style.viewTransitionName
+      if (named.has(name)) card.style.viewTransitionName = 'none'
+      else named.add(name)
+    }
     if (held && document.activeElement!==active) {
       const next = [...board.querySelectorAll('.card')].find((c) => c.dataset.repo === held.dataset.repo && c.dataset.job === held.dataset.job)
       const same = next && [...next.querySelectorAll('button')].find((b) => b.className === active.className)
@@ -182,7 +195,7 @@ function swapBoard(html, jobs) {
       target?.focus({ preventScroll: true })
     }
     tick()
-    for (const key of moved) document.querySelector(`.card[style="view-transition-name:${key}"]`)?.classList.add('moved')
+    for (const card of board.querySelectorAll('article.card')) if (moved.includes(card.style.viewTransitionName)) card.classList.add('moved')
     board.querySelectorAll('.lane').forEach(l => {
       const count = l.querySelector('.count')
       if (count && counts.has(l.dataset.lane) && counts.get(l.dataset.lane) !== count.textContent) {

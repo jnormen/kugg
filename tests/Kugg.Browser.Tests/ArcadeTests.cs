@@ -120,6 +120,35 @@ public sealed class ArcadeTests(BrowserFixture browser)
     }
 
     [Fact]
+    public async Task FailedCardWaitingForItsOwnerIsListed()
+    {
+        await using var context = await browser.NewContextAsync(390);
+        var page = await context.NewPageAsync();
+        await page.Clock.InstallAsync();
+        await page.GotoAsync("/demo#view-boards");
+        await Expect(page.Locator(".card[data-job]").First).ToBeVisibleAsync();
+        await page.EvaluateAsync("""
+            () => {
+              const repo = data.repos.find(r => r.jobs.some(e => e.live))
+              const failed = structuredClone(repo.jobs.find(e => e.live)), over = structuredClone(failed)
+              Object.assign(failed.job, {id:'7-heron', title:'Heron count', stage:'failed', ended:null})
+              Object.assign(over.job, {id:'8-otter', title:'Otter count', stage:'failed', ended:'2021-01-02T00:00:00Z'})
+              failed.live = over.live = false
+              for (const r of data.repos) r.jobs = []
+              repo.jobs = [failed, over]
+              render()
+            }
+            """);
+        await page.Locator("#arcade").ClickAsync();
+        var rows = page.Locator("#star-jobs button");
+        await Expect(rows).ToHaveCountAsync(1);
+        await Expect(rows).ToContainTextAsync("Heron count");
+        await Expect(rows).ToContainTextAsync("Failed");
+        await Expect(page.Locator("#star-count")).ToHaveTextAsync("1");
+        await BrowserLayout.CheckAsync(page, "game with a failed card");
+    }
+
+    [Fact]
     public async Task BlockedAudioDoesNotPreventPlay()
     {
         await using var context = await browser.NewContextAsync(390);

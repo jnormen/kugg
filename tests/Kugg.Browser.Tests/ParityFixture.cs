@@ -414,6 +414,43 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         await CheckAsync("[...doc.querySelectorAll('.c-path .visit')].map(el => el.title)", new object?[] { "Visit the pond — done", "Go downstream — running" }, "custom step names in visit order");
         await CheckAsync("[...doc.querySelectorAll('.c-path .visit')].map(el => el.textContent)", new object?[] { "🦆", "🛶" }, "a step uses the icon its members share, otherwise its column icon");
         await CheckAsync("[...doc.querySelectorAll('.c-crew .member')].map(el => [el.textContent, el.title])", new object?[] { new object?[] { "🔭", "watcher — running" }, new object?[] { "🧭", "pilot — not started" } }, "custom agent icons in the step the card is in");
+        await DefineAsync("""
+        const river = {...pond, id:'river', workspaceId:'river',
+          columns:[{name:'The delta', icon:'🌊', steps:['drift'], states:[]}],
+          stepDefinitions:{drift:{name:'Drift along', agents:['watcher']}}, jobs:[]}
+        board.repos = [pond, river]
+        """);
+        await page.EvaluateAsync("draw()");
+        await DefineAsync("""
+        const pondName = page.getComputedStyle(doc.querySelector('.lane[aria-label="The river"] .card')).viewTransitionName
+        const handed = () => doc.querySelector('.lane[aria-label="The delta"] .card')
+        pond.jobs = []
+        river.jobs = [{...entry, job:{...pondJob, id:pondJob.id + '~pond', stage:'drift'}}]
+        active = null
+        page.render()
+        const handoffEffects = active?.ready.then(() => ['old', 'new'].map(side =>
+          page.getComputedStyle(doc.documentElement, '::view-transition-' + side + '(' + pondName + ')').animationName))
+        """);
+        await CheckAsync("!!active", !reduced, "browser transition on a handoff to another board");
+        await page.EvaluateAsync("active?.ready");
+        await CheckAsync("page.getComputedStyle(handed()).viewTransitionName === pondName", true, "a card keeps its identity on the board it is handed to");
+        await CheckAsync("handed().classList.contains('moved')", true, "a handed-over card is marked as arrived");
+        if (!reduced)
+        {
+            await CheckAsync("handoffEffects.then(names => names.length === 2 && !names.includes('card-out') && !names.includes('card-in') && !names.includes('none'))", true, "the card glides between boards instead of fading out and in");
+            await page.EvaluateAsync("active.finished");
+        }
+        await DefineAsync("""
+        pond.jobs = [{...entry, job:pondJob}]
+        """);
+        await page.EvaluateAsync("draw()");
+        await CheckAsync("[...doc.querySelectorAll('#board .card')].map(card => page.getComputedStyle(card).viewTransitionName === pondName)", new object?[] { true, false }, "a card listed on both boards of a handoff shares its transition name with no other card");
+        await DefineAsync("""
+        river.jobs = []
+        pond.jobs = [{...entry, job:pondJob}]
+        board.repos = [pond]
+        """);
+        await page.EvaluateAsync("draw()");
         await DefineAsync("pondJob.actions = [{id:'stop', label:'Stop run'}]");
         await page.EvaluateAsync("draw()");
         await DefineAsync("const stop = doc.querySelector('.card .c-end [data-stop]')");
