@@ -54,7 +54,7 @@ public sealed class KuggUpdater
         // Only a command-line override can resolve a relative path against the current checkout.
         _feed = source.ToLowerInvariant() switch
         {
-            "github" => GitHubRelease.Latest,
+            "github" or "https://jnormen.github.io/kugg/index.json" => GitHubRelease.Latest,
             "off" => "",
             _ when feed != null && Directory.Exists(source) => Path.GetFullPath(source),
             _ => source,

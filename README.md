@@ -26,47 +26,15 @@ A **workspace** groups repositories, boards and jobs. Try the demo board, build 
 
 ## Installation
 
-Install the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) and [Git](https://git-scm.com/downloads). To run agent tasks, install and sign in to a supported agent CLI. You can try the dashboard first.
+Install Kugg globally from the GitHub-hosted NuGet feed with the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0).
 
-### Install from GitHub Releases
-
-**macOS and Linux** · Run this in a terminal to install or upgrade the global CLI from the [latest release](https://github.com/jnormen/kugg/releases/latest). No GitHub login or repository checkout is required.
-
-```bash
-curl -fsSL https://github.com/jnormen/kugg/releases/latest/download/install.sh | bash
-kugg --version
+```sh
+dotnet tool install -g Kugg.Cli --source "https://jnormen.github.io/kugg/index.json"
 ```
 
-The [installer](tools/install.sh.in) downloads the package for its release, checks its SHA-256 digest and calls the .NET SDK. The temporary directory is removed on exit. To inspect the script before running it, download it from the release page.
+Run `kugg` to get started on Windows, macOS or Linux. No GitHub account or local clone is required.
 
-**Windows PowerShell** · The following commands download the release manifest, verify the CLI package and install it for your user account.
-
-```powershell
-$releases = 'https://github.com/jnormen/kugg/releases'
-$info = Invoke-RestMethod "$releases/latest/download/kugg.json"
-$version = $info.version
-if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
-$dir = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))
-try {
-    $package = "Kugg.Cli.$version.nupkg"
-    $file = Join-Path $dir.FullName $package
-    Invoke-WebRequest "$releases/download/v$version/$package" -OutFile $file
-    if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $info.sha256) { throw 'Checksum mismatch' }
-    dotnet tool update --global Kugg.Cli --version $version --source $dir.FullName
-    if ($LASTEXITCODE) { throw 'Installation failed' }
-    kugg --version
-} finally {
-    Remove-Item -LiteralPath $dir.FullName -Recurse -Force
-}
-```
-
-If the shell cannot find `kugg`, reopen your terminal and check that the .NET tools directory is on `PATH` (`$HOME/.dotnet/tools` on macOS and Linux, `%USERPROFILE%\.dotnet\tools` on Windows).
-
-The CLI includes a local worker. To install or upgrade a [separate worker](docs/runners.md) on macOS or Linux, use the same installer with the `runner` argument.
-
-```bash
-curl -fsSL https://github.com/jnormen/kugg/releases/latest/download/install.sh | bash -s -- runner
-```
+Already have Kugg? Replace `install` with `update` to switch an existing installation to the GitHub build.
 
 ## Quick start
 
@@ -78,7 +46,7 @@ kugg dashboard
 
 Choose a workspace to see **Jobs** or use its **Boards** shortcut to view the board. Open **Settings → Overview** to manage repositories and edit boards. To keep your own changes to the demo template, create a **Local** workspace and import the template there.
 
-Run `kugg` in an interactive terminal for guided setup. On first use it installs the `/factory` skill and registers the `kugg mcp` bridge with your agent CLIs. You can then type `/factory <your task>` in an agent chat or start a card from a project directory.
+For coding tasks, install [Git](https://git-scm.com/downloads) and sign in to a supported agent CLI. Run `kugg` in an interactive terminal for guided setup. On first use it installs the `/factory` skill and registers the `kugg mcp` bridge with your agent CLIs. You can then type `/factory <your task>` in an agent chat or start a card from a project directory.
 
 ```sh
 kugg run "Add pagination to the orders API"
@@ -100,39 +68,19 @@ In **Jobs**, **Create** puts a card in the board’s configured entry column. Us
 
 ## Updates
 
-After a successful push to `main`, the next interactive launch of the globally installed `kugg` checks [GitHub Releases](https://github.com/jnormen/kugg/releases/latest). When a newer version is available, Kugg verifies the package and updates itself. Run `kugg` again to start the new version. Already running sessions and individual commands such as `kugg run` do not update in the background.
+The global `kugg` command checks [GitHub Releases](https://github.com/jnormen/kugg/releases/latest) on interactive startup. It verifies and installs a newer version automatically. After an update, run `kugg` again. Running sessions keep their version.
 
-```sh
-kugg update --check    # report the latest version
-kugg update            # install it now
-```
-
-If you installed a build from before GitHub Releases, run the [installer](#install-from-github-releases) once to switch. Upgrade standalone runners separately.
-
-To disable automatic updates, set `KUGG_NUGET_FEED=off`. For a private installation, set it to an absolute path to trusted packages or an HTTPS NuGet v3 index with anonymous read access. Override the setting for one check using `kugg update --source github`. When the update check cannot reach GitHub, Kugg continues with the installed version.
+Use `kugg update --check` to check manually or `kugg update` to install now. Set `KUGG_NUGET_FEED=off` to disable automatic checks. See [update sources](docs/architecture.md#update-sources) for other options.
 
 ## GitHub Actions
 
-[Build Kugg](https://github.com/jnormen/kugg/actions/workflows/build.yml) runs on pushes to `main` or `master`, pull requests, tags starting with `v` and manual runs. The [workflow](.github/workflows/build.yml) builds the Release solution with Aspire, runs all non-browser tests and a Chrome smoke suite, then installs and checks both packages on a temporary machine. Manually pushed version tags and manual runs with **Run the full Chrome suite** selected run every Chrome test.
+[Build Kugg](https://github.com/jnormen/kugg/actions/workflows/build.yml) builds and tests the solution, including Aspire. Each successful push at the tip of `main` publishes both tools to [GitHub Releases](https://github.com/jnormen/kugg/releases) and updates the [NuGet index](https://jnormen.github.io/kugg/index.json). The version is `0.2.<run number>`.
 
-**Publishing** · Only a successful push at the tip of `jnormen/kugg`’s `main` branch publishes a [GitHub Release](https://github.com/jnormen/kugg/releases). The workflow uses `0.2.<run number>` for both packages and creates the matching tag at the tested commit. Other workflow runs can leave gaps in the sequence. No manual version bump, tag or NuGet feed is required.
-
-### Install a GitHub Actions build
-
-For testing a particular build, sign in to GitHub, open its run and download **kugg-nuget** under **Artifacts**. Extract it into an empty folder called `nuget`. From its parent directory, run `dotnet tool install --tool-path ./test-tools Kugg.Cli --source ./nuget`. Only install builds you trust. These temporary artifacts expire after 30 days. Release downloads are stored separately.
+To start a test build, open **Actions → Build Kugg → Run workflow**. Select **Run the full Chrome suite** for all browser tests. Manual runs and pull requests only produce temporary build artifacts. The 30-day artifact limit does not apply to releases.
 
 ## Build from source
 
-Run these commands from the folder containing `Kugg.slnx`.
-
-```sh
-dotnet build Kugg.slnx -c Release
-dotnet pack src/Kugg.Cli -c Release --no-build -o artifacts
-dotnet tool install --tool-path ./artifacts/tools Kugg.Cli --source ./artifacts
-./artifacts/tools/kugg --help
-```
-
-To run directly from source, use `dotnet run --project src/Kugg.Cli -- --help`.
+Run `dotnet build Kugg.slnx -c Release` from the repository root. To try the CLI directly, use `dotnet run --project src/Kugg.Cli -- --help`.
 
 ### Run from a checkout
 
@@ -140,7 +88,7 @@ Run `./start.sh` on macOS or Linux, or `./start.ps1` in PowerShell. This starts 
 
 ### Connect to a server
 
-Use `kugg connect <url>` to change the server for the CLI and its MCP clients. Use `kugg runner` to run a worker and `kugg connect local` to switch back to local startup.
+Use `kugg connect <url>` to change the server for the CLI and its MCP clients. Use `kugg runner` to run a worker and `kugg connect local` to switch back to local startup. The [runner guide](docs/runners.md) covers installing a separate worker.
 
 ### Packaged skills
 

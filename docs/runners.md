@@ -20,6 +20,16 @@ Both programs ship from the Kugg solution. [Architecture](architecture.md) has t
 Today the server listens on localhost only and has no login, so server and runners are on one
 machine, or reach each other through a tunnel you trust.
 
+## Install a separate runner
+
+The CLI already includes a local worker. On a machine that needs a standalone worker, install the matching runner from the same feed.
+
+```sh
+dotnet tool install -g Kugg.Runner --source "https://jnormen.github.io/kugg/index.json"
+```
+
+Use `update` in place of `install` to upgrade the standalone runner.
+
 ## What happens to a card
 
 1. A card is started on the page or with `create_card`. The server puts its first step in the queue.

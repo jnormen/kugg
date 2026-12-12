@@ -548,10 +548,12 @@ public sealed class KuggCliTests : IDisposable
         Assert.Equal(valid, (await updater.GetLatestStableAsync(TestContext.Current.CancellationToken)).Ok);
     }
 
-    [Fact]
-    public async Task GitHub_manifest_requires_a_hash_and_never_falls_back_to_other_feeds()
+    [Theory]
+    [InlineData("github")]
+    [InlineData("https://jnormen.github.io/kugg/index.json")]
+    public async Task GitHub_manifest_requires_a_hash_and_never_falls_back_to_other_feeds(string source)
     {
-        var updater = new KuggUpdater(feed: "github", httpFactory: () => new HttpClient(new StubHttpHandler(req =>
+        var updater = new KuggUpdater(feed: source, httpFactory: () => new HttpClient(new StubHttpHandler(req =>
         {
             Assert.Equal(GitHubRelease.Latest, req.RequestUri!.AbsoluteUri);
             return JsonResponse("""{"version":"0.2.21"}""");

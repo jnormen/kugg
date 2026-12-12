@@ -339,6 +339,12 @@ server it runs, and a worker started by hand gets it from its environment
 | `kugg update` | Checks for and installs a newer `Kugg.Cli` version from [GitHub Releases or the configured source](../README.md#updates) |
 | `kugg connect <url \| local>` | Switches the CLI and every MCP client between a shared Kugg server and local auto-start |
 
+### Update sources
+
+The global CLI checks GitHub Releases on interactive startup. The release manifest identifies the version and SHA-256 digest. The installer downloads that version from its tag and verifies the digest before updating. For a one-time check use `kugg update --check --source github`.
+
+Set `KUGG_NUGET_FEED` to `off` to disable automatic checks, to an absolute directory for offline packages or to an HTTPS NuGet v3 index with anonymous read access and a package base address. A command-line `--source` overrides this setting. The official GitHub Pages index uses registration metadata pointing to versioned packages in Releases. Kugg uses the matching GitHub manifest for its own updates.
+
 ### Start scripts
 
 `./start.sh` and `./start.ps1` invoke `Kugg.Cli` from source. With no arguments they run `kugg start`. Use `dashboard` to open Workspaces and `down` to stop the local server. Run `aspire run` from the same directory for the AppHost and telemetry dashboard.
@@ -372,7 +378,7 @@ skips the secrets scan and the approver escalates every card.
 
 The Kugg solution, test runner configuration, AppHost, Docker context and source packages share a single root. The CLI, server and worker use the same skills embedded by Kugg.Core. The tests locate `Kugg.slnx` and compare packaged skill files with the Kugg sources. No parent checkout, company plugin or organization-specific feed is required.
 
-The [GitHub Actions workflow](../.github/workflows/build.yml) runs in [jnormen/kugg](https://github.com/jnormen/kugg). It tests the solution, packs both tools and checks installation from those packages before uploading the build artifact. A separate publish job on the main branch creates the release from the same packages. The [release checklist](spec-delad-server.html#flytt) covers testing a fresh clone and upgrading the installed tool.
+The [GitHub Actions workflow](../.github/workflows/build.yml) runs in [jnormen/kugg](https://github.com/jnormen/kugg). It tests the solution, packs both tools and checks installation from those packages before uploading the build artifact. The release job publishes the tested packages from the main branch. The feed job then publishes the latest NuGet registration metadata to GitHub Pages. The [release checklist](spec-delad-server.html#flytt) covers testing a fresh clone and upgrading the installed tool.
 
 ### Deployment modes under consideration
 
@@ -402,7 +408,7 @@ flowchart TD
 | --- | --- | --- |
 | Built | Configurable boards, frozen card versions, runner queue, local file storage and SignalR | Test the same board key in two workspaces and reconnect a dashboard after an update. |
 | Built | Standalone `Kugg.Cli`, MCP bridge, `wait_card`, local server and external workers | The CLI runs and follows cards. Board creation and editing use the dashboard or YAML. |
-| Verified on GitHub Actions | CLI and worker packages | [Install from GitHub Releases](../README.md#install-from-github-releases). The main branch publishes the tested packages, installer and CLI checksum manifest. |
+| Verified on GitHub Actions | CLI and worker packages | [Install from GitHub Releases](../README.md#installation). The main branch publishes the tested packages and CLI checksum manifest. |
 | Built locally | Server image | Build and test the [container](#the-server-in-a-container) separately. |
 | Shared deployment | User and runner identities, server-side workspace and board permissions | Verify access for two users and two workspaces, including direct API, MCP, files and SignalR requests. |
 | Proposed shared storage | PostgreSQL through EF Core, transactional notification outbox and artifact storage | Import a file-backed factory, resume a waiting card, recover a lease after restart and restore a backup. |
