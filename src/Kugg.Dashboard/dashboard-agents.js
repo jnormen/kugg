@@ -174,26 +174,34 @@ const FactoryAgents = (() => {
       await post('run',{...body,confirm:true})
     await refresh()
   }
+  // Optimizing runs from the owner's agent CLI over MCP: the CLI is the one their session uses, so the
+  // dashboard only helps to word the request. A schedule is an agent of its own.
   async function optimize() {
     try {
       const data=await get(true)
       if(!data.local) throw Error('SkillOpt needs a local dashboard host with access to the project’s CLI sessions.')
-      const choices=data.agents.filter(a=>a.spec?.task==='skillopt')
-      if(!choices.length) return await edit(null,true,data)
-      const d=modal('Optimize a skill',`<label>SkillOpt agent<select>${options(choices.map(a=>[a.id,a.spec.name+' · '+a.spec.skill]))}</select></label>
-        <p data-risk></p><footer>${button('run','Run now','primary')+button('new','New optimizer')+button('close','Cancel')}</footer>`)
-      const select=d.querySelector('select'), current=()=>choices.find(a=>a.id===select.value)
-      select.onchange=()=>{d.querySelector('[data-risk]').innerHTML=risk(current().spec);d.querySelector('button').disabled=!!active(current())}
-      select.onchange()
+      const repos=data.repositories||[]
+      const name=path=>path.split(/[\\/]/).filter(Boolean).pop()
+      const d=modal('Optimize a skill',`<p>Paste this into your agent CLI. It starts one optimizer run over MCP with that CLI, shows what it suggests and asks before it changes the skill.</p>
+        <div class="skill-row"><label>Target skill<select name="skill">${options(data.skills.map(v=>[v.id,v.id+' · '+v.scope]))}</select></label>
+        ${repos.length>1?`<label>Repository<select name="repository">${options(repos.map(v=>[name(v),v]))}</select></label>`:''}</div>
+        <label>Prompt<textarea name="prompt" readonly rows="3" class="ag-prompt"></textarea></label>
+        <p class="ag-note">The run reads up to five sessions started in the repository in the last 72 hours. The provider may receive excerpts, project context and skill instructions. Each run can incur charges.</p>
+        ${data.skillOpt.installed?'':'<p class="ag-note">SkillOpt is not installed on this server yet.</p>'}
+        <footer><button type="button" class="btn primary" data-agent-action="copy" data-label="Copy prompt">Copy prompt</button>${data.skillOpt.installed?'':button('install','Install SkillOpt')}${button('schedule','Run on a schedule…')+button('close','Close')}</footer>`)
+      const q=key=>d.querySelector('[name='+key+']')
+      const write=()=>{q('prompt').value=`/factory optimize the skill ${q('skill').value} in workspace ${activeWorkspace}`+(q('repository')?` for repository ${q('repository').value}`:'')}
+      d.onchange=write
+      write()
       d.onclick=e=>{
         const b=e.target.closest('button')
         if(!b) return
         once(b,async()=>{
-          const cmd=b.dataset.agentAction, a=current()
-          if(cmd==='run') await post('run',{id:a.id,revision:a.revision,confirm:true})
+          const cmd=b.dataset.agentAction
+          if(cmd==='copy') return copyToClipboard(q('prompt').value,b)
+          if(cmd==='install') { if(await install()) { d.close(); await optimize() } return }
           d.close()
-          if(cmd==='new') await edit(null,true,data)
-          if(cmd==='run') goToList()
+          if(cmd==='schedule') await edit(null,true,data)
         }).catch(showError)
       }
     } catch(e) { showError(e) }

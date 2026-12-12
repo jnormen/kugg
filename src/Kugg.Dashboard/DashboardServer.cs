@@ -340,6 +340,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         builder.Services.AddSingleton(Index);
         builder.Services.AddSingleton(FilesApi);
         builder.Services.AddSingleton(Queue);
+        builder.Services.AddSingleton(new AgentHost(() => _scheduler ?? throw new InvalidOperationException("The dashboard is still starting."), OwnRunner, RunnerClock));
         builder.Services.AddSingleton(AgentCards = new McpCards(Index, Runs, Url, new(Agents, Queue, !OwnRunner)) { FirstLook = FirstLookSeconds });
         builder.Services.AddMcpServer(options => options.ServerInfo = new() { Name = "kugg", Version = Version })
             .WithHttpTransport(options => options.Stateless = true)

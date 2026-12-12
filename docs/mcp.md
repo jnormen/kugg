@@ -26,6 +26,7 @@ The following tools read factory state:
 | `read_card_file` | One file from the card's artifact directory |
 | `get_insights` | Cost, tokens, timing, rework and how often a step sends a card back or waits for its owner. Pass `board` for one board and optionally `days`. Omitting `board` aggregates all boards on the server. |
 | `list_memory` | The standing decisions for a board |
+| `get_skill_optimization` | Follows an optimizer run: status, report and its suggestion when it made one |
 | `list_skill_proposals` | What optimizer runs suggest for skills in a workspace: scores, proposed edits, the full proposed instructions and whether each is applied |
 
 ### Choose the destination
@@ -43,6 +44,7 @@ These tools change workspace and board configuration:
 | `attach_repository` | Attaches a local checkout to a global workspace. Disconnect a repo workspace in the dashboard before reassigning its checkout. |
 | `detach_repository` | Removes a checkout from a global workspace. A repo workspace keeps its checkout until you disconnect the workspace. |
 | `save_memory` | Creates or updates a standing decision for a board |
+| `optimize_skill` | Starts one optimizer run for a skill with the session's CLI, after the person agreed to session analysis. Changes no skill |
 | `apply_skill_proposal` | Writes an optimizer suggestion to the workspace's copy of the skill. The skill's header is kept |
 | `revert_skill_proposal` | Puts the workspace's skill back as it was before the suggestion. Refused when the skill was edited since |
 

@@ -60,3 +60,5 @@
 .ag-proposal pre {margin:8px 0 0}
 .ag-list small.ag-waiting {color:var(--accent)}
 .ag-proposal details {border:0;padding:0}
+.ag-prompt {font:13px/1.6 var(--mono);resize:none}
+.ag-note {font-size:13px;line-height:1.5;color:var(--muted)}

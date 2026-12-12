@@ -129,8 +129,80 @@ internal static class SkillProposals
 /// <summary>Optimizer suggestions over MCP: read what a run proposes for a skill, apply it to the
 /// workspace's copy after the owner agrees, and undo it.</summary>
 [McpServerToolType]
-internal sealed class SkillProposalTools(BoardIndex index)
+internal sealed class SkillProposalTools(BoardIndex index, AgentHost host)
 {
+    private const string Consent = "Tell the person first: SkillOpt reads up to five of their recent CLI sessions in this repository from the last 72 hours and may send excerpts, project context and the skill's instructions to the model provider, and the run makes several model calls that can cost money. Call again with confirmed: true after they agree.";
+
+    [McpServerTool(Name = "optimize_skill", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
+    [Description("Start one optimizer run for a skill in a workspace, evaluated with this session's agent CLI on the dashboard's machine. It changes no skill: it may leave a suggestion to read and apply. Returns the agent and run to follow with get_skill_optimization. Needs SkillOpt installed on the dashboard host and the person's agreement to session analysis (confirmed).")]
+    public SkillOptimization OptimizeSkill(
+        [Description("The workspace's ID from list_workspaces.")] string workspace,
+        [Description("The skill's ID, for example workflow/spec.")] string skill,
+        [Description("The agent CLI this session runs in: claude, codex or copilot. The optimizer evaluates the skill with it.")] string cli,
+        [Description("True only after the person agreed to the session analysis and its cost.")] bool confirmed = false,
+        [Description("The repository whose sessions are read: its name or path from list_workspaces. Leave out when the workspace has one.")] string? repository = null,
+        [Description("Whose session history to read: claude or codex. Leave out to read this CLI's own.")] string? source = null,
+        [Description("The model to evaluate with. Leave out for the CLI's own.")] string? model = null) =>
+        McpErrors.Explained(() =>
+        {
+            var ws = Find(workspace);
+            if (!host.Local) throw new InvalidOperationException("SkillOpt needs a dashboard on the machine that holds the CLI sessions.");
+            if (!SkillOpt.Installed) throw new InvalidOperationException("SkillOpt is not installed on the dashboard host. Run 'kugg skillopt install', or choose Install SkillOpt under Agents.");
+            if (!confirmed) throw new InvalidOperationException(Consent);
+            source ??= cli is "claude" or "codex" ? cli
+                : throw new InvalidDataException("Say whose session history to read: source claude or codex.");
+            var present = WorkspaceRepos.Of(ws).Where(r => Directory.Exists(r.Path)).ToList();
+            var checkout = repository == null
+                ? present.Count == 1 ? present[0] : throw new InvalidDataException("Name the repository: " + string.Join(", ", present.Select(r => r.Name)) + ".")
+                : present.FirstOrDefault(r => r.Path == repository || r.Identity == repository
+                    || string.Equals(r.Name, repository, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(Path.GetFileName(r.Path), repository, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new InvalidDataException($"Repository '{repository}' is not attached to this workspace on this machine.");
+            var id = "optimize-" + System.Text.RegularExpressions.Regex.Replace(skill.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+            if (id.Length > 63) id = id[..63].TrimEnd('-');
+            var spec = new AgentSpec("Optimize " + skill, "local", cli, string.IsNullOrWhiteSpace(model) ? "automatic" : model,
+                "skillopt", Repository: checkout.Path, Skill: skill, Source: source);
+            var document = AgentDocument.Read(new AgentDefinition("Agent", id, spec).Yaml(), "");
+            SkillOpt.Target(ws, spec);
+
+            using var hold = Workspaces.Exclusive();
+            var store = new AgentStore(ws);
+            // One optimizer per skill: a later request with another CLI or model updates it.
+            var existing = store.Ids().Contains(id) ? store.Get(id) : null;
+            if (existing is { Definition.Spec.Task: not "skillopt" })
+                throw new InvalidOperationException($"An agent named {id} already exists and is not an optimizer.");
+            if (existing?.Revision != document.Revision) store.Save(document, existing?.Revision, host.Clock.GetUtcNow());
+            host.Scheduler().Start(ws, document, "mcp");
+            return Describe(ws, id, store.State(id).Runs[0]);
+        });
+
+    [McpServerTool(Name = "get_skill_optimization", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Follow an optimizer run: waits until it ends or the window elapses, then returns its status, its report with scores and proposed edits, and its suggestion when it made one. While status is running or queued, call again. Show a suggestion and any warning to the person before apply_skill_proposal.")]
+    public Task<SkillOptimization> GetSkillOptimization(
+        [Description("The workspace's ID from list_workspaces.")] string workspace,
+        [Description("The agent's ID from optimize_skill.")] string agent,
+        [Description("The run's ID from optimize_skill.")] string run,
+        [Description("Maximum seconds to wait for the run to end (0-50, default 40).")] int seconds = 40,
+        CancellationToken token = default) =>
+        McpErrors.ExplainedAsync(async () =>
+        {
+            var ws = Find(workspace);
+            var until = host.Clock.GetUtcNow() + TimeSpan.FromSeconds(Math.Clamp(seconds, 0, 50));
+            while (true)
+            {
+                AgentRun current;
+                using (Workspaces.Exclusive())
+                    current = new AgentStore(ws).State(agent).Runs.FirstOrDefault(r => r.Id == run)
+                        ?? throw new InvalidOperationException("This run is no longer in the agent's history.");
+                if (current.Ended != null || host.Clock.GetUtcNow() >= until) return Describe(ws, agent, current);
+                await Task.Delay(TimeSpan.FromSeconds(1), token);
+            }
+        });
+
+    private static SkillOptimization Describe(WorkspaceInfo ws, string agent, AgentRun run) => new(agent, run.Id, run.Status,
+        run.Ended != null, run.Report, run.Proposal?.Skill, run.Proposal?.Status, run.Proposal?.Body,
+        run.Proposal == null ? null : Warning(ws));
+
     [McpServerTool(Name = "list_skill_proposals", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("The suggestions optimizer runs have made for skills in a workspace, newest first: the agent and run that made it, the skill, whether it is pending or applied, the run's report with scores and proposed edits, and the full proposed instructions, and a warning when a template update would replace an applied suggestion. Show the person the report and any warning before applying anything.")]
     public IReadOnlyList<SkillProposalSummary> ListSkillProposals(
@@ -185,6 +257,12 @@ internal sealed class SkillProposalTools(BoardIndex index)
         return ws.RepositoryError == null ? ws : throw new InvalidDataException(ws.RepositoryError);
     }
 }
+
+/// <summary>What the MCP tools need of the server that runs standalone agents.</summary>
+internal sealed record AgentHost(Func<AgentScheduler> Scheduler, bool Local, TimeProvider Clock);
+
+internal sealed record SkillOptimization(string Agent, string Run, string Status, bool Ended, string? Report,
+    string? Skill, string? ProposalStatus, string? ProposedInstructions, string? Warning);
 
 internal sealed record SkillProposalSummary(string Agent, string AgentName, string Run, string Skill, string Status,
     DateTimeOffset Started, string Report, string ProposedInstructions, string? Warning);

@@ -60,6 +60,20 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await Expect(row).ToHaveCountAsync(0);
         await page.Locator("[data-monitor=insights]").ClickAsync();
         await page.Locator("[data-optimize]").ClickAsync();
+        // Optimizing is asked for from the owner's agent CLI: the dashboard words the request.
+        var prompt = page.Locator(".ag-dialog [name=prompt]");
+        var first = await page.Locator(".ag-dialog [name=skill]").InputValueAsync();
+        await Expect(prompt).ToHaveValueAsync($"/factory optimize the skill {first} in workspace demo-workspace");
+        await page.Locator(".ag-dialog [name=skill]").SelectOptionAsync("workflow/spec");
+        await Expect(prompt).ToHaveValueAsync("/factory optimize the skill workflow/spec in workspace demo-workspace");
+        await Expect(page.Locator(".ag-dialog")).ToContainTextAsync("SkillOpt is not installed");
+        await Expect(page.Locator(".ag-dialog select[name=cli]")).ToHaveCountAsync(0);
+        await BrowserLayout.CheckAsync(page, "optimize prompt");
+        await Action("copy").ClickAsync();
+        await Action("close").ClickAsync();
+        await Expect(page.Locator(".ag-dialog")).ToHaveCountAsync(0);
+        await page.Locator("[data-optimize]").ClickAsync();
+        await Action("schedule").ClickAsync();
         await Expect(form.Locator("[name=source]")).ToHaveValueAsync("codex");
         Assert.Equal(Path.GetFileName(ws.Repo), Path.GetFileName(await form.Locator("[name=repository]").InputValueAsync()));
         await Expect(Action("install")).ToBeVisibleAsync();

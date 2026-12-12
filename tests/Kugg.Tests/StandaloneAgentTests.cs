@@ -279,6 +279,18 @@ public sealed class StandaloneAgentTests
         Assert.Equal("pending", (await Call("revert_skill_proposal", "dawn")).Value.GetProperty("status").GetString());
         Assert.Equal(body, SkillOpt.Skills(ws).Single(s => s.Id == "workflow/triage").Profile.Body);
         Assert.Equal("pending", Assert.Single((await Call("list_skill_proposals")).Value.EnumerateArray()).GetProperty("status").GetString());
+
+        var followed = (await Call("get_skill_optimization", "dawn")).Value;
+        Assert.Equal(("completed", true, "pending"), (followed.GetProperty("status").GetString(), followed.GetProperty("ended").GetBoolean(),
+            followed.GetProperty("proposalStatus").GetString()));
+        Assert.Contains("Name the kingfisher.", followed.GetProperty("proposedInstructions").GetString());
+        Assert.True((await Call("get_skill_optimization", "dusk")).Error);
+
+        // Starting a run needs the tool on the server: the refusal says how to get it.
+        var start = await server.Client.CallToolAsync("optimize_skill", new Dictionary<string, object?>
+            { ["workspace"] = ws.Id, ["skill"] = "workflow/triage", ["cli"] = "claude", ["confirmed"] = true }, cancellationToken: token);
+        Assert.True(start.IsError);
+        Assert.Contains("kugg skillopt install", Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(start.Content)).Text);
     }
 
     [Fact]

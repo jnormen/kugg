@@ -25,6 +25,12 @@ Share the card ID and URL. Follow the board and card returned by each turn, incl
 - When `waiting`, ask the exact question, wait for the user and pass their answer to `answer_card`. Never invent approval or discard unfinished work.
 - On `done`, give the result and relevant links. On `failed` or `stopped`, report the reason and any preserved progress. Use `resume_card` or `stop_card` only on request. Require an explicit request for cancellation or discarding work.
 
-## Optimizer suggestions
+## Optimize a skill
 
-When asked about suggestions, proposals or optimizing skills, choose the workspace as above and call `list_skill_proposals`. For each pending one show the skill, the scores and proposed edits from its report, and any warning. Ask whether to apply it. Call `apply_skill_proposal` only after an explicit yes for that suggestion. Use `revert_skill_proposal` when asked to undo one. With none listed, say that an optimizer run under Agents produces them.
+For a request to optimize a skill, choose the workspace as above. Before starting, tell the user that SkillOpt reads up to five of their recent CLI sessions in the repository from the last 72 hours, may send excerpts, project context and the skill's instructions to the model provider, and makes several model calls that can cost money. Wait for an explicit yes.
+
+Then call `optimize_skill` with the workspace, the skill, this session's `cli` and `confirmed: true`. Pass `repository` when the request names one or the workspace has several. Relay a refusal as it is, for example that SkillOpt is not installed. Follow the run with `get_skill_optimization` until it has ended, then show its report.
+
+When the run made a suggestion, show the proposed edits and any warning and ask whether to apply it. Call `apply_skill_proposal` only after an explicit yes. Use `revert_skill_proposal` when asked to undo one. Without a suggestion, say what the report says and stop.
+
+For earlier suggestions call `list_skill_proposals` and handle each pending one the same way.

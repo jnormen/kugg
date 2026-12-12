@@ -78,7 +78,7 @@ In **Jobs**, **Create** puts a card in the board’s configured entry column. Us
 
 ## Standalone agents
 
-Open **Agents** in a workspace to write an `AGENT.md`, pick a model and CLI, and run it locally or on a team runner. Schedules are opt-in and need a running server. **Insights → Optimize** sets up a local SkillOpt Sleep agent for a connected project. Review proposals in **Agents → History** and apply the ones you want. [Agent YAML, scheduling and session privacy](docs/workspace.md#standalone-agents).
+Open **Agents** in a workspace to write an `AGENT.md`, pick a model and CLI, and run it locally or on a team runner. Schedules are opt-in and need a running server. **Insights → Optimize** words a `/factory` request that runs SkillOpt Sleep on a skill from your agent CLI. Review proposals in **Agents → History** and apply the ones you want. [Agent YAML, scheduling and session privacy](docs/workspace.md#standalone-agents).
 
 ## Updates
 
