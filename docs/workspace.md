@@ -726,7 +726,17 @@ Model IDs start with a letter or digit and may contain letters, digits, dots, un
 
 ### Assign skills and edit their source
 
-Open **Skills** in the sidebar and choose a board. **Active skills** shows one version per ID. A board copy takes priority over a workspace copy, which takes priority over a global copy. Use **Source** to inspect another version when several exist. **Edit skill** changes the version you are viewing. Editing a global skill affects every workspace where that version is active. New jobs pick up changes when they snapshot the board.
+Open **Skills** in the sidebar and choose a board. **Active** shows the version the board would use for each skill ID. **Used in** shows actual assignments. The list identifies each source. **Source** switches between versions. The path above the title follows the selected file. Shared dashboards show paths relative to Kugg home or the repository.
+
+| Source in priority order | Who uses this version? |
+| --- | --- |
+| Board | Only the selected board. A board copy takes priority over every other version. |
+| Workspace | Boards in this workspace without their own copy. Importing a template gives the workspace independent copies of the packaged skills and guidelines. |
+| Global | Any board without a board or workspace copy. Editing this file can affect several workspaces. |
+
+For a change on just one board, open the workspace skill, choose **Edit skill → Save to → New copy · Board** and check the board name and path. **Save copy** copies the entire skill folder, including companion files, and applies your edit to the new copy. **Cancel** leaves no copy. For a global skill with no workspace version, the editor defaults to a new workspace copy. To update an existing copy, select it under **Source** first. New jobs pick up changes when they snapshot the board.
+
+Template updates can replace files on a board that follows a template. When all boards follow templates, updates can also restore packaged workspace files. Turn off template updates for the relevant board before making long-lived changes. In a repository workspace, the generated `.boards/` directory is ignored by Git by default. Use workspace skills for changes you want to share through Git.
 
 Choose **New skill** to select a destination and folder, or **Upload files** to import Markdown skills. To add a script or reference to an existing skill, open **Files** and choose **Upload file**. Uploads replace matching files. Select a companion file to edit or delete it. **Delete skill** removes the selected version and all its companion files after confirmation. A lower-priority version can then become active.
 

@@ -63,10 +63,25 @@ const DashboardLibrary = (() => {
     const initial = board
     let catalog, maps, items, versions, selected, file, tab, source, request = 0
     const active = () => visit === state
-    const target = scope => scope === 'board' ? {scope, board:board.id} : scope === 'workspace' ? {scope, workspace:activeWorkspace} : {scope}
+    const target = scope => scope === 'board' ? {scope, board:board.id} : scope === 'workspace' ? {scope, workspace:catalog.workspaceId} : {scope}
     const detailUrl = (b, step) => '#view-editor?' + new URLSearchParams({board:b.workspaceId, step})
     const scopeName = scope => scope === 'board' ? 'Board · ' + board.workspaceName : scope === 'workspace' ? 'Workspace · ' + (catalog.workspaceName || activeWorkspace) : 'Global · All workspaces'
     const availableScopes = Object.entries(scopes).filter(([scope]) => board || scope !== 'board')
+    const skillPath = (scope, id, name) => [catalog.roots[scope], id, name].filter(Boolean).join('/')
+    const pathLine = path => `<code class="lib-path">${esc(path)}</code>`
+    function impact(scope, id, name) {
+      const note = scope === 'board' ? 'Only this board uses this copy.'
+        : scope === 'workspace' ? 'Shared by boards in this workspace unless they have their own copy.'
+        : 'Changes apply wherever this global version is active.'
+      const reset = scope === 'board' ? catalog.boardFollowsTemplate
+        : scope === 'workspace' && catalog.workspaceTemplateFiles.includes(id + '/' + name)
+      const local = scope === 'board' && catalog.generatedInRepository
+      const current = versions.get(id)?.[0].scope
+      const overridden = board && (current === 'board' && scope !== 'board' || current === 'workspace' && scope === 'global')
+      return `<div class="lib-impact">${overridden ? `<strong>${esc(board.workspaceName)} uses the ${current} copy.</strong>` : ''}${esc(note)}
+        ${reset ? '<strong>Template updates can replace this file. Turn off template updates to keep local edits.</strong>' : ''}
+        ${local ? '<strong>This board folder is excluded from Git by default.</strong>' : ''}</div>`
+    }
     const skillId = params.get('skill')
     const back = skillId && params.has('step') && initial?.workspaceId === requested
       ? `<a class="btn quiet" href="${esc(detailUrl(initial, params.get('step')))}">${buttonLabel('left','Back to step')}</a>` : ''
@@ -111,7 +126,10 @@ const DashboardLibrary = (() => {
             get('/api/skills', context),
             Promise.all(boards.map(async source => ({source, map:await get('/guide/map', {id:source.id,view:'structure'}).catch(() => null)})))
           ])
+          if (!active() || current !== request) return
           catalog = library
+          filter.innerHTML = options([['',board ? 'Active · ' + board.workspaceName : 'Active skills'],
+            ...availableScopes.map(([key]) => [key,scopeName(key)])], filter.value)
           maps = structures
           versions = new Map()
           for (const skill of [...catalog.board, ...catalog.workspace, ...catalog.global]) {
@@ -144,7 +162,8 @@ const DashboardLibrary = (() => {
         }
         return heading + `<button type="button" class="lib-item" data-id="${esc(item.id)}"
           ${memory ? `data-item="${esc(item.id)}"` : `data-skill-id="${esc(item.id)}" data-skill-scope="${item.scope}" data-skill-ws="${esc(activeWorkspace)}"`}>
-          <span>${esc(title(item))}</span>${memory ? `<small>${esc(item.date || 'Manual entry')}</small>` : ''}</button>`
+          <span>${esc(title(item))}</span>${memory ? `<small>${esc(item.date || 'Manual entry')}</small>`
+            : !filter.value ? `<small>${scopes[item.scope]}</small>` : ''}</button>`
       }).join('') || `<p class="metric-note">${query ? 'No matches' : 'No ' + noun + 's here yet'}</p>`
       const match = results.find(item => item.id === id)
       if (loading && !message && id && !match && !query && id === skillId) {
@@ -293,13 +312,15 @@ const DashboardLibrary = (() => {
       const use = memory ? null : usages(maps, item, board)
       const copies = memory ? [] : versions.get(item.id)
       const sourcePicker = copies.length > 1
-        ? `<label>Source <select aria-label="Skill version">${options(copies.map((s,i) => [s.scope,scopes[s.scope] + (i ? ' · Overridden' : ' · Active')]),item.scope)}</select></label>`
-        : esc(memory ? board.workspaceName : scopes[item.scope])
+        ? `<label>Source <select aria-label="Skill version">${options(copies.map((s,i) => [s.scope,scopeName(s.scope) + (i ? ' · Overridden' : ' · Active')]),item.scope)}</select></label>`
+        : esc(memory ? board.workspaceName : scopeName(item.scope))
       const tabs = memory ? '' : `<div class="lib-tabs" role="group" aria-label="Skill details">
         ${['Overview','Files','Used in','Quality'].map(name => `<button data-section="${name}" aria-pressed="${tab === name}">${name}${name === 'Quality' && item.quality.errors.length ? ' ('+item.quality.errors.length+')' : ''}</button>`).join('')}</div>`
-      pane.innerHTML = `<div class="lib-head"><div class="lib-meta"><code>${esc(item.id)}</code>${sourcePicker}</div>
+      pane.innerHTML = `<div class="lib-head"><div class="lib-meta">${memory ? `<code>${esc(item.id)}</code>` : ''}${sourcePicker}</div>
+        ${memory ? '' : pathLine(skillPath(item.scope,item.id,file))}
         <div class="lib-title"><h2 tabindex="-1">${esc(title(item))}</h2>
         <button class="btn" data-edit>${buttonLabel('edit',companion ? 'Edit file' : 'Edit ' + noun)}</button></div>
+        ${memory ? '' : impact(item.scope,item.id,file)}
         ${item.description ? `<p>${esc(item.description)}</p>` : ''}
         ${message ? `<div class="lib-success" role="status">${esc(message)}</div>` : ''}${tabs}</div>
         <div class="lib-content"></div>`
@@ -334,7 +355,8 @@ const DashboardLibrary = (() => {
       if (picker) picker.onchange = () => {
         filter.value = picker.value === copies[0].scope ? '' : picker.value
         search.value = ''
-        showList(item.id)
+        const version = copies.find(s => s.scope === picker.value)
+        showList(item.id, tab === 'Files' ? (version.files.includes(file) ? file : mainFile) : null)
       }
       find('[data-edit]').onclick = () => edit(false)
       if (tab === 'Quality') {
@@ -388,12 +410,20 @@ const DashboardLibrary = (() => {
       const what = create || file === mainFile ? noun : 'file'
       const template = memory ? noteTemplate : skillTemplate
       const original = create ? null : source
-      const where = memory ? board.workspaceName : create ? '' : scopeName(selected.scope)
+      const destinations = memory || create ? [] : availableScopes.filter(([scope]) =>
+        scope === selected.scope || (!versions.get(selected.id).some(s => s.scope === scope)
+          && (scope === 'board' || (scope === 'workspace' && selected.scope === 'global'))))
+      const saveOptions = destinations.map(([key]) => [key, (key === selected.scope ? 'Edit ' : 'New copy · ') + scopeName(key)])
+      const chosen = !memory && !create && selected.scope === 'global' && destinations.some(([key]) => key === 'workspace')
+        ? 'workspace' : selected?.scope
       pane.innerHTML = `<form class="lib-editor"><div class="lib-title"><h2>${create ? 'New' : 'Edit'} ${what}</h2></div>
-        ${where ? `<p class="metric-note">${esc(where)}${!create && !memory && selected.scope === 'global' ? ' · Changes apply wherever this global version is active.' : ''}</p>` : ''}
+        ${memory ? `<p class="metric-note">${esc(board.workspaceName)}</p>` : create ? '' :
+          destinations.length > 1 ? `<label>Save to<select name="scope">${options(saveOptions,chosen)}</select></label>`
+          : `<b>${esc(scopeName(selected.scope))}</b>`}
         ${create ? `<div class="lib-dest">${memory ? '' : destination(filter.value || 'workspace')}
           <label>${memory ? 'Decision' : 'Skill'} ID<input name="name" required pattern="[A-Za-z][A-Za-z0-9_\\-]*" maxlength="${memory ? 100 : 80}" autocomplete="off"></label></div>` : ''}
-        <label class="lib-body">${memory ? 'Decision' : esc((create ? '' : selected.id + '/') + (create ? mainFile : file))}
+        ${memory ? '' : '<div class="lib-target" aria-live="polite"></div>'}
+        <label class="lib-body">${memory ? 'Decision' : esc(create ? mainFile : file)}
           <textarea name="body" required spellcheck="false" rows="16"></textarea></label>
         <div role="alert"></div>
         <footer class="lib-actions"><button type="submit" class="btn primary">${buttonLabel('save','Save '+what)}</button>
@@ -406,7 +436,19 @@ const DashboardLibrary = (() => {
       if (create) form.elements.name.oninput = () => {
         if (body.value === suggested) { suggested = template(form.elements.name.value); body.value = suggested }
       }
-      form.oninput = () => { state.dirty = true }
+      const saveScope = () => memory ? null : form.elements.scope?.value || selected.scope
+      const saveId = () => create ? [!memory && folderOf(form), form.elements.name.value].filter(Boolean).join('/') : selected.id
+      function preview() {
+        if (memory) return
+        const scope = saveScope(), id = saveId(), name = create ? mainFile : file
+        const copy = !create && scope !== selected.scope
+        find('.lib-target').innerHTML = (copy ? `<div>Copy all files from ${esc(scopeName(selected.scope))}. The original stays unchanged.</div>` : '')
+          + pathLine(skillPath(scope,create && !form.elements.name.value ? [id,'<skill-id>'].filter(Boolean).join('/') : id,name))
+          + impact(scope,id,name)
+        find('[type=submit]').innerHTML = buttonLabel('save',copy ? 'Save copy' : scope === 'global' ? 'Save global ' + what : 'Save ' + what)
+      }
+      preview()
+      form.oninput = event => { state.dirty = true; if (event.target !== body) preview() }
       find('[type=button]').onclick = () => {
         state.dirty = state.editing = false
         lock(false)
@@ -416,16 +458,15 @@ const DashboardLibrary = (() => {
       form.onsubmit = async event => {
         event.preventDefault()
         if (state.busy) return
-        const folder = create && !memory && folderOf(form)
-        const id = create ? (folder ? folder + '/' : '') + form.elements.name.value : selected.id
-        const scope = memory ? null : create ? form.elements.scope.value : selected.scope
+        const id = saveId(), scope = saveScope()
+        const copyFrom = !memory && !create && scope !== selected.scope ? selected.scope : null
         const content = body.value
         state.busy = form.inert = true
         status.textContent = ''
         try {
           if (memory) await post('/api/workspace/memory',{workspace:board.id,name:id,content,original})
-          else await post('/api/skills/save',{...target(scope),id,file:create ? mainFile : file,content,original})
-          refresh(id,scope,!create && tab === 'Files' ? file : null,'Saved')
+          else await post('/api/skills/save',{...target(scope),id,file:create ? mainFile : file,content,original,copyFrom})
+          refresh(id,scope,!create && tab === 'Files' ? file : null, copyFrom ? 'Saved copy to ' + scopeName(scope) : 'Saved')
         } catch (error) {
           state.busy = form.inert = false
           status.textContent = error.message
@@ -442,8 +483,10 @@ const DashboardLibrary = (() => {
       const where = memory ? board.workspaceName : scopeName(item.scope)
       const effect = memory ? 'Agents stop following this decision on their next run.'
         : companion ? 'Instructions referencing this file may stop working.' : 'This also deletes its files. Boards using it may fall back to another version or lose the skill.'
+      const fallback = !memory && !companion && versions.get(item.id)[0] === item && versions.get(item.id)[1]
       if (!await confirmAction({title:'Delete this '+what+'?',icon:'trash',yes:'Yes, delete it',no:'No, keep it',
-        html:`<p>Delete <b>${esc(name)}</b> from ${esc(where)}?</p><p>${effect} This cannot be undone here.</p>`}) || !active()) return
+        html:`<p>Delete <b>${esc(name)}</b> from ${esc(where)}?</p>${memory ? '' : pathLine(skillPath(item.scope,item.id,companion ? file : null))}
+          <p>${effect} This cannot be undone here.</p>${fallback ? `<p>This board will use ${esc(scopeName(fallback.scope))}.</p>` : ''}`}) || !active()) return
       state.busy = root.inert = controls.inert = true
       try {
         if (memory) await post('/api/workspace/memory',{workspace:board.id,name:item.id,original:source,content:'',delete:true})
@@ -465,6 +508,7 @@ const DashboardLibrary = (() => {
       dialog.setAttribute('aria-labelledby','lib-upload-title')
       dialog.innerHTML = `<form><h2 id="lib-upload-title">${item ? 'Upload files to '+esc(item.id) : 'Upload skills'}</h2>
         ${item ? `<p>${esc(scopeName(item.scope))}</p>` : destination(filter.value || 'workspace')}
+        <div class="lib-target" aria-live="polite"></div>
         <p class="metric-note">${item ? 'Upload SKILL.md or companion files.' : 'Each Markdown file becomes a skill in this folder.'} Matching files will be replaced.</p>
         <p class="metric-note">${catalog.scanner ? 'Uploads are scanned without model calls. Package names and versions may be sent to OSV.dev.' : 'Security scanner unavailable. See Quality for setup.'}</p>
         <label>Files<input type="file" name="files" multiple required accept="${item ? '.md,.txt,.json,.yaml,.yml,.sh,.ps1,.cs,.ts,.js,.py' : '.md'}"></label>
@@ -472,6 +516,16 @@ const DashboardLibrary = (() => {
         <button type="button" class="btn">Cancel</button></footer></form>`
       const form = dialog.querySelector('form')
       bindFolder(form)
+      function previewUpload() {
+        const scope = item ? item.scope : form.elements.scope.value
+        const names = [...form.elements.files.files].map(f => f.name)
+        form.querySelector('.lib-target').innerHTML = (item && names.length
+          ? names.map(name => pathLine(skillPath(scope,item.id,name))).join('')
+          : pathLine(skillPath(scope,item ? item.id : folderOf(form)) + '/'))
+          + impact(scope,item?.id,mainFile)
+      }
+      previewUpload()
+      form.oninput = previewUpload
       dialog.onclose = () => dialog.remove()
       dialog.oncancel = event => { if (state.busy) event.preventDefault() }
       form.querySelector('[type=button]').onclick = () => dialog.close()

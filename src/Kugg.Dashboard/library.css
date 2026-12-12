@@ -28,12 +28,20 @@
 .lib-item:hover {background:var(--sunken)}
 .lib-item[aria-current=true],.lib .skill-files [aria-pressed=true] {color:var(--accent);background:var(--accent-soft);font-weight:600}
 .lib-item small,.lib-use small {font-size:12px;color:var(--muted)}
+.lib-item[data-skill-id] {grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+.lib-item[data-skill-id] small {font-size:11px;font-weight:400}
 .lib-detail {min-width:0;overflow:auto;overflow-wrap:anywhere;padding:clamp(18px,2.3vw,34px);scrollbar-width:thin}
 .lib-detail :is(.btn,a),.library-open #monitor-controls a {text-decoration:none}
 .lib-title,.lib-actions,.lib-meta,.lib-tabs,.skill-files {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .lib-meta {justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:10px}
 .lib-meta code {font:12px var(--mono);overflow-wrap:anywhere}
 .lib-meta select {padding:4px 6px;margin-left:4px;background:var(--panel);font-size:12px}
+.lib-meta label {min-width:0;max-width:100%;display:flex;align-items:center;gap:4px}
+.lib-path {display:block;font:12px/1.5 var(--mono);color:var(--muted);overflow-wrap:anywhere;user-select:all}
+.lib-head .lib-path {margin-bottom:14px}
+.lib-target {display:grid;gap:6px;min-width:0;font-size:13px;overflow-wrap:anywhere}
+.lib-impact {font-size:13px;color:var(--muted);line-height:1.5;margin-top:5px}
+.lib-impact strong {display:block;color:var(--text);font-weight:500}
 #monitor-body .lib-title h2 {margin:0;flex:1 1 200px;min-width:0;font-size:clamp(20px,2vw,26px);letter-spacing:-.03em;line-height:1.2}
 .lib-head p {max-width:68ch;color:var(--muted);line-height:1.55;margin:9px 0}
 .lib-tabs {border-bottom:1px solid var(--line);margin-top:16px;gap:20px}

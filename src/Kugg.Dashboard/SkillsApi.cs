@@ -18,7 +18,7 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
     private static readonly Regex SlugReplace = new(@"[^a-zA-Z0-9_-]+", RegexOptions.Compiled);
     private readonly Lock _writeLock = new();
 
-    private sealed record SaveSkillRequest(string Scope, string? Workspace, string? Board, string Id, string? File, string Content, string? Original);
+    private sealed record SaveSkillRequest(string Scope, string? Workspace, string? Board, string Id, string? File, string Content, string? Original, string? CopyFrom);
     private sealed record UploadFileItem(string Name, string Content);
     private sealed record UploadSkillsRequest(string Scope, string? Workspace, string? Board, string? Folder, string? Skill, List<UploadFileItem> Files);
     private sealed record DeleteSkillRequest(string Scope, string? Workspace, string? Board, string Id, string? File = null);
@@ -42,10 +42,27 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
         foreach (var entry in globalSkills.Concat(workspaceSkills).Concat(boardSkills))
             if (entry.Folder is { Length: > 0 } folder) folders.Add(folder);
 
+        // Show the actual storage layout, including legacy boards and repository workspaces.
+        // Shared dashboards never need to disclose the server's absolute paths.
+        string DisplayPath(string folder, string? checkout = null) => !shared ? folder.Replace('\\', '/')
+            : (checkout == null ? "Kugg home/" : "Repository/") + Path.GetRelativePath(checkout ?? KuggHome.Directory, folder).Replace('\\', '/');
+        var inherited = wsInfo == null ? [] : Workspaces.Inheritance(wsInfo);
+        var resetsDefaults = wsInfo != null && inherited.Count > 0 && Workspaces.ListedBoards(wsInfo.Folder).All(inherited.ContainsKey);
         return Json(new
         {
             WorkspaceId = wsInfo?.Id,
             WorkspaceName = wsInfo?.Name,
+            Roots = new
+            {
+                Global = DisplayPath(HomeLayout.Skills),
+                Workspace = wsInfo == null ? null : DisplayPath(Workspaces.SkillsFolder(wsInfo), wsInfo.RepositoryRoot),
+                Board = boardFolder == null ? null : DisplayPath(Path.Combine(boardFolder, "skills"), wsInfo?.RepositoryRoot),
+            },
+            BoardFollowsTemplate = boardFolder != null && inherited.ContainsKey(Path.GetFileName(boardFolder)),
+            GeneratedInRepository = wsInfo?.RepositoryRoot != null && boardFolder != null
+                && Path.GetFileName(Path.GetDirectoryName(boardFolder)) == Workspaces.BoardsFolderName,
+            WorkspaceTemplateFiles = resetsDefaults
+                ? KuggSkills.GlobalFiles().Concat(KuggSkills.WorkspaceFiles()).Select(f => f.RelativePath).ToArray() : [],
             Folders = folders.Order(StringComparer.Ordinal).ToArray(),
             Scanner = SkillScanner.Command(shared) != null,
             Shared = shared,
@@ -119,13 +136,14 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
             catch (InvalidDataException e) { return Text(400, e.Message); }
         }
 
-        var root = ResolveRoot(edit.Scope, edit.Workspace, edit.Board, out var error);
-        if (root == null) return Text(404, error ?? "Skill scope not found.");
-
         try
         {
             lock (_writeLock)
             {
+                using var hold = Workspaces.Exclusive();
+                var root = ResolveRoot(edit.Scope, edit.Workspace, edit.Board, out var error);
+                if (root == null) return Text(404, error ?? "Skill scope not found.");
+                if (edit.CopyFrom != null) return SaveCopy(edit, relative, root);
                 Directory.CreateDirectory(root);
                 var path = ConfinedFile.ResolveTarget(root, $"{edit.Id}/{relative}")
                     ?? throw new InvalidDataException("Invalid skill file path.");
@@ -139,6 +157,36 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         { return Text(422, e.Message); }
+    }
+
+    // Publish the whole skill in one move. Cancelling an edit never creates an override.
+    private (int, string, byte[]) SaveCopy(SaveSkillRequest edit, string relative, string root)
+    {
+        if (edit.Original == null || (edit.CopyFrom, edit.Scope) is not
+            (("global", "workspace") or ("global", "board") or ("workspace", "board")))
+            return Text(400, "Choose a more specific destination for this skill.");
+        var sourceRoot = ResolveRoot(edit.CopyFrom, edit.Workspace, edit.Board, out var error);
+        if (sourceRoot == null) return Text(404, error ?? "Skill source not found.");
+        var main = ConfinedFile.Resolve(sourceRoot, edit.Id + "/SKILL.md");
+        var target = ConfinedFile.ResolveTarget(root, edit.Id);
+        var folder = SkillCatalog.SplitId(edit.Id).Folder;
+        if (main == null || target == null || (folder != null && ConfinedFile.Resolve(sourceRoot, folder + "/SKILL.md") != null))
+            return Text(400, "Invalid source or destination.");
+        if (Directory.Exists(target) || File.Exists(target) || (folder != null && File.Exists(Path.Combine(root, folder, "SKILL.md"))))
+            return Text(409, "A skill already exists here. Reopen the latest version.");
+        var parent = Path.GetDirectoryName(target)!;
+        var staging = Path.Combine(parent, ".copy-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            BoardFolders.Snapshot(Path.GetDirectoryName(main)!, staging);
+            var file = ConfinedFile.Resolve(staging, relative);
+            if (file == null || File.ReadAllText(file) != edit.Original)
+                return Text(409, "The original file has changed. Reopen the latest version.");
+            File.WriteAllText(file, edit.Content);
+            Directory.Move(staging, target);
+            return Json(new { edit.Id, File = relative, edit.Scope });
+        }
+        finally { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); }
     }
 
     public async Task<(int, string, byte[])> UploadAsync(HttpRequest request, CancellationToken token)

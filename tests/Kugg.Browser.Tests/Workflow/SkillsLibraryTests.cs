@@ -7,6 +7,105 @@ namespace Kugg.Browser.Tests;
 public sealed class SkillsLibraryTests(BrowserFixture browser)
 {
     [Fact]
+    public async Task GlobalSkillDefaultsToWorkspaceCopyOnSharedServer()
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync(runners: true);
+        var global = Directory.CreateDirectory(Path.Combine(ws.Home, "skills", "garden")).FullName;
+        var main = Path.Combine(global, "SKILL.md");
+        File.WriteAllText(main, "Shared instructions");
+        File.WriteAllText(Path.Combine(global, "tools.md"), "Use a spade.");
+        await using var context = await browser.NewContextAsync(390, true);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/#view-skills?skill=garden");
+        var path = page.Locator(".lib-detail .lib-path");
+        await Expect(path).ToHaveTextAsync("Kugg home/skills/garden/SKILL.md");
+        await page.Locator("[data-edit]").ClickAsync();
+        var form = page.Locator(".lib-editor");
+        await Expect(form.Locator("[name=scope]")).ToHaveValueAsync("workspace");
+        await Expect(path).ToHaveTextAsync("Kugg home/workspaces/demo-workspace/skills/garden/SKILL.md");
+        await form.Locator("textarea").FillAsync("Team instructions");
+        await form.GetByText("Save copy").ClickAsync();
+        await Expect(page.GetByLabel("Skill version")).ToHaveValueAsync("workspace");
+        await Expect(page.Locator(".lib-content .md")).ToContainTextAsync("Team instructions");
+        Assert.Equal("Shared instructions", File.ReadAllText(main));
+        await page.Locator("[data-section=Files]").ClickAsync();
+        await page.Locator("[data-file='tools.md']").ClickAsync();
+        await Expect(page.Locator(".lib-code")).ToContainTextAsync("Use a spade.");
+        await page.Locator("[data-section=Overview]").ClickAsync();
+        await page.Locator("[data-remove]").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(path).ToHaveTextAsync("Kugg home/skills/garden/SKILL.md");
+        await Expect(page.Locator(".lib-content .md")).ToContainTextAsync("Shared instructions");
+    }
+
+    [Fact]
+    public async Task EditShowsTheRealFileAndCanSaveAnIndependentBoardCopy()
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        const string id = "review/observability-review";
+        const string file = "signal-bars.md";
+        var workspace = Path.Combine(ws.Home, "workspaces", "demo-workspace");
+        var original = Path.Combine(workspace, "skills", id, file);
+        var board = Path.Combine(workspace, ".boards", "dark-factory", "skills", id);
+        await using var context = await browser.NewContextAsync(1440, false);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/#view-skills?skill=" + id);
+        var path = page.Locator(".lib-detail .lib-path");
+        await Expect(page.Locator(".lib-item[aria-current=true] small")).ToHaveTextAsync("Workspace");
+        await Expect(page.Locator(".lib-meta option:checked")).ToContainTextAsync("Demo Workspace");
+        await Expect(page.Locator(".lib-impact")).ToContainTextAsync("Template updates");
+        await page.Locator("[data-section=Files]").ClickAsync();
+        await page.Locator($"[data-file='{file}']").ClickAsync();
+        await Expect(path).ToHaveTextAsync(original.Replace(Path.DirectorySeparatorChar, '/'));
+        var version = page.GetByLabel("Skill version");
+        await version.SelectOptionAsync("global");
+        await Expect(path).ToHaveTextAsync(Path.Combine(ws.Home, "skills", id, file).Replace(Path.DirectorySeparatorChar, '/'));
+        await version.SelectOptionAsync("workspace");
+        await Expect(path).ToHaveTextAsync(original.Replace(Path.DirectorySeparatorChar, '/'));
+        await page.SetViewportSizeAsync(390, 844);
+        var editor = page.Locator(".lib-editor");
+        async Task EditCopy()
+        {
+            await page.Locator("[data-edit]").ClickAsync();
+            await Expect(editor.Locator("[name=scope]")).ToHaveValueAsync("workspace");
+            await editor.Locator("[name=scope]").SelectOptionAsync("board");
+            await Expect(path).ToHaveTextAsync(Path.Combine(board, file).Replace(Path.DirectorySeparatorChar, '/'));
+            await editor.Locator("textarea").FillAsync("Only on this board.");
+        }
+        await EditCopy();
+        await BrowserLayout.CheckAsync(page, "board copy destination");
+        await editor.GetByText("Cancel").ClickAsync();
+        Assert.False(Directory.Exists(board));
+        await EditCopy();
+        File.WriteAllText(original, "Changed elsewhere.");
+        await editor.GetByText("Save copy").ClickAsync();
+        await Expect(editor.GetByRole(AriaRole.Alert)).ToContainTextAsync("has changed");
+        Assert.False(Directory.Exists(board));
+        await editor.GetByText("Cancel").ClickAsync();
+        await Expect(page.Locator(".lib-code")).ToContainTextAsync("Changed elsewhere.");
+        await EditCopy();
+        await editor.GetByText("Save copy").ClickAsync();
+        await Expect(version).ToHaveValueAsync("board");
+        await Expect(page.Locator(".lib-code")).ToContainTextAsync("Only on this board.");
+        Assert.Equal("Changed elsewhere.", File.ReadAllText(original));
+        Assert.Equal(File.ReadAllText(Path.Combine(workspace, "skills", id, "SKILL.md")), File.ReadAllText(Path.Combine(board, "SKILL.md")));
+        var duplicate = await ws.PostAsync("/api/skills/save", new { scope = "board", board = ws.Source.Id, copyFrom = "workspace",
+            id, file, content = "Overwrite", original = "Changed elsewhere." });
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, duplicate.Status);
+        Assert.Equal("Only on this board.", File.ReadAllText(Path.Combine(board, file)));
+        await page.Locator("[data-section=Overview]").ClickAsync();
+        await page.Locator("[data-remove]").ClickAsync();
+        await Expect(page.Locator("dialog[open]")).ToContainTextAsync("This board will use Workspace · Demo Workspace");
+        await page.GetByText("No, keep it").ClickAsync();
+        Assert.True(Directory.Exists(board));
+        await page.Locator("[data-remove]").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(version).ToHaveValueAsync("workspace");
+        Assert.False(Directory.Exists(board));
+        Assert.Equal("Changed elsewhere.", File.ReadAllText(original));
+    }
+
+    [Fact]
     public async Task SkillsLibrarySupportsFoldersSubagentFrontmatterUploadsAndExpertsOnlyConsultation()
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();

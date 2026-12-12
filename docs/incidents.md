@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Skills did not show which copy an edit would change
+
+**What happened.** The active list merged board, workspace and global skills by ID. The file view showed only the relative filename, so the owner could not tell which boards would be affected by an edit.
+
+**Rule.** Show the source and file path when reading and saving. Test switching sources on a companion file, saving a narrower copy and deleting that copy to reveal the original.
+
 ## A late settings refresh replaced the newly opened view
 
 **What happened.** The clean checkout test lost the editor columns after returning through Settings. A delayed workspace response could replace the shared page body after navigation. Holding that response reproduced the problem in the editor, Skills and Memory.
