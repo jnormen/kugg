@@ -27,6 +27,9 @@ public sealed class ArcadeTests(BrowserFixture browser)
             }
             """);
         await page.Locator("#arcade").ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Dialog, new() { Name = "Arcade" }).Locator("#star-jobs button")).ToHaveCountAsync(24);
+        await BrowserLayout.CheckAsync(page, "game covers and active jobs");
+        await page.Locator("[data-game=star-shift]").ClickAsync();
         var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Star Shift" });
         await Expect(dialog.Locator("#star-jobs button")).ToHaveCountAsync(24);
         await BrowserLayout.CheckAsync(page, "game and active jobs");
@@ -90,6 +93,8 @@ public sealed class ArcadeTests(BrowserFixture browser)
         await open.ClickAsync();
         await Expect(sound).ToHaveAttributeAsync("aria-pressed", "true");
         Assert.Equal(0, await page.EvaluateAsync<int>("outputs.length"));
+        await page.Locator("[data-game=star-shift]").ClickAsync();
+        Assert.Equal(0, await page.EvaluateAsync<int>("outputs.length"));
         await page.Locator("#star-play").ClickAsync();
         await page.Keyboard.DownAsync("Space");
         await page.WaitForFunctionAsync("() => hasSignal()");
@@ -107,7 +112,7 @@ public sealed class ArcadeTests(BrowserFixture browser)
         Assert.Equal(1, await page.EvaluateAsync<int>("outputs.length"));
         await sound.ClickAsync();
         await Expect(sound).ToHaveAttributeAsync("aria-pressed", "true");
-        await Expect(page.Locator("#star-shift canvas")).ToBeFocusedAsync();
+        await Expect(page.Locator("#star-shift .star-field canvas")).ToBeFocusedAsync();
         await page.Keyboard.DownAsync("Space");
         await page.WaitForFunctionAsync("() => hasSignal()");
         await page.Keyboard.UpAsync("Space");
@@ -156,6 +161,7 @@ public sealed class ArcadeTests(BrowserFixture browser)
         await page.AddInitScriptAsync("window.AudioContext = class { constructor() { throw new Error('Audio blocked') } }");
         await page.GotoAsync("/demo#view-boards");
         await page.Locator("#arcade").ClickAsync();
+        await page.Locator("[data-game=star-shift]").TapAsync();
         await page.Locator("#star-play").TapAsync();
         await Expect(page.Locator("#star-pause")).ToBeVisibleAsync();
         await Expect(page.Locator("#star-sound")).ToBeDisabledAsync();
@@ -175,6 +181,7 @@ public sealed class ArcadeTests(BrowserFixture browser)
         await page.Locator("#arcade").ClickAsync();
         var list = page.Locator("#star-jobs");
         await Expect(list).ToHaveTextAsync("No active jobs");
+        await page.Locator("[data-game=star-shift]").ClickAsync();
         await page.Locator("#star-play").ClickAsync();
         var card = await workspace.RunAsync(board, "Chart the stars");
         var row = list.Locator($"button[data-job='{card.Id}']");
@@ -185,5 +192,107 @@ public sealed class ArcadeTests(BrowserFixture browser)
         await row.ClickAsync();
         await Expect(page.Locator("#star-shift")).ToBeHiddenAsync();
         await Expect(page.Locator("#d-title")).ToContainTextAsync("Chart the stars");
+    }
+
+    [Theory, ClassData<DashboardConfigurations>]
+    public async Task PlayerChoosesAmongThreeGamesAndReturnsToTheCovers(int width, bool dark)
+    {
+        await using var context = await browser.NewContextAsync(width, dark);
+        var page = await context.NewPageAsync();
+        await page.AddInitScriptAsync("localStorage.setItem('factory.arcade.prismBreak.best', '120')");
+        await page.GotoAsync("/demo#view-boards");
+        await Expect(page.Locator(".card[data-job]").First).ToBeVisibleAsync();
+        await page.Locator("#arcade").ClickAsync();
+        var dialog = page.Locator("#star-shift");
+        var covers = dialog.Locator(".star-cover");
+        await Expect(page.GetByRole(AriaRole.Dialog, new() { Name = "Arcade" })).ToBeVisibleAsync();
+        await Expect(covers.Locator("strong")).ToHaveTextAsync(["Star Shift", "Prism Break", "Comet Trail"]);
+        await Expect(covers.Nth(1)).ToContainTextAsync("Best 000120");
+        await Expect(covers.Nth(0)).ToBeFocusedAsync();
+        // Nothing of a game shows before one is chosen, and the job list stays.
+        await Expect(dialog.Locator("#star-keys")).ToBeHiddenAsync();
+        await Expect(dialog.Locator("#star-play")).ToBeHiddenAsync();
+        await Expect(dialog.Locator("#star-games")).ToBeHiddenAsync();
+        await Expect(dialog.Locator(".star-panel")).ToBeVisibleAsync();
+        Assert.True(await covers.Nth(2).Locator("canvas").EvaluateAsync<bool>(
+            "c => [...c.getContext('2d').getImageData(0, 0, c.width, c.height).data].some(v => v > 0)"), "a cover shows its game");
+        await BrowserLayout.CheckAsync(page, "three game covers");
+
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(covers.Nth(1)).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.GetByRole(AriaRole.Dialog, new() { Name = "Prism Break" })).ToBeVisibleAsync();
+        await Expect(dialog.Locator("#star-best")).ToHaveTextAsync("000120");
+        await Expect(dialog.Locator("#star-level")).ToHaveTextAsync("1");
+        await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Launch" })).ToBeVisibleAsync();
+        await Expect(dialog.Locator("#star-play")).ToHaveTextAsync("Start game");
+        await BrowserLayout.CheckAsync(page, "second game ready");
+
+        // Leaving for the covers pauses the game, and the cover brings it back.
+        await dialog.Locator("#star-play").ClickAsync();
+        await Expect(dialog.Locator("#star-pause")).ToBeVisibleAsync();
+        await dialog.Locator("#star-games").ClickAsync();
+        await Expect(covers.Nth(1)).ToBeFocusedAsync();
+        await covers.Nth(2).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Dialog, new() { Name = "Comet Trail" })).ToBeVisibleAsync();
+        await Expect(dialog.Locator("#star-length")).ToHaveTextAsync("4");
+        await Expect(dialog.Locator("[data-key=fire]")).ToBeHiddenAsync();
+        await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Turn left" })).ToBeVisibleAsync();
+        await BrowserLayout.CheckAsync(page, "third game ready");
+        await dialog.Locator("#star-games").ClickAsync();
+        await covers.Nth(1).ClickAsync();
+        await Expect(dialog.Locator("#star-play")).ToHaveTextAsync("Resume");
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(dialog).ToBeHiddenAsync();
+        await page.Locator("#arcade").ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Dialog, new() { Name = "Prism Break" })).ToBeVisibleAsync();
+    }
+
+    [Theory]
+    [InlineData(1440)]
+    [InlineData(390)]
+    public async Task TheNewGamesRunTheirOwnRules(int width)
+    {
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        await page.Clock.InstallAsync();
+        await page.GotoAsync("/demo#view-boards");
+        await page.Locator("#arcade").ClickAsync();
+        var dialog = page.Locator("#star-shift");
+
+        // Prism Break: the ball leaves the paddle and breaks a prism of the wall.
+        await dialog.Locator("[data-game=prism-break]").ClickAsync();
+        await page.Clock.PauseAtAsync(DateTime.UtcNow.AddMinutes(1));
+        await dialog.Locator("#star-play").ClickAsync();
+        if (width == 390) await dialog.GetByRole(AriaRole.Button, new() { Name = "Launch" }).TapAsync();
+        else await page.Keyboard.PressAsync("Space");
+        await page.Clock.RunForAsync(1300);
+        await Expect(dialog.Locator("#star-score")).Not.ToHaveTextAsync("000000");
+        await Expect(dialog.Locator("#star-lives")).ToHaveTextAsync("3");
+        await BrowserLayout.CheckAsync(page, "second game in play");
+
+        // Comet Trail: left alone the comet flies into the edge of the field, and the game is over.
+        await dialog.Locator("#star-games").ClickAsync();
+        await dialog.Locator("[data-game=comet-trail]").ClickAsync();
+        await dialog.Locator("#star-play").ClickAsync();
+        await page.Clock.RunForAsync(400);
+        await Expect(dialog.Locator("#star-pause")).ToBeVisibleAsync();
+        await page.Clock.RunForAsync(9000);
+        await Expect(dialog.Locator("#star-prompt")).ToContainTextAsync("Game over");
+        await Expect(dialog.Locator("#star-play")).ToHaveTextAsync("Play again");
+
+        // A turn changes its course: heading down it meets the lower edge instead, still playing after the first move.
+        await dialog.Locator("#star-play").ClickAsync();
+        if (width == 390) await dialog.GetByRole(AriaRole.Button, new() { Name = "Turn right" }).TapAsync();
+        else await page.Keyboard.PressAsync("ArrowRight");
+        await page.Clock.RunForAsync(700);
+        var course = await page.EvaluateAsync<int[]>("""
+            async () => {
+              const arcade = await import('/dashboard-arcade.js')
+              return arcade.peek('comet-trail')
+            }
+            """);
+        Assert.Equal(1, course[0]);
+        Assert.True(course[1] >= 4);
     }
 }

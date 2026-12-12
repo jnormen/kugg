@@ -1301,12 +1301,13 @@ body.settings-open > header > :is(.repo-select,#new-card) {display:none}
 .be-board-row.sort-lifted {background:var(--panel)}
 .sort-space {box-sizing:border-box}
 
-/* Star Shift uses the same modal shell and job chips as the rest of the dashboard. */
+/* The arcade uses the same modal shell and job chips as the rest of the dashboard. */
 #star-shift {width:80vw;height:80dvh;padding:0;overflow:hidden}
 #star-shift[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}
 .star-bar {display:flex;align-items:center;gap:12px;padding:10px 16px}
 .star-bar > svg.i {width:20px;height:20px;color:var(--accent)}
-#star-title {margin:0 auto 0 0;font-size:16px}
+#star-title {margin:0 auto 0 0;font-size:16px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.star-bar > button {flex:none}
 #star-keys {justify-content:center;gap:10px;color:var(--muted);font-size:13px}
 #star-keys button {touch-action:none;user-select:none;min-width:50px}
 #star-keys span {margin:0 auto}
@@ -1335,7 +1336,8 @@ body.settings-open > header > :is(.repo-select,#new-card) {display:none}
 @media (max-width:850px), (max-height:600px) {
   #star-shift {width:96vw;height:94dvh;max-height:96dvh;max-width:98vw}
   .star-space {padding:8px;gap:8px}
-  .star-bar {padding:6px 10px}
+  .star-bar {padding:6px 10px;gap:8px}
+  .star-bar > svg.i {display:none}
   #star-keys span {display:none}
   #star-keys button {flex:1;min-height:44px}
   .star-stats {font-size:10px;gap:4px}
@@ -1351,3 +1353,26 @@ body.settings-open > header > :is(.repo-select,#new-card) {display:none}
   .star-field {grid-area:1/2/3/3}
   .star-stats {display:grid;grid-template-columns:repeat(2,1fr)}
 }
+/* Choosing a game: the covers take the place of the playfield, and the controls wait. */
+#star-shift[data-mode=choose] :is(.star-stats,.star-field,#star-keys,#star-games,#star-pause),
+#star-shift[data-mode=play] .star-covers {display:none}
+#star-shift[data-mode=choose] .star-space {grid-template-columns:minmax(0,1fr);grid-template-rows:clamp(84px,15dvh,134px) minmax(0,1fr)}
+#star-games {margin-right:4px}
+.star-covers {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-content:center;min-height:0;overflow:auto}
+.star-cover {display:grid;gap:4px;justify-items:start;text-align:left;padding:10px;border-radius:12px;cursor:pointer;min-width:0;
+  background:#0c1630;border:2px solid color-mix(in srgb,var(--tint) 45%,transparent);color:#abbddd;
+  transition:transform 140ms var(--ease-out),border-color 140ms var(--ease-out),box-shadow 140ms var(--ease-out)}
+.star-cover:is(:hover,:focus-visible) {border-color:var(--tint);box-shadow:0 0 0 1px var(--tint),0 14px 30px -14px var(--tint);transform:translateY(-3px)}
+.star-cover canvas {width:100%;aspect-ratio:16/10;border-radius:7px;margin-bottom:6px;
+  background:radial-gradient(ellipse at 75% 115%,#23437c,transparent 58%),#080e20}
+.star-cover strong {color:var(--tint);font:800 clamp(15px,1.7vw,22px) var(--mono);letter-spacing:.12em;text-transform:uppercase;
+  text-shadow:2px 2px 0 #00000080}
+.star-cover small {font-size:12px;line-height:1.4}
+.star-cover span {font:600 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:white;margin-top:4px}
+@media (max-width:740px) {
+  .star-covers {grid-template-columns:minmax(0,1fr);gap:8px;align-content:start}
+  .star-cover {grid-template-columns:38% minmax(0,1fr);column-gap:10px;align-items:center;padding:8px}
+  .star-cover canvas {grid-row:1/4;margin:0}
+  .star-cover span {margin:0}
+}
+@media (prefers-reduced-motion: reduce) { .star-cover {transition:none} .star-cover:is(:hover,:focus-visible) {transform:none} }

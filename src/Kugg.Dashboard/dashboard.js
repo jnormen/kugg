@@ -225,7 +225,7 @@ $('arcade').onclick = async () => {
     if (!$('star-shift')) arcadeJobs = arcade.play(() => { arcadeJobs = null })
   } catch (error) {
     console.error(error)
-    window.alert('Star Shift could not be loaded. Try reloading the dashboard.')
+    window.alert('The games could not be loaded. Try reloading the dashboard.')
   }
 }
 

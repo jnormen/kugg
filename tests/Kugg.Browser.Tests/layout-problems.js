@@ -7,7 +7,8 @@
   const problems = []
   const game = document.querySelector('#star-shift[open]')
   if (game) {
-    const field = game.querySelector('canvas').getBoundingClientRect()
+    // While the player chooses, the covers stand where the playfield will be.
+    const field = game.querySelector(game.dataset.mode === 'choose' ? '.star-covers' : '.star-field canvas').getBoundingClientRect()
     if (field.width < game.clientWidth * .5 || field.height < game.clientHeight * .42)
       problems.push('Game field is squeezed by jobs or controls')
     for (const part of game.querySelectorAll('.star-panel, .star-stats, .star-bar')) {
