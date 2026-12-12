@@ -20,6 +20,9 @@
   <a href="#github-actions">Builds</a>
 </p>
 
+> [!WARNING]
+> Kugg is under active development and not yet ready for production use. Every build of `main` is published as a release, so behaviour, board definitions and stored data can change or break between versions.
+
 Describe a task in your terminal or agent chat. Kugg creates a card, runs the steps your board defines and asks for input when a decision needs you. Follow the work in the dashboard, inspect the diff and read the agents’ reports on the same card.
 
 A **workspace** groups repositories, boards and jobs. Try the demo board, build your own in the editor or define it in YAML. The CLI includes the dashboard, a local worker and an MCP bridge for Claude Code, GitHub Copilot CLI and Codex.
