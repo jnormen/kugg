@@ -115,6 +115,26 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
     }
 
     [Fact]
+    public async Task ABuiltChangeThatTouchesOnlyDocumentationSkipsAcceptanceAndReview()
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
+        var started = await ws.StartAsync(ws.Source.Id, "Docs only enterprise greeting", auto: true);
+        Assert.True(started.Status == HttpStatusCode.Accepted, started.Text);
+
+        var card = await WorkflowWorkspace.WaitForAsync(async () =>
+        {
+            var entry = (await ws.BoardAsync("dark-factory")).Jobs.SingleOrDefault();
+            if (entry == null || entry.Live) return null;
+            Assert.True(entry.Job.Stage is not ("failed" or "needs-human"), entry.Job.Note);
+            return entry.Job.Stage == "merged" ? entry.Job : null;
+        }, "the documentation change to merge", seconds: 100, pollMilliseconds: 350);
+
+        Assert.Contains(card.Events, e => e.StepId == "triage" && e.Outcome == "STORY");
+        Assert.Contains(card.Events, e => e.StepId == "gate" && e.Outcome == "DOCS_ONLY" && e.Destination == "pr");
+        Assert.Equal(["intake", "dispatcher", "spec-writer", "builder", "checks", "pr-create", "approver", "merge"], card.Steps.Select(s => s.Step));
+    }
+
+    [Fact]
     public async Task OnlyTheOrchestratorAcceptsNewWorkAndRejectsDuplicatesBeforeHandoff()
     {
         await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);

@@ -23,12 +23,13 @@ Verify that `{{worktree}}` builds cleanly, all required tests pass with zero fai
 6. Run an advisory code-health check if the repository/skill provides one; note severe new findings.
 
 ## Choose outcome
+- `DOCS_ONLY` — only when the board offers it: everything `PASS` requires holds and step 3 classified the whole diff as a docs-only change. The board then skips the work that verifies code. When unsure about any file, return `PASS`.
 - `PASS` — build and all test commands exit 0 with zero failures (or were skipped for a docs-only change under step 3), no protected path violations, no secrets.
 - `FAIL` — a changed or unverified revision, missing results for a required test run, any build error, failed test, protected-path violation, or leaked secret. Include the exact failing command and error output so the builder can fix it immediately.
 
 ## Report (`{{output}}`)
 ```markdown
-## Verdict: <PASS|FAIL>
+## Verdict: <PASS|DOCS_ONLY|FAIL>
 
 Tested commit: <full SHA>
 

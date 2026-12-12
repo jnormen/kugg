@@ -98,7 +98,7 @@ These boards perform real work when run with an agent. To explore the routes wit
 
 ## Default board routes
 
-In the standalone Dark Factory template, a new card enters **Intake**. Intake sends a small, reversible change straight to **Implementation** when the card already specifies the expected behavior and how to verify it. Intake records those criteria in the card’s `spec.md`. A card that needs specification visits **Specification** first. Both paths use the same checks, review and merge steps.
+In the standalone Dark Factory template, a new card enters **Intake**. Intake sends a small, reversible change straight to **Implementation** when the card already specifies the expected behavior and how to verify it. Intake records those criteria in the card’s `spec.md`. A card that needs specification visits **Specification** first. Both paths use the same checks, review and merge steps. **Tests & scans** sends a change that touches only documentation, text or images straight to the pull request: mutation tests, acceptance, review and the documentation step verify code and are skipped. The Enterprise template's Dark Factory does the same.
 
 ```mermaid
 flowchart TD
@@ -111,6 +111,7 @@ flowchart TD
     Owner -->|Request changes| Spec
     Build --> Checks["Tests & scans"]
     Checks -->|FAIL| Build
+    Checks -->|DOCS_ONLY| PR
     Checks -->|PASS| Mutation["Mutation tests · off by default"]
     Mutation -->|FAIL| Build
     Mutation -->|PASS or UNMEASURED| Acceptance

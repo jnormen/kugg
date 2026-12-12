@@ -45,7 +45,7 @@ switch (role)
     case "intake" when enterprise:
         Require(prompt.Contains("## Card type:") && !prompt.Contains("DIRECT_BUILD:"), "Missing intake types or unexpected shortcut");
         if (prompt.Contains("Choose the card type"))
-            File.WriteAllText(output + ".type", title.StartsWith("Fast", StringComparison.Ordinal) ? "story" : title.StartsWith("Text", StringComparison.Ordinal) ? "task" : "bug");
+            File.WriteAllText(output + ".type", title.StartsWith("Fast", StringComparison.Ordinal) || title.StartsWith("Docs only", StringComparison.Ordinal) ? "story" : title.StartsWith("Text", StringComparison.Ordinal) ? "task" : "bug");
         Outcome(title.StartsWith("Reject", StringComparison.Ordinal) ? "REJECT" : "ACCEPT");
         report = $"## Title\n{title}\n";
         break;
@@ -112,7 +112,7 @@ switch (role)
         Require(heading.Success && prompt.Contains("stable AC-1"), "Specification prompt lacks a field or stable AC-1");
         var spec = $"## {heading.Groups[1].Value}\nWrite a greeting.\n\n" + (title != "Risky greeting" || retry ? criteria : "");
         File.WriteAllText(Path.Combine(job, "spec.md"), spec);
-        Outcome(title.StartsWith("Fast", StringComparison.Ordinal) ? "READY_TO_BUILD" : "OWNER_APPROVAL_REQUIRED");
+        Outcome(title.StartsWith("Fast", StringComparison.Ordinal) || title.StartsWith("Docs only", StringComparison.Ordinal) ? "READY_TO_BUILD" : "OWNER_APPROVAL_REQUIRED");
         report = "The specification is ready.\n\n" + spec;
         break;
     case "builder":
@@ -131,7 +131,7 @@ switch (role)
         report = "Committed changes.";
         break;
     case "checks":
-        Outcome("PASS");
+        Outcome(title.StartsWith("Docs only", StringComparison.Ordinal) && prompt.Contains("DOCS_ONLY") ? "DOCS_ONLY" : "PASS");
         report = "GATE: PASS\n\nAll checks passed.";
         break;
     case "pr-create":

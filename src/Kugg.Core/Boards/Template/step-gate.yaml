@@ -13,6 +13,9 @@ spec:
     - outcome: FAIL
       when: A test command, a protected path or a security scan failed.
       to: build
+    - outcome: DOCS_ONLY
+      when: Every check passed and the card's whole diff changes only documentation, text or images. No code, test or build input changed.
+      to: pr
     - outcome: PASS
-      when: Every check passed.
+      when: Every check passed and code, tests or a build input changed.
       to: mutation
