@@ -1338,13 +1338,26 @@ function section(md, heading) {
 // What the acceptance step found, per criterion, read from its latest report (visit-N/acceptance.md):
 // its table (| AC-1 | verified | evidence |) or a list (**AC-1 · Verified** — …). The spec page
 // colours its criteria from this.
+// Which criteria the acceptance report verified. The result is read from the column the table's
+// heading names (Result, Status or Verdict), wherever the report puts it: a table may describe how a
+// criterion was verified before it says whether it holds.
 function acceptanceCoverage(text) {
   const criteria = {}
+  let resultAt = 1
   for (const line of (text || '').replace(/\r/g, '').split('\n')) {
-    const row = line.match(/^\|\s*\**(AC-\d+)\**\s*\|\s*([^|]+?)\s*\|\s*(.*?)\s*\|?\s*$/i)
-    const item = !row && line.match(/^\s*[-*]?\s*\*\*(AC-\d+)\s*·\s*(Verified|Not covered)\*\*\s*[—-]\s*(.*)$/i)
-    const m = row || item
-    if (m) criteria[m[1].toUpperCase()] = { covered: /^(verified|pass|met|yes)\b/i.test(m[2].trim()), evidence: m[3].trim() }
+    // A pipe inside a code span belongs to a command, not to the table.
+    const cells = /^\s*\|/.test(line) && line.trim().replace(/`[^`]*`/g, code => code.replace(/\|/g, '\u0001'))
+      .replace(/^\||\|$/g, '').split('|').map(cell => cell.replace(/\u0001/g, '|').trim())
+    if (cells && /^\**AC\**$/i.test(cells[0])) {
+      const named = cells.findIndex(cell => /^\**(result|status|verdict)\**$/i.test(cell))
+      resultAt = named > 0 ? named : 1
+      continue
+    }
+    const id = cells && cells[0].match(/^\**(AC-\d+)\**$/i)
+    const item = !id && line.match(/^\s*[-*]?\s*\*\*(AC-\d+)\s*·\s*(Verified|Not covered)\*\*\s*[—-]\s*(.*)$/i)
+    const found = id && cells.length > 1 ? [id[1], cells[resultAt] || '', cells.filter((_, i) => i > 0 && i !== resultAt && cells[i]).join(' — ')]
+      : item ? [item[1], item[2], item[3]] : null
+    if (found) criteria[found[0].toUpperCase()] = { covered: /^\**(verified|pass(ed)?|met|yes)\b/i.test(found[1].trim()), evidence: found[2].trim() }
   }
   const items = Object.values(criteria)
   return items.length ? { criteria, complete: items.every(c => c.covered) } : null

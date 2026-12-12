@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Passed acceptance criteria were shown as gaps
+
+**What happened.** A card passed acceptance on all five criteria and merged, while the dashboard marked every criterion "Gap" in yellow and red. The acceptance skill writes its table as AC, Verified by, Result, Notes. The dashboard read the second column as the result, so it judged the verification method instead of the verdict.
+
+**Rule.** Read a report's result from the column its heading names, not from a position. Test the parser with the exact table the skill asks for, including a command with a pipe in a code span.
+
 ## A card failed because its own worktree was registered as the checkout
 
 **What happened.** A card failed at its sixth step with "branch is already used by worktree". The agent CLI of the previous step had started Kugg inside the card's worktree. Kugg registered that folder as a repository, and because it has the same address as the real checkout it replaced the checkout in the workspace's list. The next step resolved the worktree as the checkout, derived a different worktree path from it and asked Git to check the card's branch out a second time.
