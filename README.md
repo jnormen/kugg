@@ -28,40 +28,45 @@ A **workspace** groups repositories, boards and jobs. Try the demo board, build 
 
 Install the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) and [Git](https://git-scm.com/downloads). To run agent tasks, install and sign in to a supported agent CLI. You can try the dashboard first.
 
-### Install a GitHub Actions build
+### Install from GitHub Releases
 
-**Using a browser** (all platforms)
+**macOS and Linux** · Run this in a terminal to install or upgrade the global CLI from the [latest release](https://github.com/jnormen/kugg/releases/latest). No GitHub login or repository checkout is required.
 
-1. Sign in to GitHub and open [Build Kugg on main](https://github.com/jnormen/kugg/actions/workflows/build.yml?query=branch%3Amain+event%3Apush).
-2. Open the latest successful run. Under **Artifacts**, download **kugg-nuget**.
-3. Extract the ZIP into an empty folder called `nuget`. Open a terminal in its parent folder and run the commands below. The same commands work for a first install and an upgrade.
-
-```sh
-dotnet tool update --global Kugg.Cli --source ./nuget
+```bash
+curl -fsSL https://github.com/jnormen/kugg/releases/latest/download/install.sh | bash
 kugg --version
 ```
 
-**Using GitHub CLI** (macOS or Linux)
+The [installer](tools/install.sh.in) downloads the package for its release, checks its SHA-256 digest and calls the .NET SDK. The temporary directory is removed on exit. To inspect the script before running it, download it from the release page.
 
-With [GitHub CLI](https://cli.github.com/) signed in (`gh auth login`), paste this block into Bash or Zsh. It downloads the latest successful push to `main`. You can run it outside a checkout.
+**Windows PowerShell** · The following commands download the release manifest, verify the CLI package and install it for your user account.
 
-```bash
-(
-  set -e
-  repo=jnormen/kugg
-  run=$(gh run list --repo "$repo" --workflow build.yml --branch main \
-    --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-  test -n "$run" || { echo "No successful build on main." >&2; exit 1; }
-  packages=$(mktemp -d)
-  gh run download "$run" --repo "$repo" --name kugg-nuget --dir "$packages"
-  dotnet tool update --global Kugg.Cli --source "$packages"
-  kugg --version
-)
+```powershell
+$releases = 'https://github.com/jnormen/kugg/releases'
+$info = Invoke-RestMethod "$releases/latest/download/kugg.json"
+$version = $info.version
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
+$dir = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))
+try {
+    $package = "Kugg.Cli.$version.nupkg"
+    $file = Join-Path $dir.FullName $package
+    Invoke-WebRequest "$releases/download/v$version/$package" -OutFile $file
+    if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $info.sha256) { throw 'Checksum mismatch' }
+    dotnet tool update --global Kugg.Cli --version $version --source $dir.FullName
+    if ($LASTEXITCODE) { throw 'Installation failed' }
+    kugg --version
+} finally {
+    Remove-Item -LiteralPath $dir.FullName -Recurse -Force
+}
 ```
 
 If the shell cannot find `kugg`, reopen your terminal and check that the .NET tools directory is on `PATH` (`$HOME/.dotnet/tools` on macOS and Linux, `%USERPROFILE%\.dotnet\tools` on Windows).
 
-The ZIP also contains `Kugg.Runner`. Only install it if you need a [separate worker](https://github.com/jnormen/kugg/blob/main/docs/runners.md). From the parent of the extracted folder, run `dotnet tool update --global Kugg.Runner --source ./nuget`.
+The CLI includes a local worker. To install or upgrade a [separate worker](docs/runners.md) on macOS or Linux, use the same installer with the `runner` argument.
+
+```bash
+curl -fsSL https://github.com/jnormen/kugg/releases/latest/download/install.sh | bash -s -- runner
+```
 
 ## Quick start
 
@@ -95,30 +100,26 @@ In **Jobs**, **Create** puts a card in the board’s configured entry column. Us
 
 ## Updates
 
-Repeat either [installation method](#install-a-github-actions-build) to get a new GitHub build. Each artifact is a ZIP of NuGet packages kept for **30 days**. If it has expired, a maintainer can open [Build Kugg](https://github.com/jnormen/kugg/actions/workflows/build.yml), select **Run workflow** on `main` and share the new run. Use the browser instructions for a manual run.
-
-**Automatic updates are opt-in.** Kugg does not poll GitHub Actions. You can check an extracted folder for a newer stable CLI version and install it with the following commands.
+After a successful push to `main`, the next interactive launch of the globally installed `kugg` checks [GitHub Releases](https://github.com/jnormen/kugg/releases/latest). When a newer version is available, Kugg verifies the package and updates itself. Run `kugg` again to start the new version. Already running sessions and individual commands such as `kugg run` do not update in the background.
 
 ```sh
-kugg update --check --source ./nuget
-kugg update --source ./nuget
+kugg update --check    # report the latest version
+kugg update            # install it now
 ```
 
-For updates when the interactive shell starts, set `KUGG_NUGET_FEED` to an absolute path to a trusted package directory or an HTTPS NuGet v3 index with anonymous read access. If you choose a directory, put new packages there yourself. For authenticated feeds, use `dotnet tool update` with your NuGet credentials.
+If you installed a build from before GitHub Releases, run the [installer](#install-from-github-releases) once to switch. Upgrade standalone runners separately.
+
+To disable automatic updates, set `KUGG_NUGET_FEED=off`. For a private installation, set it to an absolute path to trusted packages or an HTTPS NuGet v3 index with anonymous read access. Override the setting for one check using `kugg update --source github`. When the update check cannot reach GitHub, Kugg continues with the installed version.
 
 ## GitHub Actions
 
-[Build Kugg](https://github.com/jnormen/kugg/actions/workflows/build.yml) runs on pushes to `main` or `master`, pull requests, tags starting with `v` and manual runs. The [workflow file](.github/workflows/build.yml) defines these steps.
+[Build Kugg](https://github.com/jnormen/kugg/actions/workflows/build.yml) runs on pushes to `main` or `master`, pull requests, tags starting with `v` and manual runs. The [workflow](.github/workflows/build.yml) builds the Release solution with Aspire, runs all non-browser tests and a Chrome smoke suite, then installs and checks both packages on a temporary machine. Manually pushed version tags and manual runs with **Run the full Chrome suite** selected run every Chrome test.
 
-| Step | Result |
-| --- | --- |
-| Build | Compile the Release solution, including Aspire. |
-| Test | Run all non-browser tests and a Chrome smoke suite. Version tags and manual runs with **Run the full Chrome suite** selected run all Chrome tests. |
-| Pack | Create `Kugg.Cli` and `Kugg.Runner` as .NET tool packages. |
-| Verify | Install both packages on the temporary build machine, check the CLI version and register a test repository with the worker. |
-| Download | Upload both packages as `kugg-nuget` and add instructions to the run summary. |
+**Publishing** · Only a successful push at the tip of `jnormen/kugg`’s `main` branch publishes a [GitHub Release](https://github.com/jnormen/kugg/releases). The workflow uses `0.2.<run number>` for both packages and creates the matching tag at the tested commit. Other workflow runs can leave gaps in the sequence. No manual version bump, tag or NuGet feed is required.
 
-To ship an update, bump the version in the [CLI project](src/Kugg.Cli/Kugg.Cli.csproj) or [runner project](src/Kugg.Runner/Kugg.Runner.csproj) before pushing. A tag alone leaves the package versions unchanged. The workflow currently creates build artifacts only. It does not publish to a NuGet feed or create a GitHub Release.
+### Install a GitHub Actions build
+
+For testing a particular build, sign in to GitHub, open its run and download **kugg-nuget** under **Artifacts**. Extract it into an empty folder called `nuget`. From its parent directory, run `dotnet tool install --tool-path ./test-tools Kugg.Cli --source ./nuget`. Only install builds you trust. These temporary artifacts expire after 30 days. Release downloads are stored separately.
 
 ## Build from source
 
@@ -127,8 +128,8 @@ Run these commands from the folder containing `Kugg.slnx`.
 ```sh
 dotnet build Kugg.slnx -c Release
 dotnet pack src/Kugg.Cli -c Release --no-build -o artifacts
-dotnet tool update --global Kugg.Cli --source ./artifacts
-kugg --help
+dotnet tool install --tool-path ./artifacts/tools Kugg.Cli --source ./artifacts
+./artifacts/tools/kugg --help
 ```
 
 To run directly from source, use `dotnet run --project src/Kugg.Cli -- --help`.

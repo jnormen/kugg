@@ -333,10 +333,10 @@ server it runs, and a worker started by hand gets it from its environment
 
 | Command | What it does |
 | --- | --- |
-| `kugg` | Draws the Kugg banner and version, checks for CLI updates when configured, auto-installs `/factory` + `kugg mcp` on first run, and opens the interactive `↓` command menu |
+| `kugg` | Draws the Kugg banner and version, checks GitHub Releases for updates on interactive global launches, auto-installs `/factory` + `kugg mcp` on first run, and opens the interactive `↓` command menu |
 | `kugg run "<task>"` | Starts a card and streams live progress at 0 tokens with inline Q&A |
 | `kugg dashboard` | Opens Workspaces in the browser, starting the local server first if needed |
-| `kugg update` | Checks for and installs a newer `Kugg.Cli` version from the [configured source](../README.md#updates) |
+| `kugg update` | Checks for and installs a newer `Kugg.Cli` version from [GitHub Releases or the configured source](../README.md#updates) |
 | `kugg connect <url \| local>` | Switches the CLI and every MCP client between a shared Kugg server and local auto-start |
 
 ### Start scripts
@@ -372,7 +372,7 @@ skips the secrets scan and the approver escalates every card.
 
 The Kugg solution, test runner configuration, AppHost, Docker context and source packages share a single root. The CLI, server and worker use the same skills embedded by Kugg.Core. The tests locate `Kugg.slnx` and compare packaged skill files with the Kugg sources. No parent checkout, company plugin or organization-specific feed is required.
 
-The [GitHub Actions workflow](../.github/workflows/build.yml) runs in [jnormen/kugg](https://github.com/jnormen/kugg). It tests the solution, packs both tools and checks installation from those packages before uploading the build artifact. The [release checklist](spec-delad-server.html#flytt) covers testing a fresh clone and upgrading the installed tool.
+The [GitHub Actions workflow](../.github/workflows/build.yml) runs in [jnormen/kugg](https://github.com/jnormen/kugg). It tests the solution, packs both tools and checks installation from those packages before uploading the build artifact. A separate publish job on the main branch creates the release from the same packages. The [release checklist](spec-delad-server.html#flytt) covers testing a fresh clone and upgrading the installed tool.
 
 ### Deployment modes under consideration
 
@@ -402,7 +402,7 @@ flowchart TD
 | --- | --- | --- |
 | Built | Configurable boards, frozen card versions, runner queue, local file storage and SignalR | Test the same board key in two workspaces and reconnect a dashboard after an update. |
 | Built | Standalone `Kugg.Cli`, MCP bridge, `wait_card`, local server and external workers | The CLI runs and follows cards. Board creation and editing use the dashboard or YAML. |
-| Verified on GitHub Actions | CLI and worker packages | [Install from the build artifact](../README.md#install-a-github-actions-build). Each run keeps the packages for 30 days. A permanent release channel remains open. |
+| Verified on GitHub Actions | CLI and worker packages | [Install from GitHub Releases](../README.md#install-from-github-releases). The main branch publishes the tested packages, installer and CLI checksum manifest. |
 | Built locally | Server image | Build and test the [container](#the-server-in-a-container) separately. |
 | Shared deployment | User and runner identities, server-side workspace and board permissions | Verify access for two users and two workspaces, including direct API, MCP, files and SignalR requests. |
 | Proposed shared storage | PostgreSQL through EF Core, transactional notification outbox and artifact storage | Import a file-backed factory, resume a waiting card, recover a lease after restart and restore a backup. |

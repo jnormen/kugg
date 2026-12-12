@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# GitHub Actions fills in the version and hashes of the tested packages.
+set -euo pipefail
+
+install_kugg() {
+  local version='@VERSION@' package digest name
+  case "${1:-cli}" in
+    cli) package=Kugg.Cli; digest='@CLI_SHA256@' ;;
+    runner) package=Kugg.Runner; digest='@RUNNER_SHA256@' ;;
+    *) echo "Use cli or runner." >&2; return 1 ;;
+  esac
+
+  command -v dotnet >/dev/null || { echo "Install the .NET 11 SDK first." >&2; return 1; }
+  name="$package.$version.nupkg"
+  temp=$(mktemp -d)
+  trap 'rm -rf -- "$temp"' EXIT
+  curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 \
+    "https://github.com/jnormen/kugg/releases/download/v$version/$name" -o "$temp/$name"
+  if command -v sha256sum >/dev/null; then
+    echo "$digest  $name" | (cd "$temp" && sha256sum -c -)
+  else
+    echo "$digest  $name" | (cd "$temp" && shasum -a 256 -c -)
+  fi
+  dotnet tool update --global "$package" --version "$version" --source "$temp"
+}
+
+install_kugg "$@"

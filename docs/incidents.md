@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A test runner timed out waiting for a failed step
+
+**What happened.** The trace test timed out waiting for its own runner. Its poll watched the shared checkout registry. A write by another test could cancel the request while the server was assigning the step, leaving it leased beyond the test timeout.
+
+**Rule.** Runners with injected test agents use their fixture checkouts. Only tests exercising registry changes should watch a registry, with a path of their own.
+
 ## A runner returned before a handoff started
 
 **What happened.** The three-board test timed out while its first step was still waiting for a runner. Test dashboards shared the pending branch cleanup directory. A successful runner poll can handle only cleanup, leaving the expected step in the queue.

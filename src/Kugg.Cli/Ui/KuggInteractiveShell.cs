@@ -22,9 +22,15 @@ public sealed class KuggInteractiveShell(Func<CommandApp> appFactory)
 
         KuggBanner.Write(console, serverLabel);
 
-        var gate = await KuggUpdateGate.EnsureLatestAsync(console, cancellationToken: CancellationToken.None);
-        if (gate == KuggUpdateGateResult.Updated) return 0;
-        if (gate == KuggUpdateGateResult.Blocked) return 1;
+        // Running from source or an isolated tool path must not update a different, global installation.
+        if (Path.GetFullPath(AppContext.BaseDirectory).StartsWith(
+            Path.Combine(KuggLockedToolReplacer.GlobalToolsRoot, ".store") + Path.DirectorySeparatorChar,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        {
+            var gate = await KuggUpdateGate.EnsureLatestAsync(console, cancellationToken: CancellationToken.None);
+            if (gate == KuggUpdateGateResult.Updated) return 0;
+            if (gate == KuggUpdateGateResult.Blocked) return 1;
+        }
 
         await EnsureFirstRunSetupAsync(console);
 

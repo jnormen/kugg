@@ -510,11 +510,61 @@ public sealed class KuggCliTests : IDisposable
     };
 
     [Fact]
-    public async Task Update_source_is_opt_in_and_supports_offline_packages()
+    public async Task GitHub_release_pins_the_checked_version_and_validates_the_package_before_install()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var bytes = Encoding.UTF8.GetBytes("a release");
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+        using var http = new HttpClient(new StubHttpHandler(request =>
+        {
+            Assert.Null(request.Headers.Authorization);
+            return request.RequestUri!.ToString() switch
+            {
+                "https://github.com/jnormen/kugg/releases/latest/download/kugg.json" =>
+                    JsonResponse($$"""{"version":"0.2.21","sha256":"{{hash}}"}"""),
+                "https://github.com/jnormen/kugg/releases/download/v0.2.21/Kugg.Cli.0.2.21.nupkg" =>
+                    new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) },
+                _ => throw new InvalidOperationException("Unexpected release URL"),
+            };
+        }));
+        var release = Assert.IsType<GitHubRelease>(await GitHubRelease.ReadAsync(http, token));
+        var wrongHash = release with { Sha256 = new string('0', 64) };
+        await Assert.ThrowsAsync<InvalidDataException>(() => wrongHash.DownloadAsync(http, _tempHome, token));
+        Assert.Empty(Directory.GetFiles(_tempHome));
+        await release.DownloadAsync(http, _tempHome, token);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(_tempHome, "Kugg.Cli.0.2.21.nupkg"), token));
+    }
+
+    [Theory]
+    [InlineData("0.2.21", true)]
+    [InlineData("0.2.21-rc", false)]
+    [InlineData("../other", false)]
+    [InlineData("0.2.21.1", false)]
+    public async Task GitHub_manifest_requires_a_stable_version(string version, bool valid)
+    {
+        var hash = new string('a', 64);
+        var updater = new KuggUpdater(feed: "github", httpFactory: () => new HttpClient(new StubHttpHandler(
+            _ => JsonResponse($$"""{"version":"{{version}}","sha256":"{{hash}}"}"""))));
+        Assert.Equal(valid, (await updater.GetLatestStableAsync(TestContext.Current.CancellationToken)).Ok);
+    }
+
+    [Fact]
+    public async Task GitHub_manifest_requires_a_hash_and_never_falls_back_to_other_feeds()
+    {
+        var updater = new KuggUpdater(feed: "github", httpFactory: () => new HttpClient(new StubHttpHandler(req =>
+        {
+            Assert.Equal(GitHubRelease.Latest, req.RequestUri!.AbsoluteUri);
+            return JsonResponse("""{"version":"0.2.21"}""");
+        })));
+        Assert.Equal(KuggFeedFailure.NotPublished, (await updater.GetLatestStableAsync(TestContext.Current.CancellationToken)).Failure);
+    }
+
+    [Fact]
+    public async Task Update_source_can_be_disabled_and_supports_offline_packages()
     {
         var token = TestContext.Current.CancellationToken;
         static HttpClient NoNetwork() => throw new InvalidOperationException("No feed request expected.");
-        var unconfigured = new KuggUpdater(feed: "", httpFactory: NoNetwork);
+        var unconfigured = new KuggUpdater(feed: "off", httpFactory: NoNetwork);
         Assert.Equal(KuggFeedFailure.NotConfigured, (await unconfigured.GetLatestStableAsync(token)).Failure);
         foreach (var package in new[] { "Kugg.Cli.1.2.3.nupkg", "Kugg.Cli.2.0.0-rc.nupkg", "Other.4.0.0.nupkg" })
             File.WriteAllText(Path.Combine(_tempHome, package), "");

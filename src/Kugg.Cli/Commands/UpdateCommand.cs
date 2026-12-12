@@ -13,11 +13,11 @@ public sealed class UpdateSettings : CommandSettings
     public bool CheckOnly { get; init; }
 
     [CommandOption("--source <SOURCE>")]
-    [Description("Trusted NuGet v3 index or local package folder for this check and installation.")]
+    [Description("Use github (default), a trusted NuGet v3 index or a local package folder.")]
     public string? Source { get; init; }
 }
 
-/// <summary>Checks the NuGet feed for a newer version of <c>Kugg.Cli</c> and installs it.</summary>
+/// <summary>Checks the update source for a newer version of <c>Kugg.Cli</c> and installs it.</summary>
 public sealed class UpdateCommand : AsyncCommand<UpdateSettings>
 {
     public override async Task<int> ExecuteAsync(CommandContext context, UpdateSettings settings, CancellationToken cancellationToken)

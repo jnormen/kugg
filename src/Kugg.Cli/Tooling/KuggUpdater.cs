@@ -27,7 +27,7 @@ public sealed record KuggLatestVersion(Version? Version, KuggFeedFailure Failure
 }
 
 /// <summary>
-/// Checks the NuGet v3 feed for the latest published <c>Kugg.Cli</c> version and performs
+/// Checks GitHub Releases or a configured package source for the latest published <c>Kugg.Cli</c> version and performs
 /// safe self-updates (including Windows locked-shim replacement).
 /// </summary>
 public sealed class KuggUpdater
@@ -40,6 +40,7 @@ public sealed class KuggUpdater
 
     private readonly ProcessRunner _runner;
     private readonly string _feed;
+    private GitHubRelease? _release;
     private readonly Func<HttpClient> _httpFactory;
 
     public KuggUpdater(
@@ -49,10 +50,15 @@ public sealed class KuggUpdater
         Func<HttpClient>? httpFactory = null)
     {
         _runner = runner ?? new ProcessRunner();
-        // Until a release source is selected, never auto-install a namesake from a public feed.
-        var source = (feed ?? Environment.GetEnvironmentVariable("KUGG_NUGET_FEED"))?.Trim() ?? "";
-        // A persistent relative path would let the current checkout supply an automatic update.
-        _feed = feed != null && Directory.Exists(source) ? Path.GetFullPath(source) : source;
+        var source = (feed ?? Environment.GetEnvironmentVariable("KUGG_NUGET_FEED") ?? "github").Trim();
+        // Only a command-line override can resolve a relative path against the current checkout.
+        _feed = source.ToLowerInvariant() switch
+        {
+            "github" => GitHubRelease.Latest,
+            "off" => "",
+            _ when feed != null && Directory.Exists(source) => Path.GetFullPath(source),
+            _ => source,
+        };
         CurrentVersion = Normalize(currentVersion ?? Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0));
         _httpFactory = httpFactory ?? (() => new HttpClient { Timeout = TimeSpan.FromSeconds(LookupTimeoutSeconds) });
     }
@@ -75,6 +81,13 @@ public sealed class KuggUpdater
             }
 
             using var http = _httpFactory();
+            if (_feed == GitHubRelease.Latest)
+            {
+                _release = await GitHubRelease.ReadAsync(http, cancellationToken);
+                return _release is null ? KuggLatestVersion.Failed(KuggFeedFailure.NotPublished)
+                    : KuggLatestVersion.Found(_release.Version);
+            }
+
             var service = new Uri(_feed, UriKind.Absolute);
             if (service.Scheme != Uri.UriSchemeHttps)
                 return KuggLatestVersion.Failed(KuggFeedFailure.Unreachable);
@@ -112,15 +125,16 @@ public sealed class KuggUpdater
 
     public static string SkipReason(KuggFeedFailure failure) => failure switch
     {
-        KuggFeedFailure.NotConfigured => "set KUGG_NUGET_FEED or pass --source to choose a trusted update source",
+        KuggFeedFailure.NotConfigured => "updates disabled, use --source github to check GitHub Releases",
         KuggFeedFailure.SignInRequired => "the feed requires authentication. Use dotnet tool update with your NuGet credentials",
-        KuggFeedFailure.NotPublished => "Kugg.Cli is not yet published to the feed",
-        _ => "the NuGet feed was unreachable",
+        KuggFeedFailure.NotPublished => "no valid Kugg.Cli release was found",
+        _ => "the update source was unreachable",
     };
 
     public async Task<ProcessResult> UpdateAsync(Version version, CancellationToken cancellationToken)
     {
         var toolsRoot = KuggLockedToolReplacer.GlobalToolsRoot;
+        DirectoryInfo? download = null;
         try
         {
             Directory.CreateDirectory(toolsRoot);
@@ -137,7 +151,17 @@ public sealed class KuggUpdater
                 version = current;
             }
 
-            var sources = BuildIsolatedSourceArgument();
+            if (_feed == GitHubRelease.Latest)
+            {
+                if (_release is not { } release || version != release.Version)
+                    return new ProcessResult(1, "", "Check the GitHub release version before installing it.");
+
+                download = Directory.CreateTempSubdirectory("kugg-release-");
+                using var http = _httpFactory();
+                await release.DownloadAsync(http, download.FullName, cancellationToken);
+            }
+
+            var sources = download == null ? BuildIsolatedSourceArgument() : $" --source \"{download.FullName}\"";
             var package = $"{PackageId} --version {version}";
             if (!OperatingSystem.IsWindows() || installed is null)
             {
@@ -147,9 +171,20 @@ public sealed class KuggUpdater
 
             return await ReplaceLockedWindowsToolAsync(toolsRoot, installed, version, package, sources, executable, shim, cancellationToken);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or HttpRequestException or OperationCanceledException
+            or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             return new ProcessResult(1, "", ex.Message);
+        }
+        finally
+        {
+            try { download?.Delete(recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 

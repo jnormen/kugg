@@ -216,9 +216,10 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         var processes = new ProcessRunner();
         string[] checkouts = Directory.Exists(Path.Combine(workspaceRepo, ".git")) || File.Exists(Path.Combine(workspaceRepo, ".git"))
             ? [workspaceRepo] : [];
-        // A test's own agent stands in for every agent CLI: the runner then never starts one installed here.
+        // A test supplies its agent and checkouts. Watching the shared registry could cancel a take
+        // after the server assigned the step, leaving the test waiting for lease expiry.
         var runner = Agents is { } own
-            ? new Kugg.Engine.RemoteRunner(http, Url, processes, logger) { Agents = _ => own, Clis = [own.Tool], Checkouts = checkouts, PulseEvery = TestRunnerPulse, MaxConcurrentSteps = OwnRunnerMaxConcurrentSteps }
+            ? new Kugg.Engine.RemoteRunner(http, Url, processes, logger) { Agents = _ => own, Clis = [own.Tool], Checkouts = checkouts, RegistryPath = null, PulseEvery = TestRunnerPulse, MaxConcurrentSteps = OwnRunnerMaxConcurrentSteps }
             : new Kugg.Engine.RemoteRunner(http, Url, processes, logger) { Checkouts = checkouts, PulseEvery = OwnRunnerPulse, MaxConcurrentSteps = OwnRunnerMaxConcurrentSteps };
         await runner.RunAsync(token);
     }

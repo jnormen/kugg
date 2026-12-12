@@ -93,7 +93,7 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 </nav>
 
 <h2 id="plan">Status 12 december 2026</h2>
-<p class="quiet">Kugg.Cli 0.1.15 och Kugg.Runner 0.1.10.</p>
+<p class="quiet">Aktuell version av Kugg.Cli och Kugg.Runner finns på <a href="https://github.com/jnormen/kugg/releases/latest">GitHub Releases</a>.</p>
 <div class="panel verdict">
 <p><strong>Kugg byggs fristående i <a href="https://github.com/jnormen/kugg">jnormen/kugg</a>.</strong> För delad drift återstår behörighetskontroller, beständig lagring och <a href="#prov">driftprov</a>.</p>
 <p>Det går redan att arbeta lokalt med <code>kugg</code>, dashboarden, MCP och arbetare. SignalR uppdaterar öppna sidor. Behåll lokal åtkomst tills serverns behörighetskontroller finns och är provade.</p>
@@ -104,14 +104,14 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 <h3 id="flytt">Distribution från GitHub</h3>
 <p>En ren klon innehåller allt som behövs för att bygga Kugg med .NET och köra det med Aspire.</p>
 <div class="panel verdict"><strong>Genomfört i källkoden</strong>
-<p>Lösningen, testerna och Dockerbygget utgår från mappen med <code>Kugg.slnx</code>. Startskripten kör Kugg.Cli. Kugg.Core bäddar in sina egna skills, riktlinjer och <code>/factory</code>. Tavlorna kan fortsätta använda samma ID:n. Uppdateringar hämtas från en uttryckligen vald källa.</p>
-<p><a href="https://github.com/jnormen/kugg/actions/workflows/build.yml">Build Kugg</a> bygger lösningen inklusive Aspire, kör tester och provinstallerar Kugg.Cli och Kugg.Runner. Båda NuGet-paketen samlas i <code>kugg-nuget</code>. Vanliga körningar använder rökprov i Chrome. Taggar som börjar med <code>v</code> kör hela Chrome-sviten, som också kan väljas manuellt.</p>
+<p>Lösningen, testerna och Dockerbygget utgår från mappen med <code>Kugg.slnx</code>. Startskripten kör Kugg.Cli. Kugg.Core bäddar in sina egna skills, riktlinjer och <code>/factory</code>. Tavlorna kan fortsätta använda samma ID:n. Det globalt installerade kommandot <code>kugg</code> söker efter uppdateringar på GitHub vid interaktiv start. Med <code>KUGG_NUGET_FEED=off</code> kan du stänga av kontrollen.</p>
+<p><a href="https://github.com/jnormen/kugg/actions/workflows/build.yml">Build Kugg</a> bygger lösningen inklusive Aspire, kör tester och provinstallerar Kugg.Cli och Kugg.Runner. Båda NuGet-paketen samlas i <code>kugg-nuget</code>. Vanliga körningar använder rökprov i Chrome. Manuellt pushade taggar som börjar med <code>v</code> kör hela Chrome-sviten, som också kan väljas manuellt.</p>
 <p class="quiet">Prov 12 december på macOS. Första försöket med enbart Kugg stoppades av en extern projektreferens, MSB3202. Efter frikopplingen kunde en isolerad kopia hämta beroenden med tom paketcache från NuGet.org, bygga i Release och starta via Aspire. Hälsokontrollen svarade Healthy och MCP listade demotavlan. Podman kunde bygga och starta serverimagen. CLI:t installerades och uppdaterades från lokala testpaket i en separat användarprofil.</p></div>
 <h3>Kontroll inför en ny version</h3>
 <ol>
-<li>Höj berörda paketversioner. Bygg och testa i Release.</li>
+<li>Bygg och testa i Release. En godkänd push till huvudgrenens senaste commit publicerar båda verktygen med versionsnummer från GitHub Actions.</li>
 <li>Bygg och testa från en ren klon av repot. Kör <code>aspire run</code> från roten. Kontrollera <code>/health</code>, Workspaces, MCP och ett kort på en egendefinierad tavla före och efter omstart. Prova även Windows.</li>
-<li><a href="../README.md#install-a-github-actions-build">Installera från den hämtade artefakten</a> och prova en uppdatering från föregående version. Artefakten sparas i 30 dagar. För längre lagring behövs en permanent distributionskanal.</li>
+<li><a href="../README.md#install-from-github-releases">Installera från GitHub Releases</a> och prova uppdatering från föregående version. Byggartefaktens tidsgräns på 30 dagar gäller enbart kopian i Actions.</li>
 </ol>
 <h3>Inför delad drift</h3>
 <p>Prova följande två delar med Aspire. Teknikvalen är förslag och behöver utvärderas tillsammans med <a href="#lagen">de två driftlägena</a>.</p>

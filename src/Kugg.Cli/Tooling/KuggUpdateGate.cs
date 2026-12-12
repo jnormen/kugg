@@ -12,7 +12,7 @@ public enum KuggUpdateGateResult
 
 /// <summary>
 /// Startup update check run by the interactive <c>kugg</c> shell:
-/// checks the NuGet feed for a newer <c>Kugg.Cli</c>, auto-installs it when available, or skips
+/// checks GitHub Releases or the configured source for a newer <c>Kugg.Cli</c>, auto-installs it when available, or skips
 /// cleanly when offline or not signed in.
 /// </summary>
 public static class KuggUpdateGate
