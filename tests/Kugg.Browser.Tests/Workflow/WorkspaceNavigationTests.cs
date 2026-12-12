@@ -6,6 +6,37 @@ namespace Kugg.Browser.Tests;
 
 public sealed class WorkspaceNavigationTests(BrowserFixture browser)
 {
+    [Theory]
+    [InlineData("[data-edit-board]", "#be-canvas .lane")]
+    [InlineData("[data-monitor=skills]", ".lib-item")]
+    [InlineData("[data-monitor=memory]", ".lib-browser")]
+    public async Task LateSettingsResponseCannotReplaceTheNextView(string destination, string expected)
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-workspaces");
+        await Expect(page.Locator("[data-edit-board]")).ToBeVisibleAsync();
+
+        // Hold a real settings refresh across navigation, regardless of board polling cadence.
+        await page.EvaluateAsync("""
+            async () => {
+                const read = workspaceList, list = await read()
+                const gate = Promise.withResolvers()
+                workspaceList = () => gate.promise
+                const refresh = renderWorkspaces()
+                window.finishRefresh = async () => {
+                    workspaceList = read
+                    gate.resolve(list)
+                    await refresh
+                }
+            }
+            """);
+        await page.Locator(destination).ClickAsync();
+        await Expect(page.Locator(expected).First).ToBeVisibleAsync();
+        Assert.True(await page.EvaluateAsync<bool>("async selector => { await finishRefresh(); return !!document.querySelector(selector) }", expected));
+    }
+
     [Fact]
     public async Task EditorCanRemoveAnInstructionFromADraftAndDiscardTheRemoval()
     {

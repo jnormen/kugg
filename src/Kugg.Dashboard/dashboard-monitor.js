@@ -166,6 +166,8 @@ function initMonitor() {
       return
     }
     currentHash = location.hash
+    // A settings poll still in flight no longer owns the shared page body.
+    workspaceRequest++
     DashboardLibrary.leave()
     if (location.hash === '#view-signals') {
       insightsTab='signals'

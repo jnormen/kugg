@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A late settings refresh replaced the newly opened view
+
+**What happened.** The clean checkout test lost the editor columns after returning through Settings. A delayed workspace response could replace the shared page body after navigation. Holding that response reproduced the problem in the editor, Skills and Memory.
+
+**Rule.** Invalidate pending workspace requests on navigation. Test a refresh that finishes after the next view has appeared.
+
 ## Removing a skill override lost the selection
 
 **What happened.** A browser test caught the library returning to the first row after deleting a board override. Deletion cleared the skill ID and a search could run before the refreshed list arrived.
