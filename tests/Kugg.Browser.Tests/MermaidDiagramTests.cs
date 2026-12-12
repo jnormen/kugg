@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using static Microsoft.Playwright.Assertions;
 
@@ -27,8 +28,9 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
     {
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
-        var requests = new List<string>();
-        page.Request += (_, request) => requests.Add(request.Url);
+        // Playwright may still deliver requests while assertions enumerate the previous ones.
+        var requests = new ConcurrentQueue<string>();
+        page.Request += (_, request) => requests.Enqueue(request.Url);
         await page.GotoAsync("/guide");
         await Expect(page.Locator("html")).ToHaveAttributeAsync("data-guide", "map");
         Assert.DoesNotContain(requests, url => url.EndsWith("/mermaid.min.js", StringComparison.Ordinal));

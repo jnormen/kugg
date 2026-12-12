@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## The offline handbook check failed while recording requests
+
+**What happened.** The Linux build stopped before release when Playwright appended a request to a list while the handbook test was checking that Mermaid had not loaded yet.
+
+**Rule.** Record concurrent browser events in a thread-safe collection with snapshot enumeration. Keep the checks for lazy loading, the local script and offline rendering.
+
 ## Skills did not show which copy an edit would change
 
 **What happened.** The active list merged board, workspace and global skills by ID. The file view showed only the relative filename, so the owner could not tell which boards would be affected by an edit.
