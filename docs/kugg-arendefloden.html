@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Från idé till leverans · Kugg, Jira och Azure DevOps</title>
+<style>
+:root{--ink:#17263a;--sub:#506176;--blue:#284bd2;--bgb:#eef2ff;--green:#00695c;--bgg:#e5f6ef;--amber:#91460d;--bga:#fff1dc;--line:#d6dfe8;--paper:#f6f8fb;--purple:#6643ba;--bgp:#f3eefc;--r:18px}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.53 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,select{font:inherit;color:inherit;cursor:pointer}
+button{border:0;background:none;padding:0}
+button:disabled{opacity:.42;cursor:default}
+a{color:var(--blue);text-decoration-thickness:1px;text-underline-offset:3px}
+a:hover{text-decoration:underline}
+:focus-visible{outline:3px solid #e48c18;outline-offset:3px}
+h1,h2,h3,h4,p{margin:0}
+h1,h2,h3,h4{line-height:1.13;text-wrap:balance}
+h1,h2{letter-spacing:-.043em}
+h1{font-size:clamp(34px,4vw,56px);margin:8px 0 14px}
+h2{font-size:clamp(28px,3vw,39px);margin:7px 0 14px}
+h3{font-size:21px;letter-spacing:-.024em}
+p{color:var(--sub)}
+b,strong{font-weight:650;color:var(--ink)}
+code,.mono{font: .89em/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+code{background:#edf1f7;padding:2px 4px;border-radius:4px;color:#273852}
+.wrap{width:min(1200px,92%);margin:auto}
+header{background:white;border-bottom:1px solid var(--line)}
+.head,.brand,nav,.between,.tag,.switch,.actions,.stepfoot,.links,.row,.casebar,.dots,.lineTitle{display:flex;align-items:center}
+.head,.between,.casebar,.stepfoot{justify-content:space-between;gap:16px}
+.head{min-height:70px}
+.brand{font-size:23px;gap:10px;font-weight:730;letter-spacing:-.7px;color:var(--ink);text-decoration:none}
+.brand svg{height:34px;width:34px}
+.brand span{border-left:1px solid var(--line);margin-left:4px;padding-left:14px;font-weight:500;letter-spacing:0;font-size:14px;color:var(--sub)}
+nav{gap:26px;font-size:14px;font-weight:550}
+nav a,.links a{text-decoration:none;color:var(--sub)}
+nav button,.outline{border:1px solid var(--line);padding:8px 15px;border-radius:9px;background:white;font-size:14px;font-weight:600}
+nav button:hover,.outline:hover{background:#edf1f7}
+.intro{display:grid;grid-template-columns:1.53fr 1fr;gap:40px;padding:44px 0 32px;align-items:center}
+.overline,.eyebrow{font-size:12px;line-height:1.45;text-transform:uppercase;letter-spacing:.115em;font-weight:700;color:var(--blue)}
+.intro p,.lead{font-size:18px;max-width:76ch;text-wrap:pretty}
+.summary{border-left:3px solid var(--green);padding:6px 0 6px 20px}
+.summary p{font-size:16px}
+.summary b{display:block;color:var(--green);font-size:19px;letter-spacing:-.03em;margin-bottom:4px}
+.panel{background:white;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.explorer{box-shadow:0 12px 40px #18396009}
+.casebar{padding:18px 24px;flex-wrap:wrap}
+.casebar h2{font-size:21px;letter-spacing:-.025em;margin:0}
+.switch{border-radius:10px;background:#eaf0f6;padding:4px;gap:3px}
+.switch button{border-radius:7px;padding:7px 15px;color:var(--sub);font-weight:600;font-size:14px}
+.switch [aria-pressed=true]{background:white;box-shadow:0 1px 5px #21396221;color:var(--blue)}
+.cases{display:grid;grid-template-columns:repeat(5,1fr);padding:0 24px;gap:8px}
+.cases button{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);border-radius:11px;padding:13px;font-size:15px;line-height:1.22;font-weight:600}
+.ico{display:block;width:23px;height:23px;flex:none;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.cases [aria-pressed=true],.primary{background:var(--blue);color:white;border-color:var(--blue)}
+.cases button[aria-pressed=false]:hover,.node:hover{background:#f1f5ff;border-color:#96abed}
+.scene{padding:24px}
+.scene .between{align-items:flex-start}
+.scene h3{margin:4px 0 5px;font-size:25px}
+.scene .between p{max-width:72ch;font-size:15px}
+.tag{gap:7px;text-align:center;font-size:12px;font-weight:650;border-radius:7px;padding:6px 10px;width:fit-content;background:var(--bgb);color:var(--blue);flex:none}
+.tag:before,.key i{content:"";display:inline-block;width:7px;height:7px;background:currentColor;border-radius:50%}
+.tag.amber{color:var(--amber);background:var(--bga)}
+.track{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:22px;margin:22px 0}
+.node{position:relative;display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:13px 12px;border:1px solid var(--line);border-radius:12px;min-height:118px;background:white;gap:8px}
+.node:not(:last-child):after,.flow>*:not(:last-child):after,.chain>*:not(:last-child):after{position:absolute;content:"→";color:#7788a0;font-size:18px;font-weight:500;right:-22px;width:21px;text-align:center;top:50%;transform:translateY(-50%)}
+.person{--fg:var(--amber);--bg:var(--bga)}
+.system{--fg:var(--blue);--bg:var(--bgb)}
+.kugg{--fg:var(--purple);--bg:var(--bgp)}
+.ops{--fg:var(--green);--bg:var(--bgg)}
+.node[aria-current=step]{outline:2px solid var(--fg);outline-offset:-1px;background:var(--bg)}
+.node .num,.num{width:26px;height:26px;border-radius:50%;background:var(--bg);color:var(--fg);display:grid;place-items:center;flex:none;font-weight:700;font-size:14px}
+.node[aria-current=step] .num{color:white;background:var(--fg)}
+.node b{font-size:15px;letter-spacing:-.015em;line-height:1.24}
+.node small,.owner{color:var(--fg);font-size:12px;font-weight:650;line-height:1.3}
+.node small{margin-top:auto}
+.stepbox{display:grid;grid-template-columns:1.25fr 1fr;gap:28px;align-items:start;padding:22px 24px;border-radius:14px;background:#f3f6fa;border:1px solid #e4e9f1}
+.stepbox h4{font-size:22px;letter-spacing:-.022em;margin:7px 0}
+.stepbox p,.ticket p{font-size:15px}
+.stepbox .owner{font-size:13px}
+.ticket{background:white;border:1px solid var(--line);border-radius:11px;padding:15px 18px;font-size:14px;box-shadow:0 3px 4px #253c6604}
+.ticket .row{justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ticket .mono{color:var(--blue);font-weight:650}
+.ticket .status{font-size:12px;background:var(--bgg);color:var(--green);border-radius:6px;padding:3px 8px;font-weight:650}
+.ticket b{display:block;margin:10px 0 5px;font-size:16px;line-height:1.35}
+.ticket p{font-size:14px}
+.stepfoot{margin-top:16px}
+.actions,.links,.row{gap:10px;flex-wrap:wrap}
+.primary{padding:9px 16px;font-weight:600;font-size:14px;border-radius:9px}
+.primary:hover{background:#173bb4}
+.detailLink,.plain{color:var(--blue);font-size:14px;text-decoration:underline;text-underline-offset:3px;font-weight:550}
+.path{margin-top:14px;font-size:14px;border-left:3px solid #d9ac69;padding-left:12px;color:var(--sub)}
+.path b{color:var(--amber)}
+.sim{margin-top:18px}
+.qitem{display:flex;gap:12px;align-items:center;margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:11px;font-size:15px}
+.qitem small{font-size:13px;display:block;color:var(--fg)}
+.qitem .mono{margin-left:auto;color:var(--sub)}
+.qitem.active{background:var(--bg);border-color:var(--fg)}
+.sim .active .num{background:var(--fg);color:white}
+.sim .grid2{margin-top:16px;align-items:center}
+#machine{background:var(--bgp);border-radius:12px;padding:20px}
+#machine h4{font-size:19px;color:#4a3291;margin-bottom:8px}
+#machine p{margin-bottom:16px}
+#machine .actions{align-items:flex-start}
+.node small,.node b{hyphens:auto}
+@media(max-width:500px){.node small{font-size:11px!important}.qitem{padding:9px;gap:8px;font-size:14px}}
+.note{font-size:14px;margin-top:14px;color:var(--sub)}
+.chapter{margin-top:64px}
+.lead{margin:0 0 23px}
+.grid2,.grid3{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.grid3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pad{padding:24px}
+.panel h3+p,.panel h4+p{margin-top:8px}
+.flow,.chain{display:flex;gap:22px;align-items:stretch}
+.flow{margin:18px 0}
+.flow>*,.chain>*{position:relative;flex:1;display:grid;align-content:center;border-radius:10px;background:var(--bg,#f0f3f9);color:var(--fg,var(--ink));padding:14px 12px;text-align:center;font-size:14px;line-height:1.35;font-weight:650}
+.flow small,.chain small{font-weight:450;font-size:13px;display:block;margin-top:4px;color:var(--sub)}
+.rule{border-top:1px solid var(--line);padding-top:15px;margin-top:16px;font-size:15px}
+.chain{margin:18px 0 10px}
+.chain>*{font-size:15px;padding:18px 8px}
+.arch{background:#14263d;color:white;border:0}
+.arch p,.arch small,.arch a{color:#d4dfef}
+.arch b,.arch h3{color:white}
+.arch .chain>*{color:white;background:#273e59}
+.arch .chain>.kugg{background:#5546b5}
+.arch .chain>.ops{background:#166358}
+.arch .chain>*:after{color:#b9c9eb}
+.arch .rule{border-color:#405472}
+.subhead{margin:32px 0 16px;font-size:23px}
+.panel h3 .tag{display:inline-flex;margin-left:8px;vertical-align:middle}
+.recipe{border-left:4px solid var(--fg);padding:4px 0 4px 14px;margin-top:16px}
+.recipe b{color:var(--fg)}
+.recipe p,.grid3 p,.grid2 p{font-size:15px}
+.eyebrow{font-size:11px;color:var(--sub);margin-bottom:7px}
+.field label{display:block;font-weight:600;font-size:13px;margin:0 0 6px}
+.field select{max-width:100%;width:100%;background:#fff;font-size:15px;border:1px solid #bdcad9;border-radius:8px;padding:10px 8px}
+.fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:20px 0}
+.verdict{display:grid;grid-template-columns:minmax(0,1fr) 1.35fr;background:var(--bg);padding:18px;border-radius:12px;gap:16px}
+.verdict h4,.verdict b{color:var(--fg)}
+.verdict h4{font-size:20px;margin-top:5px}
+.verdict p{font-size:15px;color:var(--ink)}
+.verdict small{font-weight:600;color:var(--fg)}
+details{border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
+summary{font-size:15px;font-weight:600;cursor:pointer;color:var(--blue)}
+details p,details li{margin-top:8px;font-size:15px;color:var(--sub)}
+details ul{padding-left:22px;margin-bottom:0}
+.tablebox{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:white}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:15px}
+th,td{padding:14px 18px;vertical-align:top}
+th{background:#e8eef5;font-size:13px}
+td{border-top:1px solid #e1e7ef;color:var(--sub)}
+td:first-child{font-weight:600;color:var(--ink);width:23%}
+td:nth-child(2){width:37%}
+tr:first-child td{border-top:0}
+.pilot{counter-reset:phase;display:grid;gap:12px}
+.phase{position:relative;display:grid;grid-template-columns:50px 1.2fr 1fr;align-items:center;gap:22px;counter-increment:phase;padding:22px}
+.phase:before{content:counter(phase,decimal-leading-zero);background:var(--bgb);color:var(--blue);display:grid;place-items:center;width:45px;height:45px;border-radius:14px;font-size:20px;font-weight:700}
+.phase p{font-size:15px}
+.phase h3{font-size:19px}
+.check{padding-left:20px;border-left:2px solid #a3d8c8}
+.check b{display:block;color:var(--green);margin-bottom:3px}
+.study{display:flex;flex-direction:column;align-items:stretch}
+.study .mini{font-size:14px;color:var(--blue);font-weight:600;margin:12px 0;letter-spacing:-.01em}
+.study h3{font-size:20px}
+.study p+p{margin:12px 0 0}
+.study .links{margin-top:auto;padding-top:16px;font-size:14px}
+.links a{color:var(--blue);text-decoration:underline}
+footer{padding:28px 0 44px;margin-top:45px;border-top:1px solid var(--line);font-size:14px}
+a,button,td,.panel{overflow-wrap:anywhere}
+.fine{font-size:13px;color:var(--sub)}
+[hidden]{display:none!important}
+#atlas article{padding:20px 0;border-top:1px solid var(--line)}
+#atlas h4{font-size:21px;margin-bottom:12px}
+.allstep{display:grid;grid-template-columns:30px 160px 1fr;gap:12px;align-items:start;padding:12px 0}
+.allstep+.allstep{border-top:1px dotted var(--line)}
+.allstep b{font-size:15px;line-height:1.35}
+.allstep p{font-size:14px}
+.allstep small{display:block;font-weight:500;color:var(--fg);margin-top:5px}
+@media(max-width:1020px){
+.track{grid-template-columns:repeat(3,minmax(0,1fr))}
+.node{min-height:108px}
+.track .node:nth-child(3):after{content:"↓";top:calc(100% + 11px);right:45%}
+.track .node:nth-child(4){grid-column:3;grid-row:2}
+.track .node:nth-child(5){grid-column:2;grid-row:2}
+.track .node:nth-child(6){grid-column:1;grid-row:2}
+.track .node:nth-child(4):after,.track .node:nth-child(5):after{right:auto;left:-22px;content:"←"}
+.cases button{flex-direction:column;text-align:center;align-items:center;justify-content:center}
+.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}
+.intro{gap:22px}
+nav{gap:16px}
+.fields{grid-template-columns:1fr 1fr}
+.grid2{grid-template-columns:1fr}
+}
+@media(max-width:760px){
+.head{flex-wrap:wrap;padding:13px 0;gap:10px}
+nav{width:100%;justify-content:space-between;gap:5px;flex-wrap:wrap;font-size:12px}
+nav button{display:none}
+.intro,.grid3,.stepbox,.verdict{grid-template-columns:1fr}
+.intro{padding:28px 0 22px;gap:16px}
+.intro p,.lead{font-size:16px}
+.casebar{padding:16px}
+.casebar h2{font-size:19px}
+.cases{grid-template-columns:repeat(2,1fr);padding:0 16px}
+.cases button{flex-direction:row;justify-content:flex-start;text-align:left;font-size:14px;padding:10px;gap:7px}
+.cases button:last-child{grid-column:1/-1}
+.ico{width:19px;height:19px}
+.scene,.pad{padding:16px}
+.scene .between,.stepfoot,.between{align-items:flex-start;flex-direction:column;gap:11px}
+.scene h3{font-size:21px}
+.scene .between .tag{order:-1}
+.track{margin:18px 0;gap:17px}
+.node{padding:9px;min-height:110px;gap:6px}
+.node b,.node small{font-size:12px}
+.node:not(:last-child):after{right:-18px;width:17px;font-size:15px}
+.track .node:nth-child(3):after{top:calc(100% + 9px);right:42%}
+.track .node:nth-child(4):after,.track .node:nth-child(5):after{left:-18px}
+.stepbox{padding:15px;gap:15px}
+.stepbox h4{font-size:20px}
+.ticket{padding:12px}
+.chapter{margin-top:44px}
+.chain{flex-direction:column}
+.chain>*:not(:last-child):after{content:"↓";top:calc(100% + 11px);right:calc(50% - 10px)}
+.flow>*{padding:11px 6px;font-size:13px}
+.flow small{font-size:12px}
+.phase{grid-template-columns:35px 1fr;gap:12px;padding:16px}
+.phase:before{width:33px;height:33px;font-size:15px;border-radius:9px}
+.check{grid-column:2}
+td,th{padding:10px 7px;font-size:13px}
+.allstep{grid-template-columns:30px 1fr;gap:6px}
+.allstep p{grid-column:2}
+}
+@media(max-width:440px){
+.fields{grid-template-columns:1fr}.actions{gap:6px}
+.switch button{font-size:13px;padding:7px 10px}
+.node{padding:7px}
+th,td{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{
+body{background:white;font-size:11pt}
+.wrap{width:100%}nav,.scene,.cases,.casebar,.switch,.detailLink,footer a[href="#top"],#test,.noprint{display:none!important}
+#atlas[hidden],#atlas,details:not([open])>*{display:block!important}
+#atlas article,.panel:not(.explorer),tr,.allstep,.flow,.chain{break-inside:avoid}
+.intro{display:block;padding:18px 0}.summary{margin-top:15px}
+h1{font-size:30pt}h2{font-size:24pt}.chapter{margin-top:28px}
+.explorer{border:none;box-shadow:none}
+.arch,.arch *{color:#17263a!important;background:white!important}
+.panel{overflow:visible}a{text-decoration:none}
+details{break-inside:avoid} .sim .actions,.sim button{display:none}
+.grid3{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body id="top">
+<header><div class="wrap head"><a class="brand" href="#top"><svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824" role="img" aria-label="Kugg">
+  <title>Kugg</title>
+  <!-- The app icon without its margin, for the page header and the favicon (16-32 px). -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1a1650"/>
+      <stop offset="1" stop-color="#070a22"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".55" cy=".5" r=".5">
+      <stop offset="0" stop-color="#6d5cff" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#6d5cff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="14"/></filter>
+    <clipPath id="clip"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)"/>
+  <g clip-path="url(#clip)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#glow)"/>
+    <rect x="100" y="100" width="824" height="824" rx="185" fill="none" stroke="#ffffff" stroke-opacity=".12" stroke-width="4"/>
+  </g>
+  <svg x="190" y="170" width="660" height="660" viewBox="290 150 720 720">
+    <defs>
+    <linearGradient id="lh-band" x1="300" y1="0" x2="940" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#d27cf6"/>
+      <stop offset=".42" stop-color="#8f6dff"/>
+      <stop offset=".78" stop-color="#46b9ff"/>
+      <stop offset="1" stop-color="#2af0f0"/>
+    </linearGradient>
+    <linearGradient id="lh-star" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e4d4ff"/>
+      <stop offset="1" stop-color="#a98bff"/>
+    </linearGradient>
+  </defs>
+    <g filter="url(#soft)" opacity=".55">
+  <path fill="url(#lh-band)" stroke="url(#lh-band)" stroke-width="14" stroke-linejoin="round" fill-rule="evenodd" d="
+    M 300 640 Q 300 590 345 560 L 522 442 L 537 452 L 537 548 L 700 442 L 715 452 L 715 548 L 760 516
+    L 786 345 Q 790 330 805 330 L 862 330 Q 876 330 878 345 L 935 690 Q 942 765 868 765 L 352 765 Q 300 765 300 712 Z
+    M 370 632 L 370 690 Q 370 705 386 705 L 856 705 Q 870 705 870 690 L 870 520 Q 868 505 852 512 L 685 628 L 680 535 L 505 645 L 498 535 Z"/>
+  <path fill="url(#lh-star)" d="M 895 175 Q 902 246 980 258 Q 902 270 895 340 Q 888 270 810 258 Q 888 246 895 175 Z"/>
+</g>
+    
+  <path fill="url(#lh-band)" stroke="url(#lh-band)" stroke-width="14" stroke-linejoin="round" fill-rule="evenodd" d="
+    M 300 640 Q 300 590 345 560 L 522 442 L 537 452 L 537 548 L 700 442 L 715 452 L 715 548 L 760 516
+    L 786 345 Q 790 330 805 330 L 862 330 Q 876 330 878 345 L 935 690 Q 942 765 868 765 L 352 765 Q 300 765 300 712 Z
+    M 370 632 L 370 690 Q 370 705 386 705 L 856 705 Q 870 705 870 690 L 870 520 Q 868 505 852 512 L 685 628 L 680 535 L 505 645 L 498 535 Z"/>
+  <path fill="url(#lh-star)" d="M 895 175 Q 902 246 980 258 Q 902 270 895 340 Q 888 270 810 258 Q 888 246 895 175 Z"/>
+
+  </svg>
+</svg>
+ Kugg <span>Flödesguide</span></a>
+<nav aria-label="Innehåll"><a href="#floden">Flöden</a><a href="#koppling">Koppling</a><a href="#test">Prova</a><a href="#kon">Kön</a><a href="#pilot">Pilot</a><a href="#kallor">Förebilder</a><button type="button" onclick="window.print()">Skriv ut</button></nav>
+</div></header>
+<main class="wrap">
+<div class="intro">
+<div><div class="overline">Designförslag · Jira Cloud &amp; Azure DevOps</div>
+<h1>Från idé till leverans</h1>
+<p>Produktägaren väljer vad som är viktigast i Jira eller Azure Boards. I förslaget driver Kugg arbetet och återför frågor, beslut och resultat till samma ärende.</p></div>
+<aside class="summary"><b>Börja med en kö per arbetsyta.</b><p>Låt teamets ansvar avgöra vilken arbetsyta som tar jobbet. En extern tavla är en vy. Flera av Kuggs tavlor kan vara med om att lösa ett enda ärende.</p></aside>
+</div>
+<section class="panel explorer" id="floden" aria-labelledby="fh">
+<div class="casebar"><h2 id="fh">Var börjar jobbet?</h2><div class="switch" role="group" aria-label="Ärendesystem"><button data-provider="jira" aria-pressed="true">Jira Cloud</button><button data-provider="azure" aria-pressed="false">Azure DevOps</button></div></div>
+<div class="cases" role="group" aria-label="Välj ett exempel" id="cases"></div>
+<div class="scene">
+<div class="between"><div><h3 id="caseTitle"></h3><p id="caseIntro"></p></div><div class="tag">Simulering · exempeldata</div></div>
+<div class="track" id="track" role="group" aria-label="Välj steg i flödet"></div>
+<div id="step" class="stepbox" aria-live="polite"></div>
+<div class="stepfoot"><div class="actions"><button class="outline" id="prev">← Föregående</button><button class="primary" id="next">Nästa steg →</button></div><button id="all" class="detailLink" aria-expanded="false" aria-controls="atlas">Visa alla fem flöden i följd</button></div>
+</div><div class="pad" id="atlas" hidden></div>
+<noscript><style>.scene,.switch,.cases,#test,nav a[href="#test"],.sim{display:none}.fallback li{margin-bottom:10px}.fallback h3{margin-top:24px}</style>
+<div class="fallback pad"><p>Här visas alla fem flöden i läsformat med exempel från Jira. Öppna filen i en webbläsare med JavaScript för att växla till Azure DevOps och testa kön.</p><h3>Ett prioriterat kort i en befintlig tjänst</h3><div class="chain"><div class="person">1 · Välj kort<small>Produktägare</small></div><div class="system">2 · Godkänn start<small>Jira</small></div><div class="system">3 · Reservera<small>Koppling</small></div><div class="kugg">4 · Gör ändringen<small>Kugg</small></div><div class="person">5 · Granska<small>Kodägare</small></div><div class="ops">6 · Verifiera<small>Teamet</small></div></div>
+<p>En butik vill kunna skicka ett kvitto igen. Teamet känner redan till problemet och äger kassan.</p><ol><li><b>Beskriv vad som ska fungera.</b> Skriv ett litet, testbart mål i Jira. Välj produktområde. Teamet har redan kopplat området till en tillåten tjänst. Beställaren behöver varken välja modell eller skriva en prompt. </li><li><b>Prioritera mot annat arbete.</b> Produktägaren ordnar kön. En behörig ägare sätter ärendet i läget ”Klart för Kugg” när acceptanskriterier, ägare och beroenden är klara. Om målet är oklart, beställ en analys i stället för en kodändring.</li><li><b>Läs om ärendet och välj en mottagare.</b> Kontrollera att rätt person godkänt aktuell version. Matcha Kassa och ett repo. När en plats är ledig reserveras beställningen och kopplingen sparar den externa nyckeln och Kuggs kortlänk. Vid två möjliga repon stannar ärendet i kön. Teamet får välja rätt tjänst.</li><li><b>Låt tavlans regler välja arbetsgång.</b> I Enterprise-exemplet skickar Orchestrator en story till Dark Factory. Den preciserar kraven, gör ändringen och testar. Vid oklarhet går en fråga tillbaka till beställaren. </li><li><b>Granska ändringen med bevis.</b> Kugg lämnar en pull request, testresultat och kvarstående risker. Granskaren följer repots regler. CI/CD bygger och driftsätter den godkända versionen. Rött test eller avslag leder tillbaka till samma jobb. Ärendet behåller sin historik.</li><li><b>Kontrollera utfallet i rätt miljö.</b> Bekräfta att rätt version är ute och prova ett köp utan ny debitering. Uppdatera ursprungsärendet. Följ sedan supportbehovet mot utgångsläget. </li></ol>
+<h3>Många larm blir en hanterbar bugg</h3><div class="chain"><div class="ops">1 · Samla signaler<small>Observationsagent</small></div><div class="system">2 · Hitta eller skapa<small>Jira</small></div><div class="person">3 · Bedöm påverkan<small>Jour eller ägare</small></div><div class="kugg">4 · Återskapa felet<small>Kugg</small></div><div class="kugg">5 · Rätta och testa<small>Kugg + granskare</small></div><div class="ops">6 · Följ upp<small>Observationsagent</small></div></div>
+<p>En observationsagent upptäcker att kvittoutskick misslyckas efter en release. Först måste teamet förstå påverkan.</p><ol><li><b>Gruppera samma fel innan ett ärende skapas.</b> Samla feltyp, tjänst, miljö, första och senaste tidpunkt, frekvens och berörd version. Använd en stabil felsignatur. Skicka en skyddad länk till avidentifierade bevis. Vid akut kundpåverkan larmas jouren direkt. Incidentledaren ansvarar för att återställa tjänsten. Spåra därefter grundfelet.</li><li><b>Återanvänd öppet felärende.</b> Leta efter en öppen bugg för samma tjänst, miljö och felsignatur. Uppdatera bevis och senaste observation om den finns. Annars skapas en ny Bug med ansvarigt team. </li><li><b>Skilj diagnos från ändring.</b> Kända återkommande fel kan få automatisk analys inom en förhandsgodkänd regel. Vid okänd påverkan krävs bedömning. En leverans får starta först enligt teamets beslut. </li><li><b>Visa hur buggen kan upprepas.</b> I Enterprise går ett beställt buggjobb via Orchestrator till Bug Factory. Beskriv utlösande data och verifiera ett test som misslyckas innan du föreslår en rättning. Om felet inte kan återskapas, be om avgränsade bevis. Markera inte buggen som löst.</li><li><b>Verifiera med samma test och ett närliggande fall.</b> Åtgärda efter godkännande. Kör regressionstestet, prova normalfallet och kontrollera att omsändning inte ger dubbletter. Låt kodägaren granska före utrullning. </li><li><b>Bevaka samma signal efter driftsättning.</b> Kontrollera utfallet under en bestämd period med faktisk trafik. Stäng först när kriteriet är uppfyllt. Spara sambandet mellan fel, ärende, version och effekt. </li></ol>
+<h3>En idé utan projekt eller kodrepo</h3><div class="chain"><div class="person">1 · Fånga behovet<small>Idégivare</small></div><div class="kugg">2 · Undersök<small>Discovery</small></div><div class="kugg">3 · Jämför alternativ<small>Discovery</small></div><div class="person">4 · Välj väg<small>Produktägare</small></div><div class="ops">5 · Prova billigt<small>Butik + PO</small></div><div class="system">6 · Ta beslut<small>Jira</small></div></div>
+<p>”Vi behöver en kvittoapp.” Pröva problemet före lösningen. En produktägare kan börja i en gemensam idéinkorg.</p><ol><li><b>Börja där det finns en mottagare.</b> En idé i Jira Product Discovery eller ett vanligt Jira-ärende räcker. Saknas produktprojekt helt, använd organisationens gemensamma förslagskö eller låt en operatör börja på en egen Discovery-tavla i Kugg. </li><li><b>Arbeta utan Git.</b> Efter klartecken för analys får en tavla utan repo granska godkänt material. Be om intervjuer, befintliga funktioner, supportvolym och mål. Skilj fakta från antaganden. </li><li><b>Låt Kugg ifrågasätta lösningen.</b> Jämför att göra ingenting, förtydliga en befintlig funktion, ändra kassan eller bygga nytt. Redovisa vilket antagande som behöver prövas och vad som skulle ändra rekommendationen. </li><li><b>Räcker en mindre insats?</b> Ägaren bedömer värde, kostnad och osäkerhet. Välj ett billigt test, avstå eller beställ en del av lösningen. En godkänd analys ger ingen automatisk byggstart. Om en befintlig tjänst räcker, välj ett litet leveransärende. Om inget värde kan visas, avsluta med motivering.</li><li><b>Mät före och efter.</b> Jämför hur många kunder som behöver support i två jämförbara perioder. Fånga även felutskick och personuppgiftsrisker. Dokumentera utfallet på idén. </li><li><b>Skapa bara motiverade följduppdrag.</b> Om experimentet räcker, dokumentera rutinen och avsluta. Om ett större behov återstår, godkänn ett initiativ med mål, ägare och länkat beslutsunderlag. När ni väljer att gå vidare kan ett större initiativ nu delas upp.</li></ol>
+<h3>Ett mål blir flera prioriterbara kort</h3><div class="chain"><div class="person">1 · Sätt målet<small>Produktägare</small></div><div class="kugg">2 · Kartlägg<small>Discovery</small></div><div class="kugg">3 · Föreslå delar<small>Discovery</small></div><div class="system">4 · Länka kort<small>Jira</small></div><div class="person">5 · Ordna kön<small>Produktägare</small></div><div class="ops">6 · Följ upp målet<small>Produktägare</small></div></div>
+<p>Ett initiativ som berör flera tjänster behöver ett mål, en ansvarig och separata beslut om vilka delar som ska starta.</p><ol><li><b>Ge initiativet en mätbar riktning.</b> Beskriv vem som ska få nytta och vilket utfall som ska ändras. Beställ nedbrytning av initiativet. Behåll produktägaren som beslutsfattare. </li><li><b>Identifiera ansvar och beroenden.</b> Jämför målet med befintliga tjänster och regler för kontaktuppgifter. Markera okända funktioner. Be berörda team bekräfta gränser och beroenden. Om tjänsten saknas och behöver ha en egen livscykel, lägg till ett etableringsärende.</li><li><b>Skriv utkast som går att testa.</b> Föreslå en tunn leverans genom hela kedjan. Ge varje del ägare, mål, kriterium och känt beroende. Visa utkasten för produktägaren innan ni skapar externa kort. </li><li><b>Spara godkända utkast under rätt förälder.</b> Använd er egen hierarki. Exempel i Jira är Epic → Story. Ge varje godkänd del en stabil nyckel så att en omkörning uppdaterar tidigare kort. </li><li><b>Släpp fram ett oblockerat kort.</b> Prioritera mot resten av produktens kö, inte bara inom initiativet. Gör första delen startklar. Nästa ärende väntar på verifierat kontrakt och tillgänglig kapacitet. Första delen kan nu följa samma leveransflöde som ett vanligt kort.</li><li><b>Samla tillbaka lärdomar från delarna.</b> Länka jobben till respektive delkort. Följ upp effekten på initiativet. Om första delen ger tillräcklig nytta kan återstående delar omprioriteras. </li></ol>
+<h3>Från godkänt behov till första gröna bygge</h3><div class="chain"><div class="person">1 · Motivera nytt<small>Produktägare</small></div><div class="system">2 · Beställ mall<small>Jira</small></div><div class="ops">3 · Skapa grunden<small>Tjänstemall</small></div><div class="ops">4 · Kontrollera<small>Plattformsteam</small></div><div class="kugg">5 · Anslut repo<small>Teamansvarig</small></div><div class="system">6 · Beställ första delen<small>Jira</small></div></div>
+<p>Använd er befintliga tjänstemall när en ny tjänst verkligen behövs. Ett tomt repo behöver inte vara startpunkten för idén.</p><ol><li><b>Finns ett enklare hem för funktionen?</b> Kontrollera om teamet kan använda en befintlig tjänst. Beskriv varför separat ägande, driftsättning eller livscykel behövs. Ange vem som tar driftansvaret. Finns redan en lämplig tjänst, använd befintligt repo och hoppa över nyetableringen.</li><li><b>Starta ett separat etableringsärende.</b> Ange ägare, dataklass, tjänstenamn, vald mallversion och tillåtna miljöer med förvalda alternativ. En ansvarig godkänner resurser och kostnad. </li><li><b>Kör er befintliga mall.</b> Låt en godkänd plattformsåtgärd anropa mallen som ordnar Git och CI/CD. Spara beställnings-ID och resultat. Kugg kan följa status via en framtida koppling. Vid avbrott, slå upp samma beställning och reparera det som saknas. Skapa inte ett andra repo.</li><li><b>Verifiera ett tomt men fungerande system.</b> Kräv ett grönt grundbygge, testdriftsättning och fungerande hälsokontroll. Kontrollera åtkomst, ägare, loggning och hur tjänsten kan tas bort eller återställas. </li><li><b>Registrera tjänsten i rätt arbetsyta.</b> Anslut repot till Kundkontakt, kontrollera att rätt runner kan nå det och välj den godkända starttavlan. Använd befintlig arbetsyta om ansvaret är oförändrat. </li><li><b>Avsluta etableringen och välj ett leveranskort.</b> Markera etableringen klar. Skapa ett länkat, litet funktionskort med acceptanskriterier. Låt det konkurrera om prioritet innan Kugg får utveckla. När första delen är prioriterad går den genom det vanliga leveransflödet.</li></ol></div></noscript>
+</section>
+<p class="note"><b>Vad fungerar i dag?</b> Kugg v0.2.33 kan köra tavlor med och utan Git. Kopplingen som bevakar ärenden, skapar jobb och skriver tillbaka är ett förslag. Den här filen körs lokalt och skickar inga ärenden. <a href="#nulage">Se gränsen mellan befintligt och nytt</a>.</p>
+
+<section class="chapter" id="koppling">
+<div class="overline">01 · Ansvar och koppling</div>
+<h2>Ska tavlorna spegla varandra?</h2>
+<p class="lead">En 1:1-koppling är enkel om ett team har ett eget urval och ett repo. Koppla <b>urvalet av ärenden</b> till arbetsytan. Då kan teamet ändra kolumner och vyer utan att bygga om sin factory.</p>
+<div class="panel pad arch">
+<h3>Så hänger Kassa ihop i pilotförslaget</h3>
+<div class="chain">
+<div>Jira eller Azure Boards<small>Ägare, mål och köordning</small></div>
+<div>En godkänd kö<small>Kassa · Klart för Kugg</small></div>
+<div class="kugg">Arbetsytan Kassa<small>Regler, skills och repon</small></div>
+<div class="kugg">Orchestrator<small>Väljer väg i mallen</small></div>
+<div class="ops">Leverans<small>Ändring, bevis och utfall</small></div>
+</div>
+<div class="rule">↩ &nbsp; Tillbaka till ursprungskortet &nbsp; · &nbsp; <b>Jobblänk → fråga vid behov → granskningslänk → verifierat resultat</b></div>
+</div>
+<div class="grid2" style="margin-top:18px">
+<article class="panel pad">
+<div class="eyebrow">När samma team har flera ingångar</div><h3>Flera köer kan dela en arbetsyta</h3>
+<div class="flow"><div class="system">Produktidéer<small>För analys</small></div><div class="kugg">Kassa</div><div class="person">Discovery<small>Utan Git</small></div></div>
+<div class="flow"><div class="system">Beställda jobb<small>För leverans</small></div><div class="kugg">Kassa</div><div class="ops">Orchestrator<small>Med Git</small></div></div>
+<p>Samma ägare och regler, olika uppdrag. Ett externt ärende som syns på både sprinttavlan och ledningens tavla ska fortfarande få en enda aktiv körning för samma uppdrag.</p>
+</article>
+<article class="panel pad">
+<div class="eyebrow">När ett initiativ berör flera team</div><h3>Dela på arbetet, behåll målet</h3>
+<div class="flow"><div class="system">Epic<small>Digitalt kvitto</small></div><div class="person">Del 1<small>Välj i kassan</small></div><div class="kugg">Kassa<small>checkout-ui</small></div></div>
+<div class="flow"><div class="system">Samma epic<small>Digitalt kvitto</small></div><div class="person">Del 2<small>Skicka kvitto</small></div><div class="kugg">Kundkontakt<small>receipt-api</small></div></div>
+<p>Varje del får eget ärende, ägare, målrepo och startbeslut. Länka beroenden i ärendesystemet. En rutt mellan Kugg-tavlor fungerar inom samma arbetsyta. Mellan arbetsytor behövs skilda jobb.</p>
+</article></div>
+<div class="grid2" style="margin-top:18px">
+<div class="pad panel"><h3>Jira Cloud</h3><div class="recipe system"><b>Projekt + komponent + godkänt läge</b>
+<p>En företagsstyrd Jira-tavla kan samla flera projekt via ett sparat filter. Låt teamet välja den del som Kugg får bevaka. <a href="https://support.atlassian.com/jira-software-cloud/docs/create-a-board-based-on-filters/">Atlassian om tavelurval</a></p></div>
+<div class="rule"><span class="eyebrow">Exempel på sparat urval · JQL</span><p><code>project = RET AND component = Checkout AND status = "Klart för Kugg" ORDER BY Rank ASC</code></p></div>
+<p class="note">Skapa eller mappa statusen lokalt. Begränsa vem som får flytta dit ärenden. Ett alternativ är en <a href="https://support.atlassian.com/cloud-automation/docs/test-a-jira-automation-rule-using-the-manual-trigger/">manuell Jira-regel med ett formulär</a> för behöriga beställare.</p></div>
+<div class="pad panel"><h3>Azure DevOps · Azure Boards</h3><div class="recipe system"><b>Projekt + Area Path + godkänt läge</b>
+<p>Teamets tavla bygger på dess områden. Enligt <a href="https://learn.microsoft.com/en-us/azure/devops/organizations/settings/set-area-paths?view=azure-devops">Microsofts vägledning</a> kan flera team på samma område få motstridigt ägarskap. Utse ett ansvarigt team per jobb.</p></div>
+<div class="rule"><span class="eyebrow">Exempel på delad fråga · Agile</span><p><code>Team Project = Retail<br>Area Path = Retail\Checkout<br>State = Approved for Kugg</code></p></div>
+<p class="note">Använd era faktiska fält, typer och tillstånd. Här är statusen anpassad. En <a href="https://learn.microsoft.com/en-us/azure/devops/service-hooks/events?view=azure-devops">Service Hook</a> för ändrade arbetsobjekt kan filtrera på område och ändrat fält. Läs den aktuella posten före start.</p></div>
+</div>
+<p class="note"><b>Välj ett huvudsystem per ärende.</b> Om Jira hanterar prioritering och Azure DevOps kör CI/CD räcker det att länka dit. En spegel i Azure Boards ska då inte också starta jobb. Begränsa både urval och körningar till tillåtna projekt och repon.</p>
+</section>
+<section class="chapter" id="test">
+<div class="overline">02 · Prova en koppling utan kod</div><h2>Vilket jobb skulle Kugg starta?</h2>
+<p class="lead">Välj som en teamansvarig i en tänkt inställningsvy. Testa två matchande regler, ett saknat repo eller en upprepad händelse. Ingen anslutning behövs.</p>
+<div class="panel pad">
+<div class="between"><h3>Förhandsgranska en startregel</h3><div class="switch" role="group" aria-label="Ärendesystem för test"><button data-provider="jira" aria-pressed="true">Jira Cloud</button><button data-provider="azure" aria-pressed="false">Azure DevOps</button></div></div>
+<div class="fields">
+<div class="field"><label for="queue">1 · Urval</label><select id="queue"></select></div>
+<div class="field"><label for="kind">2 · Uppdrag</label><select id="kind"><option value="story">Leverera en story</option><option value="bug">Undersök en bugg</option><option value="idea">Pröva en idé</option><option value="epic">Dela upp en epic</option></select></div>
+<div class="field"><label for="gate">3 · Startbeslut</label><select id="gate"><option value="go">Godkänt av ägare</option><option value="no">Bara registrerat</option><option value="duplicate">Samma beställning igen</option><option value="full">Kön är full</option><option value="cancel">Godkännande återkallat</option></select></div>
+<div class="field"><label for="repo">4 · Känd tjänst</label><select id="repo"><option value="checkout-ui">Kassa · checkout-ui</option><option value="none">Inget repo ännu</option><option value="two">Flera möjliga repon</option></select></div>
+</div>
+<div id="route" aria-live="polite"></div>
+<div class="stepfoot"><p class="fine">Exempel på inställningar för arbetsytan Kassa. Alla val stannar i webbläsaren.</p><button class="outline" id="reset">Återställ exemplet</button></div>
+</div>
+</section>
+<section class="chapter" id="kontrakt">
+<div class="overline">03 · Från beställning till resultat</div><h2>Vad behöver produktägaren göra?</h2>
+<p class="lead">Skriv i det vanliga ärendet. Ansvarigt team konfigurerar vägen till Kugg en gång. Produktägaren behöver kunna beskriva problemet och bedöma utfallet.</p>
+<div class="grid2">
+<div class="panel pad">
+<div class="eyebrow">Exempel · beställarens formulär</div><h3>Jag vill kunna skicka kvittot igen</h3>
+<div class="recipe system"><b>Vem har problemet och när?</b><p>Butikspersonal måste ringa support när kunden tappat kvittot.</p></div>
+<div class="recipe system"><b>Vilken förbättring vill vi se?</b><p>Personalen ska lösa ärendet själv. Följ andelen kvittoärenden som kräver support.</p></div>
+<div class="recipe system"><b>Hur ser vi att det fungerar?</b><p>Ett avslutat köp kan få en ny kvittokopia. Ingen ny betalning skapas. Saknas kontaktväg ska personalen få ett tydligt besked.</p></div>
+<div class="recipe person"><b>Val i ärendet</b><p>Produktområde Kassa · Ägare Sara · Pröva idé eller Beställ ändring. En idé får sakna detaljerade acceptanskriterier.</p></div>
+</div>
+<div class="panel pad">
+<div class="eyebrow">Exempel · beslut innan utveckling</div><h3>Behövs en ny tjänst?</h3>
+<div class="recipe kugg"><b>1 · Visa vad som redan finns</b><p>Kontrollera tjänstekatalog, supportärenden och kända begränsningar. Om underlag saknas ska analysen ange det öppet.</p></div>
+<div class="recipe ops"><b>2 · Prova det minsta alternativet</b><p>Testa först en genväg till befintlig kvittofunktion i en butik. Jämför med en ny funktion i kassan och med att avstå.</p></div>
+<div class="recipe person"><b>3 · Låt produktägaren besluta</b><p>Förslaget får beskriva värde, kostnad, risk och osäkerhet. Ägaren kan pausa, testa mer eller godkänna en avgränsad leverans.</p></div>
+<div class="recipe system"><b>4 · Prioritera i samma kö</b><p>Förslaget blir ett länkat utkast. Först när teamet har valt det framför andra jobb blir det ett startklart ärende.</p></div>
+</div></div>
+<div class="chain"><div class="person">Finns ett behov?<small>Om osäkert, pröva billigt</small></div><div class="kugg">Kan vi återanvända?<small>Om ja, välj befintlig tjänst</small></div><div class="system">Ny tjänst godkänd?<small>Om nej, stanna här</small></div><div class="ops">Kör tjänstemallen<small>Git → CI/CD → testmiljö</small></div><div class="kugg">Anslut repo<small>Välj första leveransen</small></div></div>
+<h3 class="subhead">Vad ser teamet medan Kugg jobbar?</h3>
+<div class="tablebox"><table>
+<thead><tr><th>Ärendets läge¹</th><th>Inne i Kugg</th><th>Vad skrivs tillbaka?</th></tr></thead>
+<tbody>
+<tr><td>Förslag</td><td>Ingen körning, eller separat godkänd analys utan Git.</td><td>Alternativ, saknade fakta och beslutspunkt. Länka till analysen.</td></tr>
+<tr><td>Klart för Kugg</td><td>Kontrollera behörighet, underlag och beroenden. Reservera först när kapacitet finns.</td><td>Bekräfta köplats eller förklara vad som saknas.</td></tr>
+<tr><td>Pågår</td><td>En körning kan besöka flera steg och tavlor.</td><td>En uppdaterad jobblänk och nästa milstolpe. Behåll teamets rangordning.</td></tr>
+<tr><td>Behöver svar</td><td>Pausa på frågan, exempelvis om nya kontaktuppgifter är tillåtna.</td><td>Länka till frågan. I piloten svarar ansvarig i Kugg. Fortsätt samma jobb.</td></tr>
+<tr><td>För granskning</td><td>Samla testbevis, risker och eventuell pull request, PR.</td><td>Länka till förslaget och ange vem som granskar. Ett avslag leder till omarbete.</td></tr>
+<tr><td>Väntar på verifiering</td><td>Följ bygget och driftsättningen för rätt version.</td><td>Klart först när teamets kriterium är uppfyllt. En sammanfogad PR bevisar inte drift.</td></tr>
+<tr><td>Klart</td><td>Avsluta körningen och bevara historiken.</td><td>Sammanfatta resultatet. Kontrollera affärseffekten på initiativet vid avtalad tid.</td></tr>
+</tbody></table></div>
+<p class="note">¹ Förslag på verksamhetens språk. Mappa till era faktiska statusar eller ett separat Kugg-fält. Låt befintliga regler styra övergångar. För analys kan godkänt beslutsunderlag räcka för att stänga analyskortet.</p>
+</section>
+<section class="chapter" id="nulage">
+<div class="overline">04 · Motorn och det som saknas</div>
+<h2>Var går gränsen för Kugg i dag?</h2>
+<div class="grid2">
+<article class="panel pad"><div class="tag" style="background:var(--bgg);color:var(--green)">Finns i Kugg v0.2.33</div>
+<div class="flow"><div class="system">CLI / MCP<small>eller Jobs</small></div><div class="kugg">Kugg-kort<small>steg och rutter</small></div><div class="ops">Resultat<small>eller fråga</small></div></div>
+<p>En egen tavla med <code>repository: none</code> kan köra analys utan Git. Enterprise-mallen har Orchestrator, Bug Factory och Dark Factory. Du väljer själv tavlor, skills och regler.</p>
+<p class="rule">I <b>Jobs</b> väntar kortet på övertagande i ett CLI. Via MCP kan <code>create_card</code> starta med en ärendelänk i <code>reference</code>. En <code>mcp</code>- eller <code>dashboard</code>-trigger pekar ut startkolumnen.</p>
+<p class="rule">Vid överlämning inom en arbetsyta följer rapporter med. Om nästa tavla kräver Git kan Kugg koppla ett tillgängligt ursprungsrepo eller fråga efter det. En epic som delas upp behöver däremot separata beställningar.</p></article>
+<article class="panel pad"><div class="tag amber">Föreslagen utbyggnad</div>
+<div class="flow"><div class="system">Källsystem<small>urval</small></div><div class="person">Koppling<small>kontroller</small></div><div class="kugg">Kugg<small>starta / följ</small></div></div>
+<p>Bygg en koppling för Jira och en för Azure Boards med samma regler för start och återkoppling. En kolumn med <code>jira</code> i YAML lyssnar inte på händelser i dag. En ärendereferens ger inte automatiskt dubblettskydd.</p>
+<p class="rule">Discovery är en <b>föreslagen egen tavla</b>. Att läsa ärenden, skapa delkort, anropa er tjänstemall och föra tillbaka resultat kräver integrationer. Koppla dem till godkända åtgärder i arbetsytan.</p>
+<p class="rule">Regler för arbetsgång hör till tavlans konfiguration, instruktioner och skills. Kopplingen väljer behörig arbetsyta och starttavla. Motorn behöver aldrig känna igen namn som ”Bug Factory” eller tolka en Jira-status.</p></article>
+</div>
+<p class="note">Kontrollerat mot <a href="https://github.com/jnormen/kugg/blob/v0.2.33/docs/workspace.md#how-a-trigger-works">Kuggs handbok</a>, <a href="https://github.com/jnormen/kugg/blob/v0.2.33/docs/mcp.md">MCP-kontraktet</a>, <a href="https://github.com/jnormen/kugg/blob/v0.2.33/docs/runners.md">runnerstödet</a> och <a href="https://github.com/jnormen/kugg/blob/v0.2.33/src/Kugg.Core/Engine/CardRunner.Run.cs">överlämning mellan tavlor</a>.</p>
+<h3 class="subhead">Hur plockas nästa ärende?</h3>
+<div class="panel pad">
+<div class="chain"><div class="system">1 · Läs urvalet<small>Hämta aktuellt läge</small></div><div class="person">2 · Pröva regler<small>Exakt en ägare</small></div><div class="system">3 · Reservera<small>En unik beställning</small></div><div class="kugg">4 · Kör i Kugg<small>Spara kortlänken</small></div><div class="ops">5 · Stäm av<small>Uppdatera källan</small></div></div>
+<p><b>Börja med periodisk avläsning.</b> Det passar en lokal pilot utan publik ingång. Ta det högst prioriterade godkända jobbet vars beroenden är klara och som ryms i teamets kapacitet. Börja med ett aktivt jobb. Visa varför andra väntar.</p>
+<p class="note">Kopplingen kan läsa ett sparat urval via <a href="https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/">Jiras sökning med JQL</a> eller <a href="https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query%20by%20id?view=azure-devops-rest-5.0">en sparad Azure Boards-fråga via dess ID</a>. Beställaren väljer kön i en lista. Teamet måste också välja hur ordningen ska tolkas, exempelvis efter rang och sedan äldst godkända ärende.</p>
+<div class="rule"><b>Behövs snabbare start?</b> Låt en webhook väcka samma kontroll. Läs alltid om ärendet. Behåll regelbunden avstämning eftersom <a href="https://developer.atlassian.com/cloud/jira/platform/webhooks/">Jira kan skicka samma händelse igen</a> och <a href="https://learn.microsoft.com/en-us/azure/devops/service-hooks/troubleshoot?view=azure-devops">Azure DevOps kan tappa händelser vid leveransproblem</a>.</div>
+<div class="sim" id="kon">
+  <div class="between"><h3>Prova kön med en ledig plats</h3><button class="plain" id="restartQueue">Börja om</button></div>
+  <div class="grid2"><div id="worklist"></div>
+  <div id="machine" aria-live="polite">
+    <div class="eyebrow">Simulerad teamkörning</div>
+    <h4 id="machineTitle"></h4><p id="reason"></p>
+    <div class="actions"><button id="take" class="primary">Plocka nästa kort</button><button id="promote" class="outline">Prioritera buggen</button></div>
+  </div></div>
+</div>
+<details><summary>Om händelsen kommer två gånger eller servern startar om</summary>
+<ul><li>Spara avsändare och leverans-ID i en beständig inkorg. Skilj leveransen från själva beställningen. Två olika händelser kan gälla samma jobb.</li>
+<li>Reservera atomärt på system + organisation eller sajt + stabilt ärende-ID + uppdrag + godkänd omgång. Vanliga ändringar, köbyten och egna kommentarer ger ingen ny omgång. Spara versionen som godkändes och kontrollera den före start.</li>
+<li>Om starten avbryts efter att Kugg kan ha tagit emot jobbet, sök först efter befintligt kort med sparad referens. Om utfallet är oklart, pausa för avstämning. Inför en beständig unik startnyckel även hos mottagaren innan helt obevakad drift.</li>
+<li>Följ aktuell tavla och kort-ID efter överlämningar. Vid misslyckad återrapportering, skicka bara om den uppdateringen. Stäm av aktiva jobb även när ärendet har lämnat startkön.</li></ul></details>
+<details><summary>Om prioriteringen ändras, jobbet stoppas eller bygget blir rött</summary>
+<ul><li>En ny köordning påverkar väntande jobb. Ett återkallat uppdrag tas ur kön. Pausa ett aktivt jobb och låt ägaren avgöra hur redan skapat arbete hanteras.</li>
+<li>Om målrepo eller omfattning ändras krävs ett nytt ställningstagande. Vid ett tillfälligt fel, återuppta samma körning och behåll kostnad och historik. Begränsa antal försök och eskalera när gränsen nås.</li>
+<li>Länka ett misslyckat bygge och nästa ansvarig. Nytt beslut om en redan avslutad beställning får en ny omgång med länk till den förra.</li></ul></details>
+<details open><summary>Innan en delad server får köra obevakat</summary>
+<p>En arbetsyta organiserar arbete. Kugg v0.2.33 saknar fortfarande inloggning och full isolering mellan team. Håll piloten privat med en betrodd operatör. Exponera inte en lokal dashboard eller MCP direkt mot internet.</p>
+<p>Inför verifierade avsändare och användare, behörigheter per arbetsyta, separat körmiljö per jobb, begränsad nätåtkomst och en tjänsteidentitet med minsta nödvändiga rättigheter. När en koppling tas bort ska nya starter stoppas och åtkomsten återkallas. Bevara externa ärenden och visa hur aktiva jobb påverkas innan någon bekräftar bortkopplingen. Hemligheter stannar utanför kort och YAML. Ärendetext och loggar är underlag. Bara en behörig person får godkänna, välja repo eller ändra åtkomst.</p>
+<p>Behåll repots granskningskrav. Separera rätt att skapa ett ändringsförslag från rätt att godkänna eller driftsätta. Testa att ett team inte kan läsa, starta eller besvara ett annat teams jobb. <a href="https://github.com/jnormen/kugg/blob/v0.2.33/docs/spec-delad-server.html#drift">Planen för delad drift</a></p></details>
+</div></section>
+
+<section class="chapter" id="pilot">
+<div class="overline">05 · Prioriterad plan</div>
+<h2>Vad skulle jag bygga först?</h2>
+<p class="lead">Ta ett litet jobb i en befintlig tjänst. Då kan ni utvärdera om kön, överlämningen och återkopplingen fungerar utan att samtidigt behöva lösa projektstart.</p>
+<div class="pilot">
+<article class="phase panel"><div><h3>Gör en leverans manuellt i dag</h3><p>Välj ett team, en arbetsyta, ett repo och Jira eller Azure Boards. Låt en PO skriva ärendet. En operatör startar motsvarande Kugg-kort med länken och återför resultatet.</p></div><p class="check"><b>Gå vidare när</b>Beställaren förstår vad som hände och kan hitta svaret utan att behöva läsa en agentlogg.</p></article>
+<article class="phase panel"><div><h3>Bygg en läsande inkorg</h3><p>Välj Jira först om båda systemen är lika aktuella. Välj Azure Boards direkt om teamets kö finns där. Visa vilka jobb som skulle tas, i vilken ordning och varför.</p></div><p class="check"><b>Gå vidare när</b>Teamet har prövat en dubblett, en felaktig tilldelning och ett jobb som dragits tillbaka. Inget ska starta under provet.</p></article>
+<article class="phase panel"><div><h3>Starta med ett aktivt val</h3><p>Låt behörig beställare godkänna ett avgränsat jobb. Spara kopplingen, låt Kugg arbeta fram till granskning och återför en jobblänk. Behåll mänskligt beslut inför leverans.</p></div><p class="check"><b>Gå vidare när</b>En omstart mitt i starten ger högst ett jobb. Fel vid återrapportering kan repareras utan ny körning. Testa också nekad behörighet.</p></article>
+<article class="phase panel"><div><h3>Automatisera ett känt fall</h3><p>När isolering och behörigheter är på plats, prova en känd buggtyp. Låt observationer skapa eller uppdatera felärenden automatiskt. Börja med diagnos och låt teamet godkänna kodändringar.</p></div><p class="check"><b>Följ upp varje vecka</b>Tid från godkänt till förslag, felroutade och dubbla körningar, andel omarbete, återkommande fel och kostnad per accepterat resultat.</p></article>
+<article class="phase panel"><div><h3>Öppna för idéer och nya tjänster</h3><p>Prova Discovery manuellt redan nu. Automatisera länkade utkast efter beslut. Koppla sedan på tjänstemallen och lägg till system nummer två om behovet finns.</p></div><p class="check"><b>Tecken på att det fungerar</b>En idé kan leda till ett billigt test eller ett nej. Ett positivt beslut ger prioriterade delmål med ägare och verifierbara resultat.</p></article>
+</div></section>
+<section class="chapter" id="kallor">
+<div class="overline">06 · Erfarenheter och källor</div>
+<h2>Hur gör andra?</h2>
+<p class="lead">Självbetjäning, tjänstemallar och driftköer har en längre historia än dagens kodagenter. Följande exempel skiljer dokumenterad användning från produktfunktioner och experiment. De visar olika delar av kedjan.</p>
+<div class="grid3">
+<article class="panel pad study"><div class="eyebrow">Spotify · Erfarenhet från 2020</div><h3>Gör tjänstestarten förutsägbar</h3><div class="mini">Formulär → mall → repo och CI/CD</div><p>Spotify beskriver hur Backstage och standardiserade startvägar minskade det manuella arbetet för att sätta upp en webbplats.</p><p><b>För Kugg</b> &nbsp;Återanvänd er befintliga tjänstemall när ni vet vad ni ska bygga. Spara det skapade repots identitet.</p><div class="links"><a href="https://engineering.atspotify.com/2020/08/how-we-improved-developer-productivity-for-our-devops-teams">Spotify Engineering</a><a href="https://backstage.io/docs/features/software-templates/">Backstage</a></div></article>
+<article class="panel pad study"><div class="eyebrow">Google SRE och Datadog · Drift</div><h3>Välj rätt nivå på åtgärden</h3><div class="mini">Signal → gruppering → ärende</div><p>Google skiljer åtgärder som kräver jour från sådant som kan vänta. Datadog kan koppla fel till Jira och automatiskt skapa ärenden när regler matchar.</p><p><b>För Kugg</b> &nbsp;Samla återkommande fel på samma ärende. Skilj akut incidentledning från arbetet med en varaktig rättning.</p><div class="links"><a href="https://sre.google/sre-book/monitoring-distributed-systems/">Google SRE</a><a href="https://docs.datadoghq.com/error_tracking/ticketing_systems/jira/">Datadog Error Tracking</a></div></article>
+<article class="panel pad study"><div class="eyebrow">Stripe · Egen produktionsmiljö</div><h3>Flera ingångar, en arbetsgång</h3><div class="mini">Slack eller ärende → agent → PR</div><p>Stripe beskriver Minions som kan startas från bland annat Slack och interna ärenden. Agenterna arbetar isolerat. Kod granskas av människor. I Payment Method Factory delas större integrationer upp.</p><p><b>För Kugg</b> &nbsp;Behåll en gemensam motor. Låt teamet välja korta, granskningsbara uppdrag.</p><div class="links"><a href="https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents">Minions</a><a href="https://stripe.dev/blog/stripes-payment-method-factory-orchestrating-agents-for-repeated-custom-integrations">Payment Method Factory</a></div></article>
+<article class="panel pad study"><div class="eyebrow">Atlassian och Microsoft · Produktstöd</div><h3>Håll ihop idé och utförande</h3><div class="mini">Mål → länkade delar → utfall</div><p>Jira Product Discovery kan länka en idé till leveransärenden. Azure Boards har stöd för bland annat Epic, Feature och underliggande arbete beroende på process.</p><p><b>För Kugg</b> &nbsp;Behåll mätbart mål på föräldern. Låt ett prioriterat delkort i taget starta leverans.</p><div class="links"><a href="https://support.atlassian.com/jira-product-discovery/docs/link-an-idea-to-a-jira-issue/">Jira Product Discovery</a><a href="https://learn.microsoft.com/en-us/azure/devops/boards/backlogs/define-features-epics?view=azure-devops">Azure Boards</a></div></article>
+<article class="panel pad study"><div class="eyebrow">GitHub Copilot · Produktstöd</div><h3>Beställ inifrån Jira</h3><div class="mini">Ärende → behörig användare → repo</div><p>GitHub dokumenterar hur en användare med skrivrättighet till ett repo kan starta en agent från Jira med ärendets sammanhang.</p><p><b>För Kugg</b> &nbsp;Separera rätten att föreslå idéer från rätten att starta kodarbete. Gör ansvarig och valt repo synliga.</p><div class="links"><a href="https://docs.github.com/en/copilot/how-tos/copilot-integrations/integrate-cloud-agent-with-jira">GitHub om Jira-integrationen</a></div></article>
+<article class="panel pad study"><div class="eyebrow">OpenAI Symphony · Experiment</div><h3>Bevaka en kö och reservera jobb</h3><div class="mini">Linear → valbart ärende → arbetskatalog</div><p>Referensimplementationen bevakar Linear. Specifikationen beskriver avstämning, parallellitet och nya försök. Dess workspace är en arbetskatalog per ärende.</p><p><b>För Kugg</b> &nbsp;Behåll en arbetsyta för teamet och isolera varje körning. Låna köhanteringen utan att ändra vad en arbetsyta betyder.</p><div class="links"><a href="https://github.com/openai/symphony">Projektet</a><a href="https://github.com/openai/symphony/blob/main/SPEC.md">Specifikationen</a></div></article>
+</div>
+<p class="note">Källorna beskriver sina egna modeller. Rekommendationen om en kö per arbetsyta, stegen, åtgärdsnamnen och startreglerna är förslag för Kugg. Alla exempel med ärenden och personer är fiktiva.</p>
+</section>
+</main>
+<footer class="wrap between"><p>Kugg · Diskussionsunderlag · 13 december 2026 · Underlag från v0.2.33</p><a href="#top">Till toppen ↑</a></footer>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+let provider='jira', scenario=0, step=0
+const icons=[
+'<rect x="4" y="3" width="16" height="18" rx="3"/><path d="m8 12 3 3 5-6"/>',
+'<path d="M2 12h5l3-9 4 18 3-9h5"/>',
+'<path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9H9Zm1 4h4"/>',
+'<rect x="8" y="2" width="8" height="6" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/>',
+'<path d="m12 2 9 5-9 5-9-5 9-5Zm-9 10 9 5 9-5M3 17l9 5 9-5"/>'
+]
+const data = () => {
+const jira = provider==='jira'
+const tracker = jira?'Jira':'Azure Boards'
+const ref = n => jira?'RET-'+n:'#'+(4800+n)
+const id = ref(42), bug=ref(78), idea=jira?'IDÉ-12':ref(12), epic=ref(80), setup=ref(90)
+const part = jira?'Story':'User Story'
+const signal = jira?'Projekt RET · komponent Checkout':'Retail → Area Path Retail\\Checkout'
+const yes = jira?'Klart för Kugg':'Approved for Kugg'
+const hierarchy = jira?'Epic → Story':'Epic → Feature → User Story (Agile)'
+const draft = jira?'En idé i Jira Product Discovery eller ett vanligt Jira-ärende':'En epic i Azure Boards eller ett förslag i er egen process'
+return [
+{short:'Prioriterat kort',title:'Ett prioriterat kort i en befintlig tjänst',sub:'En butik vill kunna skicka ett kvitto igen. Teamet känner redan till problemet och äger kassan.',key:id,subject:'Skicka ett befintligt kvitto igen',steps:[
+['person','Välj kort','Produktägare','Beskriv vad som ska fungera','Skriv ett litet, testbart mål i '+tracker+'. Välj produktområde. Teamet har redan kopplat området till en tillåten tjänst. Beställaren behöver varken välja modell eller skriva en prompt.','Förslag',part+' · '+signal+'. En kopia ska kunna skickas utan att en ny betalning skapas.'],
+['system','Godkänn start',tracker,'Prioritera mot annat arbete','Produktägaren ordnar kön. En behörig ägare sätter ärendet i läget ”'+yes+'” när acceptanskriterier, ägare och beroenden är klara.',yes,'Målrepo checkout-ui · Ansvarig Sara · Högst i den godkända kön.','Om målet är oklart, beställ en analys i stället för en kodändring.',2],
+['system','Reservera','Koppling','Läs om ärendet och välj en mottagare','Kontrollera att rätt person godkänt aktuell version. Matcha Kassa och ett repo. När en plats är ledig reserveras beställningen och kopplingen sparar den externa nyckeln och Kuggs kortlänk.','Reserverat','Kassa → Orchestrator · Starten hör till '+id+'. En upprepad händelse återanvänder kopplingen.','Vid två möjliga repon stannar ärendet i kön. Teamet får välja rätt tjänst.'],
+['kugg','Gör ändringen','Kugg','Låt tavlans regler välja arbetsgång','I Enterprise-exemplet skickar Orchestrator en story till Dark Factory. Den preciserar kraven, gör ändringen och testar. Vid oklarhet går en fråga tillbaka till beställaren.','Pågår','Kugg frågar om kvittot får skickas till en ny adress. Sara svarar att bara den befintliga adressen får användas.'],
+['person','Granska','Kodägare','Granska ändringen med bevis','Kugg lämnar en pull request, testresultat och kvarstående risker. Granskaren följer repots regler. CI/CD bygger och driftsätter den godkända versionen.','Granskning','PR 108 · Tester för ny kvittokopia, saknad adress och oförändrad betalning.','Rött test eller avslag leder tillbaka till samma jobb. Ärendet behåller sin historik.'],
+['ops','Verifiera','Teamet','Kontrollera utfallet i rätt miljö','Bekräfta att rätt version är ute och prova ett köp utan ny debitering. Uppdatera ursprungsärendet. Följ sedan supportbehovet mot utgångsläget.','Klart','Verifierad kvittokopia · Ingen ny betalning · Produktägaren följer upp supportärenden efter pilotperioden.']
+]},
+{short:'Driftlarm',title:'Många larm blir en hanterbar bugg',sub:'En observationsagent upptäcker att kvittoutskick misslyckas efter en release. Först måste teamet förstå påverkan.',key:bug,subject:'Kvittoutskick misslyckas efter uppdatering',steps:[
+['ops','Samla signaler','Observationsagent','Gruppera samma fel innan ett ärende skapas','Samla feltyp, tjänst, miljö, första och senaste tidpunkt, frekvens och berörd version. Använd en stabil felsignatur. Skicka en skyddad länk till avidentifierade bevis.','Signal','receipt-api · Produktion · Samma fel på flera försök. Ännu inget leveransjobb.','Vid akut kundpåverkan larmas jouren direkt. Incidentledaren ansvarar för att återställa tjänsten. Spåra därefter grundfelet.'],
+['system','Hitta eller skapa',tracker,'Återanvänd öppet felärende','Leta efter en öppen bugg för samma tjänst, miljö och felsignatur. Uppdatera bevis och senaste observation om den finns. Annars skapas en ny Bug med ansvarigt team.','Ny bugg','Första larmet skapar '+bug+'. Ytterligare 27 observationer uppdaterar samma post. Inga kunddata kopieras.'],
+['person','Bedöm påverkan','Jour eller ägare','Skilj diagnos från ändring','Kända återkommande fel kan få automatisk analys inom en förhandsgodkänd regel. Vid okänd påverkan krävs bedömning. En leverans får starta först enligt teamets beslut.','För diagnos','Återkommande problem, ingen pågående incident. Team Kundkontakt äger receipt-api.'],
+['kugg','Återskapa felet','Kugg','Visa hur buggen kan upprepas','I Enterprise går ett beställt buggjobb via Orchestrator till Bug Factory. Beskriv utlösande data och verifiera ett test som misslyckas innan du föreslår en rättning.','Pågår','Testet visar att ett tomt svar från e-posttjänsten lämnar kvittot oskickat.','Om felet inte kan återskapas, be om avgränsade bevis. Markera inte buggen som löst.'],
+['kugg','Rätta och testa','Kugg + granskare','Verifiera med samma test och ett närliggande fall','Åtgärda efter godkännande. Kör regressionstestet, prova normalfallet och kontrollera att omsändning inte ger dubbletter. Låt kodägaren granska före utrullning.','Granskning','PR 112 · Felet återskapat och rättat · Länk till test och driftsatt version.'],
+['ops','Följ upp','Observationsagent','Bevaka samma signal efter driftsättning','Kontrollera utfallet under en bestämd period med faktisk trafik. Stäng först när kriteriet är uppfyllt. Spara sambandet mellan fel, ärende, version och effekt.','Verifiering','Jämför misslyckade utskick per försök före och efter release. Om samma fel återkommer, uppdatera eller återöppna ärendet enligt teamets regel.']
+]},
+{short:'Tidig idé',title:'En idé utan projekt eller kodrepo',sub:'”Vi behöver en kvittoapp.” Pröva problemet före lösningen. En produktägare kan börja i en gemensam idéinkorg.',key:idea,subject:'Hur kan kunden få tillbaka ett tappat kvitto?',steps:[
+['person','Fånga behovet','Idégivare','Börja där det finns en mottagare',draft+' räcker. Saknas produktprojekt helt, använd organisationens gemensamma förslagskö eller låt en operatör börja på en egen Discovery-tavla i Kugg.','Idé','Målgrupp butikskunder · Problem tappade kvitton · Förslag ny app · Ägare söks.'],
+['kugg','Undersök','Discovery','Arbeta utan Git','Efter klartecken för analys får en tavla utan repo granska godkänt material. Be om intervjuer, befintliga funktioner, supportvolym och mål. Skilj fakta från antaganden.','Analys','Känt att kunder frågar efter kopior. Okänt hur ofta. Be om antal supportärenden och hur personalen löser dem i dag.'],
+['kugg','Jämför alternativ','Discovery','Låt Kugg ifrågasätta lösningen','Jämför att göra ingenting, förtydliga en befintlig funktion, ändra kassan eller bygga nytt. Redovisa vilket antagande som behöver prövas och vad som skulle ändra rekommendationen.','Förslag','Pröva en genväg till befintligt kvitto i en butik. En app kräver installation och drift. Ingen ny tjänst beställd.'],
+['person','Välj väg','Produktägare','Räcker en mindre insats?','Ägaren bedömer värde, kostnad och osäkerhet. Välj ett billigt test, avstå eller beställ en del av lösningen. En godkänd analys ger ingen automatisk byggstart.','Beslut','Pilotval · Låt personalen prova den befintliga funktionen och följ antal frågor till support.','Om en befintlig tjänst räcker, välj ett litet leveransärende. Om inget värde kan visas, avsluta med motivering.',0],
+['ops','Prova billigt','Butik + PO','Mät före och efter','Jämför hur många kunder som behöver support i två jämförbara perioder. Fånga även felutskick och personuppgiftsrisker. Dokumentera utfallet på idén.','Experiment','Bestäm före testet vad som räcker för att gå vidare. Vid svagt underlag behöver ni mer information.'],
+['system','Ta beslut',tracker,'Skapa bara motiverade följduppdrag','Om experimentet räcker, dokumentera rutinen och avsluta. Om ett större behov återstår, godkänn ett initiativ med mål, ägare och länkat beslutsunderlag.','Bedömd','Exempelväg · Befintlig funktion löser en del av behovet. Utred leverans till flera kanaler i en epic.','När ni väljer att gå vidare kan ett större initiativ nu delas upp.',3]
+]},
+{short:'Epic eller initiativ',title:'Ett mål blir flera prioriterbara kort',sub:'Ett initiativ som berör flera tjänster behöver ett mål, en ansvarig och separata beslut om vilka delar som ska starta.',key:epic,subject:'Digitala kvitton i alla butiker',steps:[
+['person','Sätt målet','Produktägare','Ge initiativet en mätbar riktning','Beskriv vem som ska få nytta och vilket utfall som ska ändras. Beställ nedbrytning av initiativet. Behåll produktägaren som beslutsfattare.','Epic','Minska återbesök på grund av saknat kvitto. Behåll möjligheten till papperskvitto.'],
+['kugg','Kartlägg','Discovery','Identifiera ansvar och beroenden','Jämför målet med befintliga tjänster och regler för kontaktuppgifter. Markera okända funktioner. Be berörda team bekräfta gränser och beroenden.','Analys','Kassa äger valet av kvitto. Kundkontakt äger utskicket. Avgör om tjänsten klarar omsändning.','Om tjänsten saknas och behöver ha en egen livscykel, lägg till ett etableringsärende.',4],
+['kugg','Föreslå delar','Discovery','Skriv utkast som går att testa','Föreslå en tunn leverans genom hela kedjan. Ge varje del ägare, mål, kriterium och känt beroende. Visa utkasten för produktägaren innan ni skapar externa kort.','Utkast','A · Bekräfta utskickskontrakt. B · Visa valet i kassan efter A. C · Utöka till fler butiker efter mätning.'],
+['system','Länka kort',tracker,'Spara godkända utkast under rätt förälder','Använd er egen hierarki. Exempel i '+tracker+' är '+hierarchy+'. Ge varje godkänd del en stabil nyckel så att en omkörning uppdaterar tidigare kort.','Planerad',ref(81)+' · Utskick. '+ref(82)+' · Kassaval. '+ref(83)+' · Utrullning. Samtliga länkar till '+epic+'.'],
+['person','Ordna kön','Produktägare','Släpp fram ett oblockerat kort','Prioritera mot resten av produktens kö, inte bara inom initiativet. Gör första delen startklar. Nästa ärende väntar på verifierat kontrakt och tillgänglig kapacitet.','En del startklar',ref(81)+' → Kundkontakt. '+ref(82)+' väntar. '+ref(83)+' ligger kvar som förslag.','Första delen kan nu följa samma leveransflöde som ett vanligt kort.',0],
+['ops','Följ upp målet','Produktägare','Samla tillbaka lärdomar från delarna','Länka jobben till respektive delkort. Följ upp effekten på initiativet. Om första delen ger tillräcklig nytta kan återstående delar omprioriteras.','Uppföljning','Klar kod är ett delresultat. Bedöm om återbesök minskat och om utrullningen är motiverad.']
+]},
+{short:'Ny tjänst',title:'Från godkänt behov till första gröna bygge',sub:'Använd er befintliga tjänstemall när en ny tjänst verkligen behövs. Ett tomt repo behöver inte vara startpunkten för idén.',key:setup,subject:'Skapa en tjänst för kvittoleverans',steps:[
+['person','Motivera nytt','Produktägare','Finns ett enklare hem för funktionen?','Kontrollera om teamet kan använda en befintlig tjänst. Beskriv varför separat ägande, driftsättning eller livscykel behövs. Ange vem som tar driftansvaret.','Beslutsunderlag','Förslag receipt-service · Kundkontakt ansvarar för drift och budget.','Finns redan en lämplig tjänst, använd befintligt repo och hoppa över nyetableringen.',0],
+['system','Beställ mall',tracker,'Starta ett separat etableringsärende','Ange ägare, dataklass, tjänstenamn, vald mallversion och tillåtna miljöer med förvalda alternativ. En ansvarig godkänner resurser och kostnad.','Godkänd etablering','Beställning '+setup+' · Standardmall för API · Testmiljö först.'],
+['ops','Skapa grunden','Tjänstemall','Kör er befintliga mall','Låt en godkänd plattformsåtgärd anropa mallen som ordnar Git och CI/CD. Spara beställnings-ID och resultat. Kugg kan följa status via en framtida koppling.','Etableras','Mallen lämnar repo-URL, standardgren och länk till byggflödet. Ägare och övervakning kontrolleras separat.','Vid avbrott, slå upp samma beställning och reparera det som saknas. Skapa inte ett andra repo.'],
+['ops','Kontrollera','Plattformsteam','Verifiera ett tomt men fungerande system','Kräv ett grönt grundbygge, testdriftsättning och fungerande hälsokontroll. Kontrollera åtkomst, ägare, loggning och hur tjänsten kan tas bort eller återställas.','Grund verifierad','Första testmiljön svarar. Plattformsteamet har länkat körningen och dokumenterat driftansvaret.'],
+['kugg','Anslut repo','Teamansvarig','Registrera tjänsten i rätt arbetsyta','Anslut repot till Kundkontakt, kontrollera att rätt runner kan nå det och välj den godkända starttavlan. Använd befintlig arbetsyta om ansvaret är oförändrat.','Kopplad','Kundkontakt → receipt-service → Orchestrator. Ny arbetsyta behövs bara vid separat ansvar eller egna regler.'],
+['system','Beställ första delen',tracker,'Avsluta etableringen och välj ett leveranskort','Markera etableringen klar. Skapa ett länkat, litet funktionskort med acceptanskriterier. Låt det konkurrera om prioritet innan Kugg får utveckla.','Etablering klar',ref(91)+' · Skicka ett testkvitto till en godkänd testadress. Separat beslut om produktionssättning.','När första delen är prioriterad går den genom det vanliga leveransflödet.',0]
+]}
+]}
+
+
+function begin(i,idx=0){
+  scenario=i
+  step=idx
+  const list=data(), c=list[i]
+  $('caseTitle').textContent=c.title
+  $('caseIntro').textContent=c.sub
+  $('cases').innerHTML=list.map((f,j)=>'<button aria-pressed="'+(j===i)+'" data-case="'+j+'"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24">'+icons[j]+'</svg>'+f.short+'</button>').join('')
+  $('track').style.setProperty('--n',c.steps.length)
+  $('track').innerHTML=c.steps.map(([cls,label,actor],j)=>'<button class="node '+cls+'" data-index="'+j+'" aria-label="Steg '+(j+1)+' · '+label+' · '+actor+'"><span class="num">'+(j+1)+'</span><b>'+label+'</b><small>'+(actor==='Produktägare'?'Produkt&shy;ägare':actor)+'</small></button>').join('')
+  show()
+}
+function show(){
+  const list=data(), c=list[scenario], n=c.steps.length
+  const [cls,label,actor,title,body,status,info,alt,link]=c.steps[step]
+  for(const [j,btn] of [...$('track').children].entries()){
+    if(j===step)btn.setAttribute('aria-current','step')
+    else btn.removeAttribute('aria-current')
+  }
+  $('step').innerHTML='<div class="'+cls+'"><span class="owner">Steg '+(step+1)+' av '+n+' &nbsp; / &nbsp; '+actor+'</span><h4>'+title+'</h4><p>'+body+'</p>'+
+    (alt?'<div class="path"><b>En annan väg</b> &nbsp;'+alt+(link!=null?' <button data-go="'+link+'" class="plain">Se '+list[link].short+' →</button>':'')+'</div>':'')+
+    '</div><div class="ticket"><div class="row"><span class="mono">'+(scenario===1&&step===0?'Larm 17':c.key+' · '+(provider==='jira'?'Jira':'Azure Boards'))+'</span><span class="status">'+status+'</span></div><b>'+c.subject+'</b><p>'+info+'</p></div>'
+  $('prev').disabled=step===0
+  $('next').textContent=step===n-1?'Börja om ↺':'Nästa steg →'
+}
+function atlas(){
+  $('atlas').innerHTML=data().map(c=>'<article><h4>'+c.short+' · '+c.key+'</h4><p>'+c.sub+'</p>'+c.steps.map(([cls,label,actor,title,body,status,info,alt],j)=>'<div class="allstep '+cls+'"><span class="num">'+(j+1)+'</span><b>'+label+'<small>'+actor+'</small></b><p>'+body+' <b>'+status+'</b> · '+info+(alt?' <i>'+alt+'</i>':'')+'</p></div>').join('')+'</article>').join('')
+}
+let order=[43,42,44], running=0, completed=[]
+const jobs={43:'Visa kvittokopian i historiken',42:'Skicka ett befintligt kvitto igen',44:'Rätta stavfel i felmeddelande'}
+const number=n=>provider==='jira'?'RET-'+n:'#'+(4800+n)
+const blocked=n=>n===43&&!completed.includes(42)
+const candidate=()=>order.find(n=>n!==running&&!completed.includes(n)&&!blocked(n))
+function drawQueue(){
+  const next=candidate()
+  $('worklist').innerHTML=order.map((n,i)=>{
+    const [cls,text]=completed.includes(n)?['ops','Verifierat och klart']:n===running?['kugg','Körs i Kugg']:blocked(n)?['person','Väntar på '+number(42)]:n===next?['system',running?'Nästa när platsen är ledig':'Först bland startklara kort']:['system','Startklar']
+    return '<div class="qitem '+cls+(n===(running||next)?' active':'')+'"><span class="num">'+(i+1)+'</span><div><b>'+jobs[n]+'</b><small>'+text+'</small></div><span class="mono">'+number(n)+'</span></div>'
+  }).join('')
+  $('machineTitle').textContent=running?'Platsen används av '+number(running):next?'Nästa jobb blir '+number(next):'Alla tre kort är klara'
+  $('reason').textContent=running?'Andra kort får vänta. Du kan ändra prioriteringen i kön medan arbetet pågår. Avsluta jobbet för att simulera godkänd leverans.':
+    !next?'Jämför med en ny omgång där buggen får förtur.':
+    next===44?'Produktägaren har gett buggen förtur. Den blockerade uppgiften kan fortfarande inte starta.':
+    next===42?'Det högst rankade kortet kräver att omsändning redan fungerar. Därför plockas det första startklara kortet.':
+    'Beroendet är uppfyllt. Rangordningen kontrolleras på nytt varje gång en plats blir ledig.'
+  if(next===44 && !running && completed.includes(42))$('reason').textContent='Buggen är det högst prioriterade kvarvarande jobbet som kan starta.'
+  $('take').textContent=running?'Verifiera och avsluta':next?'Plocka nästa kort':'Kör exemplet igen'
+  $('promote').hidden=order[0]===44||running===44||completed.includes(44)||!next||next===44
+}
+function resetQueue(){order=[43,42,44];running=0;completed=[];drawQueue()}
+$('take').onclick=()=>{
+  if(running){completed.push(running);running=0}
+  else if(candidate())running=candidate()
+  else return resetQueue()
+  drawQueue()
+}
+$('promote').onclick=()=>{order=[44,43,42];drawQueue()}
+$('restartQueue').onclick=resetQueue
+function changeProvider(key){
+  provider=key
+  const jira=provider==='jira'
+  document.querySelectorAll('[data-provider]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.provider===key)))
+  const choice=$('queue').value||'match'
+  $('queue').innerHTML='<option value="match">'+(jira?'RET · Checkout':'Retail\\Checkout')+'</option><option value="ambiguous">Två regler matchar</option><option value="outside">Utanför teamets urval</option>'
+  $('queue').value=choice
+  begin(scenario,step)
+  drawQueue()
+  atlas()
+  evaluate()
+}
+function evaluate(){
+  const q=$('queue').value, kind=$('kind').value, gate=$('gate').value, repo=$('repo').value
+  const research=['idea','epic'].includes(kind)
+  let result
+  if(q==='outside')result=['system','Lämna i källan','Ärendet tillhör ett annat område. Visa det inte för en obehörig arbetsyta. Inget Kugg-kort skapas.']
+  else if(q==='ambiguous')result=['person','Pausa för teamval','Två regler pekar på olika mottagare. Be administratören göra urvalen entydiga innan någon arbetsyta får starta.']
+  else if(gate==='cancel')result=['person','Stoppa starten','Ta bort den väntande beställningen. Om arbetet redan startat, begär paus och låt ägaren bedöma vad som ska sparas.']
+  else if(gate==='duplicate')result=['system','Följ befintligt jobb','Samma ärende och godkända uppdrag har redan reserverats. Återanvänd kortlänken och stäm av läget. Inget nytt jobb.']
+  else if(gate==='no')result=['person','Invänta beslut','En registrering är inte ett startbeslut. Ansvarig behöver godkänna '+(research?'en avgränsad analys.':'leveransen och dess acceptanskriterier.')]
+  else if(!research&&repo!=='checkout-ui')result=['person',repo==='none'?'Repo saknas':'Välj exakt ett repo',repo==='none'?'Koppla en befintlig tjänst eller pröva behovet av en ny tjänst. Analys utan Git är ett eget uppdrag.':'Teamet bekräftar rätt mål. Om båda tjänsterna behöver ändras, skapa separata länkade leveransärenden.']
+  else if(gate==='full')result=['system','Behåll köplatsen','Vänta på en ledig plats. Kontrollera prioritet, beroenden, godkännande och mål igen när jobbet står först.']
+  else result=['ops',research?'Starta analys utan Git':'Starta ett leveransjobb',research?(kind==='epic'?'Discovery föreslår separata delkort. Ingen kod beställs förrän ägaren valt ett delkort.':'Discovery jämför alternativ och föreslår ett experiment. Inget repo skapas.'):'En behörig start på Orchestrator i Enterprise-exemplet. Tavlans konfiguration avgör nästa steg. Skriv tillbaka länken till det externa ärendet.']
+  const [cls,title,why]=result
+  const end=research?(kind==='idea'?'Idébedömning':'Utkast till delkort'):kind==='bug'?'Bug Factory':'Dark Factory'
+  const source=provider==='jira'?'Jira Cloud':'Azure Boards'
+  const ok=cls==='ops'
+  $('route').innerHTML='<div class="chain"><div class="system">'+source+'<small>'+$('kind').selectedOptions[0].textContent+'</small></div><div class="'+(ok?'kugg':cls)+'">'+(ok?'Kassa':title)+'<small>'+(ok?(research?'Discovery':'Orchestrator'):'Ingen ny körning')+'</small></div>'+ (ok?'<div class="ops">'+end+'<small>'+(research?'Inget repo krävs':repo)+'</small></div>':'')+'</div><div class="verdict '+cls+'"><div><small>Föreslaget beslut</small><h4>'+title+'</h4></div><p>'+why+'</p></div>'
+}
+$('cases').onclick=e=>{
+  const btn=e.target.closest('button')
+  if(!btn)return
+  begin(+btn.dataset.case)
+  $('cases').children[scenario].focus({preventScroll:true})
+}
+$('track').onclick=e=>{
+  const btn=e.target.closest('button')
+  if(btn){step=+btn.dataset.index;show()}
+}
+$('step').onclick=e=>{
+  const btn=e.target.closest('[data-go]')
+  if(btn){begin(+btn.dataset.go);$('floden').scrollIntoView();$('cases').children[scenario].focus({preventScroll:true})}
+}
+$('next').onclick=()=>{step=(step+1)%data()[scenario].steps.length;show();if(innerWidth<760)$('step').scrollIntoView({block:'nearest'})}
+$('prev').onclick=()=>{step=Math.max(0,step-1);show();if(innerWidth<760)$('step').scrollIntoView({block:'nearest'})}
+$('all').onclick=()=>{
+  const el=$('atlas')
+  el.hidden=!el.hidden
+  $('all').setAttribute('aria-expanded',String(!el.hidden))
+  $('all').textContent=el.hidden?'Visa alla fem flöden i följd':'Dölj alla flöden'
+  if(!el.hidden)$('all').scrollIntoView({block:'start'})
+}
+document.querySelectorAll('[data-provider]').forEach(b=>b.onclick=()=>changeProvider(b.dataset.provider))
+document.querySelectorAll('.fields select').forEach(f=>f.onchange=evaluate)
+$('reset').onclick=()=>{document.querySelectorAll('.fields select').forEach(f=>f.selectedIndex=0);evaluate()}
+const closedForPrint=[]
+window.addEventListener('beforeprint',()=>document.querySelectorAll('details:not([open])').forEach(el=>{closedForPrint.push(el);el.open=true}))
+window.addEventListener('afterprint',()=>{while(closedForPrint.length)closedForPrint.pop().open=false})
+document.querySelectorAll('a[href^="https:"]').forEach(a=>{a.target='_blank';a.rel='noopener noreferrer'})
+changeProvider('jira')
+</script>
+</body>
+</html>

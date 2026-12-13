@@ -24,6 +24,8 @@ public sealed partial class DashboardServer
         ["/agents.css"] = ("agents.css", "text/css"),
         ["/library.css"] = ("library.css", "text/css"),
         ["/dashboard-agents.js"] = ("dashboard-agents.js", "text/javascript"),
+        ["/dashboard-connections.js"] = ("dashboard-connections.js", "text/javascript"),
+        ["/connections.css"] = ("connections.css", "text/css"),
         ["/dashboard-library.js"] = ("dashboard-library.js", "text/javascript"),
         ["/signalr.min.js"] = ("signalr.min.js", "text/javascript"),
         ["/dashboard.js"] = ("dashboard.js", "text/javascript"),
@@ -42,6 +44,9 @@ public sealed partial class DashboardServer
         var api = app.MapGroup("/api");
         MapCoreApi(api, stopping, token);
         MapWorkspaceAndEditorApi(api, token);
+        var connections = new ConnectionsApi(Context, OwnRunner && !AnyAddress);
+        api.MapPost("/connections/{action}", async (HttpRequest request, string action) =>
+            Result(await connections.ActionAsync(request, action, request.HttpContext.RequestAborted)));
         var agents = new AgentsApi(Context, _scheduler!, RunnerClock, OwnRunner);
         api.MapGet("/agents", (string? workspace, bool? setup) => Result(agents.List(workspace, setup == true)));
         api.MapPost("/agents/{action}", async (HttpRequest request, string action) =>

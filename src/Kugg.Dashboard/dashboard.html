@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/dashboard.css">
 <link rel="stylesheet" href="/agents.css">
+<link rel="stylesheet" href="/connections.css">
 <link rel="stylesheet" href="/library.css">
 </head>
 <body>
@@ -54,6 +55,7 @@
     <a href="#view-agents" data-monitor="agents" title="Agents">Agents</a>
     <a href="#view-skills" data-monitor="skills" title="Skills">Skills</a>
     <a href="#view-memory" data-monitor="memory" title="Memory">Memory</a>
+    <a href="#view-connections" data-monitor="connections" title="Connections">Connections</a>
   </div>
   <div class="rail-foot">
     <a class="guide-link" href="/guide" data-icon="guide" title="Workspace guide">Guide</a>
@@ -168,7 +170,7 @@
       window.HTMLDialogElement && typeof HTMLDialogElement.prototype.showModal === 'function' &&
       typeof Element.prototype.replaceChildren === 'function' && window.CSS && typeof CSS.escape === 'function') {
     document.body.replaceChild(shell.content, statusMessage)
-    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-library.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
+    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
       '/board-editor.js', '/dashboard-agents.js', '/signalr.min.js', '/dashboard.js']
     scripts.forEach(function (src) {
       var script = document.createElement('script')

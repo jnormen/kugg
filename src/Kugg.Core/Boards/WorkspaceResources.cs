@@ -47,8 +47,24 @@ internal static class WorkspaceResources
         public object? Spec { get; set; }
     }
 
-    internal static string[] Split(string text) => Regex.Split(text, @"(?m)^---(?=[ \t\r\n]|$)[ \t]*(?:#[^\n]*)?(?:\r?\n|$)?")
-        .Where(s => s.Split('\n').Any(line => line.Trim() is { Length: > 0 } content && !content.StartsWith('#'))).ToArray();
+    private static readonly Regex Separator = new(@"(?m)^---(?=[ \t\r\n]|$)[ \t]*(?:#[^\n]*)?(?:\r?\n|$)?");
+
+    internal static IEnumerable<(int Offset, string Text)> Documents(string text)
+    {
+        static bool Content(string part) =>
+            part.Split('\n').Any(line => line.Trim() is { Length: > 0 } content && !content.StartsWith('#'));
+        var offset = 0;
+        foreach (Match separator in Separator.Matches(text))
+        {
+            var part = text[offset..separator.Index];
+            if (Content(part)) yield return (offset, part);
+            offset = separator.Index + separator.Length;
+        }
+        var last = text[offset..];
+        if (Content(last)) yield return (offset, last);
+    }
+
+    internal static string[] Split(string text) => Documents(text).Select(d => d.Text).ToArray();
 
     internal static Resource FromFile(string board, string path, string text)
     {
@@ -141,8 +157,10 @@ internal static class WorkspaceResources
     internal static string? BoardIdOf(string document)
     {
         var identity = ReadIdentity(document);
-        return identity.Kind is null or "Workspace" ? null : identity.Board;
+        return identity.Kind is null or "Workspace" or "Connection" ? null : identity.Board;
     }
+
+    internal static bool IsConnection(string document) => ReadIdentity(document).Kind == "Connection";
 
     internal static bool IsWorkspace(string document) => ReadIdentity(document).Kind is null or "Workspace";
 

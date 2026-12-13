@@ -260,7 +260,7 @@ The manifest uses `mode: local` for independent workspaces. When you enable upda
 
 The original untouched single-board demo upgrades to **Enterprise** at startup. Independent workspaces, explicitly selected templates and demos with cards, drafts or customized definitions keep their workflow. To switch manually, finish running cards, publish or discard any affected board drafts, then open **Settings › Overview › Edit workspace**. Enable **Inherit template updates**, choose **Enterprise**, confirm the replacement and select **Save workspace**. You should immediately see **Orchestrator**, **Bug Factory** and **Dark Factory**. If validation fails, the previous settings and boards stay in place.
 
-The editor creates `workspace.yaml`. A workspace can also put its Workspace document in another YAML file at the workspace root. Board, Column, Step, CardType and File documents can follow it after `---`, or live in sibling YAML files. The combination of board, kind and resource ID identifies a definition. Kugg materializes these documents in its private `.boards` directory for the runner. Existing board directories are still readable. Board and column lists set the order. The editor publishes changes to the workspace documents. The engine also builds the directory layout used by existing card snapshots. Skills use their normal SKILL.md and script layout.
+The editor creates `workspace.yaml`. A workspace can also put its Workspace document in another YAML file at the workspace root. Workspace-scoped Connection documents and board-scoped Board, Column, Step, CardType and File documents can follow it after `---`, or live in sibling YAML files. A connection ID is unique within its workspace. The combination of board, kind and resource ID identifies a board resource. Kugg materializes these documents in its private `.boards` directory for the runner. Existing board directories are still readable. Board and column lists set the order. The editor publishes changes to the workspace documents. The engine also builds the directory layout used by existing card snapshots. Skills use their normal SKILL.md and script layout.
 
 For example, the following two resources belong to the same board. The column references the Step document with ID `triage`. Set `repository: none` for a board whose cards need no Git checkout. Omitting it selects `required`.
 
@@ -508,7 +508,7 @@ See the [Dark Factory column files](../src/Kugg.Core/Boards/Template/). The flow
 
 ### Where new cards come in
 
-A workspace determines which boards are available on the page. A board’s `triggers` determine the entry column for each source. A source may appear on several boards in one workspace, but only once within each board. A card enters the column’s first step and follows the configured routes. The two active sources are `dashboard` and `mcp`.
+A workspace determines which boards are available on the page. A board’s `triggers` determine the entry column for each source. Each active source may appear on several boards in one workspace, but only once within each board. External previews can have multiple distinct rules. A card enters the column’s first step and follows the configured routes. The two active sources are `dashboard` and `mcp`.
 
 ```yaml
 # Column intake, inside spec
@@ -547,9 +547,57 @@ flowchart TD
 | `dashboard` | **Create** under **Jobs**, including requests opened with **New card** | `POST /api/workspace/run` sends the full board ID in `workspace`, the request and any repository, reference and checkpoint choice. The page receives the card ID. | The card waits for CLI takeover when created without a CLI. The worker that leases the step runs the agent. |
 | `mcp` | `create_card` from `/factory` or `kugg run` | MCP's Streamable HTTP transport at `/mcp`: JSON-RPC 2.0 `tools/call` requests over HTTP POST, stateless. The [MCP guide](mcp.md) describes the initial response and subsequent waits. | The worker that leases the step starts the requested CLI. |
 
-Nothing polls or waits for a source. A source that comes from outside (a Jira issue, a GitHub label, a webhook) will need something that listens for it: an endpoint the outside service calls, or a check at an interval. That part is not built; the names below are only reserved.
+External sources are inactive. Kugg can preview Jira Cloud and Azure DevOps Services filters on request. No poller or webhook receiver starts a card. Existing settings such as `- jira: { project: UNI }` are preserved. The names `github`, `webhook` and `agent` remain reserved.
 
-`jira`, `github`, `webhook` and `agent` are reserved for later and may already be written with their settings, such as `- jira: { project: UNI }`. The board loads and keeps them, but they start no cards yet.
+### Connections and external trigger previews
+
+1. Open **Connections → Add connection** in a workspace. Select Jira Cloud or Azure DevOps Services. Paste a site, project or issue URL and choose **Use link**, or enter the fields manually. For example, `https://example.atlassian.net/browse/SD-42` selects SD. Only the site name goes to the local server for an unauthenticated Cloud ID lookup. Azure links such as `https://dev.azure.com/Example/Store%20Development` are parsed in the browser. Review the project, name and ID. Use a distinct connection for each site and project.
+   For manual Jira setup, enter the [Cloud ID](https://support.atlassian.com/jira/kb/retrieve-my-atlassian-sites-cloud-id/) and project key. For Azure, enter the organization and project names. Choose **Save connection**.
+2. On a trusted local machine choose **Test access**. Verify the destination before providing credentials. A successful read shows up to ten recent IDs. No matches can also mean the identity has limited visibility.
+3. In the board editor select any column with steps. Choose **External trigger**, a connection, optional status and label (Azure state and tag), and an optional unique repository name. **Preview matches** reads up to ten matching IDs. The repository is a proposed target and has no effect on the query. A board with `repository: none` needs no target.
+4. Choose **Add to draft** and **Publish**. The rule stays inactive. **Connections → Triggers** lists sources with links back to their columns. To remove a rule use its bin, confirm and publish. **Disconnect** removes the definition once no draft or published rule uses it. It leaves external projects and credentials untouched.
+
+The local dashboard accepts a [Jira service account client ID and secret](https://support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts/) or an OAuth access token with `read:jira-work`. Azure accepts an Entra token for Azure DevOps or a [short-lived organization PAT](https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/pats?view=azure-devops) with Work Items (Read). Your browser sign-in does not grant Kugg access. Enter secrets only in the password field of the test or preview dialog. Kugg uses them for one operation and does not save them. Network tests require loopback and an in-process runner. Browser SSO, stored credentials, background sync and write access are future work.
+
+These example workspace resources can share a YAML file or live in separate files. Use your own project details.
+
+```yaml
+kind: Connection
+id: jira-store
+spec:
+  name: Store Development
+  provider: jira
+  cloudId: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+  project: SD
+---
+kind: Connection
+id: azure-store
+spec:
+  name: Store Operations
+  provider: azure-devops
+  organization: example
+  project: Store Operations
+```
+
+A column can reference a workspace connection by ID. The source must match the provider. The active dashboard and MCP sources can coexist with preview rules.
+
+```yaml
+# Inside the Column spec
+triggers:
+  - dashboard
+  - mcp
+  - jira:
+      connection: jira-store
+      status: To Do
+      label: kugg-pos
+      repository: pos-frontend
+  - azure-devops:
+      connection: azure-store
+      status: Active
+      label: kugg-pos
+```
+
+Workspace copies include independent connection settings. Do not put credentials in any workspace document, repository file or agent instruction. Each read requires explicit authentication.
 
 ### States available to a column
 

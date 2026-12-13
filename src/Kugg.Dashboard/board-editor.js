@@ -237,6 +237,13 @@ async function openEditorBoard(id) {
 }
 
 function drawEditor() {
+  const target = editor.requestedColumn
+  editor.requestedColumn = ''
+  const index = target ? editor.model.columns.findIndex(c => c.name === target) : -1
+  if (index >= 0) {
+    editor.selection = {kind:'column', id:index}
+    editor.view = 'board'
+  }
   const step = editor.requestedStep
   editor.requestedStep = ''
   if (step && findStep(step)) {
@@ -246,6 +253,10 @@ function drawEditor() {
   drawView()
   drawInspector()
   showEditorStatus()
+  if (index >= 0) {
+    $('be-canvas')?.querySelector('.lane.be-sel')?.scrollIntoView({block:'nearest',inline:'nearest'})
+    $('be-form')?.querySelector('[data-external]')?.scrollIntoView({block:'nearest'})
+  }
   if (step) $('be-canvas')?.querySelector('.be-step.be-sel')?.scrollIntoView({block:'nearest',inline:'nearest'})
 }
 
@@ -948,12 +959,22 @@ function triggerFields(column) {
   const take = source => { for (const other of editor.model.columns) if (other !== column) other.triggers = (other.triggers || []).filter(t => t.source !== source) }
   const free = triggerSources.map(([s]) => s).filter(s => !triggers.some(t => t.source === s))
   const rows = triggers.map((trigger, i) => {
+    const remove = async () => {
+      if (trigger.settings && !await confirmAction({title:'Remove this trigger?',icon:'trash',yes:'Remove trigger',no:'Cancel',
+        html:'<p>Remove the rule from this draft. The connection and external items stay unchanged.</p>'})) return
+      triggers.splice(i, 1)
+      changed({inspector:true})
+    }
+    if (!triggerSources.some(([s]) => s === trigger.source)) {
+      const editable = ['jira','azure-devops'].includes(trigger.source)
+      return `<div class="be-card"><div class="be-card-head"><b>${esc(triggerCaption(trigger))}</b>
+        <span class="be-order">${act('',remove,{symbol:'trash',tone:'quiet',title:'Remove trigger'})}</span></div>
+        <pre class="cx-settings">${esc(trigger.settings || 'Reserved source')}</pre>
+        ${editable ? act('Edit rule', () => FactoryConnections.configure(column,trigger)) : '<small>Does not start cards yet.</small>'}</div>`
+    }
     const options = triggerSources.filter(([s]) => s === trigger.source || free.includes(s))
       .map(([s, label]) => [s, label + (holder(s) ? ` (moves it from ${holder(s).name})` : '')])
-    // A source for later (jira, github, …) stays as the YAML has it.
-    if (!triggerSources.some(([s]) => s === trigger.source)) options.push([trigger.source, trigger.source + ' (starts no cards yet)'])
-    const remove = () => { triggers.splice(i, 1); changed({inspector: true}) }
-    return `<div class="be-card"><div class="be-card-head"><span class="ico">${triggerIcon(trigger.source)}</span><b>${esc(triggerLabel(trigger.source))}</b>
+    return `<div class="be-card"><div class="be-card-head"><span class="ico">${triggerIcon(trigger.source)}</span><b>${esc(triggerCaption(trigger))}</b>
         <span class="be-order">${act('', remove, {symbol: 'trash', tone: 'quiet', title: 'Remove trigger'})}</span></div>
       ${field('Source', trigger.source, v => { take(v); trigger.source = v; changed({inspector: true}) },
         {options, hint: triggerSources.find(([s]) => s === trigger.source)?.[2] || ''})}</div>`
@@ -966,8 +987,11 @@ function triggerFields(column) {
   }
   return `<h3 class="be-h">Triggers <small>where new cards come in</small></h3>
     ${rows || '<p class="metric-note">No trigger: cards reach this column only by a route.</p>'}
-    ${free.length ? `<div class="be-actions">${act('Trigger', add, {symbol: 'plus'})}</div>`
-      : '<p class="metric-note">Both sources that start cards today are on this column, so there is none left to add.</p>'}
+    <div class="be-actions" data-external>
+      ${free.length ? act('Trigger', add, {symbol: 'plus'}) : ''}
+      ${act('External trigger', () => FactoryConnections.configure(column), {symbol:'plus'})}
+    </div>
+    <p class="metric-note">Jira and Azure DevOps rules are preview only.</p>
     <p class="metric-note">A new card enters this column’s first step. Where it goes next is set by the steps’ routes.</p>`
 }
 

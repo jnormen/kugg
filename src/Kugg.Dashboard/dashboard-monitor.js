@@ -49,6 +49,7 @@ const MENU_ICON = {
   jobs: '<rect x="3" y="4" width="4" height="4" rx="1"/><rect x="9" y="4" width="12" height="4" rx="1"/><rect x="3" y="10" width="4" height="4" rx="1"/>'
     + '<rect x="9" y="10" width="12" height="4" rx="1"/><rect x="3" y="16" width="4" height="4" rx="1"/><rect x="9" y="16" width="8" height="4" rx="1"/>',
   insights: '<path d="M11 3.05A9 9 0 1 0 20.95 13H11z"/><path d="M13 1.05V11h9.95A10 10 0 0 0 13 1.05z"/>',
+  connections: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   skills: '<path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/>',
   memory: '<path d="M12 5a4 4 0 0 0-8 1 4 4 0 0 0-1 7 4 4 0 0 0 2 6 4 4 0 0 0 7 0V5a4 4 0 0 1 8 1 4 4 0 0 1 1 7 4 4 0 0 1-2 6 4 4 0 0 1-7 0M4 6q0 4 4 4m12-4q0 4-4 4M5 19q-1-4 3-5m11 5q1-4-3-5"/>',
   agents: '<path d="M12 3v4M9 3h6M2 12v4m20-4v4"/><rect x="5" y="7" width="14" height="13" rx="4"/><path d="M9 12v2m6-2v2"/>',
@@ -191,6 +192,7 @@ function initMonitor() {
       return
     }
     editor.requested = monitorView === 'editor' && params.has('board') ? activeWorkspace + '/' + params.get('board') : ''
+    editor.requestedColumn = editor.requested && params.get('column')
     editor.requestedStep = editor.requested && params.get('step')
     // Each view draws the page body from scratch: what one view left there is never taken for another's.
     if (monitorView !== previous) {
@@ -277,6 +279,7 @@ function renderMonitor(jobs) {
   $('monitor-scope').textContent=!loaded?'Loading…':activeWorkspace
     ? (boards.size===1?[...boards][0]:boards.size+' boards')
     : [repos.size===1?[...repos][0]:repos.size+' workspaces', boards.size===1?[...boards][0]:boards.size+' boards'].join(' / ')
+  if(monitorView==='connections') { FactoryConnections.render();return }
   if(monitorView==='agents') { FactoryAgents.render();return }
   if(monitorView==='skills' || monitorView==='memory') {
     if (loaded) DashboardLibrary.render(data.repos.filter(r => r.workspaceId))

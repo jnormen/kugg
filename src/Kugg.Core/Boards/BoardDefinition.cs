@@ -58,7 +58,7 @@ public sealed class ColumnTrigger : IYamlConvertible
     public static readonly string[] Active = [Mcp, Dashboard];
 
     /// <summary>Sources a board may already name: they load and are kept, but start no cards yet.</summary>
-    public static readonly string[] Reserved = ["jira", "github", "webhook", "agent"];
+    public static readonly string[] Reserved = ["jira", "azure-devops", "github", "webhook", "agent"];
 
     public string Source { get; set; } = "";
 

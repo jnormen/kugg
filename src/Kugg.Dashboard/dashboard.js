@@ -26,12 +26,14 @@ const closedBoards = new Set(JSON.parse(localStorage.getItem('factory.boards.clo
 // Where new cards come in, by source: its name and icon. A source for later keeps its own name.
 const TRIGGER_SOURCES = { mcp: ['An agent CLI', 'bot'], dashboard: ['The dashboard', 'board'] }
 const triggerLabel = source => TRIGGER_SOURCES[source]?.[0] || source
+const triggerCaption = t => t.settings && ['jira','azure-devops'].includes(t.source)
+  ? (t.source === 'jira' ? 'Jira Cloud' : 'Azure DevOps') + ' (no automatic start)' : triggerLabel(t.source)
 const triggerIcon = source => icon(TRIGGER_SOURCES[source]?.[1] || 'trigger')
 // The mark on a column that receives new cards; pointing at it names the sources.
 // Whether cards can be started on a board from the dashboard: one of its columns lists that trigger.
 const takesDashboardCards = repo => (repo.columns || []).some(c => (c.triggers || []).some(t => t.source === 'dashboard'))
-const triggerMark = triggers => !triggers?.length ? '' : `<span class="lane-trigger" role="img" aria-label="${esc('New cards come in here from: ' + triggers.map(t => triggerLabel(t.source)).join(', '))}">${icon('trigger')}<span class="lane-tip" aria-hidden="true"><b>New cards come in from</b>${
-  triggers.map(t => `<span class="lane-tip-row">${triggerIcon(t.source)}${esc(triggerLabel(t.source))}</span>`).join('')}</span></span>`
+const triggerMark = triggers => !triggers?.length ? '' : `<span class="lane-trigger" role="img" aria-label="${esc('New cards come in here from: ' + triggers.map(triggerCaption).join(', '))}">${icon('trigger')}<span class="lane-tip" aria-hidden="true"><b>New cards come in from</b>${
+  triggers.map(t => `<span class="lane-tip-row">${triggerIcon(t.source)}${esc(triggerCaption(t))}</span>`).join('')}</span></span>`
 function workspaceLanes(repo) {
   if (!repo) return []
   if (columnCache.has(repo)) return columnCache.get(repo)

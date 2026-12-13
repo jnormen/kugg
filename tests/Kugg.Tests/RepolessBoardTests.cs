@@ -54,6 +54,41 @@ public sealed class RepolessBoardTests : IDisposable
     }
 
     [Fact]
+    public void PreviewRulesRoundTripOnCustomBoardAndRecoverAfterMissingConnection()
+    {
+        var ws = Workspaces.Create("Orchard " + Guid.NewGuid().ToString("N"));
+        WorkspaceInfo? copy = null;
+        try
+        {
+            var dir = WriteCustomBoard(ws, "orchard", BoardDefinition.RepositoryNone, ("pack", "sort"), ("sort", "done"));
+            WorkspaceDocuments.Export(ws, "orchard");
+            var editor = new BoardDraft(ws.Folder, "orchard");
+            var opened = editor.Open();
+            var column = opened.Model.Columns[0];
+            column.Triggers.Add(new() { Source = "azure-devops", Settings = "connection: farm\nstatus: Active" });
+            Assert.Contains("connection", editor.Save(opened.Base, opened.Model).Problem);
+            Assert.Throws<InvalidDataException>(() => editor.Publish());
+            ConnectionStore.Read(ws).Save(new("Connection", "farm", new("Harvest", "azure-devops", "Work", Organization: "farm")), null);
+            Assert.Null(editor.Open().Problem);
+            editor.Publish();
+            WorkspaceDocuments.LoadLocal(ws);
+            Assert.Equal("pack", BoardDefinition.Load(dir).EntryStep("dashboard"));
+            copy = WorkspaceSetup.Create("Copy " + Guid.NewGuid().ToString("N"), ws);
+            Assert.Equal("farm", Assert.Single(ConnectionStore.Read(copy).Items).Definition.Id);
+            var cloned = BoardDefinition.Load(Workspaces.BoardFolder(copy, "orchard"));
+            var rule = ConnectionRule.Read(cloned.Board.Columns[0].Triggers.Last());
+            Assert.Equal("farm", rule?.Connection);
+            Assert.Equal("Active", rule?.Status);
+            Assert.DoesNotContain("azure-devops", ColumnTrigger.Active);
+        }
+        finally
+        {
+            if (copy != null) TestWorkspace.DeleteDirectory(copy.Folder);
+            TestWorkspace.DeleteDirectory(ws.Folder);
+        }
+    }
+
+    [Fact]
     public void BoardDefinition_RejectsUnknownRepositoryMode_And_RoundTripsNoneThroughDraft()
     {
         var workspace = Workspaces.Create("Schema Check");

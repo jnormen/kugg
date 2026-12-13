@@ -311,6 +311,8 @@ internal sealed class BoardDraft(string repo, string key)
     private void Validate(BoardModel model, Dictionary<string, string?> changes, Dictionary<string, CardTypeDefinition> liveTypes)
     {
         var board = BoardDefinition.LoadChanged(Folder, changes);
+        ConnectionRule.ValidateReferences(board.Board.Columns,
+            () => ConnectionStore.Read(WorkspaceRepos.WorkspaceOf(repo)!).Items.Select(i => i.Definition));
         foreach (var (id, original) in liveTypes)
         {
             var type = model.CardTypes?.GetValueOrDefault(id) ?? original;
@@ -517,6 +519,8 @@ internal sealed class BoardDraft(string repo, string key)
         }
         return texts;
     }
+
+    internal List<BoardColumn>? PendingColumns() => ReadDraft()?.Model.Columns;
 
     private Stored? ReadDraft()
     {

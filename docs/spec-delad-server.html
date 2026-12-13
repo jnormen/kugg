@@ -89,10 +89,10 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 <p class="lead">Kugg ska ha ett eget repo och kunna startas med Aspire. En person ska kunna arbeta lokalt utan inloggning. Flera team ska kunna dela en skyddad server med samma arbetsytor, tavlor och kort.</p>
 </header>
 <nav>
-<a href="#plan">Status</a><a href="#kvar">Nästa steg</a><a href="#mal">Målbild</a><a href="#malet">M1–M10</a><a href="#prov">Driftprov</a><a href="#fortsatt">Starta</a><a href="#tavelprov">Tavelprov</a><a href="#brister">Begränsningar</a><a href="#historik">Historik</a><a href="#fragor">Frågor</a>
+<a href="#plan">Status</a><a href="#kvar">Nästa steg</a><a href="#discovery">Discovery</a><a href="#connections">Connections</a><a href="#jira-pos">Jira-exempel</a><a href="#mal">Målbild</a><a href="#malet">M1–M10</a><a href="#prov">Driftprov</a><a href="#fortsatt">Starta</a><a href="#tavelprov">Tavelprov</a><a href="#brister">Begränsningar</a><a href="#historik">Historik</a><a href="#fragor">Frågor</a>
 </nav>
 
-<h2 id="plan">Status 12 december 2026</h2>
+<h2 id="plan">Status 13 december 2026</h2>
 <p class="quiet">Aktuell version av Kugg.Cli och Kugg.Runner finns på <a href="https://github.com/jnormen/kugg/releases/latest">GitHub Releases</a>.</p>
 <div class="panel verdict">
 <p><strong>Kugg byggs fristående i <a href="https://github.com/jnormen/kugg">jnormen/kugg</a>.</strong> För delad drift återstår behörighetskontroller, beständig lagring och <a href="#prov">driftprov</a>.</p>
@@ -102,7 +102,114 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 <p><strong>Startpunkten beror på källan.</strong> Jobs visar arbetsyta, tavla och kolumn före Create. Kortet hamnar i kolumnen för <code>dashboard</code> och väntar på att ett CLI tar över. Med Copy CLI command fortsätter samma kort. <code>/factory</code> och <code>kugg run</code> skapar kort via <code>mcp</code>. Flera tavlor i samma arbetsyta kan ta emot kort från samma källa.</p>
 <p><strong>Skills visar vilken fil som används.</strong> En importerad mall ger arbetsytan egna kopior. Tavlans kopia har företräde, sedan arbetsytans och sist den globala. I <a href="workspace.md#assign-skills-and-edit-their-source">Edit skill → Save to</a> kan du spara en egen kopia med hjälpfiler. Kontrollera sökvägen och varningen om malluppdateringar innan du sparar. Vid delad drift visas sökvägen relativt Kugg-mappen eller repot.</p>
 <h2 id="kvar">Nästa steg</h2>
-<p><a href="#skill-quality">Skills → Quality</a> finns i <a href="https://github.com/jnormen/kugg/releases/tag/v0.2.30">v0.2.30</a>. Nästa steg är att granska skanningsrapporten och låta användare jämföra två versioner av en skill med egna testfall. Det arbetet kan fortsätta parallellt med förberedelserna för delad drift.</p>
+<p><strong>Första produktprovet är <a href="#discovery">Discovery Factory utan Git</a>.</strong> Börja med en riktig idé och ett beslut från en produktägare. Prova detta lokalt medan arbetet med <a href="#skill-quality">testfall för skills</a> och <a href="#delad-drift">delad drift</a> fortsätter.</p>
+
+<h3 id="discovery">Discovery Factory · från idé till prioriterade jobb <span class="tag warn">Planerat</span></h3>
+<p>En produktägare ska kunna beskriva ett problem utan att först beställa ett repo eller välja teknisk lösning. Kugg ska visa vad vi vet, vilka alternativ som finns och vilket litet försök som kan avgöra om idén är värd att bygga.</p>
+<div class="pair">
+<div><strong>Finns i v0.2.33</strong>
+<p>En egen tavla kan köra utan Git, låta flera agenter analysera underlaget, be om svar och lämna rapporter. Samma kort kan gå vidare till en annan tavla inom arbetsytan. Vid behov kan Kugg fråga efter repo.</p></div>
+<div class="alt"><strong>Återstår att bygga</strong>
+<p>En valbar Discovery-mall, godkända delkort med beroenden, kopplingar till ärendesystemen och automatisk återrapportering. Att flytta ett kort mellan tavlor skapar inga delkort.</p></div>
+</div>
+<div class="panel verdict">
+<strong>Första provet · ”Vi behöver en kvittoapp”</strong>
+<p>Skapa en tom tavla under <strong>Settings → Overview → New board</strong>. Avmarkera <strong>Uses a Git repository</strong>. Ge första kolumnen <code>dashboard</code> och <code>mcp</code> som startkällor. Publicera och prova med <code>/factory</code> eller via Jobs med CLI-övertagande.</p>
+<p><strong>Idé → problem → belägg → alternativ → beslut av produktägaren</strong></p>
+<ul>
+<li><strong>Avstå.</strong> Spara motiveringen och avsluta utan utvecklingsjobb.</li>
+<li><strong>Pröva.</strong> Testa befintlig kvittofunktion i en butik. Jämför antalet supportärenden före och efter. Ta ett nytt beslut.</li>
+<li><strong>Gå vidare.</strong> Beskriv minsta användbara ändring, avgränsning och acceptanskriterier. Låt produktägaren prioritera förslaget mot övriga jobb.</li>
+</ul>
+<p class="quiet">Prova alla tre utfall. En godkänd analys ska kunna avslutas utan att kodarbete startar. <a href="kugg-arendefloden.html#floden">Följ fem exempel steg för steg i flödesguiden</a>.</p>
+</div>
+
+<div class="step"><b class="n">1</b><div>
+<p><strong>Paketera Discovery som en redigerbar mall.</strong> Använd <code>repository: none</code>. Prova <code>experts/analyst</code>, <code>experts/product</code> och <code>docs/to-prd</code>. Ta in arkitektur, UX och säkerhet vid behov. Komplettera där provet visar luckor i marknadsanalys, affärsnytta, hypotesprövning eller nedbrytning av initiativ.</p>
+<p class="quiet"><strong>Godkänt när</strong> en ny arbetsyta kan välja mallen och få ett beslutsunderlag utan repo. Rapporten skiljer källor från antaganden och visar vad som saknas när agenten inte har tillgång till externa data. Prova även omstart medan kortet väntar på ägarens svar.</p>
+</div></div>
+
+<div class="step" id="delkort"><b class="n">2</b><div>
+<p><strong>Låt ett initiativ ge flera självständiga kort.</strong> Visa utkast med ägare, mål, beroenden, mottagande tavla och eventuellt repo. Produktägaren ska kunna ändra, välja bort eller godkänna delar innan de skapas. Visa delarnas läge och resultat på ursprungskortet. Håll godkännande av utkast och start av jobb åtskilda.</p>
+<p class="quiet"><strong>Godkänt när</strong> två godkända delar skapas en gång var även efter ett avbrott. Avvisade delar skapas aldrig. Blockerade kort väntar på sina beroenden och cirkelberoenden avvisas. Prova egna namn och omordnade steg utan PR-flöde. Mallens YAML, instruktioner och skills styr arbetsgången.</p>
+</div></div>
+
+<div class="step" id="arendepilot"><b class="n">3</b><div>
+<p><strong>Prova en ärendekö per arbetsyta.</strong> Börja med ett team, en befintlig tjänst och teamets ordinarie kö. Välj Jira först om systemen är likvärdiga. Använd ett sparat Jira-filter eller en Azure Boards-fråga med Area Path. Flera vyer kan visa samma ärende. Ett uppdrag ska ha en entydig mottagare.</p>
+<p>Prova först <a href="#connections">Connections och externa regler</a>. Bygg sedan en inkorg där teamet kan <a href="kugg-arendefloden.html#kon">förhandsgranska nästa jobb</a> och se varför andra väntar. Börja med <a href="#jira-pos">startbeslut i Kuggs inkorg</a>. Lägg till återrapportering när teamet har skrivrättigheter och prova sedan samma arbetsgång hos den andra leverantören.</p>
+<p class="quiet"><strong>Godkänt när</strong> två matchande regler stoppar starten, en upprepad händelse ger samma jobb och missad återrapportering kan skickas om separat. Prova återkallad beställning och omstart. Verifiera <a href="#drift">behörigheter, hotmodell och isolering</a> innan externa ärenden får starta jobb obevakat.</p>
+</div></div>
+
+<div class="step"><b class="n">4</b><div>
+<p><strong>Koppla på etablering och drift som valbara flöden.</strong> Behåll Orchestrator, Dark Factory och Bug Factory för befintliga leveranser. Utvärdera två nya mallar när ett första ärende kan följas hela vägen.</p>
+</div></div>
+<div class="pair">
+<div><strong>Service Factory · ny tjänst</strong>
+<p>Godkänd beställning → befintlig tjänstemall → Git och CI/CD → grönt grundbygge → anslut repo → prioritera första funktionen.</p>
+<p class="quiet"><strong>Prova</strong> avbrott efter att repot skapats. Återuppta samma beställning utan ett nytt repo. Hoppa över etableringen när en befintlig tjänst räcker.</p></div>
+<div class="alt"><strong>Observability Factory · befintlig tjänst</strong>
+<p>Driftsignal → gruppera samma fel → skapa eller uppdatera en bugg → diagnos → godkänd rättning → följ upp i drift.</p>
+<p class="quiet"><strong>Prova</strong> att upprepade larm ger ett felärende, att akuta incidenter når jouren direkt och att samma signal kontrolleras efter leverans.</p></div>
+</div>
+<p class="quiet"><strong>Följ upp piloten</strong> med tid från beslut till verifierat resultat, dubbla eller felriktade jobb och kostnad per accepterad leverans. Följ upp nyttan på initiativet även efter att delkorten stängts.</p>
+
+<h2 id="connections">Connections och autentisering</h2>
+<p><strong>Första leveransen i källkoden</strong> omfattar anslutningar och regler som teamet kan testa tillsammans. Endast en uttrycklig läsning från den lokala dashboarden kontaktar leverantören. Det går att konfigurera allt utan inloggningsuppgifter. Inget jobb startas.</p>
+<div class="panel verdict">
+<div class="step"><b class="n">1</b><div><p><strong>Connections → Add connection.</strong> Välj Jira Cloud eller Azure DevOps Services. Klistra in en projektlänk, välj <strong>Use link</strong> och kontrollera namn, ID och projekt. För Jira hämtar Kugg Cloud ID från sajten utan inloggningsuppgifter. Azure-länken tolkas lokalt. Det går också att fylla i fälten för hand. Använd en anslutning per sajt och projekt. Spara via formuläret eller YAML. Flera tavlor i samma arbetsyta kan använda samma anslutning.</p></div></div>
+<div class="step"><b class="n">2</b><div><p><strong>Test access.</strong> Kontrollera målet. Välj autentisering och ange uppgifterna för just denna läsning. Prova först ett projekt med ett känt kort. Ett tomt resultat visar bara att frågan inte gav några synliga träffar.</p></div></div>
+<div class="step"><b class="n">3</b><div><p><strong>Edit → kolumn med steg → External trigger.</strong> Välj anslutning, status och etikett. Välj ett entydigt repo eller lämna beslutet till en ansvarig. På en tavla utan Git behövs inget repo. <strong>Preview matches</strong> visar upp till tio ID:n. Kontrollera även att ett känt kort från fel system saknas.</p></div></div>
+<div class="step"><b class="n">4</b><div><p><strong>Add to draft → Publish.</strong> Publiceringen sparar regeln på kolumnen. <strong>Connections → Triggers</strong> visar aktiva källor och externa förhandsvisningar. Klicka på en rad för att ändra kolumnen. Ta bort regeln och publicera innan du väljer <strong>Disconnect</strong>. Jira och Azure DevOps lämnas orörda.</p></div></div>
+</div>
+<div class="pair">
+<div><strong>Jira Cloud · läsning via REST</strong><p>Använd <a href="https://support.atlassian.com/jira/kb/retrieve-my-atlassian-sites-cloud-id/">Cloud ID</a> och projektets nyckel. Välj OAuth-token eller <a href="https://support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts/">tjänstekonto med OAuth 2.0</a>. Kugg växlar klientuppgifterna till en kortlivad token. Ge läsbehörighet för projektet och <code>read:jira-work</code>. Personliga Jira-API-nycklar ingår inte.</p></div>
+<div class="alt"><strong>Azure DevOps Services · läsning via REST</strong><p>Välj organisation och projektnamn. Prova med en Microsoft Entra-token för Azure DevOps eller en <a href="https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/pats?view=azure-devops">kortlivad PAT</a> för den organisationen med <em>Work Items (Read)</em>. WIQL söker i projektet på state och tagg.</p></div>
+</div>
+<p><strong>Var hamnar uppgifterna?</strong> Arbetsytans YAML innehåller <code>kind: Connection</code> med identifierare och projekt. Testdialogen håller uppgifterna åtskilda från formuläret och skickar dem till den lokala servern för en läsning. Ingen automatisk inläsning av <code>.env</code>. En ignorerad fil i arbetsytan är fortfarande läsbar för andra processer med filåtkomst. En kopierad arbetsyta får egna inställningar och kräver ny autentisering.</p>
+<h3>Nästa leveranser</h3>
+<div class="step"><b class="n">1</b><div><p><strong>Pilot med riktiga läsrättigheter.</strong> Prova ett projekt per leverantör. Jämför urvalet med teamets faktiska kö, testa återkallad behörighet och kontrollera att felmeddelanden, arbetsytans filer och loggar saknar hemligheter. Prova därefter <em>Importera valt ärende</em> till inkorgen med manuell bekräftelse och dubblettskydd före första jobbstart.</p></div></div>
+<div class="step"><b class="n">2</b><div><p><strong>Connect med organisationens SSO.</strong> För personlig användning planeras <a href="https://developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps/">Atlassian OAuth 3LO</a> och Microsoft Entra i webbläsaren. Visa vilken identitet som används, bekräfta åtkomst och lägg till återkallning. Använd operativsystemets nyckelring lokalt. En ny kopia eller ändrad destination ska kräva en ny koppling.</p></div></div>
+<div class="step"><b class="n">3</b><div><p><strong>Flera team och obevakad körning.</strong> Kräv inloggning i Kugg, åtkomstkontroll per arbetsyta och anslutning, skyddat hemlighetsvalv och revisionslogg. Använd ett avgränsat tjänstekonto hos Atlassian och <a href="https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/service-principal-managed-identity?view=azure-devops">hanterad identitet eller tjänsteidentitet i Entra</a> för Azure DevOps. Prova rotation, återkallning och isolering mellan team. Ingen automatisk övergång från personligt test till schemalagd körning.</p></div></div>
+<div class="step"><b class="n">4</b><div><p><strong>Bevakning och fler anslutningar.</strong> Inför pollning med sparad position, paginering och återhämtning. Följ upp med verifierade webhooks, gemensamt dubblettskydd och separat behörighet för återrapportering. Utvärdera GitHub och observability-källor. MCP för kompletterande agentfrågor kan väljas separat. Arbetsflödet ligger fortsatt i tavlans YAML.</p></div></div>
+
+<h3 id="jira-pos">Jira-exempel · flera system i Store Development <span class="tag warn">Pilot</span></h3>
+<p><strong>Inga nya fält, statusar eller arbetsflöden krävs i Jira.</strong> Börja med läsbehörighet och förhandsgranskning. Enterprise-mallen har redan Intake och Triage. Automatisk bevakning, inkorg och startbeslut återstår.</p>
+<div class="pair">
+<div><strong>1 · Anslut Jira i arbetsytan POS</strong>
+<p>Öppna <strong>Connections → Add connection</strong>. Välj Jira Cloud och använd länken till ett befintligt kort, exempelvis <code>https://example.atlassian.net/browse/SD-1234</code>. Kontrollera att nyckeln för Store Development är <code>SD</code>. Ge anslutningen ID <code>jira-store</code>. Spara och välj <strong>Test access</strong>.</p></div>
+<div class="alt"><strong>2 · Lägg regeln på startkolumnen</strong>
+<p>Öppna <strong>Orchestrator → Edit → Intake → External trigger</strong>. Välj anslutningen, ange <em>To Do</em> och <em>kugg-pos</em> samt välj <code>pos-frontend</code>. Kontrollera urvalet med <strong>Preview matches</strong>.</p></div>
+</div>
+<p>Arbetsytan, tavlan och kolumnen följer av var regeln sitter. Börja med ett fast repo per regel. Senare kan team som använder komponenter i Jira koppla varje komponent till ett tillåtet repo i Kugg.</p>
+<p>Här delar flera arbetsytor på samma Jira-projekt. Varje etikett i tabellen har en egen regel i respektive arbetsyta. Alla ärenden har samma status, <em>To Do</em>.</p>
+<div class="scroll"><table>
+<thead><tr><th>Ärende</th><th>Etikett i Jira</th><th>Arbetsyta → ingång</th><th>Repo i Kugg</th></tr></thead>
+<tbody>
+<tr><td>SD-1234</td><td><code>kugg-pos</code></td><td>POS → Orchestrator → Intake</td><td>pos-frontend</td></tr>
+<tr><td>SD-1235</td><td><code>kugg-pos-api</code></td><td>POS → Orchestrator → Intake</td><td>pos-api</td></tr>
+<tr><td>SD-1236</td><td><code>kugg-inventory</code></td><td>Inventory → Orchestrator → Intake</td><td>inventory</td></tr>
+<tr><td>SD-1237</td><td>Ingen match</td><td>Ingen automatisk tilldelning</td><td>Inget</td></tr>
+<tr><td>SD-1238</td><td><code>kugg-discovery</code></td><td>Innovation → egen Discovery-tavla</td><td>Inget Git-repo behövs</td></tr>
+</tbody></table></div>
+<p><strong>Om ni bara kan läsa Jira</strong> kan ett sparat filter på befintliga uppgifter räcka. Om två system ändå ser likadana ut, visa urvalet i en behörighetsstyrd inkorg i Kugg. En ansvarig väljer vilka ärenden som ska köras, arbetsyta, tavla och tillåtet repo. Övriga ärenden stannar i Jira. Två matchande regler eller ett oklart repo stoppar automatisk start. En idé kan gå direkt till <a href="#discovery">Discovery utan Git</a>.</p>
+
+<div class="panel verdict">
+<strong>Planerat flöde efter förhandsgranskning · SD-1234 · ”Kassan kraschar vid retur utan kvitto”</strong>
+<p>Jira visar <strong>Task</strong>. Beskrivningen säger att en retur som fungerade tidigare nu stänger appen.</p>
+<div class="step"><b class="n">1</b><div><p><strong>Bevakning.</strong> En pollare per anslutning läser ändringar, till exempel var 60:e sekund. Den stämmer även av hela urvalet regelbundet. Bevakning och regelmatchning kräver inga modellanrop.</p></div></div>
+<div class="step"><b class="n">2</b><div><p><strong>Trigger → inkorg.</strong> Regeln föreslår POS och <code>pos-frontend</code>. Etiketten ger ingen körbehörighet. En behörig ägare bekräftar starten. Kugg läser om ärendet, kontrollerar åtkomst och reserverar beställningen innan ett kort skapas i Intake med länken till SD-1234.</p></div></div>
+<div class="step"><b class="n">3</b><div><p><strong>Intake → Bug.</strong> Jobbet har redan ett ID. Intake granskar omfattning och dubbletter och bedömer typen utifrån underlaget. Här talar det tidigare fungerande beteendet för Bug. Vid osäkerhet ställer agenten en fråga.</p></div></div>
+<div class="step"><b class="n">4</b><div><p><strong>Triage → Bug Factory → Diagnose.</strong> Triage kontrollerar klassificeringen och väljer en rutt i mallen. Samma kort går vidare. Jira-typen ligger kvar som Task.</p></div></div>
+<div class="step"><b class="n">5</b><div><p><strong>Återkoppling.</strong> Med läsbehörighet visas frågor och resultat i Kugg med länk till Jira. Med skrivrättigheter kan kopplingen även lägga en jobblänk och verifierat resultat på SD-1234. En misslyckad kommentar ska kunna skickas om utan ny agentkörning.</p></div></div>
+</div>
+<p><strong>Tre föreslagna val för korttyp.</strong> Börja med <em>Låt Intake klassificera</em>. Skicka Jira-typen som bakgrund och håll ärendetexten åtskild från styrande prefix som <code>task:</code>. Alternativen är att använda Jira-typen direkt när den stöds eller låta teamet mappa typer uttryckligen. Om en angiven typ krockar med underlaget ska ägaren få frågan.</p>
+<div class="pair">
+<div><strong>Bug eller Issue → Bug Factory</strong><p>Bug gäller ett beteende som gått sönder. Issue gäller ett befintligt tekniskt problem med påvisbar påverkan. Båda går till Diagnose.</p></div>
+<div class="alt"><strong>Story eller Task → Dark Factory</strong><p>Story gäller ny användarnytta. Task gäller planerat tekniskt arbete. Båda går normalt till Spec. En redan bestämd ren textändring kan gå direkt till Edit oavsett typ.</p></div>
+</div>
+<p class="quiet">Detta är <a href="../src/Kugg.Core/Boards/Enterprise/01-orchestrator.yaml">Enterprise-mallens rutter</a>. Andra tavlor får välja andra steg. Utvärdera Idea och Epic som egna typer för Discovery senare. Piloten kan välja analystavlan direkt genom sin regel.</p>
+<p><strong>Innan automatisk start.</strong> Prova först med en behörig operatör och ett aktivt jobb åt gången. Verifiera <a href="#drift">isolering och åtkomst</a> och kräv ett spårbart startbeslut. Spara Jira-instans, stabilt ärende-ID, uppdrag och godkänd omgång tillsammans med Kugg-kortets identitet. Testa två avläsningar, två vyer, omstart mitt i starten och återkallat godkännande. Samma beställning får ge högst ett jobb. Vid oklar start ska kopplingen stämma av det befintliga kortet innan den försöker igen.</p>
+
 <h3 id="flytt">Distribution från GitHub</h3>
 <p>En ren klon innehåller allt som behövs för att bygga Kugg med .NET och köra det med Aspire.</p>
 <div class="panel verdict"><strong>Genomfört i källkoden</strong>
@@ -132,7 +239,7 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 <p>Hämta inspiration från <a href="https://github.com/google-research/harness2">Harness²</a>. Prova alternativa kombinationer av instruktioner, skills och modeller på samma uppgift i en isolerad kopia. Jämför kvalitet, omtag och kostnad inom en vald budget.</p>
 <p>Visa förslaget som en ändring av tavlans konfiguration. Ägaren väljer vad som ska publiceras. Pågående kort behåller sin sparade version.</p></div>
 </div>
-<h3>Inför delad drift</h3>
+<h3 id="delad-drift">Inför delad drift</h3>
 <p>Prova följande två delar med Aspire. Teknikvalen är förslag och behöver utvärderas tillsammans med <a href="#lagen">de två driftlägena</a>.</p>
 <div class="pair">
 <div><strong>2. Identitet och behörigheter</strong>
@@ -202,8 +309,8 @@ flowchart TD
 <ul>
 <li id="egen-cli"><strong>Val i CLI och chatt.</strong> Den nya <code>/factory</code>-instruktionen ber användaren välja arbetsyta och vid behov ett anslutet repo utanför Git. Prova den i riktiga agentklienter. I <code>kugg run</code> kan du ange ett fullständigt tavel-ID. Att lista och skapa tavlor direkt i CLI:t är ett separat önskemål.</li>
 <li><strong>Repo och arbetare.</strong> Automatisk upptäckt av repon hos Git-leverantören, en arbetarvy och en kontroll för att lämna över till teamet i webben.</li>
-<li><strong>Molnkörning och ärenden.</strong> Val av isolerad molnarbetare per kort, sedan Jira med dubblettskydd och återrapportering. Reserverade triggernamn tar ännu inte emot ärenden.</li>
-<li><strong>Öppna designfrågor.</strong> Flera repon under ett överordnat kort och <a href="#fria-agenter">schemalagda fria agenter</a>. Frågorna om fria agenter behöver besvaras av ägaren innan det spåret planeras eller byggs.</li>
+<li><strong>Molnkörning och ärenden.</strong> Utvärdera val av isolerad molnarbetare per kort. Följ <a href="#arendepilot">ärendepiloten för Jira och Azure Boards</a>. Reserverade triggernamn tar ännu inte emot ärenden.</li>
+<li><strong>Öppna designfrågor.</strong> Hur ska <a href="#delkort">delkort</a> för flera repon följas över arbetsytor med olika behörigheter? Se även <a href="#fria-agenter">frågorna om schemalagda fria agenter</a>.</li>
 </ul>
 <h2 id="fortsatt">Starta lokalt på en ny dator</h2>
 <p>Följ <a href="../README.md#installation">installationsguiden</a> för att installera CLI:t. Kör <code>kugg dashboard</code> för att öppna Workspaces. Kör <code>kugg init</code> för att installera den medföljande chattinstruktionen <code>/factory</code> och ansluta ditt agent-CLI till MCP. Stäng den lokala servern med <code>kugg down</code>.</p>
@@ -222,13 +329,13 @@ aspire run              # AppHost med telemetri</pre>
 <li>Prova ett workspace med två repon och ett nytt workspace utan repo. Kontrollera vilket repo kortet tillhör och att ett kort som behöver ett repo väntar på ägarens svar. Öppna dashboarden från en katalog utanför Git och kontrollera att tavlorna går att nå därifrån.</li>
 </ol>
 <h3 id="produktbeslut">Produktbeslut och öppen designfråga</h3>
-<p>Ett jobb är arbetet som utförs. Kortet är hur jobbet visas på tavlan. Ett workspace äger sina tavlor, skills och repon. Varje kort använder sin sparade tavelversion. På en ny installation följer Demo Workspace mallen dark-factory. Byte till local behåller den installerade kopian. Befintliga workspaces utan ett uttryckligt läge läses som lokala.</p>
+<p>Ett jobb är arbetet som utförs. Kortet är hur jobbet visas på tavlan. Ett workspace äger sina tavlor, skills och repon. Varje kort använder sin sparade tavelversion. På en ny installation följer Demo Workspace mallen Enterprise med Orchestrator, Bug Factory och Dark Factory. Byte till local behåller den installerade kopian. Befintliga workspaces utan ett uttryckligt läge läses som lokala.</p>
 <p><strong>Beslut 9 december — en enda motor, enterprise-tavlor utan repo och automatisk branch-städning:</strong></p>
 <ul>
 <li><strong>Samma motor lokalt och vid delad körning.</strong> Servern använder <code>RunnerQueue</code>. Den lokala standardstarten har en inbyggd arbetare. Med <code>--runners</code> utför externa arbetare stegen.</li>
 <li><strong>Git-repo styrs per tavla (<code>repository: required | none</code>):</strong> I Board Editor sätts detta med en enkel kryssruta (<em>Uses a Git repository</em>), medan <code>board.yaml</code> lagrar namngivet värde så att framtida lägen (t.ex. <code>optional</code> eller greenfield-tavlor som skapar ett nytt repo under resans gång) kan läggas till utan brytande ändringar:
   <ul>
-  <li><strong><code>repository: none</code></strong> — för analys-, discovery-, outcome- och brownfield/drift-tavlor (t.ex. Jira-epic → nätanalys → splitta till user stories → överlämning till Dark Factory, eller logganalys som skapar buggkort). Ingen repoväljare, ingen worktree, ingen Git-push — kortets rapporter/artefakter på servern räcker för överlämning mellan runners.</li>
+  <li><strong><code>repository: none</code></strong> låter ett kort analysera en idé eller ett driftproblem utan Git. Rapporter och filer kan följa med mellan arbetare. Att skapa länkade delkort och läsa externa ärenden ingår i <a href="#discovery">planen för Discovery Factory</a>.</li>
   <li><strong><code>repository: required</code></strong> ger kortet en arbetskopia och en gren. Vid publicering till en konfigurerad fjärrserver sparas accepterad commit så att nästa arbetare kan fortsätta från rätt version.</li>
   </ul>
 </li>
@@ -877,6 +984,7 @@ flowchart TD
 </div>
 
 <h2 id="triggers">Ärenden som startar kort</h2>
+<p class="quiet">Historiskt förslag med inkommande webhooks. Den <a href="#jira-pos">aktuella Jira-piloten för POS</a> börjar med avläsning och bekräftelse i Kugg. Varken en ny Ready-status eller skrivrättigheter krävs. Ett initiativ kan ge flera <a href="#delkort">delkort</a> med var sin beställning.</p>
 <div class="scroll"><table>
 <tr><th>Behövs</th><th>Vad det är</th></tr>
 <tr><td>Koppling per workspace</td><td>Adress och hemlighet till Jira ligger på workspacen, aldrig i tavlans YAML som agenterna läser</td></tr>
@@ -889,7 +997,7 @@ flowchart TD
 <tr><td>Ärendets text är data <span class="tag">7 dec</span></td><td>Texten hamnar i kortets fil, som agenterna redan läser som data och inte som instruktioner. Den läggs aldrig in i själva instruktionerna.</td></tr>
 <tr><td>Svar från ärendet <span class="tag">7 dec</span></td><td>Ett svar är en instruktion till agenten. En kommentar i Jira räknas som svar bara när den kommer från en person som får svara på kortet. Därför byggs det efter inloggningen.</td></tr>
 </table></div>
-<p class="quiet">Ett kort från ett ärende körs utan att någon ser på, med godkännanden avstängda. Att märka text som "data" i prompten räcker inte som säkerhetsgräns: isoleringen i <a href="#drift">Säkerhet, livevy och drift</a> nedan och en hotmodell ska vara på plats innan första Jira-kopplingen slås på.</p>
+<p class="quiet">Det äldre förslaget utgick från obevakad körning med godkännanden avstängda. Att märka text som ”data” i prompten räcker inte som säkerhetsgräns. Isoleringen i <a href="#drift">Säkerhet, livevy och drift</a> och en hotmodell ska vara på plats innan första Jira-kopplingen slås på.</p>
 
 <h2 id="drift">Säkerhet, livevy och drift</h2>
 <p>Kraven gäller <a href="#lagen">skyddad drift</a>. Pröva dem även vid lokal utveckling med inloggning. Kraven på isolering av agentkörningar gäller i båda lägena.</p>
@@ -1020,7 +1128,7 @@ databasversionen ska dessutom uppfylla kraven nedan.</p>
 <p>Fungerar Keycloak via OIDC för webben och de MCP-klienter vi stöder? Prova inloggning, utloggning, utgången behörighet och återanslutning. Ge arbetarna egna återkallningsbara uppgifter. Kontrollera att en lokal användare kan välja skyddad drift på samma dator.</p>
 <p class="quiet">Microsoft Entra var ett tidigare alternativ. Valet av leverantör är öppet. Se <a href="#lagen">förslaget till driftlägen</a>.</p></div>
 <div class="panel q"><h3>18. Första ärendekällan</h3>
-<p>Jira hos er. Ska ett ärende bli ett kort när det skapas, när det får en viss status, eller när någon skriver en kommentar till Kugg?</p></div>
+<p><a href="#arendepilot">Pilotförslaget</a> är att en behörig ägare markerar ett prioriterat ärende som startklart. Vilket team, vilket ärendesystem och vilken befintlig tjänst ska ingå i första provet?</p></div>
 
 <div class="panel q" id="fria-agenter"><h3>20. Fria agenter i YAML med schemalagda körningar</h3>
 <p><strong>Önskemål, inte implementerat.</strong> Kunna sätta upp fria agenter i YAML som kan ha egna scheman. Nästa åtgärd är att ställa frågorna nedan till dig, en i taget, och invänta svar innan vi bestämmer lösning, omfattning och plats i arbetsordningen.</p>

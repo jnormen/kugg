@@ -162,7 +162,9 @@ internal static class WorkspaceDocuments
         var documents = Files(workspace.Folder).Values.SelectMany(f => f).ToLookup(IsWorkspace);
         if (documents[true].Count() != 1) throw new InvalidDataException("Expected one Workspace document in the workspace folder.");
         var boards = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var group in documents[false].Select(Parse).GroupBy(d => d.Board))
+        var resources = documents[false].ToLookup(IsConnection);
+        var connections = ConnectionDefinition.ValidateAll(resources[true]);
+        foreach (var group in resources[false].Select(Parse).GroupBy(d => d.Board))
         {
             var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var resource in group)
@@ -171,13 +173,13 @@ internal static class WorkspaceDocuments
             if (!group.Any(r => r.Kind == "Board")) throw new InvalidDataException($"Missing Board document for '{group.Key}'.");
             if (!boards.TryAdd(group.Key, files)) throw new InvalidDataException($"Duplicate board '{group.Key}'.");
         }
-        InstallBoards(workspace, boards, preserveAssets: true);
+        InstallBoards(workspace, boards, preserveAssets: true, connections);
     }
 
     internal static void Install(WorkspaceInfo workspace, string key, Dictionary<string, string> files) =>
         InstallBoards(workspace, new() { [key] = files }, preserveAssets: false);
 
-    private static void InstallBoards(WorkspaceInfo workspace, Dictionary<string, Dictionary<string, string>> boards, bool preserveAssets)
+    private static void InstallBoards(WorkspaceInfo workspace, Dictionary<string, Dictionary<string, string>> boards, bool preserveAssets, ConnectionDefinition[]? connections = null)
     {
         if (boards.Count == 0) return; // Legacy workspaces have only board folders.
         var image = Staging(workspace);
@@ -195,6 +197,7 @@ internal static class WorkspaceDocuments
                 var definition = BoardDefinition.LoadFiles(staged, path => BoardDefinition.Resolve(staged, path),
                     SkillCatalog.Resolver(staged, workspace.Folder));
                 if (definition.Board.Id != key) throw new InvalidDataException($"Board ID must match '{key}'.");
+                if (connections != null) ConnectionRule.ValidateReferences(definition.Board.Columns, () => connections);
                 CardTypeDefinition.LoadAll(definition);
                 paths.Add(relative);
                 var inventory = Path.GetRelativePath(workspace.Folder, InventoryPath(live));

@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A reserved Jira source appeared as a configured preview
+
+**What happened.** The dashboard parity test caught a bare `jira` source being relabeled as a preview. The display looked only at the provider name and ignored the absence of settings.
+
+**Rule.** Keep bare reserved sources recognizable. Indicate the absence of automatic starts on configured external rules and test both cases.
+
 ## The offline handbook check failed while recording requests
 
 **What happened.** The Linux build stopped before release when Playwright appended a request to a list while the handbook test was checking that Mermaid had not loaded yet.
