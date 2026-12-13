@@ -24,11 +24,11 @@ const openPurposes = new Set()
 // Boards the owner folded away in the view of several boards: only the heading row stays.
 const closedBoards = new Set(JSON.parse(localStorage.getItem('factory.boards.closed') || '[]'))
 // Where new cards come in, by source: its name and icon. A source for later keeps its own name.
-const TRIGGER_SOURCES = { mcp: ['An agent CLI', 'bot'], dashboard: ['The dashboard', 'board'] }
-const triggerLabel = source => TRIGGER_SOURCES[source]?.[0] || source
+const TRIGGER_SOURCES = Object.fromEntries(FactoryTriggers.builtIns.map(item => [item.source,item]))
+const triggerLabel = source => TRIGGER_SOURCES[source]?.name || source
 const triggerCaption = t => t.source === 'trigger' ? t.settings + ' (preview only)' : t.settings && ['jira','azure-devops'].includes(t.source)
   ? (t.source === 'jira' ? 'Jira Cloud' : 'Azure DevOps') + ' (no automatic start)' : triggerLabel(t.source)
-const triggerIcon = source => icon(TRIGGER_SOURCES[source]?.[1] || 'trigger')
+const triggerIcon = source => icon(TRIGGER_SOURCES[source]?.icon || 'trigger')
 // The mark on a column that receives new cards; pointing at it names the sources.
 // Whether cards can be started on a board from the dashboard: one of its columns lists that trigger.
 const takesDashboardCards = repo => (repo.columns || []).some(c => (c.triggers || []).some(t => t.source === 'dashboard'))

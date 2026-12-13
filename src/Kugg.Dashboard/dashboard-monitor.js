@@ -1270,7 +1270,7 @@ function offerBoards() {
   if(boards.some(r=>r.id===kept)) board.value=kept
   offerRepositories()
   start.disabled=DEMO_MODE || !boards.length
-  form.querySelector('[role=status]').textContent=DEMO_MODE?'The demo starts no jobs.':boards.length?'':shown.length?'No board here takes cards from the dashboard. Add the trigger “The dashboard” to a column in Settings › Boards.':'No board is selected. Make one in Settings › Boards.'
+  form.querySelector('[role=status]').textContent=DEMO_MODE?'The demo starts no jobs.':boards.length?'':shown.length?'No board here takes cards from the dashboard. In Settings › Boards, select a column, check Dashboard under Triggers and publish.':'No board is selected. Make one in Settings › Boards.'
 }
 
 // A card on a workspace's board works in one of the workspace's repositories: chosen here when there are several,

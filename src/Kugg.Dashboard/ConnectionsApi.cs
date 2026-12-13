@@ -73,20 +73,23 @@ internal sealed class ConnectionsApi(DashboardContext context, bool local)
                             workspace = ws.Name, canTest, usages = Usages(ws).ToList(),
                             triggers = store.Triggers,
                             connections = store.Items.Select(i => new { i.Definition, i.Revision, i.Path }),
-                            repositories = WorkspaceRepos.Of(ws).GroupBy(r => r.Name).Where(g => g.Count() == 1).Select(g => g.Key),
                         });
                     case "trigger-format":
                     case "trigger-check":
                     case "trigger-save":
                         var resource = input.Yaml != null ? TriggerDefinition.Parse(input.Yaml, action == "trigger-format")
                             : input.Resource ?? throw new InvalidDataException("Missing trigger.");
+                        if (resource.Spec == null) return Text(400, "Missing trigger spec.");
+                        if (resource.Spec.Repository != null)
+                            return Text(400, "Choose the repository on the job, outside the trigger.");
                         if (action == "trigger-format")
                             return Json(new { definition = resource, yaml = ConnectionDefinition.Writer.Serialize(resource) });
                         if (input.Revision != null && resource.Id != input.Id) return Text(400, "The trigger ID cannot change.");
-                        resource.Validate(store.Items.Select(i => i.Definition));
-                        if (resource.Spec.Repository is { } repo && WorkspaceRepos.Of(ws).Count(r => r.Name == repo) != 1)
-                            return Text(400, "Select a repository from this workspace.");
-                        if (action == "trigger-check") return Json(new { rule = resource.Spec.Rule() });
+                        if (action == "trigger-check")
+                        {
+                            resource.Validate(store.Items.Select(i => i.Definition));
+                            return Json(new { rule = resource.Spec.PreviewRule() });
+                        }
                         store.SaveTrigger(resource, input.Revision);
                         return Json(new { resource.Id });
                     case "trigger-delete":
@@ -118,10 +121,11 @@ internal sealed class ConnectionsApi(DashboardContext context, bool local)
                 if (action == "encode" && input.Rule != null)
                 {
                     input.Rule.Validate(item.Definition);
-                    if (input.Rule.Repository is { } identity && WorkspaceRepos.Of(ws).Count(r => r.Name == identity) != 1)
-                        return Text(400, "Select a repository from this workspace.");
+                    // Preserve old inline settings when the user edits filters. The form cannot assign a repository.
+                    var previous = input.Trigger == null ? null : ConnectionRule.Read(input.Trigger);
+                    var updated = input.Rule with { Repository = previous?.Repository };
                     return Json(new ColumnTrigger { Source = item.Definition.Spec.Provider,
-                        Settings = ConnectionDefinition.Writer.Serialize(input.Rule).TrimEnd() });
+                        Settings = ConnectionDefinition.Writer.Serialize(updated).TrimEnd() });
                 }
                 if (action != "test") return Text(400, "Unknown connection action.");
             }

@@ -13,6 +13,40 @@ public sealed class ConnectionTests
     private static readonly ConnectionDefinition Azure = new("Connection", "dev", new("Dev", "azure-devops", "Store Dev", Organization:"retail"));
 
     [Fact]
+    public void OldRepositoryHintsSurviveEditsButNeverReachPreviewsOrNewTriggers()
+    {
+        var folder = Directory.CreateTempSubdirectory("trigger-compatibility-");
+        try
+        {
+            var ws = new WorkspaceInfo("other", "Other", folder.FullName);
+            var file = Path.Combine(ws.Folder, "existing.yml");
+            const string legacy = """
+                kind: Trigger
+                id: orders
+                spec:
+                  name: Orders
+                  connection: store
+                  type: polling
+                  interval: 5m
+                  repository: old-target
+                """;
+            File.WriteAllText(file, WorkspaceResources.Join(["kind: Workspace\nname: Other\nboards: []", ConnectionDefinition.Writer.Serialize(Jira), legacy]));
+            WorkspaceDocuments.LoadLocal(ws);
+            var store = ConnectionStore.Read(ws);
+            var saved = Assert.Single(store.Triggers);
+            Assert.Null(saved.Definition.Spec.PreviewRule().Repository);
+            Assert.DoesNotContain("old-target", JsonSerializer.Serialize(saved));
+            Assert.Throws<InvalidDataException>(() => store.SaveTrigger(saved.Definition with { Id = "clone" }, null));
+            store.SaveTrigger(new("Trigger", "orders", new("New orders", "polling", "store", "10m")), saved.Revision);
+            Assert.Contains("repository: old-target", File.ReadAllText(file));
+            var edited = Assert.Single(ConnectionStore.Read(ws).Triggers);
+            Assert.Equal("10m", edited.Definition.Spec.Interval);
+            Assert.Null(edited.Definition.Spec.PreviewRule().Repository);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
     public void StandaloneTriggersArePortableAndEditsProtectSharedDocuments()
     {
         var folder = Directory.CreateTempSubdirectory("triggers-");

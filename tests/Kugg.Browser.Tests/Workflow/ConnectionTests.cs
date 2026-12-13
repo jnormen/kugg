@@ -7,7 +7,69 @@ public sealed class ConnectionTests(BrowserFixture browser)
     [Theory]
     [InlineData(1440)]
     [InlineData(390)]
-    public async Task WorkspaceTriggersStartWithAConnectionAndNoBoardSelection(int width)
+    public async Task CreateFromAColumnWithoutLeavingTheDraft(int width)
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync(width, width > 400);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-editor");
+        await page.Locator("[data-sel='column:0']").First.ClickAsync();
+        var add = page.Locator("[data-new-trigger]");
+        var dialog = page.Locator(".cx-dialog[open]").Last;
+        var choose = dialog.Locator("[data-issue-trigger]");
+        var submit = dialog.Locator("[type=submit]");
+        await add.ClickAsync();
+        await BrowserLayout.CheckAsync(page, "trigger types");
+        await dialog.Locator("[data-cancel]").ClickAsync();
+        await Expect(page.Locator("#be-status")).ToContainTextAsync("No changes");
+        await add.ClickAsync();
+        await choose.ClickAsync();
+        await choose.ClickAsync();
+        await dialog.Locator("[data-provider]").SelectOptionAsync("azure-devops");
+        await dialog.Locator("[data-name]").FillAsync("Garden");
+        await dialog.Locator("[data-org]").FillAsync("garden");
+        await dialog.Locator("[data-project]").FillAsync("Greenhouse");
+        await submit.ClickAsync();
+        await Expect(dialog.Locator("[data-connection]")).ToHaveValueAsync("garden");
+        await dialog.Locator("[data-cancel]").ClickAsync();
+        await add.ClickAsync();
+        await choose.ClickAsync();
+        await Expect(dialog.Locator("[data-connection]")).ToHaveValueAsync("garden");
+        await dialog.Locator("[data-name]").FillAsync("Plant orders");
+        await submit.ClickAsync();
+        var source = page.GetByRole(AriaRole.Checkbox, new() { Name = "Plant orders" });
+        await Expect(source).ToBeCheckedAsync();
+        await Expect(page.Locator("#be-status")).ToContainTextAsync("ready to publish");
+        await BrowserLayout.CheckAsync(page, "column trigger checklist");
+        await page.ReloadAsync();
+        await page.Locator("[data-sel='column:0']").First.ClickAsync();
+        await Expect(source).ToBeCheckedAsync();
+        await page.Locator("[data-sel='column:1']").First.ClickAsync();
+        await Expect(source).Not.ToBeCheckedAsync();
+        await source.ClickAsync();
+        await page.Locator("dialog[open] [value=no]").ClickAsync();
+        await Expect(source).Not.ToBeCheckedAsync();
+        await source.ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(source).ToBeCheckedAsync();
+        await page.Locator("[data-sel='column:0']").First.ClickAsync();
+        await Expect(source).Not.ToBeCheckedAsync();
+        await page.Locator("[data-sel='column:1']").First.ClickAsync();
+        await source.ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(source).Not.ToBeCheckedAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Manage Plant orders" }).ClickAsync();
+        await Expect(page.Locator("#cx-view h2")).ToHaveTextAsync("Plant orders");
+        await Expect(page.Locator("#cx-view")).ToContainTextAsync("Unlinked");
+        await page.Locator("[data-delete-trigger]").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(page.Locator("#cx-view .cx-list button")).ToHaveCountAsync(2);
+    }
+
+    [Theory]
+    [InlineData(1440)]
+    [InlineData(390)]
+    public async Task BuiltInTriggersWorkWithoutConnections(int width)
     {
         await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
         await using var context = await browser.NewContextAsync(width, width > 400);
@@ -17,9 +79,21 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await Expect(page.Locator("#monitor-title")).ToHaveTextAsync("Triggers");
         await Expect(page.Locator("#monitor-controls .handbook-help")).ToHaveAttributeAsync("href", "/guide?scope=demo-workspace#manage-workspace-triggers");
         await Expect(page.Locator("#workspace")).ToBeHiddenAsync();
-        await Expect(page.Locator("#cx-view")).ToContainTextAsync("First connect a project");
-        await BrowserLayout.CheckAsync(page, "empty workspace triggers");
-        await page.Locator("#monitor-controls [href='#view-connections']").ClickAsync();
+        var root = page.Locator("#cx-view");
+        await Expect(root.Locator(".cx-list button")).ToHaveCountAsync(2);
+        await Expect(root.Locator("h2")).ToHaveTextAsync("Dashboard");
+        await Expect(root.Locator(".cx-row")).ToContainTextAsync("Orchestrator");
+        await root.Locator(".cx-list button").Filter(new() { HasText = "CLI / MCP" }).ClickAsync();
+        await Expect(root.Locator("h2")).ToHaveTextAsync("CLI / MCP");
+        await Expect(root.Locator("[data-delete-trigger],[data-edit]")).ToHaveCountAsync(0);
+        await Expect(page.Locator("[data-cx-add]")).ToHaveCountAsync(0);
+        await BrowserLayout.CheckAsync(page, "built-in triggers");
+        await page.Locator("[data-add-trigger]").ClickAsync();
+        await Expect(page.Locator(".cx-types button:disabled")).ToHaveCountAsync(2);
+        await page.Locator("[data-issue-trigger]").ClickAsync();
+        await Expect(page.Locator(".cx-dialog")).ToContainTextAsync("needs a project");
+        await page.Locator("[data-cancel]").ClickAsync();
+        await page.Locator("[data-monitor=connections]").ClickAsync();
         await Expect(page.Locator("[data-cx-add]")).ToBeVisibleAsync();
     }
 
@@ -32,7 +106,8 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync(width, width > 400);
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-connections");
-        await page.Locator($"#cx-view [data-provider='{provider}']").ClickAsync();
+        await page.Locator("[data-cx-add]").ClickAsync();
+        await page.Locator(".cx-dialog [data-provider]").SelectOptionAsync(provider);
         var dialog = page.Locator(".cx-dialog[open]");
         var form = dialog.Locator("[data-mode=form]");
         var code = dialog.Locator("[data-mode=yaml]");
@@ -67,7 +142,7 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await Expect(error).ToContainTextAsync(provider == "jira" ? "Cloud ID" : "organization");
         await dialog.Locator("[data-cancel]").ClickAsync();
         await page.ReloadAsync();
-        await Expect(page.Locator("#cx-view [data-provider]").First).ToBeVisibleAsync();
+        await Expect(page.Locator("[data-cx-add]")).ToBeVisibleAsync();
     }
 
     [Theory]
@@ -82,12 +157,14 @@ public sealed class ConnectionTests(BrowserFixture browser)
         var root = page.Locator("#cx-view");
         var save = dialog.Locator("[type=submit]");
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-connections");
-        var add = root.Locator($"[data-provider='{provider}']");
+        var add = page.Locator("[data-cx-add]");
+        await Expect(root.Locator("[data-provider]")).ToHaveCountAsync(0);
         await Expect(add).ToBeVisibleAsync();
         await BrowserLayout.CheckAsync(page, "connection providers");
         await add.ClickAsync();
         await dialog.Locator("[data-cancel]").ClickAsync();
         await add.ClickAsync();
+        await dialog.Locator("[data-provider]").SelectOptionAsync(provider);
         var link = dialog.Locator("[data-project-link]");
         var use = dialog.Locator("[data-use-link]");
         await link.FillAsync("https://other.example.com/projects/OTHER");
@@ -137,10 +214,12 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await root.Locator(".cx-link").ClickAsync();
         var addTrigger = page.Locator("[data-add-trigger]");
         await addTrigger.ClickAsync();
+        await dialog.Locator("[data-issue-trigger]").ClickAsync();
         await BrowserLayout.CheckAsync(page, "trigger editor");
         await dialog.Locator("[data-cancel]").ClickAsync();
         await addTrigger.ClickAsync();
-        await Expect(dialog.Locator("[data-board],[data-column]")).ToHaveCountAsync(0);
+        await dialog.Locator("[data-issue-trigger]").ClickAsync();
+        await Expect(dialog.Locator("[data-board],[data-column],[data-repo]")).ToHaveCountAsync(0);
         await dialog.Locator("[data-mode=yaml]").ClickAsync();
         await Expect(yaml).ToBeVisibleAsync();
         await dialog.Locator("[data-mode=form]").ClickAsync();
@@ -172,6 +251,10 @@ public sealed class ConnectionTests(BrowserFixture browser)
         Assert.Contains("kind: Trigger", triggerYaml);
         Assert.Contains("issueType: Bug", triggerYaml);
         Assert.DoesNotContain("board:", triggerYaml);
+        Assert.DoesNotContain("repository:", triggerYaml);
+        await yaml.FillAsync(triggerYaml.TrimEnd() + "\n  repository: forbidden");
+        await save.ClickAsync();
+        await Expect(dialog.Locator("[role=alert]")).ToContainTextAsync("repository");
         await yaml.FillAsync(triggerYaml.Replace("5m", "15m"));
         await dialog.Locator("[data-mode=form]").ClickAsync();
         await Expect(dialog.Locator("[data-interval]")).ToHaveValueAsync("15m");
@@ -179,17 +262,9 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await Expect(root).ToContainTextAsync("15m");
         await root.Locator(".cx-link").ClickAsync();
         await page.Locator("[data-sel='column:0']").First.ClickAsync();
-        var linkTrigger = page.GetByRole(AriaRole.Button, new() { Name = "Link trigger", Exact = true });
-        await linkTrigger.ClickAsync();
-        await Expect(dialog.Locator("[data-link-trigger]")).ToHaveValueAsync("pos-bugs");
-        await dialog.Locator("[data-cancel]").ClickAsync();
-        await linkTrigger.ClickAsync();
-        await save.ClickAsync();
-        await Expect(page.Locator("#be-form")).ToContainTextAsync("pos-bugs");
-        await linkTrigger.ClickAsync();
-        await Expect(dialog.Locator("[data-summary]")).ToContainTextAsync("All triggers are linked");
-        await Expect(save).ToBeDisabledAsync();
-        await dialog.Locator("[data-cancel]").ClickAsync();
+        var linkTrigger = page.GetByRole(AriaRole.Checkbox, new() { Name = "POS Bugs", Exact = true });
+        await linkTrigger.CheckAsync();
+        await Expect(linkTrigger).ToBeCheckedAsync();
         var triggers = page.Locator("[data-monitor=triggers]");
         await triggers.ClickAsync();
         await Expect(root.Locator(".cx-row")).ToContainTextAsync("Draft");
@@ -216,10 +291,10 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await Expect(root).ToContainTextAsync("Preview only");
         await BrowserLayout.CheckAsync(page, "external trigger");
         await root.Locator(".cx-row").ClickAsync();
-        var remove = page.Locator(".be-card").Filter(new() { HasText = "pos-bugs" }).Locator("[title='Remove trigger']");
-        await remove.ClickAsync();
+        await linkTrigger.ClickAsync();
         await page.Locator("dialog[open] [value=no]").ClickAsync();
-        await remove.ClickAsync();
+        await Expect(linkTrigger).ToBeCheckedAsync();
+        await linkTrigger.ClickAsync();
         await LiveChecks.ConfirmDialogAsync(page);
         await triggers.ClickAsync();
         await Expect(root.Locator(".cx-row")).ToContainTextAsync("Removed in draft");
@@ -234,14 +309,14 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await page.Locator("dialog[open] [value=no]").ClickAsync();
         await delete.ClickAsync();
         await LiveChecks.ConfirmDialogAsync(page);
-        await Expect(root).ToContainTextAsync("Which items");
+        await Expect(root.Locator("h2")).ToHaveTextAsync("Dashboard");
         await page.Locator("[data-monitor=connections]").ClickAsync();
         await root.Locator("[data-disconnect]").ClickAsync();
         await page.Locator("dialog[open] [value=no]").ClickAsync();
         await root.Locator("[data-disconnect]").ClickAsync();
         await LiveChecks.ConfirmDialogAsync(page);
-        await Expect(add).ToBeVisibleAsync();
+        await Expect(root).ToContainTextAsync("No connections yet");
         await page.ReloadAsync();
-        await Expect(add).ToBeVisibleAsync();
+        await Expect(root).ToContainTextAsync("No connections yet");
     }
 }

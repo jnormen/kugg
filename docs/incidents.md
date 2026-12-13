@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Triggers hid the built-in job sources
+
+**What happened.** The trigger list showed only external previews. A repository field and an action to add a connection made it unclear what started a job and where it arrived.
+
+**Rule.** Show built-in sources alongside configured triggers. Keep access settings in Connections and the receiving link on the column. A filter must work without choosing a repository. Test the full setup from an empty workspace, including cancellation and removal.
+
 ## An empty connection got stuck in YAML
 
 **What happened.** Opening YAML on a new Jira or Azure DevOps connection produced empty fields. Returning to Form applied the validation for a saved connection and rejected the editor's own template.

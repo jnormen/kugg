@@ -25,6 +25,7 @@ public sealed partial class DashboardServer
         ["/library.css"] = ("library.css", "text/css"),
         ["/dashboard-agents.js"] = ("dashboard-agents.js", "text/javascript"),
         ["/dashboard-connections.js"] = ("dashboard-connections.js", "text/javascript"),
+        ["/dashboard-triggers.js"] = ("dashboard-triggers.js", "text/javascript"),
         ["/connections.css"] = ("connections.css", "text/css"),
         ["/dashboard-library.js"] = ("dashboard-library.js", "text/javascript"),
         ["/signalr.min.js"] = ("signalr.min.js", "text/javascript"),

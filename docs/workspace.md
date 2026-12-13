@@ -33,8 +33,8 @@ example, not a workflow built into the engine. Steps and agents may have any nam
 a factory may omit, replace, reorder or combine the example's work. YAML, models,
 instructions, triggers, outcomes and routes define its strategy.
 
-A workspace owns its Connection and Trigger documents. A trigger references a
-connection and can exist before any board. A column owns its link to the trigger.
+A workspace owns its Connection and Trigger documents. A custom issue trigger references a
+connection and can exist before any board. Repository selection belongs to the job. A column owns its link to the trigger.
 Only one published column in the workspace can link a given trigger ID. The
 built-in dashboard and MCP sources remain per board. External definitions are
 preview only and grant no permission to create cards.
@@ -508,15 +508,31 @@ To rename a column, edit its `name`. To rename a step on screen, edit the step's
 
 ## Manage workspace triggers
 
-**Connection → Trigger → Column**. A connection identifies a project. A trigger describes what to look for. The column you choose later determines where matching items would enter. You can set up and test several triggers against one project before creating a board.
+A **trigger** describes what can start a job. Open **Triggers** to see the available sources and their receiving columns under **Used by**. To select a source, open **Edit** on the receiving board and choose a column with steps.
 
-1. In [Connections](#connections-and-external-trigger-previews), save a Jira Cloud or Azure DevOps project.
-2. Open **Triggers → Add trigger**. Enter a name, check the generated ID and select the connection. For example, name the trigger **POS bugs** and use the ID `pos-bugs`.
-3. Set an interval such as `5m` or `1h`. Optionally filter by item type, status and label. A repository is a proposed target for future work. Leave it empty for a board without Git or when the target needs a decision.
-4. Choose **Preview matches** to [check example IDs](#preview-external-triggers). Choose **Save trigger** to write the workspace definition. **Unlinked** means it has no receiving column.
-5. When ready, open a board in **Edit**, choose a column with steps, then **Link trigger → POS bugs → Link to draft**. Review the column and choose **Publish**. Return to **Triggers → Used by** to open that column again.
+| How a job starts | What to set up | Availability |
+| --- | --- | --- |
+| Someone creates a card in Jobs | Check **Dashboard** on the column. | Built-in |
+| Someone uses `kugg run` or MCP | Check **CLI / MCP** on the column. | Built-in |
+| An issue matches a filter | Save a connection and define a trigger. | Manual preview only |
+| A webhook arrives | An incoming endpoint will be needed. | Planned |
+| A schedule fires | A job schedule will be needed. | Planned |
 
-**Preview only.** The interval is stored. Saving, linking and publishing do not schedule reads or create jobs. The project is read only when you request a preview and authenticate.
+**Start manually.** Dashboard and CLI / MCP are always listed, even without connections. Their definitions are fixed. Check or uncheck them on each board and publish. Checking a source that enters another column on the same board offers to move it. You can cancel before changing the draft.
+
+**Set up an issue trigger from a column.**
+
+1. Open a board in **Edit** and select a column with steps, for example Intake.
+2. Choose **Create new trigger → When an issue matches**. Select a saved project. If the workspace has none, choose **Set up a connection** and select Jira Cloud or Azure DevOps. Saving the project returns you to the trigger.
+3. Enter a name such as **POS bugs**. Check the generated ID and set **Check every** to a whole number of minutes or hours, for example `5m` or `1h`. Optionally filter by item type, status and label.
+4. Choose **Preview matches** to [check example IDs](#preview-external-triggers). Choose **Save and link to draft**. The workspace now owns the trigger. Only the checkbox selection belongs to the board draft.
+5. Review the checked sources. Choose **Publish** to apply the links. Discarding the draft keeps the saved connection and trigger available for reuse.
+
+**Set up the trigger first.** Choose **Triggers → Add trigger → When an issue matches**. The same form opens. Choose **Save trigger**, then check its name on a column when ready. **Unlinked** means no column has selected it yet.
+
+**Preview only.** Kugg stores the interval for future polling. Saving or publishing does not start a listener or create a card. Manual previews require authentication for each read.
+
+**Where do I choose a repository?** Choose it for the job when needed. A trigger only describes the source. A board that performs analysis can work without a repository.
 
 ### Trigger YAML
 
@@ -534,7 +550,6 @@ spec:
     issueType: Bug
     status: To Do
     label: kugg-pos
-  repository: pos-frontend
 ```
 
 Inside the receiving Column spec, reference the trigger by ID. Built-in sources remain available alongside it.
@@ -550,11 +565,11 @@ triggers:
 
 **What changes when I edit a trigger?** Saving updates the workspace definition immediately. Links keep their ID. Publishing a board changes the links on that board.
 
-**Why is a choice unavailable?** A trigger can have one published receiver across the workspace. A column may have many triggers. To move one between boards, remove its old link and publish that board first. Then link it on the next board. Kugg checks again when you publish.
+**Why is a choice unavailable?** A custom issue trigger can have one published receiver across the workspace. Each built-in source can enter one column per board. A column may have many triggers. To move one between boards, remove its old link and publish that board first. Then link it on the next board. Kugg checks again when you publish.
 
-**How do I remove it?** Open the column, select **Remove** and publish. **Removed in draft** means the published link still exists. Remove or discard any remaining draft links before using **Delete** under Triggers. Deleting a trigger leaves its connection and external items intact.
+**How do I remove it?** Uncheck the source on the column, confirm **Remove trigger** and publish. **Removed in draft** means the published link still exists. Remove or discard any remaining draft links before using **Delete** under Triggers. Deleting a trigger leaves its connection and external items intact.
 
-**What happens to my old rules?** Inline Jira and Azure DevOps rules remain editable on their columns. Kugg does not migrate or duplicate them automatically. Dashboard and Agent CLI (MCP) remain built-in sources configured directly on each board.
+**What happens to my old rules?** Inline Jira and Azure DevOps rules remain editable on their columns. Kugg does not migrate or duplicate them automatically. If an older definition contains a repository hint, Kugg preserves it on disk for compatibility and ignores it for matching and job routing.
 
 ## Connections and external trigger previews
 
@@ -600,7 +615,7 @@ Enter the secret only in the password field and confirm **Test access**. Kugg re
 
 ### Preview external triggers
 
-1. Open **Triggers → Add trigger**, enter a name and choose the saved connection.
+1. Open **Triggers → Add trigger → When an issue matches**, enter a name and choose the saved connection.
 2. Leave filters empty, choose **Preview matches** and [authenticate for the read](#test-access-to-a-project). Check that you recognize the project.
 3. Narrow the results using an existing status or state, label or tag, and optionally the issue or work item type. Preview again. The repository does not affect the search. Azure tag previews use a contains filter, so check for similar tags such as `kugg-pos` and `kugg-pos-api`.
 4. Choose **Save trigger**. You can preview it again from the Triggers list even with no board. [Link it to a column](#manage-workspace-triggers) when ready.
@@ -704,7 +719,7 @@ triggers:
 | A column with triggers has no step | The board does not load: a states column cannot receive new cards. |
 | You move the triggers to another column | New cards enter there. Cards already on the board stay where they are. |
 
-To start every new card in Spec instead of Intake, move the `triggers` lines to the `spec` Column document. In the board editor, select a column and use **+ Trigger** under **Triggers** to add a source, or the bin on a trigger to remove it. Choosing a source another column has moves it here.
+To start every new card in Spec instead of Intake, move the `triggers` lines to the `spec` Column document. In the board editor, select the receiving column, check the source under **Triggers** and confirm the move. Uncheck a source to remove its link.
 
 #### How a trigger works
 

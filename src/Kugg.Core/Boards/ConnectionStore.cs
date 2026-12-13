@@ -68,14 +68,17 @@ internal sealed class ConnectionStore(WorkspaceInfo workspace)
     internal void SaveTrigger(TriggerDefinition definition, string? revision)
     {
         definition.Validate(Items.Select(i => i.Definition));
-        var yaml = ConnectionDefinition.Writer.Serialize(definition);
+        if (definition.Spec.Repository != null)
+            throw new InvalidDataException("Choose the repository on the job, outside the trigger.");
         if (revision != null)
         {
-            ReplaceTrigger(GetTrigger(definition.Id, revision), yaml);
+            var saved = GetTrigger(definition.Id, revision);
+            var spec = definition.Spec with { Repository = saved.Definition.Spec.Repository };
+            ReplaceTrigger(saved, ConnectionDefinition.Writer.Serialize(definition with { Spec = spec }));
             return;
         }
         if (_triggers.ContainsKey(definition.Id)) throw new InvalidOperationException("Trigger ID already in use.");
-        Create($"trigger-{definition.Id}.yaml", yaml);
+        Create($"trigger-{definition.Id}.yaml", ConnectionDefinition.Writer.Serialize(definition));
     }
 
     internal void DeleteTrigger(SavedTrigger item)

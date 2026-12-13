@@ -11,11 +11,13 @@ internal sealed record TriggerFilter(string? Status = null, string? Label = null
 }
 
 internal sealed record TriggerSpec(string Name, string Type, string Connection, string Interval,
-    TriggerFilter? Filter = null, string? Repository = null)
+    TriggerFilter? Filter = null,
+    // Preserve the old YAML hint on disk only. It never participates in matching or job routing.
+    [property: System.Text.Json.Serialization.JsonIgnore] string? Repository = null)
 {
     public TriggerSpec() : this("", "", "", "") { }
 
-    internal ConnectionRule Rule() => new(Connection, Filter?.Status, Filter?.Label, Repository, Filter?.IssueType);
+    internal ConnectionRule PreviewRule() => new(Connection, Filter?.Status, Filter?.Label, IssueType: Filter?.IssueType);
 }
 
 internal sealed record TriggerDefinition(string Kind, string Id, TriggerSpec Spec)
@@ -52,7 +54,7 @@ internal sealed record TriggerDefinition(string Kind, string Id, TriggerSpec Spe
             throw new InvalidDataException("Choose a workspace repository or leave it empty.");
         var connection = connections.SingleOrDefault(c => c.Id == Spec.Connection)
             ?? throw new InvalidDataException("Choose an existing workspace connection for the trigger.");
-        Spec.Rule().Validate(connection);
+        Spec.PreviewRule().Validate(connection);
     }
 
     internal static HashSet<string> ValidateAll(IEnumerable<string> documents, ConnectionDefinition[] connections)

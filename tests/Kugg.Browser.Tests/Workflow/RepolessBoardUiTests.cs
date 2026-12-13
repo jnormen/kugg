@@ -48,10 +48,10 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
 
         // 3. Add the Dashboard trigger to the Work column and publish the board so it appears in Jobs.
         await page.Locator("#be-canvas [data-sel='column:0']").ClickAsync();
-        var addTriggerBtn = page.Locator("#be-form").GetByRole(AriaRole.Button, new() { Name = "Trigger", Exact = true });
-        await Assertions.Expect(addTriggerBtn).ToBeVisibleAsync();
-        await addTriggerBtn.ClickAsync();
-        await page.Locator("#be-form .be-card select").Last.SelectOptionAsync("dashboard");
+        var dashboard = page.Locator("#be-form").GetByRole(AriaRole.Checkbox, new() { Name = "Dashboard", Exact = true });
+        await Assertions.Expect(dashboard).Not.ToBeCheckedAsync();
+        await dashboard.CheckAsync();
+        await Assertions.Expect(dashboard).ToBeCheckedAsync();
         var publishBtn = page.Locator("[data-be='publish']");
         await Assertions.Expect(publishBtn).ToBeEnabledAsync();
         await publishBtn.ClickAsync();

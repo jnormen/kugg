@@ -4,6 +4,10 @@
 # A workspace root holds one kind: Workspace document with name, mode, templates and boards.
 # Repo workspaces live in .kugg/workspaces/<id>/ and use mode: local.
 # Kugg stores the checkout registration on this machine, outside the YAML.
+# Workspace-level Connection and Trigger documents have kind, id and spec. See docs/workspace.md#trigger-yaml.
+# Inside a Column spec, triggers: [dashboard, mcp, {trigger: pos-bugs}] links two built-ins and one workspace preview.
+# The built-ins each have one entry per board at most. A named trigger has at most one published entry in the workspace.
+# The job chooses a Git repository when needed. A trigger only describes a source.
 # Standalone kind: Agent belongs in its own local agent directory, outside the board files.
 # See docs/workspace.md, Standalone agents, for agent.yaml and its companion AGENT.md.
 # Board, Column, Step, CardType and File resources each have kind, board, id and spec.

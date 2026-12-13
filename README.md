@@ -161,6 +161,8 @@ Point an agent CLI at http://localhost:5180/mcp (see the handbook) to see its ca
 
 ## Documentation
 
+- [Choose job triggers](docs/workspace.md#manage-workspace-triggers) for Dashboard and CLI / MCP starts, or preview matching Jira and Azure DevOps items.
+
 - [Architecture](docs/architecture.md) covers the parts, who talks to whom in which protocol, a card from start to end in diagrams, and how to run a server with external workers.
 - [Workspace handbook](docs/workspace.md): boards, steps, agents, routes and the dashboard.
 - [Step reference](docs/factory.schema.yaml): workspace resources and the fields of a step.

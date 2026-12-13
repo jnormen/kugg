@@ -13,7 +13,8 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync(width, width > 400);
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-connections");
-        await page.Locator($"#cx-view [data-provider='{provider}']").ClickAsync();
+        await page.Locator("[data-cx-add]").ClickAsync();
+        await page.Locator(".cx-dialog [data-provider]").SelectOptionAsync(provider);
         var dialog = page.Locator(".cx-dialog[open]");
         var name = dialog.Locator("[data-name]");
         await name.FillAsync("Unsaved connection");

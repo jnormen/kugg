@@ -427,18 +427,19 @@ details{break-inside:avoid} .sim .actions,.sim button{display:none}
 <div class="overline">04 · Motorn och det som saknas</div>
 <h2>Var går gränsen för Kugg i dag?</h2>
 <div class="grid2">
-<article class="panel pad"><div class="tag" style="background:var(--bgg);color:var(--green)">Finns i Kugg v0.2.33</div>
+<article class="panel pad"><div class="tag" style="background:var(--bgg);color:var(--green)">Finns i källkoden</div>
 <div class="flow"><div class="system">CLI / MCP<small>eller Jobs</small></div><div class="kugg">Kugg-kort<small>steg och rutter</small></div><div class="ops">Resultat<small>eller fråga</small></div></div>
 <p>En egen tavla med <code>repository: none</code> kan köra analys utan Git. Enterprise-mallen har Orchestrator, Bug Factory och Dark Factory. Du väljer själv tavlor, skills och regler.</p>
 <p class="rule">I <b>Jobs</b> väntar kortet på övertagande i ett CLI. Via MCP kan <code>create_card</code> starta med en ärendelänk i <code>reference</code>. En <code>mcp</code>- eller <code>dashboard</code>-trigger pekar ut startkolumnen.</p>
+<p class="rule"><b>Manuell förhandsgranskning</b> · Lägg till ett projekt under Connections och skapa en regel under Triggers → When an issue matches. Du kan också välja Create new trigger på en kolumn. Markera källorna på kolumnen och publicera. Välj repo för jobbet om det behöver Git.</p>
 <p class="rule">Vid överlämning inom en arbetsyta följer rapporter med. Om nästa tavla kräver Git kan Kugg koppla ett tillgängligt ursprungsrepo eller fråga efter det. En epic som delas upp behöver däremot separata beställningar.</p></article>
 <article class="panel pad"><div class="tag amber">Föreslagen utbyggnad</div>
 <div class="flow"><div class="system">Källsystem<small>urval</small></div><div class="person">Koppling<small>kontroller</small></div><div class="kugg">Kugg<small>starta / följ</small></div></div>
-<p>Bygg en koppling för Jira och en för Azure Boards med samma regler för start och återkoppling. En kolumn med <code>jira</code> i YAML lyssnar inte på händelser i dag. En ärendereferens ger inte automatiskt dubblettskydd.</p>
+<p>Utöka de manuella förhandsgranskningarna med automatisk pollning och en inkorg. Webhooks och schemalagd jobbstart är planerade. En ärendereferens ger inte automatiskt dubblettskydd.</p>
 <p class="rule">Discovery är en <b>föreslagen egen tavla</b>. Att läsa ärenden, skapa delkort, anropa er tjänstemall och föra tillbaka resultat kräver integrationer. Koppla dem till godkända åtgärder i arbetsytan.</p>
-<p class="rule">Regler för arbetsgång hör till tavlans konfiguration, instruktioner och skills. Kopplingen väljer behörig arbetsyta och starttavla. Motorn behöver aldrig känna igen namn som ”Bug Factory” eller tolka en Jira-status.</p></article>
+<p class="rule">Regler för arbetsgång hör till tavlans konfiguration, instruktioner och skills. En publicerad länk till en trigger väljer ingångskolumn. Separat routning kan föreslå repo. Motorn behöver aldrig känna igen namn som ”Bug Factory” eller tolka en Jira-status.</p></article>
 </div>
-<p class="note">Kontrollerat mot <a href="https://github.com/jnormen/kugg/blob/v0.2.33/docs/workspace.md#how-a-trigger-works">Kuggs handbok</a>, <a href="https://github.com/jnormen/kugg/blob/v0.2.33/docs/mcp.md">MCP-kontraktet</a>, <a href="https://github.com/jnormen/kugg/blob/v0.2.33/docs/runners.md">runnerstödet</a> och <a href="https://github.com/jnormen/kugg/blob/v0.2.33/src/Kugg.Core/Engine/CardRunner.Run.cs">överlämning mellan tavlor</a>.</p>
+<p class="note">Se <a href="workspace.md#manage-workspace-triggers">handbokens aktuella triggerguide</a>. Tidigare underlag omfattar <a href="https://github.com/jnormen/kugg/blob/v0.2.33/docs/mcp.md">MCP-kontraktet</a>, <a href="https://github.com/jnormen/kugg/blob/v0.2.33/docs/runners.md">runnerstödet</a> och <a href="https://github.com/jnormen/kugg/blob/v0.2.33/src/Kugg.Core/Engine/CardRunner.Run.cs">överlämning mellan tavlor</a>.</p>
 <h3 class="subhead">Hur plockas nästa ärende?</h3>
 <div class="panel pad">
 <div class="chain"><div class="system">1 · Läs urvalet<small>Hämta aktuellt läge</small></div><div class="person">2 · Pröva regler<small>Exakt en ägare</small></div><div class="system">3 · Reservera<small>En unik beställning</small></div><div class="kugg">4 · Kör i Kugg<small>Spara kortlänken</small></div><div class="ops">5 · Stäm av<small>Uppdatera källan</small></div></div>

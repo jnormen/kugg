@@ -852,6 +852,7 @@ function drawInspector() {
   if (step) crumbs.push(`<span>${esc(editor.model.columns.find(c => c.steps.includes(step.id))?.name || '')}</span>`)
   host.innerHTML = (kind === 'board' ? '' : `<nav class="be-crumbs" aria-label="Where you are">${crumbs.join('<i>›</i>')}</nav>`)
     + html.replace('<h2>', '<h2 tabindex="-1">')
+  if (column) FactoryTriggers.mount(host.querySelector('[data-external]'),column)
   aside.dataset.shown = shown
   aside.scrollTop = top
   restoreFocus(host, focus)
@@ -946,64 +947,31 @@ function columnForm(index) {
         <p class="metric-note">The end and waiting states whose cards are shown here. A column holds either steps or states: with no state, add a step to it on the board.</p>`}`
 }
 
-// Where new cards come in: a list on the column, added and removed like a step's routes. A source
-// reaches one column, so choosing it here takes it off the column that had it.
-const triggerSources = [
-  ['mcp', 'An agent CLI', '/factory in Claude Code, Codex or Copilot, over MCP.'],
-  ['dashboard', 'The dashboard', 'Start under Jobs, and New card on the board.'],
-]
-
-function takeTriggerSource(column,source) {
-  for (const other of editor.model.columns)
-    if (other !== column) other.triggers = (other.triggers || []).filter(t => t.source !== source)
-}
-
-function addTriggerSource(column,source) {
-  takeTriggerSource(column,source)
-  column.triggers.push({source,settings:null})
-  changed({inspector:true})
-}
-
+// Older inline rules stay on their column. Built-in and workspace sources share the checklist.
 function triggerFields(column) {
-  const triggers = column.triggers || (column.triggers = [])
-  const holder = source => editor.model.columns.find(c => c !== column && (c.triggers || []).some(t => t.source === source))
-  const free = triggerSources.map(([s]) => s).filter(s => !triggers.some(t => t.source === s))
-  const rows = triggers.map((trigger, i) => {
+  column.triggers ||= []
+  const legacy = column.triggers.filter(t => t.source !== 'trigger' && !Object.hasOwn(TRIGGER_SOURCES,t.source))
+  const rows = legacy.map(trigger => {
     const remove = async () => {
-      if (trigger.settings && !await confirmAction({title:'Remove this trigger?',icon:'trash',yes:'Remove trigger',no:'Cancel',
-        html:'<p>Remove this link from the draft. The workspace trigger, connection and external items stay unchanged.</p>'})) return
-      triggers.splice(i, 1)
+      if (!await confirmAction({title:'Remove this rule?',icon:'trash',yes:'Remove trigger',no:'Cancel',
+        html:'<p>Remove the inline rule from this draft. The connection and external items stay unchanged.</p>'})) return
+      column.triggers = column.triggers.filter(t => t !== trigger)
       changed({inspector:true})
     }
-    if (trigger.source === 'trigger') {
-      return `<div class="be-card"><div class="be-card-head"><b>${esc(trigger.settings)}</b>
-        <span class="be-order">${act('Remove',remove,{symbol:'trash',tone:'quiet',title:'Remove trigger'})}</span></div>
-        <a class="cx-link" href="${esc(FactoryConnections.triggerLink(trigger.settings))}">View trigger →</a>
-        <small>Preview only</small></div>`
-    }
-    if (!triggerSources.some(([s]) => s === trigger.source)) {
-      const editable = ['jira','azure-devops'].includes(trigger.source)
-      return `<div class="be-card"><div class="be-card-head"><b>${esc(triggerCaption(trigger))}</b>
-        <span class="be-order">${act('',remove,{symbol:'trash',tone:'quiet',title:'Remove trigger'})}</span></div>
-        <pre class="cx-settings">${esc(trigger.settings || 'Reserved source')}</pre>
-        ${editable ? act('Edit rule', () => FactoryConnections.configure(column,trigger)) : '<small>Does not start cards yet.</small>'}</div>`
-    }
-    const options = triggerSources.filter(([s]) => s === trigger.source || free.includes(s))
-      .map(([s, label]) => [s, label + (holder(s) ? ` (moves it from ${holder(s).name})` : '')])
-    return `<div class="be-card"><div class="be-card-head"><span class="ico">${triggerIcon(trigger.source)}</span><b>${esc(triggerCaption(trigger))}</b>
-        <span class="be-order">${act('', remove, {symbol: 'trash', tone: 'quiet', title: 'Remove trigger'})}</span></div>
-      ${field('Source', trigger.source, v => { takeTriggerSource(column,v); trigger.source = v; changed({inspector: true}) },
-        {options, hint: triggerSources.find(([s]) => s === trigger.source)?.[2] || ''})}</div>`
+    const editable = trigger.settings && ['jira','azure-devops'].includes(trigger.source)
+    return `<div class="be-card"><div class="be-card-head"><b>${esc(triggerCaption(trigger))}</b>
+      <span class="be-order">${act('',remove,{symbol:'trash',tone:'quiet',title:'Remove trigger'})}</span></div>
+      <pre class="cx-settings">${esc(trigger.settings || 'Reserved source')}</pre>
+      ${editable ? act('Edit rule', () => FactoryConnections.configure(column,trigger)) : '<small>Does not start cards yet.</small>'}</div>`
   }).join('')
-  const add = () => addTriggerSource(column,free.find(s => !holder(s)) || free[0])
-  return `<h3 class="be-h">Triggers <small>where new cards come in</small> ${handbookHelp('triggers')}</h3>
-    ${rows || '<p class="metric-note">No trigger: cards reach this column only by a route.</p>'}
-    <div class="be-actions" data-external>
-      ${free.length ? act('Trigger', add, {symbol: 'plus'}) : ''}
-      ${act('Link trigger', () => FactoryConnections.link(column), {symbol:'plus'})}
-    </div>
-    <p class="metric-note">Jira and Azure DevOps rules are preview only.</p>
-    <p class="metric-note">A new card enters this column’s first step. Where it goes next is set by the steps’ routes.</p>`
+  return `<section data-external>
+    <h3 class="be-h">Triggers <small>where new cards come in</small> ${handbookHelp('triggerOverview')}</h3>
+    <div data-sources></div>
+    ${rows}
+    <p role="alert" class="ag-error"></p>
+    <div class="be-actions"><button type="button" class="btn" data-new-trigger disabled>${buttonLabel('plus','Create new trigger')}</button></div>
+    <p class="metric-note">Uncheck to remove a link. Publish the draft to apply changes.</p>
+  </section>`
 }
 
 async function deleteColumn(index) {

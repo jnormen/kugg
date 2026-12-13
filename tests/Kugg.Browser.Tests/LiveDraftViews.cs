@@ -205,7 +205,7 @@ internal sealed partial class LiveChecks
         Assert.True(before > 0);
         Assert.Equal(0, eligibility.GetProperty("empty").GetInt32());
         Assert.True(eligibility.GetProperty("disabled").GetBoolean());
-        Assert.Equal("No board here takes cards from the dashboard. Add the trigger “The dashboard” to a column in Settings › Boards.",
+        Assert.Equal("No board here takes cards from the dashboard. In Settings › Boards, select a column, check Dashboard under Triggers and publish.",
             eligibility.GetProperty("status").GetString());
         await Expect(Find("#composer [name=board] option")).ToHaveCountAsync(before);
     }

@@ -138,7 +138,21 @@ for `kugg run` and scripts), and a connected dashboard receives revision notific
 
 The browser filters the board snapshot by `teamId` before rendering workspace views. Two boards with the same key can therefore have separate job lists, triggers and repository choices. The selection is a navigation preference. **The API still returns a server-wide snapshot.** MCP clients have their own scope. For example, `get_insights` without a board aggregates across the server. Shared deployment needs server-side identity and access checks on reads, commands and live updates.
 
-**Connections** are workspace-scoped definitions identified by `kind: Connection` and `id`. The loader resolves a preview rule’s connection within that workspace. A board snapshot carries the rule and its reference. The provider configuration stays outside the execution layout. The [connection editor](workspace.md#connections-and-external-trigger-previews) reads and writes portable settings only. Credentials enter a separate same-origin, loopback-only read operation. Authenticated queries use fixed provider hosts over HTTPS without redirects and return only matching IDs. The optional Jira site lookup accepts one tenant label under atlassian.net and requests the fixed tenant_info endpoint without credentials or redirects. The engine has no connector-specific step or implicit start action.
+### Job sources, connections and entry columns
+
+| Responsibility | Definition | Lifetime |
+| --- | --- | --- |
+| Project access | A workspace `kind: Connection` identifies a provider and project. | Independent of board publication. Credentials are supplied per read. |
+| Manual start | `dashboard` and `mcp` are fixed sources. Each board can receive each one in one column. | Always listed, including in a workspace with no connections. |
+| Issue selection | A workspace `kind: Trigger` references a connection ID, interval and optional filters. | Saved independently. Currently preview only. |
+| Entry point | A Column lists built-in source names and links such as `- trigger: pos-bugs`. | A draft changes links. Publication applies them. |
+| Git checkout | The job supplies a repository when the receiving board requires Git. | No repository is selected by a trigger. |
+
+The sidebar and column use the same [trigger editor](workspace.md#manage-workspace-triggers). Creating from a column saves the workspace resource first and adds its ID to the local board draft. Discarding a draft leaves the resource intact. The UI distinguishes built-ins from custom IDs, even when the names coincide. **Used by** compares published and pending columns.
+
+`ConnectionStore` checks resource revisions before editing shared files. Deletion checks both published and draft links. `BoardDraft.Publish` rechecks the receiving column across boards under the workspace lock. Workspace import also checks uniqueness before installing staged boards. A snapshot carries the trigger reference. Connections, authentication and matching stay outside the step runner. Older inline rules remain readable. Obsolete repository hints survive edits on disk and do not enter new trigger definitions or determine routing.
+
+`ConnectionsApi` exposes same-origin workspace operations. Test access and preview are loopback-only reads with an in-process runner. Authenticated requests use fixed provider hosts over HTTPS without redirects and return matching IDs. The optional Jira lookup requests the tenant information endpoint without credentials. A preview never starts a card. Automatic polling, inbound webhooks and scheduled board starts remain planned. Standalone agent schedules are separate.
 
 In **Jobs**, the chosen board’s `dashboard` trigger determines the entry column. The form creates a card that waits for CLI takeover. `take_over_card` continues it in place. Starting from `/factory` or `kugg run` instead calls `create_card` and enters through `mcp`. The workspace is the parent of the board, never an additional trigger.
 
@@ -276,7 +290,7 @@ who trust each other until there is a login.
 | When | Component and data flow |
 | --- | --- |
 | Server startup | `FirstStart.Prepare` ensures `demo-workspace` exists, then calls `Refresh` for each workspace. Independent workspaces only load their own documents. The server image supplies the packaged templates. A new copy is independent by default. Saving a template selection and refreshing an inherited workspace use the same staged installation in `WorkspaceTemplates`. For inherited boards, Kugg compares packaged content hashes with the manifest’s `inheritedBoards` entries and stages changed definitions alongside unchanged local documents before publishing. An invalid workspace has a load error in Settings and other workspaces can load. |
-| Load or refresh | The loader separates Workspace and Connection documents and groups remaining top-level `.yaml` and `.yml` documents by board. It resolves column and step IDs, loads the staged board and publishes the execution files under `.boards/`. A refresh also replaces workspace skills and preserves board memory. `WorkspaceFiles.Publish` restores the previous files when an operation throws during publication. |
+| Load or refresh | The loader separates Workspace, Connection and Trigger documents and groups remaining top-level `.yaml` and `.yml` documents by board. It resolves column and step IDs, loads the staged board and publishes the execution files under `.boards/`. A refresh also replaces workspace skills and preserves board memory. `WorkspaceFiles.Publish` restores the previous files when an operation throws during publication. |
 | Edit | `WorkspacesApi` passes mode changes and one-time imports to `WorkspaceSetup`. An import checks for conflicts before publication. Saving a mode change selects the source for next startup. `BoardDraft` validates board edits and publishes them back to the authored documents. |
 | Start or resume a card | The card records its board version. The runner receives that version with its lease. Changes to template definitions or assigned skills apply to future cards. Board memory and the board's `config.md` are live inputs. A handoff selects a version on the receiving board. |
 
