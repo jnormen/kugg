@@ -9,7 +9,7 @@ the other connections. The spec behind the shared server is [spec-delad-server.h
 While the dashboard runs (`Kugg.Cli` or `Kugg.Server`), it serves MCP at
 `http://localhost:<port>/mcp`: stateless Streamable HTTP, on the same Kestrel host as the page.
 When configured with `kugg init`, agent CLIs talk to the `kugg mcp` stdio bridge, which auto-starts
-the local Kugg server on first call, registers the current Git repository, and streams SSE
+the local container and worker on first call, registers the current Git repository, and streams SSE
 notifications to stdout in real time.
 
 The following tools read factory state:

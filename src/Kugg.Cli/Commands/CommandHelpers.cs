@@ -27,13 +27,15 @@ internal static class CommandHelpers
         var serverUrl = config.ResolveServerUrl(serverOverride, portOverride);
         var git = await KuggServerClient.DetectGitContextAsync(Environment.CurrentDirectory, ct);
 
-        var ensured = await KuggLocalHost.EnsureRunningAsync(http, serverUrl, git.Root, cancellationToken: ct, requireCurrentBuild: requireCurrentBuild);
+        var ensured = await KuggLocalHost.EnsureRunningAsync(http, serverUrl, git.Root, cancellationToken: ct, requireCurrentBuild: requireCurrentBuild, autoStart: config.AutoStart(serverOverride));
         if (!ensured.Ready)
         {
             KuggTheme.Error(console, Markup.Escape(ensured.Error ?? $"Cannot reach Kugg at {serverUrl}."));
             return (null, serverUrl, git);
         }
 
+        if (requireCurrentBuild && ensured.Runtime != null)
+            KuggTheme.Info(console, Markup.Escape($"{ensured.Runtime} · local runner"));
         if (ensured.StartedNow)
             KuggTheme.Success(console, $"Started local Kugg server on [{KuggTheme.CyanHex}]{Markup.Escape(KuggConfig.DisplayUrl(serverUrl))}[/]");
 

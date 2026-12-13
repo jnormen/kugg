@@ -104,7 +104,12 @@ public sealed partial class DashboardServer
             context.Response.OnCompleted(() => stopping.CancelAsync());
             return Results.NoContent();
         });
-        api.MapGet("/instance", () => Result(Json(new { Dashboard = "kugg", Version, DashboardBuild, CliManaged, HomeDirectory = KuggHome.Directory })));
+        api.MapGet("/instance", () => Result(Json(new
+        {
+            Dashboard = "kugg", Version, DashboardBuild, CliManaged, HomeDirectory = KuggHome.Directory,
+            OwnRunner, Container = Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") is "true" or "1",
+            LocalSession
+        })));
         api.MapGet("/boards", (long? revision, BoardsApi boards, BoardChanges changes) => Result(boards.Snapshot(revision, changes)));
         api.MapGet("/card/wait", (HttpContext context) => CardWaitEndpoint.ServeWaitAsync(context, AgentCards, token));
         api.MapGet("/file", (string? repo, string? path) => Result(FilesApi.ReadJobFile(repo, path)));

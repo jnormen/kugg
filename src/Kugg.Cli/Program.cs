@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text;
 using Kugg.Cli.Commands;
 using Kugg.Cli.Tooling;
+using Kugg.Cli.Server;
 using Kugg.Cli.Ui;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -38,6 +39,9 @@ if (OperatingSystem.IsWindows() && Path.GetFullPath(AppContext.BaseDirectory).St
                      StringComparison.OrdinalIgnoreCase)))
         Assembly.Load(AssemblyName.GetAssemblyName(library));
 }
+
+if (args is ["local-runner", var url, var id] && Guid.TryParseExact(id, "N", out var session))
+    return await LocalRunner.RunAsync(url, session);
 
 if (args.Length == 0 && AnsiConsole.Profile.Capabilities.Interactive)
     return await new KuggInteractiveShell(BuildApp).RunAsync();
@@ -86,10 +90,10 @@ static CommandApp BuildApp()
             .WithDescription("Pause a running card (or --cancel to permanently cancel a waiting/failed card).");
 
         cfg.AddCommand<DashboardCommand>("dashboard")
-            .WithDescription("Open the Kugg board in your browser (auto-starts local server when local).");
+            .WithDescription("Open the configured server or start a local container and runner.");
 
         cfg.AddCommand<StartCommand>("start")
-            .WithDescription("Start the local Kugg server in the background.");
+            .WithDescription("Start the local server with Docker or Podman and a separate runner.");
 
         cfg.AddCommand<DownCommand>("down")
             .WithDescription("Stop the local Kugg server. Boards and cards stay on disk.");

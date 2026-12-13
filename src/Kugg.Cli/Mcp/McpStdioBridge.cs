@@ -15,7 +15,7 @@ namespace Kugg.Cli.Mcp;
 /// <list type="bullet">
 ///   <item>Resolves the server URL from <c>~/.kugg/config.json</c> (so <c>kugg connect &lt;url&gt;</c>
 ///         instantly switches all AI clients between local and remote Kugg servers).</item>
-///   <item>When pointing at local Kugg, transparently auto-starts <c>kugg serve</c> on first
+///   <item>When pointing at local Kugg, transparently auto-starts the container and runner on first
 ///         request and retries once if the local server was stopped between calls.</item>
 ///   <item>Registers the current Git repository in <see cref="RepoRegistry"/> so the local runner
 ///         can pick up cards immediately without manual repo registration.</item>
@@ -42,7 +42,7 @@ public sealed class McpStdioBridge(
             ensureLocalServer: async (url, ct) =>
             {
                 var repoRoot = await KuggLocalHost.FindGitRootAsync(Environment.CurrentDirectory, ct);
-                var result = await KuggLocalHost.EnsureRunningAsync(http, url, repoRoot, cancellationToken: ct);
+                var result = await KuggLocalHost.EnsureRunningAsync(http, url, repoRoot, cancellationToken: ct, autoStart: KuggConfig.Load().AutoStart(explicitUrl));
                 if (!result.Ready && !string.IsNullOrWhiteSpace(result.Error))
                     await Console.Error.WriteLineAsync($"[kugg mcp] {result.Error}".AsMemory(), ct);
                 return result.Ready;

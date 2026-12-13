@@ -22,7 +22,9 @@
 </header>
 <template id="dashboard-shell" hidden>
 <header>
-  <div class="brand"><img class="mark" src="/kugg-mark.svg" alt="">Kugg</div>
+  <div class="brand"><img class="mark" src="/kugg-mark.svg" alt="">Kugg
+    <button id="server-version" type="button" aria-haspopup="dialog" title="About Kugg" hidden></button>
+  </div>
   <nav class="workspace-path" aria-label="Workspace navigation" hidden>
     <a href="/">Workspaces</a><span aria-hidden="true">/</span><strong id="workspace-name"></strong>
   </nav>
@@ -49,6 +51,16 @@
   <button class="icon-btn" id="theme" title="Theme">
     <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg><span class="sr" id="theme-label">Theme</span></button>
 </header>
+<dialog id="about-kugg" class="skill-editor ws-dialog" aria-labelledby="about-title">
+  <h2 id="about-title">About Kugg</h2>
+  <dl>
+    <dt>Server version</dt><dd id="about-version"></dd>
+    <dt>Server address</dt><dd id="about-address"></dd>
+    <dt>Environment</dt><dd id="about-environment"></dd>
+    <dt>Execution</dt><dd id="about-runner"></dd>
+  </dl>
+  <form method="dialog"><footer><button class="btn" autofocus>Close</button></footer></form>
+</dialog>
 <nav class="factory-rail" id="factory-rail" aria-label="Factory navigation">
   <div id="factory-links">
     <a href="#view-jobs" data-monitor="jobs" title="Jobs">Jobs</a>

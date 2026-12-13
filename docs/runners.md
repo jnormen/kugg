@@ -3,9 +3,8 @@
 Kugg uses one unified server + runner queue engine everywhere:
 
 - The **server** keeps the cards, their history and the boards' versions, chooses every step from
-  the board's routes and serves the dashboard and MCP API. By default it also starts an in-process
-  `OwnRunner` for local work; with `--runners` it runs no agents itself and needs no repository
-  checkout.
+  the board's routes and serves the dashboard and MCP API. The CLI starts the server with `--runners` in Docker or Podman.
+  The native `kugg serve` command enables an in-process worker by default.
 - A **runner** (`Kugg.Runner`, or the server's in-process `OwnRunner`) takes steps from the server's
   queue, starts the agent CLI in the card's worktree (or card workspace folder for `repository: none`
   boards), and hands in the result. It uses no model itself and decides nothing.
@@ -17,12 +16,12 @@ Both programs ship from the Kugg solution. [Architecture](architecture.md) has t
     Kugg.Runner --server http://localhost:5171 --repo ~/src/orders-api
     Kugg.Server --runners --own-runner    # explicitly enable OwnRunner alongside --runners
 
-Today the server listens on localhost only and has no login, so server and runners are on one
-machine, or reach each other through a tunnel you trust.
+The native server listens on localhost by default. The container listens on its internal network.
+Publish its port on localhost only and use a trusted tunnel for remote access. The server has no login.
 
 ## Install a separate runner
 
-The CLI already includes a local worker. On a machine that needs a standalone worker, install the matching runner from the same feed.
+The CLI already starts a separate local worker with the managed container. It stops when that server session ends. On a machine that needs a standalone worker, install the matching runner from the same feed.
 
 ```sh
 dotnet tool install -g Kugg.Runner --source "https://jnormen.github.io/kugg/index.json"
@@ -83,6 +82,12 @@ first step says which branch it starts from (the one its checkout is on, unless 
 one).
 
 In **Jobs**, the workspace comes from the page URL and the board decides whether a repository is needed. The picker offers attached checkouts present on the server. With none available, **From your CLI on takeover** leaves the repository for the claiming CLI. A card created without a CLI waits for takeover, including on a repository-free board. Select **Copy CLI command** and paste it into your agent CLI. A card that still needs a repository can ask its owner for one. See [New card](workspace.md#explore-your-own-flow).
+
+In the [server container](architecture.md#the-server-in-a-container), **About Kugg** shows
+**External runners only**. Give the runner access to the checkout and its Git remote.
+The bundled PR skills use `gh` or `az repos` there when the board requests them.
+The runner returns a saved diff with commit IDs. The dashboard can display that diff even
+when the runner is offline. Treat the server volume as sensitive because patches can contain code.
 
 ## Code handoff and cleanup
 

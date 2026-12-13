@@ -2846,13 +2846,37 @@ function pollLoop(revision) {
 }
 
 let pollTimer = null
+async function refreshServerInfo() {
+  const button = $('server-version')
+  try {
+    const response = await fetch('/api/instance', {cache: 'no-store'})
+    if (!response.ok) throw new Error()
+    const info = await response.json()
+    const version = info.version.split('+')[0]
+    button.textContent = 'v' + version
+    button.setAttribute('aria-label', 'About Kugg v' + version)
+    $('about-version').textContent = info.version
+    $('about-address').textContent = location.origin
+    $('about-environment').textContent = info.container ? 'Container' : info.cliManaged ? 'CLI-managed server' : 'Host process'
+    $('about-runner').textContent = info.ownRunner ? 'Built-in runner enabled' : 'External runners only'
+    button.hidden = false
+  } catch {
+    // A missing instance endpoint must never block the dashboard.
+    button.hidden = true
+  }
+}
+
 async function startLiveBoard() {
-  if (DEMO_MODE) return pollLoop()
+  $('server-version').onclick = () => $('about-kugg').showModal()
+  if (DEMO_MODE) {
+    refreshServerInfo()
+    return pollLoop()
+  }
   const connection = new signalR.HubConnectionBuilder().withUrl('/live/boards')
     .withAutomaticReconnect().build()
   connection.on('BoardsChanged', pollLoop)
   const interrupted = () => { liveInterrupted = true; updateConnection() }
-  connection.onreconnected(() => { liveInterrupted = false; return pollLoop() })
+  connection.onreconnected(() => { liveInterrupted = false; refreshServerInfo(); return pollLoop() })
   connection.onreconnecting(interrupted)
   async function connect() {
     try {
@@ -2865,6 +2889,7 @@ async function startLiveBoard() {
       pollTimer = setTimeout(connect, 5000)
       return
     }
+    refreshServerInfo()
     await pollLoop()
   }
   connection.onclose(() => { interrupted(); pollTimer = setTimeout(connect, 5000) })

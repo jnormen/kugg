@@ -45,7 +45,9 @@ Already have Kugg? Replace `install` with `update` to switch an existing install
 
 ## Quick start
 
-Open the dashboard to explore **Demo Workspace**. It runs locally on your machine.
+Start Docker Desktop or Podman first. In local mode the dashboard command starts a server container on localhost and a separate runner on your machine. The installed CLI pulls the matching server version from GHCR when needed.
+
+**Existing installations** use a new persistent volume for the container. Your native workspaces stay in their original folder. They are not imported automatically. See [server storage and native access](docs/architecture.md#the-server-in-a-container).
 
 ```sh
 kugg dashboard
@@ -93,6 +95,8 @@ Use `kugg update --check` to check manually or `kugg update` to install now. Set
 
 [Build Kugg](https://github.com/jnormen/kugg/actions/workflows/build.yml) builds and tests the solution, including Aspire. Each successful push at the tip of `main` publishes both tools to [GitHub Releases](https://github.com/jnormen/kugg/releases) and updates the [NuGet index](https://jnormen.github.io/kugg/index.json). The version is `0.2.<run number>`.
 
+The release workflow also tests the server image on Linux AMD64 and ARM64 and publishes it as `ghcr.io/jnormen/kugg-server:<version>`. Select the version beside **Kugg** to check which server you reached and where work runs. See [running the container](docs/architecture.md#the-server-in-a-container) for registry access and runner setup.
+
 To start a test build, open **Actions → Build Kugg → Run workflow**. Select **Run the full Chrome suite** for all browser tests. Manual runs and pull requests only produce temporary build artifacts. The 30-day artifact limit does not apply to releases.
 
 ## Build from source
@@ -101,7 +105,7 @@ Run `dotnet build Kugg.slnx -c Release` from the repository root. To try the CLI
 
 ### Run from a checkout
 
-Run `./start.sh` on macOS or Linux, or `./start.ps1` in PowerShell. This starts the local server with its built-in worker. Pass `dashboard` to open Workspaces and `down` to stop the server. The scripts also accept `stop` alone for compatibility. To run a server with external workers, see [containers](docs/architecture.md#the-server-in-a-container).
+Run `./start.sh` on macOS or Linux, or `./start.ps1` in PowerShell. This builds the server image from the checkout when needed and starts it with a separate host worker. Pass `dashboard` to open Workspaces and `down` to stop the server. The scripts also accept `stop` alone for compatibility. To run a server with external workers, see [containers](docs/architecture.md#the-server-in-a-container).
 
 ### Connect to a server
 

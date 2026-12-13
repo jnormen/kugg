@@ -22,6 +22,20 @@ public sealed class StartupTests(BrowserFixture browser)
         await page.GotoAsync("/demo#view-jobs", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
         await Expect(page.Locator(".job-row").First).ToBeVisibleAsync();
         await Expect(page.Locator("#browser-status")).ToHaveCountAsync(0);
+
+        var version = page.Locator("#server-version");
+        await Expect(version).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^v\d+\.\d+\.\d+"));
+        await version.ClickAsync();
+        var about = page.Locator("#about-kugg");
+        await Expect(about).ToBeVisibleAsync();
+        await Expect(about.Locator("#about-address")).ToHaveTextAsync(browser.Url);
+        await Expect(about.Locator("#about-version")).ToContainTextAsync((await version.InnerTextAsync())[1..]);
+        await Expect(about.Locator("#about-runner")).ToHaveTextAsync("Built-in runner enabled");
+        await BrowserLayout.CheckAsync(page, "About Kugg");
+        if (dark) await page.Keyboard.PressAsync("Escape");
+        else await about.Locator("button").ClickAsync();
+        await Expect(about).ToBeHiddenAsync();
+        await Expect(version).ToBeFocusedAsync();
     }
 
     [Theory, ClassData<DashboardConfigurations>]

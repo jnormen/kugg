@@ -133,9 +133,97 @@ jobs:
           path: artifacts/skill-scan/
           retention-days: 14
 
+  server:
+    name: Server image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and verify the server on native Linux
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          image="kugg-server:$KUGG_VERSION-$ARCH"
+          docker build --build-arg VERSION="$KUGG_VERSION" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$KUGG_VERSION" -t "$image" .
+          test "$(docker image inspect "$image" --format '{{.Architecture}}')" = "$ARCH"
+          docker run -d --name kugg -p 127.0.0.1:5171:5171 "$image"
+          trap 'docker logs kugg; docker rm -fv kugg' EXIT
+          curl -fsS --retry 10 --retry-delay 2 --retry-all-errors -o instance.json http://127.0.0.1:5171/api/instance
+          jq -e --arg v "$KUGG_VERSION" '.version == $v and .container == true and .ownRunner == false' instance.json
+          docker exec kugg dotnet Kugg.Server.dll probe
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: matrix.arch == 'amd64'
+        with:
+          dotnet-version: '11.0.x'
+      - name: Check CLI container lifecycle with the tested image
+        if: matrix.arch == 'amd64'
+        run: |
+          dotnet publish src/Kugg.Cli -c Release -p:Version="$KUGG_VERSION" -o "$RUNNER_TEMP/cli"
+          docker tag "kugg-server:$KUGG_VERSION-amd64" "ghcr.io/jnormen/kugg-server:$KUGG_VERSION"
+          bash tools/test-local-container.sh "$RUNNER_TEMP/cli/kugg"
+      - name: Save the tested image
+        if: github.repository == 'jnormen/kugg' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save "kugg-server:$KUGG_VERSION-${{ matrix.arch }}" | gzip -1 > server.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.repository == 'jnormen/kugg' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: server-${{ matrix.arch }}
+          path: server.tar.gz
+          compression-level: 0
+          retention-days: 7
+
+  publish-server:
+    if: github.repository == 'jnormen/kugg' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build, server]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Publish the tested server images to GHCR
+        run: |
+          if [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo "Skipping a superseded commit."
+            exit 0
+          fi
+          if gh release view "v$KUGG_VERSION" --json isDraft --jq .isDraft 2>/dev/null | grep -qx false; then
+            echo "Keeping the published server image for v$KUGG_VERSION."
+            exit 0
+          fi
+          target="ghcr.io/$GH_REPO-server:$KUGG_VERSION"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          for arch in amd64 arm64; do
+            gh run download "$GITHUB_RUN_ID" --name "server-$arch" --dir "$arch"
+            docker load -i "$arch/server.tar.gz"
+            docker tag "kugg-server:$KUGG_VERSION-$arch" "$target-$arch"
+            docker push "$target-$arch"
+          done
+          docker buildx imagetools create -t "$target" "$target-amd64" "$target-arm64"
+          docker buildx imagetools inspect --raw "$target" > manifest.json
+          jq -e '[.manifests[].platform | select(.os=="linux") | .architecture] | sort == ["amd64","arm64"]' manifest.json
+          printf 'Server image: `%s`\n' "$target" >> "$GITHUB_STEP_SUMMARY"
+
   release:
     if: github.repository == 'jnormen/kugg' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: publish-server
     outputs:
       publish: ${{ steps.publish.outputs.publish }}
     runs-on: ubuntu-24.04
@@ -163,7 +251,7 @@ jobs:
           fi
           gh run download "$GITHUB_RUN_ID" --name kugg-nuget --dir packages
           gh release create "$tag" --target "$GITHUB_SHA" --latest --title "Kugg $KUGG_VERSION" \
-            --notes "CLI and runner built from $GITHUB_SHA. [Install Kugg](https://github.com/$GH_REPO#installation)" \
+            --notes "CLI and runner built from $GITHUB_SHA. Server image ghcr.io/$GH_REPO-server:$KUGG_VERSION. [Install Kugg](https://github.com/$GH_REPO#installation)" \
             "packages/Kugg.Cli.$KUGG_VERSION.nupkg" "packages/Kugg.Runner.$KUGG_VERSION.nupkg" \
             packages/kugg.json
           echo "## [Kugg $KUGG_VERSION](https://github.com/$GH_REPO/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"

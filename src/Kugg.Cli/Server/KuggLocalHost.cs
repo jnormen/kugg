@@ -9,16 +9,12 @@ using Kugg.Engine;
 namespace Kugg.Cli.Server;
 
 /// <summary>Result of ensuring a Kugg server is reachable.</summary>
-public sealed record EnsureServerResult(bool Ready, bool StartedNow, string ServerUrl, string? Version = null, string? Error = null);
+public sealed record EnsureServerResult(bool Ready, bool StartedNow, string ServerUrl, string? Version = null, string? Error = null, string? Runtime = null);
 
-/// <summary>
-/// Manages the local native <c>kugg serve</c> background process: checks health, starts it in
-/// under a second without Docker when local mode is active, guards concurrent starts across
-/// multiple MCP clients with an async-safe lock file, and stops it cleanly via <c>POST /api/stop</c>.
-/// </summary>
+/// <summary>Start the managed server and host worker together. Explicit URLs are connect-only.</summary>
 public static class KuggLocalHost
 {
-    private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(150);
     private static readonly TimeSpan StopPollInterval = TimeSpan.FromMilliseconds(120);
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(5);
@@ -31,54 +27,81 @@ public static class KuggLocalHost
         string? repoRoot,
         string? home = null,
         CancellationToken cancellationToken = default,
-        bool requireCurrentBuild = false)
+        bool requireCurrentBuild = false,
+        bool autoStart = true)
     {
-        if (!string.IsNullOrWhiteSpace(repoRoot))
-            TryRegisterRepo(repoRoot);
-
-        if (await ReadInstanceAsync(http, serverUrl, cancellationToken) is { } existing && !NeedsUpgrade(serverUrl, existing, requireCurrentBuild))
-            return new(Ready: true, StartedNow: false, ServerUrl: serverUrl, Version: existing.Version);
-
-        if (!KuggConfig.IsLocal(serverUrl))
-            return new(Ready: false, StartedNow: false, ServerUrl: serverUrl,
-                Error: $"Kugg server at {serverUrl.TrimEnd('/')} is not reachable. Check the URL or switch back with 'kugg connect local'.");
-
-        var port = new Uri(serverUrl).Port;
-        var dataDir = KuggConfig.DirectoryFor(home ?? KuggConfig.DefaultHome);
-        Directory.CreateDirectory(dataDir);
-
-        var lockPath = Path.Combine(dataDir, $"serve-{port.ToString(CultureInfo.InvariantCulture)}.lock");
-        await using var startLock = await AcquireLockFileAsync(lockPath, StartupTimeout, cancellationToken);
-        if (startLock is null)
-            return new(Ready: false, StartedNow: false, ServerUrl: serverUrl,
-                Error: "Timed out waiting for another Kugg process to start the local server.");
-
-        // Another client may have started the server while we waited for the lock.
-        if (await ReadInstanceAsync(http, serverUrl, cancellationToken) is { } instance)
+        if (!string.IsNullOrWhiteSpace(repoRoot)) TryRegisterRepo(repoRoot);
+        if (!autoStart || !KuggConfig.IsLocal(serverUrl))
         {
-            if (!NeedsUpgrade(serverUrl, instance, requireCurrentBuild))
-                return new(true, false, serverUrl, instance.Version);
-            if (!await StopLocalAsync(http, serverUrl, cancellationToken))
-                return new(false, false, serverUrl, Error: $"Could not restart the local Kugg server on {serverUrl} for the CLI update.");
+            var version = await ProbeAsync(http, serverUrl, cancellationToken);
+            return version is not null ? new(true, false, serverUrl, version)
+                : new(false, false, serverUrl, Error: $"Kugg server at {serverUrl.TrimEnd('/')} is not reachable. Check the URL or switch back with 'kugg connect local'.");
         }
 
-        var logPath = Path.Combine(dataDir, "server.log");
-        StartDetachedServer(port, repoRoot, logPath);
+        var port = new Uri(serverUrl).Port;
+        var dataDir = home is null ? KuggHome.Directory : KuggConfig.DirectoryFor(home);
+        Directory.CreateDirectory(dataDir);
+        var lockPath = Path.Combine(dataDir, $"serve-{port.ToString(CultureInfo.InvariantCulture)}.lock");
+        await using var startLock = await AcquireLockFileAsync(lockPath, TimeSpan.FromMinutes(3), cancellationToken);
+        if (startLock is null)
+            return new(false, false, serverUrl, Error: "Timed out waiting for another Kugg process to start the local server.");
 
-        var started = await WaitForServerAsync(http, serverUrl, StartupTimeout, cancellationToken);
-        if (started is not null)
-            return new(Ready: true, StartedNow: true, ServerUrl: serverUrl, Version: started.Version);
+        try
+        {
+            var current = await ReadInstanceAsync(http, serverUrl, cancellationToken);
+            var runtime = await LocalContainer.FindAsync(port, cancellationToken);
+            string? replace = null;
+            if (current?.Session is Guid running)
+            {
+                replace = await runtime.OwnedIdAsync(running, cancellationToken);
+                if (replace == null)
+                    return new(false, false, serverUrl, Error: $"Another server owns port {port}. Use --server {serverUrl} to connect to it.");
+                if (current.MatchesImage && await runtime.IsCurrentAsync(replace, cancellationToken))
+                {
+                    await LocalRunner.EnsureAsync(serverUrl, running, cancellationToken);
+                    return new(true, false, serverUrl, current.Version, Runtime: runtime.Description);
+                }
+            }
+            else if (current != null && (!NeedsUpgrade(serverUrl, current, requireCurrentBuild)
+                || current.HomeDirectory != KuggHome.Directory))
+                return new(false, false, serverUrl, Error: $"A different server is already on port {port}. Stop it first or use --server {serverUrl}.");
 
-        return new(Ready: false, StartedNow: false, ServerUrl: serverUrl,
-            Error: $"The Kugg server from this CLI build did not answer on {serverUrl.TrimEnd('/')} within {StartupTimeout.TotalSeconds:0}s. See {logPath}.");
+            // Keep the previous server available until the replacement image is present.
+            await runtime.EnsureImageAsync(cancellationToken);
+            if (replace != null)
+                await runtime.StopAsync(replace, cancellationToken);
+            else if (current != null && !await StopLocalAsync(http, serverUrl, cancellationToken))
+                return new(false, false, serverUrl, Error: $"Could not stop the old CLI server on {serverUrl}.");
+
+            var session = Guid.NewGuid();
+            await runtime.StartAsync(session, cancellationToken);
+            var deadline = DateTimeOffset.UtcNow + StartupTimeout;
+            while (DateTimeOffset.UtcNow < deadline)
+            {
+                if (await ReadInstanceAsync(http, serverUrl, cancellationToken) is { } started && started.Session == session)
+                {
+                    if (!started.MatchesImage)
+                        return new(false, false, serverUrl, Error: "Unexpected server version or runner mode. Check the server image.");
+                    await LocalRunner.EnsureAsync(serverUrl, session, cancellationToken);
+                    return new(true, true, serverUrl, started.Version, Runtime: runtime.Description);
+                }
+                await Task.Delay(PollInterval, cancellationToken);
+            }
+            return new(false, false, serverUrl, Error: $"Container did not answer on {serverUrl} within {StartupTimeout.TotalSeconds:0}s. Check {runtime.Description}.");
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+        {
+            return new(false, false, serverUrl, Error: error.Message);
+        }
     }
 
     /// <summary>Returns the server version when a Kugg server answers at <paramref name="serverUrl"/>, otherwise null.</summary>
     public static async Task<string?> ProbeAsync(HttpClient http, string serverUrl, CancellationToken cancellationToken = default) =>
         (await ReadInstanceAsync(http, serverUrl, cancellationToken))?.Version;
 
-    internal sealed record Instance(string Version, bool? Managed, string? HomeDirectory = null, Guid? DashboardBuild = null)
+    internal sealed record Instance(string Version, bool? Managed, string? HomeDirectory = null, Guid? DashboardBuild = null, Guid? Session = null, bool Container = false, bool OwnRunner = true)
     {
+        internal bool MatchesImage => Container && !OwnRunner && Version.Split('+')[0] == Ui.KuggBanner.Version;
         internal bool IsCurrentBuild => Version == DashboardServer.CurrentVersion && DashboardBuild == DashboardServer.DashboardBuild;
     }
 
@@ -96,7 +119,7 @@ public static class KuggLocalHost
         return requireCurrentBuild ? !instance.IsCurrentBuild : parsed && Version.Parse(Ui.KuggBanner.Version) > running;
     }
 
-    private static async Task<Instance?> ReadInstanceAsync(HttpClient http, string serverUrl, CancellationToken cancellationToken)
+    internal static async Task<Instance?> ReadInstanceAsync(HttpClient http, string serverUrl, CancellationToken cancellationToken)
     {
         try
         {
@@ -113,7 +136,11 @@ public static class KuggLocalHost
             var home = doc.RootElement.TryGetProperty("homeDirectory", out var folder) ? folder.GetString() : null;
             Guid? build = doc.RootElement.TryGetProperty("dashboardBuild", out var id)
                 && id.ValueKind == JsonValueKind.String && id.TryGetGuid(out var guid) ? guid : null;
-            return new(version, managed, home, build);
+            Guid? session = doc.RootElement.TryGetProperty("localSession", out var local)
+                && local.ValueKind == JsonValueKind.String && local.TryGetGuid(out var key) ? key : null;
+            return new(version, managed, home, build, session,
+                doc.RootElement.TryGetProperty("container", out var container) && container.ValueKind == JsonValueKind.True,
+                !doc.RootElement.TryGetProperty("ownRunner", out var runner) || runner.ValueKind != JsonValueKind.False);
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
@@ -201,45 +228,5 @@ public static class KuggLocalHost
             }
         }
         return null;
-    }
-
-    private static async Task<Instance?> WaitForServerAsync(HttpClient http, string serverUrl, TimeSpan timeout, CancellationToken cancellationToken)
-    {
-        var deadline = DateTimeOffset.UtcNow + timeout;
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (await ReadInstanceAsync(http, serverUrl, cancellationToken) is { Managed: true, IsCurrentBuild: true } instance)
-                return instance;
-            await Task.Delay(PollInterval, cancellationToken);
-        }
-        return null;
-    }
-
-    private static void StartDetachedServer(int port, string? repoRoot, string logPath)
-    {
-        var (fileName, prefix) = SelfInvocation();
-        var windows = OperatingSystem.IsWindows();
-        var start = new ProcessStartInfo(fileName)
-        {
-            WorkingDirectory = Path.GetDirectoryName(logPath) ?? Environment.CurrentDirectory,
-            UseShellExecute = windows,
-            WindowStyle = ProcessWindowStyle.Hidden,
-            CreateNoWindow = !windows,
-        };
-        foreach (var arg in prefix) start.ArgumentList.Add(arg);
-        start.ArgumentList.Add("serve");
-        start.ArgumentList.Add("--cli-managed");
-        start.ArgumentList.Add("--port");
-        start.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
-        if (!string.IsNullOrWhiteSpace(repoRoot))
-        {
-            start.ArgumentList.Add("--repo");
-            start.ArgumentList.Add(repoRoot);
-        }
-        start.ArgumentList.Add("--log");
-        start.ArgumentList.Add(logPath);
-
-        using var child = Process.Start(start) ?? throw new InvalidOperationException($"Could not start local Kugg server ({fileName}).");
     }
 }

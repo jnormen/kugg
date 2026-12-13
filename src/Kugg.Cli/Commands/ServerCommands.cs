@@ -75,6 +75,7 @@ public sealed class StartCommand : AsyncCommand<StartSettings>
         }
 
         var display = KuggConfig.DisplayUrl(url);
+        if (ensured.Runtime != null) KuggTheme.Info(console, Markup.Escape($"{ensured.Runtime} · local runner"));
         var verb = ensured.StartedNow ? "Started" : "Already running";
         KuggTheme.Success(console, $"{verb}: [{KuggTheme.CyanHex}]{Markup.Escape(display)}[/] [{KuggTheme.MutedHex}](v{Markup.Escape(ensured.Version ?? "?")}, MCP: {Markup.Escape(display)}/mcp)[/]");
         return 0;
@@ -97,13 +98,37 @@ public sealed class DownCommand : AsyncCommand<DownSettings>
         var url = KuggConfig.LocalUrl(settings.Port ?? config.Port);
 
         using var http = CommandHelpers.CreateHttpClient();
-        if (await KuggLocalHost.ProbeAsync(http, url, ct) is null)
+        var instance = await KuggLocalHost.ReadInstanceAsync(http, url, ct);
+        if (instance is null)
         {
             KuggTheme.Info(console, $"No local Kugg server is running on {Markup.Escape(KuggConfig.DisplayUrl(url))}.");
             return 0;
         }
 
-        var stopped = await KuggLocalHost.StopLocalAsync(http, url, ct);
+        bool stopped;
+        if (instance.Session is Guid session)
+        {
+            try
+            {
+                var runtime = await LocalContainer.FindAsync(new Uri(url).Port, ct);
+                var id = await runtime.OwnedIdAsync(session, ct);
+                if (id == null)
+                {
+                    KuggTheme.Error(console, "This container belongs to a different Kugg installation.");
+                    return 1;
+                }
+                await runtime.StopAsync(id, ct);
+                stopped = true;
+            }
+            catch (InvalidOperationException error)
+            {
+                KuggTheme.Error(console, Markup.Escape(error.Message));
+                return 1;
+            }
+        }
+        else
+            stopped = instance.Managed == true && instance.HomeDirectory == KuggHome.Directory
+                && await KuggLocalHost.StopLocalAsync(http, url, ct);
         if (stopped)
             KuggTheme.Success(console, $"Stopped local Kugg server on [{KuggTheme.SkyHex}]{Markup.Escape(KuggConfig.DisplayUrl(url))}[/]. Boards and cards stay on disk.");
         else
@@ -324,7 +349,7 @@ public sealed class StatusCommand : AsyncCommand<StatusSettings>
         var config = KuggConfig.Load();
         var url = config.ResolveServerUrl(settings.Server);
         var display = KuggConfig.DisplayUrl(url);
-        var mode = KuggConfig.IsLocal(url) ? "local · auto-start" : "remote";
+        var mode = config.AutoStart(settings.Server) ? "local · Docker / Podman" : "configured server";
 
         if (!KuggTheme.InShell) KuggBanner.WriteCompact(console, display);
 

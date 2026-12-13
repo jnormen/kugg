@@ -240,6 +240,14 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 <p>Hämta inspiration från <a href="https://github.com/google-research/harness2">Harness²</a>. Prova alternativa kombinationer av instruktioner, skills och modeller på samma uppgift i en isolerad kopia. Jämför kvalitet, omtag och kostnad inom en vald budget.</p>
 <p>Visa förslaget som en ändring av tavlans konfiguration. Ägaren väljer vad som ska publiceras. Pågående kort behåller sin sparade version.</p></div>
 </div>
+<h3 id="serverimage">Samma server lokalt och i drift</h3>
+<p><strong>Förberett för nästa release.</strong> Klicka på versionen vid Kugg för att se serveradress, miljö och körläge. Byggflödet provar en serverimage för Linux AMD64 och ARM64 och publicerar den på GHCR med samma versionsnummer som CLI och runner. Verifiera båda arkitekturerna och anonym hämtning efter första publiceringen.</p>
+<ol>
+<li><strong>Byggt lokalt.</strong> <code>kugg dashboard</code> startar servern i Docker eller Podman och en separat lokal arbetare. Från källkod byggs imagen lokalt. Installerat CLI hämtar motsvarande version. En vald server via <code>kugg connect</code> används direkt. Prova migrering av befintliga arbetsytor och åtkomst till lokala verktyg som nästa steg.</li>
+<li><strong>Prova hela vägen.</strong> Kör en separat arbetare mot en server utan Git. Kontrollera ett jobb med ändringar, granska sparad diff när arbetaren är offline och återuppta efter omstart. Prova även ett jobb utan repo.</li>
+<li><strong>Förslag för team.</strong> Låt Connections ge åtkomst via GitHub App eller Azure Repos med Entra. Välj tillåtna repon i arbetsytan. Knyt ett jobb till rätt repo, fråga vid tvekan och låt jobb utan repo gå direkt vidare. Kräv identifierade arbetare och begränsa åtkomst per uppdrag före delad drift.</li>
+</ol>
+<p>Se <a href="https://docs.warp.dev/factories/integrations/github/">Warps val av repon</a> och <a href="https://machinist.sh/">Machinists arbetare</a>.</p>
 <h3 id="delad-drift">Inför delad drift</h3>
 <p>Prova följande två delar med Aspire. Teknikvalen är förslag och behöver utvärderas tillsammans med <a href="#lagen">de två driftlägena</a>.</p>
 <div class="pair">
@@ -254,6 +262,7 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 <h2 id="mal">Målbild</h2>
 <p><strong>Ett fristående Kugg i <a href="https://github.com/jnormen/kugg">jnormen/kugg</a>.</strong> Källkod, tester, handbok, mallar, byggverktyg och Aspire ska fungera från en enda klon. <a href="#flytt">Flyttprovet</a> avgör när beroendena är borta.</p>
 <p><strong>Mål för dashboarden.</strong> En produktägare ska kunna hitta ett väntande beslut, se vad som kräver godkännande och svara utan att tappa sitt urval. Nästa användarprov ska även kontrollera att en operatör kan välja rätt tavla och mottagarkolumn på telefon.</p>
+<p><strong>Mål för drift.</strong> Använd <a href="#serverimage">samma versionerade serverimage</a> på utvecklarens dator och i klustret. Arbetaren hämtar kod och skickar tillbaka resultat och diff. Tavlans steg avgör om en pull request eller merge ingår. Git-leverantören kontrollerar rättigheterna.</p>
 <h3>Vad startar jobbet?</h3>
 <div class="pair">
 <div><strong>Manuellt · fungerar i dag</strong><p>Dashboard eller CLI / MCP → vald tavla → markerad ingångskolumn → första steget. Inga anslutningar behövs.</p></div>
@@ -281,14 +290,14 @@ flowchart TD
 </pre>
 <figcaption>Föreslagen utvecklingsmiljö. Båda lägena använder samma dashboard, CLI, MCP och körprotokoll för arbetare. Det skyddade läget ska gå att prova på en enda dator.</figcaption>
 </figure>
-<div class="panel verdict"><strong>I dag</strong><p>Den lokala servern använder filer, en kö som återskapas från korten och SignalR för aviseringar. Den kan köra en inbyggd arbetare. Containeralternativet skiljer servern från arbetarna. <a href="#kvar">Nästa steg</a> beskriver vad som krävs för delad drift.</p></div>
+<div class="panel verdict"><strong>I dag</strong><p>Den lokala servern använder filer, en kö som återskapas från korten och SignalR för aviseringar. CLI:t startar en container med separat arbetare. Direktstart med <code>kugg serve</code> har en inbyggd arbetare. <a href="#kvar">Nästa steg</a> beskriver vad som krävs för delad drift.</p></div>
 <h2 id="malet">Tio mål och hur vi verifierar dem</h2>
 <p>Användaren bestämmer sin factory i YAML. Samma motor kör egna tavlor med eller utan kodrepo. Tavlans konfiguration styr steg, medlemmar, skills, modeller, triggers och rutter. Ett kort behåller den version det startade med.</p>
 <p class="quiet">Lägg till datum, revision, miljö och observerat resultat vid nya prov. Skilj på automatiserade prov med lokala testagenter och installationer hos ett team.</p>
 <div class="scroll"><table>
 <thead><tr><th>Mål</th><th>Vad ska fungera?</th><th>Vad finns i dag?</th><th>Nästa kontroll</th></tr></thead>
 <tbody>
-<tr id="mal-m1"><th scope="row">M1</th><td>Servern kan köras utan klon eller agent-CLI.</td><td>Containerimagen använder externa arbetare. Lokal standardstart kan även köra en inbyggd arbetare. Podman har tidigare provats på Mac och Windows.</td><td>Kör ett kort med server och utcheckning på olika datorer efter behörighetsprovet.</td></tr>
+<tr id="mal-m1"><th scope="row">M1</th><td>Servern kan köras utan klon eller agent-CLI.</td><td>Containerimagen använder externa arbetare. CLI:t startar en separat arbetare. Podman har tidigare provats på Mac och Windows.</td><td>Kör ett kort med server och utcheckning på olika datorer efter behörighetsprovet.</td></tr>
 <tr id="mal-m2"><th scope="row">M2</th><td>Personliga arbetare använder utvecklarens lokala agent-CLI och repo.</td><td>Personliga kort och teamkort kan styras till olika arbetare. En tavla med <code>repository: none</code> behöver ingen utcheckning.</td><td>Kör uppgifter med och utan Git. Kontrollera vilken arbetare som tog varje steg.</td></tr>
 <tr id="mal-m3"><th scope="row">M3</th><td>MCP kan starta, följa och besvara kort.</td><td><code>kugg mcp</code> förmedlar anrop. <code>wait_card</code> kan strömma förlopp och lämnar tillbaka positionen för nästa anrop.</td><td>Prova Claude Code och Copilot CLI i riktiga sessioner. Notera hur varje klient visar en fråga.</td></tr>
 <tr id="mal-m4"><th scope="row">M4</th><td>Samma fråga kan besvaras i webben och från ett CLI.</td><td>Kortets fråga sparas på servern. Arbetaren kan ta annat arbete medan kortet väntar.</td><td>Svara från båda håll. Kontrollera att bara det första giltiga svaret används och att arbetet fortsätter en gång.</td></tr>
@@ -326,7 +335,7 @@ flowchart TD
 <pre>./start.ps1 dashboard   # PowerShell
 ./start.sh dashboard    # macOS eller Linux
 aspire run              # AppHost med telemetri</pre>
-<p>Startskripten använder den inbyggda arbetaren på port 5171. Aspire startar Kugg på port 5180. För en <a href="architecture.md#the-server-in-a-container">server i container med separata arbetare</a> bygger du från samma katalog med <code>docker build -t kugg-server .</code></p>
+<p>Startskripten startar servern i Docker eller Podman på port 5171 och en separat arbetare på datorn. Volymen är beständig. Tidigare lokala arbetsytor ligger kvar separat och flyttas inte automatiskt. Aspire startar Kugg på port 5180. För en <a href="architecture.md#the-server-in-a-container">server i container med separata arbetare</a> bygger du från samma katalog med <code>docker build -t kugg-server .</code></p>
 
 <h3 id="tavelprov">Manuellt prov av tavlan</h3>
 <ol>

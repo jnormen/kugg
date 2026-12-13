@@ -40,7 +40,7 @@ public sealed class InitCommand : AsyncCommand<InitSettings>
         WriteSection(console, "2. MCP registration", report.McpClients);
 
         if (!settings.NoStart)
-            await EnsureServerReadyAsync(console, serverUrl, displayUrl, ct);
+            await EnsureServerReadyAsync(console, serverUrl, displayUrl, config.AutoStart(), ct);
 
         WriteNextSteps(console);
         return 0;
@@ -67,13 +67,13 @@ public sealed class InitCommand : AsyncCommand<InitSettings>
         }
     }
 
-    private static async Task EnsureServerReadyAsync(IAnsiConsole console, string serverUrl, string displayUrl, CancellationToken ct)
+    private static async Task EnsureServerReadyAsync(IAnsiConsole console, string serverUrl, string displayUrl, bool autoStart, CancellationToken ct)
     {
         console.WriteLine();
         console.MarkupLine($"[bold {KuggTheme.PurpleHex}]3. Kugg server[/]");
         using var http = CommandHelpers.CreateHttpClient();
         var git = await KuggServerClient.DetectGitContextAsync(Environment.CurrentDirectory, ct);
-        var ensured = await KuggLocalHost.EnsureRunningAsync(http, serverUrl, git.Root, cancellationToken: ct);
+        var ensured = await KuggLocalHost.EnsureRunningAsync(http, serverUrl, git.Root, cancellationToken: ct, autoStart: autoStart);
         if (ensured.Ready)
         {
             var verb = ensured.StartedNow ? "Started" : "Connected to";

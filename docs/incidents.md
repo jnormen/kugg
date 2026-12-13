@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Closing the launching terminal stopped the local runner
+
+**What happened.** The first detached worker survived repeated dashboard commands within a shell but disappeared when the terminal session closed. The container remained healthy with no worker to pick up cards.
+
+**Rule.** Separate the worker from the launching terminal on Unix. Check its process identity across launches and verify it exits when its server stops.
+
 ## Signals had a second board filter
 
 **What happened.** The header could show All boards while a local selection silently narrowed the map to one board.

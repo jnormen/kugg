@@ -8,7 +8,7 @@ public static class KuggCommandsIndex
     public static readonly IReadOnlyList<KuggCommandEntry> Commands =
     [
         new("run", "Start a new card on a board and stream it live in this terminal (0 tokens)."),
-        new("dashboard", "Open the Kugg board in your browser (auto-starts local server when local)."),
+        new("dashboard", "Open the configured server or start a local container and runner."),
         new("cards", "List cards across boards with stage, tool, cost and quick watch."),
         new("answer", "Answer a card waiting in Needs you (use --rework to request changes)."),
         new("resume", "Resume a failed, stopped or interrupted card."),
@@ -18,7 +18,7 @@ public static class KuggCommandsIndex
         new("connect", "Point kugg CLI and MCP at a remote Kugg server URL, or 'local'."),
         new("update", "Check for and install a newer version of the kugg CLI."),
         new("init", "Re-run setup: refresh /factory skill and MCP registration (supports --server / --http)."),
-        new("start", "Start the local Kugg server in the background."),
+        new("start", "Start the local server with Docker or Podman and a separate runner."),
         new("down", "Stop the local Kugg server. Boards and cards stay on disk."),
         new("serve", "Run Kugg server in the foreground."),
         new("runner", "Run a local Kugg worker against a shared remote Kugg server."),

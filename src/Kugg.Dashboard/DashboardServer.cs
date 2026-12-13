@@ -72,6 +72,8 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         ?? assembly.GetName().Version?.ToString() ?? "";
 
     internal bool CliManaged { get; init; }
+    private static Guid? LocalSession { get; } =
+        Guid.TryParseExact(Environment.GetEnvironmentVariable("KUGG_LOCAL_SESSION"), "N", out var id) ? id : null;
     internal string Version { get; init; } = CurrentVersion;
 
     /// <summary>What a host adds to the dashboard's own services before it starts: Kugg.Server
@@ -399,6 +401,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     {
         var request = context.Request;
         var isRunnerPoll = request.Path.Equals(RunnerTakePath, StringComparison.OrdinalIgnoreCase);
+        if (isRunnerPoll && LocalSession is Guid session) context.Response.Headers["X-Kugg-Session"] = session.ToString("N");
         if (!isRunnerPoll) Interlocked.Increment(ref _requests);
         // Only the address the dashboard is served on: a page that rebinds its own name to this
         // machine still cannot read the boards.

@@ -39,6 +39,49 @@ public sealed class KuggCliTests : IDisposable
     }
 
     [Fact]
+    public async Task ConfiguredLoopbackTunnelDoesNotStartOrUpgradeLocalServices()
+    {
+        const string url = "http://127.0.0.1:5180/";
+        var config = new KuggConfig(url);
+        Assert.False(config.AutoStart());
+        Assert.False(new KuggConfig().AutoStart(url));
+        Assert.True(config.AutoStart("local"));
+        Assert.True(new KuggConfig().AutoStart());
+        using var http = new HttpClient(new StubHttpHandler(request =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Equal(url + "api/instance", request.RequestUri!.AbsoluteUri);
+            return new(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"dashboard":"kugg","version":"0.1.1","cliManaged":true}""")
+            };
+        }));
+        var result = await KuggLocalHost.EnsureRunningAsync(http, url, null, _tempHome, TestContext.Current.CancellationToken,
+            requireCurrentBuild: true, autoStart: config.AutoStart());
+        Assert.True(result.Ready);
+        Assert.False(result.StartedNow);
+        Assert.Null(result.Runtime);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_tempHome));
+    }
+
+    [Fact]
+    public void PackagedCliUsesMatchingRegistryVersionAndRequiresExternalWorkers()
+    {
+        var tool = new LocalContainer("docker", 5171, null);
+        Assert.Equal($"ghcr.io/jnormen/kugg-server:{KuggBanner.Version}", tool.Image);
+        var instance = new KuggLocalHost.Instance(KuggBanner.Version, false, Container: true, OwnRunner: false);
+        Assert.True(instance.MatchesImage);
+        Assert.False((instance with { Version = "99.0.0" }).MatchesImage);
+        Assert.False((instance with { OwnRunner = true }).MatchesImage);
+        Assert.False((instance with { Container = false }).MatchesImage);
+        File.WriteAllText(Path.Combine(_tempHome, "Dockerfile"), "");
+        File.WriteAllText(Path.Combine(_tempHome, "Kugg.slnx"), "");
+        Assert.Null(LocalContainer.SourceRoot(Path.Combine(_tempHome, "tools", "net11.0", "any")));
+        var bin = Path.Combine(_tempHome, "src", "Kugg.Cli", "bin", "Release", "net11.0");
+        Assert.Equal(_tempHome, LocalContainer.SourceRoot(bin));
+    }
+
+    [Fact]
     public void UpgradeLegacyNativeServerUsingThisFactoryHome()
     {
         const string url = "http://localhost:5171";

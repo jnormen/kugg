@@ -52,6 +52,11 @@ public sealed record KuggConfig(string? Server = null, int Port = DashboardAddre
         return uri.ToString().TrimEnd('/') + "/";
     }
 
+    // An explicitly configured URL may be a loopback tunnel to another machine.
+    internal bool AutoStart(string? serverOverride = null) =>
+        string.IsNullOrWhiteSpace(serverOverride) ? string.IsNullOrWhiteSpace(Server)
+            : serverOverride.Equals("local", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Effective server URL (always ends with '/'). Local mode uses 127.0.0.1 to avoid IPv6 localhost mismatches.</summary>
     public string ResolveServerUrl(string? serverOverride = null, int? portOverride = null)
     {

@@ -252,13 +252,15 @@ Open this handbook from a terminal with `kugg dashboard` and select **Guide**. U
 
 ## Open the default board
 
-With the standalone Kugg CLI (`Kugg.Cli`), run `kugg dashboard` to open Workspaces. The local server can run without Docker. Running `kugg` alone opens the command menu.
+With the standalone Kugg CLI (`Kugg.Cli`), run `kugg dashboard` to open Workspaces. Start Docker or Podman first. The CLI starts the local server in a container and runs the worker separately on your computer. Running `kugg` alone opens the command menu.
 
 ```powershell
 kugg dashboard
 ```
 
-Run `kugg init` to install or refresh the bundled `/factory` chat skill and configure MCP. The default local server has a built-in worker. For a container and a separate worker, see [Architecture](architecture.md#the-server-in-a-container). Use `kugg down` to stop the local CLI server. Boards and cards stay on disk.
+Select the version beside **Kugg** to open **About Kugg**. Check the server address and version before comparing two dashboards. **External runners only** means a separate runner must pick up the work. **Built-in runner enabled** means this server can also run jobs itself. The number in the header belongs to the server. Check your installed CLI separately with `kugg --version`.
+
+Run `kugg init` to install or refresh the bundled `/factory` chat skill and configure MCP. The container stores cards in a named volume. Existing native workspaces stay on disk and need a separate migration. For storage and native access, see [Architecture](architecture.md#the-server-in-a-container). Use `kugg down` to stop the local CLI server. Boards and cards stay on disk.
 
 Open `http://localhost:5171/` unless you chose another port. Each workspace owns its boards. Two workspaces can use the same board key. For example, `demo-workspace/dark-factory` and `support/dark-factory` identify different boards. Use the full ID in CLI commands and MCP calls. A local workspace created empty stays empty until you add a board.
 

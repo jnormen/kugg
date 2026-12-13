@@ -69,13 +69,13 @@ another machine without any port being opened on yours.
 
 ```mermaid
 flowchart TB
-    subgraph one["Local default (server + built-in OwnRunner)"]
+    subgraph one["Native foreground server (kugg serve)"]
         s1["Kugg.Server<br/>keeps the cards and runs an in-process OwnRunner"]
         a1["Agent CLI"]
         s1 -- "take, pulse, report" --> s1
         s1 -- "starts" --> a1
     end
-    subgraph two["External runners only (--runners)"]
+    subgraph two["Local CLI default and remote servers (--runners)"]
         s2["Kugg.Server --runners<br/>keeps the cards, runs nothing"]
         w2["Kugg.Runner<br/>runs the steps"]
         a2["Agent CLI"]
@@ -84,7 +84,7 @@ flowchart TB
     end
 ```
 
-| | Local default | External runners only |
+| | Native foreground | Container with separate workers |
 | --- | --- | --- |
 | Start | `Kugg.Server` | `Kugg.Server --runners` and `Kugg.Runner --server <address>` |
 | In-process `OwnRunner` enabled | Yes (external runners can still connect) | No (`--own-runner` re-enables it for local testing) |
@@ -358,7 +358,7 @@ server it runs, and a worker started by hand gets it from its environment
 
 ### With the standalone Kugg CLI (`Kugg.Cli`)
 
-**Built.** `Kugg.Cli` installs the `kugg` tool and runs locally without Docker.
+**Built.** `Kugg.Cli` installs the `kugg` tool. Local auto-start needs a running Docker or Podman engine.
 
 | Command | What it does |
 | --- | --- |
@@ -382,6 +382,38 @@ Set `KUGG_NUGET_FEED` to `off` to disable automatic checks, to an absolute direc
 
 **Built.** The image holds the server only: no Git, no agent CLI. It runs on Ubuntu as a user
 without root, hands every step to a worker, and keeps its data in `/data`.
+
+The release workflow builds and starts the server on Linux AMD64 and ARM64, checks the
+version, runner mode and health, then publishes those images under one version tag on GHCR.
+Use the exact tag from the release. For a release that includes a matching image, run
+
+    docker run -d --name kugg -p 127.0.0.1:5171:5171 -v kugg-data:/data "ghcr.io/jnormen/kugg-server:$(kugg --version)"
+
+The package owner must check [GHCR visibility](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
+after first publication. Test an anonymous pull before offering public installs.
+**Local auto-start.** `kugg dashboard`, `kugg start` and the auto-starting local clients use a server
+container and a detached host runner. The CLI tries Docker then Podman and remembers the chosen
+engine in `serve-<port>.engine` under the factory home. Keep using that engine and its local context
+to reach the same volume. The global tool pulls the matching version if absent. A CLI built in
+this checkout builds a development image from the solution root. Neither path mounts your Git
+checkouts or credentials. An explicit `--server <url>` or `kugg connect <url>` is connect-only
+for dashboard and MCP, including a loopback tunnel.
+
+**Storage.** A named volume per factory home and port holds `/data`. The CLI prints its name.
+`kugg down` stops the managed container, its runner exits and the volume remains. On a version
+change the CLI prepares the new image before stopping the previous managed server.
+Existing native workspaces and manually created volumes stay separate. There is no automatic
+migration. For the previous native data, run `kugg serve --port 5181` and open
+`kugg dashboard --server http://127.0.0.1:5181`. Stop that foreground process with Ctrl+C.
+Use this mode for features requiring host-local access, including credential tests and local skill scans.
+The container has no login. Keep its port on the trusted machine.
+
+**Worker lifetime.** The server receives a new session ID at launch. The worker checks it on
+poll responses and exits when the server disappears or changes. This guards against accidental
+port reuse. Shared installations still require authentication and authorization.
+Select the header version to check the running server and whether it requires external runners.
+
+To build from source instead, run
 
     docker build -t kugg-server .
     docker run -d --name kugg -p 127.0.0.1:5171:5171 -v kugg-data:/data kugg-server
@@ -438,7 +470,7 @@ flowchart TD
 | Built | Configurable boards, frozen card versions, runner queue, local file storage and SignalR | Test the same board key in two workspaces and reconnect a dashboard after an update. |
 | Built | Standalone `Kugg.Cli`, MCP bridge, `wait_card`, local server and external workers | The CLI runs and follows cards. Board creation and editing use the dashboard or YAML. |
 | Verified on GitHub Actions | CLI and worker packages | [Install from GitHub Releases](../README.md#installation). The main branch publishes the tested packages and CLI checksum manifest. |
-| Built locally | Server image | Build and test the [container](#the-server-in-a-container) separately. |
+| Release workflow configured | Server image | Verify both platforms in GHCR and an anonymous pull after first publication. |
 | Shared deployment | User and runner identities, server-side workspace and board permissions | Verify access for two users and two workspaces, including direct API, MCP, files and SignalR requests. |
 | Proposed shared storage | PostgreSQL through EF Core, transactional notification outbox and artifact storage | Import a file-backed factory, resume a waiting card, recover a lease after restart and restore a backup. |
 | Later | Hosted workers, issue intake and repository discovery | Decide the first external provider and execution environment separately. |
