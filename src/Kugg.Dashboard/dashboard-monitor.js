@@ -45,6 +45,7 @@ const actionIcon = name => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true
 
 // Filled icons for the menu tiles, on the same 24px grid. Kept apart from ICON for the same reason.
 const MENU_ICON = {
+  triggers: ICON.trigger,
   boards: '<rect x="3" y="3" width="5" height="18" rx="1.5"/><rect x="9.5" y="3" width="5" height="12" rx="1.5"/><rect x="16" y="3" width="5" height="15" rx="1.5"/>',
   jobs: '<rect x="3" y="4" width="4" height="4" rx="1"/><rect x="9" y="4" width="12" height="4" rx="1"/><rect x="3" y="10" width="4" height="4" rx="1"/>'
     + '<rect x="9" y="10" width="12" height="4" rx="1"/><rect x="3" y="16" width="4" height="4" rx="1"/><rect x="9" y="16" width="8" height="4" rx="1"/>',
@@ -59,6 +60,35 @@ const MENU_ICON = {
 }
 const menuIcon = name => '<svg viewBox="0 0 24 24" aria-hidden="true">' + MENU_ICON[name] + '</svg>'
 const buttonLabel = (name, label) => actionIcon(name) + '<span>' + esc(label) + '</span>'
+
+// Help opens outside the current editor. Only the workspace scope and a fixed handbook anchor travel.
+const handbookTopics = {
+  connections: ['connections-and-external-trigger-previews', 'Set up a connection'],
+  access: ['test-access-to-a-project', 'Test project access'],
+  external: ['preview-external-triggers', 'Preview external triggers'],
+  triggers: ['where-new-cards-come-in', 'Choose where cards enter'],
+  triggerOverview: ['manage-workspace-triggers', 'Manage workspace triggers'],
+  workspace: ['workspaces-own-the-boards', 'Choose workspace storage'],
+  templates: ['templates-and-updates', 'Manage template updates'],
+  repository: ['connect-a-repository', 'Connect a repository'],
+  board: ['create-or-copy-a-board', 'Create a board'],
+  agents: ['standalone-agents', 'Set up an agent'],
+  skills: ['assign-skills-and-edit-their-source', 'Choose a skill and its scope'],
+  quality: ['check-a-skill', 'Check a skill'],
+  optimize: ['optimize-a-skill', 'Optimize a skill'],
+  memory: ['remember-a-decision', 'Save a board decision'],
+  routes: ['route-and-approval-fields', 'Configure routes and approvals']
+}
+function handbookHelp(topic) {
+  const [anchor, title] = handbookTopics[topic]
+  const label = esc(title + ' · Open handbook in a new tab')
+  const scope = activeWorkspace ? '?scope=' + encodeURIComponent(activeWorkspace) : ''
+  return `<a class="handbook-help" href="/guide${scope}#${anchor}" target="_blank" rel="noopener noreferrer" aria-label="${label}" title="${label}">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.25"/><path d="M9.3 9a2.75 2.75 0 1 1 4.1 2.4c-.9.5-1.4 1-1.4 2.1M12 17v.1"/></svg></a>`
+}
+function dialogHeading(title, topic, id = '') {
+  return `<div class="help-heading"><h2${id ? ' id="' + esc(id) + '"' : ''}>${esc(title)}</h2>${handbookHelp(topic)}</div>`
+}
 
 // One request per click: the button shows that it works and ignores further clicks until the
 // request settles.
@@ -193,6 +223,7 @@ function initMonitor() {
     }
     editor.requested = monitorView === 'editor' && params.has('board') ? activeWorkspace + '/' + params.get('board') : ''
     editor.requestedColumn = editor.requested && params.get('column')
+    if (previous !== 'triggers' || monitorView !== 'editor') editor.triggerAction = null
     editor.requestedStep = editor.requested && params.get('step')
     // Each view draws the page body from scratch: what one view left there is never taken for another's.
     if (monitorView !== previous) {
@@ -202,7 +233,7 @@ function initMonitor() {
     }
     // A job's page belongs to the view it was opened from: another view closes it.
     if (open) closeDrawer()
-    document.body.classList.toggle('library-open', monitorView === 'skills' || monitorView === 'memory')
+    document.body.classList.toggle('library-open', ['skills','memory','connections','triggers'].includes(monitorView))
     const inSettings = settings.includes(monitorView)
     document.body.classList.toggle('monitor-open',monitorView !== 'boards')
     document.body.classList.toggle('settings-open',inSettings)
@@ -279,7 +310,7 @@ function renderMonitor(jobs) {
   $('monitor-scope').textContent=!loaded?'Loading…':activeWorkspace
     ? (boards.size===1?[...boards][0]:boards.size+' boards')
     : [repos.size===1?[...repos][0]:repos.size+' workspaces', boards.size===1?[...boards][0]:boards.size+' boards'].join(' / ')
-  if(monitorView==='connections') { FactoryConnections.render();return }
+  if(monitorView==='connections' || monitorView==='triggers') { FactoryConnections.render(monitorView);return }
   if(monitorView==='agents') { FactoryAgents.render();return }
   if(monitorView==='skills' || monitorView==='memory') {
     if (loaded) DashboardLibrary.render(data.repos.filter(r => r.workspaceId))
@@ -1036,7 +1067,7 @@ function openNewWorkspaceDialog(trigger,list) {
   dialog.setAttribute('aria-labelledby','ws-new-title')
   dialog.classList.add('ws-dialog')
   const copies=list.filter(ws=>ws.boards.length)
-  dialog.innerHTML='<form><h2 id="ws-new-title">New workspace</h2>'
+  dialog.innerHTML='<form>'+dialogHeading('New workspace','workspace','ws-new-title')
     +'<label><span>Name</span><input name="name" required maxlength="100" class="prose" placeholder="Workspace name"></label>'
     +'<label><span>Storage</span><select name="storage"><option value="global">Global · on this machine</option><option value="repo">Repo · create in a Git repository</option><option value="open">Repo · open existing workspace</option></select></label>'
     +'<label hidden><span data-folder-label>Repository folder</span><input name="repositoryFolder" class="mono" spellcheck="false"><small data-folder-hint></small></label>'
@@ -1105,7 +1136,7 @@ function openRenameDialog(trigger,ws) {
   dialog.setAttribute('aria-labelledby','rename-dialog-title')
   dialog.classList.add('ws-dialog')
   const imports=ws.availableTemplates.filter(id=>!ws.boards.includes(id))
-  dialog.innerHTML='<form><h2 id="rename-dialog-title">Edit workspace</h2>'
+  dialog.innerHTML='<form>'+dialogHeading('Edit workspace','templates','rename-dialog-title')
     +'<label><span>Name</span><input name="name" required maxlength="100" class="prose"></label>'
     +'<div class="ws-template">'+inheritanceControl()
     +'<div data-links><label><span>Template</span><select name="template">'+workspaceTemplateOptions(ws)+'</select></label>'
@@ -1177,9 +1208,9 @@ function openRepositoryDialog(trigger,onAdded) {
   const dialog=document.createElement('dialog')
   dialog.className='skill-editor'
   dialog.setAttribute('aria-labelledby','repo-dialog-title')
-  dialog.innerHTML='<form><h2 id="repo-dialog-title"></h2><label><span>Folder on the Kugg server <small>a folder inside a Git checkout visible to the server; if another workspace has it, it moves here</small></span><input name="path" required class="mono" placeholder="~/src/orders-api" spellcheck="false"></label><p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn">Cancel</button></footer></form>'
+  dialog.innerHTML='<form>'+dialogHeading('Add a repository to '+trigger.dataset.name,'repository','repo-dialog-title')
+    +'<label><span>Folder on the Kugg server <small>a folder inside a Git checkout visible to the server; if another workspace has it, it moves here</small></span><input name="path" required class="mono" placeholder="~/src/orders-api" spellcheck="false"></label><p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn">Cancel</button></footer></form>'
   const form=dialog.querySelector('form'), status=form.querySelector('[role=status]'), save=form.querySelector('[type=submit]')
-  dialog.querySelector('h2').textContent='Add a repository to '+trigger.dataset.name
   save.innerHTML=buttonLabel('plus','Add repository')
   form.querySelector('footer [type=button]').onclick=()=>dialog.close()
   dialog.onclose=()=>{dialog.remove();if(trigger.isConnected)trigger.focus()}

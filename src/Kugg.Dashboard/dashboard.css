@@ -898,6 +898,8 @@ body>header {grid-row:1;grid-column:1/-1}
 .factory-rail {grid-column:1;grid-row:2/4;width:64px;display:flex;flex-direction:column;background:var(--panel);border-right:1px solid var(--line);padding:18px 10px 12px;overflow:hidden}
 .rail-wide .factory-rail {width:196px}
 #factory-links {display:flex;flex-direction:column;gap:6px}
+.rail-divider {border-top:1px solid var(--line);margin:5px 6px}
+@media(max-height:720px){.rail-divider {margin:0 6px}}
 .factory-rail a,.factory-rail button {display:flex;align-items:center;gap:12px;width:100%;padding:0;color:var(--muted);font:600 13px/1.3 "Segoe UI",system-ui,sans-serif;text-decoration:none;background:none;border:0;border-radius:10px;cursor:pointer;white-space:nowrap}
 .rail-tile {flex:none;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;background:var(--sunken)}
 .rail-tile svg {width:20px;height:20px;fill:currentColor}
@@ -1040,6 +1042,13 @@ body.monitor-open .layout {grid-template-columns:minmax(0,1fr)}
   @starting-style { .skill-editor[open] {transform:none} .skill-editor label:not([hidden]) {transform:none} }
 }
 .skill-editor h2 {margin:0 0 14px;font-size:19px}
+.help-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px}
+.skill-editor .help-heading h2 {min-width:0;margin:0;overflow-wrap:anywhere}
+a.handbook-help {display:inline-grid;place-items:center;vertical-align:middle;flex:none;width:30px;height:30px;border-radius:50%;color:var(--muted);text-decoration:none}
+.handbook-help svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+a.handbook-help:hover,a.handbook-help:focus-visible {background:var(--accent-soft);color:var(--accent)}
+a.handbook-help:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+@media(pointer:coarse) {a.handbook-help {width:40px;height:40px}}
 .skill-editor label {display:grid;gap:5px;margin:12px 0}
 .skill-editor label[hidden] {display:none}
 .skill-editor input,.skill-editor textarea {background:var(--sunken);color:var(--text);border:1px solid var(--line-strong);border-radius:6px;padding:9px;font:13px/1.5 var(--mono);resize:vertical}

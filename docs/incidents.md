@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## An empty connection got stuck in YAML
+
+**What happened.** Opening YAML on a new Jira or Azure DevOps connection produced empty fields. Returning to Form applied the validation for a saved connection and rejected the editor's own template.
+
+**Rule.** Switching views must preserve incomplete fields and automatic IDs. Reject unknown or duplicate YAML keys before populating the form. Require a complete connection on save and workspace load. Test both providers with empty and partially edited drafts.
+
 ## A reserved Jira source appeared as a configured preview
 
 **What happened.** The dashboard parity test caught a bare `jira` source being relabeled as a preview. The display looked only at the provider name and ignored the absence of settings.

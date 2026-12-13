@@ -257,6 +257,12 @@ function drawEditor() {
     $('be-canvas')?.querySelector('.lane.be-sel')?.scrollIntoView({block:'nearest',inline:'nearest'})
     $('be-form')?.querySelector('[data-external]')?.scrollIntoView({block:'nearest'})
   }
+  if (editor.triggerAction) {
+    const action = editor.triggerAction
+    editor.triggerAction = null
+    if (editor.board === action.id && target === action.column && index >= 0)
+      action.open(editor.model.columns[index])
+  }
   if (step) $('be-canvas')?.querySelector('.be-step.be-sel')?.scrollIntoView({block:'nearest',inline:'nearest'})
 }
 
@@ -953,10 +959,20 @@ const triggerSources = [
   ['dashboard', 'The dashboard', 'Start under Jobs, and New card on the board.'],
 ]
 
+function takeTriggerSource(column,source) {
+  for (const other of editor.model.columns)
+    if (other !== column) other.triggers = (other.triggers || []).filter(t => t.source !== source)
+}
+
+function addTriggerSource(column,source) {
+  takeTriggerSource(column,source)
+  column.triggers.push({source,settings:null})
+  changed({inspector:true})
+}
+
 function triggerFields(column) {
   const triggers = column.triggers || (column.triggers = [])
   const holder = source => editor.model.columns.find(c => c !== column && (c.triggers || []).some(t => t.source === source))
-  const take = source => { for (const other of editor.model.columns) if (other !== column) other.triggers = (other.triggers || []).filter(t => t.source !== source) }
   const free = triggerSources.map(([s]) => s).filter(s => !triggers.some(t => t.source === s))
   const rows = triggers.map((trigger, i) => {
     const remove = async () => {
@@ -976,16 +992,11 @@ function triggerFields(column) {
       .map(([s, label]) => [s, label + (holder(s) ? ` (moves it from ${holder(s).name})` : '')])
     return `<div class="be-card"><div class="be-card-head"><span class="ico">${triggerIcon(trigger.source)}</span><b>${esc(triggerCaption(trigger))}</b>
         <span class="be-order">${act('', remove, {symbol: 'trash', tone: 'quiet', title: 'Remove trigger'})}</span></div>
-      ${field('Source', trigger.source, v => { take(v); trigger.source = v; changed({inspector: true}) },
+      ${field('Source', trigger.source, v => { takeTriggerSource(column,v); trigger.source = v; changed({inspector: true}) },
         {options, hint: triggerSources.find(([s]) => s === trigger.source)?.[2] || ''})}</div>`
   }).join('')
-  const add = () => {
-    const source = free.find(s => !holder(s)) || free[0]
-    take(source)
-    triggers.push({source, settings: null})
-    changed({inspector: true})
-  }
-  return `<h3 class="be-h">Triggers <small>where new cards come in</small></h3>
+  const add = () => addTriggerSource(column,free.find(s => !holder(s)) || free[0])
+  return `<h3 class="be-h">Triggers <small>where new cards come in</small> ${handbookHelp('triggers')}</h3>
     ${rows || '<p class="metric-note">No trigger: cards reach this column only by a route.</p>'}
     <div class="be-actions" data-external>
       ${free.length ? act('Trigger', add, {symbol: 'plus'}) : ''}
@@ -1027,7 +1038,7 @@ function stepForm(step) {
     <h3 class="be-h">Members <small>skills and subagents that do the work</small></h3>
     ${step.agents.map((member, i) => memberForm(step, member, i)).join('') || '<p class="metric-note">No member yet: add a member and assign its skill.</p>'}
     <div class="be-actions">${act('Member', () => addMember(step), {symbol: 'plus'})}</div>
-    <h3 class="be-h">Routes <small>where each outcome sends the card</small></h3>
+    <h3 class="be-h">Routes <small>where each outcome sends the card</small> ${handbookHelp('routes')}</h3>
     <p class="metric-note">A member picks one outcome by its description. The first route in the list wins when members disagree. Any member can also ask you (ASK) without a route. A single route named <code>completed</code> needs no choice.</p>
     ${step.routes.map((route, i) => routeForm(step, route, i)).join('')}
     <div class="be-actions">${act('Route', () => { step.routes.push({outcome: step.routes.length ? '' : 'completed', when: null, to: '', approval: null}); changed({inspector: true}) }, {symbol: 'plus'})}</div>
@@ -1393,7 +1404,7 @@ async function openNewBoard(trigger) {
   const dialog = document.createElement('dialog')
   dialog.className = 'skill-editor'
   dialog.setAttribute('aria-labelledby', 'be-new-title')
-  dialog.innerHTML = `<form><h2 id="be-new-title">New board</h2>
+  dialog.innerHTML = `<form>${dialogHeading('New board','board','be-new-title')}
     <label><span>Name</span><input name="name" class="prose" required maxlength="100" placeholder="Support triage"></label>
     <label><span>ID <small>the board’s folder in the workspace and how commands name the board</small></span><input name="id" required maxlength="60" pattern="[A-Za-z][A-Za-z0-9_\\-]*" class="mono"></label>
     <fieldset class="be-set"><legend>Start from</legend>

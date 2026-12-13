@@ -299,7 +299,7 @@ const DashboardLibrary = (() => {
       return `<section class="lib-check"><div><h3>Validation</h3><span>≈ ${estimatedTokens.toLocaleString()} tokens · instructions only</span></div>
         ${errors.length ? issues('Needs attention',errors) : '<p class="lib-success">No header or reference errors found.</p>'}
         ${issues('Suggestions',advice)}</section>
-        <section class="lib-check"><div><h3>Security</h3>${catalog.scanner ? `<button class="btn" data-scan ${disabled}>Scan</button><button class="btn quiet" data-scan-all title="Scan every skill in the selected source, including hidden search results" ${disabled}>Scan all (${items.length})</button>` : ''}</div>
+        <section class="lib-check"><div><h3>Security</h3>${handbookHelp('quality')}${catalog.scanner ? `<button class="btn" data-scan ${disabled}>Scan</button><button class="btn quiet" data-scan-all title="Scan every skill in the selected source, including hidden search results" ${disabled}>Scan all (${items.length})</button>` : ''}</div>
         <p class="metric-note">SkillSpector ${esc(catalog.scannerVersion)} · No model calls. Dependency names and versions may be sent to OSV.dev.</p>
         ${catalog.scanner ? '<div data-report role="status">Reading last scan…</div>' :
           catalog.shared ? '<p>Scanner unavailable. Ask the server administrator to configure SkillSpector.</p>' :
@@ -416,7 +416,7 @@ const DashboardLibrary = (() => {
       const saveOptions = destinations.map(([key]) => [key, (key === selected.scope ? 'Edit ' : 'New copy · ') + scopeName(key)])
       const chosen = !memory && !create && selected.scope === 'global' && destinations.some(([key]) => key === 'workspace')
         ? 'workspace' : selected?.scope
-      pane.innerHTML = `<form class="lib-editor"><div class="lib-title"><h2>${create ? 'New' : 'Edit'} ${what}</h2></div>
+      pane.innerHTML = `<form class="lib-editor"><div class="lib-title"><h2>${create ? 'New' : 'Edit'} ${what}</h2>${handbookHelp(memory ? 'memory' : 'skills')}</div>
         ${memory ? `<p class="metric-note">${esc(board.workspaceName)}</p>` : create ? '' :
           destinations.length > 1 ? `<label>Save to<select name="scope">${options(saveOptions,chosen)}</select></label>`
           : `<b>${esc(scopeName(selected.scope))}</b>`}
@@ -506,7 +506,7 @@ const DashboardLibrary = (() => {
       const dialog = document.createElement('dialog')
       dialog.className = 'skill-editor'
       dialog.setAttribute('aria-labelledby','lib-upload-title')
-      dialog.innerHTML = `<form><h2 id="lib-upload-title">${item ? 'Upload files to '+esc(item.id) : 'Upload skills'}</h2>
+      dialog.innerHTML = `<form>${dialogHeading(item ? 'Upload files to '+item.id : 'Upload skills','skills','lib-upload-title')}
         ${item ? `<p>${esc(scopeName(item.scope))}</p>` : destination(filter.value || 'workspace')}
         <div class="lib-target" aria-live="polite"></div>
         <p class="metric-note">${item ? 'Upload SKILL.md or companion files.' : 'Each Markdown file becomes a skill in this folder.'} Matching files will be replaced.</p>

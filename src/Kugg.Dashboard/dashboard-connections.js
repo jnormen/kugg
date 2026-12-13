@@ -16,11 +16,11 @@ const FactoryConnections = (() => {
     if (!response.ok) throw Error(await response.text() || 'Could not complete the request.')
     return response.json()
   }
-  function dialog(title, html, label) {
+  function dialog(title, html, label, topic) {
     const d = document.createElement('dialog')
     d.className = 'skill-editor ag-dialog cx-dialog'
     d.setAttribute('aria-label', title)
-    d.innerHTML = `<form autocomplete="off"><h2>${esc(title)}</h2>${html}
+    d.innerHTML = `<form autocomplete="off">${dialogHeading(title, topic)}${html}
       <p class="ag-error" role="alert"></p>
       <footer><button class="btn primary" type="submit">${esc(label)}</button>
         <button class="btn" type="button" data-cancel>Cancel</button></footer></form>`
@@ -53,7 +53,7 @@ const FactoryConnections = (() => {
       <label data-client>Client ID<input autocomplete="off"></label>
       <label><span data-secret-label></span><input data-secret type="password" autocomplete="new-password" required></label>
       <p class="ag-caption">${jira ? 'Use read:jira-work. Service credentials are exchanged at auth.atlassian.com. Personal Jira API tokens are not supported.' : 'Use a short-lived token scoped to this organization with Work Items (Read).'}</p>
-      <div role="status" class="cx-result"></div>`, rule ? 'Preview' : 'Test access')
+      <div role="status" class="cx-result"></div>`, rule ? 'Preview' : 'Test access', 'access')
     const method = find('[data-method]'), client = find('[data-client] input'), secret = find('[data-secret]')
     method.onchange = () => {
       const service = method.value === 'service-account'
@@ -116,7 +116,7 @@ const FactoryConnections = (() => {
         <label><span data-project-label></span><input data-project></label>
       </section>
       <label hidden data-code>Connection YAML<textarea spellcheck="false" rows="11"></textarea></label>
-      ${item ? `<code class="lib-path">${esc(item.path)}</code>` : ''}`, 'Save connection')
+      ${item ? `<code class="lib-path">${esc(item.path)}</code>` : ''}`, 'Save connection', 'connections')
     const provider = find('[data-provider]'), name = find('[data-name]'), id = find('[data-id]'), yaml = find('textarea')
     const project = find('[data-project]'), cloud = find('[data-cloud]'), org = find('[data-org]')
     const link = find('[data-project-link]'), use = find('[data-use-link]')
@@ -163,51 +163,142 @@ const FactoryConnections = (() => {
       provider.onchange()
     }
     fill(item?.definition || {id:'',spec:{name:'',provider:initialProvider,project:''}})
-    function body() {
+    function body(saving = false) {
+      if (saving && link.value.trim()) throw Error('Choose Use link or clear the link in Form before saving.')
       if (find('[data-fields]').hidden) return {yaml:yaml.value}
-      if (link.value.trim()) throw Error('Choose Use link or clear the link before saving.')
       const spec = {name:name.value.trim(), provider:provider.value, project:project.value.trim()}
       if (spec.provider === 'jira') spec.cloudId = cloud.value.trim()
       else spec.organization = org.value.trim()
       return {definition:{kind:'Connection',id:id.value.trim(),spec}}
     }
+    let displayedYaml
     for (const button of d.querySelectorAll('[data-mode]')) button.onclick = () => run(button, async () => {
       if (button.getAttribute('aria-pressed') === 'true') return
       const code = button.dataset.mode === 'yaml'
-      if (code && !link.value && !item && !name.value && !id.value && !project.value && !cloud.value && !org.value)
-        yaml.value = `kind: Connection\nid: \nspec:\n  name: \n  provider: ${provider.value}\n  project: \n  ${provider.value === 'jira' ? 'cloudId' : 'organization'}: \n`
-      else {
-        const response = await post('format',body())
-        if (code) yaml.value = response.yaml
-        else { fill(response.definition); autoId = false }
+      if (code) {
+        yaml.value = (await post('format',body())).yaml
+        displayedYaml = yaml.value
+      } else if (yaml.value !== displayedYaml) {
+        const {definition} = await post('format',body())
+        const pendingLink = definition.spec.provider === provider.value ? link.value : ''
+        if (definition.id !== id.value) autoId = false
+        fill(definition)
+        link.value = pendingLink
       }
       find('[data-fields]').hidden = code
       find('[data-code]').hidden = !code
       for (const mode of d.querySelectorAll('[data-mode]')) mode.setAttribute('aria-pressed',String(mode === button))
     })
     d.save = async () => {
-      const {id} = await post('save',{...(item ? ref(item) : {}), ...body()})
+      const {id} = await post('save',{...(item ? ref(item) : {}), ...body(true)})
       d.close()
       await refresh(id)
     }
   }
-  function render() {
+  const sourceName = key => ({dashboard:'Dashboard',mcp:'Agent CLI (MCP)'})[key] || providerName(key)
+  const editorLink = (board,column) => '#view-editor?' + new URLSearchParams({board,column})
+  // Only a click in this page can request a dialog. Following a URL just opens the column.
+  function openColumn(board, column, open) {
+    editor.triggerAction = {id:activeWorkspace + '/' + board, column, open}
+    location.hash = editorLink(board,column)
+  }
+
+  function addTrigger(catalog, filter) {
+    const boards = catalog.destinations.filter(b => b.columns.length)
+    const {d,find} = dialog('Add trigger', `
+      <label>Board<select data-board>${options(boards.map(b => [b.board,b.name]),filter)}</select></label>
+      <label>Entry column<select data-column></select></label>
+      <label>Source<select data-source required></select></label>
+      <p class="ag-caption" data-hint></p>
+      <p class="ag-caption">Review the rule in the board editor. Publish the draft to apply your changes.</p>
+      <a href="#view-connections">Manage connections →</a>`, 'Continue in editor', 'triggerOverview')
+    const board = find('[data-board]'), column = find('[data-column]'), source = find('[data-source]')
+    find('a[href="#view-connections"]').onclick = () => d.close()
+    const sources = () => {
+      const current = catalog.triggers.filter(t => t.board === board.value && !t.removed)
+      const choices = catalog.connections.map(({definition:i}) =>
+        ['connection/' + i.id, providerName(i.spec.provider) + ' · ' + i.spec.name + ' / ' + i.spec.project])
+      for (const [key] of triggerSources) {
+        const owner = current.find(t => t.source === key)
+        if (owner?.column !== column.value)
+          choices.push([key,sourceName(key) + (owner ? ' · Move from ' + owner.column : '')])
+      }
+      source.innerHTML = options([['','Choose a source'],...choices])
+      find('[type=submit]').disabled = !choices.length
+      find('[data-hint]').textContent = !choices.length ? 'Both built-in sources already enter here. Add a connection to preview external items.'
+        : 'Each built-in source enters one column per board. Jira and Azure DevOps are preview only.'
+    }
+    board.onchange = () => {
+      column.innerHTML = options(boards.find(b => b.board === board.value).columns.map(c => [c,c]))
+      sources()
+    }
+    column.onchange = sources
+    board.onchange()
+    d.save = () => {
+      const key = source.value
+      d.close()
+      openColumn(board.value, column.value, target => {
+        if (key.startsWith('connection/')) configure(target,null,key.slice('connection/'.length))
+        else addBuiltIn(target,key)
+      })
+    }
+  }
+
+  async function addBuiltIn(column, source) {
+    const owner = editor.model.columns.find(c => c.triggers.some(t => t.source === source))
+    if (owner === column) return
+    const effect = owner ? 'Move it from ' + owner.name + ' to ' + column.name : 'Add it to ' + column.name
+    if (!await confirmAction({title:(owner ? 'Move ' : 'Add ') + sourceName(source) + '?', icon:'save', tone:'primary',
+      yes:owner ? 'Move in draft' : 'Add to draft', no:'Cancel',
+      html:`<p>${esc(effect)} on ${esc(editor.model.name)}. Only new cards after publication are affected.</p>`})) return
+    if (monitorView !== 'editor' || !editor.model.columns.includes(column)) return
+    addTriggerSource(column,source)
+  }
+
+  async function removeTrigger(column, row) {
+    // Match the current draft by value. A list index can point to another rule after an edit.
+    try {
+      for (const trigger of column.triggers.filter(t => t.source === row.source)) {
+        if (row.rule && JSON.stringify((await post('decode',{trigger})).rule) !== JSON.stringify(row.rule)) continue
+        if (monitorView !== 'editor' || !editor.model.columns.includes(column)) return
+        const details = [row.rule?.connection,row.rule?.status,row.rule?.label,row.rule?.repository].filter(Boolean).join(' · ')
+        if (!await confirmAction({title:'Remove ' + sourceName(row.source) + '?',icon:'trash',yes:'Remove trigger',no:'Cancel',
+          html:`<p>${esc(row.name)} → ${esc(row.column)}</p><p>${esc(details)}</p>
+            <p>Remove this trigger from the draft. Publish to apply the change. Existing cards, connections and external items stay unchanged.</p>`})) return
+        if (monitorView !== 'editor' || !editor.model.columns.includes(column) || !column.triggers.includes(trigger)) return
+        column.triggers.splice(column.triggers.indexOf(trigger),1)
+        changed({inspector:true})
+        return
+      }
+      throw Error('This rule has changed. Check the current column before removing a trigger.')
+    } catch (e) {
+      if ($('be-check')) $('be-check').innerHTML = `<p class="be-alert" role="alert">${esc(e.message)}</p>`
+    }
+  }
+
+  function render(view) {
     if ($('cx-view')) return
     const host = $('monitor-body')
-    if (DEMO_MODE) return setHtml(host,'<p class="lane-empty">Open a workspace to configure connections.</p>')
-    host.innerHTML = '<section id="cx-view">Reading connections…</section>'
+    if (DEMO_MODE) return setHtml(host,'<p class="lane-empty">Open a workspace to configure ' + view + '.</p>')
+    host.innerHTML = '<section id="cx-view">Reading ' + view + '…</section>'
     const root = $('cx-view')
-    let catalog, selected, tab = 'connections'
+    let catalog, selected
     const controls = $('monitor-controls')
     const find = css => root.querySelector(css)
     const error = e => { if (root.isConnected) find('[role=alert]').textContent = e.message }
     const add = provider => edit(null, refresh, provider)
     async function refresh(id) {
       try {
+        // Include edits made just before navigating away from a column.
+        if (pendingEdits()) {
+          clearTimeout(editor.timer)
+          await editor.saving
+          if (editor.edits !== (editor.state?.savedEdits ?? 0)) await saveDraft()
+          if (editor.error) throw Error(editor.error)
+        }
         catalog = await post('list')
         if (!root.isConnected) return
         selected = catalog.connections.find(i => i.definition.id === id) || catalog.connections[0]
-        if (id) tab = 'connections'
         draw()
       } catch (e) {
         root.innerHTML = '<p class="ag-error" role="alert"></p>'
@@ -215,30 +306,53 @@ const FactoryConnections = (() => {
       }
     }
     function rows(list) {
-      return list.map(t => {
-        const linked = catalog.connections.find(i => i.definition.id === t.rule?.connection)
+      return list.map((t,i) => {
+        const linked = catalog.connections.find(item => item.definition.id === t.rule?.connection)
         const detail = t.rule ? [linked?.definition.spec.name || 'Missing connection',t.rule.status,t.rule.label,t.rule.repository].filter(Boolean).join(' · ') : ''
-        const mode = ['mcp','dashboard'].includes(t.source) ? 'Active' : t.rule ? 'Preview only' : 'Reserved'
-        return `<a class="cx-row" href="#view-editor?${esc(new URLSearchParams({board:t.board,column:t.column}).toString())}">
-          <span><strong>${esc(providerName(t.source))}</strong><small>${esc(t.name)} → ${esc(t.column)}</small>
-          ${detail ? `<small>${esc(detail)}</small>` : ''}</span><small>${t.draft ? 'Draft · ' : ''}${mode} ↗</small></a>`
-      }).join('') || '<p class="ag-caption">No linked triggers. Open a board in Edit and select a column with steps.</p>'
+        const builtIn = triggerSources.some(([key]) => key === t.source)
+        const mode = builtIn ? (t.draft ? 'Draft' : 'Active') : t.rule ? 'Preview only' : 'Reserved'
+        const status = (t.draft && !builtIn ? 'Draft · ' : '') + mode + (t.removed ? ' · Removed in draft' : '')
+        const remove = view === 'triggers' && !t.removed && (builtIn || t.rule)
+        return `<div class="cx-entry">
+          <a class="cx-row" href="${esc(editorLink(t.board,t.column))}">
+            <span class="cx-source"><strong>${esc(sourceName(t.source))}</strong>${detail ? `<small>${esc(detail)}</small>` : ''}</span>
+            <span class="cx-target">${esc(t.name)} → ${esc(t.column)}</span>
+            <span class="cx-mode ${mode === 'Active' ? 'cx-active' : ''}">${status}</span>
+          </a>
+          ${remove ? `<button class="btn quiet" data-remove-trigger="${i}" aria-label="Remove ${esc(sourceName(t.source))} from ${esc(t.name)} · ${esc(t.column)}">${buttonLabel('trash','Remove')}</button>` : ''}
+        </div>`
+      }).join('') || '<p class="ag-caption">No linked triggers.</p>'
+    }
+    function drawTriggers(main) {
+      const boards = catalog.destinations, available = boards.some(b => b.columns.length)
+      controls.innerHTML = handbookHelp('triggerOverview') + (available
+        ? `<button type="button" class="btn primary" data-add-trigger>${buttonLabel('plus','Add trigger')}</button>`
+        : '<a class="btn" href="#view-editor">Open board editor →</a>')
+      main.innerHTML = `<section class="cx-panel cx-triggers">
+        <div class="cx-toolbar"><h2>Card sources</h2>
+          <label ${boards.length < 2 ? 'hidden' : ''}>Board <select data-board-filter>${options([['','All boards'],...boards.map(b => [b.board,b.name])])}</select></label>
+        </div>
+        <p class="ag-caption">${available ? 'Select a source to edit its column. Jira and Azure DevOps only preview matches.' : 'Create a board with a column that has steps before adding a trigger.'}</p>
+        <div data-rows></div></section>`
+      const filter = find('[data-board-filter]')
+      if (available) controls.querySelector('[data-add-trigger]').onclick = () => addTrigger(catalog,filter.value)
+      filter.onchange = () => {
+        const list = catalog.triggers.filter(t => !filter.value || filter.value === t.board)
+        find('[data-rows]').innerHTML = rows(list)
+        for (const button of root.querySelectorAll('[data-remove-trigger]')) button.onclick = () => {
+          const t = list[button.dataset.removeTrigger]
+          openColumn(t.board,t.column,column => removeTrigger(column,t))
+        }
+      }
+      filter.onchange()
     }
     function draw() {
       const items = catalog.connections, triggers = catalog.triggers
-      controls.innerHTML = '<button type="button" class="btn primary" data-cx-add>' + buttonLabel('plus','Add connection') + '</button>'
-      controls.querySelector('button').onclick = () => add()
-      root.innerHTML = `<div class="cx-tabs"><div class="seg">
-        <button data-tab="connections" aria-pressed="${tab === 'connections'}">Connections · ${items.length}</button>
-        <button data-tab="triggers" aria-pressed="${tab === 'triggers'}">Triggers · ${triggers.length}</button></div>
-        <small>Workspace · ${esc(catalog.workspace)}</small></div>
-        <p role="alert" class="ag-error"></p><div data-content></div>`
-      for (const button of root.querySelectorAll('[data-tab]')) button.onclick = () => { tab = button.dataset.tab; draw() }
+      root.innerHTML = '<p role="alert" class="ag-error"></p><div data-content></div>'
       const main = find('[data-content]')
-      if (tab === 'triggers') {
-        main.innerHTML = `<div class="cx-panel"><h2>Card sources</h2><p class="ag-caption">Select a row to edit its column. External rules only preview matches. They never start jobs.</p>${rows(triggers)}</div>`
-        return
-      }
+      if (view === 'triggers') return drawTriggers(main)
+      controls.innerHTML = handbookHelp('connections') + '<button type="button" class="btn primary" data-cx-add>' + buttonLabel('plus','Add connection') + '</button>'
+      controls.querySelector('button').onclick = () => add()
       if (!selected) {
         main.innerHTML = `<h2>Choose a project to read from</h2>
           <p class="ag-caption">Save a project, then preview its issues from a board column. Credentials stay out of workspace files.</p>
@@ -263,7 +377,7 @@ const FactoryConnections = (() => {
           </div>
           <p class="ag-caption">ID · ${esc(id)}</p><code class="lib-path">${esc(selected.path)}</code>
           <h3>Used by</h3>${rows(used)}
-          <a class="cx-link" href="#view-editor">Open board editor →</a>
+          <a class="cx-link" href="#view-triggers">Manage triggers →</a>
         </section></div>`
       for (const button of root.querySelectorAll('[data-index]')) button.onclick = () => { selected = items[button.dataset.index]; draw() }
       if (catalog.canTest) find('[data-test]').onclick = () => test(selected)
@@ -281,10 +395,10 @@ const FactoryConnections = (() => {
     refresh()
   }
 
-  async function configure(column, original) {
+  async function configure(column, original, preferred) {
     const {d,find,run} = dialog(original ? 'Edit external trigger' : 'Add external trigger', `
       <p class="ag-caption">${esc(editor.model.name)} → ${esc(column.name)} · Preview only. No polling or automatic starts.</p>
-      <section data-rule-fields>Loading connections…</section>`, original ? 'Update trigger' : 'Add to draft')
+      <section data-rule-fields>Loading connections…</section>`, original ? 'Update trigger' : 'Add to draft', 'external')
     const submit = find('[type=submit]')
     submit.disabled = true
     try {
@@ -297,13 +411,13 @@ const FactoryConnections = (() => {
       const items = catalog.connections.filter(i => !original || i.definition.spec.provider === original.source)
       if (!items.length) {
         find('[data-rule-fields]').innerHTML = '<p>Add a matching workspace connection before configuring a rule.</p><a class="cx-link" href="#view-connections">Open Connections →</a>'
-        find('a').onclick = () => d.close()
+        find('a[href="#view-connections"]').onclick = () => d.close()
         return
       }
       const repos = catalog.repositories.map(name => [name,name])
       if (current?.repository && !repos.some(([id]) => id === current.repository)) repos.push([current.repository,'Unavailable · ' + current.repository])
       find('[data-rule-fields]').innerHTML = `<label>Connection<select data-connection>${options([['','Select a project'],...items.map(({definition:i}) =>
-        [i.id,providerName(i.spec.provider) + ' · ' + i.spec.name + ' / ' + i.spec.project])], current?.connection || (items.length === 1 ? items[0].definition.id : ''))}</select></label>
+        [i.id,providerName(i.spec.provider) + ' · ' + i.spec.name + ' / ' + i.spec.project])], current?.connection || preferred || (items.length === 1 ? items[0].definition.id : ''))}</select></label>
         <div class="skill-row"><label>Status or state<input data-state value="${esc(current?.status || '')}" placeholder="Any"></label>
           <label>Label or tag<input data-label value="${esc(current?.label || '')}" placeholder="Any"></label></div>
         ${editor.model.repository === 'none' ? '<p>No repository required.</p>' : `<label>Target repository<select data-repo>${options([['','Ask before starting'],...repos],current?.repository)}</select></label>`}

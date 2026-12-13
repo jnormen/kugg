@@ -15,19 +15,39 @@ internal sealed record ConnectionDefinition(string Kind, string Id, ConnectionSp
 {
     public ConnectionDefinition() : this("", "", null!) { }
 
-    internal static readonly IDeserializer Reader = new DeserializerBuilder().WithNamingConvention(CamelCaseNamingConvention.Instance)
-        .WithDuplicateKeyChecking().WithEnforceNullability().Build();
+    private static DeserializerBuilder Builder() => new DeserializerBuilder()
+        .WithNamingConvention(CamelCaseNamingConvention.Instance).WithDuplicateKeyChecking();
+    internal static readonly IDeserializer Reader = Builder().WithEnforceNullability().Build();
+    private static readonly IDeserializer DraftReader = Builder().Build();
     internal static readonly ISerializer Writer = new SerializerBuilder().WithNamingConvention(CamelCaseNamingConvention.Instance)
         .WithQuotingNecessaryStrings().ConfigureDefaultValuesHandling(DefaultValuesHandling.OmitNull).Build();
 
     internal static ConnectionDefinition Parse(string yaml)
     {
+        var value = ReadDocument(yaml, Reader);
+        value.Validate();
+        return value;
+    }
+
+    // An unfinished YAML scalar such as "name:" is null. The form represents it as an empty input.
+    internal static ConnectionDefinition ParseDraft(string yaml)
+    {
+        var value = ReadDocument(yaml, DraftReader);
+        var spec = value.Spec;
+        if (spec.Provider is not ("jira" or "azure-devops"))
+            throw new InvalidDataException("Choose Jira Cloud or Azure DevOps.");
+        if (spec.Provider == "jira" ? spec.Organization != null : spec.CloudId != null)
+            throw new InvalidDataException("Use cloudId for Jira or organization for Azure DevOps.");
+        return value with { Id = value.Id ?? "", Spec = spec with { Name = spec.Name ?? "", Project = spec.Project ?? "" } };
+    }
+
+    private static ConnectionDefinition ReadDocument(string yaml, IDeserializer reader)
+    {
         try
         {
             if (WorkspaceResources.Split(yaml).Length != 1) throw new InvalidDataException("Enter one Connection document.");
-            var value = Reader.Deserialize<ConnectionDefinition>(yaml);
+            var value = reader.Deserialize<ConnectionDefinition>(yaml);
             if (value?.Kind != "Connection" || value.Spec == null) throw new InvalidDataException("Expected kind Connection with a spec.");
-            value.Validate();
             return value;
         }
         catch (YamlException) { throw new InvalidDataException("Invalid Connection YAML. Check the fields and keep credentials out of YAML."); }

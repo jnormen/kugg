@@ -4,6 +4,28 @@ Every board belongs to a workspace. Its Board document orders the columns, each 
 
 With `kugg start` running, the [board editor](http://localhost:5171/#view-editor) builds and changes a board without writing YAML, and moves a demo card through its routes before you publish. The guide's flow map draws a board's routes and what its cards did.
 
+## How-to guides and FAQ
+
+Use the **?** beside an editor heading to open the relevant instructions in a new tab. Your draft stays open in the dashboard.
+
+| I want to… | Start here |
+| --- | --- |
+| Set up a team workspace | [Choose storage](#workspaces-own-the-boards) · [Connect a repository](#connect-a-repository) · [Control template updates](#templates-and-updates) |
+| Try a workflow safely | [Create a board](#create-or-copy-a-board) · [Edit a column or step](#edit-a-board-in-the-dashboard) · [Test a route](#test-a-route-on-your-board) |
+| Choose where new cards enter | [Manage triggers across boards](#manage-workspace-triggers) · [Check source rules](#where-new-cards-come-in) |
+| Read an external project | [Set up Jira Cloud or Azure DevOps](#connections-and-external-trigger-previews) · [Test access](#test-access-to-a-project) · [Preview a filter](#preview-external-triggers) |
+| Give agents instructions | [Run a standalone agent](#standalone-agents) · [Edit a skill](#assign-skills-and-edit-their-source) · [Remember a decision](#remember-a-decision) |
+| Improve a skill | [Check and scan](#check-a-skill) · [Optimize](#optimize-a-skill) |
+| Understand a paused card | [Resume a card](#run-and-resume) · [Troubleshoot a stuck agent](#when-an-agent-gets-stuck) |
+
+**Where are my board settings?** Open the board editor and click the space around or between columns. Select a column or step before choosing **YAML** to see its definition.
+
+**Which skill will I change?** Check the source and file path in **Skills**. For a change on one board, use **Edit skill → Save to → New copy · Board** when a shared copy is active.
+
+**Why did my new card start in a different column?** Each active source enters the column that lists it under **Triggers**. The board's start step applies to handoffs without a specific destination. See [where new cards come in](#where-new-cards-come-in).
+
+**Will a Jira or Azure DevOps rule create jobs?** External rules currently preview matching IDs on request. [Connection FAQ](#connection-faq) covers permissions, empty results and removing a connection.
+
 ## Factory contract
 
 Kugg is an engine for user-defined factories. The shipped board is an editable
@@ -50,7 +72,7 @@ A board with `repository: required` needs Git on its worker. A board with `repos
 
 Open **Workspaces** and choose a name to see its **Jobs**, or use the **Boards** shortcut to go straight to **Dashboards**. The header shows where you are. Click **Workspaces** there to switch. A link such as `/?workspace=demo-workspace#view-jobs` opens the same workspace in a new tab. If a link points to a missing workspace, choose another on the start page.
 
-Inside a workspace, expand or collapse the navigation with the control at the foot of the rail. **Jobs**, **Dashboards**, **Insights**, **Agents**, **Skills** and **Memory** share the selected workspace. **Guide** and **Settings** stay at the bottom. The guide lists this workspace’s boards and opens the flow map for the selected board when the choice is unambiguous.
+Inside a workspace, expand or collapse the navigation with the control at the foot of the rail. **Jobs**, **Dashboards**, **Insights**, **Agents**, **Skills**, **Memory**, **Connections** and **Triggers** share the selected workspace. **Guide** and **Settings** stay at the bottom. The guide lists this workspace’s boards and opens the flow map for the selected board when the choice is unambiguous.
 
 | View | How to use it |
 | --- | --- |
@@ -66,6 +88,8 @@ Inside a workspace, expand or collapse the navigation with the control at the fo
 | Settings › Overview | **Edit workspace** changes the name and controls template updates for both storage types. For **GLOBAL**, manage checkouts under **Repositories** or use **Delete workspace** to archive it. For **REPO**, use **Disconnect** to remove the local registration. In both cases the checkout stays on disk. Under **Boards** you can create, edit and delete individual boards. |
 | Cards in Settings | Choose a board, select a card type, then select a field. Edit its label, description for the agent, icon, format or Markdown instruction reference. Add, remove or reorder fields and choose **Fill this field at step**. Choose the writer when the step has several agents. **Unassigned** leaves the field alone. Cards and Boards share a draft. Review the YAML in Boards, then publish to use it for new cards. |
 | Memory | Choose a board and search its decisions by title, date, card, question or step. Create, edit or delete a decision. Every agent on that board is told to follow them. |
+| Connections | [Connect a project](#connections-and-external-trigger-previews), test read access and see which rules use it. |
+| Triggers | [Choose a source and destination](#manage-workspace-triggers), filter by board and open a column to review a rule. |
 | New card | **New card** on a selected board opens **Jobs** with that board chosen. The form creates a card in the column with the `dashboard` trigger. When the card says **Waiting for CLI**, select **Copy CLI command** and paste it into your agent CLI to take over. If the board needs a repository and none is attached, the form offers **From your CLI on takeover**. A board with `repository: none` has no repository picker. |
 | Run log | In a card's **Runs & cost** tab, **log** next to a run opens what that agent did. Open it when a step failed or stalled. |
 | Signals | Open **Insights → Signals** to see the selected boards, their columns and steps, agents, instructions, skills and memory, even while idle. Routes between boards connect their graphs. Each running card sends its own coloured pulses through the shared nodes when a member starts, a prompt uses a file, or its CLI reports a tool call or path. Open **Map key** for the colours and line styles. Pick a file to see which configuration files link to it or which tool reported using it. Scroll or pinch to zoom, drag to pan, and click the zoom percentage to fit all boards. Dashed links show configured transfers between boards. |
@@ -227,6 +251,15 @@ Choose **New workspace › Storage** on the start page. The **GLOBAL** or **REPO
 - **Repo · open existing workspace** takes the full path to that workspace folder, including the ID. Use it after cloning the repo on another machine. The ID must be free on that machine.
 
 Kugg remembers the folder in a local registration and never scans your repositories for workspaces. To share the factory, commit its YAML, skills and generated `.gitignore`. Kugg rebuilds `.boards/` from the definitions. Cards and reports stay in the server's factory home. **Settings › Overview › Disconnect** removes the local link and leaves files in the checkout intact. After moving a checkout, disconnect the old path and open the new one. Card history is tied to the original path.
+
+### Connect a repository
+
+1. Open a global workspace and choose **Settings → Overview → Add repository**.
+2. Enter the absolute path to the checkout or a folder inside it on the machine running Kugg. A path on your laptop works when your laptop hosts the dashboard. A Git URL alone cannot identify a local checkout.
+3. Check the workspace name before adding. A checkout can belong to one workspace at a time. Adding one that belongs to another global workspace moves its link.
+4. Check the path under **Repositories**. Choose **Remove** to detach the link and leave the checkout on disk.
+
+A repo workspace already uses its own checkout. For a board that only analyzes ideas, clear **Uses a Git repository** in the board editor.
 
 ### Remove a workspace, board, agent or card
 
@@ -467,6 +500,133 @@ In Step `check-issue`, change the destination of the `CLASSIFIED` route to `hand
 
 To rename a column, edit its `name`. To rename a step on screen, edit the step's `name`. If you change the step's `id`, update every `start`, `to` and `onRework` that refers to it. To remove a working step, redirect those references and remove its reference from `steps` in the owning column file.
 
+## Manage workspace triggers
+
+Open **Triggers** in the sidebar to see where new cards can enter across the whole workspace. Use the board filter when you have several boards. Select a row to open its column in the editor.
+
+1. Choose **Add trigger**, pick the board and select a column with steps. A column that only displays states cannot receive a card.
+2. Choose **Dashboard** for cards created in Jobs, **Agent CLI (MCP)** for cards started from an agent, or a saved project for a [Jira or Azure DevOps preview](#preview-external-triggers). If the project is missing, [add a connection](#connections-and-external-trigger-previews).
+3. Choose **Continue in editor**. Confirm the destination for a built-in source, or set filters and choose **Add to draft** for an external project. Moving a built-in source changes where new cards enter that board.
+4. Review the board draft and choose **Publish**. The overview and the column editor use the same [column YAML](#where-new-cards-come-in).
+
+| Status | Meaning |
+| --- | --- |
+| Active | The published board accepts cards from this source. |
+| Preview only | You can check matches manually. Kugg does not poll the project or start jobs. |
+| Reserved | The board names a source that cannot start cards yet. |
+| Draft | The addition is waiting for publication. |
+| Removed in draft | The published definition still applies until you publish the draft. |
+
+To stop accepting a source, choose **Remove** on its row, review the destination, confirm and publish the board. Existing cards stay in place. The connection and external items are preserved. For reserved sources, open the column and use its remove button.
+
+## Connections and external trigger previews
+
+A **connection** tells Kugg which project to read. A **trigger** describes the items you want to see and the column they belong to. Start with one project and one issue you can recognize.
+
+[Set up Jira Cloud](#set-up-jira-cloud) · [Set up Azure DevOps](#set-up-azure-devops) · [Test access](#test-access-to-a-project) · [Preview matches](#preview-external-triggers) · [FAQ](#connection-faq) · [YAML](#connection-yaml)
+
+Open **Connections → Add connection** in the workspace that will use the project. Save a separate connection for each site and project. Multiple boards in the workspace can use the same connection.
+
+| Field | What to enter |
+| --- | --- |
+| Provider | Choose **Jira Cloud** or **Azure DevOps** to see the fields for that service. |
+| Site or project link | Paste a link from your browser and choose **Use link** to fill in the fields below. Leave it empty for manual setup. |
+| Connection name | A name your team will recognize in the trigger editor, such as **Store Development**. |
+| Connection ID | A unique reference within the workspace, such as `store-dev`. Kugg suggests one from the name. You can change it before the first save. Rules use this ID even if you rename the connection. |
+| Cloud ID | The ID of the Jira Cloud site. It is shared by projects on that site. |
+| Project key | The part before the number in a Jira issue key. For `SD-42`, enter `SD`. |
+| Organization and project name | The Azure DevOps organization and project that own the work items. |
+
+### Set up Jira Cloud
+
+1. Select **Jira Cloud**. Open an issue in the project you want to read and copy its link, for example `https://example.atlassian.net/browse/SD-42`.
+2. Paste it into **Site or project link** and choose **Use link**. Kugg requests the Cloud ID using only the site name. It reads the project key from the link when available.
+3. Check the Cloud ID and project key. If you pasted only the site address, type the key yourself. For manual setup, [find the Cloud ID](https://support.atlassian.com/jira/kb/retrieve-my-atlassian-sites-cloud-id/) by opening `/_edge/tenant_info` on your Jira site and copying the value of `cloudId`.
+4. Check the name and ID, then choose **Save connection**. Continue to [Test access](#test-access-to-a-project).
+
+### Set up Azure DevOps
+
+1. Select **Azure DevOps** and paste a project link, for example `https://dev.azure.com/Example/Store%20Development`.
+2. Choose **Use link**. The browser fills in **Organization** with `Example` and **Project name** with `Store Development`. You can also type those values directly.
+3. Check the name and ID, then choose **Save connection**. Continue to [Test access](#test-access-to-a-project).
+
+### Test access to a project
+
+Select the saved connection and choose **Test access**. Verify the destination before entering a secret. Signing into a provider in another browser tab does not give Kugg access.
+
+- **Jira Cloud** accepts an OAuth access token or a [service account client ID and secret](https://support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts/). Ask your administrator for project read access with `read:jira-work`. A personal Jira API token will not work in the OAuth field.
+- **Azure DevOps** accepts a Microsoft Entra access token for Azure DevOps or a [short-lived personal access token](https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate?view=azure-devops) scoped to the organization with **Work Items (Read)**.
+
+Enter the secret only in the password field and confirm **Test access**. Kugg reads up to ten recent IDs. It uses the credential for that operation only. Keep secrets out of the connection fields, YAML and agent instructions.
+
+[Preview a filter](#preview-external-triggers) · [Troubleshoot access](#connection-faq)
+
+### Preview external triggers
+
+1. Open **Triggers → Add trigger**, select a board, column and saved project, then choose **Continue in editor**. From a board column you can also choose **External trigger** and select the connection there.
+2. Start with both filters empty. Choose **Preview matches** and [authenticate for the read](#test-access-to-a-project). Check that you recognize the project.
+3. Narrow the results using an existing **Status or state** and **Label or tag**. For example, try `To Do` and `kugg-pos` if your Jira team uses those values. Both filters must match. Preview again.
+4. Select an unambiguous **Target repository** or leave **Ask before starting** selected. The proposed repository does not affect the search. Boards without Git omit this field.
+5. Choose **Add to draft** and **Publish**. Find the rule under **Triggers**. Open its row to return to the column.
+
+**Preview only.** Publishing saves the rule. There is no background polling, automatic job creation or write-back. For a manual start, use [the dashboard or an agent CLI](#where-new-cards-come-in).
+
+### Connection FAQ
+
+**Can I test before I have credentials?** You can set up the project and save a rule. Reading real items requires authentication each time. **Test access** is available on a local loopback dashboard with an in-process runner.
+
+**Why did the link fail?** Select the matching provider. Jira lookup needs an `atlassian.net` site. Azure accepts `dev.azure.com` and `visualstudio.com` links. For manual setup, clear the link and enter the individual fields.
+
+**What if I get HTTP 401 or 403?** Check the credential type, expiry, provider permissions and access to the selected project. Verify that the identity behind the token can read the items you expect.
+
+**Why do I see no matches?** First run **Test access**. If it succeeds, clear both trigger filters and add them back one at a time. Check the project and the identity's visibility. A preview shows at most ten IDs, so older issues may be absent.
+
+**Why can't I disconnect?** Open **Triggers** and check both drafts and published rules. Remove each linked rule from its column and publish the change, or discard a draft that introduced it. **Disconnect** removes the workspace definition. External projects and credentials stay intact.
+
+### Connection YAML
+
+Use **Form** and **YAML** to switch views while filling in a connection. The editor accepts incomplete fields during editing and checks required values on save. Keep one connection document in the dialog.
+
+These example workspace resources can share a YAML file or live in separate files. Use your own project details.
+
+```yaml
+kind: Connection
+id: jira-store
+spec:
+  name: Store Development
+  provider: jira
+  cloudId: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
+  project: SD
+---
+kind: Connection
+id: azure-store
+spec:
+  name: Store Operations
+  provider: azure-devops
+  organization: example
+  project: Store Operations
+```
+
+A column can reference a workspace connection by ID. The source must match the provider. The active dashboard and MCP sources can coexist with preview rules.
+
+```yaml
+# Inside the Column spec
+triggers:
+  - dashboard
+  - mcp
+  - jira:
+      connection: jira-store
+      status: To Do
+      label: kugg-pos
+      repository: pos-frontend
+  - azure-devops:
+      connection: azure-store
+      status: Active
+      label: kugg-pos
+```
+
+Workspace copies include independent connection settings. Do not put credentials in any workspace document, repository file or agent instruction. Each read requires explicit authentication.
+
 ## Board and column fields
 
 The following tables cover the YAML keys the loader accepts. Use the exact spelling and nesting shown. Unknown keys and duplicate mapping keys cause a configuration error. IDs are case-sensitive and begin with an ASCII letter, followed by letters, digits, hyphens or underscores. Display names and descriptions can contain spaces.
@@ -548,56 +708,6 @@ flowchart TD
 | `mcp` | `create_card` from `/factory` or `kugg run` | MCP's Streamable HTTP transport at `/mcp`: JSON-RPC 2.0 `tools/call` requests over HTTP POST, stateless. The [MCP guide](mcp.md) describes the initial response and subsequent waits. | The worker that leases the step starts the requested CLI. |
 
 External sources are inactive. Kugg can preview Jira Cloud and Azure DevOps Services filters on request. No poller or webhook receiver starts a card. Existing settings such as `- jira: { project: UNI }` are preserved. The names `github`, `webhook` and `agent` remain reserved.
-
-### Connections and external trigger previews
-
-1. Open **Connections → Add connection** in a workspace. Select Jira Cloud or Azure DevOps Services. Paste a site, project or issue URL and choose **Use link**, or enter the fields manually. For example, `https://example.atlassian.net/browse/SD-42` selects SD. Only the site name goes to the local server for an unauthenticated Cloud ID lookup. Azure links such as `https://dev.azure.com/Example/Store%20Development` are parsed in the browser. Review the project, name and ID. Use a distinct connection for each site and project.
-   For manual Jira setup, enter the [Cloud ID](https://support.atlassian.com/jira/kb/retrieve-my-atlassian-sites-cloud-id/) and project key. For Azure, enter the organization and project names. Choose **Save connection**.
-2. On a trusted local machine choose **Test access**. Verify the destination before providing credentials. A successful read shows up to ten recent IDs. No matches can also mean the identity has limited visibility.
-3. In the board editor select any column with steps. Choose **External trigger**, a connection, optional status and label (Azure state and tag), and an optional unique repository name. **Preview matches** reads up to ten matching IDs. The repository is a proposed target and has no effect on the query. A board with `repository: none` needs no target.
-4. Choose **Add to draft** and **Publish**. The rule stays inactive. **Connections → Triggers** lists sources with links back to their columns. To remove a rule use its bin, confirm and publish. **Disconnect** removes the definition once no draft or published rule uses it. It leaves external projects and credentials untouched.
-
-The local dashboard accepts a [Jira service account client ID and secret](https://support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts/) or an OAuth access token with `read:jira-work`. Azure accepts an Entra token for Azure DevOps or a [short-lived organization PAT](https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/pats?view=azure-devops) with Work Items (Read). Your browser sign-in does not grant Kugg access. Enter secrets only in the password field of the test or preview dialog. Kugg uses them for one operation and does not save them. Network tests require loopback and an in-process runner. Browser SSO, stored credentials, background sync and write access are future work.
-
-These example workspace resources can share a YAML file or live in separate files. Use your own project details.
-
-```yaml
-kind: Connection
-id: jira-store
-spec:
-  name: Store Development
-  provider: jira
-  cloudId: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa
-  project: SD
----
-kind: Connection
-id: azure-store
-spec:
-  name: Store Operations
-  provider: azure-devops
-  organization: example
-  project: Store Operations
-```
-
-A column can reference a workspace connection by ID. The source must match the provider. The active dashboard and MCP sources can coexist with preview rules.
-
-```yaml
-# Inside the Column spec
-triggers:
-  - dashboard
-  - mcp
-  - jira:
-      connection: jira-store
-      status: To Do
-      label: kugg-pos
-      repository: pos-frontend
-  - azure-devops:
-      connection: azure-store
-      status: Active
-      label: kugg-pos
-```
-
-Workspace copies include independent connection settings. Do not put credentials in any workspace document, repository file or agent instruction. Each read requires explicit authentication.
 
 ### States available to a column
 

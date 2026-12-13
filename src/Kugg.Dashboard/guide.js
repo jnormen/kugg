@@ -29,10 +29,14 @@ function markSection() {
     if (link.hash === tab) link.setAttribute('aria-current','page')
     else link.removeAttribute('aria-current')
   }
+  const target = document.getElementById(hash.slice(1))
   if (tab === '#flow-map') window.scrollTo(0,0)
-  else document.getElementById(hash.slice(1))?.scrollIntoView()
-  document.querySelectorAll('nav a').forEach(link => {
-    if (link.hash === location.hash) link.setAttribute('aria-current', 'location')
+  else target?.scrollIntoView()
+  // A dialog can link directly to a subsection. Highlight its chapter in the contents.
+  let chapter = target
+  while (chapter && chapter !== article && !chapter.matches('h2, #flow-map')) chapter = chapter.previousElementSibling
+  document.querySelectorAll('#menu nav a').forEach(link => {
+    if (chapter && link.hash === '#' + chapter.id) link.setAttribute('aria-current', 'location')
     else link.removeAttribute('aria-current')
   })
 }

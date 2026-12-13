@@ -13,22 +13,27 @@ internal sealed class ConnectionsApi(DashboardContext context, bool local)
         ConnectionDefinition? Definition = null, string? Name = null, ColumnTrigger? Trigger = null, ConnectionRule? Rule = null,
         string? Method = null, string? ClientId = null, string? Secret = null, string? Site = null);
 
-    private sealed record Usage(string Board, string Name, string Column, string Source, ConnectionRule? Rule, bool Draft);
+    private sealed record Usage(string Board, string Name, string Column, string Source, ConnectionRule? Rule, bool Draft = false, bool Removed = false);
+    private sealed record Destination(string Board, string Name, string[] Columns);
 
-    private static IEnumerable<Usage> Usages(WorkspaceInfo ws)
+    private static IEnumerable<Usage> Usages(WorkspaceInfo ws, List<Destination>? destinations = null)
     {
         foreach (var key in Workspaces.Boards(ws))
         {
             var board = BoardDefinition.Load(Workspaces.BoardFolder(ws, key)).Board;
             var draft = new BoardDraft(ws.Folder, key).PendingColumns();
-            IEnumerable<Usage> Rows(IEnumerable<BoardColumn> columns, bool pending) =>
+            destinations?.Add(new(key, board.Name, (draft ?? board.Columns)
+                .Where(c => c.Steps.Count > 0 && c.States.Count == 0 && !string.IsNullOrWhiteSpace(c.Name))
+                .Select(c => c.Name).ToArray()));
+            IEnumerable<Usage> Rows(IEnumerable<BoardColumn> columns) =>
                 from column in columns from trigger in column.Triggers
-                select new Usage(key, board.Name, column.Name, trigger.Source, ConnectionRule.Read(trigger), pending);
-            var live = Rows(board.Columns, false).ToList();
-            foreach (var row in live) yield return row;
-            if (draft != null)
-                foreach (var row in Rows(draft, true))
-                    if (!live.Contains(row with { Draft = false })) yield return row;
+                select new Usage(key, board.Name, column.Name, trigger.Source, ConnectionRule.Read(trigger));
+            var live = Rows(board.Columns).ToList();
+            var pending = draft == null ? live : Rows(draft).ToList();
+            foreach (var row in live)
+                yield return pending.Contains(row) ? row : row with { Removed = true };
+            foreach (var row in pending.Except(live))
+                yield return row with { Draft = true };
         }
     }
 
@@ -67,15 +72,17 @@ internal sealed class ConnectionsApi(DashboardContext context, bool local)
                 switch (action)
                 {
                     case "list":
+                        var destinations = new List<Destination>();
+                        var triggers = Usages(ws, destinations).ToList();
                         return Json(new
                         {
-                            workspace = ws.Name, canTest,
+                            workspace = ws.Name, canTest, destinations, triggers,
                             connections = store.Items.Select(i => new { i.Definition, i.Revision, i.Path }),
                             repositories = WorkspaceRepos.Of(ws).GroupBy(r => r.Name).Where(g => g.Count() == 1).Select(g => g.Key),
-                            triggers = Usages(ws).ToList()
                         });
                     case "format":
-                        var parsed = Definition(input);
+                        var parsed = input.Yaml != null ? ConnectionDefinition.ParseDraft(input.Yaml) : input.Definition
+                            ?? throw new InvalidDataException("Missing connection.");
                         return Json(new { definition = parsed, yaml = ConnectionDefinition.Writer.Serialize(parsed) });
                     case "save":
                         var definition = Definition(input);

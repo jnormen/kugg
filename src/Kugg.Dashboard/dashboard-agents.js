@@ -20,11 +20,11 @@ const FactoryAgents = (() => {
     ? `SkillOpt can send excerpts from up to five recent ${esc(s.source)} sessions for <strong>${esc(s.repository)}</strong>, project context and ${esc(s.skill)} instructions to ${esc(s.cli)}. Model calls may incur charges. Suggestions only. No automatic edits.`
     : `${s.execution==='remote'?'A team runner will receive the agent instructions.':'The CLI runs on this server.'} The agent uses ${esc(s.cli)} and its configured tools without interactive approvals. Model calls may incur charges.`
 
-  function modal(title,html) {
+  function modal(title,html,topic = 'agents') {
     const d=document.createElement('dialog')
     d.className='skill-editor ag-dialog'
     d.setAttribute('aria-label', title)
-    d.innerHTML=`<h2>${esc(title)}</h2>${html}<p class="ag-error" role="alert"></p>`
+    d.innerHTML=`${dialogHeading(title,topic)}${html}<p class="ag-error" role="alert"></p>`
     d.onclose=()=>d.remove()
     document.body.append(d)
     d.showModal()
@@ -188,7 +188,7 @@ const FactoryAgents = (() => {
         <label>Prompt<textarea name="prompt" readonly rows="3" class="ag-prompt"></textarea></label>
         <p class="ag-note">The run reads up to five sessions started in the repository in the last 72 hours. The provider may receive excerpts, project context and skill instructions. Each run can incur charges.</p>
         ${data.skillOpt.installed?'':'<p class="ag-note">SkillOpt is not installed on this server yet.</p>'}
-        <footer><button type="button" class="btn primary" data-agent-action="copy" data-label="Copy prompt">Copy prompt</button>${data.skillOpt.installed?'':button('install','Install SkillOpt')}${button('schedule','Run on a schedule…')+button('close','Close')}</footer>`)
+        <footer><button type="button" class="btn primary" data-agent-action="copy" data-label="Copy prompt">Copy prompt</button>${data.skillOpt.installed?'':button('install','Install SkillOpt')}${button('schedule','Run on a schedule…')+button('close','Close')}</footer>`, 'optimize')
       const q=key=>d.querySelector('[name='+key+']')
       const write=()=>{q('prompt').value=`/factory optimize the skill ${q('skill').value} in workspace ${activeWorkspace}`+(q('repository')?` for repository ${q('repository').value}`:'')}
       d.onchange=write
@@ -253,7 +253,7 @@ const FactoryAgents = (() => {
       ${skill?'':`<label>AGENT.md<textarea name="markdown" required rows="6" placeholder="Describe the task, constraints and expected report.">${esc(item?.markdown)}</textarea></label>`}
       ${skill&&!data.skillOpt.installed?'<div class="ag-actions">'+button('install','Install SkillOpt')+'<span>Requires Python 3.10+ on this server</span></div>':''}
       <footer>${button('save','Save agent','primary')+(skill?button('start','Save & run'):'')+button('close','Cancel')+(item?button('delete','Delete','danger apart'):'')}</footer>
-    </form>`)
+    </form>`, skill ? 'optimize' : 'agents')
     const f=d.querySelector('form'), field=k=>f.elements.namedItem(k), q=k=>f.querySelector('[data-'+k+']')
     f.onsubmit=e=>e.preventDefault()
     const value=k=>field(k)?.value.trim()

@@ -4,6 +4,123 @@ namespace Kugg.Browser.Tests;
 
 public sealed class ConnectionTests(BrowserFixture browser)
 {
+    [Fact]
+    public async Task FilterSelectsTheDestinationBoardAndDoesNotDuplicateASource()
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-triggers");
+        var filter = page.Locator("[data-board-filter]");
+        await filter.SelectOptionAsync("orchestrator");
+        await Expect(page.Locator("#workspace")).ToBeHiddenAsync();
+        var add = page.Locator("[data-add-trigger]");
+        await add.ClickAsync();
+        var dialog = page.Locator(".cx-dialog[open]");
+        await Expect(dialog.Locator("[data-board]")).ToHaveValueAsync("orchestrator");
+        await Expect(dialog.Locator("[data-source] option[value=dashboard]")).ToHaveCountAsync(0);
+        await Expect(dialog.Locator("[type=submit]")).ToBeDisabledAsync();
+        await dialog.Locator("[data-cancel]").ClickAsync();
+        await filter.SelectOptionAsync("bug-factory");
+        await Expect(page.Locator(".cx-row")).ToHaveCountAsync(0);
+        await add.ClickAsync();
+        await Expect(dialog.Locator("[data-board]")).ToHaveValueAsync("bug-factory");
+        var column = await dialog.Locator("[data-column]").InputValueAsync();
+        await dialog.Locator("[data-source]").SelectOptionAsync("dashboard");
+        await dialog.Locator("[type=submit]").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(page.Locator("[data-open-board='demo-workspace/bug-factory']")).ToHaveAttributeAsync("aria-current", "true");
+        await page.Locator("[data-monitor=triggers]").ClickAsync();
+        await filter.SelectOptionAsync("bug-factory");
+        await Expect(page.Locator(".cx-row")).ToContainTextAsync("Draft");
+        await Expect(page.Locator(".cx-target")).ToContainTextAsync(column);
+        await filter.SelectOptionAsync("orchestrator");
+        await Expect(page.Locator(".cx-row").Filter(new() { HasText = "Dashboard" })).ToContainTextAsync("Active");
+    }
+
+    [Theory]
+    [InlineData(1440)]
+    [InlineData(390)]
+    public async Task WorkspaceTriggersShareTheBoardDraft(int width)
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync(width, width > 400);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-triggers");
+        var rail = page.Locator("#factory-links [data-monitor=triggers]");
+        await Expect(rail).ToHaveAttributeAsync("aria-current", "page");
+        await Expect(page.Locator("#monitor-title")).ToHaveTextAsync("Triggers");
+        await Expect(page.Locator("#monitor-controls .handbook-help")).ToHaveAttributeAsync("href", "/guide?scope=demo-workspace#manage-workspace-triggers");
+        var dashboard = page.Locator(".cx-entry").Filter(new() { HasText = "Dashboard" });
+        await Expect(dashboard).ToContainTextAsync("Active");
+        await BrowserLayout.CheckAsync(page, "workspace triggers");
+        await dashboard.Locator("button").ClickAsync();
+        await page.Locator("dialog[open] [value=no]").ClickAsync();
+        await Expect(page.Locator("#be-status")).ToContainTextAsync("No changes");
+        await rail.ClickAsync();
+        await dashboard.Locator("button").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await rail.ClickAsync();
+        await Expect(dashboard).ToContainTextAsync("Removed in draft");
+        await Expect(dashboard.Locator("button")).ToHaveCountAsync(0);
+        await page.Locator("[data-add-trigger]").ClickAsync();
+        var dialog = page.Locator(".cx-dialog[open]");
+        await dialog.Locator("[data-source]").SelectOptionAsync("dashboard");
+        await dialog.Locator("[type=submit]").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(page.Locator("#be-status")).ToContainTextAsync("no file changes");
+        await rail.ClickAsync();
+        await Expect(dashboard.Locator("button")).ToBeVisibleAsync();
+        await Expect(dashboard).Not.ToContainTextAsync("Removed in draft");
+    }
+
+    [Theory]
+    [InlineData(1440, "jira")]
+    [InlineData(390, "azure-devops")]
+    public async Task SwitchViewsWhileAddingAnIncompleteConnection(int width, string provider)
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync(width, width > 400);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-connections");
+        await page.Locator($"#cx-view [data-provider='{provider}']").ClickAsync();
+        var dialog = page.Locator(".cx-dialog[open]");
+        var form = dialog.Locator("[data-mode=form]");
+        var code = dialog.Locator("[data-mode=yaml]");
+        var yaml = dialog.Locator("textarea");
+        var name = dialog.Locator("[data-name]");
+        var error = dialog.Locator("[role=alert]");
+
+        await code.ClickAsync();
+        await Expect(yaml).ToBeVisibleAsync();
+        await form.ClickAsync();
+        await Expect(name).ToBeVisibleAsync();
+        await Expect(error).ToBeEmptyAsync();
+        await Expect(dialog.Locator("[data-provider]")).ToHaveValueAsync(provider);
+
+        await name.FillAsync("Store");
+        await Expect(dialog.Locator("[data-id]")).ToHaveValueAsync("store");
+        await code.ClickAsync();
+        await Expect(yaml).ToBeVisibleAsync();
+        Assert.Contains("name: Store", await yaml.InputValueAsync());
+        var draft = $"kind: Connection\nid: custom\nspec:\n  name: Retail\n  provider: {provider}\n  project:\n";
+        await yaml.FillAsync(draft + "  token: rejected\n");
+        await form.ClickAsync();
+        await Expect(error).ToContainTextAsync("Invalid Connection");
+        await Expect(yaml).ToBeVisibleAsync();
+        await yaml.FillAsync(draft);
+        await form.ClickAsync();
+        await Expect(name).ToHaveValueAsync("Retail");
+        await Expect(dialog.Locator("[data-project]")).ToHaveValueAsync("");
+        await name.FillAsync("Another name");
+        await Expect(dialog.Locator("[data-id]")).ToHaveValueAsync("custom");
+        await dialog.Locator("[type=submit]").ClickAsync();
+        await Expect(error).ToContainTextAsync(provider == "jira" ? "Cloud ID" : "organization");
+        await dialog.Locator("[data-cancel]").ClickAsync();
+        await page.ReloadAsync();
+        await Expect(page.Locator("#cx-view [data-provider]").First).ToBeVisibleAsync();
+    }
+
     [Theory]
     [InlineData(1440, "jira")]
     [InlineData(390, "azure-devops")]
@@ -69,8 +186,14 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await dialog.Locator("[data-cancel]").ClickAsync();
 
         await root.Locator(".cx-link").ClickAsync();
-        await page.Locator("[data-sel='column:0']").First.ClickAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "External trigger" }).ClickAsync();
+        var addTrigger = page.Locator("[data-add-trigger]");
+        await addTrigger.ClickAsync();
+        await BrowserLayout.CheckAsync(page, "trigger destination");
+        await dialog.Locator("[data-cancel]").ClickAsync();
+        await addTrigger.ClickAsync();
+        await dialog.Locator("[data-source]").SelectOptionAsync("connection/store");
+        await save.ClickAsync();
+        await Expect(dialog.Locator("[data-connection]")).ToHaveValueAsync("store");
         await dialog.Locator("[data-state]").FillAsync("Active");
         await dialog.Locator("[data-label]").FillAsync("kugg-pos");
         await page.RouteAsync("**/api/connections/test", route => route.FulfillAsync(new() { Json = new { matches = new[] { "SD-42" } } }));
@@ -95,12 +218,16 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await root.Locator("[data-disconnect]").ClickAsync();
         await LiveChecks.ConfirmDialogAsync(page);
         await Expect(root.Locator("[role=alert]")).ToContainTextAsync("triggers");
-        await root.Locator("[data-tab=triggers]").ClickAsync();
+        await page.Locator("[data-monitor=triggers]").ClickAsync();
+        await Expect(page.Locator("[data-cx-add]")).ToHaveCountAsync(0);
+        await Expect(root.Locator(".cx-row").Filter(new() { HasText = "kugg-pos" })).ToContainTextAsync("Preview only");
+        await BrowserLayout.CheckAsync(page, "external trigger");
         await root.Locator(".cx-row").Filter(new() { HasText = "kugg-pos" }).ClickAsync();
         var remove = page.Locator(".be-card").Filter(new() { HasText = "kugg-pos" }).Locator("[title='Remove trigger']");
         await remove.ClickAsync();
         await page.Locator("dialog[open] [value=no]").ClickAsync();
-        await remove.ClickAsync();
+        await page.Locator("[data-monitor=triggers]").ClickAsync();
+        await root.Locator(".cx-entry").Filter(new() { HasText = "kugg-pos" }).Locator("[data-remove-trigger]").ClickAsync();
         await LiveChecks.ConfirmDialogAsync(page);
         await Publish();
         await page.Locator("[data-monitor=connections]").ClickAsync();

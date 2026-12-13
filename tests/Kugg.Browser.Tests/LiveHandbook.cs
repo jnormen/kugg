@@ -112,7 +112,8 @@ internal sealed partial class LiveChecks
         await Expect(Find(drawn).Last).ToBeVisibleAsync();
         var edit = Find("[data-ws-rename]").First;
         await edit.ClickAsync();
-        var dialog = Find("#rename-dialog-title").Locator("..");
+        var dialog = Find("dialog[aria-labelledby=rename-dialog-title]");
+        await Expect(dialog.Locator(".handbook-help")).ToHaveAttributeAsync("href", new System.Text.RegularExpressions.Regex("#templates-and-updates$"));
         var inherit = dialog.Locator("[name=inherit]");
         await Expect(inherit).ToBeCheckedAsync();
         await inherit.UncheckAsync();
