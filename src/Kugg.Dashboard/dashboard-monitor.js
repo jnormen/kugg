@@ -223,7 +223,6 @@ function initMonitor() {
     }
     editor.requested = monitorView === 'editor' && params.has('board') ? activeWorkspace + '/' + params.get('board') : ''
     editor.requestedColumn = editor.requested && params.get('column')
-    if (previous !== 'triggers' || monitorView !== 'editor') editor.triggerAction = null
     editor.requestedStep = editor.requested && params.get('step')
     // Each view draws the page body from scratch: what one view left there is never taken for another's.
     if (monitorView !== previous) {

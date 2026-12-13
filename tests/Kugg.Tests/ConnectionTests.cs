@@ -13,6 +13,55 @@ public sealed class ConnectionTests
     private static readonly ConnectionDefinition Azure = new("Connection", "dev", new("Dev", "azure-devops", "Store Dev", Organization:"retail"));
 
     [Fact]
+    public void StandaloneTriggersArePortableAndEditsProtectSharedDocuments()
+    {
+        var folder = Directory.CreateTempSubdirectory("triggers-");
+        try
+        {
+            var ws = new WorkspaceInfo("other", "Other", folder.FullName);
+            var file = Path.Combine(ws.Folder, "anything.YML");
+            var workspace = "kind: Workspace\nname: Other\nboards: []\n# Keep this line\n---\n" + ConnectionDefinition.Writer.Serialize(Jira);
+            var trigger = new TriggerDefinition("Trigger", "store", new("Store bugs", "polling", "store", "5m", new("New", "pos", "Bug")));
+            var yaml = ConnectionDefinition.Writer.Serialize(trigger);
+            File.WriteAllText(file, workspace + "---\n" + yaml);
+            WorkspaceDocuments.LoadLocal(ws);
+            var store = ConnectionStore.Read(ws);
+            var saved = Assert.Single(store.Triggers);
+            Assert.Equal(trigger, saved.Definition);
+            Assert.Throws<InvalidOperationException>(() => store.Disconnect(Assert.Single(store.Items)));
+            Assert.Throws<InvalidOperationException>(() => store.SaveTrigger(trigger, null));
+            Assert.Throws<InvalidDataException>(() => TriggerDefinition.Parse(yaml + "  secret: rejected\n"));
+            Assert.Throws<InvalidDataException>(() => TriggerDefinition.Parse(yaml + "  interval: 1h\n", draft: true));
+            Assert.Throws<InvalidDataException>(() => TriggerDefinition.Parse(yaml + "---\n" + yaml));
+            var changed = trigger with { Spec = trigger.Spec with { Interval = "1h" } };
+            store.SaveTrigger(changed, saved.Revision);
+            Assert.Throws<InvalidOperationException>(() => store.DeleteTrigger(saved));
+            store = ConnectionStore.Read(ws);
+            Assert.Throws<InvalidOperationException>(() => store.GetTrigger(trigger.Id, saved.Revision));
+            Assert.Equal(changed, Assert.Single(store.Triggers).Definition);
+            store.DeleteTrigger(Assert.Single(store.Triggers));
+            Assert.StartsWith(workspace, File.ReadAllText(file));
+            Assert.Empty(ConnectionStore.Read(ws).Triggers);
+            WorkspaceDocuments.LoadLocal(ws);
+            File.WriteAllText(file, workspace + "---\n" + yaml + "---\n" + yaml);
+            Assert.Throws<InvalidDataException>(() => WorkspaceDocuments.LoadLocal(ws));
+            File.WriteAllText(file, workspace + "---\n" + yaml.Replace("connection: store", "connection: missing"));
+            Assert.Throws<InvalidDataException>(() => WorkspaceDocuments.LoadLocal(ws));
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("0m", "Bug")]
+    [InlineData("5s", "Bug")]
+    [InlineData("1h", "Bug' OR")]
+    public void InvalidPollingSettingsCannotBeSaved(string interval, string issueType)
+    {
+        var rule = new TriggerDefinition("Trigger", "bugs", new("Bugs", "polling", "store", interval, new(IssueType: issueType)));
+        Assert.Throws<InvalidDataException>(() => rule.Validate([Jira]));
+    }
+
+    [Fact]
     public void MixedWorkspaceRetainsOtherDocumentsAndRejectsStaleEdits()
     {
         var folder = Directory.CreateTempSubdirectory("connections-");
@@ -97,10 +146,10 @@ public sealed class ConnectionTests
             Assert.Equal($"https://api.atlassian.com/ex/jira/{CloudId}/rest/api/3/search/jql", request.RequestUri!.AbsoluteUri);
             Assert.Equal("Bearer temporary", request.Headers.Authorization!.ToString());
             using var json = JsonDocument.Parse(body);
-            Assert.Equal("project = SD AND status = \"To Do\" AND labels = \"kugg-pos\" ORDER BY updated DESC", json.RootElement.GetProperty("jql").GetString());
+            Assert.Equal("project = SD AND status = \"To Do\" AND issuetype = \"Bug\" AND labels = \"kugg-pos\" ORDER BY updated DESC", json.RootElement.GetProperty("jql").GetString());
             return new(HttpStatusCode.OK) { Content = new StringContent("""{"issues":[{"key":"SD-42","text":"ignored"}]}""") };
         }));
-        var matches = await new ConnectionPreview(http).ReadAsync(Jira, new("store","To Do","kugg-pos"), "service-account",
+        var matches = await new ConnectionPreview(http).ReadAsync(Jira, new("store","To Do","kugg-pos", IssueType: "Bug"), "service-account",
             "app", "fake", TestContext.Current.CancellationToken);
         Assert.Equal("SD-42", Assert.Single(matches));
         Assert.Equal(2, count);
@@ -116,12 +165,12 @@ public sealed class ConnectionTests
             Assert.Equal("https://dev.azure.com/retail/Store%20Dev/_apis/wit/wiql?$top=10&api-version=7.1", request.RequestUri!.AbsoluteUri);
             Assert.Equal("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(":fake")), request.Headers.Authorization!.ToString());
             using var json = JsonDocument.Parse(body);
-            Assert.Contains("[System.TeamProject] = @project AND [System.State] = 'Active'", json.RootElement.GetProperty("query").GetString());
+            Assert.Contains("[System.TeamProject] = @project AND [System.State] = 'Active' AND [System.WorkItemType] = 'Task'", json.RootElement.GetProperty("query").GetString());
             return new(HttpStatusCode.OK) { Content = new StringContent("""{"workItems":[{"id":123}]}""") };
         }));
         var preview = new ConnectionPreview(http);
         var token = TestContext.Current.CancellationToken;
-        var matches = await preview.ReadAsync(Azure, new("dev","Active"), "pat", null, "fake", token);
+        var matches = await preview.ReadAsync(Azure, new("dev","Active", IssueType: "Task"), "pat", null, "fake", token);
         Assert.Equal("#123", Assert.Single(matches));
         await Assert.ThrowsAsync<InvalidDataException>(() => preview.ReadAsync(Azure, new("dev","' OR"), "pat", null, "fake", token));
         await Assert.ThrowsAsync<InvalidDataException>(() => preview.ReadAsync(Azure with { Spec = Azure.Spec with { Organization = "../outside" } },

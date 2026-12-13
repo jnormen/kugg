@@ -11,23 +11,19 @@ internal sealed class ConnectionsApi(DashboardContext context, bool local)
 {
     private sealed record Request(string Workspace, string? Id = null, string? Revision = null, string? Yaml = null,
         ConnectionDefinition? Definition = null, string? Name = null, ColumnTrigger? Trigger = null, ConnectionRule? Rule = null,
-        string? Method = null, string? ClientId = null, string? Secret = null, string? Site = null);
+        string? Method = null, string? ClientId = null, string? Secret = null, string? Site = null, TriggerDefinition? Resource = null);
 
-    private sealed record Usage(string Board, string Name, string Column, string Source, ConnectionRule? Rule, bool Draft = false, bool Removed = false);
-    private sealed record Destination(string Board, string Name, string[] Columns);
-
-    private static IEnumerable<Usage> Usages(WorkspaceInfo ws, List<Destination>? destinations = null)
+    private sealed record Usage(string Board, string Name, string Column, string Source, ConnectionRule? Rule, string? TriggerId, bool Draft = false, bool Removed = false);
+    private static IEnumerable<Usage> Usages(WorkspaceInfo ws)
     {
         foreach (var key in Workspaces.Boards(ws))
         {
             var board = BoardDefinition.Load(Workspaces.BoardFolder(ws, key)).Board;
             var draft = new BoardDraft(ws.Folder, key).PendingColumns();
-            destinations?.Add(new(key, board.Name, (draft ?? board.Columns)
-                .Where(c => c.Steps.Count > 0 && c.States.Count == 0 && !string.IsNullOrWhiteSpace(c.Name))
-                .Select(c => c.Name).ToArray()));
             IEnumerable<Usage> Rows(IEnumerable<BoardColumn> columns) =>
                 from column in columns from trigger in column.Triggers
-                select new Usage(key, board.Name, column.Name, trigger.Source, ConnectionRule.Read(trigger));
+                select new Usage(key, board.Name, column.Name, trigger.Source, ConnectionRule.Read(trigger),
+                    trigger.Source == ColumnTrigger.Reference ? trigger.Settings : null);
             var live = Rows(board.Columns).ToList();
             var pending = draft == null ? live : Rows(draft).ToList();
             foreach (var row in live)
@@ -72,14 +68,32 @@ internal sealed class ConnectionsApi(DashboardContext context, bool local)
                 switch (action)
                 {
                     case "list":
-                        var destinations = new List<Destination>();
-                        var triggers = Usages(ws, destinations).ToList();
                         return Json(new
                         {
-                            workspace = ws.Name, canTest, destinations, triggers,
+                            workspace = ws.Name, canTest, usages = Usages(ws).ToList(),
+                            triggers = store.Triggers,
                             connections = store.Items.Select(i => new { i.Definition, i.Revision, i.Path }),
                             repositories = WorkspaceRepos.Of(ws).GroupBy(r => r.Name).Where(g => g.Count() == 1).Select(g => g.Key),
                         });
+                    case "trigger-format":
+                    case "trigger-check":
+                    case "trigger-save":
+                        var resource = input.Yaml != null ? TriggerDefinition.Parse(input.Yaml, action == "trigger-format")
+                            : input.Resource ?? throw new InvalidDataException("Missing trigger.");
+                        if (action == "trigger-format")
+                            return Json(new { definition = resource, yaml = ConnectionDefinition.Writer.Serialize(resource) });
+                        if (input.Revision != null && resource.Id != input.Id) return Text(400, "The trigger ID cannot change.");
+                        resource.Validate(store.Items.Select(i => i.Definition));
+                        if (resource.Spec.Repository is { } repo && WorkspaceRepos.Of(ws).Count(r => r.Name == repo) != 1)
+                            return Text(400, "Select a repository from this workspace.");
+                        if (action == "trigger-check") return Json(new { rule = resource.Spec.Rule() });
+                        store.SaveTrigger(resource, input.Revision);
+                        return Json(new { resource.Id });
+                    case "trigger-delete":
+                        var trigger = store.GetTrigger(input.Id ?? "", input.Revision);
+                        if (input.Name != trigger.Definition.Spec.Name) return Text(409, "Confirm the current trigger name.");
+                        store.DeleteTrigger(trigger);
+                        return Json(new { deleted = true });
                     case "format":
                         var parsed = input.Yaml != null ? ConnectionDefinition.ParseDraft(input.Yaml) : input.Definition
                             ?? throw new InvalidDataException("Missing connection.");

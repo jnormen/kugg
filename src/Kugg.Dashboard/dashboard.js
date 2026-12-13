@@ -26,7 +26,7 @@ const closedBoards = new Set(JSON.parse(localStorage.getItem('factory.boards.clo
 // Where new cards come in, by source: its name and icon. A source for later keeps its own name.
 const TRIGGER_SOURCES = { mcp: ['An agent CLI', 'bot'], dashboard: ['The dashboard', 'board'] }
 const triggerLabel = source => TRIGGER_SOURCES[source]?.[0] || source
-const triggerCaption = t => t.settings && ['jira','azure-devops'].includes(t.source)
+const triggerCaption = t => t.source === 'trigger' ? t.settings + ' (preview only)' : t.settings && ['jira','azure-devops'].includes(t.source)
   ? (t.source === 'jira' ? 'Jira Cloud' : 'Azure DevOps') + ' (no automatic start)' : triggerLabel(t.source)
 const triggerIcon = source => icon(TRIGGER_SOURCES[source]?.[1] || 'trigger')
 // The mark on a column that receives new cards; pointing at it names the sources.

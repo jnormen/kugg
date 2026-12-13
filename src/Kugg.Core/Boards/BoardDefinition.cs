@@ -54,6 +54,8 @@ public sealed class ColumnTrigger : IYamlConvertible
     /// <summary>A card started on the dashboard: Start under Jobs, or New card on the board.</summary>
     public const string Dashboard = "dashboard";
 
+    public const string Reference = "trigger";
+
     /// <summary>The sources that start cards today. They take no settings.</summary>
     public static readonly string[] Active = [Mcp, Dashboard];
 
@@ -70,18 +72,18 @@ public sealed class ColumnTrigger : IYamlConvertible
 
     /// <summary>The trigger as the column's YAML writes it: the source, or the source with its settings.</summary>
     internal object ToYaml() => Settings == null ? Source
-        : new Dictionary<string, object?> { [Source] = SettingsReader.Deserialize<object?>(Settings) };
+        : new Dictionary<string, object?> { [Source] = Source == Reference ? Settings : SettingsReader.Deserialize<object?>(Settings) };
 
     void IYamlConvertible.Read(IParser parser, Type expectedType, ObjectDeserializer nestedObjectDeserializer)
     {
         if (parser.TryConsume<Scalar>(out var scalar)) { Source = scalar.Value; return; }
         var start = parser.Consume<MappingStart>();
         Source = parser.Consume<Scalar>().Value;
-        var settings = nestedObjectDeserializer(typeof(object));
+        var settings = Source == Reference ? parser.Consume<Scalar>().Value : nestedObjectDeserializer(typeof(object));
         if (!parser.TryConsume<MappingEnd>(out _))
             throw new YamlException(start.Start, start.End,
                 $"Trigger '{Source}' has more than one key. Write a source, or one source with its settings: '- {Source}: {{ key: value }}'.");
-        Settings = settings == null ? null : SettingsYaml.Serialize(settings).Trim();
+        Settings = Source == Reference ? (string?)settings : settings == null ? null : SettingsYaml.Serialize(settings).Trim();
     }
 
     void IYamlConvertible.Write(IEmitter emitter, ObjectSerializer nestedObjectSerializer) => nestedObjectSerializer(ToYaml());

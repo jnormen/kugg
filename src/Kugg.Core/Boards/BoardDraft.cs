@@ -311,8 +311,12 @@ internal sealed class BoardDraft(string repo, string key)
     private void Validate(BoardModel model, Dictionary<string, string?> changes, Dictionary<string, CardTypeDefinition> liveTypes)
     {
         var board = BoardDefinition.LoadChanged(Folder, changes);
-        ConnectionRule.ValidateReferences(board.Board.Columns,
-            () => ConnectionStore.Read(WorkspaceRepos.WorkspaceOf(repo)!).Items.Select(i => i.Definition));
+        ConnectionStore? store = null;
+        ConnectionStore Resources() => store ??= ConnectionStore.Read(WorkspaceRepos.WorkspaceOf(repo)
+            ?? throw new InvalidDataException("A linked trigger needs a workspace."));
+        ConnectionRule.ValidateReferences(board.Board.Columns, () => Resources().Items.Select(i => i.Definition));
+        if (TriggerDefinition.References(board.Board.Columns).Any())
+            Resources().ValidateBindings(key, board.Board.Columns);
         foreach (var (id, original) in liveTypes)
         {
             var type = model.CardTypes?.GetValueOrDefault(id) ?? original;

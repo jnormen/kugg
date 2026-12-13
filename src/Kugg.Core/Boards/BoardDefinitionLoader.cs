@@ -159,8 +159,10 @@ internal sealed partial class BoardDefinition
         private void CheckTrigger(BoardColumn column, ColumnTrigger? trigger)
         {
             if (trigger is null) throw new InvalidDataException($"{folder}: Empty trigger on column '{column.Name}'.");
+            var reference = trigger.Source == ColumnTrigger.Reference;
+            Check(!reference || TriggerDefinition.ValidId(trigger.Settings), "Use trigger: followed by a workspace trigger ID.");
             var active = ColumnTrigger.Active.Contains(trigger.Source);
-            Check(active || ColumnTrigger.Reserved.Contains(trigger.Source),
+            Check(active || reference || ColumnTrigger.Reserved.Contains(trigger.Source),
                 $"Unknown trigger '{trigger.Source}' on column '{column.Name}'. Use {string.Join(", ", ColumnTrigger.Active.Concat(ColumnTrigger.Reserved))}.");
             Check(!active || trigger.Settings == null, $"Trigger '{trigger.Source}' on column '{column.Name}' takes no settings.");
             Check(column.Steps.Count > 0, $"Column '{column.Name}' has triggers but no step for a new card to enter.");

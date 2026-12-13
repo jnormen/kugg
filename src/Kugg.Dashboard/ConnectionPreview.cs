@@ -52,6 +52,7 @@ internal sealed class ConnectionPreview(HttpClient http)
             else if (method != "bearer") throw new InvalidDataException("Enter the Jira service account client ID and secret or an OAuth access token.");
             var query = $"project = {spec.Project}";
             if (rule.Status != null) query += $" AND status = \"{rule.Status}\"";
+            if (rule.IssueType != null) query += $" AND issuetype = \"{rule.IssueType}\"";
             if (rule.Label != null) query += $" AND labels = \"{rule.Label}\"";
             using var request = new HttpRequestMessage(HttpMethod.Post,
                 $"https://api.atlassian.com/ex/jira/{Guid.Parse(spec.CloudId!)}/rest/api/3/search/jql")
@@ -66,6 +67,7 @@ internal sealed class ConnectionPreview(HttpClient http)
 
         var wiql = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project";
         if (rule.Status != null) wiql += $" AND [System.State] = '{rule.Status}'";
+        if (rule.IssueType != null) wiql += $" AND [System.WorkItemType] = '{rule.IssueType}'";
         if (rule.Label != null) wiql += $" AND [System.Tags] CONTAINS '{rule.Label}'";
         using var search = new HttpRequestMessage(HttpMethod.Post,
             $"https://dev.azure.com/{spec.Organization}/{Uri.EscapeDataString(spec.Project)}/_apis/wit/wiql?$top=10&api-version=7.1")

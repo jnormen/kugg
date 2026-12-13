@@ -54,6 +54,56 @@ public sealed class RepolessBoardTests : IDisposable
     }
 
     [Fact]
+    public void WorkspaceTriggerCanBeLinkedAfterCreationButOnlyPublishedOnceAndRecovered()
+    {
+        var ws = Workspaces.Create("Dispatch " + Guid.NewGuid().ToString("N"));
+        WorkspaceInfo? copy = null;
+        try
+        {
+            foreach (var board in new[] { "market", "farm" })
+            {
+                WriteCustomBoard(ws, board, BoardDefinition.RepositoryNone, ("pack", "sort"), ("sort", "done"));
+                WorkspaceDocuments.Export(ws, board);
+            }
+            var market = new BoardDraft(ws.Folder, "market");
+            var farm = new BoardDraft(ws.Folder, "farm");
+            var initial = market.Open();
+            initial.Model.Columns[0].Triggers.Add(new() { Source = ColumnTrigger.Reference, Settings = "delivery" });
+            Assert.Contains("Unknown workspace trigger", market.Save(initial.Base, initial.Model).Problem);
+            Assert.Throws<InvalidDataException>(() => market.Publish());
+            ConnectionStore.Read(ws).Save(new("Connection", "farm", new("Harvest", "azure-devops", "Work", Organization: "farm")), null);
+            ConnectionStore.Read(ws).SaveTrigger(new("Trigger", "delivery", new("Delivery", "polling", "farm", "5m")), null);
+            Assert.Null(market.Open().Problem);
+            var other = farm.Open();
+            other.Model.Columns[0].Triggers.Add(new() { Source = ColumnTrigger.Reference, Settings = "delivery" });
+            Assert.Null(farm.Save(other.Base, other.Model).Problem);
+            market.Publish();
+            Assert.Contains("receiving column", farm.Open().Problem);
+            Assert.Throws<InvalidDataException>(() => farm.Publish());
+            var store = ConnectionStore.Read(ws);
+            Assert.Throws<InvalidOperationException>(() => store.DeleteTrigger(Assert.Single(store.Triggers)));
+            var linked = market.Open();
+            linked.Model.Columns[0].Triggers.RemoveAll(t => t.Source == ColumnTrigger.Reference);
+            market.Save(linked.Base, linked.Model);
+            market.Publish();
+            Assert.Null(farm.Open().Problem);
+            farm.Publish();
+            WorkspaceDocuments.LoadLocal(ws);
+            copy = WorkspaceSetup.Create("Copied " + Guid.NewGuid().ToString("N"), ws);
+            var cloned = BoardDefinition.Load(Workspaces.BoardFolder(copy, "farm"));
+            Assert.Equal("delivery", Assert.Single(TriggerDefinition.References(cloned.Board.Columns)));
+            Assert.Equal("delivery", Assert.Single(ConnectionStore.Read(copy).Triggers).Definition.Id);
+            Assert.Equal("pack", cloned.EntryStep("dashboard"));
+            Assert.DoesNotContain(ColumnTrigger.Reference, ColumnTrigger.Active);
+        }
+        finally
+        {
+            if (copy != null) TestWorkspace.DeleteDirectory(copy.Folder);
+            TestWorkspace.DeleteDirectory(ws.Folder);
+        }
+    }
+
+    [Fact]
     public void PreviewRulesRoundTripOnCustomBoardAndRecoverAfterMissingConnection()
     {
         var ws = Workspaces.Create("Orchard " + Guid.NewGuid().ToString("N"));

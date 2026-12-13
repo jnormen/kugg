@@ -257,12 +257,6 @@ function drawEditor() {
     $('be-canvas')?.querySelector('.lane.be-sel')?.scrollIntoView({block:'nearest',inline:'nearest'})
     $('be-form')?.querySelector('[data-external]')?.scrollIntoView({block:'nearest'})
   }
-  if (editor.triggerAction) {
-    const action = editor.triggerAction
-    editor.triggerAction = null
-    if (editor.board === action.id && target === action.column && index >= 0)
-      action.open(editor.model.columns[index])
-  }
   if (step) $('be-canvas')?.querySelector('.be-step.be-sel')?.scrollIntoView({block:'nearest',inline:'nearest'})
 }
 
@@ -977,9 +971,15 @@ function triggerFields(column) {
   const rows = triggers.map((trigger, i) => {
     const remove = async () => {
       if (trigger.settings && !await confirmAction({title:'Remove this trigger?',icon:'trash',yes:'Remove trigger',no:'Cancel',
-        html:'<p>Remove the rule from this draft. The connection and external items stay unchanged.</p>'})) return
+        html:'<p>Remove this link from the draft. The workspace trigger, connection and external items stay unchanged.</p>'})) return
       triggers.splice(i, 1)
       changed({inspector:true})
+    }
+    if (trigger.source === 'trigger') {
+      return `<div class="be-card"><div class="be-card-head"><b>${esc(trigger.settings)}</b>
+        <span class="be-order">${act('Remove',remove,{symbol:'trash',tone:'quiet',title:'Remove trigger'})}</span></div>
+        <a class="cx-link" href="${esc(FactoryConnections.triggerLink(trigger.settings))}">View trigger →</a>
+        <small>Preview only</small></div>`
     }
     if (!triggerSources.some(([s]) => s === trigger.source)) {
       const editable = ['jira','azure-devops'].includes(trigger.source)
@@ -1000,7 +1000,7 @@ function triggerFields(column) {
     ${rows || '<p class="metric-note">No trigger: cards reach this column only by a route.</p>'}
     <div class="be-actions" data-external>
       ${free.length ? act('Trigger', add, {symbol: 'plus'}) : ''}
-      ${act('External trigger', () => FactoryConnections.configure(column), {symbol:'plus'})}
+      ${act('Link trigger', () => FactoryConnections.link(column), {symbol:'plus'})}
     </div>
     <p class="metric-note">Jira and Azure DevOps rules are preview only.</p>
     <p class="metric-note">A new card enters this column’s first step. Where it goes next is set by the steps’ routes.</p>`

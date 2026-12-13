@@ -1,9 +1,9 @@
 .factory-rail :is([data-monitor=connections],[data-monitor=triggers]) svg {fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 #cx-view {overflow-wrap:anywhere}
-.cx-toolbar,.cx-entry,.cx-list button {display:flex;align-items:center;gap:12px}
-.cx-toolbar {justify-content:space-between;flex-wrap:wrap}
-.cx-toolbar label {min-width:0;max-width:100%;font-size:13px;color:var(--muted)}
-.cx-toolbar select {max-width:100%;padding:7px;border-radius:8px;color:var(--text);background:var(--sunken);border:1px solid var(--line)}
+.cx-entry,.cx-list button {display:flex;align-items:center;gap:12px}
+.cx-facts {display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,2fr);gap:10px 20px;font-size:14px}
+.cx-facts dt {color:var(--muted)}
+.cx-facts dd {margin:0}
 .cx-dialog .seg {margin:0}
 .cx-pair,.cx-layout {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
 .cx-layout {grid-template-columns:minmax(220px,1fr) minmax(0,2fr)}
@@ -20,12 +20,8 @@ button.cx-panel {display:grid;gap:12px;font-size:16px;cursor:pointer}
 .cx-list button[aria-pressed=true] {background:var(--accent-soft)}
 #cx-view small {display:block;color:var(--muted);font:400 13px/1.5 system-ui}
 .cx-entry {border-top:1px solid var(--line);padding:6px 0}
-.cx-entry button {flex:none}
-.cx-row {flex:1;min-width:0;display:grid;grid-template-columns:1fr 1fr minmax(100px,auto);align-items:center;gap:12px;color:var(--text);padding:12px 0;font-size:14px;text-decoration:none}
+.cx-row {flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;color:var(--text);padding:12px 0;font-size:14px;text-decoration:none}
 .cx-mode {justify-self:start;background:var(--sunken);color:var(--muted);font:600 12px/1.5 system-ui;border-radius:8px;padding:4px 8px}
-.cx-active {background:var(--good-soft);color:var(--good)}
-.cx-source small {margin-top:4px}
-.cx-layout .cx-row {grid-template-columns:1fr auto;gap:5px}
 .cx-layout .cx-target {grid-row:2}
 .cx-layout .cx-mode {grid-column:2;grid-row:1/3}
 .cx-row:hover,.cx-link,button.cx-panel span:last-child {color:var(--accent)}
@@ -40,6 +36,8 @@ button.cx-panel {display:grid;gap:12px;font-size:16px;cursor:pointer}
 .be-card .cx-settings {white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 var(--mono);color:var(--muted)}
 @media(max-width:750px) {
   .cx-layout,.cx-pair,.cx-dialog .skill-row {grid-template-columns:minmax(0,1fr)}
+  .cx-facts {grid-template-columns:minmax(0,1fr);gap:4px}
+  .cx-facts dd {margin-bottom:8px}
   .cx-entry {align-items:flex-start;flex-wrap:wrap;gap:4px;padding:12px 0}
   .cx-entry .cx-row {grid-template-columns:minmax(0,1fr);gap:6px;min-width:min(100%,150px);padding:0}
   .cx-entry .cx-mode {grid-column:1;grid-row:3}

@@ -157,8 +157,10 @@ internal static class WorkspaceResources
     internal static string? BoardIdOf(string document)
     {
         var identity = ReadIdentity(document);
-        return identity.Kind is null or "Workspace" or "Connection" ? null : identity.Board;
+        return identity.Kind is null or "Workspace" or "Connection" or "Trigger" ? null : identity.Board;
     }
+
+    internal static bool IsTrigger(string document) => ReadIdentity(document).Kind == "Trigger";
 
     internal static bool IsConnection(string document) => ReadIdentity(document).Kind == "Connection";
 

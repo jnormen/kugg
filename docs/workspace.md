@@ -33,6 +33,12 @@ example, not a workflow built into the engine. Steps and agents may have any nam
 a factory may omit, replace, reorder or combine the example's work. YAML, models,
 instructions, triggers, outcomes and routes define its strategy.
 
+A workspace owns its Connection and Trigger documents. A trigger references a
+connection and can exist before any board. A column owns its link to the trigger.
+Only one published column in the workspace can link a given trigger ID. The
+built-in dashboard and MCP sources remain per board. External definitions are
+preview only and grant no permission to create cards.
+
 The engine executes this configuration and protects the protocol: leases, confined
 paths, atomic persistence and verified source publication. It does not impose PR,
 CI, risk, approval or release policy on a step. Architecture changes must satisfy the
@@ -89,7 +95,7 @@ Inside a workspace, expand or collapse the navigation with the control at the fo
 | Cards in Settings | Choose a board, select a card type, then select a field. Edit its label, description for the agent, icon, format or Markdown instruction reference. Add, remove or reorder fields and choose **Fill this field at step**. Choose the writer when the step has several agents. **Unassigned** leaves the field alone. Cards and Boards share a draft. Review the YAML in Boards, then publish to use it for new cards. |
 | Memory | Choose a board and search its decisions by title, date, card, question or step. Create, edit or delete a decision. Every agent on that board is told to follow them. |
 | Connections | [Connect a project](#connections-and-external-trigger-previews), test read access and see which rules use it. |
-| Triggers | [Choose a source and destination](#manage-workspace-triggers), filter by board and open a column to review a rule. |
+| Triggers | [Define and preview a trigger](#manage-workspace-triggers), then link it from a column. **Used by** shows published links and draft changes. |
 | New card | **New card** on a selected board opens **Jobs** with that board chosen. The form creates a card in the column with the `dashboard` trigger. When the card says **Waiting for CLI**, select **Copy CLI command** and paste it into your agent CLI to take over. If the board needs a repository and none is attached, the form offers **From your CLI on takeover**. A board with `repository: none` has no repository picker. |
 | Run log | In a card's **Runs & cost** tab, **log** next to a run opens what that agent did. Open it when a step failed or stalled. |
 | Signals | Open **Insights → Signals** to see the selected boards, their columns and steps, agents, instructions, skills and memory, even while idle. Routes between boards connect their graphs. Each running card sends its own coloured pulses through the shared nodes when a member starts, a prompt uses a file, or its CLI reports a tool call or path. Open **Map key** for the colours and line styles. Pick a file to see which configuration files link to it or which tool reported using it. Scroll or pinch to zoom, drag to pan, and click the zoom percentage to fit all boards. Dashed links show configured transfers between boards. |
@@ -293,7 +299,7 @@ The manifest uses `mode: local` for independent workspaces. When you enable upda
 
 The original untouched single-board demo upgrades to **Enterprise** at startup. Independent workspaces, explicitly selected templates and demos with cards, drafts or customized definitions keep their workflow. To switch manually, finish running cards, publish or discard any affected board drafts, then open **Settings › Overview › Edit workspace**. Enable **Inherit template updates**, choose **Enterprise**, confirm the replacement and select **Save workspace**. You should immediately see **Orchestrator**, **Bug Factory** and **Dark Factory**. If validation fails, the previous settings and boards stay in place.
 
-The editor creates `workspace.yaml`. A workspace can also put its Workspace document in another YAML file at the workspace root. Workspace-scoped Connection documents and board-scoped Board, Column, Step, CardType and File documents can follow it after `---`, or live in sibling YAML files. A connection ID is unique within its workspace. The combination of board, kind and resource ID identifies a board resource. Kugg materializes these documents in its private `.boards` directory for the runner. Existing board directories are still readable. Board and column lists set the order. The editor publishes changes to the workspace documents. The engine also builds the directory layout used by existing card snapshots. Skills use their normal SKILL.md and script layout.
+The editor creates `workspace.yaml`. A workspace can also put its Workspace document in another YAML file at the workspace root. Workspace-scoped Connection and Trigger documents and board-scoped Board, Column, Step, CardType and File documents can follow it after `---`, or live in sibling YAML files. Connection and trigger IDs are unique per kind within a workspace. Kugg reads the kind from the document, regardless of the YAML filename. The combination of board, kind and resource ID identifies a board resource. Kugg materializes these documents in its private `.boards` directory for the runner. Existing board directories are still readable. Board and column lists set the order. The editor publishes changes to the workspace documents. The engine also builds the directory layout used by existing card snapshots. Skills use their normal SKILL.md and script layout.
 
 For example, the following two resources belong to the same board. The column references the Step document with ID `triage`. Set `repository: none` for a board whose cards need no Git checkout. Omitting it selects `required`.
 
@@ -502,26 +508,57 @@ To rename a column, edit its `name`. To rename a step on screen, edit the step's
 
 ## Manage workspace triggers
 
-Open **Triggers** in the sidebar to see where new cards can enter across the whole workspace. Use the board filter when you have several boards. Select a row to open its column in the editor.
+**Connection → Trigger → Column**. A connection identifies a project. A trigger describes what to look for. The column you choose later determines where matching items would enter. You can set up and test several triggers against one project before creating a board.
 
-1. Choose **Add trigger**, pick the board and select a column with steps. A column that only displays states cannot receive a card.
-2. Choose **Dashboard** for cards created in Jobs, **Agent CLI (MCP)** for cards started from an agent, or a saved project for a [Jira or Azure DevOps preview](#preview-external-triggers). If the project is missing, [add a connection](#connections-and-external-trigger-previews).
-3. Choose **Continue in editor**. Confirm the destination for a built-in source, or set filters and choose **Add to draft** for an external project. Moving a built-in source changes where new cards enter that board.
-4. Review the board draft and choose **Publish**. The overview and the column editor use the same [column YAML](#where-new-cards-come-in).
+1. In [Connections](#connections-and-external-trigger-previews), save a Jira Cloud or Azure DevOps project.
+2. Open **Triggers → Add trigger**. Enter a name, check the generated ID and select the connection. For example, name the trigger **POS bugs** and use the ID `pos-bugs`.
+3. Set an interval such as `5m` or `1h`. Optionally filter by item type, status and label. A repository is a proposed target for future work. Leave it empty for a board without Git or when the target needs a decision.
+4. Choose **Preview matches** to [check example IDs](#preview-external-triggers). Choose **Save trigger** to write the workspace definition. **Unlinked** means it has no receiving column.
+5. When ready, open a board in **Edit**, choose a column with steps, then **Link trigger → POS bugs → Link to draft**. Review the column and choose **Publish**. Return to **Triggers → Used by** to open that column again.
 
-| Status | Meaning |
-| --- | --- |
-| Active | The published board accepts cards from this source. |
-| Preview only | You can check matches manually. Kugg does not poll the project or start jobs. |
-| Reserved | The board names a source that cannot start cards yet. |
-| Draft | The addition is waiting for publication. |
-| Removed in draft | The published definition still applies until you publish the draft. |
+**Preview only.** The interval is stored. Saving, linking and publishing do not schedule reads or create jobs. The project is read only when you request a preview and authenticate.
 
-To stop accepting a source, choose **Remove** on its row, review the destination, confirm and publish the board. Existing cards stay in place. The connection and external items are preserved. For reserved sources, open the column and use its remove button.
+### Trigger YAML
+
+Choose **Form** or **YAML** when creating or editing a trigger. The example uses the [jira-store connection](#connection-yaml). All filters are optional and must match together when supplied.
+
+```yaml
+kind: Trigger
+id: pos-bugs
+spec:
+  name: POS bugs
+  type: polling
+  connection: jira-store
+  interval: 5m
+  filter:
+    issueType: Bug
+    status: To Do
+    label: kugg-pos
+  repository: pos-frontend
+```
+
+Inside the receiving Column spec, reference the trigger by ID. Built-in sources remain available alongside it.
+
+```yaml
+triggers:
+  - dashboard
+  - mcp
+  - trigger: pos-bugs
+```
+
+### Trigger FAQ
+
+**What changes when I edit a trigger?** Saving updates the workspace definition immediately. Links keep their ID. Publishing a board changes the links on that board.
+
+**Why is a choice unavailable?** A trigger can have one published receiver across the workspace. A column may have many triggers. To move one between boards, remove its old link and publish that board first. Then link it on the next board. Kugg checks again when you publish.
+
+**How do I remove it?** Open the column, select **Remove** and publish. **Removed in draft** means the published link still exists. Remove or discard any remaining draft links before using **Delete** under Triggers. Deleting a trigger leaves its connection and external items intact.
+
+**What happens to my old rules?** Inline Jira and Azure DevOps rules remain editable on their columns. Kugg does not migrate or duplicate them automatically. Dashboard and Agent CLI (MCP) remain built-in sources configured directly on each board.
 
 ## Connections and external trigger previews
 
-A **connection** tells Kugg which project to read. A **trigger** describes the items you want to see and the column they belong to. Start with one project and one issue you can recognize.
+A **connection** tells Kugg which project to read. A [trigger](#manage-workspace-triggers) describes the items you want to see. Start with one project and one issue you can recognize.
 
 [Set up Jira Cloud](#set-up-jira-cloud) · [Set up Azure DevOps](#set-up-azure-devops) · [Test access](#test-access-to-a-project) · [Preview matches](#preview-external-triggers) · [FAQ](#connection-faq) · [YAML](#connection-yaml)
 
@@ -563,13 +600,10 @@ Enter the secret only in the password field and confirm **Test access**. Kugg re
 
 ### Preview external triggers
 
-1. Open **Triggers → Add trigger**, select a board, column and saved project, then choose **Continue in editor**. From a board column you can also choose **External trigger** and select the connection there.
-2. Start with both filters empty. Choose **Preview matches** and [authenticate for the read](#test-access-to-a-project). Check that you recognize the project.
-3. Narrow the results using an existing **Status or state** and **Label or tag**. For example, try `To Do` and `kugg-pos` if your Jira team uses those values. Both filters must match. Preview again.
-4. Select an unambiguous **Target repository** or leave **Ask before starting** selected. The proposed repository does not affect the search. Boards without Git omit this field.
-5. Choose **Add to draft** and **Publish**. Find the rule under **Triggers**. Open its row to return to the column.
-
-**Preview only.** Publishing saves the rule. There is no background polling, automatic job creation or write-back. For a manual start, use [the dashboard or an agent CLI](#where-new-cards-come-in).
+1. Open **Triggers → Add trigger**, enter a name and choose the saved connection.
+2. Leave filters empty, choose **Preview matches** and [authenticate for the read](#test-access-to-a-project). Check that you recognize the project.
+3. Narrow the results using an existing status or state, label or tag, and optionally the issue or work item type. Preview again. The repository does not affect the search. Azure tag previews use a contains filter, so check for similar tags such as `kugg-pos` and `kugg-pos-api`.
+4. Choose **Save trigger**. You can preview it again from the Triggers list even with no board. [Link it to a column](#manage-workspace-triggers) when ready.
 
 ### Connection FAQ
 
@@ -579,9 +613,9 @@ Enter the secret only in the password field and confirm **Test access**. Kugg re
 
 **What if I get HTTP 401 or 403?** Check the credential type, expiry, provider permissions and access to the selected project. Verify that the identity behind the token can read the items you expect.
 
-**Why do I see no matches?** First run **Test access**. If it succeeds, clear both trigger filters and add them back one at a time. Check the project and the identity's visibility. A preview shows at most ten IDs, so older issues may be absent.
+**Why do I see no matches?** First run **Test access**. If it succeeds, clear all trigger filters and add them back one at a time. Check the project and the identity's visibility. A preview shows at most ten IDs, so older issues may be absent.
 
-**Why can't I disconnect?** Open **Triggers** and check both drafts and published rules. Remove each linked rule from its column and publish the change, or discard a draft that introduced it. **Disconnect** removes the workspace definition. External projects and credentials stay intact.
+**Why can't I disconnect?** Check **Connections → Used by**. Reassign or delete triggers using this connection, including unlinked ones. Remove older inline rules from their columns and publish or discard any draft that introduced one. **Disconnect** removes the workspace definition. External projects and credentials stay intact.
 
 ### Connection YAML
 
@@ -607,25 +641,9 @@ spec:
   project: Store Operations
 ```
 
-A column can reference a workspace connection by ID. The source must match the provider. The active dashboard and MCP sources can coexist with preview rules.
+Reference a connection ID in [Trigger YAML](#trigger-yaml). Older inline rules such as `- jira: { connection: jira-store, label: kugg-pos }` still work on the column.
 
-```yaml
-# Inside the Column spec
-triggers:
-  - dashboard
-  - mcp
-  - jira:
-      connection: jira-store
-      status: To Do
-      label: kugg-pos
-      repository: pos-frontend
-  - azure-devops:
-      connection: azure-store
-      status: Active
-      label: kugg-pos
-```
-
-Workspace copies include independent connection settings. Do not put credentials in any workspace document, repository file or agent instruction. Each read requires explicit authentication.
+Workspace copies include independent connection and trigger settings. Do not put credentials in any workspace document, repository file or agent instruction. Each read requires explicit authentication.
 
 ## Board and column fields
 
@@ -664,7 +682,7 @@ See the [Dark Factory column files](../src/Kugg.Core/Boards/Template/). The flow
 | `instructions` | Markdown file, optional | Every agent in this column reads it after the board instructions. Set it in **Column instructions**. |
 | `highlight` | Boolean, default `false` | Set to `true` to emphasize the heading and card outlines. Cards needing attention strengthen the highlight. |
 | `compact` | Boolean, default `false` | Set on a working column to hide the progress line on its cards and omit its steps from the line elsewhere. The steps still execute. |
-| `triggers` | List of sources, optional | Makes this column receive new cards from these sources: `mcp`, `dashboard`. A new card enters the column's first step. A column without triggers gets cards only by a route. See [Where new cards come in](#where-new-cards-come-in). |
+| `triggers` | List of sources, optional | Use `mcp` or `dashboard` to receive new cards. Use `trigger: pos-bugs` to link a workspace preview. A new card enters the column's first step. A column without triggers gets cards only by a route. See [Where new cards come in](#where-new-cards-come-in). |
 
 ### Where new cards come in
 
@@ -690,7 +708,7 @@ To start every new card in Spec instead of Intake, move the `triggers` lines to 
 
 #### How a trigger works
 
-A trigger is not a service and listens for nothing. It is a label on a column, read at the moment a card is made. Whatever makes a card says which source it is, and the engine looks up the column that lists that source:
+For the built-in sources, the caller identifies the source when it creates a card. Kugg looks up the column that lists it. [Workspace triggers](#manage-workspace-triggers) are separate definitions for previewing external items.
 
 ```mermaid
 flowchart TD

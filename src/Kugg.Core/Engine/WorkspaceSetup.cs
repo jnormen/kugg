@@ -71,8 +71,8 @@ internal static class WorkspaceSetup
             var portable = new List<string>();
             foreach (var document in documents)
             {
-                // Connection documents contain only portable settings. Credentials never travel with a copy.
-                if (WorkspaceResources.IsConnection(document))
+                // Connection and trigger documents contain only portable settings. Credentials never travel with a copy.
+                if (WorkspaceResources.IsConnection(document) || WorkspaceResources.IsTrigger(document))
                 {
                     portable.Add(document);
                     continue;
@@ -133,7 +133,7 @@ internal static class WorkspaceSetup
     private static void StageImport(WorkspaceInfo workspace, WorkspaceInfo image, string board, string manifest, List<string> paths)
     {
         var documents = WorkspaceResources.Files(workspace.Folder);
-        if (documents.Values.SelectMany(d => d).Where(d => !WorkspaceResources.IsWorkspace(d) && !WorkspaceResources.IsConnection(d))
+        if (documents.Values.SelectMany(d => d).Where(d => !WorkspaceResources.IsWorkspace(d) && !WorkspaceResources.IsConnection(d) && !WorkspaceResources.IsTrigger(d))
             .Select(WorkspaceResources.Parse).Any(r => r.Board == board))
             throw new InvalidDataException($"The workspace already contains documents for '{board}'.");
         foreach (var file in documents.Keys.Where(p => p != manifest))

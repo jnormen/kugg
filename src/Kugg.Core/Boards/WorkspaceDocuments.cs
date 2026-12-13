@@ -164,7 +164,9 @@ internal static class WorkspaceDocuments
         var boards = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
         var resources = documents[false].ToLookup(IsConnection);
         var connections = ConnectionDefinition.ValidateAll(resources[true]);
-        foreach (var group in resources[false].Select(Parse).GroupBy(d => d.Board))
+        var remaining = resources[false].ToLookup(IsTrigger);
+        var triggers = TriggerDefinition.ValidateAll(remaining[true], connections);
+        foreach (var group in remaining[false].Select(Parse).GroupBy(d => d.Board))
         {
             var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var resource in group)
@@ -173,19 +175,20 @@ internal static class WorkspaceDocuments
             if (!group.Any(r => r.Kind == "Board")) throw new InvalidDataException($"Missing Board document for '{group.Key}'.");
             if (!boards.TryAdd(group.Key, files)) throw new InvalidDataException($"Duplicate board '{group.Key}'.");
         }
-        InstallBoards(workspace, boards, preserveAssets: true, connections);
+        InstallBoards(workspace, boards, preserveAssets: true, connections, triggers);
     }
 
     internal static void Install(WorkspaceInfo workspace, string key, Dictionary<string, string> files) =>
         InstallBoards(workspace, new() { [key] = files }, preserveAssets: false);
 
-    private static void InstallBoards(WorkspaceInfo workspace, Dictionary<string, Dictionary<string, string>> boards, bool preserveAssets, ConnectionDefinition[]? connections = null)
+    private static void InstallBoards(WorkspaceInfo workspace, Dictionary<string, Dictionary<string, string>> boards, bool preserveAssets, ConnectionDefinition[]? connections = null, HashSet<string>? triggers = null)
     {
         if (boards.Count == 0) return; // Legacy workspaces have only board folders.
         var image = Staging(workspace);
         try
         {
             var paths = new List<string>();
+            var assigned = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (key, files) in boards)
             {
                 var live = Workspaces.BoardFolder(workspace, key);
@@ -198,6 +201,7 @@ internal static class WorkspaceDocuments
                     SkillCatalog.Resolver(staged, workspace.Folder));
                 if (definition.Board.Id != key) throw new InvalidDataException($"Board ID must match '{key}'.");
                 if (connections != null) ConnectionRule.ValidateReferences(definition.Board.Columns, () => connections);
+                if (triggers != null) TriggerDefinition.ValidateBindings(definition.Board.Columns, triggers, assigned);
                 CardTypeDefinition.LoadAll(definition);
                 paths.Add(relative);
                 var inventory = Path.GetRelativePath(workspace.Folder, InventoryPath(live));

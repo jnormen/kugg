@@ -18,7 +18,7 @@ internal sealed record ConnectionDefinition(string Kind, string Id, ConnectionSp
     private static DeserializerBuilder Builder() => new DeserializerBuilder()
         .WithNamingConvention(CamelCaseNamingConvention.Instance).WithDuplicateKeyChecking();
     internal static readonly IDeserializer Reader = Builder().WithEnforceNullability().Build();
-    private static readonly IDeserializer DraftReader = Builder().Build();
+    internal static readonly IDeserializer DraftReader = Builder().Build();
     internal static readonly ISerializer Writer = new SerializerBuilder().WithNamingConvention(CamelCaseNamingConvention.Instance)
         .WithQuotingNecessaryStrings().ConfigureDefaultValuesHandling(DefaultValuesHandling.OmitNull).Build();
 
