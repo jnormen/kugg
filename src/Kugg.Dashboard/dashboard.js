@@ -232,13 +232,21 @@ $('arcade').onclick = async () => {
 }
 
 const ACTIVITY_WIDTH = 340
-function setActivity(show) {
+function setActivity(show, remember = true) {
   $('activity').hidden = !show
   $('activity-split').hidden = !show
   $('activity-toggle').setAttribute('aria-pressed', show)
-  localStorage.setItem('factory.activity', show ? 'on' : 'off')
+  if (remember) localStorage.setItem('factory.activity', show ? 'on' : 'off')
 }
-setActivity(localStorage.getItem('factory.activity') !== 'off')
+setActivity(localStorage.getItem('factory.activity') === 'on', false)
+const density = $('card-density')
+density.value = localStorage.getItem('factory.density') || 'standard'
+if (!density.value) density.value = 'standard'
+document.body.dataset.density = density.value
+density.onchange = () => {
+  document.body.dataset.density = density.value
+  localStorage.setItem('factory.density', density.value)
+}
 $('activity-toggle').onclick = () => setActivity($('activity').hidden)
 $('activity-close').onclick = () => setActivity(false)
 
@@ -336,8 +344,7 @@ function decisionLabel(job, repo, live) {
 const stopping = new Map()
 const STOP_PATIENCE_MS = 30000
 // The one button a card offers: stop while it runs, otherwise open its question or its choices.
-function actionButton(job, repo, live, inline = false) {
-  const label = decisionLabel(job, repo, live)
+function actionButton(job, repo, live, inline = false, label = decisionLabel(job, repo, live)) {
   if (!label) return ''
   const size = inline ? ' inline' : ''
   if (stopOnly(job)) return stopButton(job, repo, 'rv-btn stop' + size)
@@ -369,6 +376,18 @@ function announce(job, repo) {
 // ---- Data ----------------------------------------------------------------------------------
 // Every poll redraws from the data; what is drawn is only replaced when it differs (see setHtml
 // and swapBoard), so an idle board costs nothing and a stall warning still appears on time.
+let lastRefresh = '', liveInterrupted = false
+function updateConnection(problem = '') {
+  const message = problem || (liveInterrupted ? 'Reconnecting…' : '')
+  const status = message && lastRefresh ? message + ' Last updated ' + lastRefresh : message
+  $('conn').className = status ? 'conn down' : 'conn'
+  $('conn').title = status || 'live · ' + lastRefresh
+  if ($('sync-status').textContent !== status) $('sync-status').textContent = status
+}
+function snapshotReady() {
+  lastRefresh = new Date().toLocaleTimeString()
+  updateConnection()
+}
 const DEMO_MODE = /^\/demo\/?$/.test(location.pathname) || new URLSearchParams(location.search).get('demo') === '1'
 
 let demo
@@ -390,10 +409,10 @@ async function poll(revision) {
     }
     fetched = true
     loaded = true
-    $('conn').className = 'conn'; $('conn').title = `live · ${new Date().toLocaleTimeString()}`
     clockSkew = DEMO_MODE ? 0 : Date.now() - new Date(data.now).getTime()
     if (monitorView === 'home') {
       await renderWorkspaces()
+      snapshotReady()
       return true
     }
     if (activeWorkspace) {
@@ -411,10 +430,10 @@ async function poll(revision) {
     refreshAdvice()
     $('new-card').hidden = DEMO_MODE || monitorView === 'jobs' || !visibleSources().some(r => r.workspaceId && takesDashboardCards(r))
     tick()
+    snapshotReady()
     return true
   } catch (err) {
-    $('conn').className = 'conn down'
-    $('conn').title = fetched ? 'connected, but the board could not be drawn — see the browser console' : 'disconnected — is the Kugg server running?'
+    updateConnection(fetched ? 'Could not display the board.' : 'Disconnected. Check the Kugg server.')
     console.error(err)
     return false
   }
@@ -462,7 +481,7 @@ const cardRepo = job => job.repo || ''
 const repoName = repo => repo ? repo.split(/[\\/]/).filter(Boolean).pop() : 'No repository'
 let selectedCardRepo = ''
 // A board by its owner and name: "unsquared / Dark Factory".
-const boardTitle = r => ownerName(r) + ' / ' + (r.workspaceName || r.workspaceId)
+const boardTitle = r => ownerName(r) + ' / ' + (r.workspaceName || r.workspaceId || r.boardId || r.name)
 // A card's place: on a workspace's board its own repository first, since the board holds several.
 const cardPlace = (r, job) => (r.teamId && job.repo ? repoName(job.repo) + ' · ' : '') + boardTitle(r)
 const repoSources = () => data.repos.filter(r => selectedRepo === 'all' || ownerId(r) === selectedRepo)
@@ -493,6 +512,38 @@ function boardOrder(a, b) {
   const [x, y] = [created(a), created(b)]
   if (x !== y) return x - y
   return a.job.id < b.job.id ? -1 : a.job.id > b.job.id ? 1 : 0
+}
+
+$('clear-focus').onclick = () => {
+  clearBoardFilter()
+  $('board').focus({preventScroll:true})
+}
+$('jump-column').onchange = event => {
+  const picker = event.currentTarget
+  const lane = [...$('board').querySelectorAll('[data-lane]')].find(el => el.dataset.lane === picker.value)
+  picker.value = ''
+  if (!lane) return
+  lane.scrollIntoView({block:'nearest',inline:'start',behavior:reducedMotion() ? 'auto' : 'smooth'})
+  lane.tabIndex = -1
+  lane.focus({preventScroll:true})
+}
+function boardTools(boards, lanes, jobs) {
+  const focus = $('clear-focus'), picker = $('jump-column'), edit = $('edit-current')
+  focus.hidden = !boardFocus
+  if (boardFocus) focus.textContent = 'Focused on #' + boardFocus.job.split('-')[0] + ' · Show all'
+  const board = boards.length === 1 && boards[0]
+  edit.hidden = DEMO_MODE || !board?.workspaceId
+  if (!edit.hidden) edit.href = '#view-editor?board=' + encodeURIComponent(board.workspaceId)
+  picker.hidden = boards.length > 1 || lanes.length < 2
+  if (!picker.hidden) {
+    const counts = new Map()
+    for (const entry of jobs) {
+      const key = laneKey(entry)
+      counts.set(key,(counts.get(key) || 0) + 1)
+    }
+    setHtml(picker,'<option value="">Jump to column</option>' + lanes.map(lane =>
+      `<option value="${esc(lane.key)}">${esc(lane.label)} (${counts.get(lane.key) || 0})</option>`).join(''))
+  }
 }
 
 function render() {
@@ -564,6 +615,7 @@ function render() {
   // columns and cards as they are. One board fills the page as before.
   const boardRows = visibleSources().filter(r => r.workspaceId || r.columns)
   const byBoard = boardRows.length > 1
+  boardTools(boardRows,lanes,jobs)
   $('board').classList.toggle('by-board', byBoard)
   const html = !byBoard
     ? lanes.map((lane) => laneHtml(lane, jobs.filter((e) => laneKey(e) === lane.key).sort(boardOrder), lane.key)).join('')
@@ -580,6 +632,7 @@ function render() {
           <h2><button type="button" class="board-fold" data-fold="${esc(repo.id)}" aria-expanded="${!closed}" title="${closed ? 'Expand' : 'Collapse'} ${esc(repo.workspaceName || repo.name)}">${svgLine(closed ? 'm9 6 6 6-6 6' : 'm6 9 6 6 6-6')}<span class="ico">${icon('board')}</span><span class="board-name">${esc(repo.workspaceName || repo.name)}</span></button></h2>
           ${activeWorkspace ? '' : `<small>${esc(ownerName(repo))}</small>`}
           ${purpose ? `<button type="button" class="board-info" data-purpose="${esc(repo.id)}" aria-expanded="${open}" aria-label="About ${esc(repo.workspaceName || repo.name)}" title="What this board is for">i</button>` : ''}
+          ${!DEMO_MODE && repo.workspaceId ? `<a class="board-edit" href="#view-editor?board=${encodeURIComponent(repo.workspaceId)}" aria-label="Edit board ${esc(repo.workspaceName || repo.name)}">${buttonLabel('edit','Edit board')}</a>` : ''}
           <div class="board-summary">
             <span>${mine.length} card${mine.length === 1 ? '' : 's'}</span>
             <span class="c-state ${busy ? 'on' : ''}"><i></i>${busy} running</span>
@@ -637,8 +690,8 @@ function costOf(job) {
 const repoTag = (repo, job) => !$('card-repo').parentElement.hidden && !selectedCardRepo
   ? `<span class="tag" title="${esc(cardRepo(job))}">${esc(repoName(cardRepo(job)))}</span>`
   : selectedRepo === 'all' && !data.repos.some(r => r.teamId) && data.repos.length > 1 ? `<span class="tag">${esc(repo.name)}</span>` : ''
-const reviewButton = (job, repo) => reviewable(job) ? `<button class="rv-btn" data-review data-repo="${esc(repo.id)}" data-job="${esc(job.id)}">${icon('diff')}${
-  job.stage === 'needs-human' ? 'Review before you decide' : 'Review the change'}</button>` : ''
+const reviewButton = (job, repo, inline = false) => reviewable(job) ? `<button class="rv-btn${inline ? ' inline' : ''}" data-review data-repo="${esc(repo.id)}" data-job="${esc(job.id)}">${icon('diff')}${
+  inline ? 'Review' : job.stage === 'needs-human' ? 'Review before you decide' : 'Review the change'}</button>` : ''
 const cardAge = job => job.ended ? `<span>${ago(job.created, job.ended)}</span>` : since(job.created)
 
 // Every card: where it has been, who works on it now, and the owner's action.
@@ -833,6 +886,7 @@ function eventIcon(t, repo) {
   return 'job'
 }
 function renderFeed(jobs) {
+  if (!localStorage.getItem('factory.activity')) setActivity(innerWidth >= 1200 && jobs.some(e => e.job.events?.length), false)
   const events = jobs.flatMap((e) => (e.job.events || []).map((ev) => ({ ...ev, job: e.job, repo: e.repo })))
     .filter((ev) => feedFilter === 'all' || (feedFilter === 'decisions' ? /APPROVE|ESCALATE|^Waiting for a response:|^Human (answered|requested changes):|^Entered (done|merged|rejected)$/.test(ev.text) : /PASS|CHANGES|FAIL|health/.test(ev.text)))
     .sort((a, b) => ms(b.at) - ms(a.at)).slice(0, 80)
@@ -914,6 +968,12 @@ function closeDrawer() {
   document.body.classList.remove('open')
   setTimeout(() => { if (!open) { $('drawer').hidden = true; replyForm.remove() } }, 260)
   // The board is drawn again while the page is open: the focus goes back to the same card as it is now.
+  if (back && !back.isConnected && back.closest?.('.job-row')) {
+    const current = [...document.querySelectorAll('.job-row button[data-job]')].find(button =>
+      button.dataset.job === back.dataset.job && button.dataset.repo === back.dataset.repo)
+    ;(current || $('monitor-title')).focus()
+    return
+  }
   const card = back && !back.isConnected ? back.closest?.('.card') : null
   const prefix = card?.closest?.('.signal-alerts') ? '.signal-alerts ' : card?.matches?.('.signal-card') ? '.signal-roster ' : ''
   const live = card && document.querySelector(prefix + '.card[data-repo="' + CSS.escape(card.dataset.repo) + '"][data-job="' + CSS.escape(card.dataset.job) + '"]')
@@ -1407,7 +1467,11 @@ async function reviewSummary(repo, { job, files }) {
 function reviewFooter(job, repo, live) {
   if (prNeedsHuman(job)) return pullRequestLink(job.pullRequest.url)
   if (job.stage === 'merged') return `<p class="note">Merged into ${esc(job.base)}${job.mergeCommit ? ` as ${esc(job.mergeCommit.slice(0, 9))}` : ''}.</p>`
-  return decisionLabel(job, repo, live) && !stopOnly(job) ? actionButton(job, repo, live) : `<p class="note">Nothing waits for you: the job is in ${esc(job.stage)}.</p>`
+  if (decisionLabel(job, repo, live) && !stopOnly(job)) return actionButton(job, repo, live)
+  if (job.stage === 'needs-human') return DEMO_MODE
+    ? '<p class="note">This example is read-only. Choose Respond on another card in Jobs to try answering a question.</p>'
+    : '<p class="note">A decision is pending. No response action is available here. Open the card to check its latest instructions.</p>'
+  return `<p class="note">Current stage: ${esc(job.stage)}.</p>`
 }
 function openReview(repoId, jobId, returnFocus) {
   reviewing = { repo: repoId, job: jobId, returnFocus, drawn: null }
@@ -2787,22 +2851,23 @@ async function startLiveBoard() {
   const connection = new signalR.HubConnectionBuilder().withUrl('/live/boards')
     .withAutomaticReconnect().build()
   connection.on('BoardsChanged', pollLoop)
-  connection.onreconnected(pollLoop)
-  connection.onreconnecting(() => { $('conn').className = 'conn down' })
+  const interrupted = () => { liveInterrupted = true; updateConnection() }
+  connection.onreconnected(() => { liveInterrupted = false; return pollLoop() })
+  connection.onreconnecting(interrupted)
   async function connect() {
     try {
       await connection.start()
+      liveInterrupted = false
     } catch {
+      interrupted()
       await pollLoop()
-      $('conn').className = 'conn down'
-      $('conn').title = 'Live updates disconnected. Reconnecting…'
       clearTimeout(pollTimer)
       pollTimer = setTimeout(connect, 5000)
       return
     }
     await pollLoop()
   }
-  connection.onclose(() => { pollTimer = setTimeout(connect, 5000) })
+  connection.onclose(() => { interrupted(); pollTimer = setTimeout(connect, 5000) })
   await connect()
 }
 async function startDashboard() {

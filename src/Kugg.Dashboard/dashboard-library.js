@@ -68,6 +68,11 @@ const DashboardLibrary = (() => {
     const scopeName = scope => scope === 'board' ? 'Board · ' + board.workspaceName : scope === 'workspace' ? 'Workspace · ' + (catalog.workspaceName || activeWorkspace) : 'Global · All workspaces'
     const availableScopes = Object.entries(scopes).filter(([scope]) => board || scope !== 'board')
     const skillPath = (scope, id, name) => [catalog.roots[scope], id, name].filter(Boolean).join('/')
+    const sourcePath = path => {
+      const start = path.lastIndexOf('/workspaces/')
+      if (start < 0 || path.length < 62) return pathLine(path)
+      return `<details class="skill-path"><summary>${esc(path.slice(start+1))}</summary>${pathLine(path)}</details>`
+    }
     const pathLine = path => `<code class="lib-path">${esc(path)}</code>`
     function impact(scope, id, name) {
       const note = scope === 'board' ? 'Only this board uses this copy.'
@@ -316,10 +321,10 @@ const DashboardLibrary = (() => {
         : esc(memory ? board.workspaceName : scopeName(item.scope))
       const tabs = memory ? '' : `<div class="lib-tabs" role="group" aria-label="Skill details">
         ${['Overview','Files','Used in','Quality'].map(name => `<button data-section="${name}" aria-pressed="${tab === name}">${name}${name === 'Quality' && item.quality.errors.length ? ' ('+item.quality.errors.length+')' : ''}</button>`).join('')}</div>`
-      pane.innerHTML = `<div class="lib-head"><div class="lib-meta">${memory ? `<code>${esc(item.id)}</code>` : ''}${sourcePicker}</div>
-        ${memory ? '' : pathLine(skillPath(item.scope,item.id,file))}
-        <div class="lib-title"><h2 tabindex="-1">${esc(title(item))}</h2>
+      pane.innerHTML = `<div class="lib-head"><div class="lib-title"><h2 tabindex="-1">${esc(title(item))}</h2>
         <button class="btn" data-edit>${buttonLabel('edit',companion ? 'Edit file' : 'Edit ' + noun)}</button></div>
+        <div class="lib-meta">${memory ? `<code>${esc(item.id)}</code>` : ''}${sourcePicker}</div>
+        ${memory ? '' : sourcePath(skillPath(item.scope,item.id,file))}
         ${memory ? '' : impact(item.scope,item.id,file)}
         ${item.description ? `<p>${esc(item.description)}</p>` : ''}
         ${message ? `<div class="lib-success" role="status">${esc(message)}</div>` : ''}${tabs}</div>

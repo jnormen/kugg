@@ -63,6 +63,7 @@ const buttonLabel = (name, label) => actionIcon(name) + '<span>' + esc(label) + 
 
 // Help opens outside the current editor. Only the workspace scope and a fixed handbook anchor travel.
 const handbookTopics = {
+  startCard: ['start-a-card-from-jobs', 'Start a card from Jobs'],
   connections: ['connections-and-external-trigger-previews', 'Set up a connection'],
   access: ['test-access-to-a-project', 'Test project access'],
   external: ['preview-external-triggers', 'Preview external triggers'],
@@ -185,10 +186,17 @@ function initMonitor() {
     slider.setAttribute('aria-label',slider.title)
     slider.querySelector('.rail-name').textContent = expanded ? 'Collapse' : 'Expand'
   }
-  slide(localStorage.getItem('factory.navigation') === 'wide' && innerWidth > 650)
+  const small = matchMedia('(max-width:650px)'), wide = matchMedia('(min-width:1200px)')
+  const fitRail = () => {
+    const preference = localStorage.getItem('factory.navigation')
+    slide(!small.matches && (preference ? preference === 'wide' : wide.matches))
+  }
+  fitRail()
+  small.addEventListener('change',fitRail)
+  wide.addEventListener('change',fitRail)
   slider.onclick = () => {
     slide(!document.body.classList.contains('rail-wide'))
-    localStorage.setItem('factory.navigation', document.body.classList.contains('rail-wide') ? 'wide' : 'rail')
+    if (innerWidth > 650) localStorage.setItem('factory.navigation', document.body.classList.contains('rail-wide') ? 'wide' : 'rail')
   }
   let currentHash = location.hash
   function navigate(focus) {
@@ -223,6 +231,7 @@ function initMonitor() {
     }
     editor.requested = monitorView === 'editor' && params.has('board') ? activeWorkspace + '/' + params.get('board') : ''
     editor.requestedColumn = editor.requested && params.get('column')
+    editor.requestedTrigger = editor.requestedColumn && params.get('trigger')
     editor.requestedStep = editor.requested && params.get('step')
     // Each view draws the page body from scratch: what one view left there is never taken for another's.
     if (monitorView !== previous) {
@@ -287,6 +296,15 @@ function initMonitor() {
     // A whole row of the jobs list leads to the job; its title is the button the keyboard reaches.
     const link=e.target.closest('.monitor-open-job') || (!e.target.closest('a, button') && e.target.closest('.job-row')?.querySelector('.monitor-open-job'))
     if(link) showOnBoard(link.dataset.repo,link.dataset.job)
+    const detail=e.target.closest('[data-job-detail]')
+    if(detail) return openDrawer(detail.dataset.repo,detail.dataset.job,detail)
+    const more=e.target.closest('[data-more-filters]')
+    if(more) {
+      moreFilters=!moreFilters
+      renderMonitor(visible())
+      $('monitor-body').querySelector('[data-more-filters]').focus()
+      return
+    }
     const filter=e.target.closest('[data-jobs-filter]')
     const all=e.target.closest('[data-jobs-all]')
     if(all||filter) {
@@ -336,7 +354,10 @@ function renderMonitor(jobs) {
     return
   }
   FactorySignals.closeGlobal()
-  if(monitorView==='jobs') offerBoards()
+  if(monitorView==='jobs') {
+    offerBoards()
+    showComposer(jobs.length > 0)
+  }
   const since=insightsPeriod==='all'?-Infinity:now()-Number(insightsPeriod)*86400000
   const html=monitorView==='jobs'?jobsPage(jobs):insightsPage(jobs.filter(e=>Date.parse(e.job.created)>=since),jobs)
   const host=$('monitor-body')
@@ -368,13 +389,15 @@ const jobKind = ([state, tone]) => tone === 'warn' ? 'needs' : tone === 'run' ? 
 // One chip per kind of job, each turned on and off by itself, and a way back to all of them when any is off.
 // All comes first and is on while every kind is. With All on, picking a kind shows that kind alone;
 // after that each kind turns on and off by itself, and turning the last one off shows all again.
+let moreFilters = false
 function filterChips(scope,shown,count,label) {
   const tick='<svg class="i tick" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>', all=shown.size===JOB_KINDS.length
   const chip=([key,name,tone])=>'<button type="button" class="job-chip tone-'+tone+'" data-'+scope+'-filter="'+key+'" aria-pressed="'+(!all&&shown.has(key))+'">'
     +(!all&&shown.has(key)?tick:'')+'<i></i>'+name+'<span class="count">'+count(key)+'</span></button>'
   const total=JOB_KINDS.reduce((n,[key])=>n+count(key),0)
   return '<div class="jobs-filter" role="group" aria-label="'+label+'"><button type="button" data-'+scope+'-all aria-pressed="'+all+'">'+(all?tick:'')+'All<span class="count">'+total+'</span></button>'
-    +JOB_KINDS.map(chip).join('')+'</div>'
+    +JOB_KINDS.map(chip).join('')
+    +(scope==='jobs' ? `<button type="button" data-more-filters aria-expanded="${moreFilters}">${moreFilters?'Fewer':'More'} filters</button>` : '')+'</div>'
 }
 function pickKind(shown,key) {
   if (shown.size===JOB_KINDS.length) { shown.clear(); shown.add(key) }
@@ -387,18 +410,19 @@ const boardLitOnly = (job, repo) => !!boardFocus && boardLit(job, repo)
 function clearBoardFilter() { boardFocus=null; render() }
 
 function jobsPage(jobs) {
-  // Newest first, whatever their state: the job started last is always on top. The frame and the
-  // badge say which ones work or wait for you. Finished jobs beyond the limit wait behind Show older jobs.
+  // Put requests for attention first and keep each group newest first.
+  const priority = row => Number(jobKind(row.status) === 'needs')
   const created=({entry:{job}})=>Date.parse(job.created)||0
-  const rows=jobs.map(entry=>({entry,status:cardStatus(entry.job,entry.live)})).sort((a,b)=>created(b)-created(a)||(a.entry.job.id<b.entry.job.id?1:-1))
+  const rows=jobs.map(entry=>({entry,status:cardStatus(entry.job,entry.live)})).sort((a,b)=>priority(b)-priority(a)||created(b)-created(a)||(a.entry.job.id<b.entry.job.id?1:-1))
   const of=key=>rows.filter(row=>jobKind(row.status)===key)
   const finished=rows.filter(row=>jobsShown.has(jobKind(row.status)) && ['done','quiet'].includes(row.status[1]))
   const older=new Set(finished.slice(finishedLimit))
   const shown=rows.filter(row=>jobsShown.has(jobKind(row.status))&&!older.has(row))
   if(!loaded) return '<div class="jobs-head"><h2>Recent jobs</h2></div><ul class="job-list" aria-busy="true" aria-label="Loading jobs">'+skeletonRows()+'</ul>'
+  if(!rows.length) return '<p class="lane-empty">Create your first card above.</p>'
   return '<div class="jobs-head"><h2>Recent jobs</h2>'+filterChips('jobs',jobsShown,key=>of(key).length,'Jobs to show')+'</div>'
     +(shown.length?'<ul class="job-list'+(jobsEnter?' enter':'')+'">'+shown.map(jobRow).join('')+'</ul>'
-      :'<p class="lane-empty">'+(rows.length?'No job matches these filters.':'No jobs yet. Describe one above to start it.')+'</p>')
+      :'<p class="lane-empty">'+'No job matches these filters.'+'</p>')
     +(finished.length>finishedLimit?'<button type="button" class="btn monitor-more">Show older jobs</button>':'')
 }
 
@@ -425,23 +449,29 @@ const TIME_ICON = {
   when: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
   took: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.5l2.2 1.6M10 3h4"/></svg>',
 }
+function jobAction({job,repo,live},tone) {
+  if (tone !== 'warn') return ''
+  if (awaitingCli(job)) return copyCliButton(repo.id,job.id,true)
+  if (prNeedsHuman(job)) return pullRequestLink(job.pullRequest.url)
+  if (job.actions?.some(a => a.id === 'answer'))
+    return actionButton(job,repo,live,true,job.awaitingRepositoryAt ? 'Choose repository' : 'Respond')
+  if (reviewable(job)) return reviewButton(job,repo,true)
+  return `<button class="btn" data-job-detail data-repo="${esc(repo.id)}" data-job="${esc(job.id)}">Open card</button>`
+}
 function jobRow({entry,status:[state,tone]},index=0) {
-  const {job,repo,live}=entry, cost=costOf(job), finished=tone==='done'||tone==='quiet'
-  const path=cardPath(job,repo,live)
-  // One mark per step, in the order the card reached them, with how the latest visit ended.
-  const latest=new Map(path.visits.map(v=>[v.stepId,v]))
-  const marks=[...latest.values()].map(v=>pathMark('visit',v.icon,v.tone,v.title)).concat(path.ahead.map(s=>pathMark('visit',s.icon,'todo',s.title)))
+  const {job,repo,live}=entry, finished=tone==='done'||tone==='quiet'
   const where=job.ended?'':job.workflow?.stepName||job.failedAt||''
   // When it finished (or started) and how long it took, as build pipelines show a run: the exact time is the tooltip.
   const at=job.ended||job.created, exact=new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
-  const took=job.ended?span(Date.parse(job.ended)-Date.parse(job.created)):since(job.created)
+  const duration=job.ended?'<span title="Time from start to finish">'+TIME_ICON.took+span(Date.parse(job.ended)-Date.parse(job.created))+'</span>':''
   const times='<div class="jr-time"><span class="jr-when" title="'+(job.ended?'Finished ':'Started ')+esc(exact)+'">'+TIME_ICON.when+(job.ended?'':'started ')+since(at)+' ago</span>'
-    +'<span title="'+(job.ended?'Took ':'Running for ')+'from start to '+(job.ended?'finish':'now')+'">'+TIME_ICON.took+took+'</span></div>'
+    +duration+'</div>'
   const current=finished?null:nowState(job,repo,live), running=!!current?.last && live
   const [,kind,filterTone]=JOB_KINDS.find(([key])=>key===jobKind([state,tone]))
   const label=kind.toLowerCase()===state ? kind : kind+' · '+state[0].toUpperCase()+state.slice(1)
   const chip='<span class="job-chip c-state tone-'+filterTone+'"><i aria-hidden="true"></i>'+esc(label)+'</span>'
   const [number,...rest]=job.id.split('-'), slug=rest.join('-')
+  const action = jobAction(entry,tone)
   // Active: an agent works on it, or it waits for the owner's answer to a question or an approval. A
   // stopped or failed job waits for nothing: it has no frame.
   const asks=!running&&tone==='warn'&&state!=='stopped'&&state!=='waiting for CLI'
@@ -449,8 +479,7 @@ function jobRow({entry,status:[state,tone]},index=0) {
     +'<div class="jr-main"><div class="jr-id"><span class="jr-type" title="'+esc(TYPES[job.type]||'Job')+'">'+icon(job.type||'job')+'</span><b>#'+esc(number)+'</b>'+(slug?' '+esc(slug):'')+' · '+esc(cardPlace(repo,job))+'</div>'
     +jobLink(entry,job.title)
     +'<div class="jr-status">'+chip+startedBy(job)+(where?'<span class="jr-where">'+esc(where)+'</span>':'')+rowNow(current)+'</div></div>'
-    +'<div class="jr-side">'+(marks.length?'<div class="c-path" role="img" aria-label="'+esc(pathLabel(path))+'"><div class="row">'+marks.join('')+'</div></div>':'')
-    +'<small>'+(cost?'<span class="cost">'+esc(cost)+'</span>':'')+agentOf(job)+'</small></div>'+times+'</li>'
+    +'<div class="jr-side">'+action+'</div>'+times+'</li>'
 }
 
 // Who started a job, as a tag with a person icon: empty when git had no user name.
@@ -774,7 +803,7 @@ function workspaceOrigin(ws) {
 
 function workspaceRemoveButton(ws, compact = false) {
   const action = ws.repositoryRoot ? 'Disconnect' : 'Delete'
-  return `<button type="button" class="btn ws-remove" data-ws-delete aria-label="${action} workspace ${esc(ws.name)}">
+  return `<button type="button" class="btn quiet ws-remove" data-ws-delete aria-label="${action} workspace ${esc(ws.name)}">
     ${buttonLabel(ws.repositoryRoot ? 'repo' : 'trash', compact ? action : action + ' workspace')}</button>`
 }
 
@@ -1231,28 +1260,67 @@ function openRepositoryDialog(trigger,onAdded) {
 // New jobs are described at the top of the jobs list. A card created from the dashboard enters the
 // board's trigger column without guessing a CLI; the owner copies the command and takes it over from
 // their own CLI (or, once cloud runners exist, picks an online runner).
+// A new workspace starts with the form. When jobs exist, leave room for their questions.
+let composing = false
+function showComposer(hasJobs) {
+  const form = $('composer'), controls = $('monitor-controls')
+  let toggle = $('toggle-composer')
+  if (!toggle) {
+    toggle = document.createElement('button')
+    toggle.id = 'toggle-composer'
+    toggle.className = 'btn primary'
+    toggle.setAttribute('aria-controls','composer')
+    controls.append(toggle)
+    toggle.onclick = () => {
+      composing = form.hidden
+      showComposer(true)
+      if (composing) form.elements.request.focus()
+    }
+  }
+  toggle.hidden = !hasJobs
+  form.hidden = hasJobs && !composing
+  toggle.setAttribute('aria-expanded',String(!form.hidden))
+  toggle.innerHTML = form.hidden ? buttonLabel('plus','New card') : 'Hide form'
+}
+
 function initComposer() {
   const form=$('composer'), {request,board,reference,auto,repository}=form.elements, status=form.querySelector('[role=status]'), start=form.querySelector('[type=submit]')
   board.addEventListener('change',offerRepositories)
-  start.innerHTML=buttonLabel('plus','Create')
+  form.querySelector('.request-label').insertAdjacentHTML('beforeend',handbookHelp('startCard'))
+  start.innerHTML=buttonLabel('plus','Create card')
+  form.oninput=()=>{composing=true}
   request.oninput=()=>{request.setCustomValidity('');status.textContent=''}
   request.onkeydown=e=>{ if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) {e.preventDefault();form.requestSubmit()} }
   form.onsubmit=async event=>{
     event.preventDefault()
     if(!request.value.trim()){request.setCustomValidity('Write what should be done.');request.reportValidity();return}
+    composing=true
     await once(start,async()=>{
       status.textContent='Creating…'
       try {
         const boardId=board.value
         const result=await fetch('/api/workspace/run',{method:'POST',headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},
           body:JSON.stringify({workspace:boardId,request:request.value,auto:auto.checked,reference:reference.value.trim()||null,repository:repository.hidden?null:(repository.value||null)})})
-        if(!result.ok)throw Error(await result.text())
+        if(!result.ok) {
+          const message = (await result.text()).trim()
+          if(result.status >= 500) throw Error()
+          status.textContent = message || 'Could not create the card. Check the selected board and fields.'
+          return
+        }
         const cardId=(await result.text()).trim()
-        request.value='';reference.value=''
-        status.innerHTML='<span>Created.</span> '+copyCliButton(boardId,cardId,true)
+        request.value='';reference.value='';auto.checked=false
+        status.innerHTML='<span>Created. Run this command in your agent CLI to start.</span> '+copyCliButton(boardId,cardId,true)
         for(const key of ['needs','running','failed']) jobsShown.add(key)
         pollLoop()
-      } catch(error){status.textContent=error.message}
+      } catch {
+        status.textContent='Creation could not be confirmed. Check the list before retrying.'
+        const refresh=document.createElement('button')
+        refresh.type='button'
+        refresh.className='btn'
+        refresh.textContent='Refresh jobs'
+        refresh.onclick=()=>once(refresh,pollLoop)
+        status.append(refresh)
+      }
     })
   }
 }
@@ -1260,7 +1328,7 @@ function initComposer() {
 // The boards a job can start on: the workspace boards the filters show that take cards from the dashboard.
 function offerBoards() {
   const form=$('composer'), {board}=form.elements, start=form.querySelector('[type=submit]')
-  const shown=visibleSources().filter(r=>r.workspaceId && !r.configurationError), boards=shown.filter(r=>DEMO_MODE || takesDashboardCards(r))
+  const shown=visibleSources().filter(r=>(r.workspaceId || (DEMO_MODE && r.boardId)) && !r.configurationError), boards=shown.filter(r=>DEMO_MODE || takesDashboardCards(r))
   const key=JSON.stringify([shown.length,...boards.map(r=>[r.id,r.teamName,r.workspaceName,r.usesRepository,r.repositories,r.columns?.find(c=>c.triggers?.some(t=>t.source==='dashboard'))?.name])])
   if(form.dataset.boards===key) return
   form.dataset.boards=key
@@ -1270,12 +1338,18 @@ function offerBoards() {
   if(boards.some(r=>r.id===kept)) board.value=kept
   offerRepositories()
   start.disabled=DEMO_MODE || !boards.length
+  board.disabled=DEMO_MODE || !boards.length
   form.querySelector('[role=status]').textContent=DEMO_MODE?'The demo starts no jobs.':boards.length?'':shown.length?'No board here takes cards from the dashboard. In Settings › Boards, select a column, check Dashboard under Triggers and publish.':'No board is selected. Make one in Settings › Boards.'
 }
 
 // A card on a workspace's board works in one of the workspace's repositories: chosen here when there are several,
 // the one the repository filter shows first. Hidden for boards configured with repository: none.
 function offerRepositories() {
+  const composer = $('composer')
+  if (composer.dataset.destination !== composer.elements.board.value) {
+    composer.elements.auto.checked = false
+    composer.dataset.destination = composer.elements.board.value
+  }
   const {board,repository}=$('composer').elements
   const selected=data.repos.find(r=>r.id===board.value)
   const destination=$('job-destination')
@@ -1296,6 +1370,7 @@ function offerRepositories() {
 
 // A card added from a board is written where every job starts, with that board chosen.
 function newCardFrom(board) {
+  composing=true
   addEventListener('hashchange',()=>{
     const form=$('composer')
     if([...form.elements.board.options].some(o=>o.value===board)) form.elements.board.value=board

@@ -36,34 +36,53 @@ internal sealed partial class ParityChecks
             "a card that waits for its owner has a wire from its board to Needs you in that state's colour");
         await page.EvaluateAsync("""
         (() => {
-          const ctx=document.querySelector('.signal-stage').getContext('2d'),text=ctx.fillText,clear=ctx.clearRect
-          window.signalLabels=new Map()
-          // Several dots can share a name (a column and its step, a tool used in two steps): the n-th
-          // one drawn in a frame is the same dot as the n-th one in the next.
-          const drawn=new Map()
-          ctx.clearRect=function(...args){drawn.clear();return clear.apply(this,args)}
-          ctx.fillText=function(label,x,y,...args){
-            const nth=drawn.get(label)??0,dot=label+'#'+nth
-            drawn.set(label,nth+1)
-            if(!signalLabels.has(dot))signalLabels.set(dot,[])
-            signalLabels.get(dot).push([x,y])
-            return text.call(this,label,x,y,...args)
+          // Labels may be suppressed to avoid collisions. Sample the dots directly, excluding
+          // pulse tips and alert rings. Draw order varies as different dots light up.
+          const ctx=document.querySelector('.signal-stage').getContext('2d'),arc=ctx.arc,clear=ctx.clearRect
+          window.signalFrames=[]
+          let width,height
+          ctx.clearRect=function(...args){
+            // A resize changes every position, even when motion is disabled. Start a fresh
+            // observation interval at the final canvas size after the mobile viewport.
+            if(width!==args[2]||height!==args[3]){
+              width=args[2];height=args[3];signalFrames.length=0;window.swayStarted=performance.now()
+            }
+            signalFrames.push([])
+            if(signalFrames.length>90)signalFrames.shift()
+            return clear.apply(this,args)
           }
+          ctx.arc=function(x,y,r,...args){
+            if([2.2,4,6,7].includes(r))signalFrames.at(-1)?.push([x,y])
+            return arc.call(this,x,y,r,...args)
+          }
+          window.restoreDots=()=>{ctx.arc=arc;ctx.clearRect=clear}
         })()
         """);
         var drift = """
         (() => {
-          const all=[...signalLabels.values()],frames=Math.min(...all.map(p=>p.length))
-          if(all.length<4||!frames) return {seen:all.length,frames:0,moved:false}
-          const centre=[...Array(frames).keys()].map(i=>[all.reduce((s,p)=>s+p[i][0],0)/all.length,all.reduce((s,p)=>s+p[i][1],0)/all.length])
-          const moved=all.some(p=>p.slice(0,frames).some(([x,y],i)=>Math.hypot(x-centre[i][0]-(p[0][0]-centre[0][0]),y-centre[i][1]-(p[0][1]-centre[0][1]))>.8))
-          return {seen:all.length,frames,moved}
+          // Sorted distances from the centre ignore both draw order and whole-graph panning.
+          const seen=signalFrames.at(-1)?.length||0
+          if(seen<4)return {seen,frames:0,moved:false}
+          const distances=signalFrames.filter(frame=>frame.length===seen).map(frame=>{
+            const cx=frame.reduce((sum,[x])=>sum+x,0)/seen,cy=frame.reduce((sum,[,y])=>sum+y,0)/seen
+            return frame.map(([x,y])=>Math.hypot(x-cx,y-cy)).sort((a,b)=>a-b)
+          })
+          const moved=distances.some(frame=>frame.some((d,i)=>Math.abs(d-distances[0][i])>.8))
+          return {seen,frames:distances.length,moved}
         })()
         """;
-        await page.EvaluateAsync("signalLabels.clear(); window.swayStarted = performance.now(); document.querySelector('[data-zoom=fit]').click()");
-        await WaitAsync("(() => {const d = " + drift + "; return performance.now() - swayStarted >= 900 && d.seen > 3 && " +
-            (reduced ? "d.frames > 0 && !d.moved" : "d.frames > 5 && d.moved") + "})()", "dots sway in place unless motion is reduced");
-        await page.EvaluateAsync("poll=heldPoll");
+        // Exercise the resize with the probe attached. A stationary graph needs an explicit
+        // second paint, whereas ordinary motion must continue without any interaction.
+        const string fit = "document.querySelector('[data-zoom=fit]').click()";
+        await page.SetViewportSizeAsync(1366, 830);
+        await page.EvaluateAsync(fit);
+        await page.SetViewportSizeAsync(1440, 1000);
+        await page.EvaluateAsync(fit);
+        await WaitAsync("(() => {" + (reduced ? fit + ";" : "") + "const d = " + drift +
+            "; return performance.now() - swayStarted >= 900 && d.seen > 3 && " +
+            (reduced ? "d.frames >= 2 && !d.moved" : "d.frames > 5 && d.moved") + "})()",
+            reduced ? "dots remain still with reduced motion" : "dots sway in place");
+        await page.EvaluateAsync("restoreDots();poll=heldPoll");
         await page.EvaluateAsync("""
         (() => {
           const ctx=document.querySelector('.signal-stage').getContext('2d'),draw=ctx.fillText

@@ -64,6 +64,7 @@ public sealed class JobsTests(BrowserFixture browser)
     {
         var chip = page.Locator($"[data-jobs-filter={kind}]");
         var all = page.Locator("[data-jobs-all]");
+        if (!await chip.IsVisibleAsync()) await page.Locator("[data-more-filters]").ClickAsync();
         var count = await CountAsync(chip);
         await chip.ClickAsync();
         await Expect(chip).ToHaveAttributeAsync("aria-pressed", "true");
@@ -122,11 +123,54 @@ public sealed class JobsTests(BrowserFixture browser)
         var page = await OpenJobsAsync(context);
         var row = page.Locator("#monitor-body .job-row").First;
         var job = await row.Locator(".monitor-open-job").GetAttributeAsync("data-job");
-        await row.Locator(".jr-side").ClickAsync();
+        await row.Locator(".jr-badge").ClickAsync();
         await Expect(page).ToHaveURLAsync(new Regex("#view-boards$"));
         await Expect(page.Locator("#monitor-page")).ToBeHiddenAsync();
         await using var focused = await page.WaitForFunctionAsync("id => document.activeElement?.closest('.card')?.dataset.job === id", job);
         await BrowserLayout.CheckAsync(page, "board opened from job");
+        await page.Locator("#clear-focus").ClickAsync();
+        await Expect(page.Locator(".card.dim")).ToHaveCountAsync(0);
+        await Expect(page.Locator("#clear-focus")).ToBeHiddenAsync();
+        if (width <= 650)
+        {
+            await page.Locator("#jump-column").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+            await Expect(page.Locator("#board .lane").First).ToBeFocusedAsync();
+        }
+        await page.Locator("#card-density").SelectOptionAsync("compact");
+        await Expect(page.Locator(".card .c-path").First).ToBeHiddenAsync();
+        await page.Locator("#card-density").SelectOptionAsync("detailed");
+        await Expect(page.Locator(".card .c-path").First).ToBeVisibleAsync();
+    }
+
+    [Theory, ClassData<DashboardConfigurations>]
+    public async Task RespondFromJobsKeepsTheFilterAndReturnsFocus(int width, bool dark)
+    {
+        await using var context = await browser.NewContextAsync(width, dark);
+        var page = await OpenJobsAsync(context);
+        await Expect(page.Locator("#composer")).ToBeHiddenAsync();
+        await page.Locator("#toggle-composer").ClickAsync();
+        await Expect(page.Locator("#job-request")).ToBeFocusedAsync();
+        await page.Locator("#toggle-composer").ClickAsync();
+        await Expect(page.Locator("#composer")).ToBeHiddenAsync();
+        var filter = page.Locator("[data-jobs-filter=needs]");
+        await filter.ClickAsync();
+        var respond = page.Locator(".job-row [data-reply]").First;
+        await respond.ClickAsync();
+        await Expect(page.Locator("#drawer")).ToBeVisibleAsync();
+        await Expect(page.Locator("#reply-text")).ToBeVisibleAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(page.Locator("#drawer")).ToBeHiddenAsync();
+        await Expect(page).ToHaveURLAsync(new Regex("#view-jobs$"));
+        await Expect(filter).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(respond).ToBeFocusedAsync();
+        var review = page.Locator(".job-row [data-review][data-job='008-acceptance-coverage']");
+        await Expect(page.Locator(".job-row:has([data-job='008-acceptance-coverage']) .jr-time > span")).ToHaveCountAsync(1);
+        await review.ClickAsync();
+        await Expect(page.Locator("#review")).ToBeVisibleAsync();
+        await Expect(page.Locator("#rv-foot")).ToContainTextAsync("This example is read-only");
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(page.Locator("#review")).ToBeHiddenAsync();
+        await Expect(filter).ToHaveAttributeAsync("aria-pressed", "true");
     }
 
     [Fact]
@@ -180,6 +224,7 @@ public sealed class JobsTests(BrowserFixture browser)
         await Expect(page.Locator(".monitor-open-job").Filter(new() { HasText = "far too long for one line" })).ToBeVisibleAsync();
         await BrowserLayout.CheckAsync(page, "jobs with long titles and days-old starts");
         var rejected = page.Locator(".job-row").Filter(new() { Has = page.Locator(".jr-badge[aria-label=rejected]") }).First;
+        if (width <= 650) await page.Locator("[data-more-filters]").ClickAsync();
         await page.Locator("[data-jobs-filter=done]").ClickAsync();
         await Expect(rejected).ToHaveCountAsync(0);
         await page.Locator("[data-jobs-all]").ClickAsync();

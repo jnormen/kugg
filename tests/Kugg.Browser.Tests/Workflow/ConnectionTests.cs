@@ -260,9 +260,15 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await Expect(dialog.Locator("[data-interval]")).ToHaveValueAsync("15m");
         await save.ClickAsync();
         await Expect(root).ToContainTextAsync("15m");
-        await root.Locator(".cx-link").ClickAsync();
-        await page.Locator("[data-sel='column:0']").First.ClickAsync();
+        await root.Locator("[data-link-column]").ClickAsync();
+        await Expect(dialog.Locator("[data-column-choice] option").First).ToBeAttachedAsync();
+        await dialog.Locator("[data-cancel]").ClickAsync();
+        await Expect(root).ToContainTextAsync("Unlinked");
+        await root.Locator("[data-link-column]").ClickAsync();
+        await save.ClickAsync();
         var linkTrigger = page.GetByRole(AriaRole.Checkbox, new() { Name = "POS Bugs", Exact = true });
+        await Expect(linkTrigger).ToBeFocusedAsync();
+        await Expect(linkTrigger).Not.ToBeCheckedAsync();
         await linkTrigger.CheckAsync();
         await Expect(linkTrigger).ToBeCheckedAsync();
         var triggers = page.Locator("[data-monitor=triggers]");

@@ -98,7 +98,7 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 <p><strong>Kugg byggs fristående i <a href="https://github.com/jnormen/kugg">jnormen/kugg</a>.</strong> För delad drift återstår behörighetskontroller, beständig lagring och <a href="#prov">driftprov</a>.</p>
 <p>Det går redan att arbeta lokalt med <code>kugg</code>, dashboarden, MCP och arbetare. SignalR uppdaterar öppna sidor. Behåll lokal åtkomst tills serverns behörighetskontroller finns och är provade.</p>
 </div>
-<p><strong>Dashboarden börjar på Workspaces.</strong> Välj ett namn för Jobs eller genvägen Boards för Dashboards. Jobb, tavlor, Insights och guidens tavellista följer arbetsytan i länken. Den infällbara menyn har kvar Guide och Settings längst ned. Under Settings → Overview finns tavlor, repon och Edit board. Editorn visar sin sidolista när det finns flera tavlor.</p>
+<p><strong>Dashboarden börjar på Workspaces.</strong> Välj ett namn för Jobs eller Boards för att öppna tavlorna. Jobb, tavlor, Insights och guidens tavellista följer arbetsytan i länken. Den infällbara menyn har kvar Guide och Settings längst ned. Under Settings → Overview finns tavlor, repon och Edit board. Välj Edit board direkt på tavlan. På en smal skärm ersätter en väljare editorns sidolista. Jobs visar väntande jobb först och Respond öppnar frågan direkt.</p>
 <p><strong>Startpunkten beror på källan.</strong> Jobs visar arbetsyta, tavla och kolumn före Create. Kortet hamnar i kolumnen för <code>dashboard</code> och väntar på att ett CLI tar över. Med Copy CLI command fortsätter samma kort. <code>/factory</code> och <code>kugg run</code> skapar kort via <code>mcp</code>. Flera tavlor i samma arbetsyta kan ta emot kort från samma källa.</p>
 <p><strong>Skills visar vilken fil som används.</strong> En importerad mall ger arbetsytan egna kopior. Tavlans kopia har företräde, sedan arbetsytans och sist den globala. I <a href="workspace.md#assign-skills-and-edit-their-source">Edit skill → Save to</a> kan du spara en egen kopia med hjälpfiler. Kontrollera sökvägen och varningen om malluppdateringar innan du sparar. Vid delad drift visas sökvägen relativt Kugg-mappen eller repot.</p>
 <p><strong>Triggers visar alla ingångar.</strong> Dashboard och CLI / MCP fungerar direkt. Regler för Jira och Azure DevOps kan förhandsgranskas manuellt. Markera en ingång på en kolumn och publicera länken. Se <a href="#connections">stegen för externa källor</a>.</p>
@@ -253,6 +253,7 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 </div>
 <h2 id="mal">Målbild</h2>
 <p><strong>Ett fristående Kugg i <a href="https://github.com/jnormen/kugg">jnormen/kugg</a>.</strong> Källkod, tester, handbok, mallar, byggverktyg och Aspire ska fungera från en enda klon. <a href="#flytt">Flyttprovet</a> avgör när beroendena är borta.</p>
+<p><strong>Mål för dashboarden.</strong> En produktägare ska kunna hitta ett väntande beslut, se vad som kräver godkännande och svara utan att tappa sitt urval. Nästa användarprov ska även kontrollera att en operatör kan välja rätt tavla och mottagarkolumn på telefon.</p>
 <h3>Vad startar jobbet?</h3>
 <div class="pair">
 <div><strong>Manuellt · fungerar i dag</strong><p>Dashboard eller CLI / MCP → vald tavla → markerad ingångskolumn → första steget. Inga anslutningar behövs.</p></div>
@@ -329,9 +330,9 @@ aspire run              # AppHost med telemetri</pre>
 
 <h3 id="tavelprov">Manuellt prov av tavlan</h3>
 <ol>
-<li>Skapa två arbetsytor med samma tavelnyckel. Öppna dem i var sin flik. Kontrollera att Jobs, Dashboards, Insights, Guide och Settings visar rätt tavlor, repon och kort efter omladdning. Kontrollera att det går att fälla in och ut menyn.</li>
+<li>Skapa två arbetsytor med samma tavelnyckel. Öppna dem i var sin flik. Kontrollera att Jobs, Boards, Insights, Guide och Settings visar rätt tavlor, repon och kort efter omladdning. Kontrollera att det går att fälla in och ut menyn.</li>
 <li>Öppna samma arbetsyta i två flikar. Skapa ett kort i Jobs, kontrollera startkolumnen och använd Copy CLI command för att ta över. Besvara en fråga i den andra fliken. Öppna den första igen och kontrollera historiken.</li>
-<li>Gå till Settings → Overview → Edit board. Med en tavla ska editorn visa arbetsytan utan sidolista. Lägg till en andra tavla, byt ordning och kontrollera ordningen i Dashboards.</li>
+<li>Gå till Settings → Overview → Edit board. Med en tavla ska editorn visa arbetsytan utan sidolista. Lägg till en andra tavla, byt ordning och kontrollera ordningen i Boards.</li>
 <li>Flytta dashboardens trigger till en annan kolumn i tavlans inställningar och publicera. Nästa kort från dashboarden ska börja där. Starta sedan ett kort med <code>/factory</code> och kontrollera att det går till kolumnen med MCP-triggern.</li>
 <li>Prova ett workspace med två repon och ett nytt workspace utan repo. Kontrollera vilket repo kortet tillhör och att ett kort som behöver ett repo väntar på ägarens svar. Öppna dashboarden från en katalog utanför Git och kontrollera att tavlorna går att nå därifrån.</li>
 </ol>

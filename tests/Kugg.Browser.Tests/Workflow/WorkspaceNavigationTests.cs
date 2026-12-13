@@ -210,6 +210,9 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(page.Locator("#job-destination")).ToContainTextAsync("Review team");
         await Expect(page.Locator("#job-destination")).ToContainTextAsync("Intake");
         await Expect(page.Locator("#composer [name=repository]")).ToContainTextAsync("From your CLI");
+        await Expect(page.Locator("#rail-slide")).ToHaveAttributeAsync("aria-expanded", "true");
+        await page.Locator("#rail-slide").ClickAsync();
+        await Expect(page.Locator("#rail-slide")).ToHaveAttributeAsync("aria-expanded", "false");
         await page.Locator("#rail-slide").ClickAsync();
         await Expect(page.Locator("#rail-slide")).ToHaveAttributeAsync("aria-expanded", "true");
         await page.Locator("[data-monitor=boards]").ClickAsync();

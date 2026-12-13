@@ -38,7 +38,14 @@
 .lib-meta select {padding:4px 6px;margin-left:4px;background:var(--panel);font-size:12px}
 .lib-meta label {min-width:0;max-width:100%;display:flex;align-items:center;gap:4px}
 .lib-path {display:block;font:12px/1.5 var(--mono);color:var(--muted);overflow-wrap:anywhere;user-select:all}
-.lib-head .lib-path {margin-bottom:14px}
+.lib-head .lib-path,.skill-path {margin-bottom:14px}
+.skill-path summary {cursor:pointer;font:13px/1.5 var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.skill-path code {margin:8px 0}
+.lib-head .lib-meta {margin-top:10px}
+@media(max-width:750px){
+  .lib-meta label {display:grid;grid-template-columns:minmax(0,1fr);width:100%}
+  .lib-meta select {margin:0;width:100%;min-width:0}
+}
 .lib-target {display:grid;gap:6px;min-width:0;font-size:13px;overflow-wrap:anywhere}
 .lib-impact {font-size:13px;color:var(--muted);line-height:1.5;margin-top:5px}
 .lib-impact strong {display:block;color:var(--text);font-weight:500}
@@ -52,7 +59,7 @@
 .lib-content dl>div {display:grid;gap:10px;grid-template-columns:92px minmax(0,1fr)}
 .lib-content dt {color:var(--muted)}
 .lib-content dd {margin:0}
-.lib-content .md {max-width:78ch;border-top:1px solid var(--line);padding-top:20px;margin-top:18px}
+.lib-content .md {max-width:54ch;text-wrap:pretty;border-top:1px solid var(--line);padding-top:20px;margin-top:18px}
 .lib-content .md>:first-child {margin-top:0}
 .lib-actions {margin:18px 0 12px}
 .lib-actions .lib-delete {margin-left:auto;color:var(--stop)}

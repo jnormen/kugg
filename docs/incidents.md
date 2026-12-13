@@ -4,6 +4,36 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A demo review both requested a decision and denied it was waiting
+
+**What happened.** The summary displayed the waiting stage, but the footer inferred the state from the absence of response actions.
+
+**Rule.** Separate a card’s state from the actions available to its viewer. Explain read-only examples and offer an actionable example.
+
+## Running Jobs checks in isolation reused a stalled runner
+
+**What happened.** The first motion pass simulated ten minutes of silence. In the Jobs-only suite, navigating back to the same fragment kept that runner stalled for the second pass.
+
+**Rule.** Load a fresh demo document for each motion preference, regardless of which areas ran before it.
+
+## Signals motion checks depended on visible labels and canvas size
+
+**What happened.** Edge timed out after navigation reduced the available canvas width. The probe relied on labels that disappear when they overlap. Switching to dots alone still allowed comparisons across different canvas sizes in Chrome.
+
+**Rule.** Measure motion on the dots themselves over a full interval at one canvas size. Exclude pulses, rings, draw order and whole-graph movement. Check both motion preferences.
+
+## An approval choice carried over to the next card
+
+**What happened.** Successful creation cleared the text but left automatic checkpoints selected. Changing boards could carry the same choice into another workflow.
+
+**Rule.** Reset optional automatic approvals on creation and on a change of destination board. Describe mandatory approvals in the form. Keep the request on an ambiguous failure and offer a refresh before retrying.
+
+## A wide menu covered mobile actions and a closed drawer stayed accessible
+
+**What happened.** Opening the menu by default on wide screens exposed a resize bug. Narrowing the window left the menu on top of controls. A grid rule also overrode the drawer's hidden state after Escape.
+
+**Rule.** Recalculate navigation on breakpoint changes, preserve desktop preferences and check focus and visibility after closing a conversation. Exercise desktop to phone transitions within one page.
+
 ## Triggers hid the built-in job sources
 
 **What happened.** The trigger list showed only external previews. A repository field and an action to add a connection made it unclear what started a job and where it arrived.

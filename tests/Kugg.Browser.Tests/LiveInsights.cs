@@ -13,14 +13,14 @@ internal sealed partial class LiveChecks
         await Expect(Find("#repo")).ToBeHiddenAsync();
         var jobs = Find(".job-row");
         await Expect(Find("[data-monitor=jobs]")).ToHaveAttributeAsync("aria-current", "page");
-        await Expect(Find("#composer")).ToBeVisibleAsync();
+        await Expect(Find("#toggle-composer")).ToBeVisibleAsync();
         await Expect(Find(".jobs-head [data-jobs-all] .count")).ToHaveTextAsync("1");
         await Expect(Find("[data-jobs-all]")).ToHaveAttributeAsync("aria-pressed", "true");
         await Expect(jobs).ToHaveCountAsync(1);
         await Expect(jobs.Locator(".monitor-open-job")).ToHaveCountAsync(1);
         await Layout("jobs");
         var listed = await jobs.Locator(".monitor-open-job").GetAttributeAsync("data-job");
-        await jobs.Locator(".jr-side").ClickAsync();
+        await jobs.Locator(".monitor-open-job").ClickAsync();
         await Wait("location.hash === '#view-boards' && getComputedStyle(document.querySelector('#monitor-page')).display === 'none' && document.activeElement?.closest('.card')?.dataset.job === arg",
             "A job leads to its focused card", listed);
         await Layout("the board");
@@ -70,7 +70,7 @@ internal sealed partial class LiveChecks
         await Click("[data-monitor=jobs]");
         await Expect(Find(".jobs-head")).ToBeVisibleAsync();
         await Expect(Find(".insights-tabs")).ToHaveCountAsync(0);
-        await Expect(Find("#composer")).ToBeVisibleAsync();
+        await Expect(Find("#toggle-composer")).ToBeVisibleAsync();
         await Click("[data-monitor=insights]");
         await Expect(Find(".jobs-head")).ToHaveCountAsync(0);
         await Expect(Find(".insights-tabs")).ToBeVisibleAsync();

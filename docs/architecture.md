@@ -114,7 +114,7 @@ A board can also set `repository: none` (or uncheck *Uses a Git repository* in t
 | Selected Azure Repos tools | Azure Repos | Azure CLI / Git REST API | Create/update/check/complete a PR under the repository policies |
 
 The local dashboard connects to SignalR and then reads a complete snapshot from `GET /api/boards`.
-After a reconnect it repeats that read. A change during a read schedules one more read. A single
+While SignalR reconnects, the header announces the interruption and retains the time of the last successful refresh. After a reconnect it repeats that read. A change during a read schedules one more read. A single
 file watcher per store observes writes from the server and other local processes. Bursts produce
 one revision notification for the connected dashboards. Requests for the same revision share a
 serialized snapshot up to 4 MiB. The notification contains only the revision. The runner continues
@@ -154,7 +154,7 @@ The sidebar and column use the same [trigger editor](workspace.md#manage-workspa
 
 `ConnectionsApi` exposes same-origin workspace operations. Test access and preview are loopback-only reads with an in-process runner. Authenticated requests use fixed provider hosts over HTTPS without redirects and return matching IDs. The optional Jira lookup requests the tenant information endpoint without credentials. A preview never starts a card. Automatic polling, inbound webhooks and scheduled board starts remain planned. Standalone agent schedules are separate.
 
-In **Jobs**, the chosen board’s `dashboard` trigger determines the entry column. The form creates a card that waits for CLI takeover. `take_over_card` continues it in place. Starting from `/factory` or `kugg run` instead calls `create_card` and enters through `mcp`. The workspace is the parent of the board, never an additional trigger.
+In **Jobs**, the chosen board’s `dashboard` trigger determines the entry column. The form creates a card that waits for CLI takeover. Its automatic checkpoint preference is scoped to the current submission and cleared on success or a destination board change. Responding from Jobs uses the same conversation and action checks as responding on the board. `take_over_card` continues it in place. Starting from `/factory` or `kugg run` instead calls `create_card` and enters through `mcp`. The workspace is the parent of the board, never an additional trigger.
 
 ## A card from start to end
 

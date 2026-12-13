@@ -5,6 +5,22 @@ namespace Kugg.Browser.Tests;
 public sealed class RepolessBoardUiTests(BrowserFixture browser)
 {
     [Fact]
+    public async Task InterruptedCreationKeepsTheRequestForRecovery()
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync(390);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-jobs");
+        await page.RouteAsync("**/api/workspace/run", route => route.AbortAsync());
+        var composer = page.Locator("#composer");
+        await composer.Locator("textarea").FillAsync("Unclaimed discovery question");
+        await composer.Locator("[type=submit]").ClickAsync();
+        await Assertions.Expect(composer.Locator("[role=status]")).ToContainTextAsync("Check the list");
+        await composer.GetByText("Refresh jobs").ClickAsync();
+        await Assertions.Expect(composer.Locator("textarea")).ToHaveValueAsync("Unclaimed discovery question");
+    }
+
+    [Fact]
     public async Task CreateAndRunRepolessBoardHidesRepositoryPickerAndPassesLayoutChecks()
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();
@@ -86,7 +102,10 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await BrowserLayout.CheckAsync(page, "jobs composer (repo-less, light)", allSizes: true);
         await page.Locator("#theme").ClickAsync();
 
+        var automatic = composer.Locator("[name=auto]");
+        await automatic.CheckAsync();
         await boardSelect.SelectOptionAsync(workspace.Source.Id);
+        await Assertions.Expect(automatic).Not.ToBeCheckedAsync();
         await Assertions.Expect(repoSelect).ToBeVisibleAsync();
 
         // 6. Create an unclaimed card from the dashboard composer (no hardcoded CLI/model), verify it sits
@@ -94,12 +113,14 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(discoveryOption).ToHaveAttributeAsync("value", discoveryId);
         await boardSelect.SelectOptionAsync(discoveryId);
         await Assertions.Expect(repoSelect).ToBeHiddenAsync();
+        await automatic.CheckAsync();
         await composer.Locator("textarea[name='request']").FillAsync("Unclaimed discovery question");
         await composer.GetByRole(AriaRole.Button, new() { Name = "Create" }).ClickAsync();
         await Assertions.Expect(composer.Locator("[role=status]")).ToContainTextAsync("Created.");
         await Assertions.Expect(composer.Locator("[role=status] [data-copy-cli]")).ToBeVisibleAsync();
+        await Assertions.Expect(automatic).Not.ToBeCheckedAsync();
 
-        await page.GetByRole(AriaRole.Link, new() { Name = "Board" }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Boards", Exact = true }).ClickAsync();
         await page.Locator("#workspace").SelectOptionAsync(new SelectOptionValue { Label = "Discovery" });
         var unclaimedCard = page.Locator(".card", new() { HasTextString = "Unclaimed discovery question" });
         await Assertions.Expect(unclaimedCard).ToBeVisibleAsync();
@@ -138,7 +159,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
 
         // 8. Open the completed repo-less card drawer on the Discovery board:
         //    no Changes tab should be shown, and every visible tab opens cleanly with zero console/HTTP errors.
-        await page.GetByRole(AriaRole.Link, new() { Name = "Board" }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Boards", Exact = true }).ClickAsync();
         await page.Locator("#workspace").SelectOptionAsync(new SelectOptionValue { Label = "Discovery" });
         var doneCard = page.Locator(".card", new() { HasTextString = "Analyze market fit for enterprise rollout" });
         await Assertions.Expect(doneCard).ToBeVisibleAsync();

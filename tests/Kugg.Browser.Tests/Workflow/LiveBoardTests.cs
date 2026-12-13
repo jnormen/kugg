@@ -51,10 +51,13 @@ public sealed class LiveBoardTests(BrowserFixture browser)
         // Act and assert: one tab misses a change and reads current state after reconnecting.
         await b.RouteAsync("**/live/boards/negotiate*", route => route.AbortAsync());
         await b.EvaluateAsync("boardSocket.close()");
+        await Expect(b.Locator("#sync-status")).ToContainTextAsync("Reconnecting");
+        await Expect(b.Locator("#sync-status")).ToContainTextAsync("Last updated");
         await StartAsync("Created during disconnect");
         await Expect(Card(a, "Created during disconnect")).ToBeVisibleAsync();
         await Expect(Card(b, "Created during disconnect")).ToHaveCountAsync(0);
         await b.UnrouteAsync("**/live/boards/negotiate*");
         await Expect(Card(b, "Created during disconnect")).ToBeVisibleAsync(new() { Timeout = 20000 });
+        await Expect(b.Locator("#sync-status")).ToBeEmptyAsync();
     }
 }

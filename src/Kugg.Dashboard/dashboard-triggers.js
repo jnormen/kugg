@@ -110,6 +110,37 @@ const FactoryTriggers = (() => {
     }
   }
 
+  // Opening a link may select a draft field. Only a deliberate checkbox change edits it.
+  function chooseReceiver(trigger) {
+    const boards = editableBoards()
+    const {d,find,run} = dialog('Link ' + trigger.spec.name, `
+      <label>Board<select data-board-choice>${options(boards.map(b => [b.id,b.workspaceName]))}</select></label>
+      <label>Receiving column<select data-column-choice></select></label>
+      <p class="ag-caption">Check the highlighted trigger in the draft, then publish the board. This trigger is for preview only.</p>`,
+      'Show in draft', 'triggerOverview')
+    const board = find('[data-board-choice]'), column = find('[data-column-choice]'), submit = find('[type=submit]')
+    board.onchange = () => run(board, async () => {
+      submit.disabled = true
+      column.replaceChildren()
+      const target = boards.find(b => b.id === board.value)
+      if (!target) throw Error('Create a board with a step first.')
+      const response = await fetch('/api/board-editor?' + new URLSearchParams({id:target.id}), {cache:'no-store'})
+      if (!response.ok) throw Error('Could not read the draft. Check this board in Settings.')
+      const {state} = await response.json()
+      const choices = state.model?.columns.filter(c => c.steps.length && !c.states.length && c.name) || []
+      if (!choices.length) throw Error('Add a step to a named column on this board first.')
+      column.replaceChildren(...choices.map(c => new Option(c.name,c.name)))
+      submit.disabled = false
+    })
+    d.save = () => {
+      const target = boards.find(b => b.id === board.value)
+      if (!target || !column.value) return
+      d.close()
+      location.hash = '#view-editor?' + new URLSearchParams({board:target.workspaceId,column:column.value,trigger:trigger.id})
+    }
+    board.onchange()
+  }
+
   function draw({main, controls, catalog, selected, rows, refresh, error, select}) {
     const items = [...builtIns,...catalog.triggers]
     selected ||= builtIns[0]
@@ -150,12 +181,13 @@ const FactoryTriggers = (() => {
         <div class="ag-actions">
           ${catalog.canTest ? '<button class="btn primary" data-preview>Preview matches</button>' : '<small>Preview on a local Kugg server.</small>'}
           <button class="btn" data-edit>Edit</button><button class="btn" data-yaml>YAML</button>
-          <button class="btn quiet" data-delete-trigger>Delete</button>
+          <button class="btn quiet ws-remove" data-delete-trigger>${buttonLabel('trash','Delete')}</button>
         </div>
         <dl class="cx-facts">${fields.map(([label,value]) => `<dt>${label}</dt><dd>${esc(value)}</dd>`).join('')}</dl>
-        <h3>Used by</h3>${rows(linked) || '<p class="ag-caption">No column linked. Open a board, select a column with steps and check this trigger under Triggers.</p><a class="cx-link" href="#view-editor">Open board editor →</a>'}
+        <h3>Used by</h3>${rows(linked) || '<p class="ag-caption">No column linked.</p><button class="btn" data-link-column>Link to column</button>'}
         <h3>Workspace file</h3><small>ID · ${esc(id)}</small><code class="lib-path">${esc(selected.path)}</code>
     `
+    if (!linked.length) find('[data-link-column]').onclick = () => chooseReceiver(selected.definition)
     if (catalog.canTest) find('[data-preview]').onclick = () => test(connection,{connection:spec.connection,...spec.filter})
     find('[data-edit]').onclick = () => editTrigger(catalog,selected,refresh)
     find('[data-yaml]').onclick = () => editTrigger(catalog,selected,refresh,{code:true})
@@ -183,7 +215,7 @@ const FactoryTriggers = (() => {
   }
 
   // A column edits links in the local draft. Publishing rechecks ownership under the workspace lock.
-  async function mount(host, column) {
+  async function mount(host, column, requested) {
     if (!host) return
     const list = host.querySelector('[data-sources]'), add = host.querySelector('[data-new-trigger]')
     const info = host.querySelector('[role=alert]')
@@ -241,6 +273,16 @@ const FactoryTriggers = (() => {
         catalog = result
         paint()
         add.disabled = false
+        if (requested) {
+          const index = entries().findIndex(entry => entry.id === requested)
+          const box = list.querySelector('[data-choice="' + index + '"]')
+          if (box) {
+            box.closest('.cx-choice').classList.add('cx-targeted')
+            box.focus({preventScroll:true})
+            box.scrollIntoView({block:'center'})
+          } else info.textContent = 'This trigger is no longer available. Check Triggers.'
+          requested = ''
+        }
       } catch (e) { info.textContent = e.message }
     }
     add.onclick = () => create(catalog, async id => {

@@ -30,7 +30,7 @@ internal sealed partial class ParityChecks
           const step = building.steps.find(s => s.status === 'running')
           step.recent.push('Rewrite ' + 'the very long last action of the builder '.repeat(8))
           merged.title = 'A finished job ' + 'with a title far too long for one line '.repeat(8)
-          // A job started days ago has the widest time column: its start and its running time in hours.
+          // Exercise the relative start time of a multi-day job.
           for (const e of jobs.filter(e => !e.job.ended)) e.job.created = new Date(Date.now() - 141 * 3600000 - 7 * 60000).toISOString()
           ;{{{ShowJobs(ActiveKinds)}}}
           return {id:building.id, model:step.models[0]}
@@ -152,7 +152,23 @@ internal sealed partial class ParityChecks
         Assert.False(Flag(finished, "light"));
         await page.SetViewportSizeAsync(390, 760);
         await page.EvaluateAsync(ShowJobs(ActiveKinds));
-        await WaitAsync("innerWidth <= 650 && " + Shows(ActiveKinds) + " && (" + sameRows + ") && (" + sameRows + ") !== " + JsonSerializer.Serialize(rowHeight), "equal height job rows on a phone");
+        // Phone rows grow for questions. Keep the two-line limit and the row's hit area intact.
+        await WaitAsync("innerWidth <= 650 && " + Shows(ActiveKinds) + " && " + """
+        (() => {
+          const rows = [...document.querySelectorAll('.job-row')]
+          const twoLines = el => el.clientHeight > 0 && el.clientHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 1
+          return rows.some(row => row.querySelector('.jr-now')?.clientHeight > 22) &&
+            rows.every(row => {
+              const box = row.getBoundingClientRect()
+              const parts = row.querySelectorAll('.jr-main,.jr-side > *, .jr-time')
+              return [...row.querySelectorAll('.monitor-open-job,.jr-now')].every(twoLines) &&
+                [...parts].every(el => {
+                  const b = el.getBoundingClientRect()
+                  return b.top >= box.top && b.bottom <= box.bottom && b.left >= box.left && b.right <= box.right
+                })
+            })
+        })()
+        """, "long job titles and questions fit in two lines on a phone");
         await page.SetViewportSizeAsync(1440, 1000);
         await page.EvaluateAsync(ShowJobs(AllKinds));
         await LayoutAsync("the demo jobs with long titles and days-old starts");
@@ -162,11 +178,13 @@ internal sealed partial class ParityChecks
         await WaitAsync("""
         (() => {
           const created = Object.fromEntries(data.repos.flatMap(r => r.jobs).map(e => [e.job.id, Date.parse(e.job.created)]))
-          const times = [...document.querySelectorAll('.job-row .monitor-open-job')].map(b => created[b.dataset.job])
+          const rows = [...document.querySelectorAll('.job-row')]
+          const times = rows.map(r => created[r.querySelector('.monitor-open-job').dataset.job])
+          const needs = rows.map(r => Number(r.classList.contains('tone-warn')))
           const kinds = new Set([...document.querySelectorAll('.job-row')].map(r => [...r.classList].find(c => c.startsWith('tone-'))))
-          return times.length > 3 && kinds.size > 2 && times.every((t, i) => i === 0 || times[i - 1] >= t)
+          return times.length > 3 && kinds.size > 2 && times.every((t, i) => i === 0 || needs[i-1] > needs[i] || (needs[i-1] === needs[i] && times[i - 1] >= t))
         })()
-        """, "every job newest first, whatever its state");
+        """, "waiting jobs first, newest first within each group");
         var stoppable = await page.EvaluateAsync<JsonElement>("(() => { const e = data.repos.flatMap(r => r.jobs.map(j => ({...j, repo: r}))).find(e => e.job.stage === 'build'); e.job.actions = [{id: 'stop', label: 'Stop run'}]; openDrawer(e.repo.id, e.job.id, document.body); return e.job.id })()");
         Assert.False(string.IsNullOrEmpty(stoppable.GetString()));
         foreach (var tab in new[] { "reports", "changes", "runs", "timeline" })

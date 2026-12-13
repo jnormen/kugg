@@ -56,6 +56,7 @@ function renderBoardEditor() {
   setHtml(host, `<div id="be-root" class="be${monitorView === 'cards' ? ' be-types' : ''}">
     ${monitorView === 'cards' ? '' : `<nav class="be-board-list" aria-label="Workspace boards">
       <strong>Boards</strong>
+      <select aria-label="Board to edit" id="be-mobile-board"></select>
       <button type="button" class="btn quiet" data-be="new">${buttonLabel('plus','New board')}</button>
       <div id="be-board-list"></div></nav>`}
     <div class="be-bar">
@@ -172,6 +173,13 @@ function drawBoardList(boards,selected) {
   const list=$('be-board-list')
   const nav=list.parentElement, add=$('be-root').querySelector('[data-be=new]')
   nav.hidden=boards.length<=1
+  const picker = $('be-mobile-board')
+  setHtml(picker, boards.map(b => `<option value="${esc(b.id)}">${esc(b.workspaceName)}</option>`).join(''))
+  picker.value = selected
+  picker.onchange = async () => {
+    await switchEditorBoard(picker.value)
+    picker.value = editor.board
+  }
   const destination=nav.hidden?$('be-root').querySelector('.be-bar'):nav
   if(add.parentElement!==destination) destination.insertBefore(add,nav.hidden?destination.firstChild:list)
   const html='<section>'+boards.map(board=>`<div class="be-board-row" data-board="${esc(board.id)}">
@@ -255,7 +263,7 @@ function drawEditor() {
   showEditorStatus()
   if (index >= 0) {
     $('be-canvas')?.querySelector('.lane.be-sel')?.scrollIntoView({block:'nearest',inline:'nearest'})
-    $('be-form')?.querySelector('[data-external]')?.scrollIntoView({block:'nearest'})
+    if (innerWidth <= 1100) $('be-inspector').scrollIntoView({block:'start'})
   }
   if (step) $('be-canvas')?.querySelector('.be-step.be-sel')?.scrollIntoView({block:'nearest',inline:'nearest'})
 }
@@ -852,7 +860,17 @@ function drawInspector() {
   if (step) crumbs.push(`<span>${esc(editor.model.columns.find(c => c.steps.includes(step.id))?.name || '')}</span>`)
   host.innerHTML = (kind === 'board' ? '' : `<nav class="be-crumbs" aria-label="Where you are">${crumbs.join('<i>›</i>')}</nav>`)
     + html.replace('<h2>', '<h2 tabindex="-1">')
-  if (column) FactoryTriggers.mount(host.querySelector('[data-external]'),column)
+  const heading = host.querySelector('.be-title')
+  if (heading) {
+    const sticky = document.createElement('div')
+    sticky.className = 'be-selection'
+    const crumbs = host.querySelector('.be-crumbs')
+    host.prepend(sticky)
+    if (crumbs) sticky.append(crumbs)
+    sticky.append(heading)
+  }
+  if (column) FactoryTriggers.mount(host.querySelector('[data-external]'),column,editor.requestedTrigger)
+  editor.requestedTrigger = ''
   aside.dataset.shown = shown
   aside.scrollTop = top
   restoreFocus(host, focus)
@@ -934,6 +952,8 @@ function columnForm(index) {
       if (column.name && owner.questionColumn === column.name) owner.questionColumn = v || null
     } column.name = v })}
     ${field('Description', column.description, v => { column.description = orNull(v) }, {hint: 'Under the column name on the board.'})}
+    ${!column.states.length ? triggerFields(column) : ''}
+    <h3 class="be-h">Appearance</h3>
     <div class="be-row">${field('Icon', column.icon || '', v => { column.icon = orNull(v) }, {options: iconOptions(column.icon)})}
       ${field('Icon colour', column.color || '', v => { column.color = orNull(v) }, {options: colorOptions(column.color), color: true, hint: 'Theme colours adapt to light and dark mode. Click the swatch for a custom colour.'})}</div>
     ${field('Background', column.background, v => { column.background = orNull(v) }, {color: true, inherited: editor.model.color ?? '', placeholder: 'inherit', hint: 'Inherit uses the board’s colour and follows any changes to it.'})}
@@ -941,7 +961,6 @@ function columnForm(index) {
     ${column.states.includes('needs-human') ? field('Frame the cards while one waits for you', column.highlight, v => { column.highlight = v }, {type: 'checkbox', hint: 'Every card here gets a frame in the column’s colour, and the heading stands out, as Needs you does on the board.'}) : ''}
     ${!column.states.length ? taskField(column, 'Column instructions', column.name, 'Read by every agent in every step in this column.') : ''}
     ${!column.states.length ? field('Leave these steps out of the path', column.compact, v => { column.compact = v }, {type: 'checkbox', hint: 'Cards in this column show no row of step marks, and the rows on other cards skip these steps.'}) : ''}
-    ${!column.states.length ? triggerFields(column) : ''}
     ${column.steps.length ? `<p class="metric-note">Holds ${column.steps.length} ${column.steps.length === 1 ? 'step' : 'steps'}: select one on the board to edit it.</p>`
       : `${states}
         <p class="metric-note">The end and waiting states whose cards are shown here. A column holds either steps or states: with no state, add a step to it on the board.</p>`}`

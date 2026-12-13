@@ -24,6 +24,9 @@ internal sealed partial class ParityChecks(IPage page)
             await page.EmulateMediaAsync(new() { ReducedMotion = reduced ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
             if (selected.Contains("fixture")) await new ParityFixture(page, reduced).RunAsync(url);
             if (!selected.Any(area => area is "jobs" or "reports" or "insights" or "board")) continue;
+            // The Jobs checks deliberately stall a runner. A hash-only navigation would
+            // reuse that mutated demo when running just Jobs with both motion preferences.
+            await page.GotoAsync("about:blank");
             await page.GotoAsync(url.TrimEnd('/') + "/demo#view-jobs");
             await WaitAsync(page, "typeof firstPoll === 'object' && document.querySelectorAll('.job-row').length > 1", "demo jobs list");
             await page.EvaluateAsync("firstPoll.then(() => clearTimeout(pollTimer))");

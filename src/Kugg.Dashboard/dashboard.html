@@ -36,8 +36,10 @@
   <button type="button" id="new-card" class="btn primary" hidden>New card</button>
   <div class="spacer"></div>
   <div class="kpis" id="kpis" aria-live="polite"></div>
-  <span class="conn" id="conn" title="connecting…"></span>
+  <span class="conn" id="conn" title="Connecting…"></span><span id="sync-status" role="status"></span>
 
+  <label class="repo-select density"><span class="sr">Card detail</span>
+    <select id="card-density"><option value="compact">Compact</option><option value="standard">Standard</option><option value="detailed">Detailed</option></select></label>
   <button class="icon-btn" id="activity-toggle" aria-pressed="true" title="Activity">
     <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="sr">Activity panel</span></button>
   <button class="icon-btn" id="arcade" aria-haspopup="dialog" title="Play a game while you wait">
@@ -50,7 +52,7 @@
 <nav class="factory-rail" id="factory-rail" aria-label="Factory navigation">
   <div id="factory-links">
     <a href="#view-jobs" data-monitor="jobs" title="Jobs">Jobs</a>
-    <a href="#view-boards" data-monitor="boards" title="Dashboards">Dashboards</a>
+    <a href="#view-boards" data-monitor="boards" title="Boards">Boards</a>
     <a href="#view-insights" data-monitor="insights" title="Insights">Insights</a>
     <span class="rail-divider" aria-hidden="true"></span>
     <a href="#view-agents" data-monitor="agents" title="Agents">Agents</a>
@@ -69,7 +71,12 @@
 <button class="alert" id="alert" hidden></button>
 <div class="layout">
   <main class="board-area" aria-label="Factory board">
-    <div class="board" id="board"></div>
+    <div class="board-tools">
+      <select id="jump-column" aria-label="Jump to column" hidden></select>
+      <a class="board-edit" id="edit-current" hidden>Edit board</a>
+      <button class="btn" type="button" id="clear-focus" hidden></button>
+    </div>
+    <div class="board" id="board" tabindex="-1"></div>
     <section id="unplaced" hidden aria-label="Cards outside configured columns"></section>
   </main>
   <main id="monitor-page" hidden aria-labelledby="monitor-title">
@@ -81,13 +88,15 @@
     </nav>
     <div class="monitor-heading"><div><small id="monitor-scope"></small><h1 id="monitor-title" tabindex="-1"></h1></div><div id="monitor-controls"></div></div>
     <form class="composer" id="composer" aria-label="New job" hidden>
-      <textarea name="request" rows="3" required aria-label="What should be done?" placeholder="Describe what should be done. Ctrl+Enter creates the card."></textarea>
+      <div class="request-label"><label for="job-request">New card</label><small>After creation, you or a teammate can start the job in an agent CLI.</small></div>
+      <textarea id="job-request" name="request" rows="2" required aria-label="What should be done?" placeholder="Describe what should be done. Ctrl+Enter creates the card."></textarea>
       <div id="job-destination" hidden></div>
       <div class="composer-bar">
         <select name="board" required aria-label="Board"></select>
         <select name="repository" aria-label="Repository the card works in" title="Repository the card works in"></select>
-        <input name="reference" aria-label="Reference" placeholder="Reference" maxlength="200" pattern="[A-Za-z0-9._:\/#@+~=?,\-]*" title="Optional: the ticket this comes from, as a key or a link without spaces. Tools read it as KUGG_REF.">
-        <label class="check" title="Proceed through checkpoints marked unless-auto"><input type="checkbox" name="auto"> Auto checkpoints</label>
+        <label class="job-reference">Reference <input name="reference" aria-label="Reference" placeholder="SD-42 or issue link" maxlength="200" pattern="[A-Za-z0-9._:\/#@+~=?,\-]*" title="Optional: the ticket this comes from, as a key or a link without spaces. Tools read it as KUGG_REF."></label>
+        <label class="check"><input type="checkbox" name="auto" aria-describedby="auto-note"> Auto checkpoints</label>
+        <span id="auto-note">Skip optional approvals for this job. Required approvals still pause.</span>
         <span role="status"></span>
         <button type="submit" class="btn primary"></button>
       </div>

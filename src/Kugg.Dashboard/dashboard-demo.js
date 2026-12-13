@@ -175,7 +175,7 @@ export function demoBoards() {
   const passed = { acceptance: 'PASS', security: 'PASS', code: 'PASS', test: 'PASS', observability: 'PASS' }
   const repo = {
     id: 'demo',
-    boardId: 'dark-factory',
+    boardId: 'dark-factory', workspaceName: 'Dark Factory',
     name: 'Demo · Orders.Api',
     path: 'F:/Sources/Orders.Api',
     stallWarningSeconds: 300,
