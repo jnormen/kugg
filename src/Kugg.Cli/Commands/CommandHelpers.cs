@@ -34,6 +34,8 @@ internal static class CommandHelpers
             return (null, serverUrl, git);
         }
 
+        if (serverOverride == null && config.AllowsRunner(serverUrl))
+            await PersonalRunner.EnsureRemoteAsync(serverUrl, git.Root, ct);
         if (requireCurrentBuild && ensured.Runtime != null)
             KuggTheme.Info(console, Markup.Escape($"{ensured.Runtime} · local runner"));
         if (ensured.StartedNow)

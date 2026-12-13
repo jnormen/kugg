@@ -389,6 +389,7 @@ function renderMonitor(jobs) {
   FactorySignals.closeGlobal()
   if(monitorView==='jobs') {
     offerBoards()
+    FactoryRunners.control($('monitor-controls'))
     showComposer(jobs.length > 0)
   }
   const since=insightsPeriod==='all'?-Infinity:now()-Number(insightsPeriod)*86400000
@@ -483,6 +484,10 @@ const TIME_ICON = {
   took: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.5l2.2 1.6M10 3h4"/></svg>',
 }
 function jobAction({job,repo,live},tone) {
+  if (data.runners && !live && job.actions?.some(a => a.id === 'resume'))
+    return actionButton(job,repo,live,true,'Resume…') + FactoryRunners.cliButton(repo,job)
+  if (data.runners && live && job.assignment?.runnerName)
+    return '<button class="btn runner-detail" data-job-detail data-repo="'+esc(repo.id)+'" data-job="'+esc(job.id)+'" title="Runner status">'+esc(job.assignment.runnerName)+'</button>'
   if (tone !== 'warn') return ''
   if (awaitingCli(job)) return copyCliButton(repo.id,job.id,true)
   if (prNeedsHuman(job)) return pullRequestLink(job.pullRequest.url)

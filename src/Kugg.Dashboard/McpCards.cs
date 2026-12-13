@@ -128,6 +128,8 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
 
     private static void ValidateTakeOverEligible(string cardId, Card job, LaunchOptions options)
     {
+        if (job.Recovery != null)
+            throw new ModelContextProtocol.McpException("A recovery point is bound to this personal card. Use Resume in CLI or resume_card.");
         if (job.Ended != null)
             throw new ModelContextProtocol.McpException($"Card '{cardId}' has left the line: it is in {job.Stage}.");
         if (job.Stage == Stage.NeedsHuman && job.AwaitingRepositoryAt == null)
@@ -182,6 +184,8 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
 
     private static void ApplyTakeOverFields(Card job, TakeOverUpdate update)
     {
+        // A recovery point can arrive while a takeover waits for the old runner to stop.
+        ValidateTakeOverEligible(job.Id, job, update.Options);
         job.Tool = update.Tool;
         job.AwaitingTakeover = false;
         job.TeamRuns = update.Options.Team;
@@ -232,6 +236,26 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
 
     private static bool IsInvalidBranchChar(char ch) =>
         char.IsWhiteSpace(ch) || char.IsControl(ch) || ch is '"' or '\'' or '~' or '^' or ':' or '?' or '*' or '[' or '\\';
+
+    // A device change preserves the original card identity. In particular it must never
+    // invoke takeover, which can rebind the owner, agent or repository.
+    internal async Task<CardTurn> ResumeHereAsync(string boardId, string cardId, string server, DateTimeOffset interruptedAt, string? runnerId)
+    {
+        if (!string.Equals(server?.TrimEnd('/'), url.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            throw new ModelContextProtocol.McpException("This command belongs to another server. Check your Kugg server selection.");
+        if (!host.ExternalRunnersOnly || host.Steps is not RunnerQueue queue || string.IsNullOrEmpty(runnerId))
+            throw new ModelContextProtocol.McpException("Use kugg mcp with a personal runner enabled on this computer.");
+        var card = Find(boardId, cardId);
+        if (card.Job.Updated != interruptedAt || card.BoardId != boardId || IsRunning(card))
+            throw new ModelContextProtocol.McpException("This card has changed. Check its current state in Jobs.");
+        var target = queue.ResumeTargets(card.Board, card.Job).FirstOrDefault(t => t.Id == runnerId)
+            ?? throw new ModelContextProtocol.McpException("This computer cannot resume this card. Check Jobs → Runners, Git name, checkout, agent CLI and recovery key.");
+        await StartAsync(card, RetryRequest(card, null) with
+        {
+            Steps = queue.ResumeOn(target), Guard = new(card.Job.Progress.Visit, interruptedAt),
+        });
+        return Turn(boardId, cardId);
+    }
 
     /// <summary>Run a card again that failed, that its owner stopped or whose run was interrupted.</summary>
     public async Task<CardTurn> ResumeAsync(string boardId, string cardId, CancellationToken token, RetryOptions? retry = null)

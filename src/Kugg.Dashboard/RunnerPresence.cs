@@ -61,5 +61,5 @@ internal sealed class RunnerPresence
     private static RunnerInfo BuildInfo(SeenRunner runner, bool online) => new(
         runner.Key, online, runner.ActivePolls > 0, runner.LastCall.Team, runner.LastCall.CanPublish,
         [.. (runner.LastCall.Clis ?? [])], [.. (runner.LastCall.Owners ?? [])],
-        [.. (runner.LastCall.Repositories ?? [])], runner.LastSeen);
+        [.. (runner.LastCall.Repositories ?? [])], runner.LastSeen, !runner.LastCall.Team && runner.LastCall.RecoveryKeyId is { Length: 64 });
 }

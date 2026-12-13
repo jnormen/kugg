@@ -17,7 +17,61 @@ Both programs ship from the Kugg solution. [Architecture](architecture.md) has t
     Kugg.Server --runners --own-runner    # explicitly enable OwnRunner alongside --runners
 
 The native server listens on localhost by default. The container listens on its internal network.
-Publish its port on localhost only and use a trusted tunnel for remote access. The server has no login.
+Publish local ports on localhost. A trusted pilot can use a [private HTTPS ingress](architecture.md#private-aks-ingress).
+The server has no login. Restrict connectivity to people trusted to run work on the connected machines.
+
+## Choose where your personal runner works
+
+Run `kugg`, press **↓** and choose **server**, or run `kugg server`. The selection applies to
+the dashboard, CLI and standard MCP bridge for this user.
+
+| Choice | What happens on this computer |
+| --- | --- |
+| **Local** | Kugg starts or reuses the container and its personal runner. |
+| **Remote** and **No** | Dashboard and MCP connect. Another worker must handle jobs. |
+| **Remote** and **Yes** | A background runner asks that exact HTTPS server for personal steps. Closing the terminal leaves it running. |
+| **Disable remote personal runner** | The worker stops taking new steps. Existing steps can finish and report. This control also works offline. |
+
+Only say **Yes** if everyone who can reach the server is trusted to run code with your Git and agent permissions.
+A browser visit, an HTTP URL, a one-off `--server` URL or non-interactive input cannot grant permission.
+The CLI remembers the last remote address and decision across a switch to Local. A different remote
+replaces that choice. Use **Enable personal runner** to reconsider a previous **No**.
+
+On a switch, active steps keep their original leases and report to the original server. Remaining
+steps stay in that queue until a matching worker is available. The old local container stays up.
+Use `kugg down` to stop it after active work finishes. After a reboot, open Dashboard from the CLI
+or use the standard MCP bridge to bring the selected worker back.
+
+Run Kugg or start your MCP client in a Git checkout to make it available to the approved remote.
+Each remote has its own checkout list, worktrees and card files under the factory home's `remotes`
+directory. The worker advertises repository identities, Git names and installed agent CLIs.
+These are routing data. They do not authenticate a worker or isolate code running on your machine.
+Use `kugg status` to see the setting and the MCP tool `runner_status` to check live polling.
+
+A manually started `kugg runner` uses the address selected at startup. Manual and team runners
+keep their original targets when the menu selection changes.
+
+## Encrypted worktree recovery
+
+Use a shared, trusted HTTPS server with a persistent data volume to survive laptop loss. Upgrade server and runners together. On each computer start Kugg in a checkout of the same Git remote. Enable personal execution for that server. Follow [pairing instructions](workspace.md#recover-unfinished-code) before starting a writable job.
+
+```mermaid
+flowchart LR
+    A["A · kugg recovery"] -->|Enable| P["Back up pairing key privately"]
+    P -->|Import| B["B · kugg recovery"]
+    A -->|Fingerprint| S["Same Kugg server"]
+    B -->|Fingerprint| S
+```
+
+| Symptom | Check |
+| --- | --- |
+| Recovery off | Run `kugg recovery` as the OS user that runs the personal worker. Check the selected server and wait for a new poll and step. |
+| No copy | Look for a save time on the card. Only personal external runners with an owner, writable Git step, publish capability and origin qualify. A fast success may never need a draft. |
+| Skipped | The unencrypted patch limit is 4 MiB. Check disk, network, ingress body limits and Git. Allow room for base64 overhead. Common credential paths and ignored new files are excluded. Detected secrets, binary patches, submodules and symlinks block a save. Filtering is incomplete. |
+| B cannot claim | Check server address, checkout, Git name, agent CLI, active lease and key fingerprint. Reimport a backed-up key in the private CLI prompt. Generating a new key cannot decrypt existing points. |
+| Cannot restore | Keep the original worktree safe. Inspect Git history and conflicts. Keep a full clone available. Expired points cannot be read. Use discard only if losing the draft and unfinished work is intentional. |
+
+A restored draft is a set of file edits. Git staging, local commit identities, ignored new files, processes and chat sessions do not travel. The runner keeps newer dirty work in the original worktree. If B already has different changes, it stops. An ordinary failure can save immediately. Power loss and forced shutdown cannot guarantee a final save. See the [design and failure paths](architecture.md#runner-selection-and-recovery).
 
 ## Install a separate runner
 
@@ -89,6 +143,20 @@ The bundled PR skills use `gh` or `az repos` there when the board requests them.
 The runner returns a saved diff with commit IDs. The dashboard can display that diff even
 when the runner is offline. Treat the server volume as sensitive because patches can contain code.
 
+## Dashboard handoff
+
+In external-runner mode **Jobs → Runners** lists recent computers on the server. Select a
+machine on a job to see step contact. The two-minute presence window describes a computer.
+The separate ten-minute lease protects a specific step even when its computer looks offline.
+
+For an interrupted personal job, [Resume in CLI](workspace.md#continue-on-another-computer)
+selects the personal runner of the computer running the configured `kugg mcp` bridge.
+**Resume… → Advanced options → Resume on** selects a named computer in the browser.
+Both choices apply to one attempt. Selection requires a named owner, an advertised
+CLI and, for Git boards, an explicit matching checkout and publication capability. Git permissions
+are checked by the remote during actual operations. A rejected selection leaves the card unchanged.
+If the chosen runner disconnects after confirmation, stop the queued run before choosing again.
+
 ## Code handoff and cleanup
 
 For boards that use a Git repository (`repository: required`, the default), the runner fetches the
@@ -132,7 +200,7 @@ Historical visit reports and the current summary travel with the next assignment
 
 ## Not built yet
 
-- The page has no control for handing a card to the team, and no view of the runners.
+- The page can target a matching personal runner. Changing the owner or sending a card to the team is a separate operation, unavailable in the dashboard.
 - A log file over 8 MB stays on the runner's machine.
 - No login, no key per runner, no container per card: see the
   [shared-server spec](spec-delad-server.html).

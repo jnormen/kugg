@@ -8,6 +8,24 @@ namespace Kugg.Cli.Server;
 /// the target Kugg server (null = local server on this machine), local port, and preferred agent CLI.</summary>
 public sealed record KuggConfig(string? Server = null, int Port = DashboardAddress.DefaultPort, string? DefaultCli = null)
 {
+    // Remember one remote while using Local. A different address never inherits its permission.
+    public sealed record RemoteChoice(string Url, bool Enabled);
+    public RemoteChoice? PersonalRunner { get; init; }
+
+    internal bool CanAskForRunner => Server is not null &&
+        Uri.TryCreate(Server, UriKind.Absolute, out var uri) && uri.Scheme == "https" &&
+        uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0 &&
+        uri.AbsolutePath == "/" && uri.AbsoluteUri == Server;
+
+    internal bool AllowsRunner(string url) => CanAskForRunner && Server == url &&
+        PersonalRunner is { Enabled: true } choice && choice.Url == url;
+
+    internal KuggConfig WithRunner(bool enabled)
+    {
+        if (!CanAskForRunner) throw new InvalidOperationException("Use an HTTPS server address at the root of the host.");
+        return this with { PersonalRunner = new(Server!, enabled) };
+    }
+
     public const int DefaultPort = DashboardAddress.DefaultPort;
     public const string McpPath = "/mcp";
 
@@ -40,7 +58,7 @@ public sealed record KuggConfig(string? Server = null, int Port = DashboardAddre
         var path = FilePathFor(home ?? DefaultHome);
         if (Path.GetDirectoryName(path) is { Length: > 0 } dir)
             Directory.CreateDirectory(dir);
-        File.WriteAllText(path, JsonSerializer.Serialize(config, Json) + "\n");
+        AtomicFile.Write(path, JsonSerializer.Serialize(config, Json) + "\n");
     }
 
     /// <summary>Normalize a server URL with a trailing slash. Rejects anything other than http/https.</summary>
@@ -50,6 +68,20 @@ public sealed record KuggConfig(string? Server = null, int Port = DashboardAddre
         if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             throw new InvalidOperationException($"'{address}' is not a valid Kugg server URL. Use http:// or https://.");
         return uri.ToString().TrimEnd('/') + "/";
+    }
+
+    internal KuggConfig WithTarget(string target, int? port = null)
+    {
+        if (target.Equals("local", StringComparison.OrdinalIgnoreCase))
+            return this with { Server = null, Port = port ?? Port };
+        var address = new Uri(NormalizeUrl(target));
+        if (address.UserInfo.Length != 0 || address.Query.Length != 0 || address.Fragment.Length != 0)
+            throw new InvalidOperationException("Use the Kugg server address without credentials, query or fragment.");
+        return this with
+        {
+            Server = address.AbsoluteUri,
+            PersonalRunner = PersonalRunner?.Url == address.AbsoluteUri ? PersonalRunner : null
+        };
     }
 
     // An explicitly configured URL may be a loopback tunnel to another machine.

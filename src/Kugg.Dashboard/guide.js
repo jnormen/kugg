@@ -11,6 +11,19 @@ if (dashboardScope) {
   for (const link of document.querySelectorAll('a[href="/#view-editor"]')) link.href = home + '#view-editor'
 }
 const article = byId('handbook')
+// Keep the Markdown readable on GitHub and add illustrations only in the handbook.
+const locationsList = article.querySelector('#how-it-works + p + ul')
+if (locationsList) {
+  const paths = [
+    '<rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h1M7 17.5h1"/>',
+    '<rect x="4" y="4" width="16" height="13" rx="2"/><path d="M2 20h20M10 9l-2 2 2 2m4-4 2 2-2 2"/>',
+    '<circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="19" r="2.5"/><path d="M6 8v8m12-7c0 6-12 2-12 7"/>'
+  ]
+  locationsList.classList.add('code-locations')
+  locationsList.querySelectorAll('li > strong').forEach((title, i) => {
+    if (paths[i]) title.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">' + paths[i] + '</svg>')
+  })
+}
 for (const heading of article.querySelectorAll('h2[id]')) {
   const link = document.createElement('a')
   link.href = '#' + heading.id

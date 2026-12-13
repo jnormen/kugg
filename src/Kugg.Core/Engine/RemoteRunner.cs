@@ -64,21 +64,25 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }
 
-    private async Task RunConcurrentLoopAsync(CancellationToken token)
+    // A server switch cancels only acquisition. Already leased steps keep their original
+    // server, heartbeat and report token until they complete or the server goes away.
+    internal async Task RunConcurrentLoopAsync(CancellationToken token, CancellationToken stopTaking = default)
     {
+        using var polling = CancellationTokenSource.CreateLinkedTokenSource(token, stopTaking);
+        var poll = polling.Token;
         using var slots = new SemaphoreSlim(MaxConcurrentSteps, MaxConcurrentSteps);
         var active = new List<Task>();
         try
         {
-            while (!token.IsCancellationRequested)
+            while (!poll.IsCancellationRequested)
             {
-                await slots.WaitAsync(token);
-                var assignment = await TryTakeForSlotAsync(slots, token);
-                if (assignment == null) continue;
+                await slots.WaitAsync(poll);
+                var assignment = await TryTakeForSlotAsync(slots, poll);
+                if (assignment == null || poll.IsCancellationRequested) continue;
                 TrackSlotTask(active, RunSlotAsync(assignment, slots, token));
             }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (poll.IsCancellationRequested) { }
         finally
         {
             await AwaitRemainingSlotsAsync(active);
@@ -166,7 +170,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         try
         {
             taken = await PostAsync("take", new RunnerCall(AcceptCleanups: true, CanPublish: true, Clis: clis, Repositories: [.. repositories.Keys], WaitSeconds: waitSeconds,
-                Owners: Team ? null : await OwnersAsync(repositories.Values, token), Team: Team), wake.Token);
+                Owners: Team ? null : await OwnersAsync(repositories.Values, token), Team: Team, RecoveryKeyId: Team ? null : ReadRecoveryKey()?.Id), wake.Token);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested && wake.Changed)
         {
@@ -377,11 +381,16 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
                 State: store.Board.Find(job.Id), Files: placed.ChangedFiles(), PublishedHead: null, RequiresPublication: false);
         }
         var allowUnfinishedWork = step.Agents.Any(member => !StepDelivery.IsReadOnly(member));
-        var start = await branch.PrepareAsync(store.Root, job, token, allowUnfinishedWork, job.DiscardUnfinishedWork);
+        var start = await branch.PrepareAsync(store.Root, job, token, allowUnfinishedWork, job.DiscardUnfinishedWork, assignment.Recovery?.BaseHead);
         placed.SourceHead = start;
         job = start != null && job.DiscardUnfinishedWork ? store.Board.UpdateJob(job.Id, j => j.DiscardUnfinishedWork = false) : job;
-        var reports = await runner.RunTakenStepAsync(assignment.Board, definition, job, step, token);
-        var head = start == null ? null : await branch.StageAsync(store.Root, job, start, assignment.Assignment, token);
+        async Task<(List<MemberReport>, string?)> RunStep()
+        {
+            var results = await runner.RunTakenStepAsync(assignment.Board, definition, job, step, token);
+            var published = start == null ? null : await branch.StageAsync(store.Root, job, start, assignment.Assignment, token);
+            return (results, published);
+        }
+        var (reports, head) = await RunWithRecoveryAsync(placed, job, start, allowUnfinishedWork, RunStep, token);
         CardSummary.Update(store, store.Board.Find(job.Id) ?? job, head);
         return new(Results: [.. reports.Select(r => new MemberResult(r.Id, r.Outcome, r.Text))],
             State: store.Board.Find(job.Id), Files: placed.ChangedFiles(), PublishedHead: head, RequiresPublication: true);

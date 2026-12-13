@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using Kugg.Engine;
+using Microsoft.AspNetCore.Http;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -9,7 +11,7 @@ namespace Kugg.Dashboard;
 /// as it runs one started on the page; the session only starts it, reads where it stands and
 /// answers. Each tool answers at once with the card's turn: what it does now and what the CLI does.</summary>
 [McpServerToolType]
-internal sealed class CardTools(McpCards cards)
+internal sealed class CardTools(McpCards cards, IHttpContextAccessor http)
 {
     [McpServerTool(Name = "create_card", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description("Put a new card on a board and start it. The dashboard runs it by itself, in an agent CLI it starts without a window: this session does none of its work. The card enters the board's column whose triggers list mcp.")]
@@ -44,6 +46,16 @@ internal sealed class CardTools(McpCards cards)
         McpErrors.ExplainedAsync(() => cards.TakeOverAsync(board, card,
             new(new(cli, model, null, team, startedBy), BuildOrigin(repo, baseBranch, startedBy), new(instructions, discardUnfinishedWork)),
             cancellationToken));
+
+    [McpServerTool(Name = "resume_card_here", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description("Resume an interrupted personal card on this computer through kugg mcp. Use the exact values copied from the dashboard. Keeps the owner, agent and repository. Never fall back to another tool on failure.")]
+    public Task<CardTurn> ResumeCardHere(
+        [Description("Full board ID from the copied command.")] string board,
+        [Description("Card ID from the copied command.")] string card,
+        [Description("Dashboard origin from the copied command.")] string server,
+        [Description("Exact interruption timestamp from the copied command.")] DateTimeOffset interruptedAt) =>
+        McpErrors.ExplainedAsync(() => cards.ResumeHereAsync(board, card, server, interruptedAt,
+            http.HttpContext?.Request.Headers[RunnerLimits.RunnerHeader].ToString()));
 
     [McpServerTool(Name = "resume_card", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Run a card again that failed (from the step that failed), that its owner stopped, or whose run was interrupted. Only when the person asks for it.")]

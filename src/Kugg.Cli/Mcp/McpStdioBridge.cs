@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kugg.Boards;
+using Kugg.Engine;
 using Kugg.Cli.Client;
 using Kugg.Cli.Server;
 
@@ -25,7 +26,9 @@ namespace Kugg.Cli.Mcp;
 public sealed class McpStdioBridge(
     Func<string> resolveServerUrl,
     Func<string, CancellationToken, Task<bool>> ensureLocalServer,
-    HttpClient? httpClient = null)
+    HttpClient? httpClient = null,
+    Func<string, bool>? runnerEnabled = null,
+    Func<string, string?>? personalHome = null)
 {
     private const int ServerErrorCode = -32000;
     private const string JsonMediaType = "application/json";
@@ -33,10 +36,12 @@ public sealed class McpStdioBridge(
     private readonly HttpClient _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromMinutes(6) };
     private string? _sessionId;
     private bool _serverEnsured;
+    private string? _activeServer;
+    private bool _runnerEnsured;
 
     public static McpStdioBridge CreateDefault(string? explicitUrl = null)
     {
-        var http = new HttpClient { Timeout = TimeSpan.FromMinutes(6) };
+        var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(6) };
         return new(
             resolveServerUrl: () => KuggConfig.Load().ResolveServerUrl(explicitUrl),
             ensureLocalServer: async (url, ct) =>
@@ -47,7 +52,16 @@ public sealed class McpStdioBridge(
                     await Console.Error.WriteLineAsync($"[kugg mcp] {result.Error}".AsMemory(), ct);
                 return result.Ready;
             },
-            httpClient: http);
+            httpClient: http,
+            runnerEnabled: url => explicitUrl == null && KuggConfig.Load().AllowsRunner(url),
+            personalHome: url => SelectedHome(url, explicitUrl, KuggConfig.Load()));
+    }
+
+    internal static string? SelectedHome(string url, string? explicitUrl, KuggConfig config)
+    {
+        if (config.ResolveServerUrl(explicitUrl) != url) return null;
+        if (config.AutoStart(explicitUrl)) return KuggHome.Directory;
+        return explicitUrl == null && config.AllowsRunner(url) ? PersonalRunner.RemoteHome(url) : null;
     }
 
     public async Task<int> RunAsync(TextReader input, TextWriter output, TextWriter error, CancellationToken ct = default)
@@ -81,8 +95,31 @@ public sealed class McpStdioBridge(
     internal async Task ForwardMessageAsync(string rawJson, TextWriter error, Func<string, Task> onMessage, CancellationToken ct)
     {
         var serverUrl = resolveServerUrl();
+        if (_activeServer != serverUrl)
+        {
+            _activeServer = serverUrl;
+            _sessionId = null;
+            _serverEnsured = false;
+            _runnerEnsured = false;
+        }
         var isLocal = KuggConfig.IsLocal(serverUrl);
-        var requestId = TryExtractId(rawJson);
+        var (requestId, resumeHere) = RequestInfo(rawJson);
+
+        if (runnerEnabled?.Invoke(serverUrl) != true) _runnerEnsured = false;
+        else if (!_runnerEnsured)
+        {
+            try
+            {
+                var root = await KuggLocalHost.FindGitRootAsync(Environment.CurrentDirectory, ct);
+                await PersonalRunner.EnsureRemoteAsync(serverUrl, root, ct);
+                _runnerEnsured = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                // A separate team runner may still be available. Keep MCP usable.
+                await error.WriteLineAsync($"[kugg mcp] Personal runner unavailable: {ex.Message}".AsMemory(), ct);
+            }
+        }
 
         if (isLocal && !_serverEnsured && !await EnsureStartedAsync(serverUrl, ct))
         {
@@ -94,7 +131,7 @@ public sealed class McpStdioBridge(
         {
             try
             {
-                await SendOnceAsync(serverUrl, rawJson, requestId, error, onMessage, ct);
+                await SendOnceAsync(serverUrl, rawJson, requestId, resumeHere, error, onMessage, ct);
                 return;
             }
             catch (HttpRequestException ex) when (attempt == 0 && isLocal)
@@ -127,6 +164,7 @@ public sealed class McpStdioBridge(
         string serverUrl,
         string rawJson,
         JsonNode? requestId,
+        bool resumeHere,
         TextWriter error,
         Func<string, Task> onMessage,
         CancellationToken ct)
@@ -136,6 +174,8 @@ public sealed class McpStdioBridge(
             Content = new StringContent(rawJson, Encoding.UTF8, JsonMediaType),
         };
         req.Headers.TryAddWithoutValidation("Accept", $"{JsonMediaType}, text/event-stream");
+        if (resumeHere && personalHome?.Invoke(serverUrl) is { } home)
+            req.Headers.Add(RunnerLimits.RunnerHeader, RunnerLimits.RoutingId(RunnerLimits.HomeOf(home)));
         if (!string.IsNullOrEmpty(_sessionId))
             req.Headers.TryAddWithoutValidation("Mcp-Session-Id", _sessionId);
 
@@ -222,16 +262,17 @@ public sealed class McpStdioBridge(
     private static IReadOnlyList<string> ErrorResponse(JsonNode? requestId, string message) =>
         requestId is null ? [] : [BuildErrorJson(requestId, ServerErrorCode, message)];
 
-    private static JsonNode? TryExtractId(string rawJson)
+    private static (JsonNode? Id, bool ResumeHere) RequestInfo(string rawJson)
     {
         try
         {
             var node = JsonNode.Parse(rawJson) as JsonObject;
-            return node?["id"]?.DeepClone();
+            return (node?["id"]?.DeepClone(), node?["method"]?.ToString() == "tools/call" &&
+                node["params"] is JsonObject args && args["name"]?.ToString() == "resume_card_here");
         }
         catch (JsonException)
         {
-            return null;
+            return (null, false);
         }
     }
 

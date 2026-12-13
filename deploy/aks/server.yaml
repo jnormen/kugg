@@ -1,0 +1,68 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kugg-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kugg
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kugg
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kugg
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kugg
+          image: ghcr.io/jnormen/kugg-server:dev
+          env:
+            - name: KUGG_INGRESS_HOST
+              value: ""
+          ports:
+            - containerPort: 5171
+          readinessProbe:
+            exec:
+              command: [dotnet, Kugg.Server.dll, probe]
+            timeoutSeconds: 8
+            periodSeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: kugg-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kugg
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: kugg
+  ports:
+    - port: 5171
+      targetPort: 5171

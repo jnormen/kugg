@@ -46,7 +46,7 @@ flowchart LR
         agent["Agent CLI without a window<br/>claude, codex or copilot"]
         repo[("Your checkout<br/>and the card's worktree")]
     end
-    subgraph host["Where the server runs: your machine, a container or another server"]
+    subgraph host["Server host"]
         server["Server<br/>Kugg.Server"]
         store[("Kugg folder<br/>boards, cards, versions")]
     end
@@ -56,7 +56,9 @@ flowchart LR
     server --- store
     worker -- "starts agent processes for members" --> agent
     agent -- "reads and writes files" --> repo
-    worker -- "git: worktree, commit" --> repo
+    worker -- "Git worktree" --> repo
+    worker -- "fetch and publish" --> origin[("Git remote")]
+    worker -. "optional encrypted draft" .-> server
 ```
 
 Every arrow starts at the part that opens the connection. Nothing connects *to* your machine: the
@@ -364,9 +366,10 @@ server it runs, and a worker started by hand gets it from its environment
 | --- | --- |
 | `kugg` | Draws the Kugg banner and version, checks GitHub Releases for updates on interactive global launches, auto-installs `/factory` + `kugg mcp` on first run, and opens the interactive `↓` command menu |
 | `kugg run "<task>"` | Starts a card and streams live progress at 0 tokens with inline Q&A |
-| `kugg dashboard` | Opens Workspaces in the browser, starting the local server first if needed |
+| `kugg dashboard [target]` | Opens Workspaces. A URL saves the server for CLI and MCP. Use `local` to resume local startup. |
 | `kugg update` | Checks for and installs a newer `Kugg.Cli` version from [GitHub Releases or the configured source](../README.md#updates) |
-| `kugg connect <url \| local>` | Switches the CLI and every MCP client between a shared Kugg server and local auto-start |
+| `kugg server` | Choose a server and manage permission for the personal runner, including offline revocation |
+| `kugg connect <url \| local>` | Checks and saves a shared or local server for the CLI and the standard MCP bridge |
 
 ### Update sources
 
@@ -377,6 +380,117 @@ Set `KUGG_NUGET_FEED` to `off` to disable automatic checks, to an absolute direc
 ### Start scripts
 
 `./start.sh` and `./start.ps1` invoke `Kugg.Cli` from source. With no arguments they run `kugg start`. Use `dashboard` to open Workspaces and `down` to stop the local server. Run `aspire run` from the same directory for the AppHost and telemetry dashboard.
+
+### Private AKS ingress
+
+Use a private network restricted to trusted participants. **Anyone with access can read cards and submit work.**
+The ingress supplies TLS and network reachability. User and runner identities and workspace authorization
+are still planned. Keep the service internal and limit pod access to the ingress controller.
+
+1. Extract `kugg-aks.tar.gz` from the release. It contains a single server replica, a persistent volume claim,
+   a ClusterIP service and a standard Ingress. The release build pins its own image version.
+   When working from [the source template](../deploy/aks/ingress.yaml), replace the development image
+   tag in `server.yaml` with the image built from that checkout.
+2. In `ingress.yaml`, set the rule's host, the existing private ingress class and TLS secret.
+   Use the root path on a dedicated host. Terminate TLS at the ingress and preserve the original Host.
+   Support WebSockets and streaming responses for live updates and MCP.
+3. Run `kubectl apply -k kugg-aks` in the intended namespace. Kustomize copies the rule's host
+   to the TLS hosts and `KUGG_INGRESS_HOST`. The server uses this exact HTTPS origin for browser
+   requests and generated links. Forwarded headers cannot add trusted hosts. The internal health
+   probe still uses loopback. The remote stop endpoint is disabled.
+4. Run `kugg dashboard https://kugg.example.internal` once on each client, using the actual address.
+   Subsequent dashboard, CLI and standard MCP calls share this target. A failed dashboard switch
+   leaves the previous target intact. `kugg dashboard local` restores local startup.
+   Choose **Yes** only on a trusted network to enable the [personal runner](runners.md#choose-where-your-personal-runner-works).
+   Otherwise provide a separate worker with the required checkout and agent.
+
+**Client selection.** `~/.kugg/config.json` holds the target and the last remote runner decision.
+The CLI checks the exact HTTPS origin before starting the remote worker. Worker requests refuse
+redirects. Each poll checks the selection before sending and after receiving. A switch cancels
+acquisition separately from step execution so existing leases can finish on the original server.
+A local worker also checks the container session on every take. A process lock per session or remote
+prevents concurrent launches from creating extra pollers. Remote worker data lives under
+`remotes/<SHA-256 of the normalized URL>` within the factory home.
+
+### Runner selection and recovery
+
+External-runner dashboards read a reduced, server-wide presence view from `GET /api/runners`.
+Labels show a machine name and a short digest. Local paths, owner lists and repository addresses
+are omitted. The card drawer uses the server's grant or pulse time and expiry. A stale
+heartbeat is a warning. Only the server clock determines lease validity.
+
+For `?board=<workspace/board>&job=<card>` the server checks the stored card and its saved
+board definition. **Resume on** submits the full opaque target ID to the existing same-origin
+answer endpoint with the visit and interruption timestamp. The server validates current
+eligibility again, then uses the existing guarded resume and exclusive card lock.
+**Resume in CLI** includes the server origin, full board ID, card ID and exact interruption
+time in a command. Only for `resume_card_here`, the configured stdio bridge adds
+`X-Kugg-Runner` with the same SHA-256 routing ID used by the queue. An unapproved remote
+or one-off remote override supplies no ID. The server checks the origin and time and selects
+from the same eligible runners as the dashboard. The ID is a routing hint and grants no rights.
+The normal takeover tool can change the owner or checkout and is a separate operation.
+
+The queue stores the requested runner on the waiting assignment. Restart preserves that
+restriction. At grant, the request must still match the card's owner, tool, repository
+and publication requirements. That grant clears the restriction. The next step and any
+recovery after lease expiry follow the usual queue rules. Team and personal routing stay separate.
+Neither a machine label nor a Git name proves identity. A shared production installation
+still needs authenticated users, enrolled devices and workspace authorization.
+
+### Decision · Recover a draft without publishing a branch
+
+**Problem.** A Git worktree is a local directory. A lease coordinates who can report a result. Neither preserves uncommitted changes if that disk disappears. An always-on shared server can retain a small encrypted delta while the runner works.
+
+**Choice.** Personal device pairing is opt-in per server. A temporary Git index starts at the step's source commit and includes eligible new paths with intent-to-add. The runner captures net file changes with Git diff. This keeps the agent's real index, stash, commits and refs intact. A recovery push could expose drafts to other repository readers or trigger CI. A shared writable volume would let two machines change the same checkout. Neither is required.
+
+```mermaid
+sequenceDiagram
+    participant A as Personal runner A
+    participant S as Kugg server
+    participant B as Paired runner B
+    participant G as Git origin
+    A->>S: Poll with key fingerprint and checkout
+    S-->>A: Step, version and lease
+    A->>G: Fetch exact source
+    loop While writable work runs
+        A->>S: Pulse with lease
+        A->>S: POST /api/runner/recovery with encrypted delta
+        S->>S: Check lease, persist packet, swap pointer
+    end
+    Note over A,S: A goes offline and lease expires
+    B->>S: Poll with matching identity, repo, CLI and fingerprint
+    S-->>B: Same card, new lease and last saved packet
+    B->>G: Verify original source
+    B->>B: Authenticate, check worktree, apply once
+    B->>S: Run step and use ordinary handoff
+    A-->>S: Late upload on old lease
+    S-->>A: Reject
+```
+
+**Storage and trust.** The server keeps an opaque packet under `recovery-points/<guid>.json` in its persistent home. The card stores a reference, timestamp, fingerprint, commit and step metadata. Each AES-256-GCM packet uses a random nonce. Authenticated data includes the server URL, workspace, home and current board, pinned version, card ID and creation instant, repository, branch, owner, step, source visit, source tree identifier and base SHA. A retry can have a new lease. Runners keep the key outside the factory home under `~/.kugg/recovery/` (user-only file mode on Unix). The user pairs devices out of band. Encryption covers the draft only. Reports, logs, prompts and other card files follow their existing rules. A fingerprint is a routing hint. Use a trusted pilot until user and device authorization are implemented.
+
+**Failure boundaries.** The runner tries to save after 30 seconds, then about every five minutes and on a step exception while connected. The server verifies the active writer before and after the file write. A per-lease sequence number prevents an older, delayed upload from replacing a newer save. A successful empty delta clears an older draft. A failed save keeps the previous pointer. An accepted handoff or an explicit discard clears the point. Unreferenced files may survive a crash or cancellation. Reads expire after seven days and runner polling triggers periodic cleanup. Preserve the server volume across upgrades.
+
+```mermaid
+flowchart TD
+    Start["Retry after interruption"] --> Prepared{"Publication prepared?"}
+    Prepared -->|Yes| Publish["Finish the verified Git handoff"]
+    Prepared -->|No| Draft{"Draft saved?"}
+    Draft -->|No| Normal["Use normal step inputs"]
+    Draft -->|Yes| Key{"Paired personal runner?"}
+    Key -->|No| Wait["Wait for a matching device"]
+    Key -->|Yes| Check{"Packet and exact Git base verified?"}
+    Check -->|No| Stop["Stop and preserve existing files"]
+    Check -->|Yes| Tree{"Worktree state"}
+    Tree -->|Clean at base| Apply["Check and apply patch"]
+    Tree -->|Original with edits or same patch| Keep["Keep existing edits"]
+    Tree -->|Other local edits| Stop
+    Apply --> Run["Run the assigned step"]
+    Keep --> Run
+    Normal --> Run
+```
+
+Before first publication the default branch may advance. The saved source must still be a verified ancestor and the draft applies at that exact commit. Once a card has published, its remote branch must match the accepted SHA. Missing history, tampering, expiry and conflicting edits halt restoration. No workflow step, approval, PR or merge is added. A runner resumes the configured work. [Operating guide](runners.md#encrypted-worktree-recovery) · [Walkthrough](workspace.md#how-it-works).
 
 ### The server in a container
 
@@ -396,8 +510,8 @@ container and a detached host runner. The CLI tries Docker then Podman and remem
 engine in `serve-<port>.engine` under the factory home. Keep using that engine and its local context
 to reach the same volume. The global tool pulls the matching version if absent. A CLI built in
 this checkout builds a development image from the solution root. Neither path mounts your Git
-checkouts or credentials. An explicit `--server <url>` or `kugg connect <url>` is connect-only
-for dashboard and MCP, including a loopback tunnel.
+checkouts or credentials. An explicit `--server <url>` is a one-time connection, including a
+loopback tunnel. Selecting a remote server never starts a local container.
 
 **Storage.** A named volume per factory home and port holds `/data`. The CLI prints its name.
 `kugg down` stops the managed container, its runner exits and the volume remains. On a version

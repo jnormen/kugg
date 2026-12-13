@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging.Console;
 //   Kugg.Server [--port <port>] [--repo <path>] [--runners [--own-runner]] [--any-address]
 //   Kugg.Server probe [--port <port>]     exit code 0 while the server on this machine is healthy
 // --any-address listens on every address instead of localhost only: for a container whose port is
-// published to the host's localhost. There is no login yet, so publish it no wider than that.
+// published on loopback or behind a trusted private TLS ingress. There is no login yet.
 // With --runners the server keeps the cards and chooses the steps, and runners do the work
 // (Kugg.Runner, on the machines that have the repositories). --own-runner makes this program
 // one of them too.
@@ -50,6 +50,13 @@ for (var i = 0; i < args.Length; i++)
     }
 }
 
+var ingressHost = Environment.GetEnvironmentVariable("KUGG_INGRESS_HOST");
+if (!DashboardServer.ValidIngress(ingressHost, anyAddress, !runners || ownRunner))
+{
+    Console.Error.WriteLine("KUGG_INGRESS_HOST requires one DNS name, --any-address and external runners only.");
+    return 2;
+}
+
 // The repository joins its workspace, which gets the Dark Factory board on first start.
 // Outside a repository the default workspace is shown through its own folder.
 var inRepository = Directory.Exists(Path.Combine(repo, ".git")) || File.Exists(Path.Combine(repo, ".git"));
@@ -68,6 +75,7 @@ var server = new DashboardServer(port, repo)
     AllWorkspaces = Workspaces.All,
     OwnRunner = !runners || ownRunner,
     AnyAddress = anyAddress,
+    IngressHost = ingressHost,
     // OpenTelemetry to Aspire's dashboard when it runs this (it sets OTEL_* in the environment), and /health.
     ConfigureHost = builder =>
     {

@@ -41,6 +41,15 @@ internal sealed class RunnerApi(RunnerQueue queue)
         ReadAsync(request, "pulse", (q, call) => ValueTask.FromResult(call is { Assignment: { } id, LeaseId: { } lease }
             ? Json(q.Pulse(id, lease, call.State, call.Home)) : Text(400, "Name the assignment and its lease.")), token);
 
+    public Task<(int, string, byte[])> RecoveryAsync(HttpRequest request, CancellationToken token) =>
+        ReadAsync(request, "recovery", (q, call) =>
+        {
+            if (call is not { Assignment: { } id, LeaseId: { } lease })
+                return ValueTask.FromResult(Text(400, "Name the assignment and lease."));
+            q.SaveRecovery(id, lease, call);
+            return ValueTask.FromResult(Json(new { Accepted = true }));
+        }, token);
+
     public Task<(int, string, byte[])> PrepareAsync(HttpRequest request, CancellationToken token) =>
         ReadAsync(request, "prepare", (q, call) =>
         {

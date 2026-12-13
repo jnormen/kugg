@@ -56,6 +56,9 @@ public sealed class Card
     /// viewable after its branch is deleted.</summary>
     public string? MergeCommit { get; set; }
 
+    public RecoveryPoint? Recovery { get; set; }
+    public string? RecoveryStatus { get; set; }
+
     public string? PublishedHead { get; set; }
 
     public PullRequestReference? PullRequest { get; set; }

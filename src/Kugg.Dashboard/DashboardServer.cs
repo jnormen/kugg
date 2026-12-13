@@ -17,7 +17,7 @@ using static Kugg.Dashboard.DashboardHttp;
 namespace Kugg.Dashboard;
 
 /// <summary>
-/// The factory dashboard: one embedded HTML page plus a small JSON API, served on localhost only.
+/// The factory dashboard: one embedded HTML page plus a small JSON API, served locally or behind a configured TLS ingress.
 /// One server shows every repo in <see cref="RepoRegistry"/>, so several orchestrators in several
 /// terminals feed one board. <c>/api/boards</c> returns each repo's board.json, whether each job's
 /// orchestrator is alive, and the job's markdown files with their verdict tone; <c>/api/file</c>
@@ -40,7 +40,10 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     /// a board's README and in the handbook are written for it.</summary>
     public const int DefaultPort = DashboardAddress.DefaultPort;
 
-    public string Url => $"http://localhost:{port}/";
+    /// <summary>The exact DNS name of a TLS-terminating ingress that preserves Host.</summary>
+    public string? IngressHost { get; init; }
+
+    public string Url => IngressHost is null ? $"http://localhost:{port}/" : $"https://{IngressHost}/";
 
     /// <summary>Stop the hosted dashboard when the process that owns it exits, including a killed test runner.</summary>
     public static async Task StopWithParentAsync(int parent, CancellationTokenSource stop)
@@ -116,9 +119,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     /// <summary>How many seconds a card made over MCP is watched before its first turn is given. A test sets 0.</summary>
     internal int FirstLookSeconds { get; init; } = 5;
 
-    /// <summary>Listen on every address of the machine, not only on localhost: for a server inside a
-    /// container, whose port is then published to the host's localhost. The server has no login yet,
-    /// so the port must not be published any wider.</summary>
+    /// <summary>Bind the container listener. Limit access to the local host or a trusted private ingress.</summary>
     public bool AnyAddress { get; init; }
 
     /// <summary>Also run an in-process runner for this server, in its own Kugg folder, so one program
@@ -144,7 +145,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     /// <summary>Every board this dashboard shows, and their cards: see <see cref="BoardIndex"/>.</summary>
     internal BoardIndex Index => _index ??= new BoardIndex(workspaceRepo, RegisteredRepositories, AllWorkspaces);
 
-    private DashboardContext Context => _context ??= new(Url, workspaceRepo, Index, _localHosts);
+    private DashboardContext Context => _context ??= new(Url, workspaceRepo, Index, IngressHost is null ? _localHosts : null);
 
     /// <summary>The cards this server runs; set when it starts serving.</summary>
     private CardRuns Runs => _cardRuns ?? throw new InvalidOperationException("The dashboard is not serving.");
@@ -175,6 +176,9 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     /// <exception cref="DashboardListenException">The port is in use.</exception>
     public async Task<Task> StartAsync(CancellationToken cancellationToken, TimeSpan? idleExit = null)
     {
+        if (!ValidIngress(IngressHost, AnyAddress, OwnRunner))
+            throw new InvalidOperationException("KUGG_INGRESS_HOST requires one DNS name, --any-address and external runners only.");
+
         _cardRuns = new CardRuns(cancellationToken, Output, CardFailed, CardRunCrashed);
         var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _scheduler = new(AllWorkspaces, new(Queue, Agents, OwnRunner), RunnerClock, stopping.Token, ReportFailure);
@@ -300,7 +304,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
     }
 
-    /// <summary>Kestrel on localhost only, with nothing a host would add by default: no configuration
+    /// <summary>Kestrel on the configured listener, with nothing a host would add by default: no configuration
     /// files, no logging to the console, no other middleware. The page and its API answer every path
     /// but <see cref="McpPath"/>, where the MCP tools are.</summary>
     private WebApplication Build(CancellationTokenSource stopping, bool background)
@@ -339,6 +343,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     private void ConfigureMcpServices(WebApplicationBuilder builder)
     {
         // The boards over MCP for an agent CLI, beside the page: the same index answers both.
+        builder.Services.AddHttpContextAccessor();
         builder.Services.AddSingleton(Index);
         builder.Services.AddSingleton(FilesApi);
         builder.Services.AddSingleton(Queue);
@@ -395,6 +400,24 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     /// <summary>Where an agent CLI reaches the boards over MCP: <c>http://localhost:&lt;port&gt;/mcp</c>.</summary>
     public const string McpPath = "/mcp";
 
+    public static bool ValidIngress(string? host, bool anyAddress, bool ownRunner) =>
+        host is null || anyAddress && !ownRunner &&
+        host.Length is > 0 and <= 253 && host.Contains('.') && Uri.CheckHostName(host) == UriHostNameType.Dns
+        && host.Split('.').All(label => label.Length is > 0 and <= 63 && label[0] != '-' && label[^1] != '-'
+            && label.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'));
+
+    // The ingress terminates TLS. Neither its public address nor its scheme comes from forwarded headers.
+    private bool AcceptsHost(HttpRequest request)
+    {
+        if (IngressHost == null) return _localHosts.Contains(request.Host.Value, StringComparer.OrdinalIgnoreCase);
+        if (string.Equals(request.Host.Value, IngressHost, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(request.Host.Value, IngressHost + ":443", StringComparison.OrdinalIgnoreCase))
+            return true;
+        // The image health check runs inside the pod.
+        return HttpMethods.IsGet(request.Method) && request.Path.Value is "/alive" or "/health"
+            && _localHosts.Contains(request.Host.Value, StringComparer.OrdinalIgnoreCase);
+    }
+
     /// <summary>What every request passes first, the page's and MCP's alike: it counts as activity,
     /// must name this dashboard's own address, and a stop request ends the server here.</summary>
     private async Task GateAsync(HttpContext context, RequestDelegate next)
@@ -403,11 +426,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         var isRunnerPoll = request.Path.Equals(RunnerTakePath, StringComparison.OrdinalIgnoreCase);
         if (isRunnerPoll && LocalSession is Guid session) context.Response.Headers["X-Kugg-Session"] = session.ToString("N");
         if (!isRunnerPoll) Interlocked.Increment(ref _requests);
-        // Only the address the dashboard is served on: a page that rebinds its own name to this
-        // machine still cannot read the boards.
-        // The loopback addresses are this machine too: an agent CLI that cannot reach the name (a server
-        // published on one address family only) is given the address instead.
-        if (!_localHosts.Contains(request.Host.Value, StringComparer.OrdinalIgnoreCase))
+        if (!AcceptsHost(request))
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;

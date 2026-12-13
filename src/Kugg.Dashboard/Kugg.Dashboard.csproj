@@ -35,6 +35,7 @@
     <EmbeddedResource Include="dashboard-agents.js" LogicalName="Kugg.Dashboard.dashboard-agents.js" />
     <EmbeddedResource Include="dashboard-connections.js" LogicalName="Kugg.Dashboard.dashboard-connections.js" />
     <EmbeddedResource Include="dashboard-triggers.js" LogicalName="Kugg.Dashboard.dashboard-triggers.js" />
+    <EmbeddedResource Include="dashboard-runners.js" LogicalName="Kugg.Dashboard.dashboard-runners.js" />
     <EmbeddedResource Include="connections.css" LogicalName="Kugg.Dashboard.connections.css" />
     <EmbeddedResource Include="dashboard-library.js" LogicalName="Kugg.Dashboard.dashboard-library.js" />
     <EmbeddedResource Include="agents.css" LogicalName="Kugg.Dashboard.agents.css" />

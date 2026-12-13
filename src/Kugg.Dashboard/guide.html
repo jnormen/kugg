@@ -154,6 +154,41 @@ article a > img {
   border-radius: 8px;
 }
 article a:is(:hover, :focus-visible) > img { border-color: var(--accent); }
+.code-locations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr));
+  padding: 0;
+  gap: 12px;
+  list-style: none;
+  margin: 20px 0 16px;
+}
+.code-locations li {
+  --tone: var(--accent);
+  font-size: .94rem;
+  padding: 18px;
+  margin: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.code-locations li:nth-child(2) { --tone: #28ae91; }
+.code-locations li:nth-child(3) { --tone: #ea7144; }
+.code-locations strong { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 1rem; }
+.code-locations svg {
+  color: var(--tone);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  padding: 6px;
+  border-radius: 9px;
+  flex: none;
+}
+article .diagram[data-journey] {
+  border-radius: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  text-align: center;
+}
+article .diagram[data-journey] svg { width: auto; vertical-align: middle; }
 article .diagram { margin: 18px 0; overflow-x: auto; }
 article .diagram svg { max-width: 100%; height: auto; }
 article pre {
@@ -243,7 +278,7 @@ article h2,article h3 {
 <aside><details id="menu" open><summary>Contents</summary><nav aria-label="Handbook contents"><strong>Workspace handbook</strong><a href="#flow-map">Your flow map</a><div id="sections"></div></nav></details></aside>
 <main>
 <h1>Workspace handbook</h1>
-<p class="lede">Start with the <a href="#how-to-guides-and-faq">how-to guides and FAQ</a> or <a href="#connections-and-external-trigger-previews">connect Jira or Azure DevOps</a>. Use the <a href="/#view-editor">board editor</a> to configure a board and test a card before publishing.</p>
+<p class="lede">See <a href="#how-it-works">how a job moves between computers</a>, open the <a href="#how-to-guides-and-faq">how-to guides and FAQ</a> or <a href="#connections-and-external-trigger-previews">connect Jira or Azure DevOps</a>. Use the <a href="/#view-editor">board editor</a> to configure a board and test a card before publishing.</p>
 
 <article id="handbook"><!-- handbook --></article>
 </main></div>

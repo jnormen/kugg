@@ -71,6 +71,7 @@ kugg run "Add pagination to the orders API"
 | `kugg watch 001` | Follow a card in the terminal. Use the ID from your board. |
 | `kugg answer` | Answer a question or request rework. |
 | `kugg resume` | Resume a failed or stopped card. |
+| `kugg server` | Choose Local or Remote and control whether a remote server can run jobs on this computer. |
 | `kugg status` | Check the server, active cards and agent connections. |
 | `kugg init` | Repeat setup after changing agent CLIs. |
 | `kugg skillspector install` | Install the optional static [skill scanner](docs/workspace.md#check-a-skill) on the local dashboard host. Use `kugg skillspector check` or `kugg skillspector remove` to verify or remove it. |
@@ -109,7 +110,26 @@ Run `./start.sh` on macOS or Linux, or `./start.ps1` in PowerShell. This builds 
 
 ### Connect to a server
 
-Use `kugg connect <url>` to change the server for the CLI and its MCP clients. Use `kugg runner` to run a worker and `kugg connect local` to switch back to local startup. The [runner guide](docs/runners.md) covers installing a separate worker.
+Run `kugg`, press **↓**, choose **server → Remote** and enter your team's HTTPS address.
+Then pick **dashboard**. You can also switch and open it in one command.
+
+```sh
+kugg dashboard https://kugg.example.internal
+```
+
+The CLI verifies the server, saves it and configures the standard MCP bridge and `/factory` on first use.
+When prompted, allow jobs only if you trust everyone with access to that server.
+Choosing **No** keeps Dashboard and MCP connected with remote execution on this computer turned off.
+Change this later under **server**. A browser visit alone cannot grant access.
+
+Next time, just choose **dashboard**. Select **server → Local** or run `kugg dashboard local`
+to return to the container. Running steps finish on their original server.
+
+For a trusted pilot, see [private AKS ingress](docs/architecture.md#private-aks-ingress).
+The server has no user login yet. Jobs need a matching [runner](docs/runners.md).
+Use **Jobs → Runners** to see connected computers. For a stopped or failed personal card,
+choose **Resume in CLI** to [continue on another computer](docs/workspace.md#continue-on-another-computer). For manual selection use **Resume… → Advanced options → Resume on**.
+To resume unfinished code, pair your personal runners with `kugg recovery` before starting work. [How it works](docs/workspace.md#how-it-works) shows where code lives and what survives a lost laptop. Only the last saved draft can travel.
 
 ### Packaged skills
 

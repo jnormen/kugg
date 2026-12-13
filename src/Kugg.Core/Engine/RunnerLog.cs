@@ -5,6 +5,9 @@ namespace Kugg.Engine;
 /// <summary>What a runner says while it works. Each entry's text is the line its console shows.</summary>
 internal static partial class RunnerLog
 {
+    [LoggerMessage(EventId = 15, Level = LogLevel.Warning, Message = "{Card}: recovery save failed. The last acknowledged point is unchanged ({Reason}).")]
+    public static partial void RecoverySkipped(this ILogger logger, string card, string reason);
+
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "The server at {Server} does not answer ({Reason}). Trying again.")]
     public static partial void ServerAway(this ILogger logger, string server, string reason);
 

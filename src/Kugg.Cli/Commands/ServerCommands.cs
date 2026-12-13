@@ -19,6 +19,10 @@ namespace Kugg.Cli.Commands;
 
 public sealed class DashboardSettings : CommandSettings
 {
+    [CommandArgument(0, "[TARGET]")]
+    [Description("Remember this Kugg server for the dashboard, CLI and MCP. Use local to switch back.")]
+    public string? Target { get; init; }
+
     [CommandOption("--no-open")]
     [Description("Print the dashboard URL without opening a browser.")]
     public bool NoOpen { get; init; }
@@ -37,9 +41,28 @@ public sealed class DashboardCommand : AsyncCommand<DashboardSettings>
     public override async Task<int> ExecuteAsync(CommandContext context, DashboardSettings settings, CancellationToken ct)
     {
         var console = AnsiConsole.Console;
-        using var http = CommandHelpers.CreateHttpClient();
-        var (client, serverUrl, _) = await CommandHelpers.ConnectAsync(console, http, settings.Server, settings.Port, ct, requireCurrentBuild: true);
-        if (client is null) return 1;
+        if (settings.Target != null && settings.Server != null)
+        {
+            KuggTheme.Error(console, "Choose a saved target or a one-time --server override.");
+            return 1;
+        }
+        string serverUrl;
+        if (settings.Target == null && (settings.Server != null || settings.Port != null))
+        {
+            using var http = CommandHelpers.CreateHttpClient();
+            var connected = await CommandHelpers.ConnectAsync(console, http, settings.Server, settings.Port, ct, requireCurrentBuild: true);
+            if (connected.Client == null) return 1;
+            serverUrl = connected.ServerUrl;
+        }
+        else
+        {
+            var config = KuggConfig.Load();
+            if (settings.Target != null) config = config.WithTarget(settings.Target, settings.Port);
+            if (await ServerCommand.SelectAsync(console, config, ct, save: settings.Target != null) != 0) return 1;
+            serverUrl = config.ResolveServerUrl();
+        }
+        if (!KuggTheme.InShell && (settings.Target != null || !settings.NoOpen))
+            await KuggInteractiveShell.EnsureFirstRunSetupAsync(console);
 
         var url = KuggConfig.DisplayUrl(serverUrl);
         KuggTheme.Success(console, $"Dashboard: [{KuggTheme.CyanHex}]{Markup.Escape(url)}[/]");
@@ -306,32 +329,8 @@ public sealed class ConnectSettings : CommandSettings
 
 public sealed class ConnectCommand : AsyncCommand<ConnectSettings>
 {
-    public override async Task<int> ExecuteAsync(CommandContext context, ConnectSettings settings, CancellationToken ct)
-    {
-        var console = AnsiConsole.Console;
-        var config = KuggConfig.Load();
-        var isLocal = settings.Target.Equals("local", StringComparison.OrdinalIgnoreCase);
-        var next = isLocal
-            ? config with { Server = null, Port = settings.Port ?? config.Port }
-            : config with { Server = KuggConfig.NormalizeUrl(settings.Target) };
-
-        KuggConfig.Save(next);
-        var resolved = next.ResolveServerUrl();
-        var display = KuggConfig.DisplayUrl(resolved);
-
-        KuggTheme.Success(console, isLocal
-            ? $"Switched to local Kugg server ([{KuggTheme.CyanHex}]{Markup.Escape(display)}[/], auto-starts on demand)."
-            : $"Connected to remote Kugg server ([{KuggTheme.CyanHex}]{Markup.Escape(display)}[/]).");
-        console.MarkupLine($"[{KuggTheme.MutedHex}]  All AI CLIs registered via 'kugg init' (kugg mcp) automatically use this target.[/]");
-
-        using var http = CommandHelpers.CreateHttpClient();
-        var version = await KuggLocalHost.ProbeAsync(http, resolved, ct);
-        if (version is not null)
-            KuggTheme.Info(console, $"Server is online [{KuggTheme.MutedHex}](v{Markup.Escape(version)})[/]");
-        else if (!isLocal)
-            KuggTheme.Warn(console, $"Server at {Markup.Escape(display)} did not respond right now — check URL/VPN.");
-        return 0;
-    }
+    public override Task<int> ExecuteAsync(CommandContext context, ConnectSettings settings, CancellationToken ct) =>
+        ServerCommand.SelectAsync(AnsiConsole.Console, KuggConfig.Load().WithTarget(settings.Target, settings.Port), ct);
 }
 
 public sealed class StatusSettings : CommandSettings
@@ -362,6 +361,9 @@ public sealed class StatusCommand : AsyncCommand<StatusSettings>
             ? $"[{KuggTheme.GoodHex}]● Online[/] [{KuggTheme.MutedHex}](v{Markup.Escape(version)})[/]"
             : $"[{KuggTheme.WarnHex}]○ Stopped / unreachable[/]");
 
+        if (settings.Server == null)
+            grid.AddRow("Personal runner", config.AutoStart() ? "Automatic · local container"
+                : config.AllowsRunner(url) ? "Enabled · manage with kugg server" : "Off · manage with kugg server");
         if (version is not null)
             await AppendBoardsRowAsync(grid, http, url, ct);
 

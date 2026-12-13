@@ -10,6 +10,7 @@ Use the **?** beside an editor heading to open the relevant instructions in a ne
 
 | I want to… | Start here |
 | --- | --- |
+| Find my code | [How it works](#how-it-works) · [Recover unfinished code](#recover-unfinished-code) |
 | Follow a card | [Find a job](#explore-your-own-flow) · [Create a card](#start-a-card-from-jobs) · [See the boards in Signals](#enterprise-demo) · [Answer a question](#ask-an-agent-before-you-answer) |
 | Set up a team workspace | [Choose storage](#workspaces-own-the-boards) · [Connect a repository](#connect-a-repository) · [Control template updates](#templates-and-updates) |
 | Try a workflow safely | [Create a board](#create-or-copy-a-board) · [Edit a column or step](#edit-a-board-in-the-dashboard) · [Test a route](#test-a-route-on-your-board) |
@@ -17,7 +18,7 @@ Use the **?** beside an editor heading to open the relevant instructions in a ne
 | Read an external project | [Set up Jira Cloud or Azure DevOps](#connections-and-external-trigger-previews) · [Test access](#test-access-to-a-project) · [Preview a filter](#preview-external-triggers) |
 | Give agents instructions | [Run a standalone agent](#standalone-agents) · [Edit a skill](#assign-skills-and-edit-their-source) · [Remember a decision](#remember-a-decision) |
 | Improve a skill | [Check and scan](#check-a-skill) · [Optimize](#optimize-a-skill) |
-| Understand a paused card | [Resume a card](#run-and-resume) · [Troubleshoot a stuck agent](#when-an-agent-gets-stuck) |
+| Understand a paused card | [Resume a card](#run-and-resume) · [Change computers](#continue-on-another-computer) · [Troubleshoot a stuck agent](#when-an-agent-gets-stuck) |
 
 **Where are my board settings?** Open the board editor and click the space around or between columns. Select a column or step before choosing **YAML** to see its definition.
 
@@ -27,12 +28,92 @@ Use the **?** beside an editor heading to open the relevant instructions in a ne
 
 **Will a Jira or Azure DevOps rule create jobs?** External rules currently preview matching IDs on request. [Connection FAQ](#connection-faq) covers permissions, empty results and removing a connection.
 
+## How it works
+
+You start **Fix the missing receipt** from the dashboard or your agent chat. Where does the code go?
+
+- **Kugg server** Keeps the card, its board version, the current assignment and reports. The browser shows this state.
+- **Your computer** Runs the agent. Git gives the card a separate folder called a worktree. Your usual checkout stays available.
+- **Git remote** Holds the shared commit history. The runner uses its own Git access to fetch and publish the card branch.
+
+[Follow a job](#from-request-to-commit) · [Set up recovery](#recover-unfinished-code) · [My laptop went offline](#when-a-computer-goes-offline)
+
+### From request to commit
+
+1. Kugg records the request. Your board decides which step comes first. If the card is waiting for a CLI, claim it from your checkout.
+2. A matching runner asks for work. Kugg grants it one step for a limited time, called a **lease**. The runner renews that lease while it works.
+3. The agent edits the worktree on the runner's computer. A writing step must commit its intended changes before handing them back. The runner publishes through Git and reports the result to Kugg. Your board decides what happens next, including review or merge.
+
+```mermaid
+sequenceDiagram
+    participant K as Kugg
+    participant A as Computer A
+    participant G as Git remote
+    A->>K: Ask for work
+    K-->>A: Receipt card and lease
+    A->>G: Fetch the starting commit
+    Note over A: Agent edits local files
+    opt Recovery enabled
+        A->>K: Encrypted draft
+    end
+    A->>G: Stage committed changes
+    A->>K: Prepare result
+    K-->>A: Confirm lease
+    A->>G: Publish card branch
+    A->>K: Report commit
+```
+
+**Where does Docker fit?** The container runs the Kugg server. If it runs on laptop A, putting A to sleep also takes the server offline. To continue while A is off, use a private server that stays running, with persistent storage. Select that same address on both computers. Only enable personal execution where everyone with access is trusted.
+
+### Recover unfinished code
+
+Set this up **before** an interruption. This example uses two of your own computers and a shared HTTPS server.
+
+1. **Computer A** · Run `kugg server`, choose **Remote** and enable your personal runner. In a private terminal run `kugg recovery` and choose **Enable recovery**. Run it again, choose **Show pairing key** and save the key in your password manager.
+2. **Computer B** · Connect to the same server with the same Git name, repository and agent CLI. Run `kugg recovery` and select **Use key from another computer**. Paste the key only into that private prompt. Compare the short key IDs on A and B. Never put the key in chat, a card or YAML.
+3. **Dashboard** · Check **Jobs → Runners** for **Recovery on**. Start a personal Git job. Open the card and look for **Encrypted draft saved**, the time and base commit. Only a dated save confirms a copy exists.
+
+A writable step tries its first save after 30 seconds, then roughly every five minutes. It also tries on an ordinary step failure. An abrupt shutdown can lose everything since the last successful save. **Auto checkpoints** controls approvals independently.
+
+### When a computer goes offline
+
+At **10:00** A starts fixing receipts. At **10:06** the card shows a saved draft. At **10:09** A loses power. B can recover the 10:06 edits. The last three minutes may exist only on A.
+
+```mermaid
+flowchart TD
+    A["A stops reporting"] --> B["Wait for the lease to end"]
+    B --> C{"Saved draft?"}
+    C -->|Yes| D["B needs the same key"]
+    D --> E["Verify the commit and restore"]
+    C -->|No| F["Start from shared Git history"]
+    E --> G["Retry the step on B"]
+    F --> G
+```
+
+An eligible runner may retry automatically after expiry. For a stopped or failed card, use **Resume in CLI** on B or **Resume… → Advanced options → Resume on** in Jobs. [See the exact steps](#continue-on-another-computer). Closing a chat alone usually leaves the runner working.
+
+| What the card shows | What to do |
+| --- | --- |
+| Saved draft | Use a paired runner within seven days. The agent gets file changes in its worktree. The previous chat and local commit history stay on A. |
+| Save skipped | Check the last saved time. A filtered or oversized change, a Git error or a network failure can prevent a new save. |
+| No saved draft | Reconnect A if you need local edits. B has only published commits and files already reported to Kugg. |
+| Expired, wrong key or conflicting edits | Preserve the original worktree. Check your key, Git history and destination. Discarding unfinished work can delete the saved draft and local changes on the selected runner. |
+
+**What's included?** Up to 4 MiB of text changes relative to the starting commit, including eligible new files and deletions. Kugg excludes common key files, `.env*` and ignored new files. Binary patches, links, submodules and detected secret patterns can block a save. Filters can miss secrets. Keep credentials outside the worktree. Team runs, read-only steps and boards without Git have no draft recovery.
+
+**Turn it off** with `kugg recovery` → **Disable recovery on this computer**. Keep the key until you finish all affected jobs. Removing it affects new steps on this computer and leaves existing server copies encrypted.
+
 ## Factory contract
 
 Kugg is an engine for user-defined factories. The shipped board is an editable
 example, not a workflow built into the engine. Steps and agents may have any names;
 a factory may omit, replace, reorder or combine the example's work. YAML, models,
 instructions, triggers, outcomes and routes define its strategy.
+
+An interrupted step can be resumed on a specific eligible personal runner. The choice narrows
+the first grant of the retry. It cannot change the card owner, board version, step, route or
+repository. A valid lease excludes other workers. Later grants use normal matching.
+A saved personal draft also requires a paired runner. Recovery restores file changes at the verified Git base and never chooses an outcome or grants approval.
 
 A workspace owns its Connection and Trigger documents. A custom issue trigger references a
 connection and can exist before any board. Repository selection belongs to the job. A column owns its link to the trigger.
@@ -257,6 +338,15 @@ With the standalone Kugg CLI (`Kugg.Cli`), run `kugg dashboard` to open Workspac
 ```powershell
 kugg dashboard
 ```
+
+### Switch between your container and a team server
+
+1. Run `kugg`, press **↓** and select **server → Remote**. Enter the team's HTTPS address, for example `https://kugg.example.internal`.
+2. Decide whether this server can run jobs on your computer. Only allow this if you trust everyone who can reach it. **No** still gives you the dashboard and MCP.
+3. Choose **dashboard**. The next time you open it, Kugg uses the saved server. The standard `/factory` setup follows the same choice. Reopen an existing agent session after first installation.
+4. To change permission, open **server** and choose **Enable personal runner** or **Disable remote personal runner**. Choose **Local** to return to your container. Active steps finish on the original server.
+
+The shortcuts are `kugg dashboard https://kugg.example.internal` and `kugg dashboard local`. See [personal runners](runners.md#choose-where-your-personal-runner-works) for checkout registration and live status.
 
 Select the version beside **Kugg** to open **About Kugg**. Check the server address and version before comparing two dashboards. **External runners only** means a separate runner must pick up the work. **Built-in runner enabled** means this server can also run jobs itself. The number in the header belongs to the server. Check your installed CLI separately with `kugg --version`.
 
@@ -1163,6 +1253,29 @@ To get a card out of a step it cannot finish, stop it. Then choose **Resume with
 At a human checkpoint, **Send answer** records your text as feedback and immediately follows the pending route. A reply such as `A` is feedback for that route. The dashboard refuses an answer shorter than two characters, so write `A.` or `option A`. An answer is always text for the agent: the word `cancel` in an answer does not cancel the card. To end the job, choose **Cancel card**. Cancellation closes the card in the `rejected` state with a **cancelled** decision, preserves its worktree and starts no further agent.
 
 If an owner cannot be inspected after a machine changes names, Kugg checks the exclusive card lock at startup and when you stop the run. A free lock on recognized local storage lets Kugg mark the card interrupted. On shared or unrecognized storage, choose **Stop run** and confirm **Release card** only after verifying that the previous runner stopped.
+
+### Continue on another computer
+
+Both computers must use the **same server**. A local container on the first laptop cannot
+serve the second one when the laptop is asleep. On the other computer, open Kugg in the
+checkout, select **server → Remote**, enter the same private HTTPS address and enable personal
+execution only if you trust everyone with access. Use the same Git name and install the
+agent CLI used by the card. Boards without a repository need no checkout.
+
+1. Open **Jobs → Runners**. Check the computer name, installed CLIs, checkout count and last contact. This list covers the whole server. Two workers on one computer can have different six-character suffixes.
+2. On an active job, select the runner name. If contact stops, the card shows the remaining time on the lease. Leave it alone while reconnecting. After expiry a matching runner can retry automatically. Closing a chat window alone normally leaves the background runner working.
+3. On an interrupted or failed personal job, choose **Resume in CLI**. Copy the command and paste it into your agent CLI on computer B. The bundled `/factory` skill checks the original card, then asks this computer's personal runner to retry that step. The server checks the copied address and interruption time. If either has changed, verify the server and get a new command. No job starts by copying alone.
+4. To resume directly in the dashboard, choose **Resume…**. The default is **Automatic**. To select a machine, expand **Advanced options → Resume on**. **Refresh** checks again after starting a runner. Confirm the named destination with **Resume** or **Resume with instructions**.
+5. If the chosen machine goes away before claiming the step, the card waits. Use **Stop run** and choose again once it has stopped. A successful claim consumes the selection. Later steps use normal matching.
+
+**Resume in CLI** keeps the agent, repository, owner and card. The personal runner reports
+the result to the same server and the board decides what happens next. Use **Take over in CLI**
+to claim waiting work when the assignment itself needs to change. A personal retry does not
+grant a colleague access.
+
+A different computer can recover accepted commits from the shared Git remote, plus files and
+reports already delivered to Kugg. [Encrypted recovery](#recover-unfinished-code) can also restore the last saved
+file changes on a paired personal runner. Newer edits and the previous chat remain local. **Auto checkpoints** controls approvals and makes no file backups.
 
 ### When an agent gets stuck
 

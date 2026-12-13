@@ -3,7 +3,7 @@ namespace Kugg.Engine;
 /// <summary>Publish only descendants of the version the server handed out.</summary>
 internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? authorize = null)
 {
-    internal async Task<string?> PrepareAsync(string repo, Card card, CancellationToken token, bool allowUnfinishedWork = false, bool discardUnfinishedWork = false)
+    internal async Task<string?> PrepareAsync(string repo, Card card, CancellationToken token, bool allowUnfinishedWork = false, bool discardUnfinishedWork = false, string? recoveryBase = null)
     {
         var remotes = await RunAsync(repo, "remote", token);
         if (!remotes.Split('\n', StringSplitOptions.TrimEntries).Contains("origin"))
@@ -12,7 +12,7 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
             return null;
         }
         await ValidateBranchesAsync(repo, card, token);
-        return await AttachPublishedAsync(repo, card, allowUnfinishedWork, discardUnfinishedWork, token);
+        return await AttachPublishedAsync(repo, card, allowUnfinishedWork, discardUnfinishedWork, recoveryBase, token);
     }
 
     private async Task ValidateBranchesAsync(string repo, Card card, CancellationToken token)
@@ -27,7 +27,7 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         if (branch == card.Base) throw new InvalidDataException("The card branch must differ from its base branch.");
     }
 
-    private async Task<string?> AttachPublishedAsync(string repo, Card card, bool allowUnfinishedWork, bool discardUnfinishedWork, CancellationToken token)
+    private async Task<string?> AttachPublishedAsync(string repo, Card card, bool allowUnfinishedWork, bool discardUnfinishedWork, string? recoveryBase, CancellationToken token)
     {
         var branch = card.Branch;
         if (card.PublishedHead != null)
@@ -36,6 +36,15 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         await RunAsync(repo, $"fetch --no-tags origin refs/heads/{source}:refs/remotes/origin/{source}", token);
         var start = await RunAsync(repo, $"rev-parse refs/remotes/origin/{source}", token);
         if (card.PublishedHead != null && start != card.PublishedHead) throw Changed(branch);
+        // A fresh clone can fetch a newer main while the first computer is offline.
+        // Recreate the saved base only when the remote still proves its ancestry.
+        if (recoveryBase != null && recoveryBase != start)
+        {
+            if (card.PublishedHead != null || recoveryBase.Length is not (40 or 64) || !recoveryBase.All(char.IsAsciiHexDigit) ||
+                !(await git.RunAsync(repo, $"merge-base --is-ancestor {recoveryBase} {start}", token)).Succeeded)
+                throw new IOException("Cannot verify the original recovery commit against the remote.");
+            start = recoveryBase;
+        }
         var tree = StepRunner.Worktree(card);
         var attached = await git.EnsureWorktreeAsync(repo, tree, branch, start, token);
         if (!attached.Succeeded) throw new IOException(attached.Combined);

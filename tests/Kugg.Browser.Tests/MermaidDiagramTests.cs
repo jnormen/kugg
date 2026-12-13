@@ -6,6 +6,29 @@ namespace Kugg.Browser.Tests;
 
 public sealed class MermaidDiagramTests(BrowserFixture browser)
 {
+    [Theory]
+    [InlineData(390, "light", "neutral")]
+    [InlineData(1440, "dark", "dark")]
+    public async Task HandbookFollowsAJobAcrossComputers(int width, string mode, string theme)
+    {
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/guide#how-it-works");
+        await page.EvaluateAsync("mode => document.documentElement.dataset.theme = mode", mode);
+        await Expect(page.Locator(".code-locations svg")).ToHaveCountAsync(3);
+        await BrowserLayout.CheckAsync(page, "How it works");
+        foreach (var id in new[] { "from-request-to-commit", "when-a-computer-goes-offline" })
+        {
+            var diagram = page.Locator($"[data-journey='{id}']");
+            await diagram.ScrollIntoViewIfNeededAsync();
+            await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", theme, new() { Timeout = 30_000 });
+            await Expect(diagram.Locator("svg[role=img]")).ToBeVisibleAsync();
+            await BrowserLayout.CheckAsync(page, id);
+        }
+        await page.GotoAsync("/guide#recover-unfinished-code");
+        await Expect(page.Locator("#sections a[aria-current=location]")).ToHaveTextAsync("How it works");
+    }
+
     [Fact]
     public async Task HandbookShowsTheDefaultBoardShortcutAndReturnRoutes()
     {

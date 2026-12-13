@@ -18,7 +18,7 @@ internal sealed class CardsApi(DashboardContext context, CardRuns runs, IAgentRu
     private const int MaxBodyBytes = 65536;
 
     private sealed record CardReply(string Workspace, string Job, int Visit, string Answer, bool Rework, bool Cancel = false,
-        DateTimeOffset? InterruptedAt = null, string? Consult = null, bool Stop = false, bool Remember = false, bool DiscardUnfinishedWork = false, DateTimeOffset? ReleaseAt = null);
+        DateTimeOffset? InterruptedAt = null, string? Consult = null, bool Stop = false, bool Remember = false, bool DiscardUnfinishedWork = false, DateTimeOffset? ReleaseAt = null, string? Runner = null);
     private sealed record NewCard(string Workspace, string Request, bool Auto = false, string? Tool = null, string? Model = null, string? Reference = null, string? Repository = null);
     private sealed record ValidatedCard(NewCard Input, string? Tool, string? Model);
     private sealed record DeleteCard(string Workspace, string Job, string Name, DateTimeOffset Updated);
@@ -66,9 +66,27 @@ internal sealed class CardsApi(DashboardContext context, CardRuns runs, IAgentRu
         var withoutText = IsTextlessReply(reply);
         if (board is null || !IsValidReply(reply, withoutText))
             return Text(StatusCodes.Status400BadRequest, "Select a workspace and enter an answer.");
+        var executor = steps;
+        if (reply.Runner != null)
+        {
+            if (reply.InterruptedAt == null || reply.Stop || reply.Cancel || reply.Consult != null ||
+                reply.DiscardUnfinishedWork || reply.ReleaseAt != null || !externalRunnersOnly || steps is not RunnerQueue queue)
+                return Text(400, "Choose a runner only when resuming an interrupted step.");
+            var target = queue.ResumeTargets(board, reply.Job).FirstOrDefault(candidate => candidate.Id == reply.Runner);
+            if (target == null) return Text(409, "That runner is unavailable or no longer matches this card. Refresh and choose again.");
+            executor = queue.ResumeOn(target);
+        }
         var refused = await runs.LaunchAsync(accepted => Cards.ExecuteAsync(
-            BuildReplyRequest(board, reply, withoutText, accepted), runs.Output, runs.ReportFailure, runs.Token));
+            BuildReplyRequest(board, reply, withoutText, accepted) with { Steps = executor }, runs.Output, runs.ReportFailure, runs.Token));
         return AnswerResponse(refused, reply.Consult);
+    }
+
+    internal (int, string, byte[]) Runners(string? boardId, string? job)
+    {
+        if (!externalRunnersOnly || steps is not RunnerQueue queue) return Text(404, "External runner mode required.");
+        if (boardId == null && job == null) return Json(queue.DashboardStatus());
+        if (context.FindBoard(boardId) is not { } board || string.IsNullOrWhiteSpace(job)) return Text(404, "Card not found.");
+        return Json(new { Targets = queue.ResumeTargets(board, job) });
     }
 
     public async Task<(int, string, byte[])> StartCardAsync(HttpRequest request, CancellationToken token)

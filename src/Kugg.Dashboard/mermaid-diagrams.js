@@ -68,7 +68,13 @@
     const original = block.closest('pre');
     const host = document.createElement('div');
     host.className = 'diagram';
-    const entry = { source: block.textContent, label: original.getAttribute('aria-label'), original, host, visible: false, pending: false };
+    let heading = original.previousElementSibling;
+    while (heading && !heading.matches('h2,h3,h4')) heading = heading.previousElementSibling;
+    if (heading?.matches('#from-request-to-commit, #when-a-computer-goes-offline')) {
+      host.dataset.journey = heading.id;
+      host.tabIndex = 0;
+    }
+    const entry = { source: block.textContent, label: original.getAttribute('aria-label') || heading?.textContent, original, host, visible: false, pending: false };
     original.replaceWith(host);
     host.append(original);
     entries.push(entry);

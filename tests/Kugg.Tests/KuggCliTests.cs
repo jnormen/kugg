@@ -39,6 +39,66 @@ public sealed class KuggCliTests : IDisposable
     }
 
     [Fact]
+    public void ServerMenuAndRunnerConsentFollowOnlyTheSelectedHttpsOrigin()
+    {
+        Assert.Equal("server", KuggPalette.Match(KuggCommandsIndex.Commands, "server")[0].Name);
+        var original = new KuggConfig().WithTarget("https://KUGG.example:443");
+        const string url = "https://kugg.example/";
+        var home = PersonalRunner.RemoteHome(url);
+        Assert.Equal(home, PersonalRunner.RemoteHome(url, home));
+        Assert.False(original.AllowsRunner(url));
+        Assert.False(original.WithRunner(false).AllowsRunner(url));
+        var trusted = original.WithRunner(true);
+        var local = trusted.WithTarget("local");
+        KuggConfig.Save(local, _tempHome);
+        Assert.False(local.AllowsRunner(url));
+        var restored = KuggConfig.Load(_tempHome).WithTarget(url);
+        Assert.True(restored.AllowsRunner(url));
+        Assert.Contains("enabled", ServerCommand.Summary(restored));
+        Assert.False(restored.WithRunner(false).AllowsRunner(url));
+        foreach (var other in new[] { "https://kugg.example:8443/", "https://kugg.example.org/" })
+        {
+            Assert.False(trusted.AllowsRunner(other));
+            Assert.False((trusted with { Server = other }).AllowsRunner(other));
+            Assert.False(trusted.WithTarget(other).AllowsRunner(other));
+            Assert.NotEqual(PersonalRunner.RemoteHome(url), PersonalRunner.RemoteHome(other));
+        }
+        foreach (var invalid in new[] { "http://kugg.example", "http://localhost:5171", "https://kugg.example/path/" })
+            Assert.Throws<InvalidOperationException>(() => original.WithTarget(invalid).WithRunner(true));
+        foreach (var invalid in new[] { "https://user@kugg.example/", url + "?x=1", url + "#x" })
+            Assert.Throws<InvalidOperationException>(() => original.WithTarget(invalid));
+    }
+
+    [Fact]
+    public async Task SwitchingDuringATakeRejectsLateResponsesButAllowsFinalReports()
+    {
+        var selected = true;
+        var calls = new List<string>();
+        var handler = new PersonalRunner.SessionHandler(null, () => selected, new StubHttpHandler(request =>
+        {
+            calls.Add(request.RequestUri!.AbsolutePath);
+            selected = false;
+            return new(HttpStatusCode.OK);
+        }));
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://kugg.example/api/runner/") };
+        var ct = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.PostAsync("take", null, ct));
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.PostAsync("cleanup", null, ct));
+        using var report = await client.PostAsync("report", null, ct);
+        Assert.True(report.IsSuccessStatusCode);
+        Assert.Equal(["/api/runner/take", "/api/runner/report"], calls);
+    }
+
+    [Fact]
+    public async Task ManagedRunnerStillRejectsAReplacementLocalSession()
+    {
+        using var client = new HttpClient(new PersonalRunner.SessionHandler(Guid.NewGuid(), () => true,
+            new StubHttpHandler(_ => new(HttpStatusCode.OK))));
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.PostAsync(
+            "http://127.0.0.1:5171/api/runner/take", null, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task ConfiguredLoopbackTunnelDoesNotStartOrUpgradeLocalServices()
     {
         const string url = "http://127.0.0.1:5180/";
@@ -296,6 +356,46 @@ public sealed class KuggCliTests : IDisposable
         Assert.True(r1.RootElement.GetProperty("result").GetProperty("ok").GetBoolean());
         using var r2 = JsonDocument.Parse(lines[1]);
         Assert.True(r2.RootElement.GetProperty("result").GetProperty("recovered").GetBoolean());
+    }
+
+    [Fact]
+    public void ResumeHereRequiresTheSelectedPersonalRunner()
+    {
+        const string server = "https://kugg.example.internal/";
+        var local = new KuggConfig();
+        var remote = local.WithTarget(server);
+        Assert.Equal(KuggHome.Directory, McpStdioBridge.SelectedHome(local.ResolveServerUrl(), null, local));
+        Assert.Null(McpStdioBridge.SelectedHome(server, null, remote));
+        var approved = remote.WithRunner(true);
+        Assert.Equal(PersonalRunner.RemoteHome(server), McpStdioBridge.SelectedHome(server, null, approved));
+        Assert.Null(McpStdioBridge.SelectedHome(server, server, approved));
+        Assert.Null(McpStdioBridge.SelectedHome(server, null, local));
+        Assert.Null(McpStdioBridge.SelectedHome(local.ResolveServerUrl(), null, remote));
+    }
+
+    [Fact]
+    public async Task OpenBridgeFollowsSavedDashboardWithoutSharingSessionIds()
+    {
+        var endpoints = new List<string>();
+        var launches = 0;
+        using var http = new HttpClient(new StubHttpHandler(request =>
+        {
+            Assert.False(request.Headers.Contains("Mcp-Session-Id"));
+            endpoints.Add(request.RequestUri!.AbsoluteUri);
+            var reply = new HttpResponseMessage(HttpStatusCode.Accepted);
+            reply.Headers.Add("Mcp-Session-Id", "old-session");
+            return reply;
+        }));
+        var bridge = new McpStdioBridge(() => KuggConfig.Load(_tempHome).ResolveServerUrl(),
+            (_, _) => { launches++; return Task.FromResult(true); }, http);
+        foreach (var target in new[] { "local", "https://kugg.example.internal", "local" })
+        {
+            KuggConfig.Save(KuggConfig.Load(_tempHome).WithTarget(target), _tempHome);
+            await bridge.ForwardMessageAsync("""{"jsonrpc":"2.0","method":"notifications/initialized"}""",
+                TextWriter.Null, TestContext.Current.CancellationToken);
+        }
+        Assert.Equal(2, launches);
+        Assert.Equal(["http://127.0.0.1:5171/mcp", "https://kugg.example.internal/mcp", "http://127.0.0.1:5171/mcp"], endpoints);
     }
 
     [Fact]

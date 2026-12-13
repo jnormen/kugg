@@ -6,11 +6,16 @@ the other connections. The spec behind the shared server is [spec-delad-server.h
 
 ## The tools
 
-While the dashboard runs (`Kugg.Cli` or `Kugg.Server`), it serves MCP at
-`http://localhost:<port>/mcp`: stateless Streamable HTTP, on the same Kestrel host as the page.
-When configured with `kugg init`, agent CLIs talk to the `kugg mcp` stdio bridge, which auto-starts
-the local container and worker on first call, registers the current Git repository, and streams SSE
-notifications to stdout in real time.
+The dashboard server also serves MCP at `/mcp` over stateless Streamable HTTP.
+For a shared server, choose **server → Remote** in `kugg` or use `kugg dashboard https://kugg.example.internal` once.
+The standard `kugg mcp` bridge reads the saved dashboard address on each request, clears the previous
+session ID when switching servers and streams SSE notifications. In local mode it also starts the
+container and worker and registers the current Git repository. For an approved HTTPS server it
+starts or reuses the [personal runner](runners.md#choose-where-your-personal-runner-works) and
+records the checkout in that server's local registry. MCP never grants this permission.
+Direct HTTP registrations and explicit `kugg mcp --server` overrides keep their own target.
+
+A saved draft follows the card on a compatible personal retry. Check the reported save time before assuming edits survived. A skipped save can leave an older point. The MCP client never needs the pairing key. Use [the private CLI prompt](workspace.md#recover-unfinished-code) to pair a device. A pending point prevents changing ownership through takeover.
 
 The following tools read factory state:
 
@@ -18,7 +23,7 @@ The following tools read factory state:
 | --- | --- |
 | `list_boards` | Every board: ID (`<workspace-id>/<board-id>`), repository, name, start step, `usesRepository`, columns with their steps and triggers, cards per stage |
 | `list_cards` | The cards on one board, newest first, with the question a card waits on |
-| `get_card` | One card: request, stage, note, branch, allowed actions, latest events, report files |
+| `get_card` | One card: request, stage, note, branch, allowed actions, latest events, report files, `publishedHead`, `runnerName`, `recoverySavedAt` and `recoveryStatus` |
 | `get_step` | One step, including disabled status and the outcome followed while disabled: its agents with primary skill, models and supporting skills, and where each outcome routes |
 | `list_workspaces` | Workspaces and their attached repositories |
 | `runner_status` | Online runners, capabilities, queued steps, active leases and pending cleanups |
@@ -33,7 +38,20 @@ The following tools read factory state:
 
 A browser tab’s workspace selection is local to that tab. MCP calls do not inherit it. To target a workspace explicitly, use `list_workspaces` for the workspace ID and attached repositories. Match that ID against the first part of the full IDs from `list_boards`. Check `usesRepository` and the configured triggers. For example, `support/dark-factory` and `demo-workspace/dark-factory` can have different entry columns and repositories.
 
-The bundled `/factory` asks for a workspace first when needed and offers its eligible boards. Outside Git, it offers that workspace’s repositories when the chosen board requires one. Give it a full board ID when names overlap. On a fresh installation the [enterprise demo](workspace.md#enterprise-demo) accepts new cards on Orchestrator. Use `kugg run --board demo-workspace/orchestrator "task: Check the release notes"`. Older demos following the standalone template still receive cards on `demo-workspace/dark-factory`. Both use `create_card` and the `mcp` trigger. A card created in **Jobs** has already entered via `dashboard`. Use `take_over_card` with its board and card IDs to continue that card.
+The bundled `/factory` asks for a workspace first when needed and offers its eligible boards. Outside Git, it offers that workspace’s repositories when the chosen board requires one. Give it a full board ID when names overlap. On a fresh installation the [enterprise demo](workspace.md#enterprise-demo) accepts new cards on Orchestrator. Use `kugg run --board demo-workspace/orchestrator "task: Check the release notes"`. Older demos following the standalone template still receive cards on `demo-workspace/dark-factory`. Both use `create_card` and the `mcp` trigger. A card created in **Jobs** has already entered via `dashboard`. Use `take_over_card` to claim an unassigned card. For an interrupted personal job, use the retry options below.
+
+### Resume on this computer
+
+For a failed or stopped personal card, open **Jobs → Resume in CLI**. Paste the command
+into the agent CLI on the destination computer. It includes the full board ID, card ID,
+server address and interruption time. `get_card` exposes the last accepted Git commit and
+the assigned runner name when available. `resume_card_here` uses the selected personal runner
+for the next attempt. The runner reports back to the same card. Its board routes later steps.
+
+Use the bundled `kugg mcp` bridge with a personal runner enabled for the selected server.
+A direct HTTP MCP client has no automatic association with a computer. If the command fails,
+check **Jobs → Runners** and the current card. Never substitute `take_over_card` for a failed
+personal retry. Takeover may change the owner, CLI and repository. Use it to claim work explicitly.
 
 ### Change settings
 
@@ -48,7 +66,7 @@ These tools change workspace and board configuration:
 | `apply_skill_proposal` | Writes an optimizer suggestion to the workspace's copy of the skill. The skill's header is kept |
 | `revert_skill_proposal` | Puts the workspace's skill back as it was before the suggestion. Refused when the skill was edited since |
 
-Six tools start, follow and control a card, returning its current turn. On creation the server watches the card for up to five seconds so an early question or failure can reach the same CLI call.
+The following tools start, follow and control a card, returning its current turn. On creation the server watches the card for up to five seconds so an early question or failure can reach the same CLI call.
 
 | Tool | Does |
 | --- | --- |
@@ -57,6 +75,7 @@ Six tools start, follow and control a card, returning its current turn. On creat
 | `wait_card` | Follows a running card directly over MCP. Streams live stage transitions, tool activity and completed step summaries via MCP `notifications/progress`, and returns as soon as a step finishes (`stopOnStep: true`), the card asks a question, the card ends, or the wait window elapses (default `45`s). Pass the returned `stepCount` and `eventCount` as `afterSteps` and `afterEvents` on the next call |
 | `answer_card` | Answers the question a card waits on (with `rework: true` when asking for changes). The card then goes on by itself |
 | `resume_card` | Runs a card again that failed (from the step that failed), that its owner stopped, or whose run was interrupted |
+| `resume_card_here` | Retries an interrupted personal card once on the current computer via `kugg mcp`. Pass the copied `server`, `board`, `card` and `interruptedAt` unchanged. The server checks its address, the interruption and runner eligibility. Keeps the same owner, agent and repository. |
 | `stop_card` | Stops a running card so it pauses and can be resumed later, or with `cancel: true` permanently cancels a waiting, stopped or failed card |
 
 A turn's `status` is `working` (the dashboard runs the card), `waiting` (ask the person `question`),
@@ -69,36 +88,35 @@ The read tools answer from `BoardIndex`, as the page does.
 
 ## How a card runs when a CLI starts it
 
-The dashboard runs the card through the same runner queue (`RunnerQueue`) as a card started on the
-page: locally its built-in `OwnRunner` takes the step (or an external [runner](runners.md) when
-started with `--runners` or shared across machines) and starts the agent CLI without a window
-(`claude -p`, `codex exec`, `copilot -p`) for each agent of each step. On Git boards the step runs
-in the card's worktree; on `repository: none` boards it runs in an isolated per-card workspace
-folder. After the initial response, the session that called `create_card` can close. The worker continues independently. MCP is the
-control surface: start a card, see where it stands, answer it.
+Dashboard and MCP requests use the same runner queue. With `kugg dashboard` the server runs in a container and a separate runner starts the agent CLI on the computer with the checkout. A shared server uses the same protocol. Native `kugg serve` can also run an in-process worker. Git-backed agents work in a per-card worktree. A board with `repository: none` uses its own per-card folder.
 
 ```mermaid
 sequenceDiagram
     actor You
-    participant CLI as Your CLI + /factory
-    participant Server as Kugg dashboard (MCP)
-    participant Agent as Agent CLI without a window
+    participant CLI as Your chat and /factory
+    participant Server as Kugg MCP and queue
+    participant Worker as Personal runner
+    participant Agent as Agent CLI
     You->>CLI: /factory add a filter
-    CLI->>Server: create_card(request, cli)
-    Server-->>CLI: working: card 012, the dashboard's address
-    CLI->>Server: wait_card(board, card)
-    loop each step, by the board's routes
-        Server->>Agent: starts the step's agent in the card's worktree
-        Server--)CLI: notifications/progress (live stage, tool & step summary)
-        Agent-->>Server: report and outcome
+    CLI->>Server: create_card
+    Server-->>CLI: Card ID and dashboard link
+    CLI->>Server: wait_card
+    loop Each step defined by the board
+        Worker->>Server: Ask for work
+        Server-->>Worker: Assignment and lease
+        Worker->>Agent: Start in card directory
+        Worker->>Server: Pulse and progress
+        Server--)CLI: Progress notifications
+        Agent-->>Worker: Report and outcome
+        Worker->>Server: Hand in result
     end
-    Agent-->>Server: outcome ASK and a question
-    Note over Server: the card waits in Needs you: nothing runs
-    Server-->>CLI: wait_card returns status=waiting with the question
-    CLI-->>You: shows the question
-    You->>CLI: the answer
-    CLI->>Server: answer_card
-    Server->>Agent: a new agent goes on with the answer
+    opt The card needs an answer
+        Server-->>CLI: Waiting with question
+        CLI-->>You: Show question
+        You->>CLI: Answer
+        CLI->>Server: answer_card
+        Worker->>Server: Ask for next assignment
+    end
 ```
 
 What follows from it:
@@ -174,8 +192,9 @@ To connect directly over HTTP to an already running server by hand:
 | Codex | Under `[mcp_servers.kugg]` in `~/.codex/config.toml`: `url = "http://127.0.0.1:5171/mcp"` |
 | GitHub Copilot CLI | `/mcp add` in a session, type HTTP, URL `http://127.0.0.1:5171/mcp` |
 
-Use port 5180 for `aspire run`. Only this machine can connect, a request must name `localhost:<port>`,
-and a web page from another site is refused.
+Use port 5180 for `aspire run`. A local instance accepts loopback hosts. A [private ingress](architecture.md#private-aks-ingress)
+uses the configured HTTPS host. Both modes reject other browser origins. Manually pinned HTTP clients
+(including `kugg init --http`) keep their fixed URLs. Use `kugg init` to restore the standard bridge.
 
 ## What you see in Aspire
 

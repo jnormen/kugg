@@ -26,6 +26,7 @@ public sealed partial class DashboardServer
         ["/dashboard-agents.js"] = ("dashboard-agents.js", "text/javascript"),
         ["/dashboard-connections.js"] = ("dashboard-connections.js", "text/javascript"),
         ["/dashboard-triggers.js"] = ("dashboard-triggers.js", "text/javascript"),
+        ["/dashboard-runners.js"] = ("dashboard-runners.js", "text/javascript"),
         ["/connections.css"] = ("connections.css", "text/css"),
         ["/dashboard-library.js"] = ("dashboard-library.js", "text/javascript"),
         ["/signalr.min.js"] = ("signalr.min.js", "text/javascript"),
@@ -100,7 +101,7 @@ public sealed partial class DashboardServer
     {
         api.MapPost("/stop", (HttpContext context) =>
         {
-            if (!context.Request.Headers.ContainsKey(StopHeader)) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (IngressHost != null || !context.Request.Headers.ContainsKey(StopHeader)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             context.Response.OnCompleted(() => stopping.CancelAsync());
             return Results.NoContent();
         });
@@ -110,6 +111,7 @@ public sealed partial class DashboardServer
             OwnRunner, Container = Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") is "true" or "1",
             LocalSession
         })));
+        api.MapGet("/runners", (string? board, string? job) => Result(CardsApi.Runners(board, job)));
         api.MapGet("/boards", (long? revision, BoardsApi boards, BoardChanges changes) => Result(boards.Snapshot(revision, changes)));
         api.MapGet("/card/wait", (HttpContext context) => CardWaitEndpoint.ServeWaitAsync(context, AgentCards, token));
         api.MapGet("/file", (string? repo, string? path) => Result(FilesApi.ReadJobFile(repo, path)));
@@ -158,6 +160,7 @@ public sealed partial class DashboardServer
         var runners = api.MapGroup("/runner");
         runners.MapPost("/take", async (HttpRequest request) => Result(await runner.TakeAsync(request, token)));
         runners.MapPost("/pulse", async (HttpRequest request) => Result(await runner.PulseAsync(request, token)));
+        runners.MapPost("/recovery", async (HttpRequest request) => Result(await runner.RecoveryAsync(request, token)));
         runners.MapPost("/prepare", async (HttpRequest request) => Result(await runner.PrepareAsync(request, token)));
         runners.MapPost("/report", async (HttpRequest request) => Result(await runner.ReportAsync(request, token)));
         runners.MapPost("/cleanup", async (HttpRequest request) => Result(await runner.CleanupAsync(request, token)));

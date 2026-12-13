@@ -93,7 +93,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
             job.AwaitingTakeover, CanTakeOver(job, live),
             [.. CardAction.Available(job, live).Select(a => a.Id)],
             [.. job.Events.TakeLast(RecentEvents).Select(e => new CardEvent(e.At, e.Text))],
-            files, job.Created, job.Updated, job.Ended);
+            files, job.Created, job.Updated, job.Ended, job.PublishedHead, job.Assignment?.RunnerName, job.Recovery?.SavedAt, job.RecoveryStatus);
     }
 
     private static bool CanTakeOver(Card job, bool live) =>
@@ -192,7 +192,8 @@ internal sealed record CardSummary(string Id, string Title, string? Type, string
 internal sealed record CardDetail(string Id, string Title, string? Type, string Stage, string? Note, string Branch, string Base,
     string? Repo, string? Reference, string? StartedBy, string? Cli, bool Live, bool AwaitingTakeover, bool CanTakeOver,
     IReadOnlyList<string> Actions, IReadOnlyList<CardEvent> RecentEvents,
-    IReadOnlyList<string> Files, DateTimeOffset Created, DateTimeOffset Updated, DateTimeOffset? Ended);
+    IReadOnlyList<string> Files, DateTimeOffset Created, DateTimeOffset Updated, DateTimeOffset? Ended, string? PublishedHead, string? RunnerName,
+    DateTimeOffset? RecoverySavedAt, string? RecoveryStatus);
 
 internal sealed record CardFileContent(string Board, string Card, string Path, string Content, bool Truncated);
 

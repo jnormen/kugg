@@ -134,6 +134,15 @@
       <label for="reply-text">Your answer</label>
       <div class="reply-suggestions" id="reply-suggestions" hidden></div>
       <textarea id="reply-text" maxlength="12000" aria-describedby="reply-error"></textarea>
+      <div id="reply-runner" hidden>
+        <p id="runner-note" class="note"></p>
+        <details id="runner-options">
+          <summary>Advanced options</summary>
+          <label for="runner-choice">Resume on</label>
+          <div><select id="runner-choice" aria-describedby="runner-note runner-availability"></select><button type="button" class="btn" id="runner-refresh">Refresh</button></div>
+          <p id="runner-availability" class="note" role="status"></p>
+        </details>
+      </div>
       <label id="reply-keep" hidden><input type="checkbox" id="reply-remember"> Remember this decision for future cards on this board</label>
       <p id="reply-error" role="alert"></p>
       <div class="reply-buttons" id="reply-actions"></div>
@@ -153,6 +162,8 @@
     <div class="c-foot" id="d-top"></div>
     <h3 id="d-title"></h3>
     <div class="d-meta" id="d-meta"></div>
+    <div id="d-runner" hidden></div>
+    <div id="d-recovery" hidden><span></span> <a href="/guide#recover-unfinished-code" target="_blank" rel="noopener">How recovery works ↗</a></div>
     <button class="icon-btn close" data-close aria-label="Close">✕</button>
   </div>
   <div class="d-tabs" role="tablist">
@@ -194,7 +205,7 @@
       window.HTMLDialogElement && typeof HTMLDialogElement.prototype.showModal === 'function' &&
       typeof Element.prototype.replaceChildren === 'function' && window.CSS && typeof CSS.escape === 'function') {
     document.body.replaceChild(shell.content, statusMessage)
-    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
+    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
       '/board-editor.js', '/dashboard-agents.js', '/signalr.min.js', '/dashboard.js']
     scripts.forEach(function (src) {
       var script = document.createElement('script')

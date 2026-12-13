@@ -4,6 +4,24 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## An offline computer left unpublished work on its disk
+
+**What happened.** The server could reassign a step and the next worker could fetch accepted commits. Edits made before a push existed only in the first worktree. A later checkout could also start from a newer default branch.
+
+**Rule.** Show the last saved time separately from the last accepted commit. Use opt-in encrypted drafts and check the exact Git base before applying them. Test two clones, an advancing base, server restart, out-of-order saves and stale leases. Never imply that a fresh runner can recover unsaved edits.
+
+## A dashboard switch left the personal worker polling the old server
+
+**What happened.** The CLI and MCP could change targets while the detached worker kept the address it received at launch. A shared dashboard could show a waiting card while the computer still asked its local server for work.
+
+**Rule.** Use one saved selection. Require explicit permission for the exact HTTPS origin, recheck it on both sides of each poll and let active leases finish against their original server. Verify switching back, offline revocation and duplicate launches.
+
+## A normal ingress host could not reach Kugg
+
+**What happened.** The server listened on all container interfaces but accepted only loopback host names and generated localhost links. A shared dashboard and MCP endpoint could not use their HTTPS address.
+
+**Rule.** Derive one exact host from the ingress rule, check the browser origin and use the same address for links. Keep the local host restrictions in place and verify that an unrelated Host or Origin is refused.
+
 ## Closing the launching terminal stopped the local runner
 
 **What happened.** The first detached worker survived repeated dashboard commands within a shell but disappeared when the terminal session closed. The container remained healthy with no worker to pick up cards.

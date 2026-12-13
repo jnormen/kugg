@@ -1,0 +1,113 @@
+using System.Text.Json.Nodes;
+using static Microsoft.Playwright.Assertions;
+
+namespace Kugg.Browser.Tests;
+
+public sealed class RunnerHandoffTests(BrowserFixture browser)
+{
+    [Theory]
+    [InlineData(390)]
+    [InlineData(1440)]
+    public async Task RunnerStatusAndExplicitResumeKeepTheChoiceUntilConfirmed(int width)
+    {
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        const string machine = "desk · abc123";
+        var now = DateTimeOffset.UtcNow;
+        var accepted = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await page.RouteAsync("**/api/runners*", route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json",
+            Json = new
+            {
+                runners = new[] { new { name = machine, online = true, polling = true, team = false, recoveryEnabled = true,
+                    clis = new[] { "codex" }, checkouts = 1, active = 0, lastSeen = now } },
+                targets = new[] { new { id = "target", name = machine } }
+            }
+        }));
+        await page.RouteAsync("**/api/boards*", async route =>
+        {
+            var response = await route.FetchAsync();
+            var data = JsonNode.Parse(await response.TextAsync())!;
+            data["runners"] = true;
+            var board = data["repos"]!.AsArray().First(r => (string?)r!["teamId"] == "demo-workspace")!;
+            board["usesRepository"] = true;
+            board["jobs"] = System.Text.Json.JsonSerializer.SerializeToNode(new[]
+            {
+                new { live = false, actions = new[] { new { id = "resume", label = "Resume" } }, files = Array.Empty<string>(),
+                    job = new { id = "004-orchard", title = "Plant trees", stage = "failed", startedBy = "Test",
+                        failedAt = "plant", tool = "codex", created = now, updated = now, publishedHead = "abcdef123456",
+                        workflow = new { visit = 1, stepName = "Plant" }, note = "Lost connection", running = new { },
+                        steps = Array.Empty<string>(), events = Array.Empty<string>() } }
+            });
+            var active = board["jobs"]![0]!.DeepClone();
+            active["live"] = true;
+            active["actions"] = new JsonArray();
+            var job = active["job"]!;
+            job["id"] = "005-harvest";
+            job["title"] = "Harvest";
+            job["stage"] = "collect";
+            job["recovery"] = System.Text.Json.JsonSerializer.SerializeToNode(new { savedAt = now, baseHead = "abcdef123456" });
+            job["assignment"] = System.Text.Json.JsonSerializer.SerializeToNode(new
+            {
+                leaseId = "active", runnerName = "laptop", lastContact = now.AddMinutes(-3), expires = now.AddMinutes(7)
+            });
+            board["jobs"]!.AsArray().Add(active);
+            await route.FulfillAsync(new() { ContentType = "application/json", Body = data.ToJsonString() });
+        });
+        await page.RouteAsync("**/api/workspace/answer", route =>
+        {
+            accepted.TrySetResult(route.Request.PostData!);
+            return route.FulfillAsync(new() { Status = 202, Body = "Accepted" });
+        });
+        await page.GotoAsync("/?workspace=demo-workspace#view-jobs");
+        await page.Locator("[data-runners]").ClickAsync();
+        await Expect(page.Locator(".runner-list")).ToContainTextAsync(machine);
+        await Expect(page.Locator(".runner-list")).ToContainTextAsync("Recovery on");
+        await BrowserLayout.CheckAsync(page, "runner status");
+        await page.Keyboard.PressAsync("Escape");
+        await page.Locator(".runner-detail[data-job='005-harvest']").ClickAsync();
+        await Expect(page.Locator("#d-runner")).ToContainTextAsync("laptop · No contact");
+        await Expect(page.Locator("#d-runner")).ToContainTextAsync("Lease expires in");
+        await Expect(page.Locator("#d-recovery")).ToContainTextAsync("Encrypted draft saved");
+        await Expect(page.Locator("#d-recovery")).ToContainTextAsync("abcdef1234");
+        await Expect(page.Locator("#d-recovery a")).ToHaveAttributeAsync("href", "/guide#recover-unfinished-code");
+        await BrowserLayout.CheckAsync(page, "recovery details");
+        await Expect(page.Locator("#runner-choice")).ToBeHiddenAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(page.Locator("#drawer")).ToBeHiddenAsync();
+        await Expect(page.Locator(".job-row [data-resume-here]")).ToHaveCountAsync(1);
+        await page.Locator(".job-row [data-resume-here]").ClickAsync();
+        var preview = page.Locator(".resume-cli .cli-cmd");
+        await Expect(preview).ToContainTextAsync("/factory resume here 004-orchard on ");
+        await Expect(preview).ToContainTextAsync("from " + browser.Url + " interruptedAt ");
+        await Expect(page.Locator(".resume-cli")).ToContainTextAsync("abcdef1234");
+        await BrowserLayout.CheckAsync(page, "resume in CLI");
+        await page.EvaluateAsync("Object.defineProperty(navigator, 'clipboard', {value: {writeText: async text => { window.copiedCommand = text }}})");
+        await page.Locator(".resume-cli [data-label]").ClickAsync();
+        await Expect(page.Locator(".resume-cli [data-label]")).ToContainTextAsync("Copied");
+        Assert.Equal(await preview.TextContentAsync(), await page.EvaluateAsync<string>("window.copiedCommand"));
+        await page.Keyboard.PressAsync("Escape");
+        Assert.False(accepted.Task.IsCompleted);
+        await page.Locator(".job-row [data-reply][data-job='004-orchard']").ClickAsync();
+        await Expect(page.Locator("#runner-choice")).ToBeHiddenAsync();
+        await page.Locator("#runner-options summary").ClickAsync();
+        await page.Locator("#runner-choice").SelectOptionAsync("target");
+        await page.Locator("#runner-options summary").ClickAsync();
+        await Expect(page.Locator("#runner-options summary")).ToContainTextAsync(machine);
+        await Expect(page.Locator("#runner-note")).ToContainTextAsync("abcdef1234");
+        await Expect(page.Locator("#runner-note")).ToContainTextAsync("Unpushed work");
+        await BrowserLayout.CheckAsync(page, "choose a runner");
+        var resume = page.Locator("#reply-actions [value=resume]");
+        await resume.ClickAsync();
+        await Expect(page.Locator("#confirm-body")).ToContainTextAsync(machine);
+        await page.Locator("dialog.confirm [value=no]").ClickAsync();
+        Assert.False(accepted.Task.IsCompleted);
+        await Expect(page.Locator("#runner-choice")).ToHaveValueAsync("target");
+        await resume.ClickAsync();
+        await page.Locator("dialog.confirm [value=yes]").ClickAsync();
+        var body = JsonNode.Parse(await accepted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken))!;
+        Assert.Equal("target", (string?)body["runner"]);
+        Assert.Equal("004-orchard", (string?)body["job"]);
+    }
+}

@@ -41,7 +41,9 @@ if (OperatingSystem.IsWindows() && Path.GetFullPath(AppContext.BaseDirectory).St
 }
 
 if (args is ["local-runner", var url, var id] && Guid.TryParseExact(id, "N", out var session))
-    return await LocalRunner.RunAsync(url, session);
+    return await PersonalRunner.RunAsync(url, session);
+if (args is ["personal-runner", var remoteUrl])
+    return await PersonalRunner.RunAsync(remoteUrl, null);
 
 if (args.Length == 0 && AnsiConsole.Profile.Capabilities.Interactive)
     return await new KuggInteractiveShell(BuildApp).RunAsync();
@@ -90,7 +92,13 @@ static CommandApp BuildApp()
             .WithDescription("Pause a running card (or --cancel to permanently cancel a waiting/failed card).");
 
         cfg.AddCommand<DashboardCommand>("dashboard")
-            .WithDescription("Open the configured server or start a local container and runner.");
+            .WithDescription("Open Kugg. Use dashboard <URL> or dashboard local to switch the CLI and MCP.");
+
+        cfg.AddCommand<RecoveryCommand>("recovery")
+            .WithDescription("Set up encrypted recovery for interrupted personal Git jobs.");
+
+        cfg.AddCommand<ServerCommand>("server")
+            .WithDescription("Choose Local or Remote for the dashboard and MCP, and manage the personal runner.");
 
         cfg.AddCommand<StartCommand>("start")
             .WithDescription("Start the local server with Docker or Podman and a separate runner.");

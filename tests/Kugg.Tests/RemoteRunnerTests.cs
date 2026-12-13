@@ -232,6 +232,47 @@ public sealed class RemoteRunnerTests
     }
 
     [Fact]
+    public async Task SwitchingServerDrainsTheLeasedStepAndLeavesTheNextStepForAnotherRunner()
+    {
+        using var sample = await SampleRepository.CreateAsync(("gather", "shape"), ("shape", "done"));
+        await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        using var polling = new CancellationTokenSource();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var agent = new ScriptedAgent(("First result.", "completed"))
+        {
+            OnWorktree = (_, ct) => { started.TrySetResult(); return finish.Task.WaitAsync(ct); }
+        };
+        using var http = new HttpClient();
+        var runner = new RemoteRunner(http, dashboard.Server.Url, new ProcessRunner(), NullLogger.Instance)
+        {
+            Agents = _ => agent, Clis = ["claude"], RegistryPath = null, MaxConcurrentSteps = 2,
+        };
+        var card = await NewCardAsync(dashboard, sample);
+        var work = runner.RunConcurrentLoopAsync(timeout.Token, polling.Token);
+        try
+        {
+            await started.Task.WaitAsync(timeout.Token);
+            await polling.CancelAsync();
+            Assert.False(work.IsCompleted);
+            finish.SetResult();
+            await work.WaitAsync(timeout.Token);
+            Assert.Single(agent.Worktrees);
+            var second = new ScriptedAgent(("Second result.", "completed"));
+            Assert.True(await Runner(dashboard, second, http).RunOnceAsync(10, timeout.Token));
+            Assert.Single(second.Worktrees);
+            Assert.Equal("done", (await UntilAsync(sample, card, job => job.Ended != null)).Stage);
+        }
+        finally
+        {
+            await timeout.CancelAsync();
+            await work;
+        }
+    }
+
+    [Fact]
     public async Task Runner_RunsEachStepInTheCardsWorktree_And_TheServerFollowsTheRoutes()
     {
         // Arrange: the server has no agent of its own; a board of two steps.
@@ -720,8 +761,10 @@ public sealed class RemoteRunnerTests
         }
     }
 
-    [Fact]
-    public async Task CustomWriteStep_ResumesAfterTimeoutWithUnfinishedWorkPreserved()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CustomWriteStep_ResumesAfterTimeoutWithUnfinishedWorkPreserved(bool paired)
     {
         using var sample = await SampleRepository.CreateAsync(("craft", "done"));
         var token = TestContext.Current.CancellationToken;
@@ -733,12 +776,16 @@ public sealed class RemoteRunnerTests
         await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
         var agent = new TimeoutThenFinishAgent(git);
         using var http = new HttpClient();
-        var sut = Runner(dashboard, agent, http);
+        var key = paired ? RecoveryKey.Generate() : null;
+        var sut = new RemoteRunner(http, dashboard.Server.Url, new ProcessRunner(), NullLogger.Instance)
+        {
+            Agents = _ => agent, Clis = ["claude"], RegistryPath = null, ReadRecoveryKey = () => key,
+        };
 
         var card = await NewCardAsync(dashboard, sample, "Build custom craft step");
         Assert.True(await sut.RunOnceAsync(20, token));
         var failed = await UntilAsync(sample, card, j => j.Stage == Stage.Failed);
-
+        Assert.Equal(paired, failed.Recovery != null);
         Assert.Contains("after 60 min", failed.Note);
         Assert.Contains("💬 Tests wait 35s on remote YARP config", failed.Note);
         Assert.Contains("▶ powershell: Run targeted tests", failed.Note);
@@ -848,5 +895,112 @@ public sealed class RemoteRunnerTests
         Assert.Equal("Unfinished work in worktree (1 file: Alpha.cs).", StepDiagnostics.FormatUnfinishedWork(" M src/Alpha.cs\n"));
         var many = StepDiagnostics.FormatUnfinishedWork(" M a/One.cs\n?? b/Two.cs\nR  old/X.cs -> c/Three.cs\n M d/Four.cs\n M e/Five.cs\n");
         Assert.Equal("Unfinished work in worktree (5 files: One.cs, Two.cs, Three.cs, Four.cs, +1 more).", many);
+    }
+
+    [Fact]
+    public async Task RecoverySurvivesADeadWorkerAndServerRestartAndContinuesInAnotherClone()
+    {
+        using var sample = await SampleRepository.CreateAsync(("fold", "inspect"), ("inspect", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var git = new GitCli(new ProcessRunner());
+        var remote = Path.Combine(sample.Root, "origin.git");
+        var second = Path.Combine(sample.Root, "second");
+        foreach (var cmd in new[] { $"clone --bare . \"{remote}\"", $"remote add origin \"{remote}\"", $"clone \"{remote}\" \"{second}\"" })
+            Assert.True((await git.RunAsync(sample.Repo, cmd, token)).Succeeded);
+        foreach (var cmd in new[] { "config user.name Test", "config user.email test@example.com" })
+            Assert.True((await git.RunAsync(second, cmd, token)).Succeeded);
+        WorkspaceRepos.Add(sample.Workspace, sample.Repo);
+        var key = RecoveryKey.Generate();
+        using var http = new HttpClient();
+        var clock = new ManualClock();
+        RemoteRunner Worker(McpDashboard server, string repo, IAgentRunner agent, RecoveryKey? recovery) =>
+            new(http, server.Server.Url, new ProcessRunner(), NullLogger.Instance)
+            {
+                Agents = _ => agent, Clis = ["claude"], RegistryPath = null, Checkouts = [repo],
+                Home = repo == second ? "laptop-b:/home/user/Kugg" : RunnerLimits.HomeOf(KuggHome.Directory),
+                PulseEvery = TimeSpan.FromMilliseconds(100), ReadRecoveryKey = () => recovery,
+                FirstRecoveryAfter = TimeSpan.FromMilliseconds(150), RecoveryEvery = TimeSpan.FromMilliseconds(350),
+            };
+
+        string card;
+        RecoveryPoint point;
+        StepLease old;
+        var firstAgent = new ScriptedAgent(("Should be interrupted", "completed"))
+        {
+            OnWorktree = async (tree, ct) =>
+            {
+                await File.WriteAllTextAsync(Path.Combine(tree, "swish.txt"), "unfinished draft", ct);
+                await File.WriteAllTextAsync(Path.Combine(tree, ".env"), "never transmit", ct);
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+        };
+        // Restart the queue with its original URL, as on a stable ingress.
+        var port = McpDashboard.FreePort();
+        await using (var before = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(10), runnerClock: clock, port: port))
+        {
+            card = await NewCardAsync(before, sample, "A travelling draft");
+            using var unplug = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var task = Worker(before, sample.Repo, firstAgent, key).RunOnceAsync(10, unplug.Token);
+            var saved = await UntilAsync(sample, card, job => job.Recovery != null || job.RecoveryStatus == "skipped" || job.Stage == "failed");
+            Assert.True(saved.Recovery != null, saved.Note ?? saved.RecoveryStatus);
+            var firstPoint = saved.Recovery;
+            await File.AppendAllTextAsync(Path.Combine(Assert.Single(firstAgent.Worktrees), "swish.txt"), " plus edits", token);
+            saved = await UntilAsync(sample, card, job => job.Recovery != null && job.Recovery.Id != firstPoint.Id);
+            old = saved.Assignment!;
+            point = saved.Recovery!;
+            Assert.True(old.RecoverySequence >= 2);
+            var duplicate = await PostAsync(before, "recovery", new RunnerCall(Assignment: old.Id, LeaseId: old.LeaseId,
+                Home: RunnerLimits.HomeOf(KuggHome.Directory), RecoveryKeyId: key.Id, RecoveryStatus: "skipped",
+                RecoverySequence: old.RecoverySequence - 1));
+            Assert.Equal(HttpStatusCode.Conflict, duplicate.Status);
+            await unplug.CancelAsync();
+            try { await task; } catch (OperationCanceledException) { }
+            Assert.Empty((await git.RunAsync(remote, "branch --list workspace/*", token)).Output);
+            Assert.Null(saved.PublishedHead);
+            var boards = await http.GetStringAsync(before.Server.Url + "api/boards", token);
+            Assert.DoesNotContain("ciphertext", boards, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("unfinished draft", boards);
+            Assert.DoesNotContain(key.Export(), boards);
+        }
+        // The base can advance while A is gone. B must still apply the patch to its exact source.
+        Assert.True((await git.RunAsync(sample.Repo, "commit --allow-empty -m advance", token)).Succeeded);
+        Assert.True((await git.RunAsync(sample.Repo, "push origin HEAD", token)).Succeeded);
+        clock.Advance(TimeSpan.FromMinutes(11));
+        // Two clones of one origin occupy the same workspace slot in this single-process fixture.
+        sample.ForgetCheckout();
+        WorkspaceRepos.Add(sample.Workspace, second);
+        await using var after = await McpDashboard.StartAsync(second, runnerLease: TimeSpan.FromMinutes(10), runnerClock: clock, port: port);
+        await UntilAsync(sample, card, _ => after.Server.Queue.Snapshot().QueuedSteps.Count == 1);
+        var stale = await PostAsync(after, "recovery", new RunnerCall(Assignment: old.Id, LeaseId: old.LeaseId,
+            Home: RunnerLimits.HomeOf(KuggHome.Directory), RecoveryKeyId: key.Id, RecoveryStatus: "skipped", RecoverySequence: old.RecoverySequence + 1));
+        Assert.Equal(HttpStatusCode.Conflict, stale.Status);
+        Assert.False(await Worker(after, second, firstAgent, null).RunOnceAsync(0, token));
+        Assert.False(await Worker(after, second, firstAgent, RecoveryKey.Generate()).RunOnceAsync(0, token));
+        var rescue = new ScriptedAgent(("Rescued", "completed"))
+        {
+            OnWorktree = async (tree, ct) =>
+            {
+                Assert.NotEqual(Assert.Single(firstAgent.Worktrees), tree);
+                Assert.Equal(point.BaseHead, (await git.RunAsync(tree, "rev-parse HEAD", ct)).Output);
+                Assert.Equal("unfinished draft plus edits", await File.ReadAllTextAsync(Path.Combine(tree, "swish.txt"), ct));
+                Assert.False(File.Exists(Path.Combine(tree, ".env")));
+                Assert.True((await git.RunAsync(tree, "add swish.txt", ct)).Succeeded);
+                Assert.True((await git.RunAsync(tree, "commit -m rescued", ct)).Succeeded);
+            }
+        };
+        Assert.True(await Worker(after, second, rescue, key).RunOnceAsync(10, token));
+        var job = await UntilAsync(sample, card, j => j.Stage is "inspect" or "failed");
+        Assert.True(job.Stage == "inspect", job.Note);
+        Assert.Null(job.Recovery);
+        Assert.False(File.Exists(Path.Combine(KuggHome.Directory, "recovery-points", $"{point.Id:N}.json")));
+        Assert.Equal("unfinished draft plus edits", (await git.RunAsync(remote, $"show {job.PublishedHead}:swish.txt", token)).Output);
+        TestWorkspace.DeleteDirectory(Assert.Single(firstAgent.Worktrees));
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        private long ticks = DateTimeOffset.UtcNow.UtcTicks;
+        public override DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref ticks), TimeSpan.Zero);
+        public void Advance(TimeSpan span) => Interlocked.Add(ref ticks, span.Ticks);
     }
 }

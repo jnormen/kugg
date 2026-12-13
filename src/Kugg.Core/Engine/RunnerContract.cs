@@ -27,6 +27,9 @@ internal sealed record StepAssignment(string Assignment, string WorkspaceId, str
     /// <summary>The card as the server has it.</summary>
     public Card? State { get; init; }
 
+    public bool RecoveryEnabled { get; init; }
+    public RecoveryPacket? Recovery { get; init; }
+
     public bool SharesCardStore { get; init; }
 
     /// <summary>True when the board uses a Git repository checkout and card branch; false for repository-less boards.</summary>
@@ -49,9 +52,18 @@ internal sealed record StepAssignment(string Assignment, string WorkspaceId, str
 /// <param name="LeaseId">The lease of the runner that has it, or null while it waits for one.</param>
 public sealed record StepLease(string Id, string Step, int Visit, int Attempt, string? LeaseId)
 {
+    /// <summary>Before the first grant, an optional choice for this attempt. After grant, the current runner for diagnostics only.</summary>
+    public string? RunnerId { get; init; }
+    public string? RecoveryKeyId { get; init; }
+    public long RecoverySequence { get; init; }
+    public string? RunnerName { get; init; }
+    public DateTimeOffset? LastContact { get; init; }
     public DateTimeOffset? CheckAfter { get; init; }
     public DateTimeOffset? Expires { get; init; }
 }
+
+/// <summary>Only the pointer and metadata are on the card. The encrypted patch stays outside its files.</summary>
+public sealed record RecoveryPoint(Guid Id, string KeyId, string BaseHead, string Board, string Step, DateTimeOffset SavedAt);
 
 /// <summary>What one member delivered, as a runner reports it.</summary>
 internal sealed record MemberResult(string Member, string Outcome, string Report);
@@ -71,7 +83,8 @@ internal sealed record MemberResult(string Member, string Outcome, string Report
 internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyList<string>? Repositories = null, int? WaitSeconds = null,
     string? Assignment = null, string? LeaseId = null, IReadOnlyList<MemberResult>? Results = null,
     Card? State = null, IReadOnlyList<RunnerFile>? Files = null, string? Error = null, string? Home = null,
-    IReadOnlyList<string>? Owners = null, bool Team = false, string? PublishedHead = null, bool CanPublish = false, bool RequiresPublication = true, Guid? CompletedCleanup = null, bool AcceptCleanups = false);
+    IReadOnlyList<string>? Owners = null, bool Team = false, string? PublishedHead = null, bool CanPublish = false, bool RequiresPublication = true, Guid? CompletedCleanup = null, bool AcceptCleanups = false,
+    string? RecoveryKeyId = null, RecoveryPacket? Recovery = null, string? RecoveryStatus = null, long RecoverySequence = 0);
 
 /// <summary>The answer to a pulse: <see cref="Stop"/> when the owner stopped the card, so the runner ends the step at once.</summary>
 internal sealed record PulseAnswer([property: System.Text.Json.Serialization.JsonRequired] bool Stop);

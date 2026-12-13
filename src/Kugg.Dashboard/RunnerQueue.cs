@@ -17,7 +17,7 @@ internal sealed class LeaseLostException(string message) : Exception(message);
 /// remembered on its card (<see cref="Card.Assignment"/>): a restarted server offers it again under the
 /// same ID, and the runner that had it keeps its lease.</summary>
 /// <param name="stopping">Cancelled when the server stops: a step that still waits then stays on its card.</param>
-internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProvider? clock = null, string? cleanupDirectory = null) : IStepExecutor
+internal sealed partial class RunnerQueue(CancellationToken stopping = default, TimeProvider? clock = null, string? cleanupDirectory = null) : IStepExecutor
 {
     private const int ShortIdLength = 12;
 
@@ -64,15 +64,26 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
         /// <summary>True while the step counts as with a runner.</summary>
         public bool Leased { get; set; }
         public bool Stopped { get; set; }
+        public string? RunnerId { get; set; }
+        public string? RecoveryKeyId { get; set; }
+        public string? RunnerName { get; set; }
+        public DateTimeOffset? LastContact { get; set; }
         /// <summary>The span the step was put here in: the runner's spans join its trace.</summary>
         public string? TraceParent { get; init; }
         public TaskCompletionSource<List<MemberReport>> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    public async Task<List<MemberReport>> RunAsync(StepWork work, CancellationToken token)
+    public Task<List<MemberReport>> RunAsync(StepWork work, CancellationToken token) => EnqueueAsync(work, null, token);
+
+    private async Task<List<MemberReport>> EnqueueAsync(StepWork work, RunnerTarget? target, CancellationToken token)
     {
         var now = _clock.GetUtcNow();
         var waiting = CreateWaiting(work, now, Activity.Current?.Id);
+        if (target != null && work.Job.Assignment == null)
+        {
+            waiting.RunnerId = target.Id;
+            waiting.RunnerName = target.Name;
+        }
         lock (_gate)
         {
             _waiting.Add(waiting);
@@ -95,7 +106,9 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
     {
         // The step this card waited with when the server stopped: the same work, and the runner that had it keeps its lease.
         if (work.Job.Assignment is { } before && before.Step == work.Step.Id && before.Visit == work.Job.Progress.Visit)
-            return new(work) { Id = before.Id, Attempt = before.Attempt, LeaseId = before.LeaseId, Expires = before.Expires ?? now, Offered = now, CheckAfter = before.CheckAfter, TraceParent = traceParent };
+            return new(work) { Id = before.Id, Attempt = before.Attempt, LeaseId = before.LeaseId, Expires = before.Expires ?? now, Offered = now,
+                RunnerId = before.RunnerId, RecoveryKeyId = before.RecoveryKeyId, RunnerName = before.RunnerName, LastContact = before.LastContact,
+                CheckAfter = before.CheckAfter, TraceParent = traceParent };
         return new(work) { Offered = now, TraceParent = traceParent };
     }
 
@@ -144,6 +157,7 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
     /// <paramref name="wait"/>.</summary>
     public async Task<StepAssignment?> TakeAsync(RunnerCall runner, TimeSpan wait, CancellationToken token)
     {
+        _vault.Prune(_clock.GetUtcNow());
         var seen = NoteRunnerEnter(runner);
         try
         {
@@ -171,7 +185,16 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
 
     private RunnerPresence.SeenRunner NoteRunnerEnter(RunnerCall runner)
     {
-        lock (_gate) return _presence.Enter(runner, _clock.GetUtcNow());
+        lock (_gate)
+        {
+            var seen = _presence.Enter(runner, _clock.GetUtcNow());
+            // A lease survives a restart. Reattach its live presence for counts and pulses only.
+            var id = Target(seen.Key).Id;
+            foreach (var item in _waiting)
+                if (item.Leased && item.Runner == null && item.RunnerId == id)
+                    item.Runner = seen;
+            return seen;
+        }
     }
 
     private void NoteRunnerLeave(RunnerPresence.SeenRunner seen)
@@ -216,8 +239,9 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
             var waiting = Held(assignment, leaseId);
             var now = _clock.GetUtcNow();
             waiting.Expires = now + Lease;
+            waiting.LastContact = now;
             if (waiting.Runner is { } seen) seen.LastSeen = now;
-            if (state != null && !Shares(home)) RunnerStepFiles.KeepState(waiting.Work, state, waiting.Expires);
+            if (state != null && !Shares(home)) RunnerStepFiles.KeepState(waiting.Work, state, waiting.Expires, now);
             else Remember(waiting, null);
             return new(false);
         }
@@ -235,6 +259,7 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
             report = ConfirmedReport(waiting, report);
             ValidateReport(waiting, report);
             ApplyReportedFilesAndState(waiting, report);
+            if (report.Error == null) ClearRecovery(waiting.Work);
             _reported[assignment] = (leaseId, _clock.GetUtcNow());
             CompleteReportedStep(waiting, report);
         }
@@ -332,7 +357,12 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
     private static void Remember(Waiting waiting, string? says) =>
         waiting.Work.Store.Board.UpdateJob(waiting.Work.Job.Id, job =>
         {
-            job.Assignment = new(waiting.Id, waiting.Work.Step.Id, waiting.Work.Job.Progress.Visit, waiting.Attempt, waiting.LeaseId) { CheckAfter = waiting.CheckAfter, Expires = waiting.Expires };
+            job.Assignment = new(waiting.Id, waiting.Work.Step.Id, waiting.Work.Job.Progress.Visit, waiting.Attempt, waiting.LeaseId)
+            {
+                CheckAfter = waiting.CheckAfter, Expires = waiting.Expires, RunnerId = waiting.RunnerId, RecoveryKeyId = waiting.RecoveryKeyId,
+                RecoverySequence = job.Assignment?.LeaseId == waiting.LeaseId ? job.Assignment?.RecoverySequence ?? 0 : 0,
+                RunnerName = waiting.RunnerName, LastContact = waiting.LastContact,
+            };
             if (says != null) job.Log(says);
         });
 
@@ -358,8 +388,31 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
             Abandon(waiting);
             return null;
         }
+        var job = waiting.Work.Store.Board.Find(waiting.Work.Job.Id) ?? waiting.Work.Job;
+        var prepared = File.Exists(RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id));
+        RecoveryPacket? recovery = null;
+        waiting.RecoveryKeyId = RecoveryKeyFor(waiting, runner);
+        if (!prepared && job.DiscardUnfinishedWork) ClearRecovery(waiting.Work);
+        else if (!prepared && job.Recovery is { } point)
+        {
+            try
+            {
+                if (waiting.RecoveryKeyId != point.KeyId || point.Step != waiting.Work.Step.Id || point.Board != job.Progress.Board)
+                    throw new InvalidDataException("This recovery point belongs to a different step.");
+                recovery = _vault.Read(point, now);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
+            {
+                waiting.Done.TrySetException(ex);
+                return null;
+            }
+        }
+        var current = Target(runner);
+        waiting.RunnerId = current.Id;
+        waiting.RunnerName = current.Name;
+        waiting.LastContact = now;
         waiting.Runner = seen;
-        return Grant(waiting, now, runner.Home);
+        return Grant(waiting, now, runner.Home, recovery);
     }
 
     private static bool IsOfferable(Waiting waiting, DateTimeOffset now) =>
@@ -372,6 +425,8 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
         var job = waiting.Work.Store.Board.Find(waiting.Work.Job.Id) ?? waiting.Work.Job;
         var usesRepository = waiting.Work.Definition.Board.UsesRepository;
         if (!RunnerMatching.MayTake(runner, job, usesRepository)) return false;
+        if (waiting.Attempt == 0 && waiting.RunnerId is { } id && (!CanTarget(runner, job, usesRepository) || Target(runner).Id != id)) return false;
+        if (!CanRecover(job, runner) && !File.Exists(RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id))) return false;
         if (!usesRepository || runner.CanPublish) return true;
         return job.PublishedHead == null && !File.Exists(RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id));
     }
@@ -385,7 +440,7 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
             $"{MaxAttempts} runners in a row took step '{step.Name}' and stopped answering before they reported it. Check the runner, then resume the card."));
     }
 
-    private StepAssignment Grant(Waiting waiting, DateTimeOffset now, string? runnerHome)
+    private StepAssignment Grant(Waiting waiting, DateTimeOffset now, string? runnerHome, RecoveryPacket? recovery)
     {
         waiting.Attempt++;
         waiting.LeaseId = Guid.NewGuid().ToString("N")[..ShortIdLength];
@@ -407,6 +462,8 @@ internal sealed class RunnerQueue(CancellationToken stopping = default, TimeProv
         {
             UsesRepository = waiting.Work.Definition.Board.UsesRepository,
             SharesCardStore = Shares(runnerHome),
+            RecoveryEnabled = waiting.RecoveryKeyId != null && prepared == null,
+            Recovery = recovery,
             PreparedMerge = prepared?.State?.MergeCommit != null,
             PreparedPublication = prepared == null || prepared.RequiresPublication,
             PreparedHead = prepared?.PublishedHead,

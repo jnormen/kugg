@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Kugg.Engine;
+using Kugg.Cli.Mcp;
+using Kugg.Cli.Server;
 
 namespace Kugg.Tests;
 
@@ -60,6 +62,139 @@ public sealed class RunnerQueueTests
         limit.CancelAfter(TimeSpan.FromSeconds(60));
         while (!reached(sample.Card(card))) await Task.Delay(50, limit.Token);
         return sample.Card(card);
+    }
+
+    [Fact]
+    public async Task ResumeHereBindsOneRetryToTheCallingBridgeAndRejectsStaleOrForeignCommands()
+    {
+        const string address = "example.invalid/orchard";
+        using var sample = await SampleRepository.CreateAsync("code", "https://" + address + ".git", ("plant", "gather"), ("gather", "done"));
+        var token = TestContext.Current.CancellationToken;
+        await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(10));
+        var card = await NewCardAsync(server, sample);
+        var home = Path.GetFullPath("other-home");
+        var desk = new RunnerCall(Clis: Claude, Repositories: [address], WaitSeconds: 0, Owners: Me,
+            Home: RunnerLimits.HomeOf(home), CanPublish: true);
+        var other = desk with { Home = "laptop:/private/repos" };
+        var first = await RunnerAsync(server, "take", other with { WaitSeconds = 10 });
+        Assert.Equal(HttpStatusCode.OK, first.Status);
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "report", new RunnerCall(
+            Assignment: first.Body.GetProperty("assignment").GetString(), LeaseId: first.Body.GetProperty("leaseId").GetString(),
+            Error: "Interrupted"))).Status);
+        var job = await UntilAsync(sample, card, c => c.Stage == "failed" && c.Owner == null && c.Assignment == null);
+        var url = server.Server.Url;
+        string? selected = null;
+        using var http = new HttpClient();
+        var bridge = new McpStdioBridge(() => url, (_, _) => Task.FromResult(true), http, personalHome: _ => selected);
+        async Task<bool> RefusedAsync(string origin, DateTimeOffset interruption)
+        {
+            var rpc = JsonSerializer.Serialize(new
+            {
+                jsonrpc = "2.0", id = 5, method = "tools/call",
+                @params = new { name = "resume_card_here", arguments = new { board = sample.BoardId, card, server = origin, interruptedAt = interruption } }
+            });
+            var messages = await bridge.ForwardMessageAsync(rpc, TextWriter.Null, token);
+            using var response = JsonDocument.Parse(Assert.Single(messages));
+            var result = response.RootElement.GetProperty("result");
+            return result.TryGetProperty("isError", out var error) && error.GetBoolean();
+        }
+
+        Assert.True(await RefusedAsync(url, job.Updated)); // no personal runner
+        selected = home;
+        Assert.True(await RefusedAsync(url, job.Updated)); // no matching poll yet
+        Assert.Equal(HttpStatusCode.NoContent, (await RunnerAsync(server, "take", desk)).Status);
+        Assert.True(await RefusedAsync("https://elsewhere.invalid", job.Updated));
+        Assert.True(await RefusedAsync(url, job.Updated.AddMinutes(-1)));
+        Assert.Equal(job.Updated, sample.Card(card).Updated);
+        Assert.False(await RefusedAsync(url.TrimEnd('/'), job.Updated));
+        await UntilAsync(sample, card, c => c.Assignment?.RunnerId == RunnerLimits.RoutingId(desk.Home!));
+        Assert.True(await RefusedAsync(url, job.Updated));
+        Assert.Equal(HttpStatusCode.NoContent, (await RunnerAsync(server, "take", other)).Status);
+        var retry = await RunnerAsync(server, "take", desk);
+        Assert.Equal("plant", retry.Body.GetProperty("step").GetString());
+        var resumed = sample.Card(card);
+        Assert.Equal((job.StartedBy, job.Tool, job.Repo, job.Branch), (resumed.StartedBy, resumed.Tool, resumed.Repo, resumed.Branch));
+        await RunnerAsync(server, "report", Report(retry.Body));
+        var next = await RunnerAsync(server, "take", other with { WaitSeconds = 10 });
+        Assert.Equal("gather", next.Body.GetProperty("step").GetString());
+        await RunnerAsync(server, "report", Report(next.Body));
+        Assert.Equal("done", (await UntilAsync(sample, card, c => c.Ended != null)).Stage);
+    }
+
+    [Fact]
+    public async Task DashboardResumeSelectsOneEligibleRunnerThroughRestartAndOnlyForOneAttempt()
+    {
+        const string address = "example.invalid/orchard";
+        using var sample = await SampleRepository.CreateAsync("code", "https://" + address + ".git", ("plant", "gather"), ("gather", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var clock = new LeaseClock();
+        var lease = TimeSpan.FromMinutes(10);
+        var laptop = new RunnerCall(Clis: Claude, Repositories: [address], WaitSeconds: 0, Owners: Me,
+            Home: "laptop:/private/repos", CanPublish: true);
+        var desk = laptop with { Home = "desk:/private/repos" };
+        string card, target;
+        await using (var before = await McpDashboard.StartAsync(sample.Repo, runnerLease: lease, runnerClock: clock))
+        {
+            using var http = new HttpClient { BaseAddress = new Uri(before.Server.Url) };
+            card = await NewCardAsync(before, sample);
+            var active = await RunnerAsync(before, "take", laptop with { WaitSeconds = 10 });
+            Assert.True(active.Status == HttpStatusCode.OK, active.Text);
+            Assert.StartsWith("laptop", sample.Card(card).Assignment!.RunnerName);
+            clock.Advance(TimeSpan.FromSeconds(15));
+            await RunnerAsync(before, "pulse", Lease(active.Body));
+            Assert.Equal(clock.GetUtcNow(), sample.Card(card).Assignment!.LastContact);
+            var status = await http.GetStringAsync("api/runners", token);
+            Assert.DoesNotContain("/private", status);
+            Assert.DoesNotContain(address, status);
+            Assert.DoesNotContain("leaseId", status);
+            Assert.Equal(1, JsonDocument.Parse(status).RootElement.GetProperty("runners")[0].GetProperty("active").GetInt32());
+
+            async Task<HttpStatusCode> ReplyAsync(Card job, string? runner = null, bool stop = false)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, "api/workspace/answer")
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(new { workspace = sample.BoardId, job = card,
+                        visit = job.Progress.Visit, answer = "", stop, runner, interruptedAt = stop ? (DateTimeOffset?)null : job.Updated }))
+                };
+                request.Headers.Add("Origin", before.Server.Url.TrimEnd('/'));
+                request.Headers.Add("X-Kugg-Dashboard", "workspace");
+                using var response = await http.SendAsync(request, token);
+                return response.StatusCode;
+            }
+            var url = $"api/runners?board={sample.BoardId}&job={card}";
+            Assert.Empty(JsonDocument.Parse(await http.GetStringAsync(url, token)).RootElement.GetProperty("targets").EnumerateArray());
+            Assert.Equal(HttpStatusCode.Accepted, await ReplyAsync(sample.Card(card), stop: true));
+            var stopped = await UntilAsync(sample, card, job => job.StoppedByOwner && job.Owner == null && job.Assignment == null);
+            Assert.Equal(HttpStatusCode.Conflict, (await RunnerAsync(before, "report", Report(active.Body))).Status);
+            clock.Advance(TimeSpan.FromMinutes(3));
+            foreach (var call in new[] { desk, desk with { Home = "team:/tmp", Team = true },
+                desk with { Home = "other:/tmp", Owners = ["Someone"] }, desk with { Home = "missing:/tmp", Repositories = [] },
+                desk with { Home = "old:/tmp", Repositories = null }, desk with { Home = "wrong:/tmp", Clis = ["codex"] } })
+                Assert.Equal(HttpStatusCode.NoContent, (await RunnerAsync(before, "take", call)).Status);
+            var option = Assert.Single(JsonDocument.Parse(await http.GetStringAsync(url, token)).RootElement.GetProperty("targets").EnumerateArray());
+            Assert.StartsWith("desk", option.GetProperty("name").GetString());
+            target = option.GetProperty("id").GetString()!;
+            Assert.Equal(HttpStatusCode.Conflict, await ReplyAsync(stopped, "unknown"));
+            clock.Advance(TimeSpan.FromMinutes(3));
+            Assert.Equal(HttpStatusCode.Conflict, await ReplyAsync(stopped, target));
+            await RunnerAsync(before, "take", desk);
+            Assert.Equal(HttpStatusCode.Accepted, await ReplyAsync(stopped, target));
+            await UntilAsync(sample, card, job => job.Assignment?.RunnerId == target);
+            Assert.Equal(HttpStatusCode.Conflict, await ReplyAsync(stopped, target));
+        }
+
+        await using var after = await McpDashboard.StartAsync(sample.Repo, runnerLease: lease, runnerClock: clock);
+        await UntilAsync(sample, card, job => job.Owner != null && job.Assignment?.RunnerId == target);
+        foreach (var wrong in new[] { laptop, desk with { Owners = ["Other"] }, desk with { Repositories = null }, desk with { Clis = [] } })
+            Assert.Equal(HttpStatusCode.NoContent, (await RunnerAsync(after, "take", wrong)).Status);
+        var first = await RunnerAsync(after, "take", desk with { WaitSeconds = 10 });
+        Assert.True(first.Status == HttpStatusCode.OK, first.Text);
+        Assert.Equal(target, sample.Card(card).Assignment!.RunnerId);
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(after, "report", Report(first.Body))).Status);
+        var second = await RunnerAsync(after, "take", laptop with { WaitSeconds = 10 });
+        Assert.Equal("gather", second.Body.GetProperty("step").GetString());
+        await RunnerAsync(after, "report", Report(second.Body));
+        Assert.Equal("done", (await UntilAsync(sample, card, job => job.Ended != null)).Stage);
     }
 
     [Fact]
@@ -352,8 +487,11 @@ public sealed class RunnerQueueTests
 
         // Act: a new server starts, and the runner hands in what it did meanwhile.
         await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
-        await UntilAsync(sample, card, job => job.Owner != null);
+        await UntilAsync(sample, card, job => job.Owner != null && dashboard.Server.Queue!.Snapshot().QueuedSteps.Count == 1);
         var offeredAgain = await TakeAsync(dashboard, Claude, waitSeconds: 0);
+        using var http = new HttpClient { BaseAddress = new Uri(dashboard.Server.Url) };
+        using var status = JsonDocument.Parse(await http.GetStringAsync("api/runners", TestContext.Current.CancellationToken));
+        Assert.Equal(1, status.RootElement.GetProperty("runners")[0].GetProperty("active").GetInt32());
         var reported = await RunnerAsync(dashboard, "report", Report(taken));
         var next = await TakeAsync(dashboard, Claude);
         await RunnerAsync(dashboard, "report", Report(next.Body));

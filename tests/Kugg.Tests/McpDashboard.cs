@@ -13,9 +13,9 @@ internal sealed class McpDashboard(DashboardServer server, CancellationTokenSour
     /// <param name="agents">What runs the cards' agents. Left out, a card that starts fails: a test
     /// never starts an agent CLI installed on the machine.</param>
     /// <param name="runnerLease">With a value, runners do the cards' work and keep a step this long without a pulse.</param>
-    public static async Task<McpDashboard> StartAsync(string root, Kugg.Engine.IAgentRunner? agents = null, TimeSpan? runnerLease = null, bool? ownRunner = null, int firstLook = 0, TimeProvider? runnerClock = null, ILoggerProvider? logs = null, TextWriter? output = null)
+    public static async Task<McpDashboard> StartAsync(string root, Kugg.Engine.IAgentRunner? agents = null, TimeSpan? runnerLease = null, bool? ownRunner = null, int firstLook = 0, TimeProvider? runnerClock = null, ILoggerProvider? logs = null, TextWriter? output = null, int? port = null)
     {
-        var server = new DashboardServer(FreePort(), root)
+        var server = new DashboardServer(port ?? FreePort(), root)
         {
             RegisteredRepositories = () => [],
             // A runner can finish a poll with only a cleanup. Never pick up work from another test's queue.
@@ -53,7 +53,7 @@ internal sealed class McpDashboard(DashboardServer server, CancellationTokenSour
             throw new InvalidOperationException("This test gave the dashboard no agent.");
     }
 
-    private static int FreePort()
+    internal static int FreePort()
     {
         var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
         probe.Start();

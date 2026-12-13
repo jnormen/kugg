@@ -87,6 +87,10 @@ jobs:
             '{version: $version, sha256: $sha256}' > kugg.json
           cd ../..
           python3 tools/nuget-index.py "$KUGG_VERSION"
+          cp -R deploy/aks "$RUNNER_TEMP/kugg-aks"
+          sed -i "s|ghcr.io/jnormen/kugg-server:dev|ghcr.io/jnormen/kugg-server:$KUGG_VERSION|" "$RUNNER_TEMP/kugg-aks/server.yaml"
+          grep -Fq "image: ghcr.io/jnormen/kugg-server:$KUGG_VERSION" "$RUNNER_TEMP/kugg-aks/server.yaml"
+          tar -czf artifacts/nuget/kugg-aks.tar.gz -C "$RUNNER_TEMP" kugg-aks
 
       - name: Stage the NuGet index
         if: github.repository == 'jnormen/kugg' && github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -253,7 +257,7 @@ jobs:
           gh release create "$tag" --target "$GITHUB_SHA" --latest --title "Kugg $KUGG_VERSION" \
             --notes "CLI and runner built from $GITHUB_SHA. Server image ghcr.io/$GH_REPO-server:$KUGG_VERSION. [Install Kugg](https://github.com/$GH_REPO#installation)" \
             "packages/Kugg.Cli.$KUGG_VERSION.nupkg" "packages/Kugg.Runner.$KUGG_VERSION.nupkg" \
-            packages/kugg.json
+            packages/kugg.json packages/kugg-aks.tar.gz
           echo "## [Kugg $KUGG_VERSION](https://github.com/$GH_REPO/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
           {
             echo

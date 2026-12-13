@@ -9,7 +9,7 @@ using Kugg.Engine;
 namespace Kugg.Cli.Server;
 
 /// <summary>Result of ensuring a Kugg server is reachable.</summary>
-public sealed record EnsureServerResult(bool Ready, bool StartedNow, string ServerUrl, string? Version = null, string? Error = null, string? Runtime = null);
+public sealed record EnsureServerResult(bool Ready, bool StartedNow, string ServerUrl, string? Version = null, string? Error = null, string? Runtime = null, Guid? LocalSession = null);
 
 /// <summary>Start the managed server and host worker together. Explicit URLs are connect-only.</summary>
 public static class KuggLocalHost
@@ -28,9 +28,9 @@ public static class KuggLocalHost
         string? home = null,
         CancellationToken cancellationToken = default,
         bool requireCurrentBuild = false,
-        bool autoStart = true)
+        bool autoStart = true,
+        bool deferRunner = false)
     {
-        if (!string.IsNullOrWhiteSpace(repoRoot)) TryRegisterRepo(repoRoot);
         if (!autoStart || !KuggConfig.IsLocal(serverUrl))
         {
             var version = await ProbeAsync(http, serverUrl, cancellationToken);
@@ -38,6 +38,7 @@ public static class KuggLocalHost
                 : new(false, false, serverUrl, Error: $"Kugg server at {serverUrl.TrimEnd('/')} is not reachable. Check the URL or switch back with 'kugg connect local'.");
         }
 
+        if (!string.IsNullOrWhiteSpace(repoRoot)) TryRegisterRepo(repoRoot);
         var port = new Uri(serverUrl).Port;
         var dataDir = home is null ? KuggHome.Directory : KuggConfig.DirectoryFor(home);
         Directory.CreateDirectory(dataDir);
@@ -58,8 +59,8 @@ public static class KuggLocalHost
                     return new(false, false, serverUrl, Error: $"Another server owns port {port}. Use --server {serverUrl} to connect to it.");
                 if (current.MatchesImage && await runtime.IsCurrentAsync(replace, cancellationToken))
                 {
-                    await LocalRunner.EnsureAsync(serverUrl, running, cancellationToken);
-                    return new(true, false, serverUrl, current.Version, Runtime: runtime.Description);
+                    if (!deferRunner) await PersonalRunner.EnsureAsync(serverUrl, running, cancellationToken);
+                    return new(true, false, serverUrl, current.Version, Runtime: runtime.Description, LocalSession: running);
                 }
             }
             else if (current != null && (!NeedsUpgrade(serverUrl, current, requireCurrentBuild)
@@ -82,8 +83,8 @@ public static class KuggLocalHost
                 {
                     if (!started.MatchesImage)
                         return new(false, false, serverUrl, Error: "Unexpected server version or runner mode. Check the server image.");
-                    await LocalRunner.EnsureAsync(serverUrl, session, cancellationToken);
-                    return new(true, true, serverUrl, started.Version, Runtime: runtime.Description);
+                    if (!deferRunner) await PersonalRunner.EnsureAsync(serverUrl, session, cancellationToken);
+                    return new(true, true, serverUrl, started.Version, Runtime: runtime.Description, LocalSession: session);
                 }
                 await Task.Delay(PollInterval, cancellationToken);
             }

@@ -322,7 +322,12 @@ async function copyToClipboard(text, button) {
     else {
       const box = document.createElement('textarea')
       box.value = text; box.setAttribute('readonly', ''); box.style.position = 'fixed'; box.style.opacity = '0'
-      document.body.append(box); box.select(); document.execCommand('copy'); box.remove()
+      const parent = button.closest('dialog') || document.body
+      parent.append(box)
+      try {
+        box.select()
+        if (!document.execCommand('copy')) throw new Error('Clipboard unavailable')
+      } finally { box.remove() }
     }
     const label = button.dataset.label || 'Copy CLI command'
     button.innerHTML = `${actionIcon('save')}<span>Copied</span>`
@@ -448,6 +453,7 @@ function ago(iso, end) {
 // Running times are drawn empty and filled in here, so a clock that moves never counts as a change.
 const since = (iso) => `<span data-since="${esc(iso)}"></span>`
 function tick() {
+  FactoryRunners.updateCard()
   document.querySelectorAll('[data-since]').forEach((el) => { const value = ago(el.dataset.since); if(el.textContent !== value) el.textContent = value })
   document.querySelectorAll('[data-title-since]').forEach((el) => { const value = el.dataset.before + ago(el.dataset.titleSince) + el.dataset.after; if(el.title !== value) el.title = value })
 }
@@ -990,6 +996,7 @@ function showTab(tab, html) {
 }
 async function refreshDrawer() {
   const entry = findOpen()
+  FactoryRunners.updateCard()
   if (!entry) {
     if (!open || openText === GONE) return
     openText = GONE
@@ -1012,7 +1019,7 @@ async function refreshDrawer() {
     // The job's own buttons sit at the end of its head, the same on every tab: they act on the job,
     // not on the document below.
     `<span class="d-actions">${hasChange(job) ? `<button class="rv-btn inline" data-review data-repo="${esc(repo.id)}" data-job="${esc(job.id)}">${icon('diff')}Review</button>` : ''}${
-      canCopyTakeover ? copyCliButton(repo.id, job.id, true, waitingCli ? 'Copy CLI command' : 'Take over in CLI') : ''}${
+      canCopyTakeover ? FactoryRunners.cliButton(repo, job) || copyCliButton(repo.id, job.id, true, waitingCli ? 'Copy CLI command' : 'Take over in CLI') : ''}${
       waitingCli ? '' : prNeedsHuman(job) ? pullRequestLink(job.pullRequest.url) : decisionLabel(job, repo, live) ? actionButton(job, repo, live, true) : ''}${
       DEMO_MODE || live || job.assignment ? '' : '<button type="button" class="btn ws-remove" data-delete-card>' + buttonLabel('trash','Delete card') + '</button>'}</span>`].join('')
   const waits = answerable(job, repo, live)
@@ -2105,6 +2112,7 @@ function setUpReply(repo, job) {
     R('reply-advice').innerHTML = ''
     loadConsultants(repo.id, job.actions.some(a => a.id === 'consult'))
     replyTarget = {...target, title: job.title, actions}
+    FactoryRunners.offer(repo, job, replyTarget)
   } else replyTarget.actions = actions
   const picker = R('reply-repo'), previous = same ? picker.value : ''
   R('reply-repo-label').hidden = !repositories?.length
@@ -2114,7 +2122,7 @@ function setUpReply(repo, job) {
   }
   const row = R('reply-actions')
   row.replaceChildren()
-  const showDiscard = interrupted && /unfinished work|worktree/i.test(job.note || '') && job.actions.some(a => a.id === 'resume')
+  const showDiscard = interrupted && (job.recovery || /unfinished work|worktree/i.test(job.note || '')) && job.actions.some(a => a.id === 'resume')
   for (const action of job.actions) {
     if (action.id === 'cancel' && showDiscard) {
       const look = REPLY_ACTIONS.discard
@@ -2142,6 +2150,7 @@ function setUpReply(repo, job) {
 // No action in the form can be taken twice, or while an agent is being asked.
 function lockReply() {
   const locked = replySending || replyAsking
+  R('runner-choice').disabled = locked
   for (const choice of R('reply-actions').children) choice.disabled = locked
   R('reply-consult').disabled = locked || !R('reply-agent').value
 }
@@ -2256,6 +2265,12 @@ replyForm.onsubmit = async (event) => {
   const choice = event.submitter, action = choice?.value, field = R('reply-repo-label').hidden ? R('reply-text') : R('reply-repo'), answer = field.value.trim(), error = R('reply-error')
   if (!replyTarget || !action || replySending || replyAsking) return
   error.textContent = ''
+  const selectedRunner = R('reply-runner').hidden ? '' : R('runner-choice').value
+  if (action === 'discard' && selectedRunner) {
+    error.textContent = 'Discard clears unfinished work and any saved recovery point. Choose Automatic or resume without discarding changes.'
+    return
+  }
+  const runner = (action === 'resume' || action === 'instructions') && selectedRunner || undefined
   if (action === 'resume' && answer) {
     error.textContent = 'You wrote instructions. Choose Resume with instructions to send them, or empty the box to resume as it was.'
     return
@@ -2267,13 +2282,16 @@ replyForm.onsubmit = async (event) => {
     return
   }
   const target = replyTarget
+  if (runner && (!await confirmAction({title: 'Resume on this runner?', icon: 'resume', tone: 'primary',
+    yes: 'Resume', no: 'Cancel', html: '<p><b>' + esc(R('runner-choice').selectedOptions[0].textContent) + '</b></p><p>'
+      + esc(R('runner-note').textContent) + '</p><p>If this runner goes offline before starting, stop the run to choose again.</p>'}) || target !== replyTarget)) return
   if (action === 'cancel' && !await confirmAction({title: 'Cancel this card?', icon: 'cancel', yes: 'Yes, cancel the card', no: 'No, keep it',
     html: `<p><b>#${esc(target.job.split('-')[0])} · ${esc(target.title)}</b></p>
       <ul><li>The card is closed for good and cannot be resumed.</li><li>Its branch and its files are kept. Nothing is merged.</li>${
       answer ? '<li>The text you wrote is not sent.</li>' : ''}</ul>`})) return
   if (action === 'discard' && !await confirmAction({title: 'Discard unfinished work and retry?', icon: 'rework', yes: 'Yes, discard & retry', no: 'No, keep files',
     html: `<p><b>#${esc(target.job.split('-')[0])} · ${esc(target.title)}</b></p>
-      <ul><li>Uncommitted changes and untracked files in the runner worktree are removed.</li><li>Already committed work on the card branch stays intact, and the step starts clean.</li>${
+      <ul><li>Uncommitted changes and untracked files in the runner worktree are removed. A saved recovery point will also be deleted.</li><li>Already committed work on the card branch stays intact, and the step starts clean.</li>${
       answer ? '<li>Your instructions will be sent with the retry.</li>' : ''}</ul>`})) return
   replySending = true
   lockReply()
@@ -2281,7 +2299,7 @@ replyForm.onsubmit = async (event) => {
     await once(choice, async () => {
       const res = await fetch('/api/workspace/answer', {method: 'POST',
         headers: {'Content-Type':'application/json', 'X-Kugg-Dashboard':'workspace'},
-        body: JSON.stringify({...replyRequest(target), answer, cancel: action === 'cancel', rework: action === 'rework', discardUnfinishedWork: action === 'discard', remember: R('reply-remember').checked})})
+        body: JSON.stringify({...replyRequest(target), runner, answer, cancel: action === 'cancel', rework: action === 'rework', discardUnfinishedWork: action === 'discard', remember: R('reply-remember').checked})})
       if (!res.ok) throw new Error(await res.text())
     })
     // Until the runner takes the answer, the question says it was sent instead of offering the form again.
@@ -2584,6 +2602,8 @@ document.addEventListener('click', async (e) => {
     if (show) purpose.closest('.board-row').querySelector('.board-row-purpose')?.scrollIntoView({block:'nearest'})
     return
   }
+  const resumeHere = e.target.closest('[data-resume-here]')
+  if (resumeHere) { e.stopPropagation(); FactoryRunners.showCommand(resumeHere); return }
   const copyCli = e.target.closest('[data-copy-cli]')
   if (copyCli) { e.stopPropagation(); copyToClipboard(takeoverCommand(copyCli.dataset.repo, copyCli.dataset.job), copyCli); return }
   const reply = e.target.closest('[data-reply]')

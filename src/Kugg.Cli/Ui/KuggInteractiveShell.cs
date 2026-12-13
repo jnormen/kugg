@@ -40,7 +40,10 @@ public sealed class KuggInteractiveShell(Func<CommandApp> appFactory)
 
         while (true)
         {
-            var pick = KuggPalette.Read(console, KuggCommandsIndex.Commands);
+            var target = Commands.ServerCommand.Summary(KuggConfig.Load());
+            var entries = KuggCommandsIndex.Commands.Select(entry => entry.Name == "server"
+                ? entry with { Description = target + " · Change" } : entry).ToArray();
+            var pick = KuggPalette.Read(console, entries);
             if (pick.ShouldExit) break;
 
             var tokens = Tokenize(pick.Line);
@@ -75,7 +78,7 @@ public sealed class KuggInteractiveShell(Func<CommandApp> appFactory)
         return 0;
     }
 
-    private static async Task EnsureFirstRunSetupAsync(IAnsiConsole console)
+    internal static async Task EnsureFirstRunSetupAsync(IAnsiConsole console)
     {
         if (!KuggMcpSetup.IsSetupNeeded()) return;
 

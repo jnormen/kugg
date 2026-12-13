@@ -17,6 +17,12 @@ Use the Kugg MCP tools. The configured factory does the work. Stay in the conver
 
 Pass the original request to `create_card` with the selected board, this session’s `cli` and the applicable repository details. Supply `reference` or `model` when requested. Use `team` only on explicit request. For an existing card, inspect `get_card` first. Use `take_over_card` for a requested takeover with the existing board and card IDs. Do not create a replacement. If creation times out, check `list_cards` before retrying.
 
+## Resume here
+
+For `/factory resume here <card> on <board> from <server> interruptedAt <timestamp>`, call `get_card` on that exact board and card. Confirm it offers `resume` and its `updated` instant still matches the copied timestamp. If anything differs, ask for a fresh command from Jobs. Never replace the copied timestamp or server with current values.
+
+Call `resume_card_here` with the copied `card`, `board`, `server` and `interruptedAt` unchanged. The personal runner on this computer gets one attempt. The existing card keeps its owner, repository and agent. Report the last accepted commit when available. Report recoverySavedAt and recoveryStatus when present. Only the last encrypted draft can follow a paired personal runner. Newer edits may remain local. Never ask for a pairing key. Direct the owner to the private kugg recovery prompt. If the tool is absent or refuses, explain why and stop. Never fall back to another tool, switch servers, discard work or start a replacement. On success follow this same card as usual.
+
 ## Follow through
 
 Share the card ID and URL. Follow the board and card returned by each turn, including handoffs.
