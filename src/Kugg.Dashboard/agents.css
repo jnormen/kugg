@@ -1,4 +1,4 @@
-.factory-rail [data-monitor=agents] svg,.ag-empty svg {fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.ag-empty svg {fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .factory-rail {overflow-y:auto;scrollbar-width:thin}
 .ag-stats,.ag-list,.ag-tool {border:1px solid var(--line);border-radius:14px;background:var(--panel);margin-bottom:20px;box-shadow:var(--shadow)}
 .ag-stats {display:grid;grid-template-columns:repeat(3,1fr) minmax(200px,1.3fr);padding:18px 0}

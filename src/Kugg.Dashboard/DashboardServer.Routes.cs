@@ -61,6 +61,14 @@ public sealed partial class DashboardServer
 
         foreach (var (path, asset) in StaticAssets)
             app.MapGet(path, () => TypedResults.Stream(EmbeddedResource(asset.Resource), asset.ContentType + "; charset=utf-8"));
+        // Register only the handbook screenshots shipped in this build.
+        const string screenshotPrefix = "Kugg.Dashboard.screenshots/";
+        foreach (var resource in typeof(DashboardServer).Assembly.GetManifestResourceNames())
+        {
+            if (!resource.StartsWith(screenshotPrefix, StringComparison.Ordinal)) continue;
+            var file = resource[screenshotPrefix.Length..];
+            app.MapGet("/guide/screenshots/" + file, () => TypedResults.Stream(EmbeddedResource("screenshots/" + file), "image/png"));
+        }
         foreach (var path in new[] { "/", "/index.html", "/demo" })
             app.MapGet(path, () => Result(Page(DashboardHtml())));
         app.MapGet("/guide", () => Result(Page(Kugg.Dashboard.GuideApi.GuidePage.Value)));

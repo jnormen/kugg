@@ -3,6 +3,7 @@
   /* Motion: a strong ease-out for anything that enters or answers a press. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     color-scheme: light;
+    --rail-icon-filter: brightness(.8) saturate(1.35);
     --bg: #f3f3f1; --panel: #ffffff; --lane: #e9e9e6; --card: #ffffff; --card-hover: #fafaf9; --sunken: #f1f1ef;
     --line: #dededa; --line-strong: #c9c9c4;
     --text: #1b1c1f; --muted: #5e6068; --faint: #656872;
@@ -23,6 +24,7 @@
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
+    --rail-icon-filter: none;
     --bg: #161719; --panel: #1d1e21; --lane: #202124; --card: #2a2b2f; --card-hover: #313237; --sunken: #232427;
     --line: #34353a; --line-strong: #44464c;
     --text: #ececee; --muted: #a5a7af; --faint: #9da2af;
@@ -39,6 +41,7 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
+      --rail-icon-filter: none;
       --bg: #161719; --panel: #1d1e21; --lane: #202124; --card: #2a2b2f; --card-hover: #313237; --sunken: #232427;
       --line: #34353a; --line-strong: #44464c;
       --text: #ececee; --muted: #a5a7af; --faint: #9da2af;

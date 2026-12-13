@@ -219,9 +219,14 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(page.Locator("#board .card")).ToHaveCountAsync(1);
         await Expect(page.Locator("#board .card")).ToHaveAttributeAsync("data-repo", reviewBoard);
         await page.Locator("[data-monitor=insights]").ClickAsync();
-        await page.Locator("[data-insights-tab=signals]").ClickAsync();
-        await Expect(page.Locator("#signal-board option")).ToHaveCountAsync(2);
-        await Expect(page.Locator("#signal-board option").Last).ToHaveAttributeAsync("value", reviewBoard);
+        var map = await page.RunAndWaitForResponseAsync(
+            () => page.Locator("[data-insights-tab=signals]").ClickAsync(),
+            response => new Uri(response.Url).AbsolutePath == "/guide/map");
+        Assert.True(map.Ok);
+        Assert.Equal(reviewBoard, System.Web.HttpUtility.ParseQueryString(new Uri(map.Url).Query)["id"]);
+        await Expect(page.Locator("#workspace")).ToBeHiddenAsync();
+        await Expect(page.Locator("#monitor-body select")).ToHaveCountAsync(0);
+        await Expect(page.Locator(".signal-stage ul")).ToHaveCountAsync(1);
         await page.Locator(".rail-foot [data-settings]").ClickAsync();
         await Expect(page.Locator("[data-edit-board]")).ToHaveAttributeAsync("data-edit-board", reviewBoard);
         await Expect(page.Locator("#monitor-body")).Not.ToContainTextAsync("Smoke repository");

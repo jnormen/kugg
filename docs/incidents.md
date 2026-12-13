@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Signals had a second board filter
+
+**What happened.** The header could show All boards while a local selection silently narrowed the map to one board.
+
+**Rule.** Use the header's board selection for Jobs, Boards and Insights. Verify the map and active cards after changing views and returning to All boards.
+
 ## A demo review both requested a decision and denied it was waiting
 
 **What happened.** The summary displayed the waiting stage, but the footer inferred the state from the absence of response actions.

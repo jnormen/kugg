@@ -143,6 +143,17 @@ article p,article li {
 article li {
   margin-bottom: .5rem;
 }
+article p:has(> a > img) { max-width: 100%; }
+article a:has(> img) { display: block; cursor: zoom-in; }
+article a > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: auto 16 / 10;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+article a:is(:hover, :focus-visible) > img { border-color: var(--accent); }
 article .diagram { margin: 18px 0; overflow-x: auto; }
 article .diagram svg { max-width: 100%; height: auto; }
 article pre {

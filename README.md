@@ -27,6 +27,10 @@ Describe a task in your terminal or agent chat. Kugg creates a card, runs the st
 
 A **workspace** groups repositories, boards and jobs. Try the demo board, build your own in the editor or define it in YAML. The CLI includes the dashboard, a local worker and an MCP bridge for Claude Code, GitHub Copilot CLI and Codex.
 
+[![Kugg board with three running cards, a question waiting in Needs you and a completed bug fix](docs/screenshots/board.png)](docs/screenshots/board.png)
+
+[Start a card](docs/workspace.md#start-a-card-from-jobs) · [Follow work across boards](docs/workspace.md#enterprise-demo) · [Answer a question](docs/workspace.md#ask-an-agent-before-you-answer) · [Edit a board](docs/workspace.md#edit-a-board-in-the-dashboard)
+
 ## Installation
 
 Install Kugg globally from the GitHub-hosted NuGet feed with the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0).
@@ -71,7 +75,7 @@ kugg run "Add pagination to the orders API"
 | `kugg skillopt install` | Install the optional SkillOpt tool in a private Python environment. Use `kugg skillopt check` to check PyPI. |
 | `kugg down` | Stop the local server and keep your boards and cards. |
 
-In **Jobs**, **Create** puts a card in the board’s configured entry column. Use **Copy CLI command** on a waiting card to start it from an agent CLI. The [MCP guide](docs/mcp.md) explains how live progress and questions appear in chat.
+In **Jobs**, **Create card** puts a card in the board’s configured entry column. Use **Copy CLI command** on a waiting card to start it from an agent CLI. The [MCP guide](docs/mcp.md) explains how live progress and questions appear in chat.
 
 > **Local use** · The server currently has no user login or per-runner credentials. Keep it on a trusted machine and bound to localhost. See the [deployment plan](docs/spec-delad-server.html#kvar).
 

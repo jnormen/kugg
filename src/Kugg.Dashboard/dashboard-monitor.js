@@ -7,7 +7,6 @@ const JOB_KINDS = [['needs', 'Needs you', 'warn'], ['running', 'Running', 'run']
   ['rejected', 'Rejected', 'stop'], ['cancelled', 'Cancelled', 'quiet'], ['done', 'Done', 'done']]
 // The jobs list opens on All: every job, newest first. The chips narrow it from there.
 const jobsShown = new Set(JOB_KINDS.map(([key]) => key))
-let signalBoard = ''
 let jobsEnter = false
 // The board shows every card; with one card picked, that card keeps its colour and the rest turn grey
 // and faint, still in place and still seen working.
@@ -43,19 +42,62 @@ const ACTION_ICON = {
 }
 const actionIcon = name => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ACTION_ICON[name] + '</svg>'
 
-// Filled icons for the menu tiles, on the same 24px grid. Kept apart from ICON for the same reason.
+// Each destination has a single icon in the navigation rail. Keep the paint IDs local
+// to this set and use the ordinary monochrome icons for controls inside a view.
+const menuGradient = (name, start, middle, end) => `<defs>
+  <linearGradient id="rail-${name}" x2=".35" y2="1">
+    <stop stop-color="${start}"/><stop offset=".6" stop-color="${middle}"/><stop offset="1" stop-color="${end}"/>
+  </linearGradient></defs>`
 const MENU_ICON = {
-  triggers: ICON.trigger,
-  boards: '<rect x="3" y="3" width="5" height="18" rx="1.5"/><rect x="9.5" y="3" width="5" height="12" rx="1.5"/><rect x="16" y="3" width="5" height="15" rx="1.5"/>',
-  jobs: '<rect x="3" y="4" width="4" height="4" rx="1"/><rect x="9" y="4" width="12" height="4" rx="1"/><rect x="3" y="10" width="4" height="4" rx="1"/>'
-    + '<rect x="9" y="10" width="12" height="4" rx="1"/><rect x="3" y="16" width="4" height="4" rx="1"/><rect x="9" y="16" width="8" height="4" rx="1"/>',
-  insights: '<path d="M11 3.05A9 9 0 1 0 20.95 13H11z"/><path d="M13 1.05V11h9.95A10 10 0 0 0 13 1.05z"/>',
-  connections: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
-  skills: '<path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/>',
-  memory: '<path d="M12 5a4 4 0 0 0-8 1 4 4 0 0 0-1 7 4 4 0 0 0 2 6 4 4 0 0 0 7 0V5a4 4 0 0 1 8 1 4 4 0 0 1 1 7 4 4 0 0 1-2 6 4 4 0 0 1-7 0M4 6q0 4 4 4m12-4q0 4-4 4M5 19q-1-4 3-5m11 5q1-4-3-5"/>',
-  agents: '<path d="M12 3v4M9 3h6M2 12v4m20-4v4"/><rect x="5" y="7" width="14" height="13" rx="4"/><path d="M9 12v2m6-2v2"/>',
-  settings: '<path d="M19.14 12.94a7.1 7.1 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54a7 7 0 0 0-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58a7.1 7.1 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32a.5.5 0 0 0 .59.22l2.39-.96a7 7 0 0 0 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96a.5.5 0 0 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/>',
-  guide: '<path d="M2 5.2C4.8 4 8.3 4.1 11 5.8v14.7c-2.7-1.5-6.2-1.6-9-.5z"/><path d="M22 5.2c-2.8-1.2-6.3-1.1-9 .6v14.7c2.7-1.5 6.2-1.6 9-.5z"/>',
+  jobs: menuGradient('jobs', '#86ddff', '#2673ff', '#2743cc') + `
+    <rect x="3" y="3" width="18" height="19" rx="4" fill="url(#rail-jobs)"/>
+    <rect x="8" y="1" width="8" height="5" rx="2" fill="#b9eaff"/>
+    <g stroke="white" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m6.6 10 1.1 1.1 2-2.5m-3.1 7 1.1 1.1 2-2.5M13 10h4M13 15.6h4"/></g>`,
+  boards: menuGradient('boards', '#6cffd1', '#00b9a1', '#087f96') + `
+    <g fill="url(#rail-boards)">
+    <rect x="1" y="2.5" width="6.1" height="19.5" rx="1.9"/>
+    <rect x="8.95" y="2.5" width="6.1" height="12" rx="1.9"/>
+    <rect x="16.9" y="2.5" width="6.1" height="16.5" rx="1.9"/></g>
+    <path d="M3.3 6h1.5m6.45 0h1.5m6.5 0h1.5" stroke="#f4fffb" stroke-width="1.8" stroke-linecap="round"/>`,
+  insights: menuGradient('insights', '#e9a1ff', '#aa65ff', '#5d38c8') + `
+    <path d="M10.9 2.4A10 10 0 1 0 21.6 14H11Z" fill="url(#rail-insights)"/>
+    <path d="M13 1v10.8h10A11 11 0 0 0 13 1" fill="#efa0fc"/>
+    <path d="M11 14 5.2 20.7A10 10 0 0 0 21.6 14Z" fill="#7856ea"/>`,
+  agents: menuGradient('agents', '#94f7fe', '#23b2ff', '#3e56da') + `
+    <g fill="url(#rail-agents)">
+    <rect x="0" y="10" width="24" height="7" rx="2.3"/>
+    <rect x="2.3" y="5.8" width="19.4" height="15.3" rx="5.4"/></g>
+    <path d="M12 6V3" stroke="#85defb" stroke-width="2"/>
+    <circle cx="12" cy="2.5" r="2" fill="#bbfaff"/>
+    <rect x="5" y="9" width="14" height="8" rx="3.5" fill="#12396a"/>
+    <path d="M9 12v2m6-2v2" stroke="#9afffc" stroke-width="2" stroke-linecap="round"/>`,
+  skills: `
+    <g stroke-linejoin="round" stroke-width="1.2">
+    <path d="m2 17 10-5 10 5-10 5z" fill="#d74e40" stroke="#d74e40"/>
+    <path d="m2 12 10-5 10 5-10 5z" stroke="#ff883a" fill="#ff883a"/>
+    <path d="m2 7 10-5 10 5-10 5z" stroke="#ffbd58" fill="#ffcc72"/></g>
+    <path d="m12 4 1 2 3 1-3 1-1 2-1-2-3-1 3-1Z" fill="white"/>`,
+  memory: menuGradient('memory', '#ffb3da', '#ef5eaa', '#a72ec2') + `
+    <path d="M11.25 5a4 4 0 0 0-7.8 1.5 5 5 0 0 0-.8 8.5 4.7 4.7 0 0 0 8.6 4ZM12.75 5a4 4 0 0 1 7.8 1.5 5 5 0 0 1 .8 8.5 4.7 4.7 0 0 1-8.6 4Z" fill="url(#rail-memory)"/>
+    <path d="M4.6 6.3q0 3.5 3 3.5m-4 5.7q1-3 4-2m11.8-7.2q0 3.5-3 3.5m4 5.7q-1-3-4-2" stroke="#ffcfed" stroke-width="1.7" fill="none" stroke-linecap="round"/>`,
+  connections: `
+    <defs><linearGradient id="rail-connections" x2="0" y2="1"><stop stop-color="#65c6ff"/><stop offset="1" stop-color="#937bff"/></linearGradient></defs>
+    <g transform="rotate(42 12 12)" fill="none" stroke-width="3.2" stroke-linecap="round">
+    <path d="M7.5 10V6.6a4.5 4.5 0 1 1 9 0V10" stroke="#65c6ff"/>
+    <path d="M7.5 14v3.4a4.5 4.5 0 1 0 9 0V14" stroke="#937bff"/>
+    <path d="M12 8.8v6.4" stroke="url(#rail-connections)"/></g>`,
+  triggers: menuGradient('triggers', '#fff598', '#ffc02f', '#ff702b') + `
+    <path d="M12.5 1 3 12.5q-1.2 1.5.7 1.5h6.5L8 22q-.3 2 1.5.5L21 9q1-1.5-.8-1.5h-6L17 1z" fill="url(#rail-triggers)"/>
+    <path d="M3.3 13.5h11.3L8.3 22 10 14Z" fill="#ff9928"/>`,
+  guide: menuGradient('guide', '#9be8f9', '#419acb', '#5464ac') + `
+    <path d="M2 5q5-2 9 0v16q-4-2-9 0zM22 5q-5-2-9 0v16q4-2 9 0Z" fill="url(#rail-guide)"/>
+    <path d="M4 3q4-1.8 7 1v14q-3-2-7-1zM20 3q-4-1.8-7 1v14q3-2 7-1z" fill="#b4eafa"/>
+    <path d="M16 2h3v7l-1.5-1.5L16 9z" fill="#3896d3"/>`,
+  settings: menuGradient('settings', '#e3edf8', '#94a4bc', '#586881') + `
+    <g fill="url(#rail-settings)" fill-rule="evenodd">
+    <path d="M19.14 12.94a7.1 7.1 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54a7 7 0 0 0-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58a7.1 7.1 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32a.5.5 0 0 0 .59.22l2.39-.96a7 7 0 0 0 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96a.5.5 0 0 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></g>
+    <circle cx="12" cy="12" r="4.3" stroke="#717f9c" stroke-width="1.6" fill="none"/>`,
   widen: '<path d="M5.6 5.4 12.2 12l-6.6 6.6-1.6-1.6 5-5-5-5z"/><path d="M12.6 5.4 19.2 12l-6.6 6.6-1.6-1.6 5-5-5-5z"/>',
 }
 const menuIcon = name => '<svg viewBox="0 0 24 24" aria-hidden="true">' + MENU_ICON[name] + '</svg>'
@@ -172,7 +214,7 @@ function initMonitor() {
   const rail = $('factory-rail'), slider = $('rail-slide')
   const views = [...document.querySelectorAll('[data-monitor]')].map(link => link.dataset.monitor)
   const settings = [...document.querySelectorAll('[data-setting]')].map(link => link.dataset.monitor)
-  // Collapsed, a tile shows no name: its name is its tooltip and its accessible name.
+  // Collapsed links retain both a tooltip and an accessible name.
   for (const link of rail.querySelectorAll('a')) {
     const label = link.textContent
     link.innerHTML = '<span class="rail-tile">' + menuIcon(link.dataset.monitor || link.dataset.icon) + '</span><span class="rail-name">' + esc(label) + '</span>'
@@ -339,18 +381,9 @@ function renderMonitor(jobs) {
   $('monitor-controls').inert=signals
   if(signals){
     const host=$('monitor-body')
-    if(!host.querySelector('[data-signal-network]')) {
-      setHtml(host,insightTabs()+'<label class="repo-select signal-picker"><span>Signal map</span>'
-        +'<select id="signal-board"></select></label><section data-signal-network aria-label="Board network"></section>')
-      $('signal-board').onchange=event=>{signalBoard=event.target.value;renderMonitor(visible())}
-    }
-    const maps=sources.filter(r=>r.workspaceId || (DEMO_MODE && r.boardId))
-    if(!maps.some(r=>r.id===signalBoard)) signalBoard=''
-    setHtml($('signal-board'),'<option value="">All boards</option>'+maps.map(r=>
-      '<option value="'+esc(r.id)+'">'+esc(ownerName(r)+' / '+(r.workspaceName||r.workspaceId||r.boardId))+'</option>').join(''))
-    $('signal-board').value=signalBoard
-    FactorySignals.showGlobal(host.querySelector('[data-signal-network]'),maps.filter(r=>!signalBoard || r.id===signalBoard),
-      jobs,selectedRepo,signalBoard||selectedWorkspace,now(),DEMO_MODE)
+    if(!host.querySelector('[data-signal-network]'))
+      setHtml(host,insightTabs()+'<section data-signal-network aria-label="Board network"></section>')
+    FactorySignals.showGlobal(host.querySelector('[data-signal-network]'),sources,jobs,selectedRepo,selectedWorkspace,now(),DEMO_MODE)
     return
   }
   FactorySignals.closeGlobal()

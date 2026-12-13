@@ -1,4 +1,3 @@
-.factory-rail :is([data-monitor=connections],[data-monitor=triggers]) svg {fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 #cx-view {overflow-wrap:anywhere}
 .cx-entry,.cx-list button {display:flex;align-items:center;gap:12px}
 .cx-facts {display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,2fr);gap:10px 20px;font-size:14px}

@@ -275,6 +275,7 @@ internal sealed class GuideApi(DashboardContext context)
     internal static readonly Lazy<string> GuidePage = new(() =>
     {
         var markdown = DashboardHtml("workspace.md")
+            .Replace("(screenshots/", "(/guide/screenshots/")
             .Replace($"(http://localhost:{DashboardAddress.DefaultPort}/icons)", "(/icons)")
             .Replace($"(http://localhost:{DashboardAddress.DefaultPort}/#view-editor)", "(/#view-editor)")
             .Replace("(../AGENTS.md)", "(/guide/source/factory-contract.md)")
@@ -285,7 +286,10 @@ internal sealed class GuideApi(DashboardContext context)
             .Replace("(../src/Kugg.Core/Boards/Template/)", "(/guide/source/steps)");
         var pipeline = new MarkdownPipelineBuilder().UsePipeTables()
             .UseAutoIdentifiers(AutoIdentifierOptions.GitHub).DisableHtml().Build();
-        return DashboardHtml("guide.html").Replace("<!-- handbook -->", Markdown.ToHtml(markdown, pipeline));
+        // The flow map and the editor frame share this document with the handbook.
+        var handbook = Markdown.ToHtml(markdown, pipeline)
+            .Replace("<img src=\"/guide/screenshots/", "<img loading=\"lazy\" src=\"/guide/screenshots/");
+        return DashboardHtml("guide.html").Replace("<!-- handbook -->", handbook);
     });
 
     internal static (int, string, byte[]) GuideSource(string path, bool browse, Func<string, (int, string, byte[])> page)

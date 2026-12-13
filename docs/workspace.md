@@ -6,10 +6,11 @@ With `kugg start` running, the [board editor](http://localhost:5171/#view-editor
 
 ## How-to guides and FAQ
 
-Use the **?** beside an editor heading to open the relevant instructions in a new tab. Your draft stays open in the dashboard.
+Use the **?** beside an editor heading to open the relevant instructions in a new tab. Your draft stays open in the dashboard. Select any screenshot to open it at full size.
 
 | I want to… | Start here |
 | --- | --- |
+| Follow a card | [Find a job](#explore-your-own-flow) · [Create a card](#start-a-card-from-jobs) · [See the boards in Signals](#enterprise-demo) · [Answer a question](#ask-an-agent-before-you-answer) |
 | Set up a team workspace | [Choose storage](#workspaces-own-the-boards) · [Connect a repository](#connect-a-repository) · [Control template updates](#templates-and-updates) |
 | Try a workflow safely | [Create a board](#create-or-copy-a-board) · [Edit a column or step](#edit-a-board-in-the-dashboard) · [Test a route](#test-a-route-on-your-board) |
 | Choose where new cards enter | [Manage triggers across boards](#manage-workspace-triggers) · [Check source rules](#where-new-cards-come-in) |
@@ -80,6 +81,10 @@ Open **Workspaces** and choose a name to see its **Jobs**, or choose **Boards** 
 
 On large screens the menu starts expanded. Use the control at the bottom to remember a different desktop preference. On a phone, choose **Menu** to see the labels. **Jobs**, **Boards**, **Insights**, **Agents**, **Skills**, **Memory**, **Connections** and **Triggers** share the selected workspace. **Guide** and **Settings** stay at the bottom. The guide lists this workspace’s boards and opens the flow map for the selected board when the choice is unambiguous.
 
+In this example, **Needs you** brings five jobs to the top. Choose **Respond** on #009 to [answer the question](#ask-an-agent-before-you-answer), or **Review** on #008 to inspect the change.
+
+[![Jobs with Respond beside a specification question and Review beside a request to check test coverage](screenshots/jobs.png)](screenshots/jobs.png)
+
 | View | How to use it |
 | --- | --- |
 | Jobs | Choose **New card** to [create a job](#start-a-card-from-jobs). The form is open when the list is empty. **Recent jobs** puts **Needs you** first, newest first within each group. Choose **Respond** to answer in place or select the title to locate the card on its board. On phones, **More filters** reveals the remaining states. |
@@ -98,7 +103,7 @@ On large screens the menu starts expanded. Use the control at the bottom to reme
 | Triggers | [Define and preview a trigger](#manage-workspace-triggers), then link it from a column. **Used by** shows published links and draft changes. |
 | New card | **New card** on a selected board opens **Jobs** with that board chosen. The form creates a card in the column with the `dashboard` trigger. When the card says **Waiting for CLI**, select **Copy CLI command** and paste it into your agent CLI to take over. If the board needs a repository and none is attached, the form offers **From your CLI on takeover**. A board with `repository: none` has no repository picker. |
 | Run log | In a card's **Runs & cost** tab, **log** next to a run opens what that agent did. Open it when a step failed or stalled. |
-| Signals | Open **Insights → Signals** to see the selected boards, their columns and steps, agents, instructions, skills and memory, even while idle. Routes between boards connect their graphs. Each running card sends its own coloured pulses through the shared nodes when a member starts, a prompt uses a file, or its CLI reports a tool call or path. Open **Map key** for the colours and line styles. Pick a file to see which configuration files link to it or which tool reported using it. Scroll or pinch to zoom, drag to pan, and click the zoom percentage to fit all boards. Dashed links show configured transfers between boards. |
+| Signals | Open **Insights → Signals** to see the board network, including columns, steps, agents, instructions, skills and memory, even while idle. Use the board selector in the header to show one board or **All boards**. Jobs, Boards and Insights share this selection. Routes between boards connect their graphs. Each running card sends its own coloured pulses through the shared nodes when a member starts, a prompt uses a file, or its CLI reports a tool call or path. The legend shows the node colours. Open **How to read the map** for line styles and controls. Pick a file to see which configuration files link to it or which tool reported using it. Scroll or pinch to zoom, drag to pan, and click the zoom percentage to fit all boards. Dashed links show configured transfers between boards. |
 
 In **Board & skills**, each skill shows the agent and configured model preferences. **Inherit job model** means the model comes from the job or the agent tool's default. A box groups the members running in parallel or in sequence. A cross-board outcome connects to the selected step on the receiving board's row below. Select the handoff and choose **Follow to** to trace it. Shared destinations and cycles reuse the same board row. **Fit** shows the full network.
 
@@ -111,11 +116,19 @@ Open **Flow map** in the guide and select your board in the left menu. **Edit bo
 3. Choose **Create card** or press Ctrl+Enter. If creation cannot be confirmed, choose **Refresh jobs** and check for the card before retrying.
 4. Choose **Copy CLI command** and run it in a compatible agent CLI such as Codex in the target repository. A teammate with access to that workspace and repository can also take over. The card waits until someone starts it.
 
+Before you create the card, read the destination under the request. Here, `SD-42` is the reference. The card enters **Orchestrator → Intake**.
+
+[![New card for a truncated export row, with SD-42 in Reference and Auto checkpoints off](screenshots/new-card.png)](screenshots/new-card.png)
+
 If live updates disconnect, the header shows the last successful refresh. Wait for reconnection before relying on the latest state.
 
 ## Enterprise demo
 
 A fresh **Demo Workspace** inherits the **Enterprise** template. Open **Boards › All boards** to see its three boards. To make your own copy, choose **New workspace › Start with › Enterprise template · 3 boards**. Leave **Inherit template updates** unchecked to keep your changes through upgrades.
+
+Open **Insights → Signals** and choose **All boards** in the header. Follow the dashed arrows from **Orchestrator** to the two receiving boards. Select a single board in the header to inspect its steps.
+
+[![Signals showing Orchestrator, Bug Factory and Dark Factory connected by dashed handoff arrows](screenshots/signals.png)](screenshots/signals.png)
 
 Use **Jobs** with **All boards** selected, or start a card from an agent CLI. Only **Orchestrator** accepts new cards. Its **Intake** checks scope, rejects duplicates and records the type. Supply a prefix such as `bug:` to set the type yourself. **Triage** checks the evidence and chooses an outcome. The Step document maps that outcome to a board and step.
 
@@ -340,6 +353,10 @@ In your workspace, choose **Settings › Overview › New board**. Give the boar
 
 The editor shows each step as a card listing its members and where each outcome leads. Select a column or a step to edit it in the panel. To return to board settings, click the space between or around the columns, or choose the board's name at the top of the panel. Drag the panel's edge to make it wider, or move the edge with the arrow keys.
 
+The outline around **Orchestrator** means the board is selected. Choose **Intake** to change the column settings, or **Route by card type** to edit the step.
+
+[![Board editor with Orchestrator selected, Intake and Triage in the middle and board settings on the right](screenshots/board-editor.png)](screenshots/board-editor.png)
+
 | Part | What you set |
 | --- | --- |
 | Board settings | Name, whether cards use a Git repository, start step, the step visits and the spend after which a card stops for you. |
@@ -539,6 +556,8 @@ A **trigger** describes what can start a job. Open **Triggers** to see the avail
 
 **Set up the trigger first.** Choose **Triggers → Add trigger → When an issue matches**. The same form opens. Choose **Save trigger**, then check its name on a column when ready. **Unlinked** means no column has selected it yet. Choose **Link to column**, select a board and a receiving column, then **Show in draft**. Check the highlighted trigger and publish to apply the link. Opening a link alone leaves the draft unchanged.
 
+[![Link POS bugs with Orchestrator as the board, Intake as the receiving column and Show in draft as the next action](screenshots/link-trigger.png)](screenshots/link-trigger.png)
+
 **Preview only.** Kugg stores the interval for future polling. Saving or publishing does not start a listener or create a card. Manual previews require authentication for each read.
 
 **Where do I choose a repository?** Choose it for the job when needed. A trigger only describes the source. A board that performs analysis can work without a repository.
@@ -604,6 +623,10 @@ Open **Connections → Add connection** in the workspace that will use the proje
 2. Paste it into **Site or project link** and choose **Use link**. Kugg requests the Cloud ID using only the site name. It reads the project key from the link when available.
 3. Check the Cloud ID and project key. If you pasted only the site address, type the key yourself. For manual setup, [find the Cloud ID](https://support.atlassian.com/jira/kb/retrieve-my-atlassian-sites-cloud-id/) by opening `/_edge/tenant_info` on your Jira site and copying the value of `cloudId`.
 4. Check the name and ID, then choose **Save connection**. Continue to [Test access](#test-access-to-a-project).
+
+In this example, the issue key `SD-42` gives you the project key `SD`. Use the Cloud ID returned for your own site. Enter credentials only when you test access.
+
+[![Add connection for Jira Cloud showing an example issue link, connection ID store-dev and project key SD](screenshots/jira-cloud.png)](screenshots/jira-cloud.png)
 
 ### Set up Azure DevOps
 
@@ -928,6 +951,10 @@ Model IDs start with a letter or digit and may contain letters, digits, dots, un
 
 Open **Skills** in the sidebar and choose a board. **Active** shows the version the board would use for each skill ID. **Used in** shows actual assignments. The list identifies each source. **Source** switches between versions. The path above the title follows the selected file. Shared dashboards show paths relative to Kugg home or the repository.
 
+Here, **Orchestrator** is selected, but the **Decision record** skill belongs to **Demo Workspace**. Check **Source** and the path before editing a file other boards share.
+
+[![Skills showing the active workspace copy of Decision record and its path under workspaces/demo-workspace/skills](screenshots/skills.png)](screenshots/skills.png)
+
 | Source in priority order | Who uses this version? |
 | --- | --- |
 | Board | Only the selected board. A board copy takes priority over every other version. |
@@ -1169,7 +1196,9 @@ Memory belongs to a board, not to a step. Write the decision so it says when it 
 
 ### Ask an agent before you answer
 
-The answer form of a waiting card has a section **Not sure? Get advice from an agent first**. Open it, choose one of the board's agents, for example the architect, and select **Get advice**. No agent is chosen for you, and you do not need to write anything first. The agent reads the card, the question and the change so far, and writes `consult-<visit>-<agent>.md` in the job folder with a recommendation, the options and a draft answer. The section shows that the agent is being asked, lets you stop it, and shows the advice when it arrives. You can close the window meanwhile: the advice is saved on the card. **Use as draft answer** puts the draft into your answer for you to edit, below anything you already wrote.
+In **Jobs**, choose **Respond** to open the card's **Conversation**. Expand **Not sure? Get advice from an expert first**, choose an expert such as the architect and select **Get advice**. No agent is chosen for you, and you do not need to write anything first. The agent reads the card, the question and the change so far, and writes `consult-<visit>-<agent>.md` in the job folder with a recommendation, the options and a draft answer. The section shows that the agent is being asked, lets you stop it, and shows the advice when it arrives. You can close the window meanwhile: the advice is saved on the card. **Use as draft answer** puts the draft into your answer for you to edit, below anything you already wrote.
+
+[![Conversation on card 009 showing the specification question, the architect consultation and the answer field](screenshots/respond.png)](screenshots/respond.png)
 
 The advice never moves the card. You still choose **Send answer** or **Request changes**. The agent runs read-only with its own models, comes from the board as it is now, and its run counts in the card's cost. One question takes at most three consultations.
 
@@ -1187,6 +1216,10 @@ The Dark Factory board comes from the template shipped in the CLI. It is an exam
 ```text
 intake → spec → build → gate → mutation (off) → acceptance → review → docs → pr → approve → merge → merged
 ```
+
+The board groups related steps into columns. In this example, three cards are running and **Needs you** holds a question you can open with **Read question and respond**.
+
+[![Dark Factory board showing Build & Test, Review, Approve, Needs you and Done](screenshots/board.png)](screenshots/board.png)
 
 Every accepted card goes through spec. `FAIL` from gate and `CHANGES` from review or approve return the card to build.
 

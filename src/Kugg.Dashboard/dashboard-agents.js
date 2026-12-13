@@ -82,7 +82,7 @@ const FactoryAgents = (() => {
       <div>Scheduled<strong>${agents.filter(a=>a.next).length}</strong></div>
       <div>Needs attention<strong class="${issues?'ag-error':''}">${issues}</strong></div>
       <div>Next run · your time<strong>${time(next)}</strong></div></section>
-      <section class="ag-list">${agents.length?agents.map(row).join(''):`<div class="ag-empty">${menuIcon('agents')}
+      <section class="ag-list">${agents.length?agents.map(row).join(''):`<div class="ag-empty">${icon('bot')}
         <h2>Run a task on its own</h2><p>Write instructions in AGENT.md, choose a model and run manually or on a schedule.</p>
         ${button('new','Create your first agent','primary')}</div>`}</section>
       ${local?`<section class="ag-tool"><div><strong>SkillOpt Sleep</strong> <small>${tool}</small>
