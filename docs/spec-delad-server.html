@@ -144,7 +144,7 @@ li[id] { scroll-margin-top:78px }
 <li id="gitplan"><div><a href="#yaml">Git för tavlor och tjänster</a><small>Tavelversioner finns, teamflöde öppet</small></div>
 <div><p>Prova valbara repon via GitHub App eller Azure Repos. För gemensamma tavlor, testa PR-granskning av YAML, publicering, versionshistorik och återställning. En trasig version ska lämna den senaste fungerande aktiv. Pågående kort behåller sin version.</p><small>Behöver <a href="#beslut-git">ägarbeslut</a>, en provgren och avgränsade rättigheter. Prova lokalt före delad publicering. <a href="#gitgranskning">Jämför källor</a></small></div></li>
 <li id="identitet"><div><a href="#delad-drift">Identitet och behörigheter</a><small>Återstår · M8</small></div>
-<div><p>Prova OIDC i Aspire för webb och MCP. Inför återkallningsbar identitet per arbetare, åtkomst per arbetsyta och skydd för filer, aktiva anslutningar och direkta anrop. Visa att ett team nekas åtkomst till ett annat.</p><small>Behöver <a href="#beslut-drift">val av pilotmiljö och identitet</a>. Lokal fillagring ska fungera fristående.</small></div></li>
+<div><p>Stöd både <a href="#identitetsval">Keycloak och Microsoft Entra ID</a>. Kör samma behörighetsprov för webb och MCP med båda. Inför återkallningsbar identitet per arbetare och skydda arbetsytor, filer, aktiva anslutningar och direkta anrop.</p><small>Lokala prov kan börja i Aspire. För slutprovet behövs <a href="#beslut-drift">pilotmiljö och testtenant</a>. Lokal fillagring ska fungera fristående.</small></div></li>
 <li id="delatprov"><div><a href="#byte-av-dator">Två datorer och Git</a><small>Byggt, driftprov kvar · M7</small></div>
 <div><p>Bryt nätet före och efter push. Verifiera accepterad commit, utgången reservation, gammal rapport, oväntad ändring på fjärrgrenen och återställning från krypterad kopia. Kontrollera att endast ett försök får lämna resultat.</p><small>Behöver <a href="#identitet">skyddad åtkomst</a> för prov mellan datorer, två kloner och riktiga Git-rättigheter. <a href="#k-regler">Runnerkontrakt</a></small></div></li>
 <li id="teamprov"><div><a href="#drift">Säker teamkörning</a><small>Teamkö finns, isolering återstår · M8</small></div>
@@ -192,7 +192,7 @@ li[id] { scroll-margin-top:78px }
 <ul>
 <li><strong>Produktprov.</strong> Vilket kundbehov, vilken produktägare och vilket mätbart utfall ska Discovery utgå från? Vilket team och ärendesystem provar vi i <a href="#arendepilot">ärendepiloten</a>?</li>
 <li id="beslut-larm"><strong>Övervakning.</strong> Ska första driftprovet använda Prometheus med Alertmanager eller Azure Monitor med Application Insights? Vilka arbetsytor får exportera data, hur länge sparas de och vem ska få larm? Vilka gränser gäller per tavla och modell? Behövs en delad budget utöver dagens gräns per kort?</li>
-<li id="beslut-drift"><strong>Delad drift.</strong> Var körs första skyddade installationen? Vilken identitetsleverantör kan teamet prova för både webb och MCP? Keycloak i Aspire är ett förslag. Vilken befintlig installation får användas för ett återställningsprov på en kopia?</li>
+<li id="beslut-drift"><strong>Delad drift.</strong> Var körs första skyddade installationen och vilken av <a href="#identitetsval">de två leverantörerna</a> ska piloten använda? Vilken Entra-testtenant och vilka MCP-klienter får vi prova med? Vilken befintlig installation får användas för ett återställningsprov på en kopia?</li>
 <li id="beslut-git"><strong>Git och Memory.</strong> Ska teamet granska gemensamma tavlor i ett eget repo? Ska editorn skapa en PR? Vilka inställningar får ett tjänsterepo ändra, hur versionsbinds externa skills och vem får publicera eller återställa en version? Ska stående beslut godkännas av tavelägaren eller granskas via PR? <a href="#fragor">Fråga 1–6</a> · <a href="#minnesbeslut">Fråga 19</a></li>
 <li><strong>Arbetare och fel.</strong> Vem får överta ett jobb, med vilket konto och i vilken miljö? Ska tre förlorade reservationer fortsatt ge Failed eller ska ägaren få en fråga? Vilka krav gäller för PR och leverans i den valda mallen? <a href="#utforarfragor">Fråga 7–9</a></li>
 <li><strong>Underhåll och automation.</strong> Ta <a href="#pilotbeslut">de fem pilotfrågorna</a> i respektive etapp. Fråga separat om behörighet över arbetsytor före delkort mellan team.</li>
@@ -235,7 +235,7 @@ li[id] { scroll-margin-top:78px }
 <h3 id="lagen">Förslag till två driftlägen</h3>
 <div class="pair">
 <div><strong>Lokalt på egen dator</strong><p>Starta utan inloggning med filer och en lokal arbetare. Inga konton, Keycloak eller PostgreSQL behövs. Tillåt läget endast när tjänsten är åtkomlig via loopback på en betrodd dator. Behåll kontroller av värd och ursprung.</p></div>
-<div class="alt"><strong>Skyddat på egen dator eller i ett team</strong><p>Kräv verifierad identitet och pröva varje användares och arbetares rättigheter på servern. Använd alltid detta läge vid åtkomst över nätet. Föreslagen utvecklingsmiljö i Aspire omfattar även PostgreSQL och Keycloak.</p></div>
+<div class="alt"><strong>Skyddat på egen dator eller i ett team</strong><p>Kräv verifierad identitet och pröva varje användares och arbetares rättigheter på servern. Använd alltid detta läge vid åtkomst över nätet. Välj <a href="#identitetsval">Keycloak eller Microsoft Entra ID</a> för installationen. Prova även PostgreSQL i Aspire.</p></div>
 </div>
 <p><strong>Prova gränsen mellan lägena.</strong> Koppla bort identitetstjänsten och databasen. Det lokala filläget ska fortfarande starta. Neka delad start med avstängd inloggning. Saknad konfiguration eller avbrott i skyddat läge får aldrig öppna anonym åtkomst. Prova också en container med porten publicerad enbart på värddatorns loopback.</p>
 <h3>Gemensam arbetsmodell</h3>
@@ -248,7 +248,7 @@ flowchart TD
   Aspire --&gt; Local["Lokal Kugg-server&lt;br/&gt;Endast egen dator"]
   Aspire --&gt; Protected["Skyddad Kugg-server&lt;br/&gt;Behörighet per arbetsyta"]
   Local --- Files["Lokala filer"]
-  Protected --- IdP["OIDC&lt;br/&gt;Förslag · Keycloak"]
+  Protected --- IdP["Webb via OIDC · MCP via OAuth&lt;br/&gt;Keycloak eller Microsoft Entra ID"]
   Protected --- Data["EF Core och Npgsql&lt;br/&gt;PostgreSQL"]
 </pre>
 <figcaption>Föreslagen utvecklingsmiljö. Båda lägena använder samma dashboard, CLI, MCP och körprotokoll för arbetare. Det skyddade läget ska gå att prova på en enda dator.</figcaption>
@@ -352,13 +352,29 @@ flowchart TD
 <p>Prova följande två delar med Aspire. Teknikvalen är förslag och behöver utvärderas tillsammans med <a href="#lagen">de två driftlägena</a>.</p>
 <div class="pair">
 <div><strong>Identitet och behörigheter</strong>
-<p>Utvärdera Keycloak som identitetsleverantör via OpenID Connect (OIDC). Låt Kugg besluta om åtkomst till arbetsytor och tavlor oberoende av leverantör.</p>
+<p>Erbjud <a href="#identitetsval">två färdiga val för inloggning</a>. Låt Kugg besluta om åtkomst till arbetsytor och tavlor oberoende av leverantör.</p>
 <p>Verifiera användaren i webben och MCP, och ge varje arbetare en egen identitet som kan spärras. Pröva läsning, ändring och administration per arbetsyta och tavla. Begränsa även filer, signaler, sökningar och summeringar på servern.</p>
 <p><strong>Godkänt när</strong> två användare med olika rättigheter ser rätt data även via direktlänkar och API. En spärrad arbetare ska nekas nya uppdrag. En indragen rättighet ska slå igenom även på en öppen anslutning. Se <a href="#drift">säkerhetskraven</a>.</p></div>
 <div class="alt"><strong>Databas och återställning</strong>
 <p>Prova PostgreSQL via Entity Framework Core (EF Core) med Npgsql. Behåll filer för lokal drift. Migrera kort, tavelversioner, händelser och uppdrag för delad drift. Spara aviseringsposter i samma transaktion som ändringen. Låt SignalR förmedla att ny data finns.</p>
 <p><strong>Godkänt när</strong> en import och återläsning från backup bevarar historik, rapporter och versionskopplingar. Avbryt mellan sparande och avisering. Efter omstart ska klienterna hitta ändringen och ett väntande kort fortsätta en gång. Se <a href="#lagring">datamodellen</a>.</p></div>
 </div>
+<h3 id="identitetsval">M8 · Välj Keycloak eller Microsoft Entra ID <span class="tag warn">Planerat</span></h3>
+<p>En administratör väljer en leverantör per Kugg-installation. Webb och MCP använder samma val. Tavlor, mallar och skills behöver inga inställningar för inloggning. Båda leverantörerna stöder enkel inloggning (SSO), där en befintlig inloggning kan återanvändas mellan appar.</p>
+<p><strong>Föreslagen inställning</strong> är <code>Identity__Provider</code> med värdet <code>Keycloak</code> eller <code>Entra</code>. Vanlig lokal start på loopback ska fungera som i dag. När utvecklaren väljer skyddad lokal körning i Aspire föreslås Keycloak som standard. I delad drift krävs ett uttryckligt val. Stoppa skyddad start vid okänt val eller ofullständig konfiguration. Byt aldrig automatiskt leverantör eller öppna anonym åtkomst vid fel.</p>
+<div class="scroll"><table>
+<thead><tr><th>Prov i ordning</th><th>Vad ska vi lära oss?</th><th>Genomförande</th></tr></thead>
+<tbody>
+<tr><td>1 · Keycloak i Aspire</td><td>Fungerar inloggning och behörigheter med standardprotokollen?</td><td>Starta <a href="https://aspire.dev/integrations/security/keycloak/">Keycloak i Aspire</a> med två testanvändare i olika team. Prova OpenID Connect (OIDC) för webben och OAuth för MCP över HTTP. Återanvänd proven vid varje nytt leverantörsval.</td></tr>
+<tr><td>2 · Entra lokalt</td><td>Kan vi prova Entra-specifika token och roller utan molnåtkomst?</td><td>Jämför <a href="https://github.com/cmaneu/entra-local">Entra Local</a> och <a href="https://www.nuget.org/packages/Agentics.Extensions.Aspire.MicrosoftTenant">Agentics</a> med en riktig MCP-klient. Välj en emulator om den klarar flödet. Tillåt den bara med ett särskilt utvecklingsval på loopback och fiktiva konton. Dokumentera luckorna.</td></tr>
+<tr><td>3 · Riktig Entra-testtenant</td><td>Fungerar organisationens SSO, samtycke, MFA och villkorsstyrda åtkomst med våra klienter?</td><td>Verifiera appregistreringar, returadresser, tenant, målgrupp, delegerade rättigheter och approller. Prova både tillåten och nekad åtkomst före drift. <a href="https://aspire.dev/integrations/security/microsoft-entra-id/">Aspires Entra-integration</a> kan använda riktiga registreringar. En emulator räcker inte för detta prov.</td></tr>
+</tbody></table></div>
+<p><strong>Godkänt för båda leverantörerna</strong> när samma prov ger förväntat resultat med Keycloak och en riktig Entra-testtenant. Anteckna klient, version, miljö och utfall per prov.</p>
+<ul>
+<li><strong>Webb.</strong> Prova inloggning, återanvändning av en SSO-session, utloggning och återanslutning. Dra in behörighet medan sidan är öppen. Kontrollera även direkta API-anrop och SignalR.</li>
+<li><strong>MCP över HTTP.</strong> Följ <a href="https://learn.microsoft.com/en-us/entra/agent-id/secure-mcp-server-with-entra-id">flödet för en skyddad MCP-server</a>. Utan token ska klienten få 401 och hitta resursens metadata via <code>WWW-Authenticate</code>. Prova inloggning med auktoriseringskod och PKCE. Neka utgången token, fel utfärdare och fel målgrupp med 401. Neka giltig token utan rätt behörighet med 403. Verifiera ett tillåtet verktygsanrop.</li>
+<li><strong>Åtkomst i Kugg.</strong> Prova samma tavelnamn i två arbetsytor. Team A ska aldrig få team B:s data. Vid byte av leverantör får samma e-postadress inte automatiskt ge tillgång till tidigare konton. Spärra en arbetare separat och kontrollera att den nekas nya uppdrag. Granska loggar och spår så att inga token eller hemligheter följer med.</li>
+</ul>
 <h2 id="lagring">Lagring och migrering till PostgreSQL <span class="tag warn">Förslag</span></h2>
 <p class="quiet"><a href="#databas">Till arbetsplanen · lagring och återställning</a></p>
 <h3 id="lagring-start">Första arbetsuppgiften · samma försök ska bara räknas en gång</h3>
@@ -1435,8 +1451,8 @@ sequenceDiagram
 
 <h3>Senare</h3>
 <div class="panel q"><h3>17. Inloggning</h3>
-<p>Fungerar Keycloak via OIDC för webben och de MCP-klienter vi stöder? Prova inloggning, utloggning, utgången behörighet och återanslutning. Ge arbetarna egna återkallningsbara uppgifter. Kontrollera att en lokal användare kan välja skyddad drift på samma dator.</p>
-<p class="quiet">Microsoft Entra var ett tidigare alternativ. Valet av leverantör är öppet. Se <a href="#lagen">förslaget till driftlägen</a>.</p></div>
+<p>Planen omfattar både <a href="#identitetsval">Keycloak och Microsoft Entra ID</a>. Vilken leverantör ska första teamet använda och vilka MCP-klienter behöver fungera vid start?</p>
+<p class="quiet">Prova skyddad drift på samma dator och därefter i <a href="#beslut-drift">pilotmiljön</a>. Behåll även <a href="#lagen">lokal körning utan inloggning</a>.</p></div>
 <div class="panel q"><h3>18. Första ärendekällan</h3>
 <p><a href="#arendepilot">Pilotförslaget</a> är att en behörig ägare markerar ett prioriterat ärende som startklart. Vilket team, vilket ärendesystem och vilken befintlig tjänst ska ingå i första provet?</p></div>
 
