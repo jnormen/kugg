@@ -1495,7 +1495,7 @@ Use `workflow/retrospective` to compare recurring problems against similar succe
 
 The shipped merge skill reports the PR URL and resulting commit once the provider confirms the merge. Its route ends the card in `merged`. The board’s `syncCheckoutOn` setting then requests an automatic `git pull --rebase --ff-only` on the starter’s personal runner. Approving a change or waiting for the provider leaves the checkout alone. A fully remote run can finish while the personal runner is offline. Check the card events for the separate [checkout update and reasons it may be skipped](runners.md#automatic-personal-checkout-updates).
 
-* **Change when the approver asks you.** The `workflow/pr-approve` skill requires independent review for high-risk changes and asks the owner about local risks and unresolved decisions. Edit that skill in a local workspace to change the decision criteria.
+* **Change when the approver asks you.** The [Approval guide](../src/Kugg.Core/Boards/Skills/workflow/pr-approve/GUIDE.md) distinguishes low, medium, high and critical impact. High and critical changes require independent verification and a negative control. Critical changes such as VAT rounding or payment retries always require human approval. The skill asks the owner about high-risk local changes and unresolved business decisions. Trusted project guidelines can add critical operations. Edit `workflow/pr-approve` in a local workspace to change its decision criteria.
 * **Approve every merge yourself.** Put an approval on the `APPROVED` route of the `approve` Step document. The card then waits for you between the approver and the merge, and shows the approver's report as the question.
 
   ```yaml

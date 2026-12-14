@@ -172,6 +172,8 @@ public sealed class DisabledStepTests
     [InlineData("mutation", "PASS", "acceptance")]
     [InlineData("docs", "UPDATED", "gate")]
     [InlineData("docs", "UNCHANGED", "pr")]
+    [InlineData("approve", "APPROVED", "merge")]
+    [InlineData("approve", "ASK", Stage.NeedsHuman)]
     [InlineData("approve", "CHANGES", "build")]
     [InlineData("approve", "FEEDBACK", "feedback")]
     [InlineData("approve", "REVIEW_REQUIRED", "respond")]
