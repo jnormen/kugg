@@ -64,7 +64,15 @@ public sealed class WorkspaceImportTests : IDisposable
                     }
                     finally { Directory.Delete(ws.Folder); }
                 }
-                else Workspaces.Delete(missing);
+                else
+                {
+                    // A concurrent workspace listing can still be reading the local registration.
+                    var link = Path.Combine(Workspaces.Root, ws.Id, RepositoryWorkspace.Link);
+                    using var reader = File.OpenRead(link);
+                    var released = Task.Delay(400, token).ContinueWith(_ => reader.Dispose(), TaskScheduler.Default);
+                    Workspaces.Delete(missing);
+                    await released;
+                }
             }
             finally { Directory.Move(moved, ws.Folder); }
             Assert.Equal(manifest, File.ReadAllText(board));

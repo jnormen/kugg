@@ -136,7 +136,7 @@ public static class Workspaces
             // Detach only the local registration. Files in Git are owned by the checkout.
             var registration = Path.Combine(Root, current.Id);
             BoardFolders.CheckTarget(Root, registration);
-            Directory.Move(registration, Path.Combine(Root, ".detached-" + Guid.NewGuid().ToString("N")));
+            BoardFolders.MoveDirectory(registration, Path.Combine(Root, ".detached-" + Guid.NewGuid().ToString("N")));
             return;
         }
         BoardFolders.CheckTarget(Root, current.Folder);
@@ -147,7 +147,7 @@ public static class Workspaces
                 throw new InvalidOperationException("Move the Git checkout outside the workspace folder before deleting this workspace.");
         }
         // One rename withdraws the whole workspace. Reserve its ID because card stores use it.
-        Directory.Move(current.Folder, Path.Combine(Root, ".deleted-" + current.Id));
+        BoardFolders.MoveDirectory(current.Folder, Path.Combine(Root, ".deleted-" + current.Id));
     }
 
     public static WorkspaceInfo? Find(string id) =>

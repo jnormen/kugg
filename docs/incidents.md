@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Disconnecting a repository workspace failed on Windows
+
+**What happened.** The clean checkout test hit access denied while renaming a local registration. Holding its `.repository` file open for reading reproduced the failure. A single rename gave a concurrent reader no time to finish.
+
+**Rule.** Use the bounded directory move in `BoardFolders` when retiring a workspace or its registration. Verify that disconnect succeeds after a brief read lock, preserves the checkout and allows the owner to reopen it. Persistent failures must still surface.
+
 ## A healthy Collector delivered metrics to Prometheus while Aspire received no traces
 
 **What happened.** The Collector was listening, but its gRPC exporter tried TLS against Aspire's local HTTP profile. The health endpoint stayed green. Separately, Grafana's filesystem watcher missed changes on a Windows bind mount.
