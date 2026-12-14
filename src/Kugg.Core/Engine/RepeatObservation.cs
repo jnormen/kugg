@@ -18,12 +18,42 @@ internal static partial class RepeatObservation
     {
         if (string.IsNullOrEmpty(directory) || !Path.IsPathFullyQualified(directory)
             || task.Member.Observer is not { } name || !BoardDefinition.IsId(name) || name.Length > 64
-            || task.Member.PrimarySkillFile == null || !IsReadOnly(task.Member)
-            || task.Step.Agents.Count != 1 || task.Job.Feedback.Count != 0
-            || task.Member.AllowedTools.Count > 0 && !task.Member.AllowedTools.Contains("Bash", StringComparer.OrdinalIgnoreCase)
-            || task.Job.Type == null && task.Definition.TypesToClassify(task.Step).Any()
-            || File.Exists(task.Output) || File.Exists(task.Output + ".type") || File.Exists(task.Output + ".title")
-            || File.Exists(task.Output + OutcomeExtension)) return null;
+            || task.Member.PrimarySkillFile is not { } skill || !CanObserve(task)
+            || PreviousWait(task) is not { } last) return null;
+        var file = name + ".py";
+        try
+        {
+            var first = ObservationLine(task, last);
+            if (first == null || FirstLine().Match(first) is not { Success: true } match) return null;
+            if (ObserverPython(runner, directory, file, Path.GetDirectoryName(skill)!, task.Job.Worktree)
+                is not { } python) return null;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(40));
+            var result = await runner.CaptureAsync(python, "-I -B " + file, directory, timeout.Token,
+                new Dictionary<string, string> { ["KUGG_OBSERVE_KEY"] = match.Groups[1].Value }, maxCharsPerStream: 128);
+            if (!result.Succeeded || result.Error.Length != 0 || result.Output.TrimEnd('\r', '\n') != match.Groups[2].Value)
+                return null;
+            return new(task.Member.Id, last.Outcome!, first + "\nUnchanged observation. Repeating the scheduled wait.");
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    private static bool CanObserve(MemberTask task)
+    {
+        if (!IsReadOnly(task.Member) || task.Step.Agents.Count != 1 || task.Job.Feedback.Count != 0) return false;
+        if (task.Member.AllowedTools.Count > 0 && !task.Member.AllowedTools.Contains("Bash", StringComparer.OrdinalIgnoreCase))
+            return false;
+        if (task.Job.Type == null && task.Definition.TypesToClassify(task.Step).Any()) return false;
+        return !File.Exists(task.Output) && !File.Exists(task.Output + ".type") &&
+            !File.Exists(task.Output + ".title") && !File.Exists(task.Output + OutcomeExtension);
+    }
+
+    private static StepRun? PreviousWait(MemberTask task)
+    {
         var job = task.Job;
         var entry = job.Events.LastOrDefault(e => e.Delayed || e.Outcome != null);
         if (entry is not { Delayed: true } || entry.Workspace != job.Progress.Board || entry.StepId != task.Step.Id)
@@ -31,41 +61,30 @@ internal static partial class RepeatObservation
         var last = job.Steps.LastOrDefault();
         if (last?.WorkspaceRun is not { } run || run.Visit != job.Progress.Visit - 1
             || run.Workspace != job.Progress.Board || run.StepId != task.Step.Id || last.Step != task.Member.Id
-            || last.Status != StepStatus.Done || last.Outcome == null
-            || !task.Step.Routes.Any(r => r.Outcome == last.Outcome && r.To == task.Step.Id
-                && r.DelaySeconds > 0 && r.Approval == null)) return null;
+            || last.Status != StepStatus.Done || last.Outcome == null) return null;
+        if (!task.Step.Routes.Any(r => r.Outcome == last.Outcome && r.To == task.Step.Id
+            && r.DelaySeconds > 0 && r.Approval == null)) return null;
         // Revisit even an unchanged signal periodically. An observation can omit indirect changes.
-        if (job.Steps.TakeLast(3).Count(s => s.Tool == "tool") == 3) return null;
+        return job.Steps.TakeLast(3).Count(s => s.Tool == "tool") == 3 ? null : last;
+    }
 
-        var prior = Path.Combine(Path.GetDirectoryName(task.Visit)!, $"visit-{run.Visit}", task.Member.Id + ReceiptFile);
-        var file = name + ".py";
-        var approved = Path.Combine(directory, file);
-        var supplied = Path.Combine(Path.GetDirectoryName(task.Member.PrimarySkillFile)!, file);
-        try
-        {
-            if (ReadReceipt(prior) is not { Text.Length: > 0 } receipt || receipt.Id != last.Step || receipt.Outcome != last.Outcome)
-                return null;
-            using var reader = new StringReader(receipt.Text);
-            var first = reader.ReadLine();
-            if (first == null || first.Length > 490 || FirstLine().Match(first) is not { Success: true } match)
-                return null;
-            if (Inside(directory, job.Worktree) || Inside(directory, Path.GetDirectoryName(task.Member.PrimarySkillFile))
-                || !Identical(approved, supplied) || runner.Locate("python3") is not { } python
-                || !Path.IsPathFullyQualified(python) || Inside(python, job.Worktree)
-                || OperatingSystem.IsWindows() && !python.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return null;
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(40));
-            var result = await runner.CaptureAsync(python, "-I -B " + file, directory, timeout.Token,
-                new Dictionary<string, string> { ["KUGG_OBSERVE_KEY"] = match.Groups[1].Value }, maxCharsPerStream: 128);
-            if (!result.Succeeded || result.Error.Length != 0 || result.Output.TrimEnd('\r', '\n') != match.Groups[2].Value)
-                return null;
-            return new(task.Member.Id, last.Outcome, first + "\nUnchanged observation. Repeating the scheduled wait.");
-        }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-        {
-            return null;
-        }
+    private static string? ObservationLine(MemberTask task, StepRun last)
+    {
+        var prior = Path.Combine(Path.GetDirectoryName(task.Visit)!, $"visit-{last.WorkspaceRun!.Visit}", task.Member.Id + ReceiptFile);
+        var receipt = ReadReceipt(prior);
+        if (receipt is not { Text.Length: > 0 } || receipt.Id != last.Step || receipt.Outcome != last.Outcome) return null;
+        using var reader = new StringReader(receipt.Text);
+        return reader.ReadLine() is { Length: <= 490 } line ? line : null;
+    }
+
+    private static string? ObserverPython(ProcessRunner runner, string directory, string file, string skill, string? worktree)
+    {
+        if (Inside(directory, worktree) || Inside(directory, skill)
+            || !Identical(Path.Combine(directory, file), Path.Combine(skill, file))) return null;
+        var python = runner.Locate("python3");
+        if (python == null || !Path.IsPathFullyQualified(python) || Inside(python, worktree)
+            || OperatingSystem.IsWindows() && !python.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return null;
+        return python;
     }
 
     private static bool Inside(string path, string? root)

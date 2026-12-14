@@ -14,15 +14,54 @@ internal sealed record RunPlan(string Mode, string? Model, TimeSpan Timeout, Tri
 
     public static RunPlan Parse(string[] args)
     {
-        if (args is ["--replay", var path])
-        {
-            var archive = SavedAnswer.Load(path);
-            if (archive.Values.Any(r => !Templates.Contains(r.Template)
-                || (!Cases.Contains(r.Scenario) && Challenge.Generate(r.Scenario) == null && (Reviewer(r.Scenario) == null || r.Template == "bug")))) throw Invalid();
-            return new("replay", null, TimeSpan.FromMinutes(3),
-                [.. archive.Values.Select(r => new Trial(r.Attempt, r.Template, r.Scenario, r))]);
-        }
+        if (args is ["--replay", var path]) return Replay(path);
+        var options = ReadOptions(args);
+        var selected = options.GetValueOrDefault("--cases", "restart,healthy");
+        var suite = selected == "all" ? Cases : selected == "reviews" ? Reviews : selected.Split(',');
+        var target = options.GetValueOrDefault("--template", "dark");
+        string[] boards = target == "all" ? Templates : [target];
+        if (suite.Distinct().Count() != suite.Length) throw Invalid();
+        var variant = options.GetValueOrDefault("--variant", "shipped");
+        foreach (var board in boards)
+        foreach (var key in suite)
+            ValidateCase(board, key, variant);
+        var live = options.ContainsKey("--live");
+        var model = options.GetValueOrDefault("--model");
+        var repeat = Number(options, "--repeat", 1, 1, 10);
+        var seconds = Number(options, "--timeout", 180, 30, 600);
+        var limit = Number(options, "--max-calls", 0, 0, int.MaxValue);
+        if (live ? limit < suite.Length * boards.Length * repeat : model != null || limit != 0) throw Invalid();
+        var runs = from attempt in Enumerable.Range(1, repeat)
+                   from board in boards
+                   from scenario in suite
+                   select new Trial(attempt, board, scenario);
+        return new(live ? "live" : "offline", model, TimeSpan.FromSeconds(seconds), [.. runs], variant == "focused");
+    }
 
+    private static int Number(Dictionary<string, string> options, string key, int fallback, int min, int max)
+    {
+        if (!options.TryGetValue(key, out var raw)) return fallback;
+        return int.TryParse(raw, out var value) && value >= min && value <= max ? value : throw Invalid();
+    }
+
+    private static void ValidateCase(string board, string scenario, string variant)
+    {
+        if (!Templates.Contains(board) || variant is not ("shipped" or "focused")) throw Invalid();
+        if (board == "bug" && variant == "focused") throw Invalid();
+        if (Cases.Contains(scenario) || Challenge.Generate(scenario) != null) return;
+        if (Reviewer(scenario) == null || board == "bug" || variant != "shipped") throw Invalid();
+    }
+
+    private static RunPlan Replay(string path)
+    {
+        var archive = SavedAnswer.Load(path);
+        foreach (var r in archive.Values) ValidateCase(r.Template, r.Scenario, r.Variant);
+        return new("replay", null, TimeSpan.FromMinutes(3),
+            [.. archive.Values.Select(r => new Trial(r.Attempt, r.Template, r.Scenario, r))]);
+    }
+
+    private static Dictionary<string, string> ReadOptions(string[] args)
+    {
         var options = new Dictionary<string, string>();
         for (int i = 0; i < args.Length; i++)
         {
@@ -32,25 +71,7 @@ internal sealed record RunPlan(string Mode, string? Model, TimeSpan Timeout, Tri
                 || !options.TryAdd(key, key == "--live" ? "yes" : args[++i]))
                 throw Invalid();
         }
-        var selected = options.GetValueOrDefault("--cases", "restart,healthy");
-        var suite = selected == "all" ? Cases : selected == "reviews" ? Reviews : selected.Split(',');
-        var target = options.GetValueOrDefault("--template", "dark");
-        string[] boards = target == "all" ? Templates : [target];
-        var variant = options.GetValueOrDefault("--variant", "shipped");
-        if (variant is not ("shipped" or "focused") || (variant == "focused" && boards.Contains("bug"))) throw Invalid();
-        var live = options.ContainsKey("--live");
-        var model = options.GetValueOrDefault("--model");
-        if (suite.Intersect(Reviews).Any() && (boards.Contains("bug") || variant != "shipped")) throw Invalid();
-        if (suite.Except(Cases).Except(Reviews).Any(k => Challenge.Generate(k) == null) || suite.Distinct().Count() != suite.Length || boards.Except(Templates).Any()
-            || !int.TryParse(options.GetValueOrDefault("--repeat", "1"), out var repeat) || repeat is < 1 or > 10
-            || !int.TryParse(options.GetValueOrDefault("--timeout", "180"), out var seconds) || seconds is < 30 or > 600
-            || !int.TryParse(options.GetValueOrDefault("--max-calls", "0"), out var limit)
-            || (live ? limit < suite.Length * boards.Length * repeat : model != null || limit != 0)) throw Invalid();
-        var runs = from attempt in Enumerable.Range(1, repeat)
-                   from board in boards
-                   from scenario in suite
-                   select new Trial(attempt, board, scenario);
-        return new(live ? "live" : "offline", model, TimeSpan.FromSeconds(seconds), [.. runs], variant == "focused");
+        return options;
     }
 
     private static ArgumentException Invalid() =>

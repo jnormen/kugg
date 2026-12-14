@@ -10,13 +10,7 @@ internal static class LocalFlow
 {
     internal static async Task<int> Run(string[] args)
     {
-        FlowReplay? replay = null;
-        if (args is ["--replay-flow", var path]) replay = FlowReplay.Read(path);
-        else if (args is not ["--flow", "--live", "--model", _, "--max-calls", _]
-            || string.IsNullOrWhiteSpace(args[3]) || !int.TryParse(args[5], out var count) || count is < 1 or > 24)
-            throw new ArgumentException("Use --flow --live --model ID --max-calls 1..24.");
-        var model = replay?.Model ?? args[3];
-        int limit = replay?.Calls.Count ?? int.Parse(args[5]);
+        var (replay, model, limit) = Options(args);
         string mode = replay == null ? "live" : "replay";
         using var home = new TemporaryHome();
         var root = Directory.CreateTempSubdirectory("kugg-card-").FullName;
@@ -107,6 +101,19 @@ internal static class LocalFlow
         }
         Console.WriteLine($"{status} {reason}");
         return status == "passed" ? 0 : status == "blocked" ? 2 : 1;
+    }
+
+    private static (FlowReplay? Replay, string Model, int Limit) Options(string[] args)
+    {
+        if (args is ["--replay-flow", var path])
+        {
+            var replay = FlowReplay.Read(path);
+            return (replay, replay.Model, replay.Calls.Count);
+        }
+        if (args is ["--flow", "--live", "--model", var model, "--max-calls", var raw]
+            && !string.IsNullOrWhiteSpace(model) && int.TryParse(raw, out var count) && count is >= 1 and <= 24)
+            return (null, model, count);
+        throw new ArgumentException("Use --flow --live --model ID --max-calls 1..24.");
     }
 
     private static async Task<MemberReport> Ask(StepDelivery.MemberTask task, string prompt, string repo, string model,
