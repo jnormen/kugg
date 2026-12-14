@@ -44,6 +44,10 @@
     <EmbeddedResource Include="board-editor.js" LogicalName="Kugg.Dashboard.board-editor.js" />
     <EmbeddedResource Include="dashboard-tab.js" LogicalName="Kugg.Dashboard.dashboard-tab.js" />
     <EmbeddedResource Include="icons.html" LogicalName="Kugg.Dashboard.icons.html" />
+    <EmbeddedResource Include="wiki.html" LogicalName="Kugg.Dashboard.wiki.html" />
+    <EmbeddedResource Include="wiki.js" LogicalName="Kugg.Dashboard.wiki.js" />
+    <EmbeddedResource Include="wiki.css" LogicalName="Kugg.Dashboard.wiki.css" />
+    <EmbeddedResource Include="..\..\docs\handbook\*.html" LogicalName="Kugg.Dashboard.handbook/%(Filename)%(Extension)" />
     <EmbeddedResource Include="guide.html" LogicalName="Kugg.Dashboard.guide.html" />
     <EmbeddedResource Include="guide.js" LogicalName="Kugg.Dashboard.guide.js" />
     <EmbeddedResource Include="prism-yaml.min.js" LogicalName="Kugg.Dashboard.prism-yaml.min.js" />

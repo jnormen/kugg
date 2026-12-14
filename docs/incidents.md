@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Finding a heading still left readers in a very long manual
+
+**What happened.** The navigation tests passed when the right heading scrolled into view. Readers still had to navigate a single long document and the skill directory loaded every guide. Grouping the menu did little to reduce reading effort.
+
+**Rule.** Serve one article per address. Exercise a complete path from setup to a decision, reopen the address and go back. Check the visible page length on phones and desktops and verify that the directory contains no guide bodies.
+
 ## The handbook hid its starting points
 
 **What happened.** The handbook omitted the skill directory and linked to files outside the installed dashboard. While grouping the menu, a browser test caught a recovery link highlighting a different chapter. The browser also scrolled past the new shortcuts because the home anchor still pointed below them.

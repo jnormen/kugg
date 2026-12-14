@@ -69,7 +69,7 @@
     const host = document.createElement('div');
     host.className = 'diagram';
     let heading = original.previousElementSibling;
-    while (heading && !heading.matches('h2,h3,h4')) heading = heading.previousElementSibling;
+    while (heading && !heading.matches('h1,h2,h3,h4')) heading = heading.previousElementSibling;
     if (heading?.matches('#from-request-to-commit, #when-a-computer-goes-offline')) {
       host.dataset.journey = heading.id;
       host.tabIndex = 0;

@@ -12,31 +12,33 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync(width, width > 400);
         var page = await context.NewPageAsync();
         await page.GotoAsync("/guide#handbook");
-        await Expect(page.Locator(".quick-start a[href='#skill-guides']")).ToBeInViewportAsync();
+        await Expect(page.Locator("h1#intro")).ToBeInViewportAsync();
+        await Expect(page.Locator(".journey [data-icon=git] svg")).ToBeVisibleAsync();
         Assert.True(await page.EvaluateAsync<bool>("""
-            () => document.querySelector('#handbook-home h1').getBoundingClientRect().top >=
-              document.querySelector(matchMedia('(min-width:1051px)').matches ? '.guide-header' : '#menu').getBoundingClientRect().bottom
+            () => document.querySelector('h1').getBoundingClientRect().top >=
+              document.querySelector(matchMedia('(min-width:941px)').matches ? '.guide-header' : '#menu').getBoundingClientRect().bottom
             """));
         if (width == 390) await page.Locator("#menu > summary").ClickAsync();
-        await page.Locator("#menu a[href='#skill-guides']").ClickAsync();
+        await page.Locator("#menu a[href='/guide/wiki/skill-guides']").ClickAsync();
         var search = page.GetByLabel("Search skill guides");
         await Expect(search).ToBeInViewportAsync();
         await search.FillAsync("no-such-decision-in-this-build");
-        await Expect(page.Locator("#skill-catalog [role=status]")).ToContainTextAsync("No matching");
+        await Expect(page.Locator("#skill-count")).ToContainTextAsync("No matching");
         await search.FillAsync("VAT");
-        var approval = page.Locator("[id='skill/workflow/pr-approve']");
-        await approval.Locator("h3 a").ClickAsync();
-        await Expect(approval.Locator("table")).ToBeVisibleAsync();
+        await page.Locator(".skill-entry[data-id='skill/workflow/pr-approve']").ClickAsync();
+        await Expect(page.Locator("h1[id='skill/workflow/pr-approve']")).ToBeInViewportAsync();
+        await Expect(page.Locator(".skill-entry, #skill-search")).ToHaveCountAsync(0);
         await page.ReloadAsync();
-        await Expect(approval.Locator("h3")).ToBeInViewportAsync();
-        await Expect(approval.Locator("table")).ToBeVisibleAsync();
-        await Expect(page.Locator("#menu [aria-current=location]")).ToHaveAttributeAsync("href", "#skill-guides");
+        await Expect(page.Locator(".decisions ul")).Not.ToHaveCountAsync(0);
+        await page.Locator("summary").Filter(new() { HasText = "Examples" }).ClickAsync();
+        await Expect(page.Locator("article table")).ToBeVisibleAsync();
+        await Expect(page.Locator("#menu [aria-current=location]")).ToHaveAttributeAsync("href", "/guide/wiki/skill-guides");
         await BrowserLayout.CheckAsync(page, "linked skill guide");
-        await approval.GetByRole(AriaRole.Link, new() { Name = "Back to skill guides" }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Back to skill guides" }).ClickAsync();
         await search.FillAsync("review/code-health");
         await Expect(page.Locator(".skill-entry:visible")).ToHaveCountAsync(1);
-        await page.Locator(".skill-entry:visible h3 a").ClickAsync();
-        await Expect(page.Locator("[id='skill/review/code-health'] h4").First).ToBeVisibleAsync();
+        await page.Locator(".skill-entry:visible").ClickAsync();
+        await Expect(page.Locator("h1[id='skill/review/code-health']")).ToBeVisibleAsync();
     }
 
     [Fact]
@@ -52,16 +54,23 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
                     Path.GetRelativePath(Path.Combine(source, kind), Path.GetDirectoryName(file)!).Replace('\\', '/'))).Order().ToArray();
         var entries = page.Locator(".skill-entry");
         await Expect(entries).ToHaveCountAsync(expected.Length);
-        Assert.Equal(expected, (await entries.EvaluateAllAsync<string[]>("items => items.map(item => item.id)")).Order());
+        Assert.Equal(expected, (await entries.EvaluateAllAsync<string[]>("items => items.map(item => item.dataset.id)")).Order());
+        await Expect(page.Locator("article pre, article table")).ToHaveCountAsync(0);
         var broken = await page.EvaluateAsync<string[]>("""
             async () => {
-              const urls = new Set([...document.querySelectorAll('#handbook a, #menu a')].map(a => a.getAttribute('href')))
+              const urls = new Set(['/guide/wiki/intro'])
               const missing = []
               for (const url of urls) {
-                if (url.startsWith('#')) {
-                  if (!document.getElementById(url.slice(1))) missing.push(url)
-                } else if (url.startsWith('/guide/source/') && !(await fetch(url)).ok) missing.push(url)
-                else if (url.startsWith('../')) missing.push(url)
+                const response = await fetch(url)
+                if (!response.ok) { missing.push(url); continue }
+                if (!url.startsWith('/guide/wiki/')) continue
+                const doc = new DOMParser().parseFromString(await response.text(), 'text/html')
+                if (doc.querySelectorAll('article').length !== 1 || doc.querySelector('h1')?.id !== url.slice(12)) missing.push(url)
+                for (const a of doc.querySelectorAll('#handbook a, #menu a')) {
+                  const link = a.getAttribute('href')
+                  if (link.startsWith('/guide/')) urls.add(link)
+                  else if (link.startsWith('../') || link.startsWith('#')) missing.push(url + ' -> ' + link)
+                }
               }
               return missing
             }
@@ -72,17 +81,44 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
     [Theory]
     [InlineData(1440)]
     [InlineData(390)]
+    public async Task EachTaskHasAnAddressAndOnlyItsOwnContent(int width)
+    {
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/guide/wiki/intro?scope=demo-workspace");
+        await page.Locator(".choices a").First.ClickAsync();
+        foreach (var id in new[] { "setup", "columns", "steps", "routes", "triggers", "connections", "templates", "enterprise", "dark-factory" })
+        {
+            await Expect(page.Locator("h1#" + id)).ToBeInViewportAsync();
+            Assert.EndsWith("/guide/wiki/" + id + "?scope=demo-workspace", page.Url);
+            await Expect(page.Locator("article")).ToHaveCountAsync(1);
+            await Expect(page.Locator("article table, article pre, .skill-entry")).ToHaveCountAsync(0);
+            Assert.True(await page.EvaluateAsync<bool>("document.body.scrollWidth <= innerWidth && document.body.scrollHeight < 2 * innerHeight"));
+            if (id != "dark-factory") await page.Locator("footer a").Last.ClickAsync();
+        }
+        await page.GoBackAsync();
+        await Expect(page.Locator("article .fork")).ToBeVisibleAsync();
+        if (width == 390) await page.Locator("#menu > summary").ClickAsync();
+        await page.GetByLabel("Search handbook").FillAsync("PR approver");
+        await page.Locator("#matches a[href*='workflow/pr-approve']").ClickAsync();
+        await Expect(page.Locator(".decisions")).ToBeVisibleAsync();
+    }
+
+    [Theory]
+    [InlineData(1440)]
+    [InlineData(390)]
     public async Task HandbookScreenshotsOpenLocallyAndFitThePage(int width)
     {
         await using var context = await browser.NewContextAsync(width);
         var page = await context.NewPageAsync();
-        await page.GotoAsync("/guide#explore-your-own-flow");
-        var images = page.Locator("#handbook img");
-        await Expect(images).ToHaveCountAsync(Directory.GetFiles(
-            Path.Combine(BrowserFixture.RepoRoot, "docs", "screenshots"), "*.png").Length);
-        await Expect(images.First).ToBeVisibleAsync();
-        foreach (var image in await images.AllAsync())
+        var seen = new HashSet<string>();
+        foreach (var topic in new[] { "explore-your-own-flow", "start-a-card-from-jobs", "enterprise-demo",
+            "edit-a-board-in-the-dashboard", "manage-workspace-triggers", "set-up-jira-cloud",
+            "assign-skills-and-edit-their-source", "ask-an-agent-before-you-answer", "how-the-dark-factory-board-is-configured" })
         {
+            await page.GotoAsync("/guide/wiki/" + topic);
+            var image = page.Locator("#handbook img").First;
+            await Expect(image).ToBeVisibleAsync();
             await image.ScrollIntoViewIfNeededAsync();
             await image.EvaluateAsync("img => img.decode()");
             Assert.True(await image.EvaluateAsync<bool>("""
@@ -91,7 +127,10 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
                        img.closest('a')?.href === img.src &&
                        img.getBoundingClientRect().right <= innerWidth
                 """));
+            seen.Add(Path.GetFileName((await image.GetAttributeAsync("src"))!));
         }
+        Assert.Equal(Directory.GetFiles(Path.Combine(BrowserFixture.RepoRoot, "docs", "screenshots"), "*.png")
+            .Select(Path.GetFileName).Order(), seen.Order());
     }
 
     [Theory]
@@ -119,12 +158,16 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
         await Expect(guide.Locator(".dashboard-link")).ToHaveAttributeAsync("href", "/?workspace=demo-workspace#view-boards");
         var anchors = await page.EvaluateAsync<string[]>("Object.values(handbookTopics).map(([anchor]) => anchor)");
         foreach (var anchor in anchors)
-            await Expect(guide.Locator("#handbook #" + anchor)).ToHaveCountAsync(1);
-        await Expect(guide.Locator("#sections a[href='#how-to-guides-and-faq']")).ToHaveCountAsync(1);
-        await guide.Locator("#handbook a[href='#test-access-to-a-project']").Last.ClickAsync();
+        {
+            await using var response = await context.APIRequest.GetAsync(ws.Url + "/guide/wiki/" + anchor);
+            Assert.True(response.Ok, anchor);
+            Assert.Contains($"<h1 id=\"{anchor}\">", await response.TextAsync());
+        }
+        await guide.Locator("#handbook a[href*='/test-access-to-a-project']").First.ClickAsync();
         await Expect(guide.Locator("#test-access-to-a-project")).ToBeInViewportAsync();
-        await Expect(guide.Locator("#sections [aria-current=location]")).ToHaveAttributeAsync("href", chapter);
-        await guide.Locator("#handbook a[href='#connection-faq']").Last.ClickAsync();
+        await Expect(guide.Locator(".crumbs a").Last).ToHaveTextAsync("Connections and external trigger previews");
+        await guide.Locator(".crumbs a").Last.ClickAsync();
+        await guide.Locator("#handbook a[href*='/connection-faq']").First.ClickAsync();
         await Expect(guide.Locator("#connection-faq")).ToBeInViewportAsync();
         await guide.CloseAsync();
         await Expect(dialog).ToBeVisibleAsync();

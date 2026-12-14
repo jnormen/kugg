@@ -4,8 +4,6 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Kugg.Boards;
-using Markdig;
-using Markdig.Extensions.AutoIdentifiers;
 
 using static Kugg.Dashboard.DashboardHttp;
 using Kugg.Engine;
@@ -272,9 +270,8 @@ internal sealed class GuideApi(DashboardContext context)
         { return Text(422, ex.Message); }
     }
 
-    internal static readonly Lazy<string> GuidePage = new(() =>
-    {
-        var markdown = SkillHandbook.LocalLinks(DashboardHtml("workspace.md"))
+    internal static string WorkspaceMarkdown() =>
+        SkillHandbook.LocalLinks(DashboardHtml("workspace.md"))
             .Replace("(screenshots/", "(/guide/screenshots/")
             .Replace($"(http://localhost:{DashboardAddress.DefaultPort}/icons)", "(/icons)")
             .Replace($"(http://localhost:{DashboardAddress.DefaultPort}/#view-editor)", "(/#view-editor)")
@@ -285,13 +282,6 @@ internal sealed class GuideApi(DashboardContext context)
             .Replace("(factory.schema.yaml)", "(/guide/source/step-reference.yaml)")
             .Replace("(../src/Kugg.Core/Boards/Template/step-spec.yaml)", "(/guide/source/steps/spec.yaml)")
             .Replace("(../src/Kugg.Core/Boards/Template/)", "(/guide/source/steps)");
-        var pipeline = new MarkdownPipelineBuilder().UsePipeTables()
-            .UseAutoIdentifiers(AutoIdentifierOptions.GitHub).DisableHtml().Build();
-        // The flow map and the editor frame share this document with the handbook.
-        var handbook = Markdown.ToHtml(markdown, pipeline)
-            .Replace("<img src=\"/guide/screenshots/", "<img loading=\"lazy\" src=\"/guide/screenshots/");
-        return DashboardHtml("guide.html").Replace("<!-- handbook -->", handbook);
-    });
 
     internal static (int, string, byte[]) GuideSource(string path, bool browse, Func<string, (int, string, byte[])> page)
     {

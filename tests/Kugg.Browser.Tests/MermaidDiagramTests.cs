@@ -13,12 +13,14 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
     {
         await using var context = await browser.NewContextAsync(width);
         var page = await context.NewPageAsync();
-        await page.GotoAsync("/guide#how-it-works");
+        await page.GotoAsync("/guide/wiki/how-it-works");
         await page.EvaluateAsync("mode => document.documentElement.dataset.theme = mode", mode);
         await Expect(page.Locator(".code-locations svg")).ToHaveCountAsync(3);
         await BrowserLayout.CheckAsync(page, "How it works");
         foreach (var id in new[] { "from-request-to-commit", "when-a-computer-goes-offline" })
         {
+            await page.GotoAsync("/guide/wiki/" + id);
+            await page.EvaluateAsync("mode => document.documentElement.dataset.theme = mode", mode);
             var diagram = page.Locator($"[data-journey='{id}']");
             await diagram.ScrollIntoViewIfNeededAsync();
             await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", theme, new() { Timeout = 30_000 });
@@ -26,7 +28,7 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
             await BrowserLayout.CheckAsync(page, id);
         }
         await page.GotoAsync("/guide#recover-unfinished-code");
-        await Expect(page.Locator("#sections a[aria-current=location]")).ToHaveTextAsync("How it works");
+        await Expect(page.Locator(".crumbs a").Last).ToHaveTextAsync("How it works");
     }
 
     [Fact]
@@ -70,8 +72,8 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
         await page.EvaluateAsync("document.documentElement.dataset.theme = 'light'");
         await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "neutral", new() { Timeout = 30_000 });
         await BrowserLayout.CheckAsync(page, "Mermaid handbook in light theme", allSizes: true);
-        await page.Locator(".guide-tabs a[href='#flow-map']").ClickAsync();
-        await page.Locator(".guide-tabs a[href='#handbook']").ClickAsync();
+        await page.Locator(".guide-tabs a[href='/guide']").ClickAsync();
+        await page.GoBackAsync();
         await diagram.ScrollIntoViewIfNeededAsync();
         await Expect(diagram.Locator("svg")).ToBeVisibleAsync(new() { Timeout = 30_000 });
         if (Environment.GetEnvironmentVariable("KUGG_MERMAID_SCREENSHOTS") == "after")

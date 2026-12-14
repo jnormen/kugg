@@ -6,6 +6,8 @@ With `kugg start` running, the [board editor](http://localhost:5171/#view-editor
 
 ## How-to guides and FAQ
 
+In **Guide → Handbook**, choose a short illustrated task from the sidebar or search by topic. Each task and each skill opens on its own page. Use **Reference** for configuration fields, troubleshooting and YAML.
+
 Use the **?** beside an editor heading to open the relevant instructions in a new tab. Your draft stays open in the dashboard. Select any screenshot to open it at full size.
 
 | I want to… | Start here |
@@ -344,7 +346,7 @@ In the board editor, choose **Test a card**. A demo card starts where a card fro
 To test the published board and follow handoffs, use the flow map:
 
 1. Select your board and click **Test this board**. The demo card starts in the column with the `dashboard` trigger. **Use automatic approvals where allowed** lets you test an `unless-auto` route. An `always` route still pauses.
-2. Pick a declared outcome at each step. In the sensitive handoff example below, choosing `SENSITIVE` displays the configured question. **Request changes** returns the demo card to `check-issue`. Choose `SENSITIVE` again and **Continue** takes it to `handoff`. The demo card's history shows both paths.
+2. Pick a declared outcome at each step. In the [sensitive handoff example](#let-simple-jobs-proceed-and-stop-on-risky-ones), choosing `SENSITIVE` displays the configured question. **Request changes** returns the demo card to `check-issue`. Choose `SENSITIVE` again and **Continue** takes it to `handoff`. The demo card's history shows both paths.
 3. Choose an outcome that sends the card to another board. For example, `to: workspace/brownfield/review` takes the demo card directly to `review` on the Brownfield board. With `to: workspace/brownfield` it enters at that board's configured start. **Exit test** returns to your original board.
 
 You supply the outcome that a live agent would return. This tests the YAML routing without spending tokens, running checks, creating a job or merging code.
@@ -476,7 +478,7 @@ spec:
   triggers: [dashboard]
 ```
 
-The board editor and the field reference below show the contents of each resource's `spec`. Markdown and other text referenced by instructions can travel in a `File` document whose ID is the board-relative path and whose spec is a YAML text block.
+The board editor and the [field reference](#board-and-column-fields) show the contents of each resource's `spec`. Markdown and other text referenced by instructions can travel in a `File` document whose ID is the board-relative path and whose spec is a YAML text block.
 
 ### Edit a board in the dashboard
 
@@ -1185,6 +1187,10 @@ Describe the work, the evidence to examine and what to include in the report. Th
 * the step's outcome IDs with their `when` text, and the file to write the chosen ID in
 * how to ask the owner: write `ASK` as the outcome and open the report with the question
 
+See [card titles and fields](#write-card-titles-and-fields) and [task placeholders](#task-placeholders) for the values an agent can read and write.
+
+### Write card titles and fields
+
 An agent can name the card and say what kind of work it is. The request can be a paragraph, and a card needs a title and a type to be told apart on the board. Both are files next to the report, and the shipped intake agent writes both.
 
 | File | What the agent writes | What the runner does |
@@ -1212,6 +1218,8 @@ Assign a field to a step and one of its agents in the field definition. For exam
 ```
 
 At that step the writer receives the field description and any referenced Markdown. The runner reads the matching heading from that agent’s report and saves the field on the card. Other fields keep their values. Omit `fillAt` and `writer` to leave the field unassigned. **Details** shows the fields above the conversation. Each scenario keeps its AC ID and the visit that wrote its field determines which acceptance reports count.
+
+### Task placeholders
 
 A task file can use these placeholders. The runner fills them in before the agent starts. An unknown placeholder is left as written, so a typo shows up in the prompt.
 
@@ -1278,7 +1286,7 @@ The `when` text is guidance for an agent. The runner never evaluates it.
 
 ### Let simple jobs proceed and stop on risky ones
 
-Put the checkpoint on the route that needs a decision. For the **Write handoff** example above, replace **only** the `routes` section in the `check-issue` Step document with this version to require approval for a sensitive handoff.
+Put the checkpoint on the route that needs a decision. For the [Write handoff example](#build-a-board-that-asks-for-help), replace **only** the `routes` section in the `check-issue` Step document with this version to require approval for a sensitive handoff.
 
 ```yaml
 routes:

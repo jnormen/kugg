@@ -198,7 +198,7 @@ public sealed class DashboardGuideTests
     public void GuidePage_KeepsMermaidSourceWithAnOfflineRenderer()
     {
         // Act
-        var page = Kugg.Dashboard.GuideApi.GuidePage.Value;
+        var page = Handbook.Render("default-board-routes")!;
 
         // Assert
         Assert.Contains("<code class=\"language-mermaid\">flowchart TD", page);

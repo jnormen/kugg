@@ -83,11 +83,13 @@ internal sealed partial class LiveChecks
             await page.SetViewportSizeAsync(1440, 1000);
         }
 
-        await Click(".guide-tabs a[href='#handbook']");
+        await Click(".guide-tabs a[href^='/guide/wiki/intro']");
         await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
         await Wait("getComputedStyle(document.documentElement).colorScheme === 'dark'", "Guide keeps its dark theme");
         await Expect(Find("#playground")).ToHaveCountAsync(0);
         await Expect(Find(".guide-tabs a")).ToHaveTextAsync(["Flow map", "Handbook"]);
+        await Expect(Find("h1#intro")).ToBeVisibleAsync();
+        await Go("/guide/wiki/trigger-yaml");
         await Expect(Find("#handbook code.language-yaml .token.key").First).ToBeAttachedAsync();
         const string yamlUrl = "/guide/source/steps/spec.yaml";
         using var yamlPage = new HttpRequestMessage(HttpMethod.Get, yamlUrl);
@@ -95,8 +97,9 @@ internal sealed partial class LiveChecks
         using var response = await http.SendAsync(yamlPage);
         Assert.Contains("<code class=\"language-yaml\">", await response.Content.ReadAsStringAsync());
         Assert.Matches(@"(?m)^id: spec\b", await http.GetStringAsync(yamlUrl));
-        await Wait("document.querySelector('#handbook #route-and-approval-fields') && document.querySelectorAll('#handbook table').length > 8",
-            "Handbook route and approval tables");
+        await Go("/guide/wiki/route-and-approval-fields");
+        await Click("article a[href='/guide/wiki/one-entry-under-routes']");
+        await Expect(Find("article table")).ToContainTextAsync("approval.onRework");
 
         await Go("/");
         await Expect(Find("[data-ws-new]")).ToBeVisibleAsync();

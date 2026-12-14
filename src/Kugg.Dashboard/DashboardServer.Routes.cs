@@ -14,6 +14,8 @@ public sealed partial class DashboardServer
     {
         ["/guide/mermaid.min.js"] = ("mermaid.min.js", "text/javascript"),
         ["/guide/mermaid-diagrams.js"] = ("mermaid-diagrams.js", "text/javascript"),
+        ["/guide/wiki.js"] = ("wiki.js", "text/javascript"),
+        ["/guide/wiki.css"] = ("wiki.css", "text/css"),
         ["/guide/guide.js"] = ("guide.js", "text/javascript"),
         ["/guide/prism-yaml.min.js"] = ("prism-yaml.min.js", "text/javascript"),
         ["/theme.css"] = ("theme.css", "text/css"),
@@ -72,8 +74,15 @@ public sealed partial class DashboardServer
         }
         foreach (var path in new[] { "/", "/index.html", "/demo" })
             app.MapGet(path, () => Result(Page(DashboardHtml())));
-        app.MapGet("/guide", () => Result(Page(Kugg.Dashboard.GuideApi.GuidePage.Value)));
-        app.MapGet("/guide/skills", () => TypedResults.Content(SkillHandbook.Catalog.Value, "text/html; charset=utf-8"));
+        app.MapGet("/guide", () => Result(Page(DashboardHtml("guide.html"))));
+        app.MapGet("/guide/wiki/{**id}", (string? id) =>
+            Result(Handbook.Render(id ?? "intro") is { } html ? Page(html) : Text(404, "Unknown handbook page.")));
+        app.MapGet("/guide/search", (HttpRequest request) =>
+        {
+            var query = request.Query["q"].ToString().Trim();
+            return Result(query.Length is 0 or > 100 ? Text(400, "Enter 1 to 100 characters.")
+                : Json(Handbook.Search(query, request.Query.ContainsKey("skills"))));
+        });
         app.MapGet("/icons", () => Result(Page(DashboardHtml("icons.html"))));
         app.MapGet("/dashboard-demo.js", () => TypedResults.Text(DemoScript(), "text/javascript"));
         app.MapGet("/guide/map", (HttpRequest request) => Result(GuideApi.GuideMap(Kugg.Dashboard.GuideApi.GuideQuery.Parse(Query(request)))));

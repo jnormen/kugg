@@ -10,7 +10,6 @@
 .guide-tabs a[aria-current] {color:var(--accent);border-color:var(--accent)}
 .dashboard-link {margin-left:auto;color:var(--muted)}
 #flow-map {display:grid; grid-template-columns: clamp(170px,15vw,242px) minmax(0,1fr) auto; height:calc(100dvh - 58px); min-height:280px; color:var(--ink)}
-html:not([data-guide=docs]) .shell, html[data-guide=docs] #flow-map {display:none}
 #flow-map button, #flow-map select {color:inherit; background:var(--card); border:1px solid var(--line); border-radius:7px; padding:7px 10px; font:500 13px/1.4 "Inter","Segoe UI",sans-serif}
 #flow-map button:hover, #flow-map select:hover {background:var(--card-hover);border-color:var(--line-strong)}
 .map-rail,#inspector {background:var(--panel);min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
@@ -98,7 +97,6 @@ article th,article :not(pre)>code,nav a:hover,nav a[aria-current] {background:va
 #flow-details li button {white-space:normal;text-align:left}
 html[data-guide=docs] .guide-header {position:sticky;top:0}
 #handbook,article h2,article h3 {scroll-margin-top:72px}
-@media(min-width:1051px) {html[data-guide=docs] aside #menu {top:72px} html[data-guide=docs] aside nav {max-height:calc(100dvh - 88px)}}
 
 .token.key {color:#9ac5ff}
 .token.string {color:#9edbb3}
