@@ -140,7 +140,8 @@ internal sealed partial class LiveChecks
                 clearTimeout(pollTimer);
                 const entry = visible().find(e => e.repo.workspaceId === 'receiver' && e.job.events.some(v => v.text === 'Transferred from sender to receiver'));
                 const at = new Date(now()).toISOString(), event = entry.job.events.find(v => v.text === 'Transferred from sender to receiver');
-                entry.job.events.push({...event,at}); entry.job.ended = at;
+                // The receiving card still waits for an answer. Completed cards must stay quiet.
+                entry.job.events.push({...event,at});
                 const ctx = document.querySelector('.signal-stage').getContext('2d'), draw = ctx.fillText;
                 window.movingCard = false;
                 ctx.fillText = function(text,...args) {

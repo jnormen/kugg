@@ -4,6 +4,18 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Runner silence and card type changes were invisible in Signals
+
+**What happened.** The map assigned colours by arrival order and treated a live card as running even when waiting for a worker or when contact had stopped. A quiet server could leave a stale colour visible indefinitely.
+
+**Rule.** Derive activity from the current card and assignment. Recheck contact against the dashboard clock even without new events. Test simultaneous states, a fresh heartbeat, changes of type and terminal cards with recent events.
+
+## An unclaimed card disappeared from Signals
+
+**What happened.** A new card showed “Waiting for CLI” on the board while Signals reported no activity. The map only tracked running jobs, failures, stops and requests for an answer.
+
+**Rule.** Show an unclaimed card at its configured entry step in the card's warning colour, even before the first agent event. Count it separately from running cards and human questions. Verify handoff and reduced motion.
+
 ## An offline computer left unpublished work on its disk
 
 **What happened.** The server could reassign a step and the next worker could fetch accepted commits. Edits made before a push existed only in the first worktree. A later checkout could also start from a newer default branch.

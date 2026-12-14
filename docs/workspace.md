@@ -184,11 +184,28 @@ In this example, **Needs you** brings five jobs to the top. Choose **Respond** o
 | Triggers | [Define and preview a trigger](#manage-workspace-triggers), then link it from a column. **Used by** shows published links and draft changes. |
 | New card | **New card** on a selected board opens **Jobs** with that board chosen. The form creates a card in the column with the `dashboard` trigger. When the card says **Waiting for CLI**, select **Copy CLI command** and paste it into your agent CLI to take over. If the board needs a repository and none is attached, the form offers **From your CLI on takeover**. A board with `repository: none` has no repository picker. |
 | Run log | In a card's **Runs & cost** tab, **log** next to a run opens what that agent did. Open it when a step failed or stalled. |
-| Signals | Open **Insights → Signals** to see the board network, including columns, steps, agents, instructions, skills and memory, even while idle. Use the board selector in the header to show one board or **All boards**. Jobs, Boards and Insights share this selection. Routes between boards connect their graphs. Each running card sends its own coloured pulses through the shared nodes when a member starts, a prompt uses a file, or its CLI reports a tool call or path. The legend shows the node colours. Open **How to read the map** for line styles and controls. Pick a file to see which configuration files link to it or which tool reported using it. Scroll or pinch to zoom, drag to pan, and click the zoom percentage to fit all boards. Dashed links show configured transfers between boards. |
+| Signals | Open **Insights → Signals** for the [live card map](#read-the-signals-map). The board selector in the header is shared with Jobs and Boards. Select a dot to inspect its connections, drag to pan, scroll or pinch to zoom and click the percentage to fit all boards. |
 
 In **Board & skills**, each skill shows the agent and configured model preferences. **Inherit job model** means the model comes from the job or the agent tool's default. A box groups the members running in parallel or in sequence. A cross-board outcome connects to the selected step on the receiving board's row below. Select the handoff and choose **Follow to** to trace it. Shared destinations and cycles reuse the same board row. **Fit** shows the full network.
 
 Open **Flow map** in the guide and select your board in the left menu. **Edit board** opens it in the board editor. Each numbered group shows a configured step. Skill nodes show the skills assigned to each agent in YAML. Select a skill to read its source. Agents without linked skills show their instructions file. Choose **Workflow routes** to see branches, returns and handoffs. The board lists each column file in display order. Select a step to see its agent instructions, referenced workspace skills, execution order, model choices, outcomes and approval rules, and what the board is for when the Board document references its purpose. Choose an outcome to trace its destination. The moving points show possible routes from the selected step. Drag the canvas to pan, scroll to zoom and choose **Fit** to see the entire board. Use **Explore agents** to follow connections from a step to its agents and their assigned workspace skills. Selecting a skill opens its source. **Workflow routes** returns to the workflow. The map is read-only. **Reload YAML** picks up local edits. If a file is invalid, the guide shows the error.
+
+### Read the Signals map
+
+The legend above the map identifies dots. The counters inside it explain the live activity. Open any card below the map for its details. **Running cards** pulse out to the agent and back. Bug is red, Task turquoise, Issue orange and Story blue. Cards without a type get a temporary colour until classified.
+
+A waiting card sends a one-way pulse through its column to its step or decision. A ring marks where it waits. Its state takes priority over its card type. A shared path can carry several colours. With reduced motion the paths stay lit.
+
+| Signal | What it means | What to do |
+| --- | --- | --- |
+| Waiting for CLI · yellow in dark mode, burnt orange in light mode | A new card needs a CLI to claim it. | Open the card and copy the takeover command. |
+| Waiting for runner or PR · violet | A runner has yet to claim the step, or a pull request is pending. | Check **Jobs → Runners** or the linked PR. |
+| Needs you · pink | The board is waiting for an answer or approval. | Open the card to respond. |
+| No contact · lime dotted line | The runner has not checked in for 30 seconds or its lease has expired. | Check the lease in the card. Only the server can release the assignment. A new check-in restores the active colour. |
+| Stopped or interrupted · grey | Work has paused. | Check the last result before [resuming](#continue-on-another-computer). |
+| Failed · red ring | A step failed. | Check the report before retrying. |
+
+Finished cards, including Done, Merged and Rejected, stop pulsing immediately. The configured map remains visible. Dashed arrows between boards show configured transfers. **Recent activity** shows recorded events such as file access. Waiting pulses do not add agent events.
 
 ### Start a card from Jobs
 

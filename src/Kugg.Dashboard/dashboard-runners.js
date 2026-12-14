@@ -45,6 +45,14 @@ const FactoryRunners = (() => {
     controls.prepend(button)
   }
 
+  // Signals and the drawer must cross the contact threshold together, even
+  // when a missing heartbeat means there is no new board snapshot.
+  function contactDeadline(lease) {
+    if (!lease?.leaseId) return Infinity
+    return Math.min(lease.lastContact ? ms(lease.lastContact) + 30000 : Infinity,
+      lease.expires ? ms(lease.expires) : Infinity)
+  }
+
   function updateCard() {
     const line = $('d-runner')
     const job = open && data.runners && !DEMO_MODE && findOpen()?.job
@@ -60,8 +68,8 @@ const FactoryRunners = (() => {
     if (!lease) return
     const name = lease.runnerName || 'Runner'
     const left = Math.ceil((ms(lease.expires) - now()) / 1000)
-    const delayed = lease.lastContact && now() - ms(lease.lastContact) > 30000
-    line.classList.toggle('delayed', Boolean(lease.leaseId && (delayed || left <= 0)))
+    const delayed = now() >= contactDeadline(lease)
+    line.classList.toggle('delayed', delayed)
     let text
     if (!lease.leaseId) text = lease.runnerId ? 'Waiting for ' + name + '. Stop the run to choose again.' : 'Waiting for a matching runner'
     else if (left <= 0) text = name + ' · Lease expired. Waiting for the server to update the step.'
@@ -161,5 +169,5 @@ const FactoryRunners = (() => {
     options.ontoggle = () => { if (options.open && !status.textContent) load() }
   }
 
-  return {control, updateCard, offer, cliButton, showCommand}
+  return {control, updateCard, contactDeadline, offer, cliButton, showCommand}
 })()

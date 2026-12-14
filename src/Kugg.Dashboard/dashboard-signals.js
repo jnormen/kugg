@@ -8,15 +8,28 @@ const FactorySignals = (() => {
   const step = (board, id) => key('step', board, id)
   const member = (board, id, name) => key('member', board, id, name)
   const node = (id, label) => ({id, label})
-  const tones=['--accent','--t-task','--attn','--good','--t-bug']
   const nodeTones={Board:'--accent',Column:'--good',Step:'--t-task',Agent:'--attn',File:'--t-story',Other:'--muted'}
-  const cardColors=new Map()
-  function toneFor(id){
-    if(!cardColors.has(id)){
-      const i=cardColors.size
-      cardColors.set(id,tones[i]||'hsl('+Math.round(i*137.508%360)+' 65% 54%)')
-    }
-    return cardColors.get(id)
+  const states={
+    fail:{label:'Failed',tone:'--stop'},
+    lost:{label:'No contact',tone:'--signal-contact'},
+    ask:{label:'Needs you',tone:'--signal-human'},
+    cli:{label:'Waiting for CLI',tone:'--warn'},
+    runner:{label:'Waiting for runner',tone:'--signal-runner'},
+    pr:{label:'Waiting for PR',tone:'--signal-runner'},
+    stopped:{label:'Stopped',tone:'--muted'},
+    resume:{label:'Interrupted',tone:'--muted'},
+  }
+  // An assignment survives a lost connection. Only the server can release it.
+  function signalKind(job,live,time){
+    if(job.ended||['done','merged','rejected'].includes(job.stage))return null
+    if(job.stage==='failed')return 'fail'
+    if(job.stage==='needs-human'||prNeedsHuman(job))return 'ask'
+    if(awaitingCli(job))return 'cli'
+    if(job.stage==='stopped'||(!live&&(job.stoppedByOwner||STOPPED_BY_OWNER.test(job.events?.at(-1)?.text||''))))return 'stopped'
+    if(waitingForRunner(job))return 'runner'
+    if(time>=FactoryRunners.contactDeadline(job.assignment))return 'lost'
+    if(prIsWaiting(job))return 'pr'
+    return live?'active':'resume'
   }
   const cssTone=tone=>tone.startsWith('--')?'var('+tone+')':tone
   // A file access is drawn agent → file; the tool that read it stays in the text.
@@ -67,7 +80,7 @@ const FactorySignals = (() => {
     return records.filter(r=>Number.isFinite(r.time)).sort((a,b)=>a.time-b.time).slice(-64)
   }
 
-  // The quiet network comes from the board configuration. Only a recorded event can light a connection.
+  // The quiet network comes from the board configuration. Card state and recorded events light its connections.
   function network(map, board) {
     const nodes = new Map(), links = new Map()
     function connect(a,b) {
@@ -186,12 +199,11 @@ const FactorySignals = (() => {
         const [,to,targetStep]=dest.split('/')
         transfers.push({from:scope(step(board,s.id)),to,targetStep})
       }
-    // Where a card that waits for its owner or failed stands: resolved from column states, never by name.
-    const asks=map.board.columns.find(col=>(col.states||[]).includes('needs-human'))
-    const failed=map.board.columns.find(col=>(col.states||[]).includes('failed'))||asks
+    const stateColumns=new Map()
+    for(const col of map.board.columns)for(const state of col.states||[])
+      if(!stateColumns.has(state))stateColumns.set(state,scope(key('column',board,col.name)))
     return {id:source.id,board,repo,repoName:source.name,label:source.name+' / '+map.board.name,root:scope(root),starts,transfers,nodes,
-      waits:asks?scope(key('column',board,asks.name)):null,
-      fails:failed?scope(key('column',board,failed.name)):null,
+      stateColumns,
       links:[...base.links.values()].filter(([a,b])=>tree.has(a)&&tree.has(b)).map(([a,b])=>[scope(a),scope(b)]),
       resolve(n,worktree){
         let repoFile=false
@@ -217,6 +229,21 @@ const FactorySignals = (() => {
       }}
   }
 
+  // The actual step comes from the card. A configured question or failure column
+  // can be the destination even when the step is on a different part of the map.
+  function waitingPath(b,card){
+    const target=key(b.id,step(b.board,card.step)),column=b.starts.get(target)
+    const ids=[b.root]
+    if(b.nodes.has(target)){
+      if(b.nodes.has(column))ids.push(column)
+      ids.push(target)
+    }
+    const question=key(b.id,key('column',b.board,card.questionColumn))
+    const attention=card.kind==='ask' && b.nodes.has(question)?question:b.stateColumns.get(card.stage)
+    if(b.nodes.has(attention)&&!ids.includes(attention))ids.push(attention)
+    return ids
+  }
+
   function createView(host) {
     const legend=Object.entries(nodeTones).map(([label,tone])=>'<span><i style="--tone:var('+tone+')"></i>'+label+'</span>').join('')
     host.innerHTML='<div class="g-legend signal-key" role="group" aria-label="Node colours">'+legend+'</div>'
@@ -225,16 +252,19 @@ const FactorySignals = (() => {
       +'<div class="signal-camera"><button class="btn" data-zoom="out" aria-label="Zoom out">−</button><button class="btn" data-zoom="fit" title="Fit all boards" aria-label="Fit all boards">100%</button><button class="btn" data-zoom="in" aria-label="Zoom in">+</button></div>'
       +'<section class="card signal-selection" aria-labelledby="signal-selected-name" hidden></section></div><div class="signal-roster" aria-label="Active cards"></div><div class="signal-alerts" aria-label="Cards needing attention"></div>'
       +'<details class="signal-log"><summary>How to read the map</summary>'
-      +'<p>Select a dot to see its connections. Arrows point from the source to the destination. A dashed arrow marks a handoff to another board. Moving lights show recorded activity in each card’s colour. To explore with the keyboard, focus the map and press Enter.</p></details>'
+      +'<p>Select a dot to see its connections. Arrows point from the source to the destination. A dashed arrow marks a handoff to another board. Running cards pulse to the agent and back in their card type colour. A one-way pulse and a ring show where work is waiting. The counters and cards below explain each colour. A dotted line means no runner contact for 30 seconds or an expired lease. Check the card before resuming. For a CLI handoff, open the card and copy its command. To explore with the keyboard, focus the map and press Enter.</p></details>'
       +'<details class="signal-log"><summary>Recent activity</summary><ol class="signal-events"></ol></details>'
     const canvas=host.querySelector('canvas'),ctx=canvas.getContext('2d'),status=host.querySelector('[role=status]'),list=host.querySelector('ol')
     const motion=matchMedia('(prefers-reduced-motion: reduce)'),selection=host.querySelector('.signal-selection'),fit=host.querySelector('[data-zoom=fit]')
-    let groups=[],boards=[],groupSignature='',alertSignature='',runningCount=0,askCount=0,failCount=0,lastUpdate=0
+    let boards=[],lastUpdate=0
     let picked='',points=new Map(),scale=1,panX=0,panY=0
     let records=[],graph,previous,frame,pulses=[],disposed=false,loading=false
     // A running card's live wire: board → column → step → agent, pulsed back and forth while it works.
     let chains=[]
-    const beats=new Map()
+    const beats=new Map(),wireLanes=new Map()
+    function offset(tones,tone){
+      return tones?.size>1?([...tones].indexOf(tone)-(tones.size-1)/2)*5:0
+    }
     let labels=new Set(),signature
     function zoom(factor,x=canvas.clientWidth/2,y=canvas.clientHeight/2){
       const next=Math.max(.2,Math.min(12,scale*factor)),ratio=next/scale
@@ -344,19 +374,33 @@ const FactorySignals = (() => {
       batch.forEach((r,i)=>{
         for(let n=1;n<r.path.length;n++){
           const target=r.path[n],file=target.path || (target.kind==='File' && target.file)
-          pulses.push({from:r.path[n-1].id,to:target.id,file,tone:r.group?.tone,card:r.target?r.group.short:null,start:start+i*spacing+(n-1)*500})
+          pulses.push({event:r.id,from:r.path[n-1].id,to:target.id,file,tone:r.group?.tone,card:r.target?r.group.short:null,start:start+i*spacing+(n-1)*500})
         }
       })
     }
-    function controls(){
-      status.dataset.live=String(runningCount>0)
-      status.dataset.alert=failCount>0?'stop':askCount>0?'warn':''
-      if(runningCount===0&&failCount===0&&askCount===0){status.textContent='No cards running';return}
+    function controls(running,waiting){
+      const counts=new Map()
+      for(const card of waiting)counts.set(card.kind,(counts.get(card.kind)||0)+1)
+      status.dataset.live=String(running>0)
+      status.dataset.alert=counts.has('fail')?'stop':waiting.length?'warn':''
       const parts=[]
-      if(runningCount>0)parts.push(runningCount+' '+(runningCount===1?'card running':'cards running'))
-      if(failCount>0)parts.push(failCount+' failed')
-      if(askCount>0)parts.push(askCount+(askCount===1?' needs you':' need you'))
-      status.textContent=parts.join(' · ')
+      const counter=(tone,text)=>'<span style="--signal-tone:'+cssTone(tone)+'">'+text+'</span>'
+      if(running)parts.push(counter('--good',running+(running===1?' card running':' cards running')))
+      for(const [kind,state] of Object.entries(states)){
+        const n=counts.get(kind)
+        if(!n)continue
+        const label=kind==='ask'&&n>1?'need you':state.label[0].toLowerCase()+state.label.slice(1)
+        parts.push(counter(state.tone,n+' '+label))
+      }
+      setHtml(status,parts.join(' ')||'No cards running')
+    }
+    function cardList(list,cards){
+      const focused=list.contains(document.activeElement)?document.activeElement.dataset.card:null
+      const html=cards.map(g=>'<button type="button" class="card signal-card" data-card="'+esc(g.id)+'" data-repo="'+esc(g.repoId)+'" data-job="'+esc(g.jobId)+'" style="--signal-tone:'+cssTone(g.tone)+'">'
+        +'<strong>'+esc(g.short+' · '+g.title)+'</strong><span>'+esc(g.repoName+' / '+g.boardName+' · '+g.detail)+'</span></button>').join('')
+      setHtml(list,html)
+      if(focused&&!list.contains(document.activeElement))
+        Array.from(list.children).find(el=>el.dataset.card===focused)?.focus({preventScroll:true})
     }
     function rebuild() {
       for(const id of bodies.keys())if(!boards.some(b=>b.nodes.has(id))&&!records.some(r=>r.path.some(n=>n.id===id)))bodies.delete(id)
@@ -405,11 +449,10 @@ const FactorySignals = (() => {
         return ul
       }))
     }
-    function updateGlobal(cards,structures,now,configVersion,waiting,asking=[]){
-      groups=cards
+    function updateGlobal(groups,structures,now,configVersion,waiting){
       boards=structures
       loading=waiting
-      runningCount=groups.filter(g=>g.running).length
+      const active=groups.filter(g=>g.kind==='active'),alerts=groups.filter(g=>g.kind!=='active')
       const batch=[]
       for(const g of groups)for(const r of g.records){
         const b=boards.find(b=>b.repo===g.repo && b.board===(r.owner||g.board))
@@ -423,68 +466,44 @@ const FactorySignals = (() => {
         batch.push({...r,id:key(g.id,r.id),group:g,path})
       }
       chains=[]
-      failCount=asking.filter(w=>w.kind==='fail').length
-      askCount=asking.filter(w=>w.kind!=='fail').length
-      // Cards waiting for their owner or failed pulse towards their attention column in that state's colour.
-      // Drawn before running chains so active cards keep their own colour on shared dots, and failed (--stop)
-      // after asking (--warn) so a failure clearly dominates when both sit in the same column.
-      for(const w of asking.filter(item=>item.kind!=='fail')){
-        const b=boards.find(b=>b.repo===w.repo && b.board===w.board)
-        if(b?.waits&&b.nodes.has(b.waits)&&!chains.some(c=>c.key===key('asks',b.root,b.waits)))
-          chains.push({key:key('asks',b.root,b.waits),tone:'--warn',ids:[b.root,b.waits],lights:[b.waits],oneWay:true})
+      // Share a pulse per state and path, while retaining every card in the list.
+      const waitingPaths=new Set()
+      for(const g of alerts){
+        const b=boards.find(b=>b.id===g.repoId)
+        if(!b)continue
+        const ids=waitingPath(b,g)
+        const label=b.nodes.get(key(b.id,step(b.board,g.step)))?.label || g.stepName
+        g.detail=states[g.kind].label+(label?(g.kind==='fail'?' in ':' · ')+label:'')
+        const id=key(g.kind,...ids)
+        if(waitingPaths.has(id))continue
+        waitingPaths.add(id)
+        chains.push({key:id,tone:g.tone,ids,lights:[ids.at(-1)],oneWay:true,lost:g.kind==='lost',alert:g.kind==='fail'||g.kind==='lost'})
       }
-      for(const w of asking.filter(item=>item.kind==='fail')){
-        const b=boards.find(b=>b.repo===w.repo && b.board===w.board)
-        if(!b?.fails||!b.nodes.has(b.fails))continue
-        const failedStep=w.step?key(b.id,step(b.board,w.step)):null
-        const ids=failedStep&&b.nodes.has(failedStep)?[b.root,failedStep,b.fails]:[b.root,b.fails]
-        const chainKey=key('fails',...ids)
-        if(!chains.some(c=>c.key===chainKey))
-          chains.push({key:chainKey,tone:'--stop',ids,lights:[b.fails],oneWay:true,alert:true})
-      }
-      for(const g of groups)if(g.running)for(const a of g.active||[]){
+      for(const g of active)for(const a of g.active){
         const b=boards.find(b=>b.repo===g.repo && b.board===(a.owner||g.board))
         if(!b)continue
         const path=a.path.map(n=>b.resolve(n,g.worktree)),start=b.starts.get(path[0].id)
         path.unshift(b.nodes.get(b.root),...(start?[b.nodes.get(start)]:[]))
         const ids=path.map(n=>n.id)
-        chains.push({key:key(g.id,...ids),tone:g.tone,ids})
+        chains.push({key:key(g.id,g.tone,...ids),tone:g.tone,ids})
       }
       const wired=new Set(chains.map(c=>c.key))
+      // Separate colours even when all the cards share a step and motion is off.
+      wireLanes.clear()
+      for(const c of chains)for(let i=1;i<c.ids.length;i++){
+        const edge=key(c.ids[i-1],c.ids[i])
+        if(!wireLanes.has(edge))wireLanes.set(edge,new Set())
+        wireLanes.get(edge).add(c.tone)
+      }
       for(const id of beats.keys())if(!wired.has(id))beats.delete(id)
+      const events=new Map(batch.map(r=>[r.id,r.group.tone]))
+      pulses=pulses.filter(p=>p.chain?wired.has(p.chain):events.get(p.event)===p.tone)
       batch.sort((a,b)=>a.time-b.time)
-      const roster=JSON.stringify(groups.map(g=>[g.id,g.repoId,g.short,g.title,g.running,g.latest]))
-      if(groupSignature!==roster){
-        groupSignature=roster
-        const rosterEl=host.querySelector('.signal-roster')
-        const focused=rosterEl.contains(document.activeElement)?document.activeElement.dataset.card:null
-        const buttons=groups.map(g=>{
-          const button=document.createElement('button'), title=document.createElement('strong'), detail=document.createElement('span')
-          button.type='button';button.className='card signal-card';button.dataset.card=g.id
-          button.dataset.repo=g.repoId;button.dataset.job=g.jobId
-          button.style.setProperty('--signal-tone',cssTone(g.tone))
-          title.textContent=g.short+' · '+g.title;detail.textContent=g.repoName+' / '+g.boardName+' · '+g.latest
-          button.append(title,detail)
-          return button
-        })
-        rosterEl.replaceChildren(...buttons);buttons.find(b=>b.dataset.card===focused)?.focus({preventScroll:true})
-      }
-      const alerts=JSON.stringify(asking.map(w=>[w.repoId,w.jobId,w.kind,w.title,w.detail]))
-      if(alertSignature!==alerts){
-        alertSignature=alerts
-        const alertsEl=host.querySelector('.signal-alerts')
-        const focused=alertsEl.contains(document.activeElement)?document.activeElement.dataset.job:null
-        const buttons=asking.filter(w=>w.repoId&&w.jobId).map(w=>{
-          const button=document.createElement('button'), title=document.createElement('strong'), detail=document.createElement('span')
-          button.type='button';button.className='card signal-card';button.dataset.repo=w.repoId;button.dataset.job=w.jobId
-          button.style.setProperty('--signal-tone',cssTone(w.tone))
-          title.textContent=w.short+' · '+w.title;detail.textContent=w.repoName+' / '+w.boardName+' · '+w.detail
-          button.append(title,detail)
-          return button
-        })
-        alertsEl.replaceChildren(...buttons);buttons.find(b=>b.dataset.job===focused)?.focus({preventScroll:true})
-      }
-      accept(batch,now,roster+alerts+configVersion)
+      cardList(host.querySelector('.signal-roster'),active)
+      cardList(host.querySelector('.signal-alerts'),alerts)
+      const version=JSON.stringify(groups.map(g=>[g.id,g.repoId,g.title,g.kind,g.tone,g.detail,g.step]))
+      accept(batch,now,version+configVersion)
+      controls(active.length,alerts)
     }
     function accept(batch,now,version){
       const fresh=batch.filter(r=>!previous?.has(r.id) && r.time >= (lastUpdate||now)-3000)
@@ -503,7 +522,6 @@ const FactorySignals = (() => {
         }))
         rebuild()
       }
-      controls()
     }
     // Keep pulses on the same connection during a resize, a poll or a theme change.
     // Measure distance in each board's own cell, before camera zoom or pan.
@@ -604,18 +622,20 @@ const FactorySignals = (() => {
       const inkOf=tone=>tone?(tone.startsWith('--')?color(tone):tone):accent
       for(const c of chains){
         ctx.globalAlpha=motion.matches?1:.5
+        if(c.lost)ctx.setLineDash([2,4])
         for(let i=1;i<c.ids.length;i++){
           const a=coords.get(c.ids[i-1]),b=coords.get(c.ids[i])
-          if(a&&b)stroke(a,b,0,1,inkOf(c.tone),2)
+          if(a&&b)stroke(a,b,0,1,inkOf(c.tone),2,offset(wireLanes.get(key(c.ids[i-1],c.ids[i])),c.tone))
         }
+        if(c.lost)ctx.setLineDash([])
         ctx.globalAlpha=1
         // Out from the board to the working agent and back again, then the next beat.
         const n=c.ids.length-1,hop=420
         if(motion.matches||n<1||time<(beats.get(c.key)??0))continue
-        for(let i=0;i<n;i++)pulses.push({from:c.ids[i],to:c.ids[i+1],tone:c.tone,start:time+i*hop})
-        // A waiting or failed card's pulse only goes one way: towards the attention column.
+        for(let i=0;i<n;i++)pulses.push({chain:c.key,from:c.ids[i],to:c.ids[i+1],tone:c.tone,start:time+i*hop})
+        // A waiting or failed card's pulse only goes one way, towards the place needing attention.
         if(c.oneWay){beats.set(c.key,time+n*hop+(c.alert?700:1400));continue}
-        for(let i=n;i>0;i--)pulses.push({from:c.ids[i-1],to:c.ids[i],reverse:true,tone:c.tone,start:time+(2*n-i)*hop})
+        for(let i=n;i>0;i--)pulses.push({chain:c.key,from:c.ids[i-1],to:c.ids[i],reverse:true,tone:c.tone,start:time+(2*n-i)*hop})
         beats.set(c.key,time+2*n*hop+400)
       }
       pulses=pulses.filter(p=>time<p.start+(p.file?travelMs+fileGlowMs:900))
@@ -623,7 +643,10 @@ const FactorySignals = (() => {
       for(const c of chains)for(const id of c.lights||c.ids){
         const ink=inkOf(c.tone)
         lit.set(id,ink)
-        if(c.oneWay)alerts.set(id,{ink,urgent:!!c.alert})
+        if(c.oneWay){
+          if(!alerts.has(id))alerts.set(id,new Map())
+          alerts.get(id).set(ink,c.alert)
+        }
       }
       for(const p of pulses){
         if(!p.tone || time<p.start || time>=p.start+900)continue
@@ -643,8 +666,8 @@ const FactorySignals = (() => {
         if(elapsed>=900)continue
         const along=t=>p.reverse?1-t:t
         lit.set(p.reverse?p.to:p.from,ink);if(age>.8 || motion.matches)lit.set(p.reverse?p.from:p.to,ink)
-        const parallel=lanes.get(key(p.from,p.to))
-        const lane=parallel?.size>1?([...parallel].indexOf(p.tone)-(parallel.size-1)/2)*5:0
+        const edge=key(p.from,p.to),wires=wireLanes.get(edge)
+        const lane=offset(wires?.has(p.tone)?wires:lanes.get(edge),p.tone)
         if(p.card){
           const marker=curve(a,b,motion.matches?1:Math.min(1,age),lane)
           ctx.font='600 12px system-ui';ctx.fillStyle=ink;ctx.fillText(p.card,marker.x+8,marker.y+14)
@@ -671,11 +694,16 @@ const FactorySignals = (() => {
           ctx.fillStyle=glow;ctx.fillRect(p.x-40,p.y-40,80,80);ctx.globalAlpha=1
           ctx.beginPath();ctx.arc(p.x,p.y,12,0,2*Math.PI);ctx.strokeStyle=accent;ctx.lineWidth=1.5;ctx.stroke()
         }
-        const alert=alerts.get(n.id)
-        if(alert){
-          const period=alert.urgent?1100:1600,phase=motion.matches?.35:(time%period)/period
-          ctx.beginPath();ctx.arc(p.x,p.y,9.5+8.5*phase,0,2*Math.PI)
-          ctx.strokeStyle=alert.ink;ctx.lineWidth=alert.urgent?2.5:2;ctx.globalAlpha=motion.matches?.7:(1-phase)*.85;ctx.stroke();ctx.globalAlpha=1
+        const ring=alerts.get(n.id)
+        if(ring){
+          const arc=2*Math.PI/ring.size
+          let start=0
+          for(const [ink,urgent] of ring){
+            const period=urgent?1100:1600,phase=motion.matches?.35:(time%period)/period
+            ctx.beginPath();ctx.arc(p.x,p.y,9.5+8.5*phase,start,start+arc)
+            ctx.strokeStyle=ink;ctx.lineWidth=urgent?2.5:2;ctx.globalAlpha=motion.matches?.7:(1-phase)*.85;ctx.stroke();ctx.globalAlpha=1
+            start+=arc
+          }
         }
         ctx.fillStyle=lit.get(n.id)||(n.id===picked?accent:inks.get(n.id));ctx.globalAlpha=visible?1:.6
         ctx.beginPath();ctx.arc(p.x,p.y,n.anchor?7:hot?6:visible?4:2.2,0,2*Math.PI);ctx.fill();ctx.globalAlpha=1
@@ -706,16 +734,25 @@ const FactorySignals = (() => {
     const controls=host.querySelector('.signal-controls')
     const issue=document.createElement('span')
     issue.className='note';controls.append(issue)
-    const slots=new Map(),maps=new Map()
-    let visible=[],asking=[],at=0,version=0
+    const maps=new Map(),untyped=new Map()
+    // Until Intake assigns a type, keep simultaneous unclassified cards distinct.
+    function activeTone(id,type){
+      if(Object.hasOwn(TYPES,type))return '--t-'+type
+      if(!untyped.has(id)){
+        const i=untyped.size
+        untyped.set(id,['--accent','--t-task','--good'][i]||'hsl('+Math.round(i*137.508%360)+' 65% 54%)')
+      }
+      return untyped.get(id)
+    }
+    let visible=[],at=0,version=0,nextContactCheck=Infinity
     function redraw(){
       const entries=[...maps.values()]
       const unavailable=entries.filter(m=>m.error).map(m=>m.structure.label)
       issue.textContent=unavailable.length?'Configuration unavailable · '+unavailable.join(', '):''
-      view.updateGlobal(visible,entries.filter(m=>m.structure).map(m=>m.structure),at,version,entries.some(m=>!m.structure),asking)
+      view.updateGlobal(visible,entries.filter(m=>m.structure).map(m=>m.structure),at,version,entries.some(m=>!m.structure))
     }
     function update(sources,entries,time){
-      const previousPoll=at
+      nextContactCheck=Infinity
       at=time
       const ids=new Set()
       for(const source of sources){
@@ -745,75 +782,52 @@ const FactorySignals = (() => {
       }
       for(const [id,m] of maps)if(!ids.has(id)){m.controller.abort();maps.delete(id);version++}
       const cards=[]
-      asking=[]
       for(const {repo,job,live} of entries){
         if(!maps.has(repo.id))continue
-        const stopped=!live && (job.stage==='stopped' || job.stoppedByOwner)
-        if(!job.ended && (job.stage==='needs-human' || job.stage==='failed' || stopped)){
-          const isFailed=job.stage==='failed'
-          const stepId=job.failedAt||job.workflow?.pausedAt||null
-          const stepLabel=job.workflow?.stepName||stepId
-          asking.push({
-            repo:repositoryId(repo),board:repo.workspaceId||repo.boardId,
-            repoId:repo.id,jobId:job.id,repoName:repo.name,boardName:repo.workspaceName||repo.boardId||'',
-            short:'#'+job.id.split('-')[0],title:job.title,
-            kind:isFailed?'fail':'ask',tone:isFailed?'--stop':'--warn',step:stepId,
-            detail:isFailed?(stepLabel?'Failed in '+stepLabel:'Failed'):stopped?'Stopped':'Needs your answer',
-          })
+        const kind=signalKind(job,live,time)
+        if(!kind)continue
+        const due=FactoryRunners.contactDeadline(job.assignment)
+        if(due>time)nextContactCheck=Math.min(nextContactCheck,due)
+        const id=originOf(repo,job.id),board=repo.workspaceId||repo.boardId
+        const g={id,kind,repo:repositoryId(repo),repoName:repo.name,repoId:repo.id,board,boardName:repo.workspaceName||board,
+          jobId:job.id,short:'#'+job.id.split('-')[0],title:job.title,worktree:job.worktree,
+          stage:job.stage,step:job.assignment?.step||(kind==='fail'&&job.failedAt)||job.workflow?.pausedAt||job.stage,
+          stepName:job.workflow?.stepName,questionColumn:job.workflow?.questionColumn,active:[],records:[]}
+        cards.push(g)
+        if(kind!=='active'){
+          g.tone=states[kind].tone
+          g.detail=states[kind].label
+          // A handoff can arrive together with a question on the receiving board.
+          if(job.events?.some(e=>e.text?.startsWith('Transferred from ')))
+            g.records=observations(job,board).filter(r=>r.target)
+          continue
         }
-        const id=originOf(repo,job.id)
-        const running=!!live&&(working(job)||Object.keys(job.running||{}).length>0)
-        let g=slots.get(id)
-        // A final event may arrive in the same poll that removes the runner from the card.
-        if(!running){
-          const ended=Date.parse(job.ended)
-          const moved=job.events?.at(-1)?.at
-          const transferred=previousPoll && Date.parse(moved)>=previousPoll && job.events.some(e=>Date.parse(e.at)>=previousPoll && e.text?.startsWith('Transferred from '))
-          if(!g && !transferred && !(previousPoll && ended>previousPoll && ended<=time))continue
-          if(g?.finishedAt && time-g.finishedAt>=3000)continue
-        }
-        if(!g){
-          g={id,tone:toneFor(id),repo:repositoryId(repo),repoName:repo.name,short:'#'+job.id.split('-')[0]}
-          slots.set(id,g)
-        }
-        g.repoId=repo.id;g.jobId=job.id;g.board=repo.workspaceId||repo.boardId
-        g.boardName=repo.workspaceName||g.board
-        g.title=job.title;g.running=running;g.worktree=job.worktree
-        g.finishedAt=running?null:g.finishedAt??time
-        g.records=observations(job,g.board).slice(-24)
+        g.tone=activeTone(id,job.type)
+        g.records=observations(job,board).slice(-24)
         // Where the card works now: each running member under its step, or the step alone between members.
-        g.active=[]
-        if(running){
-          for(const run of job.steps||[]){
-            if(run.status!=='running')continue
-            const visit=run.workspaceRun,owner=visit?.workspace||g.board,id=visit?.stepId||run.step
-            g.active.push({owner,path:[node(step(owner,id),visit?.stepName||id),node(member(owner,id,run.step),run.agent||run.step)]})
-          }
-          const stage=job.workflow?.pausedAt||job.stage
-          for(const role of Object.keys(job.running||{}))
-            if(!(job.steps||[]).some(run=>run.step===role&&run.status==='running'))
-              g.active.push({owner:g.board,path:[node(step(g.board,stage),stage),node(member(g.board,stage,role),role)]})
-          if(!g.active.length&&stage)g.active.push({owner:g.board,path:[node(step(g.board,stage),stage)]})
+        for(const run of job.steps||[]){
+          if(run.status!=='running')continue
+          const visit=run.workspaceRun,owner=visit?.workspace||board,stepId=visit?.stepId||run.step
+          g.active.push({owner,path:[node(step(owner,stepId),visit?.stepName||stepId),node(member(owner,stepId,run.step),run.agent||run.step)]})
         }
         for(const [role,started] of Object.entries(job.running||{})){
-          if(!running || (job.steps||[]).some(run=>run.step===role&&run.status==='running'))continue
-          const stage=job.workflow?.pausedAt||job.stage
+          if((job.steps||[]).some(run=>run.step===role&&run.status==='running'))continue
+          const stage=g.step
+          g.active.push({owner:board,path:[node(step(board,stage),stage),node(member(board,stage,role),role)]})
           g.records.push({id:key('running',role,started),time:Date.parse(started),
             path:[node(step(g.board,stage),stage),node(member(g.board,stage,role),role)]})
         }
+        if(!g.active.length)g.active.push({owner:board,path:[node(step(board,g.step),g.step)]})
         const latest=g.records.at(-1)
-        g.latest=running?(latest?trail(latest):job.stage):job.stage
-        cards.push(g)
+        g.detail=(Object.hasOwn(TYPES,job.type)?TYPES[job.type]:'Running')+' · '+(latest?trail(latest):g.stepName||g.step)
       }
-      const selected=new Set(cards.map(g=>g.id))
-      for(const id of slots.keys())if(!selected.has(id))slots.delete(id)
       visible=cards.sort((a,b)=>a.id.localeCompare(b.id))
       redraw()
     }
-    return {update,close(){for(const m of maps.values())m.controller.abort();maps.clear();slots.clear();view.close()}}
+    return {update,contactDue:time=>time>=nextContactCheck,close(){for(const m of maps.values())m.controller.abort();maps.clear();view.close()}}
   }
   function closeGlobal(){overview?.view.close();overview=null}
-  return {closeGlobal,showGlobal(host,sources,entries,repo,workspace,now,demo){
+  return {closeGlobal,contactDue:time=>overview?.view.contactDue(time),showGlobal(host,sources,entries,repo,workspace,now,demo){
     const scope=key(repo,workspace)
     if(overview?.scope!==scope){closeGlobal();overview={scope,view:createGlobal(host,demo)}}
     overview.view.update(sources,entries,now)

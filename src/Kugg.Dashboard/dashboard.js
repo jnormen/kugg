@@ -454,6 +454,7 @@ function ago(iso, end) {
 const since = (iso) => `<span data-since="${esc(iso)}"></span>`
 function tick() {
   FactoryRunners.updateCard()
+  if (FactorySignals.contactDue(now())) renderMonitor(visible())
   document.querySelectorAll('[data-since]').forEach((el) => { const value = ago(el.dataset.since); if(el.textContent !== value) el.textContent = value })
   document.querySelectorAll('[data-title-since]').forEach((el) => { const value = el.dataset.before + ago(el.dataset.titleSince) + el.dataset.after; if(el.title !== value) el.title = value })
 }

@@ -689,9 +689,14 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .signal-camera .btn {padding:5px 10px;font-variant-numeric:tabular-nums}
 .signal-controls {top:10px;left:10px;display:flex;flex-direction:column;max-width:calc(100% - 20px)}
 .signal-controls span:empty {display:none}
-.signal-controls [role=status][data-live=true]::before {content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--good);margin-right:7px}
-.signal-controls [role=status][data-live=false][data-alert=stop]::before {content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--stop);margin-right:7px}
-.signal-controls [role=status][data-live=false][data-alert=warn]::before {content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--warn);margin-right:7px}
+.signal-viewport, .signal-alerts {--signal-human:#cc2270; --signal-runner:#7440ce; --signal-contact:#527406}
+:root[data-theme=dark] :is(.signal-viewport,.signal-alerts) {--signal-human:#ff81bb; --signal-runner:#b294ff; --signal-contact:#bce95e}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme=light]) :is(.signal-viewport,.signal-alerts) {--signal-human:#ff81bb; --signal-runner:#b294ff; --signal-contact:#bce95e}
+}
+.signal-controls [role=status] {display:flex;flex-wrap:wrap;gap:4px 14px}
+.signal-controls [role=status] span {display:inline-flex;align-items:center;gap:6px}
+.signal-controls [role=status] span::before {content:"";width:8px;height:8px;border-radius:50%;background:var(--signal-tone)}
 .signal-selection.card {bottom:10px;left:10px;max-width:min(620px,calc(100% - 170px));max-height:54%;padding:0;cursor:auto;overflow-wrap:anywhere}
 .signal-selection:not([hidden]) {display:flex;flex-direction:column}
 .signal-detail {padding:9px 13px;overflow:auto;overscroll-behavior:contain}
