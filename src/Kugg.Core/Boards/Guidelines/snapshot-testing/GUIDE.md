@@ -12,13 +12,14 @@ A stable representation, a small realistic input and a baseline that someone can
 Control changing values → generate the output
              ↓
 Compare with the saved example
-├─ Intended difference → explain and review the new baseline
-└─ Unexpected difference → investigate before accepting it
+├─ Product regression → keep the baseline and fix the product
+├─ Proven baseline error or agreed change → review each difference and check a faulty control
+└─ Unclear contract → ask before replacing the baseline
 ```
 
 ## Example
 
-An invoice snapshot can show that the total disappeared after a layout change. Fixing the test date keeps that important difference from being buried under unrelated date changes.
+An invoice snapshot can show that the total disappeared after a layout change. Keep the expected total and fix the rendering. If the agreed format changed, cite that requirement and verify that the updated snapshot still rejects a missing total.
 
 ## Technical detail
 

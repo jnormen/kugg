@@ -16,6 +16,7 @@
     <InternalsVisibleTo Include="Kugg.ServiceDefaults" />
     <InternalsVisibleTo Include="kugg" />
     <InternalsVisibleTo Include="Kugg.Tests" />
+    <InternalsVisibleTo Include="Kugg.Evaluation" />
     <Using Include="Kugg.Processes" />
     <PackageReference Include="YamlDotNet" Version="18.1.1" />
     <PackageReference Include="Markdig" Version="1.6.0" />

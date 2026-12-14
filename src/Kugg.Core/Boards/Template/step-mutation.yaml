@@ -5,8 +5,7 @@ spec:
   id: mutation
   name: Mutation tests
   marker: { label: test, icon: gate }
-  disabled: true
-  whenDisabled: PASS
+  whenDisabled: UNMEASURED
   agents:
     - skill: workflow/mutation-check
   routes:
@@ -14,7 +13,7 @@ spec:
       when: A fault planted in the card's changed code survived the tests.
       to: build
     - outcome: UNMEASURED
-      when: The mutation run could not be completed, so nothing was measured.
+      when: A trustworthy measurement is unavailable. Record the gap for independent verification.
       to: acceptance
     - outcome: PASS
       when: The tests caught every fault planted in the card's changed code.

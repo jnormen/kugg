@@ -7,40 +7,51 @@ access: read-only
 skills: [review/code-health]
 ---
 
-# Tests & checks — card {{job_id}}, branch `{{branch}}`
+# Tests & checks — card {{job_id}}
 
-Verify that `{{worktree}}` builds cleanly, all required tests pass with zero failures, and no secrets or forbidden changes were introduced.
+Pin full HEAD in `{{worktree}}`. Check git status, the entire `{{base}}...HEAD` diff and `{{config}}` for stray changes, protected paths, exposed credentials, weakened tests, disabled assertions and security regressions. Confirm repository commands from CI, project instructions, scripts, inherited settings and runner config. Apply assigned project-stack guidance across affected roots, or inspect manifests directly.
 
-## Steps
-1. Identify the target repository’s build and test commands from its project files, inherited build settings, existing scripts, CI and project instructions. For .NET, inspect the test projects and their runner before choosing the command. Read `{{config}}` for any explicit board requirements.
-2. Check `git status --short` (no stray uncommitted changes) and `git diff --name-only {{base}}...HEAD` against any protected paths in `{{config}}`.
-   Record the full commit from `git rev-parse HEAD` in the worktree before running checks. Confirm HEAD still matches before reporting the verdict.
-3. Classify the diff. When every changed file is non-executable — documentation and text (`*.md`, `*.txt`, `*.adoc`, `docs/**`), images, or `LICENSE`/`CHANGELOG`-style files — and none is a build input (project, solution, props/targets, package manifest, lock file, CI/pipeline file, Dockerfile, script, config the code or build reads, or a file embedded into a build), skip steps 4 and 6: there is nothing to build or test. Record `skipped — docs-only change` for them in the report and list the changed files. When any file is code or a build input, or you are unsure, run everything.
-4. Run the build and test commands (e.g. `dotnet test` / Microsoft.Testing.Platform / `npm test` as used by the target repository). Confirm exit code 0 and **zero failed tests** (no red results).
-   For each test command, retain its fresh result file or capture its output if the runner only writes to the console. Use the runner’s per-test output for tests covering the card’s criteria. In the report, cite the result path and include the relevant test names and verbatim result lines so the evidence can be verified from the report on another machine.
-   When a criterion requires observing a running app, use the repository’s existing integration or end-to-end harness to exercise the action and assert the resulting state through its public interface. Capture the runtime identity with the result: either the harness built and launched this revision in an isolated instance, or the running app reports the matching build revision. Reuse matching CI evidence when available. If the required behavior or instance identity cannot be verified, report the gap and return `FAIL`.
-5. Scan `git diff {{base}}...HEAD` for leaked secrets, hardcoded credentials, disabled tests/assertions, or obvious security regressions.
-6. Run an advisory code-health check if the repository/skill provides one; note severe new findings.
+Only skip build, tests and measurement for wholly non-executable documentation, text or images with no build inputs. Embedded files, dependencies, configuration, CI, scripts and uncertain changes require all applicable checks. Record skipped paths and reasons. Always check the diff and recheck HEAD before reporting.
 
-## Choose outcome
-- `DOCS_ONLY` — only when the board offers it: everything `PASS` requires holds and step 3 classified the whole diff as a docs-only change. When unsure about any file, return `PASS`.
-- `PASS` — build and all test commands exit 0 with zero failures (or were skipped for a docs-only change under step 3), no protected path violations, no secrets.
-- `FAIL` — a changed or unverified revision, missing results for a required test run, any build error, failed test, protected-path violation, or leaked secret. Include the exact failing command and error output so the builder can fix it immediately.
+## Before discovery or execution
+
+- Inspect the real target, fixtures, setup and teardown. Default to isolated local checks. Require explicit permission for deployed targets. ASK before contact if authorization or target is unclear.
+- Verify new and changed cases and selectors locally, including inclusions and exclusions. Require classification even with default discovery. Accept equivalent names and inherited settings. Full Regression includes every project and case, even untagged. QA Smoke covers fast critical paths. Neither Smoke nor Health replaces Regression.
+- Production needs separate explicit authorization and confirmed target. Only explicitly selected, bounded read-only Health probes with timeouts, no customer data, writes or external side effects throughout. Never run general builds or tests there. Never widen a rejected selection. Tags alone never require live access.
+
+## Evidence
+
+For a bug fix compare the original failure with the final diff and run evidence. Require the same valid regression to fail before and pass after the code fix. FAIL if changed expectations, snapshots, tolerances, mocks, fixtures or filters hide the defect. For a test correction verify the independent contract, the original test error and evidence that the corrected check accepts conforming behaviour and rejects a faulty control. FAIL if that justification is missing, even on a green run.
+
+Run every required command. Require exit 0 and zero failures. Preserve fresh results or captured console output. Optionally index large UTF-8 JUnit/TRX results with Python 3.9+ using `python3 -I -B "{{skill:workflow/test-checks}}/results.py" <file>`. Inspect original summaries, warnings, skips and relevant assertions. Discovery and totals cannot prove individual results. Cite paths, test names and safe verbatim result lines readable on another machine.
+For running-app criteria exercise the public action and assert resulting state via the existing harness. Prove the instance runs this commit by isolated launch or reported build ID. Reuse matching CI evidence.
+For every code or build-input change including rework apply review/code-health. Run configured architecture, cycle and duplication checks. Disclose optional gaps without assuming defects.
+
+## Decision
+
+- FAIL for failed, missing or unverifiable requirements, changed HEAD, forbidden changes, leaks, unsafe, empty or unverified required selections, missing membership or lost coverage. Identify exact command, safe error evidence and unexecuted checks.
+- Only after mandatory checks pass, classify independently. Use DOCS_ONLY when eligible and offered. Prefer HIGH_RISK when offered for elevated executable changes involving access, money, storage, migrations, concurrency, retries, recovery, public contracts, CI, dependencies, changes to critical test expectations, extensive or uncertain impact. Otherwise PASS. Always record risk, paths and failure mode.
 
 ## Report (`{{output}}`)
 ```markdown
-## Verdict: <PASS|DOCS_ONLY|FAIL>
+## Verdict: <PASS|HIGH_RISK|DOCS_ONLY|FAIL|ASK>
 
 Tested commit: <full SHA>
+Risk: <ordinary or elevated, affected paths and reason>
 
 ## Commands
 | Command | Result | Notes |
 | --- | --- | --- |
-| `<cmd>` | pass/fail | <counts or error> |
+| `<cmd>` | pass/fail/not run | <counts, error or reason> |
 
 ## Test evidence
-<Result file or captured command output per run, with relevant named test results. For a docs-only skip, list the changed files and reason.>
+<Suite, selector, target without secrets, discovered and executed counts where available, result file or captured output and relevant named test results. Distinguish discovery from execution. For a docs-only skip, list the changed files and reason.>
+
+## Change health and evidence gaps
+<Baseline and head, before/after/delta with units and sources, findings, missing measurements or evidence with reasons, impact and next check. State "none" only after checking.>
 
 ## Findings
-<Exact failure details, or "None.">
+<Exact failure details, question for the owner when blocked, or "None.">
 ```
+
+End the report with the comparison line from the assigned health check when applicable, outside the Markdown block.

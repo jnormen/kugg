@@ -17,6 +17,12 @@ internal static class TestHome
     internal static void Isolate()
     {
         if (Environment.GetEnvironmentVariable("KUGG_FACTORY_HOME") is { Length: > 0 }) return;
+        // Keep the factory and its workspaces on the same physical path. macOS
+        // otherwise puts both under /var, a link excluded from local recovery.
+        if (OperatingSystem.IsMacOS() && Environment.GetEnvironmentVariable("TMPDIR") is { } temp
+            && temp.StartsWith("/var/", StringComparison.Ordinal)
+            && Directory.ResolveLinkTarget("/var", true) is { } target)
+            Environment.SetEnvironmentVariable("TMPDIR", Path.Combine(target.FullName, temp["/var/".Length..]));
         Environment.SetEnvironmentVariable("KUGG_FACTORY_HOME", Directory.CreateTempSubdirectory("kugg-test-home-").FullName);
     }
 }

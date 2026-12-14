@@ -9,7 +9,14 @@ public sealed class BoardState
 {
     [JsonRequired]
     public List<Card> Jobs { get; set; } = [];
+
+    // Server-only metadata. It must never come from the runner's copy of a card.
+    [JsonInclude]
+    internal Dictionary<string, ReportReceipt>? ReportReceipts { get; set; }
 }
+
+internal sealed record ReportReceipt(string Digest, DateTimeOffset Until, PendingRoute? Pending);
+internal sealed record PendingRoute(IReadOnlyList<MemberResult>? Results, string? Error);
 
 /// <summary>
 /// <c>board.json</c> in the board's card store — the durable state the dashboard polls. Only the orchestrator writes it.
@@ -50,6 +57,12 @@ public sealed class BoardStore(string stateDirectory)
         using var gate = AcquireLock();
         var state = Read();
         change(state);
+        // Consume results in the same write as the route or removal of a transient
+        // agent card. Keep only the digest for later retries.
+        if (state.ReportReceipts is { } receipts)
+            foreach (var (id, receipt) in receipts)
+                if (receipt.Pending != null && !state.Jobs.Exists(card => card.Assignment?.Id == id))
+                    receipts[id] = receipt with { Pending = null };
         AtomicFile.Write(BoardPath, JsonSerializer.Serialize(state, BoardJson.Options), BoardPath + ".tmp");
         return state;
     }

@@ -4,8 +4,8 @@ id: approve
 spec:
   name: Approve
   instructions: ./instructions/approve.md
-  description: PR creation, approval and merge
+  description: Publish, collect review feedback, respond and merge
   icon: approve
   color: var(--good)
   emptyText: No items
-  steps: [pr, approve, merge]
+  steps: [pr, approve, respond, feedback, merge]

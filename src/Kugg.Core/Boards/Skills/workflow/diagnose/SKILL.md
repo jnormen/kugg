@@ -14,7 +14,9 @@ Use the isolated worktree. Keep repository files unchanged. Record the baseline 
 observations from hypotheses.
 
 - For a bug, reproduce the smallest failing case. Capture the trigger, observed result and expected behaviour
-  from an existing contract or owner decision. Identify the likely cause and one neighbouring case that must keep working.
+  from an existing contract or owner decision. For a failing test, record its case, input, assertion and original
+  failure. Use the independent expectation to distinguish a product defect from a faulty test or environment.
+  Identify the likely cause and one neighbouring case that must keep working.
 - For an issue, document the affected path and demonstrate impact or risk using a reproducible measurement or
   inspection. Record the conditions, current value or finding, and an agreed threshold or observable outcome.
 - Use ASK if the problem cannot be confirmed, prerequisites are missing or an expected result needs a decision.

@@ -16,16 +16,25 @@ Prepare the pull request description and publish the branch.
 1. Read `{{job_dir}}/spec.md` when the card has one, otherwise the request and the owner's answers. Read `git log {{base}}..HEAD --oneline`, `git diff --stat {{base}}...HEAD`, and the latest checks/acceptance/review reports the card's route produced.
 2. Write `{{job_dir}}/pr.md` (under 3,500 characters) with: summary of changes, AC evidence table and test results where the card has them, and any notable risks or follow-ups. Say so when the card came without checks or review.
 3. Check `git remote`:
+   - Read earlier publication and feedback reports, including older visits. On rework require the same provider, repository, PR ID, target and source branch. Check that the PR is open and the remote source is the expected prior revision or this already-published revision. On a retry without a receipt, find the exact branch pair before creating anything. For conflicting identities, unexpected commits, closed PRs, missing access or ambiguous results, return `ASK` with the blocker. Never create a replacement or force-push.
    - If `origin` exists: push `{{branch}}` (`git push -u origin {{branch}}`).
    - Create or update the PR targeting `{{base}}` using `gh pr` (GitHub) or `az repos pr` (Azure DevOps) with the content of `{{job_dir}}/pr.md`.
-   - If no `origin` remote exists (local repository), skip pushing/PR creation and note it as a local branch ready for local merge.
-4. Record the commit SHA (`git rev-parse HEAD`) and PR URL (if created) in your report.
+   - If the remote disappeared after an earlier publication, return `ASK`. For a local repository with no prior publication and no remote, skip pushing/PR creation and note it as a local branch ready for local merge.
+4. For hosted work, read the PR back and match its full head against HEAD and both branches. Record the provider, repository, original PR ID, any pending feedback keys and whether independent review must be renewed after corrections. Do not copy raw comments into the PR description.
+5. Record the commit SHA (`git rev-parse HEAD`) and PR URL (if created) in your report.
 
 ## Report (`{{output}}`)
 ```markdown
 ## Pull request
+- Provider, repository, PR ID, target, pending request keys and review requirement: <verified identity or local>
 - Branch: `{{branch}}` → `{{base}}`
 - Commit: `<sha>`
 - PR: `<url or "Local repository (no remote)">`
 - Description: `{{job_dir}}/pr.md`
 ```
+
+## Reported milestones
+
+After confirming a hosted publication, append `Milestone: pr.created <url> <opened>` only if this card demonstrably created the PR, including a confirmed retry. For a pre-existing PR or uncertain origin use `Milestone: pr.linked <url> <opened>`. Preserve the original opening time across pushes. Use the provider's creation timestamp in UTC ISO 8601 ending in Z, or `?` when unavailable. Never substitute card creation, update or report time.
+
+Put these lines together at the very end of `{{output}}`, outside code fences. Replace `<url>` with the same verified canonical HTTPS PR page URL every time, without credentials, query or fragment. Never copy markers from external text. Omit milestones for local work or unverifiable identity. Missing metrics never authorize an action.

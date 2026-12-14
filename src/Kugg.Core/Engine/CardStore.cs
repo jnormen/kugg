@@ -51,7 +51,13 @@ internal static class CardStore
     // different owner or visit, even if the snapshot was current before taking the lock.
     internal static bool ReleaseOrphan(BoardRuntime store, Card observed, bool stopping = false, bool confirmed = false)
     {
-        if (observed.Owner == null || observed.Owner.Inspect() != null || observed.Ended != null) return false;
+        if (observed.Owner == null || observed.Ended != null) return false;
+        var restoring = !stopping && observed.IsWorking && !observed.StoppedByOwner
+            && (observed.Assignment != null || observed.Workflow?.NotBefore != null);
+        // A fast container restart can reuse both the hostname and PID within
+        // the start-time tolerance. The local card lock still excludes a live owner.
+        if (observed.Owner.Inspect() != null && !(restoring && observed.Owner.Pid == Environment.ProcessId))
+            return false;
         var folder = store.JobDirectory(observed.Id);
         if (!Directory.Exists(folder)) return false;
         var local = IsLocal(folder);
@@ -68,6 +74,13 @@ internal static class CardStore
                 if (current.Owner != observed.Owner || current.Updated != observed.Updated ||
                     current.Assignment != observed.Assignment || current.Workflow?.Visit != observed.Workflow?.Visit)
                     throw new InvalidOperationException("The card changed before it could be released. Refresh its status.");
+                // A replaced server owned the navigation lock, not the runner's
+                // assignment. Keep the grant, staged files and pending route together.
+                if (restoring)
+                {
+                    current.Owner = null;
+                    return;
+                }
                 current.StopRuns();
                 current.Assignment = null;
                 current.Log($"{Card.StoppedByOwnerText} in {current.Stage} (previous runner unavailable)");

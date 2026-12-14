@@ -19,49 +19,24 @@ Judge only the code this card changed: `git diff {{base}}...HEAD`. Older code wi
 - A run that did not finish measured nothing. Never report `PASS` for it, and never report `FAIL` for a fault in the tool, the network or the test platform.
 
 ## Steps
-1. List the changed files with `git diff --name-only {{base}}...HEAD`. When none of them is code a test can run (documentation, images, configuration only), report `PASS` with `Nothing to mutate` and the file list.
-2. Choose the tool from the changed code:
-   - **.NET** (`*.cs` in a project with a test project): Stryker.NET, in the next section.
-   - **Another language**: use the mutation tool the repository already has set up (a Stryker config for JavaScript or TypeScript, `mutmut`, PIT, `cargo-mutants`, or a script the repository names). Limit it to the changed files, and send its report to `{{job_dir}}/mutation`.
-   - **No tool set up**: plant at most three faults by hand, in the next-to-last section.
-3. Read the result and list every fault that survived or that no test covered, in the lines this card changed.
-4. For each one, read the code. A fault that leaves the behaviour the same (it only reorders equal work, or changes a value nothing can observe) cannot be caught by any test: list it as equivalent with your reason, and do not count it. On a rework visit, read the builder's latest report first: accept its reason for calling a fault equivalent only when the code bears it out.
-
-## .NET: Stryker.NET
-Run the newest Stryker.NET without installing it. `dnx` comes with the .NET SDK (10 or later) and fetches the latest version from NuGet on each run:
-
-```bash
-cd <folder of the test project that covers the changed code>
-dnx dotnet-stryker -- --since:{{base}} -r json -r cleartext -O "{{job_dir}}/mutation"
-```
-
-- Add `--test-runner mtp` when the test project runs on Microsoft.Testing.Platform (xUnit v3, TUnit, or `"runner": "Microsoft.Testing.Platform"` in `global.json`). Without it Stryker finds no tests there.
-- Add `--project <Name>.csproj` when the test project references more than one project: name the one that holds the changed code. Run once per project the card changed.
-- `--since:{{base}}` limits the faults to the files that differ from `{{base}}`. If Stryker says the committish is unknown, use the commit from `git merge-base {{base}} HEAD` instead.
-- If the run would not fit this step's time budget, narrow it with `-m "<glob of one changed file>"` per changed file and say in the report which files were measured.
-- An SDK without `dnx` (older than 10), no network, or a Stryker error before any fault was tested: report `UNMEASURED` with the command and its last output lines.
-- The result is `{{job_dir}}/mutation/reports/mutation-report.json`. In it, `files.<path>.mutants[]` has `status` (`Killed`, `Survived`, `NoCoverage`, `Timeout`, `CompileError`, `Ignored`), `location.start.line`, `mutatorName` and `replacement`. `Survived` and `NoCoverage` are the ones to list. `Timeout` counts as caught. `CompileError` and `Ignored` were never tested and say nothing.
-
-## No tool: at most three faults by hand
-Pick the three changed lines where a wrong result would matter most: a condition, a boundary, a returned value. For each, one at a time:
-1. Change the line to something plausibly wrong (`>=` to `>`, `&&` to `||`, return the other value, remove the call).
-2. Run only the tests that cover that code. Red means the fault was caught. Green means it survived.
-3. Undo the change with `git checkout -- <file>` and confirm `git status --short` shows nothing before the next one.
-
-Say in the report that the faults were planted by hand and which lines were tried. Three faults are a sample, not a measurement of everything the card changed.
+1. Pin HEAD and the tested revision. Identify the changed decisions most likely to cause the reported risk, including boundary values, retries and denied operations. State the risk, intended scope and excluded paths. If no executable decision can be mutated, return `UNMEASURED` with that reason.
+2. Run the repository's configured mutation tool and tests only on an isolated target, using the same tested commit. Use its pinned version and changed-file or line filters. For example, use the project's Stryker command for .NET, PIT for Java or mutmut for Python. Set an explicit time budget within the assignment. Never fetch the latest tool, alter the checkout by hand or target a deployed environment.
+3. Confirm the baseline tests pass first. Read the actual machine report. Match each mutant to changed lines. Distinguish killed, survived, uncovered, equivalent, ignored, compilation errors and timeouts. Never count ignored or inconclusive results as kills. For equivalent survivors, explain why the observable behaviour is unchanged and check any builder explanation against the code.
+4. Verify HEAD again. An absent tool, interrupted run, mismatched revision, empty sample or incomplete risk scope is `UNMEASURED`. Retain any observed failures even on incomplete runs. Report the exact missing evidence, command if attempted and the remedy.
 
 ## Choose outcome
 See the [verdict decision diagram](verdicts.md) for how a completed measurement and an interrupted run differ.
 
-- `PASS` — every fault planted in the card's changed lines was caught, or the only survivors are equivalent, or there was nothing to mutate.
-- `FAIL` — at least one fault in the card's changed lines survived or had no test covering it. Give the builder the file, the line, what was changed and what a test would have to assert to catch it.
-- `UNMEASURED` — the tool could not run to the end. Give the exact command and the error that prevented measurement.
+- `PASS` — every fault planted in the card's changed lines was caught, or the only survivors are equivalent. Require a completed, nonempty measurement covering the selected risk.
+- `FAIL` — a completed run found a non-equivalent survivor or uncovered fault in the changed lines. Give the builder the file, the line, what was changed and what a test would have to assert to catch it.
+- `UNMEASURED` — no trustworthy complete measurement. Give the cause and any partial findings.
 
 ## Report (`{{output}}`)
 ```markdown
 ## Verdict: <PASS|FAIL|UNMEASURED>
 
-Tool: <name and version, or "by hand">
+Risk and scope: <decision, budget, exclusions>
+Tool: <version, command, report path or reason unavailable>
 Measured commit: <full SHA>
 Measured files: <the changed files that were mutated>
 

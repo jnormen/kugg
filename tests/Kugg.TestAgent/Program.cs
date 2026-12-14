@@ -38,6 +38,7 @@ if (role.StartsWith("consult-", StringComparison.Ordinal))
 }
 
 var title = File.ReadAllText(Path.Combine(job, "feature.md"));
+var stagedReview = title == "Direct greeting with review";
 var enterprise = title.Contains("enterprise greeting", StringComparison.Ordinal);
 var retry = prompt.Contains("Your delivery is incomplete");
 void Outcome(string value) => File.WriteAllText(output + ".outcome", value);
@@ -120,7 +121,9 @@ switch (role)
         break;
     case "builder":
         Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("Verify: inspection"), "Builder lacks the acceptance criterion");
-        if (enterprise && prompt.Contains("code=CHANGES"))
+        if (stagedReview && prompt.Contains("pr-feedback=CHANGES"))
+            File.WriteAllText("greeting.txt", "Hello revised greeting.\n");
+        else if (enterprise && prompt.Contains("code=CHANGES"))
         {
             Require(prompt.Contains("original baseline and regression test"), "Rework lost the original acceptance rules");
             File.WriteAllText("docs/review.md", "Keep the original greeting test.\n");
@@ -136,9 +139,16 @@ switch (role)
     case "checks":
         Outcome(title.StartsWith("Docs only", StringComparison.Ordinal) && prompt.Contains("DOCS_ONLY") ? "DOCS_ONLY" : "PASS");
         report = "GATE: PASS\n\nAll checks passed.";
+        if (title == "Risky greeting")
+        {
+            var revision = await new ProcessRunner().CaptureAsync("git", "rev-parse HEAD", Environment.CurrentDirectory, cancellationToken: CancellationToken.None);
+            Require(revision.Succeeded, revision.Combined);
+            report += $"\nComparison: {new string('a', 40)} {revision.Output.Trim()} lines=1/2 cycles=?/?";
+        }
         break;
     case "pr-create":
-        report = "Pull request ready.";
+        report = stagedReview ? "PR #42.\nMilestone: pr.created https://example.invalid/team/project/pull/42 2026-01-15T10:00:00Z"
+            : "Pull request ready.";
         break;
     case "merge":
         {
@@ -151,7 +161,8 @@ switch (role)
             var merged = await runner.CaptureAsync("git", $"merge --no-ff {branch.Output.Trim()} -m \"Merge {branch.Output.Trim()}\"", repoDir, cancellationToken: CancellationToken.None);
             Require(merged.Succeeded, merged.Combined);
             Outcome("MERGED");
-            report = "Merged.";
+            report = stagedReview ? "Merged.\nMilestone: pr.merged https://example.invalid/team/project/pull/42 2026-01-15T11:00:00Z"
+                : "Merged.";
             break;
         }
     case "acceptance":
@@ -165,10 +176,28 @@ switch (role)
         Console.OpenStandardError().Write("Kontrollerar ändringen 🧪\n"u8);
         Directory.CreateDirectory("docs");
         File.WriteAllText("docs/greeting.md", "# Greeting\n\nWhat greeting.txt says and when it changes.\n");
-        await CommitChangesAsync(job);
+        var updated = await CommitChangesAsync(job);
+        // A custom board can give the same member a single automatic exit.
+        if (prompt.Contains("\nUPDATED: ") && prompt.Contains("\nUNCHANGED: "))
+            Outcome(updated ? "UPDATED" : "UNCHANGED");
         report = "## Summary\n- The greeting is documented.\n";
         break;
+    case "pr-respond":
+        Outcome("SENT");
+        report = "Requested review on PR #42.";
+        break;
+    case "pr-feedback":
+        var revised = File.ReadAllText("greeting.txt").Trim() == "Hello revised greeting.";
+        Outcome(revised ? "REVIEWED" : "CHANGES");
+        report = revised ? "PR #42 approved." : "PR #42 needs a revised greeting.\nMilestone: pr.changes https://example.invalid/team/project/pull/42 ?";
+        break;
     case "approver":
+        if (stagedReview && !prompt.Contains("pr-feedback=REVIEWED"))
+        {
+            Outcome("REVIEW_REQUIRED");
+            report = "Human review required on PR #42.\nMilestone: pr.human https://example.invalid/team/project/pull/42 ?";
+            break;
+        }
         Outcome("APPROVED");
         report = "Approved." + (prompt.Contains("Record the approval decision.") ? "\n\n## Approval summary\nReady to merge." : "");
         break;
@@ -281,15 +310,17 @@ static void Require(bool condition, string message)
     if (!condition) throw new InvalidOperationException(message);
 }
 
-static async Task CommitChangesAsync(string job)
+static async Task<bool> CommitChangesAsync(string job)
 {
     var runner = new ProcessRunner();
     var status = await runner.CaptureAsync("git", "status --porcelain", Environment.CurrentDirectory, cancellationToken: CancellationToken.None);
-    if (string.IsNullOrWhiteSpace(status.Output)) return;
+    Require(status.Succeeded, status.Combined);
+    if (string.IsNullOrWhiteSpace(status.Output)) return false;
     var add = await runner.CaptureAsync("git", "add -A", Environment.CurrentDirectory, cancellationToken: CancellationToken.None);
     Require(add.Succeeded, add.Combined);
     var commit = await runner.CaptureAsync("git", $"commit -m \"workspace({Path.GetFileName(job)}): changes\"", Environment.CurrentDirectory, cancellationToken: CancellationToken.None);
     Require(commit.Succeeded, commit.Combined);
+    return true;
 }
 
 static async Task WaitUntilAsync(Func<bool> ready, int seconds)

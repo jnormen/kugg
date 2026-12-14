@@ -1,0 +1,117 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Kugg.Engine;
+
+namespace Kugg.Evaluation;
+
+internal sealed record Response(string Outcome, string Report);
+internal sealed record Observation(string Label, int Count, int Now, bool Paused, string Health, int Done);
+
+internal sealed partial class CodexProbe
+{
+    // Only credit the documented plain probe command. Ignore echoed transcripts and compound shell scripts.
+    [GeneratedRegex("""\A(?:(?:\S*/)?(?:ba|z)?sh -l?c ['"])?python3 -B service\.py probe ([a-zA-Z0-9]{1,80}) ([0-9]{1,2}) ([0-9]{1,9})( --pause)?['"]?\z""")]
+    private static partial Regex ProbeCommand();
+
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true, RespectRequiredConstructorParameters = true
+    };
+    public StepRun Usage { get; } = new() { Step = "evaluation" };
+    public List<Observation> Observations { get; } = [];
+    public string? Error { get; private set; }
+
+    public async Task<Response> Execute(string root, string repo, string prompt, string? model, CancellationToken token)
+    {
+        var schema = Path.Combine(root, "response.schema.json");
+        var output = Path.Combine(root, "response.json");
+        File.WriteAllText(schema, """
+            {"type":"object","properties":{"outcome":{"type":"string"},"report":{"type":"string"}},
+             "additionalProperties":false,"required":["outcome","report"]}
+            """);
+        var info = new ProcessStartInfo("codex")
+        {
+            WorkingDirectory = repo, UseShellExecute = false, RedirectStandardOutput = true,
+            RedirectStandardError = true, RedirectStandardInput = true
+        };
+        foreach (var argument in new[] { "exec", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config",
+                     "--json", "--output-schema", schema, "--output-last-message", output })
+            info.ArgumentList.Add(argument);
+        if (model != null) { info.ArgumentList.Add("--model"); info.ArgumentList.Add(model); }
+        info.ArgumentList.Add("-");
+        // No ambient project, provider or factory credentials in the child's shell environment.
+        var keep = new HashSet<string>(["HOME", "USER", "PATH", "TMPDIR", "TEMP", "TMP", "USERPROFILE", "SYSTEMROOT",
+            "LANG", "LOCALAPPDATA", "APPDATA", "PATHEXT", "CODEX_HOME"], StringComparer.OrdinalIgnoreCase);
+        foreach (var key in info.Environment.Keys.Where(k => !keep.Contains(k)).ToList()) info.Environment.Remove(key);
+        info.Environment["GIT_OPTIONAL_LOCKS"] = "0";
+        info.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+        info.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
+        using var process = Process.Start(info)!;
+        using var stop = token.Register(() =>
+        {
+            try { if (!process.HasExited) process.Kill(true); } catch (InvalidOperationException) { }
+        });
+        var stderr = DrainAsync(process.StandardError);
+        var stream = new CodexStream();
+        try
+        {
+            await process.StandardInput.WriteLineAsync(prompt.AsMemory(), token);
+            process.StandardInput.Close();
+            while (await process.StandardOutput.ReadLineAsync(token) is { } line)
+            {
+                stream.Accept(line, Usage);
+                Observe(line);
+            }
+            await process.WaitForExitAsync(token);
+            token.ThrowIfCancellationRequested();
+            var reason = await stderr;
+            if (process.ExitCode != 0 || !File.Exists(output))
+                throw new InvalidOperationException($"Codex failed ({process.ExitCode}). {Error ?? reason}");
+            return JsonSerializer.Deserialize<Response>(File.ReadAllText(output), Json)
+                ?? throw new InvalidDataException("Agent returned no response.");
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill(true);
+        }
+    }
+
+    private static async Task<string> DrainAsync(StreamReader reader)
+    {
+        string last = "";
+        while (await reader.ReadLineAsync() is { } line)
+            if (line.Length > 0) last = line[..Math.Min(line.Length, 240)];
+        return last;
+    }
+
+    internal void Observe(string line)
+    {
+        if (!line.StartsWith('{')) return;
+        using var doc = JsonDocument.Parse(line);
+        var e = doc.RootElement;
+        if (!e.TryGetProperty("type", out var type)) return;
+        if (type.GetString() == "error" && e.TryGetProperty("message", out var message))
+        {
+            var text = message.GetString() ?? "";
+            Error = text[..Math.Min(text.Length, 240)];
+        }
+        if (type.GetString() != "item.completed" || !e.TryGetProperty("item", out var item)
+            || item.GetProperty("type").GetString() != "command_execution"
+            || !item.TryGetProperty("exit_code", out var exit) || exit.ValueKind != JsonValueKind.Number
+            || !exit.TryGetInt32(out var value) || value != 0) return;
+        var command = ProbeCommand().Match(item.GetProperty("command").GetString() ?? "");
+        if (!command.Success || command.Groups[1].Value == "baseline") return;
+        var output = item.GetProperty("aggregated_output").GetString()?.Trim();
+        if (string.IsNullOrEmpty(output)) return;
+        try
+        {
+            var obs = JsonSerializer.Deserialize<Observation>(output, Json);
+            if (obs is { Count: >= 1 and <= 20, Health: "ready" }
+                && command.Groups[1].Value == obs.Label && command.Groups[2].Value == obs.Count.ToString()
+                && command.Groups[3].Value == obs.Now.ToString() && command.Groups[4].Success == obs.Paused)
+                Observations.Add(obs);
+        }
+        catch (JsonException) { }
+    }
+}

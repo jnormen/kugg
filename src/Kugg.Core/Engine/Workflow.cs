@@ -27,7 +27,10 @@ internal static class Workflow
     {
         var route = step.Routes.FirstOrDefault(r => r.Outcome == decided.Outcome);
         job.Log(new JobEvent(DateTimeOffset.Now, $"{step.Name}: {decided.Outcome}",
-            Workspace: scope.Board, StepId: step.Id, Outcome: decided.Outcome, Destination: route?.To ?? Stage.NeedsHuman));
+            Workspace: scope.Board, StepId: step.Id, Outcome: decided.Outcome, Destination: route?.To ?? Stage.NeedsHuman,
+            Comparison: ReportComparison.Read(decided.Message)));
+        ReportMilestones.Record(job, decided.Message);
+        job.Progress.NotBefore = route?.DelaySeconds is int delay ? DateTimeOffset.UtcNow.AddSeconds(delay) : null;
         if (route == null)
         {
             PauseForMissingRoute(job, scope.Definition, step, decided.Message);
@@ -117,7 +120,9 @@ internal static class Workflow
         progress.StepName = entering?.Name;
         job.Stage = next;
         if (entering == null) job.Ended = DateTimeOffset.Now;
-        job.Log($"Entered {next}", workspace: board, stepId: next);
+        job.Log(new JobEvent(DateTimeOffset.Now, $"Entered {next}", Workspace: board, StepId: next, Delayed: progress.NotBefore != null));
+        if (progress.NotBefore is { } start)
+            job.Log($"Scheduled {next} for {start:u}", workspace: board, stepId: next);
     }
     /// <summary>The first line of a text, cut to fit a card event. The whole text is kept elsewhere:
     /// events are rewritten with the board every few seconds.</summary>

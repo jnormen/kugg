@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using Kugg.Boards;
 
 using static Kugg.Engine.Workflow;
@@ -77,17 +74,17 @@ public sealed partial class CardRunner
         }
         job = Claim(job.Id, request.Instructions, request.DiscardUnfinishedWork);
         using var activity = KuggTelemetry.StartCardRun(job, board, workspace.WorkspaceId);
-        Card? left = null;
         Exception? failure = null;
         try
         {
             request.Accepted?.Invoke();
-            return left = await NavigateAsync(job, definition, board, request.Home, stop.Token);
+            return await NavigateAsync(job, definition, board, request.Home, stop.Token);
         }
         // Also when what the card waited on went away, such as the dashboard its agents were handed out by.
         catch (OperationCanceledException)
         {
-            return workspace.Board.UpdateJob(job.Id, j => j.Log(stop.Requested ? $"{Card.StoppedByOwnerText} in {j.Stage}" : $"Stopped in {j.Stage}"));
+            var requested = stop.Requested;
+            return workspace.Board.UpdateJob(job.Id, j => j.Log(requested ? $"{Card.StoppedByOwnerText} in {j.Stage}" : $"Stopped in {j.Stage}"));
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -97,7 +94,7 @@ public sealed partial class CardRunner
         }
         finally
         {
-            left = workspace.Board.UpdateJob(job.Id, j => j.StopRuns());
+            var left = workspace.Board.UpdateJob(job.Id, ReleaseNavigator);
             KuggTelemetry.CardRunEnded(activity, board, left, failure, workspace.WorkspaceId);
         }
     }
@@ -126,6 +123,17 @@ public sealed partial class CardRunner
     private static bool RequiresCardAction(WorkflowRequest request, Card job) =>
         job.Ended == null && (request.Answer != null || request.Instructions != null || job.Stage != Stage.NeedsHuman);
 
+    // A server restart releases the navigator's lock. A runner on the same
+    // assignment can still be active and keeps sending progress on its lease.
+    private void ReleaseNavigator(Card job)
+    {
+        if (Executor != null && job.Assignment is { LeaseId: not null } grant &&
+            grant.Step == job.Stage && grant.Visit == job.Progress.Visit && !job.StoppedByOwner)
+            job.Owner = null;
+        else
+            job.StopRuns();
+    }
+
     /// <summary>Make this runner the card's owner. New instructions start a visit of their own, and a
     /// failed card goes back to the step it failed in.</summary>
     private Card Claim(string jobId, string? instructions, bool discardUnfinishedWork) =>
@@ -150,7 +158,7 @@ public sealed partial class CardRunner
                 j.Stage = failedAt;
                 j.FailedAt = j.Note = null;
             }
-            j.StopRuns();
+            ReleaseNavigator(j);
             j.AwaitingTakeover = false;
             j.Owner = JobOwner.Current();
             j.Tool = agent.Tool;
@@ -174,6 +182,14 @@ public sealed partial class CardRunner
                 job = _questions.KeepQuestion(workspace.Board.UpdateJob(job.Id, j => SkipDisabled(j, scope, step)));
                 continue;
             }
+            // The navigator retains the card lock, but no worker lease or agent is held while waiting.
+            if (job.Progress.NotBefore is { } start)
+            {
+                var remaining = start - DateTimeOffset.UtcNow;
+                if (remaining > TimeSpan.Zero) await Task.Delay(remaining, token);
+                // A queued assignment replaces the deadline atomically. A local step has no assignment.
+                if (Executor == null) job = workspace.Board.UpdateJob(job.Id, j => j.Progress.NotBefore = null);
+            }
             var reports = await RunStepAsync(definition, job, step, home, token);
             job = RouteAfter(job, new(definition, board, visited), step, reports);
         }
@@ -194,7 +210,7 @@ public sealed partial class CardRunner
         transferred = _questions.KeepQuestion(transferred);
         visited.Add(transfer.Target);
         if (definition.Board.UsesRepository && string.IsNullOrEmpty(transferred.Repo) && transferred.Ended == null)
-            transferred = await AttachTransferredRepositoryAsync(transferred, transfer.Home, transfer.Target, token);
+            transferred = await AttachTransferredRepositoryAsync(transferred, transfer.Home, token);
         return (transferred, definition, transfer.Target);
     }
 
@@ -227,7 +243,7 @@ public sealed partial class CardRunner
 
     /// <summary>A card from a repository-less board entered a board that needs a Git repository:
     /// attach the single checkout when this board lives inside one, otherwise pause and ask which repository it is for.</summary>
-    private async Task<Card> AttachTransferredRepositoryAsync(Card job, string home, string target, CancellationToken token)
+    private async Task<Card> AttachTransferredRepositoryAsync(Card job, string home, CancellationToken token)
     {
         var origin = await CardRepository.OriginAsync(workspace.Home, token);
         return workspace.Board.UpdateJob(job.Id, j =>
@@ -280,7 +296,11 @@ public sealed partial class CardRunner
     private Card RouteAfter(Card job, RouteScope scope, StepDefinition step, IReadOnlyList<MemberReport> reports)
     {
         var decided = Decide(step, reports);
-        return _questions.KeepQuestion(workspace.Board.UpdateJob(job.Id, j => FollowRoute(j, scope, step, decided)));
+        return _questions.KeepQuestion(workspace.Board.UpdateJob(job.Id, j =>
+        {
+            j.Assignment = null;
+            FollowRoute(j, scope, step, decided);
+        }));
     }
 
     private async Task<(string Worktree, Card Job)> PrepareStepWorkspaceAsync(BoardDefinition definition, Card job, CancellationToken token)

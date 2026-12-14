@@ -155,13 +155,21 @@ The [developer guide](docs/workspace.md#build-a-board-that-asks-for-help) builds
 
 ## Run the tests
 
-Install stable Chrome for the full suite. Edge is needed for the second browser pass.
+Install stable Chrome, Git and Python 3.9+ (available as `python3`) for the full suite. Edge is needed for the second browser pass. The Kugg test project also runs the offline Python checks for change health and the packaged skill helpers.
 
     dotnet test --solution Kugg.slnx -c Release
     dotnet run --project tests/Kugg.Browser.Tests -c Release
     PW_CHANNEL=msedge dotnet run --project tests/Kugg.Browser.Tests -c Release
 
 The last command uses shell environment syntax. In PowerShell, set `$env:PW_CHANNEL = 'msedge'` first.
+
+Kugg's own test suite exercises Enterprise, Dark Factory and a custom board with scripted workers on local servers. It checks recovery, duplicate and late reports, step routing and recorded costs. No agent CLI, provider or real pull request is involved. The default schedule uses seed 20261214. To explore ten consecutive seeds after a Release build, run
+
+    KUGG_RESILIENCE_SEED=1 KUGG_RESILIENCE_ROUNDS=10 dotnet test --solution Kugg.slnx -c Release --no-build -- --filter-class Kugg.Tests.FactoryResilienceTests
+
+Use the seed printed on failure and one round to replay the generated choices. The seed controls the scenario, while the operating system schedules competing requests. The round limit is 100. The separate storage outage cases run with `RunnerQueueTests` in the full suite.
+
+The [manual factory evaluation](tools/Kugg.Evaluation/README.md) exercises Acceptance, Verify, Test Review, Code Review and a complete local card on synthetic Git repositories. It supports generated counterexamples, offline replay and paired skill comparisons. Run `dotnet run --project tools/Kugg.Evaluation -c Release -- --cases all --template all` for offline controls. Model calls require an explicit live run and a call limit.
 
 Run `./tools/pre-push` to check the committed HEAD in a temporary directory. It runs the Release build, full Chrome and core suites, installs both local packages and checks the NuGet index generation. The test factory starts with an empty agent library already present. Dashboard changes also require the separate Edge run above.
 

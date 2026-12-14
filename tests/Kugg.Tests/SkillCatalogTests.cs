@@ -179,6 +179,20 @@ public sealed class SkillCatalogTests : IDisposable
         var frozenWorkflow = Path.Combine(snapshotDir, "skills", "workflow", "build", "SKILL.md");
         Assert.True(File.Exists(frozenGuideline));
         Assert.True(File.Exists(frozenWorkflow));
+        var frozen = BoardDefinition.Load(snapshotDir);
+        var selector = frozen.ResolveSkill("guidelines/project-stack")!;
+        Assert.True(File.Exists(Path.Combine(selector.Directory, "detect.py")));
+        foreach (var stack in selector.Profile.Skills)
+        {
+            var entry = Assert.IsType<SkillEntry>(frozen.ResolveSkill(stack));
+            Assert.StartsWith(snapshotDir, entry.SkillFile);
+            Assert.Contains("GUIDE.md", entry.Files);
+        }
+        var prompt = StepPrompts.AgentInstructions(frozen, frozen.Steps["gate"].Agents.Single());
+        Assert.Contains("guidelines/project-stack/SKILL.md", prompt);
+        Assert.Contains("workflow/test-checks/results.py", prompt);
+        Assert.DoesNotContain("{{skill:", prompt);
+        Assert.DoesNotContain("guidelines/csharp-15/SKILL.md", prompt);
         Assert.Contains("Version 1 instructions.", File.ReadAllText(frozenGuideline));
         Assert.Equal("Add Feature v1", SkillCatalog.Resolve("guidelines/add-feature", snapshotDir)?.Profile.Name);
     }

@@ -13,6 +13,7 @@ public sealed class ModelChoiceTests
     private sealed class PickyAgent(string says, params string[] has) : IAgentRunner
     {
         public List<string?> Tried { get; } = [];
+        public bool SetStatusWithoutFlushing { get; init; }
         public string Tool => "codex";
 
         public async Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken cancellationToken)
@@ -22,6 +23,7 @@ public sealed class ModelChoiceTests
             {
                 await File.WriteAllTextAsync(options.LogBase + ".jsonl", "{\"type\":\"turn.failed\",\"error\":{\"message\":\"" + says + "\"}}\n", cancellationToken);
                 run.Turns = 0;
+                if (SetStatusWithoutFlushing) run.Status = StepStatus.Error;
                 return 1;
             }
             var file = options.ReportFile ?? throw new InvalidOperationException("No report file.");
@@ -42,13 +44,15 @@ public sealed class ModelChoiceTests
     private static Task RunAsync(SampleRepository sample, string card, IAgentRunner agent, string? answer = null) =>
         Cards.ExecuteAsync(new(sample.Repo, SampleRepository.Key, card) { Agents = agent, Answer = answer }, TextWriter.Null, _ => { }, TestContext.Current.CancellationToken);
 
-    [Fact]
-    public async Task Step_TriesTheNextModel_When_TheCliDoesNotStartOnOne_WhateverItSays()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Step_TriesTheNextModel_When_TheCliDoesNotStartOnOne_WhateverItSays(bool setsStatus)
     {
         // Arrange: the CLI turns the first model down in words nobody has seen before.
         var (sample, card) = await CardAsync("first-pick, gpt-5.5");
         using var _ = sample;
-        var agent = new PickyAgent("Your plan has no seat for that one.", "gpt-5.5");
+        var agent = new PickyAgent("Your plan has no seat for that one.", "gpt-5.5") { SetStatusWithoutFlushing = setsStatus };
 
         // Act
         await RunAsync(sample, card, agent);
@@ -57,6 +61,11 @@ public sealed class ModelChoiceTests
         var sut = sample.Card(card);
         Assert.Equal("done", sut.Stage);
         Assert.Equal(["first-pick", "gpt-5.5"], agent.Tried);
+        Assert.Equal([StepStatus.Error, StepStatus.Done], sut.Steps.Select(run => run.Status));
+        Assert.Equal(agent.Tried, sut.Steps.Select(run => run.RequestedModel));
+        Assert.All(sut.Steps, run => Assert.NotNull(run.AttemptId));
+        Assert.All(sut.Steps, run => Assert.NotNull(run.Ended));
+        Assert.NotEqual(sut.Steps[0].AttemptId, sut.Steps[1].AttemptId);
         Assert.Contains(sut.Events, e => e.Text.Contains("codex did not start on first-pick") && e.Text.Contains("Trying gpt-5.5"));
     }
 

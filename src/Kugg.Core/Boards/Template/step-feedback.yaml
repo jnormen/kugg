@@ -1,0 +1,22 @@
+kind: Step
+board: dark-factory
+id: feedback
+spec:
+  id: feedback
+  name: PR feedback
+  questionColumn: Approve
+  marker: { label: feedback, icon: review }
+  agents:
+    - id: pr-feedback
+      skill: workflow/pr-feedback
+  routes:
+    - outcome: CHANGES
+      when: An authorized reviewer requested a new, concrete correction in scope.
+      to: build
+    - outcome: REVIEWED
+      when: Required reviewers approved this exact revision and no blocking feedback remains.
+      to: approve
+    - outcome: WAITING
+      when: The open PR is waiting for a review or resolution of an addressed thread.
+      to: feedback
+      delaySeconds: 900

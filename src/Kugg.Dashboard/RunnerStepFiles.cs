@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Kugg.Boards;
-using Kugg.Engine;
 
 namespace Kugg.Dashboard;
 
@@ -18,28 +17,48 @@ internal static class RunnerStepFiles
             ?? throw new InvalidDataException("Empty prepared report.");
     }
 
-    /// <summary>Take the card as the runner's step has left it: its runs, what each member delivered,
-    /// its title and fields. Who keeps the card and where its worktree is on this machine stay the server's.</summary>
-    public static void KeepState(StepWork work, Card state, DateTimeOffset? expires = null, DateTimeOffset? lastContact = null)
+    public static void ValidateState(Card current, Card state)
     {
-        if (state.Id != work.Job.Id)
-            throw new InvalidDataException($"The state is of card '{state.Id}', not of '{work.Job.Id}'.");
-        work.Store.Board.Update(board =>
-        {
-            var index = board.Jobs.FindIndex(job => job.Id == state.Id);
-            if (index < 0) return;
-            state.PublishedHead = board.Jobs[index].PublishedHead;
-            state.Recovery = board.Jobs[index].Recovery;
-            state.RecoveryStatus = board.Jobs[index].RecoveryStatus;
-            (state.Owner, state.Worktree, state.Assignment) = (board.Jobs[index].Owner, board.Jobs[index].Worktree, board.Jobs[index].Assignment);
-            if (expires != null && state.Assignment != null)
-                state.Assignment = state.Assignment with { Expires = expires, LastContact = lastContact };
-            board.Jobs[index] = state;
-        });
+        if (state.Id != current.Id || state.Stage != current.Stage || state.Workflow?.Visit != current.Workflow?.Visit ||
+            state.Workflow?.Board != current.Workflow?.Board)
+            throw new InvalidDataException("The state does not belong to this card and step visit.");
+        // JSON can supply explicit nulls even for non-nullable CLR properties.
+        if (state is not { Title: not null, Base: not null, Running: { }, Workflow.Activities: { }, Workflow.Icons: { } } ||
+            !ValidRuns(state.Steps) || !ValidEvents(state.Events))
+            throw new InvalidDataException("Invalid runner progress.");
     }
 
-    /// <summary>Write a file the step made into the card's folder, and nowhere else.</summary>
-    public static void Save(StepWork work, RunnerFile file)
+    private static bool ValidRuns(IEnumerable<StepRun?>? runs) =>
+        runs != null && runs.All(run => run is { Step: not null, Status: not null, Models: not null,
+            Skills: not null, Recent: not null, Signals: not null } && run.AttemptId != Guid.Empty &&
+            run.Models.All(m => m != null) && run.Skills.All(s => s != null) && run.Recent.All(r => r != null) &&
+            run.Signals.All(signal => signal is { Tool: not null }));
+
+    private static bool ValidEvents(IEnumerable<JobEvent?>? events) =>
+        events != null && events.All(entry => entry is { Text: not null });
+
+    // Only the fields produced by the step travel back. A snapshot can predate
+    // changes to the card's owner, routing, cost limits and recovery information.
+    public static void MergeState(Card current, Card state)
+    {
+        ValidateState(current, state);
+        if (string.IsNullOrEmpty(current.Base)) current.Base = state.Base;
+        current.Title = state.Title;
+        current.Type = state.Type;
+        current.CardFields = state.CardFields;
+        current.CardFieldsVisit = state.CardFieldsVisit;
+        current.MergeCommit = state.MergeCommit;
+        current.PullRequest = state.PullRequest;
+        current.Progress.Activities = state.Progress.Activities;
+        current.Progress.Icons = state.Progress.Icons;
+        current.Progress.StepName = state.Progress.StepName;
+        current.Running = state.Running;
+        current.MergeEvents(state.Events);
+        StepDelivery.MergeSteps(current, state.Steps);
+    }
+
+    /// <summary>Resolve the target inside the card folder, including on each replay.</summary>
+    private static (string Root, string Path) Target(StepWork work, RunnerFile file)
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(work.Store.JobDirectory(work.Job.Id)));
         if (file.Root != RunnerFile.Card)
@@ -48,6 +67,25 @@ internal static class RunnerStepFiles
             ?? throw new InvalidDataException($"'{file.Path}' is outside the card's folder.");
         if (ConfinedFile.IsReservedCardFile(root, path))
             throw new InvalidDataException($"'{file.Path}' is a reserved runner control file.");
+        return (root, path);
+    }
+
+    public static void ValidateFiles(StepWork work, IReadOnlyList<RunnerFile>? files)
+    {
+        if (files == null) return;
+        foreach (var file in files)
+        {
+            if (file == null || (!file.Deleted && file.Content == null))
+                throw new InvalidDataException("Missing runner file or content.");
+            Target(work, file);
+            if (!file.Deleted && !System.Buffers.Text.Base64.IsValid(file.Content))
+                throw new InvalidDataException("Invalid base64 file content.");
+        }
+    }
+
+    public static void Save(StepWork work, RunnerFile file)
+    {
+        var (root, path) = Target(work, file);
         if (file.Deleted)
         {
             DeleteCardFile(root, path);

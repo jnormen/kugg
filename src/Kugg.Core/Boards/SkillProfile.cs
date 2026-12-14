@@ -22,6 +22,8 @@ internal sealed record SkillProfile(
     IReadOnlyList<string> AllowedTools,
     string Body)
 {
+    public string? Observer { get; init; }
+
     /// <summary>The member leaves the worktree as it found it; the runner undoes anything else.</summary>
     public const string ReadOnly = "read-only";
 
@@ -58,6 +60,7 @@ internal sealed record SkillProfile(
         public List<string> Models { get; set; } = [];
         public string? Effort { get; set; }
         public string? Access { get; set; }
+        public string? Observer { get; set; }
         public List<string> Skills { get; set; } = [];
         public object? Tools { get; set; }
         [YamlMember(Alias = "allowed-tools")]
@@ -81,8 +84,12 @@ internal sealed record SkillProfile(
             throw new InvalidDataException($"Invalid skill header, line {e.Start.Line + 1}: {e.InnerException?.Message ?? e.Message}", e);
         }
 
+        if (header.Models is null || header.Skills is null)
+            throw new InvalidDataException($"Invalid {(header.Models is null ? "models" : "skills")} list in the skill header. Use [] for an empty list.");
         if (header.Access is not (null or ReadOnly or Write))
             throw new InvalidDataException($"Invalid access '{header.Access}'. Use {ReadOnly} or {Write}.");
+        if (header.Observer is { } observer && (!BoardDefinition.IsId(observer) || observer.Length > 64))
+            throw new InvalidDataException("Invalid observer ID.");
         var effort = NormalizeEffort(header.Effort);
 
         var models = new List<string>();
@@ -108,7 +115,7 @@ internal sealed record SkillProfile(
             access,
             skills,
             allowedTools,
-            body);
+            body) { Observer = header.Observer };
     }
 
     /// <summary>The Markdown body without its YAML header: what goes into a prompt.</summary>

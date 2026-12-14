@@ -10,5 +10,9 @@ spec:
       skill: workflow/docs
       skills: [workflow/git-commit, docs/documentation-workflow, docs/suggest-doc-modules]
   routes:
-    - outcome: completed
+    - outcome: UPDATED
+      when: Documentation changed the tested revision. Recheck the new commit.
+      to: gate
+    - outcome: UNCHANGED
+      when: No new commit was needed and the reviewed revision is unchanged.
       to: pr

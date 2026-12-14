@@ -126,7 +126,13 @@ paths, atomic persistence and verified source publication. It does not impose PR
 CI, risk, approval or release policy on a step. Architecture changes must satisfy the
 [factory contract for contributors](../AGENTS.md) and its regression tests.
 
-A runner reports each assigned member once, using the outcome ID declared by the step or the built-in `ASK`. A sequential step may stop early at an implicit `ASK`. The server validates the report before accepting it. Each follow-up question has a separate visit ID so a replayed reply cannot approve another question.
+A runner reports each assigned member once, with non-blank report text and the outcome ID declared by the step or the built-in `ASK`. A sequential step may stop early at an implicit `ASK`. The server checks the results before preparing a publication or accepting a direct delivery. A rejected report can be corrected on the same active lease. Each follow-up question has a separate visit ID so a replayed reply cannot approve another question.
+
+Each agent invocation gets its own `attemptId` when it starts. Progress and the final result update that same entry, even without tracing. A retry or model change starts another entry. Insights adds the reported costs and counts runs without a price separately. Older entries keep their original step and start time. A server restart preserves the active attempt while the same runner holds the lease. A new lease closes unfinished attempts on the old one. A rejected pulse does not extend the lease. A runner reports progress without replacing server-owned limits, routing or ownership.
+
+Server-side storage interruptions during report delivery return HTTP 503. Retry the identical report. The server keeps a staged file delivery while storage is unavailable, including across restart. In the dashboard server logs, use the assignment ID to correlate event 11 (storage interruption), 9 (retry deferred), 10 (staged delivery recovered) and 8 (cleanup failed after acceptance). A recovered delivery confirms storage only. Check the card for the step outcome.
+
+If a reply is lost, the runner can send the same report on the same lease again. The file store keeps the receipt for twice the lease duration after acceptance, including across server restarts. A matching retry receives another acknowledgement without changing files, costs or the route. A different payload or lease is refused. This guarantee covers report delivery. External side effects of an agent that stopped before reporting still need their own recovery checks.
 
 ## How the pieces fit
 
@@ -170,10 +176,13 @@ In this example, **Needs you** brings five jobs to the top. Choose **Respond** o
 | --- | --- |
 | Jobs | Choose **New card** to [create a job](#start-a-card-from-jobs). The form is open when the list is empty. **Recent jobs** puts **Needs you** first, newest first within each group. Choose **Respond** to answer in place or select the title to locate the card on its board. On phones, **More filters** reveals the remaining states. |
 | Boards | Choose **All boards** to scroll vertically through the workspace. Each board grows to fit its busiest column. Select the board name to collapse or expand it. Its heading keeps the card counts visible, including work that needs you. Kugg remembers collapsed boards in this browser. Choose one board in the header to give it the full view. The repository filter appears when cards use different repositories. Choose **Edit board** to configure it. Switch between **Compact**, **Standard** and **Detailed** for different levels of card detail. **Show all** clears the focus on a single card. On a phone, **Jump to column** navigates a single board. **Activity** follows the cards in view and starts collapsed when empty unless you saved another preference. |
-| Insights | Use the arrow keys to move between **Overview**, **Signals**, **Spending**, **Agents** and **Cards**. The last tab is remembered. **Cards created** limits the reports outside **Signals** to cards created in the last 7, 14 or 30 days, or all of them. Overview shows the key figures, with a sparkline of the days when there is one, **Cards by type**, a stacked chart of the cards open each day in their type colours (a card counts on every day it was open; all time starts on the day of the first card), and the step chart, which sums each run's duration to show where the time goes. Median time to close includes all closed cards, including rejections. **Delivered** is the share of closed cards that finished done. Recorded active time combines agent intervals, counting overlaps once per card. Reported cost shows how many runs supplied pricing; a `+` means some runs reported none. **Tokens** adds up input, cache and output tokens the CLIs reported, with the share read from cache. |
+| Insights | Use the arrow keys to move between **Overview**, **Signals**, **Spending**, **Agents**, **Code health**, **Pull requests** and **Cards**. The last tab is remembered. **Cards created** limits the reports outside **Signals** to cards created in the last 7, 14 or 30 days, or all of them. Overview shows the key figures, with a sparkline of the days when there is one, **Cards by type**, a stacked chart of the cards open each day in their type colours (a card counts on every day it was open; all time starts on the day of the first card), and the step chart, which sums each run's duration to show where the time goes. Median time to close includes all closed cards, including rejections. **Delivered** is the share of closed cards that finished done. Recorded active time combines agent intervals, counting overlaps once per card. Reported cost shows how many runs supplied pricing; a `+` means some runs reported none. **Tokens** adds up input, cache and output tokens the CLIs reported, with the share read from cache. |
 | Spending in Insights | **Spend per day** has one bar per day of the period (the last 30 days for all time), days without spend included. **Models** has one row per CLI and model, marked with the model's maker: runs, tokens in and out, cache reads, cost, cost per run, median time and its share of the spend. Use it to see whether a cheaper model would do. |
 | Figures in Insights | **Cost per finished card** divides the cost of every closed card, cancelled and rejected ones included, by the cards that finished. **Median wait for you** is the time from a question to your answer. **Finished without a return** is the share of finished cards that never went back to an earlier step. |
 | Agents in Insights | The **Agents** tab: one row per agent across the cards in view, with the makers of the models it ran: runs, cost, median time, the outcomes it returned and how often it was stopped or failed, with the skills its runs were given. Use it to see which agent or skill set earns its cost. |
+| Pull requests in Insights | See how many PRs the selected cards created, how many required human review and the median time to finish by review mode. Each row links to the PR and the cards behind it. [Read the counting rules](#pull-request-metrics). |
+| Learning report | Open **Insights → Cards** and download the card's JSON report. The MCP tool `get_card` returns the same information under `learning`. Reports are generated from saved card history without an agent visit. |
+| Code health in Insights | Compare before and after counts for each reported revision, newest first. The period filters cards by creation date. Each row links to the card. Missing values stay unknown. Counts reflect the scope and tools reported by the card, and only retained events are shown. |
 | Card breakdown in Insights | The **Cards** tab: one row per card, longest first. **Step returns** counts repeat entries into a step on the same workspace. Change requests count explicit human rework and recorded `CHANGES` outcomes. Escalations count every time a card stopped for a person. A handoff keeps the card's history together on its current board. Open a card to inspect the sequence. |
 | Skills | Choose a board and search its active skills. **Overview** shows the instructions and settings. **Files** shows the Markdown source and companion files. **Used in** links to the steps and agents that use this version across published boards in this workspace. [Quality](#check-a-skill) checks the selected version and opens the optimizer. |
 | Workspaces | See board and repository counts, running jobs and jobs that need you. The **GLOBAL** and **REPO** badges show where definitions live. Choose **New workspace** to create one or open an existing repo workspace. Drag a workspace to reorder it, or focus its name and use Alt+↑ or Alt+↓. |
@@ -224,6 +233,8 @@ If live updates disconnect, the header shows the last successful refresh. Wait f
 
 A fresh **Demo Workspace** inherits the **Enterprise** template. Open **Boards › All boards** to see its three boards. To make your own copy, choose **New workspace › Start with › Enterprise template · 3 boards**. Leave **Inherit template updates** unchecked to keep your changes through upgrades.
 
+Choose **Dark Factory** for a single board with its own intake. Enterprise reuses the same delivery steps and skills, with intake on Orchestrator and additional entry points for verified fixes and text edits. Removing a linked board requires redirecting its handoffs and preserving an entry trigger.
+
 Open **Insights → Signals** and choose **All boards** in the header. Follow the dashed arrows from **Orchestrator** to the two receiving boards. Select a single board in the header to inspect its steps.
 
 [![Signals showing Orchestrator, Bug Factory and Dark Factory connected by dashed handoff arrows](screenshots/signals.png)](screenshots/signals.png)
@@ -262,16 +273,26 @@ flowchart TD
     Build --> Checks["Tests & scans"]
     Checks -->|FAIL| Build
     Checks -->|DOCS_ONLY| PR
-    Checks -->|PASS| Mutation["Mutation tests · off by default"]
+    Checks -->|PASS| Acceptance
+    Checks -->|HIGH_RISK| Mutation["Mutation tests"]
     Mutation -->|FAIL| Build
     Mutation -->|PASS or UNMEASURED| Acceptance
     Acceptance -->|CHANGES| Build
     Acceptance -->|PASS| Review["Review · parallel reviewers"]
     Review -->|CHANGES| Build
     Review -->|PASS| Docs["Documentation"]
-    Docs --> PR["Pull request"] --> Approval
+    Docs -->|UPDATED| Checks
+    Docs -->|UNCHANGED| PR["Pull request"] --> Approval
     Approval -->|CHANGES| Build
+    Approval -->|FEEDBACK| Feedback["PR feedback"]
+    Approval -->|REVIEW_REQUIRED| Respond["Request PR review"]
+    Respond -->|SENT| Feedback
+    Respond -->|CHANGES| Build
+    Feedback -->|WAITING · 15 min| Feedback
+    Feedback -->|CHANGES| Build
+    Feedback -->|REVIEWED| Approval
     Approval -->|APPROVED| Merge
+    Merge -->|REVIEW_REQUIRED| Approval
     Merge -->|MERGED| Merged([Merged])
     Merge -->|BLOCKED| Decision{"Owner decision"}
     Decision -->|Retry| Merge
@@ -1228,7 +1249,8 @@ Routes describe work outcomes: what the step found or produced, and where the ca
 | `outcome` | ID, required | Exact result that selects this route. Each outcome is unique within the step. For an agent decision, choose names that describe your process, e.g. `CLASSIFIED` and `SENSITIVE`.|
 | `when` | Text, required for every outcome except `completed` | For an agent decision, describes when to choose this ID. Write an instruction in ordinary language.|
 | `to` | Step ID, declared destination state, or a cross-board destination, required | Moves directly to that step or state. Use `workspace/<board>/<step>` for a specific step in the same workspace or `workspace/<board>` for its configured start. An approval on the route takes place before the move. |
-| `approval` | Object, optional | Requests a human checkpoint on this route. Without it the runner proceeds immediately unless the destination is `needs-human`, the card has reached a board limit, or the route returns to a workspace the run already visited. |
+| `delaySeconds` | Integer from 1 to 86400, optional | Earliest start of a step on this board, measured from route selection. The card stores the UTC deadline across server restarts. An owner checkpoint may delay it further. Requesting rework clears the deadline. The wait holds no agent or runner assignment. Each actual visit counts towards limits. Omit for immediate execution. |
+| `approval` | Object, optional | Requests a human checkpoint on this route. Without it the runner proceeds unless the destination is `needs-human`, the card has reached a board limit, or the route returns to a workspace the run already visited. |
 | `approval.mode` | `always` or `unless-auto`, required inside `approval` | `always` pauses every time this route is selected. `unless-auto` pauses on ordinary runs and proceeds when the job was started with **Auto checkpoints** enabled. |
 | `approval.question` | Text, optional | Fixed prompt to show. Omit it to show the reports of the members that chose the outcome. When they wrote nothing, the runner asks whether to continue. |
 | `approval.onRework` | Step ID, optional | Enables **Request changes** and sends the feedback to this step. Without it the person can still answer the question. |
@@ -1366,22 +1388,36 @@ Open **Read question and respond** and select **Send answer**, or answer through
 The Dark Factory board comes from the template shipped in the CLI. It is an example of configuration, not engine behaviour: steps with skill-driven agents. Every rule described here is text in a file of your board, and you can change it there. [Open the shipped steps](../src/Kugg.Core/Boards/Template/).
 
 ```text
-intake → spec → build → gate → mutation (off) → acceptance → review → docs → pr → approve → merge → merged
+intake → spec → build → gate → [mutation for elevated risk] → acceptance → review → docs → pr → approve → merge → merged
 ```
 
 The board groups related steps into columns. In this example, three cards are running and **Needs you** holds a question you can open with **Read question and respond**.
 
 [![Dark Factory board showing Build & Test, Review, Approve, Needs you and Done](screenshots/board.png)](screenshots/board.png)
 
-Every accepted card goes through spec. `FAIL` from gate and `CHANGES` from review or approve return the card to build.
+An accepted card needs verifiable criteria. A small change can carry them directly from intake. A failed check or a change request goes back for correction. Documentation that creates a commit returns to checks so the resulting revision is tested, accepted and reviewed before publication.
+
+### Portable project skills
+
+Dark Factory and the Enterprise delivery boards assign [project-stack](../src/Kugg.Core/Boards/Guidelines/project-stack/GUIDE.md) for implementation and checks. It looks at the repository on the card. The agent reads applicable guides for .NET, JavaScript/TypeScript, Python, JVM, Go and Rust on demand. A mixed change may need several. Other stacks use repository instructions, manifests and CI. The C# guide applies only to C#.
+
+For your own board, add `guidelines/project-stack` to a member's supporting `skills` and direct the member to use it for the affected paths. You control your own instructions and optimizations. Keep helpers beside their skill and declare supporting skills in frontmatter so the version on the card includes dependencies. The CLI, server and worker packages carry the defaults. New cards use the resolved version of the workspace. A running card keeps its snapshot.
+
+The helpers use Python 3.9+ with its standard library. The detector and commit index also use Git. Kugg does not install these tools. Without them inspect the project, results and receipts directly and disclose any checks that cannot be verified. The optional JUnit/TRX summary and commit index help locate gaps. Always verify the original evidence. Run `python3 -B tools/test-skill-scripts.py` from Kugg for offline fixtures.
+
+### Change health and report comparisons
+
+Checks compare the Git merge base with the tested commit. Use target repository architecture tests, cycle and duplication analysis and the [optional scanner](../src/Kugg.Core/Boards/Skills/review/code-health/measure.py). Run it from a checkout with Python 3.9 or later and the name of the base branch as its single argument. Run `python3 tools/test-change-health.py` from Kugg to verify the scanner with isolated Git fixtures. The [guide](../src/Kugg.Core/Boards/Skills/review/code-health/GUIDE.md) defines the counts and the optional baseline file for forbidden .NET project references. Project tools supply semantic measures including cohesion and cyclomatic complexity. Record missing results with a cause, consequence and next check. A required check that cannot run blocks success.
+
+Any workflow can append a single comparison to the end of the report selected for the step outcome. The optional last line starts with `Comparison: `, followed by two full lowercase Git IDs and one to sixteen distinct space-separated pairs such as `lines=100/108 cycles=0/0 boundaries=?/?`. Names use lowercase letters, digits or hyphens, start with a letter and have at most 24 characters. Counts use up to ten unsigned decimal digits or a question mark for unknown. The engine keeps a well-formed comparison on the corresponding event without changing routing. The Code health tab recognizes `lines`, `comments`, `duplicates`, `projects`, `cycles`, `boundaries`, `fanin` and `fanout`. These values are reported observations, unsuitable for authorizing a merge.
 
 ### Mutation tests
 
-The `mutation` step checks that the tests would notice if the code a card changed were wrong. A tool plants one small fault at a time in the changed files and runs the tests. A fault the tests miss sends the card back to build with the file, the line and what a test would have to assert.
+Dark Factory and Bug Factory use `HIGH_RISK` after otherwise successful checks to exercise sensitive changed decisions. Ordinary changes proceed directly to independent verification. The mutation skill uses an existing project tool in isolation. An observable survivor or uncovered fault returns the card for a fix. Missing tools, empty samples, disabled steps and incomplete measurements leave a gap. Mandatory gaps block acceptance. Optional gaps require explicit disclosure, a fresh independent challenge and an owner decision for elevated risk.
 
-The step ships switched off, because it runs the tests many times and needs network access to fetch the tool. A card passes through it by its `PASS` route. To use it, select the step in the board editor and check **Run this step**, or remove `disabled: true` from its Step document.
+Acceptance designs a fresh scenario after implementation and before reading proposed tests. Elevated risk requires executing it with a negative control and recording revision, expected and actual results. After rework, repeat the known failure and generate another case. This separates the tasks in time. Shared card files do not provide a private test vault.
 
-For .NET code the `workflow/mutation-check` skill runs the newest Stryker.NET with `dnx`, limited to the files that differ from the card's base branch. `dnx` comes with the .NET SDK from version 10. For other languages the skill uses the mutation tool the repository already has set up, and otherwise plants at most three faults by hand. A run that cannot finish returns `UNMEASURED`: the card moves on, and the report gives the command and the error. Point that route at build or at `needs-human` to stop cards there instead.
+Approval checks the publication against each applicable report and its full commit ID. A text-only shortcut must account for its omissions. Merge checks the approved source again, using the provider's expected-head condition or a local immutable commit. These are instructions for the assigned agents. Repository policies enforce merge restrictions.
 
 ### How acceptance criteria are verified
 
@@ -1410,18 +1446,61 @@ The spec writer picks the cheapest rule that proves the criterion. The builder r
 
 The runner checks that the specification supplies the configured fields and each scenario has a unique AC ID and a verification rule. The acceptance agent checks the evidence. To change the scenario instructions, edit `card-types/scenarios.md`. Edit the workspace copies of `workflow/spec`, `workflow/build` and `workflow/acceptance` to change how their agents specify, implement and verify those criteria.
 
-### Change what approve means
+### Human review on a pull request
 
-On the shipped board, approve means: an agent decides whether the change may merge without a person looking, and the next step merges it. Each part of that sentence is configuration.
+Both templates publish the pull request before **Approval**. A fixable finding can go straight back to **Build**. The approver checks for objections even on a low-risk change. A high-risk change or a repository rule can require human review. On a local-only branch the agent asks the owner directly.
+
+For a hosted PR, give the runner authenticated provider access. Require branch protection and checks at the provider. Use policy-required reviewers or list trusted reviewers under `## PR reviewers` in the board's `config.md`, one bullet per provider, repository and stable account ID. The skills read this list as instructions. Missing access, unknown identity or an unclear blocker goes to the owner.
+
+1. **Request PR review** requests independent review on the existing PR. **PR feedback** reads it immediately. With `WAITING` the board schedules another visit after 900 seconds. Each visit uses an agent by default. [Scheduled observations](#scheduled-observations) can reduce agent calls. Visits still count toward the card limit. Change the interval on that route. No webhook is required.
+2. A trusted reviewer can request a specific correction on the current revision. For comments without a revision, use `/kugg fix <full-current-SHA> <requested behaviour>`. Questions, prior revisions, duplicate requests and automated replies alone do not trigger work.
+3. **Build** addresses the accepted items. Checks, acceptance and review run again before publication to the same PR. **Request PR review** replies with evidence and requests a fresh decision. Reviewers retain control of resolution.
+4. **PR feedback** reports current approval. **Approval** checks the exact revision and remaining evidence again. Late objections at **Merge** return to **Approval**. The skills direct these checks and replies. The provider must enforce merge permissions and the expected source revision.
+
+### Scheduled observations
+
+This optimization is off by default. Enable it only on trusted runners for trusted workspaces. To use it for the shipped PR feedback skill on a local or remote worker, follow these steps.
+
+1. Independently review [review_snapshot.py](../src/Kugg.Core/Boards/Skills/workflow/pr-feedback/review_snapshot.py). Place an identical copy in an absolute, operator-controlled directory outside the checkout, board, job files and other agent-writable paths. Protect the directory, interpreter and PATH from modification by jobs. Set `KUGG_OBSERVER_DIRECTORY` to this directory in the worker environment. Review updates separately.
+2. Set `KUGG_REVIEW_SCOPE` to a comma-separated list of exact repository roots such as `https://github.com/acme/cart,https://dev.azure.com/acme/demo/_git/cart`. Use no spaces or trailing slashes. Provide Python 3.9+ as `python3` and authenticated read access through `gh` or `az` on that worker. The script uses [GitHub GraphQL](https://docs.github.com/en/graphql/reference/pulls) or Azure Repos [PR](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/get-pull-request?view=azure-devops-rest-7.1) and [thread](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-threads/list?view=azure-devops-rest-7.1) data. Unsupported URL forms require agent inspection.
+3. Restart the configured worker. The first visit always uses the agent. Only a verified pending review may begin its report with the URL and digest captured before full inspection. A later unchanged check appears as a tool visit. Changes, incomplete reads, missing tools and script mismatches fall back to the agent. After three consecutive repeats the next visit always uses the agent. Policy changes outside the observed data may therefore take longer to surface. Approval and merge require fresh checks.
+
+For a custom primary skill declare `observer: <id>` in frontmatter and include `<id>.py` beside it. Only a single read-only member on a delayed route back to itself can repeat a wait. The previous receipt must start with `Observation: <key> <digest>`. Use a non-secret key of 1–400 ASCII letters, digits or `._:/-` and a lowercase SHA-256 digest. The runner checks the frozen script against its approved copy, then runs the approved copy with `python3 -I -B` in the operator directory. Treat `KUGG_OBSERVE_KEY` as untrusted input. Validate the resource and return only the digest on stdout within 40 seconds. An observer cannot select a different outcome.
+
+### Pull request metrics
+
+**Insights → Pull requests** and `get_insights.pullRequests` use the selected cards' creation dates. Count each canonical hosted PR URL once across retries, pushes, handoffs and selected cards. **PRs created** counts confirmed creations. A linked PR can contribute to the review and timing totals even if the factory did not create it. A local merge has no PR. Historic links alone supply neither a creation nor a review mode. The dashboard reads reported evidence, without polling the provider or reconstructing missing history.
+
+Human review includes required reviews still pending and actual independent decisions. A human requirement at any point takes precedence over automatic completion. Ordinary owner questions do not establish PR review. Missing evidence leaves the mode unknown. Elapsed time runs from provider opening to confirmed merge or closure, including all corrections. Missing or reversed dates are excluded from medians. Active time combines recorded run intervals inside that window, counting overlap once. Other time includes review, queues and gaps in coverage. It cannot be attributed entirely to a reviewer.
+
+#### Record a milestone
+
+A board can add up to eight consecutive lines at the end of the report selected for the step outcome. Each line uses `Milestone: <name> <resource> <UTC-time-or-?>`. For example, a shipping board could report the following observation.
+
+```text
+Milestone: parcel.sent https://example.invalid/parcels/123 2026-01-15T10:00:00Z
+```
+
+Names start with a lowercase ASCII letter and contain up to 40 lowercase letters, digits, dots or hyphens. Use a canonical HTTPS URL without user information, query parameters, fragments or secrets. Use UTC with seconds, optional fractional seconds and a trailing Z. Use `?` when no timestamp is known. The card retains up to 64 distinct name and resource pairs outside its rolling events. The first occurrence counts once. A later report may fill a missing timestamp. These observations never grant permission or choose routes.
+
+The example PR skills use `pr.created` and `pr.linked` with the original opening time, `pr.human`, `pr.changes` or `pr.automatic` with `?`, and `pr.merged` or `pr.closed` with completion time. Review claims and timestamps come from the reporting agents. Verify important findings against the provider.
+
+### Learning from card history
+
+A learning report is an on-demand snapshot. It includes the outcome, board versions, run history, skills, models, timings, reported costs, stops, questions, change requests, PRs and retained decisions with code health comparisons. Inspect `unpricedAgentRuns`, `eventHistoryAtLimit` and `milestonesTruncated` before comparing cards. Repeated scheduled visits to the same step count as visits without adding rework. The rolling history holds 200 events. Deleted cards have no report.
+
+Use `workflow/retrospective` to compare recurring problems against similar successful jobs, including failed and interrupted work in the sample. Follow visit and member IDs to the original report files to establish causes. Each proposal should identify a measurable improvement, a reproducing case and a separate control case. Owner approval is required before recording memory. Downloads and retrospective analysis do not automatically change skills or start new jobs.
+
+### Change what approve means
 
 The shipped merge skill reports the PR URL and resulting commit once the provider confirms the merge. Its route ends the card in `merged`. The board’s `syncCheckoutOn` setting then requests an automatic `git pull --rebase --ff-only` on the starter’s personal runner. Approving a change or waiting for the provider leaves the checkout alone. A fully remote run can finish while the personal runner is offline. Check the card events for the separate [checkout update and reasons it may be skipped](runners.md#automatic-personal-checkout-updates).
 
-* **Change when the approver asks you.** The `workflow/pr-approve` skill asks the owner about high-risk changes and allows lower-risk changes to proceed when its checks pass. Edit that skill in a local workspace to change the decision criteria.
+* **Change when the approver asks you.** The `workflow/pr-approve` skill requires independent review for high-risk changes and asks the owner about local risks and unresolved decisions. Edit that skill in a local workspace to change the decision criteria.
 * **Approve every merge yourself.** Put an approval on the `APPROVED` route of the `approve` Step document. The card then waits for you between the approver and the merge, and shows the approver's report as the question.
 
   ```yaml
   - outcome: APPROVED
-    when: The change may merge without a human looking.
+    when: All required reviews and checks are current.
     to: merge
     approval:
       mode: always
@@ -1440,7 +1519,6 @@ The shipped merge skill reports the PR URL and resulting commit once the provide
       to: done
   ```
 
-* **Merge without an approver.** In the `review` Step document, change the `PASS` route from `to: approve` to `to: merge`, and remove `approve` from the approve column's step list. No `pr.md` is written then.
 * **Change what a blocked merge does.** Edit the `BLOCKED` route of the `merge` Step document. With `to: build` and no `approval`, a refused merge goes straight back to the builder without waiting for you.
 
 ## Board settings

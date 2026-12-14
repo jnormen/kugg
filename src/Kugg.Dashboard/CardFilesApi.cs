@@ -16,6 +16,16 @@ internal sealed partial class CardFilesApi(DashboardContext context)
     /// <summary>The most of a log the page gets: its end, where a failed run says why.</summary>
     private const int MaxLogBytes = 512 * 1024;
 
+    public (int, string, byte[]) Learning(string? repoId, string? jobId)
+    {
+        var board = context.FindBoard(repoId);
+        if (board == null || string.IsNullOrWhiteSpace(jobId)) return Text(404, "Unknown board or card.");
+        var card = context.Index.CardsOn(board, out var error).FirstOrDefault(c =>
+            BoardTools.Reference(board, c) == jobId);
+        if (error != null) return Text(500, error);
+        return card == null ? Text(404, "Unknown card.") : Json(InsightsTools.Learning(card.Job, DateTimeOffset.UtcNow));
+    }
+
     public (int, string, byte[]) ReadJobFile(string? repoId, string? relativePath)
     {
         var repo = context.FindBoard(repoId);

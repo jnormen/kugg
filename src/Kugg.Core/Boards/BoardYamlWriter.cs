@@ -66,7 +66,7 @@ internal static class BoardYamlWriter
             ("skill", member.Skill),
             ("name", member.Name), ("description", member.Description), ("access", member.Access),
             ("instructions", member.Instructions), ("skills", member.Skills), ("models", member.Models), ("effort", member.Effort), ("icon", member.Icon))).ToList()),
-        ("routes", step.Routes.Select(route => Fields(("outcome", route.Outcome), ("when", route.When), ("to", route.To),
+        ("routes", step.Routes.Select(route => Fields(("outcome", route.Outcome), ("when", route.When), ("to", route.To), ("delaySeconds", route.DelaySeconds),
             ("approval", route.Approval is not { } approval ? null
                 : Fields(("mode", approval.Mode), ("question", approval.Question), ("onRework", approval.OnRework))))).ToList()));
 

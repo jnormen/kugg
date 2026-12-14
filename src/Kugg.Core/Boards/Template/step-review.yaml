@@ -25,7 +25,7 @@ spec:
     - id: test
       skill: review/test-mindset
       name: Test reviewer
-      description: "Reviews whether the tests would catch the failures this change can cause."
+      description: "Checks that tests catch real failures, avoid costly duplication and brittle assertions, and run in the right suites and environments."
       icon: test
       models: [sonnet, claude-sonnet-5.5, automatic]
       access: read-only

@@ -101,7 +101,9 @@ public sealed class BoardDraftTests : IDisposable
         Assert.False(state.Drafted);
         Assert.Null(state.Problem);
         Assert.Empty(state.Changes);
-        Assert.Equal(["intake", "spec", "build", "gate", "mutation", "acceptance", "review", "docs", "pr", "approve", "merge"], state.Model.Columns.SelectMany(c => c.Steps));
+        var feedback = state.Model.Steps.Single(s => s.Step.Id == "feedback").Step;
+        Assert.Equal(900, feedback.Routes.Single(r => r.Outcome == "WAITING").DelaySeconds);
+        Assert.Equal(["intake", "spec", "build", "gate", "mutation", "acceptance", "review", "docs", "pr", "approve", "respond", "feedback", "merge"], state.Model.Columns.SelectMany(c => c.Steps));
         Assert.Contains(state.Model.Steps.Single(s => s.Step.Id == "gate").Step.Agents, a => a is { Id: "checks", Skill: "workflow/test-checks" });
     }
 

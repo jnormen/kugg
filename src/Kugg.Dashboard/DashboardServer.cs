@@ -31,6 +31,7 @@ namespace Kugg.Dashboard;
 public sealed partial class DashboardServer(int port, string workspaceRepo)
 {
     private const string RunnerTakePath = "/api/runner/take";
+    private readonly TaskCompletionSource _runnerReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private const int OwnRunnerMaxConcurrentSteps = 8;
     private const double MaxIdleTickMilliseconds = 1000;
     private static readonly TimeSpan TestRunnerPulse = TimeSpan.FromMilliseconds(250);
@@ -184,6 +185,8 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _scheduler = new(AllWorkspaces, new(Queue, Agents, OwnRunner), RunnerClock, stopping.Token, ReportFailure);
         var app = Build(stopping, idleExit is not null);
+        // A runner can retry a lost response as soon as the listener binds.
+        RestoreReportReceipts();
         try { await app.StartAsync(CancellationToken.None); }
         catch (IOException e)
         {
@@ -192,6 +195,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
             throw new DashboardListenException($"Could not listen on {Url}: {e.Message}", e);
         }
         OfferInterruptedSteps();
+        _runnerReady.SetResult();
         var ownRunner = OwnRunner
             ? RunOwnRunnerAsync(app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(Kugg.Engine.RunnerOutputProvider.Category), stopping.Token)
             : Task.CompletedTask;
@@ -251,6 +255,22 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         }
     }
 
+    private void RestoreReportReceipts()
+    {
+        try
+        {
+            foreach (var board in Index.All())
+            {
+                try { Queue.RestoreReceipts(board.Open().Board.Read()); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+                {
+                    RecoverySkipped(board.Id, e.Message);
+                }
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { RecoverySkipped("(all boards)", e.Message); }
+    }
+
     private void RecoverySkipped(string board, string reason)
     {
         // Only to the server's log: nothing has failed that the person at a terminal started.
@@ -263,25 +283,27 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         if (unreadable != null) RecoverySkipped(board.Id, unreadable);
         foreach (var card in cards)
         {
+            var job = card.Job;
             try
             {
-                if (Kugg.Engine.CardStore.ReleaseOrphan(card.Store, card.Job)) continue;
+                if (CardStore.ReleaseOrphan(card.Store, job))
+                    job = card.Store.Board.Find(job.Id);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 RecoverySkipped(board.Id, error.Message);
                 continue;
             }
-            if (!ShouldReofferCard(card.Job)) continue;
+            if (job == null || !ShouldReofferCard(job)) continue;
             _ = Runs.LaunchAsync(accepted => Kugg.Engine.Cards.ExecuteAsync(
-                new(board.Repo.Path, board.BoardKey, card.Job.Id) { Accepted = accepted, Agents = Agents, Steps = Queue },
+                new(board.Repo.Path, board.BoardKey, job.Id) { Accepted = accepted, Agents = Agents, Steps = Queue },
                 Runs.Output, Runs.ReportFailure, Runs.Token));
         }
     }
 
     private static bool ShouldReofferCard(Kugg.Engine.Card job)
     {
-        if (job is not { Assignment: not null, Ended: null }) return false;
+        if (job.Ended != null || (job.Assignment == null && job.Workflow?.NotBefore == null)) return false;
         if (job.Owner?.IsAlive() == true || job.StoppedByOwner) return false;
         return job.Stage is not (Kugg.Engine.Stage.NeedsHuman or Kugg.Engine.Stage.Failed);
     }
@@ -446,6 +468,10 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
             return;
         }
         if (request.Path.StartsWithSegments(McpPath)) Volatile.Write(ref _servesAgents, true);
+        // The listener must bind before we claim work. An early report or pulse
+        // cannot be judged against the queue until its leases have been restored.
+        if (request.Path.StartsWithSegments("/api/runner"))
+            await _runnerReady.Task.WaitAsync(context.RequestAborted);
         if (!isRunnerPoll) Interlocked.Increment(ref _activeRequests);
         try { await next(context); }
         finally

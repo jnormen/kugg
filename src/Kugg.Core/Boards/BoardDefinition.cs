@@ -145,6 +145,7 @@ public sealed class StepMember
     public string? Description { get; set; }
     public string? Access { get; set; }
 
+    [JsonIgnore, YamlIgnore] internal string? Observer { get; private set; }
     [JsonIgnore, YamlIgnore] internal string? PrimarySkillFile { get; private set; }
     [JsonIgnore, YamlIgnore] internal IReadOnlyList<string> AllowedTools { get; private set; } = [];
     [JsonIgnore, YamlIgnore] internal string? StepInstructions { get; set; }
@@ -155,6 +156,7 @@ public sealed class StepMember
     {
         var profile = entry.Profile;
         PrimarySkillFile = entry.SkillFile;
+        Observer = profile.Observer;
         Name ??= profile.Name;
         Description ??= profile.Description;
         Access ??= profile.Access;
@@ -200,6 +202,7 @@ public sealed class RouteDefinition
     public string? When { get; set; }
     public string To { get; set; } = "";
     public RouteApproval? Approval { get; set; }
+    public int? DelaySeconds { get; set; }
 }
 
 public sealed class RouteApproval
@@ -217,6 +220,8 @@ public sealed class WorkflowProgress
     /// <summary>The board the card is on: the one it started on until it moves to another.</summary>
     [JsonIgnore]
     public string Board => CurrentWorkspace ?? Workspace;
+    /// <summary>Earliest start for the next visit, retained across navigator restarts.</summary>
+    public DateTimeOffset? NotBefore { get; set; }
     public string? PendingWorkspace { get; set; }
     public string? PendingStep { get; set; }
     public string? StepName { get; set; }

@@ -252,6 +252,57 @@ public sealed class McpToolsTests : IDisposable
     }
 
     [Fact]
+    public async Task PullRequestInsightsDeduplicateReworkAndLearningIncludesFailuresAndUnknowns()
+    {
+        var boardId = await SetupCustomBoardAsync();
+        var runtime = CardStore.Runtime(Repo, "custom");
+        var at = DateTimeOffset.UtcNow.AddHours(-2);
+        const string first = "https://example.invalid/org/a/pull/7";
+        const string second = "https://example.invalid/org/b/pull/7";
+        const string other = "https://example.invalid/org/c/pull/7";
+        Card Example(string id) => new()
+        {
+            Id = id, Title = "Run", Base = "", Branch = "", Stage = "done", Created = at, Ended = at.AddHours(1),
+            Workflow = new() { Workspace = "custom", Visit = 3 }
+        };
+        var job = Example("001-run");
+        job.Stage = Stage.Failed;
+        job.FailedAt = "inspect";
+        job.Steps.Add(new() { Step = "analyst", Status = "error", Started = at, Ended = at.AddMinutes(2) });
+        job.Milestones = [new("pr.created", first, at, 1), new("pr.changes", first, null, 2),
+            new("pr.automatic", first, null, 3), new("pr.merged", first, at.AddMinutes(50), 3)];
+        var retry = Example("002-run");
+        retry.Milestones = [new("pr.created", first.ToUpperInvariant(), at, 1), new("pr.human", first, null, 2),
+            new("pr.created", second, at, 1), new("pr.automatic", second, null, 1),
+            new("pr.merged", second, at.AddMinutes(2), 2), new("pr.linked", other, null, 2)];
+        var legacy = Example("003-run");
+        legacy.PullRequest = new(9, "https://example.invalid/org/c/pull/9", "head", "active");
+        runtime.Board.Update(b => b.Jobs.AddRange([job, retry, legacy, Example("004-local")]));
+        await using var dashboard = await McpDashboard.StartAsync(Repo);
+        var insights = await CallAsync(dashboard.Client, "get_insights", new() { ["board"] = boardId });
+        var prs = insights.GetProperty("pullRequests");
+        Assert.Equal(4, prs.GetProperty("total").GetInt32());
+        Assert.Equal(2, prs.GetProperty("created").GetInt32());
+        Assert.Equal(1, prs.GetProperty("humanReview").GetInt32());
+        Assert.Equal(1, prs.GetProperty("automatic").GetInt32());
+        Assert.Equal(2, prs.GetProperty("reviewUnknown").GetInt32());
+        Assert.Equal(2, prs.GetProperty("timed").GetInt32());
+        Assert.Equal(26 * 60000, prs.GetProperty("medianElapsedMs").GetInt64());
+        Assert.Equal(50 * 60000, prs.GetProperty("medianHumanElapsedMs").GetInt64());
+        Assert.Equal(2 * 60000, prs.GetProperty("medianAutomaticElapsedMs").GetInt64());
+
+        var detail = await CallAsync(dashboard.Client, "get_card", new() { ["board"] = boardId, ["card"] = job.Id });
+        var learning = detail.GetProperty("learning");
+        Assert.Equal("inspect", learning.GetProperty("failedAt").GetString());
+        Assert.Equal(1, learning.GetProperty("stoppedOrFailedRuns").GetInt32());
+        Assert.Equal(1, learning.GetProperty("unpricedAgentRuns").GetInt32());
+        using var http = new HttpClient();
+        using var report = JsonDocument.Parse(await http.GetStringAsync(
+            $"{dashboard.Server.Url}api/learning?repo={Uri.EscapeDataString(boardId)}&job={job.Id}", TestContext.Current.CancellationToken));
+        Assert.Equal("human", report.RootElement.GetProperty("pullRequests")[0].GetProperty("review").GetString());
+    }
+
+    [Fact]
     public async Task GetInsights_AggregatesCostTokensReworkAndBreakdowns()
     {
         var boardId = await SetupCustomBoardAsync();

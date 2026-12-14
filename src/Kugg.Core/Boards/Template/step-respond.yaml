@@ -1,0 +1,18 @@
+kind: Step
+board: dark-factory
+id: respond
+spec:
+  id: respond
+  name: Request PR review
+  questionColumn: Approve
+  marker: { label: respond, icon: approve }
+  agents:
+    - id: pr-respond
+      skill: workflow/pr-respond
+  routes:
+    - outcome: SENT
+      when: Verified replies and the review request are present on the same PR and revision.
+      to: feedback
+    - outcome: CHANGES
+      when: A requested correction or its verification is missing.
+      to: build

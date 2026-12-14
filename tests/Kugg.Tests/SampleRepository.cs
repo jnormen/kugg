@@ -16,12 +16,13 @@ internal sealed class SampleRepository : IDisposable
     /// <summary>The test's own folder, beside the repository.</summary>
     public string Root => _root;
     public WorkspaceInfo Workspace { get; }
-    public string BoardId => $"{Workspace.Id}/{Key}";
+    private string EntryBoard { get; init; } = Key;
+    public string BoardId => $"{Workspace.Id}/{EntryBoard}";
     /// <summary>The folder the board is found through: the repository, or the workspace's own folder
     /// once this machine has no checkout of it.</summary>
     public string Home { get; private set; } = "";
 
-    public BoardRuntime Store => CardStore.Runtime(Home, Key);
+    public BoardRuntime Store => CardStore.Runtime(Home, EntryBoard);
 
     /// <summary>Take the checkout off the workspace: what is left is a server that keeps the board and
     /// its cards and has none of the code.</summary>
@@ -37,9 +38,7 @@ internal sealed class SampleRepository : IDisposable
     /// Every step has one agent, <c>code</c>.</param>
     public static Task<SampleRepository> CreateAsync(params (string Step, string To)[] steps) => CreateAsync("code", null, steps);
 
-    /// <param name="agent">The one agent of every step.</param>
-    /// <param name="remote">The address of the repository's <c>origin</c>, which is how another clone of it is known as the same repository.</param>
-    public static async Task<SampleRepository> CreateAsync(string agent, string? remote, params (string Step, string To)[] steps)
+    private static async Task<SampleRepository> CheckoutAsync(string? remote, string entryBoard)
     {
         var root = Directory.CreateTempSubdirectory("sample-repo-").FullName;
         var repo = Path.Combine(root, "repo");
@@ -48,7 +47,30 @@ internal sealed class SampleRepository : IDisposable
         foreach (var command in new[] { "init -q -b main", "config user.name Test", "config user.email test@example.com", "commit -q --allow-empty -m base" })
             Assert.True((await git.RunAsync(repo, command, TestContext.Current.CancellationToken)).Succeeded, command);
         if (remote != null) Assert.True((await git.RunAsync(repo, $"remote add origin {remote}", TestContext.Current.CancellationToken)).Succeeded);
-        var sample = new SampleRepository(root, TestWorkspace.Join(repo));
+        return new SampleRepository(root, TestWorkspace.Join(repo)) { EntryBoard = entryBoard };
+    }
+
+    public static async Task<SampleRepository> FromTemplateAsync(string template, string entryBoard)
+    {
+        var sample = await CheckoutAsync(null, entryBoard);
+        try
+        {
+            WorkspaceTemplates.InstallCopy(sample.Workspace, template);
+            return sample;
+        }
+        catch
+        {
+            TestWorkspace.DeleteCheckout(sample.Root);
+            throw;
+        }
+    }
+
+    /// <param name="agent">The one agent of every step.</param>
+    /// <param name="remote">The address of the repository's <c>origin</c>, which is how another clone of it is known as the same repository.</param>
+    public static async Task<SampleRepository> CreateAsync(string agent, string? remote, params (string Step, string To)[] steps)
+    {
+        var sample = await CheckoutAsync(remote, Key);
+        var repo = sample.Repo;
         var folder = TestWorkspace.CreateEmptyBoard(repo, sample.Workspace, Key);
         File.WriteAllText(Path.Combine(folder, "board.yaml"),
             $"id: {Key}\nname: Sample\nstart: {steps[0].Step}\ncolumns:\n  - name: Work\n    steps: [{string.Join(", ", steps.Select(s => $"./steps/{s.Step}.yaml"))}]\n    triggers: [mcp, dashboard]\n  - name: Finished\n    states: [done, failed, stopped]\n");

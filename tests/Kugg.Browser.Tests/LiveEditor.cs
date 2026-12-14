@@ -234,7 +234,7 @@ internal sealed partial class LiveChecks
         await Expect(Find("#be-test")).ToContainTextAsync("in Tests & scans");
         await Act("FAIL");
         await Expect(Find("#be-canvas .be-test-card .c-path .row")).ToHaveCountAsync(2);
-        // Mutation tests ships switched off: the test card passes through it by its PASS route.
+        // Only a high-risk result takes the mutation route.
         await Act("completed");
         await Expect(Find("#be-test")).ToContainTextAsync("in Tests & scans");
         await Act("PASS");
@@ -243,18 +243,20 @@ internal sealed partial class LiveChecks
         var mutation = Find("#be-canvas [data-sel='step:mutation']");
         var runs = Find("#be-form .be-check").Filter(new() { HasText = "Run this step" }).Locator("input");
         await mutation.ClickAsync();
+        await Expect(runs).ToBeCheckedAsync();
+        await runs.UncheckAsync();
         await Expect(mutation).ToHaveClassAsync(off);
         await Expect(mutation.Locator(".c-state")).ToHaveTextAsync("off");
         await Expect(mutation.Locator(".be-routes")).ToContainTextAsync("followed while off");
         await Expect(runs).Not.ToBeCheckedAsync();
-        await Expect(EditorField("While off, cards follow")).ToHaveValueAsync("PASS");
+        await Expect(EditorField("While off, cards follow")).ToHaveValueAsync("UNMEASURED");
         await Layout("a step that is switched off");
         await runs.CheckAsync();
         await Expect(mutation).Not.ToHaveClassAsync(off);
         await Expect(EditorField("While off, cards follow")).ToHaveCountAsync(0);
         await runs.UncheckAsync();
         await Expect(mutation).ToHaveClassAsync(off);
-        await Expect(EditorField("While off, cards follow")).ToHaveValueAsync("PASS");
+        await Expect(EditorField("While off, cards follow")).ToHaveValueAsync("UNMEASURED");
         await Act("End test");
         await Expect(Find("#be-test")).ToBeHiddenAsync();
         await Expect(Find("#be-canvas .be-test-card")).ToHaveCountAsync(0);

@@ -37,6 +37,8 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     /// <summary>True for a team's runner: it takes the cards handed to the team and no person's own.</summary>
     internal bool Team { get; init; }
 
+    internal string? ObserverDirectory { get; init; } = RepeatObservation.DirectorySetting;
+
     internal TimeProvider Clock { get; init; } = TimeProvider.System;
 
     internal TimeSpan PulseEvery { get; init; } = TimeSpan.FromSeconds(5);
@@ -410,6 +412,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             : throw new InvalidDataException($"Version {assignment.Version} has no step '{assignment.Step}'.");
         var runner = new CardRunner(store, Agents(assignment.Cli ?? job.Tool ?? AgentCli.Supported[0]), processes, _ => { }, StepTimeout)
         {
+            ObserverDirectory = ObserverDirectory,
             AssignedMemory = assignment.SharesCardStore ? null : BoardMemory.FromAssignment(assignment.Files),
         };
         if (!assignment.UsesRepository)

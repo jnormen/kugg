@@ -222,9 +222,15 @@ public sealed class SharedBoardTests : IDisposable
         Assert.Equal(routes["STORY"], routes["TASK"]);
         var fixes = boards["bug-factory"];
         Assert.Equal("fix", fixes.Steps["checks"].Routes.Single(r => r.Outcome == "FAIL").To);
+        Assert.Equal("mutation", fixes.Steps["checks"].Routes.Single(r => r.Outcome == "HIGH_RISK").To);
+        Assert.Equal("fix", fixes.Steps["mutation"].Routes.Single(r => r.Outcome == "FAIL").To);
+        Assert.Equal("verify", fixes.Steps["mutation"].Routes.Single(r => r.Outcome == "UNMEASURED").To);
         Assert.Equal("fix", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "CHANGES").To);
         Assert.Equal("workspace/dark-factory/review", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "PASS").To);
         Assert.Equal("always", fixes.Steps["diagnose"].Routes.Single(r => r.Outcome == "OWNER_APPROVAL_REQUIRED").Approval?.Mode);
+        var feedback = boards["dark-factory"].Steps["feedback"];
+        Assert.Equal("workflow/pr-feedback", feedback.Agents.Single().Skill);
+        Assert.Equal(900, feedback.Routes.Single(r => r.Outcome == "WAITING").DelaySeconds);
         Assert.DoesNotContain("intake", boards["dark-factory"].Steps.Keys);
         Assert.Equal("build", boards["dark-factory"].Steps["review"].Routes.Single(r => r.Outcome == "CHANGES").To);
     }

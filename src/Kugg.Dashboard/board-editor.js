@@ -629,7 +629,7 @@ function stepCard(id, column, bad) {
   const start = id === editor.model.start
   // The badge is neutral: on the board its colour says what kind of card it is.
   const membersRun = step.agents.length > 1 ? (step.execution === 'sequential' ? 'in turn' : 'together') : ''
-  const routeLine = route => `<li><b>${esc(route.outcome || '?')}</b> → ${esc(destinationName(route.to))}${route.approval ? ' · asks you' : ''}${step.disabled && route === skipRoute(step) ? ' · followed while off' : ''}</li>`
+  const routeLine = route => `<li><b>${esc(route.outcome || '?')}</b> → ${esc(destinationName(route.to))}${route.delaySeconds ? ' · wait ' + esc(route.delaySeconds) + 's' : ''}${route.approval ? ' · asks you' : ''}${step.disabled && route === skipRoute(step) ? ' · followed while off' : ''}</li>`
   return `<button type="button" class="card be-step${bad ? ' tone-stop' : ''}${now ? ' be-now' : ''}${step.disabled ? ' be-off' : ''}" style="--tc:${start ? 'var(--accent)' : 'var(--muted)'}" data-sel="step:${esc(id)}" draggable="true">
     <span class="c-head"><span class="c-type">${configuredIcon(stepIconOf(step, column))}${start ? 'Start' : 'Step'}</span><span class="c-id">${esc(id)}</span>
       <span class="c-state">${step.disabled ? 'off' : membersRun}</span></span>
@@ -1158,6 +1158,7 @@ function routeForm(step, route, index) {
     ${field('Outcome', route.outcome, rename, {mono: true, placeholder: 'PASS, CHANGES, …'})}
     ${field('Leads to', route.to, v => { route.to = v }, {options: targets})}
     ${route.outcome === 'completed' ? '' : field('When', route.when, v => { route.when = orNull(v) }, {rows: 2, hint: 'What the agent reads to choose this outcome.'})}
+    ${field('Delay before next step (seconds)', route.delaySeconds ?? '', v => { route.delaySeconds = v === '' ? null : Number(v) }, {type:'number', hint:'Optional, 1–86400 for a step on this board. No agent runs during the delay.'})}
     ${field('Ask me before it moves on', !!approval, on => { route.approval = on ? {mode: 'always', question: null, onRework: null} : null; changed({inspector: true}) }, {type: 'checkbox'})}
     ${approval ? `<div class="be-row">${field('When to ask', approval.mode, v => { approval.mode = v }, {options: [['always', 'always'], ['unless-auto', 'only on a manual run']]})}
       ${field('On “request changes”, go to', approval.onRework || '', v => { approval.onRework = orNull(v) }, {options: [['', 'no change requests'], ...stepsOf(model).map(s => [s.id, s.name || s.id])]})}</div>

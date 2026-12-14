@@ -10,13 +10,15 @@ namespace Kugg.Engine;
 /// step says, with its prompt, its models and its retries, and keeps what each one delivered. What
 /// the card does next is not decided here: <see cref="CardRunner"/> navigates, <see cref="Workflow"/>
 /// holds the board's rules. With MCP the members run in the developer's own CLI instead.</summary>
-internal sealed partial class StepRunner(BoardRuntime workspace, IAgentRunner agent, ProcessRunner runner, StepSettings settings)
+internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, ProcessRunner runner, StepSettings settings)
 {
     /// <summary>The file beside a member's report that records it was delivered: a resumed visit
     /// does not run that member again.</summary>
     internal const string ReceiptFile = StepDelivery.ReceiptFile;
 
     internal IReadOnlyList<MemoryNote>? AssignedMemory { get; init; }
+
+    internal string? ObserverDirectory { get; init; }
 
     private readonly GitCli _git = new(runner);
     private StepPromptBuilder? _prompts;
@@ -119,8 +121,9 @@ internal sealed partial class StepRunner(BoardRuntime workspace, IAgentRunner ag
         var directory = workspace.JobDirectory(jobId);
         var logs = Path.Combine(directory, StepDelivery.LogsFolder);
         Directory.CreateDirectory(logs);
-        var logBase = Path.Combine(logs, $"{place.Visit}-{name}-{Guid.NewGuid():N}");
-        var run = new StepRun { Step = name, WorkspaceRun = place, Log = Path.GetRelativePath(directory, logBase + ".log").Replace('\\', '/') };
+        var id = Guid.NewGuid();
+        var logBase = Path.Combine(logs, $"{place.Visit}-{name}-{id:N}");
+        var run = new StepRun { AttemptId = id, Step = name, WorkspaceRun = place, Log = Path.GetRelativePath(directory, logBase + ".log").Replace('\\', '/') };
         return (run, logBase);
     }
 
@@ -147,6 +150,24 @@ internal sealed partial class StepRunner(BoardRuntime workspace, IAgentRunner ag
         if (StepDelivery.ReadReceipt(receipt) is { } delivered) return Deliver(job, member, delivered);
         var typeDefinition = ResolveFieldType(definition, job, step, member);
         var unfinishedWork = await UnfinishedWorkNoteAsync(task);
+        if (member.Observer != null && typeDefinition == null && unfinishedWork == null && !job.DiscardUnfinishedWork)
+        {
+            var started = DateTimeOffset.UtcNow;
+            var repeat = await RepeatObservation.TryAsync(task, runner, ObserverDirectory, token);
+            if (repeat != null)
+            {
+                token.ThrowIfCancellationRequested();
+                File.WriteAllText(task.Output, repeat.Text);
+                var run = new StepRun
+                {
+                    AttemptId = Guid.NewGuid(), Step = member.Id, WorkspaceRun = MemberRun(job, step, member),
+                    Started = started, Ended = DateTimeOffset.UtcNow, Tool = "tool", CostUsd = 0,
+                    Agent = member.Observer, Access = ReadOnlyAccess, Skills = [.. member.AssignedSkills()]
+                };
+                run.DurationMs = (long)(run.Ended.Value - started).TotalMilliseconds;
+                return FinalizeAgentRun(task, receipt, new(run, repeat.Outcome, null, null), null);
+            }
+        }
         var prompt = Prompts.WritePrompt(task, typeDefinition, unfinishedWork);
         using var activity = KuggTelemetry.StartAgent(step.Id, member.Id, agent.Tool);
         Running(job, member.Id, true);
@@ -309,7 +330,7 @@ internal sealed partial class StepRunner(BoardRuntime workspace, IAgentRunner ag
 
     /// <summary>The models a member tries, in order: its own list (which after load includes its
     /// agent's), else the step's, else the card's starting model.</summary>
-    /// <param name="chosen">The model the card's owner named for it: tried before the others.</param>
+    /// <remarks>The owner's <paramref name="chosen"/> model is tried first.</remarks>
     internal static List<string?> ModelsFor(StepDefinition step, StepMember member, string? startingModel, string? chosen = null)
     {
         var preferences = member.Models.Count != 0 ? member.Models : step.Models;
@@ -333,6 +354,16 @@ internal sealed partial class StepRunner(BoardRuntime workspace, IAgentRunner ag
         run.DefinitionRoot = CardStore.DefinitionFolder(workspace.Home, job, job.Progress.Board);
         run.Skills = [.. member.AssignedSkills()];
         var config = ReadConfig();
+        run.Tool = agent.Tool;
+        run.RequestedModel = model;
+        SaveStep(job.Id, run.Snapshot());
+        var finalSaved = false;
+        void SaveProgress(StepRun snapshot)
+        {
+            SaveStep(job.Id, snapshot);
+            if (snapshot.Status != StepStatus.Running && snapshot.Ended != null) finalSaved = true;
+        }
+
         string? outcome = null;
         var status = StepStatus.Error;
         try
@@ -343,7 +374,7 @@ internal sealed partial class StepRunner(BoardRuntime workspace, IAgentRunner ag
                 Timeout = settings.Timeout, QuietLimit = config.StallTimeout, RepeatLimit = config.RepeatLimit, Lean = config.LeanAgents,
                 Model = model, Effort = member.Effort ?? step.Effort, ReportFile = output, AllowedTools = member.AllowedTools,
                 Environment = CardEnvironment(job, visit, workingDirectory: workdir),
-            }, run, s => SaveStep(job.Id, s), token);
+            }, run, SaveProgress, token);
             var outcomeFile = output + StepDelivery.OutcomeExtension;
             var written = File.Exists(outcomeFile) ? File.ReadAllText(outcomeFile).Trim() : "";
             var attempt = new AgentAttempt(run, exit, log, HasContent(output), written, Chosen(step, written));
@@ -361,6 +392,13 @@ internal sealed partial class StepRunner(BoardRuntime workspace, IAgentRunner ag
         }
         finally
         {
+            // A runner can throw or return without flushing, including on a model fallback.
+            if (!finalSaved)
+            {
+                if (run.Status == StepStatus.Running) run.Status = status == "completed" ? StepStatus.Done : status;
+                run.Ended ??= DateTimeOffset.Now;
+                SaveStep(job.Id, run.Snapshot());
+            }
             KuggTelemetry.AttemptEnded(Activity.Current, new(job.Progress.Board, step.Id, member.Id, run,
                 outcome ?? status, model, workspace.WorkspaceId), status);
         }

@@ -110,10 +110,10 @@ public sealed class BoardToolsTests : IDisposable
         var step = Json(result);
         Assert.Equal("review", step.GetProperty("id").GetString());
         Assert.False(step.GetProperty("disabled").GetBoolean());
-        var skipped = Json(await dashboard.Client.CallToolAsync("get_step",
+        var mutation = Json(await dashboard.Client.CallToolAsync("get_step",
             new Dictionary<string, object?> { ["board"] = BoardId("sample"), ["step"] = "mutation" }, cancellationToken: TestContext.Current.CancellationToken));
-        Assert.True(skipped.GetProperty("disabled").GetBoolean());
-        Assert.Equal("PASS", skipped.GetProperty("whenDisabled").GetString());
+        Assert.False(mutation.GetProperty("disabled").GetBoolean());
+        Assert.Contains(mutation.GetProperty("routes").EnumerateArray(), r => r.GetProperty("outcome").GetString() == "UNMEASURED");
         Assert.NotEmpty(step.GetProperty("agents").EnumerateArray());
         Assert.Contains(step.GetProperty("routes").EnumerateArray(), r => r.GetProperty("outcome").GetString() == "CHANGES");
     }

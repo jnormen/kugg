@@ -63,7 +63,12 @@ internal sealed class RunnerApi(RunnerQueue queue)
         {
             if (call is not { Assignment: { } id, LeaseId: { } lease } || (call.Results == null && call.Error == null))
                 return ValueTask.FromResult(Text(400, "Name the assignment and its lease."));
-            q.Report(id, lease, call);
+            try { q.Report(id, lease, call); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                q.Logger?.ReportInterrupted(id, error.GetType().Name);
+                return ValueTask.FromResult(Text(503, "Report storage unavailable. Retry the same delivery."));
+            }
             return ValueTask.FromResult(Json(new { Accepted = true }));
         }, token);
 

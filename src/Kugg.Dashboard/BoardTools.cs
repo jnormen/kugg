@@ -65,7 +65,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
     }
 
     [McpServerTool(Name = "get_card", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("One card in full: its request, type, stage and note, branch, reference, who started it, assigned CLI, whether it can be taken over, the actions it allows, its latest events and the report files it has.")]
+    [Description("One card in full: its request, type, stage and note, branch, reference, who started it, assigned CLI, whether it can be taken over, the actions it allows, its latest events, report files and structured learning report including rework, failures, cost and pull requests.")]
     public CardDetail GetCard(
         [Description("The board's ID from list_boards.")] string board,
         [Description("The card's ID from list_cards.")] string card) =>
@@ -94,7 +94,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
             [.. CardAction.Available(job, live).Select(a => a.Id)],
             [.. job.Events.TakeLast(RecentEvents).Select(e => new CardEvent(e.At, e.Text))],
             files, job.Created, job.Updated, job.Ended, job.PublishedHead, job.Assignment?.RunnerName, job.Recovery?.SavedAt, job.RecoveryStatus,
-            [.. job.Steps.Select(step => step.TraceId).OfType<string>().Distinct()]);
+            [.. job.Steps.Select(step => step.TraceId).OfType<string>().Distinct()], InsightsTools.Learning(job, DateTimeOffset.UtcNow));
     }
 
     private static bool CanTakeOver(Card job, bool live) =>
@@ -173,12 +173,12 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
         return new StepDetail(
             found.Id, found.Name, found.Execution, found.Disabled, found.Disabled ? found.SkipOutcome : null,
             [.. found.Agents.Select(a => new StepAgent(a.Id, a.Skill, a.Name, a.Description, a.Models.Count > 0 ? a.Models : found.Models, [.. a.SupportingSkills()]))],
-            [.. found.Routes.Select(r => new StepRoute(r.Outcome, r.When, r.To, r.Approval != null))]);
+            [.. found.Routes.Select(r => new StepRoute(r.Outcome, r.When, r.To, r.Approval != null, r.DelaySeconds))]);
     }
 
     /// <summary>A card's ID as the board it is on names it: a card that moved here from another
     /// board carries that board's name after a <c>~</c>, as on the dashboard.</summary>
-    private static string Reference(BoardSource board, StoredCard card) =>
+    internal static string Reference(BoardSource board, StoredCard card) =>
         card.Source == board ? card.Job.Id : $"{card.Job.Id}~{card.Source.BoardKey}";
 }
 
@@ -194,7 +194,7 @@ internal sealed record CardDetail(string Id, string Title, string? Type, string 
     string? Repo, string? Reference, string? StartedBy, string? Cli, bool Live, bool AwaitingTakeover, bool CanTakeOver,
     IReadOnlyList<string> Actions, IReadOnlyList<CardEvent> RecentEvents,
     IReadOnlyList<string> Files, DateTimeOffset Created, DateTimeOffset Updated, DateTimeOffset? Ended, string? PublishedHead, string? RunnerName,
-    DateTimeOffset? RecoverySavedAt, string? RecoveryStatus, IReadOnlyList<string> TraceIds);
+    DateTimeOffset? RecoverySavedAt, string? RecoveryStatus, IReadOnlyList<string> TraceIds, LearningReport Learning);
 
 internal sealed record CardFileContent(string Board, string Card, string Path, string Content, bool Truncated);
 
@@ -207,4 +207,4 @@ internal sealed record StepDetail(string Id, string Name, string Execution, bool
 internal sealed record StepAgent(string Id, string? Skill, string? Name, string? Description, IReadOnlyList<string> Models,
     IReadOnlyList<string> Skills);
 
-internal sealed record StepRoute(string Outcome, string? When, string To, bool NeedsApproval);
+internal sealed record StepRoute(string Outcome, string? When, string To, bool NeedsApproval, int? DelaySeconds);

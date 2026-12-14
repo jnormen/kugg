@@ -302,6 +302,7 @@
       button.onclick = () => follow(route.to,route.outcome)
       item.append(button)
       if (route.when) item.append(document.createTextNode(' '+route.when))
+      if (route.delaySeconds) item.append(element('div','Wait '+route.delaySeconds+'s before starting the next step'))
       if (route.approval) item.append(element('div',['Approval: '+route.approval.mode, route.approval.question,
         route.approval.onRework && 'Rework → '+title(route.approval.onRework)].filter(Boolean).join(' · ')))
       list.append(item)

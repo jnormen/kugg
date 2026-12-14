@@ -1,0 +1,69 @@
+"""Exercise the shipped scanner against committed revisions in a disposable repository."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCANNER = Path(__file__).resolve().parents[1] / "src/Kugg.Core/Boards/Skills/review/code-health/measure.py"
+
+
+class ChangeHealth(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.git("init", "-q")
+        self.git("config", "user.email", "test@example.invalid")
+        self.git("config", "user.name", "Test")
+        self.project("Core")
+        self.project("App", "Core")
+        (self.root / "Flow.cs").write_text("".join(f"Run({i});\n" for i in range(6)))
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], cwd=self.root, text=True).strip()
+
+    def project(self, name, reference=None):
+        edge = f'<ProjectReference Include="{reference}.csproj"/>' if reference else ""
+        (self.root / (name + ".csproj")).write_text(f"<Project><ItemGroup>{edge}</ItemGroup></Project>")
+
+    def commit(self):
+        self.git("add", ".")
+        self.git("-c", "commit.gpgSign=false", "commit", "-qm", "Fixture")
+        return self.git("rev-parse", "HEAD")
+
+    def scan(self, base):
+        output = subprocess.check_output([sys.executable, SCANNER, base], cwd=self.root, text=True)
+        data, line = output.rstrip().rsplit("\n", 1)
+        self.assertTrue(line.startswith(f"Comparison: {base} {self.git('rev-parse', 'HEAD')} "))
+        return json.loads(data), line
+
+    def test_detects_new_cycle_forbidden_edge_and_copy_even_if_head_removes_rule(self):
+        policy = self.root / ".kugg-boundaries.json"
+        policy.write_text('[["Core.csproj","App.csproj"]]')
+        base = self.commit()
+        self.project("Core", "App")
+        policy.write_text("[]")
+        (self.root / "Copy.cs").write_bytes((self.root / "Flow.cs").read_bytes())
+        self.commit()
+        self.project("Core")  # Dirty worktree must have no effect on committed counts.
+        result, line = self.scan(base)
+        self.assertEqual(["App.csproj", "Core.csproj"], result["newFindings"]["cycles"])
+        self.assertEqual([["Core.csproj", "App.csproj"]], result["newFindings"]["boundaries"])
+        self.assertTrue(result["rulesChanged"])
+        self.assertIn("duplicates=0/1", line)
+        self.assertIn("lines=6/12", line)
+
+    def test_missing_rules_and_unresolved_references_are_not_zero(self):
+        base = self.commit()
+        self.project("App", "$(Project)")
+        self.commit()
+        result, line = self.scan(base)
+        self.assertIn("boundaries=?/?", line)
+        self.assertIn("cycles=0/?", line)
+        self.assertIn("architecture", result["missing"][1])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -71,7 +71,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
             Assert.Equal("Hello.", File.ReadAllText(Path.Combine(ws.Repo, "greeting.txt")).Trim());
             if (type == "issue")
             {
-                Assert.Equal(["CHANGES", "PASS"], card.Steps.Where(s => s.Step == "code").Select(s => s.Outcome));
+                Assert.Equal(["CHANGES", "PASS", "PASS"], card.Steps.Where(s => s.Step == "code").Select(s => s.Outcome));
                 Assert.Contains(card.Events, e => e.StepId == "review" && e.Destination == "build");
                 Assert.Contains(card.Events, e => e.StepId == "gate" && e.Outcome == "PASS");
                 Assert.Contains(card.Events, e => e.StepId == "acceptance" && e.Outcome == "PASS");

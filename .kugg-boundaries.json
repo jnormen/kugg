@@ -1,0 +1,5 @@
+[
+  ["src/Kugg.Core/*.csproj", "src/*/*.csproj"],
+  ["src/Kugg.Runner/*.csproj", "src/Kugg.Dashboard/*.csproj"],
+  ["src/*/*.csproj", "tests/*/*.csproj"]
+]

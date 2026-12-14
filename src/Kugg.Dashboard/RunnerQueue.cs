@@ -1,9 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Kugg.Boards;
-using Kugg.Engine;
 using Microsoft.Extensions.Logging;
-
 
 namespace Kugg.Dashboard;
 
@@ -19,13 +17,11 @@ internal sealed class LeaseLostException(string message) : Exception(message);
 /// <param name="stopping">Cancelled when the server stops: a step that still waits then stays on its card.</param>
 internal sealed partial class RunnerQueue(CancellationToken stopping = default, TimeProvider? clock = null, string? cleanupDirectory = null) : IStepExecutor
 {
-    private const int ShortIdLength = 12;
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly object _gate = new();
     private readonly List<Waiting> _waiting = [];
-    /// <summary>The lease each step was reported on, and when: a runner that sends its report again is told it was taken.</summary>
-    private readonly Dictionary<string, (string LeaseId, DateTimeOffset At)> _reported = [];
+    private readonly Dictionary<string, ReportReceipt> _reported = [];
     /// <summary>The steps whose card was stopped, and when: the runner that has one hears it in its next pulse.</summary>
     private readonly Dictionary<string, DateTimeOffset> _stopped = [];
     private readonly BranchCleanupStore _cleanups = new(cleanupDirectory ?? Path.Combine(KuggHome.Directory, "pending-cleanups"), clock ?? TimeProvider.System);
@@ -53,7 +49,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     private sealed class Waiting(StepWork work)
     {
         public StepWork Work => work;
-        public string Id { get; init; } = Guid.NewGuid().ToString("N")[..ShortIdLength];
+        public string Id { get; init; } = Guid.NewGuid().ToString("N");
         public int Attempt { get; set; }
         public string? LeaseId { get; set; }
         public DateTimeOffset Expires { get; set; }
@@ -64,6 +60,8 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         /// <summary>True while the step counts as with a runner.</summary>
         public bool Leased { get; set; }
         public bool Stopped { get; set; }
+        public bool Accepted { get; set; }
+        public bool ApplyingFiles { get; set; }
         public string? RunnerId { get; set; }
         public string? RecoveryKeyId { get; set; }
         public string? RunnerName { get; set; }
@@ -86,10 +84,13 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         }
         lock (_gate)
         {
+            if (work.Job.Assignment?.Id == waiting.Id && RestoreDelivery(waiting) is { } delivery)
+                return Results(delivery);
             _waiting.Add(waiting);
             KuggTelemetry.StepsWaiting.Add(1, QueueTags(waiting));
             if (waiting.LeaseId != null) Hold(waiting);
-            Remember(waiting, waiting.LeaseId != null ? null : $"Step '{work.Step.Name}' waits for a runner: " + RunnerMatching.WhichRunner(work.Job, work.Definition.Board.UsesRepository));
+            if (!waiting.ApplyingFiles)
+                Remember(waiting, waiting.LeaseId != null ? null : $"Step '{work.Step.Name}' waits for a runner: " + RunnerMatching.WhichRunner(work.Job, work.Definition.Board.UsesRepository));
             Offered();
         }
         // The owner stopped the card, or the server stops: the runner that has the step hears it in its next pulse.
@@ -122,10 +123,11 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
             Release(waiting);
             Forget();
             // A server that stops leaves the step on its card, for the server that starts next.
-            if (!stopping.IsCancellationRequested)
+            // Accepted results remain recoverable until the navigator saves its route.
+            if (!stopping.IsCancellationRequested && !waiting.Accepted)
             {
                 waiting.Work.Store.Board.UpdateJob(waiting.Work.Job.Id, job => job.Assignment = null);
-                File.Delete(RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id));
+                RemoveDeliveryFiles(waiting);
             }
         }
     }
@@ -236,7 +238,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     }
 
     /// <summary>Keep the lease for another <see cref="Lease"/>, and hear whether the card was stopped.</summary>
-    /// <param name="state">The card as the step has left it so far: the page shows it while the step runs.</param>
+    /// <remarks>The dashboard shows the latest accepted <paramref name="state"/> while the step runs.</remarks>
     public PulseAnswer Pulse(string assignment, string leaseId, Card? state = null, string? home = null)
     {
         lock (_gate)
@@ -244,51 +246,27 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
             if (_stopped.ContainsKey(assignment)) return new(true);
             var waiting = Held(assignment, leaseId);
             var now = _clock.GetUtcNow();
-            waiting.Expires = now + Lease;
+            var expires = now + Lease;
+            waiting.Work.Store.Board.UpdateJob(waiting.Work.Job.Id, job =>
+            {
+                var grant = CurrentGrant(waiting, job);
+                if (state != null && !Shares(home)) RunnerStepFiles.MergeState(job, state);
+                job.Assignment = grant with { Expires = expires, LastContact = now };
+            });
+            // A rejected pulse must not extend the in-memory lease either.
+            waiting.Expires = expires;
             waiting.LastContact = now;
             if (waiting.Runner is { } seen) seen.LastSeen = now;
-            if (state != null && !Shares(home)) RunnerStepFiles.KeepState(waiting.Work, state, waiting.Expires, now);
-            else Remember(waiting, null);
             return new(false);
         }
     }
 
-    /// <summary>Hand in a step. The same report sent again is accepted again; a report on a lease
-    /// that is no longer the runner's is refused, so an attempt that was given up cannot overwrite a later one.</summary>
-    /// <param name="report">The results, the card as the step left it and the files it wrote; or the error that failed the step.</param>
-    public void Report(string assignment, string leaseId, RunnerCall report)
+    private static StepLease CurrentGrant(Waiting waiting, Card job)
     {
-        lock (_gate)
-        {
-            if (_reported.TryGetValue(assignment, out var accepted) && accepted.LeaseId == leaseId) return;
-            var waiting = Held(assignment, leaseId);
-            report = ConfirmedReport(waiting, report);
-            ValidateReport(waiting, report);
-            ApplyReportedFilesAndState(waiting, report);
-            if (report.Error == null) ClearRecovery(waiting.Work);
-            _reported[assignment] = (leaseId, _clock.GetUtcNow());
-            CompleteReportedStep(waiting, report);
-        }
-    }
-
-    private static void ApplyReportedFilesAndState(Waiting waiting, RunnerCall report)
-    {
-        // A runner in the server's own Kugg folder wrote the card and its files where they belong.
-        if (!Shares(report.Home))
-        {
-            foreach (var file in report.Files ?? []) RunnerStepFiles.Save(waiting.Work, file);
-            if (report.State != null) RunnerStepFiles.KeepState(waiting.Work, report.State);
-        }
-        if (report.Error == null && report.PublishedHead is { } head)
-            waiting.Work.Store.Board.UpdateJob(waiting.Work.Job.Id, job => job.PublishedHead = head);
-    }
-
-    private static void CompleteReportedStep(Waiting waiting, RunnerCall report)
-    {
-        if (report.Error is { } error)
-            waiting.Done.TrySetException(new InvalidOperationException(error));
-        else
-            waiting.Done.TrySetResult([.. (report.Results ?? []).Select(result => new MemberReport(result.Member, result.Outcome, result.Report))]);
+        if (job.Assignment is not { } grant || grant.Id != waiting.Id || grant.LeaseId != waiting.LeaseId ||
+            grant.Step != waiting.Work.Step.Id || grant.Visit != waiting.Work.Job.Progress.Visit)
+            throw new LeaseLostException("The assignment changed before this update.");
+        return grant;
     }
 
     private static RunnerCall ConfirmedReport(Waiting waiting, RunnerCall report)
@@ -302,6 +280,8 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         }
         var saved = RunnerStepFiles.ReadPrepared(path);
         if (report.PublishedHead != saved.PublishedHead) throw new InvalidDataException("Confirm the prepared commit.");
+        if ((report.Results is { Count: > 0 } || report.Files != null || report.State != null) && ReportDigest(report) != ReportDigest(saved))
+            throw new InvalidDataException("The confirmation must not change the prepared report.");
         return saved;
     }
 
@@ -315,12 +295,14 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         var results = report.Results ?? [];
         var step = waiting.Work.Step;
         var missing = step.Agents.Select(member => member.Id).ToHashSet(StringComparer.Ordinal);
-        foreach (var result in results)
+        foreach (MemberResult? result in results)
         {
             if (result == null || !missing.Remove(result.Member))
                 throw new InvalidDataException("A report must name each assigned member at most once.");
             if (string.IsNullOrWhiteSpace(result.Outcome) || StepRunner.Chosen(step, result.Outcome) != result.Outcome)
                 throw new InvalidDataException($"Invalid outcome for member '{result.Member}'.");
+            if (string.IsNullOrWhiteSpace(result.Report))
+                throw new InvalidDataException($"Missing report for member '{result.Member}'.");
         }
         // A sequential step stops at an implicit ASK. Every other delivery must be complete.
         var paused = step.Execution != "parallel" && !Workflow.DeclaresAsk(step) &&
@@ -341,11 +323,20 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         {
             var waiting = Held(assignment, lease);
             ValidateReport(waiting, report);
+            // The runner may publish as soon as we acknowledge preparation.
+            var job = waiting.Work.Store.Board.Find(waiting.Work.Job.Id)
+                ?? throw new LeaseLostException("The assigned card was removed.");
+            CurrentGrant(waiting, job);
+            if (!Shares(report.Home))
+            {
+                if (report.State != null) RunnerStepFiles.ValidateState(job, report.State);
+                RunnerStepFiles.ValidateFiles(waiting.Work, report.Files);
+            }
             var path = RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id);
             if (File.Exists(path))
             {
-                if (RunnerStepFiles.ReadPrepared(path).PublishedHead != report.PublishedHead)
-                    throw new InvalidDataException("A different commit is already prepared.");
+                if (ReportDigest(RunnerStepFiles.ReadPrepared(path)) != ReportDigest(report))
+                    throw new InvalidDataException("A different report is already prepared.");
                 return;
             }
             using (var stream = File.Create(path + ".tmp"))
@@ -359,10 +350,13 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     private static bool Shares(string? home) => home == OwnHome;
 
     /// <summary>Write on the card which work waits and who has it.</summary>
-    /// <param name="says">What the card's history says about it, so its owner sees whom the card waits for.</param>
+    /// <remarks>Record <paramref name="says"/> in the card history when the assignment changes.</remarks>
     private static void Remember(Waiting waiting, string? says) =>
         waiting.Work.Store.Board.UpdateJob(waiting.Work.Job.Id, job =>
         {
+            if (job.Assignment?.LeaseId is { } previous && previous != waiting.LeaseId)
+                job.StopAttempts();
+            job.Progress.NotBefore = null;
             job.Assignment = new(waiting.Id, waiting.Work.Step.Id, waiting.Work.Job.Progress.Visit, waiting.Attempt, waiting.LeaseId)
             {
                 CheckAfter = waiting.CheckAfter, Expires = waiting.Expires, RunnerId = waiting.RunnerId, RecoveryKeyId = waiting.RecoveryKeyId,
@@ -387,6 +381,19 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     private StepAssignment? TryClaim(RunnerCall runner, RunnerPresence.SeenRunner seen, Waiting waiting, DateTimeOffset now)
     {
         if (!IsOfferable(waiting, now)) return null;
+        if (waiting.ApplyingFiles)
+        {
+            // A failed disk must not block unrelated cards from being taken.
+            try
+            {
+                if (TryResumeFiles(waiting) is { } pending) FinishDelivery(waiting, pending);
+            }
+            catch (Exception error) when (error is InvalidDataException or JsonException or LeaseLostException)
+            {
+                waiting.Done.TrySetException(error);
+            }
+            return null;
+        }
         if (waiting.Leased) Lost(waiting);
         if (!CanRunAssignment(runner, waiting)) return null;
         if (waiting.Attempt >= MaxAttempts)
@@ -424,7 +431,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     private static bool IsOfferable(Waiting waiting, DateTimeOffset now) =>
         !waiting.Stopped && !waiting.Done.Task.IsCompleted
         && !(waiting.CheckAfter > now)
-        && !(waiting.LeaseId != null && waiting.Expires > now);
+        && (waiting.ApplyingFiles || waiting.LeaseId == null || waiting.Expires <= now);
 
     private static bool CanRunAssignment(RunnerCall runner, Waiting waiting)
     {
@@ -449,7 +456,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     private StepAssignment Grant(Waiting waiting, DateTimeOffset now, string? runnerHome, RecoveryPacket? recovery)
     {
         waiting.Attempt++;
-        waiting.LeaseId = Guid.NewGuid().ToString("N")[..ShortIdLength];
+        waiting.LeaseId = Guid.NewGuid().ToString("N");
         waiting.Expires = now + Lease;
         Hold(waiting);
         KuggTelemetry.StepWait.Record((now - waiting.Offered).TotalSeconds, QueueTags(waiting));
@@ -477,11 +484,13 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         };
     }
 
-    private Waiting Held(string assignment, string leaseId)
+    private Waiting Held(string assignment, string leaseId, bool reporting = false)
     {
         var waiting = _waiting.FirstOrDefault(w => w.Id == assignment);
         if (waiting == null || waiting.Done.Task.IsCompleted)
             throw new LeaseLostException("This step no longer waits for a report: it was reported, or its card was stopped. Stop the work and ask for work again.");
+        if (waiting.ApplyingFiles && !reporting)
+            throw new LeaseLostException("The server is already applying this report.");
         if (waiting.Stopped || waiting.LeaseId != leaseId || waiting.Expires <= _clock.GetUtcNow())
             throw new LeaseLostException("The lease on this step was lost: no pulse came in time, and the step was offered again. Stop the work and ask for work again.");
         return waiting;
@@ -514,8 +523,9 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     /// a step only while it believes it has the lease, and for a while after.</summary>
     private void Forget()
     {
-        var before = _clock.GetUtcNow() - Lease - Lease;
-        foreach (var id in _reported.Where(entry => entry.Value.At < before).Select(entry => entry.Key).ToList()) _reported.Remove(id);
+        var now = _clock.GetUtcNow();
+        var before = now - Lease - Lease;
+        foreach (var id in _reported.Where(entry => entry.Value.Until <= now).Select(entry => entry.Key).ToList()) _reported.Remove(id);
         foreach (var id in _stopped.Where(entry => entry.Value < before).Select(entry => entry.Key).ToList()) _stopped.Remove(id);
     }
 

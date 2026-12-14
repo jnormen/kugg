@@ -1,6 +1,6 @@
 # Why does the same rework keep coming back?
 
-A retrospective looks across completed work for repeated problems and proposes a change where it could prevent the next occurrence.
+A retrospective looks across successful, failed, interrupted and cancelled work for repeated problems and proposes a change where it could prevent the next occurrence.
 
 ## What it uses
 
@@ -23,3 +23,5 @@ If several cards ask an owner to paste the same error, the proposal might expose
 ## Technical detail
 
 Recommendations cite card IDs and how a change could be verified. Proposals are advisory. A memory note needs explicit owner approval of its ID and wording before saving.
+
+Compare learning reports with similar successes. Verify the explanation against the original visit evidence. Compare PR elapsed times by review mode and disclose incomplete history, dates and cost coverage. Each proposal includes a baseline, failure case, held-out success and a plan to measure the result. Proposals do not trigger replays or edits.

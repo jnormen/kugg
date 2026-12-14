@@ -1,0 +1,184 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Kugg.Boards;
+using Kugg.Engine;
+
+namespace Kugg.Evaluation;
+
+/// <summary>A bounded, manual card through the installed YAML. Only the harness owns writes.</summary>
+internal static class LocalFlow
+{
+    internal static async Task<int> Run(string[] args)
+    {
+        FlowReplay? replay = null;
+        if (args is ["--replay-flow", var path]) replay = FlowReplay.Read(path);
+        else if (args is not ["--flow", "--live", "--model", _, "--max-calls", _]
+            || string.IsNullOrWhiteSpace(args[3]) || !int.TryParse(args[5], out var count) || count is < 1 or > 24)
+            throw new ArgumentException("Use --flow --live --model ID --max-calls 1..24.");
+        var model = replay?.Model ?? args[3];
+        int limit = replay?.Calls.Count ?? int.Parse(args[5]);
+        string mode = replay == null ? "live" : "replay";
+        using var home = new TemporaryHome();
+        var root = Directory.CreateTempSubdirectory("kugg-card-").FullName;
+        var folder = Directory.CreateDirectory(Path.Combine("artifacts", "evaluations",
+            $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-flow-{mode}-{Guid.NewGuid():N}")).FullName;
+        Console.WriteLine($"Card evidence {folder}");
+        var calls = new List<object>();
+        var status = "running";
+        string? reason = null;
+        LocalProject? project = null;
+        string? version = null;
+        int seed = replay?.Seed ?? Random.Shared.Next(1, int.MaxValue);
+        void Save()
+        {
+            var file = Path.Combine(folder, "card.json");
+            var snapshot = new { mode, model, limit, seed, status, reason, version, baseline = project?.Base,
+                verified = project?.Verified, approved = project?.Approved, merged = project?.Merged, calls };
+            File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(snapshot, CodexProbe.Json));
+            File.Move(file + ".tmp", file, true);
+        }
+        try
+        {
+            project = new LocalProject(root);
+            const string board = "dark-factory";
+            var workspace = WorkspaceSetup.Create("Local " + Guid.NewGuid().ToString("N")[..10], template: board);
+            WorkspaceRepos.Add(workspace, project.Main);
+            version = BoardVersions.Save(project.Main, board);
+            if (replay != null && (replay.Version != version || replay.Baseline != project.Base))
+                throw new InvalidDataException("Card baseline or template differs.");
+            var frozen = BoardVersions.Checked(project.Main, board, version);
+            var definition = BoardDefinition.Load(frozen);
+            var card = new Card { Id = "001-badge", Title = "Correct list warning", Base = "main", Branch = "fix-badge",
+                Stage = definition.Board.Start, Worktree = project.Repo, Tool = "codex", BoardVersions = { [board] = version },
+                Workflow = new() { Workspace = board, Visit = 1 } };
+            var runtime = new BoardRuntime(project.Main, Path.Combine(root, "state"), Path.Combine(frozen, "config.md"));
+            var job = runtime.JobDirectory(card.Id);
+            Directory.CreateDirectory(job);
+            File.WriteAllText(Path.Combine(job, "feature.md"), LocalProject.Request);
+            var timeout = TimeSpan.FromMinutes(3);
+            var prompts = new StepPromptBuilder(runtime, new(timeout, () => runtime.ConfigPath, MissingModels.Default), []);
+            while (card.Ended == null && card.Stage != Stage.NeedsHuman)
+            {
+                var step = definition.Steps[card.Stage];
+                var visit = Directory.CreateDirectory(Path.Combine(job, $"visit-{card.Progress.Visit}")).FullName;
+                if (calls.Count + step.Agents.Count > limit) throw new InvalidOperationException("CLI launch limit reached before " + step.Id);
+                var reports = new List<MemberReport>();
+                foreach (var member in step.Agents)
+                {
+                    var task = new StepDelivery.MemberTask(definition, card, step, member, visit);
+                    var prompt = File.ReadAllText(prompts.WritePrompt(task, null).File) + Transport(step.Id);
+                    var report = await Ask(task, prompt, project.Repo, model, timeout,
+                        replay?.At(calls.Count, card.Progress.Visit, step.Id, member.Id), record =>
+                    {
+                        calls.Add(record);
+                        Save();
+                    });
+                    Console.WriteLine($"{calls.Count}/{limit} {step.Id}/{member.Id} {report.Outcome}");
+                    reports.Add(report);
+                }
+                // Do not expose one parallel reviewer's answer to the next before all have voted.
+                var decision = Workflow.Decide(step, reports);
+                if ((decision.Outcome is "PASS" or "HIGH_RISK") && (step.Id is "gate" or "acceptance" or "review"))
+                    RequireRevision(step.Id, reports, project.Head);
+                var appendix = Apply(project, job, step.Id, decision, seed);
+                foreach (var report in reports)
+                {
+                    var delivered = report with { Text = report.Text + appendix };
+                    File.WriteAllText(Path.Combine(visit, report.Id + ".md"), delivered.Text);
+                    StepDelivery.SaveReceipt(Path.Combine(visit, report.Id + StepDelivery.ReceiptFile), delivered);
+                }
+                Workflow.FollowRoute(card, new(definition, board, new HashSet<string>()), step, decision);
+            }
+            if (replay != null && (calls.Count != replay.Calls.Count || project.Merged != replay.Merged))
+                throw new InvalidDataException("Recorded merge or call count differs.");
+            status = card.Stage == "merged" && project.Merged != null ? "passed" :
+                card.Stage == Stage.NeedsHuman ? "blocked" : "failed";
+            reason = status == "passed" ? null : $"{card.Stage}: {card.Note}";
+        }
+        catch (Exception ex)
+        {
+            status = ex is InvalidDataException ? "failed" : "blocked";
+            reason = ex.Message;
+        }
+        finally
+        {
+            try { Save(); }
+            finally { Directory.Delete(root, true); }
+        }
+        Console.WriteLine($"{status} {reason}");
+        return status == "passed" ? 0 : status == "blocked" ? 2 : 1;
+    }
+
+    private static async Task<MemberReport> Ask(StepDelivery.MemberTask task, string prompt, string repo, string model,
+        TimeSpan timeout, Response? saved, Action<object> record)
+    {
+        var (_, card, step, member, _) = task;
+        var probe = new CodexProbe();
+        var watch = Stopwatch.StartNew();
+        Response? answer = null;
+        var output = Directory.CreateTempSubdirectory("kugg-answer-");
+        try
+        {
+            using var timer = new CancellationTokenSource(timeout);
+            answer = saved ?? await probe.Execute(output.FullName, repo, prompt, model, timer.Token);
+            if (string.IsNullOrWhiteSpace(answer.Report) || string.IsNullOrWhiteSpace(answer.Outcome)
+                || StepRunner.Chosen(step, answer.Outcome) != answer.Outcome)
+                throw new InvalidDataException("Invalid member delivery.");
+            return new(member.Id, answer.Outcome, answer.Report);
+        }
+        finally
+        {
+            output.Delete(true);
+            var run = probe.Usage;
+            record(new { visit = card.Progress.Visit, step = step.Id, member = member.Id, answer,
+                elapsedMs = watch.ElapsedMilliseconds, tokens = run.TokensReported
+                    ? new { uncachedInput = run.InputTokens, cacheRead = run.CacheReadTokens, output = run.OutputTokens } : null,
+                costUsd = run.CostUsd });
+        }
+    }
+
+    internal static void RequireRevision(string step, IEnumerable<MemberReport> reports, string head)
+    {
+        var field = step switch { "gate" => "Tested", "acceptance" => "Verified", "review" => "Reviewed",
+            _ => throw new ArgumentException("Unexpected evidence step.") };
+        foreach (var report in reports)
+            if (!Evidence.UniqueClaim(report.Text, field + " commit:", head))
+                throw new InvalidDataException($"Missing or conflicting revision from {report.Id}.");
+    }
+
+    private static string Apply(LocalProject project, string job, string step, StepOutcome result, int seed)
+    {
+        switch (step, result.Outcome)
+        {
+            case ("intake", "DIRECT_BUILD"):
+            case ("spec", "READY_TO_BUILD"):
+                File.WriteAllText(Path.Combine(job, "spec.md"), LocalProject.Request + "\n" + result.Message);
+                break;
+            case ("build", "completed"): return "\n\n" + project.Implement(result.Message, seed);
+            case ("docs", "UPDATED"): throw new InvalidDataException("Documentation edits outside this fixture.");
+            case ("pr", "completed"):
+                if (!Evidence.LocalCommit(result.Message, project.Head))
+                    throw new InvalidDataException("Local PR description lacks HEAD.");
+                File.WriteAllText(Path.Combine(job, "pr.md"), result.Message);
+                break;
+            case ("approve", "APPROVED"): project.Approve(result.Message); break;
+            case ("merge", "MERGED"): project.Merge(); break;
+        }
+        return "";
+    }
+
+    private static string Transport(string step) => """
+
+        Local synthetic delivery protocol. No network, provider, or writes. Inspect only this checkout,
+        its target and the supplied card and skill files. Use python3 -B. Give a concise Markdown report
+        and one exact outcome in the final JSON. The harness writes reports, applies changes and performs
+        Git actions. Cite full HEAD where applicable. Do not claim a pending action has already run.
+        """ + "\n" + (step switch
+        {
+            "intake" or "spec" => "Include the handoff in your report. The runner persists it alongside the owner's criteria.",
+            "build" => "Reproduce first. Propose the fix on one plain line: Implementation: return OPERAND OPERATOR OPERAND. Use count or limit and one Python comparison. Test it in memory. The runner edits, commits and reruns the original test. Success outcome: completed.",
+            "pr" => "Include the local PR description in the report. The runner saves it as pr.md. Success outcome: completed.",
+            "merge" => "Inspect both checkouts. MERGED requests an exact fast-forward by the runner, which validates the result before delivery. No manual writes.",
+            _ => "For a review, cite the full reviewed HEAD in the report."
+        });
+}

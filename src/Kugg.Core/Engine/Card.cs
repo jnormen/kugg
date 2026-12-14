@@ -5,7 +5,9 @@ namespace Kugg.Engine;
 
 /// <summary>One line of the job's timeline.</summary>
 public sealed record JobEvent(DateTimeOffset At, string Text,
-    string? Workspace = null, string? StepId = null, string? Outcome = null, string? Destination = null);
+    string? Workspace = null, string? StepId = null, string? Outcome = null, string? Destination = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Comparison = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Delayed = false);
 public sealed record StepVisit(int Visit, string StepId, string StepName, string? Icon, bool Parallel, string? Workspace = null);
 public sealed record ToolSignal(long Sequence, DateTimeOffset At, string Tool, string? Path, bool BoardFile = false);
 
@@ -86,14 +88,14 @@ public sealed class Card
     public string? Type { get; set; }
 
     /// <summary>Fields extracted from the specification using the card's saved board definition.</summary>
-    public List<Kugg.Boards.CardFieldValue>? CardFields { get; set; }
+    public List<Boards.CardFieldValue>? CardFields { get; set; }
     public int? CardFieldsVisit { get; set; }
 
     /// <summary>Where the request came from, as given when the card was created: a ticket key or a
     /// URL. The engine never reads it. Tools get it as <c>KUGG_REF</c>, prompts as <c>{{ref}}</c>.</summary>
     public string? Reference { get; set; }
 
-    /// <summary>The repository the card works in: its git address (<see cref="RepoAddress"/>), or the
+    /// <summary>The repository the card works in: its git address (<see cref="Boards.RepoAddress"/>), or the
     /// local path of a repository without a remote.</summary>
     public string? Repo { get; set; }
 
@@ -134,12 +136,16 @@ public sealed class Card
     public List<StepRun> Steps { get; set; } = [];
 
     public JobOwner? Owner { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<ReportMilestone>? Milestones { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool MilestonesTruncated { get; set; }
     public List<JobEvent> Events { get; set; } = [];
     public DateTimeOffset Created { get; set; } = DateTimeOffset.Now;
     public DateTimeOffset Updated { get; set; } = DateTimeOffset.Now;
     public DateTimeOffset? Ended { get; set; }
 
-    private const int MaxEvents = 200;
+    internal const int MaxEvents = 200;
 
     /// <summary>How the event of a run its owner stopped begins. The page tells such a stop from an
     /// interrupted run by the same words.</summary>
@@ -162,6 +168,11 @@ public sealed class Card
     internal void StopRuns()
     {
         Owner = null;
+        StopAttempts();
+    }
+
+    internal void StopAttempts()
+    {
         Running.Clear();
         foreach (var run in Steps.Where(s => s.Status == StepStatus.Running))
         {
@@ -172,6 +183,11 @@ public sealed class Card
 
     public void Log(string text, string? workspace = null, string? stepId = null) =>
         Log(new JobEvent(DateTimeOffset.Now, text, Workspace: workspace, StepId: stepId));
+
+    internal void MergeEvents(IEnumerable<JobEvent> events)
+    {
+        Events = [.. Events.Union(events).TakeLast(MaxEvents)];
+    }
 
     public void Log(JobEvent entry)
     {

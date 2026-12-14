@@ -25,6 +25,7 @@
     <ProjectReference Include="..\..\src\Kugg.Core\Kugg.Core.csproj" />
     <ProjectReference Include="..\..\src\Kugg.Dashboard\Kugg.Dashboard.csproj" />
     <ProjectReference Include="..\..\src\Kugg.Cli\Kugg.Cli.csproj" />
+    <ProjectReference Include="..\..\tools\Kugg.Evaluation\Kugg.Evaluation.csproj" />
     <!-- Built with the tests and started as programs of their own: the runner in a Kugg folder of its own. -->
     <ProjectReference Include="..\..\src\Kugg.Runner\Kugg.Runner.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Kugg.Server\Kugg.Server.csproj" ReferenceOutputAssembly="false" />

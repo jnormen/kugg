@@ -24,4 +24,16 @@ internal static partial class DashboardLog
 
     [LoggerMessage(EventId = 7, Level = LogLevel.Warning, Message = "The cards of board {Board} could not be checked for interrupted steps at startup, so none of them was offered again: {Reason}")]
     public static partial void RecoverySkipped(this ILogger logger, string board, string reason);
+
+    [LoggerMessage(EventId = 8, Level = LogLevel.Warning, Message = "Could not remove staged files for accepted assignment {Assignment} ({ErrorType})")]
+    public static partial void DeliveryCleanupFailed(this ILogger logger, string assignment, string errorType);
+
+    [LoggerMessage(EventId = 9, Level = LogLevel.Warning, Message = "Storage unavailable for assignment {Assignment} ({ErrorType}). Its staged files will be retried on a later poll.")]
+    public static partial void DeliveryDeferred(this ILogger logger, string assignment, string errorType);
+
+    [LoggerMessage(EventId = 10, Level = LogLevel.Information, Message = "Recovered staged delivery for assignment {Assignment}")]
+    public static partial void DeliveryRecovered(this ILogger logger, string assignment);
+
+    [LoggerMessage(EventId = 11, Level = LogLevel.Warning, Message = "Storage interrupted report for assignment {Assignment} ({ErrorType})")]
+    public static partial void ReportInterrupted(this ILogger logger, string assignment, string errorType);
 }

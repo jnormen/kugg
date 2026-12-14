@@ -141,6 +141,9 @@ public sealed class BoardModelRunTests : IDisposable
 
         // Assert
         Assert.True(result.Stage == "done", result.Note);
+        Assert.Equal(2, result.Steps.Count);
+        Assert.All(result.Steps, run => Assert.NotNull(run.AttemptId));
+        Assert.NotEqual(result.Steps[0].AttemptId, result.Steps[1].AttemptId);
         var visit = Path.Combine(state.JobDirectory(job), "visit-1");
         Assert.Contains("--model model-a ", File.ReadAllText(Path.Combine(visit, "security.md")));
         Assert.Contains("--model model-b ", File.ReadAllText(Path.Combine(visit, "code.md")));

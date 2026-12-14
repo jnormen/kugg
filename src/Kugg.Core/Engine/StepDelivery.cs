@@ -98,10 +98,39 @@ internal static class StepDelivery
     /// order from the output threads, so a finished run is never overwritten by an older running one.</summary>
     internal static void RecordStep(Card job, StepRun snapshot)
     {
-        var index = job.Steps.FindIndex(s => s.Step == snapshot.Step && s.Started == snapshot.Started);
-        if (index < 0)
-            job.Steps.Add(snapshot);
-        else if (!(job.Steps[index].Status != StepStatus.Running && snapshot.Status == StepStatus.Running))
-            job.Steps[index] = snapshot;
+        var key = AttemptKey.Of(snapshot);
+        var index = job.Steps.FindIndex(run => AttemptKey.Of(run) == key);
+        if (index < 0) job.Steps.Add(snapshot);
+        else UpdateStep(job.Steps, index, snapshot);
+    }
+
+    // Remote pulses carry a whole history. Index it once instead of rescanning
+    // every previous attempt for each incoming entry.
+    internal static void MergeSteps(Card job, List<StepRun> snapshots)
+    {
+        var indices = new Dictionary<AttemptKey, int>(job.Steps.Count);
+        for (var i = 0; i < job.Steps.Count; i++)
+            indices.TryAdd(AttemptKey.Of(job.Steps[i]), i);
+        foreach (var snapshot in snapshots)
+        {
+            var key = AttemptKey.Of(snapshot);
+            if (indices.TryAdd(key, job.Steps.Count)) job.Steps.Add(snapshot);
+            else UpdateStep(job.Steps, indices[key], snapshot);
+        }
+    }
+
+    private readonly record struct AttemptKey(Guid? Id, string? Step, DateTimeOffset Started)
+    {
+        public static AttemptKey Of(StepRun run) => run.AttemptId is { } id
+            ? new(id, null, default) : new(null, run.Step, run.Started);
+    }
+
+    private static void UpdateStep(List<StepRun> steps, int index, StepRun snapshot)
+    {
+        var previous = steps[index];
+        if (previous.Status != StepStatus.Running &&
+            (snapshot.Status == StepStatus.Running || previous.KnownCostUsd != null && snapshot.KnownCostUsd == null ||
+             previous.Outcome != null && snapshot.Outcome == null)) return;
+        steps[index] = snapshot;
     }
 }

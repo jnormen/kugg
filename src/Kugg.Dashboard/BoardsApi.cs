@@ -86,7 +86,7 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false) 
         if (runners && job is { AwaitingRepositoryAt: not null, Stage: Stage.NeedsHuman })
             job.Note = CardRepository.RunnerRepositoryQuestion;
         var actions = CardAction.Available(job, live);
-        return new { Job = job, Live = live, Files = files, Actions = actions };
+        return new { Job = job, Live = live, Files = files, Actions = actions, PullRequests = PullRequestInsight.Read([job]) };
     }
 
     /// <summary>The job's markdown files, relative to its folder, in reading order (feature, spec,

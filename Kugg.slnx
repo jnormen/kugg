@@ -13,4 +13,7 @@
     <Project Path="tests/Kugg.TestAgent/Kugg.TestAgent.csproj" />
     <Project Path="tests/Kugg.Tests/Kugg.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Kugg.Evaluation/Kugg.Evaluation.csproj" />
+  </Folder>
 </Solution>

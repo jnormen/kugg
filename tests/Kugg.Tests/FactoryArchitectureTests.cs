@@ -16,6 +16,20 @@ public sealed class FactoryArchitectureTests
         }
     }
 
+    [Theory]
+    [InlineData("test-change-health.py")]
+    [InlineData("test-skill-scripts.py")]
+    public async Task PackagedHelpersPassTheirOfflineControls(string suite)
+    {
+        var runner = new Kugg.Processes.ProcessRunner();
+        var python = runner.Locate("python3");
+        Assert.SkipUnless(python != null, "Offline helper tests require Python 3.");
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromMinutes(1));
+        var result = await runner.CaptureAsync(python, $"-I -B tools/{suite}", Root, limit.Token);
+        Assert.True(result.Succeeded, result.Combined);
+    }
+
     [Fact]
     public void PackagedSkillsMatchOnlyKuggsOwnSourceFiles()
     {

@@ -143,6 +143,60 @@ public sealed class RemoteRunnerTests
         Assert.StartsWith(await Run(sample.Repo, "rev-parse HEAD"), await Run(second, $"ls-remote origin refs/heads/{card.Branch}"));
     }
 
+    // Let the server accept the report, then lose the HTTP reply. Hold the worker
+    // until the replacement listener is ready so the retry is deterministic.
+    private sealed class LostReply() : DelegatingHandler(new HttpClientHandler())
+    {
+        public TaskCompletionSource Accepted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Restarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public List<HttpStatusCode> Replies { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var response = await base.SendAsync(request, token);
+            if (request.RequestUri?.AbsolutePath != "/api/runner/report") return response;
+            Replies.Add(response.StatusCode);
+            if (Replies.Count != 1) return response;
+            response.Dispose();
+            Accepted.SetResult();
+            await Restarted.Task.WaitAsync(token);
+            throw new HttpRequestException("Response lost after delivery");
+        }
+    }
+
+    [Fact]
+    public async Task RunnerRetriesTheAcceptedReportAcrossServerRestartWithoutAnotherInvocation()
+    {
+        using var sample = await SampleRepository.CreateAsync(("outline", "done"));
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(30));
+        using var handler = new LostReply();
+        using var http = new HttpClient(handler);
+        var agent = new ScriptedAgent(("Outlined", "completed"));
+        var lease = TimeSpan.FromMinutes(1);
+        int port;
+        string id;
+        Task<bool> running;
+        await using (var first = await McpDashboard.StartAsync(sample.Repo, runnerLease: lease))
+        {
+            port = new Uri(first.Server.Url).Port;
+            id = await NewCardAsync(first, sample);
+            running = Runner(first, agent, http).RunOnceAsync(10, limit.Token);
+            await handler.Accepted.Task.WaitAsync(limit.Token);
+            await UntilAsync(sample, id, card => card.Ended != null && card.Owner == null);
+        }
+        var saved = sample.Card(id);
+        var attempt = Assert.Single(saved.Steps).AttemptId;
+        Assert.NotNull(attempt);
+        await using var second = await McpDashboard.StartAsync(sample.Repo, runnerLease: lease, port: port);
+        handler.Restarted.SetResult();
+        Assert.True(await running);
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK], handler.Replies);
+        Assert.Single(agent.Worktrees);
+        Assert.Equal(attempt, Assert.Single(sample.Card(id).Steps).AttemptId);
+        Assert.Equal(saved.Updated, sample.Card(id).Updated);
+    }
+
     private sealed class InterruptedPublication : DelegatingHandler
     {
         private readonly bool _beforePush;
@@ -509,11 +563,114 @@ public sealed class RemoteRunnerTests
         Assert.Contains("claude is not signed in on this runner.", job.Note);
     }
 
+    private static string ConfigureTracking(SampleRepository sample)
+    {
+        var folder = BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key);
+        var skill = Directory.CreateDirectory(Path.Combine(folder, "skills", "track")).FullName;
+        var trusted = Directory.CreateDirectory(Path.Combine(sample.Root, "approved")).FullName;
+        File.WriteAllText(Path.Combine(skill, "SKILL.md"), "---\naccess: read-only\nobserver: parcel\n---\nCheck tracking.");
+        const string script = "import os\nassert os.environ['KUGG_OBSERVE_KEY'] == 'item-1'\nprint(open('signal').read()*64)\n";
+        File.WriteAllText(Path.Combine(trusted, "signal"), "a");
+        File.WriteAllText(Path.Combine(skill, "parcel.py"), script);
+        File.WriteAllText(Path.Combine(trusted, "parcel.py"), script);
+        File.WriteAllText(Path.Combine(folder, "steps", "parcel.yaml"), """
+            id: parcel
+            name: Track
+            agents:
+              - id: courier
+                skill: track
+            routes:
+              - outcome: TRANSIT
+                when: The item is on its way.
+                to: parcel
+                delaySeconds: 1
+              - outcome: ARRIVED
+                when: The item arrived.
+                to: done
+            """);
+        return trusted;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LocalRunnerNeedsWorkerApprovalToRepeatAnObservation(bool enabled)
+    {
+        Assert.SkipUnless(!enabled || new ProcessRunner().Locate("python3") != null, "Observer integration needs Python 3.");
+        using var sample = await SampleRepository.CreateAsync(("parcel", "done"));
+        var trusted = ConfigureTracking(sample);
+        const string key = SampleRepository.Key, id = "001-track";
+        var state = sample.Store;
+        var version = BoardVersions.Save(sample.Repo, key);
+        Directory.CreateDirectory(state.JobDirectory(id));
+        File.WriteAllText(Path.Combine(state.JobDirectory(id), "feature.md"), "Track parcel");
+        state.Board.Update(board => board.Jobs.Add(new Card
+        {
+            Id = id, Title = "Track", Base = "main", Branch = "workspace/sample/track",
+            Worktree = Path.Combine(sample.Root, "tree"), Stage = "parcel", Tool = "claude",
+            BoardVersions = { [key] = version }, Workflow = new() { Workspace = key, VisitLimit = 8 }
+        }));
+        var agent = new ScriptedAgent(("Observation: item-1 " + new string('a', 64), "TRANSIT"), ("Here", "ARRIVED"));
+        var sut = new CardRunner(state, agent, new ProcessRunner(), _ => { }, TimeSpan.FromMinutes(1))
+        {
+            ObserverDirectory = enabled ? trusted : null
+        };
+        var result = await sut.RunWorkflowAsync(new(key, key, id), TestContext.Current.CancellationToken);
+        Assert.True(result.Stage == "done", result.Note);
+        Assert.Equal(2, agent.Worktrees.Count);
+        Assert.Equal(enabled ? 3 : 0, result.Steps.Count(s => s.Tool == "tool" && s.Outcome == "TRANSIT"));
+    }
+
+    [Theory]
+    [InlineData("script")]
+    [InlineData("signal")]
+    [InlineData("interpreter")]
+    public async Task ApprovedObserverRepeatsOnlyAnUnchangedDelayedWaitOnAReplacementWorker(string change)
+    {
+        Assert.SkipUnless(new ProcessRunner().Locate("python3") != null, "Observer integration needs Python 3.");
+        using var sample = await SampleRepository.CreateAsync(("parcel", "done"));
+        var trusted = ConfigureTracking(sample);
+        var token = TestContext.Current.CancellationToken;
+        using var http = new HttpClient();
+        var agent = new ScriptedAgent(("Observation: item-1 " + new string('a', 64), "TRANSIT"), ("Here", "ARRIVED"));
+        var runner = new ProcessRunner();
+        RemoteRunner Worker(McpDashboard server) => new(http, server.Server.Url, runner, NullLogger.Instance)
+        {
+            Agents = _ => agent, Clis = ["claude"], RegistryPath = null, ObserverDirectory = trusted
+        };
+        string id;
+        await using (var first = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1)))
+        {
+            id = await NewCardAsync(first, sample);
+            Assert.True(await Worker(first).RunOnceAsync(10, token));
+            await UntilAsync(sample, id, j => j.Workflow?.NotBefore != null);
+        }
+        await using var restarted = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
+        Assert.True(await Worker(restarted).RunOnceAsync(10, token));
+        var repeated = await UntilAsync(sample, id, j => j.Workflow?.Visit == 3 || j.Ended != null);
+        Assert.Single(agent.Worktrees);
+        Assert.Equal("tool", repeated.Steps.Last().Tool);
+        Assert.Equal("TRANSIT", repeated.Steps.Last().Outcome);
+        if (change == "script")
+            File.WriteAllText(Path.Combine(trusted, "parcel.py"), "open('ran', 'w').close()\nprint('a'*64)");
+        if (change == "signal") File.WriteAllText(Path.Combine(trusted, "signal"), "b");
+        if (change == "interpreter") runner = ProcessRunner.Without("python3");
+        Assert.True(await Worker(restarted).RunOnceAsync(10, token));
+        var done = await UntilAsync(sample, id, j => j.Ended != null);
+        Assert.Equal("done", done.Stage);
+        Assert.Equal(2, agent.Worktrees.Count);
+        Assert.False(File.Exists(Path.Combine(trusted, "ran")));
+    }
+
     [Fact]
     public async Task Assignment_CarriesTheCardItsFilesAndTheBoardsVersion()
     {
         // Arrange
         using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        SkillCatalog.SeedWorkspaceSkills(sample.Workspace.Folder);
+        var step = Path.Combine(BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key), "steps", "work.yaml");
+        File.WriteAllText(step, File.ReadAllText(step).Replace("    instructions: ./instructions/work.md",
+            "    instructions: ./instructions/work.md\n    skills: [guidelines/project-stack, workflow/test-checks, workflow/pr-feedback, workflow/pr-approve]"));
         await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
         var card = await NewCardAsync(dashboard, sample);
 
@@ -527,8 +684,72 @@ public sealed class RemoteRunnerTests
         Assert.Equal(card, sut.State?.Id);
         Assert.Contains(sut.Files, file => file is { Root: RunnerFile.Version, Path: "board.yaml" });
         Assert.Contains(sut.Files, file => file is { Root: RunnerFile.Version, Path: "steps/work.yaml" });
+        var version = sut.Files.Where(f => f.Root == RunnerFile.Version).ToDictionary(f => f.Path);
+        foreach (var path in new[] { "guidelines/project-stack/detect.py", "guidelines/python/SKILL.md",
+                     "guidelines/dotnet/SKILL.md", "guidelines/csharp-15/SKILL.md", "workflow/test-checks/results.py",
+                     "workflow/pr-feedback/review_snapshot.py", "workflow/pr-approve/evidence.py", "review/code-health/measure.py" })
+        {
+            var content = Convert.FromBase64String(version["skills/" + path].Content);
+            Assert.Equal(File.ReadAllBytes(Path.Combine(sample.Workspace.Folder, "skills", path)), content);
+        }
         Assert.Contains(sut.Files, file => file.Root == RunnerFile.Card);
         Assert.All(sut.Files, file => Assert.False(Path.IsPathRooted(file.Path)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RestartFinishesAnInterruptedFileDeltaAndDoesNotApplyItAgain(bool replacedHost)
+    {
+        using var sample = await SampleRepository.CreateAsync("binder", null, ("collate", "done"));
+        var lease = TimeSpan.FromMinutes(2);
+        string card, first, second;
+        RunnerCall confirm;
+        var head = new string('a', 40);
+        await using (var before = await McpDashboard.StartAsync(sample.Repo, runnerLease: lease))
+        {
+            card = await NewCardAsync(before, sample);
+            var (_, text) = await PostAsync(before, "take", new RunnerCall(Clis: ["claude"], Owners: ["Test"], WaitSeconds: 20));
+            var taken = JsonSerializer.Deserialize<StepAssignment>(text, BoardJson.Options)!;
+            var state = taken.State!;
+            state.Steps.Add(new() { AttemptId = Guid.NewGuid(), Step = "binder", Status = StepStatus.Done, CostUsd = 0.25m });
+            var report = new RunnerCall(Assignment: taken.Assignment, LeaseId: taken.LeaseId, PublishedHead: head,
+                Results: [new("binder", "completed", "Bound")], State: state,
+                Files: [new(RunnerFile.Card, "first.md", Convert.ToBase64String("first"u8)),
+                        new(RunnerFile.Card, "second.md", Convert.ToBase64String("second"u8))]);
+            Assert.Equal(HttpStatusCode.OK, (await PostAsync(before, "prepare", report)).Status);
+            Assert.Equal(HttpStatusCode.OK, (await PostAsync(before, "prepare", report)).Status);
+            Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(before, "prepare", report with { Files = [] })).Status);
+            confirm = new(Assignment: taken.Assignment, LeaseId: taken.LeaseId, PublishedHead: head, Results: []);
+            Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(before, "report", confirm with { Files = [] })).Status);
+            first = Path.Combine(sample.Store.JobDirectory(card), "first.md");
+            second = Path.Combine(sample.Store.JobDirectory(card), "second.md");
+            // A nonempty directory blocks only the second write, after the first reached disk.
+            Directory.CreateDirectory(second);
+            var obstacle = Path.Combine(second, "keep");
+            File.WriteAllText(obstacle, "blocked");
+            Assert.Throws<IOException>(() => before.Server.Queue.Report(taken.Assignment, taken.LeaseId, confirm));
+            Assert.Equal("first", File.ReadAllText(first));
+            Assert.Null(sample.Card(card).PublishedHead);
+            Assert.Empty(sample.Card(card).Steps);
+            File.Delete(obstacle);
+            Directory.Delete(second);
+        }
+
+        if (replacedHost)
+            sample.Store.Board.UpdateJob(card, job => job.Owner = new(1, DateTime.UtcNow, "old-container"));
+        await using var after = await McpDashboard.StartAsync(sample.Repo, runnerLease: lease);
+        Assert.False(sample.Card(card).StoppedByOwner);
+        var job = await UntilAsync(sample, card, job => job.Ended != null && job.Owner == null);
+        Assert.Equal("done", job.Stage);
+        Assert.Equal(head, job.PublishedHead);
+        Assert.Equal(0.25m, Assert.Single(job.Steps).CostUsd);
+        Assert.Equal("second", File.ReadAllText(second));
+        File.WriteAllText(first, "later work");
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(after, "report", confirm)).Status);
+        Assert.Equal("later work", File.ReadAllText(first));
+        Assert.Empty(Directory.GetFiles(sample.Store.StateDirectory, "delivery-*.json"));
+        Assert.Empty(Directory.GetFiles(sample.Store.StateDirectory, "publish-*.json"));
     }
 
     [Fact]

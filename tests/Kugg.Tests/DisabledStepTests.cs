@@ -162,19 +162,49 @@ public sealed class DisabledStepTests
         Assert.Equal(["response-3.md"], sut.Feedback);
     }
 
-    [Fact]
-    public void Template_ShipsItsMutationStepOff_AndPassesCardsOnToTheStepAfterIt()
+    [Theory]
+    [InlineData("gate", "FAIL", "build")]
+    [InlineData("gate", "PASS", "acceptance")]
+    [InlineData("acceptance", "CHANGES", "build")]
+    [InlineData("gate", "HIGH_RISK", "mutation")]
+    [InlineData("mutation", "FAIL", "build")]
+    [InlineData("mutation", "UNMEASURED", "acceptance")]
+    [InlineData("mutation", "PASS", "acceptance")]
+    [InlineData("docs", "UPDATED", "gate")]
+    [InlineData("docs", "UNCHANGED", "pr")]
+    [InlineData("approve", "CHANGES", "build")]
+    [InlineData("approve", "FEEDBACK", "feedback")]
+    [InlineData("approve", "REVIEW_REQUIRED", "respond")]
+    [InlineData("respond", "SENT", "feedback")]
+    [InlineData("respond", "CHANGES", "build")]
+    [InlineData("feedback", "CHANGES", "build")]
+    [InlineData("feedback", "REVIEWED", "approve")]
+    [InlineData("feedback", "WAITING", "feedback")]
+    [InlineData("merge", "REVIEW_REQUIRED", "approve")]
+    public void TemplateRoutesReportedEvidence(string from, string outcome, string destination)
     {
-        // Arrange
-        var template = BoardDefinition.Default.Value;
+        var board = BoardDefinition.Default.Value;
+        var step = board.Steps[from];
+        var card = new Card { Id = "001", Title = "Check", Base = "main", Branch = "topic", Stage = from, Workflow = new() };
+        Assert.False(step.Disabled);
+        var result = Workflow.Decide(step, [new MemberReport(step.Agents.Single().Id, outcome, "Observation")]);
+        Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), step, result);
+        Assert.Equal(destination, card.Stage);
+        Assert.Equal(outcome == "WAITING", card.Progress.NotBefore.HasValue);
+    }
 
-        // Act
-        var sut = template.Steps["mutation"];
-
-        // Assert: a card that passed the checks reaches the same step as before the mutation step was added.
-        Assert.True(sut.Disabled);
-        Assert.Equal("mutation", template.Steps["gate"].Routes.Single(r => r.Outcome == "PASS").To);
-        Assert.Equal("acceptance", sut.Routes.Single(r => r.Outcome == sut.SkipOutcome).To);
+    [Fact]
+    public void TestReviewerCanReturnAMaskedFailureEvenWhenOtherReviewersPass()
+    {
+        var board = BoardDefinition.Default.Value;
+        var step = board.Steps["review"];
+        var card = new Card { Id = "001", Title = "Retry", Base = "main", Branch = "topic", Stage = step.Id, Workflow = new() };
+        var reports = step.Agents.Select(member => member.Skill == "review/test-mindset"
+            ? new MemberReport(member.Id, "CHANGES", "The test now accepts duplicate orders on retry.")
+            : new MemberReport(member.Id, "PASS", "No findings.")).ToList();
+        var result = Workflow.Decide(step, reports);
+        Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), step, result);
+        Assert.Equal("build", card.Stage);
     }
 
     [Fact]

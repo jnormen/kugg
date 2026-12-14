@@ -27,6 +27,7 @@ internal sealed class CardQuestions(BoardRuntime workspace)
             j.Feedback = [.. j.Feedback, response];
             j.Log($"Human {(rework ? "requested changes" : "answered")}: {Headline(answer)}");
             if (chosen != null) progress.ChosenModel = chosen;
+            if (rework) progress.NotBefore = null;
             j.Stage = progress.PausedAt ?? j.Stage;
             progress.Destination = progress.Rework = progress.PausedAt = progress.QuestionColumn = null;
             j.Note = null;

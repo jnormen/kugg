@@ -12,14 +12,18 @@ The request or specification, branch commits and diff, relevant reports, target 
 Summarize the change and evidence
              ↓
 Write the pull request description
-├─ Hosted repository → push branch → create or update PR
+├─ Prior publication → verify the open PR and update the same branch
+├─ Changed identity, lost remote or uncertain result → ASK
+├─ First hosted publication → check branch pair, push and confirm PR
 └─ No remote → record branch ready for local merge
 ```
 
 ## Example
 
-A reviewer receives a URL, a summary and the tested revision. Publishing the proposal does not by itself approve or merge it.
+After a correction to PR 42, update PR 42 and carry forward the review request IDs. Ask the owner about a closed PR before publishing anything else. A reviewer receives a URL, a summary and the tested revision. Publishing the proposal does not by itself approve or merge it.
 
 ## Technical detail
 
-Writes `pr.md` and reports the branch and commit. Uses the hosting provider for GitHub or Azure DevOps when configured. Missing checks or review are disclosed.
+Writes `pr.md` and reports the verified repository, PR identity, branches, full commit and pending review obligations. Uses the hosting provider for GitHub or Azure DevOps when configured. Missing checks or review are disclosed.
+
+A confirmed creation counts once. An existing PR is linked. Both carry the original provider opening time when available. Use the canonical hosted PR URL. Local runs emit no PR metrics.

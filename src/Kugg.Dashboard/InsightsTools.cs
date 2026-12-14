@@ -16,7 +16,7 @@ internal sealed partial class InsightsTools(BoardIndex index)
         { "stalled", "looping", "timeout", "error", "stopped" };
 
     [McpServerTool(Name = "get_insights", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Cost, token usage, cache hit rate, cycle times, human wait times, rework returns and breakdowns by step, model, agent and most expensive cards. Each step also reports how often it stopped a card: sent it back to an earlier step or left it waiting for its owner, as a share of the outcomes it chose. Use this to diagnose spending, slow steps, high rework or a step that stops nearly every card, and suggest workflow or model optimizations.")]
+    [Description("Pull request counts by human or automatic review and median elapsed times, cost, token usage, cache hit rate, cycle times, human wait times, rework returns and breakdowns by step, model, agent and most expensive cards. Each step also reports how often it stopped a card: sent it back to an earlier step or left it waiting for its owner, as a share of the outcomes it chose. Use this to diagnose spending, slow steps, high rework or a step that stops nearly every card, and suggest workflow or model optimizations.")]
     public InsightsReport GetInsights(
         [Description("Optional board ID from list_boards. Leave out to aggregate across all boards.")] string? board = null,
         [Description("Optional lookback window in days (by card creation time), e.g. 7 or 30. Leave out for all time.")] int? days = null) =>
@@ -53,7 +53,7 @@ internal sealed partial class InsightsTools(BoardIndex index)
             new InsightsScope(boardId, days, rows.Count, rows.Count - closed.Count, closed.Count, delivered,
                 closed.Count > 0 ? Math.Round(100.0 * delivered / closed.Count, 1) : null),
             cost, Tokens(runs), Flow(rows, closed, finished),
-            ByStep(runs, returnsByStep, stopsByStep, now), ByModel(agents, cost.TotalUsd), ByAgent(runs), topCards);
+            ByStep(runs, returnsByStep, stopsByStep, now), ByModel(agents, cost.TotalUsd), ByAgent(runs), topCards, PullRequests(rows.Select(row => row.Job)));
     }
 
     private sealed record CardRow(Card Job, CardInsight Insight, long ActiveMs, int Escalations, Dictionary<string, int> ReturnsByStep,
@@ -74,11 +74,10 @@ internal sealed partial class InsightsTools(BoardIndex index)
     {
         var job = stored.Job;
         var elapsed = Math.Max(0L, (long)((job.Ended ?? now) - job.Created).TotalMilliseconds);
-        var escalations = job.Events.Count(ev => ev.Text.StartsWith("Waiting for a response:", StringComparison.Ordinal));
-        var changes = job.Events.Count(ev => string.Equals(ev.Outcome, "CHANGES", StringComparison.OrdinalIgnoreCase)
-            || ev.Text.StartsWith("Human requested changes:", StringComparison.Ordinal));
+        var escalations = Escalations(job);
+        var changes = ChangeRequests(job);
         var returns = StepReturns(job, out var returnsByStep);
-        var cardRef = stored.Source == board ? job.Id : $"{job.Id}~{stored.Source.BoardKey}";
+        var cardRef = BoardTools.Reference(board, stored);
         var insight = new CardInsight(board.Id, cardRef, job.Title, job.Stage, SumUsd(job.Steps), elapsed,
             job.Workflow?.Visit ?? 0, returns, changes);
         return new(job, insight, ActiveMillis(job, now), escalations, returnsByStep, StepDecisions(job));
@@ -256,7 +255,7 @@ internal sealed partial class InsightsTools(BoardIndex index)
             if (!ev.Text.StartsWith("Entered ", StringComparison.Ordinal)) continue;
             var step = ev.StepId ?? ev.Text["Entered ".Length..];
             var key = $"{ev.Workspace ?? board}\n{step}";
-            if (seen.Contains(key) && !(answered && key == last))
+            if (seen.Contains(key) && !((answered || ev.Delayed) && key == last))
             {
                 returns++;
                 byStep[step] = byStep.GetValueOrDefault(step) + 1;
@@ -328,7 +327,7 @@ internal sealed partial class InsightsTools(BoardIndex index)
 
 internal sealed record InsightsReport(InsightsScope Scope, CostSummary Cost, TokenSummary Tokens, FlowSummary Flow,
     IReadOnlyList<StepInsight> ByStep, IReadOnlyList<ModelInsight> ByModel, IReadOnlyList<AgentInsight> ByAgent,
-    IReadOnlyList<CardInsight> TopCardsByCost);
+    IReadOnlyList<CardInsight> TopCardsByCost, PullRequestSummary PullRequests);
 
 internal sealed record InsightsScope(string? Board, int? Days, int CardCount, int OpenCards, int ClosedCards,
     int DeliveredCards, double? DeliveredRatePercent);

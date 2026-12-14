@@ -242,6 +242,8 @@ internal sealed partial class BoardDefinition
                 Check(IsId(route.Outcome), $"Invalid outcome '{route.Outcome}' in {path}.");
                 Check(outcomes.Add(route.Outcome), $"Duplicate outcome '{route.Outcome}' in {path}.");
                 Check(route.Outcome == Completed ? step.Routes.Count == 1 && route.When == null : !string.IsNullOrWhiteSpace(route.When), $"Invalid outcome description in {path}.");
+                Check(route.DelaySeconds == null || route.DelaySeconds is >= 1 and <= 86400,
+                    $"delaySeconds requires 1 to 86400 seconds in {path}.");
                 Check(route.Approval?.Mode is null or "always" or "unless-auto", $"Invalid approval mode in {path}.");
             }
             Check(step.WhenDisabled == null || outcomes.Contains(step.WhenDisabled),
@@ -254,6 +256,8 @@ internal sealed partial class BoardDefinition
         {
             foreach (var route in _steps.Values.SelectMany(s => s.Routes))
             {
+                Check(route.DelaySeconds == null || _steps.ContainsKey(route.To),
+                    $"A delayed route must lead to a step on this board. Unknown step '{route.To}'.");
                 Check(route.To is not ("stopped" or "failed"), "Stopped and failed are runtime states, not route destinations.");
                 Check(_steps.ContainsKey(route.To) || _declaredStates.Contains(route.To) || RouteDefinition.Handoff(route.To) != null,
                     $"Unknown destination '{route.To}'. Use a step, a declared state, workspace/<board> or workspace/<board>/<step>.");

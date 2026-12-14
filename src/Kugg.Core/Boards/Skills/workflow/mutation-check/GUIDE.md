@@ -1,27 +1,26 @@
 # Would the tests notice a new fault?
 
-Mutation testing makes small temporary changes that should break behaviour. A test that catches the change demonstrates what it protects.
+Exercise changed decisions selected for their impact, within a stated time budget.
 
 ## What it uses
 
-The code changed by the card, its tests and the project’s mutation tool when one is available.
+The tested revision, changed lines, risk evidence, isolated passing baseline and the repository's configured mutation tool.
 
 ## How it works
 
 ```text
-Any changed code to exercise?
-├─ No → PASS, explain there was nothing to mutate
-└─ Yes → try small faults and run the tests
-         ├─ Run could not finish → UNMEASURED with command and error
-         ├─ A test missed an observable fault, or none covered it
-         │  └─ FAIL with the line and what a test needs to check
-         └─ All faults caught or equivalent → PASS with reasons for equivalents
+Pin the revision and select risky changed decisions
+├─ No applicable tool, safe target or testable decision → UNMEASURED
+└─ Run a bounded measurement and recheck the revision
+   ├─ Empty, incomplete or stale → UNMEASURED with any partial findings
+   ├─ Observable survivor or uncovered fault → FAIL with missing assertion
+   └─ Complete and all observable faults caught → PASS
 ```
 
 ## Example
 
-Suppose an age check should accept someone who is exactly 18. Changing “at least 18” to “over 18” should turn a test red. If it stays green, the boundary may lack coverage.
+Changing an age check from at least 18 to over 18 should fail at 18. A surviving mutation needs a boundary assertion. An interrupted tool run leaves a gap.
 
 ## Technical detail
 
-Measures changed lines. Equivalent changes have no observable effect and need a reason. Records tool, commit, measured files and missed faults. A manual sample of up to three faults is identified as a sample.
+Report the scope, commit, version, command, evidence path, counts and exclusions. Explain equivalent changes. Timeouts and ignored mutations do not count as kills. Use an existing tool without downloading software or editing the checkout manually.

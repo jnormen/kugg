@@ -63,6 +63,7 @@ routes:                          # Required. Ordered list of one or more possibl
   - outcome: <string>            # Author-chosen result ID. An agent returns this exact value.
     when: <text>                 # Required for named outcomes; omitted for 'completed'.
     to: <destination>            # Step ID, declared state, workspace/<board> or workspace/<board>/<step> in the same workspace.
+    delaySeconds: <integer>      # Optional. Wait 1–86400 seconds before a step on this board. Defaults to immediate.
     approval:                    # Optional on any route. Pause for a human response.
       mode: <always | unless-auto>  # Required if approval is present. When to pause.
       question: <text>           # Optional fixed question. Otherwise show the reports behind the outcome.
@@ -80,6 +81,8 @@ routes:                          # Required. Ordered list of one or more possibl
 #   name, description, icon, model / models, access (read-only | write),
 #   tools: Read, Grep, Glob (restricts Claude --tools and infers read-only when no write/shell tool is listed),
 #   skills: [skill-a, skill-b]
+#   observer: <id>   Optional read-only delayed wait optimization. Requires an independently
+#                    approved <id>.py on the worker. See workspace.md#scheduled-observations.
 
 # Rules for the runner (apply to all steps)
 #

@@ -10,6 +10,9 @@ spec:
     - id: merge
       skill: workflow/pr-merge
   routes:
+    - outcome: REVIEW_REQUIRED
+      when: The open PR now has new feedback or requires a fresh review on the approved source.
+      to: approve
     - outcome: BLOCKED
       when: The branch conflicts with its base, checks fail, or the PR cannot merge yet.
       to: merge

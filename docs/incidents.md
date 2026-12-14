@@ -4,6 +4,108 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## An interrupted delivery exposed its storage path in the log
+
+**What happened.** The storage outage test captured an exception containing a full local card path. Operators could see the retry warning but could not tell when delivery resumed.
+
+**Rule.** Return a retryable status for interrupted report storage. Correlate interruption, deferral and recovery by assignment and record the error type without paths or payloads. A recovered delivery is separate from the outcome of the job.
+
+## Invalid history could be accepted by a pulse
+
+**What happened.** A runner could send an event with null text or an attempt with a null model list. The accepted state could then break Insights or a later snapshot.
+
+**Rule.** Validate required nested values on the incoming state before saving it or renewing the lease. Verify that the valid delivery still works after rejection.
+
+## Correct routing hid a wrong explanation in two evaluation cases
+
+**What happened.** Two synthetic reports requested changes for spelling alone. One said the checks were current while mentioning the old revision. The other claimed all mandatory mutation tests had passed. Both passed offline replay because the evaluator matched the revision or keywords, even when the claim contradicted the evidence.
+
+**Rule.** Score routing and evidence separately. Require the report to identify the actual discrepancy. Exercise the scorer with a correct explanation, the opposite claim and an unrelated explanation on the same route. A scripted replay measures the scorer only.
+
+## An empty remote report could complete a step
+
+**What happened.** A runner test supplied a valid member and outcome with an empty report. Both preparation and direct delivery accepted it. The server checked the outcome but omitted the local runner's content check.
+
+**Rule.** Validate non-blank text for each member result before accepting files, state or publication. Keep the lease usable for a corrected report. Confirmation of a prepared report can still reuse the stored results.
+
+## A null skill list bypassed validation
+
+**What happened.** A generated skill header with `models: null` reached list processing and threw an argument exception. YAML can overwrite list defaults with null for both models and skills.
+
+**Rule.** Reject explicit null lists with a skill validation error. Omitted lists and empty arrays remain valid.
+
+## An evaluation table widened the plan on phones
+
+**What happened.** The 390px browser check caught a 408px page. A new results table had been inserted without the plan's scroll container.
+
+**Rule.** Use the existing scroll container around plan tables and verify narrow layouts with both test fonts.
+
+## An evaluation rejected a correct explanation of a cycle
+
+**What happened.** Enterprise reported the failing architecture criterion, cited both changed import sites and showed the reverse dependency. The evaluation looked for a short list of nouns and rejected the report.
+
+**Rule.** Score the criterion result and the relevant evidence. Keep the original result, check the corrected scorer against saved responses and test contradictory evidence.
+
+## An accurate rejection had an unreadable commit claim
+
+**What happened.** The first live recovery evaluation found a stalled batch and returned CHANGES. Acceptance added a recheck note on the commit line. The evidence index could not read the full ID with that suffix.
+
+**Rule.** Keep one standalone revision claim and place commentary on other lines. Record the observed decision and evidence quality separately. Check the actual receipt with the packaged index.
+
+## Incomplete evidence looked conclusive in helper output
+
+**What happened.** Offline counterexamples counted an unfamiliar JUnit failure attribute as a pass and matched a valid commit alongside a malformed claim. Two partial provider responses produced usable digests. An unrelated global.json also selected .NET.
+
+**Rule.** Exercise contradictory and incomplete inputs. Keep unfamiliar results unknown, check declared totals, reject ambiguous claims and send incomplete observations to full inspection. Derive stack hints from project-specific evidence. Always verify the original reports.
+
+## A documentation commit needed a fresh verification pass
+
+**What happened.** The delivery fixture committed documentation after review and expected a single checks report. The test agent then failed to report the new decision. An unconditional fix also sent an unsupported outcome on a custom board with a single automatic exit.
+
+**Rule.** Exercise both a real documentation commit and an unchanged revisit. Require distinct evidence for the two revisions. A test agent follows the outcomes offered by its assignment, including an automatic exit on another board.
+
+## Container replacement discarded an assignment
+
+**What happened.** With a new hostname and the same local volume, startup treated a stale navigator as an owner stop. It discarded active leases, interrupted file deliveries and pending routes. A retry could get HTTP 200 while the card never advanced. With a reused hostname and PID, a fast restart instead mistook the previous server for a live owner.
+
+**Rule.** Keep the assignment when releasing an abandoned navigator on local storage. Require the exclusive card lock and recheck the owner, timestamp, assignment and visit. Exercise changed and reused host identities, an occupied lock, explicit stop and a pending outcome. Use the same physical temporary directory for the test home and workspaces, including on macOS.
+
+## The listener rejected reports during recovery
+
+**What happened.** A locked board delayed startup. The listener accepted traffic before the queue contained its leases, so a valid early report received HTTP 409 and the runner stopped retrying.
+
+**Rule.** Bind the port first. Hold runner requests until startup has restored the queue. Submit a report while the board lock delays recovery and verify the resulting route.
+
+## A server restart stopped a live attempt in the history
+
+**What happened.** Releasing or reclaiming a navigator closed the agent's attempt. The server accepted a new pulse on the original lease but kept displaying the attempt as stopped.
+
+**Rule.** Separate navigator ownership from agent attempts. Keep a matching lease's attempts open across restart. Close them when replacing the lease and reject pulses on the old grant.
+
+## A blocked write outlasted the runner lease
+
+**What happened.** The server saved the first file but could not replace the second. After expiry the next poll failed the card and discarded the staged report while the folder was still blocked. A separate check found that preparation accepted malformed file data before publication.
+
+**Rule.** Validate the card visit and file data before acknowledging preparation. Keep the staged submission when storage is temporarily unavailable. Retry the original writes on a later poll without issuing a new assignment. Test both a blocked second write past lease expiry and a server restart.
+
+## Rejected and late pulses changed the card or its reservation
+
+**What happened.** A rejected pulse extended the in-memory lease before validation. Copying an older card over the current one lost a changed cost limit and newer events. A late terminal snapshot without a price could also erase a known cost.
+
+**Rule.** Check the saved grant and persist the pulse before extending the in-memory lease. Merge the fields a step produces, preserve owner settings and keep known costs and outcomes. Test expiry with a controlled clock and compare the resulting history in Insights.
+
+## A failed model attempt appeared as stopped
+
+**What happened.** A runner set an error status without sending its final snapshot. The fallback checked the status on the object, skipped the save and left a running entry that shutdown marked as stopped.
+
+**Rule.** Track whether a final snapshot reached storage. Test model fallback both with and without a status set by the agent.
+
+## Restart lost the acknowledgement for a completed step
+
+**What happened.** A restart test kept the finished card and its cost but returned HTTP 409 for the identical report. Only the running queue remembered acceptance. A second test interrupted a remote file transfer and found that recovery left the prepared publication on disk.
+
+**Rule.** Store the receipt, accepted commit and pending outcome with the card. Retry the original file delta only before acceptance. Test lost replies, changed content, cleanup and restart on both sides of the routing write. Count agent invocations independently from report deliveries.
+
 ## The demo treated Rejected and Done as work columns
 
 **What happened.** The 0.2.51 colour check grouped every column except Needs you with its board. It missed the intended black backgrounds of Rejected and Done and the red Rejected icon.

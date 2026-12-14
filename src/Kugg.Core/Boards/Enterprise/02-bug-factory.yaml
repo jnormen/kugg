@@ -40,7 +40,7 @@ spec:
   icon: gate
   color: var(--t-bug)
   emptyText: No fixes awaiting verification
-  steps: [checks, verify]
+  steps: [checks, mutation, verify]
 ---
 kind: Step
 board: bug-factory
@@ -73,7 +73,7 @@ spec:
   agents:
     - id: fixer
       skill: workflow/repair
-      skills: [workflow/git-commit, guidelines/add-test]
+      skills: [workflow/git-commit, guidelines/add-test, guidelines/project-stack]
   routes:
     - outcome: completed
       to: checks
@@ -88,13 +88,37 @@ spec:
   agents:
     - id: checks
       skill: workflow/test-checks
-      skills: [review/code-health]
+      skills: [review/code-health, guidelines/project-stack]
   routes:
     - outcome: FAIL
-      when: Build, tests, protected paths, security checks or revision verification failed.
+      when: Build, test selection, target safety, required tests, protected paths, security checks or revision verification failed, or a test change hides a defect or lacks justification.
       to: fix
+    - outcome: HIGH_RISK
+      when: Required checks passed and elevated risk warrants targeted mutation testing.
+      to: mutation
     - outcome: PASS
-      when: All required checks passed on the recorded commit.
+      when: Required checks passed without elevated risk.
+      to: verify
+---
+kind: Step
+board: bug-factory
+id: mutation
+spec:
+  id: mutation
+  name: Mutation tests
+  marker: { label: test, icon: gate }
+  whenDisabled: UNMEASURED
+  agents:
+    - skill: workflow/mutation-check
+  routes:
+    - outcome: FAIL
+      when: A non-equivalent mutation escaped the tests.
+      to: fix
+    - outcome: UNMEASURED
+      when: A trustworthy measurement is unavailable. Record the gap for independent verification.
+      to: verify
+    - outcome: PASS
+      when: The tests caught all observable mutations on the changed lines.
       to: verify
 ---
 kind: Step

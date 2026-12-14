@@ -114,6 +114,7 @@ public sealed partial class DashboardServer
         api.MapGet("/runners", (string? board, string? job) => Result(CardsApi.Runners(board, job)));
         api.MapGet("/boards", (long? revision, BoardsApi boards, BoardChanges changes) => Result(boards.Snapshot(revision, changes)));
         api.MapGet("/card/wait", (HttpContext context) => CardWaitEndpoint.ServeWaitAsync(context, AgentCards, token));
+        api.MapGet("/learning", (string? repo, string? job) => Result(FilesApi.Learning(repo, job)));
         api.MapGet("/file", (string? repo, string? path) => Result(FilesApi.ReadJobFile(repo, path)));
         api.MapGet("/diff", async (string? repo, string? job) => Result(await FilesApi.ReadJobDiffAsync(repo, job, token)));
     }

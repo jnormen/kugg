@@ -59,6 +59,13 @@ internal sealed partial class LiveChecks
         await Click("[data-insights-tab=cards]");
         await Expect(page.GetByText("Cards", new() { Exact = true }).And(Find(".panel-head h2"))).ToBeVisibleAsync();
         await Expect(Find(".monitor-table .monitor-open-job").First).ToBeVisibleAsync();
+        var link = Find("#monitor-body a[download]").First;
+        await Expect(link).ToBeVisibleAsync();
+        var reportUrl = await link.GetAttributeAsync("href");
+        Assert.StartsWith("/api/learning?", reportUrl);
+        using var learning = System.Text.Json.JsonDocument.Parse(await http.GetStringAsync(reportUrl, TestContext.Current.CancellationToken));
+        Assert.Equal(listed, learning.RootElement.GetProperty("card").GetString());
+        Assert.NotEmpty(learning.RootElement.GetProperty("runs").EnumerateArray());
         await Layout("insights cards");
         await Find("[data-insights-tab=cards]").PressAsync("ArrowRight");
         await Expect(Find("[data-insights-tab=overview]")).ToBeFocusedAsync();

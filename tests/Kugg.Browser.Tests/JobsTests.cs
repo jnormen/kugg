@@ -26,6 +26,65 @@ public sealed class JobsTests(BrowserFixture browser)
 
     private static Task<int> CountAsync(ILocator chip) => chip.Locator(".count").EvaluateAsync<int>("el => Number(el.textContent)");
 
+    [Fact]
+    public async Task PullRequestsSeparateAutomaticAndHumanTimeAndExcludeUntimedReports()
+    {
+        await using var context = await browser.NewContextAsync(390, false);
+        var page = await OpenJobsAsync(context);
+        await page.Locator("[data-monitor=insights]").ClickAsync();
+        await page.Locator("[data-insights-tab=prs]").ClickAsync();
+        await Expect(page.Locator("#monitor-body")).ToContainTextAsync("No pull requests reported");
+        await page.EvaluateAsync("""
+            () => {
+                const [a,b]=visible()
+                const at=m=>new Date(Date.UTC(2026,0,1,1,m)).toISOString()
+                const pr=(n,review,minutes)=>({url:'https://example.invalid/org/repo/pull/'+n,review,created:true,
+                  openedAt:at(0),finishedAt:minutes?at(minutes):null,state:minutes?'merged':'unconfirmed'})
+                const saved=e=>e.repo.jobs.find(item=>item.job===e.job)
+                saved(a).pullRequests=[pr(1,'automatic',2),pr(2,'human',40),pr(3,'unknown',null)]
+                saved(b).pullRequests=[pr(2,'automatic',40)]
+                a.job.steps=[{step:'sample',started:at(-1),ended:at(1)},{step:'sample',started:at(0),ended:at(3)}]
+                b.job.steps=[]
+                render()
+            }
+            """);
+        var metrics = page.Locator("#monitor-body .metric");
+        await Expect(metrics.Filter(new() { HasText = "PRs created" }).Locator("strong")).ToHaveTextAsync("3");
+        await Expect(metrics.Filter(new() { HasText = "Median · human" }).Locator("strong")).ToHaveTextAsync("40m 00s");
+        await Expect(metrics.Filter(new() { HasText = "Median · automatic" }).Locator("strong")).ToHaveTextAsync("2m 00s");
+        var rows = page.Locator("#monitor-body tbody tr");
+        await Expect(rows).ToHaveCountAsync(3);
+        await Expect(rows.Filter(new() { HasText = "pull/2" })).ToContainTextAsync("37m 00s");
+        await Expect(rows.Filter(new() { HasText = "pull/3" })).ToContainTextAsync("Unknown");
+        await BrowserLayout.CheckAsync(page, "PR metrics on a phone");
+    }
+
+    [Fact]
+    public async Task CodeHealthShowsEachReportedRevisionAndKeepsUnknownValuesDistinctFromZero()
+    {
+        await using var context = await browser.NewContextAsync(390, false);
+        var page = await OpenJobsAsync(context);
+        await page.Locator("[data-monitor=insights]").ClickAsync();
+        await page.Locator("[data-insights-tab=health]").ClickAsync();
+        await Expect(page.Locator("#monitor-body")).ToContainTextAsync("No code health comparisons");
+        await page.EvaluateAsync("""
+            () => {
+                const job = visible()[0].job
+                const event = (id, offset, counts) => ({text:'Result', at:new Date(now()+offset).toISOString(),
+                    comparison:'a'.repeat(40)+' '+id.repeat(40)+' '+counts})
+                job.events.push(event('b',-1000,'cycles=0/1 boundaries=?/?'),event('c',0,'cycles=1/0 boundaries=0/0'))
+                render()
+            }
+            """);
+        var rows = page.Locator("#monitor-body tbody tr");
+        await Expect(rows).ToHaveCountAsync(2);
+        await Expect(rows.First).ToContainTextAsync("cccccccc");
+        await Expect(rows.First).ToContainTextAsync("1 → 0");
+        await Expect(rows.First).ToContainTextAsync("0 → 0");
+        await Expect(rows.Last).ToContainTextAsync("unmeasured");
+        await BrowserLayout.CheckAsync(page, "code health comparisons");
+    }
+
     [Theory, ClassData<DashboardConfigurations>]
     public async Task PageUsesSelectedThemeAndColorScheme(int width, bool dark)
     {

@@ -8,6 +8,23 @@ namespace Kugg.Browser.Tests;
 public sealed class DeliveryTests(BrowserFixture browser)
 {
     [Fact]
+    public async Task ScriptedReviewReturnsToBuildAndRequiresFreshEvidenceBeforeMerge()
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        ConfigureDeliveryBoard(workspace);
+        var job = await workspace.RunAsync(workspace.Source.Id, "Direct greeting with review");
+        Assert.True(job.Stage == "merged", job.Note);
+        Assert.Equal(["pr.changes", "pr.created", "pr.human", "pr.merged"], job.Milestones!.Select(m => m.Name).Order());
+        Assert.Equal(["CHANGES", "REVIEWED"], job.Steps.Where(s => s.Step == "pr-feedback").Select(s => s.Outcome));
+        Assert.Equal(["REVIEW_REQUIRED", "REVIEW_REQUIRED", "APPROVED"],
+            job.Steps.Where(s => s.Step == "approver").Select(s => s.Outcome));
+        Assert.Equal(["builder", "checks", "acceptance", "code", "pr-create", "pr-respond"],
+            job.Steps.SkipWhile(s => s.Step != "pr-feedback").Skip(1).TakeWhile(s => s.Step != "pr-feedback")
+                .Where(s => s.Step is "builder" or "checks" or "acceptance" or "code" or "pr-create" or "pr-respond")
+                .Select(s => s.Step));
+    }
+
+    [Fact]
     public async Task PackagedCliInstallsLaunchersAndMergesAfterHumanRework()
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();
@@ -76,8 +93,14 @@ public sealed class DeliveryTests(BrowserFixture browser)
         await WaitForCleanCheckout(workspace, first);
         var greeting = Path.Combine(workspace.Repo, "greeting.txt");
         Assert.Equal("Hello Risky greeting", File.ReadAllText(greeting).Trim());
-        string Report(Card card, string name) => File.ReadAllText(Assert.Single(workspace.CardFiles($"{card.Id}/visit-*/{name}.md")));
-        Assert.StartsWith("GATE: PASS", Report(first, "checks"));
+        var checks = first.Events.Where(e => e.StepId == "gate" && e.Outcome == "PASS").ToArray();
+        Assert.Equal(2, checks.Length);
+        Assert.All(checks, e => Assert.NotNull(e.Comparison));
+        Assert.NotEqual(checks[0].Comparison, checks[1].Comparison);
+        Assert.Equal(["UPDATED", "UNCHANGED"], first.Steps.Where(s => s.Step == "docs").Select(s => s.Outcome));
+        var reports = workspace.CardFiles($"{first.Id}/visit-*/checks.md").ToList();
+        Assert.Equal(2, reports.Count);
+        Assert.All(reports, file => Assert.StartsWith("GATE: PASS", File.ReadAllText(file)));
     }
 
     [Fact]

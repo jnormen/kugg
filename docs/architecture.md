@@ -14,6 +14,38 @@ choose the work. Step and agent names have no execution semantics. A factory can
 combine or omit the example's work and have no PR workflow. A member's assigned skill can carry scripts and describe when to run them. The [architecture contract](../AGENTS.md)
 and regression tests apply to every orchestration change.
 
+### Scheduled observations (built)
+
+A primary skill can declare an optional [observer](workspace.md#scheduled-observations).
+Local and remote step runners use the same member, visit and receipt protocol. A worker
+must separately approve the exact script. Its only possible result is to repeat an
+already selected delayed self-loop for a single read-only member. A changed or
+unavailable signal requires the normal agent. The board owns routing and delay.
+The host runs the approved copy. Enabling this feature requires trust in the
+worker environment, credentials, scripts and assignments.
+
+### Isolated runners and sandboxes (planned)
+
+Keep the execution boundary at the runner. A local process, container or disposable
+sandbox should receive the same versioned assignment with a pinned source revision,
+relative artifact names, inputs and a lease. A local server can use this boundary too.
+Read-only instructions and cleanup of a worktree provide no OS isolation today.
+
+- Match required isolation and tools against worker capabilities before dispatch.
+  Leave the job pending with a reason when no eligible worker exists. Never silently
+  run a sandbox-required job on the host. Board metadata cannot grant host permissions.
+- Mount inputs and skills read-only. Allocate a private checkout and scratch space
+  per attempt. Limit CPU, memory, processes, time and output. Deny network by default.
+  Keep host credentials, home directories and container sockets outside the sandbox.
+- Broker explicitly permitted external reads and writes with scoped credentials.
+  Run approved host helpers only behind that same permission boundary. Treat project
+  code, reports and downloaded scripts as untrusted. Export only validated artifacts.
+- On cancellation, timeout or lease loss, terminate descendants and discard the
+  sandbox. Retain the audit trail and verify source, lease and receipt before accepting
+  results. Exercise restart and duplicate delivery on arbitrary boards.
+
+See the [sandbox verification plan](spec-delad-server.html#sandbox).
+
 ## Standalone agents (built)
 
 The dashboard host owns the [standalone agent scheduler](workspace.md#standalone-agents).
@@ -248,9 +280,13 @@ stateDiagram-v2
 | Case | What happens |
 | --- | --- |
 | A report or pulse on a lease that ran out | Refused: another worker may have the step now |
-| The same report sent twice | Accepted twice |
+| An identical report retried on its original lease | Acknowledged again for twice the lease duration after acceptance, even after restart. A changed report is refused. |
 | The server restarts while a worker has the step | The step is written on its card. The new server offers it under the same ID, and the worker's lease still holds |
 | The owner stops the card | The next pulse answers `stop: true`, and the worker ends the agent |
+
+The file store records a digest of the submitted report, including the lease, in the same atomic `board.json` update as the card, accepted commit and outcome. The outcome stays pending until the navigator saves the route and clears the assignment together. A restart in between consumes that outcome without offering the step to another worker. The server loads unexpired receipts before opening the listener. Runner requests wait until startup has restored the queue. On a local disk the replacement server acquires the exclusive card lock and rechecks the saved owner and assignment before releasing a stale navigator. A matching runner lease and its pending outcome survive this operation. A new lease closes unfinished attempts from the preceding lease. Subsequent acceptances prune expired receipts once their routes have been consumed.
+
+Before acknowledging preparation the server checks the reported visit, file destinations and base64 content. Before applying a remote file delta the server saves the validated submission in `delivery-<assignment>.json` outside the card folder. A publication confirmation refers to the already prepared report. If the file writes are interrupted, the same assignment finishes them before routing. When storage remains unavailable during recovery, the queue keeps the staged files and retries on a subsequent worker poll after a ten-second delay, even after lease expiry. Once the board records acceptance, the receipt takes precedence over any leftover staging files. Shared workers already write to the card folder under their lease.
 
 ## Which worker takes a card
 

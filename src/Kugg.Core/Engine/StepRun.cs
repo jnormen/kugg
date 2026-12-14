@@ -12,6 +12,10 @@ public sealed class StepRun
     private const decimal DollarsPerCredit = 0.01m;
 
     public required string Step { get; set; }
+    /// <summary>One invocation, including retries on the same model. Older cards have no ID.</summary>
+    public Guid? AttemptId { get; init; }
+    /// <summary>The model requested at launch. Models below are reported by the CLI.</summary>
+    public string? RequestedModel { get; set; }
     /// <summary>Kept under its name from before the rename: <c>board.json</c> and the page read it.</summary>
     public StepVisit? WorkspaceRun { get; set; }
     public string? Tool { get; set; }

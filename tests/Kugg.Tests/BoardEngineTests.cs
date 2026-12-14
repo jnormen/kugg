@@ -18,6 +18,32 @@ public sealed class BoardEngineTests : IDisposable
     private static MemberReport Report(string id, string outcome) => new(id, outcome, $"{id} says {outcome}");
 
     [Fact]
+    public void ReadingLegacyHistoryDoesNotRewriteItOrMergeNewAttemptsAtTheSameTime()
+    {
+        var path = Path.Combine(_folder, "board.json");
+        const string original = """
+            {"jobs":[{"id":"one","title":"Map","branch":"","base":"","steps":[
+              {"step":"plot","started":"2026-01-01T00:00:00Z","status":"done","costUsd":0.25}
+            ]}]}
+            """;
+        File.WriteAllText(path, original);
+        var card = Assert.Single(new BoardStore(_folder).Read().Jobs);
+        var old = Assert.Single(card.Steps);
+        Assert.Null(old.AttemptId);
+        StepDelivery.RecordStep(card, old.Snapshot());
+        var next = new StepRun { Step = old.Step, Started = old.Started, AttemptId = Guid.NewGuid() };
+        StepDelivery.RecordStep(card, next);
+        var final = next.Snapshot();
+        final.Started = next.Started.AddTicks(1);
+        final.Status = StepStatus.Done;
+        final.CostUsd = 0.10m;
+        StepDelivery.RecordStep(card, final);
+        StepDelivery.RecordStep(card, next);
+        Assert.Equal([0.25m, 0.10m], card.Steps.Select(run => run.CostUsd));
+        Assert.Equal(original, File.ReadAllText(path));
+    }
+
+    [Fact]
     public void Decide_TakesTheFirstRouteAnyMemberChose_When_MembersDisagree()
     {
         // Arrange
