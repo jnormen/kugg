@@ -298,6 +298,7 @@ public sealed class BoardDraftTests : IDisposable
         Assert.Null(editor.Save(opened.Base, opened.Model).Problem);
 
         var draft = editor.DraftDefinition();
+        Assert.NotEmpty(draft.Steps["review"].Agents);
         Assert.All(draft.Steps["review"].Agents, a => Assert.Contains(shared, StepPrompts.AgentInstructions(draft, a)));
         Assert.False(System.IO.File.Exists(File(path)));
         editor.Publish();

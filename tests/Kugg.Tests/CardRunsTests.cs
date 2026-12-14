@@ -6,6 +6,13 @@ namespace Kugg.Tests;
 /// runner has taken the card, the host after it.</summary>
 public sealed class CardRunsTests
 {
+    private static async Task WaitForCleanupAsync(CardRuns sut)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(30));
+        while (!sut.IsEmpty) await Task.Delay(10, limit.Token);
+    }
+
     [Fact]
     public async Task StartAsync_TellsTheHostTheError_When_TheRunEndsWithOneAfterItsRunnerTookTheCard()
     {
@@ -38,7 +45,7 @@ public sealed class CardRunsTests
 
         // Act
         var (refused, _) = await sut.StartAsync(_ => Task.FromException(new InvalidOperationException("The card is in another state.")));
-        while (!sut.IsEmpty) await Task.Delay(10, TestContext.Current.CancellationToken);
+        await WaitForCleanupAsync(sut);
 
         // Assert
         Assert.Equal("The card is in another state.", refused);
@@ -59,7 +66,7 @@ public sealed class CardRunsTests
             return Task.CompletedTask;
         });
         await run;
-        while (!sut.IsEmpty) await Task.Delay(10, TestContext.Current.CancellationToken);
+        await WaitForCleanupAsync(sut);
 
         // Assert
         Assert.Null(refused);

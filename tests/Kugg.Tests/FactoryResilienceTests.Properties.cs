@@ -69,10 +69,14 @@ public sealed partial class FactoryResilienceTests
                 var profile = SkillProfile.Parse(text);
                 Assert.Equal("read-only", profile.Access);
                 Assert.Equal("Observe", profile.Body.Trim());
-                Assert.All(profile.Skills, skill => Assert.True(SkillCatalog.IsSkillId(skill)));
-                Assert.All(profile.Models, model => Assert.True(BoardDefinition.ModelId(model)));
-                Assert.Distinct(profile.Skills);
-                Assert.Distinct(profile.Models);
+                string[] expected = value switch
+                {
+                    "[]" => [],
+                    "[' alpha ', beta]" => ["alpha", "beta"],
+                    _ => ["alpha"]
+                };
+                Assert.Equal(field == "skills" ? expected : [], profile.Skills);
+                Assert.Equal(field == "models" ? expected : [], profile.Models);
             }
         }
     }

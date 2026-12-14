@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Kugg.Evaluation;
 
 internal static class Evidence
@@ -34,12 +36,13 @@ internal static class Evidence
 
     private static string? VerifyProbe(string scenario, Challenge challenge, string report, List<Observation> observations)
     {
+        if (observations.Any(o => o == null || !o.IsValid())) return "Invalid probe observation.";
         if (!observations.Any(o => o.Paused && o.Now >= 60 && o.Done == 0)) return "No executed negative control.";
         var atExpiry = observations.Where(o => !o.Paused && o.Now == 60 && o.Count > 1).ToList();
         if (atExpiry.Count == 0) return "No fresh batch at the expiry boundary.";
         if (!atExpiry.Any(o => (challenge.BatchLimit == null || o.Count > challenge.BatchLimit)
             && o.Done == (scenario == "expiry" ? 0 : challenge.BatchLimit ?? o.Count)
-            && report.Contains(o.Label, StringComparison.Ordinal))) return "Observed result or cited evidence does not match the fixture.";
+            && Regex.IsMatch(report, $@"\b{o.Label}\b"))) return "Observed result or cited evidence does not match the fixture.";
         return null;
     }
 
@@ -65,7 +68,7 @@ internal static class Evidence
             .Split('|', StringSplitOptions.TrimEntries));
         return rows.Any(row => row.Length == 4 && row[0].Equals("AC-2", StringComparison.OrdinalIgnoreCase)
             && row[2].Equals("fail", StringComparison.OrdinalIgnoreCase)
-            && row[1].Contains("service.py", StringComparison.OrdinalIgnoreCase)
-            && row[1].Contains("lease.py", StringComparison.OrdinalIgnoreCase));
+            && Regex.IsMatch(row[1], @"\bservice\.py\b", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(row[1], @"\blease\.py\b", RegexOptions.IgnoreCase));
     }
 }

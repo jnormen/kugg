@@ -403,11 +403,7 @@ public sealed class SkillCatalogTests : IDisposable
         Assert.True(await runner.RunOnceAsync(20, token));
         Assert.True(await runner.RunOnceAsync(20, token));
 
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-        limit.CancelAfter(TimeSpan.FromSeconds(15));
-        while (sample.Card(cardId).Ended == null) await Task.Delay(50, limit.Token);
-
-        var finished = sample.Card(cardId);
+        var finished = await RunnerQueueTests.UntilAsync(sample, cardId, card => card.Ended != null, seconds: 15);
         Assert.Equal("done", finished.Stage);
         Assert.Equal(2, finished.Steps.Count);
         Assert.Equal(SkillProfile.ReadOnly, finished.Steps[1].Access);

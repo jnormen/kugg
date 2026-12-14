@@ -6,7 +6,14 @@ using Kugg.Engine;
 namespace Kugg.Evaluation;
 
 internal sealed record Response(string Outcome, string Report);
-internal sealed record Observation(string Label, int Count, int Now, bool Paused, string Health, int Done);
+internal sealed record Observation(string Label, int Count, int Now, bool Paused, string Health, int Done)
+{
+    // Replay must enforce the same probe contract as live command capture.
+    internal bool IsValid() =>
+        Label is { Length: >= 1 and <= 80 } and not "baseline" && Label.All(char.IsAsciiLetterOrDigit)
+        && Count is >= 1 and <= 20 && Now is >= 0 and <= 999999999
+        && Health == "ready" && Done >= 0 && Done <= Count;
+}
 
 internal sealed partial class CodexProbe
 {
@@ -101,13 +108,13 @@ internal sealed partial class CodexProbe
             || !item.TryGetProperty("exit_code", out var exit) || exit.ValueKind != JsonValueKind.Number
             || !exit.TryGetInt32(out var value) || value != 0) return;
         var command = ProbeCommand().Match(item.GetProperty("command").GetString() ?? "");
-        if (!command.Success || command.Groups[1].Value == "baseline") return;
+        if (!command.Success) return;
         var output = item.GetProperty("aggregated_output").GetString()?.Trim();
         if (string.IsNullOrEmpty(output)) return;
         try
         {
             var obs = JsonSerializer.Deserialize<Observation>(output, Json);
-            if (obs is { Count: >= 1 and <= 20, Health: "ready" }
+            if (obs != null && obs.IsValid()
                 && command.Groups[1].Value == obs.Label && command.Groups[2].Value == obs.Count.ToString()
                 && command.Groups[3].Value == obs.Now.ToString() && command.Groups[4].Success == obs.Paused)
                 Observations.Add(obs);

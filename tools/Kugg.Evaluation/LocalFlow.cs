@@ -51,9 +51,9 @@ internal static class LocalFlow
             File.WriteAllText(Path.Combine(job, "feature.md"), LocalProject.Request);
             var timeout = TimeSpan.FromMinutes(3);
             var prompts = new StepPromptBuilder(runtime, new(timeout, () => runtime.ConfigPath, MissingModels.Default), []);
-            while (card.Ended == null && card.Stage != Stage.NeedsHuman)
+            var scope = new RouteScope(definition, board, new HashSet<string> { board });
+            while (NextStep(card, scope) is { } step)
             {
-                var step = definition.Steps[card.Stage];
                 var visit = Directory.CreateDirectory(Path.Combine(job, $"visit-{card.Progress.Visit}")).FullName;
                 if (calls.Count + step.Agents.Count > limit) throw new InvalidOperationException("CLI launch limit reached before " + step.Id);
                 var reports = new List<MemberReport>();
@@ -81,7 +81,7 @@ internal static class LocalFlow
                     File.WriteAllText(Path.Combine(visit, report.Id + ".md"), delivered.Text);
                     StepDelivery.SaveReceipt(Path.Combine(visit, report.Id + StepDelivery.ReceiptFile), delivered);
                 }
-                Workflow.FollowRoute(card, new(definition, board, new HashSet<string>()), step, decision);
+                Workflow.FollowRoute(card, scope, step, decision);
             }
             if (replay != null && (calls.Count != replay.Calls.Count || project.Merged != replay.Merged))
                 throw new InvalidDataException("Recorded merge or call count differs.");
@@ -142,6 +142,21 @@ internal static class LocalFlow
                     ? new { uncachedInput = run.InputTokens, cacheRead = run.CacheReadTokens, output = run.OutputTokens } : null,
                 costUsd = run.CostUsd });
         }
+    }
+
+    internal static StepDefinition? NextStep(Card card, RouteScope scope)
+    {
+        // Skips spend no calls, so the CLI budget cannot stop a cycle of disabled steps.
+        var skipped = 0;
+        while (card.Ended == null && card.Stage != Stage.NeedsHuman)
+        {
+            var step = scope.Definition.Steps[card.Stage];
+            if (!step.Disabled) return step;
+            if (++skipped > scope.Definition.Steps.Count)
+                throw new InvalidDataException("Cycle of disabled steps at " + step.Id);
+            Workflow.SkipDisabled(card, scope, step);
+        }
+        return null;
     }
 
     internal static void RequireRevision(string step, IEnumerable<MemberReport> reports, string head)

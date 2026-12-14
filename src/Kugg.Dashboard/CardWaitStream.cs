@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Kugg.Boards;
 using Kugg.Engine;
 
 namespace Kugg.Dashboard;
@@ -19,7 +20,7 @@ internal sealed class CardWaitStream(int? afterSteps = null, int? afterEvents = 
     private string? _lastStageHeader;
     private string? _lastAction;
     private int _lastEventCount;
-    private readonly HashSet<string> _reportedRuns = new(StringComparer.Ordinal);
+    internal int CompletedStepCount { get; private set; }
 
     /// <summary>True once at least one live progress line has been emitted while the card was working.</summary>
     public bool HasEmitted { get; private set; }
@@ -33,41 +34,21 @@ internal sealed class CardWaitStream(int? afterSteps = null, int? afterEvents = 
     public IReadOnlyList<CardProgressUpdate> CollectUpdates(Card job, string jobFolder, bool isWorking, bool includeLiveActions)
     {
         var updates = new List<CardProgressUpdate>();
+        var skip = 0;
         if (!_initialized)
         {
             _initialized = true;
-            SeedCursor(job);
-            if (afterSteps.HasValue || afterEvents.HasValue)
-            {
-                if (isWorking)
-                    EmitStageHeader(job, updates);
-                EmitNewEvents(job, updates);
-                EmitCompletedRuns(job, jobFolder, updates);
-                if (isWorking && includeLiveActions)
-                    EmitLiveAction(job, updates);
-                return updates;
-            }
-
-            if (!isWorking)
-                return updates;
-
-            EmitStageHeader(job, updates);
-            if (includeLiveActions)
-                EmitLiveAction(job, updates);
-            return updates;
+            _lastEventCount = Math.Clamp(afterEvents ?? job.Events.Count, 0, job.Events.Count);
+            skip = afterSteps ?? int.MaxValue;
+            if (!isWorking && afterSteps == null && afterEvents == null) return updates;
         }
 
-        if (isWorking)
-            EmitStageHeader(job, updates);
-
+        if (isWorking) EmitStageHeader(job, updates);
         EmitNewEvents(job, updates);
-        EmitCompletedRuns(job, jobFolder, updates);
-        if (isWorking && includeLiveActions)
-            EmitLiveAction(job, updates);
+        EmitCompletedRuns(job, jobFolder, updates, isWorking, skip);
+        if (isWorking && includeLiveActions) EmitLiveAction(job, updates);
         return updates;
     }
-
-    public static int CompletedStepCount(Card job) => job.Steps.Count(IsFinished);
 
     public static string? DescribeActiveAction(Card job)
     {
@@ -83,23 +64,6 @@ internal sealed class CardWaitStream(int? afterSteps = null, int? afterEvents = 
 
         var clipped = recent.Length <= MaxActionChars ? recent : recent[..(MaxActionChars - 1)] + "…";
         return $"{label}{elapsedPart} — {clipped}";
-    }
-
-    private void SeedCursor(Card job)
-    {
-        _lastEventCount = afterEvents.HasValue
-            ? Math.Clamp(afterEvents.Value, 0, job.Events.Count)
-            : job.Events.Count;
-
-        var skip = afterSteps ?? int.MaxValue;
-        var skipped = 0;
-        foreach (var run in job.Steps)
-        {
-            if (!IsFinished(run)) continue;
-            if (skipped >= skip) break;
-            _reportedRuns.Add(RunKey(run));
-            skipped++;
-        }
     }
 
     private void EmitStageHeader(Card job, List<CardProgressUpdate> updates)
@@ -147,12 +111,29 @@ internal sealed class CardWaitStream(int? afterSteps = null, int? afterEvents = 
         _lastEventCount = job.Events.Count;
     }
 
-    private void EmitCompletedRuns(Card job, string jobFolder, List<CardProgressUpdate> updates)
+    private void EmitCompletedRuns(Card job, string jobFolder, List<CardProgressUpdate> updates, bool working, int skip)
     {
         var now = DateTimeOffset.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        // A numeric cursor can only acknowledge a contiguous prefix. Later parallel
+        // members may finish first, but must not take an earlier member's place.
+        var count = 0;
         foreach (var run in job.Steps)
         {
-            if (!IsFinished(run) || !_reportedRuns.Add(RunKey(run))) continue;
+            var current = working && run.WorkspaceRun?.Visit == job.Workflow?.Visit;
+            if (!IsFinished(run))
+            {
+                if (current) break;
+                continue;
+            }
+            if (++count <= CompletedStepCount) continue;
+
+            // Process exit, delivery and the atomic receipt are separate writes.
+            // A stopped card or an earlier visit must never wait for a missing file.
+            var delivering = current && run.WorkspaceRun != null && run.Status == StepStatus.Done;
+            var report = delivering || count > skip ? ReadReport(run, jobFolder) : null;
+            if (delivering && report == null) break;
+            CompletedStepCount = count;
+            if (count <= skip) continue;
 
             var ok = run.Status == StepStatus.Done
                 || (!string.IsNullOrWhiteSpace(run.Outcome) && run.Status is not (StepStatus.Error or StepStatus.Timeout or StepStatus.Stalled or StepStatus.Looping or StepStatus.Stopped));
@@ -160,7 +141,7 @@ internal sealed class CardWaitStream(int? afterSteps = null, int? afterEvents = 
             var label = StepLabel(run);
             var meta = FormatMeta(run);
             var metaPart = meta.Length > 0 ? $" ({meta})" : "";
-            var outcomePart = FormatOutcomeAndSummary(run, jobFolder);
+            var outcomePart = FormatOutcomeAndSummary(run, report);
             Add(updates, $"[{now}] {icon} {label}{metaPart}{outcomePart}", isMilestone: true);
         }
     }
@@ -174,9 +155,9 @@ internal sealed class CardWaitStream(int? afterSteps = null, int? afterEvents = 
         updates.Add(new(line, isMilestone));
     }
 
-    private static string FormatOutcomeAndSummary(StepRun run, string jobFolder)
+    private static string FormatOutcomeAndSummary(StepRun run, MemberReport? report)
     {
-        var summary = TryReadOneLineSummary(run, jobFolder);
+        var summary = report == null ? null : ExtractFirstSentence(report.Text);
         var outcome = string.IsNullOrWhiteSpace(run.Outcome) ? null : run.Outcome.Trim();
         return (outcome, summary) switch
         {
@@ -187,17 +168,15 @@ internal sealed class CardWaitStream(int? afterSteps = null, int? afterEvents = 
         };
     }
 
-    internal static string? TryReadOneLineSummary(StepRun run, string jobFolder)
+    private static MemberReport? ReadReport(StepRun run, string jobFolder)
     {
-        if (run.WorkspaceRun?.Visit is not { } visit) return null;
-        var member = string.IsNullOrWhiteSpace(run.Agent) ? run.Step : run.Agent;
-        if (string.IsNullOrWhiteSpace(member)) return null;
-
-        var receiptPath = Path.Combine(jobFolder, $"visit-{visit}", member + StepRunner.ReceiptFile);
-        var report = StepRunner.ReadReceipt(receiptPath);
-        if (report == null || string.IsNullOrWhiteSpace(report.Text)) return null;
-
-        return ExtractFirstSentence(report.Text);
+        // Step is the member ID. Agent can name a skill shared by several members.
+        if (run.WorkspaceRun?.Visit is not { } visit || !BoardDefinition.IsId(run.Step)
+            || string.IsNullOrWhiteSpace(run.Outcome)) return null;
+        var path = Path.Combine(jobFolder, $"visit-{visit}", run.Step + StepRunner.ReceiptFile);
+        var report = StepRunner.ReadReceipt(path);
+        return report?.Id == run.Step && report.Outcome == run.Outcome && !string.IsNullOrWhiteSpace(report.Text)
+            ? report : null;
     }
 
     internal static string? ExtractFirstSentence(string reportText)
@@ -216,9 +195,6 @@ internal sealed class CardWaitStream(int? afterSteps = null, int? afterEvents = 
 
     private static string StepLabel(StepRun run) =>
         string.IsNullOrWhiteSpace(run.Agent) ? run.Step : run.Agent;
-
-    private static string RunKey(StepRun run) =>
-        $"{run.Step}|{run.Agent}|{run.Started.UtcTicks}";
 
     private static string FormatMeta(StepRun run)
     {

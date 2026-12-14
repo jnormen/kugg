@@ -32,6 +32,7 @@ internal sealed record Assignment(BoardDefinition Definition, Card Card, StepDef
         var definition = BoardDefinition.Load(frozen);
         var reviewer = RunPlan.Reviewer(scenario);
         var step = definition.Steps[reviewer != null ? "review" : bug ? "verify" : "acceptance"];
+        if (step.Disabled) throw new InvalidDataException("Evaluation target is disabled: " + step.Id);
         var member = step.Agents.Single(m => reviewer == null || m.Id == reviewer);
         if (!StepDelivery.IsReadOnly(member)) throw new InvalidDataException("Expected a read-only evaluation.");
         var card = new Card

@@ -242,6 +242,7 @@ public sealed class KuggCliTests : IDisposable
             "[mcp_servers.other]\ncommand = \"other-mcp\"\n");
 
         var skillResults = KuggMcpSetup.InstallFactorySkill(_tempHome);
+        Assert.NotEmpty(skillResults);
         Assert.All(skillResults, r => Assert.True(r.Ok, r.Detail));
         Assert.True(File.Exists(Path.Combine(_tempHome, ".claude", "skills", "factory", "SKILL.md")));
         Assert.True(File.Exists(Path.Combine(_tempHome, ".copilot", "skills", "factory", "SKILL.md")));

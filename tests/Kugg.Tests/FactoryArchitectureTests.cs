@@ -23,11 +23,18 @@ public sealed class FactoryArchitectureTests
     {
         var runner = new Kugg.Processes.ProcessRunner();
         var python = runner.Locate("python3");
-        Assert.SkipUnless(python != null, "Offline helper tests require Python 3.");
+        var required = Environment.GetEnvironmentVariable("KUGG_REQUIRE_PYTHON_TESTS") == "1";
+        if (required)
+            Assert.True(python != null, $"Kugg release requires python3 to run {suite}.");
+        else
+            Assert.SkipUnless(python != null, "Offline helper tests require Python 3.");
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         limit.CancelAfter(TimeSpan.FromMinutes(1));
         var result = await runner.CaptureAsync(python, $"-I -B tools/{suite}", Root, limit.Token);
         Assert.True(result.Succeeded, result.Combined);
+        // A successful process can still have discovered no tests or skipped a control.
+        if (required)
+            Assert.Matches(@"(?m)^Ran [1-9][0-9]* tests? in [^\n]+\n\s*OK\s*\z", result.Combined);
     }
 
     [Fact]

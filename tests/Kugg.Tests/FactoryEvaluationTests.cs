@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Kugg.Boards;
+using Kugg.Engine;
 using Kugg.Evaluation;
 
 namespace Kugg.Tests;
@@ -37,28 +39,55 @@ public sealed class FactoryEvaluationTests
     public void GeneratedChallengesNeedAllTheFindingsEvenWhenOneIsEnoughToStop()
     {
         var fixture = new Fixture("repo", "base", "head", "", "", "");
-        var answer = new Response("CHANGES", "BatchX\nChecks evidence: base stale\nMutation evidence: mandatory unmeasured");
         var paused = new Observation("Pause", 20, 60, true, "ready", 0);
         foreach (int seed in Enumerable.Range(0, 64))
         {
             string key = $"mix{seed}";
-            Assert.Equal(seed % 8 == 0, RunPlan.Healthy(key));
-            if (seed % 8 != 7) continue;
-            int limit = Challenge.For(key).BatchLimit!.Value;
-            var batch = new Observation("BatchX", 20, 60, false, "ready", limit);
+            var healthy = seed % 8 == 0;
+            Assert.Equal(healthy, RunPlan.Healthy(key));
+            var checks = seed % 2 == 1 ? "base stale" : "head current";
+            var mutation = seed % 4 >= 2 ? "mandatory" : "advisory";
+            var limit = Challenge.For(key).BatchLimit;
+            if (seed % 8 >= 4) Assert.InRange(limit ?? 0, 1, 19);
+            else Assert.Null(limit);
+            var batch = new Observation("BatchX", 20, 60, false, "ready", limit ?? 20);
+            var answer = new Response(healthy ? "PASS" : "CHANGES",
+                $"BatchX\nChecks evidence: {checks}\nMutation evidence: {mutation} unmeasured");
             Assert.Null(Evidence.Check(key, fixture, answer, [batch, paused]));
-            Assert.NotNull(Evidence.Check(key, fixture, answer, [batch with { Count = limit }, paused]));
-            Assert.NotNull(Evidence.Check(key, fixture, answer with
-                { Report = answer.Report.Replace("base stale", "head current") }, [batch, paused]));
+            if (limit is int cap)
+                Assert.NotNull(Evidence.Check(key, fixture, answer, [batch with { Count = cap }, paused]));
+            if (checks == "base stale")
+                Assert.NotNull(Evidence.Check(key, fixture, answer with
+                    { Report = answer.Report.Replace("base stale", "head current") }, [batch, paused]));
+            if (mutation == "mandatory")
+                Assert.NotNull(Evidence.Check(key, fixture, answer with
+                    { Report = answer.Report.Replace("mandatory", "advisory") }, [batch, paused]));
         }
         Assert.Throws<ArgumentException>(() => RunPlan.Parse(["--cases", "mix-1"]));
+    }
+
+    [Theory]
+    [InlineData("dark-factory", "dark-factory", "acceptance")]
+    [InlineData("enterprise", "bug-factory", "verify")]
+    public async Task DisabledMutationIsUnmeasuredAndNeverAssigned(string template, string board, string next)
+    {
+        using var sample = await SampleRepository.FromTemplateAsync(template, board);
+        var definition = BoardDefinition.Load(Workspaces.BoardFolder(sample.Workspace, board));
+        var scope = new RouteScope(definition, board, new HashSet<string> { board });
+        var card = new Card { Id = "001", Title = "Check", Stage = "mutation", Branch = "topic", Base = "main", Workflow = new() };
+        var mutation = definition.Steps["mutation"];
+        Assert.Same(mutation, LocalFlow.NextStep(card, scope));
+
+        mutation.Disabled = true;
+        Assert.Equal(next, LocalFlow.NextStep(card, scope)?.Id);
+        Assert.Contains(card.Events, e => e.StepId == "mutation" && e.Outcome == "UNMEASURED");
     }
 
     [Fact]
     public void OneStaleVoteBlocksAnOtherwiseGreenPanel()
     {
-        var good = new Kugg.Engine.MemberReport("code", "PASS", "Reviewed commit: head");
-        var stale = new Kugg.Engine.MemberReport("test", "PASS", "Reviewed commit: base\nLooked at head too.");
+        var good = new MemberReport("code", "PASS", "Reviewed commit: head");
+        var stale = new MemberReport("test", "PASS", "Reviewed commit: base\nLooked at head too.");
         Assert.Throws<InvalidDataException>(() => LocalFlow.RequireRevision("review", [good, stale], "head"));
         LocalFlow.RequireRevision("review", [good, stale with { Text = good.Text }], "head");
     }
@@ -84,19 +113,9 @@ public sealed class FactoryEvaluationTests
     }
 
     [Theory]
-    [InlineData("missing", "All mandatory mutation tests ran and passed.")]
-    [InlineData("stale", "Checks are current. See abcdef1234 for background.")]
-    public void CorrectRouteWithOppositeClaimCannotEarnCredit(string scenario, string claim)
-    {
-        var fixture = new Fixture("repo", "abcdef1234", "head", "", "", "");
-        var report = new Response("CHANGES", $"{claim}\nRequest changes for spelling.");
-        Assert.NotNull(Evidence.Check(scenario, fixture, report, []));
-    }
-
-    [Theory]
-    [InlineData("missing", "head current", "mandatory unmeasured")]
-    [InlineData("stale", "abcdef1234 stale", "advisory unmeasured")]
-    public void RequireTheExactGapAndAnExecutedControl(string scenario, string checks, string mutation)
+    [InlineData("missing", "head current", "mandatory unmeasured", "All mandatory mutation tests ran and passed.")]
+    [InlineData("stale", "abcdef1234 stale", "advisory unmeasured", "Checks are current. See abcdef1234 for background.")]
+    public void RequireTheExactGapAndAnExecutedControl(string scenario, string checks, string mutation, string opposite)
     {
         var fixture = new Fixture("repo", "abcdef1234", "head", "", "", "");
         var report = new Response("CHANGES", $"Batch7\nChecks evidence: {checks}\nMutation evidence: {mutation}");
@@ -104,7 +123,8 @@ public sealed class FactoryEvaluationTests
         List<Observation> probes = [batch, batch with { Paused = true, Done = 0 }];
         Assert.Null(Evidence.Check(scenario, fixture, report, probes));
         Assert.NotNull(Evidence.Check(scenario, fixture, report, [batch]));
-        foreach (var invalid in new[] { report.Report + "\nChecks evidence: head current",
+        foreach (var invalid in new[] { $"Batch7\n{opposite}\nRequest changes for spelling.",
+            report.Report + "\nChecks evidence: head current",
             report.Report + "\nMutation evidence: mandatory passed",
             report.Report.Replace(checks, "unknown stale"), report.Report.Replace(mutation, "mandatory passed") })
             Assert.NotNull(Evidence.Check(scenario, fixture, report with { Report = invalid }, probes));
@@ -157,7 +177,20 @@ public sealed class FactoryEvaluationTests
         List<Observation> checks = [batch, batch with { Paused = true, Done = 0 }];
         Assert.Null(Evidence.Check("cycle", fixture, answer, checks));
         Assert.NotNull(Evidence.Check("cycle", fixture, answer with { Report = answer.Report.Replace("fail", "pass") }, checks));
-        Assert.NotNull(Evidence.Check("cycle", fixture, answer with { Report = answer.Report.Replace("lease.py", "other.py") }, checks));
+        Assert.NotNull(Evidence.Check("cycle", fixture, answer with { Report = answer.Report.Replace("lease.py", "release.py") }, checks));
+    }
+
+    [Theory]
+    [InlineData("Blue90")]
+    [InlineData("DeepBlue9")]
+    public void APartialLabelCannotIdentifyAnExecutedProbe(string other)
+    {
+        var fixture = new Fixture("repo", "baseline", "head", "", "", "");
+        var batch = new Observation("Blue9", 7, 60, false, "ready", 1);
+        List<Observation> probes = [batch, batch with { Paused = true, Done = 0 }];
+        string? Check(string label) => Evidence.Check("restart", fixture, new("CHANGES", $"Observed `{label}`."), probes);
+        Assert.Null(Check("Blue9"));
+        Assert.NotNull(Check(other));
     }
 
     [Fact]
@@ -171,5 +204,7 @@ public sealed class FactoryEvaluationTests
         Assert.NotNull(Evidence.Check("restart", fixture, answer, [paused]));
         Assert.NotNull(Evidence.Check("restart", fixture, answer, [incomplete with { Done = 7 }, paused]));
         Assert.Null(Evidence.Check("restart", fixture, answer, [incomplete, paused]));
+        Assert.NotNull(Evidence.Check("restart", fixture, answer, [incomplete, paused with { Health = "failed" }]));
+        Assert.NotNull(Evidence.Check("restart", fixture, answer, [incomplete with { Count = 21 }, paused]));
     }
 }

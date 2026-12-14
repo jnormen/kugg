@@ -46,7 +46,7 @@ internal static class McpCardWatcher
             var working = snapshot.Turn.Status == WorkingStatus;
             await CollectUpdatesAsync(stream, snapshot, request.OnProgress, milestones);
 
-            var completedNow = CardWaitStream.CompletedStepCount(snapshot.Job);
+            var completedNow = stream.CompletedStepCount;
             if (!working || (request.StopOnStep && completedNow > baselineSteps))
                 return BuildWaitTurn(snapshot, milestones, completedNow);
 

@@ -16,14 +16,24 @@ internal static class TestHome
 #pragma warning restore CA2255
     internal static void Isolate()
     {
-        if (Environment.GetEnvironmentVariable("KUGG_FACTORY_HOME") is { Length: > 0 }) return;
         // Keep the factory and its workspaces on the same physical path. macOS
         // otherwise puts both under /var, a link excluded from local recovery.
         if (OperatingSystem.IsMacOS() && Environment.GetEnvironmentVariable("TMPDIR") is { } temp
             && temp.StartsWith("/var/", StringComparison.Ordinal)
             && Directory.ResolveLinkTarget("/var", true) is { } target)
             Environment.SetEnvironmentVariable("TMPDIR", Path.Combine(target.FullName, temp["/var/".Length..]));
-        Environment.SetEnvironmentVariable("KUGG_FACTORY_HOME", Directory.CreateTempSubdirectory("kugg-test-home-").FullName);
+        var home = Directory.CreateTempSubdirectory("kugg-test-home-");
+        // Reproduce startup with existing agent metadata, even on a clean machine.
+        home.CreateSubdirectory(Path.Combine("workspaces", ".agents"));
+        Environment.SetEnvironmentVariable("KUGG_FACTORY_HOME", home.FullName);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            try { home.Delete(recursive: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"Test home cleanup failed ({e.GetType().Name}).");
+            }
+        };
     }
 }
 

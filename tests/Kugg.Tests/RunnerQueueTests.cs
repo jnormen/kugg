@@ -59,12 +59,16 @@ public sealed class RunnerQueueTests
         return response.RootElement.GetProperty("card").GetString()!;
     }
 
-    internal static async Task<Card> UntilAsync(SampleRepository sample, string card, Func<Card, bool> reached)
+    internal static async Task<Card> UntilAsync(SampleRepository sample, string card, Func<Card, bool> reached, int seconds = 60)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        limit.CancelAfter(TimeSpan.FromSeconds(60));
-        while (!reached(sample.Card(card))) await Task.Delay(50, limit.Token);
-        return sample.Card(card);
+        limit.CancelAfter(TimeSpan.FromSeconds(seconds));
+        while (true)
+        {
+            var snapshot = sample.Card(card);
+            if (reached(snapshot)) return snapshot;
+            await Task.Delay(50, limit.Token);
+        }
     }
 
     [Fact]

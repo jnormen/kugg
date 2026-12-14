@@ -92,16 +92,16 @@ public sealed class TelemetryTests : IDisposable
         var run = new StepRun { Step = "builder" };
         var stream = new ClaudeStream();
         stream.Accept("""{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","name":"Bash","input":{"command":"timeout 900 dotnet run --project tests/Api.E2E.Tests/Api.E2E.Tests.csproj"}}]}}""", run);
-        var started = run.LastEventAt;
-        Assert.NotNull(started);
+        Assert.NotNull(run.LastEventAt);
+        var started = DateTimeOffset.UtcNow.AddMinutes(-21);
+        run.LastEventAt = started;
 
-        Thread.Sleep(20);
         for (var beat = 1; beat <= 3; beat++)
             stream.Accept($$"""{"type":"tool_progress","tool_name":"Bash","elapsed_time_seconds":{{beat * 30}},"heartbeat":true}""", run);
 
         Assert.Equal(started, run.LastEventAt);
-        Assert.False(AgentCli.IsStalled(run, TimeSpan.FromMinutes(20), started.Value.AddMinutes(19)));
-        Assert.True(AgentCli.IsStalled(run, TimeSpan.FromMinutes(20), started.Value.AddMinutes(21)));
+        Assert.False(AgentCli.IsStalled(run, TimeSpan.FromMinutes(20), started.AddMinutes(19)));
+        Assert.True(AgentCli.IsStalled(run, TimeSpan.FromMinutes(20), started.AddMinutes(21)));
     }
 
     [Theory]

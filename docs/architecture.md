@@ -325,6 +325,10 @@ who trust each other until there is a login.
 
 ### From workspace YAML to a running card
 
+A workspace can use a single YAML file with documents separated by `---` or split them across files. The loader groups resources by identity. The editor updates existing resources in their source documents and can add new resources to `board-<id>.yaml`. Referenced skills and other external files still need to be available when the board is resolved.
+
+The local navigator loads the checked board version into a `BoardDefinition` and looks up steps in memory while it navigates that board. Placement on a remote runner loads the assigned version for that assignment. Resuming a card or transferring it to a different board can require another load. The stored version is a directory of files including resolved skills.
+
 | When | Component and data flow |
 | --- | --- |
 | Server startup | `FirstStart.Prepare` ensures `demo-workspace` exists, then calls `Refresh` for each workspace. Independent workspaces only load their own documents. The server image supplies the packaged templates. A new copy is independent by default. Saving a template selection and refreshing an inherited workspace use the same staged installation in `WorkspaceTemplates`. For inherited boards, Kugg compares packaged content hashes with the manifest’s `inheritedBoards` entries and stages changed definitions alongside unchanged local documents before publishing. An invalid workspace has a load error in Settings and other workspaces can load. |

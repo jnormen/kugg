@@ -73,12 +73,17 @@ public sealed class McpCardTests : IDisposable
         CardStore.Runtime(Repo, Key).Board.Find(card) ?? throw new InvalidOperationException($"No card {card}.");
 
     /// <summary>The card as it left the line.</summary>
-    private async Task<Card> EndedAsync(string card)
+    private async Task<Card> EndedAsync(string card, string? repo = null)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         limit.CancelAfter(TimeSpan.FromSeconds(60));
-        while (Stored(card).Ended == null) await Task.Delay(50, limit.Token);
-        return Stored(card);
+        var store = CardStore.Runtime(repo ?? Repo, Key);
+        while (true)
+        {
+            var snapshot = store.Board.Find(card) ?? throw new InvalidOperationException($"No card {card}.");
+            if (snapshot.Ended != null) return snapshot;
+            await Task.Delay(50, limit.Token);
+        }
     }
 
     /// <summary>Where the card stands, as JSON: held for <paramref name="seconds"/> while the card works.</summary>
@@ -382,7 +387,7 @@ public sealed class McpCardTests : IDisposable
             Assert.Equal("github.com/org/webshop", card?.Repo);
             Assert.Equal("github.com/org/webshop", RepoAddress.Of(Assert.Single(agent.Ran).WorkingDirectory));
             hold.SetResult();
-            while (CardStore.Runtime(shop, Key).Board.Find(card!.Id)?.Ended == null) await Task.Delay(50, TestContext.Current.CancellationToken);
+            Assert.Equal("done", (await EndedAsync(card!.Id, shop)).Stage);
         }
     }
 

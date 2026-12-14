@@ -155,7 +155,13 @@ The [developer guide](docs/workspace.md#build-a-board-that-asks-for-help) builds
 
 ## Run the tests
 
-Install stable Chrome, Git and Python 3.9+ (available as `python3`) for the full suite. Edge is needed for the second browser pass. The Kugg test project also runs the offline Python checks for change health and the packaged skill helpers.
+Install stable Chrome, Git and Python 3.9+ (available as `python3`) for the full suite. Edge is needed for the second browser pass. The .NET test project also runs two offline Python suites for change health and the packaged skill helpers. They verify the tools shipped with Kugg. A factory uses the test commands of the repository on its card.
+
+Kugg’s pre-push hook and GitHub Actions set `KUGG_REQUIRE_PYTHON_TESTS=1`. Both Python suites must run at least one test and pass without skips before packaging. A missing interpreter fails the check. For a regular local .NET run without this flag, missing Python produces an explicit skip. To repeat the release check for these suites after a Release build, run
+
+    KUGG_REQUIRE_PYTHON_TESTS=1 dotnet test --solution Kugg.slnx -c Release --no-build -- --filter-method Kugg.Tests.FactoryArchitectureTests.PackagedHelpersPassTheirOfflineControls
+
+Run the full solution and browser checks with
 
     dotnet test --solution Kugg.slnx -c Release
     dotnet run --project tests/Kugg.Browser.Tests -c Release

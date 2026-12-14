@@ -124,6 +124,7 @@ What follows from it:
 - The dashboard runs while the card works. Started with runners, it keeps the card and chooses its steps, and a [runner](runners.md) does the work.
 - Close the CLI and the card goes on. Its question is on the dashboard, and any CLI can answer it with `answer_card`.
 - `/factory` follows the card directly over MCP with `wait_card(board, card)` — no `curl` command and no separate `kugg watch` terminal needed. While waiting (default 45s window to stay safely below every MCP client's tool timeout), `wait_card` streams live stage transitions, tool activity and completed step summaries via MCP `notifications/progress` (SSE forwarded in real time by `kugg mcp`) and returns as soon as a step completes, the card asks a question, the card ends, or the wait window elapses. Pass the returned `stepCount` and `eventCount` as `afterSteps` and `afterEvents` on the next call so only new lines are shown.
+- Pass `stepCount` back as `afterSteps` and `eventCount` as `afterEvents`. While the card is working, a successful member's result waits for its matching receipt. Parallel summaries follow the order recorded on the card, so a later member can finish before its summary appears.
 - Scripts outside MCP can also use the plain HTTP wait endpoint:
   `curl -sSN --retry 20 --retry-delay 3 --retry-all-errors "http://localhost:5171/api/card/wait?board=<board>&card=<card>&stream=1"`.
   `Accept: application/json` gives the turn as JSON, and `seconds=<n>` answers after that long

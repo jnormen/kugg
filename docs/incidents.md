@@ -4,6 +4,24 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A completed agent notification lost its summary
+
+**What happened.** The full test run caught a bare success line from `wait_card`. The process had ended but the member outcome and receipt were still being saved. The cursor advanced and the summary never arrived. Looking up the receipt by skill could also miss a member with a different ID.
+
+**Rule.** Advance the cursor from the same observation that emits the result. Wait for the current successful member's matching receipt. Preserve card order across parallel completions. Reproduce the intermediate writes and the resumed cursor independently of polling speed.
+
+## Passing tests wrote to an inherited factory
+
+**What happened.** Seven tests passed but left cards, workspaces, skills and cleanup data under a simulated user's factory. Test startup trusted an inherited factory path and skipped isolation.
+
+**Rule.** Allocate a private factory on every test process start. Reproduce existing agent metadata inside it. Check that running the suite leaves the caller's factory untouched.
+
+## Evaluation gave credit for unrelated evidence
+
+**What happened.** A partial match let Blue90 stand in for Blue9 and release.py for lease.py. Replay could accept an unhealthy paused probe. A test for incorrect explanations also passed when only the probes were missing.
+
+**Rule.** Match complete identifiers and validate recorded probes against the live contract. Hold the successful controls fixed while changing the evidence under test. Follow disabled routes without assigning an agent.
+
 ## An interrupted delivery exposed its storage path in the log
 
 **What happened.** The storage outage test captured an exception containing a full local card path. Operators could see the retry warning but could not tell when delivery resumed.

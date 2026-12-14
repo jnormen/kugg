@@ -300,6 +300,7 @@ public sealed class BoardAgentTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(folder, "tools")));
         Assert.False(Directory.Exists(Path.Combine(folder, "agents")));
         Assert.Equal(SkillProfile.Write, sut.Steps["build"].Agents[0].Access);
+        Assert.NotEmpty(sut.Steps["review"].Agents);
         Assert.All(sut.Steps["review"].Agents, a => Assert.Equal(SkillProfile.ReadOnly, a.Access));
         Assert.Equal("workflow/pr-merge", sut.Steps["merge"].Agents.Single().Skill);
         Assert.Contains(SkillCatalog.ExpertsForBoard(folder), e => e.Id == "experts/architect");

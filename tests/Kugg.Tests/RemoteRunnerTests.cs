@@ -1,11 +1,13 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using Kugg.Boards;
 using Kugg.Engine;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using static Kugg.Tests.RunnerQueueTests;
 
 namespace Kugg.Tests;
 
@@ -51,14 +53,6 @@ public sealed class RemoteRunnerTests
         var text = ((ModelContextProtocol.Protocol.TextContentBlock)result.Content.Single()).Text;
         Assert.True(result.IsError != true, text);
         return JsonDocument.Parse(text).RootElement.GetProperty("card").GetString()!;
-    }
-
-    private static async Task<Card> UntilAsync(SampleRepository sample, string card, Func<Card, bool> reached)
-    {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        limit.CancelAfter(TimeSpan.FromSeconds(60));
-        while (!reached(sample.Card(card))) await Task.Delay(50, limit.Token);
-        return sample.Card(card);
     }
 
     private static async Task<(HttpStatusCode Status, string Text)> PostAsync(McpDashboard dashboard, string action, object call)
@@ -409,26 +403,32 @@ public sealed class RemoteRunnerTests
     [Fact]
     public async Task Runner_WarnsThatTheServerIsAway_And_GoesOnAsking_When_NoServerAnswers()
     {
-        // Arrange: a port nothing listens on.
-        var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var server = $"http://localhost:{((IPEndPoint)listener.LocalEndpoint).Port}/";
-        listener.Stop();
-        using var http = new HttpClient();
+        // Reserve the port without listening. No parallel test can claim it between retries.
+        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        var server = $"http://127.0.0.1:{((IPEndPoint)socket.LocalEndPoint!).Port}/";
+        using var http = new HttpClient(new HttpClientHandler { UseProxy = false });
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var log = new RecordingLogger();
+        stop.CancelAfter(TimeSpan.FromSeconds(30));
+        using var log = new RecordingLogger();
         var sut = new RemoteRunner(http, server, new ProcessRunner(), log) { Clis = ["claude"], Team = true };
 
-        // Act
         var running = sut.RunAsync(stop.Token);
-        while (log.Entries.IsEmpty) await Task.Delay(50, TestContext.Current.CancellationToken);
-        await stop.CancelAsync();
-        await running;
-
-        // Assert
-        var away = Assert.Single(log.Entries);
-        Assert.Equal(LogLevel.Warning, away.Level);
-        Assert.StartsWith($"The server at {server} does not answer (", away.Message);
+        try
+        {
+            while (log.Entries.Count < 2 && !running.IsCompleted) await Task.Delay(50, stop.Token);
+            Assert.False(running.IsCompleted);
+            Assert.All(log.Entries, away =>
+            {
+                Assert.Equal(LogLevel.Warning, away.Level);
+                Assert.StartsWith($"The server at {server} does not answer (", away.Message);
+            });
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await running.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        }
     }
 
     [Fact]
