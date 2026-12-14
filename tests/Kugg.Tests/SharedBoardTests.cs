@@ -198,6 +198,7 @@ public sealed class SharedBoardTests : IDisposable
         var boards = Workspaces.Boards(workspace).ToDictionary(key => key,
             key => BoardDefinition.Load(Workspaces.BoardFolder(workspace, key)));
         Assert.Equal(["Orchestrator", "Bug Factory", "Dark Factory"], boards.Values.Select(b => b.Board.Name));
+        Assert.Equal(["#08261d", "#452128", "#34527e"], boards.Values.Select(b => b.Board.Color));
         foreach (var board in boards.Values)
         {
             Assert.True(File.Exists(Path.Combine(board.Folder, "config.md")));

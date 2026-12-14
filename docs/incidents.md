@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## The demo kept its old board colours after an upgrade
+
+**What happened.** The darker Orchestrator and Bug Factory colours were saved in a local workspace. The packaged Enterprise boards still had their old colours, so the container received no new template revisions at startup.
+
+**Rule.** Change shared defaults in the packaged template. Check the installed boards and restart an older inherited workspace with the new build to verify what the dashboard receives.
+
 ## Disconnecting a repository workspace failed on Windows
 
 **What happened.** The clean checkout test hit access denied while renaming a local registration. Holding its `.repository` file open for reading reproduced the failure. A single rename gave a concurrent reader no time to finish.

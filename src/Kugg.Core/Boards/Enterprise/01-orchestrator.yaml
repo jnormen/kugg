@@ -4,7 +4,7 @@ id: orchestrator
 spec:
   id: orchestrator
   name: Orchestrator
-  color: "#198766"
+  color: "#08261d"
   start: intake
   instructions: ./instructions.md
   columns: [intake, triage, needs-you, rejected]
