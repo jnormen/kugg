@@ -25,6 +25,8 @@ To see what happens in a particular case, follow a branch under **How it works**
 | [Explain a proposed change to its reviewer](../src/Kugg.Core/Boards/Skills/workflow/pr-description/GUIDE.md) | `workflow/pr-description` |
 | [Publish the change for review](../src/Kugg.Core/Boards/Skills/workflow/pr-create/GUIDE.md) | `workflow/pr-create` |
 | [Can this change be allowed to merge?](../src/Kugg.Core/Boards/Skills/workflow/pr-approve/GUIDE.md) | `workflow/pr-approve` |
+| [Ask for review and show what changed](../src/Kugg.Core/Boards/Skills/workflow/pr-respond/GUIDE.md) | `workflow/pr-respond` |
+| [What did the reviewers decide?](../src/Kugg.Core/Boards/Skills/workflow/pr-feedback/GUIDE.md) | `workflow/pr-feedback` |
 | [Has the approved change actually merged?](../src/Kugg.Core/Boards/Skills/workflow/pr-merge/GUIDE.md) | `workflow/pr-merge` |
 | [What evidence supports this choice?](../src/Kugg.Core/Boards/Skills/workflow/research/GUIDE.md) | `workflow/research` |
 | [Get advice on a decision](../src/Kugg.Core/Boards/Skills/workflow/consult/GUIDE.md) | `workflow/consult` |
@@ -75,3 +77,10 @@ To see what happens in a particular case, follow a branch under **How it works**
 | [Write a check that detects a real failure](../src/Kugg.Core/Boards/Guidelines/add-test/GUIDE.md) | `guidelines/add-test` |
 | [Compare a whole result with a known example](../src/Kugg.Core/Boards/Guidelines/snapshot-testing/GUIDE.md) | `guidelines/snapshot-testing` |
 | [Match the C# conventions of this service](../src/Kugg.Core/Boards/Guidelines/csharp-15/GUIDE.md) | `guidelines/csharp-15` |
+| [Which conventions apply?](../src/Kugg.Core/Boards/Guidelines/project-stack/GUIDE.md) | `guidelines/project-stack` |
+| [Verify .NET changes](../src/Kugg.Core/Boards/Guidelines/dotnet/GUIDE.md) | `guidelines/dotnet` |
+| [Verify JavaScript and TypeScript changes](../src/Kugg.Core/Boards/Guidelines/javascript/GUIDE.md) | `guidelines/javascript` |
+| [Verify Python changes](../src/Kugg.Core/Boards/Guidelines/python/GUIDE.md) | `guidelines/python` |
+| [Verify Java and Kotlin changes](../src/Kugg.Core/Boards/Guidelines/jvm/GUIDE.md) | `guidelines/jvm` |
+| [Verify Go changes](../src/Kugg.Core/Boards/Guidelines/go/GUIDE.md) | `guidelines/go` |
+| [Verify Rust changes](../src/Kugg.Core/Boards/Guidelines/rust/GUIDE.md) | `guidelines/rust` |

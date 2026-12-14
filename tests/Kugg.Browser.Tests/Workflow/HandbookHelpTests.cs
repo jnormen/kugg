@@ -7,6 +7,71 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
     [Theory]
     [InlineData(1440)]
     [InlineData(390)]
+    public async Task HandbookFindsDecisionsAndReopensALinkedGuide(int width)
+    {
+        await using var context = await browser.NewContextAsync(width, width > 400);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/guide#handbook");
+        await Expect(page.Locator(".quick-start a[href='#skill-guides']")).ToBeInViewportAsync();
+        Assert.True(await page.EvaluateAsync<bool>("""
+            () => document.querySelector('#handbook-home h1').getBoundingClientRect().top >=
+              document.querySelector(matchMedia('(min-width:1051px)').matches ? '.guide-header' : '#menu').getBoundingClientRect().bottom
+            """));
+        if (width == 390) await page.Locator("#menu > summary").ClickAsync();
+        await page.Locator("#menu a[href='#skill-guides']").ClickAsync();
+        var search = page.GetByLabel("Search skill guides");
+        await Expect(search).ToBeInViewportAsync();
+        await search.FillAsync("no-such-decision-in-this-build");
+        await Expect(page.Locator("#skill-catalog [role=status]")).ToContainTextAsync("No matching");
+        await search.FillAsync("VAT");
+        var approval = page.Locator("[id='skill/workflow/pr-approve']");
+        await approval.Locator("h3 a").ClickAsync();
+        await Expect(approval.Locator("table")).ToBeVisibleAsync();
+        await page.ReloadAsync();
+        await Expect(approval.Locator("h3")).ToBeInViewportAsync();
+        await Expect(approval.Locator("table")).ToBeVisibleAsync();
+        await Expect(page.Locator("#menu [aria-current=location]")).ToHaveAttributeAsync("href", "#skill-guides");
+        await BrowserLayout.CheckAsync(page, "linked skill guide");
+        await approval.GetByRole(AriaRole.Link, new() { Name = "Back to skill guides" }).ClickAsync();
+        await search.FillAsync("review/code-health");
+        await Expect(page.Locator(".skill-entry:visible")).ToHaveCountAsync(1);
+        await page.Locator(".skill-entry:visible h3 a").ClickAsync();
+        await Expect(page.Locator("[id='skill/review/code-health'] h4").First).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task HandbookCatalogIncludesEachShippedGuideAndResolvesReferencesLocally()
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/guide#skill-guides");
+        var source = Path.Combine(BrowserFixture.RepoRoot, "src", "Kugg.Core", "Boards");
+        var expected = new[] { "Skills", "Guidelines" }.SelectMany(kind =>
+            Directory.EnumerateFiles(Path.Combine(source, kind), "GUIDE.md", SearchOption.AllDirectories)
+                .Select(file => "skill/" + (kind == "Guidelines" ? "guidelines/" : "") +
+                    Path.GetRelativePath(Path.Combine(source, kind), Path.GetDirectoryName(file)!).Replace('\\', '/'))).Order().ToArray();
+        var entries = page.Locator(".skill-entry");
+        await Expect(entries).ToHaveCountAsync(expected.Length);
+        Assert.Equal(expected, (await entries.EvaluateAllAsync<string[]>("items => items.map(item => item.id)")).Order());
+        var broken = await page.EvaluateAsync<string[]>("""
+            async () => {
+              const urls = new Set([...document.querySelectorAll('#handbook a, #menu a')].map(a => a.getAttribute('href')))
+              const missing = []
+              for (const url of urls) {
+                if (url.startsWith('#')) {
+                  if (!document.getElementById(url.slice(1))) missing.push(url)
+                } else if (url.startsWith('/guide/source/') && !(await fetch(url)).ok) missing.push(url)
+                else if (url.startsWith('../')) missing.push(url)
+              }
+              return missing
+            }
+            """);
+        Assert.Empty(broken);
+    }
+
+    [Theory]
+    [InlineData(1440)]
+    [InlineData(390)]
     public async Task HandbookScreenshotsOpenLocallyAndFitThePage(int width)
     {
         await using var context = await browser.NewContextAsync(width);

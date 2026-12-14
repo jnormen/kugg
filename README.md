@@ -133,7 +133,7 @@ To resume unfinished code, pair your personal runners with `kugg recovery` befor
 
 ### Packaged skills
 
-Open **Skills → select a skill → Guide** to read its purpose, decision flow and a worked example. You can also browse the [reader guides by task](docs/skills.md).
+Open **Handbook → Skill guides** to search the shipped skills by task, decision or ID. For the active copy on your board, open **Skills → select a skill → Guide**. You can also browse the [reader guides by task](docs/skills.md).
 
 The [board sources](src/Kugg.Core/Boards/) include global skills in `Skills/`, editable workspace defaults in `Guidelines/` and the chat launcher in `Chat/factory/`. Kugg.Core embeds these files directly, including companion documents. No external plugin is needed. The factory uses stable skill IDs so custom boards and overrides keep working.
 

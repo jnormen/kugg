@@ -16,6 +16,7 @@ Use the **?** beside an editor heading to open the relevant instructions in a ne
 | Try a workflow safely | [Create a board](#create-or-copy-a-board) · [Edit a column or step](#edit-a-board-in-the-dashboard) · [Test a route](#test-a-route-on-your-board) |
 | Choose where new cards enter | [Manage triggers across boards](#manage-workspace-triggers) · [Check source rules](#where-new-cards-come-in) |
 | Read an external project | [Set up Jira Cloud or Azure DevOps](#connections-and-external-trigger-previews) · [Test access](#test-access-to-a-project) · [Preview a filter](#preview-external-triggers) |
+| Understand an agent’s decision | [Skill guides](#skill-guides) · [Who returns the outcome?](#who-returns-the-outcome) · [Human PR review](#human-review-on-a-pull-request) |
 | Give agents instructions | [Run a standalone agent](#standalone-agents) · [Edit a skill](#assign-skills-and-edit-their-source) · [Remember a decision](#remember-a-decision) |
 | Improve a skill | [Check and scan](#check-a-skill) · [Optimize](#optimize-a-skill) |
 | Understand a paused card | [Resume a card](#run-and-resume) · [Change computers](#continue-on-another-computer) · [Troubleshoot a stuck agent](#when-an-agent-gets-stuck) |
@@ -936,6 +937,16 @@ The same icon names and emoji work in three places.
 By default the progress line uses the step name and column icon. Adjacent steps in one column can share a position by declaring the same marker label and icon. Open dashboards receive a SignalR notification when the layout changes and load the saved layout. When you open the board, cards appear with their columns. The entrance takes at most 196 ms and respects reduced motion.
 
 Opening a card selects **Details**. When the card has no typed fields yet, Details shows the original request if available. The **Reports** tab reads as the card's story: what you asked (the feature and the spec), then each step visit in order with the report every agent wrote, then the result (the PR or the decision). A report shows its first line folded; unfold it for the model, the time it took and its run's log. A member still at work shows as a row without a report, and a visit that sent the card back says who sent it and where. The raw CLI output of each run is under **Runs** and **Timeline**. The **Details** tab shows the card fields, followed by every question the card asked you, each with your answer and any advice underneath, and the instructions you gave when you resumed it. The runner keeps each question in the job folder as `question-<visit>.md`. When a workspace job requests a decision, select **Read question and respond** on the card. The details open on the Details tab with the open question formatted and the answer form under it.
+
+## Skill guides
+
+Choose a skill to see its inputs, decisions and examples. The [board’s routes](#route-and-approval-fields) decide where each result sends the card.
+
+For example, see why the [PR approver](../src/Kugg.Core/Boards/Skills/workflow/pr-approve/GUIDE.md) treats a typo in VAT help text differently from a change to the calculation.
+
+These guides describe the shipped defaults. For your board’s copy, open **Skills → select a skill → Guide**. Check **Used in** before you [edit a skill](#assign-skills-and-edit-their-source).
+
+[Browse all skill guides by task](skills.md)
 
 ## Standalone agents
 

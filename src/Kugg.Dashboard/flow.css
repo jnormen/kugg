@@ -98,7 +98,7 @@ article th,article :not(pre)>code,nav a:hover,nav a[aria-current] {background:va
 #flow-details li button {white-space:normal;text-align:left}
 html[data-guide=docs] .guide-header {position:sticky;top:0}
 #handbook,article h2,article h3 {scroll-margin-top:72px}
-@media(min-width:1051px) {html[data-guide=docs] aside details {top:72px} html[data-guide=docs] aside nav {max-height:calc(100dvh - 88px)}}
+@media(min-width:1051px) {html[data-guide=docs] aside #menu {top:72px} html[data-guide=docs] aside nav {max-height:calc(100dvh - 88px)}}
 
 .token.key {color:#9ac5ff}
 .token.string {color:#9edbb3}

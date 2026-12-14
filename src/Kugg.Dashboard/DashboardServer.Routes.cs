@@ -73,6 +73,7 @@ public sealed partial class DashboardServer
         foreach (var path in new[] { "/", "/index.html", "/demo" })
             app.MapGet(path, () => Result(Page(DashboardHtml())));
         app.MapGet("/guide", () => Result(Page(Kugg.Dashboard.GuideApi.GuidePage.Value)));
+        app.MapGet("/guide/skills", () => TypedResults.Content(SkillHandbook.Catalog.Value, "text/html; charset=utf-8"));
         app.MapGet("/icons", () => Result(Page(DashboardHtml("icons.html"))));
         app.MapGet("/dashboard-demo.js", () => TypedResults.Text(DemoScript(), "text/javascript"));
         app.MapGet("/guide/map", (HttpRequest request) => Result(GuideApi.GuideMap(Kugg.Dashboard.GuideApi.GuideQuery.Parse(Query(request)))));

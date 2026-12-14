@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## The handbook hid its starting points
+
+**What happened.** The handbook omitted the skill directory and linked to files outside the installed dashboard. While grouping the menu, a browser test caught a recovery link highlighting a different chapter. The browser also scrolled past the new shortcuts because the home anchor still pointed below them.
+
+**Rule.** Build the skill directory from the shipped guides. Test the home anchor, direct links, parent chapter selection and local references at phone and desktop widths.
+
 ## A completed agent notification lost its summary
 
 **What happened.** The full test run caught a bare success line from `wait_card`. The process had ended but the member outcome and receipt were still being saved. The cursor advanced and the summary never arrived. Looking up the receipt by skill could also miss a member with a different ID.

@@ -71,7 +71,7 @@ header .brand {
   max-width: 1680px;
   margin: auto;
   display: grid;
-  grid-template-columns: 220px minmax(0,1fr);
+  grid-template-columns: 240px minmax(0,1fr);
   gap: clamp(24px,3vw,56px);
   padding: 35px clamp(18px,4vw,72px) 70px;
 }
@@ -234,10 +234,10 @@ article h2,article h3 {
     position: static;
     max-height: none;
   }
-  aside details:not([open]) nav {
+  aside #menu:not([open]) nav {
     display:none
   }
-  aside summary {
+  aside #menu > summary {
     cursor: pointer;
     color: var(--accent);
   }
@@ -246,11 +246,11 @@ article h2,article h3 {
   }
 }
 @media(min-width:1051px) {
-  aside details {
+  aside #menu {
     position: sticky;
     top: 18px;
   }
-  aside summary {
+  aside #menu > summary {
     display:none
   }
 }
@@ -261,6 +261,53 @@ article h2,article h3 {
   .lede {
     margin-bottom:18px
   }
+}
+#menu > summary, #sections summary, #skill-catalog summary {cursor:pointer}
+#sections summary {
+  font-size:.92rem;font-weight:600;padding:10px 0;color:var(--ink)
+}
+#sections details {border-top:1px solid var(--line);padding-bottom:3px}
+#sections details:has([aria-current]) summary, #sections summary:hover {color:var(--accent)}
+#menu nav > a {font-weight:600;color:var(--ink);font-size:.92rem;margin-bottom:5px}
+#menu nav > a[aria-current], #menu nav > a:hover {color:var(--accent)}
+#handbook-home {max-width:90ch}
+main#handbook {scroll-margin-top:150px}
+.quick-start {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:12px}
+.quick-start a {
+  border-radius:10px;background:var(--panel);border:1px solid var(--line);padding:16px;
+  color:var(--muted);font-size:.92rem;text-decoration:none
+}
+.quick-start strong {display:block;color:var(--accent);font-size:1rem;margin-bottom:6px}
+.quick-start a:hover {border-color:var(--accent);background:var(--card-hover)}
+#handbook-text > h1:first-child {font-size:1.55rem}
+#skill-catalog {margin:24px 0}
+#skill-catalog label {display:block;margin-bottom:6px;font-weight:600}
+#skill-search {
+  width:100%;border-radius:8px;color:var(--text);background:var(--sunken);
+  border:1px solid var(--line-strong);padding:10px 12px
+}
+#skill-catalog [role=status] {color:var(--muted);font-size:.9rem;margin:8px 0 16px}
+#skill-catalog details {border-top:1px solid var(--line)}
+#skill-catalog summary {font-weight:600;padding:13px 4px}
+#skill-catalog summary span {color:var(--muted);font-weight:400;margin-left:6px}
+.skill-entry {scroll-margin-top:114px;overflow-wrap:anywhere}
+.skill-entry h3 > a {
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;color:var(--ink);
+  text-decoration:none;border-top:1px solid var(--line);padding:12px 10px
+}
+.skill-entry h3 > a:hover {background:var(--card-hover)}
+.skill-entry h3 > a strong {color:var(--accent);font-size:1.08rem}
+.skill-entry h3 > a span {width:100%}
+.skill-entry:target h3 > a {background:var(--accent-soft);border-radius:8px;border-color:transparent}
+.skill-entry h3 {margin:0;letter-spacing:normal;font-weight:400;font-size:1rem;line-height:1.45}
+.skill-entry pre {white-space:pre-wrap;overflow-wrap:anywhere}
+.skill-entry h4 {font-size:1.12rem;margin:22px 0 6px}
+.skill-entry > div {padding:0 10px 16px}
+@media(max-width:1050px) {
+  .shell > aside {position:sticky;top:58px;background:var(--paper);z-index:3}
+  #menu > summary {padding:8px 0;border-bottom:1px solid var(--line)}
+  #menu nav {max-height:calc(80dvh - 100px);overflow:auto}
+  #handbook :is(h1,h2,h3,h4)[id] {scroll-margin-top:114px}
 }
 </style>
 <link rel="stylesheet" href="/guide/flow.css">
@@ -275,12 +322,30 @@ article h2,article h3 {
 <div id="inspector" hidden><div class="inspector-head"><span>Inspector</span><button id="close-inspector" aria-label="Close inspector">×</button></div><div id="flow-details"></div></div>
 </section>
 <div class="shell">
-<aside><details id="menu" open><summary>Contents</summary><nav aria-label="Handbook contents"><strong>Workspace handbook</strong><a href="#flow-map">Your flow map</a><div id="sections"></div></nav></details></aside>
-<main>
+<aside><details id="menu" open><summary>Contents</summary><nav aria-label="Handbook contents">
+<a href="#handbook">Handbook home</a>
+<a href="#skill-guides">Skill guides</a>
+<div id="sections"></div>
+</nav></details></aside>
+<main id="handbook">
+<div id="handbook-home">
 <h1>Workspace handbook</h1>
-<p class="lede">See <a href="#how-it-works">how a job moves between computers</a>, open the <a href="#how-to-guides-and-faq">how-to guides and FAQ</a> or <a href="#connections-and-external-trigger-previews">connect Jira or Azure DevOps</a>. Use the <a href="/#view-editor">board editor</a> to configure a board and test a card before publishing.</p>
-
-<article id="handbook"><!-- handbook --></article>
+<p class="lede">Start with a card, find out why an agent made a decision or build a workflow for your team.</p>
+<div class="quick-start">
+<a href="#start-a-card-from-jobs"><strong>Run your first card</strong>Choose a board and follow the job.</a>
+<a href="#skill-guides"><strong>Explore skill guides</strong>Look up decisions, evidence and examples.</a>
+<a href="#create-or-copy-a-board"><strong>Set up a board</strong>Connect a repository and test a route.</a>
+</div>
+</div>
+<template id="catalog-template">
+<section id="skill-catalog" aria-label="Shipped skill guides">
+<label for="skill-search">Search skill guides</label>
+<input id="skill-search" type="search" placeholder="Try VAT, code health or workflow/build">
+<p role="status">Loading guides…</p>
+<div id="skill-results"></div>
+</section>
+</template>
+<article id="handbook-text"><!-- handbook --></article>
 </main></div>
 <dialog id="skill-explorer" aria-labelledby="explorer-title">
   <div class="explorer-heading">

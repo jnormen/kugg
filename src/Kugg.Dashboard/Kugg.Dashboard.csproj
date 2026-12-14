@@ -57,6 +57,7 @@
     <EmbeddedResource Include="..\..\docs\architecture.md" LogicalName="Kugg.Dashboard.architecture.md" />
     <EmbeddedResource Include="..\..\docs\mcp.md" LogicalName="Kugg.Dashboard.mcp.md" />
     <EmbeddedResource Include="..\..\docs\workspace.md" LogicalName="Kugg.Dashboard.workspace.md" />
+    <EmbeddedResource Include="..\..\docs\runners.md" LogicalName="Kugg.Dashboard.runners.md" />
     <EmbeddedResource Include="..\..\docs\screenshots\*.png" LogicalName="Kugg.Dashboard.screenshots/%(Filename)%(Extension)" />
     <EmbeddedResource Include="dashboard-demo.js" LogicalName="Kugg.Dashboard.dashboard-demo.js" />
     <EmbeddedResource Include="dashboard-arcade.js" LogicalName="Kugg.Dashboard.dashboard-arcade.js" />

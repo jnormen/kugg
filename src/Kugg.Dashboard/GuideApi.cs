@@ -274,12 +274,13 @@ internal sealed class GuideApi(DashboardContext context)
 
     internal static readonly Lazy<string> GuidePage = new(() =>
     {
-        var markdown = DashboardHtml("workspace.md")
+        var markdown = SkillHandbook.LocalLinks(DashboardHtml("workspace.md"))
             .Replace("(screenshots/", "(/guide/screenshots/")
             .Replace($"(http://localhost:{DashboardAddress.DefaultPort}/icons)", "(/icons)")
             .Replace($"(http://localhost:{DashboardAddress.DefaultPort}/#view-editor)", "(/#view-editor)")
             .Replace("(../AGENTS.md)", "(/guide/source/factory-contract.md)")
-            .Replace("(architecture.md)", "(/guide/source/architecture.md)")
+            .Replace("(architecture.md", "(/guide/source/architecture.md")
+            .Replace("(runners.md#", "(/guide/source/runners.md#")
             .Replace("(mcp.md)", "(/guide/source/mcp.md)")
             .Replace("(factory.schema.yaml)", "(/guide/source/step-reference.yaml)")
             .Replace("(../src/Kugg.Core/Boards/Template/step-spec.yaml)", "(/guide/source/steps/spec.yaml)")
@@ -294,7 +295,10 @@ internal sealed class GuideApi(DashboardContext context)
 
     internal static (int, string, byte[]) GuideSource(string path, bool browse, Func<string, (int, string, byte[])> page)
     {
-        if (path is "architecture.md" or "mcp.md" or "factory-contract.md") return Text(200, DashboardHtml(path));
+        if (path.StartsWith("skills/", StringComparison.Ordinal))
+            return SkillHandbook.Find(path["skills/".Length..]) is { } file
+                ? Text(200, Encoding.UTF8.GetString(file.Content)) : Text(404, "");
+        if (path is "architecture.md" or "runners.md" or "mcp.md" or "factory-contract.md") return Text(200, DashboardHtml(path));
         var files = BoardTemplate.Files().ToDictionary(file => file.Path, file => file.Text);
         if (path is "columns" or "steps")
         {
