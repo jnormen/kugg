@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Three demo columns kept their old backgrounds in 0.2.50
+
+**What happened.** The server installed the darker Enterprise board colours, but Triage, Fix and Verify still had explicit backgrounds. The upgrade check only compared board colours, so it missed what users saw.
+
+**Rule.** Leave the background unset on columns that should follow their board. Compare rendered column backgrounds in the demo and check that Needs you keeps its distinct colour.
+
 ## The demo kept its old board colours after an upgrade
 
 **What happened.** The darker Orchestrator and Bug Factory colours were saved in a local workspace. The packaged Enterprise boards still had their old colours, so the container received no new template revisions at startup.

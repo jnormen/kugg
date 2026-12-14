@@ -29,7 +29,6 @@ spec:
   description: Bugs and issues → Bug Factory · Stories and tasks → Dark Factory · Text edits → straight to the edit
   icon: trigger
   color: var(--t-task)
-  background: "#218676"
   emptyText: No cards to route
   steps: [triage]
 ---

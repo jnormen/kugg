@@ -28,7 +28,6 @@ spec:
   description: Cover the failure, correct the cause and rerun the test.
   icon: build
   color: var(--stop)
-  background: "#943e49"
   emptyText: No fixes in progress
   steps: [fix]
 ---
@@ -40,7 +39,6 @@ spec:
   description: Checks and independent verification → Dark Factory Review
   icon: gate
   color: var(--t-bug)
-  background: "#844157"
   emptyText: No fixes awaiting verification
   steps: [checks, verify]
 ---

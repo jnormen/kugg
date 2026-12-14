@@ -135,6 +135,29 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
     }
 
     [Fact]
+    public async Task WorkColumnsShareTheirBoardBackgroundAndNeedsYouStaysDistinct()
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
+        await using var context = await browser.NewContextAsync(width: 1600);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");
+        var rows = page.Locator("#board .board-row");
+        await Expect(rows).ToHaveCountAsync(3);
+
+        var colours = new HashSet<string>();
+        foreach (var row in await rows.AllAsync())
+        {
+            var work = row.Locator(".lane:not([aria-label='Needs you'])");
+            var background = await work.First.EvaluateAsync<string>("el => getComputedStyle(el).backgroundColor");
+            colours.Add(background);
+            foreach (var column in await work.AllAsync())
+                await Expect(column).ToHaveCSSAsync("background-color", background);
+            await Expect(row.Locator(".lane[aria-label='Needs you']")).Not.ToHaveCSSAsync("background-color", background);
+        }
+        Assert.Equal(3, colours.Count);
+    }
+
+    [Fact]
     public async Task OnlyTheOrchestratorAcceptsNewWorkAndRejectsDuplicatesBeforeHandoff()
     {
         await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
