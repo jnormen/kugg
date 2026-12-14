@@ -106,8 +106,9 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
             await context.RouteAsync("https://**/*", route => route.AbortAsync());
             await page.GotoAsync(new Uri(path).AbsoluteUri);
             var diagrams = page.Locator(".diagram");
-            await Expect(diagrams).ToHaveCountAsync(9);
-            for (var index = 0; index < 9; index++)
+            const int expectedDiagrams = 10;
+            await Expect(diagrams).ToHaveCountAsync(expectedDiagrams);
+            for (var index = 0; index < expectedDiagrams; index++)
             {
                 var diagram = diagrams.Nth(index);
                 await diagram.ScrollIntoViewIfNeededAsync();

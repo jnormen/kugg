@@ -35,7 +35,7 @@ p { margin:0 0 14px; max-width:74ch }
 .lead { font-size:21px; color:var(--muted) }
 a { color:var(--green) }
 code { font:.88em ui-monospace, SFMono-Regular, Menlo, monospace; background:var(--tint); padding:.1em .35em; border-radius:4px; overflow-wrap:anywhere }
-nav { position:sticky; top:0; z-index:5; background:var(--paper); border-bottom:1px solid var(--line); margin:0 -20px; padding:10px 20px; display:flex; overflow-x:auto; white-space:nowrap; gap:18px; font-size:16px }
+nav { position:sticky; top:0; z-index:5; background:var(--paper); border-bottom:1px solid var(--line); margin:0 -20px; padding:8px 20px; display:flex; flex-wrap:wrap; gap:2px 18px; font-size:16px }
 nav a { text-decoration:none; font-weight:600 }
 nav a:hover { text-decoration:underline }
 .panel { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px 24px; margin:18px 0 }
@@ -76,23 +76,116 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 :where(h2,h3,h4,div,tr)[id] { scroll-margin-top:78px }
 .scroll :is(td,th) { overflow-wrap:anywhere }
 .scroll code { white-space:normal }
+@media (max-width:800px) {
+  nav { position:static; gap:6px 16px }
+}
 @media (max-width:720px) {
-  nav { overflow-x:auto; flex-wrap:nowrap; white-space:nowrap; display:flex; gap:14px }
   .scroll table { min-width:630px }
 }
+#kvar { margin-top:32px }
+.roadmap { max-width:none; padding:0; list-style:none; border-top:1px solid var(--line) }
+.roadmap li { display:grid; grid-template-columns:minmax(210px, 30%) 1fr; gap:8px 22px; padding:16px 0; margin:0; border-bottom:1px solid var(--line) }
+li[id] { scroll-margin-top:78px }
+.roadmap li > div { min-width:0 }
+.roadmap a { font-weight:600; text-underline-offset:3px }
+.roadmap small { display:block; font-size:16px; color:var(--muted); line-height:1.45; margin-top:5px }
+.roadmap p { margin:0; font-size:17px }
+.roadmap li:target { background:var(--tint) }
+.jump { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:16px; max-width:none }
+@media (max-width:720px) { .roadmap li { grid-template-columns:1fr } .roadmap small { margin-top:2px } }
+@media print { nav { position:static; flex-wrap:wrap } .roadmap li { break-inside:avoid } }
 </style>
 </head>
 <body>
 <div class="wrap">
 <header>
-<h1>Kugg lokalt och på en delad server</h1>
-<p class="lead">Kugg ska ha ett eget repo och kunna startas med Aspire. En person ska kunna arbeta lokalt utan inloggning. Flera team ska kunna dela en skyddad server med samma arbetsytor, tavlor och kort.</p>
+<h1>Kugg · målbild och arbetsplan</h1>
+<p class="lead">Från kundbehov till verifierad leverans och vidare till mätbar förbättring i drift. Prova flödena på egen dator och verifiera behörigheter och återställning inför delad drift.</p>
 </header>
 <nav>
-<a href="#plan">Status</a><a href="#kvar">Nästa steg</a><a href="#discovery">Discovery</a><a href="#connections">Connections</a><a href="#jira-pos">Jira-exempel</a><a href="#mal">Målbild</a><a href="#malet">M1–M10</a><a href="#prov">Driftprov</a><a href="#fortsatt">Starta</a><a href="#tavelprov">Tavelprov</a><a href="#brister">Begränsningar</a><a href="#historik">Historik</a><a href="#fragor">Frågor</a>
+<a href="#kvar">Arbetsplan</a><a href="#plan">Status</a><a href="#beslut">Beslut</a><a href="#mal">Målbild</a><a href="#malet">M1–M11</a><a href="#lagring">Databas</a><a href="#yaml">Git</a><a href="#delad-drift">Delad drift</a><a href="#discovery">Discovery</a><a href="#brownfield">Brownfield</a><a href="#startkallor">Triggers</a><a href="#connections">Connections</a><a href="#skill-quality">Skills</a><a href="#prov">Driftprov</a><a href="#historik">Historik</a>
 </nav>
 
-<h2 id="plan">Status 13 december 2026</h2>
+<h2 id="kvar">Arbetsplan · 14 december 2026</h2>
+<p><strong>Nästa produktprov är <a href="#discovery">Discovery utan Git</a>.</strong> Ta ett verkligt kundbehov och be produktägaren välja mellan att avstå, pröva och gå vidare. Spara beslutet och vad som avgjorde det. Det visar vad den första mallen behöver innehålla.</p>
+<div class="pair">
+<div><strong>Nästa tekniska arbete</strong><p>Prova <a href="#paketprov">uppgradering av en befintlig installation</a> med ett väntande kort. Spara jämförelsen inför arbetet med <a href="#lagring">databasen</a> och <a href="#yaml">Git-versionerade tavlor</a>.</p></div>
+<div class="alt"><strong>Kan provas parallellt</strong><p>Ta två historiska paketbyten till <a href="#b0">Brownfield B0</a>. Kontrollera att en diagnos hjälper ägaren innan vi bygger automatisk bevakning.</p></div>
+</div>
+<p class="jump"><a href="#klart">Klart i koden</a><a href="#prio1">1 · Prova nu</a><a href="#prio2">2 · Bygg grunden</a><a href="#prio3">3 · Koppla ihop</a><a href="#prio4">4 · Utvärdera</a><a href="#beslut">Öppna beslut</a><a href="#mal">Målbild</a></p>
+<p class="quiet">Föreslagen prioritering. Varje rad anger nuläge, vad som behövs för att börja och hur resultatet kan visas. Rader på samma nivå kan drivas parallellt när deras egna förutsättningar finns. B0–B5 är underhållspilotens delmoment. M1–M11 är målen som ska verifieras.</p>
+<h3 id="klart">Klart i koden</h3>
+<ul>
+<li><a href="#flytt">Fristående lösning och distribution</a> med Aspire, CLI, runner, paketering och server i Docker eller Podman. <a href="#mal-m6">M6</a></li>
+<li><a href="#produktbeslut">En gemensam motor</a> för egna tavlor, överlämningar och kort med eller utan Git. Pågående kort behåller sin tavelversion. <a href="#mal-m1">M1–M2</a></li>
+<li><a href="#plan">Jobs, MCP och svar från webb eller CLI</a>, SignalR, Signals, Insights, fristående agenter med schema och manuella förhandsgranskningar av ärenden. <a href="#mal-m3">M3–M5</a></li>
+<li><a href="#byte-av-dator">Återupptagning</a> på vald personlig arbetare och valfri krypterad återställning av opublicerade filer. <a href="#mal-m7">M7</a></li>
+<li><a href="#skill-quality">Kontroll, skanning och optimering av skills</a> samt <a href="skills.md">läsarguider</a> för de medföljande projektmallarnas skills.</li>
+</ul>
+<h3 id="prio1">1 · Prova nu</h3>
+<ol class="roadmap">
+<li id="behov"><div><a href="#discovery">Discovery och Demand</a><small>Manuellt prov möjligt</small></div>
+<div><p>Prova de tre besluten med en ägare på en tavla utan repo. Paketera därefter en valbar mall. Kontrollera att beslutet kan fattas även efter omstart och att ett nej avslutar arbetet.</p><small>Behöver en idé och en produktägare.</small></div></li>
+<li id="underhall"><div><a href="#b0">Brownfield B0</a><small>Manuellt prov möjligt · M11</small></div>
+<div><p>Jämför ett lyckat paketbyte med ett misslyckat. Låt agenten förklara felet, prova även ofullständig logg och jämför med facit. Mät tid till beslut.</p><small>Behöver ett valt repo och två rensade exempel från CI. <a href="#pilotbeslut">Första frågan</a></small></div></li>
+<li id="paketprov"><div><a href="#prov">Installation och uppgradering</a><small>Byggt, driftprov kvar · M1, M6, M9</small></div>
+<div><p>Prova ren klon, samtidig första start och paketbyte med egen tavla, följd demo och väntande kort. Kontrollera image för båda arkitekturerna och läs tillbaka kortet efter omstart.</p><small>Behöver två paketversioner och tom respektive befintlig volym. <a href="#serverimage">Serverimage</a> · <a href="#fortsatt">Lokal start</a></small></div></li>
+<li id="klientprov"><div><a href="#tavelprov">Klienter och leverans</a><small>Byggt, driftprov kvar · M2–M5, M9</small></div>
+<div><p>Kör samma revision på Mac och Windows i Chrome och Edge. Prova Claude Code, Codex och Copilot CLI, telefon, samtidiga svar och ett riktigt PR-flöde. Visa en bekräftad merge och ett stoppat försök.</p><small>Behöver testrepo, två arbetsytor och respektive klient. <a href="#leveransprov">Kontrollpunkter</a></small></div></li>
+<li id="koeprov"><div><a href="#jira-pos">Ärendepilot</a><small>Förhandsgranskning finns</small></div>
+<div><p>Jämför Jira eller Azure Boards med teamets kö i ett projekt. Prova tom träff och indragen åtkomst. Gör en manuell överlämning och kontrollera att rätt team får rätt ärende.</p><small>Behöver läsrätt och en miljö som kan <a href="#connections">testa anslutningen</a>. Prova även <a href="kugg-arendefloden.html#kon">kön med exempeldata</a>.</small></div></li>
+</ol>
+<h3 id="prio2">2 · Bygg grunden för nästa leveranser</h3>
+<ol class="roadmap">
+<li id="identitet"><div><a href="#delad-drift">Identitet och behörigheter</a><small>Återstår · M8</small></div>
+<div><p>Prova OIDC i Aspire för webb och MCP. Inför återkallningsbar identitet per arbetare, åtkomst per arbetsyta och skydd för filer, aktiva anslutningar och direkta anrop. Visa att ett team nekas åtkomst till ett annat.</p><small>Behöver <a href="#beslut-drift">val av pilotmiljö och identitet</a>. Lokal fillagring ska fungera fristående.</small></div></li>
+<li id="databas"><div><a href="#lagring">Databas och återställning</a><small>Filer finns, databas återstår · M7–M8</small></div>
+<div><p>Prova gemensam lagring för filer och PostgreSQL med EF Core och Npgsql. Kör samma testfall i båda lägen. Verifiera import, schemauppgradering, samtidiga svar, backup och återläsning av kort, frågor, uppdrag och rapporter.</p><small>Utgå från <a href="#paketprov">befintliga data</a> och två arbetsytor med samma tavelnyckel. Kan utvecklas lokalt parallellt med identitet.</small></div></li>
+<li id="inkorg"><div><a href="#b1">Gemensam inkorg B1</a><small>Återstår · M11</small></div>
+<div><p>Låt Jira, Azure Boards och CI använda samma startbeslut. Börja med sparade exempel. Ett godkänt uppdrag ska ge samma kort vid dubbelklick, omsändning och omstart. Pröva även nyckel för upprepade <code>create_card</code>-anrop.</p><small>Behöver <a href="#b0">B0</a> eller ett <a href="#koeprov">ärendeprov</a> och beslut om arbetsnyckel. Kan provas med filer.</small></div></li>
+<li id="skillprov"><div><a href="#skill-quality">Testfall för skills</a><small>Grundkontroller finns</small></div>
+<div><p>Jämför två versioner på samma uppgift och modell. Redovisa kvalitet, tid och kostnad. Prova egna tavelkopior i Optimize, separata kontrollfall och när skanningsfynd ska stoppa CI.</p><small>Behöver representativa fall och förväntat resultat. <a href="research/2026-12-14-agentarbete.md">Underlag för agentprov</a></small></div></li>
+<li id="produktjobb"><div><a href="#delkort">Initiativ och delkort</a><small>Överlämning finns, delkort återstår</small></div>
+<div><p>Låt ägaren välja förslag och beroenden. Verifiera att godkända delar skapas en gång, att cirklar stoppas och att resultat syns på ursprungskortet.</p><small>Utgå från ett <a href="#behov">beslut i Discovery</a>. Över flera arbetsytor krävs <a href="#identitet">behörighetskontroll</a>.</small></div></li>
+</ol>
+<h3 id="prio3">3 · Koppla ihop och verifiera i drift</h3>
+<ol class="roadmap">
+<li id="delatprov"><div><a href="#byte-av-dator">Två datorer och Git</a><small>Byggt, driftprov kvar · M7</small></div>
+<div><p>Bryt nätet före och efter push. Verifiera accepterad commit, utgången reservation, gammal rapport, oväntad ändring på fjärrgrenen och återställning från krypterad kopia. Kontrollera att endast ett försök får lämna resultat.</p><small>Behöver <a href="#identitet">skyddad åtkomst</a> för prov mellan datorer, två kloner och riktiga Git-rättigheter. <a href="#k-regler">Runnerkontrakt</a></small></div></li>
+<li id="teamprov"><div><a href="#drift">Säker teamkörning</a><small>Teamkö finns, isolering återstår · M8</small></div>
+<div><p>Prova skyddad server i privat nät, isolering per kort, behörighetsprofiler, nyckelhantering, spärrad arbetare och avbruten körning. Kontrollera att loggar och telemetri håller känsligt innehåll lokalt.</p><small>Behöver <a href="#identitet">identitet</a> och vald driftmiljö. <a href="#isolering">Isoleringsprov</a> · <a href="#granska">Granskningar</a></small></div></li>
+<li id="deladvy"><div><a href="#livevy">Livevy och driftdata</a><small>SignalR och OpenTelemetry finns · M5, M8</small></div>
+<div><p>Spara avisering och kort i samma transaktion. Prova avbrott, saknad telemetrimottagare och indragen läsrätt. Jämför varje dashboardvy med serverns data när arbetaren är offline.</p><small>Behöver <a href="#databas">databas</a> och <a href="#identitet">behörigheter</a>. <a href="#telemetri">Kontrollera vyerna</a></small></div></li>
+<li id="gitplan"><div><a href="#yaml">Git för tavlor och tjänster</a><small>Tavelversioner finns, teamflöde öppet</small></div>
+<div><p>Prova valbara repon via GitHub App eller Azure Repos. För gemensamma tavlor, testa PR-granskning av YAML, publicering, versionshistorik och återställning. En trasig version ska lämna den senaste fungerande aktiv. Pågående kort behåller sin version.</p><small>Behöver <a href="#beslut-git">ägarbeslut</a>, en provgren och avgränsade rättigheter. Prova lokalt före delad publicering. <a href="#gitgranskning">Jämför källor</a></small></div></li>
+<li id="externstart"><div><a href="#startkallor">Automatiska ingångar</a><small>Planerat · B2–B4, M11</small></div>
+<div><p>Välj ett inflöde. Prova <a href="#b2">pollning</a> eller <a href="#b3">webhook</a> med avstämning. Prova <a href="#b4">agentfynd eller schemalagda kort</a> separat. Visa vem som aktiverade regeln, vilket kort som skapades och varför övriga väntar.</p><small>Behöver <a href="#inkorg">inkorg</a> och vald källa. Före obevakad extern start behövs skyddad åtkomst, beständig reservation, isolering och <a href="#anslutningsplan">tjänsteidentitet</a>.</small></div></li>
+<li id="fabriker"><div><a href="#b5">Brownfield och fler mallar</a><small>Planerat · B5, M11</small></div>
+<div><p>Leverera en valbar diagnosmall med egna skills och guider. Prova återrapportering utan nytt jobb. Följ upp effekten efter leverans. Utvärdera därefter <a href="#fler-mallar">Service och Observability</a> var för sig.</p><small>Behöver ett fungerande inflöde, manuellt eller automatiskt. Kodändringar kräver beslut om mandat och hantering av befintlig PR.</small></div></li>
+</ol>
+<div class="panel verdict"><strong>När kan fler team börja?</strong><p>Genomför <a href="#prov">driftproven</a> på en gemensam revision. Kontrollera nekad åtkomst mellan team, återställning från backup, uppdrag efter avbrott och en väntande fråga i både webb och CLI. Dokumentera utfallet för <a href="#mal-m8">M8</a>. Git-granskning av tavlor och nya fabriker kan införas separat.</p></div>
+<h3 id="prio4">4 · Utvärdera när grunden finns</h3>
+<ol class="roadmap">
+<li><div><a href="#hamta-och-lamna">Redigera och dela arbete</a><small>Designförslag</small></div>
+<div><p>Prova Work locally och Return to factory. Utvärdera lokal diff, nyckelrotation och återställning. Prova sedan Share a copy, Assign to och Send to team med mottagarens godkännande och spårbar historik.</p><small>Utgår från <a href="#delatprov">tvådatorprovet</a>. Delning kräver verifierad mottagare och behörigheter.</small></div></li>
+<li><div><a href="#senare">CLI, arbetare och samtal</a><small>Öppna val</small></div>
+<div><p>Bedöm CLI-stöd för att lista och skapa tavlor, förgrundskörning av ett valt kort, utökad arbetarvy, isolerad molnkörning per kort, agent per kolumn, återanvändning av samtal inom cachetiden och ACP för fler klienter.</p><small>Utgå från <a href="#klientprov">klientprovet</a> och <a href="#ordning">tidigare förslag</a>. Pröva kostnad och återhämtning för varje alternativ.</small></div></li>
+<li><div><a href="#ideer">Kvalitet, parallellitet och kostnad</a><small>Experiment att välja mellan</small></div>
+<div><p>Jämför steg och tavlor i isolerade kopior. Pröva filägarskap vid parallellt bygge, snabbkontroller vid sparande, kommandobegränsningar, avvikelser som utfall och återkommande kritik som test. Följ verktygstid, stopp per steg och okänd kostnad.</p><small>Behöver <a href="#skillprov">jämförbara testfall</a>. Stäm av dolda scenarier, mutationstest på riktigt kort och äldre observationer mot <a href="handoff-review.md">överlämningsanteckningarna</a>.</small></div></li>
+</ol>
+<p><strong>Löpande vid varje leverans · <a href="#mal-m10">M10</a>.</strong> Uppdatera status på berörd rad och spara datum, revision, miljö, observerat resultat och kvarstående prov vid motsvarande mål. Kontrollera <a href="#dok">handbok och arkitektur</a> samt <a href="#brister">kända begränsningar</a>. Vid ändrat beteende i en medföljande skill ska även dess guide och beslutsdiagram följa med.</p>
+<h3 id="beslut">Frågor inför nästa beslut</h3>
+<p>Ställ frågan när arbetet på raden ska börja. Skriv in ägarens beslut, datum och vilket prov som påverkas. Alternativen i <a href="#fragor">den äldre frågelistan</a> är bakgrund.</p>
+<ul>
+<li><strong>Produktprov.</strong> Vilket kundbehov, vilken produktägare och vilket mätbart utfall ska Discovery utgå från? Vilket team och ärendesystem provar vi i <a href="#arendepilot">ärendepiloten</a>?</li>
+<li id="beslut-drift"><strong>Delad drift.</strong> Var körs första skyddade installationen? Vilken identitetsleverantör kan teamet prova för både webb och MCP? Keycloak i Aspire är ett förslag. Vilken befintlig installation får användas för ett återställningsprov på en kopia?</li>
+<li id="beslut-git"><strong>Git och Memory.</strong> Ska teamet granska gemensamma tavlor i ett eget repo? Ska editorn skapa en PR? Vilka inställningar får ett tjänsterepo ändra, hur versionsbinds externa skills och vem får publicera eller återställa en version? Ska stående beslut godkännas av tavelägaren eller granskas via PR? <a href="#fragor">Fråga 1–6</a> · <a href="#minnesbeslut">Fråga 19</a></li>
+<li><strong>Arbetare och fel.</strong> Vem får överta ett jobb, med vilket konto och i vilken miljö? Ska tre förlorade reservationer fortsatt ge Failed eller ska ägaren få en fråga? Vilka krav gäller för PR och leverans i den valda mallen? <a href="#utforarfragor">Fråga 7–9</a></li>
+<li><strong>Underhåll och automation.</strong> Ta <a href="#pilotbeslut">de fem pilotfrågorna</a> i respektive etapp. Fråga separat om behörighet över arbetsytor före delkort mellan team.</li>
+</ul>
+<p class="quiet">Spårbarhet · <a href="#ursprungliga-etapper">ursprungliga etapper</a> · <a href="#runnerbeslut">beslut R1–R4</a> · <a href="#ordning">arbetsordning 7 december</a> · <a href="#fragor">fråga 1–20</a>. Den aktuella prioriteringen står ovan. Tidigare förslag finns kvar med sin ursprungliga motivering.</p>
+
+<h2 id="plan">Status 14 december 2026</h2>
 <p class="quiet">Aktuell version av Kugg.Cli och Kugg.Runner finns på <a href="https://github.com/jnormen/kugg/releases/latest">GitHub Releases</a>.</p>
 <div class="panel verdict">
 <p><strong>Kugg byggs fristående i <a href="https://github.com/jnormen/kugg">jnormen/kugg</a>.</strong> För delad drift återstår behörighetskontroller, beständig lagring och <a href="#prov">driftprov</a>.</p>
@@ -102,10 +195,242 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 <p><strong>Startpunkten beror på källan.</strong> Jobs visar arbetsyta, tavla och kolumn före Create. Kortet hamnar i kolumnen för <code>dashboard</code> och väntar på att ett CLI tar över. Med Copy CLI command fortsätter samma kort. <code>/factory</code> och <code>kugg run</code> skapar kort via <code>mcp</code>. Flera tavlor i samma arbetsyta kan ta emot kort från samma källa.</p>
 <p><strong>Skills visar vilken fil som används.</strong> En importerad mall ger arbetsytan egna kopior. Tavlans kopia har företräde, sedan arbetsytans och sist den globala. I <a href="workspace.md#assign-skills-and-edit-their-source">Edit skill → Save to</a> kan du spara en egen kopia med hjälpfiler. Kontrollera sökvägen och varningen om malluppdateringar innan du sparar. Vid delad drift visas sökvägen relativt Kugg-mappen eller repot.</p>
 <p><strong>Triggers visar alla ingångar.</strong> Dashboard och CLI / MCP fungerar direkt. Regler för Jira och Azure DevOps kan förhandsgranskas manuellt. Markera en ingång på en kolumn och publicera länken. Se <a href="#connections">stegen för externa källor</a>.</p>
-<h2 id="kvar">Nästa steg</h2>
-<p><strong>Första produktprovet är <a href="#discovery">Discovery Factory utan Git</a>.</strong> Börja med en riktig idé och ett beslut från en produktägare. Prova detta lokalt medan arbetet med <a href="#skill-quality">testfall för skills</a> och <a href="#delad-drift">delad drift</a> fortsätter.</p>
+<p><strong>Fristående agenter har egna scheman.</strong> En körning lämnar en rapport i Agents → History. Att koppla resultatet till en kolumn och därmed föreslå ett kort ingår i <a href="#startkallor">planen för nya startkällor</a>.</p>
 
-<h3 id="discovery">Discovery Factory · från idé till prioriterade jobb <span class="tag warn">Planerat</span></h3>
+<h3 id="delarna">Så hänger det ihop</h3>
+<div class="scroll"><table>
+<tr><th>Del</th><th>Vad den gör</th><th>I dag</th><th>Senare</th></tr>
+<tr><td><strong>Servern</strong></td><td>Dashboarden, MCP, kön och korten. Rör aldrig kod, har ingen klon och inga agent-CLI:er.</td><td>Versionsmärkt container med volym och SignalR, lokalt eller på en annan server.</td><td>Skyddad drift i AKS, PostgreSQL, inloggning och beständiga aviseringar.</td></tr>
+<tr><td><strong>Arbetaren</strong></td><td>Hämtar ett steg från servern, startar agenten, kör verktygen och rapporterar. Ringer ut till servern.</td><td>På utvecklarens dator: startar <code>claude</code>, <code>codex</code> eller <code>copilot</code> utan fönster, i det lokala repot, med den vanliga inloggningen.</td><td>Samma program i en container i molnet, med API-nyckel eller Foundry. Väljs per kort.</td></tr>
+<tr><td><strong>MCP</strong></td><td>Styrytan: starta kort, se vad som händer, få frågor och svara. Pekar på serverns adress.</td><td>I utvecklarens agent-CLI.</td><td>Oförändrat, även när agenterna körs i molnet.</td></tr>
+<tr><td><strong><code>kugg</code></strong></td><td>Fristående CLI med lokal serverstart, MCP-brygga, körning, uppföljning och svar.</td><td>Kugg.Cli distribueras via NuGet på GitHub Pages. Se <a href="#flytt">distribution och uppdateringar</a>.</td><td>Prova val av arbetsyta före tavla och repo i alla klienter. Bedöm egna kommandon för att lista och skapa tavlor.</td></tr>
+</table></div>
+<p class="quiet">Vilka verktyg och skills som hanterar en PR eller merge bestäms av tavlan. En egen factory kan helt sakna sådana steg.</p>
+
+<h2 id="mal">Målbild</h2>
+<p><strong>Följ ett behov hela vägen till uppmätt nytta.</strong> Demand hjälper produktägaren att välja vad som ska byggas, Dark Factory levererar och Brownfield Factory fångar upp försämringar. Låt utfallet påverka nästa prioritering. Se <a href="#brownfield">översikten och underhållspiloten</a>.</p>
+<p><strong>Ett fristående Kugg i <a href="https://github.com/jnormen/kugg">jnormen/kugg</a>.</strong> Källkod, tester, handbok, mallar, byggverktyg och Aspire ska fungera från en enda klon. <a href="#flytt">Flyttprovet</a> avgör när beroendena är borta.</p>
+<p><strong>Mål för dashboarden.</strong> En produktägare ska kunna hitta ett väntande beslut, se vad som kräver godkännande och svara utan att tappa sitt urval. Nästa användarprov ska även kontrollera att en operatör kan välja rätt tavla och mottagarkolumn på telefon.</p>
+<p><strong>Mål för drift.</strong> Använd <a href="#serverimage">samma versionerade serverimage</a> på utvecklarens dator och i klustret. Arbetaren hämtar kod och skickar tillbaka resultat och diff. Tavlans steg avgör om en pull request eller merge ingår. Git-leverantören kontrollerar rättigheterna.</p>
+<h3>Vad startar jobbet?</h3>
+<div class="pair">
+<div><strong>Manuellt · fungerar i dag</strong><p>Dashboard eller CLI / MCP → vald tavla → markerad ingångskolumn → första steget. Inga anslutningar behövs.</p></div>
+<div class="alt"><strong>Automatiskt · målbild</strong><p>Pollning, webhook, schema eller agentfynd → <a href="#b1">gemensam inkorg</a> → behörighetskontroll och dubblettskydd → startbeslut → publicerad mottagare. Val av repo hör till jobbet.</p></div>
+</div>
+<p>Kolumnen äger länken. Flera källor får starta samma flöde. En trigger beskriver när ett jobb kan börja. Tavlan styr hur arbetet utförs.</p>
+<h3 id="lagen">Förslag till två driftlägen</h3>
+<div class="pair">
+<div><strong>Lokalt på egen dator</strong><p>Starta utan inloggning med filer och en lokal arbetare. Inga konton, Keycloak eller PostgreSQL behövs. Tillåt läget endast när tjänsten är åtkomlig via loopback på en betrodd dator. Behåll kontroller av värd och ursprung.</p></div>
+<div class="alt"><strong>Skyddat på egen dator eller i ett team</strong><p>Kräv verifierad identitet och pröva varje användares och arbetares rättigheter på servern. Använd alltid detta läge vid åtkomst över nätet. Föreslagen utvecklingsmiljö i Aspire omfattar även PostgreSQL och Keycloak.</p></div>
+</div>
+<p><strong>Prova gränsen mellan lägena.</strong> Koppla bort identitetstjänsten och databasen. Det lokala filläget ska fortfarande starta. Neka delad start med avstängd inloggning. Saknad konfiguration eller avbrott i skyddat läge får aldrig öppna anonym åtkomst. Prova också en container med porten publicerad enbart på värddatorns loopback.</p>
+<h3>Gemensam arbetsmodell</h3>
+<p>En Kugg-server kan betjäna flera team. Arbetsytan samlar tavlor, repon och egna skills. Tavlan bestämmer hur arbetet startar och fortsätter. Ett kort sparar sin tavelversion, sina beslut och sitt resultat. Samma modell gäller lokalt och i delad drift.</p>
+<p>En användare ska kunna <a href="#byte-av-dator">fortsätta ett kort på en annan dator</a> utan att byta ägare eller förlora godkänt arbete. Två arbetsytor kan ha var sin <code>dark-factory</code>. Länken <code>/?workspace=demo-workspace#view-jobs</code> väljer sidan. Det fullständiga ID:t <code>demo-workspace/dark-factory</code> väljer tavlan. Vid delad drift ska servern dessutom pröva varje anrop mot användarens eller arbetarens behörigheter.</p>
+<figure>
+<pre class="mermaid" aria-label="Målbild för lokal och skyddad drift från samma Kugg-repo">
+flowchart TD
+  Repo["jnormen/kugg"] --&gt; Aspire["aspire run"]
+  Aspire --&gt; Local["Lokal Kugg-server&lt;br/&gt;Endast egen dator"]
+  Aspire --&gt; Protected["Skyddad Kugg-server&lt;br/&gt;Behörighet per arbetsyta"]
+  Local --- Files["Lokala filer"]
+  Protected --- IdP["OIDC&lt;br/&gt;Förslag · Keycloak"]
+  Protected --- Data["EF Core och Npgsql&lt;br/&gt;PostgreSQL"]
+</pre>
+<figcaption>Föreslagen utvecklingsmiljö. Båda lägena använder samma dashboard, CLI, MCP och körprotokoll för arbetare. Det skyddade läget ska gå att prova på en enda dator.</figcaption>
+</figure>
+<div class="panel verdict"><strong>I dag</strong><p>Den lokala servern använder filer, en kö som återskapas från korten och SignalR för aviseringar. CLI:t startar en container med separat arbetare. Direktstart med <code>kugg serve</code> har en inbyggd arbetare. <a href="#kvar">Nästa steg</a> beskriver vad som krävs för delad drift.</p></div>
+<h2 id="malet">Elva mål och hur vi verifierar dem</h2>
+<p>Användaren bestämmer sin factory i YAML. Samma motor kör egna tavlor med eller utan kodrepo. Tavlans konfiguration styr steg, medlemmar, skills, modeller, triggers och rutter. Ett kort behåller den version det startade med.</p>
+<p class="quiet">Lägg till datum, revision, miljö och observerat resultat vid nya prov. Skilj på automatiserade prov med lokala testagenter och installationer hos ett team.</p>
+<div class="scroll"><table>
+<thead><tr><th>Mål</th><th>Vad ska fungera?</th><th>Vad finns i dag?</th><th>Nästa kontroll</th></tr></thead>
+<tbody>
+<tr id="mal-m1"><th scope="row">M1</th><td>Servern kan köras utan klon eller agent-CLI.</td><td>Containerimagen använder externa arbetare. CLI:t startar en separat arbetare. Podman har tidigare provats på Mac och Windows.</td><td>Kör ett kort med server och utcheckning på olika datorer efter behörighetsprovet.</td></tr>
+<tr id="mal-m2"><th scope="row">M2</th><td>Personliga arbetare använder utvecklarens lokala agent-CLI och repo.</td><td>Personliga kort och teamkort kan styras till olika arbetare. En tavla med <code>repository: none</code> behöver ingen utcheckning.</td><td>Kör uppgifter med och utan Git. Kontrollera vilken arbetare som tog varje steg.</td></tr>
+<tr id="mal-m3"><th scope="row">M3</th><td>MCP kan starta, följa och besvara kort.</td><td><code>kugg mcp</code> förmedlar anrop. <code>wait_card</code> kan strömma förlopp och lämnar tillbaka positionen för nästa anrop.</td><td>Prova Claude Code och Copilot CLI i riktiga sessioner. Notera hur varje klient visar en fråga.</td></tr>
+<tr id="mal-m4"><th scope="row">M4</th><td>Samma fråga kan besvaras i webben och från ett CLI.</td><td>Kortets fråga sparas på servern. Arbetaren kan ta annat arbete medan kortet väntar.</td><td>Svara från båda håll. Kontrollera att bara det första giltiga svaret används och att arbetet fortsätter en gång.</td></tr>
+<tr id="mal-m5"><th scope="row">M5</th><td>Ett workspace avgränsar arbetet i dashboarden.</td><td><code>WorkspaceNavigationTests</code> använder två arbetsytor med samma tavelnyckel. Jobb, tavlor, signaler, inställningar och Guide följer rätt arbetsyta. Reports och Changes finns på kortet.</td><td>Prova <a href="#tavelprov">tavelprovet</a> med egna data. Verifiera separat att servern avvisar otillåten åtkomst.</td></tr>
+<tr id="mal-m6"><th scope="row">M6</th><td>Kugg kan byggas och köras från eget repo.</td><td><code>Kugg.Cli</code> har bland annat <code>run</code>, <code>watch</code>, <code>answer</code>, <code>dashboard</code>, <code>connect</code> och <code>runner</code>. Tavlor skapas i webben eller YAML.</td><td>Genomför <a href="#flytt">startprovet med Aspire</a>. Separata CLI-kommandon för att lista och skapa tavlor återstår i det ursprungliga målet.</td></tr>
+<tr id="mal-m7"><th scope="row">M7</th><td>Accepterat arbete överlever avbrott och <a href="#byte-av-dator">byte av dator</a>.</td><td>Jobs visar arbetare och senaste kontakt. Vid återupptagning kan man välja dator för nästa försök i dashboarden eller via <code>/factory resume here</code>. Tester täcker val av arbetare, omstart, förlorad lease, två kloner, krypterade ändringar före commit, fel nyckel och avbrott kring push.</td><td>Stoppa server och arbetare på olika datorer. Kontrollera kvittens, historik och accepterad commit efter omstart.</td></tr>
+<tr id="mal-m8"><th scope="row">M8</th><td>Flera team kan dela en server med behörigheter och tillförlitliga uppdateringar.</td><td>SignalR, återanslutning och filbaserad lagring finns. Val av serveradress och arbetsyta ger ingen verifierad användaridentitet.</td><td>Genomför <a href="#delad-drift">behörighets- och databasproven</a>. Molnkörning och Jira följs separat.</td></tr>
+<tr id="mal-m9"><th scope="row">M9</th><td>Samma version fungerar på Mac och Windows, i Chrome och Edge.</td><td>Det finns kompletta lokala sviter och valbara webbläsarsviter i CI. Äldre resultat är daterade i historiken.</td><td>Kör samma revision på båda systemen och redovisa fulla körningar och rökprov var för sig.</td></tr>
+<tr id="mal-m10"><th scope="row">M10</th><td>Handbok, arkitektur och plan beskriver samma produkt.</td><td>Handboken visar arbetsytor, kortstart och konfiguration. Arkitekturen beskriver identiteter, körning och lagring. Planen skiljer på levererat, driftprov och senare funktioner.</td><td>Kontrollera handbokens exempel och diagrammen utan nätverk. Uppdatera vid ändrade API:er, lagring eller behörigheter.</td></tr>
+<tr id="mal-m11"><th scope="row">M11</th><td>En bekräftad avvikelse ger ett spårbart uppdrag i rätt kolumn.</td><td>Manuell kortstart och schemalagda agenter finns. Automatisk överlämning återstår.</td><td>Följ <a href="#b0">B0–B5</a>. Kontrollera noll kort vid grönt bygge, ett kort vid upprepat godkänt fynd och samma kort efter omstart. Följ upp effekten med ägaren.</td></tr>
+</tbody></table></div>
+
+<h3 id="produktbeslut">Produktbeslut och öppen designfråga</h3>
+<p>Ett jobb är arbetet som utförs. Kortet är hur jobbet visas på tavlan. Ett workspace äger sina tavlor, skills och repon. Varje kort använder sin sparade tavelversion. På en ny installation följer Demo Workspace mallen Enterprise med Orchestrator, Bug Factory och Dark Factory. Byte till local behåller den installerade kopian. Befintliga workspaces utan ett uttryckligt läge läses som lokala.</p>
+<p><strong>Beslut 9 december — en enda motor, enterprise-tavlor utan repo och automatisk branch-städning:</strong></p>
+<ul>
+<li><strong>Samma motor lokalt och vid delad körning.</strong> Servern använder <code>RunnerQueue</code>. Den lokala containerstarten använder en separat arbetare. Vid direktstart med <code>kugg serve</code> finns en inbyggd arbetare. Med <code>--runners</code> utför externa arbetare stegen.</li>
+<li><strong>Git-repo styrs per tavla (<code>repository: required | none</code>):</strong> I Board Editor sätts detta med en enkel kryssruta (<em>Uses a Git repository</em>), medan <code>board.yaml</code> lagrar namngivet värde så att framtida lägen (t.ex. <code>optional</code> eller greenfield-tavlor som skapar ett nytt repo under resans gång) kan läggas till utan brytande ändringar:
+  <ul>
+  <li><strong><code>repository: none</code></strong> låter ett kort analysera en idé eller ett driftproblem utan Git. Rapporter och filer kan följa med mellan arbetare. Att skapa länkade delkort och läsa externa ärenden ingår i <a href="#discovery">planen för Discovery Factory</a>.</li>
+  <li><strong><code>repository: required</code></strong> ger kortet en arbetskopia och en gren. Vid publicering till en konfigurerad fjärrserver sparas accepterad commit så att nästa arbetare kan fortsätta från rätt version.</li>
+  </ul>
+</li>
+<li><strong>Städning.</strong> Arbetaren tar bort rena arbetskopior när kortet avslutas eller avbryts. Lokala ändringar bevaras. En fjärrgren tas bara bort om den fortfarande pekar på accepterad commit och ingen öppen PR behöver den.</li>
+</ul>
+<p><strong>En agent per kolumn</strong> är en möjlig framtida funktion. A kan spara tillståndet ”klart för granskning”. B kan då reservera kortet och läsa A:s rapport innan arbetet fortsätter. Hur reservationen återtas om B försvinner behöver beslutas innan funktionen byggs. Dagens tavlor använder deklarerade rutter.</p>
+<p>Öppna förslag är ett överordnat kort med ett kort per repo och automatisk jobbstart från <a href="#startkallor">uttryckligen aktiverade triggers</a>. <a href="#kvar">Den aktuella arbetsordningen</a> anger vad som är prioriterat.</p>
+<h3 id="senare">Separata produktönskemål</h3>
+<p>Dessa finns kvar i den bredare målbilden. De kan prioriteras separat från den första delade installationen.</p>
+<ul>
+<li id="egen-cli"><strong>Val i CLI och chatt.</strong> Den nya <code>/factory</code>-instruktionen ber användaren välja arbetsyta och vid behov ett anslutet repo utanför Git. Prova den i riktiga agentklienter. I <code>kugg run</code> kan du ange ett fullständigt tavel-ID. Att lista och skapa tavlor direkt i CLI:t är ett separat önskemål.</li>
+<li><strong>Repo och arbetare.</strong> Automatisk upptäckt av repon hos Git-leverantören, en arbetarvy och en kontroll för att lämna över till teamet i webben.</li>
+<li><strong>Molnkörning och ärenden.</strong> Utvärdera val av isolerad molnarbetare per kort. Följ <a href="#arendepilot">ärendepiloten för Jira och Azure Boards</a>. Reserverade triggernamn tar ännu inte emot ärenden.</li>
+<li><strong>Öppna designfrågor.</strong> Hur ska <a href="#delkort">delkort</a> för flera repon följas över arbetsytor med olika behörigheter? Se även <a href="#fria-agenter">frågorna om schemalagda fria agenter</a>.</li>
+</ul>
+
+<h2 id="flytt">Distribution från GitHub</h2>
+<p>En ren klon innehåller allt som behövs för att bygga Kugg med .NET och köra det med Aspire.</p>
+<div class="panel verdict"><strong>Genomfört i källkoden</strong>
+<p>Lösningen, testerna och Dockerbygget utgår från mappen med <code>Kugg.slnx</code>. Startskripten kör Kugg.Cli. Kugg.Core bäddar in sina egna skills, riktlinjer och <code>/factory</code>. Tavlorna kan fortsätta använda samma ID:n. Det globalt installerade kommandot <code>kugg</code> söker efter uppdateringar på GitHub vid interaktiv start. Med <code>KUGG_NUGET_FEED=off</code> kan du stänga av kontrollen.</p>
+<p><a href="https://github.com/jnormen/kugg/actions/workflows/build.yml">Build Kugg</a> bygger lösningen inklusive Aspire, kör tester och provinstallerar Kugg.Cli och Kugg.Runner. Båda NuGet-paketen samlas i <code>kugg-nuget</code>. Vanliga körningar använder rökprov i Chrome. Manuellt pushade taggar som börjar med <code>v</code> kör hela Chrome-sviten, som också kan väljas manuellt.</p>
+<p class="quiet">Prov 12 december på macOS. Första försöket med enbart Kugg stoppades av en extern projektreferens, MSB3202. Efter frikopplingen kunde en isolerad kopia hämta beroenden med tom paketcache från NuGet.org, bygga i Release och starta via Aspire. Hälsokontrollen svarade Healthy och MCP listade demotavlan. Podman kunde bygga och starta serverimagen. CLI:t installerades och uppdaterades från lokala testpaket i en separat användarprofil.</p></div>
+<h3>Kontroll inför en ny version</h3>
+<ol>
+<li>Bygg och testa i Release. En godkänd push till huvudgrenens senaste commit publicerar båda verktygen med versionsnummer från GitHub Actions.</li>
+<li>Bygg och testa från en ren klon av repot. Kör <code>aspire run</code> från roten. Kontrollera <code>/health</code>, Workspaces, MCP och ett kort på en egendefinierad tavla före och efter omstart. Prova även Windows.</li>
+<li><a href="../README.md#installation">Installera via NuGet-indexet på GitHub Pages</a> och prova uppdatering från föregående version. Byggartefaktens tidsgräns på 30 dagar gäller enbart kopian i Actions.</li>
+</ol>
+<h3 id="serverimage">Samma server lokalt och i drift</h3>
+<p><strong>Kontroll av publicerad version.</strong> Klicka på versionen vid Kugg för att se serveradress, miljö och körläge. Byggflödet provar en serverimage för Linux AMD64 och ARM64 och publicerar den på GHCR med samma versionsnummer som CLI och runner. Verifiera båda arkitekturerna och anonym hämtning efter första publiceringen.</p>
+<ol>
+<li><strong>Byggt lokalt.</strong> <code>kugg dashboard</code> startar servern i Docker eller Podman och en separat lokal arbetare. Från källkod byggs imagen lokalt. Installerat CLI hämtar motsvarande version. Under <code>server</code> väljer du Local eller Remote för dashboard, CLI och MCP. Prova migrering av befintliga arbetsytor och åtkomst till lokala verktyg som nästa steg.</li>
+<li><strong>Prova hela vägen.</strong> Kör en separat arbetare mot en server utan Git. Kontrollera ett jobb med ändringar, granska sparad diff när arbetaren är offline och återuppta efter omstart. Prova även ett jobb utan repo.</li>
+<li><strong>Förslag för team.</strong> Låt Connections ge åtkomst via GitHub App eller Azure Repos med Entra. Välj tillåtna repon i arbetsytan. Knyt ett jobb till rätt repo, fråga vid tvekan och låt jobb utan repo gå direkt vidare. Kräv identifierade arbetare och begränsa åtkomst per uppdrag före delad drift.</li>
+</ol>
+<p>Se <a href="https://docs.warp.dev/factories/integrations/github/">Warps val av repon</a> och <a href="https://machinist.sh/">Machinists arbetare</a>.</p>
+<h2 id="byte-av-dator">Byt dator mitt i ett jobb</h2>
+<p><strong>Mål.</strong> Kortet ska kunna fortsätta från senast verifierade arbete även när den första datorn är avstängd. Båda datorerna använder samma tillgängliga server. Servern håller kort, beslut och rapporter. Git håller publicerad kod. Varje dator kör sin egen agent i en separat arbetskatalog.</p>
+<div class="scroll"><table>
+<thead><tr><th>Vad hände?</th><th>Vad gör Kugg?</th><th>Vad gör jag?</th></tr></thead>
+<tbody>
+<tr><td>Chatten stängdes</td><td>Bakgrundsarbetaren kan fortsätta.</td><td>Kontrollera dator och senaste kontakt i Jobs.</td></tr>
+<tr><td>Datorn slutade svara</td><td>Kortet visar när tidsgränsen för det aktiva försöket går ut. Därefter kan en matchande arbetare ta nästa försök.</td><td>Starta Kugg på dator B mot samma server. Kontrollera <strong>Jobs → Runners</strong>. Vänta medan dator A fortfarande har rätt att rapportera.</td></tr>
+<tr><td>Kortet är stoppat eller har misslyckats</td><td>Servern prövar ägare, agent och eventuellt repo igen. Ett valt mål finns kvar vid omstart fram till första tilldelning.</td><td>Välj <strong>Resume in CLI</strong> och klistra in kommandot på dator B. Alternativt väljer du <strong>Resume… → Advanced options → Resume on</strong> i dashboarden. Senare steg går via vanlig matchning.</td></tr>
+<tr><td>Opublicerade filer finns på dator A</td><td>En parkopplad personlig arbetare kan återställa senast sparade filändringar på exakt Git-bas. Chatten och nyare ändringar finns kvar på A.</td><td>Aktivera <code>kugg recovery</code> i förväg på A. Säkerhetskopiera nyckeln privat och importera den på B. Kontrollera tiden på kortet.</td></tr>
+</tbody></table></div>
+<p><strong>Byggt för personliga jobb.</strong> En frivillig krypterad kopia sparas hos Kugg efter cirka 30 sekunder och därefter ungefär var femte minut. Gränsen är 4 MiB och sju dagar. Samma server behöver vara nåbar när A är avstängd. Se <a href="workspace.md#how-it-works">flöden och undantag i handboken</a>.</p>
+<h4 id="hamta-och-lamna">Från fabriken till datorn och tillbaka</h4>
+<p><strong>Fungerar i koden nu.</strong> Ett personligt kort står still. Med <strong>Resume in CLI</strong> kopierar du ett kommando som anger server, tavla, kort och tidpunkt för avbrottet. <code>/factory</code> läser kortet och anropar <code>resume_card_here</code> via <code>kugg mcp</code>. Servern kontrollerar att jobbet fortfarande är avbrutet och att datorn matchar. Datorns runner får första försöket. Den rapporterar tillbaka till samma kort. Därefter följer Kugg tavlans YAML.</p>
+<p>En öppen webbsida får ändringar via SignalR. En personlig runner anmäler sig själv genom att fråga servern efter arbete över HTTPS. Kommandot kopplar ihop ett försök med en runner. En öppen flik kan varken identifiera datorns agent eller flytta en körning.</p>
+<div class="scroll"><table>
+<thead><tr><th>Planerat flöde</th><th>1. Välj</th><th>2. Arbeta eller dela</th><th>3. Fortsätt</th></tr></thead>
+<tbody>
+<tr><td>Egen redigering med inspiration från <a href="https://docs.warp.dev/factories/factory-mcp/">Warp Factory MCP</a></td><td>Välj <strong>Work locally</strong> på ett ledigt kort. Reservera försöket så att ingen annan runner startar samtidigt.</td><td>Hämta kortets underlag och verifierad commit till en separat arbetskatalog. Redigera, testa och publicera till kortets gren.</td><td><strong>Return to factory</strong> lämnar SHA, testsvar och kvarvarande arbete på samma kort. Kontrollera försök, repo och exakt commit före fortsatt körning. Vid konflikt, bevara båda versionerna och visa problemet.</td></tr>
+<tr><td>Delad kopia med inspiration från <a href="https://docs.factory.com/factory-app/multiplayer-sessions.md">Factory</a></td><td>Ägaren väljer mottagare och granskar en sammanfattning. Källdatorn måste vara ansluten för att dela opushade ändringar.</td><td>Visa valbara filer och diff. Börja med publicerad kod. Kopiera endast godkända ändringar till en isolerad miljö. Bevara den privata sessionen på dator A.</td><td>Mottagaren godkänner och arbetar i den delade kopian. Knyt resultatet till ursprungskortet med spårbar historik. Bara ett giltigt försök får lämna resultat.</td></tr>
+<tr><td>Dator A är redan borta</td><td>Visa senaste accepterade commit och eventuell tidigare sparad återställningspunkt.</td><td>Visa vad som går att återställa och vad som bara finns på dator A.</td><td>Ägaren väljer att vänta eller fortsätta på dator B från verifierat underlag.</td></tr>
+</tbody></table></div>
+<p><strong>Prov och utökningar för återställning</strong></p>
+<ol>
+<li><strong>Identitet och behörigheter.</strong> Knyt varje enhet till ett verifierat konto. Pröva läsning, körning, övertagande och återkallning per arbetsyta. Begränsa vilka datorer och köer som visas. Git-namn och datornamn räcker bara för matchning i en betrodd pilot.</li>
+<li><strong>Driftprov med två datorer.</strong> Verifiera M7 med en gemensam privat server, två separata kloner och riktiga Git-behörigheter. Bryt nätet under ett steg, kontrollera sen rapport, serveromstart och återgång till vanlig tilldelning. Prova även en tavla utan repo.</li>
+<li><strong>Manuell redigering och återlämning.</strong> Bygg <a href="#hamta-och-lamna">Work locally → Return to factory</a>. Testa samtidiga anspråk, utgången reservation, oväntad SHA och upprepad återlämning. Behåll beslut om godkännande och merge i fabrikens definition.</li>
+<li><strong>Vidareutveckla återställning.</strong> Prova enhetsbunden nyckellagring, rotation och lokal förhandsvisning av diff före återställning. Verifiera med olika Git-klienter, borttappad nyckel och avbruten uppladdning. Separera fortsatt godkännanden i <strong>Auto checkpoints</strong> från sparade filändringar.</li>
+<li><strong>Överlämning till andra.</strong> Inför <strong>Share a copy</strong>, <strong>Assign to</strong> och <strong>Send to team</strong> först med behörighetskontroll, mottagarens godkännande, historik och test av nekad åtkomst. Skilj på byte av egen dator, ägarbyte och teamkörning.</li>
+</ol>
+
+<h2 id="delad-drift">Inför delad drift</h2>
+<p><strong>Privat pilot.</strong> En <a href="architecture.md#private-aks-ingress">HTTPS-ingress</a> ger dashboard, MCP och arbetare samma adress. Välj <strong>server → Remote</strong> i <code>kugg</code> och ange adressen en gång. Godkänn personlig körning bara om alla som når servern är betrodda. Byt tillbaka med <strong>Local</strong>. Pågående steg rapporterar klart till sin ursprungliga server. Det går att stänga av fjärrkörning även när servern är nere. Kontrollera att ett kort från <code>/factory</code> syns på samma tavla och att en ansluten arbetare kan hämta det. Prova detta i AKS på ett betrott nät. Inloggning och isolering mellan team återstår.</p>
+<p>Prova följande två delar med Aspire. Teknikvalen är förslag och behöver utvärderas tillsammans med <a href="#lagen">de två driftlägena</a>.</p>
+<div class="pair">
+<div><strong>Identitet och behörigheter</strong>
+<p>Utvärdera Keycloak som identitetsleverantör via OpenID Connect (OIDC). Låt Kugg besluta om åtkomst till arbetsytor och tavlor oberoende av leverantör.</p>
+<p>Verifiera användaren i webben och MCP, och ge varje arbetare en egen identitet som kan spärras. Pröva läsning, ändring och administration per arbetsyta och tavla. Begränsa även filer, signaler, sökningar och summeringar på servern.</p>
+<p><strong>Godkänt när</strong> två användare med olika rättigheter ser rätt data även via direktlänkar och API. En spärrad arbetare ska nekas nya uppdrag. En indragen rättighet ska slå igenom även på en öppen anslutning. Se <a href="#drift">säkerhetskraven</a>.</p></div>
+<div class="alt"><strong>Databas och återställning</strong>
+<p>Prova PostgreSQL via Entity Framework Core (EF Core) med Npgsql. Behåll filer för lokal drift. Migrera kort, tavelversioner, händelser och uppdrag för delad drift. Spara aviseringsposter i samma transaktion som ändringen. Låt SignalR förmedla att ny data finns.</p>
+<p><strong>Godkänt när</strong> en import och återläsning från backup bevarar historik, rapporter och versionskopplingar. Avbryt mellan sparande och avisering. Efter omstart ska klienterna hitta ändringen och ett väntande kort fortsätta en gång. Se <a href="#lagring">datamodellen</a>.</p></div>
+</div>
+<h2 id="lagring">Lagring och migrering till PostgreSQL <span class="tag warn">Förslag</span></h2>
+<p class="quiet"><a href="#databas">Till arbetsplanen · lagring och återställning</a></p>
+<p><strong>Föreslagen modell för delad drift.</strong> Lokal lagring använder filer i dag. Lägg ett gemensamt gränssnitt framför filerna och PostgreSQL. Prova EF Core med Npgsql för databasen. Testa schemamigrering på en tidigare version och import från filer som två separata fall. Bevara hela tavelidentiteten vid migrering. Kortnummer och tavelnycklar kan återkomma i olika arbetsytor.</p>
+<div class="scroll"><table>
+<tr><th>Tabell</th><th>Innehåll</th></tr>
+<tr><td><code>workspace</code></td><td>id, namn</td></tr>
+<tr><td><code>repository</code></td><td>workspace, git-adress, namn</td></tr>
+<tr><td><code>board</code></td><td>workspace, nyckel, aktuell version</td></tr>
+<tr><td><code>board_version</code></td><td>tavla, hash, filerna (i fillager), var den kom ifrån (commit)</td></tr>
+<tr><td><code>card</code></td><td>ett dokument per kort (JSONB) inklusive skapare, personlig körning eller teamkörning, senaste godkända <code>head</code>, <code>baseCommit</code>, fält och <code>sessionId</code> per stegbesök, med versionskolumn (optimistisk samtidighetskontroll så två skrivningar eller samtidiga svar på en fråga inte krockar)</td></tr>
+<tr><td><code>card_event</code></td><td>händelser och signaler, en rad per händelse i stället för att skriva om hela kortet</td></tr>
+<tr><td><code>board_outbox</code></td><td>aviseringar för tavlans livevy (SignalR), skrivna i samma transaktion som kortändringen så kortflyttar och frågor aldrig tappas</td></tr>
+<tr><td><code>assignment</code></td><td>kort, steg, besök, utförarhistorik, lease-id per tilldelning, försök, status, kvittens</td></tr>
+<tr><td><code>artifact</code></td><td>rapporter, loggar och diffar (i fillager, med innehållshash)</td></tr>
+<tr><td><code>memory</code></td><td>stående beslut per tavla, ägarstyrda om <a href="#fragor">fråga 19</a> får det svaret</td></tr>
+</table></div>
+<p class="quiet">Granskningen avrådde från att börja med planens tjugo tabeller. Kortet som ett dokument räcker tills vi vet vilka frågor som ställs mot det. Namnen som lagras byts här: <code>teamId</code> blir workspace, <code>workspaceId</code> blir tavla.</p>
+
+<h2 id="yaml">Git, tavlornas källor och ägarskap</h2>
+<p class="quiet"><a href="#gitplan">Till arbetsplanen · granskning och publicering</a></p>
+<p><strong>Beslutat och implementerat.</strong> En workspace har en mapp med ett Workspace-dokument. Board, Column, Step, CardType och File kan delas upp på filer eller samlas med <code>---</code>. Flera tavlor kan dela workspace. Mallföljning gäller hela workspacen vid serverstart. I en lokal workspace är det ägarens publicerade dokument som gäller. <code>repository: required</code> eller <code>none</code> på tavlan styr om arbetaren behöver en utcheckning för kortet.</p>
+<p><strong>Underlag för beslutet.</strong> Kubernetes grupperar relaterade resurser i filer med flera dokument. GitHub Actions skiljer på att skapa ett arbetsflöde från en mall och att anropa ett återanvändbart flöde. Argo CD har separata val för automatisk synkronisering, återställning av lokala ändringar och borttagning. För Kugg räcker en uttalad ägare och ett tillfälle för uppdatering: engångsimport för lokala ändringar, omläsning vid serverstart för demon. <a href="https://kubernetes.io/docs/concepts/workloads/management/">Kubernetes</a> · <a href="https://docs.github.com/en/actions/concepts/workflows-and-actions/reusing-workflow-configurations">GitHub Actions</a> · <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD</a>.</p>
+<h3 id="gitgranskning">Alternativ för framtida teamgranskning</h3>
+<p>Ett versionshanterat tavelrepo är ett möjligt tillägg när ett team behöver PR-granska gemensamma tavlor. Då behöver vi besluta vem som får publicera, hur editorn hanterar samtidiga ändringar och vilken revision som ska kunna återställas. En sådan källa bör leverera samma YAML-dokument till befintlig validering och versionslagring. Tabellen och figuren är tidigare skisser för det beslutet.</p>
+<p>En tavla är YAML och Markdown. I dag ligger filerna i mappen Kugg och ändras i editorn. På en delad server bestämmer den som ändrar tavlan vad som körs på andras kod. Det bör gå att granska, som en pipeline.</p>
+<div class="scroll"><table>
+<tr><th></th><th>A. Bara på servern</th><th>B. I varje kodrepo</th><th>C. Ett tavelrepo per workspace <span class="tag">förslag</span></th></tr>
+<tr><td><strong>Var</strong></td><td>Serverns lagring, ändras i editorn</td><td><code>.kugg/</code> i varje repo, som <code>.github/workflows</code></td><td>Ett eget git-repo med workspacens tavlor</td></tr>
+<tr><td><strong>Granskning</strong></td><td>Ingen diff, bara en logg</td><td>Pull request</td><td>Pull request</td></tr>
+<tr><td><strong>En tavla, många repon</strong></td><td>Ja</td><td>Nej, kopior som glider isär</td><td>Ja</td></tr>
+<tr><td><strong>Ändra utan git</strong></td><td>Ja</td><td>Nej</td><td>Ja: editorn sparar som en gren och ett förslag</td></tr>
+<tr><td><strong>Passar er modell</strong></td><td>Som i dag</td><td>Krockar med att en tavla tar kort för flera repon</td><td>Ja</td></tr>
+</table></div>
+<figure>
+<pre class="mermaid" aria-label="Förslag C: ändring i tavelrepot, granskning, publicering till servern, nya kort på nya versionen">
+flowchart TD
+  Edit["1. Ändra&lt;br/&gt;I Git eller editorn som sparar en gren"] --&gt; Review["2. Granska&lt;br/&gt;PR med kontroll som laddar tavlan och testar rutterna"]
+  Review --&gt; Publish["3. Publicera&lt;br/&gt;Merge skickar en ny tavelversion till servern"]
+  Publish --&gt; Run["4. Kör&lt;br/&gt;Nya kort tar nya versionen, startade kort behåller sin&lt;br/&gt;Versionen pekar på en commit"]
+  Publish --&gt; Invalid["Om tavlan inte går att ladda&lt;br/&gt;Behåll senaste fungerande version"]
+  Config["Tavlans config.md&lt;br/&gt;Extra testkommandon och skyddade sökvägar"] --&gt; Review
+</pre>
+<figcaption>Samma idé som en pipeline: filen granskas, och en körning är låst till den version den startade på. Det bygger vidare på versionerna som redan finns.</figcaption>
+</figure>
+<p>När editorn sparar ett förslag skapar servern gren, commit och pull request via Git-leverantörens API. Integrationen får skrivrätt till tavelrepot och förslagsgrenen. Den skyddade målgrenen följer repots vanliga granskningsregler.</p>
+<p>Med dagens format skulle ett sådant repo kunna innehålla samma workspace-dokument som ägaren redan använder lokalt. En eventuell Git-integration bör bevara deras resurs-ID:n och låta pågående kort läsa sina sparade versioner.</p>
+
+<h2 id="drift">Säkerhet, livevy och drift</h2>
+<p>Kraven gäller <a href="#lagen">skyddad drift</a>. Pröva dem även vid lokal utveckling med inloggning. Kraven på isolering av agentkörningar gäller i båda lägena.</p>
+
+<p class="quiet"><a href="#teamprov">Till arbetsplanen · säker teamkörning</a></p>
+<h3 id="isolering">Isolering på teamrunner och vid externa ärenden</h3>
+<p>När en agent körs obemannat utan godkännanden ger en instruktion i prompten eller en egen git-gren ingen säkerhetsgräns i sig. För teamets runner och framtida ärendetriggers gäller fem krav:</p>
+<ul>
+<li><strong>Container per kort:</strong> varje kort körs i en isolerad container som kastas efteråt. Repots godkända inställningar väljer en versionslåst byggavbild med rätt SDK och testverktyg, exempelvis webbläsare. Flera repon kan dela samma avbild.</li>
+<li><strong>Tvåfas-nätverk:</strong> nätverk tillåts under beroenderestore/setup, men stängs av eller brandväggas hårt under själva agentfasen (motsvarande GitHub Agentic Workflows och Codex Cloud).</li>
+<li><strong>Inga server- eller git-tokens i agentprocessen:</strong> runnern sköter själv <code>git fetch</code>/<code>push</code> och anropen mot servern. Agentens underprocess får aldrig servernyckeln eller en push-token i sin miljö.</li>
+<li><strong>Inga auto-laddade repo-hooks eller <code>.mcp.json</code>:</strong> i headless-körning stängs automatisk laddning av repots egna hooks och MCP-servrar av, så obetrodd kod på grenen inte kan köra godtyckliga kommandon vid start.</li>
+<li><strong>Skyddade inställningar.</strong> Hämta skyddade sökvägar och obligatoriska testkommandon från godkända tavelinställningar utanför kortets gren.</li>
+</ul>
+
+<h3>Behörighet, samtidighet och tokens</h3>
+<ul>
+<li><strong>Verifierad identitet styr allt:</strong> workspace-, tavel- och kort-id i en förfrågan är bara uppslagsvärden; servern härleder alltid behörighet från den inloggade användaren eller runnerns nyckel.</li>
+<li><strong>CSRF och skilda tokens:</strong> cookie-inloggad webb kräver CSRF-skydd på skrivningar. Användarens MCP- eller OIDC-token skickas aldrig vidare till GitHub eller Foundry — varje integration har egna avgränsade behörigheter.</li>
+<li><strong>Samtidiga svar:</strong> frågor och kort har en versionskolumn (optimistisk samtidighetskontroll), så två personer som svarar samtidigt inte skriver över varandra.</li>
+</ul>
+
+<h3 id="livevy">Livevy (SignalR) och Signals</h3>
+<p>Den lokala filbaserade servern skickar ett revisionsnummer för ändringar som sker tätt ihop.
+Dashboarden hämtar en ögonblicksbild vid start, ändring och återanslutning. Den delade
+databasversionen ska dessutom uppfylla kraven nedan.</p>
+<ul>
+<li><strong>Ingen tappad ändring vid laddning eller avbrott:</strong> webbläsaren prenumererar på SignalR <em>innan</em> den hämtar nuläget över HTTPS, buffrar händelser under hämtningen och tillämpar nyare kortversioner. Samma avstämning görs efter återanslutning.</li>
+<li><strong>Outbox för kortändringar, tak för pulser:</strong> kortflyttar, resultat och frågor skrivs till <code>board_outbox</code> i samma transaktion som kortändringen och levereras alltid. Visuella <code>ToolSignal</code>-pulser samlas och begränsas per prenumerant — äldre pulser får hoppas över om en tittare halkar efter.</li>
+<li><strong>Behörighet och innehåll:</strong> läsrätt prövas vid prenumeration och återanslutning, och pågående strömmar avslutas om åtkomst dras in. Vid tavelbyte får respektive tittare bara uppgifter om tavlor den får se. SignalR skickar bara resurs-id:n och reporelativa sökvägar — aldrig filinnehåll, absoluta sökvägar eller råa verktygsargument.</li>
+</ul>
+
+<h3 id="telemetri">Observabilitet (OpenTelemetry) och vyparitet</h3>
+<ul>
+<li><strong>Loggar från runnern.</strong> Samma filter körs lokalt före både puls och logguppladdning. Skicka strukturerade statusrader från runnern och maskera identifierade hemligheter. Rå terminalutmatning, verktygsargument, miljövariabler och filinnehåll stannar lokalt. Servern kontrollerar kortets läsrätt även vid hämtning av loggar och diffar. Prova med ett testkommando som skriver ut innehållet i en lokal <code>.env</code> och verifiera att värdet saknas i puls, loggartefakt och telemetri.</li>
+<li><strong>Drifttelemetri utan hemligheter:</strong> servern exporterar traces, mätvärden och strukturerade loggar via OTLP (kötid, lease-utgång, omleveranser, fel). Promptar, svarstext, rapporter, råa agenttranskript, terminalutmatning och inloggningstokens får aldrig hamna i driftloggar eller OTLP-attribut. Ett exportavbrott får aldrig blockera en kortövergång.</li>
+<li><strong>Vyparitet bevisad med tester:</strong> varje vy i dagens dashboard — tavlan, <em>Details</em> (kortfält, acceptanskriterier och konversation), <em>Reports</em>, <em>Changes</em>, <em>Runs/Logs</em>, <em>Insights → Signals</em>, <em>Timeline</em>, ruttkartan, kostnads-/besöksgränser, råd från agent och tavelbyte — ska ha sin källa på servern och verifieras med <code>Kugg.Browser.Tests</code> mot den delade servern (inte bara demodata).</li>
+</ul>
+
+<h2 id="discovery">Discovery Factory · från idé till prioriterade jobb <span class="tag warn">Planerat</span></h2>
 <p>En produktägare ska kunna beskriva ett problem utan att först beställa ett repo eller välja teknisk lösning. Kugg ska visa vad vi vet, vilka alternativ som finns och vilket litet försök som kan avgöra om idén är värd att bygga.</p>
 <div class="pair">
 <div><strong>Finns i v0.2.33</strong>
@@ -141,7 +466,7 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 <p class="quiet"><strong>Godkänt när</strong> två matchande regler stoppar starten, en upprepad händelse ger samma jobb och missad återrapportering kan skickas om separat. Prova återkallad beställning och omstart. Verifiera <a href="#drift">behörigheter, hotmodell och isolering</a> innan externa ärenden får starta jobb obevakat.</p>
 </div></div>
 
-<div class="step"><b class="n">4</b><div>
+<div class="step" id="fler-mallar"><b class="n">4</b><div>
 <p><strong>Koppla på etablering och drift som valbara flöden.</strong> Behåll Orchestrator, Dark Factory och Bug Factory för befintliga leveranser. Utvärdera två nya mallar när ett första ärende kan följas hela vägen.</p>
 </div></div>
 <div class="pair">
@@ -153,6 +478,93 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 <p class="quiet"><strong>Prova</strong> att upprepade larm ger ett felärende, att akuta incidenter når jouren direkt och att samma signal kontrolleras efter leverans.</p></div>
 </div>
 <p class="quiet"><strong>Följ upp piloten</strong> med tid från beslut till verifierat resultat, dubbla eller felriktade jobb och kostnad per accepterad leverans. Följ upp nyttan på initiativet även efter att delkorten stängts.</p>
+
+<h2 id="brownfield">Brownfield Factory · underhåll av befintliga tjänster <span class="tag warn">Förslag</span></h2>
+<p><strong>Målet är att korta tiden från ett upptäckt fel till ett verifierat beslut.</strong> Teamets CI/CD fortsätter att uppdatera paket. Kugg hjälper till när en uppdatering fastnar. En lyckad rutinuppdatering ska ge noll kort och noll agentkörningar.</p>
+<figure>
+<pre class="mermaid" aria-label="Från prioriterat kundbehov via leverans till uppföljning. Fel i CI och drift kan starta underhåll direkt.">
+flowchart TD
+  Need["Affärsmål och kundbehov"] --&gt; Demand["Demand · pröva behovet i Discovery"]
+  Demand --&gt;|Prioriterat uppdrag| Dark["Dark Factory · bygg och verifiera"]
+  Dark --&gt;|Godkänd leverans| Live["Tjänst i drift"]
+  Live --&gt; Measure["Mät kundnytta, kvalitet och kostnad"]
+  Measure --&gt;|Ompröva prioritet| Need
+  Measure --&gt;|Försämring| Brown["Brownfield Factory · utred och förbättra"]
+  CI["Befintlig CI/CD"] --&gt;|Paketbyte fastnar| Brown
+  Brown --&gt;|Verifierad förbättring efter leverans| Live
+</pre>
+<figcaption>Demand är arbetet med att välja rätt problem. Discovery är den föreslagna mallen för det arbetet. Brownfield kan ta emot signaler från tjänster som redan är i drift, oavsett var de byggdes.</figcaption>
+</figure>
+<p>Föreslagen första del av Brownfield är underhåll av paket. <a href="#arendepilot">Bug Factory</a> kan ta emot ett bekräftat produktfel. En framtida Observability Factory kan samla driftsignaler. Återanvänd samma väg in för instabila tester, arkitekturfel och brister i testskyddet när piloten visat nytta. <a href="https://loiane.com/2026/12/ai-software-factory-small-task-lanes/">Bakgrund hos Loiane Groner</a>.</p>
+
+<div class="panel verdict" id="b0">
+<strong>B0 · Första arbetskortet, klart att prova manuellt</strong>
+<p>Välj ett repo och två avslutade paketuppdateringar, en lyckad och en med ett känt byggfel. Använd en <a href="workspace.md#build-a-board-that-asks-for-help">egen analystavla utan Git</a> med en ingång för Jobs eller CLI / MCP och ett rapportsteg. Bifoga länken till bygget, testad revision och ett rensat loggutdrag. Spara facit för egen jämförelse. Prova detta uppdrag på det misslyckade bygget.</p>
+<blockquote>Utred varför paketbytet misslyckades. Ange PR, testad commit, vilket jobb som föll och första relevanta felraden. Vad är bekräftat? Vad behöver kontrolleras? Föreslå minsta nästa åtgärd och hur vi kan verifiera den. Om underlaget är otillräckligt, ställ en konkret fråga. Leverera en rapport. Lämna kod och PR orörda.</blockquote>
+<p class="quiet"><strong>Godkänt när</strong> ägaren kan jämföra diagnosen med den kända orsaken och fatta beslut från rapporten. Prova också med felraden borttagen. Dokumentera den gröna körningen som ett fall som ska sorteras bort i B1. Spara tidsåtgång och granskningsminuter som jämförelse.</p>
+</div>
+
+<h3 id="startkallor">Vad ska kunna väcka en kolumn?</h3>
+<p><strong>I dag kan en kolumn inte välja en schemalagd agent som aktiv trigger.</strong> En agent kan köras enligt sitt eget schema. Dess rapport hamnar i historiken. Kolumner tar emot nya kort via Dashboard och CLI / MCP. Jira och Azure Boards har manuella förhandsgranskningar. En pipeline och en kö av ärenden kräver olika läsningar.</p>
+<div class="scroll"><table>
+<thead><tr><th>Planerad källa</th><th>När passar den?</th><th>Vad får inkorgen?</th></tr></thead>
+<tbody>
+<tr><th scope="row">Pollning</th><td>Kugg på egen dator frågar CI om avslutade byggen med ett valt intervall. Kräver utgående åtkomst och läsbehörighet.</td><td>Matchande fel sedan senaste avstämning. Vanlig kod gör urvalet. En tom kontroll kostar inga modellanrop.</td></tr>
+<tr><th scope="row">Webhook</th><td>CI kan nå en skyddad mottagare och snabb reaktion behövs. En molnpipeline når inte datorns <code>localhost</code>.</td><td>En verifierad avisering väcker samma kontroll mot källan. En gles avstämning hittar missade händelser.</td></tr>
+<tr><th scope="row">Schema för kort</th><td>Varje måndag ska en genomgång av en tjänst beställas, även om ingen har larmat.</td><td>Ett uppdrag per planerat tillfälle, med bestämd uppgift och tidszon. Själva klockan behöver ingen agent.</td></tr>
+<tr><th scope="row">Resultat från agent</th><td>En agent går igenom veckans rapporter och bedömer om flera fel har samma orsak.</td><td>Noll eller flera förslag med belägg. Agentens befintliga schema styr när den undersöker. Bara nya relevanta fynd går vidare.</td></tr>
+</tbody></table></div>
+<p><strong>Förslag i editorn.</strong> Under kolumnens Triggers väljer du en regel i arbetsytan, exempelvis ”Fynd från veckogranskningen”. Regeln pekar på agentens ID. Förhandsgranska en tidigare körning, publicera länken och aktivera regeln separat. Visa agent, nästa körning, mottagare och senaste startbeslut åt båda håll. Att koppla loss mottagaren stoppar nya förslag dit. Agentens eget schema kan fortsätta.</p>
+
+<h3 id="byggordning">Arbetsordning och acceptansprov</h3>
+<p>Gör B1 efter B0. Prova sedan en källa i B2. B3 och B4 kan väljas var för sig när inkorgen finns. B5 använder det första fungerande inflödet.</p>
+<div class="step" id="b1"><b class="n">B1</b><div>
+<p><strong>Bygg inkorgen med sparade exempel.</strong> Visa källa, tid, orsak, underlag, mottagande kolumn och föreslaget repo när Git behövs. Ägaren kan avvisa eller bekräfta ett förslag. Kontrollera aktuell status och publicerad regel vid start. Spara en länk mellan händelse, beslut och kort.</p>
+<p>Exempel med påhittade värden · <strong>Kassa, PR 42, revision abc123</strong> → ”Bygget föll efter paketbyte” → Brownfield / Analys → <strong>Starta diagnos</strong> eller <strong>Avvisa</strong>. Visa ”Bygget är grönt igen” om en ny körning löser felet innan någon svarar.</p>
+<p class="quiet"><strong>Prova</strong> lyckat bygge, avslutat fel, återkallad körning, okänd mottagare och två matchande regler. Enbart ett aktuellt, entydigt fel som ägaren godkänner får ge ett kort. Dubbelklick, samtidiga leveranser och omstart mitt i starten ska ge samma kort-ID.</p>
+</div></div>
+<div class="step" id="b2"><b class="n">B2</b><div>
+<p><strong>Anslut en CI-källa med läsrätt.</strong> Läs PR, repo, revision, kontroll, körnings-ID och slutstatus. Börja med manuell avstämning. För lokal drift föreslås därefter utgående pollning. Spara position efter beständig inläsning av varje sida. Hantera tillfälliga fel med ökande väntetid och visa när åtkomsten behöver förnyas.</p>
+<p class="quiet"><strong>Prova</strong> avbrott mellan två sidor, omstart efter vila, spärrad åtkomst och en ny grön körning före godkännande. Stäng det inaktuella förslaget med förklaring. Jämför urvalet med leverantörens lista.</p>
+</div></div>
+<div class="step" id="b3"><b class="n">B3</b><div>
+<p><strong>Lägg till webhook när snabbare besked behövs.</strong> Använd en nåbar, avgränsad HTTPS-mottagare med leverantörens avsändarverifiering, storleksgräns, återspelningsskydd och roterbara nycklar. Kvittera först efter beständig lagring. Läs om status via den betrodda anslutningen. Behandla loggar och PR-text som data.</p>
+<p class="quiet"><strong>Prova</strong> ogiltig avsändare, fel projekt, dubbla och omkastade leveranser samt tappad avisering. Samma fel via webhook och pollning ska ge ett förslag. Återkallad åtkomst ska stoppa starten.</p>
+</div></div>
+<div class="step" id="b4"><b class="n">B4</b><div>
+<p><strong>Koppla agentfynd till inkorgen.</strong> Lägg till ett valfritt, strukturerat resultat för en godkänd agentversion. Varje fynd behöver en stabil referens, sammanfattning och belägg. Spara körnings-ID för spårning. Låt servern validera fyndet och slå upp mottagaren. Vanliga rapporter förblir rapporter. Dela tidsberäkning med ett separat schema för direkta kort om det behövs.</p>
+<p class="quiet"><strong>Prova</strong> tomt svar, två fynd, upprepat fynd nästa vecka, ogiltigt svar, avbruten körning, ändrad agent och bortkopplad kolumn. Kör samma prov med lokal och extern arbetare. Ett misslyckat försök får aldrig skapa kort från ett halvfärdigt svar. Prova även sommartid, missade tillfällen och överlapp.</p>
+</div></div>
+<div class="step" id="b5"><b class="n">B5</b><div>
+<p><strong>Paketera en valfri Brownfield-mall.</strong> Börja med rapporten i B0. Låt tavlans YAML välja mellan avslut, ägarfråga och överlämning. Lägg till rättning först efter beslut om repo, gren och mandat. Låt CI/CD verifiera rätt revision och registrera resultatet på kortet. En återrapportering som misslyckas ska kunna skickas om separat.</p>
+<p class="quiet"><strong>Prova</strong> ett gammalt fel som redan är löst, ett reproducerbart fel och ett uppdrag som kräver ett produktbeslut. Ange gränser för samtidiga jobb, stegbesök och kostnad. Följ tid till beslut, granskningsminuter, kostnad per verifierad åtgärd, återkommande fel och dubbletter mot B0. Besluta om nästa typ av underhåll efter utfallet.</p>
+</div></div>
+
+<h3 id="genomforbarhet">Genomförbarhet · vad behöver ändras?</h3>
+<p><strong>Manuell diagnos går att prova nu.</strong> Den största tekniska risken är att samma arbete startas flera gånger när en källa upprepar en händelse eller servern startar om. Följande gränser framgår av källkoden den 14 december.</p>
+<ul>
+<li><strong>Välj rätt kolumn.</strong> <a href="../src/Kugg.Core/Boards/BoardDefinition.cs">ColumnTrigger och EntryStep</a> skiljer på aktiva och reserverade källor. <code>agent</code> och <code>webhook</code> är reserverade. <a href="../src/Kugg.Core/Boards/TriggerDefinition.cs">TriggerDefinition</a> stöder i dag pollningsregler för ärenden. Utöka validering, schema, redigering och import per källtyp. Matcha en publicerad referens på regelns ID. Två kolumner kan ha olika regler av samma typ. Äldre vilande YAML ska kräva uttrycklig aktivering.</li>
+<li><strong>Säkra kortstarten.</strong> <a href="../src/Kugg.Core/Engine/Cards.cs">Cards.CreateAsync</a> tar i dag emot de aktiva källorna och sparar en tavelversion. En referenslänk ger inget dubblettskydd. Reservera en stabil uppdragsnyckel och spara den även på kortet. Vid avbrott ska en ny start hitta det redan skapade kortet, även efter överlämning. Prova avbrott både före och efter att kortet sparas.</li>
+<li><strong>Skilj leverans från arbete.</strong> Spara leverantörens leverans-ID för transporten. Föreslagen arbetsnyckel för CI är leverantör, organisation, repo, PR, revision och kontroll. Flera körningar för samma nyckel uppdaterar status. Ny revision kräver ny bedömning. En agent som rapporterar samma fel ska hänvisa till samma objekt. Vid oklar identitet får ägaren avgöra.</li>
+<li><strong>Återanvänd agentstödet.</strong> <a href="../src/Kugg.Dashboard/AgentScheduler.cs">AgentScheduler</a> reserverar ett schematillfälle före körning och hoppar över överlapp och missade minuter. <a href="../src/Kugg.Dashboard/AgentExecution.cs">AgentExecution</a> lämnar en rapport och städar körmappen. Spara godkända fynd beständigt ihop med slutresultatet före vidare leverans. Historiken behåller endast tio körningar och kan korta rapporterna. En separat inkorg behöver kunna återuppta leveransen även då.</li>
+<li><strong>Prova med Podman.</strong> I containerläget med externa arbetare behöver en fristående promptagent en kompatibel teamrunner. Den personliga arbetaren som tar vanliga kort fyller en annan roll. Dagens <a href="../src/Kugg.Dashboard/DashboardServer.Routes.cs">test av anslutningar</a> kräver loopback och inbyggd arbetare. Bestäm var CI-läsningen får köras och var läsbehörigheten finns innan B2. Prova även med sovande dator och helt fjärrkörd installation.</li>
+<li><strong>Håll mallen flyttbar.</strong> Beskriv uppgift, tillåtna åtgärder och stoppvillkor i självständiga skills med var sin <code>GUIDE.md</code>. Låt arbetsytan konfigurera källor och tavlan välja steg, modeller och rutter. Kontrollera att en annan tavla kan använda samma skill utan att känna till Brownfield eller kräva en lokal arbetare.</li>
+<li><strong>Begränsa mandatet.</strong> Kräv aktivering för rätt version av regel, källa och mottagare. Kontrollera åtkomst, ägare, arbetare och eventuellt repo på servern. Hämta hemligheter via skyddad konfiguration. Följ <a href="#delad-drift">planen för delad drift</a> och <a href="#drift">isolering</a> före obevakad extern start. En väntande arbetare ska kunna ta samma kort senare.</li>
+<li><strong>Skydda den befintliga PR:n.</strong> Kugg skapar normalt en egen arbetsgren för ett Git-kort. En PR-länk ger ingen rätt att ändra källgrenen. Börja med rapport. För framtida skrivning behöver teamet verifiera grenägare, aktuell commit, tillåtna filer, kontroller och vad som händer om uppdateringsverktyget skriver om grenen.</li>
+</ul>
+<p class="quiet"><strong>Regressioner vid implementation.</strong> Utgå från TriggerTests, StandaloneAgentTests och McpCardTests. Prova nya och återupptagna jobb på en egen tavla med omdöpta steg, egna skills och utan PR. Kontrollera att Jobbsidan och CLI / MCP fortfarande startar rätt kort. Prova skapa, avbryt, pausa, koppla loss och ta bort i samma vy på mobil och dator. Uppdatera handboken, berörda skillguider och kör projektets kontroller för Chrome och Edge.</p>
+
+<div class="panel ask" id="pilotbeslut">
+<h3>Frågor att ställa till ägaren när arbetet börjar</h3>
+<p>Ställ en fråga i taget inför berörd etapp. Spara beslut och datum här. Förslagen nedan är öppna. Börja med B0 även om senare vägval återstår.</p>
+<ol>
+<li><strong>B0 · Vilket repo och vilket byggsystem ska vi prova först?</strong> Välj en tjänst där befintlig CI/CD har både ett lyckat och ett misslyckat paketbyte. Ta reda på om det finns en PR eller enbart ett pipelinejobb.</li>
+<li><strong>B1 · Vad räknas som samma problem hos er?</strong> Föreslaget är ett förslag per revision och kontroll. Om flera kontroller ofta faller av samma orsak kan vi samla dem per uppdatering. Utan PR behövs en stabil identitet för uppdateringen.</li>
+<li><strong>B2–B3 · Hur snabbt behövs besked och var körs Kugg?</strong> Välj utgående avstämning för en lokal pilot. Vid krav på snabb leverans till en skyddad server, prioritera webhook. Bestäm vem som äger anslutningen och om servern eller en utsedd arbetare har tillgång till CI.</li>
+<li><strong>B4 · Ska ett bestämt jobb skapas varje gång eller bara när en agent hittar något?</strong> Prova fynd först om målet är att samla återkommande fel. Ska även ”Run now” få lämna förslag? Föreslaget är förhandsgranskning vid manuell provkörning.</li>
+<li><strong>B5 · Hur långt får fabriken gå själv?</strong> Föreslaget är bekräftad diagnos först. Besluta därefter om automatisk diagnos, separat rättnings-PR eller ändring av befintlig PR. Vem får godkänna och vilka gränser ska gälla för tid, kostnad och försök?</li>
+</ol>
+</div>
 
 <h2 id="connections">Connections och autentisering</h2>
 <p><strong>Första leveransen i källkoden</strong> omfattar anslutningar och regler som teamet kan testa tillsammans. Endast en uttrycklig läsning från den lokala dashboarden kontaktar leverantören. Det går att konfigurera allt utan inloggningsuppgifter. Inget jobb startas.</p>
@@ -167,7 +579,7 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 <div class="alt"><strong>Azure DevOps Services · läsning via REST</strong><p>Välj organisation och projektnamn. Prova med en Microsoft Entra-token för Azure DevOps eller en <a href="https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/pats?view=azure-devops">kortlivad PAT</a> för den organisationen med <em>Work Items (Read)</em>. WIQL söker i projektet på state och tagg.</p></div>
 </div>
 <p><strong>Var hamnar uppgifterna?</strong> Arbetsytans YAML innehåller <code>kind: Connection</code> med identifierare och projekt. Testdialogen håller uppgifterna åtskilda från formuläret och skickar dem till den lokala servern för en läsning. Ingen automatisk inläsning av <code>.env</code>. En ignorerad fil i arbetsytan är fortfarande läsbar för andra processer med filåtkomst. En kopierad arbetsyta får egna inställningar och kräver ny autentisering.</p>
-<h3>Nästa leveranser</h3>
+<h3 id="anslutningsplan">Anslutningar från läsprov till bevakning</h3>
 <div class="step"><b class="n">1</b><div><p><strong>Pilot med riktiga läsrättigheter.</strong> Prova ett projekt per leverantör. Jämför urvalet med teamets faktiska kö, testa återkallad behörighet och kontrollera att felmeddelanden, arbetsytans filer och loggar saknar hemligheter. Prova därefter <em>Importera valt ärende</em> till inkorgen med manuell bekräftelse och dubblettskydd före första jobbstart.</p></div></div>
 <div class="step"><b class="n">2</b><div><p><strong>Connect med organisationens SSO.</strong> För personlig användning planeras <a href="https://developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps/">Atlassian OAuth 3LO</a> och Microsoft Entra i webbläsaren. Visa vilken identitet som används, bekräfta åtkomst och lägg till återkallning. Använd operativsystemets nyckelring lokalt. En ny kopia eller ändrad destination ska kräva en ny koppling.</p></div></div>
 <div class="step"><b class="n">3</b><div><p><strong>Flera team och obevakad körning.</strong> Kräv inloggning i Kugg, åtkomstkontroll per arbetsyta och anslutning, skyddat hemlighetsvalv och revisionslogg. Använd ett avgränsat tjänstekonto hos Atlassian och <a href="https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/service-principal-managed-identity?view=azure-devops">hanterad identitet eller tjänsteidentitet i Entra</a> för Azure DevOps. Prova rotation, återkallning och isolering mellan team. Ingen automatisk övergång från personligt test till schemalagd körning.</p></div></div>
@@ -211,19 +623,7 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 <p class="quiet">Detta är <a href="../src/Kugg.Core/Boards/Enterprise/01-orchestrator.yaml">Enterprise-mallens rutter</a>. Andra tavlor får välja andra steg. Utvärdera Idea och Epic som egna typer för Discovery senare. Piloten kan välja analystavlan direkt genom sin regel.</p>
 <p><strong>Innan automatisk start.</strong> Prova först med en behörig operatör och ett aktivt jobb åt gången. Verifiera <a href="#drift">isolering och åtkomst</a> och kräv ett spårbart startbeslut. Spara Jira-instans, stabilt ärende-ID, uppdrag och godkänd omgång tillsammans med Kugg-kortets identitet. Testa två avläsningar, två vyer, omstart mitt i starten och återkallat godkännande. Samma beställning får ge högst ett jobb. Vid oklar start ska kopplingen stämma av det befintliga kortet innan den försöker igen.</p>
 
-<h3 id="flytt">Distribution från GitHub</h3>
-<p>En ren klon innehåller allt som behövs för att bygga Kugg med .NET och köra det med Aspire.</p>
-<div class="panel verdict"><strong>Genomfört i källkoden</strong>
-<p>Lösningen, testerna och Dockerbygget utgår från mappen med <code>Kugg.slnx</code>. Startskripten kör Kugg.Cli. Kugg.Core bäddar in sina egna skills, riktlinjer och <code>/factory</code>. Tavlorna kan fortsätta använda samma ID:n. Det globalt installerade kommandot <code>kugg</code> söker efter uppdateringar på GitHub vid interaktiv start. Med <code>KUGG_NUGET_FEED=off</code> kan du stänga av kontrollen.</p>
-<p><a href="https://github.com/jnormen/kugg/actions/workflows/build.yml">Build Kugg</a> bygger lösningen inklusive Aspire, kör tester och provinstallerar Kugg.Cli och Kugg.Runner. Båda NuGet-paketen samlas i <code>kugg-nuget</code>. Vanliga körningar använder rökprov i Chrome. Manuellt pushade taggar som börjar med <code>v</code> kör hela Chrome-sviten, som också kan väljas manuellt.</p>
-<p class="quiet">Prov 12 december på macOS. Första försöket med enbart Kugg stoppades av en extern projektreferens, MSB3202. Efter frikopplingen kunde en isolerad kopia hämta beroenden med tom paketcache från NuGet.org, bygga i Release och starta via Aspire. Hälsokontrollen svarade Healthy och MCP listade demotavlan. Podman kunde bygga och starta serverimagen. CLI:t installerades och uppdaterades från lokala testpaket i en separat användarprofil.</p></div>
-<h3>Kontroll inför en ny version</h3>
-<ol>
-<li>Bygg och testa i Release. En godkänd push till huvudgrenens senaste commit publicerar båda verktygen med versionsnummer från GitHub Actions.</li>
-<li>Bygg och testa från en ren klon av repot. Kör <code>aspire run</code> från roten. Kontrollera <code>/health</code>, Workspaces, MCP och ett kort på en egendefinierad tavla före och efter omstart. Prova även Windows.</li>
-<li><a href="../README.md#installation">Installera via NuGet-indexet på GitHub Pages</a> och prova uppdatering från föregående version. Byggartefaktens tidsgräns på 30 dagar gäller enbart kopian i Actions.</li>
-</ol>
-<h3 id="skill-quality">Kvalitetskontroller i Skills <span class="tag">Publicerat i v0.2.30</span></h3>
+<h2 id="skill-quality">Kvalitetskontroller i Skills <span class="tag">Publicerat i v0.2.30</span></h2>
 <p>Skills och Memory har egna menyval. I <a href="workspace.md#check-a-skill">Skills → Quality</a> får den som skriver en skill återkoppling även utan körhistorik. Att öppna, ladda upp eller spara en skill kräver inga modelltokens.</p>
 <ol>
 <li><strong>Validering.</strong> Kugg kontrollerar metadata, relativa Markdown-länkar och beroenden till andra skills. Vyn skiljer fel från råd och uppskattar instruktionernas tokenstorlek lokalt.</li>
@@ -240,169 +640,19 @@ pre { background:var(--card); border:1px solid var(--line); border-radius:10px; 
 <p>Hämta inspiration från <a href="https://github.com/google-research/harness2">Harness²</a>. Prova alternativa kombinationer av instruktioner, skills och modeller på samma uppgift i en isolerad kopia. Jämför kvalitet, omtag och kostnad inom en vald budget.</p>
 <p>Visa förslaget som en ändring av tavlans konfiguration. Ägaren väljer vad som ska publiceras. Pågående kort behåller sin sparade version.</p></div>
 </div>
-<h3 id="serverimage">Samma server lokalt och i drift</h3>
-<p><strong>Förberett för nästa release.</strong> Klicka på versionen vid Kugg för att se serveradress, miljö och körläge. Byggflödet provar en serverimage för Linux AMD64 och ARM64 och publicerar den på GHCR med samma versionsnummer som CLI och runner. Verifiera båda arkitekturerna och anonym hämtning efter första publiceringen.</p>
-<ol>
-<li><strong>Byggt lokalt.</strong> <code>kugg dashboard</code> startar servern i Docker eller Podman och en separat lokal arbetare. Från källkod byggs imagen lokalt. Installerat CLI hämtar motsvarande version. Under <code>server</code> väljer du Local eller Remote för dashboard, CLI och MCP. Prova migrering av befintliga arbetsytor och åtkomst till lokala verktyg som nästa steg.</li>
-<li><strong>Prova hela vägen.</strong> Kör en separat arbetare mot en server utan Git. Kontrollera ett jobb med ändringar, granska sparad diff när arbetaren är offline och återuppta efter omstart. Prova även ett jobb utan repo.</li>
-<li><strong>Förslag för team.</strong> Låt Connections ge åtkomst via GitHub App eller Azure Repos med Entra. Välj tillåtna repon i arbetsytan. Knyt ett jobb till rätt repo, fråga vid tvekan och låt jobb utan repo gå direkt vidare. Kräv identifierade arbetare och begränsa åtkomst per uppdrag före delad drift.</li>
-</ol>
-<p>Se <a href="https://docs.warp.dev/factories/integrations/github/">Warps val av repon</a> och <a href="https://machinist.sh/">Machinists arbetare</a>.</p>
-<h3 id="byte-av-dator">Byt dator mitt i ett jobb</h3>
-<p><strong>Mål.</strong> Kortet ska kunna fortsätta från senast verifierade arbete även när den första datorn är avstängd. Båda datorerna använder samma tillgängliga server. Servern håller kort, beslut och rapporter. Git håller publicerad kod. Varje dator kör sin egen agent i en separat arbetskatalog.</p>
-<div class="scroll"><table>
-<thead><tr><th>Vad hände?</th><th>Vad gör Kugg?</th><th>Vad gör jag?</th></tr></thead>
-<tbody>
-<tr><td>Chatten stängdes</td><td>Bakgrundsarbetaren kan fortsätta.</td><td>Kontrollera dator och senaste kontakt i Jobs.</td></tr>
-<tr><td>Datorn slutade svara</td><td>Kortet visar när tidsgränsen för det aktiva försöket går ut. Därefter kan en matchande arbetare ta nästa försök.</td><td>Starta Kugg på dator B mot samma server. Kontrollera <strong>Jobs → Runners</strong>. Vänta medan dator A fortfarande har rätt att rapportera.</td></tr>
-<tr><td>Kortet är stoppat eller har misslyckats</td><td>Servern prövar ägare, agent och eventuellt repo igen. Ett valt mål finns kvar vid omstart fram till första tilldelning.</td><td>Välj <strong>Resume in CLI</strong> och klistra in kommandot på dator B. Alternativt väljer du <strong>Resume… → Advanced options → Resume on</strong> i dashboarden. Senare steg går via vanlig matchning.</td></tr>
-<tr><td>Opublicerade filer finns på dator A</td><td>En parkopplad personlig arbetare kan återställa senast sparade filändringar på exakt Git-bas. Chatten och nyare ändringar finns kvar på A.</td><td>Aktivera <code>kugg recovery</code> i förväg på A. Säkerhetskopiera nyckeln privat och importera den på B. Kontrollera tiden på kortet.</td></tr>
-</tbody></table></div>
-<p><strong>Byggt för personliga jobb.</strong> En frivillig krypterad kopia sparas hos Kugg efter cirka 30 sekunder och därefter ungefär var femte minut. Gränsen är 4 MiB och sju dagar. Samma server behöver vara nåbar när A är avstängd. Se <a href="workspace.md#how-it-works">flöden och undantag i handboken</a>.</p>
-<h4 id="hamta-och-lamna">Från fabriken till datorn och tillbaka</h4>
-<p><strong>Fungerar i koden nu.</strong> Ett personligt kort står still. Med <strong>Resume in CLI</strong> kopierar du ett kommando som anger server, tavla, kort och tidpunkt för avbrottet. <code>/factory</code> läser kortet och anropar <code>resume_card_here</code> via <code>kugg mcp</code>. Servern kontrollerar att jobbet fortfarande är avbrutet och att datorn matchar. Datorns runner får första försöket. Den rapporterar tillbaka till samma kort. Därefter följer Kugg tavlans YAML.</p>
-<p>En öppen webbsida får ändringar via SignalR. En personlig runner anmäler sig själv genom att fråga servern efter arbete över HTTPS. Kommandot kopplar ihop ett försök med en runner. En öppen flik kan varken identifiera datorns agent eller flytta en körning.</p>
-<div class="scroll"><table>
-<thead><tr><th>Planerat flöde</th><th>1. Välj</th><th>2. Arbeta eller dela</th><th>3. Fortsätt</th></tr></thead>
-<tbody>
-<tr><td>Egen redigering med inspiration från <a href="https://docs.warp.dev/factories/factory-mcp/">Warp Factory MCP</a></td><td>Välj <strong>Work locally</strong> på ett ledigt kort. Reservera försöket så att ingen annan runner startar samtidigt.</td><td>Hämta kortets underlag och verifierad commit till en separat arbetskatalog. Redigera, testa och publicera till kortets gren.</td><td><strong>Return to factory</strong> lämnar SHA, testsvar och kvarvarande arbete på samma kort. Kontrollera försök, repo och exakt commit före fortsatt körning. Vid konflikt, bevara båda versionerna och visa problemet.</td></tr>
-<tr><td>Delad kopia med inspiration från <a href="https://docs.factory.com/factory-app/multiplayer-sessions.md">Factory</a></td><td>Ägaren väljer mottagare och granskar en sammanfattning. Källdatorn måste vara ansluten för att dela opushade ändringar.</td><td>Visa valbara filer och diff. Börja med publicerad kod. Kopiera endast godkända ändringar till en isolerad miljö. Bevara den privata sessionen på dator A.</td><td>Mottagaren godkänner och arbetar i den delade kopian. Knyt resultatet till ursprungskortet med spårbar historik. Bara ett giltigt försök får lämna resultat.</td></tr>
-<tr><td>Dator A är redan borta</td><td>Visa senaste accepterade commit och eventuell tidigare sparad återställningspunkt.</td><td>Visa vad som går att återställa och vad som bara finns på dator A.</td><td>Ägaren väljer att vänta eller fortsätta på dator B från verifierat underlag.</td></tr>
-</tbody></table></div>
-<p><strong>Nästa steg i ordning</strong></p>
-<ol>
-<li><strong>Driftprov med två datorer.</strong> Verifiera M7 med en gemensam privat server, två separata kloner och riktiga Git-behörigheter. Bryt nätet under ett steg, kontrollera sen rapport, serveromstart och återgång till vanlig tilldelning. Prova även en tavla utan repo.</li>
-<li><strong>Identitet och behörigheter.</strong> Knyt varje enhet till ett verifierat konto. Pröva läsning, körning, övertagande och återkallning per arbetsyta. Begränsa vilka datorer och köer som visas. Git-namn och datornamn räcker bara för matchning i en betrodd pilot.</li>
-<li><strong>Manuell redigering och återlämning.</strong> Bygg <a href="#hamta-och-lamna">Work locally → Return to factory</a>. Testa samtidiga anspråk, utgången reservation, oväntad SHA och upprepad återlämning. Behåll beslut om godkännande och merge i fabrikens definition.</li>
-<li><strong>Vidareutveckla återställning.</strong> Prova enhetsbunden nyckellagring, rotation och lokal förhandsvisning av diff före återställning. Verifiera med olika Git-klienter, borttappad nyckel och avbruten uppladdning. Separera fortsatt godkännanden i <strong>Auto checkpoints</strong> från sparade filändringar.</li>
-<li><strong>Överlämning till andra.</strong> Inför <strong>Share a copy</strong>, <strong>Assign to</strong> och <strong>Send to team</strong> först med behörighetskontroll, mottagarens godkännande, historik och test av nekad åtkomst. Skilj på byte av egen dator, ägarbyte och teamkörning.</li>
-</ol>
-<h3 id="delad-drift">Inför delad drift</h3>
-<p><strong>Privat pilot.</strong> En <a href="architecture.md#private-aks-ingress">HTTPS-ingress</a> ger dashboard, MCP och arbetare samma adress. Välj <strong>server → Remote</strong> i <code>kugg</code> och ange adressen en gång. Godkänn personlig körning bara om alla som når servern är betrodda. Byt tillbaka med <strong>Local</strong>. Pågående steg rapporterar klart till sin ursprungliga server. Det går att stänga av fjärrkörning även när servern är nere. Kontrollera att ett kort från <code>/factory</code> syns på samma tavla och att en ansluten arbetare kan hämta det. Prova detta i AKS på ett betrott nät. Inloggning och isolering mellan team återstår.</p>
-<p>Prova följande två delar med Aspire. Teknikvalen är förslag och behöver utvärderas tillsammans med <a href="#lagen">de två driftlägena</a>.</p>
-<div class="pair">
-<div><strong>2. Identitet och behörigheter</strong>
-<p>Utvärdera Keycloak som identitetsleverantör via OpenID Connect (OIDC). Låt Kugg besluta om åtkomst till arbetsytor och tavlor oberoende av leverantör.</p>
-<p>Verifiera användaren i webben och MCP, och ge varje arbetare en egen identitet som kan spärras. Pröva läsning, ändring och administration per arbetsyta och tavla. Begränsa även filer, signaler, sökningar och summeringar på servern.</p>
-<p><strong>Godkänt när</strong> två användare med olika rättigheter ser rätt data även via direktlänkar och API. En spärrad arbetare ska nekas nya uppdrag. En indragen rättighet ska slå igenom även på en öppen anslutning. Se <a href="#drift">säkerhetskraven</a>.</p></div>
-<div class="alt"><strong>3. Databas och återställning</strong>
-<p>Prova PostgreSQL via Entity Framework Core (EF Core) med Npgsql. Behåll filer för lokal drift. Migrera kort, tavelversioner, händelser och uppdrag för delad drift. Spara aviseringsposter i samma transaktion som ändringen. Låt SignalR förmedla att ny data finns.</p>
-<p><strong>Godkänt när</strong> en import och återläsning från backup bevarar historik, rapporter och versionskopplingar. Avbryt mellan sparande och avisering. Efter omstart ska klienterna hitta ändringen och ett väntande kort fortsätta en gång. Se <a href="#lagring">datamodellen</a>.</p></div>
-</div>
-<h2 id="mal">Målbild</h2>
-<p><strong>Ett fristående Kugg i <a href="https://github.com/jnormen/kugg">jnormen/kugg</a>.</strong> Källkod, tester, handbok, mallar, byggverktyg och Aspire ska fungera från en enda klon. <a href="#flytt">Flyttprovet</a> avgör när beroendena är borta.</p>
-<p><strong>Mål för dashboarden.</strong> En produktägare ska kunna hitta ett väntande beslut, se vad som kräver godkännande och svara utan att tappa sitt urval. Nästa användarprov ska även kontrollera att en operatör kan välja rätt tavla och mottagarkolumn på telefon.</p>
-<p><strong>Mål för drift.</strong> Använd <a href="#serverimage">samma versionerade serverimage</a> på utvecklarens dator och i klustret. Arbetaren hämtar kod och skickar tillbaka resultat och diff. Tavlans steg avgör om en pull request eller merge ingår. Git-leverantören kontrollerar rättigheterna.</p>
-<h3>Vad startar jobbet?</h3>
-<div class="pair">
-<div><strong>Manuellt · fungerar i dag</strong><p>Dashboard eller CLI / MCP → vald tavla → markerad ingångskolumn → första steget. Inga anslutningar behövs.</p></div>
-<div class="alt"><strong>Automatiskt · målbild</strong><p>En matchning i Jira eller Azure DevOps, ett verifierat webhook-anrop eller ett schema → behörighetskontroll och dubblettskydd → publicerad mottagare → jobb. Anslutning behövs för att läsa ett externt projekt. Val av repo hör till jobbet.</p></div>
-</div>
-<p>Kolumnen äger länken. Flera källor får starta samma flöde. En trigger beskriver när ett jobb kan börja. Tavlan styr hur arbetet utförs.</p>
-<h3 id="lagen">Förslag till två driftlägen</h3>
-<div class="pair">
-<div><strong>Lokalt på egen dator</strong><p>Starta utan inloggning med filer och en lokal arbetare. Inga konton, Keycloak eller PostgreSQL behövs. Tillåt läget endast när tjänsten är åtkomlig via loopback på en betrodd dator. Behåll kontroller av värd och ursprung.</p></div>
-<div class="alt"><strong>Skyddat på egen dator eller i ett team</strong><p>Kräv verifierad identitet och pröva varje användares och arbetares rättigheter på servern. Använd alltid detta läge vid åtkomst över nätet. Föreslagen utvecklingsmiljö i Aspire omfattar även PostgreSQL och Keycloak.</p></div>
-</div>
-<p><strong>Prova gränsen mellan lägena.</strong> Koppla bort identitetstjänsten och databasen. Det lokala filläget ska fortfarande starta. Neka delad start med avstängd inloggning. Saknad konfiguration eller avbrott i skyddat läge får aldrig öppna anonym åtkomst. Prova också en container med porten publicerad enbart på värddatorns loopback.</p>
-<h3>Gemensam arbetsmodell</h3>
-<p>En Kugg-server kan betjäna flera team. Arbetsytan samlar tavlor, repon och egna skills. Tavlan bestämmer hur arbetet startar och fortsätter. Ett kort sparar sin tavelversion, sina beslut och sitt resultat. Samma modell gäller lokalt och i delad drift.</p>
-<p>En användare ska kunna <a href="#byte-av-dator">fortsätta ett kort på en annan dator</a> utan att byta ägare eller förlora godkänt arbete. Två arbetsytor kan ha var sin <code>dark-factory</code>. Länken <code>/?workspace=demo-workspace#view-jobs</code> väljer sidan. Det fullständiga ID:t <code>demo-workspace/dark-factory</code> väljer tavlan. Vid delad drift ska servern dessutom pröva varje anrop mot användarens eller arbetarens behörigheter.</p>
-<figure>
-<pre class="mermaid" aria-label="Målbild för lokal och skyddad drift från samma Kugg-repo">
-flowchart TD
-  Repo["jnormen/kugg"] --&gt; Aspire["aspire run"]
-  Aspire --&gt; Local["Lokal Kugg-server&lt;br/&gt;Endast egen dator"]
-  Aspire --&gt; Protected["Skyddad Kugg-server&lt;br/&gt;Behörighet per arbetsyta"]
-  Local --- Files["Lokala filer"]
-  Protected --- IdP["OIDC&lt;br/&gt;Förslag · Keycloak"]
-  Protected --- Data["EF Core och Npgsql&lt;br/&gt;PostgreSQL"]
-</pre>
-<figcaption>Föreslagen utvecklingsmiljö. Båda lägena använder samma dashboard, CLI, MCP och körprotokoll för arbetare. Det skyddade läget ska gå att prova på en enda dator.</figcaption>
-</figure>
-<div class="panel verdict"><strong>I dag</strong><p>Den lokala servern använder filer, en kö som återskapas från korten och SignalR för aviseringar. CLI:t startar en container med separat arbetare. Direktstart med <code>kugg serve</code> har en inbyggd arbetare. <a href="#kvar">Nästa steg</a> beskriver vad som krävs för delad drift.</p></div>
-<h2 id="malet">Tio mål och hur vi verifierar dem</h2>
-<p>Användaren bestämmer sin factory i YAML. Samma motor kör egna tavlor med eller utan kodrepo. Tavlans konfiguration styr steg, medlemmar, skills, modeller, triggers och rutter. Ett kort behåller den version det startade med.</p>
-<p class="quiet">Lägg till datum, revision, miljö och observerat resultat vid nya prov. Skilj på automatiserade prov med lokala testagenter och installationer hos ett team.</p>
-<div class="scroll"><table>
-<thead><tr><th>Mål</th><th>Vad ska fungera?</th><th>Vad finns i dag?</th><th>Nästa kontroll</th></tr></thead>
-<tbody>
-<tr id="mal-m1"><th scope="row">M1</th><td>Servern kan köras utan klon eller agent-CLI.</td><td>Containerimagen använder externa arbetare. CLI:t startar en separat arbetare. Podman har tidigare provats på Mac och Windows.</td><td>Kör ett kort med server och utcheckning på olika datorer efter behörighetsprovet.</td></tr>
-<tr id="mal-m2"><th scope="row">M2</th><td>Personliga arbetare använder utvecklarens lokala agent-CLI och repo.</td><td>Personliga kort och teamkort kan styras till olika arbetare. En tavla med <code>repository: none</code> behöver ingen utcheckning.</td><td>Kör uppgifter med och utan Git. Kontrollera vilken arbetare som tog varje steg.</td></tr>
-<tr id="mal-m3"><th scope="row">M3</th><td>MCP kan starta, följa och besvara kort.</td><td><code>kugg mcp</code> förmedlar anrop. <code>wait_card</code> kan strömma förlopp och lämnar tillbaka positionen för nästa anrop.</td><td>Prova Claude Code och Copilot CLI i riktiga sessioner. Notera hur varje klient visar en fråga.</td></tr>
-<tr id="mal-m4"><th scope="row">M4</th><td>Samma fråga kan besvaras i webben och från ett CLI.</td><td>Kortets fråga sparas på servern. Arbetaren kan ta annat arbete medan kortet väntar.</td><td>Svara från båda håll. Kontrollera att bara det första giltiga svaret används och att arbetet fortsätter en gång.</td></tr>
-<tr id="mal-m5"><th scope="row">M5</th><td>Ett workspace avgränsar arbetet i dashboarden.</td><td><code>WorkspaceNavigationTests</code> använder två arbetsytor med samma tavelnyckel. Jobb, tavlor, signaler, inställningar och Guide följer rätt arbetsyta. Reports och Changes finns på kortet.</td><td>Prova <a href="#tavelprov">tavelprovet</a> med egna data. Verifiera separat att servern avvisar otillåten åtkomst.</td></tr>
-<tr id="mal-m6"><th scope="row">M6</th><td>Kugg kan byggas och köras från eget repo.</td><td><code>Kugg.Cli</code> har bland annat <code>run</code>, <code>watch</code>, <code>answer</code>, <code>dashboard</code>, <code>connect</code> och <code>runner</code>. Tavlor skapas i webben eller YAML.</td><td>Genomför <a href="#flytt">startprovet med Aspire</a>. Separata CLI-kommandon för att lista och skapa tavlor återstår i det ursprungliga målet.</td></tr>
-<tr id="mal-m7"><th scope="row">M7</th><td>Accepterat arbete överlever avbrott och <a href="#byte-av-dator">byte av dator</a>.</td><td>Jobs visar arbetare och senaste kontakt. Vid återupptagning kan man välja dator för nästa försök i dashboarden eller via <code>/factory resume here</code>. Tester täcker val av arbetare, omstart, förlorad lease, två kloner, krypterade ändringar före commit, fel nyckel och avbrott kring push.</td><td>Stoppa server och arbetare på olika datorer. Kontrollera kvittens, historik och accepterad commit efter omstart.</td></tr>
-<tr id="mal-m8"><th scope="row">M8</th><td>Flera team kan dela en server med behörigheter och tillförlitliga uppdateringar.</td><td>SignalR, återanslutning och filbaserad lagring finns. Val av serveradress och arbetsyta ger ingen verifierad användaridentitet.</td><td>Genomför <a href="#kvar">behörighets- och databasproven</a>. Molnkörning och Jira följs separat.</td></tr>
-<tr id="mal-m9"><th scope="row">M9</th><td>Samma version fungerar på Mac och Windows, i Chrome och Edge.</td><td>Det finns kompletta lokala sviter och valbara webbläsarsviter i CI. Äldre resultat är daterade i historiken.</td><td>Kör samma revision på båda systemen och redovisa fulla körningar och rökprov var för sig.</td></tr>
-<tr id="mal-m10"><th scope="row">M10</th><td>Handbok, arkitektur och plan beskriver samma produkt.</td><td>Handboken visar arbetsytor, kortstart och konfiguration. Arkitekturen beskriver identiteter, körning och lagring. Planen skiljer på levererat, driftprov och senare funktioner.</td><td>Kontrollera handbokens exempel och diagrammen utan nätverk. Uppdatera vid ändrade API:er, lagring eller behörigheter.</td></tr>
-</tbody></table></div>
 
 <h2 id="prov">Driftprov före bredare användning</h2>
 <p>Verifiera de lokala delarna redan nu. Vänta med prov över flera datorer tills åtkomstkontrollerna är på plats. Anteckna revision, paket, operativsystem, deltagande klienter och kort-ID för varje genomfört prov.</p>
 <h3>Nyinstallation och uppgradering</h3>
 <p>Gör nästa paketprov på två installationer. Starta en från tom volym. På den andra, börja med föregående paket, en följd demo, en ändrad lokal tavla och ett väntande kort. Byt till en version med en synlig malländring. Kontrollera vilken image som faktiskt körs när användaren avböjer respektive accepterar omstart. Registrera versionerna för CLI, serverimage och arbetare.</p>
 <p>Godkänt när den tomma volymen får demon, den uppgraderade demon visar den nya mallen, den lokala tavlan och dess skills finns kvar, och det väntande kortet fortsätter från sin sparade version med tidigare rapporter och beslut. En separat workspace med ogiltig YAML ska visa ett begripligt fel medan de giltiga fortfarande går att öppna. Provet täcker uppdatering och databevarande inför delad drift.</p>
-<h3>Klienter, arbetare och leverans</h3>
+<h3 id="leveransprov">Klienter, arbetare och leverans</h3>
 <ul>
 <li><strong>Klienter.</strong> Kör <code>/factory</code> i Claude Code och Copilot CLI. Följ <code>wait_card</code> till en fråga. Svara från CLI respektive dashboard och kontrollera att kortet fortsätter en gång.</li>
 <li><strong>Två datorer.</strong> Kör utan klon på servern. Låt en annan arbetare ta över från den accepterade versionen efter ett avbrott. Kontrollera samtidigt att arbetsytorna hålls isär.</li>
 <li><strong>Distribution.</strong> Kontrollera CLI-paketet i en tom användarprofil. Verifiera även en separat serverimage och ett arbetarpaket om de ska distribueras.</li>
 <li><strong>Leverans med PR.</strong> För fabriker som använder PR, prova skapande, granskning, policyväntan, merge och sparad diff i ett riktigt testrepo. Skilj på simulerade API-svar och ett verifierat varv hos respektive Git-leverantör.</li>
 </ul>
-<h3 id="senare">Separata produktönskemål</h3>
-<p>Dessa finns kvar i den bredare målbilden. De kan prioriteras separat från den första delade installationen.</p>
-<ul>
-<li id="egen-cli"><strong>Val i CLI och chatt.</strong> Den nya <code>/factory</code>-instruktionen ber användaren välja arbetsyta och vid behov ett anslutet repo utanför Git. Prova den i riktiga agentklienter. I <code>kugg run</code> kan du ange ett fullständigt tavel-ID. Att lista och skapa tavlor direkt i CLI:t är ett separat önskemål.</li>
-<li><strong>Repo och arbetare.</strong> Automatisk upptäckt av repon hos Git-leverantören, en arbetarvy och en kontroll för att lämna över till teamet i webben.</li>
-<li><strong>Molnkörning och ärenden.</strong> Utvärdera val av isolerad molnarbetare per kort. Följ <a href="#arendepilot">ärendepiloten för Jira och Azure Boards</a>. Reserverade triggernamn tar ännu inte emot ärenden.</li>
-<li><strong>Öppna designfrågor.</strong> Hur ska <a href="#delkort">delkort</a> för flera repon följas över arbetsytor med olika behörigheter? Se även <a href="#fria-agenter">frågorna om schemalagda fria agenter</a>.</li>
-</ul>
-<h2 id="fortsatt">Starta lokalt på en ny dator</h2>
-<p>Följ <a href="../README.md#installation">installationsguiden</a> för att installera CLI:t. Kör <code>kugg dashboard</code> för att öppna Workspaces. Kör <code>kugg init</code> för att installera den medföljande chattinstruktionen <code>/factory</code> och ansluta ditt agent-CLI till MCP. Stäng den lokala servern med <code>kugg down</code>.</p>
-<p>Utan global installation kan du köra från katalogen med <code>Kugg.slnx</code>. Välj ett av följande startalternativ.</p>
-<pre>./start.ps1 dashboard   # PowerShell
-./start.sh dashboard    # macOS eller Linux
-aspire run              # AppHost med telemetri</pre>
-<p>Startskripten startar servern i Docker eller Podman på port 5171 och en separat arbetare på datorn. Volymen är beständig. Tidigare lokala arbetsytor ligger kvar separat och flyttas inte automatiskt. Aspire startar Kugg på port 5180. För en <a href="architecture.md#the-server-in-a-container">server i container med separata arbetare</a> bygger du från samma katalog med <code>docker build -t kugg-server .</code></p>
-
-<h3 id="tavelprov">Manuellt prov av tavlan</h3>
-<ol>
-<li>Skapa två arbetsytor med samma tavelnyckel. Öppna dem i var sin flik. Kontrollera att Jobs, Boards, Insights, Guide och Settings visar rätt tavlor, repon och kort efter omladdning. Kontrollera att det går att fälla in och ut menyn.</li>
-<li>Öppna samma arbetsyta i två flikar. Skapa ett kort i Jobs, kontrollera startkolumnen och använd Copy CLI command för att ta över. Besvara en fråga i den andra fliken. Öppna den första igen och kontrollera historiken.</li>
-<li>Gå till Settings → Overview → Edit board. Med en tavla ska editorn visa arbetsytan utan sidolista. Lägg till en andra tavla, byt ordning och kontrollera ordningen i Boards.</li>
-<li>Flytta dashboardens trigger till en annan kolumn i tavlans inställningar och publicera. Nästa kort från dashboarden ska börja där. Starta sedan ett kort med <code>/factory</code> och kontrollera att det går till kolumnen med MCP-triggern.</li>
-<li>Prova ett workspace med två repon och ett nytt workspace utan repo. Kontrollera vilket repo kortet tillhör och att ett kort som behöver ett repo väntar på ägarens svar. Öppna dashboarden från en katalog utanför Git och kontrollera att tavlorna går att nå därifrån.</li>
-</ol>
-<h3 id="produktbeslut">Produktbeslut och öppen designfråga</h3>
-<p>Ett jobb är arbetet som utförs. Kortet är hur jobbet visas på tavlan. Ett workspace äger sina tavlor, skills och repon. Varje kort använder sin sparade tavelversion. På en ny installation följer Demo Workspace mallen Enterprise med Orchestrator, Bug Factory och Dark Factory. Byte till local behåller den installerade kopian. Befintliga workspaces utan ett uttryckligt läge läses som lokala.</p>
-<p><strong>Beslut 9 december — en enda motor, enterprise-tavlor utan repo och automatisk branch-städning:</strong></p>
-<ul>
-<li><strong>Samma motor lokalt och vid delad körning.</strong> Servern använder <code>RunnerQueue</code>. Den lokala standardstarten har en inbyggd arbetare. Med <code>--runners</code> utför externa arbetare stegen.</li>
-<li><strong>Git-repo styrs per tavla (<code>repository: required | none</code>):</strong> I Board Editor sätts detta med en enkel kryssruta (<em>Uses a Git repository</em>), medan <code>board.yaml</code> lagrar namngivet värde så att framtida lägen (t.ex. <code>optional</code> eller greenfield-tavlor som skapar ett nytt repo under resans gång) kan läggas till utan brytande ändringar:
-  <ul>
-  <li><strong><code>repository: none</code></strong> låter ett kort analysera en idé eller ett driftproblem utan Git. Rapporter och filer kan följa med mellan arbetare. Att skapa länkade delkort och läsa externa ärenden ingår i <a href="#discovery">planen för Discovery Factory</a>.</li>
-  <li><strong><code>repository: required</code></strong> ger kortet en arbetskopia och en gren. Vid publicering till en konfigurerad fjärrserver sparas accepterad commit så att nästa arbetare kan fortsätta från rätt version.</li>
-  </ul>
-</li>
-<li><strong>Städning.</strong> Arbetaren tar bort rena arbetskopior när kortet avslutas eller avbryts. Lokala ändringar bevaras. En fjärrgren tas bara bort om den fortfarande pekar på accepterad commit och ingen öppen PR behöver den.</li>
-</ul>
-<p><strong>En agent per kolumn</strong> är en möjlig framtida funktion. A kan spara tillståndet ”klart för granskning”. B kan då reservera kortet och läsa A:s rapport innan arbetet fortsätter. Hur reservationen återtas om B försvinner behöver beslutas innan funktionen byggs. Dagens tavlor använder deklarerade rutter.</p>
-<p>Öppna förslag är ett överordnat kort med ett kort per repo och automatisk aktivering av sparade triggers. <a href="#kvar">Den aktuella arbetsordningen</a> anger vad som är prioriterat.</p>
-<h3 id="felsok">Om det inte fungerar</h3>
-<div class="scroll"><table>
-<tr><th>Det du ser</th><th>Vad det beror på</th><th>Gör så här</th></tr>
-<tr><td>Ditt CLI säger att MCP-servern <code>kugg</code> inte går att nå ("failed to initialize", "error sending request")</td><td>Servern var inte igång när sessionen startade, eller har startats om sedan dess. En session kopplar bara upp sig när den startar.</td><td>Kontrollera att servern svarar: öppna <code>http://localhost:5171</code>. Gör den inte det: kör startskriptet. Koppla sedan upp sessionen igen (<code>/mcp</code> i Claude Code och Copilot CLI, eller starta om sessionen).</td></tr>
-<tr><td>Samma fel, fast sidan öppnas i webbläsaren</td><td>Containern lyssnar bara på <code>127.0.0.1</code>. Ett CLI som bara provar IPv6 för namnet <code>localhost</code> når den inte. Så är det med GitHub Copilot CLI (sett 7 december).</td><td>Byt adressen i CLI:ts MCP-inställning till <code>http://127.0.0.1:5171/mcp</code>. Servern svarar på den sedan 7 december.</td></tr>
-<tr><td>Startskriptet säger att ingen container-motor körs</td><td>Docker eller Podman är inte igång.</td><td>Starta Docker Desktop, eller <code>podman machine start</code>, och kör skriptet igen.</td></tr>
-<tr><td>Kortet visar Waiting for CLI</td><td>Kortet skapades i Jobs och väntar på att någon tar över.</td><td>Klicka på Copy CLI command och klistra in kommandot i ditt agent-CLI.</td></tr>
-<tr><td>Kortet väntar på en arbetare</td><td>Det finns ännu ingen matchande ledig arbetare.</td><td>Kontrollera <code>runner_status</code>, valt CLI, ägare och repo. Kontrollera även arbetarens logg och att rätt utcheckning finns på datorn där den körs.</td></tr>
-<tr><td>Kortet väntar på "någons egen" arbetare och din tar det inte</td><td>Kortet tas av arbetaren vars klon checkar in under samma namn som startade kortet (<code>git config user.name</code>).</td><td>Kontrollera att namnet är detsamma i klonen som i den session som startade kortet.</td></tr>
-<tr><td>Tests &amp; scans faller på ett kort som inte rört koden</td><td>Steget kör repots hela testsvit. Faller den på huvudgrenen faller den för varje kort.</td><td>Laga testerna på huvudgrenen. Kontrollera även eventuella extra testkommandon i tavlans <code>config.md</code>.</td></tr>
-</table></div>
-<div class="note"><strong>Grundprincip: Kugg kör användarens factory.</strong> Steg är YAML och har inga inbyggda roller eller låsta krav. Namn och ordning är användarens val. Strategin definieras av steg, modeller, instruktioner, uttryckligt valda verktyg, triggers, utfall och rutter. Grundmallen är ett redigerbart exempel. Motorn känner bara körprotokollet. <a href="../AGENTS.md">Arkitekturregeln</a> och regressionstester med egna factories ska följas vid varje ändring.</div>
-
 <h3 id="brister">Begränsningar och kontrollpunkter</h3>
 <div class="scroll"><table>
 <tr><th>Område</th><th>Vad</th></tr>
@@ -427,6 +677,35 @@ aspire run              # AppHost med telemetri</pre>
 <tr><td>Dashboarden mot M5</td><td>Vad saknas på varje flik när servern saknar koden?</td></tr>
 </table></div>
 
+<h2 id="fortsatt">Starta lokalt på en ny dator</h2>
+<p>Följ <a href="../README.md#installation">installationsguiden</a> för att installera CLI:t. Kör <code>kugg dashboard</code> för att öppna Workspaces. Kör <code>kugg init</code> för att installera den medföljande chattinstruktionen <code>/factory</code> och ansluta ditt agent-CLI till MCP. Stäng den lokala servern med <code>kugg down</code>.</p>
+<p>Utan global installation kan du köra från katalogen med <code>Kugg.slnx</code>. Välj ett av följande startalternativ.</p>
+<pre>./start.ps1 dashboard   # PowerShell
+./start.sh dashboard    # macOS eller Linux
+aspire run              # AppHost med telemetri</pre>
+<p>Startskripten startar servern i Docker eller Podman på port 5171 och en separat arbetare på datorn. Volymen är beständig. Tidigare lokala arbetsytor ligger kvar separat och flyttas inte automatiskt. Aspire startar Kugg på port 5180. För en <a href="architecture.md#the-server-in-a-container">server i container med separata arbetare</a> bygger du från samma katalog med <code>docker build -t kugg-server .</code></p>
+
+<h3 id="tavelprov">Manuellt prov av tavlan</h3>
+<ol>
+<li>Skapa två arbetsytor med samma tavelnyckel. Öppna dem i var sin flik. Kontrollera att Jobs, Boards, Insights, Guide och Settings visar rätt tavlor, repon och kort efter omladdning. Kontrollera att det går att fälla in och ut menyn.</li>
+<li>Öppna samma arbetsyta i två flikar. Skapa ett kort i Jobs, kontrollera startkolumnen och använd Copy CLI command för att ta över. Besvara en fråga i den andra fliken. Öppna den första igen och kontrollera historiken.</li>
+<li>Gå till Settings → Overview → Edit board. Med en tavla ska editorn visa arbetsytan utan sidolista. Lägg till en andra tavla, byt ordning och kontrollera ordningen i Boards.</li>
+<li>Flytta dashboardens trigger till en annan kolumn i tavlans inställningar och publicera. Nästa kort från dashboarden ska börja där. Starta sedan ett kort med <code>/factory</code> och kontrollera att det går till kolumnen med MCP-triggern.</li>
+<li>Prova ett workspace med två repon och ett nytt workspace utan repo. Kontrollera vilket repo kortet tillhör och att ett kort som behöver ett repo väntar på ägarens svar. Öppna dashboarden från en katalog utanför Git och kontrollera att tavlorna går att nå därifrån.</li>
+</ol>
+<h3 id="felsok">Om det inte fungerar</h3>
+<div class="scroll"><table>
+<tr><th>Det du ser</th><th>Vad det beror på</th><th>Gör så här</th></tr>
+<tr><td>Ditt CLI säger att MCP-servern <code>kugg</code> inte går att nå ("failed to initialize", "error sending request")</td><td>Servern var inte igång när sessionen startade, eller har startats om sedan dess. En session kopplar bara upp sig när den startar.</td><td>Kontrollera att servern svarar: öppna <code>http://localhost:5171</code>. Gör den inte det: kör startskriptet. Koppla sedan upp sessionen igen (<code>/mcp</code> i Claude Code och Copilot CLI, eller starta om sessionen).</td></tr>
+<tr><td>Samma fel, fast sidan öppnas i webbläsaren</td><td>Containern lyssnar bara på <code>127.0.0.1</code>. Ett CLI som bara provar IPv6 för namnet <code>localhost</code> når den inte. Så är det med GitHub Copilot CLI (sett 7 december).</td><td>Byt adressen i CLI:ts MCP-inställning till <code>http://127.0.0.1:5171/mcp</code>. Servern svarar på den sedan 7 december.</td></tr>
+<tr><td>Startskriptet säger att ingen container-motor körs</td><td>Docker eller Podman är inte igång.</td><td>Starta Docker Desktop, eller <code>podman machine start</code>, och kör skriptet igen.</td></tr>
+<tr><td>Kortet visar Waiting for CLI</td><td>Kortet skapades i Jobs och väntar på att någon tar över.</td><td>Klicka på Copy CLI command och klistra in kommandot i ditt agent-CLI.</td></tr>
+<tr><td>Kortet väntar på en arbetare</td><td>Det finns ännu ingen matchande ledig arbetare.</td><td>Kontrollera <code>runner_status</code>, valt CLI, ägare och repo. Kontrollera även arbetarens logg och att rätt utcheckning finns på datorn där den körs.</td></tr>
+<tr><td>Kortet väntar på "någons egen" arbetare och din tar det inte</td><td>Kortet tas av arbetaren vars klon checkar in under samma namn som startade kortet (<code>git config user.name</code>).</td><td>Kontrollera att namnet är detsamma i klonen som i den session som startade kortet.</td></tr>
+<tr><td>Tests &amp; scans faller på ett kort som inte rört koden</td><td>Steget kör repots hela testsvit. Faller den på huvudgrenen faller den för varje kort.</td><td>Laga testerna på huvudgrenen. Kontrollera även eventuella extra testkommandon i tavlans <code>config.md</code>.</td></tr>
+</table></div>
+<div class="note"><strong>Grundprincip: Kugg kör användarens factory.</strong> Steg är YAML och har inga inbyggda roller eller låsta krav. Namn och ordning är användarens val. Strategin definieras av steg, modeller, instruktioner, uttryckligt valda verktyg, triggers, utfall och rutter. Grundmallen är ett redigerbart exempel. Motorn känner bara körprotokollet. <a href="../AGENTS.md">Arkitekturregeln</a> och regressionstester med egna factories ska följas vid varje ändring.</div>
+
 <h3 id="dok">Dokumenten</h3>
 <div class="scroll"><table>
 <tr><th>Dokument</th><th>Innehåll</th></tr>
@@ -437,19 +716,10 @@ aspire run              # AppHost med telemetri</pre>
 <tr><td>Det här dokumentet</td><td>Målet, läget och planen först. Därefter underlaget: grunderna, rekommendationen, kontraktet, hur andra gör och frågorna.</td></tr>
 </table></div>
 
-<h3 id="delarna">Så hänger det ihop</h3>
-<div class="scroll"><table>
-<tr><th>Del</th><th>Vad den gör</th><th>Version 1</th><th>Senare</th></tr>
-<tr><td><strong>Servern</strong></td><td>Dashboarden, MCP, kön och korten. Rör aldrig kod, har ingen klon och inga agent-CLI:er.</td><td>En container (Ubuntu), lokalt eller på en annan server. Data på en volym.</td><td>AKS, PostgreSQL, sidan live med SignalR, inloggning.</td></tr>
-<tr><td><strong>Arbetaren</strong></td><td>Hämtar ett steg från servern, startar agenten, kör verktygen och rapporterar. Ringer ut till servern.</td><td>På utvecklarens dator: startar <code>claude</code>, <code>codex</code> eller <code>copilot</code> utan fönster, i det lokala repot, med den vanliga inloggningen.</td><td>Samma program i en container i molnet, med API-nyckel eller Foundry. Väljs per kort.</td></tr>
-<tr><td><strong>MCP</strong></td><td>Styrytan: starta kort, se vad som händer, få frågor och svara. Pekar på serverns adress.</td><td>I utvecklarens agent-CLI.</td><td>Oförändrat, även när agenterna körs i molnet.</td></tr>
-<tr><td><strong><code>kugg</code></strong></td><td>Fristående CLI med lokal serverstart, MCP-brygga, körning, uppföljning och svar.</td><td>Finns i Kugg.Cli.</td><td>Val av arbetsyta före tavla och repo.</td></tr>
-<tr><td><strong><code>kugg</code></strong></td><td>Startar servern lokalt, ansluter MCP och kan följa kort.</td><td>Byggt.</td><td>Välj en distributionskanal för uppdateringar.</td></tr>
-</table></div>
-<p class="quiet">Vilka verktyg och skills som hanterar en PR eller merge bestäms av tavlan. En egen factory kan helt sakna sådana steg.</p>
 <h2 id="historik">Historik och beslutsunderlag</h2>
 <p><a href="#lagring">Lagring</a> · <a href="#drift">Säkerhet</a> · <a href="#yaml">Tavlor</a> · <a href="#triggers">Ärenden</a> · <a href="#dok">Dokument</a> · <a href="#felsok">Felsökning</a></p>
 <p>Följande daterade anteckningar bevarar tidigare prov och vägval. Beskrivningar av ”i dag” i underlaget från 6–9 december avser läget då. Se <a href="#plan">aktuell status</a> för senare ändringar.</p>
+<p class="jump"><a href="#kvar">Aktuell arbetsplan</a><a href="#grunderna">Grundbegrepp</a><a href="#runner">Runner</a><a href="#kontrakt">Kontrakt</a><a href="#andra">Jämförelser</a><a href="#ideer">Tidigare idéer</a><a href="#ordning">Tidigare ordning</a><a href="#fragor">Frågor 1–20</a></p>
 <h2 id="laget">Utgångsläget den 6 december</h2>
 <p>Kugg fungerar för en utvecklare på en dator. Ett enda program gör allt: håller reda på korten, läser tavlorna, startar agenterna och kör testerna i ditt repo. Allt ligger som filer i mappen <code>Kugg</code> på din dator.</p>
 <figure>
@@ -873,7 +1143,7 @@ sequenceDiagram
 <li><a href="#fragor">Fråga 7</a> har en ny rekommendation, och fråga 17 ett svar om Entra.</li>
 </ul>
 
-<h3>Bestämt 7 december</h3>
+<h3 id="runnerbeslut">Bestämt 7 december</h3>
 <p class="quiet">Du valde de gröna alternativen i R1 till R4. R1 och R4 är byggda, se <a href="#ordning">ordningen</a>.</p>
 <div class="panel q"><h3>R1. Hur kör jag ett kort från /factory?</h3>
 <p>Sessionen skapar kortet. Runnern arbetar i bakgrunden eller i förgrunden för det valda kortet. I båda fallen sköter runnern verktyg och puls medan agenten arbetar.</p>
@@ -965,51 +1235,6 @@ sequenceDiagram
 <div class="step"><b class="n">3</b><div><p><strong>Pulsen bär det sidan visar (inklusive Signals), och svaret bär stopp.</strong> Var femte sekund medan ett steg körs skickar runnern pågående rader, status, tokens, kostnad och en batch med nya <code>ToolSignal</code>-händelser (med försök, löpnummer och reporelativa sökvägar — aldrig filinnehåll eller absoluta sökvägar). Stop eller förlorad lease avbryter körningen direkt. Om <code>maxCostUsd</code> passeras får steget gå klart. Servern sparar resultatet och prövar budgeten innan nästa steg får ett uppdrag. Med kostnadstak väntar kortet på ägarens svar när gränsen nås eller en ny kostnadsuppgift saknas. Vid avslutat steg skickas den filtrerade loggen och diffen mot målgrenen enligt kontraktet ovan.</p><p class="quiet">Varför: i dag läser sidan allt detta och <em>Insights → Signals</em> från kortets mapp och repot på samma disk, och Stop är en fil i kortets mapp. Med <code>ToolSignal</code> i pulsen fortsätter Signals fungera live utan ett fjärde anrop (<code>run_publish</code>), och serverns mottagningstid styr väntetider och tystnadsvarningar.</p><p class="quiet">Medan steget körs visar Logs de senaste raderna och Changes läget vid förra stegets slut.</p></div></div>
 <div class="step"><b class="n">4</b><div><p><strong>Runnern säger vilka agent-CLI:er den har, och profilen styr inloggningen.</strong> Servern sparar vid kortstart om kortet ska köras personligt eller av teamet. Kort från CLI och sida är personliga som standard. Ärendekort och kort som skaparen uttryckligen lämnat till teamet går till teamets runners. Vid varje tilldelning, även efter paus eller avbrott, kontrollerar servern runneridentitet, workspace, tillåtet repo och tillgängligt CLI. För personliga kort måste den registrerade runnerns ägare vara kortets skapare. Ett kort väntar om ingen behörig runner är tillgänglig. Kortet har ett CLI, som i dag (<code>cli</code>). Sidan visar "väntar på en runner med codex". Modellerna följer med som en lista per medlem.</p><p class="quiet"><strong>Auth-profil per runner:</strong> i dag rensar <code>AgentCli</code> API- och Foundry-variabler (<code>ANTHROPIC_API_KEY</code>, <code>CLAUDE_CODE_USE_FOUNDRY</code>, <code>OPENAI_API_KEY</code>, <code>CODEX_API_KEY</code> m.fl.) så den lokala inloggningen används. Det blir nu en explicit profil: på <em>utvecklarens dator</em> rensas nycklarna som i dag; på <em>teamets eller molnets runner</em> släpps konfigurerade team-/Foundry-nycklar uttryckligen igenom (personliga konsumentabonnemang används aldrig på delade maskiner, och lägen som Claude Code <code>--bare</code> kräver API-nyckel).</p><p class="quiet">Inte med: att servern håller reda på vilka modeller varje runner har. Copilot kan inte lista sina modeller, så det går bara att få veta genom att prova. Runnern gör det redan och minns svaret.</p></div></div>
 
-<h2 id="lagring">Lagring</h2>
-<p><strong>Föreslagen modell för delad drift.</strong> Lokal lagring använder filer i dag. Lägg ett gemensamt gränssnitt framför filerna och PostgreSQL. Prova EF Core med Npgsql för databasen. Testa schemamigrering på en tidigare version och import från filer som två separata fall. Bevara hela tavelidentiteten vid migrering. Kortnummer och tavelnycklar kan återkomma i olika arbetsytor.</p>
-<div class="scroll"><table>
-<tr><th>Tabell</th><th>Innehåll</th></tr>
-<tr><td><code>workspace</code></td><td>id, namn</td></tr>
-<tr><td><code>repository</code></td><td>workspace, git-adress, namn</td></tr>
-<tr><td><code>board</code></td><td>workspace, nyckel, aktuell version</td></tr>
-<tr><td><code>board_version</code></td><td>tavla, hash, filerna (i fillager), var den kom ifrån (commit)</td></tr>
-<tr><td><code>card</code></td><td>ett dokument per kort (JSONB) inklusive skapare, personlig körning eller teamkörning, senaste godkända <code>head</code>, <code>baseCommit</code>, fält och <code>sessionId</code> per stegbesök, med versionskolumn (optimistisk samtidighetskontroll så två skrivningar eller samtidiga svar på en fråga inte krockar)</td></tr>
-<tr><td><code>card_event</code></td><td>händelser och signaler, en rad per händelse i stället för att skriva om hela kortet</td></tr>
-<tr><td><code>board_outbox</code></td><td>aviseringar för tavlans livevy (SignalR), skrivna i samma transaktion som kortändringen så kortflyttar och frågor aldrig tappas</td></tr>
-<tr><td><code>assignment</code></td><td>kort, steg, besök, utförarhistorik, lease-id per tilldelning, försök, status, kvittens</td></tr>
-<tr><td><code>artifact</code></td><td>rapporter, loggar och diffar (i fillager, med innehållshash)</td></tr>
-<tr><td><code>memory</code></td><td>stående beslut per tavla, ägarstyrda om <a href="#fragor">fråga 19</a> får det svaret</td></tr>
-</table></div>
-<p class="quiet">Granskningen avrådde från att börja med planens tjugo tabeller. Kortet som ett dokument räcker tills vi vet vilka frågor som ställs mot det. Namnen som lagras byts här: <code>teamId</code> blir workspace, <code>workspaceId</code> blir tavla.</p>
-
-<h2 id="yaml">Tavlornas källor och ägarskap</h2>
-<p><strong>Beslutat och implementerat.</strong> En workspace har en mapp med ett Workspace-dokument. Board, Column, Step, CardType och File kan delas upp på filer eller samlas med <code>---</code>. Flera tavlor kan dela workspace. Mallföljning gäller hela workspacen vid serverstart. I en lokal workspace är det ägarens publicerade dokument som gäller. <code>repository: required</code> eller <code>none</code> på tavlan styr om arbetaren behöver en utcheckning för kortet.</p>
-<p><strong>Underlag för beslutet.</strong> Kubernetes grupperar relaterade resurser i filer med flera dokument. GitHub Actions skiljer på att skapa ett arbetsflöde från en mall och att anropa ett återanvändbart flöde. Argo CD har separata val för automatisk synkronisering, återställning av lokala ändringar och borttagning. För Kugg räcker en uttalad ägare och ett tillfälle för uppdatering: engångsimport för lokala ändringar, omläsning vid serverstart för demon. <a href="https://kubernetes.io/docs/concepts/workloads/management/">Kubernetes</a> · <a href="https://docs.github.com/en/actions/concepts/workflows-and-actions/reusing-workflow-configurations">GitHub Actions</a> · <a href="https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/">Argo CD</a>.</p>
-<h3>Alternativ för framtida teamgranskning</h3>
-<p>Ett versionshanterat tavelrepo är ett möjligt tillägg när ett team behöver PR-granska gemensamma tavlor. Då behöver vi besluta vem som får publicera, hur editorn hanterar samtidiga ändringar och vilken revision som ska kunna återställas. En sådan källa bör leverera samma YAML-dokument till befintlig validering och versionslagring. Tabellen och figuren är tidigare skisser för det beslutet.</p>
-<p>En tavla är YAML och Markdown. I dag ligger filerna i mappen Kugg och ändras i editorn. På en delad server bestämmer den som ändrar tavlan vad som körs på andras kod. Det bör gå att granska, som en pipeline.</p>
-<div class="scroll"><table>
-<tr><th></th><th>A. Bara på servern</th><th>B. I varje kodrepo</th><th>C. Ett tavelrepo per workspace <span class="tag">förslag</span></th></tr>
-<tr><td><strong>Var</strong></td><td>Serverns lagring, ändras i editorn</td><td><code>.kugg/</code> i varje repo, som <code>.github/workflows</code></td><td>Ett eget git-repo med workspacens tavlor</td></tr>
-<tr><td><strong>Granskning</strong></td><td>Ingen diff, bara en logg</td><td>Pull request</td><td>Pull request</td></tr>
-<tr><td><strong>En tavla, många repon</strong></td><td>Ja</td><td>Nej, kopior som glider isär</td><td>Ja</td></tr>
-<tr><td><strong>Ändra utan git</strong></td><td>Ja</td><td>Nej</td><td>Ja: editorn sparar som en gren och ett förslag</td></tr>
-<tr><td><strong>Passar er modell</strong></td><td>Som i dag</td><td>Krockar med att en tavla tar kort för flera repon</td><td>Ja</td></tr>
-</table></div>
-<figure>
-<pre class="mermaid" aria-label="Förslag C: ändring i tavelrepot, granskning, publicering till servern, nya kort på nya versionen">
-flowchart TD
-  Edit["1. Ändra&lt;br/&gt;I Git eller editorn som sparar en gren"] --&gt; Review["2. Granska&lt;br/&gt;PR med kontroll som laddar tavlan och testar rutterna"]
-  Review --&gt; Publish["3. Publicera&lt;br/&gt;Merge skickar en ny tavelversion till servern"]
-  Publish --&gt; Run["4. Kör&lt;br/&gt;Nya kort tar nya versionen, startade kort behåller sin&lt;br/&gt;Versionen pekar på en commit"]
-  Publish --&gt; Invalid["Om tavlan inte går att ladda&lt;br/&gt;Behåll senaste fungerande version"]
-  Config["Tavlans config.md&lt;br/&gt;Extra testkommandon och skyddade sökvägar"] --&gt; Review
-</pre>
-<figcaption>Samma idé som en pipeline: filen granskas, och en körning är låst till den version den startade på. Det bygger vidare på versionerna som redan finns.</figcaption>
-</figure>
-<p>När editorn sparar ett förslag skapar servern gren, commit och pull request via Git-leverantörens API. Integrationen får skrivrätt till tavelrepot och förslagsgrenen. Den skyddade målgrenen följer repots vanliga granskningsregler.</p>
-<p>Med dagens format skulle ett sådant repo kunna innehålla samma workspace-dokument som ägaren redan använder lokalt. En eventuell Git-integration bör bevara deras resurs-ID:n och låta pågående kort läsa sina sparade versioner.</p>
-
 <h2 id="andra">Hur andra gör</h2>
 <p class="quiet">Kontrollerat mot leverantörernas dokumentation 6 december 2026. "Ej bekräftat" betyder att det inte gick att se i en förstahandskälla.</p>
 <div class="scroll"><table>
@@ -1045,43 +1270,6 @@ flowchart TD
 <tr><td>Svar från ärendet <span class="tag">7 dec</span></td><td>Ett svar är en instruktion till agenten. En kommentar i Jira räknas som svar bara när den kommer från en person som får svara på kortet. Därför byggs det efter inloggningen.</td></tr>
 </table></div>
 <p class="quiet">Det äldre förslaget utgick från obevakad körning med godkännanden avstängda. Att märka text som ”data” i prompten räcker inte som säkerhetsgräns. Isoleringen i <a href="#drift">Säkerhet, livevy och drift</a> och en hotmodell ska vara på plats innan första Jira-kopplingen slås på.</p>
-
-<h2 id="drift">Säkerhet, livevy och drift</h2>
-<p>Kraven gäller <a href="#lagen">skyddad drift</a>. Pröva dem även vid lokal utveckling med inloggning. Kraven på isolering av agentkörningar gäller i båda lägena.</p>
-
-<h3>Isolering på teamrunner och vid externa ärenden</h3>
-<p>När en agent körs obemannat utan godkännanden ger en instruktion i prompten eller en egen git-gren ingen säkerhetsgräns i sig. För teamets runner och framtida ärendetriggers gäller fem krav:</p>
-<ul>
-<li><strong>Container per kort:</strong> varje kort körs i en isolerad container som kastas efteråt. Repots godkända inställningar väljer en versionslåst byggavbild med rätt SDK och testverktyg, exempelvis webbläsare. Flera repon kan dela samma avbild.</li>
-<li><strong>Tvåfas-nätverk:</strong> nätverk tillåts under beroenderestore/setup, men stängs av eller brandväggas hårt under själva agentfasen (motsvarande GitHub Agentic Workflows och Codex Cloud).</li>
-<li><strong>Inga server- eller git-tokens i agentprocessen:</strong> runnern sköter själv <code>git fetch</code>/<code>push</code> och anropen mot servern. Agentens underprocess får aldrig servernyckeln eller en push-token i sin miljö.</li>
-<li><strong>Inga auto-laddade repo-hooks eller <code>.mcp.json</code>:</strong> i headless-körning stängs automatisk laddning av repots egna hooks och MCP-servrar av, så obetrodd kod på grenen inte kan köra godtyckliga kommandon vid start.</li>
-<li><strong>Skyddade inställningar.</strong> Hämta skyddade sökvägar och obligatoriska testkommandon från godkända tavelinställningar utanför kortets gren.</li>
-</ul>
-
-<h3>Behörighet, samtidighet och tokens</h3>
-<ul>
-<li><strong>Verifierad identitet styr allt:</strong> workspace-, tavel- och kort-id i en förfrågan är bara uppslagsvärden; servern härleder alltid behörighet från den inloggade användaren eller runnerns nyckel.</li>
-<li><strong>CSRF och skilda tokens:</strong> cookie-inloggad webb kräver CSRF-skydd på skrivningar. Användarens MCP- eller OIDC-token skickas aldrig vidare till GitHub eller Foundry — varje integration har egna avgränsade behörigheter.</li>
-<li><strong>Samtidiga svar:</strong> frågor och kort har en versionskolumn (optimistisk samtidighetskontroll), så två personer som svarar samtidigt inte skriver över varandra.</li>
-</ul>
-
-<h3>Livevy (SignalR) och Signals</h3>
-<p>Den lokala filbaserade servern skickar ett revisionsnummer för ändringar som sker tätt ihop.
-Dashboarden hämtar en ögonblicksbild vid start, ändring och återanslutning. Den delade
-databasversionen ska dessutom uppfylla kraven nedan.</p>
-<ul>
-<li><strong>Ingen tappad ändring vid laddning eller avbrott:</strong> webbläsaren prenumererar på SignalR <em>innan</em> den hämtar nuläget över HTTPS, buffrar händelser under hämtningen och tillämpar nyare kortversioner. Samma avstämning görs efter återanslutning.</li>
-<li><strong>Outbox för kortändringar, tak för pulser:</strong> kortflyttar, resultat och frågor skrivs till <code>board_outbox</code> i samma transaktion som kortändringen och levereras alltid. Visuella <code>ToolSignal</code>-pulser samlas och begränsas per prenumerant — äldre pulser får hoppas över om en tittare halkar efter.</li>
-<li><strong>Behörighet och innehåll:</strong> läsrätt prövas vid prenumeration och återanslutning, och pågående strömmar avslutas om åtkomst dras in. Vid tavelbyte får respektive tittare bara uppgifter om tavlor den får se. SignalR skickar bara resurs-id:n och reporelativa sökvägar — aldrig filinnehåll, absoluta sökvägar eller råa verktygsargument.</li>
-</ul>
-
-<h3>Observabilitet (OpenTelemetry) och vyparitet</h3>
-<ul>
-<li><strong>Loggar från runnern.</strong> Samma filter körs lokalt före både puls och logguppladdning. Skicka strukturerade statusrader från runnern och maskera identifierade hemligheter. Rå terminalutmatning, verktygsargument, miljövariabler och filinnehåll stannar lokalt. Servern kontrollerar kortets läsrätt även vid hämtning av loggar och diffar. Prova med ett testkommando som skriver ut innehållet i en lokal <code>.env</code> och verifiera att värdet saknas i puls, loggartefakt och telemetri.</li>
-<li><strong>Drifttelemetri utan hemligheter:</strong> servern exporterar traces, mätvärden och strukturerade loggar via OTLP (kötid, lease-utgång, omleveranser, fel). Promptar, svarstext, rapporter, råa agenttranskript, terminalutmatning och inloggningstokens får aldrig hamna i driftloggar eller OTLP-attribut. Ett exportavbrott får aldrig blockera en kortövergång.</li>
-<li><strong>Vyparitet bevisad med tester:</strong> varje vy i dagens dashboard — tavlan, <em>Details</em> (kortfält, acceptanskriterier och konversation), <em>Reports</em>, <em>Changes</em>, <em>Runs/Logs</em>, <em>Insights → Signals</em>, <em>Timeline</em>, ruttkartan, kostnads-/besöksgränser, råd från agent och tavelbyte — ska ha sin källa på servern och verifieras med <code>Kugg.Browser.Tests</code> mot den delade servern (inte bara demodata).</li>
-</ul>
 
 <h2 id="ideer">Idéer från "lights-on software factory"</h2>
 <p>Gojko Adzics mall för Claude Code (<a href="https://github.com/gojko/lights-on-software-factory">gojko/lights-on-software-factory</a>, läst 6 december 2026) ställer en "dark factory" (helt automatisk, agenter styr agenter, regler som text, människan dömer i slutet) mot en "lights-on factory" (plan först, plattformen styr, kontroller i kod, människan övervakar). Kugg är redan det senare: rutterna styr, kort stannar i Needs you, och <code>checks</code> är en kontroll i kod. Sex saker i hans lösning är värda att ta in.</p>
@@ -1127,13 +1315,13 @@ databasversionen ska dessutom uppfylla kraven nedan.</p>
 <ul><li class="rec">I tavlan, så en version är komplett</li><li>Refereras som <code>ägare/repo@version</code> (som Warp; utan version laddas senaste)</li></ul></div>
 <div class="panel q"><h3>6. Var ska triggers från ärenden beskrivas?</h3>
 <ul><li class="rec">Eget Trigger-dokument i arbetsytan, referens från kolumnen och separat hantering av hemligheter</li><li>Allt på servern (som Factory, Cursor, Devin)</li></ul></div>
-<div class="panel q"><h3>19. Var ska stående beslut ligga, och vem får spara dem? <span class="tag">7 dec</span></h3>
+<div class="panel q" id="minnesbeslut"><h3>19. Var ska stående beslut ligga, och vem får spara dem? <span class="tag">7 dec</span></h3>
 <p><strong>I dag:</strong> ett svar du sparar med Remember blir en fil i tavlans mapp <code>memory/</code>. Den läses in i varje prompt, också för kort som redan körs.</p>
 <p><strong>Risken på en delad server:</strong> om vem som helst som svarar på ett kort kan skriva stående beslut direkt in i varje framtida prompt kringgår det PR-granskningen av tavlan.</p>
 <ul><li class="rec">På servern per tavla (utanför tavelrepot), men bara <strong>tavlans ägare</strong> får spara eller godkänna ett stående beslut. Andra kan föreslå det.</li><li>I tavelrepot: editorn sparar beslutet som en PR, och det gäller först efter granskning</li></ul>
 <p class="quiet">Besluten styr vad agenterna gör. Välj Memory i sidomenyn och välj tavla för att läsa, ändra eller ta bort beslut.</p></div>
 
-<h3>Om utförarna</h3>
+<h3 id="utforarfragor">Om utförarna</h3>
 <div class="panel q"><h3>7. Hur väljer ett kort utförare?</h3>
 <p>Den som skapar ett kort i CLI:t eller på sidan får personlig körning som standard och kan uttryckligen välja teamets runner. För ärenden används teamets runner. Servern håller fast vid valet även när en dator är avstängd. Se <a href="#k-regler">reglerna för tilldelning</a>.</p></div>
 <div class="panel q"><h3>8. Var kör runnern, och med vems konto hos Claude, Codex eller Copilot?</h3>
@@ -1178,15 +1366,7 @@ databasversionen ska dessutom uppfylla kraven nedan.</p>
 <p><a href="#arendepilot">Pilotförslaget</a> är att en behörig ägare markerar ett prioriterat ärende som startklart. Vilket team, vilket ärendesystem och vilken befintlig tjänst ska ingå i första provet?</p></div>
 
 <div class="panel q" id="fria-agenter"><h3>20. Fria agenter i YAML med schemalagda körningar</h3>
-<p><strong>Önskemål, inte implementerat.</strong> Kunna sätta upp fria agenter i YAML som kan ha egna scheman. Nästa åtgärd är att ställa frågorna nedan till dig, en i taget, och invänta svar innan vi bestämmer lösning, omfattning och plats i arbetsordningen.</p>
-<ul>
-<li>Vad ska en fri agent kunna göra? Exempelvis kontrollera ett state, utföra ett fristående uppdrag, skapa ett jobb eller lämna över arbete till en annan agent?</li>
-<li>Ska agenten kunna köras utan tavla och kort, kopplas till en kolumn eller stödja båda? Hur ska den dela state, resultat och historik med andra agenter och jobb?</li>
-<li>Hur vill du ange schemat: intervall, bestämda tider eller cron, och i vilken tidszon? Ska manuell start och andra triggers också vara möjliga?</li>
-<li>Vad ska hända om en körning fortfarande pågår när nästa ska starta, om en körning misslyckas eller om servern varit avstängd vid den planerade tiden?</li>
-<li>Hur vill du konfigurera modell, instruktioner, verktyg och behörigheter i YAML, och följa, pausa och återuppta agenten i dashboarden?</li>
-</ul>
-<p class="quiet">Följ factoryprincipen: beteende och strategi konfigureras av användaren; inga särskilda agentroller eller kolumnnamn byggs in som krav i motorn. Lägg till acceptanskriterier efter dialogen.</p></div>
+<p><strong>Uppdaterat 14 december.</strong> <a href="workspace.md#standalone-agents">Fristående agenter</a> kan köras manuellt eller via cron med tidszon. Promptagenter kan köras lokalt eller på teamrunner där servern stöder respektive läge. En direkt koppling från resultat till kolumn återstår. Se <a href="#b4">B4</a> och <a href="#pilotbeslut">öppna frågor inför piloten</a>.</p></div>
 
 <p class="quiet">Underlag: <a href="mcp.md">Kugg över MCP</a>, <a href="https://github.com/ardelity/code-factory">ardelity/code-factory</a>.</p>
 </div>
