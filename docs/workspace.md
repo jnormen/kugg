@@ -1058,6 +1058,8 @@ Model IDs start with a letter or digit and may contain letters, digits, dots, un
 
 ### Assign skills and edit their source
 
+To understand a skill you inherited, select it in **Skills** and open **Guide**. Start with the question at the top. The diagram shows what the skill checks and how it reaches its result. The example explains what that means for an actual request. Technical details cover the evidence, files or tools involved. Use **Used in** to find assignments on your boards.
+
 Open **Skills** in the sidebar and choose a board. **Active** shows the version the board would use for each skill ID. **Used in** shows actual assignments. The list identifies each source. **Source** switches between versions. The path above the title follows the selected file. Shared dashboards show paths relative to Kugg home or the repository.
 
 Here, **Orchestrator** is selected, but the **Decision record** skill belongs to **Demo Workspace**. Check **Source** and the path before editing a file other boards share.
@@ -1086,6 +1088,24 @@ agents:
 ```
 
 **Board & skills** groups steps under their board column. Skill nodes show explicit assignments, including a skill used directly as the agent's instructions. The inspector lists additional references found in role Markdown separately. Installed skills stay in the library until assigned or referenced. The map describes configuration. To see what an agent actually did, open its job report.
+
+### Document a reusable skill
+
+The shipped workspace skills include an optional `GUIDE.md` alongside `SKILL.md`. This is the reader's guide shown in the **Guide** tab. The selected version's own files determine what is shown. You can add or edit this Markdown file through **Files**. Keep the guide with the skill when changing its purpose or returning different results.
+
+Use the skill's own `SKILL.md` as the source for its guide. A reader opening **Guide** should be able to answer these questions:
+
+| Question | What the skill explains |
+| --- | --- |
+| When would I use it? | Its task and scope, with a short description in the frontmatter. |
+| What does it need? | The request, files, evidence or tools it uses. Name any required input and explain how to handle its absence when that affects the result. |
+| How does it decide? | Show each meaningful fork in a short diagram. Label the branches with conditions a reader can recognize. For a skill that follows one path, show the steps in order. |
+| When does someone need to respond? | If the skill needs a decision, say who decides, what they are asked and what evidence or options they receive. Give a realistic example. |
+| What comes out? | The report, change or other deliverable, including the meaning of any verdicts and what remains uncertain. |
+
+Use a small decision table or Mermaid diagram when conditions produce different results and prose is hard to follow. Put longer examples and diagrams beside the skill and link them with a relative Markdown link. Update the linked material when the decision changes. A short skill can fit entirely in its entry file.
+
+For example, a mutation check can report that a fault survived, all relevant faults were caught, or the measurement could not finish. Its diagram ends at that judgment. A board that uses the skill assigns the member and maps its reported outcome to a destination or approval in the step YAML. A second board can consume the same judgment differently. The board's **Routes** map shows those transitions.
 
 ### Follow a skill's references
 
@@ -1393,6 +1413,8 @@ The runner checks that the specification supplies the configured fields and each
 ### Change what approve means
 
 On the shipped board, approve means: an agent decides whether the change may merge without a person looking, and the next step merges it. Each part of that sentence is configuration.
+
+For a hosted PR the shipped merge skill finishes at the provider. Its report gives the PR URL and resulting commit. A fully remote run needs no personal checkout. Updating your copy is a separate choice on your computer. For example, on a clean target branch tracking the intended remote branch, `git pull --ff-only` brings a behind-only checkout up to date.
 
 * **Change when the approver asks you.** The `workflow/pr-approve` skill asks the owner about high-risk changes and allows lower-risk changes to proceed when its checks pass. Edit that skill in a local workspace to change the decision criteria.
 * **Approve every merge yourself.** Put an approval on the `APPROVED` route of the `approve` Step document. The card then waits for you between the approver and the merge, and shows the approver's report as the question.

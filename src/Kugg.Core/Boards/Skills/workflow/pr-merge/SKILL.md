@@ -1,6 +1,6 @@
 ---
 name: Merge
-description: "Sync with base, verify PR checks or local branch state, and merge into the base branch."
+description: "Complete the approved merge at its destination and report the resulting commit."
 icon: merge
 models: [sonnet, claude-sonnet-5.5, automatic]
 effort: low
@@ -11,11 +11,13 @@ access: write
 
 Merge the approved branch `{{branch}}` into `{{base}}`.
 
-## Steps
-1. Verify `git status --short` is clean in `{{worktree}}`.
-2. Check if an `origin` remote and an open PR exist:
-   - **With PR (`gh pr` / `az repos pr`):** check PR status, required reviews, and CI checks. If checks pass and policies allow, complete/merge the PR (or enable auto-complete). If policies, reviews, or merge conflicts block completion, return `BLOCKED` with the exact blocker and PR URL.
-   - **Local repository (no remote):** fetch/merge `{{base}}` into `{{branch}}` if behind, confirm no conflicts, and merge `{{branch}}` into `{{base}}` in `{{repo}}`. If there are conflicts or checkout issues, return `BLOCKED`.
+## Hosted pull request
+
+Identify the PR by its recorded URL or ID. Verify the repository, target branch and approved source revision using the hosting provider. Check for an already completed PR before retrying. For an open PR, check required reviews and CI and complete it when policies allow. Report `MERGED` once the provider confirms completion into `{{base}}`, with the PR URL and resulting commit. Report `BLOCKED` with the reason for a missing PR, queued auto-completion or an unconfirmed merge.
+
+## Repository with no remote
+
+For a card delivering to a local Git repository, verify the approved source and merge it into the target in `{{repo_root}}` using the repository's merge policy. Require the target checkout to be clean, on `{{base}}` and outside an ongoing Git operation. Verify that the resulting base contains the approved commit. Report `BLOCKED` when the local merge cannot complete.
 
 ## Choose outcome
 - `MERGED` — PR completed or local merge succeeded.
@@ -26,5 +28,5 @@ Merge the approved branch `{{branch}}` into `{{base}}`.
 ## Merge
 - Result: <MERGED|BLOCKED>
 - Branch: `{{branch}}` → `{{base}}`
-- Details: <merge commit SHA, PR URL, or exact blocker>
+- Details: <merge commit SHA and PR URL when available, or exact blocker>
 ```

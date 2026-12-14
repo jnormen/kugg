@@ -19,4 +19,4 @@ on `{{branch}}`. Respect `{{config}}` and the repository's instructions.
 3. Rerun the same check and a neighbouring case. Preserve the conditions and capture actual results.
    Commit only the intended changes using the assigned workflow/git-commit skill. Leave the worktree clean.
 4. In `{{output}}` record the cause, changed paths, commit, test names or commands, before and after results
-   and any remaining uncertainty by criterion ID. The next steps run full checks and independent verification.
+   and any remaining uncertainty by criterion ID.

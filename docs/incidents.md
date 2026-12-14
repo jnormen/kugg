@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A local checkout made a completed job look unpublished
+
+**What happened.** The owner looked for the change in their local checkout and could not tell whether the job had published it. The report did not make clear that the hosted PR and the developer's checkout have separate state.
+
+**Rule.** Identify a completed hosted merge by its PR URL and resulting commit. Keep synchronization of a personal checkout a separate, explicit action.
+
 ## Runner silence and card type changes were invisible in Signals
 
 **What happened.** The map assigned colours by arrival order and treated a live card as running even when waiting for a worker or when contact had stopped. A quiet server could leave a stale colour visible indefinitely.

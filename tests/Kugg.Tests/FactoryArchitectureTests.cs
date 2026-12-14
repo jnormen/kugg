@@ -40,6 +40,15 @@ public sealed class FactoryArchitectureTests
     }
 
     [Fact]
+    public void EveryInheritedSkillPackagesItsReaderGuide()
+    {
+        var files = KuggSkills.GlobalFiles().Concat(KuggSkills.WorkspaceFiles())
+            .Select(file => file.RelativePath).ToHashSet(StringComparer.Ordinal);
+        foreach (var instruction in files.Where(path => path.EndsWith("/SKILL.md", StringComparison.Ordinal)))
+            Assert.Contains(instruction[..^"SKILL.md".Length] + "GUIDE.md", files);
+    }
+
+    [Fact]
     public void SolutionContainsOnlyProjectsWithinKugg()
     {
         var root = Root;

@@ -1,0 +1,25 @@
+# Will the change still fit its callers?
+
+Design review follows a change across the places that depend on it, including what happens if work stops halfway through.
+
+## What it uses
+
+The change, a real caller, a comparable implementation and the affected saved data or interfaces.
+
+## How it works
+
+```text
+Trace the old and new contract
+             ↓
+Follow a normal call and an interrupted retry
+             ↓
+Report a concrete incompatibility or the limits of the evidence
+```
+
+## Example
+
+If a caller retries a payment after losing its response, the review asks whether the saved state lets it recognize the original payment.
+
+## Technical detail
+
+A finding names the affected interaction, consequence and way to verify a fix. Checks existing ownership, ordering assumptions and compatibility with older consumers.

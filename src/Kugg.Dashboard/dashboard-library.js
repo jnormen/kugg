@@ -8,6 +8,7 @@ const DashboardLibrary = (() => {
   const options = (values, current) => values.map(([key, name]) =>
     `<option value="${esc(key)}" ${key === current ? 'selected' : ''}>${esc(name)}</option>`).join('')
   const mainFile = 'SKILL.md'
+  const guideFile = 'GUIDE.md'
   const noteTemplate = id => `---\ndate: ${new Date().toISOString().slice(0,10)}\n---\n## ${id || 'Short title'}\n\nDecided:\n`
   const skillTemplate = id => `---\nname: ${id || 'my-skill'}\ndescription: Describe when to use this skill.\n---\n\n`
   async function get(path, params, text = false) {
@@ -200,8 +201,9 @@ const DashboardLibrary = (() => {
     function select(item, nextFile, message) {
       selected = item
       markSelection()
-      file = nextFile || mainFile
-      tab = nextFile ? 'Files' : tab === 'Quality' && !message ? 'Quality' : 'Overview'
+      tab = nextFile ? 'Files' : tab === 'Quality' && !message ? 'Quality'
+        : tab === 'Guide' && item.files?.includes(guideFile) ? 'Guide' : 'Overview'
+      file = nextFile || (tab === 'Guide' ? guideFile : mainFile)
       read(message)
     }
     async function read(message) {
@@ -320,7 +322,7 @@ const DashboardLibrary = (() => {
         ? `<label>Source <select aria-label="Skill version">${options(copies.map((s,i) => [s.scope,scopeName(s.scope) + (i ? ' · Overridden' : ' · Active')]),item.scope)}</select></label>`
         : esc(memory ? board.workspaceName : scopeName(item.scope))
       const tabs = memory ? '' : `<div class="lib-tabs" role="group" aria-label="Skill details">
-        ${['Overview','Files','Used in','Quality'].map(name => `<button data-section="${name}" aria-pressed="${tab === name}">${name}${name === 'Quality' && item.quality.errors.length ? ' ('+item.quality.errors.length+')' : ''}</button>`).join('')}</div>`
+        ${['Overview',...(item.files.includes(guideFile) ? ['Guide'] : []),'Files','Used in','Quality'].map(name => `<button data-section="${name}" aria-pressed="${tab === name}">${name}${name === 'Quality' && item.quality.errors.length ? ' ('+item.quality.errors.length+')' : ''}</button>`).join('')}</div>`
       pane.innerHTML = `<div class="lib-head"><div class="lib-title"><h2 tabindex="-1">${esc(title(item))}</h2>
         <button class="btn" data-edit>${buttonLabel('edit',companion ? 'Edit file' : 'Edit ' + noun)}</button></div>
         <div class="lib-meta">${memory ? `<code>${esc(item.id)}</code>` : ''}${sourcePicker}</div>
@@ -336,6 +338,8 @@ const DashboardLibrary = (() => {
         content = `<div class="lib-actions"><button class="btn" data-upload>${buttonLabel('upload','Upload file')}</button>${del}</div>
           <div class="skill-files">${[mainFile,...item.files].map(name => `<button class="btn quiet" aria-pressed="${file === name}" data-file="${esc(name)}">${esc(name)}</button>`).join('')}</div>
           <pre class="lib-code">${esc(source)}</pre>`
+      } else if (tab === 'Guide') {
+        content = `<div class="md skill-guide">${markdown(source,true)}</div>`
       } else if (tab === 'Quality') {
         content = quality(item,use,copies)
       } else if (tab === 'Used in') {
@@ -379,7 +383,8 @@ const DashboardLibrary = (() => {
       }
       for (const button of pane.querySelectorAll('[data-section]')) button.onclick = () => {
         tab = button.dataset.section
-        if (companion) { file = mainFile; read() }
+        const nextFile = tab === 'Guide' ? guideFile : mainFile
+        if (file !== nextFile) { file = nextFile; read() }
         else { draw(); find('[aria-pressed=true]').focus({preventScroll:true}) }
       }
       for (const button of pane.querySelectorAll('[data-file]')) button.onclick = () => { file = button.dataset.file; read() }

@@ -6,6 +6,27 @@ namespace Kugg.Browser.Tests;
 
 public sealed class SkillsLibraryTests(BrowserFixture browser)
 {
+    [Theory]
+    [InlineData(390)]
+    [InlineData(1440)]
+    public async Task InheritedSkillGuideExplainsTheDecisionAndFollowsTheSelectedSkill(int width)
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/#view-skills?skill=workflow/pr-approve");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Guide", Exact = true }).ClickAsync();
+        var guide = page.Locator(".skill-guide");
+        await Expect(guide.Locator("pre")).ToContainTextAsync("APPROVED");
+        await Expect(guide).ToContainTextAsync("database migration");
+        await BrowserLayout.CheckAsync(page, "inherited reader guide");
+        await page.Locator(".lib-item[data-id='workflow/pr-merge']").ClickAsync();
+        await Expect(guide.Locator("pre")).ToContainTextAsync("BLOCKED");
+        await Expect(page.Locator(".lib-path")).ToContainTextAsync("workflow/pr-merge/GUIDE.md");
+        await page.Locator("[data-section=Overview]").ClickAsync();
+        await Expect(page.Locator(".lib-path")).ToContainTextAsync("workflow/pr-merge/SKILL.md");
+    }
+
     [Fact]
     public async Task GlobalSkillDefaultsToWorkspaceCopyOnSharedServer()
     {

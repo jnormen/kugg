@@ -10,7 +10,7 @@ skills: [docs/to-prd]
 
 # Specification — card {{job_id}}
 
-Write `{{job_dir}}/spec.md` so the builder can implement it without guessing and acceptance can verify every criterion.
+Write `{{job_dir}}/spec.md` with sufficient detail to implement the change and verify each criterion.
 
 ## Read
 - `{{job_dir}}/feature.md`, `{{config}}`, and the intake report.
@@ -23,7 +23,7 @@ Include:
 3. **Acceptance criteria** (`AC-1`, `AC-2`, …) — each testable, stating how to verify it (unit test, integration test, command, or inspection).
 4. **Decisions** (`D-1`, …) — only real architecture or contract decisions; omit if none.
 
-Before finalizing, consider how the proposed solution is most likely to fail in use. If that exposes a gap within scope, sharpen the relevant acceptance criterion or its verification method.
+For a behaviour change, identify the first user or caller action that demonstrates the goal. Name the public interface and the expected observation from the request or an existing contract. Look for an existing test, command or inspection in this repository that can distinguish success from a plausible failure. If two outcomes are both plausible and the choice changes what gets built, surface that choice for the owner.
 
 ## Choose outcome
 - `OWNER_APPROVAL_REQUIRED` if scope is uncertain, a part was left out or inferred, business decisions remain, or risk is elevated.

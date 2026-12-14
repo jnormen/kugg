@@ -51,9 +51,11 @@ Pick the three changed lines where a wrong result would matter most: a condition
 Say in the report that the faults were planted by hand and which lines were tried. Three faults are a sample, not a measurement of everything the card changed.
 
 ## Choose outcome
+See the [verdict decision diagram](verdicts.md) for how a completed measurement and an interrupted run differ.
+
 - `PASS` — every fault planted in the card's changed lines was caught, or the only survivors are equivalent, or there was nothing to mutate.
 - `FAIL` — at least one fault in the card's changed lines survived or had no test covering it. Give the builder the file, the line, what was changed and what a test would have to assert to catch it.
-- `UNMEASURED` — the tool could not run to the end. Give the exact command and the error, so the owner can decide whether to fix the setup or switch this step off.
+- `UNMEASURED` — the tool could not run to the end. Give the exact command and the error that prevented measurement.
 
 ## Report (`{{output}}`)
 ```markdown
