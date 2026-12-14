@@ -15,6 +15,7 @@ header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; back
 #about-kugg dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 20px; }
 #about-kugg dt { color: var(--muted); }
 #about-kugg dd { margin: 0; overflow-wrap: anywhere; }
+#about-kugg a { color: var(--accent); }
 .brand .mark { width: 30px; height: 30px; display: block; flex: none; }
 .repo-select { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--sunken); }
 .repo-select select { background: none; border: 0; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }

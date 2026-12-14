@@ -197,7 +197,7 @@ internal sealed partial class LiveChecks
             var token = TestContext.Current.CancellationToken;
             Assert.True((await git.RunAsync(folder.FullName, "init -q -b main", token)).Succeeded);
             var root = (await git.RunAsync(folder.FullName, "rev-parse --show-toplevel", token)).Output.Trim();
-            var workspace = Path.Combine(root, ".kugg", "workspaces", "orbit");
+            var workspace = Path.GetFullPath(Path.Combine(root, ".kugg", "workspaces", "orbit"));
             var row = Find("[data-workspace=orbit]");
             await Expect(Find(".ws-origin").First).ToHaveTextAsync("GLOBAL");
             foreach (var existing in new[] { false, true })

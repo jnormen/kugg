@@ -23,6 +23,7 @@ public sealed class WorktreeRecoveryTests
     {
         using var sample = await SampleRepository.CreateAsync(("fold", "done"));
         var repo = sample.Repo;
+        await Run(repo, "config core.autocrlf false");
         File.WriteAllText(Path.Combine(repo, "old"), "original\n");
         File.WriteAllText(Path.Combine(repo, "gone"), "removed\n");
         File.WriteAllText(Path.Combine(repo, ".gitignore"), "ignored\n");

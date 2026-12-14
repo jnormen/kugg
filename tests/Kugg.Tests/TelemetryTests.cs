@@ -817,7 +817,7 @@ public sealed class TelemetryTests : IDisposable
     public void Render_WritesEverySettingWithItsDefault_SoItCanBeChanged()
     {
         // Arrange
-        var config = RepoConfig.BoardDefaults;
+        var config = RepoConfig.BoardDefaults.ReplaceLineEndings("\n");
 
         // Assert
         Assert.Contains($"- stallWarningSeconds: {RepoConfig.DefaultStallWarningSeconds}\n", config);
