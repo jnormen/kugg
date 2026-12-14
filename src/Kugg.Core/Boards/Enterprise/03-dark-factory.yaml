@@ -37,6 +37,18 @@ spec:
   emptyText: No items
   steps: [edit, build, gate, mutation, acceptance]
 ---
+kind: Column
+board: dark-factory
+id: done
+spec:
+  name: Done
+  description: merged · rejected
+  icon: done
+  color: var(--done)
+  background: "#000000"
+  emptyText: No items
+  states: [merged, rejected, done]
+---
 kind: Step
 board: dark-factory
 id: edit

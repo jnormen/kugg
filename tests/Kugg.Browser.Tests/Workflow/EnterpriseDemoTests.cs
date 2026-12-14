@@ -135,7 +135,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
     }
 
     [Fact]
-    public async Task WorkColumnsShareTheirBoardBackgroundAndNeedsYouStaysDistinct()
+    public async Task WorkColumnsFollowTheirBoardAndFinalColumnsShareABlackTintWithDistinctIcons()
     {
         await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
         await using var context = await browser.NewContextAsync(width: 1600);
@@ -147,7 +147,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         var colours = new HashSet<string>();
         foreach (var row in await rows.AllAsync())
         {
-            var work = row.Locator(".lane:not([aria-label='Needs you'])");
+            var work = row.Locator(".lane:not([aria-label='Needs you'], [aria-label='Rejected'], [aria-label='Done'])");
             var background = await work.First.EvaluateAsync<string>("el => getComputedStyle(el).backgroundColor");
             colours.Add(background);
             foreach (var column in await work.AllAsync())
@@ -155,6 +155,16 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
             await Expect(row.Locator(".lane[aria-label='Needs you']")).Not.ToHaveCSSAsync("background-color", background);
         }
         Assert.Equal(3, colours.Count);
+
+        var rejected = rows.Locator(".lane[aria-label='Rejected']");
+        var done = rows.Locator(".lane[aria-label='Done']");
+        await Expect(rejected).ToHaveCSSAsync("--tint", "#000000");
+        await Expect(done).ToHaveCSSAsync("--tint", "#000000");
+        var finalBackground = await rejected.EvaluateAsync<string>("el => getComputedStyle(el).backgroundColor");
+        Assert.DoesNotContain(finalBackground, colours);
+        await Expect(done).ToHaveCSSAsync("background-color", finalBackground);
+        await Expect(rejected.Locator(".lane-head .ico")).ToHaveCSSAsync("color", "rgb(255, 79, 79)");
+        await Expect(done.Locator(".lane-head .ico")).ToHaveCSSAsync("color", "rgb(108, 140, 255)");
     }
 
     [Fact]

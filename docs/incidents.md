@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## The demo treated Rejected and Done as work columns
+
+**What happened.** The 0.2.51 colour check grouped every column except Needs you with its board. It missed the intended black backgrounds of Rejected and Done and the red Rejected icon.
+
+**Rule.** Compare the final columns separately in the installed Enterprise demo. Verify their shared background and the rendered red and blue icons alongside the inherited work columns.
+
 ## Three demo columns kept their old backgrounds in 0.2.50
 
 **What happened.** The server installed the darker Enterprise board colours, but Triage, Fix and Verify still had explicit backgrounds. The upgrade check only compared board colours, so it missed what users saw.

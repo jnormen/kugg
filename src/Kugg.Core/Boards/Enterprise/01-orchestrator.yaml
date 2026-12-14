@@ -39,7 +39,8 @@ spec:
   name: Rejected
   description: Duplicates and requests outside the agreed scope
   icon: done
-  color: var(--muted)
+  color: var(--stop)
+  background: "#000000"
   emptyText: No rejected cards
   states: [rejected]
 ---
