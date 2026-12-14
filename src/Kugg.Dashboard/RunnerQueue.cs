@@ -138,19 +138,25 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         }
     }
 
-    public bool HasCleanupFor(IReadOnlyList<string>? repositories)
+    public bool HasCleanupFor(RunnerCall runner)
     {
-        lock (_gate) return _cleanups.HasAnyFor(repositories);
+        lock (_gate) return _cleanups.HasAnyFor(runner);
     }
 
-    public List<BranchCleanup> TakeCleanups(IReadOnlyList<string>? repositories)
+    public List<BranchCleanup> TakeCleanups(RunnerCall runner)
     {
-        lock (_gate) return _cleanups.TakeFor(repositories);
+        lock (_gate) return _cleanups.TakeFor(runner);
     }
 
-    public void CompleteCleanup(Guid id)
+    public void CompleteCleanup(Guid id, CheckoutResult? result = null)
     {
-        lock (_gate) _cleanups.Complete(id);
+        BranchCleanup? item;
+        lock (_gate) item = _cleanups.Complete(id, result);
+        if (item?.CardDirectory is not { } folder || result == null) return;
+        var board = new BoardStore(folder);
+        if (board.Find(item.CardId) is { Ended: not null } job && job.Repo == item.Repository
+            && job.Branch == item.Branch && job.StartedBy == item.SyncOwner)
+            board.UpdateJob(item.CardId, card => card.Log(result.Value.Message()));
     }
 
     /// <summary>The next step this runner can run, with a lease on it, or null when none came within
@@ -170,7 +176,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
                 {
                     seen.LastSeen = _clock.GetUtcNow();
                     if (Next(runner, seen) is { } assignment) return assignment;
-                    if (runner.AcceptCleanups && _cleanups.HasAnyFor(runner.Repositories))
+                    if (runner.AcceptCleanups && _cleanups.HasAnyFor(runner))
                         return null;
                     offered = _offered.Task;
                 }

@@ -492,13 +492,20 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.True((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{prCard.Branch}", token)).Succeeded);
     }
 
-    [Fact]
-    public async Task HeadlessServer_EnqueuesCleanup_And_ExternalRunnerDeletesRemoteBranchAndWorktree()
+    [Theory]
+    [InlineData("done", null, false)]
+    [InlineData("done", "done", true)]
+    [InlineData("merged", "none", false)]
+    [InlineData("merged", null, true)]
+    public async Task HeadlessServer_CleansUpAndSyncsOnlyTheConfiguredTerminalState(string terminal, string? setting, bool sync)
     {
         var token = TestContext.Current.CancellationToken;
         Directory.CreateDirectory(_root);
-        var workspace = Workspaces.Create("Headless Team");
-        WriteCustomBoard(workspace, "delivery", BoardDefinition.RepositoryRequired, ("build", "verify"), ("verify", "done"));
+        var workspace = Workspaces.Create("Headless " + Guid.NewGuid().ToString("N"));
+        var folder = WriteCustomBoard(workspace, "delivery", BoardDefinition.RepositoryRequired, ("pack", "ship"), ("ship", terminal));
+        var manifest = Path.Combine(folder, "board.yaml");
+        File.WriteAllText(manifest, File.ReadAllText(manifest).Replace("states: [done,", $"states: [{terminal},"));
+        if (setting != null) File.WriteAllText(Path.Combine(folder, "config.md"), $"## Settings\n- syncCheckoutOn: {setting}\n");
 
         // External runner's own checkout + bare remote (server workspace folder itself has NO .git).
         var remote = Path.Combine(_root, "origin.git");
@@ -508,6 +515,8 @@ public sealed class RepolessBoardTests : IDisposable
         foreach (var cmd in new[] { "init -q -b main", "config user.name Runner", "config user.email runner@example.com", "commit -q --allow-empty -m base", $"clone --bare . \"{remote}\"", $"remote add origin \"{remote}\"" })
             Assert.True((await git.RunAsync(runnerRepo, cmd, token)).Succeeded, cmd);
 
+        Assert.True((await git.RunAsync(runnerRepo, "fetch origin", token)).Succeeded);
+        Assert.True((await git.RunAsync(runnerRepo, "branch --set-upstream-to origin/main", token)).Succeeded);
         await using var dashboard = await McpDashboard.StartAsync(workspace.Folder, runnerLease: TimeSpan.FromMinutes(1));
         using var http = new HttpClient();
         var repoAddress = RepoAddress.Of(runnerRepo)!;
@@ -531,6 +540,11 @@ public sealed class RepolessBoardTests : IDisposable
                 Assert.True((await git.RunAsync(opts.WorkingDirectory, "add out.txt", ct)).Succeeded);
                 Assert.True((await git.RunAsync(opts.WorkingDirectory, "commit -m built", ct)).Succeeded);
             }
+            else
+            {
+                // Simulate the hosting provider advancing main, without changing the personal checkout.
+                Assert.True((await git.RunAsync(opts.WorkingDirectory, "push origin HEAD:refs/heads/main", ct)).Succeeded);
+            }
             return ("OK", "completed");
         });
         var runner = new RemoteRunner(http, dashboard.Server.Url, new ProcessRunner(), NullLogger.Instance)
@@ -546,10 +560,26 @@ public sealed class RepolessBoardTests : IDisposable
         // Run step 2: card finishes -> headless server enqueues cleanup -> next poll drains it.
         Assert.True(await runner.RunOnceAsync(20, token));
         await running.WaitAsync(TimeSpan.FromSeconds(15), token);
+        var delivered = Path.Combine(runnerRepo, "out.txt");
+        Assert.False(File.Exists(delivered));
+        var draft = Path.Combine(runnerRepo, "notes.txt");
+        File.WriteAllText(draft, "personal notes");
         Assert.True(await runner.RunOnceAsync(5, token));
+        Assert.Equal("personal notes", File.ReadAllText(draft));
 
         Assert.False((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{mid.Branch}", token)).Succeeded);
         Assert.False(Directory.Exists(runnerWorktree!));
+        var finished = CardStore.Runtime(workspace.Folder, "delivery").Board.Find(cardId)!;
+        Assert.Equal(terminal, finished.Stage);
+        Assert.True(sync == finished.Events.Any(entry => entry.Text.Contains("Personal checkout updated")),
+            string.Join("\n", finished.Events.Select(entry => entry.Text)) + "\n" + (await git.RunAsync(runnerRepo, "status -sb", token)).Combined);
+        Assert.Equal(sync, File.Exists(delivered));
+        if (sync)
+        {
+            Assert.Equal("built", File.ReadAllText(delivered));
+            Assert.Equal((await git.RunAsync(remote, "rev-parse main", token)).Output,
+                (await git.RunAsync(runnerRepo, "rev-parse HEAD", token)).Output);
+        }
     }
 
     [Fact]

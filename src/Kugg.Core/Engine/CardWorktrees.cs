@@ -1,3 +1,5 @@
+using Kugg.Boards;
+
 namespace Kugg.Engine;
 
 internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
@@ -39,6 +41,34 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
         {
             foreach (var note in notes) card.Log(note);
         });
+    }
+
+    internal async Task<Card> SyncCheckoutAsync(Card job, string configPath, IStepExecutor? executor)
+    {
+        if (job.Ended == null || string.IsNullOrEmpty(job.Repo) || string.IsNullOrEmpty(job.Base)
+            || string.IsNullOrEmpty(job.Branch) || job.Stage is Stage.Failed or Stage.Rejected) return job;
+        Card Note(string message) => workspace.Board.UpdateJob(job.Id, card => card.Log(message));
+        try
+        {
+            if (RepoConfig.Load(configPath).SyncCheckoutOn != job.Stage) return job;
+            if (string.IsNullOrWhiteSpace(job.StartedBy))
+                return Note("Checkout sync skipped: no personal Git owner on this card.");
+            var request = new BranchCleanup(job.Repo, job.Branch, job.Base, job.Id, null)
+                { SyncOwner = job.StartedBy, CardDirectory = workspace.StateDirectory };
+            if (executor != null)
+            {
+                job = Note($"Checkout sync requested for {job.Base} on the starter's personal runner.");
+                executor.RequestCleanup(request);
+                return job;
+            }
+            if (RepoAddress.Of(workspace.Root) == null) return job;
+            using var timeout = new CancellationTokenSource(CheckoutSync.Timeout);
+            return Note((await CheckoutSync.RunAsync(git, workspace.Root, request, timeout.Token)).Message());
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            return Note("Checkout sync failed. Check your personal runner and Git connection.");
+        }
     }
 
     // Keep the remote branch when an open pull request still depends on it.
@@ -85,7 +115,8 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
 
     private async Task<Card> RecordMergeCommitAsync(Card job)
     {
-        if (job.Stage != Stage.Merged || job.MergeCommit != null) return job;
+        // A hosted merge may not have reached this checkout, or another change may already follow it.
+        if (job.Stage != Stage.Merged || job.MergeCommit != null || RepoAddress.Of(workspace.Root) != null) return job;
         var head = await git.RunAsync(workspace.Root, $"rev-parse --verify {job.Base}", CancellationToken.None);
         var sha = head.Succeeded ? head.Output.Trim() : null;
         return sha is { Length: Sha1HexLength }

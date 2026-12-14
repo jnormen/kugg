@@ -4,11 +4,17 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## An automatic pull was promised but only a manual instruction shipped
+
+**What happened.** The server requested branch cleanup after delivery. No runner received a request to update the owner's checkout. The report and the manual pull instructions were mistaken for a working feature.
+
+**Rule.** Test the personal runner against an actual Git remote. Advance its target independently, let the runner poll, then verify the local files, HEAD and card events. Exercise unsafe checkouts, other owners, team runners and restart separately.
+
 ## A local checkout made a completed job look unpublished
 
 **What happened.** The owner looked for the change in their local checkout and could not tell whether the job had published it. The report did not make clear that the hosted PR and the developer's checkout have separate state.
 
-**Rule.** Identify a completed hosted merge by its PR URL and resulting commit. Keep synchronization of a personal checkout a separate, explicit action.
+**Rule.** Identify a completed hosted merge by its PR URL and resulting commit. The personal runner reports checkout synchronization separately. A skipped update leaves the completed delivery intact.
 
 ## Runner silence and card type changes were invisible in Signals
 

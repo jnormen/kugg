@@ -15,7 +15,8 @@ internal sealed class BranchCleanupStore(string directory, TimeProvider clock)
 
     public bool Add(BranchCleanup cleanup)
     {
-        if (_cleanups.Any(c => c.CardId == cleanup.CardId && c.Branch == cleanup.Branch && SameRepository(c.Repository, cleanup.Repository)))
+        if (_cleanups.Any(c => c.CardId == cleanup.CardId && c.Branch == cleanup.Branch && c.SyncOwner == cleanup.SyncOwner
+            && c.CardDirectory == cleanup.CardDirectory && SameRepository(c.Repository, cleanup.Repository)))
             return false;
         Directory.CreateDirectory(directory);
         AtomicFile.Write(CleanupPath(cleanup.Id), JsonSerializer.Serialize(cleanup, BoardJson.Options));
@@ -23,31 +24,32 @@ internal sealed class BranchCleanupStore(string directory, TimeProvider clock)
         return true;
     }
 
-    public bool HasAnyFor(IReadOnlyList<string>? repositories) =>
-        repositories is { Count: > 0 } && _cleanups.Any(item => IsAvailable(item, repositories));
+    public bool HasAnyFor(RunnerCall runner) => _cleanups.Any(item => IsAvailable(item, runner));
 
-    public List<BranchCleanup> TakeFor(IReadOnlyList<string>? repositories)
+    public List<BranchCleanup> TakeFor(RunnerCall runner)
     {
-        if (repositories is not { Count: > 0 }) return [];
-        var matched = _cleanups.Where(item => IsAvailable(item, repositories)).ToList();
+        var matched = _cleanups.Where(item => IsAvailable(item, runner))
+            .Select(item => item with { CardDirectory = null }).ToList();
         var retryAt = clock.GetUtcNow() + TimeSpan.FromMinutes(1);
         foreach (var item in matched) _retryAfter[item.Id] = retryAt;
         return matched;
     }
 
-    public void Complete(Guid id)
+    public BranchCleanup? Complete(Guid id, CheckoutResult? result)
     {
-        if (_cleanups.Find(item => item.Id == id) is not { } item) return;
+        if (_cleanups.Find(item => item.Id == id) is not { } item || (item.SyncOwner != null) != result.HasValue) return null;
         File.Delete(CleanupPath(id));
         _cleanups.Remove(item);
         _retryAfter.Remove(id);
+        return item;
     }
 
     private string CleanupPath(Guid id) => Path.Combine(directory, $"{id:N}.json");
 
-    private bool IsAvailable(BranchCleanup item, IReadOnlyList<string> repositories) =>
+    private bool IsAvailable(BranchCleanup item, RunnerCall runner) =>
         _retryAfter.GetValueOrDefault(item.Id) <= clock.GetUtcNow()
-        && repositories.Any(repo => SameRepository(repo, item.Repository));
+        && runner.Repositories?.Any(repo => SameRepository(repo, item.Repository)
+            && (item.SyncOwner == null || !runner.Team && runner.CheckoutOwners?.GetValueOrDefault(repo) == item.SyncOwner)) == true;
 
     private static bool SameRepository(string left, string right) =>
         string.Equals(RepoAddress.Normalize(left), RepoAddress.Normalize(right), StringComparison.OrdinalIgnoreCase);

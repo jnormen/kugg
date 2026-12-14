@@ -708,6 +708,34 @@ public sealed class BoardEngineTests : IDisposable
         runner.RunWorkflowAsync(new WorkflowRequest("sample", "sample", CardId) { Answer = answer }, TestContext.Current.CancellationToken);
 
     [Fact]
+    public async Task RecoveredDeliveryReceiptUpdatesThePersonalTargetOnlyAfterConfirmedMerge()
+    {
+        var (runner, store) = await CardInMerge(_ => { }, new() { ["merge"] = Verdict.Pending });
+        var token = TestContext.Current.CancellationToken;
+        var git = new GitCli(new ProcessRunner());
+        foreach (var command in new[] { "clone --bare . .git/origin.git", "remote add origin .git/origin.git",
+            "fetch origin", "branch --set-upstream-to origin/main", "switch -c incoming", "commit --allow-empty -m delivered",
+            "push origin HEAD:main", "switch main" })
+            Assert.True((await git.RunAsync(store.Root, command, token)).Succeeded, command);
+        store.Board.UpdateJob(CardId, card =>
+        {
+            card.StartedBy = "factory";
+            card.Repo = RepoAddress.Of(store.Root);
+        });
+        var visit = Directory.CreateDirectory(Path.Combine(store.JobDirectory(CardId), "visit-1")).FullName;
+        File.WriteAllText(Path.Combine(visit, "merge.receipt.json"), """{"Id":"merge","Outcome":"MERGED","Text":"Confirmed."}""");
+        var target = (await git.RunAsync(store.Root, "rev-parse incoming", token)).Output;
+        Assert.NotEqual(target, (await git.RunAsync(store.Root, "rev-parse HEAD", token)).Output);
+
+        var finished = await Run(runner);
+
+        Assert.Equal(Stage.Merged, finished.Stage);
+        Assert.Null(finished.MergeCommit);
+        Assert.Contains(finished.Events, entry => entry.Text.Contains("Personal checkout updated"));
+        Assert.Equal(target, (await git.RunAsync(store.Root, "rev-parse HEAD", token)).Output);
+    }
+
+    [Fact]
     public async Task FollowRoute_KeepsTheAgentsQuestion_When_AStepWithAnAgentWaits()
     {
         // Arrange

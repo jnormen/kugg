@@ -177,7 +177,11 @@ public sealed partial class CardRunner
             var reports = await RunStepAsync(definition, job, step, home, token);
             job = RouteAfter(job, new(definition, board, visited), step, reports);
         }
-        return job.Ended != null ? await _worktrees.ReleaseAsync(job, Executor != null, Executor) : job;
+        if (job.Ended == null) return job;
+        job = await _worktrees.ReleaseAsync(job, Executor != null, Executor);
+        return definition.Board.UsesRepository
+            ? await _worktrees.SyncCheckoutAsync(job, _configPath, Executor)
+            : job;
     }
 
     private sealed record BoardTransfer(string From, string Target, string Home);

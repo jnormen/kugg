@@ -169,8 +169,9 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         HttpResponseMessage taken;
         try
         {
-            taken = await PostAsync("take", new RunnerCall(AcceptCleanups: true, CanPublish: true, Clis: clis, Repositories: [.. repositories.Keys], WaitSeconds: waitSeconds,
-                Owners: Team ? null : await OwnersAsync(repositories.Values, token), Team: Team, RecoveryKeyId: Team ? null : ReadRecoveryKey()?.Id), wake.Token);
+            var owners = Team ? null : await OwnersAsync(repositories.Values, token);
+            taken = await PostAsync("take", CleanupCall(repositories) with { CanPublish = true, Clis = clis, WaitSeconds = waitSeconds,
+                Owners = owners, RecoveryKeyId = Team ? null : ReadRecoveryKey()?.Id }, wake.Token);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested && wake.Changed)
         {
@@ -195,15 +196,21 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         var assignment = JsonSerializer.Deserialize<StepAssignment>(await taken.Content.ReadAsStringAsync(token), BoardJson.Options)
             ?? throw new JsonException("The server sent no assignment.");
         log.StepTaken(assignment.Card, assignment.Step, assignment.Attempt);
-        if (hasCleanups) await RunCleanupsAsync(repositories, token);
+        // Start heartbeats immediately. A network pull can take longer than a step lease.
+        if (hasCleanups) await RunCleanupsAsync(repositories, token, includeSync: false);
         return (assignment, hasCleanups);
     }
 
-    private async Task RunCleanupsAsync(Dictionary<string, string> repositories, CancellationToken token)
+    private RunnerCall CleanupCall(Dictionary<string, string> repositories, bool includeSync = true) =>
+        new(AcceptCleanups: true, Repositories: [.. repositories.Keys], Team: Team,
+            CheckoutOwners: Team || !includeSync ? null : repositories.Where(pair => _names.GetValueOrDefault(pair.Value) != null)
+                .ToDictionary(pair => pair.Key, pair => _names[pair.Value]!));
+
+    private async Task RunCleanupsAsync(Dictionary<string, string> repositories, CancellationToken token, bool includeSync = true)
     {
         try
         {
-            using var response = await PostAsync("cleanup", new RunnerCall(AcceptCleanups: true, Repositories: [.. repositories.Keys]), token);
+            using var response = await PostAsync("cleanup", CleanupCall(repositories, includeSync), token);
             response.EnsureSuccessStatusCode();
             var cleanups = JsonSerializer.Deserialize<List<BranchCleanup>>(await response.Content.ReadAsStringAsync(token), BoardJson.Options) ?? [];
             if (cleanups.Count == 0) return;
@@ -226,17 +233,30 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         if (checkout == null) return;
         try
         {
-            var tree = await git.FindWorktreeForBranchAsync(checkout, cleanup.Branch, token);
-            var local = await git.ReleaseAsync(checkout, tree, cleanup.Branch, cleanup.Base, token);
-            var remote = cleanup.ExpectedHead is { } head
-                ? await branch.DeleteRemoteBranchAsync(checkout, cleanup.Branch, cleanup.Base, head, token) : null;
-            log.CleanupCompleted(cleanup.CardId, cleanup.Branch, local, remote);
-            using var ack = await PostAsync("cleanup", new RunnerCall(CompletedCleanup: cleanup.Id), token);
+            CheckoutResult? result = null;
+            if (cleanup.SyncOwner != null)
+            {
+                if (Team) return;
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+                limit.CancelAfter(CheckoutSync.Timeout);
+                result = await CheckoutSync.RunAsync(git, checkout, cleanup, limit.Token);
+                log.CheckoutSynced(cleanup.CardId, result.Value.Message());
+            }
+            else
+            {
+                var tree = await git.FindWorktreeForBranchAsync(checkout, cleanup.Branch, token);
+                var local = await git.ReleaseAsync(checkout, tree, cleanup.Branch, cleanup.Base, token);
+                var remote = cleanup.ExpectedHead is { } head
+                    ? await branch.DeleteRemoteBranchAsync(checkout, cleanup.Branch, cleanup.Base, head, token) : null;
+                log.CleanupCompleted(cleanup.CardId, cleanup.Branch, local, remote);
+            }
+            using var ack = await PostAsync("cleanup", new RunnerCall(CompletedCleanup: cleanup.Id, CheckoutResult: result), token);
             ack.EnsureSuccessStatusCode();
         }
-        catch (Exception error) when (error is not OutOfMemoryException and not OperationCanceledException)
+        catch (Exception error) when (error is not OutOfMemoryException && !token.IsCancellationRequested)
         {
-            log.CleanupFailed(cleanup.CardId, cleanup.Branch, error);
+            if (cleanup.SyncOwner != null) log.CheckoutSyncFailed(cleanup.CardId);
+            else log.CleanupFailed(cleanup.CardId, cleanup.Branch, error);
         }
     }
 

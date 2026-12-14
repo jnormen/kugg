@@ -21,7 +21,7 @@ internal sealed class RunnerApi(RunnerQueue queue)
             using var gone = CancellationTokenSource.CreateLinkedTokenSource(token, request.HttpContext.RequestAborted);
             var wait = TimeSpan.FromSeconds(Math.Clamp(call.WaitSeconds ?? RunnerQueue.MaxWaitSeconds, 0, RunnerQueue.MaxWaitSeconds));
             var assignment = await q.TakeAsync(call, wait, gone.Token);
-            if (call.AcceptCleanups && q.HasCleanupFor(call.Repositories))
+            if (call.AcceptCleanups && q.HasCleanupFor(call))
                 request.HttpContext.Response.Headers[CleanupsHeader] = "1";
             return assignment is { } found ? Json(found) : (204, "application/json", []);
         }, token);
@@ -31,10 +31,10 @@ internal sealed class RunnerApi(RunnerQueue queue)
         {
             if (call.CompletedCleanup is { } id)
             {
-                q.CompleteCleanup(id);
+                q.CompleteCleanup(id, call.CheckoutResult);
                 return ValueTask.FromResult(Json(new { Accepted = true }));
             }
-            return ValueTask.FromResult(Json(call.AcceptCleanups ? q.TakeCleanups(call.Repositories) : []));
+            return ValueTask.FromResult(Json(call.AcceptCleanups ? q.TakeCleanups(call) : []));
         }, token);
 
     public Task<(int, string, byte[])> PulseAsync(HttpRequest request, CancellationToken token) =>

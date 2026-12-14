@@ -120,6 +120,7 @@ li[id] { scroll-margin-top:78px }
 <li><a href="#produktbeslut">En gemensam motor</a> för egna tavlor, överlämningar och kort med eller utan Git. Pågående kort behåller sin tavelversion. <a href="#mal-m1">M1–M2</a></li>
 <li><a href="#plan">Jobs, MCP och svar från webb eller CLI</a>, SignalR, Signals, Insights, fristående agenter med schema och manuella förhandsgranskningar av ärenden. <a href="#mal-m3">M3–M5</a></li>
 <li><a href="#byte-av-dator">Återupptagning</a> på vald personlig arbetare och valfri krypterad återställning av opublicerade filer. <a href="#mal-m7">M7</a></li>
+<li><a href="runners.md#automatic-personal-checkout-updates">Automatisk lokal synkronisering efter merge</a>. När kortet når <code>merged</code> ber servern den personliga runnern uppdatera målgrenen med <code>git pull --rebase --ff-only</code>. Kortloggen visar resultatet. Tavlan kan välja ett annat sluttillstånd eller stänga av synken med <code>syncCheckoutOn: none</code>. <a href="#paketprov">Driftprov vid uppgradering</a>.</li>
 <li><a href="#skill-quality">Kontroll, skanning och optimering av skills</a> samt <a href="skills.md">läsarguider</a> för de medföljande projektmallarnas skills.</li>
 </ul>
 <h3 id="prio1">1 · Prova nu</h3>
@@ -129,7 +130,7 @@ li[id] { scroll-margin-top:78px }
 <li id="underhall"><div><a href="#b0">Brownfield B0</a><small>Manuellt prov möjligt · M11</small></div>
 <div><p>Jämför ett lyckat paketbyte med ett misslyckat. Låt agenten förklara felet, prova även ofullständig logg och jämför med facit. Mät tid till beslut.</p><small>Behöver ett valt repo och två rensade exempel från CI. <a href="#pilotbeslut">Första frågan</a></small></div></li>
 <li id="paketprov"><div><a href="#prov">Installation och uppgradering</a><small>Byggt, driftprov kvar · M1, M6, M9</small></div>
-<div><p>Prova ren klon, samtidig första start och paketbyte med egen tavla, följd demo och väntande kort. Kontrollera image för båda arkitekturerna och läs tillbaka kortet efter omstart.</p><small>Behöver två paketversioner och tom respektive befintlig volym. <a href="#serverimage">Serverimage</a> · <a href="#fortsatt">Lokal start</a></small></div></li>
+<div><p>Prova ren klon, samtidig första start och paketbyte med egen tavla, följd demo och väntande kort. Kontrollera image för båda arkitekturerna och läs tillbaka kortet efter omstart.</p><p>Vid nästa vanliga leverans efter uppgradering av server och personlig runner, kontrollera att kortloggen visar synkresultatet och att den lokala målgrenen innehåller den bekräftade merge-commiten utan manuell pull.</p><small>Behöver två paketversioner och tom respektive befintlig volym. <a href="#serverimage">Serverimage</a> · <a href="#fortsatt">Lokal start</a></small></div></li>
 <li id="klientprov"><div><a href="#tavelprov">Klienter och leverans</a><small>Byggt, driftprov kvar · M2–M5, M9</small></div>
 <div><p>Kör samma revision på Mac och Windows i Chrome och Edge. Prova Claude Code, Codex och Copilot CLI, telefon, samtidiga svar och ett riktigt PR-flöde. Visa en bekräftad merge och ett stoppat försök.</p><small>Behöver testrepo, två arbetsytor och respektive klient. <a href="#leveransprov">Kontrollpunkter</a></small></div></li>
 <li id="koeprov"><div><a href="#jira-pos">Ärendepilot</a><small>Förhandsgranskning finns</small></div>

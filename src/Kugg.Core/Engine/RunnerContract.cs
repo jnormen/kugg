@@ -84,7 +84,8 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
     string? Assignment = null, string? LeaseId = null, IReadOnlyList<MemberResult>? Results = null,
     Card? State = null, IReadOnlyList<RunnerFile>? Files = null, string? Error = null, string? Home = null,
     IReadOnlyList<string>? Owners = null, bool Team = false, string? PublishedHead = null, bool CanPublish = false, bool RequiresPublication = true, Guid? CompletedCleanup = null, bool AcceptCleanups = false,
-    string? RecoveryKeyId = null, RecoveryPacket? Recovery = null, string? RecoveryStatus = null, long RecoverySequence = 0);
+    string? RecoveryKeyId = null, RecoveryPacket? Recovery = null, string? RecoveryStatus = null, long RecoverySequence = 0,
+    IReadOnlyDictionary<string, string>? CheckoutOwners = null, CheckoutResult? CheckoutResult = null);
 
 /// <summary>The answer to a pulse: <see cref="Stop"/> when the owner stopped the card, so the runner ends the step at once.</summary>
 internal sealed record PulseAnswer([property: System.Text.Json.Serialization.JsonRequired] bool Stop);
@@ -94,4 +95,9 @@ internal sealed record PulseAnswer([property: System.Text.Json.Serialization.Jso
 internal sealed record BranchCleanup(string Repository, string Branch, string Base, string CardId, string? ExpectedHead)
 {
     public Guid Id { get; init; } = Guid.NewGuid();
+
+    // A separate personal update can wait for its owner independently of branch cleanup.
+    public string? SyncOwner { get; init; }
+    // Server-only address for the acknowledgment. Never sent to a runner.
+    public string? CardDirectory { get; init; }
 }

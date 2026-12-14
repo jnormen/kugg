@@ -5,6 +5,12 @@ namespace Kugg.Engine;
 /// <summary>What a runner says while it works. Each entry's text is the line its console shows.</summary>
 internal static partial class RunnerLog
 {
+    [LoggerMessage(EventId = 16, Level = LogLevel.Information, Message = "{Card}: {Result}")]
+    public static partial void CheckoutSynced(this ILogger logger, string card, string result);
+
+    [LoggerMessage(EventId = 17, Level = LogLevel.Warning, Message = "{Card}: personal checkout sync failed and will be retried.")]
+    public static partial void CheckoutSyncFailed(this ILogger logger, string card);
+
     [LoggerMessage(EventId = 15, Level = LogLevel.Warning, Message = "{Card}: recovery save failed. The last acknowledged point is unchanged ({Reason}).")]
     public static partial void RecoverySkipped(this ILogger logger, string card, string reason);
 

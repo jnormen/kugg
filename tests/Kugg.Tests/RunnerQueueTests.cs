@@ -260,6 +260,33 @@ public sealed class RunnerQueueTests
     }
 
     [Fact]
+    public async Task PersonalSyncWaitsForItsOwnerAcrossRestartAndIsIndependentOfCleanup()
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var folder = Path.Combine(sample.Root, "cleanup");
+        var queue = new Kugg.Dashboard.RunnerQueue(cleanupDirectory: folder);
+        var cleanup = new BranchCleanup("repo", "workspace/work", "main", "one", null);
+        var sync = cleanup with { Id = Guid.NewGuid(), SyncOwner = "Test", CardDirectory = sample.Store.StateDirectory };
+        queue.RequestCleanup(cleanup);
+        queue.RequestCleanup(sync);
+        queue.RequestCleanup(sync with { Id = Guid.NewGuid() });
+        var legacy = new RunnerCall(Repositories: ["repo"], Owners: ["Test"], AcceptCleanups: true);
+        Assert.Equal(cleanup, Assert.Single(queue.TakeCleanups(legacy)));
+        queue.CompleteCleanup(cleanup.Id);
+        var personal = legacy with { CheckoutOwners = new Dictionary<string, string> { ["repo"] = "Test" } };
+        Assert.False(queue.HasCleanupFor(legacy));
+        Assert.Empty(queue.TakeCleanups(personal with { Team = true }));
+        Assert.Empty(queue.TakeCleanups(personal with { CheckoutOwners = new Dictionary<string, string> { ["repo"] = "Other", ["elsewhere"] = "Test" } }));
+        Assert.Empty(queue.TakeCleanups(personal with { Repositories = ["elsewhere"] }));
+        Assert.True(queue.HasCleanupFor(personal));
+        Assert.Equal(sync with { CardDirectory = null }, Assert.Single(queue.TakeCleanups(personal)));
+        var restarted = new Kugg.Dashboard.RunnerQueue(cleanupDirectory: folder);
+        Assert.Equal(sync.Id, Assert.Single(restarted.TakeCleanups(personal)).Id);
+        restarted.CompleteCleanup(sync.Id, CheckoutResult.Current);
+        Assert.False(new Kugg.Dashboard.RunnerQueue(cleanupDirectory: folder).HasCleanupFor(personal));
+    }
+
+    [Fact]
     public async Task CleanupSurvivesALostResponseAndServerRestartUntilAcknowledged()
     {
         using var sample = await SampleRepository.CreateAsync(("work", "done"));
@@ -267,13 +294,14 @@ public sealed class RunnerQueueTests
         var queue = new Kugg.Dashboard.RunnerQueue(cleanupDirectory: folder);
         var cleanup = new BranchCleanup("repo", "workspace/work", "main", "one", new string('a', 40));
         queue.RequestCleanup(cleanup);
-        Assert.Equal(cleanup, Assert.Single(queue.TakeCleanups(["repo"])));
-        Assert.Empty(queue.TakeCleanups(["repo"]));
+        var runner = new RunnerCall(Repositories: ["repo"]);
+        Assert.Equal(cleanup, Assert.Single(queue.TakeCleanups(runner)));
+        Assert.Empty(queue.TakeCleanups(runner));
         var restarted = new Kugg.Dashboard.RunnerQueue(cleanupDirectory: folder);
-        Assert.Equal(cleanup, Assert.Single(restarted.TakeCleanups(["repo"])));
+        Assert.Equal(cleanup, Assert.Single(restarted.TakeCleanups(runner)));
         restarted.CompleteCleanup(cleanup.Id);
         restarted.CompleteCleanup(cleanup.Id);
-        Assert.Empty(new Kugg.Dashboard.RunnerQueue(cleanupDirectory: folder).TakeCleanups(["repo"]));
+        Assert.Empty(new Kugg.Dashboard.RunnerQueue(cleanupDirectory: folder).TakeCleanups(runner));
     }
 
     [Fact]

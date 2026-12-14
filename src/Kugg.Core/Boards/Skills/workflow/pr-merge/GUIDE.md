@@ -24,4 +24,4 @@ On a hosted project, approving a PR or enabling auto-complete is still short of 
 
 ## Technical detail
 
-Hosted merge completes at the provider. A personal checkout is synchronized separately. Local-only delivery verifies the target branch, clean checkout and resulting commit. Retries check whether the PR already merged.
+Hosted merge completes at the provider. The skill needs no personal checkout. The board can request an automatic update on the starter’s personal runner after the card ends. Check the card events for the separate sync result. Local-only delivery verifies the target branch, clean checkout and resulting commit. Retries check whether the PR already merged.

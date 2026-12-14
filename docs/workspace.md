@@ -1414,7 +1414,7 @@ The runner checks that the specification supplies the configured fields and each
 
 On the shipped board, approve means: an agent decides whether the change may merge without a person looking, and the next step merges it. Each part of that sentence is configuration.
 
-For a hosted PR the shipped merge skill finishes at the provider. Its report gives the PR URL and resulting commit. A fully remote run needs no personal checkout. Updating your copy is a separate choice on your computer. For example, on a clean target branch tracking the intended remote branch, `git pull --ff-only` brings a behind-only checkout up to date.
+The shipped merge skill reports the PR URL and resulting commit once the provider confirms the merge. Its route ends the card in `merged`. The board’s `syncCheckoutOn` setting then requests an automatic `git pull --rebase --ff-only` on the starter’s personal runner. Approving a change or waiting for the provider leaves the checkout alone. A fully remote run can finish while the personal runner is offline. Check the card events for the separate [checkout update and reasons it may be skipped](runners.md#automatic-personal-checkout-updates).
 
 * **Change when the approver asks you.** The `workflow/pr-approve` skill asks the owner about high-risk changes and allows lower-risk changes to proceed when its checks pass. Edit that skill in a local workspace to change the decision criteria.
 * **Approve every merge yourself.** Put an approval on the `APPROVED` route of the `approve` Step document. The card then waits for you between the approver and the merge, and shows the approver's report as the question.
@@ -1457,6 +1457,7 @@ Agents discover build and test commands in the repository selected for the card.
 | `## Settings` → `stallWarningSeconds` | Default `300`. Seconds without agent output before the dashboard warns. |
 | `## Settings` → `stallTimeoutMinutes` | Default `20`. Minutes without agent output before the runner stops the stalled call. |
 | `## Settings` → `repeatLimit` | Default `12`. Identical calls in a row before the runner stops an agent as going in circles. `0` turns the check off. |
+| `## Settings` → `syncCheckoutOn` | Default `merged`, including existing boards. Set the exact terminal state that represents completed delivery on this board, or `none` to disable. Applies to repository boards. Failed, rejected and cancelled cards never request a pull. |
 
 ## Try a board change
 

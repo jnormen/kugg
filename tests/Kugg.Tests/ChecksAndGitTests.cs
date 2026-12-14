@@ -375,6 +375,51 @@ public sealed class ChecksAndGitTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task PersonalSyncProtectsLocalChangesAndNeverRewritesPrivateCommits()
+    {
+        var token = TestContext.Current.CancellationToken;
+        Write("file.txt", "original");
+        var git = await RepoWithFirstCommit();
+        await Git(git, "clone --bare . .git/origin.git");
+        await Git(git, "remote add origin .git/origin.git");
+        await Git(git, "fetch origin");
+        await Git(git, "branch --set-upstream-to origin/main");
+        var request = new BranchCleanup(RepoAddress.Of(_root)!, "card", "main", "one", null) { SyncOwner = "factory" };
+        Task<CheckoutResult> Sync() => CheckoutSync.RunAsync(git, _root, request, token);
+        Assert.Equal(CheckoutResult.WrongCheckout, await CheckoutSync.RunAsync(git, _root, request with { SyncOwner = "other" }, token));
+        Assert.Equal(CheckoutResult.WrongCheckout, await CheckoutSync.RunAsync(git, _root, request with { Repository = "other" }, token));
+        await Git(git, "config kugg.syncCheckout false");
+        Assert.Equal(CheckoutResult.Disabled, await Sync());
+        await Git(git, "config --unset kugg.syncCheckout");
+        Assert.Equal(CheckoutResult.Current, await Sync());
+        await Git(git, "switch -c incoming");
+        Write("new.txt", "incoming");
+        await Git(git, "add new.txt");
+        await Git(git, "commit -m delivery");
+        await Git(git, "push origin HEAD:main");
+        Assert.Equal(CheckoutResult.WrongBranch, await Sync());
+        await Git(git, "switch main");
+        await Git(git, "branch --unset-upstream");
+        Assert.Equal(CheckoutResult.WrongUpstream, await Sync());
+        await Git(git, "branch --set-upstream-to origin/main");
+        Write(".git/BISECT_START", "main");
+        Assert.Equal(CheckoutResult.Busy, await Sync());
+        File.Delete(Path.Combine(_root, ".git", "BISECT_START"));
+        Write("new.txt", "private draft");
+        Assert.Equal(CheckoutResult.Dirty, await Sync());
+        Assert.Equal("private draft", File.ReadAllText(Path.Combine(_root, "new.txt")));
+        File.Delete(Path.Combine(_root, "new.txt"));
+        Write("file.txt", "private edits");
+        Assert.Equal(CheckoutResult.Dirty, await Sync());
+        Assert.Equal("private edits", File.ReadAllText(Path.Combine(_root, "file.txt")));
+        await Git(git, "commit -am private");
+        var head = await git.CleanHeadAsync(_root, token);
+        Assert.Equal(CheckoutResult.Diverged, await Sync());
+        Assert.Equal(head, await git.CleanHeadAsync(_root, token));
+        Assert.Equal("main", await git.CurrentBranchAsync(_root, token));
+    }
+
     /// <summary>Make the test folder a repo on <c>main</c> with one commit of what the test has written.</summary>
     private async Task<GitCli> RepoWithFirstCommit()
     {
