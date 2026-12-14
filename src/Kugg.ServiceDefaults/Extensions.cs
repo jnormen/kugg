@@ -1,10 +1,10 @@
-using System.Reflection;
 using Kugg.Engine;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -21,11 +21,11 @@ public static class Extensions
     private const string AlivenessEndpointPath = "/alive";
     private const string ServiceName = "kugg-server";
 
-    /// <summary>The MCP SDK's spans and its operation and session durations.</summary>
-    private const string ModelContextProtocol = "Experimental.ModelContextProtocol";
-
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
+        // The SDK prints the raw, client-supplied tool name and exception. McpTelemetry
+        // records the matched name and failure even when telemetry export is disabled.
+        builder.Logging.AddFilter<ConsoleLoggerProvider>("ModelContextProtocol", LogLevel.None);
         builder.ConfigureOpenTelemetry();
         builder.Services.AddHealthChecks().AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
         builder.Services.AddServiceDiscovery();
@@ -39,38 +39,33 @@ public static class Extensions
 
     public static TBuilder ConfigureOpenTelemetry<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
-        builder.Logging.AddOpenTelemetry(logging =>
-        {
-            logging.IncludeFormattedMessage = true;
-            logging.IncludeScopes = true;
-        });
+        string? Read(string key) => builder.Configuration[key];
+        if (string.Equals(Read("OTEL_SDK_DISABLED"), "true", StringComparison.OrdinalIgnoreCase)) return builder;
+        TelemetrySetup.Logging(builder.Logging);
 
         builder.Services.AddOpenTelemetry()
-            // Aspire names the service it runs. On its own (a container) Kugg says who it is.
-            .ConfigureResource(resource =>
-            {
-                if (string.IsNullOrWhiteSpace(builder.Configuration["OTEL_SERVICE_NAME"]))
-                    resource.AddService(ServiceName, serviceVersion: Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3));
-            })
-            .WithMetrics(metrics => metrics
-                // A slow step or an expensive agent run points at the trace it was measured in.
-                .SetExemplarFilter(ExemplarFilterType.TraceBased)
-                .AddMeter(KuggTelemetry.Name, ModelContextProtocol)
+            .ConfigureResource(resource => TelemetrySetup.Describe(resource, ServiceName, "server", Read))
+            .WithMetrics(metrics => TelemetrySetup.Metrics(metrics)
+                // MCP SDK exemplars can still carry discarded dimensions such as an untrusted
+                // tool name. Measure the registered tool at the handler boundary instead.
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation())
-            .WithTracing(tracing => tracing
-                .AddSource(KuggTelemetry.Name, ModelContextProtocol)
+            .WithTracing(tracing => TelemetrySetup.Tracing(tracing)
+                .AddSource(KuggTelemetry.McpSource)
                 .AddAspNetCoreInstrumentation(options =>
                     // The page polls every couple of seconds and Aspire asks for health: neither is a trace worth keeping.
                     options.Filter = context =>
                         !context.Request.Path.StartsWithSegments(HealthEndpointPath)
                         && !context.Request.Path.StartsWithSegments(AlivenessEndpointPath)
                         && !context.Request.Path.StartsWithSegments("/api/boards")
+                        && !context.Request.Path.StartsWithSegments("/api/runner/take")
+                        && !context.Request.Path.StartsWithSegments("/api/runner/pulse")
                         && !context.Request.Path.StartsWithSegments("/api/tab"))
-                .AddHttpClientInstrumentation());
+                .AddHttpClientInstrumentation(options => options.FilterHttpRequestMessage = request =>
+                    request.RequestUri?.AbsolutePath is not ("/api/runner/take" or "/api/runner/pulse")));
 
-        if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
+        if (TelemetrySetup.Enabled(Read))
             builder.Services.AddOpenTelemetry().UseOtlpExporter();
 
         return builder;

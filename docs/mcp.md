@@ -23,7 +23,7 @@ The following tools read factory state:
 | --- | --- |
 | `list_boards` | Every board: ID (`<workspace-id>/<board-id>`), repository, name, start step, `usesRepository`, columns with their steps and triggers, cards per stage |
 | `list_cards` | The cards on one board, newest first, with the question a card waits on |
-| `get_card` | One card: request, stage, note, branch, allowed actions, latest events, report files, `publishedHead`, `runnerName`, `recoverySavedAt` and `recoveryStatus` |
+| `get_card` | One card with request, stage, note, branch, allowed actions, latest events, report files, `publishedHead`, `runnerName`, `recoverySavedAt`, `recoveryStatus` and distinct `traceIds` recorded on agent runs. See [Follow a Kugg run](observability.md) |
 | `get_step` | One step, including disabled status and the outcome followed while disabled: its agents with primary skill, models and supporting skills, and where each outcome routes |
 | `list_workspaces` | Workspaces and their attached repositories |
 | `runner_status` | Online runners, capabilities, queued steps, active leases and pending cleanups |
@@ -198,6 +198,8 @@ uses the configured HTTPS host. Both modes reject other browser origins. Manuall
 
 ## What you see in Aspire
 
-Every MCP call is a span (`tools/call list_boards`, failed calls marked) with the MCP SDK's
-`mcp.server.operation.duration`. Once cards run over MCP, each step visit and agent run is a span too:
-see [the README](../README.md#run-it-with-aspire).
+Look for the SDK span `tools/call list_boards`. Kugg records `kugg.mcp.calls` and
+`kugg.mcp.duration` at the tool handler with the registered name and technical result.
+Update queries that used `mcp.server.operation.duration` for tool latency. The new duration
+covers the handler only. Unknown tools share the label `unknown`. A tool can fail while
+HTTP succeeds. Follow [the trace](observability.md) into a card, its steps and model attempts.

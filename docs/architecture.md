@@ -109,8 +109,8 @@ A board can also set `repository: none` (or uncheck *Uses a Git repository* in t
 | Worker | Server | HTTP `POST /api/runner/prepare`, then `/report` | Save the result and publication requirement before push; confirm the accepted source after push or recovery |
 | Worker | Server | HTTP `POST /api/runner/cleanup` (signaled by `X-Kugg-Cleanups: 1` on `/take`) | Clean up a finished or cancelled card's worktree and remote branch (`workspace/...`, preserving open PRs) |
 | Worker | Agent CLI | A process started without a window: `claude -p`, `codex exec`, `copilot -p` | The prompt names a file to read and a report file to write |
-| Server | Aspire | OpenTelemetry (OTLP), when Aspire runs the server | A trace per card run, a span per step, per agent run and per tool, metrics |
-| Worker | OTLP endpoint | OpenTelemetry (OTLP), when `OTEL_EXPORTER_OTLP_ENDPOINT` is set | Its step, agent and tool spans, in the trace of the server's step, and the same metrics |
+| Kugg.Server | OTLP endpoint | OpenTelemetry, when configured by Aspire or the host | Card and step spans, queue and step metrics, server logs. An in-process worker also measures agents |
+| Personal, standalone or team runner | OTLP endpoint | OpenTelemetry, when `OTEL_EXPORTER_OTLP_ENDPOINT` is set | Runner step and agent spans, agent duration, usage, cost and runner logs |
 | Server | Browser | SignalR at `/live/boards` | Saved revision notifications; the browser reads the snapshot after changes/reconnection |
 | Worker | Git remote | Git fetch/push | Exact accepted source, prepared candidate and card branch publication |
 | Selected Azure Repos tools | Azure Repos | Azure CLI / Git REST API | Create/update/check/complete a PR under the repository policies |
@@ -317,16 +317,27 @@ there; a worker that shares the server's folder (one machine) writes them in pla
 | What | Where | What it says |
 | --- | --- | --- |
 | The server's log | Its console (`docker logs kugg`), warnings and errors only, one line each | A card that failed, a card's run that crashed, a request answered with 500, a lease that ran out, a step every runner left, a report or pulse the server refused. The answer to such a request says only that it failed: why is in the log |
-| The worker's log | Its console, or the file `--log` names; over OTLP too when the worker exports | Each step it took, reported or failed, a lease it lost, a server that is away |
+| The standalone worker's log | Console or the file selected by `--log`, plus OTLP when configured | Each step taken, reported or failed, lost leases and server outages |
 | `GET /alive` | The server | The process answers |
 | `GET /health` | The server | The process answers and Kugg's folder can be written |
 | The container's health | `docker ps`, `podman healthcheck run kugg` | The same as `/health`, asked from inside by `Kugg.Server probe`: the image has no curl |
-| Traces | OTLP, from the server and from each worker | `card run` per run of a card, `step <name>` per step, `invoke_agent <agent>` per agent run with an event per attempt, `execute_tool <tool>` per tool. A worker's `run step <name>` and what it starts are in the trace of the step the server handed it |
-| Metrics | OTLP, meter `Kugg` | `kugg.card.runs`, `kugg.step.duration`, `kugg.agent.duration`, `kugg.agent.cost`, `kugg.agent.tokens`, `kugg.tool.duration`, and for the queue `kugg.runner.steps.waiting`, `kugg.runner.steps.leased`, `kugg.runner.step.wait`, `kugg.runner.leases.lost`, `kugg.runner.steps.abandoned` |
+| Traces | OTLP from instrumented processes | `tools/call <tool>` (MCP), `card run`, `step <name>`, `run step <name>` and `invoke_agent <agent>` with an event per attempt. An assignment carries the server step's trace parent to the worker |
+| Metrics | OTLP, meter `Kugg` | `kugg.mcp.calls`, `kugg.mcp.duration`, `kugg.step.runs`, `kugg.agent.attempts`, `kugg.card.runs`, `kugg.step.duration`, `kugg.agent.duration`, `kugg.agent.cost`, `kugg.agent.tokens`, and for the queue `kugg.runner.online`, `kugg.runner.queue.oldest`, `kugg.runner.steps.waiting`, `kugg.runner.steps.leased`, `kugg.runner.step.wait`, `kugg.runner.leases.lost`, `kugg.runner.steps.abandoned` |
 
-Server and worker export only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set: Aspire sets it for the
-server it runs, and a worker started by hand gets it from its environment
-(`OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 kugg-runner …`). Without it nothing is sent.
+`Kugg.Server`, the personal CLI runner and the standalone runner share the
+[telemetry setup](../src/Kugg.Core/Observability/TelemetrySetup.cs). Each process reads
+`OTEL_EXPORTER_OTLP_ENDPOINT` at startup. The local AppHost routes the server and its in-process worker through a Collector.
+Aspire receives all three signals. Prometheus receives metrics and Grafana queries Prometheus.
+With `Observability__Enabled=false` the server sends directly to Aspire. With a separate runner configure both processes. See [observability](observability.md)
+for resource attributes, the container opt-in, privacy limits and alerts.
+
+The runner API carries progress and results independently of OTLP. A runner with a separate
+store can return changed card files, including step logs within the file size limit. Dashboard
+Insights and MCP `get_insights` summarize recorded card data even without a telemetry backend.
+The agent cost counter includes known USD amounts and converted credits. Tokens are reported
+by direction when available. The model label prefers the requested model. An agent span may
+also name the model reported by the CLI. Review file contents, formatted messages and exception
+details before sharing telemetry. See the [monitoring and alerting plan](spec-delad-server.html#telemetri).
 
 ## Start Kugg from source
 

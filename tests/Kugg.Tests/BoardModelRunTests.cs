@@ -50,10 +50,10 @@ public sealed class BoardModelRunTests : IDisposable
         Assert.True(result.Stage == "done", result.Note);
         // The card's run is a trace of its own, linked to what started it.
         var run = Assert.Single(spans, s => s.DisplayName == "card run" && s.Links.Any(l => l.Context.TraceId == root!.TraceId));
-        Assert.Equal((job, "done"), (run.GetTagItem("kugg.card"), run.GetTagItem("kugg.stage")));
+        Assert.Equal((KuggTelemetry.CardKey(job), "done"), (run.GetTagItem("kugg.card"), run.GetTagItem("kugg.stage")));
         var mine = spans.Where(s => s.TraceId == run.TraceId).ToList();
         var step = Assert.Single(mine, s => s.DisplayName == "step pair");
-        Assert.Equal((job, "pair", "completed"), (step.GetTagItem("kugg.card"), step.GetTagItem("kugg.step"), step.GetTagItem("kugg.outcome")));
+        Assert.Equal((KuggTelemetry.CardKey(job), "pair", "completed"), (step.GetTagItem("kugg.card"), step.GetTagItem("kugg.step"), step.GetTagItem("kugg.outcome")));
         var agents = mine.Where(s => s.ParentSpanId == step.SpanId).ToDictionary(s => s.DisplayName, s => s.GetTagItem("gen_ai.request.model"));
         Assert.Equal(new Dictionary<string, object?> { ["invoke_agent security"] = "model-a", ["invoke_agent code"] = "model-b" }, agents);
     }

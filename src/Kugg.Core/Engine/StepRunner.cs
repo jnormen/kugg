@@ -202,8 +202,7 @@ internal sealed partial class StepRunner(BoardRuntime workspace, IAgentRunner ag
         {
             PrepareAttemptFiles(task.Output, keepReport);
             keepReport = false;
-            var attempt = await AttemptAsync(task, prompt, models[modelIndex], token);
-            var (fields, deliveryError) = TryReadDelivery(task, attempt, type, mayRetry);
+            var (attempt, fields, deliveryError) = await AttemptAsync(task, prompt, models[modelIndex], type, mayRetry, token);
             var diagnostic = RecordStartupDiagnostic(attempt, task.Output, models[modelIndex]);
             var action = DecideAttempt(attempt, new(deliveryError, diagnostic, modelIndex + 1 < models.Count, mayRetry));
             if (await TryCompleteAttemptAsync(action, task, new(models, modelIndex, attempt, fields, diagnostic)) is { } completed)
@@ -319,40 +318,52 @@ internal sealed partial class StepRunner(BoardRuntime workspace, IAgentRunner ag
     }
 
     /// <summary>Run the agent once on <paramref name="model"/>, and read what it left behind.</summary>
-    private async Task<AgentAttempt> AttemptAsync(MemberTask task, PreparedPrompt prompt, string? model, CancellationToken token)
+    private async Task<(AgentAttempt Attempt, List<CardFieldValue>? Fields, string? DeliveryError)> AttemptAsync(
+        MemberTask task, PreparedPrompt prompt, string? model, CardTypeDefinition? type, bool mayRetry, CancellationToken token)
     {
         var (definition, job, step, member, visit) = task;
         var output = task.Output;
         var workdir = WorkingFolder(definition, job);
         var (run, log) = NewRun(job.Id, member.Id, MemberRun(job, step, member));
+        if (Activity.Current is { Recorded: true } span && span.Source == KuggTelemetry.Source)
+            run.TraceId = span.TraceId.ToHexString();
         run.Agent = member.Skill ?? member.Id;
         run.Access = StepDelivery.IsReadOnly(member) ? StepDelivery.ReadOnlyAccess : "write";
         run.PromptFiles = prompt.Sources;
         run.DefinitionRoot = CardStore.DefinitionFolder(workspace.Home, job, job.Progress.Board);
         run.Skills = [.. member.AssignedSkills()];
         var config = ReadConfig();
-        void Count(string ended) => KuggTelemetry.AttemptEnded(Activity.Current, new(job.Progress.Board, step.Id, member.Id, run, ended, model));
-        int exit;
+        string? outcome = null;
+        var status = StepStatus.Error;
         try
         {
-            exit = await agent.RunAsync(new()
+            var exit = await agent.RunAsync(new()
             {
                 Role = member.Id, PromptFile = prompt.File, WorkingDirectory = workdir, LogBase = log,
                 Timeout = settings.Timeout, QuietLimit = config.StallTimeout, RepeatLimit = config.RepeatLimit, Lean = config.LeanAgents,
                 Model = model, Effort = member.Effort ?? step.Effort, ReportFile = output, AllowedTools = member.AllowedTools,
                 Environment = CardEnvironment(job, visit, workingDirectory: workdir),
             }, run, s => SaveStep(job.Id, s), token);
+            var outcomeFile = output + StepDelivery.OutcomeExtension;
+            var written = File.Exists(outcomeFile) ? File.ReadAllText(outcomeFile).Trim() : "";
+            var attempt = new AgentAttempt(run, exit, log, HasContent(output), written, Chosen(step, written));
+            outcome = attempt.Delivered;
+            var (fields, deliveryError) = TryReadDelivery(task, attempt, type, mayRetry);
+            if (outcome != null && deliveryError == null) status = "completed";
+            else if (run.Status is StepStatus.Stalled or StepStatus.Timeout or StepStatus.Looping or StepStatus.Stopped)
+                status = run.Status;
+            return (attempt, fields, deliveryError);
         }
-        catch (Exception error)
+        catch (OperationCanceledException)
         {
-            Count(error is OperationCanceledException ? StepStatus.Stopped : StepStatus.Error);
+            status = StepStatus.Stopped;
             throw;
         }
-        var outcomeFile = output + StepDelivery.OutcomeExtension;
-        var written = File.Exists(outcomeFile) ? File.ReadAllText(outcomeFile).Trim() : "";
-        var attempt = new AgentAttempt(run, exit, log, HasContent(output), written, Chosen(step, written));
-        Count(attempt.Delivered ?? run.Status);
-        return attempt;
+        finally
+        {
+            KuggTelemetry.AttemptEnded(Activity.Current, new(job.Progress.Board, step.Id, member.Id, run,
+                outcome ?? status, model, workspace.WorkspaceId), status);
+        }
     }
 
     /// <summary>The outcome an agent chose, by its declared ID, or null when it named none the step

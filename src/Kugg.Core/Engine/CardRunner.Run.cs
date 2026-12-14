@@ -76,7 +76,7 @@ public sealed partial class CardRunner
             job = _questions.ApplyAnswer(job, request.Answer, request.Rework, definition, board);
         }
         job = Claim(job.Id, request.Instructions, request.DiscardUnfinishedWork);
-        using var activity = KuggTelemetry.StartCardRun(job, board);
+        using var activity = KuggTelemetry.StartCardRun(job, board, workspace.WorkspaceId);
         Card? left = null;
         Exception? failure = null;
         try
@@ -98,7 +98,7 @@ public sealed partial class CardRunner
         finally
         {
             left = workspace.Board.UpdateJob(job.Id, j => j.StopRuns());
-            KuggTelemetry.CardRunEnded(activity, board, left, failure);
+            KuggTelemetry.CardRunEnded(activity, board, left, failure, workspace.WorkspaceId);
         }
     }
 
@@ -203,7 +203,7 @@ public sealed partial class CardRunner
     private async Task<List<MemberReport>> RunStepAsync(BoardDefinition definition, Card job, StepDefinition step, string home, CancellationToken token)
     {
         var board = job.Progress.Board;
-        using var activity = KuggTelemetry.StartStep(job, board, step.Id, job.Progress.Visit);
+        using var activity = KuggTelemetry.StartStep(job, board, step.Id, job.Progress.Visit, workspace.WorkspaceId);
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         List<MemberReport>? reports = null;
         Exception? error = null;
@@ -214,7 +214,7 @@ public sealed partial class CardRunner
                 : await VisitStepAsync(definition, job, step, token);
         }
         catch (Exception e) { error = e; throw; }
-        finally { KuggTelemetry.StepEnded(activity, board, step.Id, System.Diagnostics.Stopwatch.GetElapsedTime(started), reports?.Select(r => r.Outcome), error); }
+        finally { KuggTelemetry.StepEnded(activity, board, step.Id, System.Diagnostics.Stopwatch.GetElapsedTime(started), reports?.Select(r => r.Outcome), error, workspace.WorkspaceId); }
     }
 
     /// <summary>Run one visit of a card that a server keeps: what a runner does with a step it took.

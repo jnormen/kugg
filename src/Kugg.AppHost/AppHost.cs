@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Configuration;
+
 var builder = DistributedApplication.CreateBuilder(args);
 
 // The dashboard answers only to localhost:<its own port>, so Aspire must not put a proxy with another
@@ -5,11 +7,14 @@ var builder = DistributedApplication.CreateBuilder(args);
 // so it runs beside `kugg start`.
 const int port = 5180;
 
-builder.AddDotnetProject("kugg", "../Kugg.Server/Kugg.Server.csproj")
+var kugg = builder.AddDotnetProject("kugg", "../Kugg.Server/Kugg.Server.csproj")
     .WithArgs("--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture))
     .WithHttpEndpoint(port: port, name: "http", isProxied: false)
     .WithHttpHealthCheck("/health")
     .WithUrlForEndpoint("http", url => url.DisplayText = "Boards")
     .WithUrl("http://localhost:" + port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/mcp", "MCP");
+
+if (builder.ExecutionContext.IsRunMode && builder.Configuration.GetValue("Observability:Enabled", true))
+    builder.AddLocalObservability(kugg);
 
 builder.Build().Run();

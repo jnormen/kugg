@@ -195,7 +195,6 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             throw new HttpRequestException($"{(int)taken.StatusCode}: {await taken.Content.ReadAsStringAsync(token)}");
         var assignment = JsonSerializer.Deserialize<StepAssignment>(await taken.Content.ReadAsStringAsync(token), BoardJson.Options)
             ?? throw new JsonException("The server sent no assignment.");
-        log.StepTaken(assignment.Card, assignment.Step, assignment.Attempt);
         // Start heartbeats immediately. A network pull can take longer than a step lease.
         if (hasCleanups) await RunCleanupsAsync(repositories, token, includeSync: false);
         return (assignment, hasCleanups);
@@ -264,6 +263,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         using var activity = KuggTelemetry.StartRunnerStep(assignment);
+        log.StepTaken(assignment.Card, assignment.Step, assignment.Attempt);
         RunnerCall report;
         Exception? failure = null;
         PlacedStep? placed = null;
@@ -273,12 +273,17 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             report = await RunWithPulseAsync(placed, stop);
         }
         // The owner stopped the card, the lease was lost, or this runner stops: there is nothing to hand in.
-        catch (OperationCanceledException)
+        catch (OperationCanceledException error)
         {
+            KuggTelemetry.RunnerStepFailed(activity, error);
             log.StepStopped(assignment.Card, assignment.Step);
             return;
         }
-        catch (HttpRequestException) { throw; }
+        catch (HttpRequestException error)
+        {
+            KuggTelemetry.RunnerStepFailed(activity, error);
+            throw;
+        }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             KuggTelemetry.RunnerStepFailed(activity, error);
@@ -291,12 +296,25 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             Assignment = assignment.Assignment, LeaseId = assignment.LeaseId,
             State = report.State ?? (failure == null ? null : placed?.Store.Board.Find(assignment.Card)),
         };
-        using var handed = await HandInAsync(assignment, report, token);
-        if (!handed.IsSuccessStatusCode) log.ReportRefused(assignment.Card, assignment.Step, await handed.Content.ReadAsStringAsync(token));
-        else
+        try
         {
-            if (placed?.Completed is { } finished) Interlocked.CompareExchange(ref _unreported, null, finished);
-            if (failure == null) log.StepReported(assignment.Card, assignment.Step);
+            using var handed = await HandInAsync(assignment, report, token);
+            if (!handed.IsSuccessStatusCode)
+            {
+                activity?.SetTag("error.type", "report_refused");
+                activity?.SetStatus(System.Diagnostics.ActivityStatusCode.Error);
+                log.ReportRefused(assignment.Card, assignment.Step, await handed.Content.ReadAsStringAsync(token));
+            }
+            else
+            {
+                if (placed?.Completed is { } finished) Interlocked.CompareExchange(ref _unreported, null, finished);
+                if (failure == null) log.StepReported(assignment.Card, assignment.Step);
+            }
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+        {
+            KuggTelemetry.RunnerStepFailed(activity, error);
+            throw;
         }
     }
 

@@ -87,7 +87,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         lock (_gate)
         {
             _waiting.Add(waiting);
-            KuggTelemetry.StepsWaiting.Add(1);
+            KuggTelemetry.StepsWaiting.Add(1, QueueTags(waiting));
             if (waiting.LeaseId != null) Hold(waiting);
             Remember(waiting, waiting.LeaseId != null ? null : $"Step '{work.Step.Name}' waits for a runner: " + RunnerMatching.WhichRunner(work.Job, work.Definition.Board.UsesRepository));
             Offered();
@@ -118,7 +118,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         {
             if (waiting.Stopped) _stopped[waiting.Id] = _clock.GetUtcNow();
             _waiting.Remove(waiting);
-            KuggTelemetry.StepsWaiting.Add(-1);
+            KuggTelemetry.StepsWaiting.Add(-1, QueueTags(waiting));
             Release(waiting);
             Forget();
             // A server that stops leaves the step on its card, for the server that starts next.
@@ -440,7 +440,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     private void Abandon(Waiting waiting)
     {
         var step = waiting.Work.Step;
-        KuggTelemetry.StepsAbandoned.Add(1, new KeyValuePair<string, object?>(RunnerLimits.BoardTagName, waiting.Work.Job.Progress.Board));
+        KuggTelemetry.StepsAbandoned.Add(1, QueueTags(waiting));
         Logger?.StepAbandoned(step.Id, waiting.Work.Job.Id, MaxAttempts);
         waiting.Done.TrySetException(new InvalidOperationException(
             $"{MaxAttempts} runners in a row took step '{step.Name}' and stopped answering before they reported it. Check the runner, then resume the card."));
@@ -452,7 +452,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         waiting.LeaseId = Guid.NewGuid().ToString("N")[..ShortIdLength];
         waiting.Expires = now + Lease;
         Hold(waiting);
-        KuggTelemetry.StepWait.Record((now - waiting.Offered).TotalSeconds, new KeyValuePair<string, object?>(RunnerLimits.BoardTagName, waiting.Work.Job.Progress.Board));
+        KuggTelemetry.StepWait.Record((now - waiting.Offered).TotalSeconds, QueueTags(waiting));
         Remember(waiting, $"A runner took step '{waiting.Work.Step.Name}'" + (waiting.Attempt > 1 ? $" (attempt {waiting.Attempt}: the runner before it stopped answering)" : ""));
         var job = waiting.Work.Store.Board.Find(waiting.Work.Job.Id) ?? waiting.Work.Job;
         if (job.DiscardUnfinishedWork && !Shares(runnerHome))
@@ -491,14 +491,14 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     {
         if (waiting.Leased) return;
         waiting.Leased = true;
-        KuggTelemetry.StepsLeased.Add(1);
+        KuggTelemetry.StepsLeased.Add(1, QueueTags(waiting));
     }
 
     private static void Release(Waiting waiting)
     {
         if (!waiting.Leased) return;
         waiting.Leased = false;
-        KuggTelemetry.StepsLeased.Add(-1);
+        KuggTelemetry.StepsLeased.Add(-1, QueueTags(waiting));
     }
 
     /// <summary>The runner that had the step sent no pulse in time: the step is there to take again.</summary>
@@ -506,7 +506,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     {
         Release(waiting);
         waiting.Offered = waiting.Expires;
-        KuggTelemetry.LeasesLost.Add(1, new KeyValuePair<string, object?>(RunnerLimits.BoardTagName, waiting.Work.Job.Progress.Board));
+        KuggTelemetry.LeasesLost.Add(1, QueueTags(waiting));
         Logger?.LeaseLost(waiting.Work.Step.Id, waiting.Work.Job.Id, waiting.Attempt);
     }
 

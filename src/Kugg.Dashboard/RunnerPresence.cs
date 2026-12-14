@@ -37,6 +37,9 @@ internal sealed class RunnerPresence
 
     public static void Touch(SeenRunner seen, DateTimeOffset now) => seen.LastSeen = now;
 
+    internal int OnlineCount(DateTimeOffset now) =>
+        _runners.Values.Count(runner => runner.ActivePolls > 0 || runner.LastSeen >= now - OnlineRunnerWindow);
+
     public (List<RunnerInfo> Runners, List<RunnerCall> OnlineCalls) Snapshot(DateTimeOffset now)
     {
         Prune(now);

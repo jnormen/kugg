@@ -1,21 +1,33 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Kugg.Engine;
 
-/// <summary>What Kugg reports to OpenTelemetry: a span for each step a card visits and each agent
-/// run within it, and metrics for how long steps and agents take and what they cost. The names are
-/// <see cref="Name"/> for both; a host that listens (Aspire's service defaults) exports them, and
-/// without a listener they cost nothing.</summary>
-/// <summary>How one agent run ended, as <see cref="KuggTelemetry.AgentEnded"/> reports it.</summary>
-internal sealed record AgentRunResult(string Board, string Step, string Agent, StepRun Run, string Outcome, string? RequestedModel);
+internal sealed record AgentRunResult(string Board, string Step, string Agent, StepRun Run, string Outcome, string? RequestedModel,
+    string? Workspace = null);
 
 public static class KuggTelemetry
 {
     public const string Name = "Kugg";
+    public const string McpSource = "Experimental.ModelContextProtocol";
+
+    // Card ids contain a slug of the user's request. Never send that text to a collector.
+    internal static string CardKey(string id) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)).AsSpan(0, 12));
+
+    internal static string Label(string? value) => value is { Length: > 0 and <= 80 }
+        && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.' or ':' or '/')
+        && !value.StartsWith('/') && !value.Contains(":/", StringComparison.Ordinal)
+        && !value.Contains("..", StringComparison.Ordinal) ? value : "other";
 
     internal static readonly ActivitySource Source = new(Name);
     internal static readonly Meter Meter = new(Name);
+    internal static readonly Counter<long> McpCalls = Meter.CreateCounter<long>(
+        "kugg.mcp.calls", "{call}", "Server tool calls by registered tool and application result.");
+    internal static readonly Histogram<double> McpDuration = Meter.CreateHistogram<double>(
+        "kugg.mcp.duration", "s", "Time in the MCP tool handler, including failed calls.");
 
     /// <summary>Steps and agents take seconds to hours: the buckets an exporter would choose
     /// by itself end long before that.</summary>
@@ -52,56 +64,73 @@ public static class KuggTelemetry
     private static readonly Counter<long> CardRuns = Meter.CreateCounter<long>(
         "kugg.card.runs", "{run}", "Runs of a card, by the stage each left it in: done, needs-human, failed, stopped or a step.");
 
-    /// <summary>The span of one run of a card, from when a runner takes it until it ends, waits for a
-    /// person or stops. A trace of its own, linked to the request that started it: a card outlives
-    /// that request by hours, and the steps of its run belong together.</summary>
-    internal static Activity? StartCardRun(Card job, string board)
+    private static readonly Counter<long> StepRuns = Meter.CreateCounter<long>(
+        "kugg.step.runs", "{run}", "Completed step visits by technical result, independent of board outcomes.");
+    private static readonly Counter<long> AgentAttempts = Meter.CreateCounter<long>(
+        "kugg.agent.attempts", "{attempt}", "All model attempts, including retries, by result and price coverage.");
+
+    /// <summary>Keep an MCP tool and the run it starts together. Other background runs have
+    /// their own trace linked to the caller. A human response starts another run.</summary>
+    internal static Activity? StartCardRun(Card job, string board, string? workspace = null)
     {
         var caller = Activity.Current;
-        Activity.Current = null;
-        var activity = Source.StartActivity("card run", ActivityKind.Internal, default(ActivityContext),
-            links: caller == null ? null : [new ActivityLink(caller.Context)]);
+        var tool = caller?.Source.Name == McpSource;
+        if (!tool) Activity.Current = null;
+        var activity = tool ? Source.StartActivity("card run") :
+            Source.StartActivity("card run", ActivityKind.Internal, default(ActivityContext),
+                links: caller == null ? null : [new ActivityLink(caller.Context)]);
         if (activity == null)
         {
             Activity.Current = caller;
             return null;
         }
         activity.SetTag("kugg.board", board);
-        activity.SetTag("kugg.card", job.Id);
-        activity.SetTag("kugg.card.type", job.Type);
-        activity.SetTag("kugg.agent.cli", job.Tool);
+        activity.SetTag("kugg.workspace", workspace);
+        activity.SetTag("kugg.card", CardKey(job.Id));
+        activity.SetTag("kugg.card.type", job.Type == null ? null : Label(job.Type));
+        activity.SetTag("kugg.agent.cli", Label(job.Tool));
         return activity;
     }
 
     /// <summary>Close a card run with the stage it left the card in.</summary>
-    internal static void CardRunEnded(Activity? activity, string board, Card? job, Exception? error)
+    internal static void CardRunEnded(Activity? activity, string board, Card? job, Exception? error, string? workspace = null)
     {
         var stage = job?.Stage ?? "unknown";
         activity?.SetTag("kugg.stage", stage);
         if (error != null) Failed(activity, error);
-        CardRuns.Add(1, new("kugg.board", board), new("kugg.stage", stage));
+        CardRuns.Add(1, new("kugg.workspace", Label(workspace)), new("kugg.board", Label(board)), new("kugg.stage", Label(stage)));
     }
 
     /// <summary>The span of one step visit, under the card run.</summary>
-    internal static Activity? StartStep(Card job, string board, string step, int visit)
+    internal static Activity? StartStep(Card job, string board, string step, int visit, string? workspace = null)
     {
         var activity = Source.StartActivity($"step {step}");
         activity?.SetTag("kugg.board", board);
-        activity?.SetTag("kugg.card", job.Id);
-        activity?.SetTag("kugg.card.type", job.Type);
+        activity?.SetTag("kugg.workspace", workspace);
+        activity?.SetTag("kugg.card", CardKey(job.Id));
+        activity?.SetTag("kugg.board.version", job.BoardVersions.GetValueOrDefault(board));
+        activity?.SetTag("kugg.card.type", job.Type == null ? null : Label(job.Type));
         activity?.SetTag("kugg.step", step);
         activity?.SetTag("kugg.visit", visit);
         return activity;
     }
 
     /// <summary>Close a step visit: its outcomes, or the error that ended it, and its duration.</summary>
-    internal static void StepEnded(Activity? activity, string board, string step, TimeSpan elapsed, IEnumerable<string>? outcomes, Exception? error)
+    internal static void StepEnded(Activity? activity, string board, string step, TimeSpan elapsed, IEnumerable<string>? outcomes, Exception? error, string? workspace = null)
     {
-        var outcome = error != null ? "error" : string.Join(",", (outcomes ?? []).Distinct().Order(StringComparer.Ordinal));
+        var outcome = error switch
+        {
+            OperationCanceledException => "cancelled",
+            not null => "error",
+            _ => string.Join(",", (outcomes ?? []).Distinct().Order(StringComparer.Ordinal)),
+        };
         activity?.SetTag("kugg.outcome", outcome);
         if (error != null) Failed(activity, error);
-        StepDuration.Record(elapsed.TotalSeconds,
-            new("kugg.board", board), new("kugg.step", step), new("kugg.outcome", outcome));
+        TagList tags = new() { { "kugg.workspace", Label(workspace) }, { "kugg.board", Label(board) }, { "kugg.step", Label(step) } };
+        tags.Add("kugg.result", error switch { null => "completed", OperationCanceledException => "cancelled", _ => "error" });
+        StepRuns.Add(1, tags);
+        tags.Add("kugg.outcome", Label(outcome));
+        StepDuration.Record(elapsed.TotalSeconds, tags);
     }
 
     /// <summary>The span of a step a runner does for a server, in the trace of the server's own span
@@ -112,7 +141,9 @@ public static class KuggTelemetry
             ? Source.StartActivity($"run step {assignment.Step}", ActivityKind.Consumer, parent)
             : Source.StartActivity($"run step {assignment.Step}", ActivityKind.Consumer);
         activity?.SetTag("kugg.board", assignment.Board);
-        activity?.SetTag("kugg.card", assignment.Card);
+        activity?.SetTag("kugg.workspace", assignment.WorkspaceId);
+        activity?.SetTag("kugg.card", CardKey(assignment.Card));
+        activity?.SetTag("kugg.board.version", assignment.Version);
         activity?.SetTag("kugg.step", assignment.Step);
         activity?.SetTag("kugg.visit", assignment.Visit);
         activity?.SetTag("kugg.attempt", assignment.Attempt);
@@ -124,8 +155,13 @@ public static class KuggTelemetry
 
     private static void Failed(Activity? activity, Exception error)
     {
+        if (error is OperationCanceledException)
+        {
+            activity?.SetTag("kugg.result", "cancelled");
+            return;
+        }
         activity?.SetTag("error.type", error.GetType().FullName);
-        activity?.SetStatus(ActivityStatusCode.Error, error.Message);
+        activity?.SetStatus(ActivityStatusCode.Error);
     }
 
     /// <summary>The span of one agent of a step, over every attempt it takes to deliver. The agent's
@@ -156,14 +192,18 @@ public static class KuggTelemetry
     /// cost were spent also when it failed, ran out of time or gave way to another model. The
     /// agent's span gets an event for it.</summary>
     /// <param name="result">Its Outcome is what the attempt delivered, else how its run ended.</param>
-    internal static void AttemptEnded(Activity? activity, AgentRunResult result)
+    /// <param name="status">Technical result, independent of any outcome named by a board.</param>
+    /// <param name="activity">The agent invocation that made this attempt.</param>
+    internal static void AttemptEnded(Activity? activity, AgentRunResult result, string status = "completed")
     {
-        var (board, step, agent, run, outcome, requested) = result;
-        var model = requested ?? run.Models.LastOrDefault() ?? "default";
-        var tool = run.Tool ?? "unknown";
+        var (board, step, agent, run, outcome, requested, workspace) = result;
+        var model = Label(requested ?? run.Models.LastOrDefault() ?? "default");
+        var tool = Label(run.Tool ?? "unknown");
         KeyValuePair<string, object?>[] tags =
-            [new("kugg.board", board), new("kugg.step", step), new("kugg.agent", agent), new("gen_ai.request.model", model), new("kugg.agent.cli", tool)];
-        if (run.DurationMs is { } ms) AgentDuration.Record(ms / 1000.0, [.. tags, new("kugg.outcome", outcome)]);
+            [new("kugg.workspace", Label(workspace)), new("kugg.board", Label(board)), new("kugg.step", Label(step)),
+                new("kugg.agent", Label(agent)), new("gen_ai.request.model", model), new("kugg.agent.cli", tool)];
+        AgentAttempts.Add(1, [.. tags, new("kugg.result", status), new("kugg.cost.known", run.KnownCostUsd != null)]);
+        if (run.DurationMs is { } ms) AgentDuration.Record(ms / 1000.0, [.. tags, new("kugg.outcome", Label(outcome))]);
         if (run.KnownCostUsd is { } cost) AgentCost.Add((double)cost, tags);
         if (run.TokensReported)
         {
@@ -171,7 +211,9 @@ public static class KuggTelemetry
                 if (count > 0) AgentTokens.Add(count, [.. tags, new("gen_ai.token.type", direction)]);
         }
         if (activity == null) return;
-        var attempt = new ActivityTagsCollection { ["gen_ai.request.model"] = model, ["kugg.outcome"] = outcome };
+        var attempt = new ActivityTagsCollection { ["gen_ai.request.model"] = model, ["kugg.outcome"] = Label(outcome), ["kugg.result"] = status };
+        if (run.KnownCostUsd is { } usd) attempt["kugg.cost_usd"] = (double)usd;
+        if (run.Models.LastOrDefault() is { } response) attempt["gen_ai.response.model"] = Label(response);
         if (run.TokensReported)
         {
             attempt["gen_ai.usage.input_tokens"] = run.PromptTokens;
@@ -185,10 +227,10 @@ public static class KuggTelemetry
     /// tokens and cost.</summary>
     internal static void AgentEnded(Activity? activity, AgentRunResult result)
     {
-        var (_, _, _, run, outcome, requested) = result;
+        var (_, _, _, run, outcome, requested, _) = result;
         activity?.SetTag("kugg.outcome", outcome);
-        activity?.SetTag("gen_ai.request.model", requested ?? run.Models.LastOrDefault() ?? "default");
-        if (run.Models.LastOrDefault() is { } reported) activity?.SetTag("gen_ai.response.model", reported);
+        activity?.SetTag("gen_ai.request.model", Label(requested ?? run.Models.LastOrDefault() ?? "default"));
+        if (run.Models.LastOrDefault() is { } reported) activity?.SetTag("gen_ai.response.model", Label(reported));
         if (run.TokensReported)
         {
             activity?.SetTag("gen_ai.usage.input_tokens", run.PromptTokens);
@@ -200,7 +242,7 @@ public static class KuggTelemetry
     /// <summary>Close the span of an agent that did not deliver: its attempts are its events.</summary>
     internal static void AgentFailed(Activity? activity, Exception error)
     {
-        activity?.SetTag("kugg.outcome", "error");
+        activity?.SetTag("kugg.outcome", error is OperationCanceledException ? "cancelled" : "error");
         Failed(activity, error);
     }
 }

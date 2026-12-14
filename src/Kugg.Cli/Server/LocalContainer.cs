@@ -83,8 +83,13 @@ internal sealed class LocalContainer(string engine, int port, string? sourceRoot
 
     internal async Task StartAsync(Guid session, CancellationToken token)
     {
+        // Opt in separately. The host runner's localhost and Aspire credentials belong to the host.
+        var export = string.Equals(Environment.GetEnvironmentVariable("KUGG_CONTAINER_OTLP"), "true", StringComparison.OrdinalIgnoreCase)
+            ? "--env OTEL_EXPORTER_OTLP_ENDPOINT --env OTEL_EXPORTER_OTLP_PROTOCOL --env OTEL_SDK_DISABLED "
+            : "";
         await RunAsync($"run -d --rm --name {_name} --label {Owner}={_name} --label {Session}={session:N} " +
             $"--env KUGG_LOCAL_SESSION={session:N} -p 127.0.0.1:{port}:{port} -v {_name}-data:/data " +
+            export +
             $"--health-cmd \"dotnet Kugg.Server.dll probe --port {port}\" " +
             $"{Image} --runners --any-address --port {port} --repo /data", token);
         File.WriteAllText(EngineFile(port), engine);

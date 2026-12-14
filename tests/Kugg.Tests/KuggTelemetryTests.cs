@@ -1,11 +1,73 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Kugg.Engine;
+using Microsoft.Extensions.Logging;
+using OpenTelemetry;
+using OpenTelemetry.Logs;
 
 namespace Kugg.Tests;
 
 public sealed class KuggTelemetryTests
 {
+    private sealed class CapturedLogs : BaseProcessor<LogRecord>
+    {
+        public readonly List<(string? Body, string? Message, Exception? Error, ActivityTraceId Trace, Dictionary<string, object?> Fields)> Entries = [];
+
+        public override void OnEnd(LogRecord record) =>
+            Entries.Add((record.Body, record.FormattedMessage, record.Exception, record.TraceId,
+                (record.Attributes ?? []).ToDictionary(pair => pair.Key, pair => pair.Value)));
+    }
+
+    [Fact]
+    public void ExportKeepsTraceAndErrorTypeWithoutTheCommandOrCardTitle()
+    {
+        using var activity = new Activity("run step work").Start();
+        using var captured = new CapturedLogs();
+        using var factory = LoggerFactory.Create(builder =>
+            TelemetrySetup.Logging(builder, options => options.AddProcessor(captured)));
+        var logger = factory.CreateLogger(RunnerOutputProvider.Category);
+        const string privateText = "private-command-with-token";
+        using var scope = logger.BeginScope(privateText);
+        logger.StepFailed(privateText, "work", privateText, new IOException(privateText));
+        factory.CreateLogger("Other").StepTaken(privateText, "work", 1);
+        var entry = Assert.Single(captured.Entries);
+        Assert.Equal("StepFailed", entry.Body);
+        Assert.Equal(activity.TraceId, entry.Trace);
+        Assert.Null(entry.Message);
+        Assert.Null(entry.Error);
+        Assert.Equal(3, entry.Fields.Count);
+        Assert.Equal(KuggTelemetry.CardKey(privateText), entry.Fields["kugg.card"]);
+        Assert.Equal("work", entry.Fields["kugg.step"]);
+        Assert.Equal("System.IO.IOException", entry.Fields["error.type"]);
+    }
+
+    [Fact]
+    public void ADeclaredErrorOutcomeIsIndependentOfFailureAndMissingCostIsNotFree()
+    {
+        using var listener = new MeterListener();
+        var board = Guid.NewGuid().ToString();
+        var attempts = new List<(string Result, bool Priced, string Model)>();
+        listener.InstrumentPublished = (instrument, sink) =>
+        {
+            if (instrument.Meter.Name == KuggTelemetry.Name && instrument.Name == "kugg.agent.attempts")
+                sink.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
+        {
+            var labels = tags.ToArray().ToDictionary(pair => pair.Key, pair => pair.Value);
+            if (!Equals(labels["kugg.board"], board)) return;
+            attempts.Add(((string)labels["kugg.result"]!, (bool)labels["kugg.cost.known"]!, (string)labels["gen_ai.request.model"]!));
+            Assert.DoesNotContain("kugg.card", labels.Keys);
+        });
+        listener.Start();
+        var run = new StepRun { Step = "custom" };
+        var result = new AgentRunResult(board, run.Step, "author", run, "error", "model-a", "one");
+        KuggTelemetry.AttemptEnded(null, result);
+        run.CostUsd = 0;
+        KuggTelemetry.AttemptEnded(null, result, StepStatus.Timeout);
+        Assert.Equal([("completed", false, "model-a"), ("timeout", true, "model-a")], attempts);
+    }
+
     [Fact]
     public void StepEnded_NamesTheErrorsType_When_TheStepEndedWithAnError()
     {
@@ -16,7 +78,8 @@ public sealed class KuggTelemetryTests
         KuggTelemetry.StepEnded(sut, "sample", "work", TimeSpan.FromSeconds(1), null, new InvalidDataException("no such step"));
 
         // Assert
-        Assert.Equal((ActivityStatusCode.Error, "no such step"), (sut.Status, sut.StatusDescription));
+        Assert.Equal(ActivityStatusCode.Error, sut.Status);
+        Assert.Null(sut.StatusDescription);
         Assert.Equal(("System.IO.InvalidDataException", "error"), (sut.GetTagItem("error.type"), sut.GetTagItem("kugg.outcome")));
     }
 
@@ -80,7 +143,8 @@ public sealed class KuggTelemetryTests
         KuggTelemetry.CardRunEnded(sut, "sample", new Card { Id = "one", Title = "Run", Branch = "", Base = "", Stage = Stage.Failed }, new IOException("the disk is full"));
 
         // Assert
-        Assert.Equal((ActivityStatusCode.Error, "the disk is full"), (sut.Status, sut.StatusDescription));
+        Assert.Equal(ActivityStatusCode.Error, sut.Status);
+        Assert.Null(sut.StatusDescription);
         Assert.Equal(("System.IO.IOException", Stage.Failed), (sut.GetTagItem("error.type"), sut.GetTagItem("kugg.stage")));
     }
 }

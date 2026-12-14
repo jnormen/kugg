@@ -4,6 +4,18 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A healthy Collector delivered metrics to Prometheus while Aspire received no traces
+
+**What happened.** The Collector was listening, but its gRPC exporter tried TLS against Aspire's local HTTP profile. The health endpoint stayed green. Separately, Grafana's filesystem watcher missed changes on a Windows bind mount.
+
+**Rule.** Derive the gRPC transport from the dashboard profile. Run [the end-to-end check](../tools/check-observability.ps1) after changing the local stack. Check a trace in Aspire and a counter through Grafana. Use a polling interval above ten seconds for mounted dashboards and try adding and removing a file.
+
+## An unknown MCP tool name survived the metric filter
+
+**What happened.** The server trace showed `unknown`, but a test found the supplied name in the OTLP metric payload. Filtering the dimensions of the SDK histogram still allowed discarded attributes on exemplars. The SDK also copied unsupported method and prompt names into span names and wrote rejected tools to the console. A separate trace test found that creating a card detached the run from its MCP tool.
+
+**Rule.** Use known protocol methods and registered tools, preserve the tool parent when it starts a run, and test the complete exported payload of each signal with synthetic private input. A clean dashboard view alone cannot establish what left the process.
+
 ## An automatic pull was promised but only a manual instruction shipped
 
 **What happened.** The server requested branch cleanup after delivery. No runner received a request to update the owner's checkout. The report and the manual pull instructions were mistaken for a working feature.

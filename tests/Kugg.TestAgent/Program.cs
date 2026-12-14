@@ -9,7 +9,10 @@ switch (args[0])
 {
     case "gitleaks": File.WriteAllText(Argument("--report-path"), "[]"); return 0;
     case "trivy": File.WriteAllText(Argument("--output"), """{"Results":[]}"""); return 0;
-    case "codex": break;
+    case "codex":
+        if (Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_HEADERS") == "x-test=runner-only")
+            throw new InvalidOperationException("The agent inherited the runner's OTLP credentials.");
+        break;
     default: throw new ArgumentException($"Unknown fixture tool {args[0]}");
 }
 

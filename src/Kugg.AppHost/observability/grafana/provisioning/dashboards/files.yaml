@@ -1,0 +1,10 @@
+apiVersion: 1
+providers:
+  - name: Local dashboards
+    type: file
+    # Poll mounted files. Windows and macOS bind mounts can lose filesystem events.
+    updateIntervalSeconds: 15
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: true

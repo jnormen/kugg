@@ -105,6 +105,11 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         "OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY",
     ];
 
+    // A provider CLI and its subprocesses must not inherit Kugg's collector credentials.
+    internal static string[] PrivateVariables() =>
+        [.. ApiKeyVariables, .. Environment.GetEnvironmentVariables().Keys.Cast<string>()
+            .Where(name => name.StartsWith("OTEL_EXPORTER_OTLP_", StringComparison.OrdinalIgnoreCase))];
+
     private Task<string?>? _helpProbe;
 
     public string Tool { get; } = tool;
@@ -152,7 +157,7 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
             output.Note($"$ {Tool} {arguments}");
             if (restricted && toolArguments.Length == 0)
                 output.Note($"[factory] Warning: {Tool} does not support this skill's tool list. Using the CLI's usual tools.");
-            exit = await runner.RunTailedAsync(Tool, arguments, options.WorkingDirectory, output.Accept, timer.Token, ChildEnvironment(options), ApiKeyVariables, Encoding.UTF8);
+            exit = await runner.RunTailedAsync(Tool, arguments, options.WorkingDirectory, output.Accept, timer.Token, ChildEnvironment(options), PrivateVariables(), Encoding.UTF8);
             if (exit == 0 && stream.ResultFailed)
             {
                 output.Note($"[factory] {Tool} reported an error in its final result despite exit code 0.");
@@ -421,7 +426,7 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         using var timer = new CancellationTokenSource(HelpTimeout);
         try
         {
-            var exit = await runner.RunTailedAsync(tool, "--help", workingDirectory: null, line => { lock (help) help.AppendLine(line); }, timer.Token, outputEncoding: Encoding.UTF8);
+            var exit = await runner.RunTailedAsync(tool, "--help", workingDirectory: null, line => { lock (help) help.AppendLine(line); }, timer.Token, unset: PrivateVariables(), outputEncoding: Encoding.UTF8);
             if (exit != 0) return null;
         }
         catch (OperationCanceledException)

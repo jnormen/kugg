@@ -1,4 +1,5 @@
 using System.Collections.Specialized;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.WebSockets;
 using System.Reflection;
@@ -351,6 +352,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         builder.Services.AddSingleton(AgentCards = new McpCards(Index, Runs, Url, new(Agents, Queue, !OwnRunner)) { FirstLook = FirstLookSeconds });
         builder.Services.AddMcpServer(options => options.ServerInfo = new() { Name = "kugg", Version = Version })
             .WithHttpTransport(options => options.Stateless = true)
+            .WithRequestFilters(filters => filters.AddCallToolFilter(McpTelemetry.Observe))
             .WithTools<BoardTools>()
             .WithTools<CardTools>()
             .WithTools<WorkspaceTools>()
@@ -364,6 +366,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     {
         _logger = app.Services.GetService<ILoggerFactory>()?.CreateLogger("Kugg.Dashboard");
         Queue.Logger = _logger;
+        if (app.Services.GetService<IMeterFactory>() is { } meters) Queue.Observe(meters);
         app.Use((context, next) => GateAsync(context, next));
         app.UseWebSockets();
         app.Use((context, next) => ServeRequestAsync(context, next, stopping.Token));

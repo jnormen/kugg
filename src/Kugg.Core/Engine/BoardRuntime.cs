@@ -26,6 +26,7 @@ public sealed partial class BoardRuntime
 
     public string Root { get; }
     public string Home { get; }
+    internal string? WorkspaceId { get; init; }
     public string StateDirectory { get; }
     public BoardStore Board { get; }
 

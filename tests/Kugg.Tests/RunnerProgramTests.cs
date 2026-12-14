@@ -34,8 +34,11 @@ public sealed class RunnerProgramTests
             .Replace("routes:\n", "    access: write\n  - id: commit\n    skill: workflow/git-commit\nroutes:\n"));
     }
 
-    [Fact]
-    public async Task Card_RunsToItsEnd_When_TheServerHasNoCheckoutOfItsRepository()
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task Card_RunsToItsEnd_When_TheServerHasNoCheckoutOfItsRepository(bool personalCli, bool exporting)
     {
         // Arrange: the worker has a clone; the server keeps the board and has none of the code.
         using var sample = await SampleRepository.CreateAsync("docs", Remote, ("work", "done"));
@@ -45,12 +48,21 @@ public sealed class RunnerProgramTests
         await GitAsync(clone, $"config user.name {owner}");
         sample.ForgetCheckout();
         await using var dashboard = await McpDashboard.StartAsync(sample.Home, runnerLease: TimeSpan.FromMinutes(1));
+        if (personalCli)
+        {
+            start.ArgumentList[0] = Built("src/Kugg.Cli", "kugg.dll");
+            start.ArgumentList.Insert(1, "runner");
+        }
         start.ArgumentList.Add("--server");
         start.ArgumentList.Add(dashboard.Server.Url);
+        await using var receiver = await OtlpReceiver.StartAsync(TestContext.Current.CancellationToken);
+        OtlpReceiver.Configure(start, receiver.Endpoint);
+        start.Environment["OTEL_EXPORTER_OTLP_HEADERS"] = "x-test=runner-only";
         using var runner = Process.Start(start)!;
         var transcript = Transcript(runner);
         try
         {
+            if (!exporting) await receiver.StopAsync(TestContext.Current.CancellationToken);
             // Act: the card names its repository by address and who starts it.
             var card = await NewCardAsync(dashboard, sample, owner);
             var created = sample.Card(card);
@@ -64,9 +76,23 @@ public sealed class RunnerProgramTests
             Assert.Contains("Kontrollerar ändringen 🧪", deliveredLogs);
             Assert.Equal("main", sut.Base);
             Assert.False(Directory.Exists(sut.Worktree));
+            Assert.Contains(sut.Steps, step => step.TraceId?.Length == 32);
             Assert.DoesNotContain(sut.Events, e => e.Text.StartsWith("Worktree not released", StringComparison.Ordinal));
             var log = await new GitCli(new ProcessRunner()).RunAsync(clone, $"log --format=%s -1 {sut.Branch}", TestContext.Current.CancellationToken);
             Assert.Equal($"workspace({card}): changes", log.Output.Trim());
+            if (!exporting) return;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            while (!receiver.Found("logs", "StepTaken") || !receiver.Found("traces", "invoke_agent")
+                || !receiver.Found("metrics", "kugg.agent.attempts"))
+                await Task.Delay(100, timeout.Token);
+            foreach (var signal in new[] { "logs", "traces", "metrics" })
+            {
+                Assert.True(receiver.Found(signal, "sample-pod"), signal);
+                Assert.True(receiver.Found(signal, personalCli ? "personal" : "standalone"), signal);
+                foreach (var value in new[] { card, owner, clone, "Läser sökvägen" })
+                    Assert.False(receiver.Found(signal, value), signal);
+            }
         }
         finally
         {

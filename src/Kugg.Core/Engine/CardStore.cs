@@ -10,8 +10,11 @@ internal static class CardStore
     /// <summary>The card store of board <paramref name="key"/>, with the board's own settings.</summary>
     /// <param name="home">A folder of the board's workspace: the board and its cards are found through it.</param>
     /// <param name="checkout">The checkout the card works in, when it is another folder.</param>
-    public static BoardRuntime Runtime(string home, string key, string? checkout = null) =>
-        new(checkout ?? home, BoardFolders.StateFolder(home, key), Path.Combine(BoardFolders.DirectoryFor(home, key), "config.md"), home);
+    public static BoardRuntime Runtime(string home, string key, string? checkout = null)
+    {
+        var folder = BoardFolders.DirectoryFor(home, key, out var workspaceId);
+        return new(checkout ?? home, Workspaces.StateFolderOf(folder), Path.Combine(folder, "config.md"), home) { WorkspaceId = workspaceId };
+    }
     // A moved card stays in its original store. Its qualified reference is unique even
     // when two workspaces allocated the same job number and slug independently.
     internal static (string Home, Card Job)? FindCard(string repo, string current, string reference)

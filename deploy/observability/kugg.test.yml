@@ -1,0 +1,47 @@
+rule_files:
+  - kugg.rules.yml
+evaluation_interval: 30s
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'kugg_agent_cost{kugg_workspace="work",kugg_board="sample",gen_ai_request_model="m",instance="first"}'
+        values: '0+0.20x60'
+      - series: 'kugg_agent_cost{kugg_workspace="work",kugg_board="sample",gen_ai_request_model="m",instance="second"}'
+        values: '0+0.16x60'
+      - series: 'kugg_agent_cost{kugg_workspace="other",kugg_board="sample",gen_ai_request_model="m",instance="third"}'
+        values: '0+0.20x60'
+      - series: 'kugg_agent_attempts{kugg_workspace="work",kugg_board="sample",gen_ai_request_model="m",kugg_cost_known="false"}'
+        values: '0+1x60'
+      - series: 'kugg_step_runs{kugg_board="sample",kugg_step="work",kugg_result="error"}'
+        values: '0+1x15 15+0x45'
+      - series: 'kugg_step_runs{kugg_board="sample",kugg_step="another",kugg_result="completed"}'
+        values: '0+1x60'
+      - series: 'kugg_runner_queue_oldest{instance="server"}'
+        values: '0+60x14 0+0x45'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: KuggModelSpend
+        exp_alerts:
+          - exp_labels: {severity: warning, kugg_workspace: work, kugg_board: sample, gen_ai_request_model: m}
+            exp_annotations: {summary: Known model cost exceeded 20 USD in one hour}
+      - eval_time: 1h
+        alertname: KuggMissingPrice
+        exp_alerts:
+          - exp_labels: {severity: info, kugg_workspace: work, kugg_board: sample, gen_ai_request_model: m}
+            exp_annotations: {summary: Several agent attempts have no reported price}
+      - eval_time: 15m
+        alertname: KuggStepErrors
+        exp_alerts:
+          - exp_labels: {severity: warning, kugg_board: sample, kugg_step: work}
+            exp_annotations: {summary: Repeated technical errors on a Kugg step}
+      - eval_time: 1h
+        alertname: KuggStepErrors
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: KuggQueueDelayed
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: server}
+            exp_annotations: {summary: Check online runners and eligibility for work waiting over ten minutes}
+      - eval_time: 16m
+        alertname: KuggQueueDelayed
+        exp_alerts: []

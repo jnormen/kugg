@@ -1,7 +1,6 @@
 using Kugg.Boards;
 using Kugg.Engine;
 using Kugg.Processes;
-using Kugg.Runner;
 
 // A runner for a Kugg server that hands out its cards' steps (Kugg.Server --runners):
 //   Kugg.Runner [--server <url>] [--repo <path>]... [--team] [--log <file>]
@@ -77,7 +76,7 @@ if (clis.Count == 0)
 }
 Directory.CreateDirectory(KuggHome.Directory);
 using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-using var telemetry = RunnerTelemetry.Start(Environment.GetEnvironmentVariable, Console.Out);
+using var telemetry = RunnerTelemetry.Start(Environment.GetEnvironmentVariable, Console.Out, team ? "team" : "standalone");
 Console.WriteLine($"Kugg {(team ? "team runner" : "runner")} for {server} with {string.Join(", ", clis)}, in {KuggHome.Directory}. Ctrl+C to stop.");
 await new RemoteRunner(http, server, processes, telemetry.Logger) { Checkouts = checkouts, Team = team }.RunAsync(stop.Token);
 return 0;

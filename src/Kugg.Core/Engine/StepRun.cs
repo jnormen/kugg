@@ -15,6 +15,7 @@ public sealed class StepRun
     /// <summary>Kept under its name from before the rename: <c>board.json</c> and the page read it.</summary>
     public StepVisit? WorkspaceRun { get; set; }
     public string? Tool { get; set; }
+    public string? TraceId { get; set; }
 
     /// <summary>running, done, error, timeout or stalled (no output for too long, so it was stopped).</summary>
     public string Status { get; set; } = StepStatus.Running;

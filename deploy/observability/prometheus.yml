@@ -1,0 +1,12 @@
+# Local receiver. Run Prometheus with --web.enable-otlp-receiver.
+global:
+  evaluation_interval: 30s
+otlp:
+  translation_strategy: UnderscoreEscapingWithoutSuffixes
+  promote_resource_attributes:
+    - deployment.environment.name
+    - k8s.cluster.name
+    - k8s.namespace.name
+    - kugg.role
+rule_files:
+  - kugg.rules.yml

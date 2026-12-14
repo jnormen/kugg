@@ -3,12 +3,15 @@ namespace Kugg.Boards;
 internal static class BoardFolders
 {
     /// <summary>The folder of board <paramref name="key"/> in the workspace of the checkout at <paramref name="repo"/>.</summary>
-    public static string DirectoryFor(string repo, string key)
+    public static string DirectoryFor(string repo, string key) => DirectoryFor(repo, key, out _);
+
+    internal static string DirectoryFor(string repo, string key, out string workspaceId)
     {
         if (!BoardDefinition.IsId(key)) throw new InvalidDataException($"Invalid board name '{key}'. Use letters, digits, '-' or '_'.");
         var workspace = WorkspaceRepos.WorkspaceOf(repo)
             ?? throw new InvalidOperationException($"{repo} is in no workspace. Add it under Settings › Workspaces in the dashboard.");
         if (workspace.RepositoryError is { } error) throw new InvalidDataException(error);
+        workspaceId = workspace.Id;
         return Workspaces.BoardFolder(workspace, key);
     }
 

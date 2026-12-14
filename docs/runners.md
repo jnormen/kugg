@@ -1,5 +1,7 @@
 # Server and runners
 
+See [Follow a Kugg run](observability.md) for Aspire, MCP traces, OTLP on personal and team runners, Kubernetes metadata and example alerts.
+
 Kugg uses one unified server + runner queue engine everywhere:
 
 - The **server** keeps the cards, their history and the boards' versions, chooses every step from

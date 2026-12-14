@@ -231,12 +231,15 @@ public sealed class RunnerQueueTests
         await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(2), runnerClock: clock);
         await NewCardAsync(dashboard, sample);
         var taken = await TakeAsync(dashboard, Claude);
+        Assert.Equal(1, dashboard.Server.Queue.Online());
+        Assert.Equal(0, dashboard.Server.Queue.Oldest());
         for (var minute = 0; minute < 12; minute++)
         {
             clock.Advance(TimeSpan.FromMinutes(1));
             Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(dashboard, "pulse", Lease(taken.Body))).Status);
         }
         var status = dashboard.Server.Queue.Snapshot();
+        Assert.Equal(1, dashboard.Server.Queue.Online());
         Assert.True(Assert.Single(status.Runners).Online);
         Assert.Equal(1, Assert.Single(status.QueuedSteps).MatchingOnlineRunners);
         await RunnerAsync(dashboard, "report", Report(taken.Body));

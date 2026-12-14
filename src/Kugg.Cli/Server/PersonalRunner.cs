@@ -5,7 +5,6 @@ using System.Text;
 using Kugg.Boards;
 using Kugg.Engine;
 using Kugg.Processes;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kugg.Cli.Server;
 
@@ -106,7 +105,8 @@ internal static class PersonalRunner
         var file = LockPath(KuggHome.Directory, session);
         var lease = TryLock(file);
         if (lease == null) return 0;
-        var runner = new RemoteRunner(http, url, new ProcessRunner(), NullLogger.Instance) { MaxConcurrentSteps = 8 };
+        using var telemetry = RunnerTelemetry.Start(Environment.GetEnvironmentVariable, TextWriter.Null, "personal");
+        var runner = new RemoteRunner(http, url, new ProcessRunner(), telemetry.Logger) { MaxConcurrentSteps = 8 };
         var work = runner.RunConcurrentLoopAsync(stop.Token, polling.Token);
         try
         {

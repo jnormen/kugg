@@ -175,17 +175,22 @@ offline in the handbook and HTML plan; no generated diagram files are needed.
 
     aspire run
 
-Aspire starts `Kugg.Server` on http://localhost:5180 (Workspaces, health at `/health` and MCP at `/mcp`) so a CLI dashboard can still use 5171. Aspire opens its own dashboard on http://localhost:15180. The table lists the available diagnostics.
+Aspire starts `Kugg.Server` on http://localhost:5180 (Workspaces, health at `/health` and MCP at `/mcp`).
+With Docker or Podman running, Aspire also starts the OpenTelemetry Collector, Prometheus and Grafana.
+Open **Factory overview** on the Grafana resource for the built-in dashboard. Use
+`Observability__Enabled=false` in the AppHost environment to run with Aspire alone.
+See [local setup and dashboard folders](docs/observability.md#local-grafana-and-prometheus).
 
 | What | Where in Aspire |
 | --- | --- |
-| A trace per run of a card (`card run`, linked to the request that started it), with a span per step it visits (`step <id>`) and per agent run (`invoke_agent <id>`, tagged as OpenTelemetry's GenAI conventions: operation, agent, model, tokens) | Traces |
-| A span per MCP tool call (`tools/call list_boards`), failed calls marked | Traces |
-| `kugg.card.runs` (by the stage a run left the card in, including `failed`), `kugg.step.duration`, `kugg.agent.duration`, `kugg.agent.cost` (reported USD or converted Copilot credits), `kugg.agent.tokens` (uncached input, output, cache read and cache write); MCP's `mcp.server.operation.duration`; HTTP and runtime metrics | Metrics |
-| A card that failed, and what ASP.NET Core logs | Structured logs |
+| Follow `tools/call create_card` through `card run`, `step <id>`, `run step <id>` and `invoke_agent <id>`. Runs outside MCP link to the starting request when present | Traces |
+| Registered MCP tool names and errors, including tool failures with HTTP 200 | Traces and structured logs |
+| `kugg.mcp.calls`, `kugg.mcp.duration`, card and step results, runner availability and queue age, model attempts, durations, tokens and known cost | Metrics |
+| Correlated Kugg events with selected fields and error types | Structured logs |
 
-`aspire otel spans kugg` shows the same spans in the terminal. Without Aspire (`Kugg.Server`
-alone, or the CLI's dashboard) nothing is exported and the spans cost nothing.
+`aspire otel spans kugg` shows the spans in the terminal. Outside Aspire, set
+`OTEL_EXPORTER_OTLP_ENDPOINT` on each exporting process. See [Follow a Kugg run](docs/observability.md)
+for the CLI container option, privacy limits, Kubernetes labels, Prometheus rules and Grafana.
 
 Point an agent CLI at http://localhost:5180/mcp (see the handbook) to see its calls arrive.
 
@@ -199,4 +204,4 @@ Point an agent CLI at http://localhost:5180/mcp (see the handbook) to see its ca
 - [Incidents](docs/incidents.md): faults that happened, their causes and the rules they left behind.
 - [Kugg over MCP](docs/mcp.md): the tools, how a card runs when a CLI starts it, and what MCP can and cannot push.
 - [Server and runners](docs/runners.md): a server that keeps the cards, and runners that do their work on the machines that have the repositories.
-- [Target architecture and deployment modes](docs/spec-delad-server.html#mal), [next steps](docs/spec-delad-server.html#kvar) and [acceptance checks](docs/spec-delad-server.html#prov) (Swedish).
+- [Resume on another computer](docs/spec-delad-server.html#nasta-session), [next steps](docs/spec-delad-server.html#kvar), [target architecture](docs/spec-delad-server.html#mal) and [acceptance checks](docs/spec-delad-server.html#prov) (Swedish).

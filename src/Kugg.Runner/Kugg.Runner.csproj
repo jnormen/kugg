@@ -23,7 +23,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Kugg.Core\Kugg.Core.csproj" />
-    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
   </ItemGroup>
 
 </Project>

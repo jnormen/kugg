@@ -103,19 +103,26 @@ li[id] { scroll-margin-top:78px }
 <p class="lead">Från kundbehov till verifierad leverans och vidare till mätbar förbättring i drift. Prova flödena på egen dator och verifiera behörigheter och återställning inför delad drift.</p>
 </header>
 <nav>
-<a href="#kvar">Arbetsplan</a><a href="#plan">Status</a><a href="#beslut">Beslut</a><a href="#mal">Målbild</a><a href="#malet">M1–M11</a><a href="#lagring">Databas</a><a href="#yaml">Git</a><a href="#delad-drift">Delad drift</a><a href="#discovery">Discovery</a><a href="#brownfield">Brownfield</a><a href="#startkallor">Triggers</a><a href="#connections">Connections</a><a href="#skill-quality">Skills</a><a href="#prov">Driftprov</a><a href="#historik">Historik</a>
+<a href="#kvar">Arbetsplan</a><a href="#plan">Status</a><a href="#beslut">Beslut</a><a href="#mal">Målbild</a><a href="#malet">M1–M11</a><a href="#lagring">Databas</a><a href="#yaml">Git</a><a href="#delad-drift">Delad drift</a><a href="#telemetri">Driftdata och larm</a><a href="#discovery">Discovery</a><a href="#brownfield">Brownfield</a><a href="#startkallor">Triggers</a><a href="#connections">Connections</a><a href="#skill-quality">Skills</a><a href="#prov">Driftprov</a><a href="#historik">Historik</a>
 </nav>
 
 <h2 id="kvar">Arbetsplan · 14 december 2026</h2>
-<p><strong>Nästa produktprov är <a href="#discovery">Discovery utan Git</a>.</strong> Ta ett verkligt kundbehov och be produktägaren välja mellan att avstå, pröva och gå vidare. Spara beslutet och vad som avgjorde det. Det visar vad den första mallen behöver innehålla.</p>
-<div class="pair">
-<div><strong>Nästa tekniska arbete</strong><p>Prova <a href="#paketprov">uppgradering av en befintlig installation</a> med ett väntande kort. Spara jämförelsen inför arbetet med <a href="#lagring">databasen</a> och <a href="#yaml">Git-versionerade tavlor</a>.</p></div>
-<div class="alt"><strong>Kan provas parallellt</strong><p>Ta två historiska paketbyten till <a href="#b0">Brownfield B0</a>. Kontrollera att en diagnos hjälper ägaren innan vi bygger automatisk bevakning.</p></div>
+<p><strong>Lokala loggar, spår och mätvärden är <a href="#driftprov-lokalt">verifierade</a>. Nästa steg är <a href="#lagring-start">körhistorik som överlever en omstart</a>.</strong> Börja med dagens fillager. Visa att en omsänd rapport räknas en gång och att ett nytt modellförsök räknas separat. Använd sedan samma prov för PostgreSQL.</p>
+<div class="panel verdict" id="nasta-session">
+<p><strong>Fortsätt här på nästa dator.</strong> Hämta senaste <code>main</code> i en ren klon och kontrollera <code>git status -sb</code> och <code>git log -1 --oneline</code>. Läs <code>AGENTS.md</code>, <a href="../.agents/skills/develop-kugg/SKILL.md">develop-kugg</a> och <a href="#lagring-start">första arbetsuppgiften</a>. Den här sidan är den gemensamma planen. <a href="#historik">Äldre arbetsordning</a> är bakgrund.</p>
+<p><strong>Starttext för nästa session</strong></p>
+<blockquote>Fortsätt utveckla Kugg enligt docs/spec-delad-server.html#lagring-start. Börja med steg 1 i fillagret. Skriv ett reproducerbart test för borttappad kvittens och omstart. Visa vilka data som redan överlever. Implementera därefter det som behövs för stabila försök och säkra omsändningar. Håll motorn oberoende av mallens steg och kör även med en egen tavla. Uppdatera samma plan med resultat och kvarstående prov.</blockquote>
+<p>Git flyttar koden, testerna och dashboarddefinitionerna. Kort, arbetsytor, lokala kloner, nycklar, inloggningar och mätdata följer inte med. Använd isolerade provdata. För ett pågående fabriksjobb på en annan dator gäller <a href="#byte-av-dator">återställningsflödet</a>.</p>
 </div>
-<p class="jump"><a href="#klart">Klart i koden</a><a href="#prio1">1 · Prova nu</a><a href="#prio2">2 · Bygg grunden</a><a href="#prio3">3 · Koppla ihop</a><a href="#prio4">4 · Utvärdera</a><a href="#beslut">Öppna beslut</a><a href="#mal">Målbild</a></p>
+<div class="pair">
+<div><strong>Prova på befintlig tavla</strong><p>Uppgradera CLI och server när versionen med lokal synk är publicerad. Kontrollera <a href="#paketprov">automatisk pull</a> vid nästa vanliga leverans. Lagringsarbetet kan starta direkt.</p></div>
+<div class="alt"><strong>Arbetsordning</strong><p>Efter lagring följer <a href="#gitplan">Git för tavlor och skills</a>, <a href="#identitet">identitet och behörigheter</a>, sedan <a href="#externstart">triggers</a> och <a href="#fabriker">fler fabriker</a>. Manuella <a href="#parallellt">produktprov</a> kan ske löpande.</p></div>
+</div>
+<p class="jump"><a href="#klart">Klart i koden</a><a href="#prio1">1 · Lagring och driftdata</a><a href="#prio2">2 · Git och delad drift</a><a href="#prio3">3 · Triggers och fabriker</a><a href="#prio4">4 · Utvärdera</a><a href="#beslut">Öppna beslut</a><a href="#mal">Målbild</a></p>
 <p class="quiet">Föreslagen prioritering. Varje rad anger nuläge, vad som behövs för att börja och hur resultatet kan visas. Rader på samma nivå kan drivas parallellt när deras egna förutsättningar finns. B0–B5 är underhållspilotens delmoment. M1–M11 är målen som ska verifieras.</p>
 <h3 id="klart">Klart i koden</h3>
 <ul>
+<li><a href="#driftprov-lokalt">Lokal övervakning</a> med OpenTelemetry i server och runners, spår från MCP till agent, strukturerade loggar, modellförbrukning, kömått och kostnad. Aspire startar Collector, Prometheus och Grafana med automatisk import. <a href="#driftdata">Historik och driftprov kvar</a>.</li>
 <li><a href="#flytt">Fristående lösning och distribution</a> med Aspire, CLI, runner, paketering och server i Docker eller Podman. <a href="#mal-m6">M6</a></li>
 <li><a href="#produktbeslut">En gemensam motor</a> för egna tavlor, överlämningar och kort med eller utan Git. Pågående kort behåller sin tavelversion. <a href="#mal-m1">M1–M2</a></li>
 <li><a href="#plan">Jobs, MCP och svar från webb eller CLI</a>, SignalR, Signals, Insights, fristående agenter med schema och manuella förhandsgranskningar av ärenden. <a href="#mal-m3">M3–M5</a></li>
@@ -123,46 +130,51 @@ li[id] { scroll-margin-top:78px }
 <li><a href="runners.md#automatic-personal-checkout-updates">Automatisk lokal synkronisering efter merge</a>. När kortet når <code>merged</code> ber servern den personliga runnern uppdatera målgrenen med <code>git pull --rebase --ff-only</code>. Kortloggen visar resultatet. Tavlan kan välja ett annat sluttillstånd eller stänga av synken med <code>syncCheckoutOn: none</code>. <a href="#paketprov">Driftprov vid uppgradering</a>.</li>
 <li><a href="#skill-quality">Kontroll, skanning och optimering av skills</a> samt <a href="skills.md">läsarguider</a> för de medföljande projektmallarnas skills.</li>
 </ul>
-<h3 id="prio1">1 · Prova nu</h3>
+<h3 id="prio1">1 · Lagring, driftdata och uppgradering</h3>
 <ol class="roadmap">
-<li id="behov"><div><a href="#discovery">Discovery och Demand</a><small>Manuellt prov möjligt</small></div>
-<div><p>Prova de tre besluten med en ägare på en tavla utan repo. Paketera därefter en valbar mall. Kontrollera att beslutet kan fattas även efter omstart och att ett nej avslutar arbetet.</p><small>Behöver en idé och en produktägare.</small></div></li>
-<li id="underhall"><div><a href="#b0">Brownfield B0</a><small>Manuellt prov möjligt · M11</small></div>
-<div><p>Jämför ett lyckat paketbyte med ett misslyckat. Låt agenten förklara felet, prova även ofullständig logg och jämför med facit. Mät tid till beslut.</p><small>Behöver ett valt repo och två rensade exempel från CI. <a href="#pilotbeslut">Första frågan</a></small></div></li>
+<li id="databas"><div><a href="#lagring-start">Lagring och återställning</a><small>Nästa arbete · M7–M8</small></div>
+<div><p>Prova gemensam lagring för filer och PostgreSQL med EF Core och Npgsql. Kör samma testfall i båda lägen. Verifiera import, schemauppgradering, samtidiga svar, backup och återläsning av kort, frågor, uppdrag och rapporter.</p><small>Utgå från <a href="#paketprov">befintliga data</a> och två arbetsytor med samma tavelnyckel. Kan utvecklas lokalt parallellt med identitet.</small></div></li>
+<li id="driftdata"><div><a href="#telemetri">Körhistorik och larm</a><small>OTLP byggt · driftprov och historik kvar · M5, M8</small></div>
+<div><p><a href="#driftprov-lokalt">Lokalt verifierat</a> med CLI-runner, fristående runner och MCP-fellarm. Bygg beständig historik och skydd mot dubbelräkning i <a href="#lagring-start">lagringsarbetet</a>. Prova även automatstart, kostnadsökning, avisering och återställt larm i vald driftmiljö.</p><small>Före extern export krävs <a href="#beslut-larm">val av mottagare och dataskydd</a>. Dessa beslut hindrar inte lokala tester.</small></div></li>
 <li id="paketprov"><div><a href="#prov">Installation och uppgradering</a><small>Byggt, driftprov kvar · M1, M6, M9</small></div>
 <div><p>Prova ren klon, samtidig första start och paketbyte med egen tavla, följd demo och väntande kort. Kontrollera image för båda arkitekturerna och läs tillbaka kortet efter omstart.</p><p>Vid nästa vanliga leverans efter uppgradering av server och personlig runner, kontrollera att kortloggen visar synkresultatet och att den lokala målgrenen innehåller den bekräftade merge-commiten utan manuell pull.</p><small>Behöver två paketversioner och tom respektive befintlig volym. <a href="#serverimage">Serverimage</a> · <a href="#fortsatt">Lokal start</a></small></div></li>
-<li id="klientprov"><div><a href="#tavelprov">Klienter och leverans</a><small>Byggt, driftprov kvar · M2–M5, M9</small></div>
-<div><p>Kör samma revision på Mac och Windows i Chrome och Edge. Prova Claude Code, Codex och Copilot CLI, telefon, samtidiga svar och ett riktigt PR-flöde. Visa en bekräftad merge och ett stoppat försök.</p><small>Behöver testrepo, två arbetsytor och respektive klient. <a href="#leveransprov">Kontrollpunkter</a></small></div></li>
-<li id="koeprov"><div><a href="#jira-pos">Ärendepilot</a><small>Förhandsgranskning finns</small></div>
-<div><p>Jämför Jira eller Azure Boards med teamets kö i ett projekt. Prova tom träff och indragen åtkomst. Gör en manuell överlämning och kontrollera att rätt team får rätt ärende.</p><small>Behöver läsrätt och en miljö som kan <a href="#connections">testa anslutningen</a>. Prova även <a href="kugg-arendefloden.html#kon">kön med exempeldata</a>.</small></div></li>
 </ol>
-<h3 id="prio2">2 · Bygg grunden för nästa leveranser</h3>
+<h3 id="prio2">2 · Git och säker delad drift</h3>
 <ol class="roadmap">
+<li id="gitplan"><div><a href="#yaml">Git för tavlor och tjänster</a><small>Tavelversioner finns, teamflöde öppet</small></div>
+<div><p>Prova valbara repon via GitHub App eller Azure Repos. För gemensamma tavlor, testa PR-granskning av YAML, publicering, versionshistorik och återställning. En trasig version ska lämna den senaste fungerande aktiv. Pågående kort behåller sin version.</p><small>Behöver <a href="#beslut-git">ägarbeslut</a>, en provgren och avgränsade rättigheter. Prova lokalt före delad publicering. <a href="#gitgranskning">Jämför källor</a></small></div></li>
 <li id="identitet"><div><a href="#delad-drift">Identitet och behörigheter</a><small>Återstår · M8</small></div>
 <div><p>Prova OIDC i Aspire för webb och MCP. Inför återkallningsbar identitet per arbetare, åtkomst per arbetsyta och skydd för filer, aktiva anslutningar och direkta anrop. Visa att ett team nekas åtkomst till ett annat.</p><small>Behöver <a href="#beslut-drift">val av pilotmiljö och identitet</a>. Lokal fillagring ska fungera fristående.</small></div></li>
-<li id="databas"><div><a href="#lagring">Databas och återställning</a><small>Filer finns, databas återstår · M7–M8</small></div>
-<div><p>Prova gemensam lagring för filer och PostgreSQL med EF Core och Npgsql. Kör samma testfall i båda lägen. Verifiera import, schemauppgradering, samtidiga svar, backup och återläsning av kort, frågor, uppdrag och rapporter.</p><small>Utgå från <a href="#paketprov">befintliga data</a> och två arbetsytor med samma tavelnyckel. Kan utvecklas lokalt parallellt med identitet.</small></div></li>
-<li id="inkorg"><div><a href="#b1">Gemensam inkorg B1</a><small>Återstår · M11</small></div>
-<div><p>Låt Jira, Azure Boards och CI använda samma startbeslut. Börja med sparade exempel. Ett godkänt uppdrag ska ge samma kort vid dubbelklick, omsändning och omstart. Pröva även nyckel för upprepade <code>create_card</code>-anrop.</p><small>Behöver <a href="#b0">B0</a> eller ett <a href="#koeprov">ärendeprov</a> och beslut om arbetsnyckel. Kan provas med filer.</small></div></li>
-<li id="skillprov"><div><a href="#skill-quality">Testfall för skills</a><small>Grundkontroller finns</small></div>
-<div><p>Jämför två versioner på samma uppgift och modell. Redovisa kvalitet, tid och kostnad. Prova egna tavelkopior i Optimize, separata kontrollfall och när skanningsfynd ska stoppa CI.</p><small>Behöver representativa fall och förväntat resultat. <a href="research/2026-12-14-agentarbete.md">Underlag för agentprov</a></small></div></li>
-<li id="produktjobb"><div><a href="#delkort">Initiativ och delkort</a><small>Överlämning finns, delkort återstår</small></div>
-<div><p>Låt ägaren välja förslag och beroenden. Verifiera att godkända delar skapas en gång, att cirklar stoppas och att resultat syns på ursprungskortet.</p><small>Utgå från ett <a href="#behov">beslut i Discovery</a>. Över flera arbetsytor krävs <a href="#identitet">behörighetskontroll</a>.</small></div></li>
-</ol>
-<h3 id="prio3">3 · Koppla ihop och verifiera i drift</h3>
-<ol class="roadmap">
 <li id="delatprov"><div><a href="#byte-av-dator">Två datorer och Git</a><small>Byggt, driftprov kvar · M7</small></div>
 <div><p>Bryt nätet före och efter push. Verifiera accepterad commit, utgången reservation, gammal rapport, oväntad ändring på fjärrgrenen och återställning från krypterad kopia. Kontrollera att endast ett försök får lämna resultat.</p><small>Behöver <a href="#identitet">skyddad åtkomst</a> för prov mellan datorer, två kloner och riktiga Git-rättigheter. <a href="#k-regler">Runnerkontrakt</a></small></div></li>
 <li id="teamprov"><div><a href="#drift">Säker teamkörning</a><small>Teamkö finns, isolering återstår · M8</small></div>
 <div><p>Prova skyddad server i privat nät, isolering per kort, behörighetsprofiler, nyckelhantering, spärrad arbetare och avbruten körning. Kontrollera att loggar och telemetri håller känsligt innehåll lokalt.</p><small>Behöver <a href="#identitet">identitet</a> och vald driftmiljö. <a href="#isolering">Isoleringsprov</a> · <a href="#granska">Granskningar</a></small></div></li>
 <li id="deladvy"><div><a href="#livevy">Livevy och driftdata</a><small>SignalR och OpenTelemetry finns · M5, M8</small></div>
 <div><p>Spara avisering och kort i samma transaktion. Prova avbrott, saknad telemetrimottagare och indragen läsrätt. Jämför varje dashboardvy med serverns data när arbetaren är offline.</p><small>Behöver <a href="#databas">databas</a> och <a href="#identitet">behörigheter</a>. <a href="#telemetri">Kontrollera vyerna</a></small></div></li>
-<li id="gitplan"><div><a href="#yaml">Git för tavlor och tjänster</a><small>Tavelversioner finns, teamflöde öppet</small></div>
-<div><p>Prova valbara repon via GitHub App eller Azure Repos. För gemensamma tavlor, testa PR-granskning av YAML, publicering, versionshistorik och återställning. En trasig version ska lämna den senaste fungerande aktiv. Pågående kort behåller sin version.</p><small>Behöver <a href="#beslut-git">ägarbeslut</a>, en provgren och avgränsade rättigheter. Prova lokalt före delad publicering. <a href="#gitgranskning">Jämför källor</a></small></div></li>
+<li id="klientprov"><div><a href="#tavelprov">Klienter och leverans</a><small>Byggt, driftprov kvar · M2–M5, M9</small></div>
+<div><p>Kör samma revision på Mac och Windows i Chrome och Edge. Prova Claude Code, Codex och Copilot CLI, telefon, samtidiga svar och ett riktigt PR-flöde. Visa en bekräftad merge och ett stoppat försök.</p><small>Behöver testrepo, två arbetsytor och respektive klient. <a href="#leveransprov">Kontrollpunkter</a></small></div></li>
+</ol>
+<h3 id="prio3">3 · Triggers och fabriker</h3>
+<ol class="roadmap">
+<li id="inkorg"><div><a href="#b1">Gemensam inkorg B1</a><small>Återstår · M11</small></div>
+<div><p>Låt Jira, Azure Boards och CI använda samma startbeslut. Börja med sparade exempel. Ett godkänt uppdrag ska ge samma kort vid dubbelklick, omsändning och omstart. Pröva även nyckel för upprepade <code>create_card</code>-anrop.</p><small>Behöver <a href="#b0">B0</a> eller ett <a href="#koeprov">ärendeprov</a> och beslut om arbetsnyckel. Kan provas med filer.</small></div></li>
 <li id="externstart"><div><a href="#startkallor">Automatiska ingångar</a><small>Planerat · B2–B4, M11</small></div>
 <div><p>Välj ett inflöde. Prova <a href="#b2">pollning</a> eller <a href="#b3">webhook</a> med avstämning. Prova <a href="#b4">agentfynd eller schemalagda kort</a> separat. Visa vem som aktiverade regeln, vilket kort som skapades och varför övriga väntar.</p><small>Behöver <a href="#inkorg">inkorg</a> och vald källa. Före obevakad extern start behövs skyddad åtkomst, beständig reservation, isolering och <a href="#anslutningsplan">tjänsteidentitet</a>.</small></div></li>
+<li id="skillprov"><div><a href="#skill-quality">Testfall för skills</a><small>Grundkontroller finns</small></div>
+<div><p>Jämför två versioner på samma uppgift och modell. Redovisa kvalitet, tid och kostnad. Prova egna tavelkopior i Optimize, separata kontrollfall och när skanningsfynd ska stoppa CI.</p><small>Behöver representativa fall och förväntat resultat. <a href="research/2026-12-14-agentarbete.md">Underlag för agentprov</a></small></div></li>
+<li id="produktjobb"><div><a href="#delkort">Initiativ och delkort</a><small>Överlämning finns, delkort återstår</small></div>
+<div><p>Låt ägaren välja förslag och beroenden. Verifiera att godkända delar skapas en gång, att cirklar stoppas och att resultat syns på ursprungskortet.</p><small>Utgå från ett <a href="#behov">beslut i Discovery</a>. Över flera arbetsytor krävs <a href="#identitet">behörighetskontroll</a>.</small></div></li>
 <li id="fabriker"><div><a href="#b5">Brownfield och fler mallar</a><small>Planerat · B5, M11</small></div>
 <div><p>Leverera en valbar diagnosmall med egna skills och guider. Prova återrapportering utan nytt jobb. Följ upp effekten efter leverans. Utvärdera därefter <a href="#fler-mallar">Service och Observability</a> var för sig.</p><small>Behöver ett fungerande inflöde, manuellt eller automatiskt. Kodändringar kräver beslut om mandat och hantering av befintlig PR.</small></div></li>
+</ol>
+<h3 id="parallellt">Parallellt · prova när det finns ett verkligt fall</h3>
+<ol class="roadmap">
+<li id="behov"><div><a href="#discovery">Discovery och Demand</a><small>Manuellt prov möjligt</small></div>
+<div><p>Prova de tre besluten med en ägare på en tavla utan repo. Paketera därefter en valbar mall. Kontrollera att beslutet kan fattas även efter omstart och att ett nej avslutar arbetet.</p><small>Behöver en idé och en produktägare.</small></div></li>
+<li id="underhall"><div><a href="#b0">Brownfield B0</a><small>Manuellt prov möjligt · M11</small></div>
+<div><p>Jämför ett lyckat paketbyte med ett misslyckat. Låt agenten förklara felet, prova även ofullständig logg och jämför med facit. Mät tid till beslut.</p><small>Behöver ett valt repo och två rensade exempel från CI. <a href="#pilotbeslut">Första frågan</a></small></div></li>
+<li id="koeprov"><div><a href="#jira-pos">Ärendepilot</a><small>Förhandsgranskning finns</small></div>
+<div><p>Jämför Jira eller Azure Boards med teamets kö i ett projekt. Prova tom träff och indragen åtkomst. Gör en manuell överlämning och kontrollera att rätt team får rätt ärende.</p><small>Behöver läsrätt och en miljö som kan <a href="#connections">testa anslutningen</a>. Prova även <a href="kugg-arendefloden.html#kon">kön med exempeldata</a>.</small></div></li>
 </ol>
 <div class="panel verdict"><strong>När kan fler team börja?</strong><p>Genomför <a href="#prov">driftproven</a> på en gemensam revision. Kontrollera nekad åtkomst mellan team, återställning från backup, uppdrag efter avbrott och en väntande fråga i både webb och CLI. Dokumentera utfallet för <a href="#mal-m8">M8</a>. Git-granskning av tavlor och nya fabriker kan införas separat.</p></div>
 <h3 id="prio4">4 · Utvärdera när grunden finns</h3>
@@ -179,6 +191,7 @@ li[id] { scroll-margin-top:78px }
 <p>Ställ frågan när arbetet på raden ska börja. Skriv in ägarens beslut, datum och vilket prov som påverkas. Alternativen i <a href="#fragor">den äldre frågelistan</a> är bakgrund.</p>
 <ul>
 <li><strong>Produktprov.</strong> Vilket kundbehov, vilken produktägare och vilket mätbart utfall ska Discovery utgå från? Vilket team och ärendesystem provar vi i <a href="#arendepilot">ärendepiloten</a>?</li>
+<li id="beslut-larm"><strong>Övervakning.</strong> Ska första driftprovet använda Prometheus med Alertmanager eller Azure Monitor med Application Insights? Vilka arbetsytor får exportera data, hur länge sparas de och vem ska få larm? Vilka gränser gäller per tavla och modell? Behövs en delad budget utöver dagens gräns per kort?</li>
 <li id="beslut-drift"><strong>Delad drift.</strong> Var körs första skyddade installationen? Vilken identitetsleverantör kan teamet prova för både webb och MCP? Keycloak i Aspire är ett förslag. Vilken befintlig installation får användas för ett återställningsprov på en kopia?</li>
 <li id="beslut-git"><strong>Git och Memory.</strong> Ska teamet granska gemensamma tavlor i ett eget repo? Ska editorn skapa en PR? Vilka inställningar får ett tjänsterepo ändra, hur versionsbinds externa skills och vem får publicera eller återställa en version? Ska stående beslut godkännas av tavelägaren eller granskas via PR? <a href="#fragor">Fråga 1–6</a> · <a href="#minnesbeslut">Fråga 19</a></li>
 <li><strong>Arbetare och fel.</strong> Vem får överta ett jobb, med vilket konto och i vilken miljö? Ska tre förlorade reservationer fortsatt ge Failed eller ska ägaren få en fråga? Vilka krav gäller för PR och leverans i den valda mallen? <a href="#utforarfragor">Fråga 7–9</a></li>
@@ -348,6 +361,18 @@ flowchart TD
 </div>
 <h2 id="lagring">Lagring och migrering till PostgreSQL <span class="tag warn">Förslag</span></h2>
 <p class="quiet"><a href="#databas">Till arbetsplanen · lagring och återställning</a></p>
+<h3 id="lagring-start">Första arbetsuppgiften · samma försök ska bara räknas en gång</h3>
+<p><strong>Exempel.</strong> En agent levererar ett resultat som kostar 0,25 USD. Servern sparar rapporten och startar om innan runnern får svar. När runnern skickar samma rapport igen ska kortet fortfarande visa ett försök för 0,25 USD. Om agenten faktiskt körs igen för 0,10 USD ska historiken visa två försök för sammanlagt 0,35 USD. Ett försök utan pris ska synas som okänt.</p>
+<p><strong>Kontrollerat i koden 14 december.</strong> <a href="../src/Kugg.Core/Engine/StepRunner.cs">NewRun</a> skapar körningen. <a href="../src/Kugg.Core/Engine/StepDelivery.cs">RecordStep</a> matchar ögonblicksbilder på namn och starttid. <a href="../src/Kugg.Core/Engine/BoardStore.cs">BoardStore</a> skriver <code>board.json</code> atomiskt. <a href="../src/Kugg.Dashboard/RunnerQueue.cs">RunnerQueue.Report</a> minns redan accepterade rapporter i minnet. En separat runner lämnar även filer och tillstånd via <a href="../src/Kugg.Dashboard/RunnerStepFiles.cs">RunnerStepFiles</a>. Pröva avbrott mellan dessa skrivningar innan lagringsgränsen bestäms.</p>
+<div class="scroll"><table>
+<tr><th>Ordning och beroende</th><th>Arbete</th><th>Klart när</th></tr>
+<tr><td>1 · Börja nu med filer</td><td>Utöka <a href="../tests/Kugg.Tests/RunnerQueueTests.cs">RunnerQueueTests</a> och <a href="../tests/Kugg.Tests/RemoteRunnerTests.cs">RemoteRunnerTests</a>. Spara samma rapport två gånger, först i samma process, sedan efter omstart med borttappad kvittens. Prova både delad kortmapp och separat runner.</td><td>Testet visar vad som händer före och efter acceptans. Jämför filer, steg, historik, accepterad commit och <a href="../src/Kugg.Dashboard/InsightsTools.cs">Insights</a>. Ett steg får gå vidare högst en gång. Dokumentera den första avvikelsen.</td></tr>
+<tr><td>2 · Efter första provet</td><td>Ge nya agentförsök en stabil identitet vid start. Behåll den i puls, ögonblicksbild, rapport och återläsning. Skilj försökets identitet från serverns kvittens för hela uppdraget. Läs äldre kort utan att skriva om originalen. Spår-ID är valfritt och flera försök kan dela spår.</td><td>Samma rapport kan kvitteras igen utan ny effekt. En försenad puls får inte skriva över ett avslutat försök. Avvisa ändrat innehåll och inaktuella reservationer utan att skriva. Prova parallella medlemmar, modellbyte, saknat pris och två arbetsytor med samma tavelnyckel och kortnummer. Kör även med OTLP avstängt.</td></tr>
+<tr><td>3 · Efter filproven</td><td>Avgränsa gemensam läsning och skrivning för kort, uppdrag, kvittens och rapportreferenser. Beskriv hur ett avbrott mellan rapportfil och kortskrivning återställs. Behåll filalternativet och prova sedan <a href="#lagring-modell">PostgreSQL</a> i Aspire.</td><td>Samma tester passerar med båda lagren. Två samtidiga svar ger en vinnare. Kort, händelse och väntande avisering stämmer efter omstart. Jämför dashboard, MCP och Insights.</td></tr>
+<tr><td>4 · Före användardata</td><td>Prova filimport och databasuppgradering var för sig på kopior. Ta backup, återställ i tom miljö och öva återgång. Välj provmiljö enligt <a href="#beslut-drift">driftbeslutet</a>.</td><td>Kontrollera antal, identiteter, tavelversioner, öppna frågor, uppdrag och filhashar. Återuppta ett väntande kort. Bevara originalet och stoppa vid avvikelse.</td></tr>
+</table></div>
+<p><strong>Avgränsning.</strong> Första leveransen omfattar steg 1–2. Ingen flytt av befintliga data krävs. Kör <code>pwsh -File tools/check-kugg.ps1</code> och anteckna resultatet här. Fortsätt med <a href="#gitplan">Git för tavlor</a>, <a href="#identitet">identitet</a> och <a href="#externstart">triggers</a> enligt prioriteringen. <a href="#paketprov">Synk efter merge</a> provas separat vid nästa leverans.</p>
+<h3 id="lagring-modell">Förslag för delad lagring efter filproven</h3>
 <p><strong>Föreslagen modell för delad drift.</strong> Lokal lagring använder filer i dag. Lägg ett gemensamt gränssnitt framför filerna och PostgreSQL. Prova EF Core med Npgsql för databasen. Testa schemamigrering på en tidigare version och import från filer som två separata fall. Bevara hela tavelidentiteten vid migrering. Kortnummer och tavelnycklar kan återkomma i olika arbetsytor.</p>
 <div class="scroll"><table>
 <tr><th>Tabell</th><th>Innehåll</th></tr>
@@ -359,7 +384,8 @@ flowchart TD
 <tr><td><code>card_event</code></td><td>händelser och signaler, en rad per händelse i stället för att skriva om hela kortet</td></tr>
 <tr><td><code>board_outbox</code></td><td>aviseringar för tavlans livevy (SignalR), skrivna i samma transaktion som kortändringen så kortflyttar och frågor aldrig tappas</td></tr>
 <tr><td><code>assignment</code></td><td>kort, steg, besök, utförarhistorik, lease-id per tilldelning, försök, status, kvittens</td></tr>
-<tr><td><code>artifact</code></td><td>rapporter, loggar och diffar (i fillager, med innehållshash)</td></tr>
+<tr><td>Körförsök på kortet</td><td>Stabil identitet per agentförsök. Spara tidsstämplar, steg, medlem, utfall, feltyp, begärd och rapporterad modell, tokenfördelning, ursprunglig kostnadsenhet, känd USD-kostnad eller okänt pris samt spårreferens. Börja i kortdokumentet och pröva egen tabell först om frågor och datamängd motiverar det. <a href="#telemetri">Se hur larm och historik hänger ihop</a>.</td></tr>
+<tr><td><code>artifact</code></td><td>Referenser till rapporter, godkända loggutdrag och diffar i fillager med innehållshash, behörigheter och gallringsdatum.</td></tr>
 <tr><td><code>memory</code></td><td>stående beslut per tavla, ägarstyrda om <a href="#fragor">fråga 19</a> får det svaret</td></tr>
 </table></div>
 <p class="quiet">Granskningen avrådde från att börja med planens tjugo tabeller. Kortet som ett dokument räcker tills vi vet vilka frågor som ställs mot det. Namnen som lagras byts här: <code>teamId</code> blir workspace, <code>workspaceId</code> blir tavla.</p>
@@ -424,12 +450,60 @@ databasversionen ska dessutom uppfylla kraven nedan.</p>
 <li><strong>Behörighet och innehåll:</strong> läsrätt prövas vid prenumeration och återanslutning, och pågående strömmar avslutas om åtkomst dras in. Vid tavelbyte får respektive tittare bara uppgifter om tavlor den får se. SignalR skickar bara resurs-id:n och reporelativa sökvägar — aldrig filinnehåll, absoluta sökvägar eller råa verktygsargument.</li>
 </ul>
 
-<h3 id="telemetri">Observabilitet (OpenTelemetry) och vyparitet</h3>
+<h3 id="telemetri">Följ ett fel från larm till körning</h3>
+<h4 id="driftprov-lokalt">Verifierat lokalt · 14 december 2026</h4>
+<p>Windows, Podman och Aspire. Ett läsande <code>list_boards</code> gav ett spår i Aspire och ökade räknaren från 0 till 1 via Grafana och Prometheus. Alla 20 paneler importerades och fem larmregler laddades. Prov med syntetiska data täckte filtrering, kostnad och saknat pris. Även direkt export till Aspire med <code>Observability__Enabled=false</code> fungerade. Grafana har anonym läsbehörighet lokalt. Ett 403 på personliga favoriter och varningar om saknad session förekom medan panelerna fungerade.</p>
+<p><strong>Upprepa vid behov.</strong> Kör <code>aspire run</code> från lösningsroten med Docker eller Podman igång. Kör <code>pwsh -File tools/check-observability.ps1</code> i en annan terminal och öppna <strong>Factory overview</strong> i Aspire. Använd <a href="observability.md">driftguiden</a> för nya dashboardmappar och felsökning. Separata CLI-servern på 5171 ingår inte i provet på 5180.</p>
+<p><strong>Servern håller ihop jobbet.</strong> Motorn väljer nästa steg enligt tavlans regler. Runnern kör agenten där koden finns. Båda kan mäta sitt arbete. En separat runner på servern behövs bara om den också ska utföra jobb där. En valfri OpenTelemetry Collector tar emot driftdata och skickar dem vidare.</p>
+<figure>
+<pre class="mermaid" aria-label="Målbild för körhistorik och larm. Runnern rapporterar till servern. Servern sparar kortet och svarar på frågor. Båda exporterar driftdata till en valfri mottagare.">
+flowchart TD
+  R["Runner&lt;br/&gt;Agent och Git"] --&gt;|Puls och rapport| S["Kugg-server&lt;br/&gt;Motor och kö"]
+  S --&gt; H["Kort och körhistorik&lt;br/&gt;Filer eller PostgreSQL"]
+  H --&gt; I["Dashboard och MCP&lt;br/&gt;Insights och kortdetaljer"]
+  R -. OTLP .-&gt; C["OpenTelemetry Collector"]
+  S -. OTLP .-&gt; C
+  C --&gt;|Mätvärden| P["Prometheus&lt;br/&gt;Larmregler"]
+  P --&gt; G["Grafana&lt;br/&gt;Fabrikens översikt"]
+  P --&gt; AM["Alertmanager&lt;br/&gt;Gruppera och avisera"]
+  C --&gt;|Loggar, spår och mätvärden| A["Azure Monitor&lt;br/&gt;Application Insights"]
+  A --&gt; AZ["Larmregler och åtgärdsgrupper"]
+</pre>
+<figcaption>Målbild. Streckade pilar visar valfri export. Välj mottagare efter driftsmiljö. Kugg ska kunna köra och återställa kort även utan övervakning.</figcaption>
+</figure>
+<h4>Vad finns i dag?</h4>
+<div class="scroll"><table>
+<tr><th>Källa</th><th>Vad som finns</th><th>Begränsning</th></tr>
+<tr><td>Dashboard och MCP</td><td><code>get_insights</code> summerar sparade körningar per tavla, steg, modell och agent. Kortets körningar visar händelser och rapporter.</td><td>MCP läser resultat på begäran. Ett verktygsfel registreras även vid HTTP 200. <code>get_card</code> ger tillgängliga spår-ID:n. Övervakningen behöver aldrig fråga MCP i en slinga.</td></tr>
+<tr><td>Servern</td><td><code>kugg.card.runs</code> per läge, <code>kugg.step.runs</code> per tekniskt resultat, <code>kugg.step.duration</code> per utfall, antal anslutna runners, äldsta kötid, väntande och tilldelade steg, väntetid och förlorade reservationer. Servern skickar <code>traceparent</code> med uppdraget när ett spår finns.</td><td>En kortkörning kan sluta vid en fråga och återupptas senare. Antal körningar och antal unika kort skiljer sig. Servern ser inte automatiskt en extern runners mätvärden.</td></tr>
+<tr><td>Fristående <code>kugg-runner</code></td><td><code>kugg.agent.attempts</code> per resultat och pristäckning, <code>kugg.agent.duration</code>, <code>kugg.agent.tokens</code> och <code>kugg.agent.cost</code> per försök. Etiketter omfattar tavla, steg, agent, CLI och begärd modell. Spåret kan också visa den rapporterade modellen.</td><td>Server och fristående runner behöver var sin <code>OTEL_EXPORTER_OTLP_ENDPOINT</code>. Kostnad registreras när CLI:t rapporterar USD eller omräkningsbara krediter. Ett uteblivet värde är okänt. Förbrukningen rapporteras vid försökets slut.</td></tr>
+<tr><td>Personlig runner från <code>kugg dashboard</code></td><td>Skickar kortstatus via puls och rapporterar resultat via runner-API:t. Ändrade kortfiler kan omfatta loggar. För stora loggfiler stannar lokalt.</td><td>Exporterar samma agentsignaler som fristående runner när OTLP är konfigurerat vid start. Servern i Podman eller Docker har separat konfiguration.</td></tr>
+</table></div>
+<p class="quiet">Se <a href="observability.md">driftguiden</a>, <a href="../src/Kugg.Core/Observability/TelemetrySetup.cs">gemensam konfiguration</a>, <a href="../src/Kugg.Core/Observability/KuggTelemetry.cs">mätpunkterna</a>, <a href="../src/Kugg.Core/Observability/RunnerTelemetry.cs">runnerexport</a>, <a href="../src/Kugg.Cli/Server/PersonalRunner.cs">personlig runner</a> och <a href="../src/Kugg.Dashboard/InsightsTools.cs">Insights</a>.</p>
+<h4>Vad ska sparas var?</h4>
 <ul>
-<li><strong>Loggar från runnern.</strong> Samma filter körs lokalt före både puls och logguppladdning. Skicka strukturerade statusrader från runnern och maskera identifierade hemligheter. Rå terminalutmatning, verktygsargument, miljövariabler och filinnehåll stannar lokalt. Servern kontrollerar kortets läsrätt även vid hämtning av loggar och diffar. Prova med ett testkommando som skriver ut innehållet i en lokal <code>.env</code> och verifiera att värdet saknas i puls, loggartefakt och telemetri.</li>
-<li><strong>Drifttelemetri utan hemligheter:</strong> servern exporterar traces, mätvärden och strukturerade loggar via OTLP (kötid, lease-utgång, omleveranser, fel). Promptar, svarstext, rapporter, råa agenttranskript, terminalutmatning och inloggningstokens får aldrig hamna i driftloggar eller OTLP-attribut. Ett exportavbrott får aldrig blockera en kortövergång.</li>
-<li><strong>Vyparitet bevisad med tester:</strong> varje vy i dagens dashboard — tavlan, <em>Details</em> (kortfält, acceptanskriterier och konversation), <em>Reports</em>, <em>Changes</em>, <em>Runs/Logs</em>, <em>Insights → Signals</em>, <em>Timeline</em>, ruttkartan, kostnads-/besöksgränser, råd från agent och tavelbyte — ska ha sin källa på servern och verifieras med <code>Kugg.Browser.Tests</code> mot den delade servern (inte bara demodata).</li>
+<li><strong>Kugg äger historiken.</strong> Spara status, tid, utfall, kodad felorsak, modell, förbrukning och kostnad per försök i <a href="#lagring">kortets lagring</a>. Skilj noll från okänd kostnad och visa hur många försök som har pris. Behåll kopplingen till tavelversion, kodrevision och spår även efter omstart.</li>
+<li><strong>Rapporter och felsökning.</strong> Lagra rapporter, diffar och godkända loggutdrag som åtkomstskyddade filer. Spara referens, innehållshash och gallringsdatum med kortet. Råa terminalutskrifter och agenttranskript ska stanna på kördatorn. Dagens överföring av loggfiler och feltexter behöver granskas före delad export.</li>
+<li><strong>Driftdata.</strong> Exportera strukturerade loggar, spår och mätvärden via OTLP. Använd arbetsyta, tavla, steg och modell med kontrollerade namn för jämförelser. Lägg kort-ID, körnings-ID och commit i behörighetsstyrda detaljer och spår. Att skapa en tidsserie per kort eller commit blir dyrt.</li>
 </ul>
+<h4>Bygg och verifiera i denna ordning</h4>
+<ol>
+<li><strong>En tillförlitlig kostnad.</strong> Ge varje agentförsök en stabil identitet inom arbetsyta, kort, stegbesök och medlem. Spara en omsänd rapport en gång och räkna ett nytt modellförsök separat. Jämför Insights och lagring efter omstart. Ett avbrutet försök utan slutrapport ska synas som ofullständigt. För exakta budgetbeslut används sparade försök med känd täckning. Mätvärden kan ha luckor.</li>
+<li><strong>Säker spårning.</strong> Serverns, CLI-runnerns och den fristående runnerns OTLP-export testas med syntetiska data. Ett testkort slutfördes med avstängd mottagare. Den personliga bakgrundsprocessen exporterade <code>ServerAway</code> utan serveradressen i ett isolerat felprov. Prova hela kedjan med automatstart från Docker eller Podman och verifiera separat vad som skickas i kortfiler och puls. Tillåt bara granskade fält i driftdata. Uteslut promptar, svar, rapporttexter, filinnehåll, miljövariabler och inloggningsuppgifter. Filtrera före puls, logguppladdning och export. Skriv ut ett påhittat hemligt värde från en testfil <code>.env</code> och ta med det i undantag och verktygsargument. Kontrollera att värdet saknas i uppladdade loggar, puls, spår, mätvärden och larm. Verifiera behörigheter även för direkta läsanrop. Stoppa mottagaren mitt i ett jobb och kontrollera att kortet blir klart.</li>
+<li><strong>Två vägar för larm.</strong> Lokalt gick MCP-fellarmet till <code>firing</code> i Prometheus. Regeltester med syntetiska data täcker kostnad, saknat pris, stegfel och kötid. Aspire startar Collector, Prometheus och Grafana lokalt. <a href="../src/Kugg.AppHost/observability/grafana/dashboards/Kugg/factory.json">Fabrikens översikt</a> importeras automatiskt. Följ samma läsanrop i Aspire och Grafana med <a href="../tools/check-observability.ps1">kontrollskriptet</a>. Utgå från <a href="../deploy/observability/kugg.rules.yml">exempelreglerna</a> och prova en mottagare enligt <a href="#beslut-larm">ägarens val</a>. För <a href="https://prometheus.io/docs/guides/opentelemetry/">Prometheus</a>, verifiera namn, enheter och etiketter efter konvertering och låt <a href="https://prometheus.io/docs/alerting/latest/overview/">Alertmanager</a> gruppera och skicka larm. Välj separat lagring för loggar och spår. För <a href="https://learn.microsoft.com/en-us/azure/azure-monitor/fundamentals/opentelemetry-protocol-ingestion">Azure Monitor</a>, verifiera åtkomst, mottagaradresser och spår i Application Insights. Testa en <a href="https://learn.microsoft.com/en-us/azure/azure-monitor/alerts/alerts-overview">larmregel med åtgärdsgrupp</a>. Räkna varje mätvärde vid en källa så att server och runner inte tillsammans dubblerar kostnaden.</li>
+</ol>
+<h4>Exempel på larm att prova</h4>
+<p><strong>Kugg har redan en gräns per kort.</strong> Om tavlan anger <code>maxCostUsd</code> kan <a href="../src/Kugg.Core/Engine/Workflow.cs">motorn</a> be om ett beslut inför nästa steg när kostnadsgränsen nåtts eller ett nytt försök saknar pris. Kontrollen sker mellan steg. Ett pågående anrop kan alltså passera beloppet. Ett larm över flera kort och modeller fyller ett annat behov.</p>
+<p>Gränserna är förslag för testmiljön. Bekräfta nivåer, minsta underlag, mottagare och återställning per arbetsyta före drift.</p>
+<div class="scroll"><table>
+<tr><th>Signal</th><th>Exempel på villkor</th><th>Följ upp</th></tr>
+<tr><td>Fel i en fabrik</td><td>Minst tre tekniska stegfel på samma tavla och steg under 15 minuter.</td><td>Öppna spåret och kontrollera tavelversion, körförsök och feltyp. Håll avsiktliga stopp för godkännande åtskilda från tekniska fel.</td></tr>
+<tr><td>Kostnad per modell</td><td>Ökningen av känd kostnad överstiger 20 USD på en timme per tavla och modell. Summera ökningen per räknare över alla runners.</td><td>Jämför försök, modellbyten och cache i Insights. Prova även en körning med saknat pris och larma separat på bristande täckning. Ett driftlarm stoppar inget jobb.</td></tr>
+<tr><td>Kö och databortfall</td><td>En uppgift saknar passande runner i tio minuter, reservationer löper ut upprepade gånger eller en aktiv runner har slutat rapportera mätvärden.</td><td>Komplettera med äldsta väntetid, matchande runners och exportstatus. Skilj tom kö från uteblivna data. Testa att larmet upphör när runnern återkommer.</td></tr>
+</table></div>
+<p><strong>Fel i en levererad tjänst.</strong> Använd tjänstens egen övervakning för fel efter driftsättning. Koppla tjänst, miljö och faktiskt driftsatt revision via CI/CD till kort och tavelversion. En merge säger inte vilken version som körs. Följ ett testfel från tjänstens larm till rätt leverans. Låt <a href="#inkorg">inkorgen</a> hantera eventuella nya kort med dubblettskydd och en spärr mot att en fabrik larmar fram samma arbete om och om igen.</p>
+<h4>Kontrollera vyerna efter återställning</h4>
+<p>Jämför tavla, Details, Reports, Changes, Runs/Logs, Insights och Signals, Timeline, ruttkarta, kostnads- och besöksgränser, råd från agent och tavelbyte med serverns sparade data. Prova med <code>Kugg.Browser.Tests</code> mot delad server när runnern är offline. Kontrollera även kortfält, acceptanskriterier, konversation, nekad åtkomst till loggar och diffar samt en indragen rättighet i en redan öppen vy.</p>
 
 <h2 id="discovery">Discovery Factory · från idé till prioriterade jobb <span class="tag warn">Planerat</span></h2>
 <p>En produktägare ska kunna beskriva ett problem utan att först beställa ett repo eller välja teknisk lösning. Kugg ska visa vad vi vet, vilka alternativ som finns och vilket litet försök som kan avgöra om idén är värd att bygga.</p>

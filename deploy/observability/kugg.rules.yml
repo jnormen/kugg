@@ -1,0 +1,43 @@
+# Examples for prometheus.yml. Adjust thresholds and the grouping for each installation.
+groups:
+  - name: kugg
+    rules:
+      - alert: KuggStepErrors
+        expr: |
+          sum by (deployment_environment_name, k8s_cluster_name, k8s_namespace_name, kugg_workspace, kugg_board, kugg_step)
+            (increase(kugg_step_runs{kugg_result="error"}[15m])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: Repeated technical errors on a Kugg step
+      - alert: KuggModelSpend
+        expr: |
+          sum by (deployment_environment_name, k8s_cluster_name, k8s_namespace_name, kugg_workspace, kugg_board, gen_ai_request_model)
+            (increase(kugg_agent_cost[1h])) > 20
+        labels:
+          severity: warning
+        annotations:
+          summary: Known model cost exceeded 20 USD in one hour
+      - alert: KuggMissingPrice
+        expr: |
+          sum by (deployment_environment_name, k8s_cluster_name, k8s_namespace_name, kugg_workspace, kugg_board, gen_ai_request_model)
+            (increase(kugg_agent_attempts{kugg_cost_known="false"}[1h])) >= 5
+        labels:
+          severity: info
+        annotations:
+          summary: Several agent attempts have no reported price
+      - alert: KuggQueueDelayed
+        expr: kugg_runner_queue_oldest > 600
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Check online runners and eligibility for work waiting over ten minutes
+      - alert: KuggMcpFailures
+        expr: |
+          sum by (deployment_environment_name, k8s_cluster_name, k8s_namespace_name, gen_ai_tool_name)
+            (increase(kugg_mcp_calls{kugg_result="error"}[15m])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: Repeated MCP tool errors

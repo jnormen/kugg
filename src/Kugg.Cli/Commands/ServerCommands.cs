@@ -437,9 +437,9 @@ public sealed class RunnerCommand : AsyncCommand<RunnerSettings>
 
         try
         {
-            using var loggerFactory = LoggerFactory.Create(b => b.AddSimpleConsole(c => c.SingleLine = true).SetMinimumLevel(LogLevel.Information));
+            using var telemetry = RunnerTelemetry.Start(Environment.GetEnvironmentVariable, Console.Out, settings.Team ? "team" : "personal");
             using var http = CommandHelpers.CreateHttpClient();
-            var runner = new RemoteRunner(http, serverUrl, new Kugg.Processes.ProcessRunner(), loggerFactory.CreateLogger("kugg.runner"))
+            var runner = new RemoteRunner(http, serverUrl, new Kugg.Processes.ProcessRunner(), telemetry.Logger)
             {
                 Checkouts = [.. settings.Repos.Select(Path.GetFullPath)],
                 Team = settings.Team,

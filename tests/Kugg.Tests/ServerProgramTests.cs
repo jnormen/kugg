@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using Kugg.Dashboard;
-
 namespace Kugg.Tests;
 
 /// <summary>Kugg.Server as a program of its own, started as a container starts it.</summary>
@@ -108,7 +107,60 @@ public sealed class ServerProgramTests : IDisposable
 
     private Process Start(params string[] arguments) => StartWithIngress(null, arguments);
 
-    private Process StartWithIngress(string? host, params string[] arguments)
+    [Fact]
+    public async Task McpFailureReachesAllThreeOtlpSignalsWithoutClientInput()
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(35));
+        await using var receiver = await OtlpReceiver.StartAsync(limit.Token);
+        var port = FreePort().ToString(CultureInfo.InvariantCulture);
+        using var server = StartConfigured(null, receiver.Endpoint, "--port", port, "--repo", _home);
+        var console = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        server.OutputDataReceived += (_, line) => console.Enqueue(line.Data ?? "");
+        server.ErrorDataReceived += (_, line) => console.Enqueue(line.Data ?? "");
+        try
+        {
+            await AnswersAsync(server, port);
+            using var http = new HttpClient { BaseAddress = new Uri($"http://localhost:{port}/") };
+            http.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("private_canary");
+            foreach (var (method, name) in new[] { ("tools/call", "get_insights"), ("private_canary", ""),
+                         ("prompts/get", "private_canary"), ("tools/call", "private_canary") })
+            {
+                var json = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    jsonrpc = "2.0", id = 1, method,
+                    @params = new { name, arguments = new { board = "private_canary", days = 0 } },
+                });
+                using var content = new StringContent(json, Encoding.UTF8, "application/json");
+                using var reply = await http.PostAsync("mcp?secret=private_canary", content, limit.Token);
+                Assert.Equal(HttpStatusCode.OK, reply.StatusCode);
+            }
+            while (!receiver.Found("traces", "tools/call unknown") || !receiver.Found("logs", "ToolFailed")
+                || !receiver.Found("metrics", "kugg.mcp.calls") || !receiver.Found("metrics", "unknown"))
+                await Task.Delay(100, limit.Token);
+            Assert.DoesNotContain(console, line => line.Contains("private_canary", StringComparison.Ordinal));
+            Assert.True(receiver.Found("traces", "tools/call get_insights"));
+            Assert.True(receiver.Found("traces", "prompts/get"));
+            Assert.True(receiver.Found("traces", "tool_error"));
+            Assert.True(receiver.Found("metrics", "kugg.runner.online"));
+            foreach (var signal in new[] { "logs", "traces", "metrics" })
+            {
+                Assert.True(receiver.Found(signal, "sample-pod"));
+                Assert.True(receiver.Found(signal, "sample-cluster"));
+                Assert.False(receiver.Found(signal, "private_canary"), signal);
+            }
+        }
+        finally
+        {
+            if (!server.HasExited) server.Kill(entireProcessTree: true);
+            await server.WaitForExitAsync(CancellationToken.None);
+        }
+    }
+
+    private Process StartWithIngress(string? host, params string[] arguments) => StartConfigured(host, null, arguments);
+
+    private Process StartConfigured(string? host, string? receiver, params string[] arguments)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -118,6 +170,7 @@ public sealed class ServerProgramTests : IDisposable
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         start.Environment["KUGG_FACTORY_HOME"] = _home;
         start.Environment["KUGG_INGRESS_HOST"] = host;
+        OtlpReceiver.Configure(start, receiver);
         var process = Process.Start(start) ?? throw new InvalidOperationException("Kugg.Server did not start.");
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();

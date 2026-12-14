@@ -1,5 +1,3 @@
-using System.Reflection;
-using Kugg.Engine;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
 using OpenTelemetry.Logs;
@@ -7,7 +5,7 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
-namespace Kugg.Runner;
+namespace Kugg.Engine;
 
 /// <summary>What the runner says, and its own export of Kugg's spans, metrics and log. The agents
 /// run here, so their time, tokens and cost are measured here: a server that hands its steps to
@@ -24,26 +22,24 @@ internal sealed class RunnerTelemetry : IDisposable
 
     /// <summary>Export over OTLP to where <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> says, until the result is
     /// disposed, which sends what is left. An environment that names no endpoint exports nothing.</summary>
-    public static RunnerTelemetry Start(Func<string, string?> environment, TextWriter says)
+    public static RunnerTelemetry Start(Func<string, string?> environment, TextWriter says, string role = "standalone")
     {
-        if (string.IsNullOrWhiteSpace(environment("OTEL_EXPORTER_OTLP_ENDPOINT"))) return new(new WriterLogger(says));
-        void Describe(ResourceBuilder resource)
-        {
-            if (string.IsNullOrWhiteSpace(environment("OTEL_SERVICE_NAME")))
-                resource.AddService(ServiceName, serviceVersion: Assembly.GetExecutingAssembly().GetName().Version?.ToString(3));
-        }
+        if (!TelemetrySetup.Enabled(environment)) return new(new WriterLogger(says));
+        void Describe(ResourceBuilder builder) => TelemetrySetup.Describe(builder, ServiceName, role, environment);
         var resource = ResourceBuilder.CreateDefault();
         Describe(resource);
-        var logs = LoggerFactory.Create(logging => logging.AddProvider(new RunnerOutputProvider(says)).AddOpenTelemetry(export =>
+        var logs = LoggerFactory.Create(logging =>
         {
-            export.SetResourceBuilder(resource);
-            export.IncludeFormattedMessage = true;
-            export.AddOtlpExporter();
-        }));
+            logging.AddProvider(new RunnerOutputProvider(says));
+            TelemetrySetup.Logging(logging, export =>
+            {
+                export.SetResourceBuilder(resource);
+                export.AddOtlpExporter();
+            });
+        });
         var sut = new RunnerTelemetry(logs.CreateLogger(RunnerOutputProvider.Category));
-        sut._exports.Add(Sdk.CreateTracerProviderBuilder().ConfigureResource(Describe).AddSource(KuggTelemetry.Name).AddOtlpExporter().Build());
-        sut._exports.Add(Sdk.CreateMeterProviderBuilder().ConfigureResource(Describe).SetExemplarFilter(ExemplarFilterType.TraceBased)
-            .AddMeter(KuggTelemetry.Name).AddOtlpExporter().Build());
+        sut._exports.Add(TelemetrySetup.Tracing(Sdk.CreateTracerProviderBuilder().ConfigureResource(Describe)).AddOtlpExporter().Build());
+        sut._exports.Add(TelemetrySetup.Metrics(Sdk.CreateMeterProviderBuilder().ConfigureResource(Describe)).AddOtlpExporter().Build());
         sut._exports.Add(logs);
         return sut;
     }

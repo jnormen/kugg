@@ -400,7 +400,7 @@ public sealed class RemoteRunnerTests
         var spans = new System.Collections.Concurrent.ConcurrentBag<System.Diagnostics.Activity>();
         using var listener = new System.Diagnostics.ActivityListener
         {
-            ShouldListenTo = source => source.Name == KuggTelemetry.Name,
+            ShouldListenTo = source => source.Name is KuggTelemetry.Name or "Experimental.ModelContextProtocol",
             Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) => System.Diagnostics.ActivitySamplingResult.AllDataAndRecorded,
             ActivityStopped = spans.Add,
         };
@@ -416,15 +416,21 @@ public sealed class RemoteRunnerTests
         await UntilAsync(sample, card, job => job.Ended != null);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         limit.CancelAfter(TimeSpan.FromSeconds(30));
-        bool Mine(System.Diagnostics.Activity span, string name) => span.DisplayName == name && (string?)span.GetTagItem("kugg.card") == card;
-        while (!spans.Any(span => Mine(span, "step work"))) await Task.Delay(20, limit.Token);
+        bool Mine(System.Diagnostics.Activity span, string name) => span.DisplayName == name && (string?)span.GetTagItem("kugg.card") == KuggTelemetry.CardKey(card);
+        while (!spans.Any(span => Mine(span, "card run"))) await Task.Delay(20, limit.Token);
 
         // Assert: server's step > runner's step > the agent it ran, in one trace.
         var served = Assert.Single(spans, span => Mine(span, "step work"));
+        var run = Assert.Single(spans, span => Mine(span, "card run"));
+        var call = Assert.Single(spans, span => span.Kind == ActivityKind.Server && span.SpanId == run.ParentSpanId);
+        Assert.Equal("tools/call create_card", call.DisplayName);
+        Assert.Equal("create_card", call.GetTagItem("gen_ai.tool.name"));
+        Assert.Equal((call.TraceId, run.SpanId), (served.TraceId, served.ParentSpanId));
         var ran = Assert.Single(spans, span => Mine(span, "run step work"));
         Assert.Equal((served.TraceId, served.SpanId, System.Diagnostics.ActivityKind.Consumer), (ran.TraceId, ran.ParentSpanId, ran.Kind));
         var agent = Assert.Single(spans, span => span.ParentSpanId == ran.SpanId);
         Assert.Equal(("invoke_agent code", "anthropic"), (agent.DisplayName, agent.GetTagItem("gen_ai.provider.name")));
+        Assert.Equal(call.TraceId.ToHexString(), Assert.Single(sample.Store.Board.Find(card)!.Steps).TraceId);
     }
 
     [Fact]

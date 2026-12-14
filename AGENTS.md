@@ -9,6 +9,9 @@ When developing Kugg itself, use the [Kugg development skill](.agents/skills/dev
 to find the relevant entry point and exercise the change. Factory jobs take their
 build commands, conventions and verification tools from the repository on the card.
 
+When resuming planned Kugg development, use the [current handoff and priorities](docs/spec-delad-server.html#nasta-session).
+Record progress and remaining verification in that plan. The historical notes preserve earlier decisions.
+
 ## Before implementing or reviewing a change
 
 1. Put workflow strategy in YAML, skills and instructions. The engine must not
