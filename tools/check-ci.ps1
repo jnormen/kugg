@@ -30,9 +30,13 @@ try {
     dotnet build Kugg.slnx -c Release "-p:Version=$Version"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if ($IsLinux) {
-        $stable = Get-Command google-chrome-stable -CommandType Application -ErrorAction SilentlyContinue
+        # Ubuntu can expose the same Chrome through both /usr/bin and /bin.
+        $stable = Get-Command google-chrome-stable -CommandType Application -TotalCount 1 -ErrorAction SilentlyContinue
         if ($stable) {
             $env:CHROME_BIN = $stable.Source
+            if (!(Test-Path -LiteralPath $env:CHROME_BIN -PathType Leaf)) {
+                throw "Chrome executable not found at '$env:CHROME_BIN'."
+            }
         } elseif ($env:GITHUB_ACTIONS -eq 'true' -and !(Get-Command google-chrome -ErrorAction SilentlyContinue)) {
             pwsh -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps chrome
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

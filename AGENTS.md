@@ -66,6 +66,10 @@ templates and diagrams. Wait for exit code zero and check both project summaries
 If it fails, fix the cause and rerun. If blocked, report the blocker and do not
 claim readiness. Never narrow the CI selection to make a run pass.
 
+When changing CI or its scripts, exercise the affected branch on the runner's
+OS with the triggering environment. For Linux Chrome discovery, include two
+PATH entries that resolve to the same executable.
+
 Run one test command at a time on the same machine, including across WSL.
 Also run focused tests for affected behaviour outside that selection. Follow
 changes through their consumers, including the board editor, handbook, Mermaid

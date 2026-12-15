@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Chrome could not start when two PATH entries pointed to it
+
+**What happened.** In build #60, PowerShell found Chrome through both `/usr/bin` and `/bin`. Assigning both results to `CHROME_BIN` joined them into one invalid filename. All browser cases failed during setup. The earlier local Ubuntu check exposed only one path.
+
+**Rule.** Select the first executable in PATH order and validate the resulting filename before starting tests. Exercise Linux launcher changes with both paths present.
+
 ## A simulated timeout looked like a CI failure
 
 **What happened.** A recovery test wrote an invented configuration delay to its agent log. The test dashboard printed the failed card to the shared console even when recovery passed, suggesting an unrelated dependency had failed.
