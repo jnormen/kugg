@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Opening Quality left Insights on Overview
+
+**What happened.** The browser test published a measurement and finished a job, but the Quality tab did not open. Its list of measures read the duration formatter before the script defining it loaded.
+
+**Rule.** Resolve helpers from later dashboard scripts at render time. Open the tab in the served dashboard and verify the counts after a real workflow.
+
 ## Finding a heading still left readers in a very long manual
 
 **What happened.** The navigation tests passed when the right heading scrolled into view. Readers still had to navigate a single long document and the skill directory loaded every guide. Grouping the menu did little to reduce reading effort.
