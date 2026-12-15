@@ -1,7 +1,7 @@
 'use strict'
 
 let monitorView = 'jobs', finishedLimit = 50, insightsPeriod = 'all'
-const INSIGHT_TABS=[['overview','Overview'],['signals','Signals'],['spending','Spending'],['agents','Agents'],['health','Code health'],['prs','Pull requests'],['cards','Cards']]
+const INSIGHT_TABS=[['overview','Overview'],['signals','Signals'],['spending','Spending'],['agents','Agents'],['health','Code health'],['prs','Pull requests'],['evaluations','Evaluations'],['cards','Cards']]
 let insightsTab = INSIGHT_TABS.some(([id]) => id === localStorage.getItem('factory.insightsTab')) ? localStorage.getItem('factory.insightsTab') : 'overview'
 const JOB_KINDS = [['needs', 'Needs you', 'warn'], ['running', 'Running', 'run'], ['failed', 'Failed', 'stop'],
   ['rejected', 'Rejected', 'stop'], ['cancelled', 'Cancelled', 'quiet'], ['done', 'Done', 'done']]
@@ -362,6 +362,7 @@ function initMonitor() {
 }
 
 function renderMonitor(jobs) {
+  if(monitorView!=='insights' || insightsTab!=='evaluations') Evaluations.invalidate()
   if(monitorView==='boards') return
   if(monitorView==='home') return
   const sources=document.body.matches('.settings-open,.library-open') ? data.repos : visibleSources()
@@ -618,6 +619,7 @@ function insightsPage(entries,all=entries) {
   const tabs=insightTabs()
   if(!loaded) return tabs+'<div aria-busy="true" aria-label="Loading insights">'+skeletonTiles()+'</div>'
   if(!rows.length) return tabs+'<p class="lane-empty">No cards match this repository, board and creation period.</p>'
+  if(insightsTab==='evaluations') return tabs+Evaluations.insights(entries)
   const days=chartDays(), runs=entries.flatMap(e=>e.job.steps||[]), agentRuns=runs.filter(s=>!isToolRun(s))
   const closed=rows.filter(r=>Number.isFinite(r.ended)).map(r=>r.elapsed).sort((a,b)=>a-b)
   const timed=rows.filter(r=>r.active!==null), cost=money(runs)

@@ -13,7 +13,7 @@ namespace Kugg.Dashboard;
 /// <param name="agents">What runs the cards' agents instead of an agent CLI on this machine: a test's own.</param>
 /// <param name="steps">The steps that wait for a runner.</param>
 /// <param name="externalRunnersOnly">True when this server runs no in-process runner (external runners hold the checkouts).</param>
-internal sealed class CardsApi(DashboardContext context, CardRuns runs, IAgentRunner? agents, IStepExecutor steps, bool externalRunnersOnly = false)
+internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, IAgentRunner? agents, IStepExecutor steps, bool externalRunnersOnly = false)
 {
     private const int MaxBodyBytes = 65536;
 

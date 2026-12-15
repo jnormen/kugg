@@ -31,6 +31,7 @@
     <EmbeddedResource Include="dashboard.js" LogicalName="Kugg.Dashboard.dashboard.js" />
     <EmbeddedResource Include="dashboard-icons.js" LogicalName="Kugg.Dashboard.dashboard-icons.js" />
     <EmbeddedResource Include="dashboard-monitor.js" LogicalName="Kugg.Dashboard.dashboard-monitor.js" />
+    <EmbeddedResource Include="dashboard-evaluations.js" LogicalName="Kugg.Dashboard.dashboard-evaluations.js" />
     <EmbeddedResource Include="skillopt.py" LogicalName="Kugg.Dashboard.skillopt.py" />
     <EmbeddedResource Include="dashboard-agents.js" LogicalName="Kugg.Dashboard.dashboard-agents.js" />
     <EmbeddedResource Include="dashboard-connections.js" LogicalName="Kugg.Dashboard.dashboard-connections.js" />

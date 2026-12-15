@@ -36,6 +36,7 @@ public sealed partial class DashboardServer
         ["/dashboard-arcade.js"] = ("dashboard-arcade.js", "text/javascript"),
         ["/dashboard-icons.js"] = ("dashboard-icons.js", "text/javascript"),
         ["/dashboard-monitor.js"] = ("dashboard-monitor.js", "text/javascript"),
+        ["/dashboard-evaluations.js"] = ("dashboard-evaluations.js", "text/javascript"),
         ["/dashboard-signals.js"] = ("dashboard-signals.js", "text/javascript"),
         ["/board-editor.js"] = ("board-editor.js", "text/javascript"),
         ["/dashboard-tab.js"] = ("dashboard-tab.js", "text/javascript"),
@@ -125,6 +126,9 @@ public sealed partial class DashboardServer
         api.MapGet("/boards", (long? revision, BoardsApi boards, BoardChanges changes) => Result(boards.Snapshot(revision, changes)));
         api.MapGet("/card/wait", (HttpContext context) => CardWaitEndpoint.ServeWaitAsync(context, AgentCards, token));
         api.MapGet("/learning", (string? repo, string? job) => Result(FilesApi.Learning(repo, job)));
+        api.MapGet("/evaluations", () => Result(CardsApi.EvaluationSummaries()));
+        api.MapGet("/evaluation", (string? repo, string? job) => Result(CardsApi.PreviewEvaluation(repo, job)));
+        api.MapPost("/evaluation", async (HttpRequest request) => Result(await CardsApi.EditEvaluationAsync(request, token)));
         api.MapGet("/file", (string? repo, string? path) => Result(FilesApi.ReadJobFile(repo, path)));
         api.MapGet("/diff", async (string? repo, string? job) => Result(await FilesApi.ReadJobDiffAsync(repo, job, token)));
     }

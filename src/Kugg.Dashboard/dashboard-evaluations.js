@@ -1,0 +1,258 @@
+'use strict'
+
+const Evaluations = (() => {
+  const criteria = {
+    goal: 'Goal fulfillment', correctness: 'Result correctness', evidence: 'Evidence quality',
+    instructions: 'Instruction adherence', decision: 'Decision quality', tools: 'Tool usage'
+  }
+  const percent = n => n == null ? 'Unknown' : Math.round(n * 100) + '%'
+  const ratio = (count, total) => total ? count / total : null
+  const visitName = c => c?.visit == null ? 'Whole job' : `Visit ${c.visit} · ${c.board || ''} / ${c.step}`
+  const scope = e => e.visit == null ? 'Whole job' : visitName(e.checks[0])
+  const when = date => new Date(date).toLocaleString()
+  const eligible = ({job, live}) => !DEMO_MODE && (job.ended || ['failed','stopped'].includes(job.stage)) && !job.assignment && !live
+  const button = (entry, label = 'Evaluate job', id = '') => eligible(entry)
+    ? `<button type="button" class="btn" data-evaluate="${esc(id)}" data-repo="${esc(entry.repo.id)}" data-job="${esc(entry.job.id)}">${buttonLabel('details', label)}</button>` : ''
+
+  async function request(url, body) {
+    const response = await fetch(url, body ? {
+      method:'POST', headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'}, body:JSON.stringify(body)
+    } : {cache:'no-store'})
+    if (!response.ok) throw new Error(await response.text() || 'Unable to load evaluations.')
+    return response.json()
+  }
+
+  function source(path, label) {
+    return path ? `<details data-eval-source="${esc(path)}"><summary>${esc(label)}</summary><pre></pre></details>` : ''
+  }
+
+  function findings(checks, job, current) {
+    const done = checks.filter(c => c.status === 'done')
+    const compared = done.filter(c => c.matches != null)
+    const matched = compared.filter(c => c.matches).length
+    const metric = (label, n, total) => `<div><small>${label}</small><strong>${percent(ratio(n,total))}</strong> ${n} of ${total}</div>`
+    return `<div class="eval-scores">${metric('Report match',matched,compared.length)}${metric('Attempts completed',done.length,checks.length)}</div>
+      <p class="metric-note">Report match checks member, outcome and text against the delivery receipt. ${done.length-compared.length} completed attempts could not be compared. Neither measure establishes correctness.</p>
+      ${source('feature.md','View request')}
+      ${checks.map(c => {
+        const run = job.steps[c.number-1]
+        const changed = current && c.fingerprint && current[c.number-1]?.fingerprint !== c.fingerprint
+        const context = [run?.durationMs != null ? span(run.durationMs) : '', ...(run?.models || []), ...(run?.skills || [])]
+        return `<article class="eval-check">
+          <small>${esc(visitName(c))} · Attempt ${c.number}</small>
+          <b>${esc(c.member)} · ${esc(c.outcome || c.status)}</b>
+          ${c.matches ? '<span class="pill done">Report matched</span>' : ''}
+          <small>${esc(context.filter(Boolean).join(' · '))}</small>
+          ${run?.traceId ? `<small>Trace <code>${esc(run.traceId)}</code></small>` : ''}
+          ${c.finding ? `<p>${esc(c.finding)}</p>` : ''}
+          ${c.suggestion ? `<small>${esc(c.suggestion)}</small>` : ''}
+          ${changed ? '<small>Report changed or unavailable since this evaluation.</small>' : source(c.report, c.report)}
+          ${source(run?.log,'View attempt log')}
+        </article>`
+      }).join('') || '<p>No recorded attempts.</p>'}`
+  }
+
+  function ratings(saved) {
+    return `<h3>Human ratings</h3><div class="eval-ratings">${Object.entries(criteria).map(([key,label]) =>
+      saved ? `<div><small>${label}</small>${percent(saved.ratings?.[key])}</div>` :
+      `<label>${label}<select name="${key}"><option value="">Unknown</option><option value="1">Met · 1</option><option value="0.5">Partly met · 0.5</option><option value="0">Missed · 0</option></select></label>`
+    ).join('')}</div>${saved ?
+      `<p class="eval-note">${esc(saved.reason)}</p>${saved.improvement ? `<h3>Suggested improvement</h3><p class="eval-note">${esc(saved.improvement)}</p>` : ''}` :
+      `<label>Reasons and evidence<textarea name="reason" maxlength="2000" rows="3" placeholder="Explain any ratings and cite the relevant reports."></textarea></label>
+       <label>Suggested improvement<textarea name="improvement" maxlength="2000" rows="2"></textarea></label>`}`
+  }
+
+  async function show(entry, id) {
+    const repo = entry.repo.id, job = entry.job.id
+    const dialog = document.createElement('dialog')
+    dialog.className = 'skill-editor evaluation'
+    dialog.setAttribute('aria-labelledby','eval-heading')
+    dialog.innerHTML = `<header><h2 id="eval-heading">Evaluate job</h2><button class="btn" data-dismiss>Close</button></header>
+      <b>${esc(entry.job.title)}</b><p class="metric-note">Local checks and optional human ratings. No agent runs or workflow changes.</p>
+      <div data-content></div><p role="status">Checking reports…</p>`
+    document.body.append(dialog)
+    dialog.onclose = () => dialog.remove()
+    dialog.querySelector('[data-dismiss]').onclick = () => dialog.close()
+    const content = dialog.querySelector('[data-content]'), status = dialog.querySelector('[role=status]')
+    dialog.showModal()
+    let state, busy = false
+    const draw = (selected, visit = '') => {
+      const {history, checks} = state
+      const saved = history.find(e => e.id === selected)
+      const visits = new Map(checks.filter(c => c.visit != null).map(c => [c.visit,visitName(c)]))
+      const options = (values, current) => values.map(([key,label]) => `<option value="${esc(key)}" ${String(key) === current ? 'selected' : ''}>${esc(label)}</option>`).join('')
+      content.innerHTML = `<form><fieldset>
+        <label>Evaluation history<select name="history">${options([['','New evaluation'], ...history.map(e => [e.id,when(e.saved)+' · '+scope(e)])],selected)}</select></label>
+        ${saved ? `<h3>${esc(scope(saved))} · v${saved.version}</h3>` :
+          `<label>Evaluate<select name="visit">${options([['','Whole job'], ...visits],visit)}</select></label>`}
+        ${findings(saved?.checks || checks.filter(c => !visit || c.visit === Number(visit)), entry.job, saved && checks)}
+        ${ratings(saved)}
+        <footer><button type="button" class="btn" data-cancel>${saved?'Close':'Cancel'}</button>
+        ${saved ? '<button type="button" class="btn ws-remove" data-delete-eval>Delete evaluation</button>' :
+          '<button class="btn primary" type="submit">Save evaluation</button>'}</footer>
+        </fieldset></form>`
+      const form = content.querySelector('form')
+      form.onchange = event => {
+        if (event.target.name === 'history' || event.target.name === 'visit') {
+          status.textContent = ''
+          draw(form.elements.history.value,form.elements.visit?.value)
+        }
+      }
+      form.querySelector('[data-cancel]').onclick = () => dialog.close()
+      form.querySelector('[data-delete-eval]')?.addEventListener('click', () => {
+        const footer = form.querySelector('footer')
+        footer.innerHTML = '<p>Delete this evaluation and its ratings permanently? The job and its reports will be kept.</p><button type="button" class="btn">Cancel</button><button type="submit" class="btn ws-remove">Confirm delete</button>'
+        footer.querySelector('button').onclick = () => draw(selected)
+        footer.querySelector('button').focus()
+      })
+      form.onsubmit = async event => {
+        event.preventDefault()
+        if (busy || (saved && !form.querySelector('[type=submit]'))) return
+        const values = new FormData(form)
+        const scores = Object.fromEntries(Object.keys(criteria).map(key => [key, values.get(key) ? Number(values.get(key)) : null]))
+        if (!saved && Object.values(scores).some(v => v != null) && !values.get('reason').trim()) {
+          status.textContent = 'Explain your ratings before saving.'
+          form.elements.reason.focus()
+          return
+        }
+        try {
+          busy = true
+          form.querySelector('fieldset').disabled = true
+          status.textContent = saved ? 'Deleting…' : 'Saving…'
+          state = await request('/api/evaluation', {repo, job, revision:state.revision, ...(saved ? {delete:saved.id} :
+            {visit:visit ? Number(visit) : null, ratings:scores, reason:values.get('reason'), improvement:values.get('improvement')})})
+          invalidate()
+          if (monitorView === 'insights') renderMonitor(visible())
+          draw(saved ? '' : state.history[0].id)
+          status.textContent = saved ? 'Evaluation deleted.' : 'Evaluation saved.'
+          content.before(status)
+          dialog.scrollTop = 0
+          content.querySelector('select').focus()
+        } catch (error) {
+          status.textContent = error.message
+          form.querySelector('fieldset').disabled = false
+        } finally { busy = false }
+      }
+    }
+    dialog.addEventListener('toggle', async event => {
+      const details = event.target
+      if (!details.open || !details.dataset.evalSource) return
+      const pre = details.querySelector('pre')
+      pre.textContent = 'Loading…'
+      pre.textContent = await readJobFile(repo, job, details.dataset.evalSource).catch(() => null) || 'Source unavailable.'
+    },true)
+    try {
+      state = await request('/api/evaluation?' + new URLSearchParams({repo,job}))
+      status.textContent = ''
+      draw(id)
+    } catch (error) { status.textContent = error.message }
+  }
+
+  document.addEventListener('click', event => {
+    const target = event.target.closest('[data-evaluate]')
+    if (!target) return
+    const entry = locate({repo:target.dataset.repo, job:target.dataset.job})
+    if (entry && eligible(entry)) show(entry, target.dataset.evaluate)
+  })
+
+  let cache, metric = 'match', visits = false, dimension = 'board'
+  function invalidate() { cache = null }
+
+  const metrics = {match:'Report match', completed:'Attempts completed', ...criteria}
+  const score = e => metric === 'match' ? ratio(e.matched,e.compared)
+    : metric === 'completed' ? ratio(e.completed,e.attempts) : e.ratings?.[metric]
+  const mean = values => ratio(values.reduce((sum,n) => sum+n,0),values.length)
+  function groups(rows,key) {
+    const result = new Map()
+    for (const row of rows) {
+      const label = key(row)
+      if (!result.has(label)) result.set(label,[])
+      result.get(label).push(row)
+    }
+    return result
+  }
+  function bars(rows, key) {
+    return [...groups(rows,key)].map(([label,group]) => {
+      const measured = group.map(row => score(row.e)).filter(n => n != null)
+      const value = mean(measured)
+      return `<div class="eval-bar"><span>${esc(label)}</span><meter min="0" max="1" value="${value ?? 0}" aria-label="${esc(label)}" ${value == null ? 'hidden' : ''}></meter>
+        <b>${percent(value)}</b><small>${measured.length} of ${group.length}</small></div>`
+    }).join('')
+  }
+  function select(key,label,values,current) {
+    return `<label>${label}<select data-eval-filter="${key}">${Object.entries(values).map(([id,name]) =>
+      `<option value="${id}" ${id === current ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`
+  }
+  document.addEventListener('change', event => {
+    const key = event.target.dataset.evalFilter
+    if (!key) return
+    const value = event.target.value
+    if (key === 'metric') metric = value
+    if (key === 'scope') { visits = value === 'visit'; dimension = visits ? 'step' : 'board' }
+    if (key === 'dimension') dimension = value
+    renderMonitor(visible())
+    document.querySelector(`[data-eval-filter="${key}"]`)?.focus({preventScroll:true})
+  })
+
+  function dimensionLabel({entry,e}) {
+    if (!visits) return entry.repo.workspaceName || entry.repo.workspaceId
+    const runs = entry.job.steps.filter(run => run.workspaceRun?.visit === e.visit)
+    const board = runs[0]?.workspaceRun?.workspace || entry.repo.workspaceId
+    const names = values => [...new Set(values.filter(Boolean))].sort().join(' + ') || 'Unknown'
+    if (dimension === 'step') return board + ' / ' + (runs[0]?.workspaceRun?.stepId || 'Unknown')
+    if (dimension === 'model') return names(runs.flatMap(r => r.models || []))
+    if (dimension === 'skill') return names(runs.flatMap(r => r.skills || []))
+    if (dimension === 'member') return names(runs.map(r => r.step))
+    return board
+  }
+
+  function insights(entries) {
+    if (DEMO_MODE) return '<p class="lane-empty">Evaluations are available on saved jobs.</p>'
+    const refresh = '<button class="btn" data-eval-refresh>Refresh evaluations</button>'
+    if (!cache) {
+      const current = cache = {}
+      request('/api/evaluations').then(rows => current.rows = rows).catch(error => current.error = error.message)
+        .finally(() => { if (cache === current && monitorView === 'insights' && insightsTab === 'evaluations') renderMonitor(visible()) })
+    }
+    if (cache.error) return `<p role="alert">${esc(cache.error)}</p>${refresh}`
+    if (!cache.rows) return '<p role="status">Loading evaluations…</p>'
+    const finished = entries.filter(eligible)
+    const key = (repo,job) => JSON.stringify([repo,job])
+    const cards = new Map(finished.map(entry => [key(entry.repo.id,entry.job.id),entry]))
+    const history = [], latest = new Map()
+    for (const {repo,job,evaluation:e} of cache.rows) {
+      const entry = cards.get(key(repo,job))
+      if (!entry || (e.visit != null) !== visits) continue
+      const row = {e,entry}
+      history.push(row)
+      const identity = JSON.stringify([repo,job,e.visit])
+      if (e.version === 1 && e.ended === (entry.job.ended || entry.job.updated) && !latest.has(identity)) latest.set(identity,row)
+    }
+    const rows = [...latest.values()].sort((a,b) => Date.parse(a.e.ended)-Date.parse(b.e.ended))
+    const known = rows.map(r => score(r.e)).filter(n => n != null)
+    const possible = visits ? finished.reduce((n,{job}) => n+new Set(job.steps.map(r => r.workspaceRun?.visit).filter(v => v != null)).size,0) : finished.length
+    const controls = `<div class="eval-controls">${select('scope','Scope',{job:'Whole jobs',visit:'Step visits'},visits?'visit':'job')}
+      ${select('metric','Measure',metrics,metric)}${refresh}</div>`
+    const breakdown = visits ? {board:'Board',step:'Step',member:'Member set',model:'Model set',skill:'Skill set'} : {board:'Board'}
+    const charts = rows.length ? `<div class="metric-grid">
+      ${tile(visits?'Evaluated visits':'Evaluated jobs',rows.length+' / '+possible,'Latest assessment per completion')}
+      ${tile(metrics[metric],percent(mean(known)),known.length+' rated · '+(rows.length-known.length)+' unknown')}
+      ${tile('Report mismatches',rows.reduce((n,r)=>n+r.e.compared-r.e.matched,0),rows.reduce((n,r)=>n+r.e.unknown,0)+' reports unverified')}
+      </div>${panel(metrics[metric]+' over time','By completion day · UTC',bars(rows,r=>new Date(r.e.ended).toISOString().slice(0,10)),
+        'Average per selected scope · v1. Counts show measured out of evaluated. Unknown scores are excluded.')}
+      ${panel('Comparison',visits?select('dimension','Group by',breakdown,dimension):'By board',bars(rows,dimensionLabel))}` :
+      '<p class="lane-empty">No evaluations for this scope yet. Choose a finished job below to start.</p>'
+    const list = history.sort((a,b)=>Date.parse(b.e.saved)-Date.parse(a.e.saved)).map(({entry,e}) =>
+      `<tr><td>${jobLink(entry)}</td><td>${esc(when(e.saved))}</td><td>${e.visit == null?'Job':'Visit '+e.visit} · v${e.version}</td>
+      <td>${percent(score(e))}</td><td>${button(entry,'View',e.id)}</td></tr>`).join('')
+    const saved = list ? panel('Evaluation history',history.length+' saved',`<div class="monitor-scroll"><table class="monitor-table"><thead><tr>
+      <th>Job</th><th>Saved</th><th>Scope</th><th>${metrics[metric]}</th><th>Details</th></tr></thead><tbody>${list}</tbody></table></div>`) : ''
+    const jobs = finished.map(entry => `<tr><td>${jobLink(entry)}</td><td>${esc(entry.job.stage)}</td><td>${button(entry)}</td></tr>`).join('')
+    return controls + charts + saved + panel('Finished jobs',finished.length+' jobs',jobs ?
+      `<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Job</th><th>Stage</th><th>Action</th></tr></thead><tbody>${jobs}</tbody></table></div>` : '<p>No finished jobs.</p>')
+  }
+  document.addEventListener('click', event => {
+    if (event.target.closest('[data-eval-refresh]')) { invalidate(); renderMonitor(visible()) }
+  })
+  return {button, insights, invalidate}
+})()

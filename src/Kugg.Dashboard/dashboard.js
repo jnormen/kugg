@@ -1022,7 +1022,7 @@ async function refreshDrawer() {
     `<span class="d-actions">${hasChange(job) ? `<button class="rv-btn inline" data-review data-repo="${esc(repo.id)}" data-job="${esc(job.id)}">${icon('diff')}Review</button>` : ''}${
       canCopyTakeover ? FactoryRunners.cliButton(repo, job) || copyCliButton(repo.id, job.id, true, waitingCli ? 'Copy CLI command' : 'Take over in CLI') : ''}${
       waitingCli ? '' : prNeedsHuman(job) ? pullRequestLink(job.pullRequest.url) : decisionLabel(job, repo, live) ? actionButton(job, repo, live, true) : ''}${
-      DEMO_MODE || live || job.assignment ? '' : '<button type="button" class="btn ws-remove" data-delete-card>' + buttonLabel('trash','Delete card') + '</button>'}</span>`].join('')
+      Evaluations.button(entry)}${DEMO_MODE || live || job.assignment ? '' : '<button type="button" class="btn ws-remove" data-delete-card>' + buttonLabel('trash','Delete card') + '</button>'}</span>`].join('')
   const waits = answerable(job, repo, live)
   const conversationTab = document.querySelector('.d-tab[data-tab="conversation"]')
   const changesTab = document.querySelector('.d-tab[data-tab="changes"]')
