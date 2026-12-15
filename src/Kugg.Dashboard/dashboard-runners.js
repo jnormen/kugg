@@ -10,7 +10,7 @@ const FactoryRunners = (() => {
     const dialog = document.createElement('dialog')
     dialog.className = 'skill-editor ws-dialog runner-list'
     dialog.setAttribute('aria-labelledby', 'runner-title')
-    dialog.innerHTML = '<h2 id="runner-title">Runners</h2><p class="note">Personal and team runners on this server. Online means polling or seen within two minutes. <a href="/guide#recover-unfinished-code" target="_blank" rel="noopener">Set up encrypted recovery ↗</a></p>'
+    dialog.innerHTML = '<h2 id="runner-title">Runners</h2><p class="note">Personal and team runners on this server. Online means polling or seen within two minutes. <a href="/guide#recover-unfinished-code" target="_blank" rel="noopener">Set up encrypted recovery ' + actionIcon('external') + '</a></p>'
       + '<div data-machines>Loading…</div><form method="dialog"><footer><button class="btn" autofocus>Close</button></footer></form>'
     const list = dialog.querySelector('[data-machines]')
     let timer

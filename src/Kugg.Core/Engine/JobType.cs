@@ -1,43 +1,22 @@
+using Kugg.Boards;
+
 namespace Kugg.Engine;
 
-/// <summary>
-/// What kind of work a card is. The type selects its field definition and its colour and icon
-/// on the board. Taken from a
-/// <c>bug:</c>-style prefix on the request, else from the first agent that writes one to
-/// <c>&lt;report&gt;.type</c>.
-/// </summary>
+/// <summary>Resolves the request prefix or the first member's reported type against the saved board.</summary>
 public static class JobType
 {
-    /// <summary>New behaviour a user can see or use.</summary>
-    public const string Story = "story";
+    public static string? Parse(string? word) => Parse(word, null);
 
-    /// <summary>Something that should work and doesn't.</summary>
-    public const string Bug = "bug";
+    internal static string? Parse(string? word, BoardDefinition? board) =>
+        word?.Trim() is { Length: > 0 } id ? CardTypeDefinition.Resolve(id, board?.CardTypes) : null;
 
-    /// <summary>A problem that is not a defect: tech debt, performance, security hardening, a gap.</summary>
-    public const string Issue = "issue";
+    /// <summary>Keep the original request when the prefix is unknown or the title is empty.</summary>
+    public static (string? Type, string Text) SplitPrefix(string text) => SplitPrefix(text, null);
 
-    /// <summary>Technical work with no user-visible change: upgrade, refactor, config, docs.</summary>
-    public const string Task = "task";
-
-    private static readonly Dictionary<string, string> Aliases = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["story"] = Story, ["feature"] = Story, ["feat"] = Story,
-        ["bug"] = Bug, ["fix"] = Bug, ["defect"] = Bug,
-        ["issue"] = Issue, ["improvement"] = Issue, ["debt"] = Issue,
-        ["task"] = Task, ["chore"] = Task, ["refactor"] = Task,
-    };
-
-    /// <summary>The type a word stands for (<c>feature</c> â†’ story, <c>fix</c> â†’ bug, â€¦), or null.</summary>
-    public static string? Parse(string? word) =>
-        word is not null && Aliases.TryGetValue(word.Trim(), out var type) ? type : null;
-
-    /// <summary>Split <c>"bug: Login crashes"</c> into (bug, "Login crashes"). Text without a known
-    /// prefix comes back unchanged with a null type.</summary>
-    public static (string? Type, string Text) SplitPrefix(string text)
+    internal static (string? Type, string Text) SplitPrefix(string text, BoardDefinition? board)
     {
         var colon = text.IndexOf(':');
-        if (colon is > 0 and < 16 && Parse(text[..colon]) is { } type && text[(colon + 1)..].Trim() is { Length: > 0 } rest)
+        if (colon > 0 && Parse(text[..colon], board) is { } type && text[(colon + 1)..].Trim() is { Length: > 0 } rest)
             return (type, rest);
         return (null, text.Trim());
     }

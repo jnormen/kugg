@@ -17,7 +17,12 @@ internal static class BoardRemoval
         var state = Workspaces.StateFolderOf(folder);
         BoardFolders.CheckTarget(KuggHome.Directory, state);
         var store = new BoardStore(state);
-        using var locked = store.AcquireLock();
+        store.Archive(() => ArchiveLocked(store, workspace, key, keys, state));
+    }
+
+    private static void ArchiveLocked(BoardStore store, WorkspaceInfo workspace, string key,
+        IEnumerable<string> keys, string state)
+    {
         foreach (var card in store.Read().Jobs)
         {
             if (card.Assignment != null || card.Owner?.IsAlive() == true)

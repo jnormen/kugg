@@ -15,36 +15,46 @@ internal static class RunnerFileTransfer
             AttributesToSkip = FileAttributes.ReparsePoint,
             IgnoreInaccessible = false,
         };
-        return Directory.EnumerateFiles(folder, "*", options)
-            .Where(IsTransferableFile)
-            .ToDictionary(file => file, Fingerprint);
+        var hashes = new Dictionary<string, string>();
+        foreach (var file in Directory.EnumerateFiles(folder, "*", options).Where(IsTransferableFile))
+        {
+            if (hashes.Count == RunnerLimits.MaxFiles)
+                throw new InvalidDataException($"Card folder exceeds the limit of {RunnerLimits.MaxFiles} files.");
+            hashes.Add(file, Fingerprint(file));
+        }
+        return hashes;
     }
 
     /// <summary>The files in the card's folder that the step wrote or changed.</summary>
     internal static List<RunnerFile> Changed(string folder, Dictionary<string, string> before)
     {
         var files = new List<RunnerFile>();
+        var budget = new RunnerFileBudget();
         var current = Fingerprints(folder);
         foreach (var removed in before.Keys.Except(current.Keys))
+        {
+            budget.Charge(0);
             files.Add(new(RunnerFile.Card, RelativePath(folder, removed), "", Deleted: true));
+        }
         foreach (var (file, hash) in current.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
             if (before.TryGetValue(file, out var known) && known == hash) continue;
-            if (TryReadTransferFile(folder, file) is { } transfer)
+            if (TryReadTransferFile(folder, file, budget) is { } transfer)
                 files.Add(transfer);
         }
         return files;
     }
 
-    private static RunnerFile? TryReadTransferFile(string folder, string file)
+    private static RunnerFile? TryReadTransferFile(string folder, string file, RunnerFileBudget budget)
     {
         var relative = RelativePath(folder, file);
-        if (new FileInfo(file).Length > RunnerLimits.MaxFileBytes)
+        using var stream = File.OpenRead(file);
+        if (stream.Length > RunnerLimits.MaxFileBytes)
         {
             if (relative.StartsWith("logs/", StringComparison.Ordinal)) return null;
             throw new InvalidDataException($"Cannot transfer {relative}: it exceeds the {RunnerLimits.MaxFileBytes}-byte file limit.");
         }
-        return new(RunnerFile.Card, relative, Convert.ToBase64String(File.ReadAllBytes(file)));
+        return new(RunnerFile.Card, relative, budget.Read(stream));
     }
 
     private static string Fingerprint(string file)

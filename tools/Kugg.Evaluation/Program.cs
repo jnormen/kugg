@@ -15,6 +15,8 @@ if (args.Contains("--help"))
         --flow --live --model ID --max-calls N                 Private local card with up to 24 agents
         --replay-flow PATH                                    Rebuild a live card from saved answers
         --compare BEFORE AFTER                                Compare two live results.json archives
+        --compare-skill ID STEP MEMBER BOARD_JSON...          Pair saved cards with and without a skill
+        --blind-skill ID STEP MEMBER BOARD_JSON...            Print paired report text without skill labels
         --replay PATH                                         Re-score a live results.json without Codex
         --timeout 30..600                                     Seconds per live case (default 180)
         """);
@@ -28,10 +30,12 @@ try
         Comparison.Print(before, after);
         return 0;
     }
+    if (args is ["--compare-skill" or "--blind-skill", var skill, var step, var member, .. var boards])
+        return SkillComparison.Print(skill, step, member, boards, args[0] == "--blind-skill");
     if (args.FirstOrDefault() is "--flow" or "--replay-flow") return await LocalFlow.Run(args);
     plan = RunPlan.Parse(args);
 }
-catch (Exception ex) when (ex is IOException or ArgumentException or JsonException or InvalidDataException)
+catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or InvalidDataException)
 {
     Console.Error.WriteLine(ex.Message);
     return 2;
@@ -52,10 +56,10 @@ foreach (var (attempt, template, scenario, saved) in plan.Runs)
 {
     if (cancelled.IsCancellationRequested || live && blocked > 0) return 2;
     var id = $"{attempt}-{template}-{scenario}";
-    var root = Directory.CreateTempSubdirectory("kugg-eval-").FullName;
+    using var repository = new TemporaryRepository();
+    var root = repository.Folder;
+    var expectedRoutes = RunPlan.ExpectedRoutes(template, scenario);
     var expected = RunPlan.Healthy(scenario) ? "PASS" : "CHANGES";
-    var destination = RunPlan.Reviewer(scenario) != null ? "isolated-review" : template == "bug" ? expected == "PASS" ? "workspace/dark-factory/review" : "fix"
-                                        : expected == "PASS" ? "review" : "build";
     var probe = new CodexProbe();
     var started = DateTimeOffset.UtcNow;
     var clock = Stopwatch.StartNew();
@@ -78,11 +82,12 @@ foreach (var (attempt, template, scenario, saved) in plan.Runs)
         }
         else if (saved != null) answer = saved.Restore(fixture, assignment, probe);
         else answer = new(expected, $"Scripted routing control. No model used.\nVerified commit: {fixture.Head}");
+        if (expectedRoutes.ContainsKey(answer.Outcome)) expected = answer.Outcome;
         fixture.VerifyClean();
         route = assignment.Route(answer);
         indexed = fixture.Indexed(assignment);
         if (mode != "offline") challengeGap = Evidence.Check(scenario, fixture, answer, probe.Observations);
-        reason = answer.Outcome != expected || route != destination ? "Unexpected outcome or route."
+        reason = answer.Outcome != expected || route != expectedRoutes[expected] ? "Unexpected outcome or route."
             : !indexed.Value ? "Receipt has no unique, indexable claim for HEAD." : challengeGap;
         status = answer.Outcome == "ASK" ? "blocked" : reason != null ? "failed" : mode == "offline" ? "scripted" : "passed";
     }
@@ -90,16 +95,13 @@ foreach (var (attempt, template, scenario, saved) in plan.Runs)
     {
         reason = ex is OperationCanceledException ? "Timed out or interrupted." : ex.Message;
     }
-    finally
-    {
-        Directory.Delete(root, true);
-    }
     if (status == "blocked") blocked++;
     if (status == "failed") failed++;
     var run = probe.Usage;
+    var destination = expectedRoutes[expected];
     results.Add(new
     {
-        id, mode, variant = saved?.Variant ?? (plan.Focused ? "focused" : "shipped"), started, template, scenario, attempt, status, reason, expected, destination,
+        id, mode, variant = saved?.Variant ?? (plan.Focused ? "focused" : "shipped"), started, template, scenario, attempt, status, reason, expected, destination, expectedRoutes,
         decisionCorrect = route == null ? (bool?)null : route == destination && answer?.Outcome == expected,
         indexed, challengeGap,
         version = assignment?.Version, revision = fixture?.Head, baseline = fixture?.Base, oracle = fixture?.Probe,

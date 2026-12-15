@@ -26,8 +26,12 @@ internal sealed class CardTools(McpCards cards, IHttpContextAccessor http)
         [Description("Who starts the card: the output of 'git config user.name' in this repository. The person's own worker takes the card by this name.")] string? startedBy = null,
         [Description("The branch the card starts from: the output of 'git branch --show-current'. Leave out for the branch the worker's checkout is on.")] string? baseBranch = null,
         CancellationToken cancellationToken = default) =>
-        McpErrors.ExplainedAsync(() => cards.CreateAsync(board, request, new(cli, model, reference, team, startedBy),
-            BuildOrigin(repo, baseBranch, startedBy), cancellationToken));
+        McpErrors.ExplainedAsync(() =>
+        {
+            var verified = SharedIdentity.Starter(http.HttpContext);
+            return cards.CreateAsync(board, request, new(cli, model, reference, team, startedBy, verified),
+                BuildOrigin(repo, baseBranch, verified ?? startedBy), cancellationToken);
+        });
 
     [McpServerTool(Name = "take_over_card", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description("Claim and start a card that has no active agent — one created on the dashboard waiting for a CLI, or a stopped, failed, or waiting-for-runner card. Binds it to this CLI, owner and repository and starts it.")]
@@ -43,9 +47,13 @@ internal sealed class CardTools(McpCards cards, IHttpContextAccessor http)
         [Description("Optional instructions for the agent to follow when continuing an interrupted or failed step.")] string? instructions = null,
         [Description("True to discard uncommitted files in the card's runner worktree and retry the step from a clean branch. Only when the owner asks to discard unfinished work.")] bool discardUnfinishedWork = false,
         CancellationToken cancellationToken = default) =>
-        McpErrors.ExplainedAsync(() => cards.TakeOverAsync(board, card,
-            new(new(cli, model, null, team, startedBy), BuildOrigin(repo, baseBranch, startedBy), new(instructions, discardUnfinishedWork)),
-            cancellationToken));
+        McpErrors.ExplainedAsync(() =>
+        {
+            var verified = SharedIdentity.Starter(http.HttpContext);
+            return cards.TakeOverAsync(board, card,
+                new(new(cli, model, null, team, startedBy, verified), BuildOrigin(repo, baseBranch, verified ?? startedBy), new(instructions, discardUnfinishedWork)),
+                cancellationToken);
+        });
 
     [McpServerTool(Name = "resume_card_here", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description("Resume an interrupted personal card on this computer through kugg mcp. Use the exact values copied from the dashboard. Keeps the owner, agent and repository. Never fall back to another tool on failure.")]
@@ -55,7 +63,7 @@ internal sealed class CardTools(McpCards cards, IHttpContextAccessor http)
         [Description("Dashboard origin from the copied command.")] string server,
         [Description("Exact interruption timestamp from the copied command.")] DateTimeOffset interruptedAt) =>
         McpErrors.ExplainedAsync(() => cards.ResumeHereAsync(board, card, server, interruptedAt,
-            http.HttpContext?.Request.Headers[RunnerLimits.RunnerHeader].ToString()));
+            SharedIdentity.RunnerHint(http.HttpContext)));
 
     [McpServerTool(Name = "resume_card", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Run a card again that failed (from the step that failed), that its owner stopped, or whose run was interrupted. Only when the person asks for it.")]

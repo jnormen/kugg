@@ -8,6 +8,8 @@
 .guide-tabs {display:flex; height:100%; align-items: stretch; gap:20px}
 .guide-tabs a {display:grid;place-items:center; color:var(--muted); border-bottom:2px solid transparent; font-weight:550}
 .guide-tabs a[aria-current] {color:var(--accent);border-color:var(--accent)}
+svg.i {width:16px;height:16px;vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.rail-actions svg.i {margin-right:4px}
 .dashboard-link {margin-left:auto;color:var(--muted)}
 #flow-map {display:grid; grid-template-columns: clamp(170px,15vw,242px) minmax(0,1fr) auto; height:calc(100dvh - 58px); min-height:280px; color:var(--ink)}
 #flow-map button, #flow-map select {color:inherit; background:var(--card); border:1px solid var(--line); border-radius:7px; padding:7px 10px; font:500 13px/1.4 "Inter","Segoe UI",sans-serif}

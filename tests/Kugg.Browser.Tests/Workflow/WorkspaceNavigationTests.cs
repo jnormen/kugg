@@ -7,6 +7,33 @@ namespace Kugg.Browser.Tests;
 public sealed class WorkspaceNavigationTests(BrowserFixture browser)
 {
     [Theory]
+    [InlineData(390, "Jobs")]
+    [InlineData(1440, "Boards")]
+    public async Task WorkspaceShortcutsUseTheLabelColourAndOpenTheirDestination(int width, string destination)
+    {
+        await using var context = await browser.NewContextAsync(width, dark: width > 400);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/");
+        var shortcut = page.Locator(".ws-shortcuts").GetByRole(AriaRole.Link, new() { Name = destination, Exact = true }).First;
+        var icon = shortcut.Locator("svg[aria-hidden=true]");
+        await Expect(icon).ToBeInViewportAsync();
+        Assert.True(await shortcut.EvaluateAsync<bool>("""
+            link => {
+                const color = getComputedStyle(link).color
+                const shapes = [...link.querySelectorAll('svg *')].filter(s => s instanceof SVGGeometryElement)
+                return shapes.length > 0 && shapes.every(shape => {
+                    const {fill, stroke} = getComputedStyle(shape)
+                    return [fill, stroke].includes(color) && [fill, stroke].every(p => p === 'none' || p === color)
+                })
+            }
+            """));
+        await icon.ClickAsync();
+        var menu = page.Locator("#factory-rail").GetByRole(AriaRole.Link, new() { Name = destination, Exact = true });
+        await Expect(menu.Locator("svg")).ToBeVisibleAsync();
+        await Expect(page).ToHaveURLAsync(new Regex("#view-" + destination.ToLowerInvariant() + "$"));
+    }
+
+    [Theory]
     [InlineData("[data-edit-board]", "#be-canvas .lane")]
     [InlineData("[data-monitor=skills]", ".lib-item")]
     [InlineData("[data-monitor=memory]", ".lib-browser")]

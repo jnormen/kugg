@@ -100,7 +100,11 @@ internal static class PersonalRunner
         if (!OperatingSystem.IsWindows()) _ = StartSession();
         using var stop = new CancellationTokenSource();
         using var polling = new CancellationTokenSource();
-        using var http = new HttpClient(new SessionHandler(session, Selected)) { Timeout = TimeSpan.FromMinutes(2) };
+        using var http = new HttpClient(ServerAccess.Handler(new SessionHandler(session, Selected)))
+        {
+            Timeout = RunnerLimits.ClientTimeout,
+            MaxResponseContentBufferSize = RunnerLimits.MaxTransferBytes,
+        };
         if (session.HasValue && (await KuggLocalHost.ReadInstanceAsync(http, url, stop.Token))?.Session != session) return 1;
         var file = LockPath(KuggHome.Directory, session);
         var lease = TryLock(file);

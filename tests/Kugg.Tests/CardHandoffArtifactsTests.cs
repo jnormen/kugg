@@ -53,7 +53,8 @@ public sealed class CardHandoffArtifactsTests
         var card = new Card { Id = "123", Title = "Persistent diff", Branch = "card-123", Base = "main", Worktree = Path.Combine(sample.Root, "tree") };
         Assert.True((await git.EnsureWorktreeAsync(sample.Repo, card.Worktree, card.Branch, card.Base, token)).Succeeded);
         File.WriteAllText(Path.Combine(card.Worktree, "change.txt"), "Persistent code");
-        Assert.True((await git.CommitAllAsync(card.Worktree, "Change", token)).Succeeded);
+        Assert.True((await git.RunAsync(card.Worktree, "add change.txt", token)).Succeeded);
+        Assert.True((await git.RunAsync(card.Worktree, "commit -m Change", token)).Succeeded);
         Directory.CreateDirectory(sample.Store.JobDirectory(card.Id));
         sample.Store.Board.Update(board => board.Jobs.Add(card));
         await CardChanges.CaptureAsync(sample.Store, card, git, token);

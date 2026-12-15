@@ -5,6 +5,7 @@ spec:
   id: acceptance
   name: Acceptance
   marker: { label: test, icon: acceptance }
+  retainBranch: false
   agents:
     - id: acceptance
       skill: workflow/acceptance
@@ -13,7 +14,15 @@ spec:
       measurement: { result: failed, rework: true }
       when: A criterion is not met, or cannot be verified by its rule.
       to: build
+    - outcome: ROUTINE
+      measurement: { result: passed }
+      when: All required proof holds on the tested revision. The whole change is contained, reversible, ordinary risk and needs no specialist. No earlier elevated risk applies.
+      to: review-change
+    - outcome: SYSTEMS
+      measurement: { result: passed }
+      when: All required proof holds including an executed challenge and control. Elevated risk is confined to storage, concurrency, retries, recovery or a compatible API change in one subsystem. No security, financial, migration, other specialist or uncertain impact.
+      to: review-systems
     - outcome: PASS
       measurement: { result: passed }
-      when: Every acceptance criterion holds on the commit the checks passed.
+      when: All required proof holds and the change needs full review, including sensitive, broad or hard-to-classify impact. Use this when neither narrower scope is justified.
       to: review

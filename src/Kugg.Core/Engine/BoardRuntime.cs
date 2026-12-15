@@ -16,12 +16,17 @@ public sealed partial class BoardRuntime
     /// <param name="home">The folder the board is found through, when it is not the checkout: the board's
     /// workspace decides where its files and cards are, never the workspace of a card's repository.</param>
     public BoardRuntime(string repoRoot, string stateDirectory, string? configPath = null, string? home = null)
+        : this(repoRoot, stateDirectory, configPath, home, null, null) { }
+
+    internal BoardRuntime(string repoRoot, string stateDirectory, string? configPath, string? home,
+        string? workspaceId, string? key)
     {
+        WorkspaceId = workspaceId;
         Root = Path.GetFullPath(repoRoot);
         Home = home == null ? Root : Path.GetFullPath(home);
         StateDirectory = stateDirectory;
         ConfigPath = configPath ?? Path.Combine(StateDirectory, "config.md");
-        Board = new BoardStore(StateDirectory);
+        Board = new BoardStore(BoardStorage.Open(StateDirectory, workspaceId, key));
     }
 
     public string Root { get; }

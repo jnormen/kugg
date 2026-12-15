@@ -322,6 +322,7 @@ internal sealed class BoardDraft(string repo, string key)
             var type = model.CardTypes?.GetValueOrDefault(id) ?? original;
             ValidateCardType(id, type, board, changes);
         }
+        CardTypeDefinition.ValidateAliases(liveTypes.Select(pair => model.CardTypes?.GetValueOrDefault(pair.Key) ?? pair.Value));
     }
 
     private void ValidateCardType(string id, CardTypeDefinition type, BoardDefinition board, Dictionary<string, string?> changes)
@@ -566,12 +567,6 @@ internal sealed class BoardDraft(string repo, string key)
     {
         var directory = Path.GetDirectoryName(path) ?? ".";
         Directory.CreateDirectory(directory);
-        var temp = Path.Combine(directory, $".{Guid.NewGuid():N}.tmp");
-        try
-        {
-            File.WriteAllText(temp, text);
-            File.Move(temp, path, overwrite: true);
-        }
-        finally { File.Delete(temp); }
+        AtomicFile.Write(path, text);
     }
 }

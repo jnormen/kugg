@@ -2,6 +2,8 @@ const iconPath = name => Object.hasOwn(ICON, name) ? ICON[name] : ICON.reviewer
 const configuredIcon = name => !name ? '' : Object.hasOwn(ICON, name) ? icon(name) : esc(name)
 const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${iconPath(name)}</svg>`
 const TYPES = { story: 'Story', bug: 'Bug', issue: 'Issue', task: 'Task' }
+const typeName = (type, fallback = 'Job') => Object.hasOwn(TYPES, type) ? TYPES[type] : type || fallback
+const typeIcon = type => icon(Object.hasOwn(TYPES, type) ? type : 'job')
 
 const working = job => !job.ended && !['needs-human','failed','stopped','merged','rejected','done'].includes(job.stage)
 const isToolRun = s => s.tool === 'tool'
@@ -207,7 +209,10 @@ function swapBoard(html, jobs) {
   }
   // Apply offscreen changes immediately so navigation can focus the updated card.
   if (!structural || !document.startViewTransition || reducedMotion() || open || monitorView !== 'boards' || !lastBoard) return apply()
-  document.startViewTransition(apply)
+  const transition = document.startViewTransition(apply)
+  // A resize can cancel the animation after the DOM changed. If apply itself
+  // fails, finished rejects too and the update error still reaches the page.
+  transition.ready.catch(() => transition.finished)
 }
 
 // ---- Preferences ---------------------------------------------------------------------------
@@ -307,7 +312,7 @@ function referenceLabel(reference) {
 function referencePill(job) {
   if (!job.reference) return ''
   return /^https?:\/\//.test(job.reference)
-    ? `<a class="pill code" href="${esc(job.reference)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(job.reference)}">${esc(referenceLabel(job.reference))} ↗</a>`
+    ? `<a class="pill code" href="${esc(job.reference)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(job.reference)}">${esc(referenceLabel(job.reference))} ${actionIcon('external')}</a>`
     : `<span class="pill code" title="Reference: where the request came from">${esc(job.reference)}</span>`
 }
 function takeoverCommand(boardId, cardId) {
@@ -363,11 +368,12 @@ function stopButton(job, repo, className) {
   return `<button type="button" class="${className}" data-stop data-repo="${esc(repo.id)}" data-job="${esc(job.id)}" title="Stops the agents that run now. The card stays where it is."${
     busy ? ' disabled aria-busy="true"' : ''}>${actionIcon('stop')}<span>${busy ? 'Stopping…' : esc(job.actions[0].label)}</span></button>`
 }
+const completedCard = job => Boolean(job.ended) && !['failed', 'stopped', 'needs-human', 'rejected'].includes(job.stage)
 function newsOf(job) {
   if (awaitingReply(job)) return 'Decision requested'
   if (job.stage === 'needs-human') return `needs you: ${job.note || ''}`
   if (job.stage === 'failed') return `failed: ${job.note || ''}`
-  if (job.stage === 'merged') return `merged into ${job.base}`
+  if (completedCard(job)) return job.mergeCommit ? `merged into ${job.base}` : 'Completed'
   return null
 }
 function announce(job, repo) {
@@ -381,7 +387,26 @@ function announce(job, repo) {
 // ---- Data ----------------------------------------------------------------------------------
 // Every poll redraws from the data; what is drawn is only replaced when it differs (see setHtml
 // and swapBoard), so an idle board costs nothing and a stall warning still appears on time.
-let lastRefresh = '', liveInterrupted = false
+let lastRefresh = '', liveInterrupted = false, sessionEnded = false, liveConnection
+function sessionUnavailable(response) {
+  if (sessionEnded) return true
+  if (response.status !== 401 && response.status !== 403) return false
+  sessionEnded = true
+  clearTimeout(readRetry)
+  clearTimeout(pollTimer)
+  const expired = response.status === 401, dialog = $('session-ended')
+  $('session-title').textContent = expired ? 'Session expired' : 'Access denied'
+  $('session-help').textContent = (expired ? 'Sign in again to continue.' : 'Check your workspace access with an administrator.') +
+    ' Reloading this tab discards unsaved edits.'
+  const action = dialog.querySelector('button')
+  action.textContent = expired ? 'Sign in again' : 'Reload'
+  action.onclick = () => location.reload()
+  dialog.oncancel = event => event.preventDefault()
+  dialog.showModal()
+  updateConnection($('session-title').textContent)
+  liveConnection?.stop()
+  return true
+}
 function updateConnection(problem = '') {
   const message = problem || (liveInterrupted ? 'Reconnecting…' : '')
   const status = message && lastRefresh ? message + ' Last updated ' + lastRefresh : message
@@ -406,6 +431,8 @@ async function poll(revision) {
       }
     } else {
       const res = await fetch(Number.isSafeInteger(revision) ? '/api/boards?revision=' + revision : '/api/boards', { cache: 'no-store' })
+      if (sessionUnavailable(res)) return
+      if (!res.ok) throw new Error('Board request failed (' + res.status + ')')
       const snapshot = await res.json()
       // Scope the snapshot before any cards reach the board, editors, activity, game or notifications.
       if (activeWorkspace) snapshot.repos = snapshot.repos.filter(r => r.teamId === activeWorkspace)
@@ -682,7 +709,7 @@ function agentOf(job) {
   const label = [tool, model].filter(Boolean).join(' · ')
   return label ? `<span class="agent" title="${esc(all.length ? `models: ${all.join(', ')}` : tool)}">${esc(label)}</span>` : ''
 }
-const typeTag = (job) => `<span class="type">${icon(job.type || 'job')}${esc(TYPES[job.type] || 'Job')}</span>`
+const typeTag = (job) => `<span class="type">${typeIcon(job.type)}${esc(typeName(job.type))}</span>`
 
 // Money when a CLI reported it (Claude's dollars, Copilot's AI credits); else the CLI's own unit
 // (premium requests, from a Copilot CLI older than AI credits), or nothing.
@@ -714,7 +741,7 @@ function card({ job, repo, live }) {
   // As in the jobs list: a light runs round the card while an agent works, its frame pulses while it waits for you.
   const runs = tone === 'run' && live && !waitingForRunner(job), asks = tone === 'warn' && state !== 'stopped' && !awaitingCli(job)
   return `<article class="card tone-${tone} t-${esc(job.type || 'none')}${asks ? ' asks' : ''}${dim ? ' dim' : lit ? ' lit' : ''}" data-repo="${esc(repo.id)}" data-job="${esc(job.id)}" style="view-transition-name:${transitionName(repo, job)}">${runs ? '<span class="run-light" aria-hidden="true"></span>' : ''}
-    <div class="c-head"><span class="c-type">${icon(job.type || 'job')}${esc(TYPES[job.type] || 'Job')}</span><span class="c-id"${
+    <div class="c-head"><span class="c-type">${typeIcon(job.type)}${esc(typeName(job.type))}</span><span class="c-id"${
       job.reference ? ` title="Reference: ${esc(job.reference)}"` : ''}>#${esc(job.id.split('-')[0])}${job.reference ? ' · ' + esc(referenceLabel(job.reference)) : ''}</span><span class="c-state"><i></i>${state}</span></div>
     <div class="c-title ${job.stage === 'rejected' ? 'struck' : ''}"><button class="open-btn" aria-label="Open ${esc(job.id)}: ${esc(job.title)}">${esc(job.title)}</button></div>
     ${tags ? `<div class="c-tags">${tags}</div>` : ''}
@@ -736,7 +763,7 @@ function runnerWaitText(job) {
 function cardStatus(job, live) {
   if (job.stage === 'failed') return ['failed', 'stop']
   if (job.stage === 'rejected') return [job.decision === 'cancelled' ? 'cancelled' : 'rejected', 'quiet']
-  if (job.ended || job.stage === 'merged' || job.stage === 'done') return ['done', 'done']
+  if (job.ended) return ['done', 'done']
   if (prNeedsHuman(job)) return ['needs you', 'warn']
   if (prIsWaiting(job)) return ['waiting', 'run']
   if (awaitingCli(job)) return ['waiting for CLI', 'warn']
@@ -1012,7 +1039,7 @@ async function refreshDrawer() {
   $('d-head').className = `d-head t-${job.type || 'none'}`
   $('d-top').innerHTML = `${typeTag(job)}<span class="meta">#${esc(job.id.split('-')[0])} · ${esc(repo.name)}</span>`
   $('d-title').textContent = job.title
-  const stageCls = job.stage === 'needs-human' || stopped || waitingCli || prNeedsHuman(job) ? 'warn' : job.stage === 'failed' ? 'stop' : job.stage === 'merged' ? 'done' : ''
+  const stageCls = job.stage === 'needs-human' || stopped || waitingCli || prNeedsHuman(job) ? 'warn' : job.stage === 'failed' ? 'stop' : completedCard(job) ? 'done' : ''
   const canCopyTakeover = !job.ended && (waitingCli || waitingForRunner(job) || (!live && job.stage !== 'needs-human'))
   $('d-meta').innerHTML = [`<span class="pill ${stageCls}">${esc(prNeedsHuman(job) ? `${job.stage} · needs you` : waitingCli ? `${job.stage} · waiting for CLI` : stopped ? `${job.stage} · stopped` : job.stage)}</span>`,
     referencePill(job), job.startedBy ? `<span class="pill" title="Started by ${esc(job.startedBy)}">${icon('human')}${esc(job.startedBy)}</span>` : '', job.branch ? `<span class="pill code">${esc(job.branch)}${job.base ? ` → ${esc(job.base)}` : ''}</span>` : '', agentOf(job) ? `<span class="pill">${agentOf(job)}</span>` : '',
@@ -1227,11 +1254,11 @@ function reportsHtml(job, repo, files, live, texts) {
       ${items.map(({ f, run }) => reportItem(job, f, run, v, texts)).join('')}${next ? `<p class="rp-back">${actionIcon('rework')}${
         senders.length ? `${esc(senders.join(', '))} sent` : 'Sent'} the card back to ${esc(next.name)}.</p>` : ''}</section>`)
   }
-  const ended = job.stage === 'merged' ? 'ok' : job.stage === 'failed' ? 'stop' : ''
+  const ended = completedCard(job) ? 'ok' : job.stage === 'failed' ? 'stop' : ''
   const head = (title, symbol, tone, when, list) => !list.length ? '' : `<section class="rp-visit ${tone}"><span class="rp-mark">${icon(symbol)}</span>
     <h4>${title} <small>${when ? esc(clock(when)) : ''}</small></h4>${list.map((f) => reportItem(job, f, null, null, texts)).join('')}</section>`
   const story = head('Current summary', 'spec', '', job.updated, summary) + head('You asked', 'user_story', '', job.created, asked) + entries.join('')
-    + head(job.stage === 'merged' ? 'Result <span class="tag ok">merged</span>' : 'Result', 'done', ended, job.ended, result)
+    + head(job.mergeCommit ? 'Result <span class="tag ok">merged</span>' : 'Result', 'done', ended, job.ended, result)
   return story ? `<div class="cv rp">${pullRequestLink(job.pullRequest?.url)}${story}</div>` : '<p class="note">No reports yet. Each step writes one when its agents or tools have run.</p>'
 }
 // One report in the story: folded to its headline, unfolded to the whole of it. The owner's own words
@@ -1269,7 +1296,7 @@ function reportItem(job, f, run, visit, texts) {
 // ---- Changes: what a job does to the code --------------------------------------------------
 // A job has a change once a write step has finished, its branch was published, or it was merged.
 const hasChange = (job) => Boolean(job.mergeCommit) || Boolean(job.publishedHead) || Boolean(job.pullRequest?.url)
-  || (Boolean(job.branch) && job.stage !== 'merged' && job.stage !== 'rejected'
+  || (Boolean(job.branch) && job.stage !== 'rejected'
     && (job.steps || []).some((s) => isToolRun(s) || (s.access === 'write' && s.status === 'done')))
 const reviewable = job => hasChange(job) && !job.ended && job.stage === 'needs-human'
 let diffMode = localStorage.getItem('factory.diff') === 'split' ? 'split' : 'unified'
@@ -1279,7 +1306,7 @@ const DIFF_RETRY_MS = 10000
 const diffs = new Map()
 function pullRequestLink(url) {
   return typeof url === 'string' && /^https:\/\//.test(url)
-    ? '<p><a class="pill code" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + (url.includes('/pullrequest/') ? 'Open pull request' : 'Open in Git') + ' ↗</a></p>' : ''
+    ? '<p><a class="pill code" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + (url.includes('/pullrequest/') ? 'Open pull request' : 'Open in Git') + ' ' + actionIcon('external') + '</a></p>' : ''
 }
 function jobDiff(repoId, job) {
   const scope = `${repoId}|${job.id}|`
@@ -1474,7 +1501,8 @@ async function reviewSummary(repo, { job, files }) {
 }
 function reviewFooter(job, repo, live) {
   if (prNeedsHuman(job)) return pullRequestLink(job.pullRequest.url)
-  if (job.stage === 'merged') return `<p class="note">Merged into ${esc(job.base)}${job.mergeCommit ? ` as ${esc(job.mergeCommit.slice(0, 9))}` : ''}.</p>`
+  if (job.mergeCommit) return `<p class="note">Merged into ${esc(job.base)} as ${esc(job.mergeCommit.slice(0, 9))}.</p>`
+  if (completedCard(job)) return '<p class="note">Completed.</p>'
   if (decisionLabel(job, repo, live) && !stopOnly(job)) return actionButton(job, repo, live)
   if (job.stage === 'needs-human') return DEMO_MODE
     ? '<p class="note">This example is read-only. Choose Respond on another card in Jobs to try answering a question.</p>'
@@ -1509,7 +1537,7 @@ async function renderReview() {
   $('rv-head').className = `rv-head t-${job.type || 'none'}`
   setHtml($('rv-top'), `${typeTag(job)}<span class="meta">#${esc(job.id.split('-')[0])} · ${esc(repo.name)}</span>`)
   $('rv-title').textContent = job.title
-  const stageCls = job.stage === 'needs-human' ? 'warn' : job.stage === 'merged' ? 'done' : ''
+  const stageCls = job.stage === 'needs-human' ? 'warn' : completedCard(job) ? 'done' : ''
   setHtml($('rv-meta'), [`<span class="pill ${stageCls}">${esc(job.stage)}</span>`,
     `<span class="pill code">${esc(job.branch)} → ${esc(job.base)}</span>`,
     costOf(job) ? `<span class="pill">${esc(costOf(job))}</span>` : '', `<span class="pill">${ago(job.created, job.ended)}</span>`].join(''))
@@ -1532,8 +1560,7 @@ const MOMENTS = [
   [/^Waiting for a response:/, 'Needs you', 'human', 'warn', false],
   [/^Human answered:/, 'You answered', 'human', 'good', true],
   [/^Human requested changes:/, 'You: rework', 'human', 'warn', true],
-  [/^Entered merged$/, 'Merged', 'done', 'done', false],
-  [/^Entered done$/, 'Done', 'done', 'done', false],
+  [/^Entered (merged|done)$/, 'Done', 'done', 'done', false],
   [/^Entered rejected$/, 'Rejected', 'failed', 'stop', false],
   [/^Failed in/, 'Failed', 'failed', 'stop', false],
   [/^Stopped by the owner in/, 'Stopped manually', 'stopped', 'stop', false],
@@ -2003,7 +2030,7 @@ const REPLY_ACTIONS = {
   resume: {icon: 'resume', tone: ' primary', hint: 'Runs the interrupted step again. Members that already delivered are not run again.'},
   instructions: {icon: 'edit', tone: '', hint: 'Runs the interrupted step again with what you wrote.'},
   discard: {icon: 'rework', tone: '', hint: 'Resets uncommitted files in the runner worktree and retries the step from a clean branch.'},
-  cancel: {icon: 'cancel', tone: ' danger apart', hint: 'Closes the card for good. Its branch is kept and nothing is merged.'},
+  cancel: {icon: 'cancel', tone: ' danger apart', hint: 'Closes the card for good without merging.'},
 }
 const MISSING_TEXT = {answer: 'Write your answer first.', rework: 'Write what should change first.', instructions: 'Write the new instructions first.'}
 // A card the owner can answer, resume or cancel from its Conversation tab.
@@ -2289,7 +2316,7 @@ replyForm.onsubmit = async (event) => {
       + esc(R('runner-note').textContent) + '</p><p>If this runner goes offline before starting, stop the run to choose again.</p>'}) || target !== replyTarget)) return
   if (action === 'cancel' && !await confirmAction({title: 'Cancel this card?', icon: 'cancel', yes: 'Yes, cancel the card', no: 'No, keep it',
     html: `<p><b>#${esc(target.job.split('-')[0])} · ${esc(target.title)}</b></p>
-      <ul><li>The card is closed for good and cannot be resumed.</li><li>Its branch and its files are kept. Nothing is merged.</li>${
+      <ul><li>The card is closed for good and cannot be resumed.</li><li>Nothing is merged. Kugg may remove the worktree and a remote branch marked as disposable.</li>${
       answer ? '<li>The text you wrote is not sent.</li>' : ''}</ul>`})) return
   if (action === 'discard' && !await confirmAction({title: 'Discard unfinished work and retry?', icon: 'rework', yes: 'Yes, discard & retry', no: 'No, keep files',
     html: `<p><b>#${esc(target.job.split('-')[0])} · ${esc(target.title)}</b></p>
@@ -2854,6 +2881,7 @@ $('board').setAttribute('aria-busy', 'true')
 // An invalidation during a snapshot needs one more read, however many files changed.
 let pendingRefresh = false, refreshing = null, requestedRevision, readRetry
 function pollLoop(revision) {
+  if (sessionEnded) return
   requestedRevision = revision
   pendingRefresh = true
   return refreshing ??= (async () => {
@@ -2861,8 +2889,8 @@ function pollLoop(revision) {
       do {
         pendingRefresh = false
         clearTimeout(readRetry)
-        if (await poll(requestedRevision) === false) readRetry = setTimeout(pollLoop, 3000)
-      } while (pendingRefresh)
+        if (await poll(requestedRevision) === false && !sessionEnded) readRetry = setTimeout(pollLoop, 3000)
+      } while (pendingRefresh && !sessionEnded)
     } finally { refreshing = null }
   })()
 }
@@ -2872,6 +2900,7 @@ async function refreshServerInfo() {
   const button = $('server-version')
   try {
     const response = await fetch('/api/instance', {cache: 'no-store'})
+    if (!DEMO_MODE && sessionUnavailable(response)) return
     if (!response.ok) throw new Error()
     const info = await response.json()
     const version = info.version.split('+')[0]
@@ -2896,25 +2925,37 @@ async function startLiveBoard() {
   }
   const connection = new signalR.HubConnectionBuilder().withUrl('/live/boards')
     .withAutomaticReconnect().build()
+  liveConnection = connection
   connection.on('BoardsChanged', pollLoop)
   const interrupted = () => { liveInterrupted = true; updateConnection() }
   connection.onreconnected(() => { liveInterrupted = false; refreshServerInfo(); return pollLoop() })
-  connection.onreconnecting(interrupted)
+  connection.onreconnecting(() => {
+    interrupted()
+    // The server closes the socket when its authentication ticket expires.
+    refreshServerInfo()
+  })
   async function connect() {
+    if (sessionEnded) return
     try {
       await connection.start()
       liveInterrupted = false
     } catch {
+      if (sessionEnded) return
       interrupted()
       await pollLoop()
       clearTimeout(pollTimer)
-      pollTimer = setTimeout(connect, 5000)
+      if (!sessionEnded) pollTimer = setTimeout(connect, 5000)
       return
     }
     refreshServerInfo()
     await pollLoop()
   }
-  connection.onclose(() => { interrupted(); pollTimer = setTimeout(connect, 5000) })
+  connection.onclose(() => {
+    if (sessionEnded) return
+    interrupted()
+    refreshServerInfo()
+    pollTimer = setTimeout(connect, 5000)
+  })
   await connect()
 }
 async function startDashboard() {

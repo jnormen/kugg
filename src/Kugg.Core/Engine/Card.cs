@@ -65,6 +65,16 @@ public sealed class Card
 
     public PullRequestReference? PullRequest { get; set; }
 
+    // Older cards have no positive evidence that every step allowed deletion. This includes
+    // snapshots where a missing step setting was previously written as retainBranch: false.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AllowBranchDeletion { get; set; }
+
+    // Older snapshots can contain external references but no explicit retention setting.
+    [JsonIgnore]
+    internal bool KeepPublishedBranch => !AllowBranchDeletion || Milestones is { Count: > 0 } || MilestonesTruncated
+        || PullRequest != null || Steps.Any(run => run.Status != StepStatus.Done);
+
     /// <summary>The job's git worktree, recorded once it exists.</summary>
     public string? Worktree { get; set; }
 
@@ -84,7 +94,7 @@ public sealed class Card
     /// <c>unless-auto</c> without waiting for a human.</summary>
     public bool AutoBuild { get; set; }
 
-    /// <summary>story, bug, issue or task — see <see cref="JobType"/>. Null until known.</summary>
+    /// <summary>The card type ID from the board — see <see cref="JobType"/>. Null until known.</summary>
     public string? Type { get; set; }
 
     /// <summary>Fields extracted from the specification using the card's saved board definition.</summary>

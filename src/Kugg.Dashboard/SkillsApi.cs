@@ -1,9 +1,9 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Kugg.Boards;
 using Kugg.Engine;
 using Microsoft.AspNetCore.Http;
 using static Kugg.Dashboard.DashboardHttp;
+using static Kugg.Dashboard.SkillPaths;
 
 namespace Kugg.Dashboard;
 
@@ -14,10 +14,6 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
 {
     private const long MaxRequestBytes = 2 * 1024 * 1024;
     private static readonly string[] DefaultFolders = ["workflow", "experts", "review", "docs", "guidelines"];
-    private static readonly Regex ReservedName = new(@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex SlugReplace = new(@"[^a-zA-Z0-9_-]+", RegexOptions.Compiled);
-    private readonly Lock _writeLock = new();
-
     private sealed record SaveSkillRequest(string Scope, string? Workspace, string? Board, string Id, string? File, string Content, string? Original, string? CopyFrom);
     private sealed record UploadFileItem(string Name, string Content);
     private sealed record UploadSkillsRequest(string Scope, string? Workspace, string? Board, string? Folder, string? Skill, List<UploadFileItem> Files);
@@ -130,33 +126,36 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
         var relative = string.IsNullOrWhiteSpace(edit.File) ? "SKILL.md" : edit.File.Trim().Replace('\\', '/');
         if (!IsSafeCompanionPath(relative)) return Text(400, "Invalid file name.");
 
-        if (relative.Equals("SKILL.md", StringComparison.Ordinal))
+        if (relative.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
         {
+            relative = "SKILL.md";
             try { SkillProfile.Parse(edit.Content); }
             catch (InvalidDataException e) { return Text(400, e.Message); }
         }
 
         try
         {
-            lock (_writeLock)
-            {
-                using var hold = Workspaces.Exclusive();
-                var root = ResolveRoot(edit.Scope, edit.Workspace, edit.Board, out var error);
-                if (root == null) return Text(404, error ?? "Skill scope not found.");
-                if (edit.CopyFrom != null) return SaveCopy(edit, relative, root);
-                Directory.CreateDirectory(root);
-                var path = ConfinedFile.ResolveTarget(root, $"{edit.Id}/{relative}")
-                    ?? throw new InvalidDataException("Invalid skill file path.");
-                var exists = File.Exists(path);
-                if (edit.Original == null ? exists : !exists || File.ReadAllText(path) != edit.Original)
-                    return Text(409, "The skill already exists or has changed. Reopen the latest version.");
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                WriteAtomic(path, edit.Content, overwrite: edit.Original != null);
-            }
-            return Json(new { Id = edit.Id, File = relative, Scope = edit.Scope });
+            return await Workspaces.ExclusiveAsync(() => Save(edit, relative), token);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         { return Text(422, e.Message); }
+    }
+
+    private (int, string, byte[]) Save(SaveSkillRequest edit, string relative)
+    {
+        var root = ResolveRoot(edit.Scope, edit.Workspace, edit.Board, out var error, writing: true);
+        if (root == null) return Text(404, error ?? "Skill scope not found.");
+        CheckSkillSlot(root, edit.Id, create: relative == "SKILL.md" || edit.CopyFrom != null);
+        if (edit.CopyFrom != null) return SaveCopy(edit, relative, root);
+        Directory.CreateDirectory(root);
+        var path = ConfinedFile.ResolveTarget(root, $"{edit.Id}/{relative}")
+            ?? throw new InvalidDataException("Invalid skill file path.");
+        var exists = File.Exists(path);
+        if (edit.Original == null ? exists : !exists || File.ReadAllText(path) != edit.Original)
+            return Text(409, "The skill already exists or has changed. Reopen the latest version.");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        AtomicFile.Write(path, edit.Content, overwrite: edit.Original != null);
+        return Json(new { Id = edit.Id, File = relative, Scope = edit.Scope });
     }
 
     // Publish the whole skill in one move. Cancelling an edit never creates an override.
@@ -200,9 +199,6 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
             return Text(400, "Choose at least one file to upload.");
         if (upload.Files.Count > 50) return Text(400, "Upload at most 50 files at a time.");
 
-        var root = ResolveRoot(upload.Scope, upload.Workspace, upload.Board, out var error);
-        if (root == null) return Text(404, error ?? "Skill scope not found.");
-
         var folder = string.IsNullOrWhiteSpace(upload.Folder) ? null : upload.Folder.Trim().ToLowerInvariant();
         if (folder != null && (!BoardDefinition.IsId(folder) || HasReservedSegment(folder)))
             return Text(400, "Folder name must use letters, digits, '-' or '_'.");
@@ -213,17 +209,21 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
 
         try
         {
-            lock (_writeLock)
+            return await Workspaces.ExclusiveAsync(() =>
             {
+                var root = ResolveRoot(upload.Scope, upload.Workspace, upload.Board, out var error, writing: true);
+                if (root == null) return Text(404, error ?? "Skill scope not found.");
                 // Validate the full request before replacing any existing file.
                 var files = upload.Files.Select(item => PlanUpload(root, folder, targetSkill, item)).ToList();
+                foreach (var group in files.GroupBy(file => file.Id))
+                    CheckSkillSlot(root, group.Key, create: group.Any(file => file.File == "SKILL.md"));
                 foreach (var file in files)
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(file.Path)!);
-                    WriteAtomic(file.Path, file.Content, overwrite: true);
+                    AtomicFile.Write(file.Path, file.Content);
                 }
                 return Json(new { Uploaded = files.Select(file => new { file.Id, file.File }) });
-            }
+            }, token);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         { return Text(400, e.Message); }
@@ -278,38 +278,41 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
         catch (JsonException) { return Text(400, "Invalid delete request."); }
         if (delete == null || !SkillCatalog.IsSkillId(delete.Id)) return Text(400, "Invalid skill ID.");
 
-        var root = ResolveRoot(delete.Scope, delete.Workspace, delete.Board, out var error);
-        if (root == null) return Text(404, error ?? "Skill scope not found.");
-
         try
         {
-            lock (_writeLock)
-            {
-                var skillDir = ConfinedFile.ResolveTarget(root, delete.Id)
-                    ?? throw new InvalidDataException("Invalid skill path.");
-                if (!Directory.Exists(skillDir)) return Text(404, "Skill not found.");
-                if (!string.IsNullOrWhiteSpace(delete.File) && !delete.File.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
-                {
-                    var rel = delete.File.Trim().Replace('\\', '/');
-                    if (!IsSafeCompanionPath(rel)) return Text(400, "Invalid file name.");
-                    var target = ConfinedFile.ResolveTarget(skillDir, rel)
-                        ?? throw new InvalidDataException("Invalid file path.");
-                    if (!File.Exists(target)) return Text(404, "File not found.");
-                    File.Delete(target);
-                    return Text(200, "File deleted.");
-                }
-                Directory.Delete(skillDir, recursive: true);
-                if (delete.Id.Contains('/'))
-                {
-                    var parent = Path.GetDirectoryName(skillDir);
-                    if (parent != null && Directory.Exists(parent) && !Directory.EnumerateFileSystemEntries(parent).Any())
-                        Directory.Delete(parent);
-                }
-                return Text(200, "Skill deleted.");
-            }
+            return await Workspaces.ExclusiveAsync(() => Delete(delete), token);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         { return Text(422, e.Message); }
+    }
+
+    private (int, string, byte[]) Delete(DeleteSkillRequest delete)
+    {
+        var root = ResolveRoot(delete.Scope, delete.Workspace, delete.Board, out var error, writing: true);
+        if (root == null) return Text(404, error ?? "Skill scope not found.");
+        if (ConfinedFile.Resolve(root, delete.Id + "/SKILL.md") == null)
+            return Text(404, "Skill not found.");
+        CheckSkillSlot(root, delete.Id);
+        var skillDir = ConfinedFile.ResolveTarget(root, delete.Id)
+            ?? throw new InvalidDataException("Invalid skill path.");
+        if (!string.IsNullOrWhiteSpace(delete.File) && !delete.File.Trim().Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
+        {
+            var rel = delete.File.Trim().Replace('\\', '/');
+            if (!IsSafeCompanionPath(rel)) return Text(400, "Invalid file name.");
+            var target = ConfinedFile.ResolveTarget(skillDir, rel)
+                ?? throw new InvalidDataException("Invalid file path.");
+            if (!File.Exists(target)) return Text(404, "File not found.");
+            File.Delete(target);
+            return Text(200, "File deleted.");
+        }
+        Directory.Delete(skillDir, recursive: true);
+        if (delete.Id.Contains('/'))
+        {
+            var parent = Path.GetDirectoryName(skillDir);
+            if (parent != null && Directory.Exists(parent) && !Directory.EnumerateFileSystemEntries(parent).Any())
+                Directory.Delete(parent);
+        }
+        return Text(200, "Skill deleted.");
     }
 
     private (WorkspaceInfo? Workspace, string? BoardFolder) ResolveContext(string? workspaceId, string? boardId)
@@ -322,17 +325,22 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
             boardFolder = BoardFolders.DirectoryFor(board.Repo.Path, board.BoardKey);
         }
         if (ws == null && !string.IsNullOrWhiteSpace(workspaceId))
-            ws = context.Boards().Select(b => b.Workspace).FirstOrDefault(w => w.Id == workspaceId)
-                ?? Workspaces.All().FirstOrDefault(w => w.Id == workspaceId);
+            ws = context.Index.Workspaces().FirstOrDefault(w => w.Id == workspaceId)
+                ?? (context.Index.VisibilityConfigured ? null : Workspaces.All().FirstOrDefault(w => w.Id == workspaceId));
         return (ws, boardFolder);
     }
 
-    private string? ResolveRoot(string? scope, string? workspaceId, string? boardId, out string? error)
+    private string? ResolveRoot(string? scope, string? workspaceId, string? boardId, out string? error, bool writing = false)
     {
         error = null;
         switch (scope?.Trim().ToLowerInvariant())
         {
             case SkillCatalog.GlobalScope:
+                if (writing && context.Index.VisibleWorkspaces != null)
+                {
+                    error = "Only administrators can change global skills.";
+                    return null;
+                }
                 return HomeLayout.Skills;
             case SkillCatalog.WorkspaceScope:
             {
@@ -372,45 +380,4 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
         Files = entry.Files.Where(f => f != "SKILL.md"),
         Quality = SkillQuality.Check(entry, visible),
     };
-
-    private static bool IsSafeCompanionPath(string relative)
-    {
-        if (string.IsNullOrWhiteSpace(relative) || relative.Length > 180 || Path.IsPathRooted(relative)) return false;
-        var parts = relative.Split('/');
-        if (parts.Length > 3) return false;
-        return parts.All(part =>
-            part.Length is > 0 and <= 100 &&
-            part is not ("." or "..") &&
-            !part.StartsWith('.') &&
-            !ReservedName.IsMatch(part) &&
-            part.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 &&
-            part.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.'));
-    }
-
-    private static bool HasReservedSegment(string skillId) =>
-        skillId.Split('/').Any(seg => ReservedName.IsMatch(seg));
-
-    private static string? DeriveSkillSlug(string? frontmatterName, string fileStem)
-    {
-        foreach (var raw in new[] { frontmatterName, fileStem })
-        {
-            if (string.IsNullOrWhiteSpace(raw)) continue;
-            var slug = SlugReplace.Replace(raw.Trim().ToLowerInvariant(), "-").Trim('-');
-            if (slug.Length > 60) slug = slug[..60].TrimEnd('-');
-            if (BoardDefinition.IsId(slug) && !ReservedName.IsMatch(slug)) return slug;
-        }
-        return null;
-    }
-
-    private static void WriteAtomic(string path, string content, bool overwrite)
-    {
-        var dir = Path.GetDirectoryName(path)!;
-        var temp = Path.Combine(dir, $".{Guid.NewGuid():N}.tmp");
-        try
-        {
-            File.WriteAllText(temp, content);
-            File.Move(temp, path, overwrite: overwrite);
-        }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
-    }
 }

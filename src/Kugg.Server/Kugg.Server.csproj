@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Kugg.Dashboard\Kugg.Dashboard.csproj" />
+    <ProjectReference Include="..\Kugg.Postgres\Kugg.Postgres.csproj" />
     <ProjectReference Include="..\Kugg.ServiceDefaults\Kugg.ServiceDefaults.csproj" />
   </ItemGroup>
 

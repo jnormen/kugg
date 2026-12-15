@@ -5,6 +5,7 @@ spec:
   id: docs
   name: Documentation
   marker: { label: docs, icon: docs }
+  retainBranch: false
   agents:
     - id: docs
       skill: workflow/docs

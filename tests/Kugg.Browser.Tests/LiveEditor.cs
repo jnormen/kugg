@@ -151,6 +151,8 @@ internal sealed partial class LiveChecks
         await Expect(Find("#be-cards [data-card-type]")).ToHaveCountAsync(4);
         await Expect(Find("#be-cards")).ToBeVisibleAsync();
         await Click("#be-cards [data-card-type=bug]");
+        await Expect(EditorField("Aliases")).ToHaveValueAsync("fix, defect");
+        await EditorField("Aliases").FillAsync("repair, amend");
         await Click("[data-card-field=reproduction]");
         var stage = EditorField("Fill this field at step");
         var writer = EditorField("Agent to fill this field");
@@ -178,7 +180,7 @@ internal sealed partial class LiveChecks
         await Click("[data-view=yaml]");
         await Click("[data-file-view='./card-types/bug.yaml']");
         var yaml = Find("#be-code-text");
-        foreach (var expected in new[] { longField, "fillAt: review", "writer: security" })
+        foreach (var expected in new[] { longField, "fillAt: review", "writer: security", "aliases: [repair, amend]" })
             await Expect(yaml).ToHaveValueAsync(new Regex(Regex.Escape(expected)));
         // Switch in the same event turn as the edit, before its debounced save.
         await yaml.EvaluateAsync("""
@@ -242,7 +244,10 @@ internal sealed partial class LiveChecks
         var off = new Regex(@"\bbe-off\b");
         var mutation = Find("#be-canvas [data-sel='step:mutation']");
         var runs = Find("#be-form .be-check").Filter(new() { HasText = "Run this step" }).Locator("input");
+        var retain = Find("#be-form .be-check").Filter(new() { HasText = "Keep published branch" }).Locator("input");
         await mutation.ClickAsync();
+        await Expect(retain).Not.ToBeCheckedAsync();
+        await retain.CheckAsync();
         await Expect(runs).ToBeCheckedAsync();
         await runs.UncheckAsync();
         await Expect(mutation).ToHaveClassAsync(off);
@@ -250,6 +255,8 @@ internal sealed partial class LiveChecks
         await Expect(mutation.Locator(".be-routes")).ToContainTextAsync("followed while off");
         await Expect(runs).Not.ToBeCheckedAsync();
         await Expect(EditorField("While off, cards follow")).ToHaveValueAsync("UNMEASURED");
+        await Expect(retain).ToBeCheckedAsync();
+        await retain.UncheckAsync();
         await Layout("a step that is switched off");
         await runs.CheckAsync();
         await Expect(mutation).Not.ToHaveClassAsync(off);

@@ -105,10 +105,13 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         "OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY",
     ];
 
-    // A provider CLI and its subprocesses must not inherit Kugg's collector credentials.
+    // Both the help probe and normal invocation run outside the server/runner trust boundary.
+    // Configuration keys are case insensitive even on hosts with case-sensitive environments.
     internal static string[] PrivateVariables() =>
-        [.. ApiKeyVariables, .. Environment.GetEnvironmentVariables().Keys.Cast<string>()
-            .Where(name => name.StartsWith("OTEL_EXPORTER_OTLP_", StringComparison.OrdinalIgnoreCase))];
+        [.. ApiKeyVariables, "KUGG_TOKEN_FILE", "Identity__ClientSecret", .. Environment.GetEnvironmentVariables().Keys.Cast<string>()
+            .Where(name => name.StartsWith("OTEL_EXPORTER_OTLP_", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("Identity__ClientSecret", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("Identity:ClientSecret", StringComparison.OrdinalIgnoreCase))];
 
     private Task<string?>? _helpProbe;
 
@@ -148,7 +151,7 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         run.Tool = Tool;
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timer.CancelAfter(options.Timeout);
-        var output = new RunOutput(options, stream, run, flush, timer);
+        using var output = new RunOutput(options, stream, run, flush, timer);
         var watchdog = StopWhenQuietAsync(output, options.QuietLimit, timer);
 
         int exit;
@@ -174,13 +177,9 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         {
             await timer.CancelAsync();
             await watchdog;
-            output.Dispose();
         }
 
-        stream.Finish(run);
-        run.Ended = DateTimeOffset.Now;
-        run.DurationMs ??= (long)(run.Ended.Value - run.Started).TotalMilliseconds;
-        flush(run.Snapshot());
+        output.Finish();
         return exit;
     }
 
@@ -245,8 +244,31 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
             }
             if (stop)
                 _ = _timer.CancelAsync();
-            if (snapshot is not null)
-                _flush(snapshot);
+            if (snapshot != null) TryFlush(snapshot);
+        }
+
+        public void Finish()
+        {
+            lock (_gate)
+            {
+                _closed = true; // Ignore late lines from a killed CLI.
+                _stream.Finish(_run);
+                _run.Ended = DateTimeOffset.Now;
+                _run.DurationMs ??= (long)(_run.Ended.Value - _run.Started).TotalMilliseconds;
+            }
+            TryFlush(_run.Snapshot(), final: true);
+        }
+
+        // Even the last callback only publishes progress. StepRunner validates
+        // delivery and commits the attempt together with its actual outcome.
+        private void TryFlush(StepRun snapshot, bool final = false)
+        {
+            try { _flush(snapshot); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                lock (_gate)
+                    if (!_closed || final) _log.WriteLine($"[factory] Progress save delayed ({error.GetType().Name}).");
+            }
         }
 
         /// <summary>Write a line of the runner's own to the readable log.</summary>

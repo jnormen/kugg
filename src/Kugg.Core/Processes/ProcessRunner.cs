@@ -41,16 +41,6 @@ public sealed class ProcessRunner
         ? Environment.GetEnvironmentVariable("PATH") ?? string.Empty
         : _searchFirst + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
 
-    /// <summary>Run a command with its output streamed to the console. Returns the exit code.</summary>
-    public async Task<int> RunAsync(
-        string command, string arguments, string? workingDirectory = null, CancellationToken cancellationToken = default)
-    {
-        using var process = new Process { StartInfo = BuildStartInfo(command, arguments, workingDirectory, redirect: false) };
-        process.Start();
-        await process.WaitForExitAsync(cancellationToken);
-        return process.ExitCode;
-    }
-
     /// <summary>Run a command, delivering each output line (stdout+stderr) to <paramref name="onLine"/>
     /// as it arrives. Lets the caller tail the last N lines live and tee everything to a log. On
     /// cancellation the whole process tree is killed, so a timed-out child never outlives the caller.
@@ -59,7 +49,7 @@ public sealed class ProcessRunner
     public async Task<int> RunTailedAsync(string command, string arguments, string? workingDirectory, Action<string> onLine, CancellationToken cancellationToken,
         IReadOnlyDictionary<string, string>? environment = null, IReadOnlyCollection<string>? unset = null, Encoding? outputEncoding = null)
     {
-        using var process = new Process { StartInfo = BuildStartInfo(command, arguments, workingDirectory, redirect: true, environment, unset, outputEncoding) };
+        using var process = new Process { StartInfo = BuildStartInfo(command, arguments, workingDirectory, environment, unset, outputEncoding) };
         // Lines arrive on thread-pool threads: an exception that escapes there ends this whole
         // process. It is kept for the caller instead, and no more lines are delivered.
         ExceptionDispatchInfo? failure = null;
@@ -130,11 +120,6 @@ public sealed class ProcessRunner
         catch (Exception e) when (e is InvalidOperationException or Win32Exception or AggregateException) { }
     }
 
-    /// <summary>Open a file/path with the OS default handler (e.g. a .slnx in the user's default
-    /// IDE). UseShellExecute honours the file association; fire-and-forget.</summary>
-    public void OpenInShell(string path)
-        => _ = Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
-
     /// <summary>Return the resolved path of <paramref name="command"/> on PATH, or null if it
     /// isn't installed. Used to detect optional tools (AI CLIs) without spawning a process.</summary>
     public string? Locate(string command)
@@ -155,7 +140,7 @@ public sealed class ProcessRunner
         IReadOnlyDictionary<string, string>? environment = null, int? maxCharsPerStream = null, Encoding? outputEncoding = null)
     {
         if (maxCharsPerStream is { } limit) ArgumentOutOfRangeException.ThrowIfNegative(limit);
-        using var process = new Process { StartInfo = BuildStartInfo(command, arguments, workingDirectory, redirect: true, environment, outputEncoding: outputEncoding) };
+        using var process = new Process { StartInfo = BuildStartInfo(command, arguments, workingDirectory, environment, outputEncoding: outputEncoding) };
         // Keep stdout and stderr separate: many CLIs (az especially) write warnings to
         // stderr, so a value query's result must be stdout ONLY — otherwise a stderr
         // warning corrupts the captured token / connection string / version.
@@ -194,7 +179,7 @@ public sealed class ProcessRunner
     }
 
     private ProcessStartInfo BuildStartInfo(
-        string command, string arguments, string? workingDirectory, bool redirect,
+        string command, string arguments, string? workingDirectory,
         IReadOnlyDictionary<string, string>? environment = null, IReadOnlyCollection<string>? unset = null, Encoding? outputEncoding = null)
     {
         var resolved = ResolveExecutable(command);
@@ -202,15 +187,15 @@ public sealed class ProcessRunner
         {
             WorkingDirectory = workingDirectory ?? Environment.CurrentDirectory,
             UseShellExecute = false,
-            RedirectStandardOutput = redirect,
-            RedirectStandardError = redirect,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
             StandardOutputEncoding = outputEncoding,
             StandardErrorEncoding = outputEncoding,
             // stdin goes with stdout/stderr: a redirected child has no console to draw a prompt on,
             // so an inherited stdin only lets it block forever on a question no one can see. Tools
             // decide interactivity from stdin being a terminal (pulumi does), so the callers close
             // the pipe right after Start and the child fails fast instead of hanging.
-            RedirectStandardInput = redirect,
+            RedirectStandardInput = true,
         };
 
         if (_searchFirst is not null)

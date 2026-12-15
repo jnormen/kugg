@@ -26,6 +26,8 @@ Use the highest credible production impact, including indirect effects. Prior el
 
 Match required checks, applicable mutation, acceptance, reviews and publication across boards to HEAD. Verify originals and justify omissions. A matching tested tree covers only content checks when policy permits. Never repeat a current suite to write this decision. High and critical require an executed independent challenge and negative control. Optional receipt index: `python3 -I -B "{{skill:workflow/pr-approve}}/evidence.py" visit-N/member ...`.
 
+Compare the review scope actually delivered with the highest risk and applicable requirements. Require evidence from every assigned reviewer, including any escalation. Return CHANGES for a narrower review than the risk permits.
+
 - CHANGES for fixable defects, scope violations or missing, contradictory, stale or failed mandatory proof. Cite revision, path, gap, impact and reproducer. No waiver.
 - ASK one concrete question for missing access, unclear impact, unresolved risk disagreement or owner-only decisions. Reassess after reply.
 - Require human approval for critical risk, payment changes, migrations, schema, external contracts, CI/CD, infrastructure, new dependencies, weakened tests, risky optional mutation gaps, over roughly 400 non-test and non-doc lines, or changes beyond wording bypassing checks and review.

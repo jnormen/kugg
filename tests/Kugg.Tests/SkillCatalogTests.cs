@@ -191,6 +191,8 @@ public sealed class SkillCatalogTests : IDisposable
         var prompt = StepPrompts.AgentInstructions(frozen, frozen.Steps["gate"].Agents.Single());
         Assert.Contains("guidelines/project-stack/SKILL.md", prompt);
         Assert.Contains("workflow/test-checks/results.py", prompt);
+        Assert.Contains("workflow/test-checks/revision.py", prompt);
+        Assert.True(File.Exists(Path.Combine(frozen.ResolveSkill("workflow/test-checks")!.Directory, "revision.py")));
         Assert.DoesNotContain("{{skill:", prompt);
         Assert.DoesNotContain("guidelines/csharp-15/SKILL.md", prompt);
         Assert.Contains("Version 1 instructions.", File.ReadAllText(frozenGuideline));
@@ -292,6 +294,31 @@ public sealed class SkillCatalogTests : IDisposable
         var companionBody = await http.GetStringAsync(
             $"{dashboard.Server.Url}api/skills/file?scope=workspace&workspace={Uri.EscapeDataString(sample.Workspace.Id)}&id=java-stack%2Fspring-boot&file=checklist.md", token);
         Assert.Contains("transactional boundaries", companionBody);
+
+        // A category is also a syntactically valid flat ID. None of the write paths may
+        // erase its children, hide them behind a new SKILL.md, or edit them as companions.
+        var workspace = sample.Workspace.Id;
+        const string category = "java-stack";
+        const string content = "---\nname: Java Stack\n---\nA flat skill.\n";
+        using (var remove = await Post("api/skills/delete", new { scope = "workspace", workspace, id = category }))
+            Assert.Equal(HttpStatusCode.NotFound, remove.StatusCode);
+        using (var child = await Post("api/skills/delete", new
+            { scope = "workspace", workspace, id = category, file = "spring-boot/checklist.md" }))
+            Assert.Equal(HttpStatusCode.NotFound, child.StatusCode);
+        using (var replace = await Post("api/skills/save", new { scope = "workspace", workspace, id = category, content }))
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, replace.StatusCode);
+        using (var upload = await Post("api/skills/upload", new
+            { scope = "workspace", workspace, files = new[] { new { name = "java-stack.md", content } } }))
+            Assert.Equal(HttpStatusCode.BadRequest, upload.StatusCode);
+        var path = Path.Combine(Workspaces.SkillsFolder(sample.Workspace), category);
+        Assert.False(File.Exists(Path.Combine(path, "SKILL.md")));
+        Assert.Equal(companionBody, File.ReadAllText(Path.Combine(path, "spring-boot", "checklist.md")));
+        using (var flat = await Post("api/skills/save", new { scope = "workspace", workspace, id = "solitary", content }))
+            Assert.Equal(HttpStatusCode.OK, flat.StatusCode);
+        using (var nested = await Post("api/skills/save", new { scope = "workspace", workspace, id = "solitary/child", content }))
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, nested.StatusCode);
+        using (var flat = await Post("api/skills/delete", new { scope = "workspace", workspace, id = "solitary" }))
+            Assert.Equal(HttpStatusCode.OK, flat.StatusCode);
 
         // 5. Reject path traversal and reserved names.
         using (var badTraversal = await Post("api/skills/save", new

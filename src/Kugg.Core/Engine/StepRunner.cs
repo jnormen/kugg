@@ -131,12 +131,6 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     private static StepVisit MemberRun(Card job, StepDefinition step, StepMember member) =>
         new(job.Progress.Visit, step.Id, step.Name, member.Icon, step.Execution == "parallel" && step.Agents.Count > 1, job.Progress.Board);
 
-    private MemberReport Deliver(Card job, StepMember member, MemberReport report)
-    {
-        workspace.Board.UpdateJob(job.Id, j => MarkDelivered(j, member.Id, report.Outcome));
-        return report;
-    }
-
     private static void MarkDelivered(Card job, string member, string outcome) => job.Progress.Activities[member] = outcome;
 
     internal string TimeBudgetLabel() => Prompts.TimeBudgetLabel();
@@ -147,7 +141,11 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     {
         var (definition, job, step, member, visit) = task;
         var receipt = Path.Combine(visit, member.Id + ReceiptFile);
-        if (StepDelivery.ReadReceipt(receipt) is { } delivered) return Deliver(job, member, delivered);
+        if (StepDelivery.ReadReceipt(receipt) is { } delivered)
+        {
+            await workspace.Board.UpdateJobAsync(job.Id, j => MarkDelivered(j, member.Id, delivered.Outcome), token);
+            return delivered;
+        }
         var typeDefinition = ResolveFieldType(definition, job, step, member);
         var unfinishedWork = await UnfinishedWorkNoteAsync(task);
         if (member.Observer != null && typeDefinition == null && unfinishedWork == null && !job.DiscardUnfinishedWork)
@@ -165,21 +163,22 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
                     Agent = member.Observer, Access = ReadOnlyAccess, Skills = [.. member.AssignedSkills()]
                 };
                 run.DurationMs = (long)(run.Ended.Value - started).TotalMilliseconds;
-                return FinalizeAgentRun(task, receipt, new(run, repeat.Outcome, null, null), null);
+                return await FinalizeAgentRunAsync(task, receipt, new(run, repeat.Outcome, null, null), null);
             }
         }
         var prompt = Prompts.WritePrompt(task, typeDefinition, unfinishedWork);
         using var activity = KuggTelemetry.StartAgent(step.Id, member.Id, agent.Tool);
-        Running(job, member.Id, true);
-        DeliveredRun finished;
-        try { finished = await RunUntilDeliveredAsync(task, prompt, typeDefinition, token); }
+        try
+        {
+            var finished = await RunUntilDeliveredAsync(task, prompt, typeDefinition, token);
+            return await FinalizeAgentRunAsync(task, receipt, finished, typeDefinition);
+        }
         catch (Exception error)
         {
             KuggTelemetry.AgentFailed(activity, error);
+            await workspace.Board.UpdateJobAsync(job.Id, j => j.Running.Remove(member.Id), CancellationToken.None);
             throw;
         }
-        finally { Running(job, member.Id, false); }
-        return FinalizeAgentRun(task, receipt, finished, typeDefinition);
     }
 
     private static CardTypeDefinition? ResolveFieldType(BoardDefinition definition, Card job, StepDefinition step, StepMember member)
@@ -188,10 +187,10 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         return typeDefinition?.WritesFields(step.Id, member.Id) == true ? typeDefinition : null;
     }
 
-    private MemberReport FinalizeAgentRun(MemberTask task, string receipt, DeliveredRun delivered, CardTypeDefinition? typeDefinition)
+    private async Task<MemberReport> FinalizeAgentRunAsync(MemberTask task, string receipt, DeliveredRun delivered, CardTypeDefinition? typeDefinition)
     {
         var (definition, job, step, member, _) = task;
-        var (title, type) = StepDelivery.TitleAndType(task.Output);
+        var (title, type) = StepDelivery.TitleAndType(task.Output, definition);
         delivered.Run.Outcome = delivered.Outcome;
         if (delivered.Run.Status == StepStatus.Running) delivered.Run.Status = StepStatus.Done;
         delivered.Run.Ended ??= DateTimeOffset.Now;
@@ -201,14 +200,15 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             ? definition.CardTypeFor(type, step.Id)
             : typeDefinition;
         var report = new MemberReport(member.Id, delivered.Outcome, File.ReadAllText(task.Output));
-        workspace.Board.UpdateJob(job.Id, j =>
+        await workspace.Board.UpdateJobAsync(job.Id, j =>
         {
+            j.Running.Remove(member.Id);
             if (title != null) j.Title = title;
             j.Type ??= type;
             if (delivered.Fields is { Count: > 0 } && fieldType != null) StepDelivery.MergeFields(j, delivered.Fields, fieldType);
             StepDelivery.RecordStep(j, snapshot);
             MarkDelivered(j, member.Id, report.Outcome);
-        });
+        }, CancellationToken.None);
         return StepDelivery.SaveReceipt(receipt, report);
     }
 
@@ -317,12 +317,13 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     {
         var (definition, job, step, member, _) = task;
         var output = task.Output;
+        var deliveredType = job.Type == null && step.Agents.Count == 1 ? StepDelivery.TitleAndType(output, definition).Type : null;
         if (job.Type == null && step.Agents.Count == 1 && step.Routes.Find(r => r.Outcome == outcome) is { } route)
-            definition.CardTypeFor(StepDelivery.TitleAndType(output).Type, route.To);
+            definition.CardTypeFor(deliveredType, route.To);
         if (outcome == BoardDefinition.Ask) return null;
         if (job.Type == null && definition.TypesToClassify(step).Any())
         {
-            var classified = StepDelivery.TitleAndType(output).Type ?? throw new InvalidDataException("Deliver the card type in the report's .type file.");
+            var classified = deliveredType ?? throw new InvalidDataException("Deliver the card type in the report's .type file.");
             type = definition.CardTypeFor(classified, step.Id);
         }
         return type?.ReadFields(step.Id, member.Id, output);
@@ -356,13 +357,11 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         var config = ReadConfig();
         run.Tool = agent.Tool;
         run.RequestedModel = model;
-        SaveStep(job.Id, run.Snapshot());
-        var finalSaved = false;
-        void SaveProgress(StepRun snapshot)
+        await workspace.Board.UpdateJobAsync(job.Id, j =>
         {
-            SaveStep(job.Id, snapshot);
-            if (snapshot.Status != StepStatus.Running && snapshot.Ended != null) finalSaved = true;
-        }
+            j.Running.TryAdd(member.Id, run.Started);
+            StepDelivery.RecordStep(j, run.Snapshot());
+        }, token);
 
         string? outcome = null;
         var status = StepStatus.Error;
@@ -374,7 +373,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
                 Timeout = settings.Timeout, QuietLimit = config.StallTimeout, RepeatLimit = config.RepeatLimit, Lean = config.LeanAgents,
                 Model = model, Effort = member.Effort ?? step.Effort, ReportFile = output, AllowedTools = member.AllowedTools,
                 Environment = CardEnvironment(job, visit, workingDirectory: workdir),
-            }, run, SaveProgress, token);
+            }, run, snapshot => SaveProgress(job.Id, snapshot), token);
             var outcomeFile = output + StepDelivery.OutcomeExtension;
             var written = File.Exists(outcomeFile) ? File.ReadAllText(outcomeFile).Trim() : "";
             var attempt = new AgentAttempt(run, exit, log, HasContent(output), written, Chosen(step, written));
@@ -392,13 +391,12 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         }
         finally
         {
-            // A runner can throw or return without flushing, including on a model fallback.
-            if (!finalSaved)
-            {
-                if (run.Status == StepStatus.Running) run.Status = status == "completed" ? StepStatus.Done : status;
-                run.Ended ??= DateTimeOffset.Now;
-                SaveStep(job.Id, run.Snapshot());
-            }
+            // FinalizeAgentRunAsync persists a validated delivery and its outcome together.
+            // Failed attempts and model fallbacks still need their own durable record.
+            if (run.Status == StepStatus.Running) run.Status = status == "completed" ? StepStatus.Done : status;
+            run.Ended ??= DateTimeOffset.Now;
+            if (status != "completed")
+                await workspace.Board.UpdateJobAsync(job.Id, j => StepDelivery.RecordStep(j, run.Snapshot()), CancellationToken.None);
             KuggTelemetry.AttemptEnded(Activity.Current, new(job.Progress.Board, step.Id, member.Id, run,
                 outcome ?? status, model, workspace.WorkspaceId), status);
         }
@@ -456,8 +454,11 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         return status.Succeeded ? StepDiagnostics.FormatUnfinishedWork(status.Output) : null;
     }
 
-    internal void SaveStep(string jobId, StepRun snapshot) =>
-        workspace.Board.UpdateJob(jobId, j => StepDelivery.RecordStep(j, snapshot));
+    internal void SaveProgress(string jobId, StepRun snapshot)
+    {
+        if (snapshot is { Status: StepStatus.Running, AttemptId: not null })
+            workspace.Board.SaveRunning(jobId, snapshot);
+    }
 
     /// <summary>Fill the placeholders an agent's instructions may use: where the card, its job folder
     /// and its worktree are, and where the target member writes its report.</summary>
@@ -471,9 +472,6 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     internal string WorkingFolder(BoardDefinition definition, Card job) =>
         Prompts.WorkingFolder(definition, job);
-
-    internal void Running(Card job, string name, bool on) =>
-        workspace.Board.UpdateJob(job.Id, j => { if (on) j.Running[name] = DateTimeOffset.Now; else j.Running.Remove(name); });
 
     /// <summary>True for a file with text in it. One that holds only blank lines says nothing.</summary>
     internal static bool HasContent(string path) => File.Exists(path) && !string.IsNullOrWhiteSpace(File.ReadAllText(path));

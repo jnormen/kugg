@@ -67,7 +67,7 @@ public static class KuggTheme
             return BadHex;
         if (string.Equals(job.Stage, Stage.NeedsHuman, StringComparison.OrdinalIgnoreCase))
             return WarnHex;
-        if (job.Ended is not null || string.Equals(job.Stage, Stage.Merged, StringComparison.OrdinalIgnoreCase))
+        if (job.Ended is not null)
             return GoodHex;
         return SkyHex;
     }

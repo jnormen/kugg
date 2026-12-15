@@ -54,7 +54,8 @@ public sealed partial class DashboardServer
         api.MapPost("/connections/{action}", async (HttpRequest request, string action) =>
             Result(await connections.ActionAsync(request, action, request.HttpContext.RequestAborted)));
         var agents = new AgentsApi(Context, _scheduler!, RunnerClock, OwnRunner);
-        api.MapGet("/agents", (string? workspace, bool? setup) => Result(agents.List(workspace, setup == true)));
+        api.MapGet("/agents", async (string? workspace, bool? setup, CancellationToken aborted) =>
+            Result(await agents.ListAsync(workspace, setup == true, aborted)));
         api.MapPost("/agents/{action}", async (HttpRequest request, string action) =>
             Result(await agents.ActionAsync(request, action, token)));
         MapRunnerApi(api, token);
@@ -119,12 +120,13 @@ public sealed partial class DashboardServer
         });
         api.MapGet("/instance", () => Result(Json(new
         {
-            Dashboard = "kugg", Version, DashboardBuild, CliManaged, HomeDirectory = KuggHome.Directory,
+            Dashboard = "kugg", Version, DashboardBuild, CliManaged, HomeDirectory = IngressHost == null ? KuggHome.Directory : null,
             OwnRunner, Container = Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") is "true" or "1",
-            LocalSession
+            LocalSession = IngressHost == null ? LocalSession : null
         })));
         api.MapGet("/runners", (string? board, string? job) => Result(CardsApi.Runners(board, job)));
-        api.MapGet("/boards", (long? revision, BoardsApi boards, BoardChanges changes) => Result(boards.Snapshot(revision, changes)));
+        api.MapGet("/boards", async (long? revision, BoardsApi boards, BoardChanges changes, CancellationToken aborted) =>
+            Result(await boards.SnapshotAsync(revision, changes, aborted)));
         api.MapGet("/card/wait", (HttpContext context) => CardWaitEndpoint.ServeWaitAsync(context, AgentCards, token));
         api.MapGet("/learning", (string? repo, string? job) => Result(FilesApi.Learning(repo, job)));
         api.MapGet("/evaluations", () => Result(CardsApi.EvaluationSummaries()));
@@ -137,7 +139,7 @@ public sealed partial class DashboardServer
     private void MapWorkspaceAndEditorApi(RouteGroupBuilder api, CancellationToken token)
     {
         var workspaces = api.MapGroup("/workspaces");
-        workspaces.MapGet("", () => Result(WorkspacesApi.List()));
+        workspaces.MapGet("", async (CancellationToken aborted) => Result(await WorkspacesApi.ListAsync(aborted)));
         workspaces.MapPost("/create", async (HttpRequest request) => Result(await WorkspacesApi.CreateAsync(request, token)));
         workspaces.MapPost("/move", async (HttpRequest request) => Result(await WorkspacesApi.MoveAsync(request, token)));
         workspaces.MapPost("/{id}/delete", async (HttpRequest request, string id) => Result(await WorkspacesApi.DeleteAsync(request, id, token)));

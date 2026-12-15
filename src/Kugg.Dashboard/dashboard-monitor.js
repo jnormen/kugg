@@ -13,35 +13,6 @@ let jobsEnter = false
 let boardFocus = null
 let workspacesShown = '', workspaceRequest = 0
 
-// Icons for buttons, on the same 24px grid as the board icons. Kept apart from ICON, which is the
-// catalogue a board picks its column icons from.
-const ACTION_ICON = {
-  repo: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11 7"/>',
-  send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
-  rework: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
-  resume: '<path d="M7 4v16l13-8z"/>',
-  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
-  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
-  cancel: '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>',
-  advice: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
-  details: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  save: '<path d="m5 12 5 5 9-10"/>',
-  trash: '<path d="M4 7h16M10 11v6M14 11v6"/><path d="m6 7 1 13h10l1-13M9 7V4h6v3"/>',
-  retry: '<path d="M20 11a8 8 0 1 0-2 6"/><path d="M20 4v7h-7"/>',
-  close: '<path d="m6 6 12 12M18 6 6 18"/>',
-  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
-  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
-  left: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
-  right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
-  sound: '<path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/>',
-  muted: '<path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6M22 9l-6 6"/>',
-  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>',
-  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-}
-const actionIcon = name => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ACTION_ICON[name] + '</svg>'
-
 // Each destination has a single icon in the navigation rail. Keep the paint IDs local
 // to this set and use the ordinary monochrome icons for controls inside a view.
 const menuGradient = (name, start, middle, end) => `<defs>
@@ -514,8 +485,8 @@ function jobRow({entry,status:[state,tone]},index=0) {
   // Active: an agent works on it, or it waits for the owner's answer to a question or an approval. A
   // stopped or failed job waits for nothing: it has no frame.
   const asks=!running&&tone==='warn'&&state!=='stopped'&&state!=='waiting for CLI'
-  return '<li class="job-row tone-'+tone+(job.stage==='rejected'?' struck':'')+(running?' running':'')+(asks?' asks':'')+'" style="--i:'+Math.min(index,8)+';--tc:'+(TYPES[job.type]?'var(--t-'+job.type+')':'var(--muted)')+';--run:'+(TYPES[job.type]?'var(--t-'+job.type+')':'var(--accent)')+'">'+statusBadge(tone,running,state)
-    +'<div class="jr-main"><div class="jr-id"><span class="jr-type" title="'+esc(TYPES[job.type]||'Job')+'">'+icon(job.type||'job')+'</span><b>#'+esc(number)+'</b>'+(slug?' '+esc(slug):'')+' · '+esc(cardPlace(repo,job))+'</div>'
+  return '<li class="job-row tone-'+tone+(job.stage==='rejected'?' struck':'')+(running?' running':'')+(asks?' asks':'')+'" style="--i:'+Math.min(index,8)+';--tc:'+(Object.hasOwn(TYPES,job.type)?'var(--t-'+job.type+')':'var(--muted)')+';--run:'+(Object.hasOwn(TYPES,job.type)?'var(--t-'+job.type+')':'var(--accent)')+'">'+statusBadge(tone,running,state)
+    +'<div class="jr-main"><div class="jr-id"><span class="jr-type" title="'+esc(typeName(job.type))+'">'+typeIcon(job.type)+'</span><b>#'+esc(number)+'</b>'+(slug?' '+esc(slug):'')+' · '+esc(cardPlace(repo,job))+'</div>'
     +jobLink(entry,job.title)
     +'<div class="jr-status">'+chip+startedBy(job)+(where?'<span class="jr-where">'+esc(where)+'</span>':'')+rowNow(current)+'</div></div>'
     +'<div class="jr-side">'+action+'</div>'+times+'</li>'
@@ -679,7 +650,7 @@ function typesChart(entries,days) {
   const start=days[0].getTime(), dayEnd=day=>day.getTime()+86400000, open=[]
   for(const {job} of entries) {
     const created=Date.parse(job.created), ended=Date.parse(job.ended)||now()
-    if(created<dayEnd(days.at(-1)) && ended>=start) open.push({type:TYPES[job.type]?job.type:'job',created,ended})
+    if(created<dayEnd(days.at(-1)) && ended>=start) open.push({type:Object.hasOwn(TYPES,job.type)?job.type:'job',created,ended})
   }
   if(!open.length) return panel('Cards by type','','<p class="lane-empty">No card was open in these days.</p>')
   const layers=CHART_TYPES.filter(([type])=>open.some(c=>c.type===type)).map(([type,label])=>({type,label,
@@ -781,7 +752,7 @@ function pullRequestsTable(entries) {
   const rows=prs.map(p=>{
     const name=decodeURIForDisplay(p.url.slice(8))
     const when=Number.isFinite(p.opened)?esc(new Date(p.opened).toLocaleString()):'Opening time unknown'
-    const link='<a href="'+esc(p.url)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+' ↗</a>'
+    const link='<a href="'+esc(p.url)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+' '+actionIcon('external')+'</a>'
     const time=ms=>'<td class="num">'+(ms===null?'—':span(ms))+'</td>'
     return '<tr><td>'+link+'<br><small>'+when+(p.created?' · created':' · linked')+'</small></td>'
       +'<td>'+p.mode+(p.changes?'<br><small>Changes requested</small>':'')+'</td><td>'+p.state+'</td>'
@@ -805,13 +776,13 @@ function cardsTable(rows) {
   let html='<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Card</th><th class="num">Elapsed</th><th>Active</th><th class="num">Step visits</th>'
     +'<th class="num">Step returns</th><th class="num">Changes</th><th class="num">Cost</th>'+(DEMO_MODE?'':'<th>Learning report</th>')+'</tr></thead><tbody>'
   for(const r of rows) {
-    const {job,repo}=r.entry, cost=money(job.steps||[]), type=TYPES[job.type]?job.type:null
+    const {job,repo}=r.entry, cost=money(job.steps||[]), type=Object.hasOwn(TYPES,job.type)?job.type:null
     const progress='<td class="num">'+esc(job.workflow?.visit||'—')+'</td>'
-    html+='<tr><td><div class="who"><span class="agent-icon"'+(type?' style="color:var(--t-'+type+')"':'')+' title="'+esc(TYPES[job.type]||'Job')+'">'+icon(type||'job')+'</span>'+jobLink(r.entry)
+    html+='<tr><td><div class="who"><span class="agent-icon"'+(type?' style="color:var(--t-'+type+')"':'')+' title="'+esc(typeName(job.type))+'">'+icon(type||'job')+'</span>'+jobLink(r.entry)
       +'<small>'+esc(cardPlace(repo,job)+' · '+(job.decision==='cancelled'?'cancelled':job.stage))+'</small></div></td><td class="num">'+span(r.elapsed)+'</td><td>'
       +(r.active===null?'—':span(r.active)+'<span class="active-meter"><i style="width:'+Math.min(100,r.active/Math.max(1,r.elapsed)*100)+'%"></i></span>')+'</td>'+progress
       +'<td class="num">'+r.returns+'</td><td class="num">'+r.changes+'</td><td class="num">'+usd(cost)+'</td>'
-      +(DEMO_MODE?'':'<td><a href="/api/learning?repo='+encodeURIComponent(repo.id)+'&amp;job='+encodeURIComponent(job.id)+'" download="learning-'+esc(job.id)+'.json" aria-label="Download learning report for '+esc(job.title)+'">JSON ↓</a></td>')+'</tr>'
+      +(DEMO_MODE?'':'<td><a href="/api/learning?repo='+encodeURIComponent(repo.id)+'&amp;job='+encodeURIComponent(job.id)+'" download="learning-'+esc(job.id)+'.json" aria-label="Download learning report for '+esc(job.title)+'">JSON '+actionIcon('download')+'</a></td>')+'</tr>'
   }
   return panel('Cards',rows.length+' cards · longest first',html+'</tbody></table></div>',
     'Active time counts overlapping intervals once per card. Elapsed time includes waiting. Counts use retained events across each card’s journey.')
@@ -961,11 +932,11 @@ function workspaceRow(ws,view) {
   const waiting=kinds.filter(kind=>kind==='needs').length
   const running=kinds.filter(kind=>kind==='running').length
   return `<section class="skill-group ws-summary" data-workspace="${esc(ws.id)}">
-    <h2><a class="ws-open" draggable="false" href="${workspaceLink(ws.id,view)}">${actionIcon('folder')} ${esc(ws.name)}</a> ${workspaceOrigin(ws)}
+    <h2><a class="ws-open" draggable="false" href="${workspaceLink(ws.id,view)}">${actionIcon('workspace')} ${esc(ws.name)}</a> ${workspaceOrigin(ws)}
     <small>${ws.repositoryRoot?esc(ws.repositories[0].name)+' · ':''}${ws.boards.length} ${ws.boards.length===1?'board':'boards'} · ${ws.repositories.length} ${ws.repositories.length===1?'repository':'repositories'} · ${esc(workspaceUpdateLabel(ws))}</small></h2>
     <div class="ws-counts">${waiting?`<span>${waiting} need${waiting===1?'s':''} you</span>`:''}<small>${running} running</small></div>
     <div class="ws-shortcuts">
-      <a class="btn" href="${workspaceLink(ws.id)}">${icon('job')} Jobs</a>
+      <a class="btn" href="${workspaceLink(ws.id)}">${actionIcon('jobs')} Jobs</a>
       <a class="btn" href="${workspaceLink(ws.id,'boards')}">${icon('board')} Boards</a>
       ${workspaceRemoveButton(ws,true)}
     </div></section>`
@@ -990,7 +961,7 @@ async function removeBoard(board, ws) {
 function workspaceOverview(ws) {
   const boards=data.repos.filter(r=>r.teamId===ws.id)
   return `<section class="skill-group" data-workspace="${esc(ws.id)}">
-    <h2>${actionIcon('folder')} ${esc(ws.name)} ${workspaceOrigin(ws)}</h2>
+    <h2>${actionIcon('workspace')} ${esc(ws.name)} ${workspaceOrigin(ws)}</h2>
     ${ws.workspaceFolder?'<p class="metric-note ws-path">'+esc(ws.workspaceFolder)+'</p>':''}
     ${ws.loadError?`<div class="be-alert" role="alert"><b>Workspace could not be loaded</b><p>${esc(ws.loadError)}</p></div>`:''}
     <p class="metric-note">${esc(workspaceUpdateLabel(ws))}. ${ws.inheritedBoards?.length?'Only inherited boards receive future template updates.':'Your boards stay as you edit them.'}</p>
@@ -1492,7 +1463,7 @@ function offerRepositories() {
   const column=selected?.columns?.find(c=>c.triggers?.some(t=>t.source==='dashboard'))
   destination.hidden=!column || !activeWorkspace
   if(!destination.hidden) setHtml(destination,
-    `<span>${actionIcon('folder')}${esc(ownerName(selected))}</span><span>→ ${icon('board')}${esc(selected.workspaceName)}</span><span>→ ${icon('trigger')}${esc(column.name)}</span>`)
+    `<span>${actionIcon('workspace')}${esc(ownerName(selected))}</span><span>→ ${icon('board')}${esc(selected.workspaceName)}</span><span>→ ${icon('trigger')}${esc(column.name)}</span>`)
   const usesRepo=selected?.usesRepository!==false
   repository.hidden=!usesRepo || !selected
   if(repository.hidden){repository.replaceChildren();repository.disabled=true;return}

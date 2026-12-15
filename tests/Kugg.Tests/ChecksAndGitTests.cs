@@ -177,6 +177,50 @@ public sealed class ChecksAndGitTests : IDisposable
     }
 
     [Fact]
+    public void AtomicFile_KeepsTheOriginalAndCleansUpAfterFailedWrites()
+    {
+        var path = Path.Combine(_root, "notes.md");
+        AtomicFile.Write(path, "åäö");
+        Assert.Throws<IOException>(() => AtomicFile.Write(path, "another writer", overwrite: false));
+        Assert.Throws<InvalidDataException>(() => AtomicFile.Write(path, stream =>
+        {
+            stream.WriteByte(1);
+            throw new InvalidDataException("interrupted");
+        }));
+        Assert.Equal("åäö"u8.ToArray(), File.ReadAllBytes(path));
+        Assert.Empty(Directory.EnumerateFiles(_root, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task Board_SilentContactsSurviveRestartAndDoNotFollowAReassignedCard()
+    {
+        var board = new BoardStore(_root);
+        var path = Path.Combine(_root, "board.json");
+        var contacts = Path.Combine(_root, "board.contacts");
+        var start = DateTimeOffset.UtcNow;
+        var lease = TimeSpan.FromMinutes(2);
+        var grant = new StepLease("a", "sample", 1, 1, "first") { LastContact = start, Expires = start + lease };
+        board.Update(state => state.Jobs.Add(new Card { Id = "001-x", Title = "x", Branch = "test", Base = "main", Assignment = grant }));
+        var snapshot = File.ReadAllBytes(path);
+        foreach (var seconds in new[] { 5, 10 })
+        {
+            var now = start.AddSeconds(seconds);
+            Assert.True(await board.TryPulseAsync("001-x", now, lease, job => job.Assignment!, null, 0, TestContext.Current.CancellationToken));
+            Assert.Equal(snapshot, File.ReadAllBytes(path));
+            var restored = new BoardStore(_root).Find("001-x")!.Assignment;
+            Assert.Equal(grant with { LastContact = now, Expires = now + lease }, restored);
+        }
+        var old = File.ReadAllBytes(contacts);
+        Assert.True(await board.TryPulseAsync("001-x", start.AddSeconds(15), lease, job => job.Assignment!, null, 0, TestContext.Current.CancellationToken));
+        Assert.False(File.Exists(contacts));
+        Assert.Equal(start.AddSeconds(15), board.Find("001-x")!.Assignment!.LastContact);
+        var replacement = grant with { LeaseId = "second" };
+        board.UpdateJob("001-x", job => job.Assignment = replacement);
+        File.WriteAllBytes(contacts, old); // Interrupted cleanup of the previous lease.
+        Assert.Equal(replacement, board.Find("001-x")!.Assignment);
+    }
+
+    [Fact]
     public void Board_DoesNotOverwriteTheOnlyCopyAfterAnInterruptedReplacement()
     {
         var board = new BoardStore(_root);
@@ -212,7 +256,7 @@ public sealed class ChecksAndGitTests : IDisposable
         var replaced = Task.Run(async () => { await Task.Delay(150); File.Move(file + ".tmp", file); }, TestContext.Current.CancellationToken);
 
         // Act
-        var state = board.Read();
+        var state = await board.ReadAsync(TestContext.Current.CancellationToken);
         await replaced;
 
         // Assert
@@ -285,7 +329,7 @@ public sealed class ChecksAndGitTests : IDisposable
         await Git(sut, "commit -q -m change");
 
         // Act
-        var diff = await sut.BranchDiffAsync(_root, "main", "--name-only", TestContext.Current.CancellationToken);
+        var diff = await sut.RunAsync(_root, "diff --name-only main...HEAD --", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(diff.Succeeded, diff.Combined);
@@ -342,35 +386,35 @@ public sealed class ChecksAndGitTests : IDisposable
     }
 
     [Fact]
-    public async Task SetAsideUntracked_MovesTheLinkNotWhatItPointsTo_When_AnUntrackedFolderIsALink()
+    public async Task ReleaseKeepsUntrackedLinkAndItsExternalTarget()
     {
         // Arrange
         Write("src/A.cs", "// v1\n");
         var git = await RepoWithFirstCommit();
         var outside = Directory.CreateTempSubdirectory("outside-").FullName;
         File.WriteAllText(Path.Combine(outside, "precious.md"), "outside the worktree\n");
-        var link = Path.Combine(_root, "link");
+        var tree = Path.Combine(_root, "linked-tree");
+        var token = TestContext.Current.CancellationToken;
+        Assert.True((await git.EnsureWorktreeAsync(_root, tree, "work/link", "main", token)).Succeeded);
+        var link = Path.Combine(tree, "link");
         if (OperatingSystem.IsWindows())
             Assert.True((await new ProcessRunner().CaptureAsync("cmd", $"/c mklink /J \"{link}\" \"{outside}\"", cancellationToken: TestContext.Current.CancellationToken)).Succeeded);
         else
             Directory.CreateSymbolicLink(link, outside);
-        var leftovers = Path.Combine(_root, "..", Path.GetFileName(_root) + "-leftovers");
 
         try
         {
             // Act
-            var sut = await git.SetAsideUntrackedAsync(_root, leftovers, TestContext.Current.CancellationToken);
+            var message = await git.ReleaseAsync(_root, tree, "work/link", "main", token);
 
             // Assert
-            Assert.Null(sut.Failed);
-            Assert.Equal(["link"], sut.Moved);
+            Assert.Contains("uncommitted changes", message);
             Assert.Equal("outside the worktree\n", File.ReadAllText(Path.Combine(outside, "precious.md")));
-            Assert.NotNull(new DirectoryInfo(Path.Combine(leftovers, "link")).LinkTarget);
-            Assert.False(Directory.Exists(link));
+            Assert.NotNull(new DirectoryInfo(link).LinkTarget);
         }
         finally
         {
-            if (Directory.Exists(leftovers)) Directory.Delete(leftovers, recursive: true);
+            if (Directory.Exists(link)) Directory.Delete(link);
             Directory.Delete(outside, recursive: true);
         }
     }

@@ -72,6 +72,7 @@ public sealed class RunnerQueueTests
     }
 
     [Fact]
+    [Trait("Storage", "Regression")]
     public async Task DelayedRouteHoldsNoAssignmentAndResumesAfterHostReplacement()
     {
         using var sample = await SampleRepository.CreateAsync(("weave", "pack"), ("pack", "done"));
@@ -202,6 +203,7 @@ public sealed class RunnerQueueTests
     }
 
     [Fact]
+    [Trait("Storage", "Regression")]
     public async Task DashboardResumeSelectsOneEligibleRunnerThroughRestartAndOnlyForOneAttempt()
     {
         const string address = "example.invalid/orchard";
@@ -304,6 +306,36 @@ public sealed class RunnerQueueTests
     }
 
     [Fact]
+    [Trait("Storage", "Regression")]
+    public async Task ServerStateAndRunnerScratchWithTheSameFolderNameStaySeparate()
+    {
+        Assert.Null(Environment.GetEnvironmentVariable("KUGG_TEST_POSTGRES"));
+        using var sample = await SampleRepository.CreateAsync(("map", "done"));
+        await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(2));
+        var id = await NewCardAsync(server, sample);
+        var step = (await TakeAsync(server, Claude)).Body;
+        var state = sample.Store.StateDirectory;
+        Assert.Equal(HomeLayout.Cards, Path.GetDirectoryName(state));
+        var boardFile = Path.Combine(state, "board.json");
+        if (TestHome.Postgres == null) Assert.True(File.Exists(boardFile));
+        else Assert.False(File.Exists(boardFile));
+        Assert.True(File.Exists(Path.Combine(sample.Store.JobDirectory(id), "feature.md")));
+
+        // A separate runner can use the same folder and card names in its own home.
+        var scratch = Path.Combine(sample.Root, "worker", "cards", Path.GetFileName(state));
+        var copy = sample.Card(id);
+        copy.Title = "Local edit";
+        new BoardStore(scratch).Update(board => board.Jobs.Add(copy));
+        Assert.True(File.Exists(Path.Combine(scratch, "board.json")));
+        Assert.Equal("Local edit", new BoardStore(scratch).Find(id)!.Title);
+        Assert.Equal("Write a greeting", new BoardStore(state).Find(id)!.Title);
+
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "report", Report(step))).Status);
+        Assert.Equal("done", (await UntilAsync(sample, id, card => card.Ended != null)).Stage);
+    }
+
+    [Fact]
+    [Trait("Storage", "Regression")]
     public async Task ConcurrentReportsAcceptOneResultAndOnlyItsRetries()
     {
         using var sample = await SampleRepository.CreateAsync(("map", "done"));
@@ -346,7 +378,7 @@ public sealed class RunnerQueueTests
             var report = new RunnerCall(Assignment: taken.Assignment, LeaseId: taken.LeaseId,
                 Results: [new("code", "completed", "Surveyed")],
                 Files: [new(RunnerFile.Card, "first.md", "MQ=="), new(RunnerFile.Card, "second.md", "Mg==")]);
-            Assert.ThrowsAny<IOException>(() => server.Server.Queue.Report(taken.Assignment, taken.LeaseId, report));
+            await Assert.ThrowsAnyAsync<IOException>(() => server.Server.Queue.ReportAsync(taken.Assignment, taken.LeaseId, report, TestContext.Current.CancellationToken));
             Assert.Equal("1", File.ReadAllText(Path.Combine(folder, "first.md")));
             server.Server.Queue.Logger = log;
             var retry = await RunnerAsync(server, "report", report);
@@ -409,6 +441,35 @@ public sealed class RunnerQueueTests
     }
 
     [Fact]
+    public async Task BusyBoardDoesNotBlockPulseCancellationOrExtendAnExpiredLease()
+    {
+        var clock = new LeaseClock();
+        using var sample = await SampleRepository.CreateAsync(("map", "done"));
+        var lease = TimeSpan.FromMinutes(2);
+        await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: lease, runnerClock: clock);
+        var card = await NewCardAsync(server, sample);
+        var taken = (await TakeAsync(server, Claude)).Body.Deserialize<StepAssignment>(BoardJson.Options)!;
+        var expires = sample.Card(card).Assignment!.Expires;
+        using (sample.Store.Board.AcquireLock())
+        {
+            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            var pulse = server.Server.Queue.PulseAsync(taken.Assignment, taken.LeaseId, token: cancel.Token).AsTask();
+            Assert.False(pulse.IsCompleted);
+            var report = new RunnerCall(Assignment: taken.Assignment, LeaseId: taken.LeaseId, Results: [new("code", "completed", "done")]);
+            var delivery = server.Server.Queue.ReportAsync(taken.Assignment, taken.LeaseId, report, cancel.Token);
+            Assert.False(delivery.IsCompleted);
+            await cancel.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pulse);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => delivery);
+        }
+        Assert.Equal(expires, sample.Card(card).Assignment!.Expires);
+        clock.Advance(lease);
+        var next = (await TakeAsync(server, Claude)).Body;
+        Assert.NotEqual(taken.LeaseId, next.GetProperty("leaseId").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "report", Report(next))).Status);
+    }
+
+    [Fact]
     public async Task RejectedPulseDoesNotExtendTheLeaseInMemory()
     {
         var clock = new LeaseClock();
@@ -422,6 +483,11 @@ public sealed class RunnerQueueTests
         var pulse = new RunnerCall(Assignment: taken.Assignment, LeaseId: taken.LeaseId, State: taken.State);
         Assert.Equal(HttpStatusCode.BadRequest, (await RunnerAsync(server, "pulse", pulse)).Status);
         Assert.Equal(expires, sample.Card(card).Assignment!.Expires);
+        // A persisted reassignment takes precedence even if this process still knows the old lease.
+        var saved = sample.Card(card).Assignment!;
+        sample.Store.Board.UpdateJob(card, job => job.Assignment = saved with { RunnerId = "changed" });
+        Assert.Equal(HttpStatusCode.Conflict, (await RunnerAsync(server, "pulse", pulse with { State = null })).Status);
+        sample.Store.Board.UpdateJob(card, job => job.Assignment = saved);
         clock.Advance(TimeSpan.FromSeconds(31));
         var next = await TakeAsync(server, Claude, 0);
         Assert.Equal(HttpStatusCode.OK, next.Status);
@@ -526,7 +592,7 @@ public sealed class RunnerQueueTests
         queue.RequestCleanup(sync with { Id = Guid.NewGuid() });
         var legacy = new RunnerCall(Repositories: ["repo"], Owners: ["Test"], AcceptCleanups: true);
         Assert.Equal(cleanup, Assert.Single(queue.TakeCleanups(legacy)));
-        queue.CompleteCleanup(cleanup.Id);
+        await queue.CompleteCleanupAsync(cleanup.Id);
         var personal = legacy with { CheckoutOwners = new Dictionary<string, string> { ["repo"] = "Test" } };
         Assert.False(queue.HasCleanupFor(legacy));
         Assert.Empty(queue.TakeCleanups(personal with { Team = true }));
@@ -536,7 +602,7 @@ public sealed class RunnerQueueTests
         Assert.Equal(sync with { CardDirectory = null }, Assert.Single(queue.TakeCleanups(personal)));
         var restarted = new RunnerQueue(cleanupDirectory: folder);
         Assert.Equal(sync.Id, Assert.Single(restarted.TakeCleanups(personal)).Id);
-        restarted.CompleteCleanup(sync.Id, CheckoutResult.Current);
+        await restarted.CompleteCleanupAsync(sync.Id, CheckoutResult.Current);
         Assert.False(new RunnerQueue(cleanupDirectory: folder).HasCleanupFor(personal));
     }
 
@@ -553,8 +619,8 @@ public sealed class RunnerQueueTests
         Assert.Empty(queue.TakeCleanups(runner));
         var restarted = new RunnerQueue(cleanupDirectory: folder);
         Assert.Equal(cleanup, Assert.Single(restarted.TakeCleanups(runner)));
-        restarted.CompleteCleanup(cleanup.Id);
-        restarted.CompleteCleanup(cleanup.Id);
+        await restarted.CompleteCleanupAsync(cleanup.Id);
+        await restarted.CompleteCleanupAsync(cleanup.Id);
         Assert.Empty(new RunnerQueue(cleanupDirectory: folder).TakeCleanups(runner));
     }
 
@@ -869,6 +935,7 @@ public sealed class RunnerQueueTests
     }
 
     [Fact]
+    [Trait("Storage", "Regression")]
     public async Task SameBoardKeyAndCardNumberInAnotherWorkspaceDoNotShareReceipts()
     {
         using var left = await SampleRepository.CreateAsync(("map", "done"));
@@ -898,6 +965,7 @@ public sealed class RunnerQueueTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    [Trait("Storage", "Regression")]
     public async Task StartupConsumesAcceptedResultsBeforeOfferingNewWork(bool replacedHost)
     {
         using var sample = await SampleRepository.CreateAsync("weaver", null, ("weave", "pack"), ("pack", "done"));
@@ -909,10 +977,11 @@ public sealed class RunnerQueueTests
         // Stop at the boundary between the executor returning and the navigator recording its route.
         var queue = new RunnerQueue();
         var result = queue.RunAsync(new(definition, card, definition.Steps["weave"], sample.Store, SampleRepository.Key), token);
-        var assignment = Assert.IsType<StepAssignment>(await queue.TakeAsync(new(Clis: Claude, Owners: Me), TimeSpan.Zero, token));
+        // The queue offers work only after the asynchronous database commit has completed.
+        var assignment = Assert.IsType<StepAssignment>(await queue.TakeAsync(new(Clis: Claude, Owners: Me), TimeSpan.FromSeconds(5), token));
         var report = new RunnerCall(Assignment: assignment.Assignment, LeaseId: assignment.LeaseId,
             Results: [new("weaver", "completed", "Woven")]);
-        queue.Report(assignment.Assignment, assignment.LeaseId, report);
+        await queue.ReportAsync(assignment.Assignment, assignment.LeaseId, report, token);
         Assert.Equal("Woven", Assert.Single(await result).Text);
         Assert.Equal("weave", sample.Card(id).Stage);
         Assert.Null(sample.Card(id).Assignment!.LeaseId);
@@ -934,6 +1003,7 @@ public sealed class RunnerQueueTests
     }
 
     [Fact]
+    [Trait("Storage", "Regression")]
     public async Task LatePulseCannotReopenAPricedAttemptAndRetriesWithTheSameTimestampCountSeparately()
     {
         using var sample = await SampleRepository.CreateAsync(("measure", "done"));
@@ -983,6 +1053,7 @@ public sealed class RunnerQueueTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    [Trait("Storage", "Regression")]
     public async Task LostReportReplySurvivesRestartWithoutRunningTheRouteTwice(bool shared)
     {
         using var sample = await SampleRepository.CreateAsync("cartographer", null, ("survey", "done"));
@@ -1022,6 +1093,7 @@ public sealed class RunnerQueueTests
     }
 
     [Fact]
+    [Trait("Storage", "Regression")]
     public async Task Runner_HandsInItsStep_When_TheServerRestartedWhileItWorked()
     {
         // Arrange: a runner has the first step when the server stops.

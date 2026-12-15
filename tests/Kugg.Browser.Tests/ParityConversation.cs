@@ -7,8 +7,10 @@ internal sealed partial class ParityChecks
     private async Task CheckConversationAsync()
     {
         var labels = page.Locator(".card .c-path").First.Locator(".visit.todo");
-        await Assertions.Expect(labels).ToHaveCountAsync(10);
-        Assert.Equal(new[] { "Tests & scans", "Mutation tests", "Acceptance", "Review", "Documentation", "Pull request", "Approval", "Merge" }.Select(name => name + " — not reached"),
+        string[] upcoming = ["Tests & scans", "Mutation tests", "Acceptance", "Change review", "Systems review",
+            "Review", "Documentation", "Pull request", "Approval", "Merge"];
+        await Assertions.Expect(labels).ToHaveCountAsync(upcoming.Length);
+        Assert.Equal(upcoming.Select(name => name + " — not reached"),
             await labels.EvaluateAllAsync<string[]>("nodes => nodes.map(n => n.title)"));
         var conversing = "!document.querySelector('#drawer').hidden && document.querySelector('.d-tab[data-tab=conversation]')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('#d-doc [data-reply-slot] #reply-form')";
         var question = "document.querySelector('#d-doc .cv-card.open > .md')";

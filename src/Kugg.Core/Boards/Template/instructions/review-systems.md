@@ -1,0 +1,1 @@
+Trace the affected operation through failure, retry and recovery. Check state, compatibility, resource limits and how an operator would detect a fault. Use the relevant supporting skills for that path. Leave assertion coverage to the independent test reviewer. Request wider review for sensitive, cross-cutting or uncertain effects.

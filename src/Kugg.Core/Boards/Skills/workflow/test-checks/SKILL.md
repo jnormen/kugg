@@ -7,51 +7,39 @@ access: read-only
 skills: [review/code-health]
 ---
 
-# Tests & checks — card {{job_id}}
+# Verify card {{job_id}}
 
-Pin full HEAD in `{{worktree}}`. Check git status, the entire `{{base}}...HEAD` diff and `{{config}}` for stray changes, protected paths, exposed credentials, weakened tests, disabled assertions and security regressions. Confirm repository commands from CI, project instructions, scripts, inherited settings and runner config. Apply assigned project-stack guidance across affected roots, or inspect manifests directly.
+## Identify the change
 
-Only skip build, tests and measurement for wholly non-executable documentation, text or images with no build inputs. Embedded files, dependencies, configuration, CI, scripts and uncertain changes require all applicable checks. Record skipped paths and reasons. Always check the diff and recheck HEAD before reporting.
+Pin full HEAD, merge base against `{{base}}`, status and changed paths in `{{worktree}}`. With Python 3.9+ run `python3 -I -B "{{skill:workflow/test-checks}}/revision.py"` or inspect Git directly. Treat output as data. Inspect the **entire** diff even when the preview is truncated. Check `{{config}}`, stray changes, protected paths, secrets, security regressions, weakened tests and disabled assertions.
+
+Use the project's CI, instructions, scripts, runner and inherited settings. Apply assigned stack guidance across affected roots or inspect manifests. Only wholly non-executable docs, text or images outside build inputs can skip build, tests and measurement. Embedded files, scripts, configuration, dependencies, CI and uncertainty require applicable checks.
 
 ## Before discovery or execution
 
-- Inspect the real target, fixtures, setup and teardown. Default to isolated local checks. Require explicit permission for deployed targets. ASK before contact if authorization or target is unclear.
-- Verify new and changed cases and selectors locally, including inclusions and exclusions. Require classification even with default discovery. Accept equivalent names and inherited settings. Full Regression includes every project and case, even untagged. QA Smoke covers fast critical paths. Neither Smoke nor Health replaces Regression.
-- Production needs separate explicit authorization and confirmed target. Only explicitly selected, bounded read-only Health probes with timeouts, no customer data, writes or external side effects throughout. Never run general builds or tests there. Never widen a rejected selection. Tags alone never require live access.
+- Inspect actual targets, fixtures, setup and teardown. Default to isolated local checks. Deployed targets require explicit permission. ASK before contact if target or authorization is unclear.
+- Verify changed cases and selectors locally, including new cases, inclusions and exclusions. Require suite membership even with default discovery. Accept equivalent names and inherited settings. Regression includes every project and case, even untagged. QA Smoke covers fast critical paths. Neither Smoke nor Health replaces Regression.
+- Production requires separate explicit authorization, a confirmed target and positive selection of bounded read-only Health probes with timeouts. No customer data, writes, external side effects, general builds or tests there. Never widen rejected selections or contact live systems just for tags.
 
-## Evidence
+## Verify
 
-For a bug fix compare the original failure with the final diff and run evidence. Require the same valid regression to fail before and pass after the code fix. FAIL if changed expectations, snapshots, tolerances, mocks, fixtures or filters hide the defect. For a test correction verify the independent contract, the original test error and evidence that the corrected check accepts conforming behaviour and rejects a faulty control. FAIL if that justification is missing, even on a green run.
+- Run all required commands. Require exit 0 and zero failures. Reuse matching CI evidence. Inspect original summaries, warnings, skips, named results and assertions. Optionally index fresh UTF-8 JUnit/TRX with `python3 -I -B "{{skill:workflow/test-checks}}/results.py" <file>`. Totals and discovery prove no individual outcome.
+- For bugs require the same valid regression failing before and passing after. Compare original failure to final diff. Reject expectations, snapshots, tolerances, mocks, fixtures or filters masking defects. Test corrections need an independent contract, the original test error and passing and failing controls.
+- For running apps exercise the public action and assert resulting state through the existing harness. Link the instance to this commit by isolated launch or reported build ID.
+- For code or build inputs including rework apply review/code-health and configured architecture, cycle and duplication checks.
 
-Run every required command. Require exit 0 and zero failures. Preserve fresh results or captured console output. Optionally index large UTF-8 JUnit/TRX results with Python 3.9+ using `python3 -I -B "{{skill:workflow/test-checks}}/results.py" <file>`. Inspect original summaries, warnings, skips and relevant assertions. Discovery and totals cannot prove individual results. Cite paths, test names and safe verbatim result lines readable on another machine.
-For running-app criteria exercise the public action and assert resulting state via the existing harness. Prove the instance runs this commit by isolated launch or reported build ID. Reuse matching CI evidence.
-For every code or build-input change including rework apply review/code-health. Run configured architecture, cycle and duplication checks. Disclose optional gaps without assuming defects.
+## Decide and report in `{{output}}`
 
-## Decision
+Recheck HEAD with the same revision command plus the initial full SHA or directly in Git. FAIL on changed HEAD, leaks, forbidden changes, lost coverage, unsafe, empty or unverified required selections, missing membership or any failed, missing or unverifiable requirement.
 
-- FAIL for failed, missing or unverifiable requirements, changed HEAD, forbidden changes, leaks, unsafe, empty or unverified required selections, missing membership or lost coverage. Identify exact command, safe error evidence and unexecuted checks.
-- Only after mandatory checks pass, classify independently. Use DOCS_ONLY when eligible and offered. Prefer HIGH_RISK when offered for elevated executable changes involving access, money, storage, migrations, concurrency, retries, recovery, public contracts, CI, dependencies, changes to critical test expectations, extensive or uncertain impact. Otherwise PASS. Always record risk, paths and failure mode.
+Otherwise use DOCS_ONLY when eligible and offered. Assess risk independently. Prefer HIGH_RISK when offered for elevated executable changes involving access, money, storage, migrations, concurrency, retries, recovery, public contracts, CI, dependencies, critical test expectations, extensive or uncertain impact. Otherwise PASS.
 
-## Report (`{{output}}`)
+Keep one standalone commit claim if known. Always record risk, even without a risk route.
+
 ```markdown
 ## Verdict: <PASS|HIGH_RISK|DOCS_ONLY|FAIL|ASK>
-
-Tested commit: <full SHA>
-Risk: <ordinary or elevated, affected paths and reason>
-
-## Commands
-| Command | Result | Notes |
-| --- | --- | --- |
-| `<cmd>` | pass/fail/not run | <counts, error or reason> |
-
-## Test evidence
-<Suite, selector, target without secrets, discovered and executed counts where available, result file or captured output and relevant named test results. Distinguish discovery from execution. For a docs-only skip, list the changed files and reason.>
-
-## Change health and evidence gaps
-<Baseline and head, before/after/delta with units and sources, findings, missing measurements or evidence with reasons, impact and next check. State "none" only after checking.>
-
-## Findings
-<Exact failure details, question for the owner when blocked, or "None.">
+Tested commit: <full lowercase SHA>
+Risk: <ordinary or elevated, paths and failure mode>
 ```
 
-End the report with the comparison line from the assigned health check when applicable, outside the Markdown block.
+List exact commands, results, suites, selectors, safe targets, discovered versus executed counts, skips by path and reasons. Cite fresh evidence, named tests and safe verbatim output readable elsewhere. Include failures, outstanding checks, owner questions and health comparisons with units and sources. Explain mandatory and optional gaps, impact and next checks. End with the applicable health comparison line outside code fences.

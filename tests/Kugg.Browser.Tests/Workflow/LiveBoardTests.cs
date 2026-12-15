@@ -6,6 +6,85 @@ namespace Kugg.Browser.Tests;
 public sealed class LiveBoardTests(BrowserFixture browser)
 {
     [Fact]
+    public async Task ResizingDuringABoardTransitionKeepsTheUpdateWithoutPageErrors()
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        var errors = new List<string>();
+        page.PageError += (_, error) => errors.Add(error);
+        await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.NoPreference });
+        await page.RouteAsync("**/resize-test", route => route.FulfillAsync(new()
+        {
+            ContentType = "text/html",
+            Body = """<iframe width="1200" height="800" src="/demo#view-boards"></iframe>"""
+        }));
+        await page.GotoAsync("/resize-test");
+        var frame = page.Frames.Single(f => f != page.MainFrame);
+        await frame.EvaluateAsync("firstPoll");
+        var cards = frame.Locator("#board article.card");
+        Assert.True(await cards.CountAsync() > 0);
+
+        // Resize between the browser's two captures, after the new DOM is in place.
+        await frame.EvaluateAsync("""
+            () => {
+              const start = document.startViewTransition.bind(document)
+              document.startViewTransition = update => window.transition = start(() => {
+                update()
+                frameElement.width = 390
+                frameElement.getBoundingClientRect()
+              })
+              data.repos.forEach(repo => repo.jobs = [])
+              render()
+              return window.transition.finished
+            }
+            """);
+        await Expect(cards).ToHaveCountAsync(0);
+        Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
+    }
+
+    [Fact]
+    public async Task ExpiredSessionOffersSignInAndReloadsTheSameWorkspace()
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync(390, dark: true);
+        var page = await context.NewPageAsync();
+        await page.AddInitScriptAsync("""
+            window.WebSocket = class extends WebSocket {
+              constructor(...args) {
+                super(...args)
+                if (this.url.includes('/live/boards')) window.boardSocket = this
+              }
+            }
+            """);
+        await page.GotoAsync(workspace.Url + "/?board=" + Uri.EscapeDataString(workspace.Source.Id) + "#view-boards");
+        await page.WaitForFunctionAsync("() => window.boardSocket?.readyState === WebSocket.OPEN && loaded");
+        var before = page.Url;
+        await page.RouteAsync("**/api/**", route => route.FulfillAsync(new() { Status = 401 }));
+        await page.RouteAsync("**/live/boards/negotiate*", route => route.FulfillAsync(new() { Status = 401 }));
+        await page.EvaluateAsync("boardSocket.close()");
+        await Expect(page.GetByRole(AriaRole.Dialog, new() { Name = "Session expired" })).ToBeVisibleAsync();
+        await Expect(page.Locator("#sync-status")).ToContainTextAsync("Session expired");
+        await page.UnrouteAsync("**/api/**");
+        await page.UnrouteAsync("**/live/boards/negotiate*");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign in again" }).ClickAsync();
+        await Expect(page.Locator("#session-ended")).ToBeHiddenAsync();
+        await page.WaitForFunctionAsync("() => window.boardSocket?.readyState === WebSocket.OPEN && loaded");
+        await Expect(page).ToHaveURLAsync(before);
+        await Expect(page.Locator("#sync-status")).ToBeEmptyAsync();
+    }
+
+    [Fact]
+    public async Task RevokedAccessDoesNotStartASignInLoop()
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.RouteAsync("**/api/boards*", route => route.FulfillAsync(new() { Status = 403 }));
+        await page.GotoAsync("/");
+        await Expect(page.GetByRole(AriaRole.Dialog, new() { Name = "Access denied" })).ToBeVisibleAsync();
+        await Expect(page.Locator("#session-ended button")).ToHaveTextAsync("Reload");
+    }
+
+    [Fact]
     public async Task TwoDashboardsStayIdleAndCatchUpAfterADisconnect()
     {
         // Arrange

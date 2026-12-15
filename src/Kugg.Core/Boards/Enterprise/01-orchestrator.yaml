@@ -49,6 +49,7 @@ board: orchestrator
 id: intake
 spec:
   id: intake
+  retainBranch: false
   name: Intake
   agents:
     - id: intake
@@ -68,6 +69,7 @@ board: orchestrator
 id: triage
 spec:
   id: triage
+  retainBranch: false
   name: Route by card type
   agents:
     - id: dispatcher

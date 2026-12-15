@@ -3,6 +3,7 @@ board: orchestrator
 id: bug
 spec:
   id: bug
+  aliases: [fix, defect]
   name: Bug
   fields:
     - id: title
@@ -23,6 +24,7 @@ board: orchestrator
 id: issue
 spec:
   id: issue
+  aliases: [improvement, debt]
   name: Issue
   fields:
     - id: title
@@ -43,6 +45,7 @@ board: orchestrator
 id: story
 spec:
   id: story
+  aliases: [feature, feat]
   name: Story
   fields:
     - id: title
@@ -63,6 +66,7 @@ board: orchestrator
 id: task
 spec:
   id: task
+  aliases: [chore, refactor]
   name: Task
   fields:
     - id: title

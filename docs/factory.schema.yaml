@@ -11,6 +11,8 @@
 # Standalone kind: Agent belongs in its own local agent directory, outside the board files.
 # See docs/workspace.md, Standalone agents, for agent.yaml and its companion AGENT.md.
 # Board, Column, Step, CardType and File resources each have kind, board, id and spec.
+# CardType spec accepts aliases: [repair, amend] for additional request prefixes.
+# Use aliases: [] to disable legacy shorthand. Exact IDs win over aliases.
 # Separate documents with --- or place them in sibling YAML files. Board columns and column
 # steps reference resource IDs. See workspace.md for a complete Workspace example.
 # Board spec keys:
@@ -43,6 +45,7 @@ marker:                          # Optional. Customize this step on the card pro
 models: [<model-id>, ...]        # Optional. Ordered model preferences for this step's members.
 effort: <low | medium | high | max>  # Optional. Default reasoning effort for this step's members (passed to Claude, Codex or Copilot when supported).
 execution: <parallel | sequential>  # Optional. Default: parallel.
+retainBranch: <true | false>     # Defaults to true. Only explicitly disposable steps permit later branch cleanup.
 disabled: <true | false>         # Optional. Default: false. A step that is off runs no members: a card that reaches it follows whenDisabled at once.
 whenDisabled: <outcome>          # Optional. One of this step's route outcomes: where a card goes while the step is off. Required when a step that is off has several routes.
 

@@ -4,6 +4,70 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Resizing the board interrupted a view transition
+
+Edge reported an unhandled rejection when the viewport changed between the two captures of a board update. The cards had already updated. Handle a skipped animation through the transition's ready promise and preserve failures from the DOM update itself. Exercise resizing between captures and check both the resulting board and page errors.
+
+## Resume raced the end of a failed run
+
+A storage regression saw a failed card before its previous navigator had released ownership. MCP returned a working turn without starting the retry. Wait for release, reread the card, and report a timeout if the failed run still owns it.
+
+## Moving a fresh test checkout failed on Windows
+
+A shared-board test could fail before adding a second repository when a file handle blocked the directory move. Use the same bounded directory move as workspace installation and verify that the original folder is absent before exercising the missing checkout.
+
+## A reader raced publication of a step receipt
+
+An MCP wait failed on Windows when a completed member's receipt was still locked. Let readers share atomic replacements. During delivery, keep the progress cursor before a busy receipt and retry on the next poll. Recovery must still distinguish an inaccessible receipt from a missing one.
+
+## A late heartbeat could hide a finished report
+
+A failed pulse could throw during shutdown after a worker had finished. Preserve the completed result through shutdown and let the server validate its lease at delivery.
+
+## Older boards could lose a shared branch
+
+A missing retention setting used to allow cleanup. Require explicit permission to delete a remote branch and preserve branches for older cards and cleanup requests.
+
+## Live activity rewrote the whole board
+
+Contact and progress updates flushed every historical card under the board lock. Keep these observations separate and flush completed attempts and costs with durable transitions.
+
+## A dashboard could keep reconnecting after sign-in expired
+
+The reconnect loop treated an expired session as a temporary network failure. Check access on disconnect and offer sign-in when the server requests authentication.
+
+## Cleaning up Git objects aborted offline evaluations on Windows
+
+The first fixture left read-only Git objects behind. Recursive deletion failed before the harness could return its results. Clear the read-only attribute inside the temporary repository before deletion and skip links.
+
+## Shared skills had identical names on the flow map
+
+The handbook keyboard test found two buttons with the same accessible name when a second reviewer used the same skill. Include the step, member and board in the name so users can choose the assignment they want.
+
+## Earlier verdicts reached the reviewer before an independent check
+
+The runner put prior outcomes in every prompt and asked agents to read the summary first. Acceptance had to choose an independent counterexample before reading those conclusions. Give agents the report and receipt paths and let the assignment determine reading order.
+
+## An operator could see every workspace on a shared server
+
+The original role check admitted operators to a server-wide board index and snapshot cache.
+Resolve workspace IDs from verified claims on each request. Include visibility in cache reuse,
+filter runner diagnostics and verify the worker's workspace on dispatch and recovery. Exercise
+the same board key in two workspaces through both HTTP and MCP.
+
+## A branch could be removed after another system started using it
+
+The cleanup check looked for pull request data that the normal report path never populated.
+The regression test populated it directly, hiding the gap. A step that shares a branch must
+declare retention before dispatch. Exercise the report path, interrupted delivery and older
+cards as well as a fresh run. Preserve the exact-head check for disposable branches.
+
+## Large runner reports crossed two different limits
+
+Kestrel could reject a report before the runner endpoint applied its advertised 64 MiB limit.
+Exercise the HTTP listener with a report above 30 MB, apply smaller control-message limits and
+turn permanent rejections into a compact error while the lease is valid.
+
 ## Chrome could not start when two PATH entries pointed to it
 
 **What happened.** In build #60, PowerShell found Chrome through both `/usr/bin` and `/bin`. Assigning both results to `CHROME_BIN` joined them into one invalid filename. All browser cases failed during setup. The earlier local Ubuntu check exposed only one path.

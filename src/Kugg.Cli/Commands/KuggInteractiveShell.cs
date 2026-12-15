@@ -2,10 +2,11 @@ using System.Text;
 using Kugg.Cli.Mcp;
 using Kugg.Cli.Server;
 using Kugg.Cli.Tooling;
+using Kugg.Cli.Ui;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
-namespace Kugg.Cli.Ui;
+namespace Kugg.Cli.Commands;
 
 /// <summary>
 /// Interactive shell started when running bare <c>kugg</c> with no arguments: draws the animated
@@ -29,7 +30,6 @@ public sealed class KuggInteractiveShell(Func<CommandApp> appFactory)
         {
             var gate = await KuggUpdateGate.EnsureLatestAsync(console, cancellationToken: CancellationToken.None);
             if (gate == KuggUpdateGateResult.Updated) return 0;
-            if (gate == KuggUpdateGateResult.Blocked) return 1;
         }
 
         await Kugg.Cli.Commands.SkillOptCommand.ReportAsync(false, CancellationToken.None);

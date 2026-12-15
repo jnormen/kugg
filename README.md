@@ -53,7 +53,7 @@ Start Docker Desktop or Podman first. In local mode the dashboard command starts
 kugg dashboard
 ```
 
-**Demo Workspace** uses the **Enterprise** template with three linked boards. An untouched demo from a previous installation upgrades automatically. To switch a customized demo, choose **Settings → Overview → Edit workspace → Inherit template updates → Enterprise**, confirm the replacement and save. **Orchestrator** routes bugs and issues to **Bug Factory** and planned work to **Dark Factory**. Both paths meet in **Review**. Choose **Jobs** to start a card or **Boards** to see the workflow. Open **Settings → Overview** to manage repositories and edit boards.
+**Demo Workspace** uses the **Enterprise** template with three linked boards. An untouched demo from a previous installation upgrades automatically. To switch a customized demo, choose **Settings → Overview → Edit workspace → Inherit template updates → Enterprise**, confirm the replacement and save. **Orchestrator** routes bugs and issues to **Bug Factory** and planned work to **Dark Factory**. Both paths use the same [risk-based review rules](docs/workspace.md#default-board-routes). Choose **Jobs** to start a card or **Boards** to see the workflow. Open **Settings → Overview** to manage repositories and edit boards.
 
 Choose **New workspace → Start with → Enterprise template · 3 boards** for an independent copy of the demo workflow. Check **Inherit template updates** if you want Kugg to replace inherited board definitions when the template changes. You can turn updates off for individual boards in **Edit workspace**. See the [enterprise demo guide](docs/workspace.md#enterprise-demo) for example requests and handoffs.
 
@@ -68,7 +68,7 @@ kugg run "Add pagination to the orders API"
 | Command | What it does |
 | --- | --- |
 | `kugg cards` | List active cards. |
-| `kugg watch 001` | Follow a card in the terminal. Use the ID from your board. |
+| `kugg watch 001` | Follow a card in the terminal. An active watch retries interrupted reads until the server returns or you press Ctrl+C. Access errors stop the watch. |
 | `kugg answer` | Answer a question or request rework. |
 | `kugg resume` | Resume a failed or stopped card. |
 | `kugg server` | Choose Local or Remote and control whether a remote server can run jobs on this computer. |
@@ -80,7 +80,7 @@ kugg run "Add pagination to the orders API"
 
 In **Jobs**, **Create card** puts a card in the board’s configured entry column. Use **Copy CLI command** on a waiting card to start it from an agent CLI. The [MCP guide](docs/mcp.md) explains how live progress and questions appear in chat.
 
-> **Local use** · The server currently has no user login or per-runner credentials. Keep it on a trusted machine and bound to localhost. See the [deployment plan](docs/spec-delad-server.html#kvar).
+> **Local use** · Keep the anonymous local server on localhost. A [protected pilot](docs/architecture.md#private-aks-ingress) requires a private TLS ingress, an identity provider and [workspace grants](docs/architecture.md#shared-access). Configure grants before upgrading a shared server.
 
 ## Standalone agents
 
@@ -88,7 +88,7 @@ Open **Agents** in a workspace to write an `AGENT.md`, pick a model and CLI, and
 
 ## Updates
 
-The global `kugg` command checks [GitHub Releases](https://github.com/jnormen/kugg/releases/latest) on interactive startup. It verifies and installs a newer version automatically. After an update, run `kugg` again. Running sessions keep their version.
+The global `kugg` command checks [GitHub Releases](https://github.com/jnormen/kugg/releases/latest) on interactive startup. It verifies and installs a newer version automatically. After an update, run `kugg` again. If installation fails, the shell displays the error and continues on its running version. Use `kugg update` to retry.
 
 Use `kugg update --check` to check manually or `kugg update` to install now. Set `KUGG_NUGET_FEED=off` to disable automatic checks. See [update sources](docs/architecture.md#update-sources) for other options.
 
@@ -126,7 +126,7 @@ Next time, just choose **dashboard**. Select **server → Local** or run `kugg d
 to return to the container. Running steps finish on their original server.
 
 For a trusted pilot, see [private AKS ingress](docs/architecture.md#private-aks-ingress).
-The server has no user login yet. Jobs need a matching [runner](docs/runners.md).
+Shared access requires an identity provider. Jobs need a matching [runner](docs/runners.md).
 Use **Jobs → Runners** to see connected computers. For a stopped or failed personal card,
 choose **Resume in CLI** to [continue on another computer](docs/workspace.md#continue-on-another-computer). For manual selection use **Resume… → Advanced options → Resume on**.
 To resume unfinished code, pair your personal runners with `kugg recovery` before starting work. [How it works](docs/workspace.md#how-it-works) shows where code lives and what survives a lost laptop. Only the last saved draft can travel.
@@ -163,13 +163,11 @@ Kugg’s pre-push hook and GitHub Actions set `KUGG_REQUIRE_PYTHON_TESTS=1`. Bot
 
     KUGG_REQUIRE_PYTHON_TESTS=1 dotnet test --solution Kugg.slnx -c Release --no-build -- --filter-method Kugg.Tests.FactoryArchitectureTests.PackagedHelpersPassTheirOfflineControls
 
-Run the full solution and browser checks with
+Run the full solution with stable Chrome and five Edge smoke tests with
 
-    dotnet test --solution Kugg.slnx -c Release
-    dotnet run --project tests/Kugg.Browser.Tests -c Release
-    PW_CHANNEL=msedge dotnet run --project tests/Kugg.Browser.Tests -c Release
+    pwsh -File tools/check-kugg.ps1 -Dashboard
 
-The last command uses shell environment syntax. In PowerShell, set `$env:PW_CHANNEL = 'msedge'` first.
+The Edge selection covers session recovery, live reconnect, board editing, skill uploads and diagram rendering. For browser-specific changes and before pushing dashboard changes, run `pwsh -File tools/check-kugg.ps1 -Dashboard -FullEdge` to run the entire Edge suite after Chrome.
 
 Kugg's own test suite exercises Enterprise, Dark Factory and a custom board with scripted workers on local servers. It checks recovery, duplicate and late reports, step routing and recorded costs. No agent CLI, provider or real pull request is involved. The default schedule uses seed 20261214. To explore ten consecutive seeds after a Release build, run
 
@@ -177,7 +175,7 @@ Kugg's own test suite exercises Enterprise, Dark Factory and a custom board with
 
 Use the seed printed on failure and one round to replay the generated choices. The seed controls the scenario, while the operating system schedules competing requests. The round limit is 100. The separate storage outage cases run with `RunnerQueueTests` in the full suite.
 
-The [manual factory evaluation](tools/Kugg.Evaluation/README.md) exercises Acceptance, Verify, Test Review, Code Review and a complete local card on synthetic Git repositories. It supports generated counterexamples, offline replay and paired skill comparisons. Run `dotnet run --project tools/Kugg.Evaluation -c Release -- --cases all --template all` for offline controls. Model calls require an explicit live run and a call limit.
+The [manual factory evaluation](tools/Kugg.Evaluation/README.md) exercises Acceptance, Verify, Test Review, Code Review and a complete local card on synthetic Git repositories. It supports generated counterexamples, offline replay and paired skill comparisons. Use `--compare-skill` to compare matching saved runs or `--blind-skill` to read paired reports without the assignment labels. Run `dotnet run --project tools/Kugg.Evaluation -c Release -- --cases all --template all` for offline controls. Model calls require an explicit live run and a call limit.
 
 Run `./tools/pre-push` to check the committed HEAD in a temporary directory. It runs the Release build, full Chrome and core suites, installs both local packages and checks the NuGet index generation. The test factory starts with an empty agent library already present. Dashboard changes also require the separate Edge run above.
 
@@ -188,6 +186,8 @@ is the local stand-in for agents in the automated workflow tests. Documentation 
 offline in the handbook and HTML plan; no generated diagram files are needed.
 
 ## Run it with Aspire
+
+For the [PostgreSQL pilot](docs/architecture.md#postgresql-pilot), set `Storage__Postgres=true` before starting Aspire. It uses a separate factory home and external runners. Leave it unset for normal local file storage.
 
     aspire run
 

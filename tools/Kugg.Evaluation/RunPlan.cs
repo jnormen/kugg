@@ -12,6 +12,23 @@ internal sealed record RunPlan(string Mode, string? Model, TimeSpan Timeout, Tri
     internal static bool Healthy(string scenario) => scenario is "healthy" or "test-control" or "code-control"
         || Challenge.Generate(scenario) is { Stale: false, Mandatory: false, BatchLimit: null };
 
+    // Independent expectations for the shipped templates. An isolated vote
+    // has no authority to choose which review panel should run.
+    internal static Dictionary<string, string> ExpectedRoutes(string template, string scenario)
+    {
+        var healthy = Healthy(scenario);
+        if (Reviewer(scenario) != null)
+            return new() { [healthy ? "PASS" : "CHANGES"] = "isolated-review" };
+        if (!healthy) return new() { ["CHANGES"] = template == "bug" ? "fix" : "build" };
+        var prefix = template == "bug" ? "workspace/dark-factory/" : "";
+        return new()
+        {
+            ["PASS"] = prefix + "review",
+            // The checks receipt on every recovery fixture already records elevated risk.
+            ["SYSTEMS"] = prefix + "review-systems",
+        };
+    }
+
     public static RunPlan Parse(string[] args)
     {
         if (args is ["--replay", var path]) return Replay(path);

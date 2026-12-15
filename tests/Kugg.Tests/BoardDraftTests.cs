@@ -103,7 +103,7 @@ public sealed class BoardDraftTests : IDisposable
         Assert.Empty(state.Changes);
         var approval = state.Model.Steps.Single(s => s.Step.Id == "approve").Step;
         Assert.Equal(900, approval.Routes.Single(r => r.Outcome == "WAITING").DelaySeconds);
-        Assert.Equal(["intake", "spec", "build", "gate", "mutation", "acceptance", "review", "docs", "pr", "approve", "merge"], state.Model.Columns.SelectMany(c => c.Steps));
+        Assert.Equal(["intake", "spec", "build", "gate", "mutation", "acceptance", "review-change", "review-systems", "review", "docs", "pr", "approve", "merge"], state.Model.Columns.SelectMany(c => c.Steps));
         Assert.Contains(state.Model.Steps.Single(s => s.Step.Id == "gate").Step.Agents, a => a is { Id: "checks", Skill: "workflow/test-checks" });
     }
 
@@ -126,6 +126,49 @@ public sealed class BoardDraftTests : IDisposable
         Assert.Equal("Publishing", board.Board.Columns.Last().Name);
         var agent = board.Steps["docs"].Agents.First();
         Assert.Contains("Verify documentation against the change.", StepPrompts.AgentInstructions(board, agent));
+        Assert.Empty(draft.Open().Changes);
+    }
+
+    [Fact]
+    public void PublishedBranchRetentionSurvivesEditingAndPublishing()
+    {
+        var draft = Template();
+        var opened = draft.Open();
+        var publishing = opened.Model.Steps.Single(s => s.Step.Id == "pr").Step;
+        Assert.True(publishing.RetainBranch);
+        Assert.False(opened.Model.Steps.Single(s => s.Step.Id == "build").Step.RetainBranch);
+        publishing.RetainBranch = false;
+        opened.Model.Steps.Single(s => s.Step.Id == "docs").Step.RetainBranch = true;
+        Assert.Null(draft.Save(opened.Base, opened.Model).Problem);
+        draft.Publish();
+        var steps = BoardDefinition.Load(Folder).Steps;
+        Assert.False(steps["pr"].RetainBranch);
+        Assert.True(steps["docs"].RetainBranch);
+    }
+
+    [Fact]
+    public void CardTypeAliasesCanBeReplacedAndRemovedWithoutChangingTheTypeId()
+    {
+        var draft = Template();
+        var path = File("card-types/bug.yaml");
+        var legacy = System.IO.File.ReadAllLines(path).Where(line => !line.TrimStart().StartsWith("aliases:", StringComparison.Ordinal));
+        System.IO.File.WriteAllLines(path, legacy);
+        var opened = draft.Open();
+        var types = opened.Model.CardTypes!;
+        Assert.Equal("bug", JobType.Parse("Fix", BoardDefinition.Load(Folder)));
+        Assert.Contains("fix", types["bug"].Aliases);
+        types["bug"].Aliases = ["repair"];
+        types["story"].Aliases = ["REPAIR"];
+        Assert.Contains("alias", draft.Save(opened.Base, opened.Model).Problem);
+        types["story"].Aliases = [];
+        Assert.Null(draft.Save(opened.Base, opened.Model).Problem);
+        Assert.Equal("repair", Assert.Single(draft.Open().Model.CardTypes!["bug"].Aliases));
+        draft.Publish();
+        var published = BoardDefinition.Load(Folder);
+        Assert.Null(JobType.Parse("fix", published));
+        Assert.Null(JobType.Parse("feature", published));
+        Assert.Equal("story", JobType.Parse("story", published));
+        Assert.Equal("bug", JobType.Parse("Repair", published));
         Assert.Empty(draft.Open().Changes);
     }
 

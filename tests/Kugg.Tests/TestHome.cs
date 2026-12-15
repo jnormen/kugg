@@ -11,11 +11,18 @@ namespace Kugg.Tests;
 /// one on this machine: set once, before any test reads it, and inherited by every process they start.</summary>
 internal static class TestHome
 {
+    internal static string? Postgres { get; private set; }
+
 #pragma warning disable CA2255 // A test assembly sets up its own process before its tests run.
     [ModuleInitializer]
 #pragma warning restore CA2255
     internal static void Isolate()
     {
+        // Only the in-process server may use the disposable test database.
+        // Git, agent shims and separate runners must never inherit its credentials.
+        Postgres = Environment.GetEnvironmentVariable("KUGG_TEST_POSTGRES");
+        Environment.SetEnvironmentVariable("KUGG_TEST_POSTGRES", null);
+
         // Keep the factory and its workspaces on the same physical path. macOS
         // otherwise puts both under /var, a link excluded from local recovery.
         if (OperatingSystem.IsMacOS() && Environment.GetEnvironmentVariable("TMPDIR") is { } temp

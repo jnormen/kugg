@@ -7,7 +7,6 @@ public enum KuggUpdateGateResult
 {
     Continue,
     Updated,
-    Blocked,
 }
 
 /// <summary>
@@ -44,14 +43,20 @@ public static class KuggUpdateGate
         var result = await RunWithSpinnerAsync(console, $"Installing kugg v{latest.Version}...",
             () => tool.UpdateAsync(latest.Version!, cancellationToken));
 
+        return Finish(console, result, latest.Version!, tool.CurrentVersion);
+    }
+
+    internal static KuggUpdateGateResult Finish(IAnsiConsole console, Kugg.Processes.ProcessResult result, Version target, Version running)
+    {
         if (!result.Succeeded)
         {
-            KuggTheme.Error(console, $"Update failed: {Markup.Escape(result.Combined)}");
-            return KuggUpdateGateResult.Blocked;
+            KuggTheme.Warn(console, $"Update failed: {Markup.Escape(result.Combined)}");
+            KuggTheme.Info(console, $"Continuing this session on v{running}. Retry with kugg update.");
+            return KuggUpdateGateResult.Continue;
         }
 
         KuggTheme.RestartRequired = true;
-        KuggTheme.Success(console, $"Updated to kugg v{latest.Version}. Run [{KuggTheme.CyanHex}]kugg[/] again to use it.");
+        KuggTheme.Success(console, $"Updated to kugg v{target}. Run [{KuggTheme.CyanHex}]kugg[/] again to use it.");
         return KuggUpdateGateResult.Updated;
     }
 

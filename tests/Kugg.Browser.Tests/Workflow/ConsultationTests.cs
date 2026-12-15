@@ -43,6 +43,7 @@ public sealed class ConsultationTests
         Assert.Equal(HttpStatusCode.Accepted, await Consult("architect"));
         var advised = await AdviceFrom("architect");
         Assert.Equal("needs-human", advised.Job.Stage);
+        Assert.Equal("done", Assert.Single(advised.Job.Steps, step => step.Step == "consult-architect").Status);
         Assert.Equal(3, advised.Job.Workflow!.Visit);
         Assert.Equal(waiting, advised.ActionIds);
         Assert.False(File.Exists(Path.Combine(job.Worktree!, "consult-stray.txt")));
@@ -57,6 +58,7 @@ public sealed class ConsultationTests
         {
             Assert.Equal(HttpStatusCode.Accepted, await Consult("security"));
             var consulting = await WaitFor("running security consultation", e => e.Live && e.Job.Running.ContainsKey("consult-security"));
+            Assert.Equal("running", Assert.Single(consulting.Job.Steps, step => step.Step == "consult-security").Status);
             Assert.Equal(["answer", "consult", "cancel", "stop"], consulting.ActionIds);
             Assert.Equal(HttpStatusCode.Conflict, await workspace.SubmitAsync(boardId, job));
             Assert.Equal(HttpStatusCode.Conflict, await Consult("architect"));
@@ -75,6 +77,7 @@ public sealed class ConsultationTests
         var noAdvice = await WaitFor("empty reader consultation", e =>
             !e.Live && e.Job.Events.Any(v => v.Text.StartsWith(noAdvicePrefix, StringComparison.Ordinal)));
         Assert.Equal(waiting, noAdvice.ActionIds);
+        Assert.Equal("error", Assert.Single(noAdvice.Job.Steps, step => step.Step == "consult-reader").Status);
         Assert.Equal(3, noAdvice.Job.Workflow!.Visit);
         Assert.Equal(question, noAdvice.Job.Note);
         Assert.Matches(@"see logs/3-consult-reader-[0-9a-f]{32}\.log$",
@@ -87,6 +90,7 @@ public sealed class ConsultationTests
             var consulting = await WaitFor("running reader consultation", e => e.Live && e.Job.Running.ContainsKey("consult-reader"));
             Assert.Equal(HttpStatusCode.Accepted, await workspace.SubmitAsync(boardId, consulting.Job, stop: true));
             var stopped = await WaitFor("stopped consultation", e => !e.Live && e.Job.Events.Any(v => v.Text == noAdvicePrefix + "stopped by the owner"));
+            Assert.Contains(stopped.Job.Steps, step => step.Step == "consult-reader" && step.Status == "stopped");
             Assert.Equal(waiting, stopped.ActionIds);
             Assert.Equal(3, stopped.Job.Workflow!.Visit);
             Assert.Equal(question, stopped.Job.Note);

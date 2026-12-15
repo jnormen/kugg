@@ -26,16 +26,16 @@ public sealed partial class FactoryResilienceTests
     private sealed record Visit(string Board, string Step, string Outcome);
 
     // Independent expectations for the shipped templates, never inferred from the route under test.
-    private static List<Visit> Journey(string template, Random random)
+    private static List<Visit> Journey(string template, Random random, string verdict)
     {
         const string dark = "dark-factory", bug = "bug-factory", intake = "orchestrator";
         List<Visit> path = [];
-        void Build(bool highRisk)
+        void Build(bool highRisk, string outcome = "PASS")
         {
             path.Add(new(dark, "build", "completed"));
             path.Add(new(dark, "gate", highRisk ? "HIGH_RISK" : "PASS"));
             if (highRisk) path.Add(new(dark, "mutation", random.Next(2) == 0 ? "PASS" : "UNMEASURED"));
-            path.Add(new(dark, "acceptance", "PASS"));
+            path.Add(new(dark, "acceptance", outcome));
         }
 
         if (template == "custom")
@@ -44,14 +44,16 @@ public sealed partial class FactoryResilienceTests
         {
             path.AddRange([new(intake, "intake", "ACCEPT"), new(intake, "triage", "BUG"),
                 new(bug, "diagnose", "CONFIRMED"), new(bug, "fix", "completed"),
-                new(bug, "checks", "HIGH_RISK"), new(bug, "mutation", "PASS"), new(bug, "verify", "PASS")]);
+                new(bug, "checks", "HIGH_RISK"), new(bug, "mutation", "PASS"), new(bug, "verify", verdict)]);
         }
         else
         {
             path.Add(new(dark, "intake", "ACCEPT"));
             path.Add(new(dark, "spec", "READY_TO_BUILD"));
-            Build(highRisk: true);
+            Build(highRisk: verdict != "ROUTINE", outcome: verdict);
         }
+        if (verdict == "ROUTINE") path.Add(new(dark, "review-change", "BROADEN"));
+        if (verdict == "SYSTEMS") path.Add(new(dark, "review-systems", "BROADEN"));
         path.Add(new(dark, "review", "CHANGES"));
         Build(random.Next(2) == 0);
         path.AddRange([new(dark, "review", "PASS"), new(dark, "docs", "UNCHANGED"),
@@ -60,15 +62,17 @@ public sealed partial class FactoryResilienceTests
     }
 
     [Theory]
-    [InlineData("dark-factory")]
-    [InlineData("enterprise")]
-    [InlineData("custom")]
-    public async Task ReassignmentDuringRestartCannotReviveAnOldReport(string template)
+    [InlineData("dark-factory", "PASS")]
+    [InlineData("dark-factory", "ROUTINE")]
+    [InlineData("enterprise", "PASS")]
+    [InlineData("enterprise", "SYSTEMS")]
+    [InlineData("custom", "PASS")]
+    public async Task ReassignmentDuringRestartCannotReviveAnOldReport(string template, string verdict)
     {
         foreach (var seed in Seeds())
         {
             var random = new Random(seed);
-            var visits = Journey(template, random);
+            var visits = Journey(template, random, verdict);
             var trace = new List<string>();
             using var sample = template == "custom"
                 ? await SampleRepository.CreateAsync("artisan", null, ("weave", "pack"), ("pack", "done"))
@@ -82,7 +86,7 @@ public sealed partial class FactoryResilienceTests
                 RunnerCall? late = null;
                 var receipts = new List<RunnerCall>();
                 var versions = new Dictionary<string, string>();
-                var interrupt = template == "custom" ? random.Next(visits.Count) : visits.FindIndex(v => v.Step == "review");
+                var interrupt = template == "custom" ? random.Next(visits.Count) : visits.FindIndex(v => v.Step is "review" or "review-change" or "review-systems");
                 for (int i = 0; i < visits.Count; i++)
                 {
                     var visit = visits[i];
@@ -93,7 +97,7 @@ public sealed partial class FactoryResilienceTests
                     Assert.Equal(versions[grant.Board], grant.Version);
                     if (i == interrupt)
                     {
-                        late = Report(grant, visit.Step == "review" ? "PASS" : visit.Outcome);
+                        late = Report(grant, template == "custom" ? visit.Outcome : "PASS");
                         // A worker disappears just before, at or after the server is replaced.
                         var before = random.Next(3);
                         trace.Add($"restart({before})");
@@ -175,7 +179,12 @@ public sealed partial class FactoryResilienceTests
     private static RunnerCall Report(StepAssignment grant, string outcome)
     {
         var results = grant.Members.Select(member => new MemberResult(member,
-            grant.Step == "review" && member != "test" ? "PASS" : outcome, $"Observation on visit {grant.Visit}")).ToArray();
+            grant.Step switch
+            {
+                "review" when member != "test" => "PASS",
+                "review-systems" when member != "testing" => "PASS",
+                _ => outcome
+            }, $"Observation on visit {grant.Visit}")).ToArray();
         var state = grant.State!;
         foreach (var result in results)
             state.Steps.Add(new StepRun { Step = result.Member, AttemptId = Guid.NewGuid(), CostUsd = 0.125m,

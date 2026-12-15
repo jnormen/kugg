@@ -85,7 +85,14 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
     Card? State = null, IReadOnlyList<RunnerFile>? Files = null, string? Error = null, string? Home = null,
     IReadOnlyList<string>? Owners = null, bool Team = false, string? PublishedHead = null, bool CanPublish = false, bool RequiresPublication = true, Guid? CompletedCleanup = null, bool AcceptCleanups = false,
     string? RecoveryKeyId = null, RecoveryPacket? Recovery = null, string? RecoveryStatus = null, long RecoverySequence = 0,
-    IReadOnlyDictionary<string, string>? CheckoutOwners = null, CheckoutResult? CheckoutResult = null);
+    IReadOnlyDictionary<string, string>? CheckoutOwners = null, CheckoutResult? CheckoutResult = null)
+{
+    // Assigned only by the authenticated server. It is never a runner assertion or a report field.
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal IReadOnlySet<string>? AllowedWorkspaces { get; init; }
+
+    internal bool Allows(string? workspace) => AllowedWorkspaces == null || workspace != null && AllowedWorkspaces.Contains(workspace);
+}
 
 /// <summary>The answer to a pulse: <see cref="Stop"/> when the owner stopped the card, so the runner ends the step at once.</summary>
 internal sealed record PulseAnswer([property: System.Text.Json.Serialization.JsonRequired] bool Stop);
@@ -95,6 +102,7 @@ internal sealed record PulseAnswer([property: System.Text.Json.Serialization.Jso
 internal sealed record BranchCleanup(string Repository, string Branch, string Base, string CardId, string? ExpectedHead)
 {
     public Guid Id { get; init; } = Guid.NewGuid();
+    public string? WorkspaceId { get; init; }
 
     // A separate personal update can wait for its owner independently of branch cleanup.
     public string? SyncOwner { get; init; }

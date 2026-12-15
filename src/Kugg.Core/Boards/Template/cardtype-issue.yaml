@@ -3,6 +3,7 @@ board: dark-factory
 id: issue
 spec:
   id: issue
+  aliases: [improvement, debt]
   name: Issue
   fields:
     - id: title

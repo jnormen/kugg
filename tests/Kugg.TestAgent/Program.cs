@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -12,6 +13,9 @@ switch (args[0])
     case "codex":
         if (Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_HEADERS") == "x-test=runner-only")
             throw new InvalidOperationException("The agent inherited the runner's OTLP credentials.");
+        if (Environment.GetEnvironmentVariable("KUGG_TOKEN_FILE")?.EndsWith("runner-only.token", StringComparison.Ordinal) == true ||
+            Environment.GetEnvironmentVariable("IDENTITY__CLIENTSECRET") == "test-runner-only")
+            throw new InvalidOperationException("The agent inherited Kugg authentication settings.");
         break;
     default: throw new ArgumentException($"Unknown fixture tool {args[0]}");
 }
@@ -55,7 +59,7 @@ switch (role)
         break;
     case "dispatcher":
         var type = Regex.Match(prompt, @"## Card type: \w+ \((\w+)\)").Groups[1].Value;
-        Require(type.Length > 0 && prompt.Contains("intake=ACCEPT"), "Triage lacks the intake decision or card type");
+        Require(type.Length > 0 && PreviousOutcome("intake") == "ACCEPT", "Triage lacks the intake decision or card type");
         Require(prompt.Contains("TEXT_EDIT"), "Triage is not offered the text edit route");
         Outcome(title.StartsWith("Text", StringComparison.Ordinal) ? "TEXT_EDIT" : type.ToUpperInvariant());
         report = $"## Classification\n{type} based on the request.\n";
@@ -82,20 +86,21 @@ switch (role)
             break;
         }
         var problem = prompt.Contains("## Card type: Issue") ? "Problem and impact" : "Reproduction and expected behaviour";
-        Require(prompt.Contains("dispatcher=") && prompt.Contains("## " + problem), "Missing issue or bug fields");
+        Require(PreviousOutcome("dispatcher") != null && prompt.Contains("## " + problem), "Missing issue or bug fields");
         report = $"## {problem}\nNo greeting on a new checkout.\n\n" + criteria;
         File.WriteAllText(Path.Combine(job, "spec.md"), report);
         Outcome("CONFIRMED");
         break;
     case "fixer":
         Require(File.Exists(Path.Combine(job, "spec.md")), "Fixer lacks baseline");
-        File.WriteAllText("greeting.txt", prompt.Contains("verifier=CHANGES") ? "Hello.\n" : "Hello\n");
+        File.WriteAllText("greeting.txt", PreviousOutcome("verifier") == "CHANGES" ? "Hello.\n" : "Hello\n");
         await CommitChangesAsync(job);
         report = "Added greeting.";
         break;
     case "verifier":
-        Require(prompt.Contains("replay the original trigger") && prompt.Contains("checks=PASS"), "Missing independent verification");
-        Outcome(File.ReadAllText("greeting.txt").Trim() == "Hello." ? "PASS" : "CHANGES");
+        var verified = File.ReadAllText("greeting.txt").Trim() == "Hello.";
+        Require(prompt.Contains("replay the original trigger") && PreviousOutcome("checks") == "PASS", "Missing independent verification");
+        Outcome(verified ? "PASS" : "CHANGES");
         report = "Checked punctuation.";
         break;
     case "intake":
@@ -121,9 +126,9 @@ switch (role)
         break;
     case "builder":
         Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("Verify: inspection"), "Builder lacks the acceptance criterion");
-        if (stagedReview && prompt.Contains("approver=CHANGES"))
+        if (stagedReview && PreviousOutcome("approver") == "CHANGES")
             File.WriteAllText("greeting.txt", "Hello revised greeting.\n");
-        else if (enterprise && prompt.Contains("code=CHANGES"))
+        else if (enterprise && PreviousOutcome("code") == "CHANGES")
         {
             Require(prompt.Contains("original baseline and regression test"), "Rework lost the original acceptance rules");
             File.WriteAllText("docs/review.md", "Keep the original greeting test.\n");
@@ -289,6 +294,22 @@ switch (role)
 }
 File.WriteAllText(output, report);
 return 0;
+
+string? PreviousOutcome(string member)
+{
+    var current = int.Parse(Path.GetFileName(visit)["visit-".Length..], CultureInfo.InvariantCulture);
+    for (var index = current - 1; index > 0; index--)
+    {
+        var folder = Path.Combine(job, $"visit-{index}");
+        var file = Path.Combine(folder, member + ".receipt.json");
+        if (!File.Exists(file)) continue;
+        Require(prompt.Contains(folder.Replace('\\', '/')), $"Missing previous visit for {member}");
+        using var receipt = JsonDocument.Parse(File.ReadAllText(file));
+        Require(receipt.RootElement.GetProperty("Id").GetString() == member, $"Wrong receipt for {member}");
+        return receipt.RootElement.GetProperty("Outcome").GetString();
+    }
+    return null;
+}
 
 static void ReadEvent(int offset) => Console.WriteLine(JsonSerializer.Serialize(new
 {

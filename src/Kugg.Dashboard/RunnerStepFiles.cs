@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Kugg.Boards;
 
@@ -47,8 +49,6 @@ internal static class RunnerStepFiles
         current.Type = state.Type;
         current.CardFields = state.CardFields;
         current.CardFieldsVisit = state.CardFieldsVisit;
-        current.MergeCommit = state.MergeCommit;
-        current.PullRequest = state.PullRequest;
         current.Progress.Activities = state.Progress.Activities;
         current.Progress.Icons = state.Progress.Icons;
         current.Progress.StepName = state.Progress.StepName;
@@ -73,13 +73,11 @@ internal static class RunnerStepFiles
     public static void ValidateFiles(StepWork work, IReadOnlyList<RunnerFile>? files)
     {
         if (files == null) return;
+        var budget = new RunnerFileBudget();
         foreach (var file in files)
         {
-            if (file == null || (!file.Deleted && file.Content == null))
-                throw new InvalidDataException("Missing runner file or content.");
+            budget.Validate(file, report: true);
             Target(work, file);
-            if (!file.Deleted && !System.Buffers.Text.Base64.IsValid(file.Content))
-                throw new InvalidDataException("Invalid base64 file content.");
         }
     }
 
@@ -93,7 +91,18 @@ internal static class RunnerStepFiles
         }
         if (Directory.Exists(path)) Directory.Delete(path, recursive: false);
         Directory.CreateDirectory(Path.GetDirectoryName(path) ?? throw new InvalidDataException("Missing parent folder."));
-        File.WriteAllBytes(path, Convert.FromBase64String(file.Content));
+        if (file.Content.Length < 64 * 1024)
+        {
+            File.WriteAllBytes(path, Convert.FromBase64String(file.Content));
+            return;
+        }
+        // The entire delta has already been validated and journaled. Decode larger
+        // entries in chunks, including wrapped base64 from older clients.
+        using var output = File.Create(path);
+        using var decoder = new FromBase64Transform();
+        using var decoded = new CryptoStream(output, decoder, CryptoStreamMode.Write);
+        using var text = new StreamWriter(decoded, Encoding.ASCII, 16 * 1024);
+        text.Write(file.Content);
     }
 
     private static void DeleteCardFile(string root, string path)
@@ -113,23 +122,28 @@ internal static class RunnerStepFiles
     public static List<RunnerFile> Bundle(StepWork work, string version)
     {
         var files = new List<RunnerFile>();
+        var budget = new RunnerFileBudget();
         var board = work.Job.Progress.Board;
         // The card's logs stay here: a runner writes its own and hands them in.
-        AddFiles(files, RunnerFile.Card, work.Store.JobDirectory(work.Job.Id),
+        AddFiles(RunnerFile.Card, work.Store.JobDirectory(work.Job.Id),
             file => !file.StartsWith("logs/", StringComparison.Ordinal) && file is not (RunnerLimits.LockFileName or CardRunner.StopRequest.FileName or RunnerAuthorization.FileName));
-        AddFiles(files, RunnerFile.Version, BoardVersions.FolderOf(work.Store.Home, board, version), _ => true);
-        AddFiles(files, RunnerFile.Board, BoardFolders.DirectoryFor(work.Store.Home, board),
+        AddFiles(RunnerFile.Version, BoardVersions.FolderOf(work.Store.Home, board, version), _ => true);
+        AddFiles(RunnerFile.Board, BoardFolders.DirectoryFor(work.Store.Home, board),
             file => file == RunnerLimits.BoardConfigFileName || file.StartsWith("memory/", StringComparison.Ordinal));
-        return files;
-    }
+        // A subsequent lease compares this list in order to reuse a completed step.
+        return [.. files.OrderBy(f => f.Root, StringComparer.Ordinal).ThenBy(f => f.Path, StringComparer.Ordinal)];
 
-    private static void AddFiles(List<RunnerFile> files, string root, string folder, Func<string, bool> wanted)
-    {
-        if (!Directory.Exists(folder)) return;
-        foreach (var file in Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false }).Order(StringComparer.Ordinal))
+        void AddFiles(string root, string folder, Func<string, bool> wanted)
         {
-            var relative = Path.GetRelativePath(folder, file).Replace('\\', '/');
-            if (wanted(relative)) files.Add(new(root, relative, Convert.ToBase64String(File.ReadAllBytes(file))));
+            if (!Directory.Exists(folder)) return;
+            var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+            foreach (var file in Directory.EnumerateFiles(folder, "*", options))
+            {
+                var relative = Path.GetRelativePath(folder, file).Replace('\\', '/');
+                if (!wanted(relative)) continue;
+                using var stream = File.OpenRead(file);
+                files.Add(new(root, relative, budget.Read(stream)));
+            }
         }
     }
 }

@@ -14,7 +14,9 @@ internal sealed partial class LiveChecks
         await Expect(Find("#flow-graph button").First).ToBeVisibleAsync();
         await Wait("document.querySelector('.skill-board [data-kind=board]') && [...document.querySelectorAll('#flow-outline button')].every(b => b.dataset.board)",
             "Board overview and board selectors");
-        await Find(".skill-board [data-kind=skill][aria-label='review/observability-review']").PressAsync("Enter");
+        const string observer = ".skill-board [data-kind=skill][aria-label^='review/observability-review · ";
+        await Expect(Find(observer + "Systems review · design · ']")).ToBeAttachedAsync();
+        await Find(observer + "Review · observability · ']").PressAsync("Enter");
         await Expect(Find("#flow-details pre").First).ToContainTextAsync("name:");
         await Expect(Find("#skill-explorer[open]")).ToBeVisibleAsync();
         await Find("#explorer-links button").Filter(new() { HasText = "signal-bars.md" }).ClickAsync();

@@ -20,7 +20,7 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
     private sealed record CardReply(string Workspace, string Job, int Visit, string Answer, bool Rework, bool Cancel = false,
         DateTimeOffset? InterruptedAt = null, string? Consult = null, bool Stop = false, bool Remember = false, bool DiscardUnfinishedWork = false, DateTimeOffset? ReleaseAt = null, string? Runner = null);
     private sealed record NewCard(string Workspace, string Request, bool Auto = false, string? Tool = null, string? Model = null, string? Reference = null, string? Repository = null);
-    private sealed record ValidatedCard(NewCard Input, string? Tool, string? Model);
+    private sealed record ValidatedCard(NewCard Input, string? Tool, string? Model, string? Owner);
     private sealed record DeleteCard(string Workspace, string Job, string Name, DateTimeOffset Updated);
 
     public async Task<(int, string, byte[])> DeleteAsync(HttpRequest request, CancellationToken token)
@@ -28,33 +28,34 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
         var (edit, error) = await TryReadBodyAsync<DeleteCard>(request, "Invalid request size.", "Invalid request.", token);
         if (error is { } failed) return failed;
         if (edit == null || string.IsNullOrEmpty(edit.Job) || edit.Job != edit.Name) return Text(400, "Confirm the card ID.");
-        using var hold = Workspaces.Exclusive();
+        try { return await Cards.EditMembershipAsync(() => Delete(edit), token); }
+        catch (Exception e) when (e is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException or JsonException)
+        { return Text(409, e.Message); }
+    }
+
+    private (int, string, byte[]) Delete(DeleteCard edit)
+    {
         if (context.FindBoard(edit.Workspace) is not { } target) return Text(404, "Board not found.");
         // A transferred card is displayed as id~origin. Always change its original store.
         var parts = edit.Job.Split('~');
         var home = parts.Length == 1 ? target.BoardKey : parts[1];
         if (parts.Length > 2 || !Workspaces.Boards(target.Workspace).Contains(home))
             return Text(404, "Card not found.");
-        try
+        var source = CardStore.Runtime(target.Repo.Path, home);
+        BoardFolders.CheckTarget(KuggHome.Directory, source.StateDirectory);
+        source.Board.UpdateNow(state =>
         {
-            var source = CardStore.Runtime(target.Repo.Path, home);
-            BoardFolders.CheckTarget(KuggHome.Directory, source.StateDirectory);
-            source.Board.Update(state =>
-            {
-                var card = state.Jobs.SingleOrDefault(job => job.Id == parts[0]);
-                if (card == null || card.Updated != edit.Updated || (card.Workflow?.CurrentWorkspace ?? home) != target.BoardKey)
-                    throw new InvalidOperationException("The card changed or moved. Refresh and try again.");
-                if (card.Assignment != null || card.Owner?.IsAlive() == true)
-                    throw new InvalidOperationException("Stop the card before deleting it.");
-                // Preserve the record and job directory, including any unfinished work and the allocated ID.
-                AtomicFile.Write(Path.Combine(source.StateDirectory, $".deleted-card-{Guid.NewGuid():N}.json"),
-                    JsonSerializer.Serialize(card, BoardJson.Options));
-                state.Jobs.Remove(card);
-            });
-            return Text(200, "Card deleted.");
-        }
-        catch (Exception e) when (e is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException or JsonException)
-        { return Text(409, e.Message); }
+            var card = state.Jobs.SingleOrDefault(job => job.Id == parts[0]);
+            if (card == null || card.Updated != edit.Updated || (card.Workflow?.CurrentWorkspace ?? home) != target.BoardKey)
+                throw new InvalidOperationException("The card changed or moved. Refresh and try again.");
+            if (card.Assignment != null || card.Owner?.IsAlive() == true)
+                throw new InvalidOperationException("Stop the card before deleting it.");
+            // Preserve the record and job directory, including any unfinished work and the allocated ID.
+            AtomicFile.Write(Path.Combine(source.StateDirectory, $".deleted-card-{Guid.NewGuid():N}.json"),
+                JsonSerializer.Serialize(card, BoardJson.Options));
+            state.Jobs.Remove(card);
+        });
+        return Text(200, "Card deleted.");
     }
 
     public async Task<(int, string, byte[])> AnswerAsync(HttpRequest request, CancellationToken token)
@@ -62,6 +63,8 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
         var (reply, error) = await TryReadBodyAsync<CardReply>(request, "Invalid response size.", "Invalid response.", token);
         if (error is { } failed) return failed;
         if (reply is null) return Text(StatusCodes.Status400BadRequest, "Invalid response.");
+        if (reply.Consult != null && context.Index.VisibilityConfigured)
+            return Text(403, "Local consultations are unavailable on a shared server.");
         var board = context.FindBoard(reply.Workspace);
         var withoutText = IsTextlessReply(reply);
         if (board is null || !IsValidReply(reply, withoutText))
@@ -84,7 +87,7 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
     internal (int, string, byte[]) Runners(string? boardId, string? job)
     {
         if (!externalRunnersOnly || steps is not RunnerQueue queue) return Text(404, "External runner mode required.");
-        if (boardId == null && job == null) return Json(queue.DashboardStatus());
+        if (boardId == null && job == null) return Json(queue.DashboardStatus(context.Index.VisibleWorkspaces));
         if (context.FindBoard(boardId) is not { } board || string.IsNullOrWhiteSpace(job)) return Text(404, "Card not found.");
         return Json(new { Targets = queue.ResumeTargets(board, job) });
     }
@@ -101,7 +104,8 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
             return validationError;
         var root = ResolveCardRoot(board, card.Repository);
         if (root == null) return Text(StatusCodes.Status409Conflict, $"{card.Repository} is not checked out on this machine.");
-        var (id, createError) = await CreateCardAsync(root, board.BoardKey, new(card, tool, model), token);
+        var owner = SharedIdentity.Starter(request.HttpContext);
+        var (id, createError) = await CreateCardAsync(root, board.BoardKey, new(card, tool, model, owner), token);
         if (createError is { } failedCreate) return failedCreate;
         if (id is null) return Text(StatusCodes.Status409Conflict, "Could not create card.");
         // A card without a CLI waits to be taken over from a CLI; one without its repository waits for the answer.
@@ -189,6 +193,7 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
             var id = await Cards.CreateAsync(new(root, boardKey, card.Input.Request.Trim())
             {
                 Model = card.Model, Auto = card.Input.Auto, Tool = card.Tool, Reference = card.Input.Reference,
+                VerifiedStarter = card.Owner,
                 Source = ColumnTrigger.Dashboard, Runners = externalRunnersOnly, AwaitingTakeover = card.Tool == null,
             }, token);
             return (id, null);

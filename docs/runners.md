@@ -20,7 +20,8 @@ Both programs ship from the Kugg solution. [Architecture](architecture.md) has t
 
 The native server listens on localhost by default. The container listens on its internal network.
 Publish local ports on localhost. A trusted pilot can use a [private HTTPS ingress](architecture.md#private-aks-ingress).
-The server has no login. Restrict connectivity to people trusted to run work on the connected machines.
+Local sessions allow anonymous access. Shared servers require a scoped runner token and a trusted
+operator group. Each worker token needs exactly one `kugg_workspace` ID. See [shared access](architecture.md#shared-access) for claims, token rotation, revocation and the trust boundary.
 
 ## Choose where your personal runner works
 
@@ -105,6 +106,36 @@ If a CLI returns several results in a single invocation, Kugg checks the final r
 A question to the owner ends the step. The card waits on the server in **Needs you** with no runner
 busy; the answer puts the step in the queue again.
 
+## Runner transfer limits
+
+| Transfer | Limit |
+| --- | --- |
+| Assignment, prepared report, final report or recovery request | 64 MiB per JSON message, including base64, card state and results |
+| Files in an assignment or report | 40 MiB combined before encoding, up to 16,384 entries including removals |
+| Changed file sent back by a runner | 8 MiB each. Larger logs stay on the runner. A larger deliverable fails the step. |
+| Pulse | 4 MiB. The runner can renew the lease without a progress snapshot. |
+| Request for work or cleanup | 1 MiB |
+
+Allow 64 MiB requests through the reverse proxy. Keep large artifacts in the repository or artifact storage and put a reference in the report. An oversized report can fail even below the file limit because the whole message must fit. When the server refuses a report as too large, the runner sends a small failure message on the same lease. Preserve the runner's files while investigating.
+
+Each request has a deadline. Asking for work allows 30 seconds for the server to wait and another two minutes for transfer. Pulses and cleanup calls allow 15 seconds. Report uploads restart a two-minute inactivity timer after each successful 64 KiB write and after the last partial write. Delivery and retries share one lease budget. Allow enough time for a slow upload at the proxy. Git fetch, push, pull, clone and remote reference checks allow up to five minutes each. Shorter caller deadlines still apply.
+
+The server reserves space before reading an upload. Large reports, preparation and recovery
+uploads share a 64 MiB request budget. Reports up to 1 MiB, control calls and pulses have
+three separate 8 MiB reserves. Reading a request costs at least 16 KiB against its reserve.
+After parsing, a waiting poll moves to a separate 8 MiB budget with a 1 KiB minimum.
+That permits at most 8,192 small waiting requests. Actual capacity depends on load and connection limits.
+These limits count simultaneous wire bytes. Decoded objects and outgoing responses use
+additional memory. A busy server replies with HTTP 429. The worker retries delivery within
+the lease. Keep the same request and lease for a retry.
+
+A slow file write reserves only the affected assignment. Other boards can still receive and
+finish work. Each lease renewal parses the entire board under the board lock to check the
+current grant and materializes the selected card. Quiet renewals update `board.contacts`.
+Visible contact times and running attempts use `board.progress` for active cards.
+After a power failure the latest live updates may be lost. The next durable transition
+folds matching updates into `board.json` and flushes it to disk, including completed attempts and costs.
+
 ## When something goes wrong
 
 | What happens | What Kugg does |
@@ -127,8 +158,8 @@ The rule is asked every time a step is handed out:
 - A card handed to the team (`create_card` with `team: true`) is taken only by a team's runner
   (`Kugg.Runner --team`), which takes no person's own cards.
 
-The names are what git says, not a login. Until there is a login, the rule sorts work between
-people who trust each other; it does not keep anyone out.
+Local Git names route work within one trusted installation. Protected servers also require the
+identity provider to authorize each advertised name and repository.
 
 ## A server without the code
 
@@ -175,7 +206,7 @@ The runner acknowledges a completed or skipped request through the cleanup endpo
 For boards that use a Git repository (`repository: required`, the default), the runner fetches the
 card branch from `origin` and verifies the commit accepted by the server. Read-only steps that add
 no commits do not push a branch to `origin`. When a step commits changes, publication requires a
-clean worktree (checks set aside untracked output). The runner stages the commit on a temporary
+clean worktree. The runner stages the commit on a temporary
 Git branch and saves the step report on the server before updating the card branch. If the worker
 disappears after the server saves the report, a replacement can finish the same push or confirm an
 already published commit without running the agents again. A conflicting change to the card branch
@@ -184,7 +215,10 @@ Repositories without `origin` run locally.
 
 When a card finishes or is cancelled, cleanup removes its clean worktree and keeps a worktree
 with uncommitted changes. It deletes the published `workspace/...` branch on `origin` only if the
-tip still matches the accepted commit and no unmerged pull request needs the branch.
+tip still matches the accepted commit and all executed steps explicitly allow cleanup
+with `retainBranch: false`. Omit this setting or use `true` wherever a branch may be shared.
+Cards and pending cleanup records from older releases keep their remote branches.
+Drain already dispatched cleanup work before upgrading.
 A headless `--runners` server saves each cleanup across restarts. A matching runner acknowledges
 completion through `POST /api/runner/cleanup`. A failed or unacknowledged cleanup is offered again.
 Upgrade the server and external runners together to use cleanup acknowledgements and file deletions.
@@ -215,5 +249,5 @@ Historical visit reports and the current summary travel with the next assignment
 
 - The page can target a matching personal runner. Changing the owner or sending a card to the team is a separate operation, unavailable in the dashboard.
 - A log file over 8 MB stays on the runner's machine.
-- No login, no key per runner, no container per card: see the
+- Automatic revocation from the identity provider and one container per card are in the
   [shared-server spec](spec-delad-server.html).

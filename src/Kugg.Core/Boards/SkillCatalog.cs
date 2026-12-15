@@ -255,13 +255,7 @@ internal static class SkillCatalog
 
     private static void WriteAtomically(string path, byte[] content)
     {
-        var tmp = Path.Combine(Path.GetDirectoryName(path)!, $".{Guid.NewGuid():N}.tmp");
-        try
-        {
-            File.WriteAllBytes(tmp, content);
-            try { File.Move(tmp, path, overwrite: false); }
-            catch (IOException) when (File.Exists(path)) { /* Another writer installed the skill first. */ }
-        }
-        finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        try { AtomicFile.Write(path, stream => stream.Write(content), overwrite: false); }
+        catch (IOException) when (File.Exists(path)) { /* Another writer installed the skill first. */ }
     }
 }

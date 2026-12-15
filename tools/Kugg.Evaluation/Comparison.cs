@@ -1,10 +1,14 @@
 using System.Text.Json;
+using Kugg.Boards;
 
 namespace Kugg.Evaluation;
 
 /// <summary>Pair fresh observations by input, including repetitions. Never substitute zero for missing usage.</summary>
 internal static class Comparison
 {
+    internal static bool ExplicitModel(string? model) =>
+        !string.IsNullOrWhiteSpace(model) && model != "CLI default" && !BoardDefinition.IsAutomaticModel(model);
+
     internal sealed record Tokens(long UncachedInput, long CacheRead, long Output);
     internal sealed record Row(string Mode, string RequestedModel, string Template, string Scenario, int Attempt,
         string Version, string Baseline, string Revision, string Status, string? Outcome, bool? DecisionCorrect,
@@ -32,7 +36,7 @@ internal static class Comparison
             rows.Select(r => (r.Template, r.Scenario, r.Attempt, r.Baseline, r.Revision)).ToHashSet();
         if (a.Length == 0 || a.Length != b.Length || a.Concat(b).Any(r => r is not
               { Mode: "live", RequestedModel.Length: > 0, Version.Length: > 0, Baseline.Length: > 0, Revision.Length: > 0,
-                Status: "passed" or "failed" or "blocked" } || r.RequestedModel == "CLI default"
+                Status: "passed" or "failed" or "blocked" } || !ExplicitModel(r.RequestedModel)
               || r.RequestedModel != a[0].RequestedModel || r.Template != a[0].Template)
             || Keys(a).Count != a.Length || !Keys(a).SetEquals(Keys(b))
             || a.Select(r => r.Version).Distinct().Count() != 1 || b.Select(r => r.Version).Distinct().Count() != 1

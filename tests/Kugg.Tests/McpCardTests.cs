@@ -504,6 +504,38 @@ public sealed class McpCardTests : IDisposable
         Assert.Equal(("done", false), (sut.Stage, sut.StoppedByOwner));
     }
 
+    [Fact, Trait("Storage", "Regression")]
+    public async Task ResumeWaitsForTheFailedNavigatorToReleaseTheCard()
+    {
+        await RepositoryAsync("  - outcome: completed\n    to: done\n");
+        var token = TestContext.Current.CancellationToken;
+        var id = await Cards.CreateAsync(new(Repo, Key, "Write a greeting") { Tool = "claude", Source = ColumnTrigger.Mcp }, token);
+        var board = CardStore.Runtime(Repo, Key).Board;
+        board.UpdateJob(id, job =>
+        {
+            job.FailedAt = job.Stage;
+            job.Stage = Stage.Failed;
+            job.Owner = JobOwner.Current();
+        });
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var runs = new CardRuns(lifetime.Token, TextWriter.Null, _ => { }, _ => { });
+        var cards = new McpCards(new BoardIndex(Repo, () => []), runs, "http://localhost/", new(null, new RunnerQueue()));
+        try
+        {
+            var resume = cards.ResumeAsync(BoardId, id, token);
+            Assert.False(resume.IsCompleted);
+            board.UpdateJob(id, job => job.StopRuns());
+            await resume.WaitAsync(TimeSpan.FromSeconds(10), token);
+            Assert.Equal("work", Stored(id).Stage);
+            Assert.NotNull(Stored(id).Owner);
+        }
+        finally
+        {
+            await lifetime.CancelAsync();
+            await runs.WhenAll();
+        }
+    }
+
     [Fact]
     public async Task ResumeCard_RunsAFailedCardFromTheStepThatFailed()
     {

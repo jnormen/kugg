@@ -105,6 +105,8 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     /// process ending), not a <c>POST /api/stop</c>. A stop frees the port at once, and a card that runs
     /// here goes on until it ends, so a newer dashboard can take the port without stopping it.</summary>
     private BoardIndex? _index;
+    private readonly IHttpContextAccessor _caller = new HttpContextAccessor();
+    private BoardIndex? _requestIndex;
     private DashboardContext? _context;
     private CardRuns? _cardRuns;
     private WorkspacesApi? _workspaces;
@@ -147,7 +149,12 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     /// <summary>Every board this dashboard shows, and their cards: see <see cref="BoardIndex"/>.</summary>
     internal BoardIndex Index => _index ??= new BoardIndex(workspaceRepo, RegisteredRepositories, AllWorkspaces);
 
-    private DashboardContext Context => _context ??= new(Url, workspaceRepo, Index, IngressHost is null ? _localHosts : null);
+    private BoardIndex RequestIndex => IngressHost == null ? Index : _requestIndex ??= new(workspaceRepo, RegisteredRepositories, AllWorkspaces)
+    {
+        Visibility = () => SharedIdentity.AccessFor(_caller.HttpContext).Workspaces
+    };
+
+    private DashboardContext Context => _context ??= new(Url, workspaceRepo, RequestIndex, IngressHost is null ? _localHosts : null);
 
     /// <summary>The cards this server runs; set when it starts serving.</summary>
     private CardRuns Runs => _cardRuns ?? throw new InvalidOperationException("The dashboard is not serving.");
@@ -225,7 +232,11 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
 
     private async Task RunOwnRunnerAsync(ILogger logger, CancellationToken token)
     {
-        using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        using var http = new HttpClient
+        {
+            Timeout = RunnerLimits.ClientTimeout,
+            MaxResponseContentBufferSize = RunnerLimits.MaxTransferBytes,
+        };
         var processes = new ProcessRunner();
         string[] checkouts = Directory.Exists(Path.Combine(workspaceRepo, ".git")) || File.Exists(Path.Combine(workspaceRepo, ".git"))
             ? [workspaceRepo] : [];
@@ -358,6 +369,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         builder.Services.AddLogging().AddRoutingCore();
         ConfigureMcpServices(builder);
         ConfigureHost?.Invoke(builder);
+        SharedIdentity.Configure(builder, AnyAddress, IngressHost, !OwnRunner && LocalSession.HasValue);
         if (!OwnRunner) return;
         builder.Logging.AddProvider(new Kugg.Engine.RunnerOutputProvider(Output));
         builder.Logging.AddFilter<Microsoft.Extensions.Logging.Console.ConsoleLoggerProvider>(Kugg.Engine.RunnerOutputProvider.Category, LogLevel.None);
@@ -366,15 +378,20 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     private void ConfigureMcpServices(WebApplicationBuilder builder)
     {
         // The boards over MCP for an agent CLI, beside the page: the same index answers both.
-        builder.Services.AddHttpContextAccessor();
-        builder.Services.AddSingleton(Index);
+        builder.Services.AddSingleton(_caller);
+        builder.Services.AddSingleton(RequestIndex);
         builder.Services.AddSingleton(FilesApi);
         builder.Services.AddSingleton(Queue);
         builder.Services.AddSingleton(new AgentHost(() => _scheduler ?? throw new InvalidOperationException("The dashboard is still starting."), OwnRunner, RunnerClock));
-        builder.Services.AddSingleton(AgentCards = new McpCards(Index, Runs, Url, new(Agents, Queue, !OwnRunner)) { FirstLook = FirstLookSeconds });
+        builder.Services.AddSingleton(AgentCards = new McpCards(RequestIndex, Runs, Url, new(Agents, Queue, !OwnRunner)) { FirstLook = FirstLookSeconds });
         builder.Services.AddMcpServer(options => options.ServerInfo = new() { Name = "kugg", Version = Version })
             .WithHttpTransport(options => options.Stateless = true)
-            .WithRequestFilters(filters => filters.AddCallToolFilter(McpTelemetry.Observe))
+            .WithRequestFilters(filters =>
+            {
+                filters.AddCallToolFilter(McpTelemetry.Observe);
+                if (IngressHost != null)
+                    filters.AddCallToolFilter(next => SharedIdentity.ProtectTools(_caller, next));
+            })
             .WithTools<BoardTools>()
             .WithTools<CardTools>()
             .WithTools<WorkspaceTools>()
@@ -390,13 +407,18 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         Queue.Logger = _logger;
         if (app.Services.GetService<IMeterFactory>() is { } meters) Queue.Observe(meters);
         app.Use((context, next) => GateAsync(context, next));
+        if (IngressHost != null)
+        {
+            app.UseAuthentication();
+            app.Use(SharedIdentity.AuthorizeAsync);
+        }
         app.UseWebSockets();
         app.Use((context, next) => ServeRequestAsync(context, next, stopping.Token));
         app.UseRouting();
         app.MapMcp(McpPath);
         ConfigureApp?.Invoke(app);
         MapDashboard(app, stopping, background);
-        app.MapHub<BoardHub>(BoardHub.Path);
+        app.MapHub<BoardHub>(BoardHub.Path, options => options.CloseOnAuthenticationExpiration = IngressHost != null);
         app.UseEndpoints(_ => { });
     }
 
@@ -449,13 +471,14 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     {
         var request = context.Request;
         var isRunnerPoll = request.Path.Equals(RunnerTakePath, StringComparison.OrdinalIgnoreCase);
-        if (isRunnerPoll && LocalSession is Guid session) context.Response.Headers["X-Kugg-Session"] = session.ToString("N");
+        if (IngressHost == null && isRunnerPoll && LocalSession is Guid session) context.Response.Headers["X-Kugg-Session"] = session.ToString("N");
         if (!isRunnerPoll) Interlocked.Increment(ref _requests);
         if (!AcceptsHost(request))
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
         }
+        if (IngressHost != null) request.Scheme = "https";
         // An agent CLI sends no Origin; a browser does, and only this dashboard's own page may use MCP.
         if (request.Path.StartsWithSegments(McpPath) && request.Headers.Origin is { Count: > 0 } && !Context.SameOrigin(request))
         {

@@ -1,0 +1,47 @@
+# Compare a skill on saved cards
+
+Use this offline comparison to check whether assigning one skill coincided with better outcomes, fewer retries or lower resource use. It reads local files and starts no agents. The [factory evaluation harness](../tools/Kugg.Evaluation/README.md) also supports controlled comparisons between two versions of an installed skill.
+
+## Prepare the comparison
+
+Choose a question before inspecting the answers. For example, does a supporting skill reduce repeat work without missing defects? Define what counts as success, which cases should stop and which should continue. Keep one set of cases outside the tuning process.
+
+For a controlled trial, use two isolated copies of the same starting revision and inputs. Keep the board, primary instructions, access, CLI and model fixed. Change only the selected skill on one member. Randomize which variant goes first for each repeated task. Retain failures, timeouts and expensive runs. Separate any changes to supporting skills or tool permissions into another trial.
+
+Take a stable copy of each card store with `board.json` and its sibling `jobs/` tree. Use one snapshot per store, up to 128 MiB of JSON each. A single snapshot containing both variants is sufficient. The command accepts the exact skill ID, step ID, member ID and one or more board files.
+
+## Read reports before revealing the variants
+
+Run from the solution root. Replace the sample IDs and paths with those for your board.
+
+```sh
+dotnet run --project tools/Kugg.Evaluation -c Release -- --blind-skill fabric/contrast fold weaver trial-a/board.json trial-b/board.json
+```
+
+This optional mode prints **local report text**. Keep the output private. It uses the first attempt's delivery receipt when its member and outcome match. An unavailable or oversized receipt produces `null`. The two labels come from the order of the attempt UUIDs. The text may itself reveal which instructions were used.
+
+Give the reviewer the task and independent checks. Record a score and a concrete reason for A and B against each pair ID before revealing the assignment. Count missing evidence separately.
+
+```sh
+dotnet run --project tools/Kugg.Evaluation -c Release -- --compare-skill fabric/contrast fold weaver trial-a/board.json trial-b/board.json
+```
+
+`withLabel` identifies the variant with the skill. The comparison omits report text and card paths. Exit code 2 means invalid input or no matched pairs.
+
+## Interpret the numbers
+
+Each card contributes at most once. Pairs share the exact bytes of `jobs/<id>/feature.md`, repository, base, reference, automatic mode, board, step, member, access, CLI, model and remaining ordered skill IDs. Matching uses the assigned skill list. A supporting skill may have been available without the agent ever opening it. The model comes from the CLI when possible. Runs with only a named requested model match each other separately and carry `requestedOnly: true`.
+
+The tool pairs the earliest eligible card on each side first, independently of results. It lists unmatched and excluded counts. A changed assignment or model within a card, missing skill history, missing task file or unspecified model prevents a match. Overlapping snapshots with duplicate attempt IDs are rejected.
+
+Each total uses only pairs with a value on both sides. Check `pairs` for each measure. A difference is the sum **with the skill minus without it**. A missing measurement remains `null`.
+
+| Measure | Scope |
+| --- | --- |
+| `costUsd`, `durationMs`, `tokens` | All invocations of the selected member in the step, including retries and later visits. Includes reported USD or converted credits. Time is summed invocation duration. Tokens include input, cache reads and writes, and output. |
+| `retries`, `technicalFailures` | Extra attempts in a visit, and attempts ending in error, timeout, looping or stall. |
+| `rework` | Distinct visits marked for rework from the selected visit onward, including later steps. |
+| `firstPassed` | First selected visit's board decision when classified as passed or failed. A panel makes one decision. |
+| `delivered` | Card delivery classified by the final recorded route, including cancellation as a negative result. |
+
+These are historical associations. Identical request files and branch names cannot establish identical source revisions, prompts, model releases or runtime conditions. Board version IDs are included for inspection. Use independent evidence for correctness. A cheaper run that overlooked a defect still failed the task.

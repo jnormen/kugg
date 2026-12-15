@@ -1,0 +1,211 @@
+using System.Text.Json;
+using Kugg.Boards;
+using Kugg.Engine;
+
+namespace Kugg.Tests;
+
+public sealed class BoardPulseTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("kugg-pulse-").FullName;
+    private static readonly DateTimeOffset Start = DateTimeOffset.UnixEpoch;
+    private static readonly TimeSpan Duration = TimeSpan.FromMinutes(2);
+    private string BoardPath => Path.Combine(_root, "board.json");
+    private string ContactsPath => Path.Combine(_root, "board.contacts");
+    private string ProgressPath => Path.Combine(_root, "board.progress");
+
+    public void Dispose() => TestWorkspace.DeleteDirectory(_root);
+
+    private static Card Active(string id) => new()
+    {
+        Id = id, Title = "Pack baskets", Branch = "topic", Base = "main", Stage = "pack",
+        Workflow = new() { Workspace = "source", CurrentWorkspace = "orchard", Visit = 3 },
+        Assignment = new("assignment", "pack", 3, 1, "first")
+        {
+            RunnerId = "runner", LastContact = Start, Expires = Start + Duration, RecoverySequence = 7,
+        },
+    };
+
+    [Fact]
+    public void QuietAndProgressPulsesSurviveRestartAndFoldTogetherOnTheNextDurableWrite()
+    {
+        var store = new FileBoardStorage(_root);
+        var first = Active("item");
+        var target = Active("item-å");
+        target.Note = "Keep this note";
+        var history = new string('x', 20 * 1024);
+        store.Update(state =>
+        {
+            state.Jobs.Add(first);
+            for (var i = 0; i < 254; i++)
+                state.Jobs.Add(new Card
+                {
+                    Id = $"old-{i}", Title = "Old card", Branch = "", Base = "", Events = [new(Start, history)],
+                });
+            state.Jobs.Add(target);
+        });
+        var snapshot = File.ReadAllBytes(BoardPath);
+        Assert.True(store.TryPulse(first.Id, Start.AddSeconds(1), Duration, job => job.Assignment!, null, 0));
+        Assert.True(store.TryPulse(target.Id, Start.AddSeconds(2), Duration, job =>
+        {
+            Assert.Equal(target.Id, job.Id);
+            Assert.Equal(target.Note, job.Note);
+            Assert.Equal("orchard", job.Progress.Board);
+            Assert.Equal(3, job.Progress.Visit);
+            Assert.Equal(target.Assignment, job.Assignment);
+            return job.Assignment!;
+        }, null, 0));
+        Assert.Equal(snapshot, File.ReadAllBytes(BoardPath));
+
+        var restarted = new FileBoardStorage(_root);
+        Assert.True(restarted.TryPulse(target.Id, Start.AddSeconds(4), Duration, job =>
+        {
+            Assert.Equal(Start.AddSeconds(2), job.Assignment!.LastContact);
+            return job.Assignment!;
+        }, null, 0));
+        Assert.True(restarted.TryPulse(first.Id, Start.AddSeconds(5), Duration, job => job.Assignment!,
+            job => job.Note = "In progress", 0));
+        Assert.Equal(snapshot, File.ReadAllBytes(BoardPath));
+        Assert.True(File.Exists(ContactsPath));
+        Assert.True(new FileInfo(ProgressPath).Length < snapshot.Length / 10);
+        var afterProgress = new FileBoardStorage(_root);
+        var jobs = afterProgress.Read().Jobs;
+        Assert.Equal(256, jobs.Count);
+        Assert.Equal("In progress", jobs[0].Note);
+        Assert.Equal(Start.AddSeconds(5), jobs[0].Assignment!.LastContact);
+        Assert.Equal(Start.AddSeconds(4), jobs[^1].Assignment!.LastContact);
+        Assert.Equal(history, Assert.Single(jobs[^2].Events).Text);
+        var staleContacts = File.ReadAllBytes(ContactsPath);
+        var staleProgress = File.ReadAllBytes(ProgressPath);
+        afterProgress.UpdateJob(first.Id, card => card.Note = "Owner change");
+        Assert.False(File.Exists(ProgressPath));
+        Assert.False(File.Exists(ContactsPath));
+        // Emulate the crash window after publishing the board, before removing its overlays.
+        File.WriteAllBytes(ProgressPath, staleProgress);
+        File.WriteAllBytes(ContactsPath, staleContacts);
+        jobs = new FileBoardStorage(_root).Read().Jobs;
+        Assert.Equal("Owner change", jobs[0].Note);
+        Assert.Equal(Start.AddSeconds(5), jobs[0].Assignment!.LastContact);
+        Assert.Equal(Start.AddSeconds(4), jobs[^1].Assignment!.LastContact);
+    }
+
+    [Fact]
+    public void QuietPulseRechecksReplacedGrantEvenWithTheSameSizeAndWriteTime()
+    {
+        var store = new FileBoardStorage(_root);
+        var card = Active("item");
+        store.Update(state => state.Jobs.Add(card));
+        var stamp = File.GetLastWriteTimeUtc(BoardPath);
+        var size = new FileInfo(BoardPath).Length;
+        Assert.True(store.TryPulse(card.Id, Start.AddSeconds(1), Duration, job => job.Assignment!, null, 0));
+        var old = File.ReadAllBytes(ContactsPath);
+
+        var replacement = card.Assignment! with { LeaseId = "other", RunnerId = "second", RecoverySequence = 8 };
+        using (store.AcquireLock())
+        {
+            Assert.False(store.TryPulse(card.Id, Start.AddSeconds(2), Duration, _ => throw new InvalidOperationException(), null, 0));
+            card.Assignment = replacement;
+            AtomicFile.Write(BoardPath, stream => JsonSerializer.Serialize(stream, new BoardState { Jobs = [card] }, BoardJson.Options));
+            File.SetLastWriteTimeUtc(BoardPath, stamp);
+        }
+        Assert.Equal(size, new FileInfo(BoardPath).Length);
+        var error = Assert.Throws<InvalidOperationException>(() => store.TryPulse(card.Id, Start.AddSeconds(3), Duration, job =>
+        {
+            if (job.Assignment is { LeaseId: "first" } oldGrant) return oldGrant;
+            Assert.Equal(replacement, job.Assignment);
+            throw new InvalidOperationException("The previous lease is invalid.");
+        }, null, 0));
+        Assert.Equal("The previous lease is invalid.", error.Message);
+        Assert.Equal(old, File.ReadAllBytes(ContactsPath));
+        Assert.Equal(replacement, new FileBoardStorage(_root).Find(card.Id)!.Assignment);
+    }
+
+    [Fact]
+    public void BrokenTailCannotRenewTheFirstCard()
+    {
+        var store = new FileBoardStorage(_root);
+        store.Update(state => state.Jobs.Add(Active("item")));
+        File.AppendAllText(BoardPath, "{");
+        Assert.ThrowsAny<JsonException>(() => store.TryPulse("item", Start.AddSeconds(1), Duration, job => job.Assignment!, null, 0));
+        Assert.False(File.Exists(ContactsPath));
+    }
+
+    [Fact]
+    public void LocalProgressKeepsParallelAttemptsAndDoesNotReplaceANewLease()
+    {
+        var card = Active("crate");
+        var first = new StepRun { Step = "count", AttemptId = Guid.NewGuid() };
+        var second = new StepRun { Step = "weigh", AttemptId = Guid.NewGuid() };
+        card.Steps.AddRange([first, second]);
+        var navigator = new FileBoardStorage(_root);
+        navigator.Update(state => state.Jobs.Add(card));
+        var baseline = File.ReadAllBytes(BoardPath);
+        var worker = new FileBoardStorage(_root) { WorkerLeaseId = "first" };
+        first.InputTokens = 11;
+        worker.SaveRunning(card.Id, first);
+        second.InputTokens = 22;
+        worker.SaveRunning(card.Id, second);
+        Assert.True(navigator.TryPulse(card.Id, Start.AddSeconds(15), Duration, job => job.Assignment!, null, 0));
+        first.InputTokens = 33;
+        worker.SaveRunning(card.Id, first);
+        Assert.Equal(baseline, File.ReadAllBytes(BoardPath));
+        var recovered = new FileBoardStorage(_root).Find(card.Id)!;
+        Assert.Equal([33L, 22L], recovered.Steps.Select(run => run.InputTokens));
+        Assert.Equal(Start.AddSeconds(15), recovered.Assignment!.LastContact);
+        var stale = File.ReadAllBytes(ProgressPath);
+        navigator.UpdateJob(card.Id, job => job.Assignment = job.Assignment! with { LeaseId = "next" });
+        File.WriteAllBytes(ProgressPath, stale);
+        second.InputTokens = 99;
+        worker.SaveRunning(card.Id, second);
+        var next = new FileBoardStorage(_root).Find(card.Id)!;
+        Assert.Equal("next", next.Assignment!.LeaseId);
+        Assert.Equal([33L, 22L], next.Steps.Select(run => run.InputTokens));
+    }
+
+    [Fact]
+    public void RemoteProgressUpgradesALegacyBoardOnceAndPreservesTerminalCostsOnPowerLoss()
+    {
+        var card = Active("crate");
+        File.WriteAllText(BoardPath, JsonSerializer.Serialize(new { jobs = new[] { card } }, BoardJson.Options));
+        var store = new FileBoardStorage(_root);
+        var run = new StepRun { Step = "fold", AttemptId = Guid.NewGuid() };
+        void Pulse(int seconds)
+        {
+            run.InputTokens++;
+            Assert.True(store.TryPulse(card.Id, Start.AddSeconds(seconds), Duration, job => job.Assignment!,
+                job => StepDelivery.RecordStep(job, run), 0));
+        }
+        Pulse(1);
+        Assert.NotEqual(Guid.Empty, store.Read().Generation);
+        var upgraded = File.ReadAllBytes(BoardPath);
+        Pulse(2);
+        Pulse(3);
+        Assert.Equal(upgraded, File.ReadAllBytes(BoardPath));
+        Assert.Equal(3, Assert.Single(new FileBoardStorage(_root).Find(card.Id)!.Steps).InputTokens);
+        run.Status = StepStatus.Done;
+        run.CostUsd = 4;
+        run.Outcome = "shipped";
+        Pulse(4);
+        Assert.False(File.Exists(ProgressPath));
+        File.WriteAllText(ProgressPath, "{");
+        File.WriteAllBytes(ContactsPath, []);
+        var completed = Assert.Single(new FileBoardStorage(_root).Find(card.Id)!.Steps);
+        Assert.Equal(4m, completed.CostUsd);
+        Assert.Equal("shipped", completed.Outcome);
+    }
+
+    [Fact]
+    public async Task BusyBoardDoesNotBlockOrMutateWhileAwaitingTheLock()
+    {
+        var store = new FileBoardStorage(_root);
+        store.Update(state => state.Jobs.Add(Active("crate")));
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using (store.AcquireLock())
+        {
+            var change = store.UpdateJobAsync("crate", job => job.Note = "late", cancel.Token);
+            Assert.False(change.IsCompleted);
+            await cancel.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => change.AsTask());
+        }
+        Assert.Null(store.Find("crate")!.Note);
+    }
+}

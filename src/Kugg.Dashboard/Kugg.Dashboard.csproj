@@ -21,6 +21,9 @@
     <Using Include="Kugg.Engine" />
     <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="Cronos" Version="0.13.0" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.1" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.1" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
   </ItemGroup>
 

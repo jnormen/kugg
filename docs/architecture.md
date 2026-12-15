@@ -150,10 +150,11 @@ A board can also set `repository: none` (or uncheck *Uses a Git repository* in t
 The local dashboard connects to SignalR and then reads a complete snapshot from `GET /api/boards`.
 While SignalR reconnects, the header announces the interruption and retains the time of the last successful refresh. After a reconnect it repeats that read. A change during a read schedules one more read. A single
 file watcher per store observes writes from the server and other local processes. Bursts produce
-one revision notification for the connected dashboards. Requests for the same revision share a
-serialized snapshot up to 4 MiB. The notification contains only the revision. The runner continues
-to take work and report results over HTTP. The shared deployment's access controls and durable
-database outbox remain in the roadmap.
+one revision notification for the connected dashboards. Requests for the same revision and
+workspace set share a serialized snapshot. Up to 32 permission sets share a total 32 MiB cache.
+Larger responses can be reused through weak references during transfer. Independent scopes
+can build their snapshots concurrently. The notification contains only the revision. The runner
+continues to take work and report results over HTTP. The [PostgreSQL pilot](#postgresql-pilot) also persists pending dashboard refreshes.
 
 An agent CLI starts, reads, follows or answers a card through Kugg's stateless MCP endpoint.
 The runner executes its steps independently. `/factory` follows live progress, step summaries and
@@ -170,7 +171,7 @@ for `kugg run` and scripts), and a connected dashboard receives revision notific
 | Board key within the workspace | `triage` | Board picker and the snapshot’s `workspaceId` |
 | Full board ID | `support/triage` | Snapshot `id`, MCP `board` and the `workspace` field of `POST /api/workspace/run` |
 
-The browser filters the board snapshot by `teamId` before rendering workspace views. Two boards with the same key can therefore have separate job lists, triggers and repository choices. The selection is a navigation preference. **The API still returns a server-wide snapshot.** MCP clients have their own scope. For example, `get_insights` without a board aggregates across the server. Shared deployment needs server-side identity and access checks on reads, commands and live updates.
+The browser filters the board snapshot by `teamId` for navigation. On a protected server the dashboard and MCP first resolve boards through the caller's authorized workspace IDs. This includes direct file reads, commands and aggregate queries such as `get_insights`. A cached snapshot is shared only for the same revision and workspace set. Live notifications carry a server-wide revision number. Clients fetch the authorized snapshot again, so a change elsewhere may wake a tab without exposing the changed cards.
 
 ### Job sources, connections and entry columns
 
@@ -294,6 +295,9 @@ Before acknowledging preparation the server checks the reported visit, file dest
 
 ```mermaid
 flowchart TD
+    scope{"Local server or worker authorized<br/>for this workspace?"}
+    scope -- no --> no0
+    scope -- yes --> q0
     q0{"Does the worker have<br/>the card's agent CLI<br/>and repository?"}
     q1{"Was the card handed<br/>to the team?"}
     q2{"Is it a team's worker?<br/>Kugg.Runner --team"}
@@ -308,8 +312,8 @@ flowchart TD
     q3 -- no --> no2["No"]
 ```
 
-The names are what `git config user.name` says, not a login. The rule sorts work between people
-who trust each other until there is a login.
+Local sessions use `git config user.name` to route work. A [protected server](#shared-access)
+checks those names against claims issued to the worker.
 
 ## What is kept where
 
@@ -318,10 +322,27 @@ who trust each other until there is a login.
 | What | Where | Who writes it |
 | --- | --- | --- |
 | Workspace and board definitions | YAML documents identified by `kind`. Global definitions live in `workspaces/<id>/`. A registered checkout stores local definitions in `.kugg/workspaces/<id>/`. Its path is recorded in `workspaces/<id>/.repository` on the server. | Workspaces → Settings → Overview, the board editor, or a text editor |
-| Cards and their state | `cards/<board-hash>/board.json` | The server |
+| Cards and their state | `cards/<board-hash>/board.json` locally or PostgreSQL in the pilot | The server |
+| Live progress and lease contacts in file mode | `board.progress` and `board.contacts` beside `board.json` when present. Back up and restore these files together with the board while writes are stopped. | The server |
 | A card's files: request, reports, questions, answers, logs | `cards/<board-hash>/jobs/<card>/` | The server; a worker's step files arrive in its report |
 | The version of a board a card runs on | `cards/<board-hash>/versions/<hash>/` | The server, when a card starts |
 | A card's worktree and branch | `wt/<hash>/` in the Kugg folder, branch `workspace/<board>/<card>` | The worker, on its own machine |
+
+### PostgreSQL pilot
+
+Use one server with external runners and a dedicated factory home. The default local setup still uses files. A PostgreSQL server stores cards, attempts, events, grants and delivery receipts through EF Core and Npgsql. The CLI and standalone worker need no database credentials. Workspace YAML, board versions, job files, staged deliveries, runner cleanup and recovery material still need the persistent volume.
+
+For development set `Storage__Postgres=true` before `aspire start`. Aspire runs PostgreSQL with a persistent volume and starts Kugg on port 5180 with `--runners`. To use an existing empty database instead, configure the AppHost secret `ConnectionStrings:postgres`. The two profiles use separate local application data folders under `Kugg.Aspire`. Override the factory folder with an absolute `Storage__Home` path. Keep the same home and database together on restart.
+
+For a standalone server supply the Npgsql connection string in `ConnectionStrings__kugg` through the server's secret configuration. Set `KUGG_FACTORY_HOME` to a new persistent folder and run `Kugg.Server --runners --repo <that-folder>`. Use the [shared access settings](#shared-access) for network access. The database role must be able to create the `kugg` schema and its tables when initializing the database. Use a dedicated database. Kugg checks the schema version and binds the home through its `.postgres` file. A missing connection, a mismatched database or an existing file-backed card store stops startup. Never remove this marker to change storage.
+
+- `kugg.entries` addresses each card and receipt by workspace, original board, entry kind and ID. Attempts and the current grant live in the card payload. A pulse checks the committed grant and updates one card. Board membership changes still load a snapshot.
+- Board-wide mutations exclude concurrent writers. Writers on distinct cards can proceed concurrently. Acceptance saves the card and receipt together after applying staged files. The next transaction consumes the pending outcome when the assignment changes. If a file write is interrupted, the original delivery journal remains available to recovery.
+- `kugg.changes` stores a pending dashboard refresh in the same transaction. The hub acknowledges a specific revision after sending. Multiple commits can share a refresh. A restart may repeat a refresh. This is separate from delivery receipts and external notifications.
+
+Stop writers before backing up. Take a PostgreSQL dump and a matching copy of the complete factory home, including hidden files. Preserve any externally registered workspaces separately. Restore the dump into an empty database and pair it with the copied home. Check file hashes, card identities, versions and outstanding work before resuming. File import, upgrades from older schemas and multiple active servers need separate verification before migrating live data.
+
+Run `pwsh -NoProfile -File tools/check-postgres.ps1` from the solution root with Podman. Use `-Runtime docker` for Docker. The script runs the storage cases first with files and then against a fresh loopback-only PostgreSQL container. It stops that container when the run finishes.
 
 ### From workspace YAML to a running card
 
@@ -434,9 +455,9 @@ Set `KUGG_NUGET_FEED` to `off` to disable automatic checks, to an absolute direc
 
 ### Private AKS ingress
 
-Use a private network restricted to trusted participants. **Anyone with access can read cards and submit work.**
-The ingress supplies TLS and network reachability. User and runner identities and workspace authorization
-are still planned. Keep the service internal and limit pod access to the ingress controller.
+Use a private network restricted to trusted participants. Assign operators only the workspaces they manage.
+Use separate installations for groups that do not trust each other. Keep the service internal and limit
+pod access to the ingress controller. Configure [shared access](#shared-access) before deployment.
 
 1. Extract `kugg-aks.tar.gz` from the release. It contains a single server replica, a persistent volume claim,
    a ClusterIP service and a standard Ingress. The release build pins its own image version.
@@ -444,7 +465,8 @@ are still planned. Keep the service internal and limit pod access to the ingress
    tag in `server.yaml` with the image built from that checkout.
 2. In `ingress.yaml`, set the rule's host, the existing private ingress class and TLS secret.
    Use the root path on a dedicated host. Terminate TLS at the ingress and preserve the original Host.
-   Support WebSockets and streaming responses for live updates and MCP.
+   Support WebSockets and streaming responses for live updates and MCP. Allow 64 MiB request bodies
+   for runner report, prepare and recovery and allow time for 30-second long polls.
 3. Run `kubectl apply -k kugg-aks` in the intended namespace. Kustomize copies the rule's host
    to the TLS hosts and `KUGG_INGRESS_HOST`. The server uses this exact HTTPS origin for browser
    requests and generated links. Forwarded headers cannot add trusted hosts. The internal health
@@ -463,9 +485,66 @@ A local worker also checks the container session on every take. A process lock p
 prevents concurrent launches from creating extra pollers. Remote worker data lives under
 `remotes/<SHA-256 of the normalized URL>` within the factory home.
 
+### Shared access
+
+Run the server with `--runners --any-address` behind a private TLS ingress. Set `KUGG_INGRESS_HOST`
+to its exact DNS name. Supply the following environment variables from the `kugg-identity` Kubernetes
+Secret or your local secret manager. Missing settings stop shared startup.
+
+| Variable | Required value |
+| --- | --- |
+| `Identity__Provider` | `Keycloak` or `Entra` |
+| `Identity__Authority` | HTTPS issuer URL for a specific realm or tenant with OpenID Connect discovery |
+| `Identity__ClientId`, `Identity__ClientSecret` | Confidential web client for authorization code flow with PKCE. Register `https://<host>/signin-oidc` |
+| `Identity__Audience` | Separate API audience for signed JWT access tokens |
+
+Map roles to the top-level `roles` claim, with a stable `sub`. Include the operator role in the web ID
+token and use API access tokens for CLI, MCP and runner requests. Web sessions use a secure, HTTP-only
+cookie for at most one hour. When that session expires, the open dashboard pauses updates and offers **Sign in again**. This reloads the tab and discards unsaved edits. A denied account sees **Access denied** and can retry after access is restored. The health probes remain public. The API checks signature, issuer, audience
+and lifetime. Protect the entire path between the ingress and the pod.
+
+**Before upgrading**, map each permitted workspace's exact ID to a `kugg_workspace` claim
+in the web ID token and API access token. Use an array for multiple IDs. Names and wildcards
+do not grant access. A role without any workspace ID is refused unless it is `Kugg.Admin`.
+Keep workspace IDs unique across projects, including after a disconnect. Revoke old grants
+and drain running work before changing repository links or reusing an ID.
+
+| Role | Access |
+| --- | --- |
+| `Kugg.Reader` | Read the listed workspaces, including files, live updates and read-only MCP tools. |
+| `Kugg.Operator` | Read and change content in the listed workspaces, including boards, skills, connections, agents and cards. Operators can submit code for execution. Local expert consultations are disabled on protected hosts. |
+| `Kugg.Admin` | Manage all workspaces, server checkout links and global skills. This role alone cannot poll the worker queue. |
+| `Kugg.Runner` | Run personal work for exactly one workspace. Issue `kugg_owner` for each permitted Git name. |
+| `Kugg.TeamRunner` | Run team work for exactly one workspace, including repository-free work. |
+
+Use the first `kugg_owner` as a unique Git display name for personal work. The server uses
+this value or the subject as starter even if an MCP caller supplies another name. Issue a
+distinct subject per dedicated worker. Include one `kugg_repository` claim per advertised
+repository identity. Use the same subject, workspace, owner and repository grants for an
+integrated personal runner and its MCP bridge. Changing those grants changes the runner's
+routing ID. Finish active leases before migration. Review older pending cleanup files without
+a workspace ID manually. Scoped workers cannot claim them.
+
+To revoke access before tokens expire, set `Identity__RevocationsFile` to an absolute path
+outside the workspaces, writable only by the deployment administrator. Start with `[]`.
+Atomically replace the file with a JSON array of blocked subjects, for example
+`["former-member","retired-worker"]`. Each host reloads the file every second, denies new
+requests and aborts active connections for blocked subjects. A missing or malformed configured
+file blocks all protected calls until repaired. Keep subjects listed until old tokens and
+cookies have expired. Allow for volume propagation. This does not undo accepted submissions,
+stop code already running offline or revoke Git credentials.
+
+On each client set `KUGG_AUTH_SERVER=https://<host>` and `KUGG_TOKEN_FILE` to an absolute, user-only
+file containing the raw access token. Have an external credential helper renew the file atomically
+before expiry. Each request reads the current token for that HTTPS origin. Give a standalone worker
+only its worker role. An integrated personal runner shares the CLI token and needs both roles.
+Run untrusted work under a separate, isolated identity. Environment filtering alone cannot isolate
+files accessible to the same OS user. Automatic token acquisition, directory-driven revocation,
+per-job isolation and testing against deployed identity providers remain pilot work.
+
 ### Runner selection and recovery
 
-External-runner dashboards read a reduced, server-wide presence view from `GET /api/runners`.
+External-runner dashboards read a reduced presence view from `GET /api/runners`. Scoped users see workers for their workspaces.
 Labels show a machine name and a short digest. Local paths, owner lists and repository addresses
 are omitted. The card drawer uses the server's grant or pulse time and expiry. A stale
 heartbeat is a warning. Only the server clock determines lease validity.
@@ -485,8 +564,8 @@ The queue stores the requested runner on the waiting assignment. Restart preserv
 restriction. At grant, the request must still match the card's owner, tool, repository
 and publication requirements. That grant clears the restriction. The next step and any
 recovery after lease expiry follow the usual queue rules. Team and personal routing stay separate.
-Neither a machine label nor a Git name proves identity. A shared production installation
-still needs authenticated users, enrolled devices and workspace authorization.
+Neither a machine label nor a Git name proves identity. Validate the issuer, device enrollment
+and workspace mappings with real operator and runner accounts before production deployment.
 
 ### Decision · Recover a draft without publishing a branch
 
@@ -550,9 +629,10 @@ without root, hands every step to a worker, and keeps its data in `/data`.
 
 The release workflow builds and starts the server on Linux AMD64 and ARM64, checks the
 version, runner mode and health, then publishes those images under one version tag on GHCR.
-Use the exact tag from the release. For a release that includes a matching image, run
+Use the exact tag from the release. For a release that includes a matching image, use the local launcher or run this Linux command.
+The anonymous local session requires a fresh 32-digit hexadecimal GUID. Keep its container network private.
 
-    docker run -d --name kugg -p 127.0.0.1:5171:5171 -v kugg-data:/data "ghcr.io/jnormen/kugg-server:$(kugg --version)"
+    docker run -d --name kugg --env KUGG_LOCAL_SESSION="$(tr -d '-' < /proc/sys/kernel/random/uuid)" -p 127.0.0.1:5171:5171 -v kugg-data:/data "ghcr.io/jnormen/kugg-server:$(kugg --version)"
 
 The package owner must check [GHCR visibility](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
 after first publication. Test an anonymous pull before offering public installs.
@@ -571,7 +651,7 @@ Existing native workspaces and manually created volumes stay separate. There is 
 migration. For the previous native data, run `kugg serve --port 5181` and open
 `kugg dashboard --server http://127.0.0.1:5181`. Stop that foreground process with Ctrl+C.
 Use this mode for features requiring host-local access, including credential tests and local skill scans.
-The container has no login. Keep its port on the trusted machine.
+The local container session has no login. Keep its port on the trusted machine.
 
 **Worker lifetime.** The server receives a new session ID at launch. The worker checks it on
 poll responses and exits when the server disappears or changes. This guards against accidental
@@ -581,7 +661,7 @@ Select the header version to check the running server and whether it requires ex
 To build from source instead, run
 
     docker build -t kugg-server .
-    docker run -d --name kugg -p 127.0.0.1:5171:5171 -v kugg-data:/data kugg-server
+    docker run -d --name kugg --env KUGG_LOCAL_SESSION="$(tr -d '-' < /proc/sys/kernel/random/uuid)" -p 127.0.0.1:5171:5171 -v kugg-data:/data kugg-server
 
 `podman` takes the same arguments. The image has a health check, which Docker keeps. Podman builds
 an image without one unless it is told `--format docker`; give its container the check instead:
@@ -589,7 +669,7 @@ an image without one unless it is told `--format docker`; give its container the
 the agent CLIs (step 2 above) and connect your CLI (step 3). The server needs no checkout: the
 card carries its repository's address, and the worker has the code.
 
-Publish the port on `127.0.0.1` only. The server has no login yet, so anyone who reaches the port
+Publish the port on `127.0.0.1` only. Local sessions have no login, so anyone who reaches the port
 can start cards. To use another port, run the server on the same one inside the container
 (`-p 127.0.0.1:5180:5180 … kugg-server --runners --any-address --port 5180 --repo /data`): it
 answers only to the address it is opened by. Its health check then needs the port too:
@@ -608,7 +688,7 @@ The [GitHub Actions workflow](../.github/workflows/build.yml) runs in [jnormen/k
 
 ### Deployment modes under consideration
 
-The [target architecture](spec-delad-server.html#mal) keeps the workspace, board and card model across both modes. These are proposals for the same product. The current server uses files and has no login.
+The [target architecture](spec-delad-server.html#mal) keeps the workspace, board and card model across both modes. The file-backed server supports [workspace permissions](#shared-access). Keep mutually untrusted workloads on isolated hosts.
 
 | Mode | Access | Development setup with Aspire |
 | --- | --- | --- |
@@ -637,5 +717,5 @@ flowchart TD
 | Verified on GitHub Actions | CLI and worker packages | [Install from GitHub Releases](../README.md#installation). The main branch publishes the tested packages and CLI checksum manifest. |
 | Release workflow configured | Server image | Verify both platforms in GHCR and an anonymous pull after first publication. |
 | Shared deployment | User and runner identities, server-side workspace and board permissions | Verify access for two users and two workspaces, including direct API, MCP, files and SignalR requests. |
-| Proposed shared storage | PostgreSQL through EF Core, transactional notification outbox and artifact storage | Import a file-backed factory, resume a waiting card, recover a lease after restart and restore a backup. |
+| Shared storage pilot | PostgreSQL through EF Core, transactional dashboard refreshes and a persistent volume | Import a file-backed factory, resume a waiting card, recover a lease after restart and restore a backup. |
 | Later | Hosted workers, issue intake and repository discovery | Decide the first external provider and execution environment separately. |

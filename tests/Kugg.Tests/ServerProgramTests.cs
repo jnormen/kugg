@@ -1,8 +1,19 @@
+using Kugg.Boards;
+using Kugg.Engine;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Text;
 using Kugg.Dashboard;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Security.Cryptography;
+
 namespace Kugg.Tests;
 
 /// <summary>Kugg.Server as a program of its own, started as a container starts it.</summary>
@@ -11,6 +22,26 @@ public sealed class ServerProgramTests : IDisposable
     private readonly string _home = Directory.CreateTempSubdirectory("kugg-server-").FullName;
 
     public void Dispose() => Directory.Delete(_home, recursive: true);
+
+    [Theory]
+    [InlineData(ColumnTrigger.Mcp)]
+    [InlineData(ColumnTrigger.Dashboard)]
+    public async Task VerifiedStarterTakesPrecedenceOverHostCheckoutAndCaller(string trigger)
+    {
+        using var sample = await SampleRepository.CreateAsync(("gather", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var origin = new CardRepository.Origin("", "client hint", "");
+        var launch = new McpCards.LaunchOptions("claude", null, null, false, "claimed", "verified");
+        Assert.Equal("verified", launch.Starter(origin));
+        var request = new NewCard(sample.Repo, SampleRepository.Key, "Gather leaves")
+        {
+            Tool = "claude", Source = trigger, Origin = origin, VerifiedStarter = launch.VerifiedStarter,
+        };
+        var id = await Cards.CreateAsync(request, token);
+        Assert.Equal("verified", sample.Card(id).StartedBy);
+        var local = await Cards.CreateAsync(request with { VerifiedStarter = null }, token);
+        Assert.Equal("Test", sample.Card(local).StartedBy);
+    }
 
     [Fact]
     public async Task Probe_ExitsWithZero_When_TheServerIsHealthy_And_WithOne_When_NoServerAnswers()
@@ -53,6 +84,20 @@ public sealed class ServerProgramTests : IDisposable
         Assert.False(DashboardServer.ValidIngress("kugg.internal", false, false));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("kugg.example.internal")]
+    public async Task SharedListenerRejectsMissingIdentity(string? host)
+    {
+        using var server = StartWithIngress(host, "--port", FreePort().ToString(CultureInfo.InvariantCulture), "--runners", "--any-address", "--repo", _home);
+        try
+        {
+            await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+            Assert.Equal(1, server.ExitCode);
+        }
+        finally { if (!server.HasExited) server.Kill(entireProcessTree: true); }
+    }
+
     [Fact]
     public async Task TlsIngressUsesOneHostForDashboardMcpLiveUpdatesAndRunner()
     {
@@ -60,12 +105,40 @@ public sealed class ServerProgramTests : IDisposable
         const string origin = "https://" + host;
         var port = FreePort().ToString(CultureInfo.InvariantCulture);
         var token = TestContext.Current.CancellationToken;
-        using var server = StartWithIngress(host, "--port", port, "--runners", "--any-address", "--repo", _home);
-        using var http = new HttpClient { BaseAddress = new Uri($"http://localhost:{port}/") };
-        async Task<HttpStatusCode> Send(string path, string? from = null, string? body = null, string authority = host)
+        const string issuer = "https://issuer.example.internal";
+        using var rsa = RSA.Create(2048);
+        var key = new RsaSecurityKey(rsa) { KeyId = "test" };
+        var metadata = new OpenIdConnectConfiguration { Issuer = issuer, AuthorizationEndpoint = issuer + "/authorize" };
+        metadata.SigningKeys.Add(key);
+        string Token(string role, string audience = "kugg-api", int minutes = 2) => new JwtSecurityTokenHandler().WriteToken(
+            new JwtSecurityToken(issuer, audience, [new Claim("sub", "tester"), new Claim("roles", role),
+                new Claim("kugg_owner", "Alice"), new Claim("kugg_repository", "project"), new Claim("kugg_workspace", "sample")],
+                expires: DateTime.UtcNow.AddMinutes(minutes), signingCredentials: new SigningCredentials(key, SecurityAlgorithms.RsaSha256)));
+
+        var server = new DashboardServer(int.Parse(port, CultureInfo.InvariantCulture), _home)
+        {
+            OwnRunner = false, AnyAddress = true, IngressHost = host, RegisteredRepositories = () => [],
+            ConfigureHost = builder =>
+            {
+                builder.Configuration["Identity:Provider"] = "Keycloak";
+                builder.Configuration["Identity:Authority"] = issuer;
+                builder.Configuration["Identity:Audience"] = "kugg-api";
+                builder.Configuration["Identity:ClientId"] = "kugg-web";
+                builder.Configuration["Identity:ClientSecret"] = "test-only";
+                builder.Services.Configure<JwtBearerOptions>("Bearer", o => o.Configuration = metadata);
+                builder.Services.Configure<OpenIdConnectOptions>("OpenIdConnect", o => o.Configuration = metadata);
+            },
+        };
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var serving = await server.StartAsync(stop.Token);
+        var operatorToken = Token("Kugg.Operator");
+        var runnerToken = Token("Kugg.Runner");
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = new Uri($"http://localhost:{port}/") };
+        async Task<HttpStatusCode> Send(string path, string? from = null, string? body = null, string authority = host, string? access = null)
         {
             using var request = new HttpRequestMessage(body == null ? HttpMethod.Get : HttpMethod.Post, path);
             request.Headers.Host = authority;
+            if (access != "") request.Headers.Authorization = new("Bearer", access ?? operatorToken);
             request.Headers.Add("X-Forwarded-Host", host);
             request.Headers.Add("X-Forwarded-Proto", "https");
             request.Headers.Add(DashboardServer.StopHeader, path == "api/stop" ? "stop" : "workspace");
@@ -78,8 +151,25 @@ public sealed class ServerProgramTests : IDisposable
 
         try
         {
-            await AnswersAsync(server, port);
-            Assert.Equal(0, await ProbeAsync(port));
+            using var login = new HttpRequestMessage(HttpMethod.Get, "/");
+            login.Headers.Host = host;
+            login.Headers.Accept.ParseAdd("text/html");
+            using var redirect = await http.SendAsync(login, token);
+            Assert.Equal(HttpStatusCode.Redirect, redirect.StatusCode);
+            Assert.StartsWith(issuer + "/authorize?", redirect.Headers.Location!.AbsoluteUri);
+            Assert.Contains(origin + "/signin-oidc", Uri.UnescapeDataString(redirect.Headers.Location.Query));
+            Assert.Equal(HttpStatusCode.Unauthorized, await Send("mcp", body: "{}", access: ""));
+            Assert.Equal(HttpStatusCode.Unauthorized, await Send("api/runner/take", body: "{}", access: ""));
+            Assert.Equal(HttpStatusCode.Unauthorized, await Send("api/instance", access: Token("Kugg.Operator", "kugg-web")));
+            Assert.Equal(HttpStatusCode.Unauthorized, await Send("api/instance", access: Token("Kugg.Operator", minutes: -5)));
+            Assert.Equal(HttpStatusCode.Unauthorized, await Send("api/instance", access: operatorToken + "invalid"));
+            Assert.Equal(HttpStatusCode.Unauthorized, await Send("live/boards/negotiate", origin, "", access: ""));
+            Assert.Equal(HttpStatusCode.Forbidden, await Send("mcp", body: "{}", access: runnerToken));
+            Assert.Equal(HttpStatusCode.Forbidden, await Send("api/runner/take", body: "{}"));
+            Assert.Equal(HttpStatusCode.Forbidden, await Send("api/runner/take", body: """{"home":"pc","owners":["Bob"]}""", access: runnerToken));
+            Assert.Equal(HttpStatusCode.Forbidden, await Send("api/runner/take", body: """{"home":"pc","team":true}""", access: runnerToken));
+            Assert.Equal(HttpStatusCode.Forbidden, await Send("api/runner/take", body: """{"home":"pc","repositories":["other"]}""", access: runnerToken));
+            Assert.Equal(HttpStatusCode.Forbidden, await Send("api/runner/cleanup", body: """{"home":"pc","checkoutOwners":{"project":"Bob"}}""", access: runnerToken));
             Assert.Equal(HttpStatusCode.OK, await Send("/"));
             Assert.Equal(HttpStatusCode.OK, await Send("api/instance", authority: host + ":443"));
             Assert.Equal(HttpStatusCode.BadRequest, await Send("api/boards", authority: "other.example"));
@@ -87,7 +177,9 @@ public sealed class ServerProgramTests : IDisposable
             Assert.Equal(HttpStatusCode.Forbidden, await Send("api/stop", body: "{}"));
             const string create = """{"name":"Ingress workspace","empty":true}""";
             Assert.Equal(HttpStatusCode.Forbidden, await Send("api/workspaces/create", "http://" + host, create));
-            Assert.Equal(HttpStatusCode.OK, await Send("api/workspaces/create", origin, create));
+            Assert.Equal(HttpStatusCode.Forbidden, await Send("api/workspaces/create", origin, create));
+            Assert.Equal(HttpStatusCode.Forbidden, await Send("api/workspaces/create", "http://" + host, create, access: Token("Kugg.Admin")));
+            Assert.Equal(HttpStatusCode.OK, await Send("api/workspaces/create", origin, create, access: Token("Kugg.Admin")));
             const string mcp = """{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}""";
             Assert.Equal(HttpStatusCode.OK, await Send("mcp", body: mcp));
             Assert.Equal(HttpStatusCode.OK, await Send("mcp", origin, mcp));
@@ -95,13 +187,15 @@ public sealed class ServerProgramTests : IDisposable
             const string live = "live/boards/negotiate?negotiateVersion=1";
             Assert.Equal(HttpStatusCode.OK, await Send(live, origin, ""));
             Assert.Equal(HttpStatusCode.Forbidden, await Send(live, "https://other.example", ""));
-            Assert.Equal(HttpStatusCode.NoContent, await Send("api/runner/take", body: """{"waitSeconds":0}"""));
-            Assert.Equal(HttpStatusCode.Forbidden, await Send("api/runner/take", origin, "{}"));
+            Assert.Equal(HttpStatusCode.NoContent, await Send("api/runner/take", body: """{"home":"pc","owners":["Alice"],"waitSeconds":0}""", access: runnerToken));
+            Assert.Equal(HttpStatusCode.Forbidden, await Send("api/runner/take", origin, "{}", access: runnerToken));
         }
         finally
         {
-            if (!server.HasExited) server.Kill(entireProcessTree: true);
-            await server.WaitForExitAsync(CancellationToken.None);
+            await stop.CancelAsync();
+            await serving;
+            var created = Kugg.Boards.Workspaces.All().FirstOrDefault(w => w.Name == "Ingress workspace");
+            if (created != null) Kugg.Boards.Workspaces.Delete(created);
         }
     }
 

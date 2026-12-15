@@ -6,6 +6,7 @@ spec:
   name: Merge
   questionColumn: Approve
   marker: { label: merge, icon: merge }
+  retainBranch: true
   agents:
     - id: merge
       skill: workflow/pr-merge

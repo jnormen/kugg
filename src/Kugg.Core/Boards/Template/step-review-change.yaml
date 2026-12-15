@@ -1,0 +1,30 @@
+kind: Step
+board: dark-factory
+id: review-change
+spec:
+  id: review-change
+  name: Change review
+  marker: { label: review, icon: review }
+  execution: parallel
+  retainBranch: false
+  agents:
+    - id: general
+      skill: review/design-review
+      name: Change reviewer
+      instructions: ./instructions/review-change.md
+      models: [sonnet, claude-sonnet-5.5, automatic]
+      access: read-only
+      skills: [review/test-mindset, review/performance-review, review/observability-review, review/security-review, review/ui-review, review/ux-review]
+  routes:
+    - outcome: CHANGES
+      measurement: { result: failed, rework: true }
+      when: A defect or missing required proof needs correction.
+      to: build
+    - outcome: BROADEN
+      measurement: { result: neutral }
+      when: The change has elevated or uncertain impact, or needs another specialist.
+      to: review
+    - outcome: PASS
+      measurement: { result: passed }
+      when: The evidence covers the whole assigned scope and there are no actionable findings or escalation triggers.
+      to: docs

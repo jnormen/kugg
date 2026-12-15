@@ -11,6 +11,16 @@ internal sealed partial class RunnerQueue
     // are useful in the browser. Neither authenticates the runner or the operator.
     private static RunnerTarget Target(RunnerCall call) => Target(RunnerMatching.RunnerKey(call));
 
+    internal bool OwnsGrant(string assignment, string home)
+    {
+        lock (_gate)
+        {
+            // A replay after completion is checked against the digest, which includes the bound Home.
+            var grant = _waiting.Find(item => item.Id == assignment);
+            return grant == null || grant.RunnerId == Target(home).Id;
+        }
+    }
+
     private static RunnerTarget Target(string key)
     {
         var id = RunnerLimits.RoutingId(key);
@@ -21,13 +31,14 @@ internal sealed partial class RunnerQueue
         return new(id, $"{host} · {id[..6]}");
     }
 
-    internal object DashboardStatus()
+    internal object DashboardStatus(IReadOnlySet<string>? scope = null)
     {
         lock (_gate)
         {
             var now = _clock.GetUtcNow();
-            var (runners, _) = _presence.Snapshot(now);
-            var active = _waiting.Where(w => w.Leased && w.Expires > now && !w.Stopped && !w.Done.Task.IsCompleted)
+            var (runners, _) = _presence.Snapshot(now, scope);
+            var active = _waiting.Where(w => scope == null || w.Work.Store.WorkspaceId is { } ws && scope.Contains(ws))
+                .Where(w => w.Leased && w.Expires > now && !w.Stopped && !w.Done.Task.IsCompleted)
                 .Select(w => w.Runner?.Key).OfType<string>().ToLookup(key => key);
             return new
             {
@@ -52,7 +63,7 @@ internal sealed partial class RunnerQueue
         try
         {
             var snapshot = BoardVersions.Checked(board.Repo.Path, board.BoardKey, version);
-            return MatchingTargets(card, BoardDefinition.Load(snapshot).Board.UsesRepository);
+            return MatchingTargets(board.Workspace.Id, card, BoardDefinition.Load(snapshot).Board.UsesRepository);
         }
         catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
         {
@@ -61,11 +72,11 @@ internal sealed partial class RunnerQueue
         }
     }
 
-    private IReadOnlyList<RunnerTarget> MatchingTargets(Card card, bool usesRepository)
+    private IReadOnlyList<RunnerTarget> MatchingTargets(string workspace, Card card, bool usesRepository)
     {
         lock (_gate)
             return [.. _presence.Snapshot(_clock.GetUtcNow()).OnlineCalls
-                .Where(call => RunnerMatching.MayTake(call, card, usesRepository) && CanTarget(call, card, usesRepository))
+                .Where(call => call.Allows(workspace) && RunnerMatching.MayTake(call, card, usesRepository) && CanTarget(call, card, usesRepository))
                 .Select(Target).OrderBy(item => item.Name)];
     }
 

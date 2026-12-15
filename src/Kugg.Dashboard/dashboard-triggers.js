@@ -22,7 +22,7 @@ const FactoryTriggers = (() => {
     choose.onclick = () => {
       if (!catalog.connections.length) {
         find('.ag-caption').textContent = 'This trigger needs a project. Set up a connection to continue here.'
-        choose.innerHTML = '<strong>Set up a connection →</strong><small>Jira Cloud or Azure DevOps</small>'
+        choose.innerHTML = '<strong>Set up a connection ' + actionIcon('right') + '</strong><small>Jira Cloud or Azure DevOps</small>'
         choose.onclick = () => FactoryConnections.edit(null, id => run(choose, async () => {
           // Keep the new project available if the user cancels the next dialog and starts again.
           catalog.connections = (await post('list')).connections
@@ -167,7 +167,7 @@ const FactoryTriggers = (() => {
         <p>${selected.description}</p>
         <p class="ag-caption">Each board can receive this source in one column. Select it in the column’s Triggers list and publish the board.</p>
         <h3>Used by</h3>${rows(usages) || '<p class="ag-caption">No column linked.</p>'}
-        <a class="cx-link" href="#view-editor">Open board editor →</a>`
+        <a class="cx-link" href="#view-editor">Open board editor ${actionIcon('right')}</a>`
       return
     }
     const {id,spec} = selected.definition, connection = project(selected.definition)

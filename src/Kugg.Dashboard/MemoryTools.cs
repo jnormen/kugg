@@ -71,16 +71,7 @@ internal sealed partial class MemoryTools(BoardIndex index)
         {
             BoardFolders.CheckTarget(source.Repo.Path, path);
             Directory.CreateDirectory(memoryDir);
-            var tmp = Path.Combine(memoryDir, $".{cleanId}.{Guid.NewGuid():N}.tmp");
-            try
-            {
-                File.WriteAllText(tmp, content);
-                File.Move(tmp, path, overwrite: true);
-            }
-            finally
-            {
-                if (File.Exists(tmp)) File.Delete(tmp);
-            }
+            AtomicFile.Write(path, content);
         }
         return new(parsed.Id, parsed.Title, parsed.Body, parsed.Card, parsed.Step, parsed.Date, parsed.Asked);
     }

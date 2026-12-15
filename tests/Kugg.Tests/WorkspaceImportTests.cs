@@ -41,7 +41,7 @@ public sealed class WorkspaceImportTests : IDisposable
             WorkspaceSetup.Edit(ws, "Fruit", Workspaces.LocalMode, [], null);
             Assert.Equal("Fruit", WorkspaceRepos.WorkspaceOf(repo)?.Name);
             var moved = ws.Folder + "-moved";
-            Directory.Move(ws.Folder, moved);
+            BoardFolders.MoveDirectory(ws.Folder, moved);
             try
             {
                 var missing = Assert.IsType<WorkspaceInfo>(Workspaces.Find(ws.Id));
@@ -74,7 +74,7 @@ public sealed class WorkspaceImportTests : IDisposable
                     await released;
                 }
             }
-            finally { Directory.Move(moved, ws.Folder); }
+            finally { BoardFolders.MoveDirectory(moved, ws.Folder); }
             Assert.Equal(manifest, File.ReadAllText(board));
             Assert.Null(WorkspaceRepos.WorkspaceOf(repo));
             Assert.Null(Workspaces.Find(ws.Id));

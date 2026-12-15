@@ -28,7 +28,7 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
     internal async Task<Card> ReleaseAsync(Card job, bool remote, IStepExecutor? executor = null)
     {
         if (string.IsNullOrEmpty(job.Branch) || string.IsNullOrEmpty(job.Base)) return job;
-        var remoteHeadToDelete = RemoteHeadToDelete(job);
+        var remoteHeadToDelete = job.KeepPublishedBranch ? null : job.PublishedHead;
         if (!HasGitRepository())
             return QueueRemoteCleanup(job, remoteHeadToDelete, executor);
 
@@ -46,7 +46,7 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
     internal async Task<Card> SyncCheckoutAsync(Card job, string configPath, IStepExecutor? executor)
     {
         if (job.Ended == null || string.IsNullOrEmpty(job.Repo) || string.IsNullOrEmpty(job.Base)
-            || string.IsNullOrEmpty(job.Branch) || job.Stage is Stage.Failed or Stage.Rejected) return job;
+            || string.IsNullOrEmpty(job.Branch) || !BoardDefinition.Succeeded(job.Stage)) return job;
         Card Note(string message) => workspace.Board.UpdateJob(job.Id, card => card.Log(message));
         try
         {
@@ -54,7 +54,7 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
             if (string.IsNullOrWhiteSpace(job.StartedBy))
                 return Note("Checkout sync skipped: no personal Git owner on this card.");
             var request = new BranchCleanup(job.Repo, job.Branch, job.Base, job.Id, null)
-                { SyncOwner = job.StartedBy, CardDirectory = workspace.StateDirectory };
+                { WorkspaceId = workspace.WorkspaceId, SyncOwner = job.StartedBy, CardDirectory = workspace.StateDirectory };
             if (executor != null)
             {
                 job = Note($"Checkout sync requested for {job.Base} on the starter's personal runner.");
@@ -71,12 +71,6 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
         }
     }
 
-    // Keep the remote branch when an open pull request still depends on it.
-    private static string? RemoteHeadToDelete(Card job) =>
-        job.PublishedHead is { } head && (job.PullRequest == null || job.PullRequest.MergeCommit != null)
-            ? head
-            : null;
-
     private bool HasGitRepository()
     {
         var gitMarker = Path.Combine(workspace.Root, ".git");
@@ -88,7 +82,7 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
         if (executor == null || string.IsNullOrEmpty(job.Repo)) return job;
         try
         {
-            executor.RequestCleanup(new(job.Repo, job.Branch, job.Base, job.Id, remoteHeadToDelete));
+            executor.RequestCleanup(new(job.Repo, job.Branch, job.Base, job.Id, remoteHeadToDelete) { WorkspaceId = workspace.WorkspaceId });
             return job;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -100,9 +94,9 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
     private async Task<Card> ReleaseLocalWorktreeAsync(Card job, bool remote, List<string> notes)
     {
         if (remote && !Directory.Exists(job.Worktree)) return job;
-        job = await RecordMergeCommitAsync(job);
         try
         {
+            job = await RecordMergeCommitAsync(job);
             if (await git.ReleaseAsync(workspace.Root, StepRunner.Worktree(job), job.Branch, job.Base, CancellationToken.None) is { } released)
                 notes.Add(released);
         }
@@ -115,12 +109,15 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
 
     private async Task<Card> RecordMergeCommitAsync(Card job)
     {
-        // A hosted merge may not have reached this checkout, or another change may already follow it.
-        if (job.Stage != Stage.Merged || job.MergeCommit != null || RepoAddress.Of(workspace.Root) != null) return job;
-        var head = await git.RunAsync(workspace.Root, $"rev-parse --verify {job.Base}", CancellationToken.None);
-        var sha = head.Succeeded ? head.Output.Trim() : null;
-        return sha is { Length: Sha1HexLength }
-            ? workspace.Board.UpdateJob(job.Id, card => card.MergeCommit = sha)
+        // A terminal state is not evidence of a merge. Only use a local merge whose second parent
+        // is the exact card tip. A hosted merge may not have reached this checkout.
+        if (job.Ended == null || job.MergeCommit != null || !BoardDefinition.Succeeded(job.Stage) || RepoAddress.Of(workspace.Root) != null) return job;
+        var result = await git.RunAsync(workspace.Root, $"rev-list --parents -1 refs/heads/{job.Base}", CancellationToken.None);
+        if (!result.Succeeded || result.Output.Trim().Split(' ') is not [var merge, _, var parent] || merge.Length != Sha1HexLength)
+            return job;
+        var tip = await git.RunAsync(workspace.Root, $"rev-parse --verify refs/heads/{job.Branch}", CancellationToken.None);
+        return tip.Succeeded && tip.Output.Trim() == parent
+            ? workspace.Board.UpdateJob(job.Id, card => card.MergeCommit = merge)
             : job;
     }
 

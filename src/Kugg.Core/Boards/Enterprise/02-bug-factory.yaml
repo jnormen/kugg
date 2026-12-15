@@ -47,6 +47,7 @@ board: bug-factory
 id: diagnose
 spec:
   id: diagnose
+  retainBranch: false
   name: Establish the baseline
   agents:
     - id: investigator
@@ -70,6 +71,7 @@ board: bug-factory
 id: fix
 spec:
   id: fix
+  retainBranch: false
   name: Correct the cause
   marker: { label: fix, icon: build }
   agents:
@@ -86,6 +88,7 @@ board: bug-factory
 id: checks
 spec:
   id: checks
+  retainBranch: false
   name: Tests & scans
   marker: { label: test, icon: gate }
   agents:
@@ -111,6 +114,7 @@ board: bug-factory
 id: mutation
 spec:
   id: mutation
+  retainBranch: false
   name: Mutation tests
   marker: { label: test, icon: gate }
   whenDisabled: UNMEASURED
@@ -135,6 +139,7 @@ board: bug-factory
 id: verify
 spec:
   id: verify
+  retainBranch: false
   name: Verify the fix
   marker: { label: verify, icon: acceptance }
   instructions: ./instructions/verify.md
@@ -146,9 +151,17 @@ spec:
       measurement: { result: failed, rework: true }
       when: A criterion lacks evidence, the original problem persists or a regression was found.
       to: fix
+    - outcome: ROUTINE
+      measurement: { result: passed }
+      when: All required proof holds on the tested revision. The whole change is contained, reversible, ordinary risk and needs no specialist. No earlier elevated risk applies.
+      to: workspace/dark-factory/review-change
+    - outcome: SYSTEMS
+      measurement: { result: passed }
+      when: All required proof holds including an executed challenge and control. Elevated risk is confined to storage, concurrency, retries, recovery or a compatible API change in one subsystem. No security, financial, migration, other specialist or uncertain impact.
+      to: workspace/dark-factory/review-systems
     - outcome: PASS
       measurement: { result: passed }
-      when: Every criterion holds on the tested commit, including the original failing case or measured issue.
+      when: All required proof holds and the change needs full review, including sensitive, broad or hard-to-classify impact. Use this when neither narrower scope is justified.
       to: workspace/dark-factory/review
 ---
 kind: File
@@ -162,7 +175,7 @@ kind: File
 board: bug-factory
 id: instructions/verify.md
 spec: |
-  Read the investigator's baseline and the fixer's before and after results. Independently try to disprove the fix.
+  Choose an independent case from the agreement before reading the investigator's baseline and the fixer's results.
   For a bug, replay the original trigger and a neighbouring case on the checked revision. Inspect the regression
   assertion and the evidence it failed for the original reason. For an issue, repeat the baseline measurement or
   inspection under comparable conditions and compare it with the agreed threshold. Cite the results in your report.

@@ -6,6 +6,85 @@ namespace Kugg.Dashboard;
 
 internal sealed partial class RunnerQueue
 {
+    private static RunnerCall ConfirmedReport(Waiting waiting, RunnerCall report)
+    {
+        if (report.Error != null) return report;
+        var path = RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id);
+        if (!File.Exists(path))
+        {
+            if (report.PublishedHead != null) throw new InvalidDataException("Prepare the publication before confirming it.");
+            return report;
+        }
+        var saved = RunnerStepFiles.ReadPrepared(path);
+        if (report.PublishedHead != saved.PublishedHead) throw new InvalidDataException("Confirm the prepared commit.");
+        if ((report.Results is { Count: > 0 } || report.Files != null || report.State != null) && ReportDigest(report) != ReportDigest(saved))
+            throw new InvalidDataException("The confirmation must not change the prepared report.");
+        return saved;
+    }
+
+    private static void ValidateReport(Waiting waiting, RunnerCall report)
+    {
+        if (report.Error != null) return;
+        if (report.PublishedHead is { } head && !RunnerMatching.IsValidCommitId(head))
+            throw new InvalidDataException("Invalid commit ID.");
+        var results = report.Results ?? [];
+        var step = waiting.Work.Step;
+        var missing = step.Agents.Select(member => member.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (MemberResult? result in results)
+        {
+            if (result == null || !missing.Remove(result.Member))
+                throw new InvalidDataException("A report must name each assigned member at most once.");
+            if (string.IsNullOrWhiteSpace(result.Outcome) || StepRunner.Chosen(step, result.Outcome) != result.Outcome)
+                throw new InvalidDataException($"Invalid outcome for member '{result.Member}'.");
+            if (string.IsNullOrWhiteSpace(result.Report))
+                throw new InvalidDataException($"Missing report for member '{result.Member}'.");
+        }
+        // A sequential step stops at an implicit ASK. Every other delivery must be complete.
+        var paused = step.Execution != "parallel" && !Workflow.DeclaresAsk(step) &&
+            results.LastOrDefault()?.Outcome == BoardDefinition.Ask &&
+            results.Select(r => r.Member).SequenceEqual(step.Agents.Take(results.Count).Select(m => m.Id));
+        if (missing.Count > 0 && !paused)
+            throw new InvalidDataException($"The report lacks {string.Join(", ", missing)}.");
+    }
+
+    private static StepLease ValidatePublication(Waiting waiting, RunnerCall report, Card job)
+    {
+        var grant = CurrentGrant(waiting, job);
+        if (waiting.Work.Definition.Board.UsesRepository && report.Error == null &&
+            report.PublishedHead == null && job.PublishedHead != null)
+            throw new InvalidDataException("A published card requires a commit in its report.");
+        return grant;
+    }
+
+    public async Task PrepareAsync(string assignment, string lease, RunnerCall report, CancellationToken token)
+    {
+        using var write = await BeginWriteAsync(assignment, lease, token);
+        var waiting = write!.Item;
+        ValidateReport(waiting, report);
+        var job = waiting.Work.Store.Board.Find(waiting.Work.Job.Id)
+            ?? throw new LeaseLostException("The assigned card was removed.");
+        ValidatePublication(waiting, report, job);
+        if (!Shares(report.Home))
+        {
+            if (report.State != null) RunnerStepFiles.ValidateState(job, report.State);
+            RunnerStepFiles.ValidateFiles(waiting.Work, report.Files);
+        }
+        var path = RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id);
+        if (File.Exists(path))
+        {
+            if (ReportDigest(RunnerStepFiles.ReadPrepared(path)) != ReportDigest(report))
+                throw new InvalidDataException("A different report is already prepared.");
+        }
+        else AtomicFile.Write(path, stream =>
+        {
+            JsonSerializer.Serialize(stream, report, BoardJson.Options);
+            CheckBeforeCommit(waiting);
+        }, overwrite: false);
+        // A slow validation or file write may have outlived the grant. Acknowledgement
+        // authorizes publishing, so check the lease and stop once more before returning.
+        lock (_gate) Held(assignment, lease);
+    }
+
     // Hash the submitted call (including its lease), not the prepared payload a
     // confirmation refers to. A replacement runner may confirm on a new lease.
     private static string ReportDigest(RunnerCall call)
@@ -31,25 +110,26 @@ internal sealed partial class RunnerQueue
         lock (_gate) _reported[id] = receipt with { Pending = null };
     }
 
-    public void Report(string assignment, string leaseId, RunnerCall call)
+    public async Task ReportAsync(string assignment, string leaseId, RunnerCall call, CancellationToken token)
     {
         if (call.Assignment != assignment || call.LeaseId != leaseId)
             throw new LeaseLostException("The assignment and lease must match the report.");
         var digest = ReportDigest(call);
-        lock (_gate)
+        for (var attempt = 1; ; attempt++)
         {
-            if (_reported.TryGetValue(assignment, out var saved) && saved.Until > _clock.GetUtcNow())
+            try
             {
-                if (saved.Digest != digest) throw new LeaseLostException("This assignment already accepted a different report or lease.");
+                using var write = await BeginWriteAsync(assignment, leaseId, token, digest);
+                if (write == null) return;
+                var waiting = write.Item;
+                var pending = waiting.ApplyingFiles ? ResumeFiles(waiting, digest) : Accept(waiting, new(digest, call));
+                FinishDelivery(waiting, pending);
                 return;
             }
-            var waiting = Held(assignment, leaseId, reporting: true);
-            if (waiting.ApplyingFiles)
+            catch (BoardStore.BusyException) when (attempt < 200)
             {
-                FinishDelivery(waiting, ResumeFiles(waiting, digest));
-                return;
+                await Task.Delay(50, token);
             }
-            FinishDelivery(waiting, Accept(waiting, new(digest, call)));
         }
     }
 
@@ -110,20 +190,21 @@ internal sealed partial class RunnerQueue
         var report = ConfirmedReport(waiting, delivery.Call);
         ValidateReport(waiting, report);
         var remote = !Shares(report.Home);
-        var now = _clock.GetUtcNow();
         var pending = new PendingRoute(report.Results, report.Error);
-        var receipt = new ReportReceipt(delivery.Digest, now + Lease + Lease, pending);
+        ReportReceipt? receipt = null;
         Guid? recovery = null;
-        work.Store.Board.Update(board =>
+        work.Store.Board.UpdateDelivery(work.Job.Id, board =>
         {
             var job = board.Jobs.Find(card => card.Id == work.Job.Id)
                 ?? throw new LeaseLostException("The assigned card was removed.");
-            var grant = CurrentGrant(waiting, job);
+            var grant = ValidatePublication(waiting, report, job);
             if (remote)
             {
                 if (report.State != null) RunnerStepFiles.MergeState(job, report.State);
                 if (report.Files is { Count: > 0 } files) ApplyFiles(waiting, delivery, files);
             }
+            // A durable journal must finish under the original grant, even after expiry.
+            if (!waiting.ApplyingFiles) CheckBeforeCommit(waiting);
             if (report.Error == null)
             {
                 if (report.PublishedHead != null) job.PublishedHead = report.PublishedHead;
@@ -134,6 +215,9 @@ internal sealed partial class RunnerQueue
 
             // Revoke shared-store writer access, but keep the assignment for startup
             // until the navigator consumes Pending and moves the card atomically.
+            // A long file application must not consume the retry window for a lost acknowledgement.
+            var now = _clock.GetUtcNow();
+            receipt = new ReportReceipt(delivery.Digest, now + Lease + Lease, pending);
             job.Assignment = grant with { LeaseId = null, Expires = null };
             job.Updated = now;
             var receipts = board.ReportReceipts ??= [];
@@ -142,18 +226,22 @@ internal sealed partial class RunnerQueue
             receipts.Add(waiting.Id, receipt);
         });
         waiting.Accepted = true;
-        RememberReceipt(waiting.Id, receipt);
+        RememberReceipt(waiting.Id, receipt!);
         _vault.Remove(recovery);
         RemoveDeliveryFiles(waiting);
         return pending;
     }
 
-    private static void ApplyFiles(Waiting waiting, FileDelivery delivery, IReadOnlyList<RunnerFile> files)
+    private void ApplyFiles(Waiting waiting, FileDelivery delivery, IReadOnlyList<RunnerFile> files)
     {
         if (!waiting.ApplyingFiles)
         {
             RunnerStepFiles.ValidateFiles(waiting.Work, files);
-            AtomicFile.Write(DeliveryPath(waiting), JsonSerializer.Serialize(delivery, BoardJson.Options));
+            AtomicFile.Write(DeliveryPath(waiting), stream =>
+            {
+                JsonSerializer.Serialize(stream, delivery, BoardJson.Options);
+                CheckBeforeCommit(waiting);
+            });
             waiting.ApplyingFiles = true;
         }
         foreach (var file in files) RunnerStepFiles.Save(waiting.Work, file);

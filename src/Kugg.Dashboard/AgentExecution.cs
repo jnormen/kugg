@@ -37,7 +37,7 @@ internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner
         };
         Directory.CreateDirectory(job.Worktree);
         File.WriteAllText(Path.Combine(store.JobDirectory(runId), "feature.md"), spec.Name);
-        store.Board.Update(board => board.Jobs.Add(job));
+        await store.Board.UpdateAsync(board => board.Jobs.Add(job), token);
         try
         {
             if (remote) return new(await RunRemoteAsync(new(definition, job, step, store, key), running, token));
@@ -46,7 +46,7 @@ internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner
         }
         finally
         {
-            store.Board.Update(board => board.Jobs.RemoveAll(card => card.Id == runId));
+            await store.Board.UpdateAsync(board => board.Jobs.RemoveAll(card => card.Id == runId), CancellationToken.None);
             Directory.Delete(store.JobDirectory(runId), recursive: true);
         }
     }

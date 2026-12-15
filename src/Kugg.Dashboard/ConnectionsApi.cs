@@ -51,98 +51,124 @@ internal sealed class ConnectionsApi(DashboardContext context, bool local)
         {
             var input = await JsonSerializer.DeserializeAsync<Request>(request.Body, BoardJson.Options, token)
                 ?? throw new InvalidDataException("Missing request.");
-            if (action == "lookup")
-            {
-                if (!context.Index.Workspaces().Any(w => w.Id == input.Workspace)) return Text(404, "Workspace not found.");
-                try { return Json(new { cloudId = await ConnectionPreview.Local.CloudIdAsync(input.Site ?? "", token) }); }
-                catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or IOException or InvalidDataException)
-                { return Text(400, "Could not look up this Jira Cloud site. Check the URL or enter the Cloud ID manually."); }
-            }
-            SavedConnection item;
-            using (Workspaces.Exclusive())
-            {
-                var ws = context.Index.Workspaces().SingleOrDefault(w => w.Id == input.Workspace)
-                    ?? throw new InvalidDataException("Workspace not found.");
-                if (ws.RepositoryError != null) throw new InvalidDataException("The workspace checkout is unavailable.");
-                var store = ConnectionStore.Read(ws);
-                switch (action)
-                {
-                    case "list":
-                        return Json(new
-                        {
-                            workspace = ws.Name, canTest, usages = Usages(ws).ToList(),
-                            triggers = store.Triggers,
-                            connections = store.Items.Select(i => new { i.Definition, i.Revision, i.Path }),
-                        });
-                    case "trigger-format":
-                    case "trigger-check":
-                    case "trigger-save":
-                        var resource = input.Yaml != null ? TriggerDefinition.Parse(input.Yaml, action == "trigger-format")
-                            : input.Resource ?? throw new InvalidDataException("Missing trigger.");
-                        if (resource.Spec == null) return Text(400, "Missing trigger spec.");
-                        if (resource.Spec.Repository != null)
-                            return Text(400, "Choose the repository on the job, outside the trigger.");
-                        if (action == "trigger-format")
-                            return Json(new { definition = resource, yaml = ConnectionDefinition.Writer.Serialize(resource) });
-                        if (input.Revision != null && resource.Id != input.Id) return Text(400, "The trigger ID cannot change.");
-                        if (action == "trigger-check")
-                        {
-                            resource.Validate(store.Items.Select(i => i.Definition));
-                            return Json(new { rule = resource.Spec.PreviewRule() });
-                        }
-                        store.SaveTrigger(resource, input.Revision);
-                        return Json(new { resource.Id });
-                    case "trigger-delete":
-                        var trigger = store.GetTrigger(input.Id ?? "", input.Revision);
-                        if (input.Name != trigger.Definition.Spec.Name) return Text(409, "Confirm the current trigger name.");
-                        store.DeleteTrigger(trigger);
-                        return Json(new { deleted = true });
-                    case "format":
-                        var parsed = input.Yaml != null ? ConnectionDefinition.ParseDraft(input.Yaml) : input.Definition
-                            ?? throw new InvalidDataException("Missing connection.");
-                        return Json(new { definition = parsed, yaml = ConnectionDefinition.Writer.Serialize(parsed) });
-                    case "save":
-                        var definition = Definition(input);
-                        if (input.Revision != null && definition.Id != input.Id) return Text(400, "The connection ID cannot change.");
-                        store.Save(definition, input.Revision);
-                        return Json(new { definition.Id });
-                    case "decode":
-                        return Json(new { rule = input.Trigger == null ? null : ConnectionRule.Read(input.Trigger) });
-                }
-                item = store.Get(input.Id ?? "", input.Revision);
-                if (action == "disconnect")
-                {
-                    if (input.Name != item.Definition.Spec.Name) return Text(409, "Confirm the current connection name.");
-                    if (Usages(ws).Any(u => u.Rule?.Connection == input.Id))
-                        return Text(409, "Remove this connection’s triggers from published boards and drafts first.");
-                    store.Disconnect(item);
-                    return Json(new { disconnected = true });
-                }
-                if (action == "encode" && input.Rule != null)
-                {
-                    input.Rule.Validate(item.Definition);
-                    // Preserve old inline settings when the user edits filters. The form cannot assign a repository.
-                    var previous = input.Trigger == null ? null : ConnectionRule.Read(input.Trigger);
-                    var updated = input.Rule with { Repository = previous?.Repository };
-                    return Json(new ColumnTrigger { Source = item.Definition.Spec.Provider,
-                        Settings = ConnectionDefinition.Writer.Serialize(updated).TrimEnd() });
-                }
-                if (action != "test") return Text(400, "Unknown connection action.");
-            }
-            // Never hold the workspace lock during network I/O. There is no background client or token cache.
-            try
-            {
-                var matches = await ConnectionPreview.Local.ReadAsync(item.Definition,
-                    input.Rule ?? new(item.Definition.Id), input.Method ?? "", input.ClientId, input.Secret ?? "", token);
-                return Json(new { matches });
-            }
-            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException
-                or InvalidOperationException or FormatException or ArgumentException or IOException)
-            { return Text(502, "Could not read the project. Check the connection, credential and network."); }
+            if (action == "lookup") return await LookupAsync(input, token);
+            if (action != "test")
+                return await Workspaces.ExclusiveAsync(() => Edit(Workspace(input), action, input, canTest), token);
+            var item = await Workspaces.ExclusiveAsync(
+                () => ConnectionStore.Read(Workspace(input)).Get(input.Id ?? "", input.Revision), token);
+            return await TestAsync(item, input, token);
         }
         catch (InvalidDataException e) { return Text(400, e.Message); }
         catch (InvalidOperationException e) { return Text(409, e.Message); }
         catch (Exception e) when (e is JsonException or YamlException or UnauthorizedAccessException or IOException or ArgumentException)
         { return Text(400, "Check the connection fields and workspace files."); }
+    }
+
+    private WorkspaceInfo Workspace(Request input)
+    {
+        var ws = context.Index.Workspaces().SingleOrDefault(w => w.Id == input.Workspace)
+            ?? throw new InvalidDataException("Workspace not found.");
+        if (ws.RepositoryError != null) throw new InvalidDataException("The workspace checkout is unavailable.");
+        return ws;
+    }
+
+    private async Task<(int, string, byte[])> LookupAsync(Request input, CancellationToken token)
+    {
+        if (!context.Index.Workspaces().Any(w => w.Id == input.Workspace)) return Text(404, "Workspace not found.");
+        try { return Json(new { cloudId = await ConnectionPreview.Local.CloudIdAsync(input.Site ?? "", token) }); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or IOException or InvalidDataException)
+        { return Text(400, "Could not look up this Jira Cloud site. Check the URL or enter the Cloud ID manually."); }
+    }
+
+    private static async Task<(int, string, byte[])> TestAsync(SavedConnection item, Request input, CancellationToken token)
+    {
+        // Never hold the workspace lock during network I/O. There is no background client or token cache.
+        try
+        {
+            var matches = await ConnectionPreview.Local.ReadAsync(item.Definition,
+                input.Rule ?? new(item.Definition.Id), input.Method ?? "", input.ClientId, input.Secret ?? "", token);
+            return Json(new { matches });
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException
+            or InvalidOperationException or FormatException or ArgumentException or IOException)
+        { return Text(502, "Could not read the project. Check the connection, credential and network."); }
+    }
+
+    private static (int, string, byte[]) Edit(WorkspaceInfo ws, string action, Request input, bool canTest)
+    {
+        var store = ConnectionStore.Read(ws);
+        switch (action)
+        {
+            case "list":
+                return Json(new
+                {
+                    workspace = ws.Name, canTest, usages = Usages(ws).ToList(),
+                    triggers = store.Triggers,
+                    connections = store.Items.Select(i => new { i.Definition, i.Revision, i.Path }),
+                });
+            case "trigger-format":
+            case "trigger-check":
+            case "trigger-save":
+                return EditTrigger(store, input, action);
+            case "trigger-delete":
+                var trigger = store.GetTrigger(input.Id ?? "", input.Revision);
+                if (input.Name != trigger.Definition.Spec.Name) return Text(409, "Confirm the current trigger name.");
+                store.DeleteTrigger(trigger);
+                return Json(new { deleted = true });
+            case "format":
+                var parsed = input.Yaml != null ? ConnectionDefinition.ParseDraft(input.Yaml) : input.Definition
+                    ?? throw new InvalidDataException("Missing connection.");
+                return Json(new { definition = parsed, yaml = ConnectionDefinition.Writer.Serialize(parsed) });
+            case "save":
+                var definition = Definition(input);
+                if (input.Revision != null && definition.Id != input.Id) return Text(400, "The connection ID cannot change.");
+                store.Save(definition, input.Revision);
+                return Json(new { definition.Id });
+            case "decode":
+                return Json(new { rule = input.Trigger == null ? null : ConnectionRule.Read(input.Trigger) });
+        }
+        return EditSaved(ws, store, input, action);
+    }
+
+    private static (int, string, byte[]) EditTrigger(ConnectionStore store, Request input, string action)
+    {
+        var resource = input.Yaml != null ? TriggerDefinition.Parse(input.Yaml, action == "trigger-format")
+            : input.Resource ?? throw new InvalidDataException("Missing trigger.");
+        if (resource.Spec == null) return Text(400, "Missing trigger spec.");
+        if (resource.Spec.Repository != null)
+            return Text(400, "Choose the repository on the job, outside the trigger.");
+        if (action == "trigger-format")
+            return Json(new { definition = resource, yaml = ConnectionDefinition.Writer.Serialize(resource) });
+        if (input.Revision != null && resource.Id != input.Id) return Text(400, "The trigger ID cannot change.");
+        if (action == "trigger-check")
+        {
+            resource.Validate(store.Items.Select(i => i.Definition));
+            return Json(new { rule = resource.Spec.PreviewRule() });
+        }
+        store.SaveTrigger(resource, input.Revision);
+        return Json(new { resource.Id });
+    }
+
+    private static (int, string, byte[]) EditSaved(WorkspaceInfo ws, ConnectionStore store, Request input, string action)
+    {
+        var item = store.Get(input.Id ?? "", input.Revision);
+        if (action == "disconnect")
+        {
+            if (input.Name != item.Definition.Spec.Name) return Text(409, "Confirm the current connection name.");
+            if (Usages(ws).Any(u => u.Rule?.Connection == input.Id))
+                return Text(409, "Remove this connection’s triggers from published boards and drafts first.");
+            store.Disconnect(item);
+            return Json(new { disconnected = true });
+        }
+        if (action == "encode" && input.Rule != null)
+        {
+            input.Rule.Validate(item.Definition);
+            // Preserve old inline settings when the user edits filters. The form cannot assign a repository.
+            var previous = input.Trigger == null ? null : ConnectionRule.Read(input.Trigger);
+            var updated = input.Rule with { Repository = previous?.Repository };
+            return Json(new ColumnTrigger { Source = item.Definition.Spec.Provider,
+                Settings = ConnectionDefinition.Writer.Serialize(updated).TrimEnd() });
+        }
+        return Text(400, "Unknown connection action.");
     }
 }

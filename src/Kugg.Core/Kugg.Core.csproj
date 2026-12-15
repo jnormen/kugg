@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Kugg.Dashboard" />
+    <InternalsVisibleTo Include="Kugg.Postgres" />
+    <InternalsVisibleTo Include="Kugg.Server" />
     <InternalsVisibleTo Include="Kugg.Runner" />
     <InternalsVisibleTo Include="Kugg.ServiceDefaults" />
     <InternalsVisibleTo Include="kugg" />
@@ -27,6 +29,8 @@
     <!-- The board template is embedded. A workspace's first board is made from it, and the
          workspace edits its own copy. -->
     <EmbeddedResource Include="Boards\Template\**\*.yaml;Boards\Template\**\*.yml" LogicalName="BoardTemplate/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Boards\Compatibility.json" LogicalName="BoardCompatibility.json" />
+    <EmbeddedResource Include="Boards\Frontend\*.yaml" LogicalName="FrontendMembers/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Boards\Enterprise\*.yaml" LogicalName="EnterpriseTemplate/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Boards\Template\**\*.md" LogicalName="BoardAsset/dark-factory/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\docs\factory.schema.yaml" LogicalName="BoardAsset/dark-factory/step-reference.yaml" />

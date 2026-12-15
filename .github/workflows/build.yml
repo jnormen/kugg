@@ -148,7 +148,7 @@ jobs:
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.version=$KUGG_VERSION" -t "$image" .
           test "$(docker image inspect "$image" --format '{{.Architecture}}')" = "$ARCH"
-          docker run -d --name kugg -p 127.0.0.1:5171:5171 "$image"
+          docker run -d --name kugg --env KUGG_LOCAL_SESSION="$(tr -d '-' < /proc/sys/kernel/random/uuid)" -p 127.0.0.1:5171:5171 "$image"
           trap 'docker logs kugg; docker rm -fv kugg' EXIT
           curl -fsS --retry 10 --retry-delay 2 --retry-all-errors -o instance.json http://127.0.0.1:5171/api/instance
           jq -e --arg v "$KUGG_VERSION" '.version == $v and .container == true and .ownRunner == false' instance.json

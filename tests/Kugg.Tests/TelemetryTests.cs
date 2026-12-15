@@ -129,6 +129,38 @@ public sealed class TelemetryTests : IDisposable
         Assert.Equal(status, run.Status);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AgentCli_TemporaryProgressWriteFailureDoesNotAbortTheAgent(bool failAtEnd)
+    {
+        var bin = Directory.CreateDirectory(Path.Combine(_root, "bin")).FullName;
+        var script = Path.Combine(bin, OperatingSystem.IsWindows() ? "claude.cmd" : "claude");
+        File.WriteAllText(script, OperatingSystem.IsWindows()
+            ? "@echo off\r\necho {\"type\":\"result\",\"is_error\":false}\r\n"
+            : "#!/bin/sh\necho '{\"type\":\"result\",\"is_error\":false}'\n");
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var run = new StepRun { Step = "weave" };
+        StepRun? saved = null;
+        void Save(StepRun snapshot)
+        {
+            if (failAtEnd && snapshot.Ended != null) throw new UnauthorizedAccessException("Final save denied");
+            if (!failAtEnd && snapshot.Ended == null) throw new IOException("Board is locked");
+            saved = snapshot;
+        }
+        var log = Path.Combine(_root, "logs", "weave");
+        var exit = await new AgentCli("claude", ProcessRunner.WithFirstOnPath(bin)).RunAsync(new()
+        {
+            Role = "weaver", PromptFile = Path.Combine(_root, "task.md"), WorkingDirectory = _root,
+            LogBase = log, Timeout = TimeSpan.FromMinutes(1), QuietLimit = TimeSpan.FromMinutes(1),
+        }, run, Save, TestContext.Current.CancellationToken);
+        Assert.Equal(0, exit);
+        Assert.Equal(StepStatus.Done, run.Status);
+        Assert.NotNull(run.Ended);
+        Assert.Equal(failAtEnd ? StepStatus.Running : StepStatus.Done, saved?.Status);
+        Assert.Contains("Progress save delayed", File.ReadAllText(log + ".log"));
+    }
+
     [Fact]
     public async Task AgentCli_StopsAStepThatGoesQuiet_AsStalled()
     {
@@ -266,7 +298,8 @@ public sealed class TelemetryTests : IDisposable
             Assert.Equal("🦆", custom.GetProperty("icon").GetString());
             Assert.True(columns["Ask the owner"].GetProperty("highlight").GetBoolean());
             var steps = custom.GetProperty("steps").EnumerateArray().Select(s => s.GetString()!).ToList();
-            Assert.Equal(["Review", "Documentation"], steps.Select(s => repo.GetProperty("stepDefinitions").GetProperty(s).GetProperty("name").GetString()));
+            Assert.Equal(["Change review", "Systems review", "Review", "Documentation"],
+                steps.Select(s => repo.GetProperty("stepDefinitions").GetProperty(s).GetProperty("name").GetString()));
         }
         finally
         {
@@ -289,6 +322,39 @@ public sealed class TelemetryTests : IDisposable
 
         Assert.Equal(200, status);
         Assert.Equal("[earlier output left out]\n" + suffix, new System.Text.UTF8Encoding(false, true).GetString(body));
+    }
+
+    private sealed class SnapshotClock : TimeProvider
+    {
+        public long Timestamp { get; set; }
+        public override long GetTimestamp() => Timestamp;
+    }
+
+    [Fact]
+    public async Task LargeBoardBroadcastReconnectAndOldRevisionUseTheLatestScopeSnapshot()
+    {
+        BoardInstaller.Create(_root, "sample");
+        var storage = CardStore.Runtime(_root, "sample");
+        storage.Board.Update(board => board.Jobs.Add(new Card
+        {
+            Id = "001", Title = new string('a', 5 * 1024 * 1024), Base = "main", Branch = "work"
+        }));
+        var clock = new SnapshotClock();
+        using var boards = new BoardsApi(new DashboardContext("http://localhost/", _root, new BoardIndex(_root, () => [])), clock: clock);
+        using var changes = new BoardChanges(null!);
+        var token = TestContext.Current.CancellationToken;
+        var first = (await boards.SnapshotAsync(changes.Revision, changes, token)).Item3;
+        Assert.True(first.Length > 4 * 1024 * 1024);
+        Assert.Same(first, (await boards.SnapshotAsync(changes.Revision, changes, token)).Item3);
+        Assert.Same(first, (await boards.SnapshotAsync(null, changes, token)).Item3);
+        Assert.Same(first, (await boards.SnapshotAsync(changes.Revision - 1, changes, token)).Item3);
+        storage.Board.UpdateJob("001", card => card.Title = "Changed");
+        changes.Invalidate();
+        var latest = (await boards.SnapshotAsync(changes.Revision - 1, changes, token)).Item3;
+        Assert.Contains("Changed", System.Text.Encoding.UTF8.GetString(latest));
+        Assert.Same(latest, (await boards.SnapshotAsync(null, changes, token)).Item3);
+        clock.Timestamp += clock.TimestampFrequency;
+        Assert.NotSame(latest, (await boards.SnapshotAsync(null, changes, token)).Item3);
     }
 
     [Fact]

@@ -26,6 +26,11 @@ public sealed class ParallelTestFramework : XunitTestFramework
 
     private sealed class Discoverer(IXunitTestAssembly assembly) : XunitTestFrameworkDiscoverer(assembly)
     {
+        // A PostgreSQL run installs one process-wide provider for the selected
+        // scenarios. Keep ordinary file tests in their usual parallel collections.
+        private readonly XunitTestCollection? _postgres = TestHome.Postgres == null ? null :
+            new(assembly, typeof(StorageRegressionCollection), true, nameof(StorageRegressionCollection));
+
         protected override ValueTask<bool> FindTestsForMethod(IXunitTestMethod testMethod, ITestFrameworkDiscoveryOptions discoveryOptions,
             Func<ITestCase, ValueTask<bool>> discoveryCallback)
         {
@@ -33,7 +38,10 @@ public sealed class ParallelTestFramework : XunitTestFramework
             if (type.GetCustomAttributes(inherit: true).Any(a => a.GetType().Name.StartsWith("CollectionAttribute", StringComparison.Ordinal)))
                 return base.FindTestsForMethod(testMethod, discoveryOptions, discoveryCallback);
 
-            var collection = new XunitTestCollection(TestAssembly, null, false, $"{type.FullName}.{testMethod.MethodName}");
+            var collection = _postgres != null && testMethod.Method.GetCustomAttributes<TraitAttribute>()
+                .Any(trait => trait is { Name: "Storage", Value: "Regression" })
+                ? _postgres
+                : new XunitTestCollection(TestAssembly, null, false, $"{type.FullName}.{testMethod.MethodName}");
             var own = new XunitTestMethod(new XunitTestClass(type, collection), testMethod.Method, testMethod.TestMethodArguments);
             return base.FindTestsForMethod(own, discoveryOptions, discoveryCallback);
         }

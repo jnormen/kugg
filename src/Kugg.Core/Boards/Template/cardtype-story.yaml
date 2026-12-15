@@ -3,6 +3,7 @@ board: dark-factory
 id: story
 spec:
   id: story
+  aliases: [feature, feat]
   name: Story
   fields:
     - id: title

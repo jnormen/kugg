@@ -27,6 +27,13 @@ internal sealed class CardTypeDefinition
 
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
+    // Missing means the historic shorthand for this ID. An explicit empty list removes it.
+    private List<string>? _aliases;
+    public List<string> Aliases
+    {
+        get => _aliases ??= [.. BoardCompatibility.Defaults.CardTypeAliases.GetValueOrDefault(Id) ?? []];
+        set => _aliases = value;
+    }
     public List<Field> Fields { get; set; } = [];
 
     public static Dictionary<string, CardTypeDefinition> LoadAll(BoardDefinition board)
@@ -40,7 +47,29 @@ internal sealed class CardTypeDefinition
             type.Validate(board, id);
             result.Add(id, type);
         }
+        ValidateAliases(result.Values);
         return result;
+    }
+
+    internal static void ValidateAliases(IEnumerable<CardTypeDefinition> types)
+    {
+        var aliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var type in types)
+        {
+            foreach (var alias in type.Aliases)
+                if (!BoardDefinition.IsId(alias) || !aliases.Add(alias))
+                    throw new InvalidDataException($"Invalid or repeated alias '{alias}' for card type '{type.Id}'.");
+        }
+    }
+
+    internal static string? Resolve(string id, IReadOnlyDictionary<string, CardTypeDefinition>? types)
+    {
+        if (types is not { Count: > 0 })
+            return BoardCompatibility.Defaults.CardTypeAliases.FirstOrDefault(pair =>
+                pair.Key.Equals(id, StringComparison.OrdinalIgnoreCase) || pair.Value.Contains(id, StringComparer.OrdinalIgnoreCase)).Key;
+        if (types.ContainsKey(id)) return id;
+        return types.Values.FirstOrDefault(type => type.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.Id
+            ?? types.Values.FirstOrDefault(type => type.Aliases.Contains(id, StringComparer.OrdinalIgnoreCase))?.Id;
     }
 
     internal static IEnumerable<string> Files(string boardFolder)

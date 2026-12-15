@@ -8,6 +8,12 @@ description: Implement and verify features or fixes in the Kugg source repositor
 Find the public entry point and an existing test that reaches the reported behaviour.
 Use the requested outcome or the incident's reproduction to establish what that test should observe.
 
+For a review, trace each durable value from its production writer to its reader and through restart.
+Check whether a test supplies a value that the real caller never writes. Compare limits and deadlines
+across the client, server, proxy and storage. Follow a polling cycle with several runners and tabs,
+including an idle cycle and a lost response. Label measured results, code observations and estimates
+separately. Check the same paths against the factory contract and the shared-server plan.
+
 - **Dashboard.** Start in `tests/Kugg.Browser.Tests/Workflow`. Its browser fixture launches the server built from this checkout in an isolated home. For a state transition, exercise the action and assert what the user sees next. For example, a test of a silent runner needs to observe the already-open view as time passes.
 - **Runner or workflow protocol.** Trace the operation through its caller in the CLI, MCP or server. Use the custom-board and recovery cases described in the root contract. Treat a failing test that only uses the shipped board as a reason to check whether the defect belongs in that board's YAML or skills.
 - **Shipped defaults.** Inspect the member's primary skill, assigned guidelines, column instructions and any Enterprise override. Use the installed-board tests to check the instructions a worker actually receives. For behaviour claims about the model, distinguish a scripted route test from an observed agent run.

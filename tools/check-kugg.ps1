@@ -1,4 +1,4 @@
-param([switch]$Dashboard)
+param([switch]$Dashboard, [switch]$FullEdge)
 
 $ErrorActionPreference = 'Stop'
 $previousChannel = $env:PW_CHANNEL
@@ -14,9 +14,21 @@ try {
     dotnet test --solution Kugg.slnx -c Release --no-build
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    if ($Dashboard) {
+    if ($Dashboard -or $FullEdge) {
         $env:PW_CHANNEL = 'msedge'
-        dotnet run --project tests/Kugg.Browser.Tests -c Release --no-build
+        $selection = @()
+        if (!$FullEdge) {
+            # One case per browser integration. Keep normal CI and the Chrome run above unfiltered here.
+            $selection = @(
+                '--minimum-expected-tests', '5', '--filter-query'
+                '/Kugg.Browser.Tests/*/LiveBoardTests/ExpiredSessionOffersSignInAndReloadsTheSameWorkspace'
+                '/Kugg.Browser.Tests/*/LiveBoardTests/TwoDashboardsStayIdleAndCatchUpAfterADisconnect'
+                '/Kugg.Browser.Tests/*/WorkspaceNavigationTests/EditorCanRemoveAnInstructionFromADraftAndDiscardTheRemoval'
+                '/Kugg.Browser.Tests/*/SkillsLibraryTests/SkillsLibrarySupportsFoldersSubagentFrontmatterUploadsAndExpertsOnlyConsultation'
+                '/Kugg.Browser.Tests/*/MermaidDiagramTests/HandbookRendersOfflineOnDemandAndRedrawsWhenTheThemeChanges'
+            )
+        }
+        dotnet test --project tests/Kugg.Browser.Tests -c Release --no-build @selection
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 }

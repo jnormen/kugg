@@ -3,6 +3,27 @@ using System.Text.Json;
 
 namespace Kugg.Evaluation;
 
+internal sealed class TemporaryRepository : IDisposable
+{
+    private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("kugg-eval-");
+    public string Folder => root.FullName;
+
+    public void Dispose()
+    {
+        // Git for Windows marks loose objects read-only. Stay inside this fixture's own tree.
+        if (OperatingSystem.IsWindows())
+        {
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false
+            };
+            foreach (var file in root.EnumerateFiles("*", options))
+                if (file.IsReadOnly) file.IsReadOnly = false;
+        }
+        root.Delete(true);
+    }
+}
+
 internal sealed record Fixture(string Repo, string Base, string Head, string Tests, string Before, string Probe)
 {
     internal const string Contract = """

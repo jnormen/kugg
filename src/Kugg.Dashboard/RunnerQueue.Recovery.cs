@@ -19,71 +19,73 @@ internal sealed partial class RunnerQueue
         (!call.Team && call.CanPublish && call.Repositories != null && call.RecoveryKeyId == card.Recovery.KeyId);
 
     // Check ownership twice. A stop or a new lease can race a slow file write.
-    internal void SaveRecovery(string assignment, string lease, RunnerCall call)
+    internal async Task SaveRecoveryAsync(string assignment, string lease, RunnerCall call, CancellationToken token)
     {
         var packet = call.Recovery;
         packet?.Validate();
         if (packet == null && call.RecoveryStatus is not ("skipped" or "restored" or "local"))
             throw new InvalidDataException("Missing recovery data.");
-        lock (_gate) VerifyWriter();
+        using (var write = await BeginWriteAsync(assignment, lease, token))
+            VerifyWriter(write!.Item, call);
         var id = Guid.NewGuid();
-        var saving = packet is { Ciphertext.Length: > 0 };
-        if (saving) _vault.Write(id, packet!);
-        Guid? remove = null;
-        try
-        {
-            lock (_gate)
-            {
-                var waiting = VerifyWriter();
-                var work = waiting.Work;
-                work.Store.Board.UpdateJob(work.Job.Id, job =>
-                {
-                    // Even under one lease, a timed-out upload can arrive after a later save.
-                    if (job.Assignment is not { } current || current.LeaseId != lease || current.RecoverySequence >= call.RecoverySequence)
-                        throw new LeaseLostException("Recovery upload superseded.");
-                    job.Assignment = current with { RecoverySequence = call.RecoverySequence };
-                    if (packet == null)
-                    {
-                        job.RecoveryStatus = call.RecoveryStatus;
-                        return;
-                    }
-                    if (packet.Visit != job.Progress.Visit ||
-                        (job.PublishedHead != null && packet.BaseHead != job.PublishedHead))
-                        throw new InvalidDataException("Recovery point has a different base or visit.");
-                    remove = job.Recovery?.Id;
-                    job.Recovery = saving ? new(id, waiting.RecoveryKeyId!, packet.BaseHead, job.Progress.Board,
-                        work.Step.Id, _clock.GetUtcNow()) : null;
-                    job.RecoveryStatus = saving ? "saved" : "clean";
-                });
-            }
-        }
+        if (packet is { Ciphertext.Length: > 0 }) _vault.Write(id, packet);
+        Guid? remove;
+        try { remove = await CommitRecoveryAsync(assignment, lease, call, id, token); }
         catch
         {
-            if (saving) _vault.Remove(id);
+            if (packet is { Ciphertext.Length: > 0 }) _vault.Remove(id);
             throw;
         }
         _vault.Remove(remove);
+    }
 
-        Waiting VerifyWriter()
+    private async Task<Guid?> CommitRecoveryAsync(string assignment, string lease, RunnerCall call, Guid id, CancellationToken token)
+    {
+        for (var attempt = 0; ; attempt++)
         {
-            var waiting = Held(assignment, lease);
-            if (waiting.RecoveryKeyId == null || call.RecoveryKeyId != waiting.RecoveryKeyId ||
-                Target(call).Id != waiting.RunnerId || File.Exists(RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id)))
-                throw new LeaseLostException("Recovery is unavailable for this attempt.");
-            return waiting;
+            using (var write = await BeginWriteAsync(assignment, lease, token))
+            {
+                var waiting = write!.Item;
+                VerifyWriter(waiting, call);
+                var work = waiting.Work;
+                Guid? remove = null;
+                if (work.Store.Board.TryUpdateJob(work.Job.Id, job => remove = SaveRecovery(waiting, job, call, id), attempt) != null)
+                    return remove;
+            }
+            await Task.Delay(50, token);
         }
     }
 
-    private void ClearRecovery(StepWork work)
+    private Guid? SaveRecovery(Waiting waiting, Card job, RunnerCall call, Guid id)
     {
-        var current = work.Store.Board.Find(work.Job.Id);
-        if (current?.Recovery == null && current?.RecoveryStatus == null) return;
-        work.Store.Board.UpdateJob(work.Job.Id, job =>
+        var packet = call.Recovery;
+        // Even under one lease, a timed-out upload can arrive after a later save.
+        var current = CurrentGrant(waiting, job);
+        CheckBeforeCommit(waiting);
+        if (current.RecoverySequence >= call.RecoverySequence)
+            throw new LeaseLostException("Recovery upload superseded.");
+        job.Assignment = current with { RecoverySequence = call.RecoverySequence };
+        if (packet == null)
         {
-            job.Recovery = null;
-            job.RecoveryStatus = null;
-        });
-        _vault.Remove(current.Recovery?.Id);
+            job.RecoveryStatus = call.RecoveryStatus;
+            return null;
+        }
+        if (packet.Visit != job.Progress.Visit ||
+            (job.PublishedHead != null && packet.BaseHead != job.PublishedHead))
+            throw new InvalidDataException("Recovery point has a different base or visit.");
+        var remove = job.Recovery?.Id;
+        var saving = packet.Ciphertext.Length > 0;
+        job.Recovery = saving ? new(id, waiting.RecoveryKeyId!, packet.BaseHead, job.Progress.Board,
+            waiting.Work.Step.Id, _clock.GetUtcNow()) : null;
+        job.RecoveryStatus = saving ? "saved" : "clean";
+        return remove;
+    }
+
+    private static void VerifyWriter(Waiting waiting, RunnerCall call)
+    {
+        if (waiting.RecoveryKeyId == null || call.RecoveryKeyId != waiting.RecoveryKeyId ||
+            Target(call).Id != waiting.RunnerId || File.Exists(RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id)))
+            throw new LeaseLostException("Recovery is unavailable for this attempt.");
     }
 }
 
@@ -98,7 +100,7 @@ internal sealed class RecoveryVault(string folder)
     public void Write(Guid id, RecoveryPacket packet)
     {
         Directory.CreateDirectory(folder);
-        AtomicFile.Write(FileOf(id), JsonSerializer.Serialize(packet, BoardJson.Options));
+        AtomicFile.Write(FileOf(id), stream => JsonSerializer.Serialize(stream, packet, BoardJson.Options));
     }
 
     public RecoveryPacket Read(RecoveryPoint point, DateTimeOffset now)

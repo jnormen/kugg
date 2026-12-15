@@ -5,6 +5,7 @@ spec:
   id: spec
   name: Specification
   marker: { label: spec, icon: spec }
+  retainBranch: false
   agents:
     - id: spec-writer
       skill: workflow/spec

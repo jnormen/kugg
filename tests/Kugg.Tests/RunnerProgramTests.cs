@@ -58,6 +58,8 @@ public sealed class RunnerProgramTests
         await using var receiver = await OtlpReceiver.StartAsync(TestContext.Current.CancellationToken);
         OtlpReceiver.Configure(start, receiver.Endpoint);
         start.Environment["OTEL_EXPORTER_OTLP_HEADERS"] = "x-test=runner-only";
+        start.Environment["KUGG_TOKEN_FILE"] = Path.Combine(home, "runner-only.token");
+        start.Environment["IDENTITY__CLIENTSECRET"] = "test-runner-only";
         using var runner = Process.Start(start)!;
         var transcript = Transcript(runner);
         try

@@ -3,6 +3,7 @@ board: bug-factory
 id: bug
 spec:
   id: bug
+  aliases: [fix, defect]
   name: Bug
   fields:
     - id: title
@@ -29,6 +30,7 @@ board: bug-factory
 id: issue
 spec:
   id: issue
+  aliases: [improvement, debt]
   name: Issue
   fields:
     - id: title

@@ -27,6 +27,11 @@ internal sealed record StoredCard(BoardSource Source, BoardRuntime Store, Card J
 /// that serves the whole factory folder. A workspace without a checkout is read through its own folder.</param>
 internal sealed class BoardIndex(string homeRepo, Func<IReadOnlyList<RegisteredRepo>> registered, Func<IReadOnlyList<WorkspaceInfo>>? workspaces = null)
 {
+    // Resolve the caller on each request. Startup and recovery use an unrestricted index.
+    internal Func<IReadOnlySet<string>?>? Visibility { private get; init; }
+    internal IReadOnlySet<string>? VisibleWorkspaces => Visibility?.Invoke();
+    internal bool VisibilityConfigured => Visibility != null;
+
     /// <summary>The workspaces shown: those of the repositories here, and <c>workspaces</c>.</summary>
     public IReadOnlyList<WorkspaceInfo> Workspaces() => [.. Checkouts().Workspaces];
 
@@ -36,7 +41,9 @@ internal sealed class BoardIndex(string homeRepo, Func<IReadOnlyList<RegisteredR
         var (shown, checkouts) = Checkouts();
         return [.. shown.SelectMany(workspace =>
         {
+            // Anchor shared board reads to the authorized workspace even if an administrator moves a checkout.
             var through = workspace.RepositoryRoot is { } checkout ? RepoRegistry.Describe(checkout)
+                : VisibilityConfigured ? new RegisteredRepo(workspace.Id, workspace.Name, workspace.Folder)
                 : checkouts.GetValueOrDefault(workspace.Id) ?? new RegisteredRepo(workspace.Id, workspace.Name, workspace.Folder);
             return Kugg.Boards.Workspaces.Boards(workspace).Select(key => new BoardSource(through, key, workspace));
         })];
@@ -45,6 +52,7 @@ internal sealed class BoardIndex(string homeRepo, Func<IReadOnlyList<RegisteredR
     /// <summary>The workspaces shown, in display order, and the checkout here each one's boards are read through.</summary>
     private (IEnumerable<WorkspaceInfo> Workspaces, Dictionary<string, RegisteredRepo> Through) Checkouts()
     {
+        var allowed = VisibleWorkspaces;
         var home = RepoRegistry.Describe(homeRepo);
         var repos = registered().Append(home)
             .DistinctBy(r => r.Id).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
@@ -53,6 +61,7 @@ internal sealed class BoardIndex(string homeRepo, Func<IReadOnlyList<RegisteredR
         var checkouts = repos.GroupBy(r => r.Workspace!.Id)
             .ToDictionary(g => g.Key, g => g.FirstOrDefault(r => r.Repo.Id == home.Id).Repo ?? g.First().Repo);
         var shown = repos.Select(r => r.Workspace!).Concat(workspaces?.Invoke() ?? []).DistinctBy(t => t.Id);
+        if (allowed != null) shown = shown.Where(w => allowed.Contains(w.Id));
         return (Kugg.Boards.Workspaces.InDisplayOrder(shown), checkouts);
     }
 
@@ -79,6 +88,27 @@ internal sealed class BoardIndex(string homeRepo, Func<IReadOnlyList<RegisteredR
                 return [];
             }
         }).ToLookup(c => c.BoardId, c => c.Card);
+
+    internal static async Task<ILookup<string, StoredCard>> CardsByBoardAsync(IEnumerable<BoardSource> boards,
+        IDictionary<string, string> errors, CancellationToken token)
+    {
+        var cards = new List<StoredCard>();
+        foreach (var source in boards)
+        {
+            token.ThrowIfCancellationRequested();
+            var store = source.Open();
+            try
+            {
+                var state = await store.Board.ReadAsync(token);
+                cards.AddRange(state.Jobs.Select(job => new StoredCard(source, store, job)));
+            }
+            catch (Exception e) when (e is JsonException or IOException)
+            {
+                errors[source.Id] = $"Could not read the board: {e.Message}";
+            }
+        }
+        return cards.ToLookup(card => card.Source.IdOf(card.Job.Workflow?.CurrentWorkspace ?? card.Source.BoardKey));
+    }
 
     /// <summary>The cards on a board now, those that moved here from another board included.</summary>
     public IReadOnlyList<StoredCard> CardsOn(BoardSource board, out string? error)

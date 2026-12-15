@@ -1,0 +1,64 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+
+namespace Kugg.Engine;
+
+internal sealed class PostgresStorage : ISharedStorage, IDisposable
+{
+    private readonly NpgsqlDataSource _pool;
+    private readonly PooledDbContextFactory<CardDatabase> _contexts;
+
+    private PostgresStorage(string connection)
+    {
+        _pool = NpgsqlDataSource.Create(connection);
+        _contexts = new(new DbContextOptionsBuilder<CardDatabase>().UseNpgsql(_pool).Options);
+    }
+
+    internal static PostgresStorage UsePostgres(string connectionString)
+    {
+        if (BoardStorage.Shared != null) throw new InvalidOperationException("A board database is already active.");
+        var storage = new PostgresStorage(connectionString);
+        try
+        {
+            using var db = storage.Connect();
+            db.Initialize();
+            BoardStorage.Shared = storage;
+            return storage;
+        }
+        catch
+        {
+            storage.Dispose();
+            throw;
+        }
+    }
+
+    internal CardDatabase Connect() => _contexts.CreateDbContext();
+    public IBoardStorage Open(string workspace, string board) => new PostgresBoard(this, workspace, board);
+
+    // One pending invalidation per board. A second commit changes the token, so the
+    // acknowledgement of a prior send cannot swallow the newer state.
+    public async Task<Guid[]> PendingChangesAsync(CancellationToken token)
+    {
+        await using var db = Connect();
+        return await db.Database.SqlQueryRaw<Guid>("SELECT revision FROM kugg.changes").ToArrayAsync(token);
+    }
+
+    public async Task AcknowledgeAsync(Guid[] changes, CancellationToken token)
+    {
+        await using var db = Connect();
+        await db.Database.ExecuteSqlAsync($"DELETE FROM kugg.changes WHERE revision = ANY ({changes})", token);
+    }
+
+    internal bool Ready()
+    {
+        using var db = Connect();
+        return db.Database.CanConnect();
+    }
+
+    public void Dispose()
+    {
+        if (ReferenceEquals(BoardStorage.Shared, this)) BoardStorage.Shared = null;
+        _pool.Dispose();
+    }
+}

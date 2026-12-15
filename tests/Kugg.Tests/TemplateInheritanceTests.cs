@@ -106,7 +106,7 @@ public sealed class TemplateInheritanceTests
                 read = Task.Run(() =>
                 {
                     started.Set();
-                    return api.List();
+                    return api.ListAsync(TestContext.Current.CancellationToken);
                 }, TestContext.Current.CancellationToken);
                 Assert.True(started.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
                 FirstStart.Refresh(ws);

@@ -5,6 +5,7 @@ spec:
   id: build
   name: Implementation
   marker: { label: build, icon: build }
+  retainBranch: false
   agents:
     - id: builder
       skill: workflow/build

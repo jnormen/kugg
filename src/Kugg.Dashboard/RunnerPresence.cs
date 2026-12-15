@@ -40,17 +40,19 @@ internal sealed class RunnerPresence
     internal int OnlineCount(DateTimeOffset now) =>
         _runners.Values.Count(runner => runner.ActivePolls > 0 || runner.LastSeen >= now - OnlineRunnerWindow);
 
-    public (List<RunnerInfo> Runners, List<RunnerCall> OnlineCalls) Snapshot(DateTimeOffset now)
+    public (List<RunnerInfo> Runners, List<RunnerCall> OnlineCalls) Snapshot(DateTimeOffset now, IReadOnlySet<string>? scope = null)
     {
         Prune(now);
         var onlineCutoff = now - OnlineRunnerWindow;
         var ordered = _runners.Values
+            .Where(item => scope == null || item.LastCall.AllowedWorkspaces?.Overlaps(scope) == true)
             .Select(runner => (Runner: runner, Online: runner.ActivePolls > 0 || runner.LastSeen >= onlineCutoff))
             .OrderByDescending(entry => entry.Online)
             .ThenByDescending(entry => entry.Runner.LastSeen)
             .ToList();
         var onlineCalls = ordered.Where(entry => entry.Online).Select(entry => entry.Runner.LastCall).ToList();
-        var infos = ordered.Select(entry => BuildInfo(entry.Runner, entry.Online)).ToList();
+        var infos = ordered.Select(entry => BuildInfo(entry.Runner, entry.Online))
+            .Select(info => scope == null ? info : info with { Owners = [], Repositories = [] }).ToList();
         return (infos, onlineCalls);
     }
 

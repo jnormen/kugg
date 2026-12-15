@@ -14,7 +14,7 @@ namespace Kugg.Tests;
 /// <summary>A server that hands out its cards' steps, and a runner that does them with the real step
 /// code and the test's agent. Both work in the test's one Kugg folder; the last tests are a
 /// runner that says it works in another, so the card and its files travel in the report.</summary>
-public sealed class RemoteRunnerTests
+public sealed partial class RemoteRunnerTests
 {
     /// <summary>The runner's agent CLI: each run writes the next report and outcome of its script.</summary>
     private sealed class ScriptedAgent(params (string Report, string Outcome)[] script) : IAgentRunner
@@ -159,6 +159,7 @@ public sealed class RemoteRunnerTests
     }
 
     [Fact]
+    [Trait("Storage", "Regression")]
     public async Task RunnerRetriesTheAcceptedReportAcrossServerRestartWithoutAnotherInvocation()
     {
         using var sample = await SampleRepository.CreateAsync(("outline", "done"));
@@ -249,6 +250,9 @@ public sealed class RemoteRunnerTests
     public async Task ServerKeepsThePublishedCommitWhenTheStepIsReported_And_DeletesRemoteBranchWhenCardEnds()
     {
         using var sample = await SampleRepository.CreateAsync(("work", "check"), ("check", "done"));
+        var steps = Path.Combine(BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key), "steps");
+        foreach (var stepId in new[] { "work", "check" })
+            File.AppendAllText(Path.Combine(steps, stepId + ".yaml"), "retainBranch: false\n");
         var git = new GitCli(new ProcessRunner());
         var token = TestContext.Current.CancellationToken;
         var remote = Path.Combine(sample.Root, "origin.git");
@@ -271,6 +275,7 @@ public sealed class RemoteRunnerTests
         }, http);
         Assert.True(await runner.RunOnceAsync(20, token));
         var mid = await UntilAsync(sample, card, job => job.Stage == "check" && job.PublishedHead != null);
+        Assert.True(mid.AllowBranchDeletion);
         Assert.NotNull(mid.PublishedHead);
         Assert.Equal(mid.PublishedHead, (await git.RunAsync(remote, $"rev-parse refs/heads/{mid.Branch}", token)).Output.Trim());
         Assert.True(await runner.RunOnceAsync(20, token));
@@ -687,6 +692,7 @@ public sealed class RemoteRunnerTests
         var version = sut.Files.Where(f => f.Root == RunnerFile.Version).ToDictionary(f => f.Path);
         foreach (var path in new[] { "guidelines/project-stack/detect.py", "guidelines/python/SKILL.md",
                      "guidelines/dotnet/SKILL.md", "guidelines/csharp-15/SKILL.md", "workflow/test-checks/results.py",
+                     "workflow/test-checks/revision.py",
                      "workflow/pr-feedback/review_snapshot.py", "workflow/pr-approve/evidence.py", "review/code-health/measure.py" })
         {
             var content = Convert.FromBase64String(version["skills/" + path].Content);
@@ -699,6 +705,7 @@ public sealed class RemoteRunnerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    [Trait("Storage", "Regression")]
     public async Task RestartFinishesAnInterruptedFileDeltaAndDoesNotApplyItAgain(bool replacedHost)
     {
         using var sample = await SampleRepository.CreateAsync("binder", null, ("collate", "done"));
@@ -728,7 +735,7 @@ public sealed class RemoteRunnerTests
             Directory.CreateDirectory(second);
             var obstacle = Path.Combine(second, "keep");
             File.WriteAllText(obstacle, "blocked");
-            Assert.Throws<IOException>(() => before.Server.Queue.Report(taken.Assignment, taken.LeaseId, confirm));
+            await Assert.ThrowsAsync<IOException>(() => before.Server.Queue.ReportAsync(taken.Assignment, taken.LeaseId, confirm, TestContext.Current.CancellationToken));
             Assert.Equal("first", File.ReadAllText(first));
             Assert.Null(sample.Card(card).PublishedHead);
             Assert.Empty(sample.Card(card).Steps);
@@ -991,6 +998,7 @@ public sealed class RemoteRunnerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    [Trait("Storage", "Regression")]
     public async Task CustomWriteStep_ResumesAfterTimeoutWithUnfinishedWorkPreserved(bool paired)
     {
         using var sample = await SampleRepository.CreateAsync(("craft", "done"));

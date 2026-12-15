@@ -13,6 +13,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1] / "src/Kugg.Core/Boards"
 DETECT = ROOT / "Guidelines/project-stack/detect.py"
 CHECKS = ROOT / "Skills/workflow/test-checks/results.py"
+REVISION = ROOT / "Skills/workflow/test-checks/revision.py"
 CLAIMS = ROOT / "Skills/workflow/pr-approve/evidence.py"
 WATCH = ROOT / "Skills/workflow/pr-approve/review_snapshot.py"
 
@@ -92,6 +93,43 @@ class Project(unittest.TestCase):
         self.invoke(CLAIMS, "visit-1/../review", error=True)
         receipt(6, f"Tested commit: {head}\nReviewed commit: unavailable")
         self.assertEqual(self.invoke(CLAIMS, "visit-6/review")["claims"]["visit-6/review"], "absent or ambiguous")
+
+    def test_revision_tracks_merge_base_both_rename_paths_and_stale_evidence(self):
+        source = self.write("original.txt", "example\n")
+        start = self.commit()
+        self.write("upstream.txt")
+        base = self.commit()
+        self.git("checkout", "-q", "--detach", start)
+        source.rename(self.root / "new name.txt")
+        head = self.commit()
+        self.git("config", "diff.external", "false")
+        with patch.dict(os.environ, KUGG_BASE=base, KUGG_WORKTREE=str(self.root)):
+            initial = self.invoke(REVISION)
+            self.assertEqual(initial, dict(head=head, base=base, mergeBase=start, dirty=False,
+                                           diffCheck=True, paths=["new name.txt", "original.txt"], more=0))
+            self.assertEqual(initial, self.invoke(REVISION, head))
+            self.write("extra.txt", "trailing space \n")
+            self.assertTrue(self.invoke(REVISION, head)["dirty"])
+            self.commit()
+            self.invoke(REVISION, head, error=True)
+            self.assertFalse(self.invoke(REVISION)["diffCheck"])
+
+    def test_revision_limits_preview_and_rejects_invalid_inputs(self):
+        self.write("base.txt")
+        base = self.commit()
+        for i in range(35):
+            self.write(f"sub/{i}.txt")
+        self.commit()
+        with patch.dict(os.environ, KUGG_BASE=base, KUGG_WORKTREE=str(self.root)):
+            result = self.invoke(REVISION)
+            self.assertEqual((len(result["paths"]), result["more"]), (32, 3))
+            self.invoke(REVISION, "HEAD", error=True)
+            with patch.dict(os.environ, KUGG_WORKTREE=str(self.root / "sub")):
+                self.invoke(REVISION, error=True)
+            for value in ("", "--help", "HEAD; touch DANGER"):
+                with patch.dict(os.environ, KUGG_BASE=value):
+                    self.invoke(REVISION, error=True)
+            self.assertFalse((self.root / "DANGER").exists())
 
     def test_result_index_discloses_gaps_and_redacts_values(self):
         raw = '<testsuite tests="4"><testcase/><testcase name="secret"><failure>secret</failure></testcase><testcase><skipped/></testcase></testsuite>'

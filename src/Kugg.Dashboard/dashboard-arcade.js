@@ -493,7 +493,7 @@ export function play(onClose) {
       <button class="btn" id="star-games">Games</button>
       <button class="btn" id="star-pause" hidden>Pause</button>
       <button class="icon-btn" id="star-sound" aria-label="Game sound" aria-keyshortcuts="M"></button>
-      <button class="icon-btn close" aria-label="Close game">✕</button>
+      <button class="icon-btn close" aria-label="Close game">${actionIcon('close')}</button>
     </div>
     <div class="star-space">
       <section aria-label="Jobs" class="star-panel">

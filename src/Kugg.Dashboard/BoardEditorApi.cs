@@ -73,7 +73,6 @@ internal sealed class BoardEditorApi(DashboardContext context)
         ReadAsync<DeleteBoardRequest>(request, edit =>
         {
             if (string.IsNullOrEmpty(edit?.Name)) return Text(400, "Confirm the board name.");
-            using var hold = Workspaces.Exclusive();
             if (context.FindBoard(edit.Id) is not { } board) return Text(404, "Board not found.");
             if (edit.RepositoryRoot != board.Workspace.RepositoryRoot) return Text(409, "The workspace changed. Refresh and try again.");
             try { BoardRemoval.Archive(board.Workspace, board.BoardKey, edit.Name); }
@@ -104,7 +103,11 @@ internal sealed class BoardEditorApi(DashboardContext context)
     {
         if (!context.FromThisPage(request, "workspace")) return Text(403, "Same-origin workspace request required.");
         if (BodyLength(request) is < 1 or > MaxBoardRequest) return Text(413, "The board is too large to save.");
-        try { return apply(await JsonSerializer.DeserializeAsync<T>(request.Body, BoardDraft.Json, token)); }
+        try
+        {
+            var edit = await JsonSerializer.DeserializeAsync<T>(request.Body, BoardDraft.Json, token);
+            return await Workspaces.ExclusiveAsync(() => apply(edit), token);
+        }
         catch (JsonException) { return Text(400, "Invalid board editor request."); }
         catch (InvalidOperationException e) { return Text(409, e.Message); }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or YamlDotNet.Core.YamlException) { return Text(422, e.Message); }
@@ -129,8 +132,9 @@ internal sealed class BoardEditorApi(DashboardContext context)
             return Text(400, "Give the board a name and an ID of letters, digits, '-' or '_'.");
         if (request.NewWorkspace is { } workspaceName && (string.IsNullOrWhiteSpace(workspaceName) || workspaceName.Length > 100))
             return Text(400, "Give the workspace a name of at most 100 characters.");
+        if (request.NewWorkspace != null && context.Index.VisibleWorkspaces != null)
+            return Text(403, "Creating a workspace requires an administrator.");
         var repositoryMode = BoardDefinition.NormalizeRepositoryMode(request.RepositoryMode);
-        using var hold = Workspaces.Exclusive();
         var repo = FindOwner(request);
         if (repo == null) return Text(404, "Workspace or repository not found.");
         var workspace = WorkspaceRepos.Join(repo.Path);

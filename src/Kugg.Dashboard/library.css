@@ -96,7 +96,7 @@
   .lib-actions .lib-delete {margin-left:0}
 }
 
-.be-skill-link {display:inline-flex;align-items:center;color:var(--accent);font-size:12px;margin:0 0 12px;text-decoration:none}
+.be-skill-link {display:inline-flex;align-items:center;gap:4px;color:var(--accent);font-size:12px;margin:0 0 12px;text-decoration:none}
 .be-order .be-skill-link {margin:0;padding:5px}
 .be-skill-link:hover {text-decoration:underline}
 

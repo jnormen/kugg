@@ -1,0 +1,1 @@
+Check the changed behaviour and the test that would catch a regression. Follow affected callers and use supporting skills only for concerns the diff raises. Reuse verified results for this revision. If the change is more than routine, identify the risk and request wider review. Report a concrete defect first.

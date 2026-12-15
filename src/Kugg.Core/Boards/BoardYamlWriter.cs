@@ -28,13 +28,15 @@ internal static class BoardYamlWriter
         }
     }
 
-    // The YAML the editor writes: the keys the loader reads, in the order the template uses, without
-    // empty values and without a value that equals its default.
+    // Missing and false (or empty) have different meanings for some optional settings.
+    private readonly record struct Explicit(object Value);
+
     private static OrderedDictionary<string, object> Fields(params (string Key, object? Value)[] fields)
     {
         var map = new OrderedDictionary<string, object>();
         foreach (var (name, value) in fields)
-            if (value is not (null or "" or false) && value is not System.Collections.ICollection { Count: 0 }) map[name] = value;
+            if (value is Explicit setting) map[name] = setting.Value;
+            else if (value is not (null or "" or false) && value is not System.Collections.ICollection { Count: 0 }) map[name] = value;
         return map;
     }
 
@@ -60,7 +62,7 @@ internal static class BoardYamlWriter
         ("models", step.Models),
         ("effort", step.Effort),
         ("execution", step.Execution == "parallel" ? null : step.Execution),
-        ("disabled", step.Disabled), ("whenDisabled", step.WhenDisabled),
+        ("disabled", step.Disabled), ("whenDisabled", step.WhenDisabled), ("retainBranch", new Explicit(step.RetainBranch)),
         ("agents", step.Agents.Select(member => Fields(
             ("id", member.Skill != null && member.Id == SkillCatalog.SplitId(member.Skill).Name ? null : member.Id),
             ("skill", member.Skill),
@@ -73,7 +75,7 @@ internal static class BoardYamlWriter
                 : Fields(("mode", approval.Mode), ("question", approval.Question), ("onRework", approval.OnRework))))).ToList()));
 
     private static OrderedDictionary<string, object> CardTypeYaml(CardTypeDefinition type) => Fields(
-        ("id", type.Id), ("name", type.Name),
+        ("id", type.Id), ("name", type.Name), ("aliases", new Explicit(type.Aliases)),
         ("fields", type.Fields.Select(f => f == null ? throw new InvalidDataException("A card field is empty.") :
             Fields(("id", f.Id), ("label", f.Label), ("type", f.Type), ("icon", f.Icon), ("description", f.Description), ("instructions", f.Instructions), ("fillAt", f.FillAt), ("writer", f.Writer))).ToList()));
 }

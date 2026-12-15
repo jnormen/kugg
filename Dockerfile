@@ -4,8 +4,9 @@
 #
 # Build from the Kugg root:
 #   docker build -t kugg-server .
-# Run it with its data on a volume and its port on the host's localhost only (there is no login yet):
-#   docker run -d --name kugg -p 127.0.0.1:5171:5171 -v kugg-data:/data kugg-server
+# For an anonymous local session on Linux, publish only on loopback:
+#   docker run -d --name kugg --env KUGG_LOCAL_SESSION="$(tr -d '-' < /proc/sys/kernel/random/uuid)" -p 127.0.0.1:5171:5171 -v kugg-data:/data kugg-server
+# For a private ingress supply identity settings as described in docs/architecture.md.
 
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 ARG VERSION=0.1.2

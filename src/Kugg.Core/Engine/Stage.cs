@@ -2,11 +2,10 @@ namespace Kugg.Engine;
 
 /// <summary>The stages this CLI names itself. Every other stage of a card is a step or end state
 /// of its own board. The engine sets <see cref="NeedsHuman"/>, <see cref="Failed"/> and, for a
-/// cancelled card, <see cref="Rejected"/>; the dashboard reads <see cref="Merged"/>.</summary>
+/// cancelled card, <see cref="Rejected"/>.</summary>
 public static class Stage
 {
     public const string NeedsHuman = "needs-human";
-    public const string Merged = "merged";
     public const string Failed = "failed";
     public const string Rejected = "rejected";
 }

@@ -86,12 +86,13 @@ the requirement and get that choice before starting them. Keep all push gates.
 
 For approved deep testing, run `pwsh -File tools/check-kugg.ps1`. For dashboard changes
 use `pwsh -File tools/check-kugg.ps1 -Dashboard`. It builds Release, runs the
-solution tests with stable Chrome and, with `-Dashboard`, runs the browser tests
-again in Edge. In other shells run `dotnet build Kugg.slnx -c Release` followed by
-`dotnet test --solution Kugg.slnx -c Release --no-build` with stable Chrome.
-For dashboard changes also run `PW_CHANNEL=msedge dotnet run --project tests/Kugg.Browser.Tests -c Release --no-build`.
+solution tests with stable Chrome and, with `-Dashboard`, runs five Edge smoke
+tests for session recovery, live updates, editing, uploads and diagram rendering.
+For browser-specific changes and before pushing dashboard changes use
+`pwsh -File tools/check-kugg.ps1 -Dashboard -FullEdge` for the complete Edge suite.
+In other shells use the same commands and selection as the script.
 
-Before pushing, wait for every required local check to pass, including Edge for dashboard changes. Use [tools/pre-push](tools/pre-push) as the Git hook or run it manually on the committed HEAD if the hook is absent. It builds and tests a clean copy of each outgoing tip and verifies both packages. Never bypass a failed check. When a failure depends on test order, reproduce the triggering state in the test itself.
+Before pushing, wait for every required local check to pass, including full Edge for dashboard changes. Use [tools/pre-push](tools/pre-push) as the Git hook or run it manually on the committed HEAD if the hook is absent. It builds and tests a clean copy of each outgoing tip and verifies both packages. Never bypass a failed check. When a failure depends on test order, reproduce the triggering state in the test itself.
 
 Keep all build inputs under this solution root. The CLI, server and worker share Kugg.Core's embedded content under `src/Kugg.Core/Boards`. Place global skills in `Skills`, workspace defaults in `Guidelines` and the chat launcher in `Chat/factory`. Keep referenced files beside their skill. Check packaging with `FactoryArchitectureTests` and the consuming board tests. The Docker context and Aspire working directory are the solution root.
 

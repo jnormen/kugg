@@ -303,6 +303,7 @@ public sealed class McpToolsTests : IDisposable
     }
 
     [Fact]
+    [Trait("Storage", "Regression")]
     public async Task GetInsights_AggregatesCostTokensReworkAndBreakdowns()
     {
         var boardId = await SetupCustomBoardAsync();
@@ -396,6 +397,7 @@ public sealed class McpToolsTests : IDisposable
     }
 
     [Fact]
+    [Trait("Storage", "Regression")]
     public async Task TakeOverCard_ClaimsUnclaimedDashboardCardAndRunsToCompletion()
     {
         var boardId = await SetupCustomBoardAsync(routes: "  - outcome: OK\n    when: Analysis is done.\n    to: done\n");

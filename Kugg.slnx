@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Kugg.Cli/Kugg.Cli.csproj" />
     <Project Path="src/Kugg.Core/Kugg.Core.csproj" />
+    <Project Path="src/Kugg.Postgres/Kugg.Postgres.csproj" />
     <Project Path="src/Kugg.Dashboard/Kugg.Dashboard.csproj" />
     <Project Path="src/Kugg.Runner/Kugg.Runner.csproj" />
     <Project Path="src/Kugg.Server/Kugg.Server.csproj" />

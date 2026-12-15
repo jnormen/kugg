@@ -7,6 +7,12 @@ the other connections. The spec behind the shared server is [spec-delad-server.h
 ## The tools
 
 The dashboard server also serves MCP at `/mcp` over stateless Streamable HTTP.
+On a protected server every MCP request needs a bearer token. A `Kugg.Reader` can inspect
+the workspaces named by `kugg_workspace`. A `Kugg.Operator` can also change their contents.
+Only `Kugg.Admin` may attach or detach server checkouts. Runner diagnostics show the
+authorized workspaces and omit owners and repository lists for scoped users.
+Configure [shared access](architecture.md#shared-access) before connecting. The server derives the
+starter from the authenticated identity. The `startedBy` argument is for local sessions.
 For a shared server, choose **server → Remote** in `kugg` or use `kugg dashboard https://kugg.example.internal` once.
 The standard `kugg mcp` bridge reads the saved dashboard address on each request, clears the previous
 session ID when switching servers and streams SSE notifications. In local mode it also starts the

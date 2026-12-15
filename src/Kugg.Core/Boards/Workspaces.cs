@@ -52,9 +52,14 @@ public static class Workspaces
     internal static IDisposable Exclusive()
     {
         Gate.Enter();
+        return HoldEntered(retry: true);
+    }
+
+    private static Hold HoldEntered(bool retry)
+    {
         try
         {
-            return new Hold(_held++ == 0 ? OpenExclusiveFile() : null);
+            return new Hold(_held++ == 0 ? OpenExclusiveFile(retry) : null);
         }
         catch
         {
@@ -64,14 +69,34 @@ public static class Workspaces
         }
     }
 
-    private static FileStream OpenExclusiveFile()
+    // The callback stays synchronous so the thread-local nested holds used by workspace operations
+    // remain valid. Waiting dashboard requests don't occupy a thread or hold Gate between attempts.
+    internal static async Task<T> ExclusiveAsync<T>(Func<T> change, CancellationToken token)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            if (TryHold(attempt) is { } hold)
+                using (hold) return change();
+            await Task.Delay(25, token);
+        }
+    }
+
+    private static Hold? TryHold(int attempt)
+    {
+        if (!Gate.TryEnter()) return null;
+        try { return HoldEntered(retry: false); }
+        catch (IOException) when (attempt < 200) { return null; }
+    }
+
+    private static FileStream OpenExclusiveFile(bool retry)
     {
         Directory.CreateDirectory(Root);
         var path = Path.Combine(Root, ".lock");
         for (var attempt = 1; ; attempt++)
         {
             try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException) when (attempt < 200) { Thread.Sleep(25); }
+            catch (IOException) when (retry && attempt < 200) { Thread.Sleep(25); }
         }
     }
 
@@ -442,33 +467,5 @@ public static class Workspaces
         var documents = File.Exists(path) ? WorkspaceResources.Split(BoardDefinition.ReadText(path)) : [];
         AtomicFile.Write(path, documents.Length == 0 ? metadata :
             WorkspaceResources.Join(documents.Select(document => WorkspaceResources.IsWorkspace(document) ? metadata : document)));
-    }
-}
-
-/// <summary>Write a file whole or not at all: readers never see half of it.</summary>
-internal static class AtomicFile
-{
-    public static void Write(string path, string text, string? temp = null)
-    {
-        temp ??= $"{path}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            File.WriteAllText(temp, text);
-            Retry(() => { File.Move(temp, path, overwrite: true); return 0; });
-        }
-        finally { File.Delete(temp); }
-    }
-
-    /// <summary>A Windows reader or scanner can briefly block replacement of the old file.</summary>
-    internal static T Retry<T>(Func<T> action)
-    {
-        for (var attempt = 0; ; attempt++)
-        {
-            try { return action(); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 40)
-            {
-                Thread.Sleep(50);
-            }
-        }
     }
 }

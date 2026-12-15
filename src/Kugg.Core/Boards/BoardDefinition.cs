@@ -115,6 +115,10 @@ public sealed class StepDefinition
     /// follows the route of <see cref="SkipOutcome"/> at once.</summary>
     public bool Disabled { get; set; }
 
+    /// <summary>Only an explicit false marks this step's branch as disposable. Older boards may
+    /// already have shared their branch before a report was saved.</summary>
+    public bool RetainBranch { get; set; } = true;
+
     /// <summary>The outcome a card follows through this step while it is off. A step with a single
     /// route needs none.</summary>
     public string? WhenDisabled { get; set; }
@@ -307,8 +311,11 @@ internal sealed partial class BoardDefinition
     /// <summary>The outcome every agent can return without a route: it has a question for the owner.</summary>
     public const string Ask = "ASK";
 
+    // A successful terminal state says nothing about repository changes.
+    internal static bool Succeeded(string stage) => BoardCompatibility.Defaults.SuccessfulStates.Contains(stage);
+
     /// <summary>The end and waiting states a column can show and a route can lead to.</summary>
-    public static readonly string[] States = ["needs-human", "failed", "stopped", "merged", "rejected", "done"];
+    public static readonly string[] States = ["needs-human", "failed", "stopped", "rejected", .. BoardCompatibility.Defaults.SuccessfulStates];
 
     private static readonly Regex Identifier = new(@"\A[A-Za-z][A-Za-z0-9_-]*\z");
     private static readonly Regex Model = new(@"\A[A-Za-z0-9][A-Za-z0-9._:/-]*\z");
@@ -332,6 +339,7 @@ internal sealed partial class BoardDefinition
 
     // A runner works from one immutable snapshot. Resolve its types once, before running members in parallel.
     private Dictionary<string, CardTypeDefinition>? _cardTypes;
+    internal IReadOnlyDictionary<string, CardTypeDefinition> CardTypes => _cardTypes ??= CardTypeDefinition.LoadAll(this);
 
     /// <summary>The step a new card from <paramref name="source"/> enters: the first step of the column
     /// whose triggers list it. There is no default: a board takes cards only from the sources it names.</summary>
@@ -348,18 +356,16 @@ internal sealed partial class BoardDefinition
     public IEnumerable<CardTypeDefinition> TypesToClassify(StepDefinition step)
     {
         if (!IsEntry(step.Id) || step.Agents.Count != 1) return [];
-        _cardTypes ??= CardTypeDefinition.LoadAll(this);
-        return _cardTypes.Values.Where(t => t.Fields.Any(f => f.FillAt == step.Id));
+        return CardTypes.Values.Where(t => t.Fields.Any(f => f.FillAt == step.Id));
     }
 
     public CardTypeDefinition? CardTypeFor(string? type, string step)
     {
-        _cardTypes ??= CardTypeDefinition.LoadAll(this);
-        if (_cardTypes.Count == 0) return null;
+        if (CardTypes.Count == 0) return null;
         if (type != null)
-            return _cardTypes.TryGetValue(type, out var selected) ? selected
+            return CardTypes.TryGetValue(type, out var selected) ? selected
                 : throw new InvalidDataException($"Missing card-types/{type}.yaml on board {Board.Id}.");
-        if (_cardTypes.Values.Any(t => t.Fields.Any(f => f.FillAt == step))
+        if (CardTypes.Values.Any(t => t.Fields.Any(f => f.FillAt == step))
             && (!Steps.TryGetValue(step, out var current) || !TypesToClassify(current).Any()))
             throw new InvalidDataException($"Step {step} needs a card type. Classify the request before this step or set its type when starting the card.");
         return null;

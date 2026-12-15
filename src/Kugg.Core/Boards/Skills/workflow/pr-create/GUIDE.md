@@ -24,6 +24,8 @@ After a correction to PR 42, update PR 42 and carry forward the review request I
 
 ## Technical detail
 
+When assigning this skill, set `retainBranch: true` on the step that publishes the branch. This keeps the remote branch available even if work stops before a report is saved. Check the hosting provider before removing a retained branch.
+
 Writes `pr.md` and reports the verified repository, PR identity, branches, full commit and pending review obligations. Uses the hosting provider for GitHub or Azure DevOps when configured. Missing checks or review are disclosed.
 
 For a wording change, cite the matching verification report and run any fresh checks the repository requires before push. Record the command and result for the published revision. A new hosted PR alone creates no requirement for human review. Carry forward any actual policy or correction that requires it.

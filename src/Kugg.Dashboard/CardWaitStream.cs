@@ -130,7 +130,7 @@ internal sealed class CardWaitStream(int? afterSteps = null, int? afterEvents = 
             // Process exit, delivery and the atomic receipt are separate writes.
             // A stopped card or an earlier visit must never wait for a missing file.
             var delivering = current && run.WorkspaceRun != null && run.Status == StepStatus.Done;
-            var report = delivering || count > skip ? ReadReport(run, jobFolder) : null;
+            var report = delivering || count > skip ? ReadReport(run, jobFolder, delivering) : null;
             if (delivering && report == null) break;
             CompletedStepCount = count;
             if (count <= skip) continue;
@@ -168,13 +168,19 @@ internal sealed class CardWaitStream(int? afterSteps = null, int? afterEvents = 
         };
     }
 
-    private static MemberReport? ReadReport(StepRun run, string jobFolder)
+    private static MemberReport? ReadReport(StepRun run, string jobFolder, bool delivering)
     {
         // Step is the member ID. Agent can name a skill shared by several members.
         if (run.WorkspaceRun?.Visit is not { } visit || !BoardDefinition.IsId(run.Step)
             || string.IsNullOrWhiteSpace(run.Outcome)) return null;
         var path = Path.Combine(jobFolder, $"visit-{visit}", run.Step + StepRunner.ReceiptFile);
-        var report = StepRunner.ReadReceipt(path);
+        MemberReport? report;
+        try { report = StepRunner.ReadReceipt(path); }
+        catch (IOException) when (delivering)
+        {
+            // Publication can still own the file. Retry this member on the next poll.
+            return null;
+        }
         return report?.Id == run.Step && report.Outcome == run.Outcome && !string.IsNullOrWhiteSpace(report.Text)
             ? report : null;
     }

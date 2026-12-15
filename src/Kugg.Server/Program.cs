@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging.Console;
 //   Kugg.Server [--port <port>] [--repo <path>] [--runners [--own-runner]] [--any-address]
 //   Kugg.Server probe [--port <port>]     exit code 0 while the server on this machine is healthy
 // --any-address listens on every address instead of localhost only: for a container whose port is
-// published on loopback or behind a trusted private TLS ingress. There is no login yet.
+// published on loopback or behind a private TLS ingress with configured identity.
 // With --runners the server keeps the cards and chooses the steps, and runners do the work
 // (Kugg.Runner, on the machines that have the repositories). --own-runner makes this program
 // one of them too.
@@ -57,6 +57,30 @@ if (!DashboardServer.ValidIngress(ingressHost, anyAddress, !runners || ownRunner
     return 2;
 }
 
+// Only the server connects to the database. Never pass its credentials to a child process.
+var connection = Environment.GetEnvironmentVariable("ConnectionStrings__kugg");
+Environment.SetEnvironmentVariable("ConnectionStrings__kugg", null);
+Environment.SetEnvironmentVariable("ConnectionStrings__postgres", null);
+if (connection != null && (!runners || ownRunner || string.IsNullOrWhiteSpace(connection) ||
+    string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("KUGG_FACTORY_HOME"))))
+{
+    Console.Error.WriteLine("PostgreSQL requires an explicit KUGG_FACTORY_HOME, --runners and external workers.");
+    return 2;
+}
+if (connection == null && File.Exists(BoardStorage.Marker))
+{
+    Console.Error.WriteLine("This factory uses PostgreSQL. Supply ConnectionStrings__kugg.");
+    return 2;
+}
+PostgresStorage? postgres;
+try { postgres = connection == null ? null : PostgresStorage.UsePostgres(connection); }
+catch (Exception error) when (error is not OutOfMemoryException)
+{
+    Console.Error.WriteLine($"PostgreSQL startup failed ({error.GetType().Name}). Check connectivity, schema and the factory home binding.");
+    return 2;
+}
+using var database = postgres;
+
 // The repository joins its workspace, which gets the Dark Factory board on first start.
 // Outside a repository the default workspace is shown through its own folder.
 var inRepository = Directory.Exists(Path.Combine(repo, ".git")) || File.Exists(Path.Combine(repo, ".git"));
@@ -85,7 +109,9 @@ var server = new DashboardServer(port, repo)
         builder.Logging.AddFilter<ConsoleLoggerProvider>(null, LogLevel.Warning);
         builder.AddServiceDefaults();
         // Ready only while the boards and cards can be written: a volume that is full or read-only fails every card.
-        builder.Services.AddHealthChecks().AddCheck("home", HomeIsWritable);
+        var checks = builder.Services.AddHealthChecks().AddCheck("home", HomeIsWritable);
+        if (database != null)
+            checks.AddCheck("cards", () => database.Ready() ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy());
     },
     ConfigureApp = app => app.MapDefaultEndpoints(),
 };
@@ -96,7 +122,7 @@ try
     await serving;
     return 0;
 }
-catch (DashboardListenException e)
+catch (Exception e) when (e is DashboardListenException or InvalidOperationException)
 {
     Console.Error.WriteLine(e.Message);
     return 1;

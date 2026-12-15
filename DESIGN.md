@@ -14,13 +14,15 @@ Follow [dashboard.css](src/Kugg.Dashboard/dashboard.css). Use the system type st
 
 ## Layout
 
-- Use the two-tone icons only for destinations in the main menu. Mark the current page with a tinted row and a vertical bar. Keep the expand button and view controls monochrome.
+- Use the two-tone icons only for destinations in the main menu. Mark the current page with a tinted row and a vertical bar. Keep the expand button, shortcuts and other controls monochrome.
 - At desktop widths, show navigation labels when space permits and honor the saved preference. Never cover controls after resizing.
 - Keep the selected object visible when a long inspector scrolls. A narrow editor uses a board selector above the work area.
 - On phones, give long job titles and questions up to two lines. Keep the primary action and one time visible. Keep selected filters discoverable when secondary options are collapsed.
 
 ## Components
 
+- Use the menu silhouettes for Jobs (checklist) and Boards (three columns). Reserve the briefcase for individual jobs. Use filled folders for workspaces and outlined folders for file groups.
+- Share action SVGs from [dashboard-icons.js](src/Kugg.Dashboard/dashboard-icons.js) across the dashboard and guide. Use the control’s text color, including for destructive actions. Keep gradients out of button icons. Use a right arrow for forward navigation and a diagonal arrow for links that open a new tab.
 - Use the existing button, icon, confirmation, help and status patterns. Reuse the same action handlers from Jobs and Boards.
 - Opening a job on the board focuses the card. Opening a conversation from Jobs should restore focus in the filtered list on return.
 - Keep deletion or disconnection in the resource's management view. Explain the effect, support cancellation and preserve external resources. See [AGENTS.md](AGENTS.md).

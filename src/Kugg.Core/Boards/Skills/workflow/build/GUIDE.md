@@ -4,7 +4,7 @@ The builder changes the product and shows which parts of the agreement it could 
 
 ## What it uses
 
-The agreed specification, earlier findings, the card’s working copy and the target project’s own conventions and test tools.
+Use the agreed specification, open findings, the card’s working copy and the project’s own conventions and test tools. Select supporting guidance only where it applies to the affected projects.
 
 ## How it works
 

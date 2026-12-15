@@ -53,6 +53,13 @@ public sealed class RepolessBoardTests : IDisposable
         return boardDir;
     }
 
+    private static void WriteDisposableBoard(WorkspaceInfo workspace, string key, string repositoryMode, params (string Step, string To)[] steps)
+    {
+        var folder = WriteCustomBoard(workspace, key, repositoryMode, steps);
+        foreach (var (step, _) in steps)
+            File.AppendAllText(Path.Combine(folder, "steps", $"{step}.yaml"), "retainBranch: false\n");
+    }
+
     [Fact]
     public void WorkspaceTriggerCanBeLinkedAfterCreationButOnlyPublishedOnceAndRecovered()
     {
@@ -209,6 +216,70 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.Equal(expectedCalls, agent.WorkingDirectories.Count);
     }
 
+    [Theory]
+    [InlineData("feature", true, "feature")]
+    [InlineData("parcel", true, "Crate")]
+    [InlineData("preserved-fruit-shipment", false, "CRATE")]
+    [Trait("Storage", "Regression")]
+    public async Task CustomTypeFromPrefixOrMemberUsesTheSavedBoardAfterResuming(string type, bool prefix, string input)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var workspace = Workspaces.Create("Fruit " + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var dir = WriteCustomBoard(workspace, "garden", BoardDefinition.RepositoryNone, ("pack", "done"));
+            var step = Path.Combine(dir, "steps", "pack.yaml");
+            File.AppendAllText(step, "retainBranch: true\ninstructions: ./instructions/packing.md\n");
+            Directory.CreateDirectory(Path.Combine(dir, "instructions"));
+            File.WriteAllText(Path.Combine(dir, "instructions", "packing.md"), "Choose the contents and pack the basket together.");
+            var folder = Directory.CreateDirectory(Path.Combine(dir, "card-types")).FullName;
+            var file = Path.Combine(folder, type + ".yaml");
+            File.WriteAllText(file, $$"""
+                id: {{type}}
+                name: Shipment
+                aliases: [crate]
+                fields:
+                  - id: fruit
+                    label: Contents
+                    type: text
+                    description: Which fruit is included?
+                    fillAt: pack
+                    writer: worker
+                """);
+            var definition = BoardDefinition.Load(dir);
+            Assert.Null(JobType.Parse("bug", definition));
+            Assert.Null(JobType.Parse("unknown", definition));
+            var text = prefix ? input + ": Fill basket" : "Fill basket";
+            var id = await Cards.CreateAsync(new(workspace.Folder, "garden", text) { Tool = "claude", Source = ColumnTrigger.Mcp }, token);
+            var store = CardStore.Runtime(workspace.Folder, "garden");
+            var started = store.Board.Find(id)!;
+            Assert.Equal("Fill basket", started.Title);
+            Assert.Equal(prefix ? type : null, started.Type);
+            var calls = 0;
+            var agent = new WorkspaceAgent(async (options, ct) =>
+            {
+                Assert.False(store.Board.Find(id)!.AllowBranchDeletion);
+                if (++calls == 1 && !prefix) return ("Which fruit?", "ASK");
+                if (!prefix) await File.WriteAllTextAsync(options.ReportFile + ".type", input, ct);
+                return ("## Contents\nPears", "completed");
+            });
+            var request = new CardRequest(workspace.Folder, "garden", id) { Agents = agent };
+            if (!prefix)
+            {
+                Assert.Equal(2, await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token));
+                var paused = store.Board.Find(id)!;
+                File.Delete(file);
+                request = request with { Answer = "Pears", Guard = new(paused.Progress.Visit, null) };
+            }
+            Assert.Equal(0, await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token));
+            var done = store.Board.Find(id)!;
+            Assert.Equal(type, done.Type);
+            Assert.Equal("Pears", Assert.Single(done.CardFields!).Text);
+            Assert.True(done.KeepPublishedBranch);
+        }
+        finally { TestWorkspace.DeleteDirectory(workspace.Folder); }
+    }
+
     [Fact]
     public async Task BudgetNeedsItsOwnAnswer_AndOnlyNewUnknownCostsPauseAgain()
     {
@@ -304,6 +375,7 @@ public sealed class RepolessBoardTests : IDisposable
     }
 
     [Fact]
+    [Trait("Storage", "Regression")]
     public async Task RepolessBoard_RunsEndToEndWithoutGit_And_PreservesWorkspaceFilesAcrossRunners()
     {
         var token = TestContext.Current.CancellationToken;
@@ -442,6 +514,7 @@ public sealed class RepolessBoardTests : IDisposable
     public async Task CancelCard_DeletesRemoteBranch_And_OpenPrPreservesRemoteBranch(bool cancelPr)
     {
         using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        File.AppendAllText(Path.Combine(BoardFolders.DirectoryFor(sample.Repo, "sample"), "steps", "work.yaml"), "retainBranch: false\n");
         var token = TestContext.Current.CancellationToken;
         var git = new GitCli(new ProcessRunner());
         var remote = Path.Combine(sample.Root, "origin.git");
@@ -482,7 +555,9 @@ public sealed class RepolessBoardTests : IDisposable
         {
             j.PublishedHead = prHead;
             if (!cancelPr) { j.Stage = "done"; j.Ended = DateTimeOffset.UtcNow; }
-            j.PullRequest = new PullRequestReference(42, "https://example.org/pr/42", prHead, "active");
+            // Exercise both the current report protocol and a card saved in the legacy format.
+            if (cancelPr) ReportMilestones.Record(j, "Milestone: pr.created https://example.org/pr/42 ?");
+            else j.PullRequest = new PullRequestReference(42, "https://example.org/pr/42", prHead, "active");
         });
 
         if (cancelPr)
@@ -493,11 +568,13 @@ public sealed class RepolessBoardTests : IDisposable
     }
 
     [Theory]
-    [InlineData("done", null, false)]
-    [InlineData("done", "done", true)]
-    [InlineData("merged", "none", false)]
-    [InlineData("merged", null, true)]
-    public async Task HeadlessServer_CleansUpAndSyncsOnlyTheConfiguredTerminalState(string terminal, string? setting, bool sync)
+    [InlineData("done", null, false, false)]
+    [InlineData("done", "done", true, false)]
+    [InlineData("merged", "none", false, false)]
+    [InlineData("merged", null, true, false)]
+    [InlineData("done", "done", true, true)]
+    [InlineData("done", null, false, null)]
+    public async Task HeadlessServer_CleansUpAndSyncsOnlyTheConfiguredTerminalState(string terminal, string? setting, bool sync, bool? retain)
     {
         var token = TestContext.Current.CancellationToken;
         Directory.CreateDirectory(_root);
@@ -505,6 +582,13 @@ public sealed class RepolessBoardTests : IDisposable
         var folder = WriteCustomBoard(workspace, "delivery", BoardDefinition.RepositoryRequired, ("pack", "ship"), ("ship", terminal));
         var manifest = Path.Combine(folder, "board.yaml");
         File.WriteAllText(manifest, File.ReadAllText(manifest).Replace("states: [done,", $"states: [{terminal},"));
+        var pack = Path.Combine(folder, "steps", "pack.yaml");
+        var ship = Path.Combine(folder, "steps", "ship.yaml");
+        if (retain.HasValue)
+        {
+            File.AppendAllText(pack, "retainBranch: false\n");
+            File.AppendAllText(ship, retain.Value ? "retainBranch: true\n" : "retainBranch: false\n");
+        }
         if (setting != null) File.WriteAllText(Path.Combine(folder, "config.md"), $"## Settings\n- syncCheckoutOn: {setting}\n");
 
         // External runner's own checkout + bare remote (server workspace folder itself has NO .git).
@@ -527,6 +611,12 @@ public sealed class RepolessBoardTests : IDisposable
             Tool = "claude", Source = ColumnTrigger.Mcp, Runners = true,
             Origin = new("main", "Runner", repoAddress),
         }, token);
+        if (retain == null)
+        {
+            // An older edited board had neither setting. A subsequent edit cannot change this card's frozen steps.
+            File.AppendAllText(pack, "retainBranch: false\n");
+            File.AppendAllText(ship, "retainBranch: false\n");
+        }
         var running = Task.Run(() => Cards.ExecuteAsync(new(workspace.Folder, "delivery", cardId) { Steps = dashboard.Server.Queue }, TextWriter.Null, _ => { }, token), token);
 
         var step = 0;
@@ -567,7 +657,7 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.True(await runner.RunOnceAsync(5, token));
         Assert.Equal("personal notes", File.ReadAllText(draft));
 
-        Assert.False((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{mid.Branch}", token)).Succeeded);
+        Assert.Equal(retain ?? true, (await git.RunAsync(remote, $"rev-parse --verify refs/heads/{mid.Branch}", token)).Succeeded);
         Assert.False(Directory.Exists(runnerWorktree!));
         var finished = CardStore.Runtime(workspace.Folder, "delivery").Board.Find(cardId)!;
         Assert.Equal(terminal, finished.Stage);
@@ -649,7 +739,7 @@ public sealed class RepolessBoardTests : IDisposable
         var token = TestContext.Current.CancellationToken;
         Directory.CreateDirectory(_root);
         var workspace = Workspaces.Create("Shared Team Factory");
-        WriteCustomBoard(workspace, "delivery", BoardDefinition.RepositoryRequired, ("implement", "verify"), ("verify", "done"));
+        WriteDisposableBoard(workspace, "delivery", BoardDefinition.RepositoryRequired, ("implement", "verify"), ("verify", "done"));
 
         // Bare shared origin + two completely independent developer/runner clones (cloneA and cloneB).
         var remote = Path.Combine(_root, "origin.git");
@@ -767,9 +857,9 @@ public sealed class RepolessBoardTests : IDisposable
         var token = TestContext.Current.CancellationToken;
         Directory.CreateDirectory(_root);
         var workspace = Workspaces.Create("Full Enterprise Chain");
-        WriteCustomBoard(workspace, "discovery", BoardDefinition.RepositoryNone, ("analyze", "workspace/dark-factory"));
-        WriteCustomBoard(workspace, "dark-factory", BoardDefinition.RepositoryRequired, ("implement", "workspace/brownfield"));
-        WriteCustomBoard(workspace, "brownfield", BoardDefinition.RepositoryNone, ("observe", "done"));
+        WriteDisposableBoard(workspace, "discovery", BoardDefinition.RepositoryNone, ("analyze", "workspace/dark-factory"));
+        WriteDisposableBoard(workspace, "dark-factory", BoardDefinition.RepositoryRequired, ("implement", "workspace/brownfield"));
+        WriteDisposableBoard(workspace, "brownfield", BoardDefinition.RepositoryNone, ("observe", "done"));
 
         var remote = Path.Combine(_root, "origin.git");
         var repo = Path.Combine(_root, "checkout");

@@ -71,7 +71,7 @@ public sealed class ServerCommand : AsyncCommand<ServerSettings>
         bool askAgain = false, bool save = true)
     {
         var url = config.ResolveServerUrl();
-        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
+        using var http = CommandHelpers.CreateHttpClient();
         var root = await KuggLocalHost.FindGitRootAsync(Environment.CurrentDirectory, ct);
         var result = await KuggLocalHost.EnsureRunningAsync(http, url, root, cancellationToken: ct,
             requireCurrentBuild: true, autoStart: config.AutoStart(), deferRunner: true);

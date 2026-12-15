@@ -13,7 +13,8 @@ internal static class LocalFlow
         var (replay, model, limit) = Options(args);
         string mode = replay == null ? "live" : "replay";
         using var home = new TemporaryHome();
-        var root = Directory.CreateTempSubdirectory("kugg-card-").FullName;
+        using var repository = new TemporaryRepository();
+        var root = repository.Folder;
         var folder = Directory.CreateDirectory(Path.Combine("artifacts", "evaluations",
             $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-flow-{mode}-{Guid.NewGuid():N}")).FullName;
         Console.WriteLine($"Card evidence {folder}");
@@ -72,7 +73,7 @@ internal static class LocalFlow
                 }
                 // Do not expose one parallel reviewer's answer to the next before all have voted.
                 var decision = Workflow.Decide(step, reports);
-                if ((decision.Outcome is "PASS" or "HIGH_RISK") && (step.Id is "gate" or "acceptance" or "review"))
+                if (NeedsRevision(step.Id, decision.Outcome))
                     RequireRevision(step.Id, reports, project.Head);
                 var appendix = Apply(project, job, step.Id, decision, seed);
                 foreach (var report in reports)
@@ -96,8 +97,7 @@ internal static class LocalFlow
         }
         finally
         {
-            try { Save(); }
-            finally { Directory.Delete(root, true); }
+            Save();
         }
         Console.WriteLine($"{status} {reason}");
         return status == "passed" ? 0 : status == "blocked" ? 2 : 1;
@@ -159,9 +159,13 @@ internal static class LocalFlow
         return null;
     }
 
+    internal static bool NeedsRevision(string step, string outcome) => (step, outcome) is
+        ("gate", "PASS" or "HIGH_RISK") or ("acceptance", "PASS" or "ROUTINE" or "SYSTEMS")
+        or ("review" or "review-change" or "review-systems", "PASS");
+
     internal static void RequireRevision(string step, IEnumerable<MemberReport> reports, string head)
     {
-        var field = step switch { "gate" => "Tested", "acceptance" => "Verified", "review" => "Reviewed",
+        var field = step switch { "gate" => "Tested", "acceptance" => "Verified", "review" or "review-change" or "review-systems" => "Reviewed",
             _ => throw new ArgumentException("Unexpected evidence step.") };
         foreach (var report in reports)
             if (!Evidence.UniqueClaim(report.Text, field + " commit:", head))

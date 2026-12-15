@@ -296,7 +296,7 @@ public sealed class BoardAgentTests : IDisposable
         var sut = BoardDefinition.Load(folder);
 
         // Assert
-        Assert.Equal(["intake", "spec", "build", "gate", "mutation", "acceptance", "review", "docs", "pr", "approve", "merge"], sut.Steps.Keys);
+        Assert.Equal(["intake", "spec", "build", "gate", "mutation", "acceptance", "review-change", "review-systems", "review", "docs", "pr", "approve", "merge"], sut.Steps.Keys);
         Assert.False(Directory.Exists(Path.Combine(folder, "operations")));
         Assert.False(Directory.Exists(Path.Combine(folder, "tools")));
         Assert.False(Directory.Exists(Path.Combine(folder, "agents")));
@@ -417,14 +417,17 @@ public sealed class BoardAgentTests : IDisposable
     {
         // Arrange
         var folder = Workspace();
-        Rewrite(Path.Combine(folder, "steps", "gate.yaml"), "routes:", "rotes:");
+        var file = Path.Combine(folder, "steps", "gate.yaml");
+        Rewrite(file, "routes:", "rotes:");
+        var line = Array.FindIndex(File.ReadAllLines(file), row => row.TrimStart().StartsWith("rotes:", StringComparison.Ordinal)) + 1;
+        Assert.True(line > 0);
 
         // Act
         var error = Record.Exception(() => BoardDefinition.Load(folder));
 
         // Assert
         var message = Assert.IsType<InvalidDataException>(error).Message;
-        Assert.Contains("./steps/gate.yaml, line 8: ", message);
+        Assert.Contains($"./steps/gate.yaml, line {line}: ", message);
         Assert.Contains("'rotes' is not a key here", message);
         Assert.DoesNotContain("StepDefinition", message);
     }

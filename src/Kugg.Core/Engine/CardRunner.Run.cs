@@ -190,6 +190,9 @@ public sealed partial class CardRunner
                 // A queued assignment replaces the deadline atomically. A local step has no assignment.
                 if (Executor == null) job = workspace.Board.UpdateJob(job.Id, j => j.Progress.NotBefore = null);
             }
+            // Persist before dispatch. The member may publish a reference and then lose its lease or be stopped.
+            if (step.RetainBranch && job.AllowBranchDeletion)
+                job = workspace.Board.UpdateJob(job.Id, j => j.AllowBranchDeletion = false);
             var reports = await RunStepAsync(definition, job, step, home, token);
             job = RouteAfter(job, new(definition, board, visited), step, reports);
         }
@@ -318,8 +321,8 @@ public sealed partial class CardRunner
         return (worktree, workspace.Board.UpdateJob(job.Id, j => j.DiscardUnfinishedWork = false));
     }
 
-    /// <summary>Close a waiting or interrupted card for good, on its owner's word. Its branch and its
-    /// work are kept. Refused when the card is no longer as <paramref name="request"/>'s guard saw it.</summary>
+    /// <summary>Close a waiting or interrupted card on its owner's word. The caller handles cleanup.
+    /// Refused when the card is no longer as <paramref name="request"/>'s guard saw it.</summary>
     internal static void Cancel(BoardRuntime store, Card job, CancelRequest request)
     {
         // Checked before the lease too: a card with a live runner gets the action's own message, not the lease's.

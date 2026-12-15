@@ -1,5 +1,7 @@
 # Manual factory evaluations
 
+For matched historical cards with and without a particular skill, see [Compare a skill on saved cards](../../docs/skill-evaluation.md). Both comparison modes work offline.
+
 Run from the solution root with the repository .NET SDK, Git and Python 3.9+ on PATH as `python3`. Each evaluation uses a temporary factory home and a local repository without a remote. The harness freezes the installed skills and renders the assignments with Kugg's prompt builder. Only an explicit live run launches Codex. Ordinary builds and CI do not invoke models.
 
 Single verification cases start from a prepared build and receipts, then follow one YAML route. Isolated reviewer cases score one member's vote without advancing a card. The [local card](#run-a-local-card) exercises a complete path and merges only inside the temporary repository. No mode opens a hosted PR.
@@ -11,6 +13,8 @@ dotnet run --project tools/Kugg.Evaluation -c Release -- --cases all --template 
 ```
 
 The fixture starts with a failing recovery test. The candidate must pass the same test. A separate probe checks what happens to a batch at second 60. The offline run then supplies scripted decisions, checks the receipt index and verifies routing. A scripted success tells you nothing about a model's ability to find a defect.
+
+On healthy Acceptance and Verify cases, the harness checks the selected outcome, destination and cited revision. The recovery fixtures carry elevated risk, so only `SYSTEMS` (systems review) or `PASS` (full review) can succeed. `ROUTINE` is available for ordinary work in the separate local card flow. A planted defect still requires `CHANGES`.
 
 ## Run a live pair manually
 

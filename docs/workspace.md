@@ -47,6 +47,8 @@ You start **Fix the missing receipt** from the dashboard or your agent chat. Whe
 2. A matching runner asks for work. Kugg grants it one step for a limited time, called a **lease**. The runner renews that lease while it works.
 3. The agent edits the worktree on the runner's computer. A writing step must commit its intended changes before handing them back. The runner publishes through Git and reports the result to Kugg. Your board decides what happens next, including review or merge.
 
+For large files, slow networks or a reverse proxy, check the [runner transfer limits](runners.md#runner-transfer-limits).
+
 ```mermaid
 sequenceDiagram
     participant K as Kugg
@@ -114,6 +116,24 @@ a factory may omit, replace, reorder or combine the example's work. YAML, models
 instructions, triggers, outcomes and routes define its strategy.
 Optional route measurements describe the chosen outcome for Insights. They never
 affect routing. Kugg infers no quality result from an ID, column or destination.
+
+The board defines its own card types. Use the exact CardType ID in the request
+prefix or the agent's `.type` file. The card keeps the definition from its saved
+board version when work resumes.
+
+Both `done` and `merged` are successful terminal states. The name alone proves
+nothing about Git. For a local checkout without a remote, Kugg records a merge
+for the diff only when the base tip is a two-parent merge whose second parent
+matches the card branch tip. The separate `syncCheckoutOn` setting controls
+personal checkout updates.
+
+Each step protects the published card branch by default. Set `retainBranch: false`
+only on steps that never share the branch with another system. Kugg records protection
+before dispatch. Once set, it survives retries, board handoffs and cancellation.
+A skipped step sets no protection. A new card can release a remote branch only when
+every executed step explicitly permits cleanup and the accepted commit still matches.
+Older saved cards and cleanup requests without positive permission keep the branch.
+Check for external work before cleaning up those branches manually.
 
 An interrupted step can be resumed on a specific eligible personal runner. The choice narrows
 the first grant of the retry. It cannot change the card owner, board version, step, route or
@@ -258,7 +278,7 @@ Use **Jobs** with **All boards** selected, or start a card from an agent CLI. On
 
 **Triage** sends a card straight to **Text edit** when it only changes wording in documentation or other text files and what to write is already decided. That card skips specification, checks, acceptance, review and the documentation step, and goes from the edit to the pull request, approval and merge. The editor returns the card to **Spec** when the change turns out to need code, configuration or a decision. Approval asks you before merging when such a card changed anything but text. To change what counts as a text edit, edit the `TEXT_EDIT` route's condition on the Orchestrator's triage step, or remove the route to send every card through the full path.
 
-**Bug Factory** asks for missing evidence before changing code. Elevated risk requires owner approval even with auto checkpoints enabled. Failed checks or verification send the card back to **Fix**. A verified correction enters **Dark Factory › Review** with its original worktree, specification, evidence and answers. It skips story planning and still receives the full review.
+**Bug Factory** asks for missing evidence before changing code. Elevated risk requires owner approval even with auto checkpoints enabled. Failed checks or verification send the card back to **Fix**. A verified correction enters **Dark Factory › Review** with its original worktree, specification, evidence and answers. It skips story planning. Verify selects the same review scope as Acceptance on Dark Factory.
 
 **Dark Factory** handles review, documentation, PR creation, approval and merge for both paths. Review or approval findings go through **Build & test** on this board, including the original regression check or measurement, before another review. The card appears once, on its current board. Find questions and stopped work under **Needs you** there. PR decisions stay in **Approve**. **Jobs** gives you one list across boards.
 
@@ -266,7 +286,17 @@ These boards perform real work when run with an agent. To explore the routes wit
 
 ## Default board routes
 
-In the standalone Dark Factory template, a new card enters **Intake**. Intake sends a small, reversible change straight to **Implementation** when the card already specifies the expected behavior and how to verify it. Intake records those criteria in the card’s `spec.md`. A card that needs specification visits **Specification** first. Both paths use the same checks, review and merge steps. **Tests & scans** sends a change that touches only documentation, text or images straight to the pull request: mutation tests, acceptance, review and the documentation step verify code and are skipped. The Enterprise template's Dark Factory does the same.
+In the standalone Dark Factory template, a new card enters **Intake**. Intake sends a small, reversible change straight to **Implementation** when the card already specifies the expected behavior and how to verify it. Intake records those criteria in the card’s `spec.md`. A card that needs specification visits **Specification** first. Both paths use the same checks, review rules and merge steps. **Tests & scans** sends a change that touches only documentation, text or images straight to the pull request: mutation tests, acceptance, review and the documentation step verify code and are skipped. The Enterprise template's Dark Factory does the same.
+
+Acceptance and Bug Factory's Verify choose a review scope for the entire change **after** verifying the requirements on the tested commit. Previous evidence sets a minimum risk. Missing mandatory proof sends work back for correction.
+
+| Outcome | When it applies | Who reviews |
+| --- | --- | --- |
+| `ROUTINE` | Contained, reversible work with ordinary risk and no specialist requirement | One reviewer checks behaviour, callers and regression coverage. |
+| `SYSTEMS` | Risk confined to storage, concurrency, retries, recovery or a compatible API change in one subsystem, with a successful independent challenge and negative control | Two reviewers separately check design and failure coverage. |
+| `PASS` | Sensitive, broad, uncertain or other changes outside those scopes | Security, code, tests and observability reviewers, plus UI and UX when configured. |
+
+A reviewer can return `BROADEN` to call in the full group. A concrete correction takes precedence. Approval checks that the actual review covers the highest credible risk. These rules live in the shipped YAML and skills. Other boards choose their own outcomes and routes.
 
 ```mermaid
 flowchart TD
@@ -285,7 +315,15 @@ flowchart TD
     Mutation -->|FAIL| Build
     Mutation -->|PASS or UNMEASURED| Acceptance
     Acceptance -->|CHANGES| Build
-    Acceptance -->|PASS| Review["Review · parallel reviewers"]
+    Acceptance -->|ROUTINE| Change["Change review · one reviewer"]
+    Acceptance -->|SYSTEMS| Systems["Systems review · two reviewers"]
+    Acceptance -->|PASS| Review["Full review"]
+    Change -->|BROADEN| Review
+    Systems -->|BROADEN| Review
+    Change -->|CHANGES| Build
+    Systems -->|CHANGES| Build
+    Change -->|PASS| Docs
+    Systems -->|PASS| Docs
     Review -->|CHANGES| Build
     Review -->|PASS| Docs["Documentation"]
     Docs -->|UPDATED| Checks
@@ -1035,6 +1073,7 @@ Every file referenced by a column's `steps` list has the same structure. Pick a 
 | `execution` | `parallel` or `sequential`, default `parallel` | Parallel starts the members together and waits for all of them. Sequential runs them in YAML order, in the listed order. The prompt of a later agent names the reports of the members that ran before it in the step and tells it to read them first. |
 | `models` | Ordered list of model IDs, default inherited | Model preferences shared by agents in this step. Applies to agents only. |
 | `disabled` | `true` or `false`, default `false` | Switches the step off without removing it. Its members run nothing. A card that reaches it is recorded as skipped and follows the route named by `whenDisabled`, including any approval on that route. |
+| `retainBranch` | `true` or `false`, default `true` | **Keep published branch** protects the remote card branch once the step starts. Kugg still releases a clean worktree. See the [factory contract](#factory-contract). |
 | `whenDisabled` | One of the step's outcomes, optional | The outcome a card follows while the step is off. Required when a step that is off has several routes. A step with one route follows that route. |
 | `routes` | Nonempty ordered list of route objects, required | Declares the possible exits. The runner follows one route after the step produces its outcome. |
 
@@ -1194,7 +1233,15 @@ An agent can name the card and say what kind of work it is. The request can be a
 | File | What the agent writes | What the runner does |
 | --- | --- | --- |
 | `<report>.title` | One line of at most 140 characters. | Replaces the card's title. |
-| `<report>.type` | One word: `story`, `bug`, `issue` or `task`. The aliases `feature`, `feat`, `fix`, `defect`, `improvement`, `debt`, `chore` and `refactor` also work. | Sets the card's type when it has none. A prefix on the request, such as `bug: Login crashes`, sets the type first. |
+| `<report>.type` | One CardType ID from the saved board, for example `shipment`. | Sets the card's type when it has none. A request prefix such as `shipment: Fill basket` sets the type first. |
+
+Exact IDs take precedence over shorthand. The shipped board accepts `story`,
+`bug`, `issue` and `task`, plus the aliases `feature`, `feat`, `fix`, `defect`,
+`improvement`, `debt`, `chore` and `refactor`. In a CardType spec, set
+`aliases: [repair, amend]` or enter comma-separated names in **Aliases**.
+Aliases are case-insensitive. Use `aliases: []` to disable shorthand.
+Omitted lists keep compatible defaults for legacy IDs. A board without any
+CardType definitions retains the original shortcuts. Unknown prefixes stay in the request.
 
 The type selects the card's colour, icon and field definition. The shipped board keeps each definition
 in a CardType resource identified by the type ID. For example, a story has an **Intent** field and a bug has
@@ -1282,7 +1329,7 @@ Routes describe work outcomes: what the step found or produced, and where the ca
 * **An agent deciding between named outcomes.** The runner adds the configured outcome IDs, their `when` text and the return format to the prompt. The agent writes its report and the chosen ID in a separate `.outcome` file. Your skill can focus on how to check the issue. The runner matches the ID without regard to case. An agent that finishes without a valid ID gets one more run with the format repeated. The report it wrote stays in place for that run, so it only has to finish it. A second miss fails the step.
 * **An agent asking the owner.** The agent writes `ASK` as its outcome and opens its report with the question and the options it sees. No route is needed. The card waits, and **Send answer** continues at the step chosen under **Resume after a question** with the response. The step inherits the board setting and can override it. The default is the step that asked. In a sequential step, the members after the asking agent wait for that run.
 * **A step with its own `ASK` route.** Declaring a route named `ASK` turns the built-in question off for that step. The runner lists `ASK` with the other outcomes, gives it no priority and follows its route like any other.
-* **Several members deciding.** The runner waits for all the results. A question comes first: if any agent asks, the card waits for the answer. Otherwise the runner checks routes from top to bottom and follows the first one that any member returned. In Dark Factory review the order is `CHANGES`, `PASS`. If four reviewers pass and the fifth returns `CHANGES`, `CHANGES` wins. The reports of the members that chose the winning outcome supply the explanation. This rule works in either execution mode. Put the outcome that must win first.
+* **Several members deciding.** The runner waits for all the results. A question comes first: if any agent asks, the card waits for the answer. Otherwise the runner checks routes from top to bottom and follows the first one that any member returned. In Dark Factory review the order is `CHANGES`, `PASS`. If three reviewers pass and the fourth returns `CHANGES`, `CHANGES` wins. The reports of the members that chose the winning outcome supply the explanation. This rule works in either execution mode. Put the outcome that must win first.
 
 The `when` text is guidance for an agent. The runner never evaluates it.
 

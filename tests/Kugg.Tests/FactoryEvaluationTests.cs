@@ -8,6 +8,21 @@ namespace Kugg.Tests;
 public sealed class FactoryEvaluationTests
 {
     [Fact]
+    public void TemporaryRepositoryRemovesReadOnlyGitObjects()
+    {
+        string path;
+        using (var repository = new TemporaryRepository())
+        {
+            path = repository.Folder;
+            var objects = Directory.CreateDirectory(Path.Combine(path, ".git", "objects", "01"));
+            var file = new FileInfo(Path.Combine(objects.FullName, "object"));
+            File.WriteAllText(file.FullName, "data");
+            file.IsReadOnly = true;
+        }
+        Assert.False(Directory.Exists(path));
+    }
+
+    [Fact]
     public void MatchedRunsMustBeFreshAndUseTheSameInputsAndModel()
     {
         var a = new Comparison.Row("live", "pinned", "enterprise", "healthy", 1, "v1", "base", "head",

@@ -4,6 +4,7 @@ id: intake
 spec:
   id: intake
   name: Intake
+  retainBranch: false
   agents:
     - id: intake
       skill: workflow/intake

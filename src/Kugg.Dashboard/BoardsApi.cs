@@ -8,25 +8,35 @@ using Kugg.Engine;
 namespace Kugg.Dashboard;
 
 /// <summary>The boards the page shows: <c>/api/boards</c>.</summary>
-internal sealed class BoardsApi(DashboardContext context, bool runners = false) : IDisposable
+internal sealed class BoardsApi(DashboardContext context, bool runners = false, TimeProvider? clock = null) : IDisposable
 {
-    private readonly Lock _snapshotLock = new();
-    private long _cachedRevision;
-    private byte[]? _cachedSnapshot;
+    private readonly SnapshotCache _snapshots = new();
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
-    // Tabs receiving the same broadcast share the serialized snapshot. Opening or reconnecting
-    // always reads current state. At most one response below the size cap is retained.
-    public (int, string, byte[]) Snapshot(long? revision, BoardChanges changes)
+    // A reconnect or a delayed broadcast can share the latest response for this
+    // scope. Bound clock skew even if no watcher notification has arrived yet.
+    public async ValueTask<(int, string, byte[])> SnapshotAsync(long? revision, BoardChanges changes, CancellationToken token)
     {
-        if (revision == null || revision != changes.Revision) return BoardsJson(changes);
-        lock (_snapshotLock)
+        while (true)
         {
-            if (_cachedRevision == revision && _cachedSnapshot != null)
-                return (200, "application/json", _cachedSnapshot);
-            var result = BoardsJson(changes);
-            _cachedRevision = revision.Value;
-            _cachedSnapshot = result.Item3.Length <= 4 * 1024 * 1024 ? result.Item3 : null;
-            return result;
+            var version = changes.CacheVersion;
+            var slot = _snapshots.For(version, context.Index.VisibleWorkspaces);
+            await slot.Gate.WaitAsync(token);
+            try
+            {
+                if (version != changes.CacheVersion) continue;
+                var lifetime = revision == changes.Revision ? TimeSpan.FromSeconds(1) : TimeSpan.FromMilliseconds(500);
+                if (slot.Bytes?.TryGetTarget(out var bytes) == true && _clock.GetElapsedTime(slot.Created) < lifetime)
+                    return (200, "application/json", bytes);
+                var sources = context.Boards().ToList();
+                var errors = new Dictionary<string, string>();
+                var cards = await BoardIndex.CardsByBoardAsync(sources, errors, token);
+                var result = DescribeBoards(changes, sources, errors, cards);
+                slot.Created = _clock.GetTimestamp();
+                _snapshots.Publish(slot, result.Item3);
+                return result;
+            }
+            finally { slot.Gate.Release(); }
         }
     }
 
@@ -35,6 +45,12 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false) 
         var sources = context.Boards().ToList();
         var errors = new Dictionary<string, string>();
         var cards = BoardIndex.CardsByBoard(sources, errors);
+        return DescribeBoards(changes, sources, errors, cards);
+    }
+
+    private (int, string, byte[]) DescribeBoards(BoardChanges? changes, List<BoardSource> sources,
+        Dictionary<string, string> errors, ILookup<string, StoredCard> cards)
+    {
         changes?.ObserveOwners([.. cards.SelectMany(group => group)
             .Select(card => card.Job).Where(job => job.IsWorking).Select(job => job.Owner).OfType<JobOwner>()
             .Where(owner => owner.Pid != Environment.ProcessId && owner.Machine.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
@@ -70,7 +86,7 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false) 
             StepDefinitions = definition == null ? null : DescribeSteps(definition),
             Start = definition?.Board.Start,
             ConfigurationError = configurationError,
-            repo.Path,
+            Path = context.Index.VisibilityConfigured ? null : repo.Path,
             config.StallWarningSeconds,
             StallTimeoutMinutes = (int)config.StallTimeout.TotalMinutes,
             Jobs = cards.Select(card => DescribeCard(source, card)),
@@ -86,6 +102,16 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false) 
         if (runners && job is { AwaitingRepositoryAt: not null, Stage: Stage.NeedsHuman })
             job.Note = CardRepository.RunnerRepositoryQuestion;
         var actions = CardAction.Available(job, live);
+        if (context.Index.VisibilityConfigured)
+        {
+            // The browser needs presence, never the credentials of a running step.
+            if (job.Assignment is { } grant) job.Assignment = grant with
+            {
+                LeaseId = grant.LeaseId == null ? null : "active",
+                RecoveryKeyId = grant.RecoveryKeyId == null ? null : "enabled"
+            };
+            if (job.Recovery is { } point) job.Recovery = point with { KeyId = "enabled" };
+        }
         return new { Job = job, Live = live, Files = files, Actions = actions, PullRequests = PullRequestInsight.Read([job]),
             Quality = QualityMetrics.Measure(job) };
     }

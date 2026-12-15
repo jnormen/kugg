@@ -54,6 +54,7 @@ board: dark-factory
 id: edit
 spec:
   id: edit
+  retainBranch: false
   name: Text edit
   marker: { label: build, icon: docs }
   agents:

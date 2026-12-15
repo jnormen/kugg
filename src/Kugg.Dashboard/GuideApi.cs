@@ -141,7 +141,7 @@ internal sealed class GuideApi(DashboardContext context)
     internal static object StructureSteps(BoardDefinition definition, bool embedded = false, Dictionary<string, HashSet<string>>? includes = null) =>
         definition.Steps.Values.Select(step => new
         {
-            step.Id, step.Name, File = step.SourceFile, step.Marker, step.Execution, step.Disabled, step.WhenDisabled, step.Instructions, step.Models, step.Routes,
+            step.Id, step.Name, File = step.SourceFile, step.Marker, step.Execution, step.Disabled, step.WhenDisabled, step.RetainBranch, step.Instructions, step.Models, step.Routes,
             QuestionColumn = step.WaitingColumn(definition.Board), ResumeStep = step.ResumeTarget(definition.Board),
             Agents = step.Agents.Select(agent =>
             {
@@ -216,7 +216,6 @@ internal sealed class GuideApi(DashboardContext context)
         [.. SkillCatalog.VisibleForBoard(folder).Keys.Order(StringComparer.Ordinal)];
 
     private sealed record DocumentEdit(string Workspace, string Name, string Content, string? Original, bool Delete = false);
-    private readonly object documentWriteLock = new();
 
     /// <summary>Save a board-local skill (<c>skills/&lt;id&gt;/SKILL.md</c>) or remembered decision
     /// (<c>memory/&lt;id&gt;.md</c>). A decision is saved only when its header is valid, and can be deleted.</summary>
@@ -234,40 +233,37 @@ internal sealed class GuideApi(DashboardContext context)
             if (edit.Delete && kind != "memory") return Text(400, "Only a remembered decision can be deleted here.");
             if (kind == "skill") SkillProfile.Parse(edit.Content);
             if (kind == "memory" && !edit.Delete) MemoryNote.Parse(edit.Name, edit.Content);
-            var source = context.FindBoard(edit.Workspace);
-            if (source == null || source.Id != edit.Workspace) return Text(404, "Board not found.");
-            var folder = BoardFolders.DirectoryFor(source.Repo.Path, source.BoardKey);
-            var (directory, file) = kind switch
-            {
-                "memory" => (Path.Combine(folder, "memory"), edit.Name + ".md"),
-                _ => (Path.Combine(folder, "skills", edit.Name.Replace('/', Path.DirectorySeparatorChar)), "SKILL.md"),
-            };
-            var path = Path.Combine(directory, file);
-            lock (documentWriteLock)
-            {
-                BoardFolders.CheckTarget(source.Repo.Path, path);
-                var exists = File.Exists(path);
-                if (edit.Original == null ? exists : !exists || File.ReadAllText(path) != edit.Original)
-                    return Text(409, $"The {kind} already exists or has changed. Keep your draft and reopen the latest version.");
-                if (edit.Delete)
-                {
-                    File.Delete(path);
-                    return Text(200, "Deleted.");
-                }
-                Directory.CreateDirectory(directory);
-                var temp = Path.Combine(directory, $".{Guid.NewGuid():N}.tmp");
-                try
-                {
-                    File.WriteAllText(temp, edit.Content);
-                    File.Move(temp, path, overwrite: edit.Original != null);
-                }
-                finally { File.Delete(temp); }
-            }
-            return Text(200, "Saved.");
+            return await Workspaces.ExclusiveAsync(() => SaveDocument(edit, kind), token);
         }
         catch (JsonException) { return Text(400, $"Invalid {kind} request."); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         { return Text(422, ex.Message); }
+    }
+
+    private (int, string, byte[]) SaveDocument(DocumentEdit edit, string kind)
+    {
+        var source = context.FindBoard(edit.Workspace);
+        if (source == null || source.Id != edit.Workspace) return Text(404, "Board not found.");
+        var folder = BoardFolders.DirectoryFor(source.Repo.Path, source.BoardKey);
+        var (directory, file) = kind switch
+        {
+            "memory" => (Path.Combine(folder, "memory"), edit.Name + ".md"),
+            _ => (Path.Combine(folder, "skills", edit.Name.Replace('/', Path.DirectorySeparatorChar)), "SKILL.md"),
+        };
+        var path = Path.Combine(directory, file);
+        BoardFolders.CheckTarget(source.Repo.Path, path);
+        if (kind == "skill") SkillPaths.CheckSkillSlot(Path.Combine(folder, "skills"), edit.Name, create: true);
+        var exists = File.Exists(path);
+        if (edit.Original == null ? exists : !exists || File.ReadAllText(path) != edit.Original)
+            return Text(409, $"The {kind} already exists or has changed. Keep your draft and reopen the latest version.");
+        if (edit.Delete)
+        {
+            File.Delete(path);
+            return Text(200, "Deleted.");
+        }
+        Directory.CreateDirectory(directory);
+        AtomicFile.Write(path, edit.Content, overwrite: edit.Original != null);
+        return Text(200, "Saved.");
     }
 
     internal static string WorkspaceMarkdown() =>

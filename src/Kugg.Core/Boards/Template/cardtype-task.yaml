@@ -3,6 +3,7 @@ board: dark-factory
 id: task
 spec:
   id: task
+  aliases: [chore, refactor]
   name: Task
   fields:
     - id: title

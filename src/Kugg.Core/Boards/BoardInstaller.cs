@@ -24,8 +24,7 @@ internal static class BoardInstaller
         Directory.CreateDirectory(staging);
         try
         {
-            StageTemplate(staging, key);
-            if (profile.HasFrontend) AddFrontendReviewers(staging);
+            StageTemplate(staging, key, profile.HasFrontend);
             File.WriteAllText(Path.Combine(staging, "config.md"), RepoConfig.BoardDefaults);
             var board = BoardDefinition.Load(staging);
             File.WriteAllText(Path.Combine(staging, "README.md"), BoardReadme.Render(board, FlowMap(repo, key)));
@@ -48,9 +47,9 @@ internal static class BoardInstaller
         foreach (var target in KuggSkills.ProjectTargets(repo, launcher)) AddToRepository(repo, target, launcher.Content);
     }
 
-    private static void StageTemplate(string staging, string key)
+    private static void StageTemplate(string staging, string key, bool frontend)
     {
-        foreach (var (target, text) in BoardTemplate.Files())
+        foreach (var (target, text) in BoardTemplate.Files(frontend: frontend))
         {
             var path = Path.Combine(staging, target);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -58,18 +57,6 @@ internal static class BoardInstaller
                 ? text.Replace("id: dark-factory", $"id: {key}").Replace("name: Dark Factory", $"name: '{key}'") : text;
             File.WriteAllText(path, body);
         }
-    }
-
-    private static void AddFrontendReviewers(string staging)
-    {
-        var review = Path.Combine(staging, "steps", "review.yaml");
-        var step = BoardDefinition.Parse<StepDefinition>(staging, "./steps/review.yaml", File.ReadAllText(review));
-        foreach (var skill in BoardRoles.FrontendReviewers)
-        {
-            if (step.Agents.Any(m => string.Equals(m.Skill, skill, StringComparison.Ordinal))) continue;
-            step.Agents.Add(new StepMember { Skill = skill, Access = SkillProfile.ReadOnly });
-        }
-        File.WriteAllText(review, BoardYamlWriter.Step(step));
     }
 
     /// <summary>Write a file the repository does not have yet. One it has is the owner's and is kept.</summary>

@@ -59,8 +59,7 @@ internal sealed partial class CardsApi
         if (edit == null || edit.Reason?.Length > 2000 || edit.Improvement?.Length > 2000 ||
             edit.Ratings?.Valid(edit.Reason) == false)
             return Text(400, "Use scores of 0, 0.5 or 1 and explain your ratings in up to 2,000 characters.");
-        using var hold = Workspaces.Exclusive();
-        return Evaluate(edit.Repo, edit.Job, edit);
+        return await Workspaces.ExclusiveAsync(() => Evaluate(edit.Repo, edit.Job, edit), token);
     }
 
     private (int, string, byte[]) Evaluate(string? repo, string? job, EvaluationEdit? edit)

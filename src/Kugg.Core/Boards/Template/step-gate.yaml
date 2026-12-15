@@ -5,6 +5,7 @@ spec:
   id: gate
   name: Tests & scans
   marker: { label: test, icon: gate }
+  retainBranch: false
   agents:
     - id: checks
       skill: workflow/test-checks

@@ -31,6 +31,8 @@ internal sealed partial class RemoteRunner
         };
         if (!assignment.SharesCardStore)
         {
+            var budget = new RunnerFileBudget();
+            foreach (var file in assignment.Files) budget.Validate(file, report: false);
             if (!assignment.UsesRepository)
                 ReconcileWorkspace(roots[RunnerFile.Card], assignment.Files);
             // Only receipts present on the server can prove delivery on a resumed lease.

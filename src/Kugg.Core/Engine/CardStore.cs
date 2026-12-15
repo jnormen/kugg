@@ -13,7 +13,7 @@ internal static class CardStore
     public static BoardRuntime Runtime(string home, string key, string? checkout = null)
     {
         var folder = BoardFolders.DirectoryFor(home, key, out var workspaceId);
-        return new(checkout ?? home, Workspaces.StateFolderOf(folder), Path.Combine(folder, "config.md"), home) { WorkspaceId = workspaceId };
+        return new(checkout ?? home, Workspaces.StateFolderOf(folder), Path.Combine(folder, "config.md"), home, workspaceId, key);
     }
     // A moved card stays in its original store. Its qualified reference is unique even
     // when two workspaces allocated the same job number and slug independently.

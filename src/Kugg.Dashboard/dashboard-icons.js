@@ -1,4 +1,4 @@
-// Icons on a 24px grid, stroked with currentColor: Lucide 0.460.0 (ISC licence, lucide.dev), copied in
+// Board icons on a 24px grid use currentColor. All except board come from Lucide 0.460.0 (ISC licence, lucide.dev), copied in
 // as path data so the dashboard needs no network. Each name the boards use keeps its meaning.
 const ICON = {
   spec: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
@@ -11,7 +11,7 @@ const ICON = {
   done: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
   stopped: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
   trigger: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
-  board: '<path d="M6 5v11"/><path d="M12 5v6"/><path d="M18 5v14"/>',
+  board: '<g stroke="none" fill="currentColor"><rect x="1" y="2.5" width="6" height="19.5" rx="2"/><rect x="9" y="2.5" width="6" height="12" rx="2"/><rect x="17" y="2.5" width="6" height="16.5" rx="2"/></g>',
   failed: '<path d="m15 9-6 6"/><path d="M2.586 16.726A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2h6.624a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586z"/><path d="m9 9 6 6"/>',
   story: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
   docs: '<path d="M12 7v14"/><path d="M16 12h2"/><path d="M16 8h2"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/><path d="M6 12h2"/><path d="M6 8h2"/>',
@@ -37,4 +37,46 @@ const ICON = {
   reviewer: '<circle cx="10" cy="7" r="4"/><path d="M10.3 15H7a4 4 0 0 0-4 4v2"/><circle cx="17" cy="17" r="3"/><path d="m21 21-1.9-1.9"/>',
   diff: '<path d="M12 3v14"/><path d="M5 10h14"/><path d="M5 21h14"/>',
   merge: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
+}
+
+// Icons for buttons, on the same 24px grid as the board icons. Kept apart from ICON, which is the
+// catalogue a board picks its column icons from.
+const ACTION_ICON = {
+  workspace: '<g stroke="none" fill="currentColor"><path opacity=".5" d="M1 7a3 3 0 0 1 3-3h5l2.4 2.4H20a3 3 0 0 1 3 3V15H1Z"/><rect x="1" y="9" width="22" height="12" rx="3"/></g>',
+  jobs: '<g stroke="none" fill="currentColor"><rect x="8" y="1" width="8" height="4" rx="1.6"/><path fill-rule="evenodd" d="M6.5 3.5V4Q6.5 6.5 9 6.5H15Q17.5 6.5 17.5 4V3.5H18Q21.5 3.5 21.5 7V19Q21.5 22.5 18 22.5H6Q2.5 22.5 2.5 19V7Q2.5 3.5 6 3.5ZM5 11l2.6 2.6 4-4.1-1.4-1.4-2.6 2.7-1.2-1.2Zm0 6 2.6 2.6 4-4.1-1.4-1.4-2.6 2.7-1.2-1.2ZM13 10h5v2h-5ZM13 16h5v2h-5Z"/></g>',
+  menu: '<path d="M3 5h18M3 12h18M3 19h18"/>',
+  pause: '<path d="M8 5v14M16 5v14" stroke-width="3"/>',
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4"/>',
+  external: '<path d="M6 18 18 6M7 6h11v11"/>',
+  minus: '<path d="M5 12h14"/>',
+  repo: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11 7"/>',
+  send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
+  rework: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  resume: '<path d="M7 4v16l13-8z"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  cancel: '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>',
+  advice: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
+  details: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  save: '<path d="m5 12 5 5 9-10"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6"/><path d="m6 7 1 13h10l1-13M9 7V4h6v3"/>',
+  retry: '<path d="M20 11a8 8 0 1 0-2 6"/><path d="M20 4v7h-7"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  left: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  sound: '<path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/>',
+  muted: '<path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6M22 9l-6 6"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+}
+const actionIcon = name => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + ACTION_ICON[name] + '</svg>'
+
+// Static controls use the same paths as controls rendered later by the dashboard and guide.
+for (const slot of document.querySelectorAll('[data-action-icon]')) {
+  const name = slot.dataset.actionIcon
+  if (Object.hasOwn(ACTION_ICON, name)) slot.outerHTML = actionIcon(name)
 }

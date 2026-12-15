@@ -100,33 +100,49 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
     {
         var name = $"consult-{consult.Slug}";
         var label = consult.Member.Name ?? consult.Slug;
-        workspace.Board.UpdateJob(consult.Job.Id, j =>
+        await workspace.Board.UpdateJobAsync(consult.Job.Id, j =>
         {
             j.Owner = JobOwner.Current();
             j.Running[name] = DateTimeOffset.Now;
+            StepDelivery.RecordStep(j, consult.Run.Snapshot());
             j.Log($"Asked {label} for advice");
-        });
-        accepted?.Invoke();
+        }, stop.Token);
+        string? note = null;
         try
         {
+            accepted?.Invoke();
             File.Delete(consult.Output);
             var exit = await RunConsultAgentAsync(consult, stop.Token);
+            if (consult.Run.Status == StepStatus.Running) consult.Run.Status = exit == 0 ? StepStatus.Done : StepStatus.Error;
+            consult.Run.Ended ??= DateTimeOffset.Now;
             if (!StepRunner.HasContent(consult.Output))
                 throw new InvalidOperationException(NoOutputMessage(consult.Slug, exit, consult.Run.Log));
-            workspace.Board.UpdateJob(consult.Job.Id, j => j.Log($"Advice from {label}: {Path.GetFileName(consult.Output)}"));
+            note = $"Advice from {label}: {Path.GetFileName(consult.Output)}";
             return consult.Output;
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            if (error is not OperationCanceledException) CardRunner.RecordError(consult.Directory, error);
+            if (error is not OperationCanceledException)
+            {
+                if (consult.Run.Status is StepStatus.Running or StepStatus.Done) consult.Run.Status = StepStatus.Error;
+                consult.Run.Ended ??= DateTimeOffset.Now;
+                CardRunner.RecordError(consult.Directory, error);
+            }
             // The dialog shows this while the card waits: the owner sees why no advice came.
             var reason = NoAdviceReason(error, stop.Requested);
-            workspace.Board.UpdateJob(consult.Job.Id, j => j.Log(Headline($"No advice from {label}: {reason}")));
+            note = Headline($"No advice from {label}: {reason}");
             throw;
         }
         finally
         {
-            workspace.Board.UpdateJob(consult.Job.Id, j => j.StopRuns());
+            // Close the attempt together with the advice, even when the owner
+            // cancelled the consult or its last progress snapshot could not save.
+            await workspace.Board.UpdateJobAsync(consult.Job.Id, j =>
+            {
+                StepDelivery.RecordStep(j, consult.Run.Snapshot());
+                if (note != null) j.Log(note);
+                j.StopRuns();
+            }, CancellationToken.None);
         }
     }
 
@@ -140,7 +156,7 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
             Model = consult.Member.Models.FirstOrDefault() ?? consult.Job.Progress.StartingModel, Effort = consult.Member.Effort,
             ReportFile = consult.Output, AllowedTools = consult.Member.AllowedTools,
             Environment = Steps.CardEnvironment(consult.Job, consult.Directory, workingDirectory: consult.Worktree),
-        }, consult.Run, snapshot => Steps.SaveStep(consult.Job.Id, snapshot), token);
+        }, consult.Run, snapshot => Steps.SaveProgress(consult.Job.Id, snapshot), token);
         // A consulted expert only advises: the worktree is put back whatever access its own file gives it.
         return consult.UsesRepository
             ? Steps.LeavingWorktreeUntouchedAsync(consult.Job.Id, consult.Worktree, consult.Member.Name ?? consult.Slug, token, RunOnceAsync)

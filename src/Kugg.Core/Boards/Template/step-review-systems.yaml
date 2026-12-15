@@ -1,0 +1,35 @@
+kind: Step
+board: dark-factory
+id: review-systems
+spec:
+  id: review-systems
+  name: Systems review
+  marker: { label: review, icon: review }
+  execution: parallel
+  retainBranch: false
+  agents:
+    - id: design
+      skill: review/design-review
+      name: Systems reviewer
+      instructions: ./instructions/review-systems.md
+      models: [sonnet, claude-sonnet-5.5, automatic]
+      access: read-only
+      skills: [review/performance-review, review/observability-review]
+    - id: testing
+      skill: review/test-mindset
+      name: Failure and recovery reviewer
+      models: [sonnet, claude-sonnet-5.5, automatic]
+      access: read-only
+  routes:
+    - outcome: CHANGES
+      measurement: { result: failed, rework: true }
+      when: A defect or missing required proof needs correction.
+      to: build
+    - outcome: BROADEN
+      measurement: { result: neutral }
+      when: The effects extend beyond this subsystem, need security or another specialist, or remain uncertain.
+      to: review
+    - outcome: PASS
+      measurement: { result: passed }
+      when: The evidence covers the whole assigned scope and there are no actionable findings or escalation triggers.
+      to: docs

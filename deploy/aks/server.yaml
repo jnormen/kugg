@@ -33,6 +33,9 @@ spec:
       containers:
         - name: kugg
           image: ghcr.io/jnormen/kugg-server:dev
+          envFrom:
+            - secretRef:
+                name: kugg-identity
           env:
             - name: KUGG_INGRESS_HOST
               value: ""

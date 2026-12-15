@@ -3,6 +3,7 @@ board: dark-factory
 id: bug
 spec:
   id: bug
+  aliases: [fix, defect]
   name: Bug
   fields:
     - id: title

@@ -15,12 +15,16 @@ internal sealed class WorkspacesApi(DashboardContext context)
     /// <param name="Remove">True to take the checkout off the workspace instead.</param>
     private sealed record RepositoryRequest(string Workspace, string Path, bool Remove = false);
 
-    public (int, string, byte[]) List()
+    private (int, string, byte[])? ManagementError(HttpRequest request)
     {
-        // A dashboard poll can arrive after creation writes the manifest but before it publishes the boards.
-        using var hold = Workspaces.Exclusive();
-        return Json(context.Index.Workspaces().Select(Describe));
+        if (context.Index.VisibleWorkspaces != null) return Text(403, "Managing workspaces requires an administrator.");
+        if (!context.FromThisPage(request, "workspace")) return Text(403, "Same-origin workspace request required.");
+        return null;
     }
+
+    // Creation publishes the manifest before all boards are installed.
+    public Task<(int, string, byte[])> ListAsync(CancellationToken token) =>
+        Workspaces.ExclusiveAsync(() => Json(context.Index.Workspaces().Select(Describe)), token);
 
     private static object Describe(WorkspaceInfo workspace)
     {
@@ -53,7 +57,7 @@ internal sealed class WorkspacesApi(DashboardContext context)
 
     public async Task<(int, string, byte[])> CreateAsync(HttpRequest request, CancellationToken token)
     {
-        if (!context.FromThisPage(request, "workspace")) return Text(403, "Same-origin workspace request required.");
+        if (ManagementError(request) is { } denied) return denied;
         if (BodyLength(request) is < 1 or > 65536) return Text(400, "Invalid request size.");
         CreateRequest? create;
         try { create = await JsonSerializer.DeserializeAsync<CreateRequest>(request.Body, BoardJson.Options, token); }
@@ -87,7 +91,8 @@ internal sealed class WorkspacesApi(DashboardContext context)
                 create.Preset != null && (create.Template != null || create.Inherit || !BoardTemplate.Sets.ContainsKey(create.Preset)))
                 return Text(422, "Choose one template and whether to inherit updates.");
             var template = legacy ? create.Templates![0] : create.Template ?? create.Preset;
-            var workspace = WorkspaceSetup.Create(create.Name, source, create.Empty, root, template, create.Inherit || legacy);
+            var workspace = await Workspaces.ExclusiveAsync(() =>
+                WorkspaceSetup.Create(create.Name, source, create.Empty, root, template, create.Inherit || legacy), token);
             return Json(workspace);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or InvalidOperationException or UnauthorizedAccessException or YamlDotNet.Core.YamlException) { return Text(422, e.Message); }
@@ -97,7 +102,7 @@ internal sealed class WorkspacesApi(DashboardContext context)
 
     public async Task<(int, string, byte[])> MoveAsync(HttpRequest request, CancellationToken token)
     {
-        if (!context.FromThisPage(request, "workspace")) return Text(403, "Same-origin workspace request required.");
+        if (ManagementError(request) is { } denied) return denied;
         if (BodyLength(request) is < 1 or > 65536) return Text(400, "Invalid request size.");
         MoveRequest? move;
         try { move = await JsonSerializer.DeserializeAsync<MoveRequest>(request.Body, BoardJson.Options, token); }
@@ -108,9 +113,9 @@ internal sealed class WorkspacesApi(DashboardContext context)
         try
         {
             if (move.Board != null)
-                return Workspaces.MoveBoard(workspace, move.Board, move.Target, move.After)
+                return await Workspaces.ExclusiveAsync(() => Workspaces.MoveBoard(workspace, move.Board, move.Target, move.After), token)
                     ? Text(200, "Board moved.") : Text(409, "Choose two boards in the same workspace.");
-            return Workspaces.Move(move.Workspace, move.Target, move.After)
+            return await Workspaces.ExclusiveAsync(() => Workspaces.Move(move.Workspace, move.Target, move.After), token)
                 ? Text(200, "Workspace moved.") : Text(409, "The workspace order changed. Refresh and try again.");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Text(422, e.Message); }
@@ -120,13 +125,17 @@ internal sealed class WorkspacesApi(DashboardContext context)
 
     public async Task<(int, string, byte[])> DeleteAsync(HttpRequest request, string id, CancellationToken token)
     {
-        if (!context.FromThisPage(request, "workspace")) return Text(403, "Same-origin workspace request required.");
+        if (ManagementError(request) is { } denied) return denied;
         if (BodyLength(request) is < 1 or > 65536) return Text(400, "Confirm the workspace name.");
         DeleteRequest? confirmation;
         try { confirmation = await JsonSerializer.DeserializeAsync<DeleteRequest>(request.Body, BoardJson.Options, token); }
         catch (JsonException) { return Text(400, "Invalid request."); }
         if (string.IsNullOrEmpty(confirmation?.Name)) return Text(400, "Confirm the workspace name.");
-        using var hold = Workspaces.Exclusive();
+        return await Workspaces.ExclusiveAsync(() => Delete(id, confirmation), token);
+    }
+
+    private (int, string, byte[]) Delete(string id, DeleteRequest confirmation)
+    {
         if (!context.Index.Workspaces().Any(w => w.Id == id) || Workspaces.Find(id) is not { } workspace) return Text(404, "Workspace not found.");
         if (confirmation.Name != workspace.Name || confirmation.RepositoryRoot != workspace.RepositoryRoot)
             return Text(409, "The workspace name or location does not match. Refresh and try again.");
@@ -151,7 +160,7 @@ internal sealed class WorkspacesApi(DashboardContext context)
 
     public async Task<(int, string, byte[])> RenameAsync(HttpRequest request, CancellationToken token)
     {
-        if (!context.FromThisPage(request, "workspace")) return Text(403, "Same-origin workspace request required.");
+        if (ManagementError(request) is { } denied) return denied;
         if (BodyLength(request) is < 1 or > 65536) return Text(400, "Invalid request size.");
         RenameRequest? edit;
         try { edit = await JsonSerializer.DeserializeAsync<RenameRequest>(request.Body, BoardJson.Options, token); }
@@ -160,7 +169,8 @@ internal sealed class WorkspacesApi(DashboardContext context)
         if (context.Index.Workspaces().FirstOrDefault(w => w.Id == edit.Workspace) is not { } workspace) return Text(404, "Workspace not found.");
         try
         {
-            return Json(WorkspaceSetup.Edit(workspace, edit.Name, edit.Mode, edit.Templates, edit.ImportBoard, edit.InheritedBoards));
+            return Json(await Workspaces.ExclusiveAsync(() =>
+                WorkspaceSetup.Edit(workspace, edit.Name, edit.Mode, edit.Templates, edit.ImportBoard, edit.InheritedBoards), token));
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException or JsonException) { return Text(422, e.Message); }
         catch (YamlDotNet.Core.YamlException) { return Text(422, $"{workspace.Id}'s workspace.yaml does not load: fix the file first."); }
@@ -168,7 +178,7 @@ internal sealed class WorkspacesApi(DashboardContext context)
 
     public async Task<(int, string, byte[])> RepositoryAsync(HttpRequest request, CancellationToken token)
     {
-        if (!context.FromThisPage(request, "workspace")) return Text(403, "Same-origin workspace request required.");
+        if (ManagementError(request) is { } denied) return denied;
         if (BodyLength(request) is < 1 or > 65536) return Text(400, "Invalid request size.");
         RepositoryRequest? edit;
         try { edit = await JsonSerializer.DeserializeAsync<RepositoryRequest>(request.Body, BoardJson.Options, token); }
@@ -178,8 +188,11 @@ internal sealed class WorkspacesApi(DashboardContext context)
         if (workspace.RepositoryRoot != null) return Text(409, "This workspace is locked to its repository.");
         if (edit.Remove)
         {
-            WorkspaceRepos.Remove(workspace, edit.Path);
-            return Text(200, "Removed.");
+            return await Workspaces.ExclusiveAsync(() =>
+            {
+                WorkspaceRepos.Remove(workspace, edit.Path);
+                return Text(200, "Removed.");
+            }, token);
         }
         var typed = edit.Path.Trim();
         if (typed == "~" || typed.StartsWith("~/", StringComparison.Ordinal))
@@ -192,7 +205,7 @@ internal sealed class WorkspacesApi(DashboardContext context)
         // The repository's main checkout, also when the folder is one of its worktrees (a card's own included).
         var root = await new GitCli(processes).MainCheckoutAsync(folder, token);
         if (root == null) return Text(422, $"{folder} is not inside a Git repository with a checkout.");
-        try { WorkspaceRepos.Assign(workspace, root); }
+        try { await Workspaces.ExclusiveAsync(() => WorkspaceRepos.Assign(workspace, root), token); }
         catch (InvalidOperationException e) { return Text(409, e.Message); }
         RepoRegistry.Register(root);
         return Json(WorkspaceRepo.At(root));

@@ -286,8 +286,10 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         var version = page.GetByLabel("Skill version");
         await Expect(version).ToHaveValueAsync("board");
         await page.Locator("[data-section='Used in']").ClickAsync();
-        await Expect(page.Locator(".lib-use").Filter(new() { HasText = "Primary" })).ToBeVisibleAsync();
-        await Expect(page.Locator(".lib-use").Filter(new() { HasText = "Supporting" })).ToBeVisibleAsync();
+        await Expect(page.Locator(".lib-use")).ToHaveCountAsync(4);
+        await Expect(page.Locator(".lib-use[href$='&step=review']")).ToContainTextAsync("Primary");
+        foreach (var step in new[] { "build", "review-change", "review-systems" })
+            await Expect(page.Locator($".lib-use[href$='&step={step}']")).ToContainTextAsync("Supporting");
         await version.SelectOptionAsync("global");
         await Expect(page.Locator(".lib-item[aria-current=true]")).ToHaveAttributeAsync("data-skill-scope", "global");
         await page.Locator("[data-section='Used in']").ClickAsync();

@@ -249,7 +249,7 @@ const FactorySignals = (() => {
     host.innerHTML='<div class="g-legend signal-key" role="group" aria-label="Node colours">'+legend+'</div>'
       +'<div class="signal-viewport"><canvas class="signal-stage" tabindex="0" aria-label="Board network"></canvas>'
       +'<div class="signal-controls"><span class="note" role="status"></span></div>'
-      +'<div class="signal-camera"><button class="btn" data-zoom="out" aria-label="Zoom out">−</button><button class="btn" data-zoom="fit" title="Fit all boards" aria-label="Fit all boards">100%</button><button class="btn" data-zoom="in" aria-label="Zoom in">+</button></div>'
+      +'<div class="signal-camera"><button class="btn" data-zoom="out" aria-label="Zoom out">'+actionIcon('minus')+'</button><button class="btn" data-zoom="fit" title="Fit all boards" aria-label="Fit all boards">100%</button><button class="btn" data-zoom="in" aria-label="Zoom in">'+actionIcon('plus')+'</button></div>'
       +'<section class="card signal-selection" aria-labelledby="signal-selected-name" hidden></section></div><div class="signal-roster" aria-label="Active cards"></div><div class="signal-alerts" aria-label="Cards needing attention"></div>'
       +'<details class="signal-log"><summary>How to read the map</summary>'
       +'<p>Select a dot to see its connections. Arrows point from the source to the destination. A dashed arrow marks a handoff to another board. Running cards pulse to the agent and back in their card type colour. A one-way pulse and a ring show where work is waiting. The counters and cards below explain each colour. A dotted line means no runner contact for 30 seconds or an expired lease. Check the card before resuming. For a CLI handoff, open the card and copy its command. To explore with the keyboard, focus the map and press Enter.</p></details>'
@@ -819,7 +819,7 @@ const FactorySignals = (() => {
         }
         if(!g.active.length)g.active.push({owner:board,path:[node(step(board,g.step),g.step)]})
         const latest=g.records.at(-1)
-        g.detail=(Object.hasOwn(TYPES,job.type)?TYPES[job.type]:'Running')+' · '+(latest?trail(latest):g.stepName||g.step)
+        g.detail=typeName(job.type,'Running')+' · '+(latest?trail(latest):g.stepName||g.step)
       }
       visible=cards.sort((a,b)=>a.id.localeCompare(b.id))
       redraw()

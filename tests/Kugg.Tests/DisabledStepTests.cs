@@ -166,6 +166,12 @@ public sealed class DisabledStepTests
     [InlineData("gate", "FAIL", "build")]
     [InlineData("gate", "PASS", "acceptance")]
     [InlineData("acceptance", "CHANGES", "build")]
+    [InlineData("acceptance", "ROUTINE", "review-change")]
+    [InlineData("acceptance", "SYSTEMS", "review-systems")]
+    [InlineData("acceptance", "PASS", "review")]
+    [InlineData("review-change", "BROADEN", "review")]
+    [InlineData("review-change", "CHANGES", "build")]
+    [InlineData("review-change", "PASS", "docs")]
     [InlineData("gate", "HIGH_RISK", "mutation")]
     [InlineData("mutation", "FAIL", "build")]
     [InlineData("mutation", "UNMEASURED", "acceptance")]
@@ -187,6 +193,24 @@ public sealed class DisabledStepTests
         Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), step, result);
         Assert.Equal(destination, card.Stage);
         Assert.Equal(outcome == "WAITING", card.Progress.NotBefore.HasValue);
+    }
+
+    [Theory]
+    [InlineData("BROADEN", "CHANGES", "build")]
+    [InlineData("CHANGES", "BROADEN", "build")]
+    [InlineData("PASS", "BROADEN", "review")]
+    [InlineData("BROADEN", "PASS", "review")]
+    [InlineData("PASS", "PASS", "docs")]
+    public void SystemsReviewPrioritizesCorrectionsThenEscalation(string design, string testing, string destination)
+    {
+        var board = BoardDefinition.Default.Value;
+        var step = board.Steps["review-systems"];
+        var card = new Card { Id = "001", Title = "Retry", Base = "main", Branch = "topic", Stage = step.Id, Workflow = new() };
+        Assert.Equal(2, step.Agents.Count);
+        var result = Workflow.Decide(step, [new MemberReport("design", design, "Design"),
+            new MemberReport("testing", testing, "Tests")]);
+        Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), step, result);
+        Assert.Equal(destination, card.Stage);
     }
 
     [Fact]

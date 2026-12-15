@@ -130,17 +130,16 @@ public sealed class UnknownIsNotNoTests : IDisposable
     }
 
     [Fact]
-    public async Task SyncWithBase_IsNotSynced_When_TheBaseCannotBeCompared()
+    public async Task ReleasePreservesBranchWhenTheBaseCannotBeCompared()
     {
         // Arrange
         var repo = await RepositoryAsync();
 
         // Act
-        var sut = await _git.SyncWithBaseAsync(repo, "no-such-base", TestContext.Current.CancellationToken);
-
-        // Assert: not "up to date".
-        Assert.False(sut.Synced);
-        Assert.StartsWith("could not compare with no-such-base:", sut.Message);
+        var token = TestContext.Current.CancellationToken;
+        Assert.True((await _git.RunAsync(repo, "branch work/one", token)).Succeeded);
+        await Assert.ThrowsAsync<IOException>(() => _git.ReleaseAsync(repo, null, "work/one", "no-such-base", token));
+        Assert.True((await _git.RunAsync(repo, "show-ref --verify refs/heads/work/one", token)).Succeeded);
     }
 
     [Fact]

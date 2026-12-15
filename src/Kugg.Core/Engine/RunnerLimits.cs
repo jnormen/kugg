@@ -13,6 +13,9 @@ internal static class RunnerLimits
     /// <summary>The longest one request for work is held open.</summary>
     public const int MaxWaitSeconds = 30;
 
+    // Per-operation timers expire first. Let active uploads use a full default lease.
+    internal static readonly TimeSpan ClientTimeout = TimeSpan.FromMinutes(11);
+
     /// <summary>A Kugg folder as told apart from another machine's with the same path.</summary>
     public static string HomeOf(string directory) => $"{Environment.MachineName}:{Path.GetFullPath(directory)}";
 
@@ -23,4 +26,16 @@ internal static class RunnerLimits
 
     /// <summary>The largest single file a runner hands in: a log beyond it stays on the runner's machine.</summary>
     public const long MaxFileBytes = 8 * 1024 * 1024;
+
+    // Leave room for base64 expansion, JSON escaping, card state and results.
+    internal const int MaxBundleBytes = 40 * 1024 * 1024;
+    internal const int MaxTransferBytes = 64 * 1024 * 1024;
+    internal const int MaxFiles = 16_384;
+
+    internal static int RequestBytes(string action) => action switch
+    {
+        "prepare" or "report" or "recovery" => MaxTransferBytes,
+        "pulse" => 4 * 1024 * 1024,
+        _ => 1024 * 1024,
+    };
 }

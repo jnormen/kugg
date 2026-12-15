@@ -6,6 +6,7 @@ spec:
   name: Review
   marker: { label: review, icon: review }
   execution: parallel
+  retainBranch: false
   agents:
     - id: security
       skill: review/security-review

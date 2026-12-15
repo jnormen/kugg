@@ -53,9 +53,28 @@ internal static class BoardTemplate
 
     public static IReadOnlyList<string> Ids { get; } = [.. Packaged.Where(f => f.Path == "board.yaml").Select(f => f.Board)];
 
-    public static IEnumerable<(string Path, string Text)> Files(string board = "dark-factory", string? displayName = null) =>
-        Packaged.Where(f => f.Board == board).Select(f => (f.Path,
-            f.Path == "board.yaml" && displayName != null ? NamedManifest(f.Text, displayName) : f.Text));
+    public static IEnumerable<(string Path, string Text)> Files(string board = "dark-factory", string? displayName = null, bool frontend = false)
+    {
+        var additions = frontend ? Read("FrontendMembers/").Where(f => f.Board == board).ToDictionary(f => f.Path, f => f.Text) : null;
+        foreach (var file in Packaged.Where(f => f.Board == board))
+        {
+            var text = file.Path == "board.yaml" && displayName != null ? NamedManifest(file.Text, displayName) : file.Text;
+            if (additions != null && additions.TryGetValue(file.Path, out var document))
+                text = WithMembers(board, file.Path, text, document);
+            yield return (file.Path, text);
+        }
+    }
+
+    // Only the packaged template supplies the optional members. Installed boards have plain editable steps.
+    internal static string WithMembers(string board, string path, string text, string document)
+    {
+        var step = BoardDefinition.Parse<StepDefinition>(board, path, text);
+        var extra = BoardDefinition.Parse<StepDefinition>(board, path, document);
+        foreach (var member in extra.Agents)
+            if (!step.Agents.Any(m => m.Skill == member.Skill && m.Id == member.Id))
+                step.Agents.Add(member);
+        return BoardYamlWriter.Step(step);
+    }
 
     private static string NamedManifest(string text, string name)
     {

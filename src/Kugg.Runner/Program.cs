@@ -75,7 +75,9 @@ if (clis.Count == 0)
     return 1;
 }
 Directory.CreateDirectory(KuggHome.Directory);
-using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+using var http = ServerAccess.CreateClient(new Uri(server));
+http.Timeout = RunnerLimits.ClientTimeout;
+http.MaxResponseContentBufferSize = RunnerLimits.MaxTransferBytes;
 using var telemetry = RunnerTelemetry.Start(Environment.GetEnvironmentVariable, Console.Out, team ? "team" : "standalone");
 Console.WriteLine($"Kugg {(team ? "team runner" : "runner")} for {server} with {string.Join(", ", clis)}, in {KuggHome.Directory}. Ctrl+C to stop.");
 await new RemoteRunner(http, server, processes, telemetry.Logger) { Checkouts = checkouts, Team = team }.RunAsync(stop.Token);

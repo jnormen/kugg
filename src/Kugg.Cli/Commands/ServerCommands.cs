@@ -190,7 +190,7 @@ public sealed class ServeSettings : CommandSettings
     public bool OwnRunner { get; init; }
 
     [CommandOption("--any-address")]
-    [Description("Listen on all network interfaces instead of localhost only.")]
+    [Description("Listen behind a configured TLS ingress with identity and external runners.")]
     public bool AnyAddress { get; init; }
 
     [CommandOption("--open")]
@@ -268,6 +268,7 @@ public sealed class ServeCommand : AsyncCommand<ServeSettings>
             AllWorkspaces = Workspaces.All,
             OwnRunner = !settings.Runners || settings.OwnRunner,
             AnyAddress = settings.AnyAddress,
+            IngressHost = Environment.GetEnvironmentVariable("KUGG_INGRESS_HOST"),
             Output = logWriter ?? Console.Out,
             ReportFailure = msg => (logWriter ?? Console.Error).WriteLine(msg),
             ConfigureHost = builder =>

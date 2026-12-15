@@ -1,0 +1,9 @@
+kind: Step
+board: dark-factory
+id: review
+spec:
+  agents:
+    - skill: review/ux-review
+      access: read-only
+    - skill: review/ui-review
+      access: read-only

@@ -36,9 +36,12 @@ public sealed class KuggServerClient(HttpClient http, string serverUrl)
     public async Task<BoardsSnapshot> GetBoardsAsync(long? revision = null, CancellationToken cancellationToken = default)
     {
         var query = revision.HasValue ? $"api/boards?revision={revision.Value}" : "api/boards";
-        using var response = await http.GetAsync(ServerUrl + query, cancellationToken);
+        using var response = await http.GetAsync(ServerUrl + query, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
-        return JsonSerializer.Deserialize<BoardsSnapshot>(await response.Content.ReadAsStringAsync(cancellationToken), Json)
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(2));
+        await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+        return await JsonSerializer.DeserializeAsync<BoardsSnapshot>(stream, Json, timeout.Token)
             ?? new BoardsSnapshot(DateTimeOffset.Now, [], true, false);
     }
 

@@ -37,6 +37,7 @@ internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
 
     private async Task<AttachedRepository> AttachAsync(string workspaceId, string path, CancellationToken token)
     {
+        if (index.VisibleWorkspaces != null) throw new McpException("Managing server checkouts requires an administrator.");
         var workspace = FindWorkspace(workspaceId);
         if (string.IsNullOrWhiteSpace(path))
             throw new McpException("Enter the repository's folder path on this machine.");
@@ -69,6 +70,7 @@ internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
 
     private DetachedRepository Detach(string workspaceId, string repository)
     {
+        if (index.VisibleWorkspaces != null) throw new McpException("Managing server checkouts requires an administrator.");
         var workspace = FindWorkspace(workspaceId);
         var wanted = repository.Trim();
         if (string.IsNullOrWhiteSpace(wanted))

@@ -23,8 +23,8 @@ internal sealed record CardChanges(string Range, string Patch, bool Truncated, s
         if (!diff.Succeeded) throw new IOException(diff.Combined);
         var value = new CardChanges(range, TextPreview.Prefix(diff.Output, MaxChars), diff.Output.Length > MaxChars,
             card.PullRequest?.Url ?? CompareLink(card.Repo, baseResult.Output.Trim(), headResult.Output.Trim()));
-        await File.WriteAllTextAsync(file + ".tmp", JsonSerializer.Serialize(value, BoardJson.Options), token);
-        File.Move(file + ".tmp", file, true);
+        token.ThrowIfCancellationRequested();
+        AtomicFile.Write(file, stream => JsonSerializer.Serialize(stream, value, BoardJson.Options));
     }
 
     private static string? CompareLink(string? repository, string start, string head)

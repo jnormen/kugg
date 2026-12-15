@@ -93,16 +93,14 @@ internal sealed partial class CardFilesApi(DashboardContext context)
         var processes = new ProcessRunner();
         if (processes.Locate("git") is null
             || (!Directory.Exists(Path.Combine(repo.Repo.Path, ".git")) && !File.Exists(Path.Combine(repo.Repo.Path, ".git"))))
-            return Text(404, job.Stage == Stage.Merged
-                ? "the branch is gone and the merge commit was not recorded"
-                : "the job's branch is not there yet");
+            return Text(404, "The repository is unavailable on this machine.");
 
         var diff = await new GitCli(processes)
             .RunAsync(repo.Repo.Path, $"diff --no-color --no-ext-diff --find-renames {range}", token, MaxDiffChars + 1);
         if (!diff.Succeeded)
-            return Text(404, job.Stage == Stage.Merged
-                ? "the branch is gone and the merge commit was not recorded"
-                : "the job's branch is not there yet");
+            return Text(404, job.MergeCommit == null
+                ? "The card and base branches could not be compared."
+                : "The recorded commit could not be compared with its first parent.");
         var truncated = diff.Output.Length > MaxDiffChars;
         return Json(new { Range = range, Patch = truncated ? TextPreview.Prefix(diff.Output, MaxDiffChars) : diff.Output, Truncated = truncated });
     }

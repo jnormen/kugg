@@ -46,6 +46,10 @@ internal sealed record NewCard(string Root, string Workspace, string Request)
     [System.Text.Json.Serialization.JsonIgnore]
     public string Source { get; init; } = "";
 
+    /// <summary>Authenticated by the server, independently of CLI hints and the host checkout's Git identity.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal string? VerifiedStarter { get; init; }
+
     public string? Model { get; init; }
     public bool Auto { get; init; }
     public string? Tool { get; init; }
@@ -97,19 +101,32 @@ internal static class Cards
     {
         var live = ValidateNewCard(card);
         var source = Reference(card.Reference);
-        var (type, title) = JobType.SplitPrefix(card.Request);
-        if (string.IsNullOrWhiteSpace(title)) throw new InvalidDataException("Enter a request for the card.");
+        if (string.IsNullOrWhiteSpace(card.Request)) throw new InvalidDataException("Enter a request for the card.");
         var origin = await ResolveOriginAsync(card, live.Board.UsesRepository, cancellationToken);
         // The card runs on the board as it is now: later changes reach new cards only.
         var version = BoardVersions.Save(card.Root, card.Workspace);
         var definition = BoardDefinition.Load(BoardVersions.FolderOf(card.Root, card.Workspace, version));
+        var (type, title) = JobType.SplitPrefix(card.Request, definition);
         // A board can be archived during the snapshot. Recheck before writing the new card.
-        using var hold = Workspaces.Exclusive();
-        if (BoardFolders.DirectoryFor(card.Root, card.Workspace) != live.Folder || !File.Exists(Path.Combine(live.Folder, "board.yaml")))
-            throw new InvalidOperationException("The board moved or was removed. Refresh and try again.");
-        var state = CardStore.Runtime(card.Root, card.Workspace);
-        var setup = new CardSetup(state, definition, version, type, title, source, origin);
-        return SaveNewCard(card, setup);
+        return await EditMembershipAsync(() =>
+        {
+            if (BoardFolders.DirectoryFor(card.Root, card.Workspace) != live.Folder || !File.Exists(Path.Combine(live.Folder, "board.yaml")))
+                throw new InvalidOperationException("The board moved or was removed. Refresh and try again.");
+            var state = CardStore.Runtime(card.Root, card.Workspace);
+            var setup = new CardSetup(state, definition, version, type, title, source, origin);
+            return SaveNewCard(card, setup);
+        }, cancellationToken);
+    }
+
+    // Validate the workspace and take the board lock in that order. If the board is busy,
+    // release the workspace before waiting. UpdateNow throws BusyException before any edits.
+    internal static async Task<T> EditMembershipAsync<T>(Func<T> change, CancellationToken token)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return await Workspaces.ExclusiveAsync(change, token); }
+            catch (BoardStore.BusyException) when (attempt < 200) { await Task.Delay(50, token); }
+        }
     }
 
     private static BoardDefinition ValidateNewCard(NewCard card)
@@ -144,7 +161,7 @@ internal static class Cards
     private static string SaveNewCard(NewCard card, CardSetup setup)
     {
         var id = "";
-        setup.State.Board.Update(board =>
+        setup.State.Board.UpdateNow(board =>
         {
             id = setup.State.NextJobId(setup.Title);
             var jobDir = setup.State.JobDirectory(id);
@@ -160,6 +177,7 @@ internal static class Cards
     private static Card BuildNewCard(string id, string jobDir, NewCard card, CardSetup setup)
     {
         var usesRepository = setup.Definition.Board.UsesRepository;
+        var entry = setup.Definition.EntryStep(card.Source);
         var worktree = usesRepository
             ? Path.Combine(KuggHome.Directory, "wt", KuggHome.ShortHash(setup.State.StateDirectory + id))
             : Path.Combine(jobDir, "workspace");
@@ -167,10 +185,11 @@ internal static class Cards
         return new Card
         {
             Id = id, Title = setup.Title, Type = setup.Type, QualityEvents = [],
+            AllowBranchDeletion = !setup.Definition.Steps[entry].RetainBranch,
             Base = setup.Origin?.Base ?? "", Branch = usesRepository ? $"workspace/{card.Workspace}/{id}" : "",
-            Worktree = worktree, Stage = setup.Definition.EntryStep(card.Source), Source = card.Source,
+            Worktree = worktree, Stage = entry, Source = card.Source,
             Repo = setup.Origin?.Repo, AutoBuild = card.Auto, Reference = setup.Reference,
-            TeamRuns = card.TeamRuns, StartedBy = setup.Origin?.StartedBy ?? card.Origin?.StartedBy,
+            TeamRuns = card.TeamRuns, StartedBy = card.VerifiedStarter ?? setup.Origin?.StartedBy ?? card.Origin?.StartedBy,
             BoardVersions = { [card.Workspace] = setup.Version },
             Workflow = new()
             {
@@ -263,7 +282,7 @@ internal static class Cards
     /// waits for its owner, 1 for anything else.</summary>
     public static int ExitCode(string stage) => stage switch
     {
-        Stage.Merged or "done" => ExitSuccess,
+        _ when BoardDefinition.Succeeded(stage) => ExitSuccess,
         Stage.NeedsHuman => ExitNeedsHuman,
         _ => ExitFailure,
     };

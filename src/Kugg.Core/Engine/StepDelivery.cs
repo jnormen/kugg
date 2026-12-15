@@ -59,10 +59,17 @@ internal static class StepDelivery
     {
         try
         {
-            return File.Exists(file) && JsonSerializer.Deserialize<MemberReport>(File.ReadAllText(file))
+            // Read one complete version while allowing an atomic replacement on Windows.
+            // A sharing violation must reach recovery, which would rerun a missing member.
+            using var stream = AtomicFile.Retry(() => new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete));
+            using var reader = new StreamReader(stream);
+            return JsonSerializer.Deserialize<MemberReport>(reader.ReadToEnd())
                 is { Id.Length: > 0, Outcome.Length: > 0 } report ? report : null;
         }
-        catch (JsonException) { return null; }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException or JsonException)
+        {
+            return null;
+        }
     }
 
     internal static MemberReport SaveReceipt(string receipt, MemberReport report)
@@ -74,10 +81,10 @@ internal static class StepDelivery
     /// <summary>An agent may name the card and say what kind of work it is: the request can be a
     /// paragraph, and a card needs a title and a type to be told apart on the board. Null for what
     /// it left out, and for a title too long to be one.</summary>
-    internal static (string? Title, string? Type) TitleAndType(string output)
+    internal static (string? Title, string? Type) TitleAndType(string output, BoardDefinition definition)
     {
         var title = File.Exists(output + ".title") ? File.ReadLines(output + ".title").FirstOrDefault()?.Trim() : null;
-        var type = File.Exists(output + ".type") ? JobType.Parse(File.ReadLines(output + ".type").FirstOrDefault()) : null;
+        var type = File.Exists(output + ".type") ? JobType.Parse(File.ReadLines(output + ".type").FirstOrDefault(), definition) : null;
         return (CardTypeDefinition.ValidShortTitle(title) ? title : null, type);
     }
 

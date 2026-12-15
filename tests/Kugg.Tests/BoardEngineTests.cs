@@ -18,6 +18,34 @@ public sealed class BoardEngineTests : IDisposable
     private static MemberReport Report(string id, string outcome) => new(id, outcome, $"{id} says {outcome}");
 
     [Fact]
+    public void BranchProtectionSurvivesLegacyStorageAndInterruptedMembersWithoutReports()
+    {
+        const string legacy = """{"id":"001","title":"Crop","branch":"workspace/crop","base":"main"}""";
+        var old = System.Text.Json.JsonSerializer.Deserialize<Card>(legacy, BoardJson.Options)!;
+        Assert.True(old.KeepPublishedBranch);
+        var oldDefault = legacy.Replace("}", ",\"retainBranch\":false}");
+        Assert.True(System.Text.Json.JsonSerializer.Deserialize<Card>(oldDefault, BoardJson.Options)!.KeepPublishedBranch);
+        var unshared = new Card { Id = "002", Title = "Pack", Base = "main", Branch = "workspace/pack", AllowBranchDeletion = true };
+        var stored = System.Text.Json.JsonSerializer.Serialize(unshared, BoardJson.Options);
+        Assert.False(System.Text.Json.JsonSerializer.Deserialize<Card>(stored, BoardJson.Options)!.KeepPublishedBranch);
+        unshared.Steps.Add(new StepRun { Step = "ship", Status = StepStatus.Stopped });
+        Assert.True(unshared.KeepPublishedBranch);
+    }
+
+    [Fact]
+    public void RestartKeepsBranchesFromLegacyCleanupRequestsButStillReleasesWorktrees()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_folder, "cleanups")).FullName;
+        var pending = new BranchCleanup("orchard", "workspace/fruit", "main", "fruit", new string('a', 40));
+        File.WriteAllText(Path.Combine(folder, $"{pending.Id:N}.json"), System.Text.Json.JsonSerializer.Serialize(pending, BoardJson.Options));
+        var queue = new Kugg.Dashboard.BranchCleanupStore(folder, TimeProvider.System);
+        var restored = Assert.Single(queue.TakeFor(new RunnerCall(Repositories: ["orchard"])));
+        Assert.Equal(pending with { ExpectedHead = null }, restored);
+        queue.Complete(restored.Id, null);
+        Assert.Empty(Directory.GetFiles(folder));
+    }
+
+    [Fact]
     public void ReadingLegacyHistoryDoesNotRewriteItOrMergeNewAttemptsAtTheSameTime()
     {
         var path = Path.Combine(_folder, "board.json");
@@ -733,6 +761,37 @@ public sealed class BoardEngineTests : IDisposable
     private static Task<Card> Run(CardRunner runner, string? answer = null) =>
         runner.RunWorkflowAsync(new WorkflowRequest("sample", "sample", CardId) { Answer = answer }, TestContext.Current.CancellationToken);
 
+    [Theory]
+    [InlineData("done", true)]
+    [InlineData("merged", false)]
+    public async Task OnlyAnActualLocalMergeOfTheCardTipIsRecorded(string terminal, bool mergedCard)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var sample = await SampleRepository.CreateAsync(("gather", "done"));
+        var id = await Cards.CreateAsync(new(sample.Repo, "sample", "Gather leaves") { Tool = "claude", Source = ColumnTrigger.Mcp }, token);
+        var git = new GitCli(new ProcessRunner());
+        var worktrees = new CardWorktrees(sample.Store, git);
+        var card = sample.Card(id);
+        var tree = await worktrees.AttachAsync(card, token);
+        Assert.True((await git.RunAsync(tree, "commit --allow-empty -m leaves", token)).Succeeded);
+        var topic = mergedCard ? card.Branch : "unrelated";
+        if (!mergedCard)
+            foreach (var command in new[] { "switch -c unrelated", "commit --allow-empty -m rain", "switch main" })
+                Assert.True((await git.RunAsync(sample.Repo, command, token)).Succeeded, command);
+        Assert.True((await git.RunAsync(sample.Repo, $"merge --no-ff {topic} -m delivery", token)).Succeeded);
+        var head = (await git.RunAsync(sample.Repo, "rev-parse HEAD", token)).Output.Trim();
+        card = sample.Store.Board.UpdateJob(id, job =>
+        {
+            job.Stage = terminal;
+            job.Ended = DateTimeOffset.UtcNow;
+        });
+
+        var released = await worktrees.ReleaseAsync(card, remote: false);
+
+        Assert.Equal(mergedCard ? head : null, released.MergeCommit);
+        Assert.False(Directory.Exists(tree));
+    }
+
     [Fact]
     public async Task RecoveredDeliveryReceiptUpdatesThePersonalTargetOnlyAfterConfirmedMerge()
     {
@@ -755,7 +814,7 @@ public sealed class BoardEngineTests : IDisposable
 
         var finished = await Run(runner);
 
-        Assert.Equal(Stage.Merged, finished.Stage);
+        Assert.Equal("merged", finished.Stage);
         Assert.Null(finished.MergeCommit);
         Assert.Contains(finished.Events, entry => entry.Text.Contains("Personal checkout updated"));
         Assert.Equal(target, (await git.RunAsync(store.Root, "rev-parse HEAD", token)).Output);

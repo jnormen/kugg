@@ -4,6 +4,21 @@ namespace Kugg.Browser.Tests;
 
 public sealed class HandbookHelpTests(BrowserFixture browser)
 {
+    [Fact]
+    public async Task MotionControlKeepsItsAccessibleActionWhenTheIconChanges()
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
+        await page.GotoAsync("/guide");
+        await Expect(page.Locator("#flow-readme")).ToBeEnabledAsync();
+        var play = page.GetByRole(AriaRole.Button, new() { Name = "Play route animation" });
+        var pause = page.GetByRole(AriaRole.Button, new() { Name = "Pause route animation" });
+        await play.Locator("svg[aria-hidden=true]").ClickAsync();
+        await pause.Locator("svg[aria-hidden=true]").ClickAsync();
+        await Expect(play).ToBeVisibleAsync();
+    }
+
     [Theory]
     [InlineData(1440)]
     [InlineData(390)]

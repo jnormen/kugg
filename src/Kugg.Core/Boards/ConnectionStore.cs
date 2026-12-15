@@ -121,13 +121,7 @@ internal sealed class ConnectionStore(WorkspaceInfo workspace)
         var file = Path.Combine(workspace.Folder, name);
         BoardFolders.CheckTarget(workspace.Folder, file);
         if (File.Exists(file) || Directory.Exists(file)) throw new InvalidOperationException("The destination already exists. Choose another ID.");
-        var stage = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllText(stage, yaml);
-            File.Move(stage, file);
-        }
-        finally { File.Delete(stage); }
+        AtomicFile.Write(file, yaml, overwrite: false);
     }
 
     internal void Disconnect(SavedConnection item)

@@ -21,6 +21,68 @@ public sealed class KuggCliTests : IDisposable
 
     public KuggCliTests() => Directory.CreateDirectory(_tempHome);
 
+    [Fact]
+    public async Task WatchRetriesOnlyTransientReadsAndUsesTheBroadcastRevision()
+    {
+        var attempts = 0;
+        using var http = new HttpClient(new StubHttpHandler(request =>
+        {
+            Assert.Equal(attempts == 1 ? "/api/boards" : "/api/boards?revision=12", request.RequestUri!.PathAndQuery);
+            return ++attempts switch
+            {
+                1 => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
+                2 => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"repos":[]}""") },
+                _ => new HttpResponseMessage(HttpStatusCode.Unauthorized),
+            };
+        }));
+        var watch = new LiveCardWatcher(new(http, "https://kugg.example"), AnsiConsole.Console);
+        Assert.Empty((await watch.ReadBoardsAsync(12, TestContext.Current.CancellationToken)).SafeRepos);
+        await Assert.ThrowsAsync<HttpRequestException>(() => watch.ReadBoardsAsync(12, TestContext.Current.CancellationToken));
+        Assert.Equal(3, attempts);
+    }
+
+    [Fact]
+    public async Task WatchSurvivesAServiceRestartAndAllowsDetachingDuringBackoff()
+    {
+        var attempts = 0;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var http = new HttpClient(new StubHttpHandler(request =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            if (++attempts <= 4) throw new HttpRequestException("Server unavailable");
+            if (attempts == 5)
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"repos":[]}""") };
+            if (attempts == 6) throw new HttpRequestException(HttpRequestError.UserAuthenticationError, "Bad credentials");
+            stop.CancelAfter(TimeSpan.FromMilliseconds(50));
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        }));
+        var watcher = new LiveCardWatcher(new(http, "https://kugg.example"), AnsiConsole.Console);
+        Assert.Empty((await watcher.ReadBoardsAsync(null, stop.Token)).SafeRepos);
+        await Assert.ThrowsAsync<HttpRequestException>(() => watcher.ReadBoardsAsync(null, stop.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => watcher.ReadBoardsAsync(null, stop.Token));
+        Assert.Equal(7, attempts);
+    }
+
+    [Fact]
+    public async Task CredentialsFollowRotationButNeverFollowAnUntrustedServerAddress()
+    {
+        var path = Path.Combine(_tempHome, "access");
+        var token = TestContext.Current.CancellationToken;
+        var echo = new StubHttpHandler(request => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(request.Headers.Authorization?.ToString() ?? ""),
+        });
+        using var http = new HttpClient(new ServerAccess.Credentials("https://kugg.example", path, echo));
+        Assert.Empty(await http.GetStringAsync("http://kugg.example/", token));
+        Assert.Empty(await http.GetStringAsync("https://kugg.example:444/", token));
+        Assert.Empty(await http.GetStringAsync("https://other.example/", token));
+        await Assert.ThrowsAsync<HttpRequestException>(() => http.GetStringAsync("https://kugg.example/mcp", token));
+        await File.WriteAllTextAsync(path, "first", token);
+        Assert.Equal("Bearer first", await http.GetStringAsync("https://kugg.example/mcp", token));
+        await File.WriteAllTextAsync(path, "second", token);
+        Assert.Equal("Bearer second", await http.GetStringAsync("https://kugg.example/api/runner/pulse", token));
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_tempHome, recursive: true); } catch { }
@@ -767,6 +829,10 @@ public sealed class KuggCliTests : IDisposable
         var offlineRes = await KuggUpdateGate.EnsureLatestAsync(console, updater: offline, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(KuggUpdateGateResult.Continue, offlineRes);
         Assert.Contains("Update check skipped", output.ToString());
+        var failed = KuggUpdateGate.Finish(console, new(1, "", "Download failed [503]"), new Version(2, 0), new Version(1, 0));
+        Assert.Equal(KuggUpdateGateResult.Continue, failed);
+        Assert.Contains("Download failed [503]", output.ToString());
+        Assert.Contains("Continuing this session on v1.0", output.ToString());
     }
 
     [Fact]

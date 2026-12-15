@@ -17,8 +17,10 @@ Can the results be traced to the delivered version?
          ├─ Original fault hidden or test correction unsupported → CHANGES
          ├─ Owner prerequisite missing → ASK for the specific resource or decision
          ├─ Any failed or unverified → CHANGES, name each gap
-         └─ All demonstrated → PASS, cite the evidence for each
+         └─ All demonstrated → choose the successful outcome for the demonstrated risk
 ```
+
+Use a narrower assessment only when the offered conditions hold for the entire change. An earlier elevated finding sets a floor. A small diff cannot erase it. When PASS is the only successful outcome, use it for all verified changes. Always describe the impact and cite the evidence for each promise.
 
 ## Example
 

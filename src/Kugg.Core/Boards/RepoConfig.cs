@@ -35,7 +35,7 @@ public sealed record RepoConfig
     public const int DefaultRepeatLimit = 12;
 
     /// <summary>Terminal state that requests a personal checkout update. Use none to opt out.</summary>
-    public const string DefaultSyncCheckoutOn = Engine.Stage.Merged;
+    public static string DefaultSyncCheckoutOn => BoardCompatibility.Defaults.SyncCheckoutOn;
     public string? SyncCheckoutOn { get; init; } = DefaultSyncCheckoutOn;
 
     /// <summary>The items under <c>## Test commands</c>.</summary>

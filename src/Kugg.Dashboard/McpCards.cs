@@ -51,7 +51,12 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     /// <summary>The run of each card this class started and that has not ended, by its job folder.</summary>
     private readonly ConcurrentDictionary<string, Task> _running = new();
 
-    internal sealed record LaunchOptions(string? Cli, string? Model, string? Reference, bool Team, string? StartedBy = null);
+    internal sealed record LaunchOptions(string? Cli, string? Model, string? Reference, bool Team,
+        string? StartedBy = null, string? VerifiedStarter = null)
+    {
+        internal string? Starter(CardRepository.Origin? source) =>
+            VerifiedStarter ?? (string.IsNullOrWhiteSpace(StartedBy) ? source?.StartedBy : StartedBy.Trim());
+    }
 
     /// <summary>Optional guidance or worktree cleanup passed when resuming or taking over a card.</summary>
     public sealed record RetryOptions(string? Instructions = null, bool DiscardUnfinishedWork = false);
@@ -65,12 +70,12 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     {
         var board = BoardLayout(boardId);
         var usesRepository = BoardIndex.Definition(board, out _)?.Board.UsesRepository ?? true;
-        var starter = string.IsNullOrWhiteSpace(options.StartedBy) ? source?.StartedBy : options.StartedBy.Trim();
+        var starter = options.Starter(source);
         var (root, origin) = ResolveCreateTarget(board, usesRepository, source, starter);
         var tool = AgentTool(options.Cli);
         var id = await Cards.CreateAsync(new(root, board.BoardKey, request.Trim())
         {
-            Model = options.Model, Tool = tool, Reference = options.Reference,
+            Model = options.Model, Tool = tool, Reference = options.Reference, VerifiedStarter = options.VerifiedStarter,
             Source = ColumnTrigger.Mcp, TeamRuns = options.Team, Runners = host.ExternalRunnersOnly, Origin = origin,
         }, token);
         // A card without its repository waits for the answer; there is nothing to run yet.
@@ -97,7 +102,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     private (string Root, CardRepository.Origin? Origin) ResolveExternalRepoTarget(
         BoardSource board, CardRepository.Origin source, string caller, string? starter)
     {
-        if (WorkspaceRepos.CheckoutOf(board.Workspace, caller) is { } checkout)
+        if (!index.VisibilityConfigured && WorkspaceRepos.CheckoutOf(board.Workspace, caller) is { } checkout)
             return (checkout, null);
         // A server whose workers hold the checkouts needs no local copy: the card carries its repository's address.
         if (host.ExternalRunnersOnly && board.Workspace.RepositoryRoot == null)
@@ -117,10 +122,10 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         var card = Find(boardId, cardId);
         ValidateTakeOverEligible(cardId, card.Job, options);
         var tool = AgentTool(options.Cli);
-        var starter = string.IsNullOrWhiteSpace(options.StartedBy) ? request.Source?.StartedBy : options.StartedBy.Trim();
+        var starter = options.Starter(request.Source);
         var (repoId, baseBranch) = await ResolveTakeOverRepositoryAsync(card, request.Source, token);
         card = await EnsureTakeOverStoppedAsync(boardId, cardId, card, token);
-        ApplyTakeOver(card, new(tool, options, starter, repoId, baseBranch));
+        await ApplyTakeOverAsync(card, new(tool, options, starter, repoId, baseBranch), token);
         card = Find(boardId, cardId);
         await StartAsync(card, RetryRequest(card, request.Retry, tool));
         return await WaitAsync(boardId, cardId, FirstLook, token);
@@ -174,12 +179,12 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         return updated;
     }
 
-    private static void ApplyTakeOver(FoundCard card, TakeOverUpdate update)
+    private static async Task ApplyTakeOverAsync(FoundCard card, TakeOverUpdate update, CancellationToken token)
     {
         var found = CardStore.FindCard(card.Board.Repo.Path, card.Board.BoardKey, card.Reference)
             ?? throw new ModelContextProtocol.McpException($"No card '{card.Job.Id}' on board '{card.BoardId}'. Ask list_cards for the IDs.");
         var store = CardStore.Runtime(card.Board.Repo.Path, found.Home);
-        store.Board.UpdateJob(found.Job.Id, job => ApplyTakeOverFields(job, update));
+        await store.Board.UpdateJobAsync(found.Job.Id, job => ApplyTakeOverFields(job, update), token);
     }
 
     private static void ApplyTakeOverFields(Card job, TakeOverUpdate update)
@@ -257,10 +262,26 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         return Turn(boardId, cardId);
     }
 
+    private async Task<FoundCard> WaitForReleaseAsync(FoundCard failed, CancellationToken token)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(StopWaitSeconds);
+        do
+        {
+            await Task.Delay(StopPollMilliseconds, token);
+            var current = Find(failed.BoardId, failed.Reference);
+            if (current.Job.Stage != Stage.Failed || !IsRunning(current)) return current;
+        } while (DateTimeOffset.UtcNow < deadline);
+        throw new ModelContextProtocol.McpException("The failed run is still closing. Retry resume_card once it stops.");
+    }
+
     /// <summary>Run a card again that failed, that its owner stopped or whose run was interrupted.</summary>
     public async Task<CardTurn> ResumeAsync(string boardId, string cardId, CancellationToken token, RetryOptions? retry = null)
     {
         var card = Find(boardId, cardId);
+        // Failure is visible before the navigator releases ownership. Returning a
+        // working turn in that window would acknowledge a retry that never started.
+        if (card.Job.Stage == Stage.Failed && IsRunning(card))
+            card = await WaitForReleaseAsync(card, token);
         if (card.Job.Ended != null)
             throw new ModelContextProtocol.McpException($"Card '{cardId}' has left the line: it is in {card.Job.Stage}.");
         if (card.Job.AwaitingTakeover)

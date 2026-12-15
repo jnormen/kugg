@@ -41,7 +41,7 @@ public sealed class McpStdioBridge(
 
     public static McpStdioBridge CreateDefault(string? explicitUrl = null)
     {
-        var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(6) };
+        var http = new HttpClient(ServerAccess.Handler()) { Timeout = TimeSpan.FromMinutes(6) };
         return new(
             resolveServerUrl: () => KuggConfig.Load().ResolveServerUrl(explicitUrl),
             ensureLocalServer: async (url, ct) =>

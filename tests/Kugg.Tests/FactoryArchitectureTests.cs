@@ -88,10 +88,14 @@ public sealed class FactoryArchitectureTests
     {
         string[] paths = ["Kugg.Core/Engine/CardRunner.Run.cs", "Kugg.Core/Engine/CardRunner.Context.cs",
             "Kugg.Core/Engine/StepRunner.cs", "Kugg.Core/Engine/RemoteRunner.cs",
-            "Kugg.Core/Engine/Workflow.cs", "Kugg.Core/Boards/BoardDefinitionLoader.cs", "Kugg.Dashboard/RunnerQueue.cs"];
-        foreach (var path in paths)
+            "Kugg.Core/Engine/Workflow.cs", "Kugg.Core/Engine/CardWorktrees.cs", "Kugg.Core/Boards/BoardDefinitionLoader.cs",
+            "Kugg.Core/Boards/BoardInstaller.cs"];
+        var src = Path.Combine(Root, "src");
+        var queue = Directory.GetFiles(Path.Combine(src, "Kugg.Dashboard"), "RunnerQueue*.cs");
+        Assert.NotEmpty(queue);
+        foreach (var path in paths.Select(relative => Path.Combine(src, relative)).Concat(queue))
         {
-            var source = File.ReadAllText(Path.Combine(Root, "src", path));
+            var source = File.ReadAllText(path);
             Assert.DoesNotContain("PullRequest", source);
             Assert.DoesNotMatch(new Regex("(?:\\.Skill|\\.Id|\\.Stage)\\s*==\\s*\"(?:approver|approve|merge|checks|build|spec|review|docs|intake|gate|acceptance)\""), source);
         }

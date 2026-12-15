@@ -6,6 +6,7 @@ spec:
   name: Mutation tests
   marker: { label: test, icon: gate }
   whenDisabled: UNMEASURED
+  retainBranch: false
   agents:
     - skill: workflow/mutation-check
   routes:

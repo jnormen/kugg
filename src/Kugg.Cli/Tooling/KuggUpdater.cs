@@ -60,7 +60,7 @@ public sealed class KuggUpdater
             _ => source,
         };
         CurrentVersion = Normalize(currentVersion ?? Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0));
-        _httpFactory = httpFactory ?? (() => new HttpClient { Timeout = TimeSpan.FromSeconds(LookupTimeoutSeconds) });
+        _httpFactory = httpFactory ?? (() => new HttpClient { Timeout = TimeSpan.FromMinutes(2) });
     }
 
     public Version CurrentVersion { get; }
@@ -81,9 +81,11 @@ public sealed class KuggUpdater
             }
 
             using var http = _httpFactory();
+            using var lookup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            lookup.CancelAfter(TimeSpan.FromSeconds(LookupTimeoutSeconds));
             if (_feed == GitHubRelease.Latest)
             {
-                _release = await GitHubRelease.ReadAsync(http, cancellationToken);
+                _release = await GitHubRelease.ReadAsync(http, lookup.Token);
                 return _release is null ? KuggLatestVersion.Failed(KuggFeedFailure.NotPublished)
                     : KuggLatestVersion.Found(_release.Version);
             }
@@ -91,12 +93,12 @@ public sealed class KuggUpdater
             var service = new Uri(_feed, UriKind.Absolute);
             if (service.Scheme != Uri.UriSchemeHttps)
                 return KuggLatestVersion.Failed(KuggFeedFailure.Unreachable);
-            var index = await http.GetFromJsonAsync<ServiceIndex>(service, cancellationToken);
+            var index = await http.GetFromJsonAsync<ServiceIndex>(service, lookup.Token);
             var address = index?.Resources?.FirstOrDefault(r => r.Type == "PackageBaseAddress/3.0.0")?.Address;
             if (!Uri.TryCreate(address, UriKind.Absolute, out var packages) || packages.Scheme != Uri.UriSchemeHttps)
                 return KuggLatestVersion.Failed(KuggFeedFailure.Unreachable);
             var url = $"{packages.AbsoluteUri.TrimEnd('/')}/{PackageId.ToLowerInvariant()}/index.json";
-            var versions = await http.GetFromJsonAsync<FlatContainerIndex>(url, cancellationToken);
+            var versions = await http.GetFromJsonAsync<FlatContainerIndex>(url, lookup.Token);
             return Latest(versions?.Versions);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

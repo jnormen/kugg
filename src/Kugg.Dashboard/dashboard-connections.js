@@ -248,7 +248,7 @@ const FactoryConnections = (() => {
         return `<div class="cx-entry"><a class="cx-row" href="${esc(editorLink(t.board,t.column))}">
           <strong class="cx-source">${esc(t.name)} → ${esc(t.column)}</strong>
           <small class="cx-target">${esc(detail || 'Open column')}</small>
-          <span class="cx-mode">${status} ↗</span></a></div>`
+          <span class="cx-mode">${status} ${actionIcon('right')}</span></a></div>`
       }).join('')
     }
     function draw() {
@@ -281,9 +281,9 @@ const FactoryConnections = (() => {
           </div>
           <p class="ag-caption">ID · ${esc(id)}</p><code class="lib-path">${esc(selected.path)}</code>
           <h3>Used by</h3>
-          ${definitions.map(({definition:t}) => `<div class="cx-entry"><a class="cx-row" href="${esc(triggerLink(t.id))}"><strong>${esc(t.spec.name)}</strong><span class="cx-mode">Trigger ↗</span></a></div>`).join('')}
+          ${definitions.map(({definition:t}) => `<div class="cx-entry"><a class="cx-row" href="${esc(triggerLink(t.id))}"><strong>${esc(t.spec.name)}</strong><span class="cx-mode">Trigger ${actionIcon('right')}</span></a></div>`).join('')}
           ${rows(used)}${!definitions.length && !used.length ? '<p class="ag-caption">No triggers yet.</p>' : ''}
-          <a class="cx-link" href="#view-triggers">Manage triggers →</a>
+          <a class="cx-link" href="#view-triggers">Manage triggers ${actionIcon('right')}</a>
         </section></div>`
       for (const button of root.querySelectorAll('[data-index]')) button.onclick = () => { selected = items[button.dataset.index]; draw() }
       if (catalog.canTest) find('[data-test]').onclick = () => test(selected)
@@ -317,7 +317,7 @@ const FactoryConnections = (() => {
       }
       const items = catalog.connections.filter(i => i.definition.spec.provider === original.source)
       if (!items.length) {
-        find('[data-rule-fields]').innerHTML = '<p>Add a matching workspace connection before configuring a rule.</p><a class="cx-link" href="#view-connections">Open Connections →</a>'
+        find('[data-rule-fields]').innerHTML = '<p>Add a matching workspace connection before configuring a rule.</p><a class="cx-link" href="#view-connections">Open Connections ' + actionIcon('right') + '</a>'
         find('a[href="#view-connections"]').onclick = () => d.close()
         return
       }

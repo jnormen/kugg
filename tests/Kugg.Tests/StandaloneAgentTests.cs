@@ -96,7 +96,7 @@ public sealed class StandaloneAgentTests
         Assert.NotNull(lease);
         var error = await Assert.ThrowsAsync<IOException>(() => run.WaitAsync(TimeSpan.FromSeconds(5), token));
         Assert.Equal("status unavailable", error.Message);
-        Assert.True(queue.Pulse(lease.Assignment, lease.LeaseId).Stop);
+        Assert.True((await queue.PulseAsync(lease.Assignment, lease.LeaseId, token: token)).Stop);
     }
 
     [Fact]

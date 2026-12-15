@@ -1,27 +1,35 @@
 
 namespace Kugg.Engine;
 
-/// <summary>The handful of git operations the orchestrator owns: worktrees, commits and the merge.
-/// Committing is the orchestrator's job, not the builder's, because Codex's sandbox protects
-/// <c>.git</c> — doing it here makes every CLI behave the same.</summary>
+/// <summary>Git operations used by card worktrees, recovery and publication.</summary>
 public sealed class GitCli(ProcessRunner runner)
 {
     private static readonly IReadOnlyDictionary<string, string> NoPrompt =
         new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0" };
 
+    internal TimeSpan NetworkTimeout { get; init; } = TimeSpan.FromMinutes(5);
+
     /// <summary>Run git with long paths on: a worktree sits deeper than the repo, and on Windows a
     /// repo's long file names (snapshot tests, say) otherwise fail checkout with "Filename too long".
     /// Path quoting is off: git otherwise prints <c>å.cs</c> as <c>"\303\245.cs"</c>, which matches
     /// no protected path and no scanner finding.</summary>
-    public Task<ProcessResult> RunAsync(string directory, string arguments, CancellationToken cancellationToken, int? maxCharsPerStream = null) =>
-        runner.CaptureAsync("git", $"-c core.longpaths=true -c core.quotepath=false {arguments}", directory, cancellationToken, NoPrompt, maxCharsPerStream, System.Text.Encoding.UTF8);
+    public async Task<ProcessResult> RunAsync(string directory, string arguments, CancellationToken cancellationToken, int? maxCharsPerStream = null)
+    {
+        Task<ProcessResult> Run(CancellationToken token) =>
+            runner.CaptureAsync("git", $"-c core.longpaths=true -c core.quotepath=false {arguments}", directory, token, NoPrompt, maxCharsPerStream, System.Text.Encoding.UTF8);
 
-    /// <summary>What the branch checked out in <paramref name="worktree"/> changed since it left
-    /// <paramref name="baseBranch"/>: <c>git diff</c> with <paramref name="options"/>, limited to
-    /// <paramref name="pathspec"/>. Check the result: a diff that failed has no output, and no
-    /// output reads as "the branch changed nothing".</summary>
-    public Task<ProcessResult> BranchDiffAsync(string worktree, string baseBranch, string options, CancellationToken cancellationToken, string pathspec = "") =>
-        RunAsync(worktree, $"diff {options} {baseBranch}...HEAD -- {pathspec}", cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var command = arguments.Split(' ', 2)[0];
+        if (command is not ("fetch" or "push" or "pull" or "clone" or "ls-remote"))
+            return await Run(cancellationToken);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(NetworkTimeout);
+        try { return await Run(limit.Token); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && limit.IsCancellationRequested)
+        {
+            return new ProcessResult(-1, "", $"Git {command} timed out after {NetworkTimeout}.");
+        }
+    }
 
     /// <summary>The branch checked out in <paramref name="directory"/>, or null when HEAD is detached.</summary>
     public async Task<string?> CurrentBranchAsync(string directory, CancellationToken cancellationToken)
@@ -97,58 +105,6 @@ public sealed class GitCli(ProcessRunner runner)
         return added;
     }
 
-    /// <summary>Commit whatever the builder left uncommitted; a clean tree is a success with nothing to do.</summary>
-    public async Task<ProcessResult> CommitAllAsync(string worktree, string message, CancellationToken cancellationToken)
-    {
-        var status = await RunAsync(worktree, "status --porcelain", cancellationToken);
-        if (!status.Succeeded || status.Output.Length == 0)
-            return status;
-        var add = await RunAsync(worktree, "add -A", cancellationToken);
-        if (!add.Succeeded)
-            return add;
-        return await RunAsync(worktree, $"commit -m \"{message.Replace('"', '\'')}\"", cancellationToken);
-    }
-
-    /// <summary>Bring the base branch's new commits into the job branch, so what is merged is what was
-    /// tested: another job may have merged since this one was gated. A conflict is aborted and reported.</summary>
-    public async Task<(bool Synced, int Behind, string Message)> SyncWithBaseAsync(string worktree, string baseBranch, CancellationToken cancellationToken)
-    {
-        var count = await RunAsync(worktree, $"rev-list --count HEAD..{baseBranch}", cancellationToken);
-        // A count that could not be read is not a count of zero: the branch may be far behind.
-        if (!count.Succeeded || !int.TryParse(count.Output, out var behind))
-            return (false, 0, $"could not compare with {baseBranch}: {count.Combined}");
-        if (behind == 0)
-            return (true, 0, "up to date");
-
-        var merge = await RunAsync(worktree, $"merge --no-edit {baseBranch}", cancellationToken);
-        if (merge.Succeeded)
-            return (true, behind, merge.Output);
-        await RunAsync(worktree, "merge --abort", cancellationToken);
-        return (false, behind, merge.Combined);
-    }
-
-    /// <summary>Merge the job branch into the base branch in the main checkout. Refuses (instead of
-    /// stashing or switching) when the main checkout is on another branch or has tracked changes, and
-    /// aborts a conflicting merge, so a human's work in progress is never touched.</summary>
-    public async Task<(bool Merged, string Message)> MergeAsync(string repo, Card job, CancellationToken cancellationToken)
-    {
-        var current = await CurrentBranchAsync(repo, cancellationToken);
-        if (current != job.Base)
-            return (false, $"the main checkout is on '{current ?? "detached HEAD"}', not '{job.Base}'");
-
-        var dirty = await RunAsync(repo, "status --porcelain --untracked-files=no", cancellationToken);
-        if (!dirty.Succeeded || dirty.Output.Length > 0)
-            return (false, $"the main checkout has uncommitted changes to tracked files");
-
-        var merge = await RunAsync(repo, $"merge --no-ff {job.Branch} -m \"factory: {job.Id} {job.Title.Replace('"', '\'')}\"", cancellationToken);
-        if (!merge.Succeeded)
-        {
-            await RunAsync(repo, "merge --abort", cancellationToken);
-            return (false, $"git merge failed: {merge.Combined}");
-        }
-        return (true, merge.Output);
-    }
-
     /// <summary>The commit a worktree is on when it has no changes at all, or null when it has
     /// changes. Throws when git fails: a worktree that cannot be read is not known to have changes.</summary>
     public async Task<string?> CleanHeadAsync(string worktree, CancellationToken cancellationToken)
@@ -159,81 +115,6 @@ public sealed class GitCli(ProcessRunner runner)
         if (status.Output.Length != 0) return null;
         var head = await RunAsync(worktree, "rev-parse HEAD", cancellationToken);
         return head.Succeeded ? head.Output.Trim() : throw new InvalidOperationException($"could not read the worktree's commit: {head.Combined}");
-    }
-
-    /// <summary>The tracked files a worktree changes, staged or not. Throws when git fails.</summary>
-    public async Task<IReadOnlyList<string>> TrackedChangesAsync(string worktree, CancellationToken cancellationToken)
-    {
-        var status = await RunAsync(worktree, "status --porcelain --untracked-files=no", cancellationToken);
-        return status.Succeeded ? StatusPaths(status.Output) : throw new InvalidOperationException($"git status failed: {status.Combined}");
-    }
-
-    /// <summary>What <see cref="SetAsideUntrackedAsync"/> moved, and the path it could not move with
-    /// the reason, when a move failed. The paths are relative to the worktree, with <c>/</c>.</summary>
-    public sealed record SetAside(IReadOnlyList<string> Moved, string? Failed = null, string? Error = null);
-
-    /// <summary>Move every file git reports as untracked out of <paramref name="worktree"/> into
-    /// <paramref name="destination"/>, each at its place relative to the worktree. Ignored files stay
-    /// where they are. A link (symlink or junction) is moved as the link itself, never through it, so
-    /// nothing outside the worktree moves. Stops at the first path it cannot move.</summary>
-    public async Task<SetAside> SetAsideUntrackedAsync(string worktree, string destination, CancellationToken cancellationToken)
-    {
-        // -z: each path as it is on disk, without the quotes git puts around a name with a space.
-        // --untracked-files=all: each file by name, so an untracked folder's ignored files are left alone.
-        var status = await RunAsync(worktree, "status --porcelain -z --untracked-files=all", cancellationToken);
-        if (!status.Succeeded) throw new InvalidOperationException($"git status failed: {status.Combined}");
-        var moved = new List<string>();
-        foreach (var path in UntrackedPaths(status.Output).Select(path => OutermostLink(worktree, path) ?? path.TrimEnd('/')).Distinct())
-        {
-            var relative = path.Replace('/', Path.DirectorySeparatorChar);
-            var source = Path.Combine(worktree, relative);
-            var target = Path.Combine(destination, relative);
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                // A folder here is a link or a nested repository: git names no other folder with -uall.
-                if (Directory.Exists(source)) Directory.Move(source, target);
-                else File.Move(source, target);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                return new SetAside(moved, path, e.Message);
-            }
-            moved.Add(path);
-        }
-        return new SetAside(moved);
-    }
-
-    /// <summary>The outermost link (symlink or junction) on <paramref name="path"/> inside the worktree,
-    /// the path itself included; else null.</summary>
-    private static string? OutermostLink(string worktree, string path)
-    {
-        var parts = path.TrimEnd('/').Split('/');
-        for (var i = 1; i <= parts.Length; i++)
-        {
-            var prefix = string.Join('/', parts[..i]);
-            var full = Path.Combine(worktree, prefix.Replace('/', Path.DirectorySeparatorChar));
-            if ((File.Exists(full) || Directory.Exists(full) || new FileInfo(full).LinkTarget != null)
-                && File.GetAttributes(full).HasFlag(FileAttributes.ReparsePoint))
-                return prefix;
-        }
-        return null;
-    }
-
-    /// <summary>The untracked paths in the output of <c>git status --porcelain -z</c>. A rename or
-    /// copy entry is followed by its original path, which is skipped.</summary>
-    internal static IReadOnlyList<string> UntrackedPaths(string porcelainZ)
-    {
-        var entries = porcelainZ.Split('\0', StringSplitOptions.RemoveEmptyEntries);
-        var untracked = new List<string>();
-        for (var i = 0; i < entries.Length; i++)
-        {
-            var entry = entries[i];
-            if (entry.Length <= 3) continue;
-            if (entry.StartsWith("?? ", StringComparison.Ordinal)) untracked.Add(entry[3..]);
-            else if (entry[0] is 'R' or 'C') i++;
-        }
-        return untracked;
     }
 
     /// <summary>Put a worktree back on <paramref name="head"/> with no changes, and say what was undone:

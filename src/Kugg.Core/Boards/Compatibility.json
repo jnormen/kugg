@@ -1,0 +1,10 @@
+{
+  "successfulStates": ["merged", "done"],
+  "syncCheckoutOn": "merged",
+  "cardTypeAliases": {
+    "story": ["feature", "feat"],
+    "bug": ["fix", "defect"],
+    "issue": ["improvement", "debt"],
+    "task": ["chore", "refactor"]
+  }
+}

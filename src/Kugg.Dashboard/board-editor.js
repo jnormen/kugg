@@ -384,6 +384,8 @@ function cardTypeForm() {
     ${configuredIcon(f.icon || 'spec')}<span><b>${esc(f.label)}</b><small>${esc(f.id)} · ${esc(f.type)}</small></span></button>`).join('')
   return `<h2 tabindex="-1">${esc(type.name)} <small>card type</small></h2>
     ${field('Name', type.name, v => { type.name = v })}
+    ${field('Aliases', (type.aliases || []).join(', '), v => { type.aliases = v.split(',').map(s => s.trim()).filter(Boolean) },
+      {hint: 'Comma-separated shortcuts for this card type. Leave empty to accept only its ID.'})}
     <h3 class="be-h">Fields</h3><div class="be-list">${rows}</div>
     <div class="be-actions">${act('Add field', () => {
       const id = uniqueId('field', type.fields.map(f => f.id))
@@ -896,7 +898,7 @@ function boardForm() {
       <li>Click the space between columns for board settings. <b>YAML</b> opens the selected board, column or step.</li>
       <li><b>Test a card</b> moves a demo card through the draft. <b>Routes</b> shows the draft as a flow map.</li>
       <li><b>Publish</b> writes the YAML in your checkout: commit it like any other change. A card that already started keeps the version it started with.</li>
-      <li>Every field is described in the <a href="/guide#handbook" target="_blank" rel="noopener">handbook ↗</a>.</li></ul>`
+      <li>Every field is described in the <a href="/guide#handbook" target="_blank" rel="noopener">handbook ${actionIcon('external')}</a>.</li></ul>`
 }
 
 const INTENT_HINT = 'Every agent reads this file. Describe the board’s purpose, what counts as done and when to ask someone for a decision.'
@@ -1014,6 +1016,7 @@ function stepForm(step) {
       ${field('ID', step.id, (v, input) => renameStep(step, v, input), {mono: true, commit: true, hint: 'Routes lead to this ID.'})}</div>
     ${field('Members run', step.execution, v => { step.execution = v }, {options: [['parallel', 'together'], ['sequential', 'one after another, in the order below']]})}
     ${field('Run this step', !step.disabled, on => { step.disabled = !on; changed({inspector: true}) }, {type: 'checkbox', hint: 'Uncheck to switch the step off. Its members then run nothing, and a card that reaches it moves straight on by one of its routes.'})}
+    ${field('Keep published branch', step.retainBranch !== false, on => { step.retainBranch = on }, {type: 'checkbox', hint: 'On by default. Once a step keeps the remote branch, later steps cannot allow deletion. Turn off only for disposable branches.'})}
     ${step.disabled && step.routes.length > 1 ? field('While off, cards follow', step.whenDisabled || '', v => { step.whenDisabled = orNull(v); changed() }, {options: [...(step.routes.some(r => r.outcome === step.whenDisabled) ? [] : [['', 'choose an outcome']]), ...step.routes.filter(r => r.outcome).map(r => [r.outcome, `${r.outcome} → ${destinationName(r.to)}`])], hint: 'The card moves on as if the step had returned this outcome.'}) : ''}
     ${field('Icon', step.marker?.icon || '', v => { const icon = orNull(v), label = step.marker?.label ?? null
       // A marker needs a label: one made here for its icon is labelled with the step's ID, and goes when it has neither.
@@ -1133,7 +1136,7 @@ function pickList(legend, noun, names, chosen, set, stepId) {
 
 function skillLink(skill, step, compact = false) {
   const query = new URLSearchParams({board:editor.board.split('/')[1], skill, step})
-  return `<a class="be-skill-link" href="#view-skills?${esc(query)}" aria-label="Open skill ${esc(skill)}">${compact ? actionIcon('right') : 'Open skill ↗'}</a>`
+  return `<a class="be-skill-link" href="#view-skills?${esc(query)}" aria-label="Open skill ${esc(skill)}">${compact ? '' : 'Open skill'}${actionIcon('right')}</a>`
 }
 
 function routeForm(step, route, index) {

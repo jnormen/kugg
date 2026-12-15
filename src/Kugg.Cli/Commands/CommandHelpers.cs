@@ -13,7 +13,7 @@ internal sealed record CardSelectionQuery(
 /// <summary>Shared server connection and board/card selection helpers for CLI commands.</summary>
 internal static class CommandHelpers
 {
-    public static HttpClient CreateHttpClient() => new() { Timeout = TimeSpan.FromMinutes(2) };
+    public static HttpClient CreateHttpClient() => new(Kugg.Engine.ServerAccess.Handler()) { Timeout = TimeSpan.FromMinutes(2) };
 
     public static async Task<(KuggServerClient? Client, string ServerUrl, GitContext Git)> ConnectAsync(
         IAnsiConsole console,

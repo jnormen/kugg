@@ -122,11 +122,12 @@
   }
   get('rail-toggle').onclick = () => setRail(!get('flow-map').classList.contains('rail-open'))
   function updateMotion() {
-    get('motion').textContent = paused ? '▷' : 'Ⅱ'
+    get('motion').innerHTML = actionIcon(paused ? 'resume' : 'pause')
     get('motion').title = paused ? 'Play route animation' : 'Pause route animation'
     get('motion').setAttribute('aria-label',get('motion').title)
     if (edges) { if(paused) edges.pauseAnimations(); else edges.unpauseAnimations() }
   }
+  updateMotion()
   get('motion').onclick = () => {paused=!paused; updateMotion()}
   reduced.addEventListener('change',() => {paused=reduced.matches; updateMotion()})
   // Round the turns while preserving the horizontal tracks between columns.
@@ -271,7 +272,9 @@
       details.append(purpose)
     }
     if (step.agents.length) {
-      const drillButton=element('button','Explore members →'); drillButton.className='drill'; drillButton.onclick=()=>openAgents(step); details.append(drillButton)
+      const drillButton=element('button','Explore members ')
+      drillButton.insertAdjacentHTML('beforeend',actionIcon('right'))
+      drillButton.className='drill'; drillButton.onclick=()=>openAgents(step); details.append(drillButton)
       details.append(element('strong','Members · '+ step.execution))
       const list = document.createElement('ul')
       for (const agent of step.agents) {
@@ -339,7 +342,8 @@
         }
       }
       if(run.report) {
-        const link=element('a','Read visit report ↗')
+        const link=element('a','Read visit report ')
+        link.insertAdjacentHTML('beforeend',actionIcon('external'))
         link.href='/api/file?'+new URLSearchParams({repo:history.origin,path:history.id+'/'+run.report})
         link.target='_blank';link.rel='noopener';section.append(link)
       }
@@ -500,7 +504,7 @@
         const y=top+(col.boardGroup ? 20 : 45)+r*102
         const button=element('button');button.className='vertex'+(item.state?' state':'')
         if(item.kind) button.dataset.kind=item.kind
-        button.style.setProperty('--tone',tone);button.setAttribute('aria-label',item.name)
+        button.style.setProperty('--tone',tone);button.setAttribute('aria-label',item.label ?? item.name)
         const heading=element('span');heading.className='vertex-title'
         if(item.kind==='step') heading.append(element('em',String(col.sequence)))
         if(item.icon) heading.append(glyph(item.icon))
@@ -682,7 +686,8 @@
           for(const skill of assigned.length && assigned.length<=3?assigned:[null]) {
             const node=key(board,id,agent.id,skill), path=skill?'./skills/'+skill+'/SKILL.md':agent.instructions||step.instructions||col.instructions
             const models=(agent.models.length?agent.models:step.models).join(' → ') || 'Inherit job model'
-            items.push({id:node,name:skill || agent.id,note:(step.execution==='sequential' && n>1?(i+1)+'. ':'')+(assigned.length>3?'View '+assigned.length+' skills →':agent.id),model:models,kind:skill?'skill':'agent'})
+            const label=[skill,step.name,agent.id,map.board.name].filter(Boolean).join(' · ')
+            items.push({id:node,name:skill || agent.id,label,note:(step.execution==='sequential' && n>1?(i+1)+'. ':'')+(assigned.length>3?'View '+assigned.length+' skills →':agent.id),model:models,kind:skill?'skill':'agent'})
             links.push({from:sid,to:node,label:''})
             actions.set(node,()=>{
               details.replaceChildren(element('h3',skill || agent.id),element('p',map.board.name+' / '+step.name+' / '+agent.id),

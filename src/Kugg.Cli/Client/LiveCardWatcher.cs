@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using System.Diagnostics;
 using Kugg.Cli.Server;
 using Kugg.Cli.Ui;
@@ -30,6 +31,8 @@ public sealed class LiveCardWatcher(KuggServerClient client, IAnsiConsole consol
 
     public async Task<int> WatchAsync(string cardId, string? boardId = null, bool interactive = true, CancellationToken ct = default)
     {
+        var changes = Channel.CreateBounded<long?>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
+        await using var hub = await ConnectHubAsync(changes.Writer, ct);
         var (board, initial) = await FindCardAsync(cardId, boardId, ct);
         if (board is null || initial is null)
         {
@@ -40,14 +43,10 @@ public sealed class LiveCardWatcher(KuggServerClient client, IAnsiConsole consol
         var state = WatchState.FromInitial(board, initial.Job);
         PrintCardHeader(board, initial.Job);
 
-        using var refreshSignal = new SemaphoreSlim(0, 1);
-        var pendingSignal = 0;
-
-        await using var hub = await ConnectHubAsync(refreshSignal, () => pendingSignal, val => Interlocked.Exchange(ref pendingSignal, val), ct);
-
+        var curBoard = board;
+        var current = initial;
         while (!ct.IsCancellationRequested)
         {
-            var (curBoard, current) = FindTrackedCard(await client.GetBoardsAsync(cancellationToken: ct), state.TeamId, state.HomeBoard, state.LocalId);
             if (curBoard is null || current is null)
             {
                 KuggTheme.Warn(console, $"Card {Markup.Escape(state.CardId)} is no longer on the server.");
@@ -61,8 +60,14 @@ public sealed class LiveCardWatcher(KuggServerClient client, IAnsiConsole consol
             if (exitCode is not null)
                 return exitCode.Value;
 
-            if (!await WaitForNextTickAsync(refreshSignal, () => Interlocked.Exchange(ref pendingSignal, 0), ct))
-                break;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(hub.State == HubConnectionState.Connected ? TimeSpan.FromSeconds(45) : FallbackPollInterval);
+            long? revision = null;
+            try { revision = await changes.Reader.ReadAsync(timeout.Token); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { } // reconcile after a missed signal
+            catch (OperationCanceledException) { break; }
+            var snapshot = await ReadBoardsAsync(revision, ct);
+            (curBoard, current) = FindTrackedCard(snapshot, state.TeamId, state.HomeBoard, state.LocalId);
         }
 
         console.WriteLine();
@@ -70,53 +75,69 @@ public sealed class LiveCardWatcher(KuggServerClient client, IAnsiConsole consol
         return 0;
     }
 
-    private async Task<HubConnection> ConnectHubAsync(
-        SemaphoreSlim refreshSignal,
-        Func<int> readPending,
-        Func<int, int> exchangePending,
-        CancellationToken ct)
+    private async Task<HubConnection> ConnectHubAsync(ChannelWriter<long?> changes, CancellationToken ct)
     {
         var hub = new HubConnectionBuilder()
-            .WithUrl(client.ServerUrl + "live/boards")
-            .WithAutomaticReconnect()
+            .WithUrl(client.ServerUrl + "live/boards", options =>
+            {
+                if (Environment.GetEnvironmentVariable("KUGG_AUTH_SERVER") == null) return;
+                // Keep tokens in headers even when reconnecting. Never put them into a SignalR URL.
+                options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.LongPolling;
+                options.HttpMessageHandlerFactory = handler => ServerAccess.Handler(handler);
+            })
+            .WithAutomaticReconnect(new WatchReconnect())
             .Build();
 
-        hub.On<long>("BoardsChanged", _ =>
-        {
-            if (exchangePending(1) == 0)
-            {
-                try { refreshSignal.Release(); }
-                catch (ObjectDisposedException) { /* watcher exiting */ }
-                catch (SemaphoreFullException) { /* already signaled */ }
-            }
-        });
+        hub.On<long>("BoardsChanged", revision => { changes.TryWrite(revision); });
+        hub.Reconnecting += _ => { changes.TryWrite(null); return Task.CompletedTask; };
+        hub.Reconnected += _ => { changes.TryWrite(null); return Task.CompletedTask; };
+        hub.Closed += _ => { changes.TryWrite(null); return Task.CompletedTask; };
 
         try
         {
             await hub.StartAsync(ct);
             console.MarkupLine($"[{KuggTheme.MutedHex}]  ● Live connected (0 tokens) · Ctrl+C to detach[/]");
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             console.MarkupLine($"[{KuggTheme.MutedHex}]  ○ Live hub unavailable ({Markup.Escape(ex.Message)}) — polling every {FallbackPollInterval.TotalSeconds:0.#}s[/]");
         }
 
-        _ = readPending();
         return hub;
     }
 
-    private static async Task<bool> WaitForNextTickAsync(SemaphoreSlim refreshSignal, Action clearPending, CancellationToken ct)
+    private sealed class WatchReconnect : IRetryPolicy
     {
-        try
+        public TimeSpan? NextRetryDelay(RetryContext context) => Backoff(context.PreviousRetryCount);
+    }
+
+    private static TimeSpan Backoff(long failures) =>
+        TimeSpan.FromMilliseconds(250 << (int)Math.Min(failures, 5));
+
+    internal async Task<BoardsSnapshot> ReadBoardsAsync(long? revision, CancellationToken ct)
+    {
+        // Only repeat reads. An uncertain command result must never submit a second action.
+        for (long retry = 0; ; retry++)
         {
-            await refreshSignal.WaitAsync(FallbackPollInterval, ct);
-            clearPending();
-            return true;
+            try
+            {
+                var snapshot = await client.GetBoardsAsync(revision, ct);
+                if (retry > 0) KuggTheme.Info(console, "Server available again. Watching the current card.");
+                return snapshot;
+            }
+            catch (Exception error) when (!ct.IsCancellationRequested && Transient(error))
+            {
+                if (retry == 0) KuggTheme.Warn(console, "Connection interrupted. Retrying until the server returns or you press Ctrl+C.");
+                await Task.Delay(Backoff(retry), ct);
+                revision = null; // A restarted server may have a different revision sequence.
+            }
         }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
+
+        static bool Transient(Exception error) => error is IOException or OperationCanceledException
+            or HttpRequestException { StatusCode: null, HttpRequestError: HttpRequestError.Unknown
+                or HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or HttpRequestError.ResponseEnded }
+            or HttpRequestException { StatusCode: System.Net.HttpStatusCode.RequestTimeout
+                or System.Net.HttpStatusCode.TooManyRequests or >= System.Net.HttpStatusCode.InternalServerError };
     }
 
     private async Task<int?> EvaluateCardStateAsync(
@@ -453,7 +474,7 @@ public sealed class LiveCardWatcher(KuggServerClient client, IAnsiConsole consol
 
     private async Task<(BoardSnapshot? Board, CardSnapshot? Card)> FindCardAsync(string cardId, string? boardId, CancellationToken ct)
     {
-        var snap = await client.GetBoardsAsync(cancellationToken: ct);
+        var snap = await ReadBoardsAsync(null, ct);
         if (snap.SafeRepos.FirstOrDefault(b => b.Id == boardId) is { } source)
         {
             var parts = cardId.Split('~', 2);

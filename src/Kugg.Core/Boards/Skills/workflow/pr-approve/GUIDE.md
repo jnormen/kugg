@@ -6,6 +6,8 @@ Approval weighs the consequences of a mistaken merge, the available evidence and
 
 Read the actual change and affected callers, the current commit, the trusted project rules, earlier risk assessments, checks, reviews and any PR history. Use the highest credible impact. Size and passing tests cannot reduce it.
 
+Check which reviewers were required for that impact and which actually reported for the current commit. Follow requests for broader assessment to completion. A single favourable general review on a permissions change that requires specialist review leaves a gap. Return CHANGES and identify the missing evidence.
+
 ## How it works
 
 ```text

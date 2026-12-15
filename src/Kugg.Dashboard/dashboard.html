@@ -29,11 +29,11 @@
     <a href="/">Workspaces</a><span aria-hidden="true">/</span><strong id="workspace-name"></strong>
   </nav>
   <label class="repo-select" title="Workspace" hidden><span class="sr">Workspace</span>
-    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M8 13h8M8 17h5"/></svg>
+    <i data-action-icon="workspace"></i>
     <select id="repo"></select></label>
   <label class="repo-select" title="Board" hidden><span class="sr">Board</span><select id="workspace"></select></label>
   <label class="repo-select" title="Repository the cards work in" hidden><span class="sr">Repository of the cards</span>
-    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11 7"/></svg>
+    <i data-action-icon="repo"></i>
     <select id="card-repo"></select></label>
   <button type="button" id="new-card" class="btn primary" hidden>New card</button>
   <div class="spacer"></div>
@@ -51,6 +51,11 @@
   <button class="icon-btn" id="theme" title="Theme">
     <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg><span class="sr" id="theme-label">Theme</span></button>
 </header>
+<dialog id="session-ended" class="skill-editor ws-dialog" aria-labelledby="session-title" aria-describedby="session-help">
+  <h2 id="session-title"></h2>
+  <p id="session-help"></p>
+  <footer><button type="button" class="btn" autofocus></button></footer>
+</dialog>
 <dialog id="about-kugg" class="skill-editor ws-dialog" aria-labelledby="about-title">
   <h2 id="about-title">About Kugg</h2>
   <dl>
@@ -155,7 +160,7 @@
   </template>
   <div class="be-split activity-split" id="activity-split" role="separator" aria-orientation="vertical" aria-label="Resize activity panel" tabindex="0" title="Drag to change the width of the activity panel. Double-click resets it."></div>
   <aside class="activity" id="activity" aria-label="Activity">
-    <div class="a-head"><h2>Activity</h2><button class="icon-btn close" id="activity-close" aria-label="Hide activity">✕</button></div>
+    <div class="a-head"><h2>Activity</h2><button class="icon-btn close" id="activity-close" aria-label="Hide activity"><i data-action-icon="close"></i></button></div>
     <div class="a-filter" id="a-filter" role="group" aria-label="Show"></div>
     <ol class="a-list" id="a-list"></ol>
   </aside>
@@ -168,8 +173,8 @@
     <h3 id="d-title"></h3>
     <div class="d-meta" id="d-meta"></div>
     <div id="d-runner" hidden></div>
-    <div id="d-recovery" hidden><span></span> <a href="/guide#recover-unfinished-code" target="_blank" rel="noopener">How recovery works ↗</a></div>
-    <button class="icon-btn close" data-close aria-label="Close">✕</button>
+    <div id="d-recovery" hidden><span></span> <a href="/guide#recover-unfinished-code" target="_blank" rel="noopener">How recovery works <i data-action-icon="external"></i></a></div>
+    <button class="icon-btn close" data-close aria-label="Close"><i data-action-icon="close"></i></button>
   </div>
   <div class="d-tabs" role="tablist">
     <button class="d-tab" role="tab" data-tab="details" aria-selected="true">Details</button>
@@ -190,7 +195,7 @@
     <div class="c-foot" id="rv-top"></div>
     <h3 id="rv-title"></h3>
     <div class="d-meta" id="rv-meta"></div>
-    <button class="icon-btn close" data-review-close aria-label="Close the review">✕</button>
+    <button class="icon-btn close" data-review-close aria-label="Close the review"><i data-action-icon="close"></i></button>
   </div>
   <div class="rv-body">
     <div class="rv-sum" id="rv-sum"></div>

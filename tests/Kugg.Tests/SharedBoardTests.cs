@@ -226,6 +226,8 @@ public sealed class SharedBoardTests : IDisposable
         Assert.Equal("fix", fixes.Steps["mutation"].Routes.Single(r => r.Outcome == "FAIL").To);
         Assert.Equal("verify", fixes.Steps["mutation"].Routes.Single(r => r.Outcome == "UNMEASURED").To);
         Assert.Equal("fix", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "CHANGES").To);
+        Assert.Equal("workspace/dark-factory/review-change", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "ROUTINE").To);
+        Assert.Equal("workspace/dark-factory/review-systems", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "SYSTEMS").To);
         Assert.Equal("workspace/dark-factory/review", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "PASS").To);
         Assert.Equal("always", fixes.Steps["diagnose"].Routes.Single(r => r.Outcome == "OWNER_APPROVAL_REQUIRED").Approval?.Mode);
         var approval = boards["dark-factory"].Steps["approve"];
@@ -431,7 +433,8 @@ public sealed class SharedBoardTests : IDisposable
         // Arrange
         var orders = Join(await RepositoryAsync("orders", "https://github.com/unsquared/orders-api.git"));
         var shop = await RepositoryAsync("shop", "https://github.com/unsquared/webshop.git");
-        Directory.Move(orders, orders + "-away");
+        BoardFolders.MoveDirectory(orders, orders + "-away");
+        Assert.False(Directory.Exists(orders));
 
         // Act
         Join(shop);

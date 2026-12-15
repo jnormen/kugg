@@ -6,6 +6,7 @@ spec:
   name: Approval
   questionColumn: Approve
   marker: { label: approve, icon: approve }
+  retainBranch: true
   agents:
     - id: approver
       skill: workflow/pr-approve
