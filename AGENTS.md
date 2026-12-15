@@ -57,7 +57,21 @@ changes.
 
 ## Standalone build
 
-From this directory, run `pwsh -File tools/check-kugg.ps1`. For dashboard changes
+**Basic checks are the default for local work.** For documentation and plans,
+check the diff and affected links. For code, build the affected project and run
+the smallest relevant tests for normal use and the changed behaviour. For UI,
+choose a focused Chrome case. Filter by method or class. Keep custom factory
+and recovery checks focused when the engine, schema or routing changes.
+Report what ran and what remains unverified.
+
+**Ask before deep testing.** For a substantial change, offer the user a choice
+between basic checks and deep testing. Explain the scope and expected duration.
+Run broad board scenarios, exception matrices, whole suites or a second browser
+only when the user explicitly chooses deep testing. A dashboard edit alone
+does not trigger a full run. If a push requires outstanding deep checks, explain
+the requirement and get that choice before starting them. Keep all push gates.
+
+For approved deep testing, run `pwsh -File tools/check-kugg.ps1`. For dashboard changes
 use `pwsh -File tools/check-kugg.ps1 -Dashboard`. It builds Release, runs the
 solution tests with stable Chrome and, with `-Dashboard`, runs the browser tests
 again in Edge. In other shells run `dotnet build Kugg.slnx -c Release` followed by

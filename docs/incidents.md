@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Routine verification started a full dashboard run
+
+**What happened.** The development guide directed every change to the standalone suite. A local dashboard run repeated 153 browser tests in Edge after Chrome and took over 24 minutes without asking the owner.
+
+**Rule.** Default to focused checks. For larger changes, explain the time and coverage and ask the owner to choose basic or deep testing before a broad run. Preserve the checks required before pushing.
+
 ## Opening Quality left Insights on Overview
 
 **What happened.** The browser test published a measurement and finished a job, but the Quality tab did not open. Its list of measures read the duration formatter before the script defining it loaded.
