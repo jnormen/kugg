@@ -11,4 +11,5 @@ spec:
       skills: [workflow/git-commit, guidelines/add-feature, guidelines/add-endpoint, guidelines/add-mcp-tool, guidelines/add-test, guidelines/snapshot-testing, guidelines/project-stack, review/ui-review, review/ux-review, review/observability-review, docs/to-adr]
   routes:
     - outcome: completed
+      measurement: { result: neutral }
       to: gate

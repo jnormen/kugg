@@ -245,6 +245,15 @@ internal sealed partial class BoardDefinition
                 Check(route.DelaySeconds == null || route.DelaySeconds is >= 1 and <= 86400,
                     $"delaySeconds requires 1 to 86400 seconds in {path}.");
                 Check(route.Approval?.Mode is null or "always" or "unless-auto", $"Invalid approval mode in {path}.");
+                if (route.Measurement is { } measurement)
+                {
+                    Check(measurement.Result is null or "passed" or "failed" or "neutral" or "unknown",
+                        $"Invalid measurement result in {path}. Use passed, failed, neutral or unknown.");
+                    Check(measurement.Delivery is null or "delivered" or "declined",
+                        $"Invalid measurement delivery in {path}. Use delivered or declined.");
+                    Check(measurement.Question is null or "approval" or "clarification" or "missing-input" or "quality" or "technical" or "unknown",
+                        $"Invalid measurement question in {path}.");
+                }
             }
             Check(step.WhenDisabled == null || outcomes.Contains(step.WhenDisabled),
                 $"Unknown outcome '{step.WhenDisabled}' for whenDisabled in {path}. Use one of the step's routes: {string.Join(", ", outcomes)}.");

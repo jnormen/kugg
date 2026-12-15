@@ -11,8 +11,10 @@ spec:
       skills: [workflow/git-commit, docs/documentation-workflow, docs/suggest-doc-modules]
   routes:
     - outcome: UPDATED
+      measurement: { result: neutral }
       when: Documentation changed the tested revision. Recheck the new commit.
       to: gate
     - outcome: UNCHANGED
+      measurement: { result: neutral }
       when: No new commit was needed and the reviewed revision is unchanged.
       to: pr

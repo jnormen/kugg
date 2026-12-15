@@ -42,6 +42,7 @@ internal static class CardRepository
     internal static void AwaitRepository(Card card, string root, bool runners)
     {
         card.AwaitingRepositoryAt = card.Stage;
+        card.QualityEvents?.Add(new(card.Progress.Visit, card.Progress.Board, card.Stage, "question", Question: "missing-input"));
         card.Stage = Stage.NeedsHuman;
         var workspace = WorkspaceRepos.WorkspaceOf(root);
         var names = workspace == null ? [] : WorkspaceRepos.Of(workspace).Select(r => r.Name).ToList();

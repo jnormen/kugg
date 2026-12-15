@@ -141,6 +141,8 @@ public sealed class Card
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool MilestonesTruncated { get; set; }
     public List<JobEvent> Events { get; set; } = [];
+    /// <summary>Server-recorded measurements outside the rolling event log. Null on legacy cards.</summary>
+    public List<QualityEvent>? QualityEvents { get; set; }
     public DateTimeOffset Created { get; set; } = DateTimeOffset.Now;
     public DateTimeOffset Updated { get; set; } = DateTimeOffset.Now;
     public DateTimeOffset? Ended { get; set; }

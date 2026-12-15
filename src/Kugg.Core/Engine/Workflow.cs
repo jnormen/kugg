@@ -23,9 +23,13 @@ internal sealed record PauseCheckpoint(string From, string Destination, string? 
 internal static class Workflow
 {
     /// <summary>Move the card along the route <paramref name="decided"/> has, or make it wait with a question.</summary>
-    internal static void FollowRoute(Card job, RouteScope scope, StepDefinition step, StepOutcome decided)
+    internal static void FollowRoute(Card job, RouteScope scope, StepDefinition step, StepOutcome decided, bool skipped = false)
     {
         var route = step.Routes.FirstOrDefault(r => r.Outcome == decided.Outcome);
+        if (!skipped)
+            job.QualityEvents?.Add(new(job.Progress.Visit, scope.Board, step.Id, "decision", decided.Outcome,
+                route?.Measurement?.Result, route?.Measurement?.Rework == true, route?.Measurement?.Delivery,
+                Destination: route?.To));
         job.Log(new JobEvent(DateTimeOffset.Now, $"{step.Name}: {decided.Outcome}",
             Workspace: scope.Board, StepId: step.Id, Outcome: decided.Outcome, Destination: route?.To ?? Stage.NeedsHuman,
             Comparison: ReportComparison.Read(decided.Message)));
@@ -62,7 +66,7 @@ internal static class Workflow
         job.Log($"Skipped {step.Name}: the step is off", workspace: scope.Board, stepId: step.Id);
         // Nobody read what the card was given on its way here: it is still for the step that runs next.
         var unread = job.Feedback.ToList();
-        FollowRoute(job, scope, step, Skipped(step));
+        FollowRoute(job, scope, step, Skipped(step), skipped: true);
         job.Feedback = unread;
     }
 
@@ -93,7 +97,8 @@ internal static class Workflow
         // A step made only of tools reads no answer: its question says so.
         if (scope.ToolStepQuestion != null && !repeated && destination == step.Id)
             question = scope.ToolStepQuestion(question, approval?.OnRework);
-        Pause(job, new(step.Id, destination, approval?.OnRework, question, step.WaitingColumn(scope.Definition.Board)));
+        Pause(job, new(step.Id, destination, approval?.OnRework, question, step.WaitingColumn(scope.Definition.Board)),
+            route.Measurement?.Question ?? (approval != null && (approval.Mode == "always" || !job.AutoBuild) ? "approval" : "unknown"));
     }
 
     /// <summary>Put the card in <paramref name="next"/>: a step, or a state that ends it. A card bound
@@ -111,7 +116,7 @@ internal static class Workflow
         if (entering != null && LimitReached(job) is { } limit)
         {
             progress.PendingUnknownCosts = progress.CostLimit.HasValue ? UnknownCosts(job) : null;
-            Pause(job, new(job.Stage, next, null, limit));
+            Pause(job, new(job.Stage, next, null, limit), "limit");
             return;
         }
         progress.Visit++;
@@ -146,13 +151,14 @@ internal static class Workflow
         step.Routes.Any(route => route.Outcome.Equals(BoardDefinition.Ask, StringComparison.OrdinalIgnoreCase));
     /// <summary>True when the step's agents choose between outcomes. A step with one automatic exit asks for none.</summary>
     internal static bool Chooses(StepDefinition step) => step.Routes.Any(r => r.Outcome != BoardDefinition.Completed);
-    internal static void Pause(Card job, PauseCheckpoint checkpoint)
+    internal static void Pause(Card job, PauseCheckpoint checkpoint, string reason = "unknown")
     {
         var progress = job.Progress;
         progress.QuestionColumn = checkpoint.QuestionColumn;
         progress.PausedAt = checkpoint.From;
         progress.Destination = checkpoint.Destination;
         progress.Rework = checkpoint.Rework;
+        job.QualityEvents?.Add(new(progress.Visit, progress.Board, checkpoint.From, "question", Question: reason));
         job.Stage = Stage.NeedsHuman;
         job.Note = checkpoint.Question;
         job.Log($"Waiting for a response: {Headline(checkpoint.Question)}");

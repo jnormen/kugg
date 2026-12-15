@@ -10,11 +10,14 @@ spec:
     - skill: workflow/mutation-check
   routes:
     - outcome: FAIL
+      measurement: { result: failed, rework: true }
       when: A fault planted in the card's changed code survived the tests.
       to: build
     - outcome: UNMEASURED
+      measurement: { result: unknown }
       when: A trustworthy measurement is unavailable. Record the gap for independent verification.
       to: acceptance
     - outcome: PASS
+      measurement: { result: passed }
       when: The tests caught every fault planted in the card's changed code.
       to: acceptance

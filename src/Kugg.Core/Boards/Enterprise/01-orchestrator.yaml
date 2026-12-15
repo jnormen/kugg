@@ -55,9 +55,11 @@ spec:
       skill: workflow/intake
   routes:
     - outcome: REJECT
+      measurement: { result: neutral, delivery: declined }
       when: The request is a duplicate, outside this repository or explicitly out of scope.
       to: rejected
     - outcome: ACCEPT
+      measurement: { result: neutral }
       when: The request belongs here and the work can be classified.
       to: triage
 ---
@@ -72,18 +74,23 @@ spec:
       skill: workflow/triage
   routes:
     - outcome: TEXT_EDIT
+      measurement: { result: neutral }
       when: Whatever the type, the card only changes wording in documentation or other text files, what to write is already decided, and no code, configuration, build or behaviour changes.
       to: workspace/dark-factory/edit
     - outcome: BUG
+      measurement: { result: neutral }
       when: A bug breaks behaviour that should already work.
       to: workspace/bug-factory/diagnose
     - outcome: ISSUE
+      measurement: { result: neutral }
       when: An issue is an existing technical problem with measurable impact.
       to: workspace/bug-factory/diagnose
     - outcome: STORY
+      measurement: { result: neutral }
       when: A story adds or changes user-visible behaviour.
       to: workspace/dark-factory/spec
     - outcome: TASK
+      measurement: { result: neutral }
       when: A task is planned technical work such as an upgrade or documentation.
       to: workspace/dark-factory/spec
 ---

@@ -203,6 +203,16 @@ public sealed class RouteDefinition
     public string To { get; set; } = "";
     public RouteApproval? Approval { get; set; }
     public int? DelaySeconds { get; set; }
+    public RouteMeasurement? Measurement { get; set; }
+}
+
+/// <summary>Optional observations for analytics. Never used to select a route.</summary>
+public sealed record RouteMeasurement
+{
+    public string? Result { get; set; }
+    public bool Rework { get; set; }
+    public string? Question { get; set; }
+    public string? Delivery { get; set; }
 }
 
 public sealed class RouteApproval

@@ -1,7 +1,7 @@
 'use strict'
 
 let monitorView = 'jobs', finishedLimit = 50, insightsPeriod = 'all'
-const INSIGHT_TABS=[['overview','Overview'],['signals','Signals'],['spending','Spending'],['agents','Agents'],['health','Code health'],['prs','Pull requests'],['evaluations','Evaluations'],['cards','Cards']]
+const INSIGHT_TABS=[['overview','Overview'],['signals','Signals'],['spending','Spending'],['agents','Agents'],['quality','Quality'],['health','Code health'],['prs','Pull requests'],['evaluations','Evaluations'],['cards','Cards']]
 let insightsTab = INSIGHT_TABS.some(([id]) => id === localStorage.getItem('factory.insightsTab')) ? localStorage.getItem('factory.insightsTab') : 'overview'
 const JOB_KINDS = [['needs', 'Needs you', 'warn'], ['running', 'Running', 'run'], ['failed', 'Failed', 'stop'],
   ['rejected', 'Rejected', 'stop'], ['cancelled', 'Cancelled', 'quiet'], ['done', 'Done', 'done']]
@@ -612,14 +612,15 @@ function insightsPage(entries,all=entries) {
     const {job}=entry, events=job.events||[], ended=Date.parse(job.ended), start=Date.parse(job.created)
     const elapsed=(ended||now())-start, active=activeMillis(entry)
     // A card logs every human pause, including the one an ESCALATE outcome leads to.
-    const escalations=events.filter(e=>e.text.startsWith('Waiting for a response:')).length
-    const changes=events.filter(e=>e.outcome==='CHANGES' || e.text.startsWith('Human requested changes:')).length
+    const escalations=entry.quality?.questions ?? events.filter(e=>e.text.startsWith('Waiting for a response:')).length
+    const changes=entry.quality?.changes ?? events.filter(e=>e.outcome==='CHANGES' || e.text.startsWith('Human requested changes:')).length
     return {entry,ended,elapsed,active,escalations,changes,returns:stepReturns(job)}
   }).sort((a,b)=>b.elapsed-a.elapsed)
   const tabs=insightTabs()
   if(!loaded) return tabs+'<div aria-busy="true" aria-label="Loading insights">'+skeletonTiles()+'</div>'
   if(!rows.length) return tabs+'<p class="lane-empty">No cards match this repository, board and creation period.</p>'
   if(insightsTab==='evaluations') return tabs+Evaluations.insights(entries)
+  if(insightsTab==='quality') return tabs+Quality.page(entries)
   const days=chartDays(), runs=entries.flatMap(e=>e.job.steps||[]), agentRuns=runs.filter(s=>!isToolRun(s))
   const closed=rows.filter(r=>Number.isFinite(r.ended)).map(r=>r.elapsed).sort((a,b)=>a-b)
   const timed=rows.filter(r=>r.active!==null), cost=money(runs)

@@ -198,9 +198,11 @@ internal sealed partial class InsightsTools(BoardIndex index)
         return end is { } e ? Math.Max(0L, (long)(e - run.Started).TotalMilliseconds) : 0L;
     }
 
-    private static long ActiveMillis(Card job, DateTimeOffset now)
+    private static long ActiveMillis(Card job, DateTimeOffset now) => ActiveMillis(job.Steps, now);
+
+    internal static long ActiveMillis(IEnumerable<StepRun> runs, DateTimeOffset now)
     {
-        var intervals = job.Steps
+        var intervals = runs
             .Select(s => (Start: s.Started, End: s.Ended ?? (s.Status == StepStatus.Running ? now : s.Started)))
             .Where(i => i.End > i.Start)
             .OrderBy(i => i.Start)

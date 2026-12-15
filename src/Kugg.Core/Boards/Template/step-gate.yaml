@@ -11,14 +11,18 @@ spec:
       skills: [review/code-health, guidelines/project-stack]
   routes:
     - outcome: FAIL
+      measurement: { result: failed, rework: true }
       when: Build, test selection, target safety, required tests, protected paths, security checks or revision verification failed, or a test change hides a defect or lacks justification.
       to: build
     - outcome: DOCS_ONLY
+      measurement: { result: passed }
       when: Every check passed and the card's whole diff changes only documentation, text or images. No code, test or build input changed.
       to: pr
     - outcome: HIGH_RISK
+      measurement: { result: passed }
       when: Required checks passed and elevated risk warrants targeted mutation testing.
       to: mutation
     - outcome: PASS
+      measurement: { result: passed }
       when: Required checks passed without elevated risk.
       to: acceptance

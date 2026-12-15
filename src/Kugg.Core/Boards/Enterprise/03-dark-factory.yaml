@@ -62,8 +62,10 @@ spec:
       skills: [workflow/git-commit]
   routes:
     - outcome: NEEDS_SPEC
+      measurement: { result: neutral }
       when: The change needs code, configuration, tests or a decision nobody has made.
       to: spec
     - outcome: DONE
+      measurement: { result: neutral }
       when: The wording is changed and committed, and nothing else was touched.
       to: pr

@@ -11,4 +11,5 @@ spec:
       skill: workflow/pr-create
   routes:
     - outcome: completed
+      measurement: { result: neutral }
       to: approve

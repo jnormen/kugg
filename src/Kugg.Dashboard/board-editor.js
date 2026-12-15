@@ -1152,6 +1152,12 @@ function routeForm(step, route, index) {
   // The outcome a step follows while it is off is named by its ID: a rename takes it along.
   const rename = v => { const named = step.whenDisabled && step.whenDisabled === route.outcome; route.outcome = v.trim(); if (named) step.whenDisabled = orNull(route.outcome) }
   const approval = route.approval
+  const measure = key => value => {
+    const m = route.measurement ||= {}
+    if (value) m[key] = value
+    else delete m[key]
+    if (!Object.values(m).some(Boolean)) route.measurement = null
+  }
   const back = stepIndex(route.to) >= 0 && stepIndex(route.to) < stepIndex(step.id)
   return `<div class="be-card"><div class="be-card-head"><b>${esc(route.outcome || 'New outcome')}</b><span class="metric-note">→ ${esc(destinationName(route.to))}${back ? ' · sends the card back' : ''}</span>
       <span class="be-order">${index > 0 ? act('', move(-1), {symbol: 'up', title: 'Earlier: wins over the routes below'}) : ''}${index < step.routes.length - 1 ? act('', move(1), {symbol: 'down', title: 'Later'}) : ''}${act('', remove, {symbol: 'trash', tone: 'quiet', title: 'Remove route'})}</span></div>
@@ -1159,6 +1165,12 @@ function routeForm(step, route, index) {
     ${field('Leads to', route.to, v => { route.to = v }, {options: targets})}
     ${route.outcome === 'completed' ? '' : field('When', route.when, v => { route.when = orNull(v) }, {rows: 2, hint: 'What the agent reads to choose this outcome.'})}
     ${field('Delay before next step (seconds)', route.delaySeconds ?? '', v => { route.delaySeconds = v === '' ? null : Number(v) }, {type:'number', hint:'Optional, 1–86400 for a step on this board. No agent runs during the delay.'})}
+    <details class="be-measure"><summary>Quality measurements</summary>
+      ${field('Quality result',route.measurement?.result || '',measure('result'),{options:[['','Unclassified'],['neutral','Neutral · no check'],['passed','Passed'],['failed','Failed'],['unknown','Unknown · check inconclusive']],hint:'For Insights only. Classify decisions on every route for comparable job rates.'})}
+      ${field('Starts rework',route.measurement?.rework,measure('rework'),{type:'checkbox',hint:'Count subsequent work through the next pass of this step.'})}
+      ${field('Reason if paused',route.measurement?.question || '',measure('question'),{options:[['','Automatic'],['approval','Planned approval'],['clarification','Clarification'],['missing-input','Missing input'],['quality','Quality issue'],['technical','Technical issue'],['unknown','Unknown']]})}
+      ${field('Delivery if this ends the job',route.measurement?.delivery || '',measure('delivery'),{options:[['','Unclassified'],['delivered','Delivered'],['declined','Declined']]})}
+    </details>
     ${field('Ask me before it moves on', !!approval, on => { route.approval = on ? {mode: 'always', question: null, onRework: null} : null; changed({inspector: true}) }, {type: 'checkbox'})}
     ${approval ? `<div class="be-row">${field('When to ask', approval.mode, v => { approval.mode = v }, {options: [['always', 'always'], ['unless-auto', 'only on a manual run']]})}
       ${field('On “request changes”, go to', approval.onRework || '', v => { approval.onRework = orNull(v) }, {options: [['', 'no change requests'], ...stepsOf(model).map(s => [s.id, s.name || s.id])]})}</div>
@@ -1294,7 +1306,8 @@ function onEditorInput(event) {
     picker.classList.toggle('unset', !companion.value)
   }
   formFields[n](event.target.type === 'checkbox' ? event.target.checked : event.target.value, event.target)
-  changed({inspector: picking})
+  // Measurement fields are independent. Keep the section open while editing them.
+  changed({inspector: picking && !event.target.closest('.be-measure')})
 }
 
 function syncColorSwatches() {

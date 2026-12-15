@@ -31,13 +31,17 @@ internal sealed partial class InsightsTools
             runs.Count(r => StoppedStatuses.Contains(r.Status)), job.Events.Count >= Card.MaxEvents, job.MilestonesTruncated,
             PullRequestInsight.Read([job]), outcomes,
             [.. runs.Select(r => new LearningRun(r.WorkspaceRun?.Visit, r.WorkspaceRun?.Workspace, r.WorkspaceRun?.StepId,
-                r.Step, r.Status, r.Outcome, r.Models, r.Skills, r.KnownCostUsd, r.DurationMs))]);
+                r.Step, r.Status, r.Outcome, r.Models, r.Skills, r.KnownCostUsd, r.DurationMs))],
+            QualityMetrics.Measure(job), job.QualityEvents);
     }
 
     private static int Escalations(Card job) =>
+        job.QualityEvents?.Count(e => e.Kind == "question") ??
         job.Events.Count(ev => ev.Text.StartsWith("Waiting for a response:", StringComparison.Ordinal));
 
     private static int ChangeRequests(Card job) =>
+        job.QualityEvents?.Where(e => e.Rework).DistinctBy(e => e.Visit).Count() ??
+        // Legacy reports retain the historical counter. It is never a quality score.
         job.Events.Count(ev => string.Equals(ev.Outcome, "CHANGES", StringComparison.OrdinalIgnoreCase)
             || ev.Text.StartsWith("Human requested changes:", StringComparison.Ordinal));
 }
@@ -46,7 +50,8 @@ internal sealed record LearningReport(string Card, string? Type, string Stage, s
     DateTimeOffset Created, DateTimeOffset? Ended, string? PublishedHead, string? MergeCommit, IReadOnlyDictionary<string, string> BoardVersions,
     long ElapsedMs, long ActiveMs, decimal? CostUsd, int UnpricedAgentRuns, int StepReturns, int ChangeRequests,
     int OwnerQuestions, long AnsweredWaitMs, int StoppedOrFailedRuns, bool EventHistoryAtLimit, bool MilestonesTruncated,
-    IReadOnlyList<PullRequestInsight> PullRequests, IReadOnlyList<LearningDecision> Decisions, IReadOnlyList<LearningRun> Runs);
+    IReadOnlyList<PullRequestInsight> PullRequests, IReadOnlyList<LearningDecision> Decisions, IReadOnlyList<LearningRun> Runs,
+    QualityMetrics Quality, IReadOnlyList<QualityEvent>? QualityEvents);
 
 internal sealed record LearningDecision(DateTimeOffset At, string? Board, string? Step, string Outcome, string? Destination,
     string? Comparison);

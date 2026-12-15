@@ -154,6 +154,7 @@ public sealed class BoardAgentTests : IDisposable
     [InlineData("columns/done.yaml", "states: [merged, rejected, done]", "states: [merged, rejected, finished]", "Invalid state 'finished'.")]
     [InlineData("columns/done.yaml", "states: [merged, rejected, done]", "states: [merged, rejected, failed]", "Duplicate state 'failed'.")]
     [InlineData("steps/feedback.yaml", "delaySeconds: 900", "delaySeconds: 0", "delaySeconds requires 1 to 86400 seconds in ./steps/feedback.yaml.")]
+    [InlineData("steps/gate.yaml", "result: failed", "result: maybe", "Invalid measurement result in ./steps/gate.yaml. Use passed, failed, neutral or unknown.")]
     [InlineData("steps/feedback.yaml", "to: feedback", "to: done", "A delayed route must lead to a step on this board. Unknown step 'done'.")]
     [InlineData("steps/gate.yaml", "id: gate\n", "id: merged\n", "Invalid step 'merged'.")]
     [InlineData("steps/gate.yaml", "id: gate\n", "id: build\n", "Duplicate step 'build'.")]

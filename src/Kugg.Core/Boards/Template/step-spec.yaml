@@ -11,6 +11,7 @@ spec:
       skills: [docs/to-prd]
   routes:
     - outcome: OWNER_APPROVAL_REQUIRED
+      measurement: { result: neutral }
       when: Scope is uncertain, a part of the request is left out or had to be guessed, business decisions remain, or the change carries elevated risk.
       to: build
       approval:
@@ -18,5 +19,6 @@ spec:
         question: May the builder implement this specification?
         onRework: spec
     - outcome: READY_TO_BUILD
+      measurement: { result: neutral }
       when: The specification covers every part of the request, the acceptance criteria are clear and this low-risk change is within the team's authority.
       to: build

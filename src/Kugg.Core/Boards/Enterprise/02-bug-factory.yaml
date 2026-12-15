@@ -53,6 +53,7 @@ spec:
       skill: workflow/diagnose
   routes:
     - outcome: OWNER_APPROVAL_REQUIRED
+      measurement: { result: neutral }
       when: The scope or risk requires an owner decision before changing the code.
       to: fix
       approval:
@@ -60,6 +61,7 @@ spec:
         question: Do you approve the proposed fix and its verification criteria?
         onRework: diagnose
     - outcome: CONFIRMED
+      measurement: { result: neutral }
       when: The problem is demonstrated, the expected result is clear and the fix is low-risk.
       to: fix
 ---
@@ -76,6 +78,7 @@ spec:
       skills: [workflow/git-commit, guidelines/add-test, guidelines/project-stack]
   routes:
     - outcome: completed
+      measurement: { result: neutral }
       to: checks
 ---
 kind: Step
@@ -91,12 +94,15 @@ spec:
       skills: [review/code-health, guidelines/project-stack]
   routes:
     - outcome: FAIL
+      measurement: { result: failed, rework: true }
       when: Build, test selection, target safety, required tests, protected paths, security checks or revision verification failed, or a test change hides a defect or lacks justification.
       to: fix
     - outcome: HIGH_RISK
+      measurement: { result: passed }
       when: Required checks passed and elevated risk warrants targeted mutation testing.
       to: mutation
     - outcome: PASS
+      measurement: { result: passed }
       when: Required checks passed without elevated risk.
       to: verify
 ---
@@ -112,12 +118,15 @@ spec:
     - skill: workflow/mutation-check
   routes:
     - outcome: FAIL
+      measurement: { result: failed, rework: true }
       when: A non-equivalent mutation escaped the tests.
       to: fix
     - outcome: UNMEASURED
+      measurement: { result: unknown }
       when: A trustworthy measurement is unavailable. Record the gap for independent verification.
       to: verify
     - outcome: PASS
+      measurement: { result: passed }
       when: The tests caught all observable mutations on the changed lines.
       to: verify
 ---
@@ -134,9 +143,11 @@ spec:
       skill: workflow/acceptance
   routes:
     - outcome: CHANGES
+      measurement: { result: failed, rework: true }
       when: A criterion lacks evidence, the original problem persists or a regression was found.
       to: fix
     - outcome: PASS
+      measurement: { result: passed }
       when: Every criterion holds on the tested commit, including the original failing case or measured issue.
       to: workspace/dark-factory/review
 ---

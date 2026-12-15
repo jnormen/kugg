@@ -11,12 +11,15 @@ spec:
       skill: workflow/pr-feedback
   routes:
     - outcome: CHANGES
+      measurement: { result: failed, rework: true }
       when: An authorized reviewer requested a new, concrete correction in scope.
       to: build
     - outcome: REVIEWED
+      measurement: { result: passed }
       when: Required reviewers approved this exact revision and no blocking feedback remains.
       to: approve
     - outcome: WAITING
+      measurement: { result: neutral }
       when: The open PR is waiting for a review or resolution of an addressed thread.
       to: feedback
       delaySeconds: 900

@@ -10,8 +10,10 @@ spec:
       skill: workflow/acceptance
   routes:
     - outcome: CHANGES
+      measurement: { result: failed, rework: true }
       when: A criterion is not met, or cannot be verified by its rule.
       to: build
     - outcome: PASS
+      measurement: { result: passed }
       when: Every acceptance criterion holds on the commit the checks passed.
       to: review

@@ -166,7 +166,7 @@ internal static class Cards
         if (!usesRepository) Directory.CreateDirectory(worktree);
         return new Card
         {
-            Id = id, Title = setup.Title, Type = setup.Type,
+            Id = id, Title = setup.Title, Type = setup.Type, QualityEvents = [],
             Base = setup.Origin?.Base ?? "", Branch = usesRepository ? $"workspace/{card.Workspace}/{id}" : "",
             Worktree = worktree, Stage = setup.Definition.EntryStep(card.Source), Source = card.Source,
             Repo = setup.Origin?.Repo, AutoBuild = card.Auto, Reference = setup.Reference,

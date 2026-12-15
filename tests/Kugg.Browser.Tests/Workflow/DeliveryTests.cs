@@ -16,6 +16,9 @@ public sealed class DeliveryTests(BrowserFixture browser)
         Assert.True(job.Stage == "merged", job.Note);
         Assert.Equal(["pr.changes", "pr.created", "pr.human", "pr.merged"], job.Milestones!.Select(m => m.Name).Order());
         Assert.Equal(["CHANGES", "REVIEWED"], job.Steps.Where(s => s.Step == "pr-feedback").Select(s => s.Outcome));
+        Assert.Collection(job.QualityEvents!.Where(e => e.Step == "feedback" && e.Kind == "decision"),
+            e => Assert.True(e is { Result: "failed", Rework: true }),
+            e => Assert.True(e is { Result: "passed", Rework: false }));
         Assert.Equal(["REVIEW_REQUIRED", "REVIEW_REQUIRED", "APPROVED"],
             job.Steps.Where(s => s.Step == "approver").Select(s => s.Outcome));
         Assert.Equal(["builder", "checks", "acceptance", "code", "pr-create", "pr-respond"],

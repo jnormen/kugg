@@ -38,8 +38,10 @@ spec:
       access: read-only
   routes:
     - outcome: CHANGES
+      measurement: { result: failed, rework: true }
       when: There is a finding the builder can fix.
       to: build
     - outcome: PASS
+      measurement: { result: passed }
       when: There is nothing to fix in your area.
       to: docs

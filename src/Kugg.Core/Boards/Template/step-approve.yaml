@@ -11,14 +11,18 @@ spec:
       skill: workflow/pr-approve
   routes:
     - outcome: CHANGES
+      measurement: { result: failed, rework: true }
       when: The change cannot merge as it is and the builder can fix it.
       to: build
     - outcome: FEEDBACK
+      measurement: { result: neutral }
       when: A hosted review has objections or new actionable comments requiring assessment.
       to: feedback
     - outcome: REVIEW_REQUIRED
+      measurement: { result: neutral }
       when: A hosted PR needs a human review request or verified replies after rework.
       to: respond
     - outcome: APPROVED
+      measurement: { result: passed }
       when: Current evidence and any required human reviews permit merge.
       to: merge

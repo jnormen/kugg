@@ -24,6 +24,8 @@ internal sealed class CardQuestions(BoardRuntime workspace)
         return KeepQuestion(workspace.Board.UpdateJob(job.Id, j =>
         {
             var progress = j.Progress;
+            if (rework)
+                j.QualityEvents?.Add(new(progress.Visit, board, progress.PausedAt ?? j.Stage, "owner", Rework: true));
             j.Feedback = [.. j.Feedback, response];
             j.Log($"Human {(rework ? "requested changes" : "answered")}: {Headline(answer)}");
             if (chosen != null) progress.ChosenModel = chosen;
