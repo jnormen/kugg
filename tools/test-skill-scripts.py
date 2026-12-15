@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1] / "src/Kugg.Core/Boards"
 DETECT = ROOT / "Guidelines/project-stack/detect.py"
 CHECKS = ROOT / "Skills/workflow/test-checks/results.py"
 CLAIMS = ROOT / "Skills/workflow/pr-approve/evidence.py"
-WATCH = ROOT / "Skills/workflow/pr-feedback/review_snapshot.py"
+WATCH = ROOT / "Skills/workflow/pr-approve/review_snapshot.py"
 
 
 class Project(unittest.TestCase):
@@ -111,6 +111,10 @@ class Project(unittest.TestCase):
 
 
 class Observation(unittest.TestCase):
+    def test_one_operator_copy_serves_both_review_skills(self):
+        standalone = ROOT / "Skills/workflow/pr-feedback/review_snapshot.py"
+        self.assertEqual(WATCH.read_bytes(), standalone.read_bytes())
+
     def setUp(self):
         spec = importlib.util.spec_from_file_location("snapshot", WATCH)
         self.watch = importlib.util.module_from_spec(spec)

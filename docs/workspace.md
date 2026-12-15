@@ -291,13 +291,7 @@ flowchart TD
     Docs -->|UPDATED| Checks
     Docs -->|UNCHANGED| PR["Pull request"] --> Approval
     Approval -->|CHANGES| Build
-    Approval -->|FEEDBACK| Feedback["PR feedback"]
-    Approval -->|REVIEW_REQUIRED| Respond["Request PR review"]
-    Respond -->|SENT| Feedback
-    Respond -->|CHANGES| Build
-    Feedback -->|WAITING · 15 min| Feedback
-    Feedback -->|CHANGES| Build
-    Feedback -->|REVIEWED| Approval
+    Approval -->|WAITING · 15 min| Approval
     Approval -->|APPROVED| Merge
     Merge -->|REVIEW_REQUIRED| Approval
     Merge -->|MERGED| Merged([Merged])
@@ -1475,20 +1469,20 @@ The runner checks that the specification supplies the configured fields and each
 
 ### Human review on a pull request
 
-Both templates publish the pull request before **Approval**. A fixable finding can go straight back to **Build**. The approver checks for objections even on a low-risk change. A high-risk change or a repository rule can require human review. On a local-only branch the agent asks the owner directly.
+Both templates publish the pull request before **Approval**. One approver checks the diff, current evidence, applicable rules and live feedback. A verified README wording change with no outstanding obligation goes straight to **Merge**. Hosting the PR creates no review requirement by itself. A risk trigger, earlier correction or repository rule can require human review. On a local-only branch the agent asks the owner when needed.
 
 For a hosted PR, give the runner authenticated provider access. Require branch protection and checks at the provider. Use policy-required reviewers or list trusted reviewers under `## PR reviewers` in the board's `config.md`, one bullet per provider, repository and stable account ID. The skills read this list as instructions. Missing access, unknown identity or an unclear blocker goes to the owner.
 
-1. **Request PR review** requests independent review on the existing PR. **PR feedback** reads it immediately. With `WAITING` the board schedules another visit after 900 seconds. Each visit uses an agent by default. [Scheduled observations](#scheduled-observations) can reduce agent calls. Visits still count toward the card limit. Change the interval on that route. No webhook is required.
+1. **Approval** requests independent review on the existing PR only when required. For a confirmed pending decision, `WAITING` schedules another visit to the same step after 900 seconds. [Scheduled observations](#scheduled-observations) can reduce agent calls. Visits still count toward the card limit. Change the interval on that route. No webhook is required.
 2. A trusted reviewer can request a specific correction on the current revision. For comments without a revision, use `/kugg fix <full-current-SHA> <requested behaviour>`. Questions, prior revisions, duplicate requests and automated replies alone do not trigger work.
-3. **Build** addresses the accepted items. Checks, acceptance and review run again before publication to the same PR. **Request PR review** replies with evidence and requests a fresh decision. Reviewers retain control of resolution.
-4. **PR feedback** reports current approval. **Approval** checks the exact revision and remaining evidence again. Late objections at **Merge** return to **Approval**. The skills direct these checks and replies. The provider must enforce merge permissions and the expected source revision.
+3. **Build** addresses the accepted items. Checks, acceptance and review run again before publication to the same PR. **Approval** replies with evidence and requests a fresh decision. Reviewers retain control of resolution.
+4. **Approval** verifies decisions on the exact revision. Late objections at **Merge** return to **Approval**. The provider must enforce merge permissions and the expected source revision. Boards that assign review requests and feedback separately can still use the standalone skills.
 
 ### Scheduled observations
 
-This optimization is off by default. Enable it only on trusted runners for trusted workspaces. To use it for the shipped PR feedback skill on a local or remote worker, follow these steps.
+This optimization is off by default. Enable it only on trusted runners for trusted workspaces. To use it for the shipped approver on a local or remote worker, follow these steps.
 
-1. Independently review [review_snapshot.py](../src/Kugg.Core/Boards/Skills/workflow/pr-feedback/review_snapshot.py). Place an identical copy in an absolute, operator-controlled directory outside the checkout, board, job files and other agent-writable paths. Protect the directory, interpreter and PATH from modification by jobs. Set `KUGG_OBSERVER_DIRECTORY` to this directory in the worker environment. Review updates separately.
+1. Independently review [review_snapshot.py](../src/Kugg.Core/Boards/Skills/workflow/pr-approve/review_snapshot.py). Place an identical copy in an absolute, operator-controlled directory outside the checkout, board, job files and other agent-writable paths. Protect the directory, interpreter and PATH from modification by jobs. Set `KUGG_OBSERVER_DIRECTORY` to this directory in the worker environment. Review updates separately.
 2. Set `KUGG_REVIEW_SCOPE` to a comma-separated list of exact repository roots such as `https://github.com/acme/cart,https://dev.azure.com/acme/demo/_git/cart`. Use no spaces or trailing slashes. Provide Python 3.9+ as `python3` and authenticated read access through `gh` or `az` on that worker. The script uses [GitHub GraphQL](https://docs.github.com/en/graphql/reference/pulls) or Azure Repos [PR](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/get-pull-request?view=azure-devops-rest-7.1) and [thread](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-threads/list?view=azure-devops-rest-7.1) data. Unsupported URL forms require agent inspection.
 3. Restart the configured worker. The first visit always uses the agent. Only a verified pending review may begin its report with the URL and digest captured before full inspection. A later unchanged check appears as a tool visit. Changes, incomplete reads, missing tools and script mismatches fall back to the agent. After three consecutive repeats the next visit always uses the agent. Policy changes outside the observed data may therefore take longer to surface. Approval and merge require fresh checks.
 
@@ -1523,6 +1517,8 @@ Trends group closed jobs by creation date in UTC or by board or version. Each me
 Rework starts with the next visit and includes the next passing check on the same board and step. Owner requests run through the next decision at that step. Overlapping intervals count once per job. Time measures active runs. Cost uses reported prices for those attempts. Unresolved intervals and missing prices leave the corresponding totals unknown. These figures describe work in the interval, which can include unrelated work.
 
 ### Learning from card history
+
+On a card, open **Timeline → Trace** and choose **Eval** beside a run to start with that step visit selected. The visit includes all its members and attempts. If the step ran again later, choose the row for the visit you want.
 
 **Evaluate job** opens a local preview for a completed, failed or stopped job. Choose the whole job or a numbered visit. Expand the request, member reports and attempt logs to check the evidence. **Attempts completed** counts attempts with status done, including retries in the denominator. **Report match** compares the member, outcome and exact report text with the stored delivery receipt. Missing or unreadable evidence stays unknown. Matching a receipt says nothing about whether the conclusion was right.
 

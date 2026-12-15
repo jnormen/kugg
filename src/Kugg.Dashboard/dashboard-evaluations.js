@@ -14,6 +14,12 @@ const Evaluations = (() => {
   const button = (entry, label = 'Evaluate job', id = '') => eligible(entry)
     ? `<button type="button" class="btn" data-evaluate="${esc(id)}" data-repo="${esc(entry.repo.id)}" data-job="${esc(entry.job.id)}">${buttonLabel('details', label)}</button>` : ''
 
+  function visitButton(entry, visit) {
+    if (visit == null || !entry || !eligible(entry)) return ''
+    return `<button type="button" data-evaluate="" data-eval-visit="${esc(visit)}" data-repo="${esc(entry.repo.id)}" data-job="${esc(entry.job.id)}"
+      title="Evaluate visit ${esc(visit)}" aria-label="Evaluate visit ${esc(visit)}">Eval</button>`
+  }
+
   async function request(url, body) {
     const response = await fetch(url, body ? {
       method:'POST', headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'}, body:JSON.stringify(body)
@@ -62,7 +68,7 @@ const Evaluations = (() => {
        <label>Suggested improvement<textarea name="improvement" maxlength="2000" rows="2"></textarea></label>`}`
   }
 
-  async function show(entry, id) {
+  async function show(entry, id, initialVisit) {
     const repo = entry.repo.id, job = entry.job.id
     const dialog = document.createElement('dialog')
     dialog.className = 'skill-editor evaluation'
@@ -144,7 +150,11 @@ const Evaluations = (() => {
     try {
       state = await request('/api/evaluation?' + new URLSearchParams({repo,job}))
       status.textContent = ''
-      draw(id)
+      if (initialVisit && !state.checks.some(c => c.visit === Number(initialVisit))) {
+        status.textContent = 'This visit is no longer available. Reopen the card to check its trace.'
+        return
+      }
+      draw(id, initialVisit)
     } catch (error) { status.textContent = error.message }
   }
 
@@ -152,7 +162,7 @@ const Evaluations = (() => {
     const target = event.target.closest('[data-evaluate]')
     if (!target) return
     const entry = locate({repo:target.dataset.repo, job:target.dataset.job})
-    if (entry && eligible(entry)) show(entry, target.dataset.evaluate)
+    if (entry && eligible(entry)) show(entry, target.dataset.evaluate, target.dataset.evalVisit)
   })
 
   let cache, metric = 'match', visits = false, dimension = 'board'
@@ -217,6 +227,7 @@ const Evaluations = (() => {
     if (cache.error) return `<p role="alert">${esc(cache.error)}</p>${refresh}`
     if (!cache.rows) return '<p role="status">Loading evaluations…</p>'
     const finished = entries.filter(eligible)
+    if (!finished.length) return '<p class="lane-empty">No jobs in this selection are ready to evaluate. Evaluate job becomes available here and on the card once the job finishes, fails or stops.</p>'
     const key = (repo,job) => JSON.stringify([repo,job])
     const cards = new Map(finished.map(entry => [key(entry.repo.id,entry.job.id),entry]))
     const history = [], latest = new Map()
@@ -254,5 +265,5 @@ const Evaluations = (() => {
   document.addEventListener('click', event => {
     if (event.target.closest('[data-eval-refresh]')) { invalidate(); renderMonitor(visible()) }
   })
-  return {button, insights, invalidate}
+  return {button, visitButton, insights, invalidate}
 })()

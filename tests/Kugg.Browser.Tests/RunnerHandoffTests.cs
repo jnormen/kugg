@@ -14,6 +14,7 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         const string machine = "desk · abc123";
         var now = DateTimeOffset.UtcNow;
+        var available = false;
         var accepted = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         await page.RouteAsync("**/api/runners*", route => route.FulfillAsync(new()
         {
@@ -22,7 +23,7 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
             {
                 runners = new[] { new { name = machine, online = true, polling = true, team = false, recoveryEnabled = true,
                     clis = new[] { "codex" }, checkouts = 1, active = 0, lastSeen = now } },
-                targets = new[] { new { id = "target", name = machine } }
+                targets = available ? new[] { new { id = "target", name = machine } } : []
             }
         }));
         await page.RouteAsync("**/api/boards*", async route =>
@@ -91,7 +92,15 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
         Assert.False(accepted.Task.IsCompleted);
         await page.Locator(".job-row [data-reply][data-job='004-orchard']").ClickAsync();
         await Expect(page.Locator("#runner-choice")).ToBeHiddenAsync();
+        var availability = page.Locator("#runner-availability");
+        await Expect(availability).ToBeVisibleAsync();
+        await Expect(availability).ToContainTextAsync("No matching personal runner");
+        await Expect(availability).ToContainTextAsync("kugg start");
+        await Expect(page.Locator("#reply-actions [value=resume]")).ToBeEnabledAsync();
+        available = true;
         await page.Locator("#runner-options summary").ClickAsync();
+        await page.Locator("#runner-refresh").ClickAsync();
+        await Expect(availability).ToContainTextAsync("Matching personal runners online: 1");
         await page.Locator("#runner-choice").SelectOptionAsync("target");
         await page.Locator("#runner-options summary").ClickAsync();
         await Expect(page.Locator("#runner-options summary")).ToContainTextAsync(machine);

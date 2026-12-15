@@ -153,9 +153,9 @@ public sealed class BoardAgentTests : IDisposable
     [InlineData("columns/spec.yaml", "name: Spec\n", "name: Intake\n", "Duplicate column 'Intake'.")]
     [InlineData("columns/done.yaml", "states: [merged, rejected, done]", "states: [merged, rejected, finished]", "Invalid state 'finished'.")]
     [InlineData("columns/done.yaml", "states: [merged, rejected, done]", "states: [merged, rejected, failed]", "Duplicate state 'failed'.")]
-    [InlineData("steps/feedback.yaml", "delaySeconds: 900", "delaySeconds: 0", "delaySeconds requires 1 to 86400 seconds in ./steps/feedback.yaml.")]
+    [InlineData("steps/approve.yaml", "delaySeconds: 900", "delaySeconds: 0", "delaySeconds requires 1 to 86400 seconds in ./steps/approve.yaml.")]
     [InlineData("steps/gate.yaml", "result: failed", "result: maybe", "Invalid measurement result in ./steps/gate.yaml. Use passed, failed, neutral or unknown.")]
-    [InlineData("steps/feedback.yaml", "to: feedback", "to: done", "A delayed route must lead to a step on this board. Unknown step 'done'.")]
+    [InlineData("steps/approve.yaml", "to: approve", "to: done", "A delayed route must lead to a step on this board. Unknown step 'done'.")]
     [InlineData("steps/gate.yaml", "id: gate\n", "id: merged\n", "Invalid step 'merged'.")]
     [InlineData("steps/gate.yaml", "id: gate\n", "id: build\n", "Duplicate step 'build'.")]
     [InlineData("steps/review.yaml", "  - id: code\n", "  - id: 1st\n", "Invalid member '1st' in ./steps/review.yaml.")]
@@ -296,7 +296,7 @@ public sealed class BoardAgentTests : IDisposable
         var sut = BoardDefinition.Load(folder);
 
         // Assert
-        Assert.Equal(["intake", "spec", "build", "gate", "mutation", "acceptance", "review", "docs", "pr", "approve", "respond", "feedback", "merge"], sut.Steps.Keys);
+        Assert.Equal(["intake", "spec", "build", "gate", "mutation", "acceptance", "review", "docs", "pr", "approve", "merge"], sut.Steps.Keys);
         Assert.False(Directory.Exists(Path.Combine(folder, "operations")));
         Assert.False(Directory.Exists(Path.Combine(folder, "tools")));
         Assert.False(Directory.Exists(Path.Combine(folder, "agents")));

@@ -121,7 +121,7 @@ switch (role)
         break;
     case "builder":
         Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("Verify: inspection"), "Builder lacks the acceptance criterion");
-        if (stagedReview && prompt.Contains("pr-feedback=CHANGES"))
+        if (stagedReview && prompt.Contains("approver=CHANGES"))
             File.WriteAllText("greeting.txt", "Hello revised greeting.\n");
         else if (enterprise && prompt.Contains("code=CHANGES"))
         {
@@ -182,20 +182,11 @@ switch (role)
             Outcome(updated ? "UPDATED" : "UNCHANGED");
         report = "## Summary\n- The greeting is documented.\n";
         break;
-    case "pr-respond":
-        Outcome("SENT");
-        report = "Requested review on PR #42.";
-        break;
-    case "pr-feedback":
-        var revised = File.ReadAllText("greeting.txt").Trim() == "Hello revised greeting.";
-        Outcome(revised ? "REVIEWED" : "CHANGES");
-        report = revised ? "PR #42 approved." : "PR #42 needs a revised greeting.\nMilestone: pr.changes https://example.invalid/team/project/pull/42 ?";
-        break;
     case "approver":
-        if (stagedReview && !prompt.Contains("pr-feedback=REVIEWED"))
+        if (stagedReview && File.ReadAllText("greeting.txt").Trim() != "Hello revised greeting.")
         {
-            Outcome("REVIEW_REQUIRED");
-            report = "Human review required on PR #42.\nMilestone: pr.human https://example.invalid/team/project/pull/42 ?";
+            Outcome("CHANGES");
+            report = "PR #42 needs a revised greeting.\nMilestone: pr.human https://example.invalid/team/project/pull/42 ?\nMilestone: pr.changes https://example.invalid/team/project/pull/42 ?";
             break;
         }
         Outcome("APPROVED");

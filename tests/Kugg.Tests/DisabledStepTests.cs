@@ -175,13 +175,7 @@ public sealed class DisabledStepTests
     [InlineData("approve", "APPROVED", "merge")]
     [InlineData("approve", "ASK", Stage.NeedsHuman)]
     [InlineData("approve", "CHANGES", "build")]
-    [InlineData("approve", "FEEDBACK", "feedback")]
-    [InlineData("approve", "REVIEW_REQUIRED", "respond")]
-    [InlineData("respond", "SENT", "feedback")]
-    [InlineData("respond", "CHANGES", "build")]
-    [InlineData("feedback", "CHANGES", "build")]
-    [InlineData("feedback", "REVIEWED", "approve")]
-    [InlineData("feedback", "WAITING", "feedback")]
+    [InlineData("approve", "WAITING", "approve")]
     [InlineData("merge", "REVIEW_REQUIRED", "approve")]
     public void TemplateRoutesReportedEvidence(string from, string outcome, string destination)
     {

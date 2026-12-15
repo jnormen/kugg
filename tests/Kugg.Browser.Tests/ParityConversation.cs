@@ -8,7 +8,7 @@ internal sealed partial class ParityChecks
     {
         var labels = page.Locator(".card .c-path").First.Locator(".visit.todo");
         await Assertions.Expect(labels).ToHaveCountAsync(10);
-        Assert.Equal(new[] { "Tests & scans", "Mutation tests", "Acceptance", "Review", "Documentation", "Pull request", "Approval", "Request PR review", "PR feedback", "Merge" }.Select(name => name + " — not reached"),
+        Assert.Equal(new[] { "Tests & scans", "Mutation tests", "Acceptance", "Review", "Documentation", "Pull request", "Approval", "Merge" }.Select(name => name + " — not reached"),
             await labels.EvaluateAllAsync<string[]>("nodes => nodes.map(n => n.title)"));
         var conversing = "!document.querySelector('#drawer').hidden && document.querySelector('.d-tab[data-tab=conversation]')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('#d-doc [data-reply-slot] #reply-form')";
         var question = "document.querySelector('#d-doc .cv-card.open > .md')";

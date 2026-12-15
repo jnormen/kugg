@@ -53,6 +53,8 @@ const FactoryRunners = (() => {
       lease.expires ? ms(lease.expires) : Infinity)
   }
 
+  const connectionHint = 'On your runner machine, run kugg start for a local server or kugg server to check a remote connection.'
+
   function updateCard() {
     const line = $('d-runner')
     const job = open && data.runners && !DEMO_MODE && findOpen()?.job
@@ -71,7 +73,8 @@ const FactoryRunners = (() => {
     const delayed = now() >= contactDeadline(lease)
     line.classList.toggle('delayed', delayed)
     let text
-    if (!lease.leaseId) text = lease.runnerId ? 'Waiting for ' + name + '. Stop the run to choose again.' : 'Waiting for a matching runner'
+    if (!lease.leaseId) text = lease.runnerId ? 'Waiting for ' + name + '. Stop the run to choose again.'
+      : 'Waiting for a matching runner.' + (job.teamRuns ? '' : ' ' + connectionHint)
     else if (left <= 0) text = name + ' · Lease expired. Waiting for the server to update the step.'
     else if (delayed) text = name + ' · No contact for ' + ago(lease.lastContact) + '. Lease expires in ' + Math.floor(left / 60) + 'm ' + left % 60 + 's if contact stays lost.'
     else text = name + (lease.lastContact ? ' · Last contact ' + ago(lease.lastContact) + ' ago' : ' · Step leased')
@@ -138,7 +141,6 @@ const FactoryRunners = (() => {
     const block = R('reply-runner'), select = R('runner-choice'), note = R('runner-note'), refresh = R('runner-refresh')
     block.hidden = !canResumeHere(job)
     const options = R('runner-options'), status = R('runner-availability')
-    options.ontoggle = null
     options.open = false
     status.textContent = ''
     select.replaceChildren(new Option('Automatic · any matching runner', ''))
@@ -160,13 +162,14 @@ const FactoryRunners = (() => {
         select.replaceChildren(new Option('Automatic · any matching runner', ''), ...choices)
         select.value = previous
         select.onchange()
-        status.textContent = targets.length ? 'Selection applies to this attempt.' : 'No matching personal runner online. Check the server, Git name, checkout, CLI and recovery key.'
+        status.textContent = targets.length ? 'Matching personal runners online: ' + targets.length
+          : 'No matching personal runner available to select. Resume queues the job until a runner can take it. ' + connectionHint
       } catch (error) {
         if (replyTarget === target) status.textContent = error.message
       } finally { if (replyTarget === target) refresh.disabled = false }
     }
     refresh.onclick = load
-    options.ontoggle = () => { if (options.open && !status.textContent) load() }
+    load()
   }
 
   return {control, updateCard, contactDeadline, offer, cliButton, showCommand}

@@ -14,9 +14,12 @@ Check scope and evidence on the current revision
 ├─ Unclear impact, access, risk dispute or owner decision → ASK
 └─ Apply the highest risk and all human review rules
    ├─ Local high risk or human review needed → ASK the owner
-   └─ Hosted PR at any level → check the provider
-      ├─ New objection or outstanding decision → FEEDBACK
-      └─ Request review or reply after rework → REVIEW_REQUIRED
+   └─ Hosted PR at any level → verify live policies and feedback
+      ├─ No human requirement or blocker → finish the decision now
+      ├─ New authorized correction → CHANGES with all affected items
+      ├─ Required reviewer unknown or action unclear → ASK
+      └─ Required review pending → request or reply once if assigned
+         └─ Confirmed pending decision → WAITING
 Recheck evidence, decisions and HEAD → APPROVED only if complete
 ```
 
@@ -24,6 +27,8 @@ Recheck evidence, decisions and HEAD → APPROVED only if complete
 
 | Change | Risk | Decision with all mandatory evidence current |
 | --- | --- | --- |
+| Add a company name to README prose | low | APPROVED when the published diff matches, checks are current and no other rule or objection applies. No reviewer lookup. |
+| Same edit on a protected branch requiring a review | low | Confirm the request and return WAITING until current approval. ASK if the required reviewer cannot be identified. |
 | Correct a typo in VAT help text without changing its meaning | low | APPROVED if no other rule applies |
 | Add a reversible display filter for invoices | medium | APPROVED if it leaves amounts, access and exports unchanged |
 | Change retry timing for a background indexer | high | Require independent verification and a negative control. ASK locally. A hosted PR may proceed if no human review rule applies. |
@@ -43,5 +48,9 @@ Critical risk always requires human approval. A risky gap in optional mutation t
 An explicit local approval applies only to the same commit, risk and gaps. Recheck before approving. A requested fix means CHANGES. Check even low-risk PRs for new feedback. After a requested correction, require a reply and fresh review on the new commit. Record outstanding items and verify trusted independent decisions, reviewer IDs, current SHA or iteration and any remaining blockers. An answered thread still needs reviewer confirmation. A hosted review cannot waive a separate business decision. If hosted routes are unavailable, ask the owner.
 
 Record a human review requirement even if approval comes later. Ordinary owner questions do not count as PR review. Use the canonical hosted PR URL. Local runs emit no PR metrics.
+
+Reuse original current check results when the project permits. A tested tree can support a content check but cannot prove a check required on a specific commit. Verify the complete diff even for Markdown. Instructions, executable examples or configuration can change behaviour.
+
+The checkout stays read-only. Only a board that explicitly assigns review requests and replies allows those two PR actions. Verify the original request, current head, authorized identity and evidence before writing. Reuse an existing request or reply, confirm the result and leave the thread open. Report uncertainty with ASK. For boards with separate actions, use FEEDBACK for objections or pending decisions and REVIEW_REQUIRED for necessary requests or replies. An optional [snapshot helper](review_snapshot.py) can repeat a confirmed wait. A fresh decision needs live checks.
 
 The optional [evidence index](evidence.py) locates exact revision claims in specified visit receipts. Missing, stale, malformed or conflicting evidence requires investigation. Independently verify the required member list and original results. Apply the [hosted decision rules](hosted.md) even at low risk for a hosted change.

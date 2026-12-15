@@ -510,7 +510,7 @@ function jobRow({entry,status:[state,tone]},index=0) {
   const label=kind.toLowerCase()===state ? kind : kind+' · '+state[0].toUpperCase()+state.slice(1)
   const chip='<span class="job-chip c-state tone-'+filterTone+'"><i aria-hidden="true"></i>'+esc(label)+'</span>'
   const [number,...rest]=job.id.split('-'), slug=rest.join('-')
-  const action = jobAction(entry,tone)
+  const action = jobAction(entry,tone) || Evaluations.button(entry)
   // Active: an agent works on it, or it waits for the owner's answer to a question or an approval. A
   // stopped or failed job waits for nothing: it has no frame.
   const asks=!running&&tone==='warn'&&state!=='stopped'&&state!=='waiting for CLI'

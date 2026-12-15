@@ -7,6 +7,28 @@ namespace Kugg.Browser.Tests;
 public sealed class EvaluationTests(BrowserFixture browser)
 {
     [Fact]
+    public async Task InsightsExplainsWhenEvaluationBecomesAvailableAndTabsOnlyScrollHorizontally()
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        var job = await ws.RunAsync(ws.Source.Id, "Risky greeting");
+        Assert.Equal("needs-human", job.Stage);
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");
+        var tabs = page.Locator(".insights-tabs");
+        await Expect(tabs).ToBeVisibleAsync();
+        await page.EvaluateAsync("document.fonts.ready");
+        Assert.True(await tabs.EvaluateAsync<bool>("el => el.scrollHeight === el.clientHeight"));
+        await page.SetViewportSizeAsync(390, 800);
+        await tabs.Locator("[data-insights-tab=evaluations]").ClickAsync();
+        await Expect(page.Locator("#monitor-body")).ToContainTextAsync("Evaluate job becomes available");
+        await Expect(page.Locator("#monitor-body [data-evaluate]")).ToHaveCountAsync(0);
+        Assert.True(await tabs.EvaluateAsync<bool>("el => el.scrollWidth > el.clientWidth && el.scrollHeight === el.clientHeight"));
+        await tabs.Locator("[data-insights-tab=evaluations]").PressAsync("End");
+        await Expect(tabs.Locator("[data-insights-tab=cards]")).ToBeInViewportAsync();
+    }
+
+    [Fact]
     public async Task ResumedCustomBoardKeepsFailureHistorySeparateFromTheNewResult()
     {
         await using var ws = await WorkflowWorkspace.CreateAsync();
@@ -32,6 +54,44 @@ public sealed class EvaluationTests(BrowserFixture browser)
     }
 
     [Fact]
+    public async Task TraceEvaluatesTheSelectedVisitOfARepeatedStep()
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        var folder = await ws.AddBoardAsync("guarded");
+        WorkflowBoards.Guarded(folder);
+        var config = Path.Combine(folder, "board.yaml");
+        File.WriteAllText(config, File.ReadAllText(config).Replace("maxVisits: 3", "maxVisits: 4"));
+        var repo = (await ws.BoardAsync("guarded")).Id;
+        var job = await ws.RunAsync(repo, "Guarded card");
+        Assert.Equal("needs-human", job.Stage);
+        await using var context = await browser.NewContextAsync(390);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/?board=" + Uri.EscapeDataString(repo) + "#view-boards");
+        await page.Locator("#board .card .open-btn").ClickAsync();
+        await page.Locator("[data-tab=timeline]").ClickAsync();
+        var trace = page.Locator("#drawer .gantt");
+        await Expect(trace).ToBeVisibleAsync();
+        await Expect(trace.Locator("[data-evaluate]")).ToHaveCountAsync(0);
+        Assert.Equal(HttpStatusCode.Accepted, await ws.SubmitAsync(repo, job, cancel: true));
+        var loops = trace.Locator(".g-row").Filter(new() { HasText = "looper" }).Locator("[data-eval-visit]");
+        await Expect(loops).ToHaveCountAsync(2);
+        var visits = job.Steps.Where(s => s.Step == "looper").Select(s => s.WorkspaceRun!.Visit).ToArray();
+        Assert.Equal(2, visits.Distinct().Count());
+        var visit = visits.Last();
+        await loops.Last.ClickAsync();
+        var dialog = page.Locator("dialog.evaluation");
+        await Expect(dialog.Locator("select[name=visit]")).ToHaveValueAsync(visit.ToString());
+        await Expect(dialog.Locator(".eval-check")).ToHaveCountAsync(job.Steps.Count(s => s.WorkspaceRun?.Visit == visit));
+        await dialog.Locator("[type=submit]").ClickAsync();
+        await Expect(dialog.Locator("[role=status]")).ToContainTextAsync("saved");
+        var state = JsonNode.Parse(await ws.GetTextAsync("/api/evaluation", ("repo", repo), ("job", job.Id)))!;
+        Assert.Equal(visit, Assert.Single(state["history"]!.AsArray())!["visit"]!.GetValue<int>());
+        await dialog.Locator("[data-dismiss]").ClickAsync();
+        await Expect(trace).ToBeVisibleAsync();
+        await BrowserLayout.CheckAsync(page, "trace evaluation");
+    }
+
+    [Fact]
     public async Task EvaluateFinishedJobAndVisitFromDrawerAndInsights()
     {
         await using var ws = await WorkflowWorkspace.CreateAsync();
@@ -40,6 +100,9 @@ public sealed class EvaluationTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync(390);
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-jobs");
+        await page.Locator(".job-row [data-evaluate]").ClickAsync();
+        await Expect(page.Locator("dialog.evaluation")).ToContainTextAsync("Report matched");
+        await page.Locator("dialog.evaluation [data-dismiss]").ClickAsync();
         await page.Locator(".job-row .monitor-open-job").ClickAsync();
         await page.Locator("#board .card .open-btn").ClickAsync();
         var evaluate = page.Locator("#drawer [data-evaluate]");

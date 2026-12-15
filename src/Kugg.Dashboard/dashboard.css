@@ -454,6 +454,8 @@ a.pill { text-decoration: none; } a.pill:hover { color: var(--accent); border-co
 .g-row .lbl b {font-size:12px;font-weight:600}
 .g-row .lbl small {font:10px/1.4 var(--mono);color:var(--muted)}
 .g-row .dur {font:11px var(--mono);text-align:right;padding-right:8px;color:var(--muted)}
+.g-row [data-eval-visit] {display:block;margin:2px 0 2px auto;min-height:24px;padding:0 6px;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--accent);font:600 12px system-ui;cursor:pointer}
+.g-row [data-eval-visit]:hover {border-color:currentColor}
 .g-track {position:relative;height:100%;overflow:hidden}
 .g-ticks {position:absolute;z-index:-1;inset:27px var(--dur) 0 var(--label);pointer-events:none}
 .g-ticks i {position:absolute;height:100%;border-left:1px dashed var(--line-strong)}
@@ -992,6 +994,7 @@ body.monitor-open .layout {grid-template-columns:minmax(0,1fr)}
 .effort-row i {height:8px;border-radius:5px;min-width:2px;background:linear-gradient(90deg,var(--accent),var(--t-task))}
 /* ---- Insights: tabs, panels, sparklines, the daily spend chart and the model makers' marks ---- */
 .insights-tabs {padding:0;margin-bottom:20px;overflow-x:auto}
+.insights-tabs .d-tab {margin-bottom:0}
 .evaluation {overflow-wrap:anywhere}
 .evaluation header,.eval-controls {display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;justify-content:space-between}
 .evaluation fieldset {border:0;min-width:0;margin:0;padding:0}

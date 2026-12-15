@@ -4,6 +4,24 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A README edit requested a reviewer without a rule requiring one
+
+**What happened.** The editor, publisher and approver each ran 197 tests. Approval treated a hosted PR as a mandatory human review despite finding only a wording change and no applicable provider rule. A separate agent repeated the investigation and asked for a reviewer.
+
+**Rule.** Preserve verification results and exact revisions. Reuse them where permitted. One approver identifies the rule or unresolved review that needs a person, handles feedback and waits only for confirmed outstanding decisions. Keep publication and the conditional merge separate.
+
+## Resume looked stuck while the job waited for a runner
+
+**What happened.** After a CLI startup failure, the resumed step waited 105 seconds before a runner took it. Only opening Advanced options checked for selectable personal runners. A new local runner took the queued step within two seconds of starting. The reason the earlier runner disappeared is unknown.
+
+**Rule.** Show runner availability before automatic resume and connection guidance while the step is queued. Exercise failure, resume without a runner and pickup when it returns.
+
+## Insights showed a vertical scrollbar beside the tabs
+
+**What happened.** The shared tab style extended each button one pixel below its row. Horizontal scrolling made that extra pixel scroll vertically too. The empty Evaluations view also pointed to jobs that were absent.
+
+**Rule.** Check the tab row's scroll height at desktop and phone widths, keep horizontal navigation available and explain when a job can be evaluated.
+
 ## Routine verification started a full dashboard run
 
 **What happened.** The development guide directed every change to the standalone suite. A local dashboard run repeated 153 browser tests in Edge after Chrome and took over 24 minutes without asking the owner.

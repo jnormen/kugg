@@ -22,3 +22,5 @@ Read the requested wording and scope
 ## Technical detail
 
 Edits human-readable text in the card working copy, checks commands, paths and links, and commits the intended diff. Reports the affected files and their wording changes.
+
+The report records the full commit and the commands, results and omissions. For example, when a repository requires tests before committing a README change, the editor compares the staged tree tested with the tree committed. A change to the tested content requires fresh verification. A rule requiring tests on the commit itself still applies.

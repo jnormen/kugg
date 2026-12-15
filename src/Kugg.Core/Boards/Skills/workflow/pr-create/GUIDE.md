@@ -26,4 +26,6 @@ After a correction to PR 42, update PR 42 and carry forward the review request I
 
 Writes `pr.md` and reports the verified repository, PR identity, branches, full commit and pending review obligations. Uses the hosting provider for GitHub or Azure DevOps when configured. Missing checks or review are disclosed.
 
+For a wording change, cite the matching verification report and run any fresh checks the repository requires before push. Record the command and result for the published revision. A new hosted PR alone creates no requirement for human review. Carry forward any actual policy or correction that requires it.
+
 A confirmed creation counts once. An existing PR is linked. Both carry the original provider opening time when available. Use the canonical hosted PR URL. Local runs emit no PR metrics.

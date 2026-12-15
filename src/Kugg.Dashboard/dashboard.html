@@ -139,12 +139,13 @@
       <div class="reply-suggestions" id="reply-suggestions" hidden></div>
       <textarea id="reply-text" maxlength="12000" aria-describedby="reply-error"></textarea>
       <div id="reply-runner" hidden>
+        <p id="runner-availability" class="note" role="status"></p>
         <p id="runner-note" class="note"></p>
         <details id="runner-options">
           <summary>Advanced options</summary>
           <label for="runner-choice">Resume on</label>
           <div><select id="runner-choice" aria-describedby="runner-note runner-availability"></select><button type="button" class="btn" id="runner-refresh">Refresh</button></div>
-          <p id="runner-availability" class="note" role="status"></p>
+          <p class="note">Selection applies to this attempt. If a runner is missing, check the server, Git name, checkout, CLI and recovery key.</p>
         </details>
       </div>
       <label id="reply-keep" hidden><input type="checkbox" id="reply-remember"> Remember this decision for future cards on this board</label>

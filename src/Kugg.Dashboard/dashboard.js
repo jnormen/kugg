@@ -1065,7 +1065,7 @@ async function refreshDrawer() {
     return
   }
   if (open.tab === 'timeline') {
-    showTab(open.tab, timelineHtml(job, files, repo))
+    showTab(open.tab, timelineHtml(job, files, repo, live))
     return
   }
   const paths = files.map((f) => f.path)
@@ -1767,12 +1767,12 @@ function journeyHtml(job, points, width, files = [], repo = null) {
 // ---- The trace: when each step ran, on one time axis ---------------------------------------
 let ganttDetails = []
 const TICK_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400].map((sec) => sec * 1000)
-function ganttHtml(job) {
+function ganttHtml(job, entry) {
   const bars = []
   for (const s of job.steps || [])
     bars.push({ label: s.step, start: ms(s.started), end: s.ended ? ms(s.ended) : null,
       icon:s.workspaceRun?.icon || (Object.hasOwn(ICON,s.step) ? s.step : 'reviewer'), model:(s.models || []).join(' → ') || s.tool,
-      activity:s.workspaceRun?.stepName || s.step, status:s.status,
+      activity:s.workspaceRun?.stepName || s.step, status:s.status, visit:s.workspaceRun?.visit,
       kind: ['done', 'running'].includes(s.status) ? 'agent' : 'bad', text: stepLine(s) })
   const points = journey(job)
   for (const p of points) {
@@ -1799,10 +1799,11 @@ function ganttHtml(job) {
     const subtitle = b.model || (b.kind === 'wait' ? 'Waiting' : '')
     const state = b.status || (b.kind === 'wait' ? 'waiting' : b.kind === 'bad' ? 'failed' : b.end ? 'done' : 'running')
     const mark = state === 'done' ? '✓' : state === 'running' ? '●' : state === 'waiting' ? '◷' : '×'
-    return `<div class="g-row" style="--tone:var(${tone})" data-g="${i}" tabindex="0" role="img" aria-label="${esc(`${ganttDetails[i].title}: ${state}, ${ganttDetails[i].text}`)}">
+    const evaluate = Evaluations.visitButton(entry, b.visit)
+    return `<div class="g-row" style="--tone:var(${tone})" data-g="${i}" tabindex="0" role="${evaluate ? 'group' : 'img'}" aria-label="${esc(`${ganttDetails[i].title}: ${state}, ${ganttDetails[i].text}`)}">
       <span class="lbl"><i aria-hidden="true">${configuredIcon(glyph)}</i><span><b>${esc(b.label)}</b>${subtitle ? `<small title="${esc(subtitle)}">${esc(subtitle)}</small>` : ''}</span></span>
       <span class="g-track"><i class="g-bar ${b.kind} ${!b.end && b.kind !== 'wait' ? 'running' : ''}" style="left:${pct(b.start)};width:${width}"><span>${mark} ${esc(b.activity || b.label)}</span></i></span>
-      <span class="dur">${b.end ? esc(span(b.end - b.start)) : since(new Date(b.start).toISOString())}</span></div>`
+      <span class="dur">${b.end ? esc(span(b.end - b.start)) : since(new Date(b.start).toISOString())}${evaluate}</span></div>`
   }).join('')
   const legend = [['agent', 'agent or tool run'], ['bad', 'run that failed or was stopped'], ['wait', 'waiting for you, or stopped']]
     .filter(([kind]) => bars.some((b) => b.kind === kind))
@@ -1930,7 +1931,7 @@ function tiles(job, points) {
   ].join('')}</div>`
 }
 
-function timelineHtml(job, files, repo) {
+function timelineHtml(job, files, repo, live) {
   const events = job.events || []
   if (!events.length) return '<p class="note">No events yet.</p>'
   const rows = events.map((ev, i) => {
@@ -1942,7 +1943,7 @@ function timelineHtml(job, files, repo) {
       <span class="dot">${configuredIcon(eventIcon(ev.text, repo))}</span>
       <div><div class="a-text">${esc(ev.text.replace(STOPPED_BY_OWNER, 'Stopped manually'))}</div><div class="a-meta">${esc(new Date(ev.at).toLocaleString())} · ${span(ms(ev.at) - ms(job.created))} in</div>${report}</div></li>`
   })
-  return `${ganttHtml(job)}<h4 class="runs-h">Events</h4><ol class="tl">${rows.reverse().join('')}</ol>`
+  return `${ganttHtml(job, {job, repo, live})}<h4 class="runs-h">Events</h4><ol class="tl">${rows.reverse().join('')}</ol>`
 }
 
 function runsTable(job, width, files = [], repo = null) {

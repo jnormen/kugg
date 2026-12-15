@@ -15,15 +15,14 @@ public sealed class DeliveryTests(BrowserFixture browser)
         var job = await workspace.RunAsync(workspace.Source.Id, "Direct greeting with review");
         Assert.True(job.Stage == "merged", job.Note);
         Assert.Equal(["pr.changes", "pr.created", "pr.human", "pr.merged"], job.Milestones!.Select(m => m.Name).Order());
-        Assert.Equal(["CHANGES", "REVIEWED"], job.Steps.Where(s => s.Step == "pr-feedback").Select(s => s.Outcome));
-        Assert.Collection(job.QualityEvents!.Where(e => e.Step == "feedback" && e.Kind == "decision"),
+        Assert.Collection(job.QualityEvents!.Where(e => e.Step == "approve" && e.Kind == "decision"),
             e => Assert.True(e is { Result: "failed", Rework: true }),
             e => Assert.True(e is { Result: "passed", Rework: false }));
-        Assert.Equal(["REVIEW_REQUIRED", "REVIEW_REQUIRED", "APPROVED"],
+        Assert.Equal(["CHANGES", "APPROVED"],
             job.Steps.Where(s => s.Step == "approver").Select(s => s.Outcome));
-        Assert.Equal(["builder", "checks", "acceptance", "code", "pr-create", "pr-respond"],
-            job.Steps.SkipWhile(s => s.Step != "pr-feedback").Skip(1).TakeWhile(s => s.Step != "pr-feedback")
-                .Where(s => s.Step is "builder" or "checks" or "acceptance" or "code" or "pr-create" or "pr-respond")
+        Assert.Equal(["builder", "checks", "acceptance", "code", "pr-create"],
+            job.Steps.SkipWhile(s => s.Step != "approver").Skip(1).TakeWhile(s => s.Step != "approver")
+                .Where(s => s.Step is "builder" or "checks" or "acceptance" or "code" or "pr-create")
                 .Select(s => s.Step));
     }
 

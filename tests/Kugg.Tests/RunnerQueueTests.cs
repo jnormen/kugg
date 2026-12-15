@@ -160,6 +160,48 @@ public sealed class RunnerQueueTests
     }
 
     [Fact]
+    public async Task DashboardResumeQueuesFailedStepUntilThePersonalRunnerReturns()
+    {
+        const string address = "example.invalid/orchard";
+        using var sample = await SampleRepository.CreateAsync("code", "https://" + address + ".git", ("plant", "done"));
+        var clock = new LeaseClock();
+        await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(10), runnerClock: clock);
+        var card = await NewCardAsync(server, sample);
+        var runner = new RunnerCall(Clis: Claude, Repositories: [address], WaitSeconds: 10, Owners: Me,
+            Home: "desk:/private/repos", CanPublish: true);
+        var first = await RunnerAsync(server, "take", runner);
+        Assert.Equal(HttpStatusCode.OK, first.Status);
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "report", new RunnerCall(
+            Assignment: first.Body.GetProperty("assignment").GetString(), LeaseId: first.Body.GetProperty("leaseId").GetString(),
+            Error: "Agent CLI could not start"))).Status);
+        var failed = await UntilAsync(sample, card, job => job.Stage == "failed" && job.Owner == null && job.Assignment == null);
+        clock.Advance(TimeSpan.FromMinutes(3));
+
+        using var http = new HttpClient { BaseAddress = new Uri(server.Server.Url) };
+        var token = TestContext.Current.CancellationToken;
+        using var options = JsonDocument.Parse(await http.GetStringAsync($"api/runners?board={sample.BoardId}&job={card}", token));
+        Assert.Empty(options.RootElement.GetProperty("targets").EnumerateArray());
+        http.DefaultRequestHeaders.Add("Origin", server.Server.Url.TrimEnd('/'));
+        http.DefaultRequestHeaders.Add("X-Kugg-Dashboard", "workspace");
+        using var body = new StringContent(JsonSerializer.Serialize(new
+        {
+            workspace = sample.BoardId, job = card, visit = failed.Progress.Visit, answer = "", interruptedAt = failed.Updated
+        }));
+        using var response = await http.PostAsync("api/workspace/answer", body, token);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var queued = await UntilAsync(sample, card, job => job.Assignment != null);
+        Assert.Null(queued.Assignment!.LeaseId);
+        Assert.Equal("plant", queued.Stage);
+
+        var retry = await RunnerAsync(server, "take", runner with { WaitSeconds = 0 });
+        Assert.Equal(HttpStatusCode.OK, retry.Status);
+        Assert.Equal(card, retry.Body.GetProperty("card").GetString());
+        Assert.Equal("plant", retry.Body.GetProperty("step").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "report", Report(retry.Body))).Status);
+        Assert.Equal("done", (await UntilAsync(sample, card, job => job.Ended != null)).Stage);
+    }
+
+    [Fact]
     public async Task DashboardResumeSelectsOneEligibleRunnerThroughRestartAndOnlyForOneAttempt()
     {
         const string address = "example.invalid/orchard";

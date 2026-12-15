@@ -12,6 +12,8 @@ skills: [workflow/pr-description]
 
 Prepare the pull request description and publish the branch.
 
+Reuse original verification results for the same full commit and inputs when repository rules allow. A verified pre-commit tree match covers content checks only. Run any required fresh pre-push checks and preserve their results. Never repeat a suite just to write the description.
+
 ## Steps
 1. Read `{{job_dir}}/spec.md` when the card has one, otherwise the request and the owner's answers. Read `git log {{base}}..HEAD --oneline`, `git diff --stat {{base}}...HEAD`, and the latest checks/acceptance/review reports the card's route produced.
 2. Write `{{job_dir}}/pr.md` (under 3,500 characters) with: summary of changes, AC evidence table and test results where the card has them, and any notable risks or follow-ups. Say so when the card came without checks or review.
@@ -20,7 +22,7 @@ Prepare the pull request description and publish the branch.
    - If `origin` exists: push `{{branch}}` (`git push -u origin {{branch}}`).
    - Create or update the PR targeting `{{base}}` using `gh pr` (GitHub) or `az repos pr` (Azure DevOps) with the content of `{{job_dir}}/pr.md`.
    - If the remote disappeared after an earlier publication, return `ASK`. For a local repository with no prior publication and no remote, skip pushing/PR creation and note it as a local branch ready for local merge.
-4. For hosted work, read the PR back and match its full head against HEAD and both branches. Record the provider, repository, original PR ID, any pending feedback keys and whether independent review must be renewed after corrections. Do not copy raw comments into the PR description.
+4. For hosted work, read the PR back and match its full head against HEAD and both branches. Record the provider, repository, original PR ID, any pending feedback keys and whether independent review must be renewed after corrections. Cite the source of any review obligation. Hosting alone creates none. Leave the risk decision to the approver. Do not copy raw comments into the PR description.
 5. Record the commit SHA (`git rev-parse HEAD`) and PR URL (if created) in your report.
 
 ## Report (`{{output}}`)
@@ -29,6 +31,7 @@ Prepare the pull request description and publish the branch.
 - Provider, repository, PR ID, target, pending request keys and review requirement: <verified identity or local>
 - Branch: `{{branch}}` → `{{base}}`
 - Commit: `<sha>`
+- Verification: <full revision, original report references, any fresh commands, exit codes and results, gaps>
 - PR: `<url or "Local repository (no remote)">`
 - Description: `{{job_dir}}/pr.md`
 ```

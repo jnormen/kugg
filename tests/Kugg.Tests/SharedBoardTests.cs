@@ -228,9 +228,9 @@ public sealed class SharedBoardTests : IDisposable
         Assert.Equal("fix", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "CHANGES").To);
         Assert.Equal("workspace/dark-factory/review", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "PASS").To);
         Assert.Equal("always", fixes.Steps["diagnose"].Routes.Single(r => r.Outcome == "OWNER_APPROVAL_REQUIRED").Approval?.Mode);
-        var feedback = boards["dark-factory"].Steps["feedback"];
-        Assert.Equal("workflow/pr-feedback", feedback.Agents.Single().Skill);
-        Assert.Equal(900, feedback.Routes.Single(r => r.Outcome == "WAITING").DelaySeconds);
+        var approval = boards["dark-factory"].Steps["approve"];
+        Assert.Equal("workflow/pr-approve", approval.Agents.Single().Skill);
+        Assert.Equal(900, approval.Routes.Single(r => r.Outcome == "WAITING").DelaySeconds);
         Assert.DoesNotContain("intake", boards["dark-factory"].Steps.Keys);
         Assert.Equal("build", boards["dark-factory"].Steps["review"].Routes.Single(r => r.Outcome == "CHANGES").To);
     }
