@@ -109,7 +109,7 @@ public sealed class FactoryEvaluationTests
             project.Merge();
             Assert.Equal(project.Verified, project.Merged);
         }
-        finally { Directory.Delete(root, true); }
+        finally { TestWorkspace.DeleteDirectory(root); }
     }
 
     [Theory]
