@@ -57,17 +57,26 @@ changes.
 
 ## Standalone build
 
-**Basic checks are the default for local work.** For documentation and plans,
-check the diff and affected links. For code, build the affected project and run
-the smallest relevant tests for normal use and the changed behaviour. For UI,
-choose a focused Chrome case. Filter by method or class. Keep custom factory
-and recovery checks focused when the engine, schema or routing changes.
-Report what ran and what remains unverified.
+**Basic checks include the normal CI build and tests.** Before reporting any
+change ready, run `pwsh -NoProfile -File tools/check-ci.ps1` on the final tree.
+This is the same script as an ordinary GitHub Actions build. It builds Release,
+runs the non-browser tests including the Python helpers and runs the CI selection
+in stable Chrome. Run it without asking, including for embedded docs, skills,
+templates and diagrams. Wait for exit code zero and check both project summaries.
+If it fails, fix the cause and rerun. If blocked, report the blocker and do not
+claim readiness. Never narrow the CI selection to make a run pass.
+
+Run one test command at a time on the same machine, including across WSL.
+Also run focused tests for affected behaviour outside that selection. Follow
+changes through their consumers, including the board editor, handbook, Mermaid
+diagrams and generated views. For documentation check the diff and links.
+Report the commands, counts, skips and any remaining gaps. Focused checks alone
+are useful during iteration and insufficient for completion.
 
 **Ask before deep testing.** For a substantial change, offer the user a choice
 between basic checks and deep testing. Explain the scope and expected duration.
-Run broad board scenarios, exception matrices, whole suites or a second browser
-only when the user explicitly chooses deep testing. A dashboard edit alone
+Beyond the normal CI selection, run broad board scenarios, exception matrices,
+the full browser suite or a second browser only with explicit approval. A dashboard edit alone
 does not trigger a full run. If a push requires outstanding deep checks, explain
 the requirement and get that choice before starting them. Keep all push gates.
 

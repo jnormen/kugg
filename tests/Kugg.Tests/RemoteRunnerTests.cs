@@ -966,8 +966,8 @@ public sealed class RemoteRunnerTests
                 await File.WriteAllTextAsync(partial, "almost done", cancellationToken);
                 Directory.CreateDirectory(Path.GetDirectoryName(options.LogBase)!);
                 await File.WriteAllLinesAsync(options.LogBase + ".log", [
-                    "[10:56:00] 💬 Tests wait 35s on remote YARP config",
-                    "[10:56:01] ▶ powershell: Run targeted tests",
+                    "[10:56:00] 💬 Simulated timeout while checking the draft",
+                    "[10:56:01] ▶ powershell: Check the draft",
                     "[10:57:00] ▶ read_powershell",
                     "[10:58:00] ▶ read_powershell",
                 ], cancellationToken);
@@ -1014,8 +1014,8 @@ public sealed class RemoteRunnerTests
         var failed = await UntilAsync(sample, card, j => j.Stage == Stage.Failed);
         Assert.Equal(paired, failed.Recovery != null);
         Assert.Contains("after 60 min", failed.Note);
-        Assert.Contains("💬 Tests wait 35s on remote YARP config", failed.Note);
-        Assert.Contains("▶ powershell: Run targeted tests", failed.Note);
+        Assert.Contains("💬 Simulated timeout while checking the draft", failed.Note);
+        Assert.Contains("▶ powershell: Check the draft", failed.Note);
         Assert.Contains("▶ read_powershell", failed.Note);
         Assert.Contains("draft.txt", failed.Note);
 
@@ -1057,7 +1057,7 @@ public sealed class RemoteRunnerTests
             Assert.True((await git.RunAsync(sample.Repo, cmd, token)).Succeeded);
 
         var resumed = await dashboard.Client.CallToolAsync("resume_card",
-            new Dictionary<string, object?> { ["board"] = sample.BoardId, ["card"] = card, ["instructions"] = "Skip remote YARP tests." },
+            new Dictionary<string, object?> { ["board"] = sample.BoardId, ["card"] = card, ["instructions"] = "Finish the draft using the updated base." },
             cancellationToken: token);
         Assert.True(resumed.IsError != true);
 
@@ -1069,7 +1069,7 @@ public sealed class RemoteRunnerTests
         Assert.Contains("draft.txt", agent.SecondPrompt);
         Assert.Contains("git status", agent.SecondPrompt);
         var instructions = Assert.Single(Directory.GetFiles(sample.Store.JobDirectory(card), "instructions-*.md"));
-        Assert.Contains("Skip remote YARP tests.", File.ReadAllText(instructions));
+        Assert.Contains("Finish the draft using the updated base.", File.ReadAllText(instructions));
         Assert.Contains(Path.GetFileName(instructions), agent.SecondPrompt);
         Assert.NotNull(done.PublishedHead);
     }

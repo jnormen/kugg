@@ -4,6 +4,18 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A simulated timeout looked like a CI failure
+
+**What happened.** A recovery test wrote an invented configuration delay to its agent log. The test dashboard printed the failed card to the shared console even when recovery passed, suggesting an unrelated dependency had failed.
+
+**Rule.** Label simulated failures and keep the dashboard transcript with the owning test. Preserve the last note, tool and unfinished files as separate recovery checks.
+
+## Focused tests missed the normal CI browser selection
+
+**What happened.** Local checks covered individual changes. Build #59 then failed one of its 22 Chrome cases. The local instructions allowed a smaller selection and the workflow held the only copy of the CI filters. During reproduction, overlapping test runs on Windows and Linux timed out while starting test servers. The original job summary did not identify its failed test.
+
+**Rule.** Run the same Release build and test script locally and in CI. Keep parallel tests within each project and run the two projects in sequence. Check both test summaries before reporting readiness. Include the failing test name at the end of the log. Add focused cases for affected behaviour outside the CI selection.
+
 ## A README edit requested a reviewer without a rule requiring one
 
 **What happened.** The editor, publisher and approver each ran 197 tests. Approval treated a hosted PR as a mandatory human review despite finding only a wording change and no applicable provider rule. A separate agent repeated the investigation and asked for a reviewer.
@@ -26,7 +38,7 @@ Add an entry when a fault reaches the owner, or when a test catches a change tha
 
 **What happened.** The development guide directed every change to the standalone suite. A local dashboard run repeated 153 browser tests in Edge after Chrome and took over 24 minutes without asking the owner.
 
-**Rule.** Default to focused checks. For larger changes, explain the time and coverage and ask the owner to choose basic or deep testing before a broad run. Preserve the checks required before pushing.
+**Rule.** Default to the normal CI selection and focused checks. Ask before running the full browser suite or a second browser. Preserve the checks required before pushing.
 
 ## Opening Quality left Insights on Overview
 

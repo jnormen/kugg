@@ -15,13 +15,17 @@ internal sealed class McpDashboard(DashboardServer server, CancellationTokenSour
     /// <param name="runnerLease">With a value, runners do the cards' work and keep a step this long without a pulse.</param>
     public static async Task<McpDashboard> StartAsync(string root, Kugg.Engine.IAgentRunner? agents = null, TimeSpan? runnerLease = null, bool? ownRunner = null, int firstLook = 0, TimeProvider? runnerClock = null, ILoggerProvider? logs = null, TextWriter? output = null, int? port = null)
     {
+        // Capture the owning test before the server starts work on background threads.
+        // xUnit includes this transcript in its failure report even for simulated card failures.
+        var transcript = new DashboardOutput(TestContext.Current.TestOutputHelper!);
         var server = new DashboardServer(port ?? FreePort(), root)
         {
             RegisteredRepositories = () => [],
             // A runner can finish a poll with only a cleanup. Never pick up work from another test's queue.
             CleanupDirectory = Path.Combine(Kugg.Boards.KuggHome.Directory, "test-cleanups", Guid.NewGuid().ToString("N")),
             ConfigureHost = logs == null ? null : builder => builder.Logging.AddProvider(logs),
-            Output = output ?? Console.Out,
+            Output = output ?? transcript,
+            ReportFailure = transcript.WriteLine,
             // A test that wants a card's first turn at once must not wait for the card.
             FirstLookSeconds = firstLook,
             // When external runners drive the test (runnerLease != null without ownRunner: true), the server starts no agent.
@@ -43,6 +47,14 @@ internal sealed class McpDashboard(DashboardServer server, CancellationTokenSour
         await stop.CancelAsync();
         await serving;
         stop.Dispose();
+    }
+
+    private sealed class DashboardOutput(ITestOutputHelper test) : TextWriter
+    {
+        public override System.Text.Encoding Encoding => System.Text.Encoding.UTF8;
+        public override void WriteLine(string? value) => test.WriteLine(value ?? "");
+        public override void Write(string? value) => test.Write(value ?? "");
+        public override void Write(char value) => test.Write(value.ToString());
     }
 
     private sealed class NoAgent : Kugg.Engine.IAgentRunner
