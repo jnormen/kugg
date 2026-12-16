@@ -253,7 +253,7 @@ A waiting card sends a one-way pulse through its column to its step or decision.
 | --- | --- | --- |
 | Waiting for CLI · yellow in dark mode, burnt orange in light mode | A new card needs a CLI to claim it. | Open the card and copy the takeover command. |
 | Waiting for runner or PR · violet | A runner has yet to claim the step, or a pull request is pending. | Check **Jobs → Runners** or the linked PR. |
-| Needs you · pink | The board is waiting for an answer or approval. | Open the card to respond. |
+| Needs you · orange | The board is waiting for an answer or approval. | Open the card to respond. |
 | No contact · lime dotted line | The runner has not checked in for 30 seconds or its lease has expired. | Check the lease in the card. Only the server can release the assignment. A new check-in restores the active colour. |
 | Stopped or interrupted · grey | Work has paused. | Check the last result before [resuming](#continue-on-another-computer). |
 | Failed · red ring | A step failed. | Check the report before retrying. |

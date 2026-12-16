@@ -731,10 +731,10 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .signal-camera .btn {padding:5px 10px;font-variant-numeric:tabular-nums}
 .signal-controls {top:10px;left:10px;display:flex;flex-direction:column;max-width:calc(100% - 20px)}
 .signal-controls span:empty {display:none}
-.signal-viewport, .signal-alerts {--signal-human:#cc2270; --signal-runner:#7440ce; --signal-contact:#527406}
-:root[data-theme=dark] :is(.signal-viewport,.signal-alerts) {--signal-human:#ff81bb; --signal-runner:#b294ff; --signal-contact:#bce95e}
+.signal-viewport, .signal-alerts {--signal-runner:#7440ce; --signal-contact:#527406}
+:root[data-theme=dark] :is(.signal-viewport,.signal-alerts) {--signal-runner:#b294ff; --signal-contact:#bce95e}
 @media (prefers-color-scheme:dark) {
-  :root:not([data-theme=light]) :is(.signal-viewport,.signal-alerts) {--signal-human:#ff81bb; --signal-runner:#b294ff; --signal-contact:#bce95e}
+  :root:not([data-theme=light]) :is(.signal-viewport,.signal-alerts) {--signal-runner:#b294ff; --signal-contact:#bce95e}
 }
 .signal-controls [role=status] {display:flex;flex-wrap:wrap;gap:4px 14px}
 .signal-controls [role=status] span {display:inline-flex;align-items:center;gap:6px}

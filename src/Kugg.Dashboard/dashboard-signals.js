@@ -12,7 +12,7 @@ const FactorySignals = (() => {
   const states={
     fail:{label:'Failed',tone:'--stop'},
     lost:{label:'No contact',tone:'--signal-contact'},
-    ask:{label:'Needs you',tone:'--signal-human'},
+    ask:{label:'Needs you',tone:'--attn'},
     cli:{label:'Waiting for CLI',tone:'--warn'},
     runner:{label:'Waiting for runner',tone:'--signal-runner'},
     pr:{label:'Waiting for PR',tone:'--signal-runner'},

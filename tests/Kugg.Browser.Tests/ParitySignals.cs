@@ -32,8 +32,8 @@ internal sealed partial class ParityChecks
         })()
         """);
         await WaitAsync((reduced ? "signalWires>0 && !signalBeats.length" : "signalWires>0 && signalBeats.length>0 && performance.now()-signalBeats[0]>4000 && performance.now()-signalBeats.at(-1)<400"), "a running card keeps pulsing between its board and its agent");
-        await WaitAsync("(() => {const probe=document.createElement('canvas').getContext('2d');probe.strokeStyle=getComputedStyle(document.querySelector('.signal-stage')).getPropertyValue('--signal-human').trim();return signalInks.has(probe.strokeStyle)})()",
-            "a card that waits for its owner has a wire from its board to Needs you in that state's colour");
+        await WaitAsync("(() => {const probe=document.createElement('canvas').getContext('2d');probe.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--attn').trim();return signalInks.has(probe.strokeStyle)})()",
+            "a card that waits for its owner has a wire from its board to Needs you in the board's attention colour");
         await page.EvaluateAsync("""
         (() => {
           // Labels may be suppressed to avoid collisions. Sample the dots directly, excluding

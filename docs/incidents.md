@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Signals showed Needs you in pink
+
+Signals defined its own colours for questions and approvals. Use the board’s shared attention colour for the counter, card edge and map. Check both themes against the board palette.
+
 ## Inline screenshots pushed handbook instructions off the second screen
 
 The first illustrated Optimize guide reached 1,876 pixels on a 390 × 800 phone. Show the controls beside the action, shorten repeated instructions and expand secondary examples on demand. Check page height with images loaded and verify every screenshot at both widths.

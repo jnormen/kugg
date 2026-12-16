@@ -60,8 +60,10 @@ public sealed class LiveSignalsTests(BrowserFixture browser)
         }
         foreach (var type in new[] { "bug", "task", "issue", "story" }) await CheckTone(type, "t-" + type);
         await CheckTone("claim", "warn");
-        await CheckTone("answer", "signal-human");
-        await CheckTone("decision", "signal-human");
+        await CheckTone("answer", "attn");
+        await CheckTone("decision", "attn");
+        var counter = status.Locator("span").Filter(new() { HasText = "2 need you" });
+        Assert.Equal("var(--attn)", await counter.EvaluateAsync<string>("el=>el.style.getPropertyValue('--signal-tone')"));
         await CheckTone("error", "stop");
         await CheckTone("queue", "signal-runner");
         await CheckTone("worker", "t-story");
