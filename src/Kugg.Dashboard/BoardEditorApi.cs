@@ -14,7 +14,7 @@ internal sealed class BoardEditorApi(DashboardContext context)
     private sealed record BoardEditorRequest(string Id, string? Base, BoardModel? Model);
     /// <param name="Repository">The board's owner: a workspace's checkout here, or its folder. Unused with <paramref name="NewWorkspace"/>.</param>
     /// <param name="NewWorkspace">The name of a workspace to make for the board, instead of an existing owner.</param>
-    private sealed record NewBoardRequest(string Repository, string Id, string Name, bool Template, string? Instructions = null, string? NewWorkspace = null, string? RepositoryMode = null);
+    private sealed record NewBoardRequest(string Repository, string Id, string Name, bool Template, string? Instructions = null, string? NewWorkspace = null);
     private sealed record BoardTextRequest(string Id, string Base, BoardModel Model, string Path, string Text);
     private sealed record DeleteBoardRequest(string Id, string Name, string? RepositoryRoot = null);
 
@@ -134,13 +134,12 @@ internal sealed class BoardEditorApi(DashboardContext context)
             return Text(400, "Give the workspace a name of at most 100 characters.");
         if (request.NewWorkspace != null && context.Index.VisibleWorkspaces != null)
             return Text(403, "Creating a workspace requires an administrator.");
-        var repositoryMode = BoardDefinition.NormalizeRepositoryMode(request.RepositoryMode);
         var repo = FindOwner(request);
         if (repo == null) return Text(404, "Workspace or repository not found.");
         var workspace = WorkspaceRepos.Join(repo.Path);
         try
         {
-            InstallBoard(request, repositoryMode, repo, workspace);
+            InstallBoard(request, repo, workspace);
             return Json(new { Id = new BoardSource(repo, request.Id, workspace).Id });
         }
         catch
@@ -150,7 +149,7 @@ internal sealed class BoardEditorApi(DashboardContext context)
         }
     }
 
-    private static void InstallBoard(NewBoardRequest request, string repositoryMode, RegisteredRepo repo, WorkspaceInfo workspace)
+    private static void InstallBoard(NewBoardRequest request, RegisteredRepo repo, WorkspaceInfo workspace)
     {
         RepositoryWorkspace.ValidateFiles(workspace);
         var folder = Workspaces.BoardFolder(workspace, request.Id);
@@ -165,10 +164,10 @@ internal sealed class BoardEditorApi(DashboardContext context)
         try
         {
             var name = request.Name.Trim();
-            var exported = request.Template && BoardDraft.CreateFromTemplate(repo.Path, request.Id, name, request.Instructions, repositoryMode);
+            var exported = request.Template && BoardDraft.CreateFromTemplate(repo.Path, request.Id, name, request.Instructions);
             if (!request.Template)
             {
-                BoardDraft.CreateEmpty(repo.Path, request.Id, name, request.Instructions, repositoryMode);
+                BoardDraft.CreateEmpty(repo.Path, request.Id, name, request.Instructions);
                 Workspaces.AddBoard(workspace, request.Id);
             }
             if (!exported) WorkspaceDocuments.Export(workspace, request.Id);

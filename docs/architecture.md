@@ -125,7 +125,20 @@ flowchart TB
 | The server needs the repository and the agent CLIs | Only for its in-process runner | No |
 | The server can run in a container or on another machine | No | Yes |
 
-A board can also set `repository: none` (or uncheck *Uses a Git repository* in the Board Editor) for analysis, discovery, or operations workflows that need no Git repository or worktree. Those cards execute in an isolated per-card workspace folder and exchange their files directly through the server.
+The workspace lists repositories and the card carries the selected identity and base branch. Each enabled step has a `repository` mode that defaults to `required`. The server decides from the saved version before granting a lease.
+
+```mermaid
+flowchart LR
+    mode{"Step repository"}
+    mode -->|none| folder["Card folder"]
+    mode -->|optional| known{"Card has a repository?"}
+    known -->|No| folder
+    known -->|Yes| git["Matching checkout and worktree"]
+    mode -->|required| need{"Card has a repository?"}
+    need -->|Yes| git
+    need -->|No| ask["Wait for owner"]
+    ask -->|Attach to card| git
+```
 
 ## Who talks to whom, and how
 
@@ -136,7 +149,7 @@ A board can also set `repository: none` (or uncheck *Uses a Git repository* in t
 | Your CLI session | Server | MCP over Streamable HTTP (`POST /mcp`, stateless) or via the `kugg mcp` stdio bridge (auto-starts the local server and forwards SSE notifications in real time) | `list_boards`, `list_cards`, `get_card`, `get_step`, `create_card`, `take_over_card`, `wait_card` (with live `notifications/progress`), `answer_card`, `resume_card`, `stop_card` |
 | `kugg run` / `kugg watch` / scripts | Server | Optional plain HTTP streaming request, `GET /api/card/wait?stream=1` | Streams live stage, tool and step progress lines at 0 tokens until the card asks something or ends |
 | Browser | Server | HTTP for the page, snapshots and commands. SignalR at `/live/boards` announces saved changes | Boards, cards, files, diffs; start a card, answer, stop |
-| Worker | Server | HTTP `POST /api/runner/take`, held open up to 30 seconds | The next step, with the card, its files and the board's version |
+| Worker | Server | HTTP `POST /api/runner/take` with `protocolVersion: 1`, held open up to 30 seconds. A mismatch returns 409 before presence, reservation or lease | The next step, with the card, its files and the board's version |
 | Worker | Server | HTTP `POST /api/runner/pulse`, every 5 seconds | Keeps the lease, carries the card's progress; the answer says when to stop |
 | Worker | Server | HTTP `POST /api/runner/prepare`, then `/report` | Save the result and publication requirement before push; confirm the accepted source after push or recovery |
 | Worker | Server | HTTP `POST /api/runner/cleanup` (signaled by `X-Kugg-Cleanups: 1` on `/take`) | Clean up a finished or cancelled card's worktree and remote branch (`workspace/...`, preserving open PRs) |
@@ -181,7 +194,7 @@ The browser filters the board snapshot by `teamId` for navigation. On a protecte
 | Manual start | `dashboard` and `mcp` are fixed sources. Each board can receive each one in one column. | Always listed, including in a workspace with no connections. |
 | Issue selection | A workspace `kind: Trigger` references a connection ID, interval and optional filters. | Saved independently. Currently preview only. |
 | Entry point | A Column lists built-in source names and links such as `- trigger: pos-bugs`. | A draft changes links. Publication applies them. |
-| Git checkout | The job supplies a repository when the receiving board requires Git. | No repository is selected by a trigger. |
+| Git checkout | The job supplies a repository when the receiving step requires Git. | No repository is selected by a trigger. |
 
 The sidebar and column use the same [trigger editor](workspace.md#manage-workspace-triggers). Creating from a column saves the workspace resource first and adds its ID to the local board draft. Discarding a draft leaves the resource intact. The UI distinguishes built-ins from custom IDs, even when the names coincide. **Used by** compares published and pending columns.
 
@@ -298,7 +311,7 @@ flowchart TD
     scope{"Local server or worker authorized<br/>for this workspace?"}
     scope -- no --> no0
     scope -- yes --> q0
-    q0{"Does the worker have<br/>the card's agent CLI<br/>and repository?"}
+    q0{"Does the worker have<br/>the card's agent CLI<br/>and any required checkout?"}
     q1{"Was the card handed<br/>to the team?"}
     q2{"Is it a team's worker?<br/>Kugg.Runner --team"}
     q3{"Does one of the worker's checkouts<br/>commit under the name<br/>that started the card?"}
@@ -347,6 +360,10 @@ Run `pwsh -NoProfile -File tools/check-postgres.ps1` from the solution root with
 ### From workspace YAML to a running card
 
 A workspace can use a single YAML file with documents separated by `---` or split them across files. The loader groups resources by identity. The editor updates existing resources in their source documents and can add new resources to `board-<id>.yaml`. Referenced skills and other external files still need to be available when the board is resolved.
+
+Run `kugg lint <workspace-folder>` on the server machine before restarting it. The CLI uses the workspace reader and the local board loader, including the connection and trigger checks. It builds a temporary copy with available board assets, validates the referenced columns, steps, routes, skills and card types, then discards it without publishing. This checks local definitions only. It does not install a template revision, test credentials or start jobs. Check a standalone agent separately with `kugg lint <path>/agent.yaml`. See [the handbook examples for all nine kinds](handbook/yaml.html).
+
+On startup, a parse failure identifies the authored file and the position in that file. A board validation error can also identify the generated definition and the start of its source document. The server reports the workspace on stderr and shows the problem on the workspace list and in Settings → Overview. Fix the source and restart the server. An unsuccessful local validation leaves previously published board files in place.
 
 The local navigator loads the checked board version into a `BoardDefinition` and looks up steps in memory while it navigates that board. Placement on a remote runner loads the assigned version for that assignment. Resuming a card or transferring it to a different board can require another load. The stored version is a directory of files including resolved skills.
 

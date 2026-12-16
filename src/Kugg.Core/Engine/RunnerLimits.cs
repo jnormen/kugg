@@ -6,6 +6,8 @@ namespace Kugg.Engine;
 /// <summary>What the server and a runner agree on.</summary>
 internal static class RunnerLimits
 {
+    // First versioned take request. Runners must understand step-scoped checkouts.
+    internal const int ProtocolVersion = 1;
     internal const string LockFileName = "runner.lock";
     internal const string BoardConfigFileName = "config.md";
     internal const string BoardTagName = "kugg.board";

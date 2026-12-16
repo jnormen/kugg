@@ -27,7 +27,7 @@ The following tools read factory state:
 
 | Tool | Returns |
 | --- | --- |
-| `list_boards` | Every board: ID (`<workspace-id>/<board-id>`), repository, name, start step, `usesRepository`, columns with their steps and triggers, cards per stage |
+| `list_boards` | Every board: ID (`<workspace-id>/<board-id>`), workspace ID, name, start step, columns with their steps and triggers, cards per stage |
 | `list_cards` | The cards on one board, newest first, with the question a card waits on |
 | `get_card` | One card with request, stage, note, branch, allowed actions, latest events, report files, `publishedHead`, `runnerName`, `recoverySavedAt`, `recoveryStatus` and distinct `traceIds` recorded on agent runs. See [Follow a Kugg run](observability.md) |
 | `get_step` | One step, including disabled status and the outcome followed while disabled: its agents with primary skill, models and supporting skills, and where each outcome routes |
@@ -42,9 +42,9 @@ The following tools read factory state:
 
 ### Choose the destination
 
-A browser tab’s workspace selection is local to that tab. MCP calls do not inherit it. To target a workspace explicitly, use `list_workspaces` for the workspace ID and attached repositories. Match that ID against the first part of the full IDs from `list_boards`. Check `usesRepository` and the configured triggers. For example, `support/dark-factory` and `demo-workspace/dark-factory` can have different entry columns and repositories.
+A browser tab’s workspace selection is local to that tab. MCP calls do not inherit it. To target a workspace explicitly, use `list_workspaces` for the workspace ID and attached repositories. Match that ID against the first part of the full IDs from `list_boards`. Check the configured triggers. Use `get_step` to see the `repository` mode of each step. For example, `support/dark-factory` and `demo-workspace/dark-factory` can have different entry columns and repositories.
 
-The bundled `/factory` asks for a workspace first when needed and offers its eligible boards. Outside Git, it offers that workspace’s repositories when the chosen board requires one. Give it a full board ID when names overlap. On a fresh installation the [enterprise demo](workspace.md#enterprise-demo) accepts new cards on Orchestrator. Use `kugg run --board demo-workspace/orchestrator "task: Check the release notes"`. Older demos following the standalone template still receive cards on `demo-workspace/dark-factory`. Both use `create_card` and the `mcp` trigger. A card created in **Jobs** has already entered via `dashboard`. Use `take_over_card` to claim an unassigned card. For an interrupted personal job, use the retry options below.
+The bundled `/factory` asks for a workspace first when needed and offers its eligible boards. Inside a matching checkout it supplies the repository and base branch. Outside Git it starts without either. A required step asks when the card lacks a repository. Answer with `answer_card` to continue that visit. Give it a full board ID when names overlap. On a fresh installation the [enterprise demo](workspace.md#enterprise-demo) accepts new cards on Orchestrator. Use `kugg run --board demo-workspace/orchestrator "task: Check the release notes"`. Older demos following the standalone template still receive cards on `demo-workspace/dark-factory`. Both use `create_card` and the `mcp` trigger. A card created in **Jobs** has already entered via `dashboard`. Use `take_over_card` to claim an unassigned card. For an interrupted personal job, use the retry options below.
 
 ### Resume on this computer
 
@@ -57,7 +57,7 @@ for the next attempt. The runner reports back to the same card. Its board routes
 Use the bundled `kugg mcp` bridge with a personal runner enabled for the selected server.
 A direct HTTP MCP client has no automatic association with a computer. If the command fails,
 check **Jobs → Runners** and the current card. Never substitute `take_over_card` for a failed
-personal retry. Takeover may change the owner, CLI and repository. Use it to claim work explicitly.
+personal retry. Takeover may change the owner and CLI and supply a missing repository. An existing repository stays on the card. A local path may resolve to its first remote when the workspace still registers that exact checkout and Git confirms the identity. Use it to claim work explicitly.
 
 ### Change settings
 
@@ -76,8 +76,8 @@ The following tools start, follow and control a card, returning its current turn
 
 | Tool | Does |
 | --- | --- |
-| `create_card` | Puts a new card on a board, in the column whose triggers list `mcp`, and starts it. `cli` names the agent CLI the session runs in (`claude`, `codex`, `copilot`): the card's agents run in the same one. `reference` names the ticket or URL it came from, `repo` the CLI's repository (`git remote get-url origin`, omitted or ignored for boards with `repository: none`). `team` hands the card to the team's runner, on a server that hands its work to [runners](runners.md). `startedBy` (`git config user.name`) says whose card it is, and `baseBranch` where it starts from: a server without a checkout of the repository cannot read them itself |
-| `take_over_card` | Claims and starts a card that has no active agent (waiting for a CLI, stopped, failed or waiting for a runner), binding it to this CLI, owner and repository |
+| `create_card` | Puts a new card on a board, in the column whose triggers list `mcp`, and starts it. `cli` names the agent CLI the session runs in (`claude`, `codex`, `copilot`): the card's agents run in the same one. `reference` names the ticket or URL it came from, `repo` the explicitly selected target or the current checkout when it matches the workspace in `list_workspaces`. Omit both `repo` and `baseBranch` for an unrelated directory. An external-runner server can accept an explicitly selected remote without a local clone. `team` hands the card to the team's runner, on a server that hands its work to [runners](runners.md). `startedBy` (`git config user.name`) says whose card it is, and `baseBranch` where it starts from: a server without a checkout of the repository cannot read them itself |
+| `take_over_card` | Claims and starts a card that has no active agent (waiting for a CLI, stopped, failed or waiting for a runner), binding it to this CLI and owner and optionally supplying a missing repository |
 | `wait_card` | Follows a running card directly over MCP. Streams live stage transitions, tool activity and completed step summaries via MCP `notifications/progress`, and returns as soon as a step finishes (`stopOnStep: true`), the card asks a question, the card ends, or the wait window elapses (default `45`s). Pass the returned `stepCount` and `eventCount` as `afterSteps` and `afterEvents` on the next call |
 | `answer_card` | Answers the question a card waits on (with `rework: true` when asking for changes). The card then goes on by itself |
 | `resume_card` | Runs a card again that failed (from the step that failed), that its owner stopped, or whose run was interrupted |
@@ -94,7 +94,7 @@ The read tools answer from `BoardIndex`, as the page does.
 
 ## How a card runs when a CLI starts it
 
-Dashboard and MCP requests use the same runner queue. With `kugg dashboard` the server runs in a container and a separate runner starts the agent CLI on the computer with the checkout. A shared server uses the same protocol. Native `kugg serve` can also run an in-process worker. Git-backed agents work in a per-card worktree. A board with `repository: none` uses its own per-card folder.
+Dashboard and MCP requests use the same runner queue. With `kugg dashboard` the server runs in a container and a separate runner starts the agent CLI on the computer with the checkout. A shared server uses the same protocol. Native `kugg serve` can also run an in-process worker. Git-backed agents work in a per-card worktree. Steps running without Git use a per-card folder.
 
 ```mermaid
 sequenceDiagram

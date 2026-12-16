@@ -53,10 +53,10 @@ internal sealed record ConnectionDefinition(string Kind, string Id, ConnectionSp
         catch (YamlException) { throw new InvalidDataException("Invalid Connection YAML. Check the fields and keep credentials out of YAML."); }
     }
 
-    internal static ConnectionDefinition[] ValidateAll(IEnumerable<string> documents)
+    internal static ConnectionDefinition[] ValidateAll(IEnumerable<WorkspaceResources.Source> documents)
     {
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var items = documents.Select(Parse).ToArray();
+        var items = documents.Select(d => d.Read(Parse)).ToArray();
         foreach (var item in items)
             if (!ids.Add(item.Id)) throw new InvalidDataException("Duplicate connection ID in this workspace.");
         return items;

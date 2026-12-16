@@ -8,8 +8,8 @@ Kugg uses one unified server + runner queue engine everywhere:
   the board's routes and serves the dashboard and MCP API. The CLI starts the server with `--runners` in Docker or Podman.
   The native `kugg serve` command enables an in-process worker by default.
 - A **runner** (`Kugg.Runner`, or the server's in-process `OwnRunner`) takes steps from the server's
-  queue, starts the agent CLI in the card's worktree (or card workspace folder for `repository: none`
-  boards), and hands in the result. It uses no model itself and decides nothing.
+  queue, starts the agent CLI in the card's worktree (or card workspace folder for steps running
+  without Git), and hands in the result. It uses no model itself and decides nothing.
 
 Both programs ship from the Kugg solution. [Architecture](architecture.md) has the diagrams: the parts, the protocols and a card's whole way.
 
@@ -86,13 +86,25 @@ dotnet tool install -g Kugg.Runner --source "https://jnormen.github.io/kugg/inde
 
 Use `update` in place of `install` to upgrade the standalone runner.
 
+## Check before upgrading
+
+Pause new work and let running steps finish. Back up the factory home and its matching database. Use the **new** server binary on the server machine with the existing `KUGG_FACTORY_HOME`. For PostgreSQL also set the matching `ConnectionStrings__kugg`. From a Release build, run
+
+```sh
+dotnet src/Kugg.Server/bin/Release/net11.0/Kugg.Server.dll check-upgrade
+```
+
+The check reads active cards and their frozen board manifests, including handoffs. It starts no server and changes no cards. Exit 0 means no board-level `repository` field was found on active cards. Exit 1 lists affected cards by workspace, original board, card ID and saved board version. Exit 2 means inspection was incomplete. Resolve those errors and repeat. This checks the field placement only. Run `kugg lint .` separately in each updated workspace.
+
+Finish affected cards on the previous installation or deliberately cancel them before upgrading. Never edit frozen versions. Move the setting from each live Board to the Steps that relied on it. Omit the default `required`. Stop old runners, update the server and runners together, then resume work. An older server cannot enforce the new protocol.
+
 ## What happens to a card
 
 1. A card is started on the page or with `create_card`. The server puts its first step in the queue.
-2. A runner asks the server for work (`POST /api/runner/take`, held open up to 30 seconds). It gets
+2. A runner asks the server for work (`POST /api/runner/take`, held open up to 30 seconds). Include `protocolVersion: 1` in the JSON body. Missing or incompatible versions return 409 before assignment. If the server cannot read an input file, the card records the reason and waits ten seconds before another check. Other cards remain eligible. No attempt is charged for this wait. Restore the file or its permissions if the warning persists. On success the runner gets
    the whole step with a lease: the card, the card's files, the board's version and the board's
    standing decisions. No path of the server's machine is in it.
-3. The runner puts those files in its own Kugg folder, prepares a worktree in its checkout or a per-card directory for a repository-free board, and runs the step's members with their assigned instructions and skills.
+3. The runner puts those files in its own Kugg folder, prepares a worktree in its checkout or a per-card directory for a repository-free step, and runs the step's members with their assigned instructions and skills.
 4. Every five seconds it sends a pulse (`POST /api/runner/pulse`) with the card as the step has
    left it so far. The pulse keeps the lease, lets the server's page show the progress, and its
    answer says when the owner stopped the card.
@@ -166,10 +178,10 @@ identity provider to authorize each advertised name and repository.
 
 The server needs no checkout of a card's repository. `create_card` with `repo` (the address) and
 `startedBy` makes a card for a repository the server has never seen; the worker that takes its
-first step says which branch it starts from (the one its checkout is on, unless `baseBranch` named
+first Git step says which branch it starts from (the one its checkout is on, unless `baseBranch` named
 one).
 
-In **Jobs**, the workspace comes from the page URL and the board decides whether a repository is needed. The picker offers attached checkouts present on the server. With none available, **From your CLI on takeover** leaves the repository for the claiming CLI. A card created without a CLI waits for takeover, including on a repository-free board. Select **Copy CLI command** and paste it into your agent CLI. A card that still needs a repository can ask its owner for one. See [New card](workspace.md#explore-your-own-flow).
+In **Jobs**, the workspace comes from the page URL and each step decides whether a repository is needed. The picker offers attached checkouts present on the server. With none available, **From your CLI on takeover** leaves the repository for the claiming CLI. A card created without a CLI waits for takeover, including on a repository-free step. Select **Copy CLI command** and paste it into your agent CLI. A card that still needs a repository can ask its owner for one. See [New card](workspace.md#explore-your-own-flow).
 
 In the [server container](architecture.md#the-server-in-a-container), **About Kugg** shows
 **External runners only**. Give the runner access to the checkout and its Git remote.
@@ -195,7 +207,7 @@ If the chosen runner disconnects after confirmation, stop the queued run before 
 
 After a hosted merge, look in the card events for **Checkout sync requested**. The card is already complete. On its next idle poll your personal runner tries to update the registered checkout. An updated, already current or skipped result appears in the events and the runner log. A direct local run without a server checks its own checkout.
 
-1. The board requests this when a card ends in the state selected by `syncCheckoutOn` under `## Settings` in its `config.md`. The default is `merged`. Set `- syncCheckoutOn: none` for a fully remote board. An approval alone does nothing. Only choose a state reached after confirmed delivery.
+1. The board requests this when a card ends in the state selected by `syncCheckoutOn` under `## Settings` in its `config.md`. The default is `merged`. Set `- syncCheckoutOn: none` for a fully remote board. An owner reply that reaches this state can trigger the update, as can a final step without Git. The card must have a repository, base, branch and personal owner. Only choose a state reached after confirmed delivery.
 2. The server saves a separate request across restarts. A personal runner must advertise the card’s repository and the starter’s `git config user.name` for that checkout. The first matching runner takes it. Git names are a routing hint and can match on several computers. Team runners, older runners and other users can still clean up branches. They cannot take personal updates. A card without a starter skips the update.
 3. The runner verifies the owner, origin, checked-out target branch and upstream. For example, `main` must track `origin/main`. It skips tracked changes and ongoing Git operations. Unrelated untracked files can stay. Git refuses a pull that would overwrite a non-ignored untracked file. To opt out on one computer, run `git config --local kugg.syncCheckout false` in that checkout. Undo with `git config --local --unset kugg.syncCheckout`.
 4. The runner runs `git pull --rebase --ff-only --no-autostash --no-recurse-submodules`. A fast-forward updates files without rewriting local commits. Diverged branches require your decision. The runner verifies that the local branch contains the fetched upstream tip. The target may already include newer work.
@@ -204,7 +216,7 @@ The runner acknowledges a completed or skipped request through the cleanup endpo
 
 ## Code handoff and cleanup
 
-For boards that use a Git repository (`repository: required`, the default), the runner fetches the
+For steps using a Git repository, the runner fetches the
 card branch from `origin` and verifies the commit accepted by the server. Read-only steps that add
 no commits do not push a branch to `origin`. When a step commits changes, publication requires a
 clean worktree. The runner stages the commit on a temporary
@@ -224,12 +236,11 @@ A headless `--runners` server saves each cleanup across restarts. A matching run
 completion through `POST /api/runner/cleanup`. A failed or unacknowledged cleanup is offered again.
 Upgrade the server and external runners together to use cleanup acknowledgements and file deletions.
 
-Boards with `repository: none` skip Git, branches and worktrees altogether: each card works in an
+Steps with `repository: none` and optional steps with no repository run in an
 isolated `workspace/` directory under the card folder and exchanges files directly through the
 server. Reports carry file removals as well as writes. On a separate runner, a changed work
 file larger than 8 MiB fails the step. Oversized logs stay on the worker. Each external assignment
-uses the standing decisions that the server sent for that step. If a card later hands off from
-a `repository: none` board to a Git board, it pauses and asks for a repository.
+uses the standing decisions that the server sent for that step. A card retains its repository across these steps. The server matches a checkout and allows Git publication and recovery only for visits that use Git. If a required step has no repository, the card asks before the server offers a lease. Upgrade the server and runners together before publishing step overrides.
 
 ## Factory configuration
 

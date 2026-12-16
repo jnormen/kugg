@@ -22,6 +22,33 @@ public sealed class KuggCliTests : IDisposable
     public KuggCliTests() => Directory.CreateDirectory(_tempHome);
 
     [Fact]
+    public void UnrelatedCheckoutDoesNotBindACardOrSupplyItsBranch()
+    {
+        var board = new BoardSnapshot("team/desk", "", "Desk", "desk", "team", "Team", "Desk", null, null, null, []);
+        var git = new GitContext("/elsewhere", "https://example.com/other.git", "topic", "Pat");
+        var request = RunCommand.BuildCreateRequest(board, "Observe", new RunSettings { Cli = "codex" }, git);
+        Assert.Null(request.Repo);
+        Assert.Null(request.BaseBranch);
+        Assert.Equal("Pat", request.StartedBy);
+    }
+
+    [Fact]
+    public void CardCarriesOnlyTheSelectedRepositoryAndItsBranch()
+    {
+        var board = new BoardSnapshot("team/desk", "", "Desk", "desk", "team", "Team", "Desk", null, null, null, [])
+            { Repositories = [new("example.com/team/project")] };
+        var settings = new RunSettings { Cli = "codex" };
+        var git = new GitContext("/repo", "https://user:secret@example.com/team/project.git", "topic", "Pat");
+        var here = RunCommand.BuildCreateRequest(board, "Observe", settings, git);
+        Assert.Equal(("example.com/team/project", "topic"), (here.Repo, here.BaseBranch));
+        var elsewhere = RunCommand.BuildCreateRequest(board, "Observe", new RunSettings { Cli = "codex", Repo = "example.com/team/other" }, git);
+        Assert.Equal(("example.com/team/other", null), (elsewhere.Repo, elsewhere.BaseBranch));
+        var outside = RunCommand.BuildCreateRequest(board, "Observe", settings, new(null, null, null, null));
+        Assert.Null(outside.Repo);
+        Assert.Null(outside.BaseBranch);
+    }
+
+    [Fact]
     public async Task WatchRetriesOnlyTransientReadsAndUsesTheBroadcastRevision()
     {
         var attempts = 0;
@@ -255,7 +282,7 @@ public sealed class KuggCliTests : IDisposable
     public void WatchFollowsTheOriginCardAcrossBoardsWithCollidingIds()
     {
         BoardSnapshot Board(string team, string key, params string[] ids) => new($"{team}/{key}", "", key, key, team, team, key,
-            null, false, null, null, ids.Select(id => new CardSnapshot(new Card { Id = id, Title = id, Branch = "", Base = "" }, false, [], [])).ToList());
+            null, null, null, ids.Select(id => new CardSnapshot(new Card { Id = id, Title = id, Branch = "", Base = "" }, false, [], [])).ToList());
         var snapshot = new BoardsSnapshot(DateTimeOffset.Now,
             [Board("other", "start", "001"), Board("team", "start"), Board("team", "finish", "001", "001~start")], true, true);
         var moved = LiveCardWatcher.FindTrackedCard(snapshot, "team", "start", "001");
@@ -584,7 +611,6 @@ public sealed class KuggCliTests : IDisposable
                     TeamName = "Team",
                     WorkspaceName = "Custom",
                     Color = "#19222e",
-                    UsesRepository = true,
                     Purpose = "Custom workflow",
                     ConfigurationError = (string?)null,
                     Jobs = new object[]

@@ -35,6 +35,7 @@ public static class FirstStart
             {
                 Errors[ws.Id] = e.Message;
                 Console.Error.WriteLine($"Workspace {ws.Id} could not be loaded: {e.Message}");
+                Console.Error.WriteLine($"Check the workspace files with kugg lint \"{ws.Folder}\" and restart the server after correcting them.");
             }
         }
         if (repoRoot != null) BoardInstaller.PrepareCheckout(repoRoot);

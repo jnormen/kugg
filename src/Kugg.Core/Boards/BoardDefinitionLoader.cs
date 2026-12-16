@@ -28,7 +28,11 @@ internal sealed partial class BoardDefinition
                 throw new InvalidDataException($"{folder}: {path}, line {e.Start.Line}, column {e.Start.Column}: this value does not fit the field there. Check its brackets, quotes and indentation.", e);
             // A key the board's files do not have: name the key, not the type that lacks it.
             if (Regex.Match(reason, @"^Property '([^']+)' not found on type") is { Success: true } unknown)
+            {
+                if (typeof(T) == typeof(Manifest) && unknown.Groups[1].Value == "repository")
+                    throw new InvalidDataException($"{folder}: {path}, line {e.Start.Line}: 'repository' is not a key here. Move it to the spec of each affected Step.", e);
                 throw new InvalidDataException($"{folder}: {path}, line {e.Start.Line}: '{unknown.Groups[1].Value}' is not a key here. Remove the line, or check its spelling and indentation.", e);
+            }
             throw new InvalidDataException($"{folder}: {path}, line {e.Start.Line}: {reason}", e);
         }
     }
@@ -106,9 +110,7 @@ internal sealed partial class BoardDefinition
             }
             var columns = ReadColumns(board, file => ColumnDefinition(folder, file, read(file)));
             Check(board.Color == null || ColorValue.IsMatch(board.Color), "Invalid color on the board. Use a hex color or var(--theme-color).");
-            var repository = string.IsNullOrWhiteSpace(board.Repository) ? RepositoryRequired : board.Repository.Trim().ToLowerInvariant();
-            Check(RepositoryModes.Contains(repository, StringComparer.Ordinal), $"Invalid repository mode '{board.Repository}'. Use: {string.Join(", ", RepositoryModes)}.");
-            return new(board.Id, board.Name, board.Start, columns, board.MaxVisits, board.MaxCostUsd, board.Instructions, board.ResumeAfterQuestion, board.QuestionColumn, repository) { Color = board.Color };
+            return new(board.Id, board.Name, board.Start, columns, board.MaxVisits, board.MaxCostUsd, board.Instructions, board.ResumeAfterQuestion, board.QuestionColumn) { Color = board.Color };
         }
 
         private void ReadColumn(BoardColumn column)
@@ -172,6 +174,9 @@ internal sealed partial class BoardDefinition
         {
             var step = Read<StepDefinition>(path);
             step.SourceFile = path;
+            step.Repository = step.Repository.Trim().ToLowerInvariant();
+            Check(step.Repository is StepDefinition.RepositoryRequired or StepDefinition.RepositoryOptional or StepDefinition.RepositoryNone,
+                $"Invalid repository mode '{step.Repository}' in {path}. Use required, optional or none.");
             Check(IsId(step.Id) && !States.Contains(step.Id) && !string.IsNullOrWhiteSpace(step.Name), $"Invalid step '{step.Id}'.");
             Check(_steps.TryAdd(step.Id, step), $"Duplicate step '{step.Id}'.");
             if (step.Instructions is { } instructions)
@@ -263,14 +268,15 @@ internal sealed partial class BoardDefinition
 
         private void CheckDestinations()
         {
-            foreach (var route in _steps.Values.SelectMany(s => s.Routes))
+            foreach (var step in _steps.Values)
+            foreach (var route in step.Routes)
             {
                 Check(route.DelaySeconds == null || _steps.ContainsKey(route.To),
-                    $"A delayed route must lead to a step on this board. Unknown step '{route.To}'.");
-                Check(route.To is not ("stopped" or "failed"), "Stopped and failed are runtime states, not route destinations.");
+                    $"{step.SourceFile}: A delayed route must lead to a step on this board. Unknown step '{route.To}'.");
+                Check(route.To is not ("stopped" or "failed"), $"{step.SourceFile}: Stopped and failed are runtime states, not route destinations.");
                 Check(_steps.ContainsKey(route.To) || _declaredStates.Contains(route.To) || RouteDefinition.Handoff(route.To) != null,
-                    $"Unknown destination '{route.To}'. Use a step, a declared state, workspace/<board> or workspace/<board>/<step>.");
-                Check(route.Approval?.OnRework is not { } rework || _steps.ContainsKey(rework), "Unknown rework step.");
+                    $"{step.SourceFile}: Unknown destination '{route.To}'. Use a step, a declared state, workspace/<board> or workspace/<board>/<step>.");
+                Check(route.Approval?.OnRework is not { } rework || _steps.ContainsKey(rework), $"{step.SourceFile}: Unknown rework step.");
             }
         }
 

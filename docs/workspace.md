@@ -125,7 +125,8 @@ Both `done` and `merged` are successful terminal states. The name alone proves
 nothing about Git. For a local checkout without a remote, Kugg records a merge
 for the diff only when the base tip is a two-parent merge whose second parent
 matches the card branch tip. The separate `syncCheckoutOn` setting controls
-personal checkout updates.
+personal checkout updates. The decision uses the saved card when it reaches the
+configured successful state, even after an owner reply or a final step without Git.
 
 Each step protects the published card branch by default. Set `retainBranch: false`
 only on steps that never share the branch with another system. Kugg records protection
@@ -137,7 +138,9 @@ Check for external work before cleaning up those branches manually.
 
 An interrupted step can be resumed on a specific eligible personal runner. The choice narrows
 the first grant of the retry. It cannot change the card owner, board version, step, route or
-repository. A valid lease excludes other workers. Later grants use normal matching.
+repository. The server requires runner protocol version 1 on every request for work.
+A missing or incompatible version returns HTTP 409 before a lease or attempt is used.
+A valid lease excludes other workers. Later grants use normal matching.
 A saved personal draft also requires a paired runner. Recovery restores file changes at the verified Git base and never chooses an outcome or grants approval.
 
 A workspace owns its Connection and Trigger documents. A custom issue trigger references a
@@ -185,7 +188,21 @@ An agent on a board is a model started by the engine with no person at the keybo
 
 For a card created in **Jobs**, use **Copy CLI command** in the agent CLI you want to run it with. That CLI must support the model preferences configured on the step or member. To start from an editor chat connected to Kugg, use `/factory`. It calls the server over MCP. The worker starts the agent process, so the chat can close while the card runs.
 
-A board with `repository: required` needs Git on its worker. A board with `repository: none` runs in a per-card directory. The sample checks agent uses the target repository’s build and test commands and reports unavailable optional checks as skipped.
+A workspace lists available repositories. A card can carry one repository and base branch across steps, restarts and board handoffs. The saved definition of each enabled step determines whether it uses Git. Set **Repository** on the step in the editor.
+
+Only Step documents accept `repository`. Before upgrading a factory that sets it on a Board, move the value to each step that relied on it and remove the Board field. Finish any active jobs using that Board format before upgrading. Their saved versions are immutable. Use the [upgrade check](runners.md#check-before-upgrading) to identify them. The editor omits the default `required` setting when saving steps.
+
+| Step setting | Card without a repository | Card with a repository |
+| --- | --- | --- |
+| `none` | Run in the card folder | Run in the card folder and keep the repository for later |
+| `optional` | Run in the card folder | Use the card worktree |
+| `required` (default) | Ask the owner before assigning a runner and resume at this step | Use the card worktree |
+
+For example, set a research step to `none`, an investigation to `optional` and an implementation step to `required`. A request outside Git can finish after research without any repository question. If it reaches implementation, the owner chooses a repository once. A request from a matching checkout carries its repository and branch from the start. When you run `kugg run` from an unrelated checkout, the card keeps the starter's name and gets no repository or branch from that directory. Use `--repo` to choose a target explicitly and `--branch` to specify its base. A workspace stored inside a repository remains locked to it.
+
+Steps running without Git receive an isolated `workspace/` folder. Kugg leaves the repository, branch and base variables empty. The folder provides a separate working directory. It does not sandbox the agent at the operating system level. Skill access and tool restrictions still apply.
+
+The sample checks agent uses the target repository’s build and test commands and reports unavailable optional checks as skipped.
 
 ## Explore your own flow
 
@@ -218,7 +235,7 @@ In this example, **Needs you** brings five jobs to the top. Choose **Respond** o
 | Memory | Choose a board and search its decisions by title, date, card, question or step. Create, edit or delete a decision. Every agent on that board is told to follow them. |
 | Connections | [Connect a project](#connections-and-external-trigger-previews), test read access and see which rules use it. |
 | Triggers | [Define and preview a trigger](#manage-workspace-triggers), then link it from a column. **Used by** shows published links and draft changes. |
-| New card | **New card** on a selected board opens **Jobs** with that board chosen. The form creates a card in the column with the `dashboard` trigger. When the card says **Waiting for CLI**, select **Copy CLI command** and paste it into your agent CLI to take over. If the board needs a repository and none is attached, the form offers **From your CLI on takeover**. A board with `repository: none` has no repository picker. |
+| New card | **New card** on a selected board opens **Jobs** with that board chosen. The form creates a card in the column with the `dashboard` trigger. When the card says **Waiting for CLI**, select **Copy CLI command** and paste it into your agent CLI to take over. Select a repository or leave **Choose when needed**. With no checkout available, the form offers **From your CLI on takeover**. The picker is hidden when no enabled step can use Git. |
 | Run log | In a card's **Runs & cost** tab, **log** next to a run opens what that agent did. Open it when a step failed or stalled. |
 | Signals | Open **Insights → Signals** for the [live card map](#read-the-signals-map). The board selector in the header is shared with Jobs and Boards. Select a dot to inspect its connections, drag to pan, scroll or pinch to zoom and click the percentage to fit all boards. |
 
@@ -356,7 +373,7 @@ Claude Code, Codex and GitHub Copilot CLI — or add the HTTP endpoint by hand:
 
 | Tool | What it returns |
 | --- | --- |
-| `list_workspaces` | Workspaces and their attached repositories. The bundled `/factory` asks you to choose a workspace when several are available, then a board. Outside Git it offers repositories in that workspace for boards that require one. |
+| `list_workspaces` | Workspaces and their attached repositories. The bundled `/factory` asks you to choose a workspace when several are available, then a board. Outside Git it starts without a repository and relays the question when a step needs one. |
 | `list_boards` | Every board: its ID (`<workspace-id>/<board-id>`), repository, name, start step, columns with their steps and triggers, and how many cards are in each stage. |
 | `list_cards` | The cards on one board, newest first, with the question a card waits on. |
 | `get_card` | One card: request, stage, note, branch, the actions it allows, its latest events and its report files. |
@@ -365,6 +382,10 @@ Claude Code, Codex and GitHub Copilot CLI — or add the HTTP endpoint by hand:
 With `create_card`, `take_over_card`, `wait_card`, `answer_card`, `resume_card` and `stop_card`, the CLI starts, follows and answers cards directly over MCP: `/factory` creates the card and a worker runs its steps just as it would for a card started from Jobs. The session can be closed at any time and the card keeps running. While open, `/factory` calls `wait_card`, which streams live progress via MCP `notifications/progress` and returns step summaries, questions and the final result right in chat — no `curl` command and no separate terminal needed; you can also answer on the dashboard. See [Kugg over MCP](mcp.md). With another `--port`, use that port in the URL. Only this machine can connect, and a web page from another site is refused.
 
 ## What do I configure in YAML?
+
+Open **Handbook → Edit YAML by hand** for a complete workspace and examples of all nine document kinds. Run `kugg lint .` inside the workspace folder or pass its path. To check a standalone agent, pass its `agent.yaml` path instead. The command checks local files without publishing or starting the server. It exits with 0 on success or 1 on a failed check. Correct the first reported problem, repeat the check and restart the server to reload your files.
+
+If a workspace fails to load, look for the warning on the Workspaces page or in **Settings → Overview**. Fix the original YAML file. A generated path such as `./steps/triage.yaml` refers to the Step document with ID `triage`. Keep `repository` inside the Step spec. A Board spec containing that key fails validation.
 
 | What you want | What you configure | What the engine or guide supplies |
 | --- | --- | --- |
@@ -456,7 +477,7 @@ Kugg remembers the folder in a local registration and never scans your repositor
 3. Check the workspace name before adding. A checkout can belong to one workspace at a time. Adding one that belongs to another global workspace moves its link.
 4. Check the path under **Repositories**. Choose **Remove** to detach the link and leave the checkout on disk.
 
-A repo workspace already uses its own checkout. For a board that only analyzes ideas, clear **Uses a Git repository** in the board editor.
+A repo workspace already uses its own checkout. For a step that only analyzes ideas, select **Repository → None** on that step.
 
 ### Remove a workspace, board, agent or card
 
@@ -492,7 +513,7 @@ The original untouched single-board demo upgrades to **Enterprise** at startup. 
 
 The editor creates `workspace.yaml`. A workspace can also put its Workspace document in another YAML file at the workspace root. Workspace-scoped Connection and Trigger documents and board-scoped Board, Column, Step, CardType and File documents can follow it after `---`, or live in sibling YAML files. Connection and trigger IDs are unique per kind within a workspace. Kugg reads the kind from the document, regardless of the YAML filename. The combination of board, kind and resource ID identifies a board resource. Kugg materializes these documents in its private `.boards` directory for the runner. Existing board directories are still readable. Board and column lists set the order. The editor publishes changes to the workspace documents. The engine also builds the directory layout used by existing card snapshots. Skills use their normal SKILL.md and script layout.
 
-For example, the following two resources belong to the same board. The column references the Step document with ID `triage`. Set `repository: none` for a board whose cards need no Git checkout. Omitting it selects `required`.
+For example, the following two resources belong to the same board. The column references the Step document with ID `triage`. Set `repository: none` in the Step document if it needs no Git checkout. Omitting it selects `required`.
 
 ```yaml
 kind: Board
@@ -502,7 +523,6 @@ spec:
   id: support
   name: Support
   start: triage
-  repository: none
   columns: [incoming, finished]
 ---
 kind: Column
@@ -528,9 +548,9 @@ The outline around **Orchestrator** means the board is selected. Choose **Intake
 
 | Part | What you set |
 | --- | --- |
-| Board settings | Name, whether cards use a Git repository, start step, the step visits and the spend after which a card stops for you. |
+| Board settings | Name, start step, the step visits and the spend after which a card stops for you. |
 | Column | Click a column heading or any blank space in the column to edit its name, appearance and shared instruction file. The step cards and **Add step** have their own actions. Drag it by its heading to move it, or use the arrows in the panel; delete it there. |
-| Step | Name, ID, whether its members run together or one after another, whether the step runs at all, and model preferences. Uncheck **Run this step** to switch it off: its card on the board gets a dashed frame and reads **off**, and a card that reaches it moves straight on by the route you choose under **While off, cards follow**. Each member has its own instructions, skills, models and icon. Its routes: outcome, when, where it leads, and whether to ask you first. Drag it within its column or to another one, or use the arrows and the column menu in the panel; delete it there. |
+| Step | Name, ID, repository mode, whether its members run together or one after another, whether the step runs at all, and model preferences. Uncheck **Run this step** to switch it off: its card on the board gets a dashed frame and reads **off**, and a card that reaches it moves straight on by the route you choose under **While off, cards follow**. Each member has its own instructions, skills, models and icon. Its routes: outcome, when, where it leads, and whether to ask you first. Drag it within its column or to another one, or use the arrows and the column menu in the panel; delete it there. |
 
 Select a board, column or step in **Board**, then choose **YAML** to open its file. For a column defined in `board.yaml`, the editor highlights its first line. You can also choose another file from the list, which marks changed files. Edits update the draft. If the parser cannot read the text, the panel identifies the line and the draft stays unchanged until you correct it.
 
@@ -573,7 +593,6 @@ id: neighbor
 spec:
   id: neighbor
   name: Neighborhood support
-  repository: none
   start: check-issue
   columns:
     - check
@@ -632,6 +651,7 @@ id: check-issue
 spec:
   id: check-issue
   name: Check issue history
+  repository: none
   agents:
     - id: neighbor
       instructions: ./agents/neighbor.md
@@ -871,7 +891,6 @@ The following tables cover the YAML keys the loader accepts. Use the exact spell
 | --- | --- | --- |
 | `id` | ID, required | The board's stable identifier. Use the same ID in the resource header and spec, e.g. `neighbor`. |
 | `name` | Text, required | Display name in the board selector, e.g. `Neighborhood support`. |
-| `repository` | `required` or `none`, default `required` | Whether cards on this board work in a Git repository and worktree (`required`) or without Git in an isolated card workspace folder (`none`, for discovery, analysis or operations boards). Set with **Uses a Git repository** in the board editor or New board dialog. When a card hands off from a `none` board to a `required` board, Kugg asks for a repository before continuing. |
 | `color` | Text, optional | Tints the background of every column, e.g. `"#6f93c4"`, so boards shown together are told apart. A column with a `background` of its own keeps that. Omit for no tint. Set both with the colour picker in the board editor. |
 | `start` | Step ID, required | Default step for a handoff that names only this board (`to: workspace/<this board>`). It must be defined in one of the columns. New cards enter at the column whose `triggers` list their source instead: see [Where new cards come in](#where-new-cards-come-in). |
 | `columns` | List of column IDs, required | One entry such as `build-and-test` per column, left to right. Existing inline column definitions still load. |
@@ -1073,6 +1092,7 @@ Every file referenced by a column's `steps` list has the same structure. Pick a 
 | `execution` | `parallel` or `sequential`, default `parallel` | Parallel starts the members together and waits for all of them. Sequential runs them in YAML order, in the listed order. The prompt of a later agent names the reports of the members that ran before it in the step and tells it to read them first. |
 | `models` | Ordered list of model IDs, default inherited | Model preferences shared by agents in this step. Applies to agents only. |
 | `disabled` | `true` or `false`, default `false` | Switches the step off without removing it. Its members run nothing. A card that reaches it is recorded as skipped and follows the route named by `whenDisabled`, including any approval on that route. |
+| `repository` | `none`, `optional` or `required`. Defaults to `required` | Choose the card folder, use an existing repository when available, or require a checkout. See the [factory contract](#factory-contract). |
 | `retainBranch` | `true` or `false`, default `true` | **Keep published branch** protects the remote card branch once the step starts. Kugg still releases a clean worktree. See the [factory contract](#factory-contract). |
 | `whenDisabled` | One of the step's outcomes, optional | The outcome a card follows while the step is off. Required when a step that is off has several routes. A step with one route follows that route. |
 | `routes` | Nonempty ordered list of route objects, required | Declares the possible exits. The runner follows one route after the step produces its outcome. |
@@ -1387,7 +1407,7 @@ Both computers must use the **same server**. A local container on the first lapt
 serve the second one when the laptop is asleep. On the other computer, open Kugg in the
 checkout, select **server → Remote**, enter the same private HTTPS address and enable personal
 execution only if you trust everyone with access. Use the same Git name and install the
-agent CLI used by the card. Boards without a repository need no checkout.
+agent CLI used by the card. Steps running without Git need no checkout.
 
 1. Open **Jobs → Runners**. Check the computer name, installed CLIs, checkout count and last contact. This list covers the whole server. Two workers on one computer can have different six-character suffixes.
 2. On an active job, select the runner name. If contact stops, the card shows the remaining time on the lease. Leave it alone while reconnecting. After expiry a matching runner can retry automatically. Closing a chat window alone normally leaves the background runner working.
@@ -1621,7 +1641,7 @@ Agents discover build and test commands in the repository selected for the card.
 | `## Settings` → `stallWarningSeconds` | Default `300`. Seconds without agent output before the dashboard warns. |
 | `## Settings` → `stallTimeoutMinutes` | Default `20`. Minutes without agent output before the runner stops the stalled call. |
 | `## Settings` → `repeatLimit` | Default `12`. Identical calls in a row before the runner stops an agent as going in circles. `0` turns the check off. |
-| `## Settings` → `syncCheckoutOn` | Default `merged`, including existing boards. Set the exact terminal state that represents completed delivery on this board, or `none` to disable. Applies to repository boards. Failed, rejected and cancelled cards never request a pull. |
+| `## Settings` → `syncCheckoutOn` | Default `merged`, including existing boards. Set the exact terminal state that represents completed delivery on this board, or `none` to disable. Requires a repository, base, card branch and personal owner on the completed card. The last step can run without Git. Failed, rejected and cancelled cards never request a pull. |
 
 ## Try a board change
 

@@ -358,7 +358,12 @@ public static class Workspaces
     /// <summary>The workspace's boards that exist, in display order, defaulting to the manifest order.</summary>
     public static IReadOnlyList<string> Boards(WorkspaceInfo workspace)
     {
-        if (workspace.RepositoryError != null || workspace.RepositoryRoot != null && !File.Exists(ManifestPath(workspace.Folder))) return [];
+        if (workspace.RepositoryError != null) return [];
+        if (workspace.RepositoryRoot != null)
+        {
+            try { if (!File.Exists(ManifestPath(workspace.Folder))) return []; }
+            catch (YamlDotNet.Core.YamlException) { return []; }
+        }
         var ranks = Ranks(Path.Combine(workspace.Folder, ".display-order"));
         return [.. ListedBoards(workspace.Folder)
             .Where(key => File.Exists(Path.Combine(BoardFolder(workspace, key), "board.yaml"))).Distinct().OrderBy(key => ranks.GetValueOrDefault(key, int.MaxValue))];
@@ -407,7 +412,7 @@ public static class Workspaces
     {
         var standard = Path.Combine(folder, WorkspaceFileName);
         if (!Directory.Exists(folder)) return standard;
-        static bool ContainsManifest(string path) => WorkspaceResources.Split(BoardDefinition.ReadText(path)).Any(WorkspaceResources.IsWorkspace);
+        static bool ContainsManifest(string path) => WorkspaceResources.Sources(path).Any(d => d.Read(WorkspaceResources.IsWorkspace));
         if (File.Exists(standard) && ContainsManifest(standard)) return standard;
         return WorkspaceResources.YamlFiles(folder).FirstOrDefault(p => p != standard && ContainsManifest(p)) ?? standard;
     }
@@ -441,7 +446,7 @@ public static class Workspaces
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) when (!File.Exists(Path.Combine(folder, WorkspaceFileName))) { return null; }
         // One workspace's broken file must not hide the others: it is listed, and says what is wrong.
-        catch (YamlDotNet.Core.YamlException e) { return new(id, $"{id} ({WorkspaceFileName} does not load: line {e.Start.Line})", folder) { RepositoryRoot = repository }; }
+        catch (YamlDotNet.Core.YamlException) { return new(id, $"{id} (workspace does not load)", folder) { RepositoryRoot = repository }; }
     }
 
     internal static List<string> ListedBoards(string folder)
@@ -452,10 +457,12 @@ public static class Workspaces
 
     private static WorkspaceYaml ReadFile(string folder)
     {
-        var documents = WorkspaceResources.Split(BoardDefinition.ReadText(ManifestPath(folder)));
-        var matches = documents.Where(WorkspaceResources.IsWorkspace).ToArray();
-        if (matches.Length != 1) throw new YamlDotNet.Core.YamlException("Expected one Workspace document in the workspace manifest.");
-        var workspace = Reader.Deserialize<WorkspaceYaml>(matches[0]) ?? throw new YamlDotNet.Core.YamlException("Missing Workspace.");
+        var path = ManifestPath(folder);
+        var matches = WorkspaceResources.Sources(path).Where(d => d.Read(WorkspaceResources.IsWorkspace)).ToArray();
+        if (matches.Length != 1) throw new YamlDotNet.Core.YamlException($"{Path.GetFileName(path)}: Expected one Workspace document. Check kind: Workspace.");
+        var workspace = matches[0].Read(text => Reader.Deserialize<WorkspaceYaml>(text)) ?? throw new YamlDotNet.Core.YamlException("Missing Workspace.");
+        if (workspace.Boards.Any(string.IsNullOrWhiteSpace))
+            throw new YamlDotNet.Core.YamlException($"{matches[0].File}: Use a board ID for each item in boards.");
         if (workspace.Kind != "Workspace") throw new YamlDotNet.Core.YamlException("Expected kind: Workspace.");
         return workspace;
     }

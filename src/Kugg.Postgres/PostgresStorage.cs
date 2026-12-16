@@ -33,6 +33,17 @@ internal sealed class PostgresStorage : ISharedStorage, IDisposable
         }
     }
 
+    // A pre-upgrade inspection must never initialize a new database or bind a new home.
+    internal static IEnumerable<(string Workspace, string Board, Card Job)> InspectCards(string connection)
+    {
+        using var storage = new PostgresStorage(connection);
+        using var db = storage.Connect();
+        db.VerifyInstallation();
+        foreach (var key in db.Entries.Where(e => !e.Receipt).Select(e => new { e.Workspace, e.Board }).Distinct().ToList())
+            foreach (var job in storage.Open(key.Workspace, key.Board).Read().Jobs)
+                yield return (key.Workspace, key.Board, job);
+    }
+
     internal CardDatabase Connect() => _contexts.CreateDbContext();
     public IBoardStorage Open(string workspace, string board) => new PostgresBoard(this, workspace, board);
 

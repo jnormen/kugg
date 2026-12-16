@@ -156,7 +156,7 @@ public sealed class McpCardTests : IDisposable
         await using var dashboard = await McpDashboard.StartAsync(Repo, agent);
 
         // Act: the CLI creates the card and does nothing more.
-        var turn = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["request"] = "Write a greeting", ["cli"] = "codex" });
+        var turn = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Write a greeting", ["cli"] = "codex" });
         var sut = await EndedAsync(turn.GetProperty("card").GetString()!);
 
         // Assert: the dashboard's own agent ran the card.
@@ -175,7 +175,7 @@ public sealed class McpCardTests : IDisposable
         await using var dashboard = await McpDashboard.StartAsync(Repo, agent);
 
         // Act
-        var turn = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["request"] = "Write a greeting" });
+        var turn = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Write a greeting" });
         var card = turn.GetProperty("card").GetString()!;
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var held = await TurnAsync(dashboard, card, seconds: 1);
@@ -199,7 +199,7 @@ public sealed class McpCardTests : IDisposable
         var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var agent = new TestAgent(("# Greeting\n\n## Summary\n\nWrote the friendly greeting.\n", "completed")) { Hold = hold.Task };
         await using var dashboard = await McpDashboard.StartAsync(Repo, agent);
-        var created = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["request"] = "Write a greeting" });
+        var created = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Write a greeting" });
         var card = created.GetProperty("card").GetString()!;
         var cancellation = TestContext.Current.CancellationToken;
         await agent.Started.WaitAsync(cancellation);
@@ -253,7 +253,7 @@ public sealed class McpCardTests : IDisposable
     {
         await RepositoryAsync("  - outcome: completed\n    to: done\n");
         await using var dashboard = await McpDashboard.StartAsync(Repo, new TestAgent(Completed));
-        var created = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["request"] = "Write a greeting" });
+        var created = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Write a greeting" });
         var card = created.GetProperty("card").GetString()!;
 
         var turn = await CallAsync(dashboard.Client, "wait_card", new()
@@ -275,7 +275,7 @@ public sealed class McpCardTests : IDisposable
         var agent = new TestAgent(("# Greeting\n\n## Summary\n\nWrote the friendly greeting.\n", "completed")) { Hold = hold.Task };
         await using var dashboard = await McpDashboard.StartAsync(Repo, agent);
 
-        var turn = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["request"] = "Write a greeting" });
+        var turn = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Write a greeting" });
         var card = turn.GetProperty("card").GetString()!;
         await agent.Started.WaitAsync(TestContext.Current.CancellationToken);
 
@@ -315,7 +315,7 @@ public sealed class McpCardTests : IDisposable
         await using var dashboard = await McpDashboard.StartAsync(Repo, new TestAgent(Asks), firstLook: 20);
 
         // Act
-        var turn = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["request"] = "Pick a colour" });
+        var turn = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Pick a colour" });
 
         // Assert
         Assert.Equal(("waiting", "Which colour should it be?"), (turn.GetProperty("status").GetString(), turn.GetProperty("question").GetString()!.Trim()));
@@ -329,7 +329,7 @@ public sealed class McpCardTests : IDisposable
         await using var dashboard = await McpDashboard.StartAsync(Repo);
 
         // Act
-        var created = await dashboard.Client.CallToolAsync("create_card", new Dictionary<string, object?> { ["board"] = BoardId, ["request"] = "Write a greeting", ["cli"] = "cursor" }, cancellationToken: TestContext.Current.CancellationToken);
+        var created = await dashboard.Client.CallToolAsync("create_card", new Dictionary<string, object?> { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Write a greeting", ["cli"] = "cursor" }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: no card is left on the board.
         Assert.True(created.IsError);
@@ -405,7 +405,7 @@ public sealed class McpCardTests : IDisposable
         await using var dashboard = await McpDashboard.StartAsync(Repo, agent);
 
         // Act
-        var turn = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["request"] = "Write a greeting" });
+        var turn = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Write a greeting" });
         var card = turn.GetProperty("card").GetString()!;
         var moved = await SettledAsync(dashboard, card);
 
@@ -424,7 +424,7 @@ public sealed class McpCardTests : IDisposable
         await RepositoryAsync("  - outcome: PASS\n    when: The colour is chosen.\n    to: done\n");
         var agent = new TestAgent(Asks, Passes);
         await using var dashboard = await McpDashboard.StartAsync(Repo, agent);
-        var first = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["request"] = "Pick a colour" });
+        var first = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Pick a colour" });
         var card = first.GetProperty("card").GetString()!;
 
         // Act: the wait says what the card asks; the answer comes from the page or from the CLI.
@@ -457,7 +457,7 @@ public sealed class McpCardTests : IDisposable
         var hold = new TaskCompletionSource();
         var agent = new TestAgent(Asks) { Hold = hold.Task };
         await using var dashboard = await McpDashboard.StartAsync(Repo, agent);
-        var first = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["request"] = "Pick a colour" });
+        var first = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Pick a colour" });
         var card = first.GetProperty("card").GetString()!;
         using var http = new HttpClient();
 
@@ -485,7 +485,7 @@ public sealed class McpCardTests : IDisposable
         var hold = new TaskCompletionSource();
         var agent = new TestAgent(Completed) { Hold = hold.Task };
         await using var dashboard = await McpDashboard.StartAsync(Repo, agent);
-        var first = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["request"] = "Write a greeting" });
+        var first = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Write a greeting" });
         var card = first.GetProperty("card").GetString()!;
         await agent.Started.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
         await OnThePageAsync(dashboard, new { workspace = BoardId, job = card, visit = Stored(card).Progress.Visit, answer = "", stop = true });
@@ -564,13 +564,35 @@ public sealed class McpCardTests : IDisposable
     }
 
     [Fact]
+    public async Task TakeoverAcceptsTheFirstRemoteOfTheSameCheckout()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await RepositoryAsync("  - outcome: completed\n    to: done\n");
+        var id = await Cards.CreateAsync(new(Repo, Key, "Write a greeting")
+            { AwaitingTakeover = true, Source = ColumnTrigger.Mcp }, token);
+        Assert.Equal(Repo, Stored(id).Repo);
+        var git = new GitCli(new ProcessRunner());
+        var remote = Path.Combine(_root, "origin.git");
+        Assert.True((await git.RunAsync(Repo, $"clone --bare . \"{remote}\"", token)).Succeeded);
+        Assert.True((await git.RunAsync(Repo, $"remote add origin \"{remote}\"", token)).Succeeded);
+        await using var dashboard = await McpDashboard.StartAsync(Repo, new TestAgent(Completed));
+        await CallAsync(dashboard.Client, "take_over_card", new()
+        {
+            ["board"] = BoardId, ["card"] = id, ["repo"] = Repo, ["cli"] = "claude",
+        });
+        var card = await EndedAsync(id);
+        Assert.Equal("done", card.Stage);
+        Assert.Equal(RepoAddress.Of(Repo), card.Repo);
+    }
+
+    [Fact]
     public async Task TakeOverCard_AppliesInstructionsAndDiscardsUnfinishedWork()
     {
         await RepositoryAsync("  - outcome: completed\n    to: done\n");
         var hold = new TaskCompletionSource();
         var agent = new TestAgent(Completed) { Hold = hold.Task, Tool = "claude" };
         await using var dashboard = await McpDashboard.StartAsync(Repo, agent);
-        var created = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["request"] = "Write a greeting" });
+        var created = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Write a greeting" });
         var card = created.GetProperty("card").GetString()!;
         await agent.Started.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
         var worktree = agent.Ran[0].WorkingDirectory;
@@ -610,7 +632,7 @@ public sealed class McpCardTests : IDisposable
         // Arrange
         await RepositoryAsync("  - outcome: PASS\n    when: The colour is chosen.\n    to: done\n");
         await using var dashboard = await McpDashboard.StartAsync(Repo, new TestAgent(Asks));
-        var first = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["request"] = "Pick a colour" });
+        var first = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Pick a colour" });
         var card = first.GetProperty("card").GetString()!;
         await SettledAsync(dashboard, card);
 

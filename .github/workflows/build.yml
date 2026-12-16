@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       full_browser_tests:
-        description: Run the full Chrome suite
+        description: Run the full Chrome and WebKit suites
         type: boolean
         default: false
 
@@ -99,6 +99,26 @@ jobs:
         run: |
           echo "[Download test packages]($ARTIFACT_URL) · 30 days" >> "$GITHUB_STEP_SUMMARY"
 
+  webkit:
+    name: WebKit on macOS
+    if: inputs.full_browser_tests || startsWith(github.ref, 'refs/tags/v') || (github.repository == 'jnormen/kugg' && github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+      - name: Check WebKit before publishing
+        env:
+          FULL_BROWSER_TESTS: ${{ inputs.full_browser_tests || startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          mode=-BrowserSmoke
+          if [[ "$FULL_BROWSER_TESTS" == true ]]; then mode=-BrowserOnly; fi
+          pwsh -NoProfile -File tools/check-kugg.ps1 "$mode"
+
   skill-scan:
     name: Skill security (advisory)
     runs-on: ubuntu-24.04
@@ -176,7 +196,7 @@ jobs:
 
   publish-server:
     if: github.repository == 'jnormen/kugg' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, server]
+    needs: [build, server, webkit]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

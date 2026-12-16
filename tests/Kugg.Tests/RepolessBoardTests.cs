@@ -1,13 +1,15 @@
 using System.Net;
 using System.Text.Json;
 using Kugg.Boards;
+using Kugg.Cli.Client;
+using Kugg.Cli.Commands;
 using Kugg.Engine;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Kugg.Tests;
 
-/// <summary>Custom enterprise boards that work without a Git repository (<c>repository: none</c>),
+/// <summary>Custom steps that work without a Git repository (<c>repository: none</c>),
 /// handoff into a repository-backed board, read-only no-push rules, and remote branch cleanup.</summary>
 public sealed class RepolessBoardTests : IDisposable
 {
@@ -40,14 +42,14 @@ public sealed class RepolessBoardTests : IDisposable
         Directory.CreateDirectory(Path.Combine(boardDir, "steps"));
         Directory.CreateDirectory(Path.Combine(boardDir, "skills", "worker"));
         File.WriteAllText(Path.Combine(boardDir, "skills", "worker", "SKILL.md"), "---\nname: worker\ndescription: Custom worker\n---\nDo the work.\n");
-        var repoLine = repositoryMode == BoardDefinition.RepositoryRequired ? "" : $"repository: {repositoryMode}\n";
+        var repoLine = repositoryMode == StepDefinition.RepositoryRequired ? "" : $"repository: {repositoryMode}\n";
         var stepRefs = string.Join(", ", steps.Select(s => $"./steps/{s.Step}.yaml"));
         File.WriteAllText(Path.Combine(boardDir, "board.yaml"),
-            $"id: {key}\nname: {key}\n{repoLine}start: {steps[0].Step}\ncolumns:\n  - name: Work\n    steps: [{stepRefs}]\n    triggers: [dashboard, mcp]\n  - name: Done\n    states: [done, failed, rejected]\n");
+            $"id: {key}\nname: {key}\nstart: {steps[0].Step}\ncolumns:\n  - name: Work\n    steps: [{stepRefs}]\n    triggers: [dashboard, mcp]\n  - name: Done\n    states: [done, failed, rejected]\n");
         foreach (var (step, to) in steps)
         {
             File.WriteAllText(Path.Combine(boardDir, "steps", $"{step}.yaml"),
-                $"id: {step}\nname: {step}\nagents:\n  - skill: worker\nroutes:\n  - outcome: completed\n    to: {to}\n");
+                $"id: {step}\nname: {step}\n{repoLine}agents:\n  - skill: worker\nroutes:\n  - outcome: completed\n    to: {to}\n");
         }
         Workspaces.AddBoard(workspace, key);
         return boardDir;
@@ -69,7 +71,7 @@ public sealed class RepolessBoardTests : IDisposable
         {
             foreach (var board in new[] { "market", "farm" })
             {
-                WriteCustomBoard(ws, board, BoardDefinition.RepositoryNone, ("pack", "sort"), ("sort", "done"));
+                WriteCustomBoard(ws, board, StepDefinition.RepositoryNone, ("pack", "sort"), ("sort", "done"));
                 WorkspaceDocuments.Export(ws, board);
             }
             var market = new BoardDraft(ws.Folder, "market");
@@ -117,7 +119,7 @@ public sealed class RepolessBoardTests : IDisposable
         WorkspaceInfo? copy = null;
         try
         {
-            var dir = WriteCustomBoard(ws, "orchard", BoardDefinition.RepositoryNone, ("pack", "sort"), ("sort", "done"));
+            var dir = WriteCustomBoard(ws, "orchard", StepDefinition.RepositoryNone, ("pack", "sort"), ("sort", "done"));
             WorkspaceDocuments.Export(ws, "orchard");
             var editor = new BoardDraft(ws.Folder, "orchard");
             var opened = editor.Open();
@@ -146,26 +148,27 @@ public sealed class RepolessBoardTests : IDisposable
     }
 
     [Fact]
-    public void BoardDefinition_RejectsUnknownRepositoryMode_And_RoundTripsNoneThroughDraft()
+    public void RepositoryBelongsOnlyToStepsAndRoundTripsThroughDraft()
     {
         var workspace = Workspaces.Create("Schema Check");
-        var dir = WriteCustomBoard(workspace, "discovery", BoardDefinition.RepositoryNone, ("research", "done"));
-
-        var loaded = BoardDefinition.Load(dir);
-        Assert.Equal(BoardDefinition.RepositoryNone, loaded.Board.Repository);
-        Assert.False(loaded.Board.UsesRepository);
-
+        var dir = WriteCustomBoard(workspace, "discovery", "required", ("research", "done"));
+        var path = Path.Combine(dir, "steps", "research.yaml");
+        var original = File.ReadAllText(path);
+        Assert.Equal("required", BoardDefinition.Load(dir).Steps["research"].Repository);
+        File.AppendAllText(path, "repository: maybe\n");
+        Assert.Contains("repository", Assert.Throws<InvalidDataException>(() => BoardDefinition.Load(dir)).Message);
+        File.WriteAllText(path, original + "repository: none\n");
         var draft = new BoardDraft(workspace.Folder, "discovery");
         var state = draft.Open();
-        Assert.Equal(BoardDefinition.RepositoryNone, state.Model.Repository);
-        Assert.Contains("repository: none", state.Files.Single(f => f.Path == "./board.yaml").Text);
-
-        var saved = draft.Save(state.Base, state.Model with { Repository = BoardDefinition.RepositoryRequired });
+        var step = Assert.Single(state.Model.Steps).Step;
+        Assert.Equal("none", step.Repository);
+        step.Repository = "optional";
+        var saved = draft.Save(state.Base, state.Model);
         Assert.DoesNotContain("repository:", saved.Files.Single(f => f.Path == "./board.yaml").Text);
+        Assert.Contains("repository: optional", saved.Files.Single(f => f.Path.EndsWith("research.yaml", StringComparison.Ordinal)).Text);
 
-        File.WriteAllText(Path.Combine(dir, "board.yaml"), File.ReadAllText(Path.Combine(dir, "board.yaml")).Replace("repository: none", "repository: maybe"));
-        var ex = Assert.Throws<InvalidDataException>(() => BoardDefinition.Load(dir));
-        Assert.Contains("repository", ex.Message);
+        File.AppendAllText(Path.Combine(dir, "board.yaml"), "repository: none\n");
+        Assert.Contains("repository", Assert.Throws<InvalidDataException>(() => BoardDefinition.Load(dir)).Message);
     }
 
     private sealed class Regrant(StepAssignment original, string? change) : HttpMessageHandler
@@ -196,7 +199,7 @@ public sealed class RepolessBoardTests : IDisposable
     {
         var token = TestContext.Current.CancellationToken;
         var workspace = Workspaces.Create("New grant");
-        WriteCustomBoard(workspace, "garden", BoardDefinition.RepositoryNone, ("pack", "done"));
+        WriteCustomBoard(workspace, "garden", StepDefinition.RepositoryNone, ("pack", "done"));
         var id = await Cards.CreateAsync(new(workspace.Folder, "garden", "Pick fruit") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
         var job = CardStore.Runtime(workspace.Folder, "garden").Board.Find(id)!;
         var assignment = new StepAssignment("same-work", workspace.Id, workspace.Name, "garden", "garden",
@@ -227,7 +230,7 @@ public sealed class RepolessBoardTests : IDisposable
         var workspace = Workspaces.Create("Fruit " + Guid.NewGuid().ToString("N"));
         try
         {
-            var dir = WriteCustomBoard(workspace, "garden", BoardDefinition.RepositoryNone, ("pack", "done"));
+            var dir = WriteCustomBoard(workspace, "garden", StepDefinition.RepositoryNone, ("pack", "done"));
             var step = Path.Combine(dir, "steps", "pack.yaml");
             File.AppendAllText(step, "retainBranch: true\ninstructions: ./instructions/packing.md\n");
             Directory.CreateDirectory(Path.Combine(dir, "instructions"));
@@ -285,7 +288,7 @@ public sealed class RepolessBoardTests : IDisposable
     {
         var token = TestContext.Current.CancellationToken;
         var workspace = Workspaces.Create("Plants");
-        var dir = WriteCustomBoard(workspace, "garden", BoardDefinition.RepositoryNone, ("pick", "sort"), ("sort", "pack"), ("pack", "done"));
+        var dir = WriteCustomBoard(workspace, "garden", StepDefinition.RepositoryNone, ("pick", "sort"), ("sort", "pack"), ("pack", "done"));
         File.AppendAllText(Path.Combine(dir, "board.yaml"), "maxCostUsd: 4\n");
         var id = await Cards.CreateAsync(new(workspace.Folder, "garden", "Pick fruit") { Tool = "codex", Source = ColumnTrigger.Dashboard }, token);
         var store = CardStore.Runtime(workspace.Folder, "garden");
@@ -310,7 +313,7 @@ public sealed class RepolessBoardTests : IDisposable
     {
         var token = TestContext.Current.CancellationToken;
         var workspace = Workspaces.Create("Fruit selection");
-        var dir = WriteCustomBoard(workspace, "garden", BoardDefinition.RepositoryNone, ("pick", "done"));
+        var dir = WriteCustomBoard(workspace, "garden", StepDefinition.RepositoryNone, ("pick", "done"));
         File.AppendAllText(Path.Combine(dir, "board.yaml"), "maxCostUsd: 4\nmaxVisits: 2\n");
         var id = await Cards.CreateAsync(new(workspace.Folder, "garden", "Pick fruit") { Tool = "codex", Source = ColumnTrigger.Dashboard }, token);
         var store = CardStore.Runtime(workspace.Folder, "garden");
@@ -339,7 +342,7 @@ public sealed class RepolessBoardTests : IDisposable
     {
         var token = TestContext.Current.CancellationToken;
         var workspace = Workspaces.Create("Field notes");
-        WriteCustomBoard(workspace, "garden", BoardDefinition.RepositoryNone, ("gather-and-sort", "label"), ("label", "done"));
+        WriteCustomBoard(workspace, "garden", StepDefinition.RepositoryNone, ("gather-and-sort", "label"), ("label", "done"));
         var id = await Cards.CreateAsync(new(workspace.Folder, "garden", "Label plants") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
         var store = CardStore.Runtime(workspace.Folder, "garden");
         var calls = 0;
@@ -361,7 +364,7 @@ public sealed class RepolessBoardTests : IDisposable
     {
         var token = TestContext.Current.CancellationToken;
         var workspace = Workspaces.Create("Orchard");
-        WriteCustomBoard(workspace, "fruit", BoardDefinition.RepositoryNone, ("pick-and-pack", "done"));
+        WriteCustomBoard(workspace, "fruit", StepDefinition.RepositoryNone, ("pick-and-pack", "done"));
         var id = await Cards.CreateAsync(new(workspace.Folder, "fruit", "Pick apples") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
         var store = CardStore.Runtime(workspace.Folder, "fruit");
         var card = store.Board.UpdateJob(id, job => job.Owner = new(1, DateTime.UtcNow, "retired-host"));
@@ -381,7 +384,7 @@ public sealed class RepolessBoardTests : IDisposable
         var token = TestContext.Current.CancellationToken;
         Directory.CreateDirectory(_root);
         var workspace = Workspaces.Create("Enterprise Discovery");
-        WriteCustomBoard(workspace, "discovery", BoardDefinition.RepositoryNone, ("research", "synthesize"), ("synthesize", "done"));
+        WriteCustomBoard(workspace, "discovery", StepDefinition.RepositoryNone, ("research", "synthesize"), ("synthesize", "done"));
         var boardId = $"{workspace.Id}/discovery";
 
         await using var dashboard = await McpDashboard.StartAsync(workspace.Folder, runnerLease: TimeSpan.FromMinutes(1));
@@ -435,14 +438,140 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.Equal("Market insight from step 1", seenFromStep1);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MixedSteps_UseCallerOrPauseAtFirstRequiredStep_AndResumeSavedVersion(bool fromCheckout)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var workspace = Workspaces.Create("Studio");
+        var dir = WriteCustomBoard(workspace, "canvas", "none", ("ignore", "sketch"), ("sketch", "paint"),
+            ("paint", "describe"), ("describe", "frame"), ("frame", "done"));
+        void Mode(string step, string mode)
+        {
+            var path = Path.Combine(dir, "steps", step + ".yaml");
+            File.WriteAllText(path, File.ReadAllText(path).Replace("repository: none", $"repository: {mode}"));
+        }
+        Mode("ignore", "required\ndisabled: true");
+        Mode("sketch", "optional");
+        Mode("paint", "required");
+        Mode("frame", "optional");
+        File.AppendAllText(Path.Combine(dir, "skills", "worker", "SKILL.md"), "Git inputs [{{repo_root}}|{{branch}}|{{base}}]\n");
+        var repo = Directory.CreateDirectory(Path.Combine(_root, "studio")).FullName;
+        var git = new GitCli(new ProcessRunner());
+        foreach (var cmd in new[] { "init -q -b main", "config user.name Test", "config user.email test@example.com",
+            "commit -q --allow-empty -m base", "branch alternate" })
+            Assert.True((await git.RunAsync(repo, cmd, token)).Succeeded, cmd);
+        WorkspaceRepos.Add(workspace, repo);
+        var visits = new List<(string Repo, string Branch, string Base, string Prompt)>();
+        var agent = new WorkspaceAgent((opts, _) =>
+        {
+            visits.Add((opts.Environment["KUGG_REPO"], opts.Environment["KUGG_BRANCH"], opts.Environment["KUGG_BASE"],
+                File.ReadAllText(opts.PromptFile)));
+            return Task.FromResult(("Artwork", "completed"));
+        });
+        var store = CardStore.Runtime(workspace.Folder, "canvas");
+        var args = new Dictionary<string, object?> { ["board"] = workspace.Id + "/canvas", ["request"] = "Create artwork", ["cli"] = "claude" };
+        if (fromCheckout)
+        {
+            args["repo"] = repo;
+            args["baseBranch"] = "alternate";
+        }
+        // The server itself has a checkout, even when the caller supplied none.
+        await using (var dashboard = await McpDashboard.StartAsync(repo, agents: agent, ownRunner: true, firstLook: 10))
+        {
+            var result = await dashboard.Client.CallToolAsync("create_card", args, cancellationToken: token);
+            Assert.NotEqual(true, result.IsError);
+        }
+        if (!fromCheckout)
+        {
+            var waiting = Assert.Single(store.Board.Read().Jobs);
+            Assert.Equal((Stage.NeedsHuman, "paint", null), (waiting.Stage, waiting.AwaitingRepositoryAt, waiting.Repo));
+            Assert.Null(waiting.Assignment);
+            Assert.Single(visits);
+            Mode("describe", "required"); // A restart must use the original snapshot.
+            await using var restarted = await McpDashboard.StartAsync(repo, agents: agent, ownRunner: true, firstLook: 10);
+            var result = await restarted.Client.CallToolAsync("answer_card", new Dictionary<string, object?>
+            {
+                ["board"] = workspace.Id + "/canvas", ["card"] = waiting.Id, ["answer"] = repo, ["visit"] = waiting.Progress.Visit,
+            }, cancellationToken: token);
+            Assert.NotEqual(true, result.IsError);
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            while (store.Board.Find(waiting.Id)?.Ended == null && DateTime.UtcNow < deadline)
+                await Task.Delay(50, token);
+        }
+        var card = Assert.Single(store.Board.Read().Jobs);
+        Assert.True(card.Stage == "done", card.Note);
+        Assert.Equal(repo, card.Repo);
+        Assert.Equal(fromCheckout ? "alternate" : "main", card.Base);
+        Assert.Equal(4, visits.Count);
+        for (var i = 0; i < visits.Count; i++)
+        {
+            var useGit = i == 0 ? fromCheckout : i != 2;
+            var visit = visits[i];
+            Assert.Equal(useGit ? (repo, card.Branch, card.Base) : ("", "", ""), (visit.Repo, visit.Branch, visit.Base));
+            Assert.Equal(!useGit, visit.Prompt.Contains("Git inputs [||]", StringComparison.Ordinal));
+            Assert.Equal(useGit ? card.Worktree : Path.Combine(store.JobDirectory(card.Id), "workspace"), agent.WorkingDirectories[i]);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TakeoverAndRepositoryAnswerFollowTheCardAcrossBoards(bool fromCheckout)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var workspace = Workspaces.Create("Stages");
+        WriteCustomBoard(workspace, "ideas", "none", ("draw", "workspace/craft"));
+        WriteCustomBoard(workspace, "craft", "required", ("shape", "done"));
+        var repo = Directory.CreateDirectory(Path.Combine(_root, "craft")).FullName;
+        var git = new GitCli(new ProcessRunner());
+        foreach (var cmd in new[] { "init -q -b trunk", "config user.name Test", "config user.email test@example.com", "commit -q --allow-empty -m base" })
+            Assert.True((await git.RunAsync(repo, cmd, token)).Succeeded, cmd);
+        WorkspaceRepos.Add(workspace, repo);
+        var id = await Cards.CreateAsync(new(workspace.Folder, "ideas", "A bowl")
+            { AwaitingTakeover = true, Source = ColumnTrigger.Dashboard }, token);
+        // The receiving board has a different card with the very same local ID.
+        var other = await Cards.CreateAsync(new(workspace.Folder, "craft", "A bowl")
+            { AwaitingTakeover = true, Source = ColumnTrigger.Dashboard }, token);
+        Assert.Equal(id, other);
+        var agent = new WorkspaceAgent((_, _) => Task.FromResult(("Bowl", "completed")));
+        await using var server = await McpDashboard.StartAsync(repo, agents: agent, ownRunner: true, firstLook: 10);
+        var result = await server.Client.CallToolAsync("take_over_card", new Dictionary<string, object?>
+        {
+            ["board"] = workspace.Id + "/ideas", ["card"] = id, ["repo"] = fromCheckout ? repo : null, ["cli"] = "claude",
+        }, cancellationToken: token);
+        Assert.NotEqual(true, result.IsError);
+        var store = CardStore.Runtime(workspace.Folder, "ideas");
+        if (!fromCheckout)
+        {
+            var waiting = store.Board.Find(id)!;
+            Assert.Equal("shape", waiting.AwaitingRepositoryAt);
+            var answer = await server.Client.CallToolAsync("answer_card", new Dictionary<string, object?>
+            {
+                ["board"] = workspace.Id + "/craft", ["card"] = id + "~ideas", ["answer"] = repo,
+                ["visit"] = waiting.Progress.Visit,
+            }, cancellationToken: token);
+            Assert.NotEqual(true, answer.IsError);
+        }
+        Assert.True(CardStore.Runtime(workspace.Folder, "craft").Board.Find(other)!.AwaitingTakeover);
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (store.Board.Find(id)?.Ended == null && DateTime.UtcNow < deadline)
+            await Task.Delay(50, token);
+        var card = store.Board.Find(id)!;
+        Assert.Equal(("done", repo, "trunk"), (card.Stage, card.Repo, card.Base));
+        Assert.NotNull(card.Worktree);
+        Assert.Equal([Path.Combine(store.JobDirectory(id), "workspace"), card.Worktree], agent.WorkingDirectories);
+    }
+
     [Fact]
     public async Task HandoffFromRepolessBoardToGitBoard_WaitsForRepository_Then_RunsInAssignedRepo()
     {
         var token = TestContext.Current.CancellationToken;
         Directory.CreateDirectory(_root);
         var workspace = Workspaces.Create("Discovery To Code");
-        WriteCustomBoard(workspace, "discovery", BoardDefinition.RepositoryNone, ("analyze", "workspace/delivery"));
-        WriteCustomBoard(workspace, "delivery", BoardDefinition.RepositoryRequired, ("build", "done"));
+        WriteCustomBoard(workspace, "discovery", StepDefinition.RepositoryNone, ("analyze", "workspace/delivery"));
+        WriteCustomBoard(workspace, "delivery", StepDefinition.RepositoryRequired, ("build", "done"));
 
         // Create a git repository separately (not initially added to the workspace so the handoff pauses to ask).
         var repo = Path.Combine(_root, "service");
@@ -574,16 +703,20 @@ public sealed class RepolessBoardTests : IDisposable
     [InlineData("merged", null, true, false)]
     [InlineData("done", "done", true, true)]
     [InlineData("done", null, false, null)]
-    public async Task HeadlessServer_CleansUpAndSyncsOnlyTheConfiguredTerminalState(string terminal, string? setting, bool sync, bool? retain)
+    [InlineData("done", "done", true, false, "approval")]
+    [InlineData("done", "done", true, false, "summary")]
+    public async Task HeadlessServer_CleansUpAndSyncsOnlyTheConfiguredTerminalState(string terminal, string? setting, bool sync, bool? retain, string? finish = null)
     {
         var token = TestContext.Current.CancellationToken;
         Directory.CreateDirectory(_root);
         var workspace = Workspaces.Create("Headless " + Guid.NewGuid().ToString("N"));
-        var folder = WriteCustomBoard(workspace, "delivery", BoardDefinition.RepositoryRequired, ("pack", "ship"), ("ship", terminal));
+        var folder = WriteCustomBoard(workspace, "delivery", StepDefinition.RepositoryRequired, ("pack", "ship"), ("ship", terminal));
         var manifest = Path.Combine(folder, "board.yaml");
         File.WriteAllText(manifest, File.ReadAllText(manifest).Replace("states: [done,", $"states: [{terminal},"));
         var pack = Path.Combine(folder, "steps", "pack.yaml");
         var ship = Path.Combine(folder, "steps", "ship.yaml");
+        if (finish == "approval") File.AppendAllText(ship, "    approval: {mode: always, question: 'Accept delivery?'}\n");
+        if (finish == "summary") File.AppendAllText(ship, "repository: none\n");
         if (retain.HasValue)
         {
             File.AppendAllText(pack, "retainBranch: false\n");
@@ -623,12 +756,15 @@ public sealed class RepolessBoardTests : IDisposable
         string? runnerWorktree = null;
         var agent = new WorkspaceAgent(async (opts, ct) =>
         {
+            if (finish == "summary" && step == 1) return ("Summary", "completed");
             runnerWorktree = opts.WorkingDirectory;
             if (Interlocked.Increment(ref step) == 1)
             {
                 await File.WriteAllTextAsync(Path.Combine(opts.WorkingDirectory, "out.txt"), "built", ct);
                 Assert.True((await git.RunAsync(opts.WorkingDirectory, "add out.txt", ct)).Succeeded);
                 Assert.True((await git.RunAsync(opts.WorkingDirectory, "commit -m built", ct)).Succeeded);
+                if (finish == "summary")
+                    Assert.True((await git.RunAsync(opts.WorkingDirectory, "push origin HEAD:refs/heads/main", ct)).Succeeded);
             }
             else
             {
@@ -637,7 +773,8 @@ public sealed class RepolessBoardTests : IDisposable
             }
             return ("OK", "completed");
         });
-        var runner = new RemoteRunner(http, dashboard.Server.Url, new ProcessRunner(), NullLogger.Instance)
+        using var log = new RecordingLogger();
+        var runner = new RemoteRunner(http, dashboard.Server.Url, new ProcessRunner(), log)
         {
             Agents = _ => agent, Clis = ["claude"], Checkouts = [runnerRepo], PulseEvery = TimeSpan.FromMilliseconds(100),
         };
@@ -649,7 +786,25 @@ public sealed class RepolessBoardTests : IDisposable
 
         // Run step 2: card finishes -> headless server enqueues cleanup -> next poll drains it.
         Assert.True(await runner.RunOnceAsync(20, token));
-        await running.WaitAsync(TimeSpan.FromSeconds(15), token);
+        if (finish == "approval")
+        {
+            Assert.Equal(2, await running.WaitAsync(TimeSpan.FromSeconds(15), token));
+            var paused = CardStore.Runtime(workspace.Folder, "delivery").Board.Find(cardId)!;
+            Assert.Equal(Stage.NeedsHuman, paused.Stage);
+            running = Cards.ExecuteAsync(new(workspace.Folder, "delivery", cardId)
+            {
+                Steps = dashboard.Server.Queue, Answer = "Approved", Guard = new(paused.Progress.Visit, null)
+            }, TextWriter.Null, _ => { }, token);
+        }
+        try { await running.WaitAsync(TimeSpan.FromSeconds(15), token); }
+        catch (TimeoutException)
+        {
+            var stalled = CardStore.Runtime(workspace.Folder, "delivery").Board.Find(cardId)!;
+            var output = TestContext.Current.TestOutputHelper;
+            output?.WriteLine($"Stage {stalled.Stage}, visit {stalled.Progress.Visit}, attempt {stalled.Assignment?.Attempt}, calls {step}");
+            foreach (var entry in log.Entries) output?.WriteLine($"{entry.Message} {entry.Error}");
+            throw;
+        }
         var delivered = Path.Combine(runnerRepo, "out.txt");
         Assert.False(File.Exists(delivered));
         var draft = Path.Combine(runnerRepo, "notes.txt");
@@ -672,26 +827,59 @@ public sealed class RepolessBoardTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(true, "none")]
+    [InlineData(false, "optional")]
+    public async Task CliOutsideWorkspaceCreatesAnUnboundCard(bool local, string mode)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var workspace = Workspaces.Create("Orchard " + Guid.NewGuid().ToString("N"));
+        WriteCustomBoard(workspace, "garden", mode, ("observe", "done"));
+        var agent = new WorkspaceAgent((_, _) => Task.FromResult(("Observed", "completed")));
+        await using var dashboard = await McpDashboard.StartAsync(workspace.Folder, local ? agent : null,
+            runnerLease: TimeSpan.FromMinutes(2), ownRunner: local, firstLook: local ? 5 : 0);
+        using var http = new HttpClient();
+        var client = new KuggServerClient(http, dashboard.Server.Url);
+        var boards = await client.GetBoardsAsync(cancellationToken: token);
+        var board = boards.SafeRepos.Single(b => b.Id == $"{workspace.Id}/garden");
+        var request = RunCommand.BuildCreateRequest(board, "Observe", new RunSettings { Cli = "claude" },
+            new("/elsewhere", "https://example.com/unrelated.git", "topic", local ? null : "Pat"));
+        var turn = await client.CreateCardAsync(request, token);
+        var job = CardStore.Runtime(workspace.Folder, "garden").Board.Find(turn.Card)!;
+        Assert.Null(job.Repo);
+        Assert.True(string.IsNullOrEmpty(job.Base));
+        if (local) Assert.Equal("done", job.Stage);
+        else Assert.Equal("Pat", job.StartedBy);
+    }
+
     [Fact]
     public async Task McpCreateCard_OnRepolessBoard_WorksWithOwnRunner_And_PreservesStarterWithoutRepo()
     {
         var token = TestContext.Current.CancellationToken;
         Directory.CreateDirectory(_root);
         var workspace = Workspaces.Create("Zero Git Workspace");
-        WriteCustomBoard(workspace, "discovery", BoardDefinition.RepositoryNone, ("analyze", "done"));
+        WriteCustomBoard(workspace, "discovery", StepDefinition.RepositoryNone, ("analyze", "done"));
         var boardId = $"{workspace.Id}/discovery";
 
         var agent = new WorkspaceAgent((_, _) => Task.FromResult(("Discovery complete", "completed")));
-        await using var dashboard = await McpDashboard.StartAsync(workspace.Folder, agents: agent, ownRunner: true, firstLook: 5);
+        await using var dashboard = await McpDashboard.StartAsync(workspace.Folder, agents: agent, ownRunner: true, firstLook: 0);
 
-        // 1. list_boards reports usesRepository: false
+        // 1. Only the step describes its Git requirement.
         var boardsResult = await dashboard.Client.CallToolAsync("list_boards", new Dictionary<string, object?>(), cancellationToken: token);
         var boardsJson = string.Concat(boardsResult.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(b => b.Text));
         using (var doc = JsonDocument.Parse(boardsJson))
         {
             var entry = doc.RootElement.EnumerateArray().Single(e => e.GetProperty("id").GetString() == boardId);
-            Assert.False(entry.GetProperty("usesRepository").GetBoolean());
+            Assert.False(entry.TryGetProperty("usesRepository", out _));
+            Assert.False(entry.TryGetProperty("repository", out _));
+            Assert.Equal(workspace.Id, entry.GetProperty("workspace").GetString());
         }
+        var detail = await dashboard.Client.CallToolAsync("get_step", new Dictionary<string, object?>
+        {
+            ["board"] = boardId, ["step"] = "analyze",
+        }, cancellationToken: token);
+        using var step = JsonDocument.Parse(string.Concat(detail.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(b => b.Text)));
+        Assert.Equal("none", step.RootElement.GetProperty("repository").GetString());
 
         // 2. create_card with no repo runs to completion via the unified OwnRunner.
         var created = await dashboard.Client.CallToolAsync("create_card", new Dictionary<string, object?>
@@ -717,7 +905,7 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.Null(card.Repo);
         Assert.Null(card.AwaitingRepositoryAt);
 
-        // 3. create_card with an unrelated caller repo and explicit startedBy does not fail and preserves startedBy.
+        // 3. A step without Git cannot bypass the workspace check for an explicitly supplied checkout.
         var withCallerRepo = await dashboard.Client.CallToolAsync("create_card", new Dictionary<string, object?>
         {
             ["board"] = boardId,
@@ -726,8 +914,16 @@ public sealed class RepolessBoardTests : IDisposable
             ["repo"] = "https://example.org/other-org/unrelated.git",
             ["startedBy"] = "Alice",
         }, cancellationToken: token);
-        Assert.NotEqual(true, withCallerRepo.IsError);
-        var aliceCard = store.Board.Read().Jobs.Single(j => j.Title == "Check competitor offerings");
+        Assert.True(withCallerRepo.IsError);
+        Assert.Single(store.Board.Read().Jobs);
+
+        // A named starter still owns the job while it waits for their personal runner.
+        var personal = await dashboard.Client.CallToolAsync("create_card", new Dictionary<string, object?>
+        {
+            ["board"] = boardId, ["request"] = "Personal research", ["cli"] = "claude", ["startedBy"] = "Alice",
+        }, cancellationToken: token);
+        Assert.NotEqual(true, personal.IsError);
+        var aliceCard = store.Board.Read().Jobs.Single(j => j.Title == "Personal research");
         Assert.Equal("Alice", aliceCard.StartedBy);
         Assert.Null(aliceCard.Repo);
         Assert.Null(aliceCard.AwaitingRepositoryAt);
@@ -739,7 +935,7 @@ public sealed class RepolessBoardTests : IDisposable
         var token = TestContext.Current.CancellationToken;
         Directory.CreateDirectory(_root);
         var workspace = Workspaces.Create("Shared Team Factory");
-        WriteDisposableBoard(workspace, "delivery", BoardDefinition.RepositoryRequired, ("implement", "verify"), ("verify", "done"));
+        WriteDisposableBoard(workspace, "delivery", StepDefinition.RepositoryRequired, ("implement", "verify"), ("verify", "done"));
 
         // Bare shared origin + two completely independent developer/runner clones (cloneA and cloneB).
         var remote = Path.Combine(_root, "origin.git");
@@ -857,9 +1053,9 @@ public sealed class RepolessBoardTests : IDisposable
         var token = TestContext.Current.CancellationToken;
         Directory.CreateDirectory(_root);
         var workspace = Workspaces.Create("Full Enterprise Chain");
-        WriteDisposableBoard(workspace, "discovery", BoardDefinition.RepositoryNone, ("analyze", "workspace/dark-factory"));
-        WriteDisposableBoard(workspace, "dark-factory", BoardDefinition.RepositoryRequired, ("implement", "workspace/brownfield"));
-        WriteDisposableBoard(workspace, "brownfield", BoardDefinition.RepositoryNone, ("observe", "done"));
+        WriteDisposableBoard(workspace, "discovery", StepDefinition.RepositoryNone, ("analyze", "workspace/dark-factory"));
+        WriteDisposableBoard(workspace, "dark-factory", StepDefinition.RepositoryRequired, ("implement", "workspace/brownfield"));
+        WriteDisposableBoard(workspace, "brownfield", StepDefinition.RepositoryNone, ("observe", "done"));
 
         var remote = Path.Combine(_root, "origin.git");
         var repo = Path.Combine(_root, "checkout");
@@ -876,8 +1072,8 @@ public sealed class RepolessBoardTests : IDisposable
 
         // 1. Local server (ExternalRunnersOnly = false) handoff asks local repo list, NOT RunnerRepositoryQuestion.
         var localWs = Workspaces.Create("Local Chain");
-        WriteCustomBoard(localWs, "discovery", BoardDefinition.RepositoryNone, ("analyze", "workspace/dark-factory"));
-        WriteCustomBoard(localWs, "dark-factory", BoardDefinition.RepositoryRequired, ("implement", "done"));
+        WriteCustomBoard(localWs, "discovery", StepDefinition.RepositoryNone, ("analyze", "workspace/dark-factory"));
+        WriteCustomBoard(localWs, "dark-factory", StepDefinition.RepositoryRequired, ("implement", "done"));
         WorkspaceRepos.Add(localWs, repo);
         await using var localServer = await McpDashboard.StartAsync(localWs.Folder, ownRunner: true, runnerLease: TimeSpan.FromMinutes(1));
         Assert.False(localServer.Server.Queue.ExternalRunnersOnly);

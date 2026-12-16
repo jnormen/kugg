@@ -108,11 +108,16 @@ const FactoryRunners = (() => {
     return null
   }
 
+  function usesRepository(repo, job) {
+    const mode = repo.stepDefinitions?.[job.failedAt || job.stage]?.repository
+    return mode === 'required' || (mode === 'optional' && !!job.repo)
+  }
+
   function recoveryNote(repo, job) {
     const commit = job.publishedHead ? 'Last accepted commit ' + job.publishedHead.slice(0, 10) + '. ' : ''
     const recovery = recoveryStatus(job)
     if (recovery) return commit + recovery.text + ' Newer edits may still be local.'
-    return commit + (repo.usesRepository === false ? 'Only files reported to the server follow the card.' : 'Unpushed work stays on the original machine.')
+    return commit + (!usesRepository(repo, job) ? 'Only files reported to the server follow the card.' : 'Unpushed work stays on the original machine.')
   }
 
   function showCommand(button) {
@@ -126,7 +131,7 @@ const FactoryRunners = (() => {
     dialog.className = 'skill-editor ws-dialog resume-cli'
     dialog.setAttribute('aria-labelledby', 'resume-cli-title')
     dialog.innerHTML = '<h2 id="resume-cli-title">Resume in CLI</h2><p>On the destination computer, select the same Kugg server and enable your personal runner. Paste this into your agent CLI'
-      + (repo.usesRepository === false ? '.' : ' in the matching checkout.') + '</p>'
+      + (!usesRepository(repo, job) ? '.' : ' in the matching checkout.') + '</p>'
       + '<pre class="cli-cmd"><code>' + esc(command) + '</code></pre>'
       + '<p class="note">This attempt keeps the same owner and agent. ' + esc(recoveryNote(repo, job)) + '</p>'
       + '<form method="dialog"><footer><button type="button" class="btn primary" data-label="Copy command" autofocus>Copy command</button><button class="btn">Close</button></footer></form>'

@@ -144,7 +144,7 @@ public sealed class McpToolsTests : IDisposable
                 owners = new[] { "Test" },
                 repositories = new[] { "example.org/team/other-repo" },
                 canPublish = true,
-                waitSeconds = 5,
+                protocolVersion = RunnerLimits.ProtocolVersion, waitSeconds = 5,
             }), System.Text.Encoding.UTF8, "application/json"),
             pollStop.Token);
 
@@ -228,7 +228,7 @@ public sealed class McpToolsTests : IDisposable
         var agent = new BlockingAgent(started, hold);
         await using var dashboard = await McpDashboard.StartAsync(Repo, agents: agent);
 
-        var created = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = boardId, ["request"] = "Hold me" });
+        var created = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = boardId, ["request"] = "Hold me", ["repo"] = Repo });
         var cardId = created.GetProperty("card").GetString()!;
         await started.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
 
@@ -443,6 +443,7 @@ public sealed class McpToolsTests : IDisposable
             ["board"] = boardId,
             ["card"] = cardId,
             ["cli"] = "copilot",
+            ["repo"] = Repo,
             ["startedBy"] = "Test",
         });
         Assert.Contains(taken.GetProperty("status").GetString(), new[] { "working", "done" });
@@ -473,7 +474,7 @@ public sealed class McpToolsTests : IDisposable
         {
             var created = await CallAsync(dashboard.Client, "create_card", new()
             {
-                ["board"] = boardId, ["request"] = "Switch owner", ["cli"] = "claude"
+                ["board"] = boardId, ["request"] = "Switch owner", ["repo"] = Repo, ["cli"] = "claude"
             });
             cardId = created.GetProperty("card").GetString()!;
             await started.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);

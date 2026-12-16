@@ -414,7 +414,7 @@ public sealed class SkillCatalogTests : IDisposable
         using var http = new HttpClient();
         var token = TestContext.Current.CancellationToken;
         var created = await dashboard.Client.CallToolAsync("create_card",
-            new Dictionary<string, object?> { ["board"] = sample.BoardId, ["request"] = "Audit login flow", ["cli"] = "claude" },
+            new Dictionary<string, object?> { ["board"] = sample.BoardId, ["request"] = "Audit login flow", ["repo"] = sample.Repo, ["cli"] = "claude" },
             cancellationToken: token);
         var cardId = JsonDocument.Parse(((ModelContextProtocol.Protocol.TextContentBlock)created.Content.Single()).Text)
             .RootElement.GetProperty("card").GetString()!;

@@ -69,9 +69,9 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         CancellationToken token)
     {
         var board = BoardLayout(boardId);
-        var usesRepository = BoardIndex.Definition(board, out _)?.Board.UsesRepository ?? true;
         var starter = options.Starter(source);
-        var (root, origin) = ResolveCreateTarget(board, usesRepository, source, starter);
+        var origin = await ResolveOriginAsync(board, source, starter, token);
+        var root = board.Workspace.RepositoryRoot ?? board.Workspace.Folder;
         var tool = AgentTool(options.Cli);
         var id = await Cards.CreateAsync(new(root, board.BoardKey, request.Trim())
         {
@@ -86,27 +86,27 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         return await WaitAsync(boardId, id, FirstLook, token);
     }
 
-    private (string Root, CardRepository.Origin? Origin) ResolveCreateTarget(
-        BoardSource board, bool usesRepository, CardRepository.Origin? source, string? starter)
+    // A board can be read through any checkout in the workspace. Only the caller
+    // or a repository-bound workspace can choose the card's repository.
+    private async Task<CardRepository.Origin?> ResolveOriginAsync(
+        BoardSource board, CardRepository.Origin? source, string? starter, CancellationToken token)
     {
-        if (usesRepository && source != null)
+        CardRepository.Origin? withoutRepo = starter is { Length: > 0 } ? new("", starter, "") : null;
+        if (source == null) return withoutRepo;
+        ValidateOrigin(source);
+        var caller = Path.IsPathRooted(source.Repo) ? source.Repo : RepoAddress.Normalize(source.Repo);
+        var checkout = board.Workspace.RepositoryRoot != null || !index.VisibilityConfigured
+            ? CardRepository.CheckoutOf(caller, board.Repo.Path) : null;
+        if (checkout != null)
         {
-            ValidateOrigin(source);
-            var caller = RepoAddress.Normalize(source.Repo);
-            if (caller != board.Repo.Identity)
-                return ResolveExternalRepoTarget(board, source, caller, starter);
+            if (!WorkspaceRepos.Is(WorkspaceRepo.At(checkout), caller))
+                throw new ModelContextProtocol.McpException("The selected repository no longer matches this checkout.");
+            var local = await CardRepository.OriginAsync(checkout, token)
+                ?? throw new ModelContextProtocol.McpException("The selected checkout is no longer available.");
+            return local with { Base = source.Base.Length > 0 ? source.Base : local.Base, StartedBy = starter ?? local.StartedBy };
         }
-        return (board.Repo.Path, starter is { Length: > 0 } ? new("", starter, "") : null);
-    }
-
-    private (string Root, CardRepository.Origin? Origin) ResolveExternalRepoTarget(
-        BoardSource board, CardRepository.Origin source, string caller, string? starter)
-    {
-        if (!index.VisibilityConfigured && WorkspaceRepos.CheckoutOf(board.Workspace, caller) is { } checkout)
-            return (checkout, null);
-        // A server whose workers hold the checkouts needs no local copy: the card carries its repository's address.
         if (host.ExternalRunnersOnly && board.Workspace.RepositoryRoot == null)
-            return (board.Workspace.Folder, source with { Repo = caller, StartedBy = starter });
+            return source with { Repo = caller, StartedBy = starter };
         throw new ModelContextProtocol.McpException(
             $"{caller} is not one of {board.Workspace.Name}'s repositories on this machine. Add it under Settings › Workspaces in the dashboard, then try again.");
     }
@@ -124,9 +124,11 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         var tool = AgentTool(options.Cli);
         var starter = options.Starter(request.Source);
         var (repoId, baseBranch) = await ResolveTakeOverRepositoryAsync(card, request.Source, token);
+        RequireSameRepository(card.Board.Workspace, card.Job, repoId);
         card = await EnsureTakeOverStoppedAsync(boardId, cardId, card, token);
         await ApplyTakeOverAsync(card, new(tool, options, starter, repoId, baseBranch), token);
         card = Find(boardId, cardId);
+        if (card.Job.AwaitingRepositoryAt != null) return Turn(boardId, cardId);
         await StartAsync(card, RetryRequest(card, request.Retry, tool));
         return await WaitAsync(boardId, cardId, FirstLook, token);
     }
@@ -148,20 +150,9 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     private async Task<(string? RepoId, string? BaseBranch)> ResolveTakeOverRepositoryAsync(
         FoundCard card, CardRepository.Origin? source, CancellationToken token)
     {
-        var baseBranch = source?.Base?.Trim();
-        if (BoardIndex.Definition(card.Board, out _)?.Board.UsesRepository == false) return (null, baseBranch);
-        if (source != null)
-        {
-            ValidateOrigin(source);
-            var caller = RepoAddress.Normalize(source.Repo);
-            if (WorkspaceRepos.CheckoutOf(card.Board.Workspace, caller) != null || (host.ExternalRunnersOnly && card.Board.Workspace.RepositoryRoot == null) || caller == card.Board.Repo.Identity)
-                return (caller, baseBranch);
-            throw new ModelContextProtocol.McpException($"{caller} is not one of {card.Board.Workspace.Name}'s repositories on this machine. Add it under Settings › Workspaces or call attach_repository, then try again.");
-        }
-        if (!string.IsNullOrEmpty(card.Job.Repo)) return (null, baseBranch);
-        var detected = await CardRepository.OriginAsync(card.Board.Repo.Path, token)
-            ?? throw new ModelContextProtocol.McpException("This board uses a Git repository and the card has none yet. Pass repo (the output of 'git remote get-url origin') to attach it.");
-        return (detected.Repo, string.IsNullOrEmpty(baseBranch) ? detected.Base : baseBranch);
+        if (source == null) return (null, null);
+        var origin = await ResolveOriginAsync(card.Board, source, null, token);
+        return (origin?.Repo, origin?.Base);
     }
 
     private async Task<FoundCard> EnsureTakeOverStoppedAsync(string boardId, string cardId, FoundCard card, CancellationToken token)
@@ -184,10 +175,20 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         var found = CardStore.FindCard(card.Board.Repo.Path, card.Board.BoardKey, card.Reference)
             ?? throw new ModelContextProtocol.McpException($"No card '{card.Job.Id}' on board '{card.BoardId}'. Ask list_cards for the IDs.");
         var store = CardStore.Runtime(card.Board.Repo.Path, found.Home);
-        await store.Board.UpdateJobAsync(found.Job.Id, job => ApplyTakeOverFields(job, update), token);
+        await store.Board.UpdateJobAsync(found.Job.Id, job => ApplyTakeOverFields(card.Board.Workspace, job, update), token);
     }
 
-    private static void ApplyTakeOverFields(Card job, TakeOverUpdate update)
+    private static void RequireSameRepository(WorkspaceInfo workspace, Card job, string? repository)
+    {
+        if (repository == null || job.Repo == null || job.Repo == repository) return;
+        // A checkout registered before its first remote was identified by its local path.
+        // Only a current registration of that exact path can establish the new identity.
+        if (Path.IsPathRooted(job.Repo) && WorkspaceRepos.Of(workspace).Any(r =>
+            WorkspaceRepos.SamePath(r.Path, job.Repo) && RepoAddress.Of(r.Path) == repository)) return;
+        throw new ModelContextProtocol.McpException("This card already has a different repository.");
+    }
+
+    private static void ApplyTakeOverFields(WorkspaceInfo workspace, Card job, TakeOverUpdate update)
     {
         // A recovery point can arrive while a takeover waits for the old runner to stop.
         ValidateTakeOverEligible(job.Id, job, update.Options);
@@ -196,6 +197,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         job.TeamRuns = update.Options.Team;
         if (update.Options.Model != null) job.Progress.StartingModel = update.Options.Model;
         if (update.Starter is { Length: > 0 }) job.StartedBy = update.Starter;
+        RequireSameRepository(workspace, job, update.RepoId);
         if (update.RepoId != null) job.Repo = update.RepoId;
         if (string.IsNullOrEmpty(job.Base) && update.BaseBranch is { Length: > 0 }) job.Base = update.BaseBranch;
         ResumeAwaitingRepository(job);
@@ -285,7 +287,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         if (card.Job.Ended != null)
             throw new ModelContextProtocol.McpException($"Card '{cardId}' has left the line: it is in {card.Job.Stage}.");
         if (card.Job.AwaitingTakeover)
-            throw new ModelContextProtocol.McpException($"Card '{cardId}' has no agent CLI yet: call take_over_card with this CLI, startedBy and repo.");
+            throw new ModelContextProtocol.McpException($"Card '{cardId}' has no agent CLI yet: call take_over_card with this CLI, startedBy and any matching repository.");
         if (card.Job.Stage == Stage.NeedsHuman)
             throw new ModelContextProtocol.McpException($"Card '{cardId}' waits for an answer: use answer_card.");
         if (IsRunning(card))
@@ -303,7 +305,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         var card = Find(boardId, cardId);
         if (card.Job.Stage != Stage.NeedsHuman)
             throw new ModelContextProtocol.McpException($"Card '{cardId}' does not wait for an answer: it is in {card.Job.Stage}.");
-        await StartAsync(card, new(card.Board.Repo.Path, card.Board.BoardKey, card.Job.Id)
+        await StartAsync(card, new(card.Board.Repo.Path, card.Board.BoardKey, card.Reference)
         {
             Agents = host.Agents, Steps = host.Steps, Answer = answer, Rework = options.Rework,
             Guard = new(options.Visit ?? card.Job.Progress.Visit, null),
@@ -329,7 +331,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
             throw new ModelContextProtocol.McpException($"Card '{cardId}' is not running (stage {card.Job.Stage}). Pass cancel=true to cancel it.");
         }
         var (refused, _) = await runs.StartAsync(accepted =>
-            Cards.ExecuteAsync(new(card.Board.Repo.Path, card.Board.BoardKey, card.Job.Id)
+            Cards.ExecuteAsync(new(card.Board.Repo.Path, card.Board.BoardKey, card.Reference)
             {
                 Stop = true, Steps = host.Steps, Accepted = accepted,
             }, runs.Output, runs.ReportFailure, runs.Token));
@@ -343,7 +345,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     {
         var guard = new CardGuard(card.Job.Progress.Visit, card.Job.Stage == Stage.NeedsHuman ? null : card.Job.Updated);
         var (cancelRefused, cancelRun) = await runs.StartAsync(accepted =>
-            Cards.ExecuteAsync(new(card.Board.Repo.Path, card.Board.BoardKey, card.Job.Id)
+            Cards.ExecuteAsync(new(card.Board.Repo.Path, card.Board.BoardKey, card.Reference)
             {
                 Cancel = true, Steps = host.Steps, Guard = guard, Accepted = accepted,
             }, runs.Output, runs.ReportFailure, runs.Token));
@@ -451,7 +453,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
             _ when job.Ended != null => Says("done",
                 "The card has left the line: tell the person how it ended (stage and note). get_card lists its events and report files.", note: job.Note),
             _ when job.AwaitingTakeover => Says("waiting-for-cli",
-                "The card was created without an agent CLI and waits to be claimed. Call take_over_card with this CLI, startedBy and repo to start it.", note: job.Note),
+                "The card was created without an agent CLI and waits to be claimed. Call take_over_card with this CLI and startedBy. Supply repo only for a matching checkout when the card has none.", note: job.Note),
             _ when job.StoppedByOwner => Says(StepStatus.Stopped,
                 "The owner stopped this card on the dashboard: tell the person, and leave it stopped. Only when the person asks to run it again, "
                 + "call resume_card.", note: job.Note),

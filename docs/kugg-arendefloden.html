@@ -429,10 +429,11 @@ details{break-inside:avoid} .sim .actions,.sim button{display:none}
 <div class="grid2">
 <article class="panel pad"><div class="tag" style="background:var(--bgg);color:var(--green)">Finns i källkoden</div>
 <div class="flow"><div class="system">CLI / MCP<small>eller Jobs</small></div><div class="kugg">Kugg-kort<small>steg och rutter</small></div><div class="ops">Resultat<small>eller fråga</small></div></div>
-<p>En egen tavla med <code>repository: none</code> kan köra analys utan Git. Enterprise-mallen har Orchestrator, Bug Factory och Dark Factory. Du väljer själv tavlor, skills och regler.</p>
+<p>Ett steg med <code>repository: none</code> kan köra analys utan Git. Enterprise-mallen har Orchestrator, Bug Factory och Dark Factory. Du väljer själv tavlor, skills och regler.</p>
 <p class="rule">I <b>Jobs</b> väntar kortet på övertagande i ett CLI. Via MCP kan <code>create_card</code> starta med en ärendelänk i <code>reference</code>. En <code>mcp</code>- eller <code>dashboard</code>-trigger pekar ut startkolumnen.</p>
 <p class="rule"><b>Manuell förhandsgranskning</b> · Lägg till ett projekt under Connections och skapa en regel under Triggers → When an issue matches. Du kan också välja Create new trigger på en kolumn. Markera källorna på kolumnen och publicera. Välj repo för jobbet om det behöver Git.</p>
-<p class="rule">Vid överlämning inom en arbetsyta följer rapporter med. Om nästa tavla kräver Git kan Kugg koppla ett tillgängligt ursprungsrepo eller fråga efter det. En epic som delas upp behöver däremot separata beställningar.</p></article>
+<p class="rule">Vid överlämning inom en arbetsyta följer rapporter, valt repo och basgren med. Ett steg med <code>optional</code> använder Git om jobbet har ett repo. Ett steg med <code>required</code> frågar om repo saknas och fortsätter på samma steg efter svaret. Det är standardläget. En epic som delas upp behöver separata beställningar.</p>
+<p class="rule">För manuell redigering, se <b>Handbook → Edit YAML by hand</b>. Kör <code>kugg lint .</code> i arbetsytans mapp före omstart. Om inläsningen misslyckas visas felet i listan över arbetsytor.</p></article>
 <article class="panel pad"><div class="tag amber">Föreslagen utbyggnad</div>
 <div class="flow"><div class="system">Källsystem<small>urval</small></div><div class="person">Koppling<small>kontroller</small></div><div class="kugg">Kugg<small>starta / följ</small></div></div>
 <p>Utöka de manuella förhandsgranskningarna med automatisk pollning och en inkorg. Webhooks och schemalagd jobbstart är planerade. En ärendereferens ger inte automatiskt dubblettskydd.</p>

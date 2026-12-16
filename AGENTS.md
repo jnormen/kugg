@@ -61,7 +61,7 @@ changes.
 change ready, run `pwsh -NoProfile -File tools/check-ci.ps1` on the final tree.
 This is the same script as an ordinary GitHub Actions build. It builds Release,
 runs the non-browser tests including the Python helpers and runs the CI selection
-in stable Chrome. Run it without asking, including for embedded docs, skills,
+in the platform browser. Run it without asking, including for embedded docs, skills,
 templates and diagrams. Wait for exit code zero and check both project summaries.
 If it fails, fix the cause and rerun. If blocked, report the blocker and do not
 claim readiness. Never narrow the CI selection to make a run pass.
@@ -84,15 +84,22 @@ the full browser suite or a second browser only with explicit approval. A dashbo
 does not trigger a full run. If a push requires outstanding deep checks, explain
 the requirement and get that choice before starting them. Keep all push gates.
 
-For approved deep testing, run `pwsh -File tools/check-kugg.ps1`. For dashboard changes
-use `pwsh -File tools/check-kugg.ps1 -Dashboard`. It builds Release, runs the
-solution tests with stable Chrome and, with `-Dashboard`, runs five Edge smoke
-tests for session recovery, live updates, editing, uploads and diagram rendering.
-For browser-specific changes and before pushing dashboard changes use
-`pwsh -File tools/check-kugg.ps1 -Dashboard -FullEdge` for the complete Edge suite.
+Run one local browser per platform. Use Playwright WebKit on macOS, installed Edge
+on Windows and stable Chrome on Linux. Never fetch Edge for a Mac check. If WebKit
+is missing, build Release and install it once with
+`pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install webkit`.
+The [test guide](README.md#run-the-tests) covers local setup and release checks.
+
+For approved deep testing, run `pwsh -NoProfile -File tools/check-kugg.ps1` for the
+full solution including all browser tests, also for dashboard changes. The five
+focused checks in `-BrowserSmoke` cover session recovery, live updates, editing,
+uploads and diagram rendering. They never replace a required full run.
 In other shells use the same commands and selection as the script.
 
-Before pushing, wait for every required local check to pass, including full Edge for dashboard changes. Use [tools/pre-push](tools/pre-push) as the Git hook or run it manually on the committed HEAD if the hook is absent. It builds and tests a clean copy of each outgoing tip and verifies both packages. Never bypass a failed check. When a failure depends on test order, reproduce the triggering state in the test itself.
+Before pushing, wait for every required local check to pass, including the full
+platform browser suite for dashboard changes. GitHub Actions checks Chrome on
+Ubuntu and requires the WebKit smoke tests on macOS before publishing.
+Use [tools/pre-push](tools/pre-push) as the Git hook or run it manually on the committed HEAD if the hook is absent. It builds and tests a clean copy of each outgoing tip and verifies both packages. Never bypass a failed check. When a failure depends on test order, reproduce the triggering state in the test itself.
 
 Keep all build inputs under this solution root. The CLI, server and worker share Kugg.Core's embedded content under `src/Kugg.Core/Boards`. Place global skills in `Skills`, workspace defaults in `Guidelines` and the chat launcher in `Chat/factory`. Keep referenced files beside their skill. Check packaging with `FactoryArchitectureTests` and the consuming board tests. The Docker context and Aspire working directory are the solution root.
 

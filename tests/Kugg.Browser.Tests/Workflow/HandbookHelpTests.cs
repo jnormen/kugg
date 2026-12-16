@@ -4,6 +4,31 @@ namespace Kugg.Browser.Tests;
 
 public sealed class HandbookHelpTests(BrowserFixture browser)
 {
+    [Theory]
+    [InlineData(390)]
+    [InlineData(1440)]
+    public async Task BrokenWorkspaceLinksToYamlHelpAndLeavesOtherBoardsAccessible(int width)
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync(prepareHome: home =>
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(home, "workspaces", "broken"));
+            File.WriteAllText(Path.Combine(folder.FullName, "team.yml"),
+                "kind: Workspace\nname: Team\nboards: []\n---\nkind: Step\nspec: [broken\n");
+        });
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/");
+        var alert = page.Locator("[data-workspace=broken] [role=alert]");
+        await Expect(alert).ToContainTextAsync("team.yml, line 7");
+        await Expect(alert).ToContainTextAsync("kugg lint .");
+        await Expect(page.Locator("[data-workspace=demo-workspace] .ws-open")).ToBeVisibleAsync();
+        await BrowserLayout.CheckAsync(page, "broken workspace");
+        await alert.GetByRole(AriaRole.Link).ClickAsync();
+        await Expect(page.Locator("h1#yaml")).ToBeVisibleAsync();
+        await Expect(page.Locator("article pre code.language-yaml")).ToHaveCountAsync(3);
+        await BrowserLayout.CheckAsync(page, "YAML handbook");
+    }
+
     [Fact]
     public async Task MotionControlKeepsItsAccessibleActionWhenTheIconChanges()
     {
@@ -108,7 +133,9 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
             Assert.EndsWith("/guide/wiki/" + id + "?scope=demo-workspace", page.Url);
             await Expect(page.Locator("article")).ToHaveCountAsync(1);
             await Expect(page.Locator("article table, article pre, .skill-entry")).ToHaveCountAsync(0);
-            Assert.True(await page.EvaluateAsync<bool>("document.body.scrollWidth <= innerWidth && document.body.scrollHeight < 2 * innerHeight"));
+            var size = await page.EvaluateAsync<int[]>("[document.body.scrollWidth, document.body.scrollHeight, innerWidth, innerHeight]");
+            Assert.True(size[0] <= size[2] && size[1] < 2 * size[3],
+                $"Handbook '{id}' is {size[0]}×{size[1]} in a {size[2]}×{size[3]} viewport.");
             if (id != "dark-factory") await page.Locator("footer a").Last.ClickAsync();
         }
         await page.GoBackAsync();

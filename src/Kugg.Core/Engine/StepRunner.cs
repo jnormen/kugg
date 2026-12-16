@@ -90,7 +90,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     internal static MemberReport? ReadReceipt(string file) => StepDelivery.ReadReceipt(file);
 
     /// <summary>What an agent is told about the card through its environment.</summary>
-    internal Dictionary<string, string> CardEnvironment(Card job, string visit, string? output = null, string? workingDirectory = null)
+    internal Dictionary<string, string> CardEnvironment(Card job, string visit, string? output = null, string? workingDirectory = null, bool usesRepository = true)
     {
         var workdir = workingDirectory ?? StepDelivery.Worktree(job);
         var variables = new Dictionary<string, string>
@@ -98,11 +98,11 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             ["KUGG_JOB"] = job.Id,
             ["KUGG_JOB_DIR"] = workspace.JobDirectory(job.Id),
             ["KUGG_VISIT_DIR"] = visit,
-            ["KUGG_REPO"] = string.IsNullOrEmpty(job.Branch) ? "" : workspace.Root,
+            ["KUGG_REPO"] = usesRepository && !string.IsNullOrEmpty(job.Branch) ? workspace.Root : "",
             ["KUGG_WORKTREE"] = workdir,
             ["KUGG_CONFIG"] = settings.ConfigPath(),
-            ["KUGG_BASE"] = job.Base,
-            ["KUGG_BRANCH"] = job.Branch,
+            ["KUGG_BASE"] = usesRepository ? job.Base : "",
+            ["KUGG_BRANCH"] = usesRepository ? job.Branch : "",
             ["KUGG_REF"] = job.Reference ?? "",
             ["KUGG_TIMEOUT_MINUTES"] = ((int)settings.Timeout.TotalMinutes).ToString(CultureInfo.InvariantCulture),
         };
@@ -372,7 +372,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
                 Role = member.Id, PromptFile = prompt.File, WorkingDirectory = workdir, LogBase = log,
                 Timeout = settings.Timeout, QuietLimit = config.StallTimeout, RepeatLimit = config.RepeatLimit, Lean = config.LeanAgents,
                 Model = model, Effort = member.Effort ?? step.Effort, ReportFile = output, AllowedTools = member.AllowedTools,
-                Environment = CardEnvironment(job, visit, workingDirectory: workdir),
+                Environment = CardEnvironment(job, visit, workingDirectory: workdir, usesRepository: step.UsesRepository(job.Repo)),
             }, run, snapshot => SaveProgress(job.Id, snapshot), token);
             var outcomeFile = output + StepDelivery.OutcomeExtension;
             var written = File.Exists(outcomeFile) ? File.ReadAllText(outcomeFile).Trim() : "";
@@ -446,7 +446,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     private async Task<string?> UnfinishedWorkNoteAsync(MemberTask task)
     {
-        if (!task.Definition.Board.UsesRepository || StepDelivery.IsReadOnly(task.Member))
+        if (!task.Step.UsesRepository(task.Job.Repo) || StepDelivery.IsReadOnly(task.Member))
             return null;
         var workdir = WorkingFolder(task.Definition, task.Job);
         if (!Directory.Exists(workdir)) return null;

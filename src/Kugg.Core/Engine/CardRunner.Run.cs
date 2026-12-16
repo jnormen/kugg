@@ -174,7 +174,7 @@ public sealed partial class CardRunner
             // An ended card has only its worktree left to release: there is nothing to stop.
             if (job.Ended == null) token.ThrowIfCancellationRequested();
             if (job.Progress.PendingWorkspace is { } target)
-                (job, definition, board) = await TransferBoardAsync(job, new(board, target, home), visited, token);
+                (job, definition, board) = TransferBoard(job, board, target, visited);
             if (!definition.Steps.TryGetValue(job.Stage, out var step)) break;
             if (step.Disabled)
             {
@@ -182,6 +182,12 @@ public sealed partial class CardRunner
                 job = _questions.KeepQuestion(workspace.Board.UpdateJob(job.Id, j => SkipDisabled(j, scope, step)));
                 continue;
             }
+            var usesRepository = step.UsesRepository(job.Repo);
+            if (usesRepository && string.IsNullOrEmpty(job.Repo))
+                return workspace.Board.UpdateJob(job.Id, j =>
+                    CardRepository.AwaitRepository(j, workspace.Home, Executor?.ExternalRunnersOnly == true));
+            if (usesRepository && string.IsNullOrEmpty(job.Branch))
+                job = workspace.Board.UpdateJob(job.Id, j => CardRepository.PrepareBranch(j, workspace, home));
             // The navigator retains the card lock, but no worker lease or agent is held while waiting.
             if (job.Progress.NotBefore is { } start)
             {
@@ -198,26 +204,19 @@ public sealed partial class CardRunner
         }
         if (job.Ended == null) return job;
         job = await _worktrees.ReleaseAsync(job, Executor != null, Executor);
-        return definition.Board.UsesRepository
-            ? await _worktrees.SyncCheckoutAsync(job, _configPath, Executor)
-            : job;
+        // An answer may finish the card without executing another step.
+        return await _worktrees.SyncCheckoutAsync(job, _configPath, Executor);
     }
 
-    private sealed record BoardTransfer(string From, string Target, string Home);
-
-    private async Task<(Card Job, BoardDefinition Definition, string Board)> TransferBoardAsync(
-        Card job, BoardTransfer transfer, HashSet<string> visited, CancellationToken token)
+    private (Card Job, BoardDefinition Definition, string Board) TransferBoard(
+        Card job, string from, string target, HashSet<string> visited)
     {
-        var (transferred, definition) = CardStore.Transfer(workspace, job, transfer.From, transfer.Target);
-        UseConfigOf(transfer.Target, definition.Folder);
-        transferred = _questions.KeepQuestion(transferred);
-        visited.Add(transfer.Target);
-        if (definition.Board.UsesRepository && string.IsNullOrEmpty(transferred.Repo) && transferred.Ended == null)
-            transferred = await AttachTransferredRepositoryAsync(transferred, transfer.Home, token);
-        return (transferred, definition, transfer.Target);
+        var (transferred, definition) = CardStore.Transfer(workspace, job, from, target);
+        UseConfigOf(target, definition.Folder);
+        visited.Add(target);
+        return (_questions.KeepQuestion(transferred), definition, target);
     }
 
-    /// <summary>Run the members of the step the card is in, and return what each delivered.</summary>
     /// <summary>One visit of a card to a step, reported as a span and in the step duration metric.</summary>
     private async Task<List<MemberReport>> RunStepAsync(BoardDefinition definition, Card job, StepDefinition step, string home, CancellationToken token)
     {
@@ -244,34 +243,11 @@ public sealed partial class CardRunner
         return VisitStepAsync(definition, job, step, token);
     }
 
-    /// <summary>A card from a repository-less board entered a board that needs a Git repository:
-    /// attach the single checkout when this board lives inside one, otherwise pause and ask which repository it is for.</summary>
-    private async Task<Card> AttachTransferredRepositoryAsync(Card job, string home, CancellationToken token)
-    {
-        var origin = await CardRepository.OriginAsync(workspace.Home, token);
-        return workspace.Board.UpdateJob(job.Id, j =>
-        {
-            if (string.IsNullOrEmpty(j.Branch)) j.Branch = $"workspace/{home}/{j.Id}";
-            j.Worktree = Path.Combine(KuggHome.Directory, "wt", KuggHome.ShortHash(workspace.StateDirectory + j.Id));
-            if (origin != null)
-            {
-                j.Repo = origin.Repo;
-                j.Base = origin.Base;
-                j.StartedBy ??= origin.StartedBy;
-                j.Log($"Repository: {origin.Repo}");
-            }
-            else
-            {
-                CardRepository.AwaitRepository(j, workspace.Home, Executor?.ExternalRunnersOnly == true);
-            }
-        });
-    }
-
     /// <summary>Run one visit here: attach the card's worktree (or isolated workspace folder for a
-    /// repository-less board) and run the step's members in it.</summary>
+    /// step without Git) and run the step's members in it.</summary>
     internal async Task<List<MemberReport>> VisitStepAsync(BoardDefinition definition, Card job, StepDefinition step, CancellationToken token)
     {
-        var usesRepository = definition.Board.UsesRepository;
+        var usesRepository = step.UsesRepository(job.Repo);
         var (worktree, updated) = await PrepareStepWorkspaceAsync(definition, job, token);
         job = updated;
         var visitFolder = Path.Combine(workspace.JobDirectory(job.Id), $"visit-{job.Progress.Visit}");
@@ -308,7 +284,7 @@ public sealed partial class CardRunner
 
     private async Task<(string Worktree, Card Job)> PrepareStepWorkspaceAsync(BoardDefinition definition, Card job, CancellationToken token)
     {
-        if (!definition.Board.UsesRepository)
+        if (!CardRepository.UsesRepository(definition, job))
         {
             var folder = Steps.WorkingFolder(definition, job);
             Directory.CreateDirectory(folder);

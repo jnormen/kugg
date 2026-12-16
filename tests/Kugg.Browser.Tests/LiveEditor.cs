@@ -61,6 +61,8 @@ internal sealed partial class LiveChecks
         await Expect(canvas).ToHaveCSSAsync("outline-style", "none");
         var columnColour = await Find("#be-canvas .lane.be-sel").EvaluateAsync<string>("el => getComputedStyle(el).outlineColor");
         await Expect(Find("#be-form .be-h").Filter(new() { HasTextRegex = new Regex("^Triggers") })).ToBeVisibleAsync();
+        // Loading the workspace catalog replaces the initial built-in checkboxes.
+        await Expect(Find("#be-form [data-new-trigger]")).ToBeEnabledAsync();
         var source = page.GetByRole(AriaRole.Checkbox, new() { Name = "Dashboard", Exact = true });
         await Expect(page.GetByRole(AriaRole.Checkbox, new() { Name = "CLI / MCP" })).ToBeCheckedAsync();
         await Expect(source).ToBeCheckedAsync();

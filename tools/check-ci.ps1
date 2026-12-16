@@ -1,4 +1,4 @@
-# Normal pushes and local checks use the same test selection. Tags opt into all Chrome cases.
+# Local checks and Ubuntu CI use the same selection in the platform browser.
 param([string]$Version = '0.2.0', [switch]$FullBrowserTests)
 
 $ErrorActionPreference = 'Stop'
@@ -10,7 +10,7 @@ $pythonHome = $null
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
     $env:CHROME_BIN = $env:PARITY_ONLY = $env:PARITY_MOTION = $null
-    $env:PW_CHANNEL = 'chrome'
+    $env:PW_CHANNEL = $null
     $env:KUGG_REQUIRE_PYTHON_TESTS = '1'
     if ($IsWindows) {
         # Windows Python installs often expose only python.exe and a Store stub for python3.

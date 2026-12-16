@@ -85,6 +85,7 @@ internal sealed partial class BoardReadme
     {
         _doc.AppendLine($"### {Text(step.Name)}").AppendLine();
         if (step.Disabled) _doc.AppendLine($"Switched off: nothing runs here, and a card follows {Text(step.SkipOutcome)}.").AppendLine();
+        if (!step.Disabled) _doc.AppendLine($"Repository · {step.Repository}").AppendLine();
         if (step.Instructions is { } shared) _doc.AppendLine($"Shared instructions: {Text(shared)}").AppendLine();
         if (step.Agents.Count > 0) _doc.AppendLine($"Agents ({step.Execution})").AppendLine();
         foreach (var agent in step.Agents) _doc.AppendLine(AgentLine(step, agent));

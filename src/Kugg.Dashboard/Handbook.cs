@@ -33,6 +33,7 @@ internal static class Handbook
         ("enterprise", "Enterprise", "intake"),
         ("dark-factory", "Dark Factory", "build"),
         (Skills, "Skill guides", "book"),
+        ("yaml", "Edit YAML by hand", "docs"),
         (Reference, "Reference", "docs")
     ];
 

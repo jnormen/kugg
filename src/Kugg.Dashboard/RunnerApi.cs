@@ -136,6 +136,9 @@ internal sealed class RunnerApi(RunnerQueue queue)
         reading.CancelAfter(Timeout.InfiniteTimeSpan);
         if (call == null) return Text(400, "Invalid request.");
         if (!SharedIdentity.BindRunner(request.HttpContext, call, out var bound)) return Text(403, "Runner identity does not match this request.");
+        // Check before recording presence or reserving work. Existing leases can still report.
+        if (action == "take" && bound.ProtocolVersion != RunnerLimits.ProtocolVersion)
+            return Text(409, $"Incompatible runner protocol. This server requires version {RunnerLimits.ProtocolVersion}. Update the runner and server together.");
         // A parsed long poll no longer needs a body reader slot. Bound retained
         // capabilities separately, leaving cleanup and short polls available.
         using var waiting = action == "take" && bound.WaitSeconds is null or > 0

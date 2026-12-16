@@ -1,39 +1,46 @@
-param([switch]$Dashboard, [switch]$FullEdge)
+# Default to the full local suite. The release job can request just the browser project.
+[CmdletBinding(DefaultParameterSetName='Solution')]
+param(
+    [Parameter(ParameterSetName='Smoke')][switch]$BrowserSmoke,
+    [Parameter(ParameterSetName='Browser')][switch]$BrowserOnly
+)
 
 $ErrorActionPreference = 'Stop'
-$previousChannel = $env:PW_CHANNEL
-$previousExecutable = $env:CHROME_BIN
+$previous = @{}
+foreach ($key in 'CHROME_BIN', 'PARITY_ONLY', 'PARITY_MOTION', 'PW_CHANNEL') {
+    $previous[$key] = [Environment]::GetEnvironmentVariable($key)
+}
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
-    # Playwright's executable override takes precedence over its browser channel.
-    $env:CHROME_BIN = $null
-    $env:PW_CHANNEL = 'chrome'
+    # Use the same platform default as the fixture and the clean pre-push check.
+    $env:CHROME_BIN = $env:PARITY_ONLY = $env:PARITY_MOTION = $env:PW_CHANNEL = $null
     dotnet build Kugg.slnx -c Release
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-    dotnet test --solution Kugg.slnx -c Release --no-build
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-    if ($Dashboard -or $FullEdge) {
-        $env:PW_CHANNEL = 'msedge'
-        $selection = @()
-        if (!$FullEdge) {
-            # One case per browser integration. Keep normal CI and the Chrome run above unfiltered here.
-            $selection = @(
-                '--minimum-expected-tests', '5', '--filter-query'
-                '/Kugg.Browser.Tests/*/LiveBoardTests/ExpiredSessionOffersSignInAndReloadsTheSameWorkspace'
-                '/Kugg.Browser.Tests/*/LiveBoardTests/TwoDashboardsStayIdleAndCatchUpAfterADisconnect'
-                '/Kugg.Browser.Tests/*/WorkspaceNavigationTests/EditorCanRemoveAnInstructionFromADraftAndDiscardTheRemoval'
-                '/Kugg.Browser.Tests/*/SkillsLibraryTests/SkillsLibrarySupportsFoldersSubagentFrontmatterUploadsAndExpertsOnlyConsultation'
-                '/Kugg.Browser.Tests/*/MermaidDiagramTests/HandbookRendersOfflineOnDemandAndRedrawsWhenTheThemeChanges'
-            )
-        }
-        dotnet test --project tests/Kugg.Browser.Tests -c Release --no-build @selection
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if ($IsMacOS -and $env:GITHUB_ACTIONS -eq 'true') {
+        pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install webkit
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
     }
+
+    $target = @('--solution', 'Kugg.slnx')
+    if ($BrowserSmoke -or $BrowserOnly) { $target = @('--project', 'tests/Kugg.Browser.Tests') }
+    $selection = @()
+    if ($BrowserSmoke) {
+        $selection = @(
+            '--minimum-expected-tests', '5', '--filter-query'
+            '/Kugg.Browser.Tests/*/LiveBoardTests/ExpiredSessionOffersSignInAndReloadsTheSameWorkspace'
+            '/Kugg.Browser.Tests/*/LiveBoardTests/TwoDashboardsStayIdleAndCatchUpAfterADisconnect'
+            '/Kugg.Browser.Tests/*/WorkspaceNavigationTests/EditorCanRemoveAnInstructionFromADraftAndDiscardTheRemoval'
+            '/Kugg.Browser.Tests/*/SkillsLibraryTests/SkillsLibrarySupportsFoldersSubagentFrontmatterUploadsAndExpertsOnlyConsultation'
+            '/Kugg.Browser.Tests/*/MermaidDiagramTests/HandbookRendersOfflineOnDemandAndRedrawsWhenTheThemeChanges'
+        )
+    }
+    dotnet test @target -c Release --no-build @selection
+    exit $LASTEXITCODE
 }
 finally {
-    $env:PW_CHANNEL = $previousChannel
-    $env:CHROME_BIN = $previousExecutable
+    foreach ($key in $previous.Keys) {
+        [Environment]::SetEnvironmentVariable($key, $previous[$key])
+    }
     Pop-Location
 }

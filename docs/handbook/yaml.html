@@ -1,0 +1,121 @@
+<p class="lead">Start with one working file, check it locally and follow a request from a column to a finished card.</p>
+<h2>Where to edit</h2>
+<p>Open the workspace folder on the server. Global workspaces live under <code>workspaces/&lt;id&gt;/</code> in the Kugg home. A repo workspace lives in <code>.kugg/workspaces/&lt;id&gt;/</code> in its checkout. For a first experiment use a new local workspace. Keep a copy of the original files and check for unpublished editor changes.</p>
+<p>Use top-level <code>.yaml</code> or <code>.yml</code> files. Separate documents with <code>---</code> at the left margin. Indent with spaces. Kugg groups documents by <code>kind</code> and ID. Edit the source files and leave the generated <code>.boards/</code> directory alone. Check <a href="/guide/wiki/templates-and-updates">template inheritance</a> before changing a board that receives updates.</p>
+<h2>Check and reload</h2>
+<ol class="steps">
+<li>From the workspace folder run <code>kugg lint .</code> on the machine with the workspace’s skills. You can also pass a directory, for example <code>kugg lint ./workspaces/support</code>. This checks the files together without publishing, running an agent or contacting an issue tracker.</li>
+<li>Exit code <strong>0</strong> means the local checks passed. On <strong>1</strong>, fix the reported problem and run the command again. The check stops at the first error. It cannot verify credentials, future template updates or whether an agent will choose the intended route.</li>
+<li>Restart the Kugg server to load disk edits. Open the workspace and use <a href="/guide/wiki/test-a-route-on-your-board">Test a card</a> to try each outcome. Running cards keep their saved version.</li>
+</ol>
+<h2>One complete workspace</h2>
+<p>Save this block as <code>workspace.yaml</code> in an empty workspace folder. The dashboard starts a card in Incoming. The member reads the instructions from the File document, reports <code>completed</code> and the card moves to Finished. The step uses the card folder without Git.</p>
+<pre><code class="language-yaml">kind: Workspace
+name: Support
+mode: local
+boards: [requests]
+---
+kind: Board
+board: requests
+id: requests
+spec:
+  id: requests
+  name: Requests
+  start: classify
+  columns: [incoming, finished]
+---
+kind: Column
+board: requests
+id: incoming
+spec:
+  name: Incoming
+  triggers: [dashboard, mcp]
+  steps: [classify]
+---
+kind: Column
+board: requests
+id: finished
+spec:
+  name: Finished
+  states: [done]
+---
+kind: Step
+board: requests
+id: classify
+spec:
+  id: classify
+  name: Classify
+  repository: none
+  agents:
+    - id: analyst
+      instructions: ./task.md
+  routes:
+    - outcome: completed
+      to: done
+---
+kind: File
+board: requests
+id: task.md
+spec: |
+  Summarize the request and its impact.
+  Report the outcome completed.
+---
+kind: CardType
+board: requests
+id: request
+spec:
+  id: request
+  name: Request
+  fields:
+    - id: impact
+      label: Impact
+      type: text
+      description: Who is affected?</code></pre>
+<h2>How the documents connect</h2>
+<ul>
+<li><strong>Workspace</strong> appears once. Its settings sit at the top level. The order of <code>boards</code> sets the initial display order.</li>
+<li><strong>Board</strong> names its start step and ordered columns. Use the same board ID in <code>board</code>, <code>id</code> and <code>spec.id</code>. <a href="/guide/wiki/board-spec">Board fields</a></li>
+<li><strong>Column</strong> lists steps or states. A trigger belongs on a column with steps. <a href="/guide/wiki/column-spec">Column fields</a></li>
+<li><strong>Step</strong> defines members and <a href="/guide/wiki/one-entry-under-routes">routes</a>. Put <code>repository</code> inside the step’s <code>spec</code>. Choose <code>none</code>, <code>optional</code> or <code>required</code> (default). <a href="/guide/wiki/steps">When Git is needed</a> · <a href="/guide/wiki/top-level-of-a-step-file">Step fields</a></li>
+<li><strong>File</strong> stores text. Use a board-relative path such as <code>task.md</code> as the ID and reference it as <code>./task.md</code>. The vertical bar preserves line breaks.</li>
+<li><strong>CardType</strong> describes the fields of a request. Match its ID to <code>spec.id</code>. <a href="/guide/wiki/write-card-titles-and-fields">Field types and writers</a></li>
+</ul>
+<h2>Connection and Trigger</h2>
+<p>These two kinds belong to the workspace. Save this optional example next to the first file as <code>issues.yml</code>. Use your own project identifiers and keep credentials out of YAML.</p>
+<pre><code class="language-yaml">kind: Connection
+id: tracker
+spec:
+  name: Support project
+  provider: azure-devops
+  organization: example
+  project: Support
+---
+kind: Trigger
+id: open-bugs
+spec:
+  name: Open bugs
+  type: polling
+  connection: tracker
+  interval: 5m
+  filter:
+    issueType: Bug</code></pre>
+<p>To link the preview, replace the Incoming column’s trigger line with <code>triggers: [dashboard, mcp, {trigger: open-bugs}]</code>. Use <strong>Preview matches</strong> to inspect results. This does not start automatic polling. <a href="/guide/wiki/connection-yaml">Jira and Azure examples</a> · <a href="/guide/wiki/trigger-yaml">Trigger fields</a></p>
+<h2>Agent</h2>
+<p>A standalone Agent has its own directory shown under Agents. Keep it outside workspace YAML. Save the following as <code>agent.yaml</code> with a sibling <code>AGENT.md</code> containing the task. Run <code>kugg lint ./agent.yaml</code> there. A member under <code>Step.spec.agents</code> needs no standalone Agent.</p>
+<pre><code class="language-yaml">kind: Agent
+id: digest
+spec:
+  name: Support digest
+  task: prompt
+  instructions: ./AGENT.md
+  execution: local
+  cli: codex
+  model: automatic</code></pre>
+<p>Use the editor to authorize schedule changes. <a href="/guide/wiki/standalone-agents">Standalone agents and scheduling</a></p>
+<h2>If the workspace fails to load</h2>
+<p>Check the warning on the Workspaces page or under Settings → Overview. A previously loaded board may still be visible. Correct the source before publishing more changes.</p>
+<ul>
+<li><strong>Line and column.</strong> Look just before the reported position for a missing bracket or quote. If the parser stopped at the end of the file, check the last open list.</li>
+<li><strong>Unknown key.</strong> Check the document kind, spelling and indentation. For example, move a board-level <code>repository</code> setting to the affected steps.</li>
+<li><strong>Board or step error.</strong> Find the document by its start line and ID. Paths such as <code>./steps/classify.yaml</code> identify the generated definition. A line inside that definition is relative to the generated content. Check column references, route destinations, skill IDs and instruction paths.</li>
+</ul>

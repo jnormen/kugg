@@ -36,7 +36,7 @@ public sealed class RunnerQueueTests
     }
 
     private static Task<(HttpStatusCode Status, JsonElement Body, string Text)> TakeAsync(McpDashboard dashboard, string[] clis, int waitSeconds = 20) =>
-        RunnerAsync(dashboard, "take", new { clis, waitSeconds, owners = Me });
+        RunnerAsync(dashboard, "take", new { protocolVersion = RunnerLimits.ProtocolVersion, clis, waitSeconds, owners = Me });
 
     private static object Report(JsonElement assignment, string outcome = "completed") => new
     {
@@ -51,7 +51,7 @@ public sealed class RunnerQueueTests
     internal static async Task<string> NewCardAsync(McpDashboard dashboard, SampleRepository sample)
     {
         var result = await dashboard.Client.CallToolAsync("create_card",
-            new Dictionary<string, object?> { ["board"] = sample.BoardId, ["request"] = "Write a greeting", ["cli"] = "claude" },
+            new Dictionary<string, object?> { ["board"] = sample.BoardId, ["repo"] = sample.Repo, ["request"] = "Write a greeting", ["cli"] = "claude" },
             cancellationToken: TestContext.Current.CancellationToken);
         var text = ((ModelContextProtocol.Protocol.TextContentBlock)result.Content.Single()).Text;
         Assert.True(result.IsError != true, text);
@@ -69,6 +69,54 @@ public sealed class RunnerQueueTests
             if (reached(snapshot)) return snapshot;
             await Task.Delay(50, limit.Token);
         }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(999)]
+    public async Task IncompatibleRunnerCannotSpendAnAttempt(int? protocolVersion)
+    {
+        using var sample = await SampleRepository.CreateAsync(("collect", "done"));
+        await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(2));
+        var id = await NewCardAsync(server, sample);
+        await UntilAsync(sample, id, card => card.Assignment != null);
+        var refused = await RunnerAsync(server, "take", new { clis = Claude, owners = Me, waitSeconds = 0, protocolVersion });
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Contains("protocol", refused.Text);
+        var grant = sample.Store.Board.Find(id)!.Assignment!;
+        Assert.Equal(0, grant.Attempt);
+        Assert.Null(grant.LeaseId);
+        var valid = await TakeAsync(server, Claude, 0);
+        Assert.Equal(1, valid.Body.GetProperty("attempt").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "report", Report(valid.Body))).Status);
+        await UntilAsync(sample, id, card => card.Stage == "done");
+    }
+
+    [Fact]
+    public void StepWriterOmitsOnlyTheDefaultCheckoutMode()
+    {
+        Assert.DoesNotContain("repository:", BoardYamlWriter.Step(new()));
+        foreach (var mode in new[] { "none", "optional" })
+            Assert.Contains($"repository: {mode}", BoardYamlWriter.Step(new() { Repository = mode }));
+    }
+
+    [Fact, Trait("Storage", "Regression")]
+    public async Task MissingVersionDoesNotBlockAnotherCard()
+    {
+        using var sample = await SampleRepository.CreateAsync(("collect", "done"));
+        await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(2));
+        var first = await NewCardAsync(server, sample);
+        await UntilAsync(sample, first, card => card.Assignment != null);
+        var second = await NewCardAsync(server, sample);
+        await UntilAsync(sample, second, card => card.Assignment != null);
+        sample.Store.Board.UpdateJob(first, job => job.BoardVersions.Clear());
+        var next = await TakeAsync(server, Claude, 0);
+        Assert.Equal(HttpStatusCode.OK, next.Status);
+        Assert.Equal(second, next.Body.GetProperty("card").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "report", Report(next.Body))).Status);
+        await UntilAsync(sample, second, card => card.Stage == "done");
+        var failed = await UntilAsync(sample, first, card => card.Stage == Stage.Failed);
+        Assert.Contains("version", failed.Note);
     }
 
     [Fact, Trait("Storage", "Regression")]
@@ -92,6 +140,9 @@ public sealed class RunnerQueueTests
             Assert.Equal(HttpStatusCode.NoContent, (await TakeAsync(server, Claude, 0)).Status);
             Assert.Equal(0, sample.Card(first).Assignment!.Attempt);
             Assert.Null(sample.Card(first).Assignment!.LeaseId);
+            clock.Advance(TimeSpan.FromSeconds(15));
+            Assert.Equal(HttpStatusCode.NoContent, (await TakeAsync(server, Claude, 0)).Status);
+            Assert.Single(sample.Card(first).Events, e => e.Text.Contains("cannot read the step input"));
         }
 
         clock.Advance(TimeSpan.FromSeconds(15));
@@ -145,7 +196,7 @@ public sealed class RunnerQueueTests
         await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(10));
         var card = await NewCardAsync(server, sample);
         var home = Path.GetFullPath("other-home");
-        var desk = new RunnerCall(Clis: Claude, Repositories: [address], WaitSeconds: 0, Owners: Me,
+        var desk = new RunnerCall(Clis: Claude, Repositories: [address], ProtocolVersion: RunnerLimits.ProtocolVersion, WaitSeconds: 0, Owners: Me,
             Home: RunnerLimits.HomeOf(home), CanPublish: true);
         var other = desk with { Home = "laptop:/private/repos" };
         var first = await RunnerAsync(server, "take", other with { WaitSeconds = 10 });
@@ -201,7 +252,7 @@ public sealed class RunnerQueueTests
         var clock = new LeaseClock();
         await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(10), runnerClock: clock);
         var card = await NewCardAsync(server, sample);
-        var runner = new RunnerCall(Clis: Claude, Repositories: [address], WaitSeconds: 10, Owners: Me,
+        var runner = new RunnerCall(Clis: Claude, Repositories: [address], ProtocolVersion: RunnerLimits.ProtocolVersion, WaitSeconds: 10, Owners: Me,
             Home: "desk:/private/repos", CanPublish: true);
         var first = await RunnerAsync(server, "take", runner);
         Assert.Equal(HttpStatusCode.OK, first.Status);
@@ -244,7 +295,7 @@ public sealed class RunnerQueueTests
         var token = TestContext.Current.CancellationToken;
         var clock = new LeaseClock();
         var lease = TimeSpan.FromMinutes(10);
-        var laptop = new RunnerCall(Clis: Claude, Repositories: [address], WaitSeconds: 0, Owners: Me,
+        var laptop = new RunnerCall(Clis: Claude, Repositories: [address], ProtocolVersion: RunnerLimits.ProtocolVersion, WaitSeconds: 0, Owners: Me,
             Home: "laptop:/private/repos", CanPublish: true);
         var desk = laptop with { Home = "desk:/private/repos" };
         string card, target;
@@ -668,7 +719,7 @@ public sealed class RunnerQueueTests
         sample.Store.Board.UpdateJob(card, job => job.PublishedHead = new string('a', 40));
         var old = await TakeAsync(dashboard, Claude, 0);
         Assert.Equal(HttpStatusCode.NoContent, old.Status);
-        var taken = await RunnerAsync(dashboard, "take", new { clis = Claude, owners = Me, waitSeconds = 0, canPublish = true });
+        var taken = await RunnerAsync(dashboard, "take", new { protocolVersion = RunnerLimits.ProtocolVersion, clis = Claude, owners = Me, waitSeconds = 0, canPublish = true });
         Assert.Equal(HttpStatusCode.OK, taken.Status);
         var refused = await RunnerAsync(dashboard, "report", Report(taken.Body));
         Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
@@ -1097,7 +1148,7 @@ public sealed class RunnerQueueTests
         {
             card = await NewCardAsync(server, sample);
             var home = shared ? RunnerLimits.HomeOf(KuggHome.Directory) : "remote:/test";
-            var taken = (await RunnerAsync(server, "take", new RunnerCall(Clis: Claude, Owners: Me, Home: home, WaitSeconds: 20)))
+            var taken = (await RunnerAsync(server, "take", new RunnerCall(Clis: Claude, Owners: Me, Home: home, ProtocolVersion: RunnerLimits.ProtocolVersion, WaitSeconds: 20)))
                 .Body.Deserialize<StepAssignment>(BoardJson.Options)!;
             Assert.Equal(shared, taken.SharesCardStore);
             var run = new StepRun { AttemptId = Guid.NewGuid(), Step = "cartographer", Status = StepStatus.Done, CostUsd = 0.25m };
@@ -1264,13 +1315,13 @@ public sealed class RunnerQueueTests
         using var sample = await SampleRepository.CreateAsync(("work", "done"));
         await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
         var created = await dashboard.Client.CallToolAsync("create_card",
-            new Dictionary<string, object?> { ["board"] = sample.BoardId, ["request"] = "Write a greeting", ["cli"] = "claude", ["team"] = true },
+            new Dictionary<string, object?> { ["board"] = sample.BoardId, ["repo"] = sample.Repo, ["request"] = "Write a greeting", ["cli"] = "claude", ["team"] = true },
             cancellationToken: TestContext.Current.CancellationToken);
         var card = JsonDocument.Parse(((ModelContextProtocol.Protocol.TextContentBlock)created.Content.Single()).Text).RootElement.GetProperty("card").GetString()!;
 
         // Act
         var mine = await TakeAsync(dashboard, Claude, waitSeconds: 1);
-        var teams = await RunnerAsync(dashboard, "take", new { clis = Claude, waitSeconds = 20, team = true });
+        var teams = await RunnerAsync(dashboard, "take", new { protocolVersion = RunnerLimits.ProtocolVersion, clis = Claude, waitSeconds = 20, team = true });
         await RunnerAsync(dashboard, "report", Report(teams.Body));
         var sut = await UntilAsync(sample, card, job => job.Ended != null);
 
@@ -1290,8 +1341,8 @@ public sealed class RunnerQueueTests
         await using var defaultServer = await McpDashboard.StartAsync(sample.Repo);
 
         // Act
-        var page = await RunnerAsync(withRunners, "take", new { clis = Claude, waitSeconds = 0 }, origin: withRunners.Server.Url.TrimEnd('/'));
-        var local = await RunnerAsync(defaultServer, "take", new { clis = Claude, waitSeconds = 0 });
+        var page = await RunnerAsync(withRunners, "take", new { protocolVersion = RunnerLimits.ProtocolVersion, clis = Claude, waitSeconds = 0 }, origin: withRunners.Server.Url.TrimEnd('/'));
+        var local = await RunnerAsync(defaultServer, "take", new { protocolVersion = RunnerLimits.ProtocolVersion, clis = Claude, waitSeconds = 0 });
 
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, page.Status);

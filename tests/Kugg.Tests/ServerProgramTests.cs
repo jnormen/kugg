@@ -23,6 +23,52 @@ public sealed class ServerProgramTests : IDisposable
 
     public void Dispose() => Directory.Delete(_home, recursive: true);
 
+    [Fact]
+    public async Task UpgradeCheckReportsOnlyActiveCardsWithBoardLevelRepositoryAndNeverRewritesThem()
+    {
+        var workspace = Path.Combine(_home, "workspaces", "fruit");
+        Directory.CreateDirectory(workspace);
+        File.WriteAllText(Path.Combine(workspace, "workspace.yaml"), "kind: Workspace\nname: Fruit\nboards: [garden, orchard]\n");
+        string Store(string board) => Path.Combine(_home, "cards", KuggHome.ShortHash(Path.Combine(workspace, "boards", board)));
+        string Freeze(string board, string yaml)
+        {
+            var staging = Directory.CreateTempSubdirectory("kugg-freeze-").FullName;
+            File.WriteAllText(Path.Combine(staging, "board.yaml"), yaml);
+            var version = BoardVersions.Hash(staging);
+            var versions = Directory.CreateDirectory(Path.Combine(Store(board), "versions")).FullName;
+            Directory.Move(staging, Path.Combine(versions, version));
+            return version;
+        }
+        var current = Freeze("garden", "kind: Board\nsteps: [{repository: none}]\n");
+        var old = Freeze("orchard", "kind: Board\n'repository': optional\n");
+        var storage = new FileBoardStorage(Store("garden"));
+        storage.Update(state =>
+        {
+            state.Jobs.Add(new() { Id = "active", Title = "", Base = "", Branch = "", BoardVersions = new() { ["garden"] = current, ["orchard"] = old } });
+            state.Jobs.Add(new() { Id = "finished", Title = "", Base = "", Branch = "", Ended = DateTimeOffset.UtcNow, BoardVersions = new() { ["orchard"] = old } });
+            state.Jobs.Add(new() { Id = "safe", Title = "", Base = "", Branch = "", BoardVersions = new() { ["garden"] = current } });
+        });
+        var path = Path.Combine(Store("garden"), "board.json");
+        var original = File.ReadAllText(path);
+        async Task<string> Check(int expected)
+        {
+            using var check = Start("check-upgrade");
+            var output = await check.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+            await check.WaitForExitAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(expected, check.ExitCode);
+            return output;
+        }
+        var result = await Check(1);
+        Assert.Contains($"fruit/garden active orchard@{old}", result);
+        Assert.DoesNotContain("finished", result);
+        Assert.DoesNotContain("safe", result);
+        Assert.Equal(original, File.ReadAllText(path));
+        storage.Update(state => state.Jobs[0].Ended = DateTimeOffset.UtcNow);
+        await Check(0);
+        File.Delete(Path.Combine(Store("garden"), "versions", current, "board.yaml"));
+        await Check(2);
+    }
+
     [Theory]
     [InlineData(ColumnTrigger.Mcp)]
     [InlineData(ColumnTrigger.Dashboard)]
@@ -187,7 +233,7 @@ public sealed class ServerProgramTests : IDisposable
             const string live = "live/boards/negotiate?negotiateVersion=1";
             Assert.Equal(HttpStatusCode.OK, await Send(live, origin, ""));
             Assert.Equal(HttpStatusCode.Forbidden, await Send(live, "https://other.example", ""));
-            Assert.Equal(HttpStatusCode.NoContent, await Send("api/runner/take", body: """{"home":"pc","owners":["Alice"],"waitSeconds":0}""", access: runnerToken));
+            Assert.Equal(HttpStatusCode.NoContent, await Send("api/runner/take", body: $$"""{"home":"pc","owners":["Alice"],"protocolVersion":{{RunnerLimits.ProtocolVersion}},"waitSeconds":0}""", access: runnerToken));
             Assert.Equal(HttpStatusCode.Forbidden, await Send("api/runner/take", origin, "{}", access: runnerToken));
         }
         finally
@@ -266,7 +312,7 @@ public sealed class ServerProgramTests : IDisposable
         start.Environment["KUGG_INGRESS_HOST"] = host;
         OtlpReceiver.Configure(start, receiver);
         var process = Process.Start(start) ?? throw new InvalidOperationException("Kugg.Server did not start.");
-        process.BeginOutputReadLine();
+        if (arguments is not ["check-upgrade"]) process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         return process;
     }

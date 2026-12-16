@@ -9,14 +9,10 @@ namespace Kugg.Boards;
 /// <param name="Instructions">The board-relative Markdown file that says what the board is for, which every
 /// agent on it reads before its own instructions. Null when the board has none.</param>
 internal sealed record BoardLayout(string Id, string Name, string Start, IReadOnlyList<BoardColumn> Columns,
-    int MaxVisits, decimal? MaxCostUsd, string? Instructions = null, string? ResumeAfterQuestion = null, string? QuestionColumn = null,
-    string Repository = BoardDefinition.RepositoryRequired)
+    int MaxVisits, decimal? MaxCostUsd, string? Instructions = null, string? ResumeAfterQuestion = null, string? QuestionColumn = null)
 {
     /// <summary>The board's own colour: what its row is tinted with when several boards are shown together.</summary>
     public string? Color { get; init; }
-
-    /// <summary>True when cards on this board run against a Git repository checkout and branch.</summary>
-    public bool UsesRepository => Repository != BoardDefinition.RepositoryNone;
 }
 
 public sealed class BoardColumn
@@ -110,6 +106,16 @@ public sealed class StepDefinition
     public string Name { get; set; } = "";
     public StepMarker? Marker { get; set; }
     public string Execution { get; set; } = "parallel";
+
+    public const string RepositoryRequired = "required";
+    public const string RepositoryOptional = "optional";
+    public const string RepositoryNone = "none";
+
+    /// <summary>Only a required step waits for the owner when the card lacks a repository.</summary>
+    public string Repository { get; set; } = RepositoryRequired;
+
+    internal bool UsesRepository(string? repository) =>
+        Repository == RepositoryRequired || (Repository == RepositoryOptional && !string.IsNullOrEmpty(repository));
 
     /// <summary>True for a step that is switched off. It runs no members: a card that reaches it
     /// follows the route of <see cref="SkipOutcome"/> at once.</summary>
@@ -276,7 +282,6 @@ internal sealed partial class BoardDefinition
         public string Name { get; set; } = "";
         public string Start { get; set; } = "";
         public string? Color { get; set; }
-        public string Repository { get; set; } = RepositoryRequired;
         public int MaxVisits { get; set; } = DefaultMaxVisits;
         public decimal? MaxCostUsd { get; set; }
 
@@ -284,23 +289,6 @@ internal sealed partial class BoardDefinition
         public string? Instructions { get; set; }
         public List<BoardColumn> Columns { get; set; } = [];
     }
-
-    /// <summary>Cards on this board require a Git repository checkout and run in a card worktree/branch.</summary>
-    public const string RepositoryRequired = "required";
-
-    /// <summary>Cards on this board run without a Git repository (analysis, discovery, outcome or operations boards).</summary>
-    public const string RepositoryNone = "none";
-
-    /// <summary>Supported values for <c>repository</c> in <c>board.yaml</c>.</summary>
-    public static readonly string[] RepositoryModes = [RepositoryRequired, RepositoryNone];
-
-    public static bool IsRepositoryMode(string? value) =>
-        value != null && RepositoryModes.Contains(value, StringComparer.OrdinalIgnoreCase);
-
-    public static string NormalizeRepositoryMode(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? RepositoryRequired
-        : RepositoryModes.FirstOrDefault(mode => mode.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidDataException($"Invalid repository mode '{value}'. Use: {string.Join(", ", RepositoryModes)}.");
 
     /// <summary>Step visits a card may make before it stops for a human, unless the board says otherwise.</summary>
     public const int DefaultMaxVisits = 60;

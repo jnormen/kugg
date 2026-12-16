@@ -5,7 +5,7 @@ using static Kugg.Engine.Workflow;
 namespace Kugg.Engine;
 
 /// <summary>Target paths for rendering an agent prompt.</summary>
-internal sealed record PromptTarget(string Member, string Output, string? WorkingDirectory = null);
+internal sealed record PromptTarget(string Member, string Output, string? WorkingDirectory = null, bool UsesRepository = true);
 
 /// <summary>Builds the prompt files and runner briefs read by step agents.</summary>
 internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings settings, IReadOnlyList<MemoryNote>? assignedMemory = null)
@@ -46,7 +46,7 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
         }
         var promptFile = Path.Combine(visit, member.Id + ".prompt.txt");
         var workdir = WorkingFolder(definition, job);
-        File.WriteAllText(promptFile, Fill(job, new(member.Id, output, workdir), template) + Brief(task, output, unfinishedWork));
+        File.WriteAllText(promptFile, Fill(job, new(member.Id, output, workdir, step.UsesRepository(job.Repo)), template) + Brief(task, output, unfinishedWork));
         return new(promptFile, [.. sources]);
     }
 
@@ -65,10 +65,10 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
             ["job_dir"] = Forward(jobDirectory),
             ["card"] = Forward(Path.Combine(jobDirectory, "feature.md")),
             ["config"] = Forward(settings.ConfigPath()),
-            ["repo_root"] = string.IsNullOrEmpty(job.Branch) ? "" : Forward(workspace.Root),
+            ["repo_root"] = target.UsesRepository && !string.IsNullOrEmpty(job.Branch) ? Forward(workspace.Root) : "",
             ["worktree"] = Forward(workdir),
-            ["branch"] = job.Branch,
-            ["base"] = job.Base,
+            ["branch"] = target.UsesRepository ? job.Branch : "",
+            ["base"] = target.UsesRepository ? job.Base : "",
             ["output"] = Forward(target.Output),
             ["member"] = target.Member,
             ["ref"] = job.Reference ?? "",
@@ -78,7 +78,7 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
     }
 
     internal string WorkingFolder(BoardDefinition definition, Card job) =>
-        definition.Board.UsesRepository ? StepDelivery.Worktree(job) : Path.Combine(workspace.JobDirectory(job.Id), "workspace");
+        CardRepository.UsesRepository(definition, job) ? StepDelivery.Worktree(job) : Path.Combine(workspace.JobDirectory(job.Id), "workspace");
 
     /// <summary>The part of an agent's prompt the runner writes: where things are, what came before,
     /// and which outcomes the step offers.</summary>
@@ -131,9 +131,9 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
             : $"If you cannot go on without a decision from the owner, write {BoardDefinition.Ask} in {report}.outcome and open your report with the question and the options you see. The card then waits for the answer, and resumes at {step.ResumeTarget(definition.Board)} with it.\n";
 
     private string WorkLocationNote(BoardDefinition definition, Card job) =>
-        definition.Board.UsesRepository
+        CardRepository.UsesRepository(definition, job)
             ? $"You work in {WorkingFolder(definition, job).Replace('\\', '/')} on branch {job.Branch}, which started from {job.Base}."
-            : $"You work in {WorkingFolder(definition, job).Replace('\\', '/')}. This board does not use a Git repository.";
+            : $"You work in {WorkingFolder(definition, job).Replace('\\', '/')}. This step does not use a Git repository.";
 
     /// <summary>Where to find the reports and outcomes of the card's last visits.</summary>
     private static string History(Card job, string jobDirectory, int visit)

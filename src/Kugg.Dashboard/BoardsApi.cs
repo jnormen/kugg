@@ -79,8 +79,7 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
             WorkspaceName = definition?.Board.Name ?? source.BoardKey,
             // What the board's row shows when several boards are on the page: its colour, and what it is for.
             definition?.Board.Color,
-            Repository = definition?.Board.Repository ?? BoardDefinition.RepositoryRequired,
-            UsesRepository = definition?.Board.UsesRepository ?? true,
+            RepositoryLocked = source.Workspace.RepositoryRoot != null,
             Purpose = definition == null ? null : GuideApi.Purpose(definition),
             Columns = definition?.Board.Columns,
             StepDefinitions = definition == null ? null : DescribeSteps(definition),
@@ -177,6 +176,6 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
     internal static object DescribeSteps(Kugg.Boards.BoardDefinition definition) =>
         definition.Steps.ToDictionary(s => s.Key, s => new
         {
-            s.Value.Name, s.Value.Marker, s.Value.Disabled, Agents = s.Value.Agents.Select(a => a.Id), Icons = s.Value.Agents.ToDictionary(a => a.Id, a => a.Icon)
+            s.Value.Name, s.Value.Marker, s.Value.Disabled, s.Value.Repository, Agents = s.Value.Agents.Select(a => a.Id), Icons = s.Value.Agents.ToDictionary(a => a.Id, a => a.Icon)
         });
 }

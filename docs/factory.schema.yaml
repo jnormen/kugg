@@ -1,5 +1,8 @@
 # Workspace board & step YAML — parameter reference
 # Full board-authoring guide in docs/workspace.md
+# For a runnable example see Handbook → Edit YAML by hand.
+# Check all source documents together with kugg lint <workspace-folder>.
+# This annotated field reference is not an installable workspace.
 #
 # A workspace root holds one kind: Workspace document with name, mode, templates and boards.
 # Repo workspaces live in .kugg/workspaces/<id>/ and use mode: local.
@@ -16,14 +19,11 @@
 # Separate documents with --- or place them in sibling YAML files. Board columns and column
 # steps reference resource IDs. See workspace.md for a complete Workspace example.
 # Board spec keys:
-#   id, name, start, color, repository (<required | none>, default: required),
+#   id, name, start, color,
 #   maxVisits, maxCostUsd, instructions, resumeAfterQuestion, questionColumn, columns.
 #   Omit maxCostUsd to run without a cost limit. With a positive limit, a card
 #   pauses before the next step when the limit is reached or a run omits its cost.
-#   Set 'repository: none' for boards that work without a Git repository (analysis,
-#   discovery, outcome or operations boards). Cards on a 'repository: none' board
-#   run in an isolated workspace directory without Git worktrees or branches; handing
-#   one off to a 'repository: required' board pauses it to choose a repository.
+#   A card keeps its repository across steps and handoffs. Disabled steps never request a checkout.
 #
 # Below are the fields within a Step resource's spec. <...> denotes a value type.
 # A dash denotes one item in a list. Indentation determines which object owns
@@ -45,6 +45,7 @@ marker:                          # Optional. Customize this step on the card pro
 models: [<model-id>, ...]        # Optional. Ordered model preferences for this step's members.
 effort: <low | medium | high | max>  # Optional. Default reasoning effort for this step's members (passed to Claude, Codex or Copilot when supported).
 execution: <parallel | sequential>  # Optional. Default: parallel.
+repository: <none | optional | required>  # Defaults to required. Only required asks for a missing repository.
 retainBranch: <true | false>     # Defaults to true. Only explicitly disposable steps permit later branch cleanup.
 disabled: <true | false>         # Optional. Default: false. A step that is off runs no members: a card that reaches it follows whenDisabled at once.
 whenDisabled: <outcome>          # Optional. One of this step's route outcomes: where a card goes while the step is off. Required when a step that is off has several routes.

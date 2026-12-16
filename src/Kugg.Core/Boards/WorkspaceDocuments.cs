@@ -159,32 +159,56 @@ internal static class WorkspaceDocuments
     internal static void LoadLocal(WorkspaceInfo workspace)
     {
         using var hold = Workspaces.Exclusive();
-        var documents = Files(workspace.Folder).Values.SelectMany(f => f).ToLookup(IsWorkspace);
+        LoadDocuments(workspace, publish: true);
+    }
+
+    internal static void Lint(WorkspaceInfo workspace)
+    {
+        var (mode, templates) = Workspaces.Settings(workspace);
+        Workspaces.ValidateMode(mode, templates);
+        if (mode == Workspaces.FollowTemplateMode) Workspaces.Inheritance(workspace);
+        LoadDocuments(workspace, publish: false);
+    }
+
+    private static void LoadDocuments(WorkspaceInfo workspace, bool publish)
+    {
+        var documents = YamlFiles(workspace.Folder).SelectMany(Sources).ToLookup(d => d.Read(IsWorkspace));
         if (documents[true].Count() != 1) throw new InvalidDataException("Expected one Workspace document in the workspace folder.");
         var boards = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
-        var resources = documents[false].ToLookup(IsConnection);
+        var origins = new Dictionary<(string Board, string Path), Source>();
+        var resources = documents[false].ToLookup(d => d.Read(IsConnection));
         var connections = ConnectionDefinition.ValidateAll(resources[true]);
-        var remaining = resources[false].ToLookup(IsTrigger);
+        var remaining = resources[false].ToLookup(d => d.Read(IsTrigger));
         var triggers = TriggerDefinition.ValidateAll(remaining[true], connections);
-        foreach (var group in remaining[false].Select(Parse).GroupBy(d => d.Board))
+        foreach (var group in remaining[false].Select(d => (Source: d, Resource: d.Read(Parse))).GroupBy(d => d.Resource.Board))
         {
             var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var resource in group)
-                if (!files.TryAdd(resource.Path, resource.Text))
+            foreach (var (source, resource) in group)
+            {
+                var path = resource.Path;
+                if (!files.TryAdd(path, resource.Text))
                     throw new InvalidDataException($"Duplicate {resource.Kind} '{resource.Id}' on board '{group.Key}'.");
-            if (!group.Any(r => r.Kind == "Board")) throw new InvalidDataException($"Missing Board document for '{group.Key}'.");
+                origins.Add((group.Key, path), source);
+            }
+            if (!group.Any(r => r.Resource.Kind == "Board")) throw new InvalidDataException($"Missing Board document for '{group.Key}'.");
             if (!boards.TryAdd(group.Key, files)) throw new InvalidDataException($"Duplicate board '{group.Key}'.");
         }
-        InstallBoards(workspace, boards, preserveAssets: true, connections, triggers);
+        if (!publish)
+            foreach (var key in Workspaces.ListedBoards(workspace.Folder))
+                if (!boards.ContainsKey(key) && !File.Exists(Path.Combine(Workspaces.BoardFolder(workspace, key), "board.yaml")))
+                    throw new InvalidDataException($"Missing Board document for '{key}' listed in boards.");
+        InstallBoards(workspace, boards, preserveAssets: true, connections, triggers, publish, origins);
     }
 
     internal static void Install(WorkspaceInfo workspace, string key, Dictionary<string, string> files) =>
         InstallBoards(workspace, new() { [key] = files }, preserveAssets: false);
 
-    private static void InstallBoards(WorkspaceInfo workspace, Dictionary<string, Dictionary<string, string>> boards, bool preserveAssets, ConnectionDefinition[]? connections = null, HashSet<string>? triggers = null)
+    private static void InstallBoards(WorkspaceInfo workspace, Dictionary<string, Dictionary<string, string>> boards,
+        bool preserveAssets, ConnectionDefinition[]? connections = null, HashSet<string>? triggers = null,
+        bool publish = true, Dictionary<(string Board, string Path), Source>? origins = null)
     {
         if (boards.Count == 0) return; // Legacy workspaces have only board folders.
-        var image = Staging(workspace);
+        var image = publish ? Staging(workspace) : workspace with { Folder = Directory.CreateTempSubdirectory("kugg-lint-").FullName };
         try
         {
             var paths = new List<string>();
@@ -197,18 +221,29 @@ internal static class WorkspaceDocuments
                 var staged = Path.Combine(image.Folder, relative);
                 if (preserveAssets && Directory.Exists(live)) CopyUnmanagedFiles(workspace, live, staged, files);
                 foreach (var (path, text) in files) WriteFile(staged, path, text);
-                var definition = BoardDefinition.LoadFiles(staged, path => BoardDefinition.Resolve(staged, path),
-                    SkillCatalog.Resolver(staged, workspace.Folder));
-                if (definition.Board.Id != key) throw new InvalidDataException($"Board ID must match '{key}'.");
-                if (connections != null) ConnectionRule.ValidateReferences(definition.Board.Columns, () => connections);
-                if (triggers != null) TriggerDefinition.ValidateBindings(definition.Board.Columns, triggers, assigned);
-                CardTypeDefinition.LoadAll(definition);
+                try
+                {
+                    var definition = BoardDefinition.LoadFiles(staged, path => BoardDefinition.Resolve(staged, path),
+                        SkillCatalog.Resolver(staged, workspace.Folder));
+                    if (definition.Board.Id != key) throw new InvalidDataException($"Board ID must match '{key}'.");
+                    if (connections != null) ConnectionRule.ValidateReferences(definition.Board.Columns, () => connections);
+                    if (triggers != null) TriggerDefinition.ValidateBindings(definition.Board.Columns, triggers, assigned);
+                    CardTypeDefinition.LoadAll(definition);
+                }
+                catch (Exception error) when (origins != null && error is InvalidDataException or FileNotFoundException or DirectoryNotFoundException)
+                {
+                    var problem = error.Message.Replace(staged + Path.DirectorySeparatorChar, "./").Replace(staged, $"Board '{key}'");
+                    var path = files.Keys.FirstOrDefault(p => problem.Contains("./" + p, StringComparison.Ordinal));
+                    var source = origins[(key, path ?? "board.yaml")];
+                    throw new InvalidDataException($"{source.File}, document starting at line {source.Line}: {problem}", error);
+                }
+                if (!publish) continue;
                 paths.Add(relative);
                 var inventory = Path.GetRelativePath(workspace.Folder, InventoryPath(live));
                 WriteFile(image.Folder, inventory, Inventory(files.Keys));
                 paths.Add(inventory);
             }
-            WorkspaceFiles.Publish(workspace, image, paths);
+            if (publish) WorkspaceFiles.Publish(workspace, image, paths);
         }
         finally { Directory.Delete(image.Folder, true); }
     }

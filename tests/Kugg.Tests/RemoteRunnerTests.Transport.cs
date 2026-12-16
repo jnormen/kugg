@@ -34,7 +34,7 @@ public sealed partial class RemoteRunnerTests
         using var sample = await SampleRepository.CreateAsync(("weave", "done"));
         await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
         var card = await NewCardAsync(server, sample);
-        var take = await RunnerAsync(server, "take", new { clis = new[] { "claude" }, owners = new[] { "Test" } });
+        var take = await RunnerAsync(server, "take", new { protocolVersion = RunnerLimits.ProtocolVersion, clis = new[] { "claude" }, owners = new[] { "Test" } });
         Assert.Equal(HttpStatusCode.OK, take.Status);
         var binary = new byte[1024 * 1024 + 1];
         new Random(42).NextBytes(binary);
@@ -90,7 +90,7 @@ public sealed partial class RemoteRunnerTests
             Assert.Equal(0, next.Position);
             using var small = new MemoryStream("""{"assignment":"missing","leaseId":"expired","error":"test"}"""u8.ToArray());
             using var pulse = new MemoryStream("""{"assignment":"missing","leaseId":"expired"}"""u8.ToArray());
-            using var poll = new MemoryStream("""{"waitSeconds":0}"""u8.ToArray());
+            using var poll = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(new { protocolVersion = RunnerLimits.ProtocolVersion, waitSeconds = 0 }));
             // The queue checked the leases and serviced a poll while the large reader was blocked.
             Assert.Equal(409, (await api.ReportAsync(Request(small, (int)small.Length), token)).Item1);
             Assert.Equal(409, (await api.PulseAsync(Request(pulse, (int)pulse.Length), token)).Item1);
@@ -122,11 +122,11 @@ public sealed partial class RemoteRunnerTests
         var api = new RunnerApi(new RunnerQueue(cleanupDirectory: Path.Combine(sample.Root, "cleanups")));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var polls = Enumerable.Range(1, 513).Select(i =>
-            api.TakeAsync(Request(new(Home: $"runner-{i}", WaitSeconds: 30)), stop.Token)).ToArray();
+            api.TakeAsync(Request(new(Home: $"runner-{i}", ProtocolVersion: RunnerLimits.ProtocolVersion, WaitSeconds: 30)), stop.Token)).ToArray();
         try
         {
             Assert.All(polls, poll => Assert.False(poll.IsCompleted));
-            Assert.Equal(204, (await api.TakeAsync(Request(new(WaitSeconds: 0)), stop.Token)).Item1);
+            Assert.Equal(204, (await api.TakeAsync(Request(new(ProtocolVersion: RunnerLimits.ProtocolVersion, WaitSeconds: 0)), stop.Token)).Item1);
             Assert.Equal(200, (await api.CleanupAsync(Request(new()), stop.Token)).Item1);
         }
         finally

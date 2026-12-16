@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Kugg.Boards;
 using Kugg.Cli.Client;
 using Kugg.Cli.Server;
 using Kugg.Cli.Ui;
@@ -31,11 +32,11 @@ public sealed class RunSettings : CommandSettings
     public string? Reference { get; init; }
 
     [CommandOption("--repo <URL>")]
-    [Description("Git remote URL override (defaults to current repo's origin).")]
+    [Description("Choose a repository. Automatic selection requires a workspace match.")]
     public string? Repo { get; init; }
 
     [CommandOption("--branch <BRANCH>")]
-    [Description("Base branch override (defaults to current Git branch).")]
+    [Description("Base branch for the selected repository. Only an automatic match inherits the current branch.")]
     public string? BaseBranch { get; init; }
 
     [CommandOption("--team")]
@@ -94,12 +95,19 @@ public sealed class RunCommand : AsyncCommand<RunSettings>
         return console.Prompt(new TextPrompt<string>($"[{KuggTheme.PurpleHex}]What should Kugg build?[/]")).Trim();
     }
 
-    private static CreateCardRequest BuildCreateRequest(BoardSnapshot board, string request, RunSettings settings, GitContext git)
+    internal static CreateCardRequest BuildCreateRequest(BoardSnapshot board, string request, RunSettings settings, GitContext git)
     {
         var config = KuggConfig.Load();
         var cli = settings.Cli ?? config.DefaultCli ?? CommandHelpers.DetectDefaultCli();
-        var repoUrl = board.UsesRepository ? (settings.Repo ?? git.RemoteUrl ?? git.Root) : null;
-        var baseBranch = board.UsesRepository ? (settings.BaseBranch ?? git.Branch) : null;
+        var repoUrl = settings.Repo ?? git.RemoteUrl ?? git.Root;
+        if (repoUrl != null && !Path.IsPathRooted(repoUrl))
+            repoUrl = RepoAddress.Normalize(repoUrl);
+        // The working directory is only a hint. Never bind a job to an unrelated
+        // checkout or carry its branch to a later step that asks for a repository.
+        if (settings.Repo == null && repoUrl != null && !board.Repositories.Any(r => r.Identity == repoUrl ||
+            Path.IsPathRooted(repoUrl) && Path.IsPathRooted(r.Identity) && WorkspaceRepos.SamePath(r.Identity, repoUrl)))
+            repoUrl = null;
+        var baseBranch = repoUrl == null ? null : settings.BaseBranch ?? (settings.Repo == null ? git.Branch : null);
         return new CreateCardRequest(
             BoardId: board.Id,
             Request: request,

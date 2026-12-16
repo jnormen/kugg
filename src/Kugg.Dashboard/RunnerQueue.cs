@@ -90,7 +90,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         if (work.Job.Assignment?.Id == waiting.Id && RestoreDelivery(waiting) is { } delivery)
             return Results(delivery);
         if (!waiting.ApplyingFiles)
-            waiting.MatchHint = await RememberAsync(waiting, waiting.LeaseId != null ? null : $"Step '{work.Step.Name}' waits for a runner: " + RunnerMatching.WhichRunner(work.Job, work.Definition.Board.UsesRepository));
+            waiting.MatchHint = await RememberAsync(waiting, waiting.LeaseId != null ? null : $"Step '{work.Step.Name}' waits for a runner: " + RunnerMatching.WhichRunner(work.Job, work.UsesRepository));
         lock (_gate)
         {
             _waiting.Add(waiting);
@@ -265,7 +265,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
 
     private static QueuedStepInfo BuildQueuedStepInfo(Waiting waiting, Card job, DateTimeOffset now, List<RunnerCall> onlineCalls)
     {
-        var usesRepo = waiting.Work.Definition.Board.UsesRepository;
+        var usesRepo = waiting.Work.UsesRepository;
         var leased = waiting.Leased && waiting.LeaseId != null && waiting.Expires > now;
         var matching = onlineCalls.Count(call => CanRunAssignment(call, waiting, job));
         return new(
@@ -279,13 +279,14 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     public async ValueTask<PulseAnswer> PulseAsync(string assignment, string leaseId, Card? state = null,
         string? home = null, CancellationToken token = default)
     {
-        Action<Card>? progress = state != null && !Shares(home) ? job => RunnerStepFiles.MergeState(job, state) : null;
         for (var attempt = 0; ; attempt++)
         {
             using (var write = await BeginWriteAsync(assignment, leaseId, token, pulse: true))
             {
                 if (write == null) return new(true);
                 var waiting = write.Item;
+                Action<Card>? progress = state != null && !Shares(home)
+                    ? job => RunnerStepFiles.MergeState(job, state, waiting.Work.UsesRepository) : null;
                 var now = _clock.GetUtcNow();
                 if (await waiting.Work.Store.Board.TryPulseAsync(waiting.Work.Job.Id, now, Lease,
                     job =>

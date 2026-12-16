@@ -177,11 +177,9 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
 
     private static string? ResolveCardRoot(BoardSource board, string? repository)
     {
-        var usesRepository = BoardIndex.Definition(board, out _)?.Board.UsesRepository ?? true;
-        // On a workspace's board that uses Git, the card works in the repository chosen for it.
-        return usesRepository && repository is { Length: > 0 } chosen
+        return repository is { Length: > 0 } chosen
             ? CardRepository.CheckoutOf(chosen, board.Repo.Path)
-            : board.Repo.Path;
+            : board.Workspace.RepositoryRoot ?? board.Workspace.Folder;
     }
 
     private async Task<(string? Id, (int, string, byte[])? Error)> CreateCardAsync(

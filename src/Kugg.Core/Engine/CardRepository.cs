@@ -38,7 +38,26 @@ internal static class CardRepository
         return new(branch, name.Succeeded && !string.IsNullOrWhiteSpace(name.Output) ? name.Output.Trim() : null, WorkspaceRepo.At(root).Identity);
     }
 
-    /// <summary>Hold a new card without a repository before its first step, asking which repository it is for.</summary>
+    internal static bool UsesRepository(BoardDefinition definition, Card card)
+    {
+        var stage = card.Stage switch
+        {
+            Stage.Failed => card.FailedAt,
+            Stage.NeedsHuman => card.AwaitingRepositoryAt ?? card.Progress.PausedAt,
+            _ => card.Stage,
+        };
+        return stage != null && definition.Steps.TryGetValue(stage, out var step) &&
+            !step.Disabled && step.UsesRepository(card.Repo);
+    }
+
+    internal static void PrepareBranch(Card job, BoardRuntime store, string home)
+    {
+        if (!string.IsNullOrEmpty(job.Branch)) return;
+        job.Branch = $"workspace/{home}/{job.Id}";
+        job.Worktree = Path.Combine(KuggHome.Directory, "wt", KuggHome.ShortHash(store.StateDirectory + job.Id));
+    }
+
+    /// <summary>Hold the card at the first enabled step that requires a missing repository.</summary>
     internal static void AwaitRepository(Card card, string root, bool runners)
     {
         card.AwaitingRepositoryAt = card.Stage;
@@ -88,10 +107,7 @@ internal static class CardRepository
                 || (job.Workflow?.CurrentWorkspace ?? home) != request.Workspace || request.Guard?.Matches(job) == false)
                 throw new InvalidOperationException("This repository question has already changed. Refresh the board.");
             (job.Repo, job.Base, job.Stage, job.Note) = (origin.Repo, origin.Base, job.AwaitingRepositoryAt!, null);
-            if (string.IsNullOrEmpty(job.Branch)) job.Branch = $"workspace/{home}/{job.Id}";
-            var jobDir = store.JobDirectory(job.Id);
-            if (string.IsNullOrEmpty(job.Worktree) || job.Worktree.StartsWith(jobDir, StringComparison.OrdinalIgnoreCase))
-                job.Worktree = Path.Combine(KuggHome.Directory, "wt", KuggHome.ShortHash(store.StateDirectory + job.Id));
+            PrepareBranch(job, store, home);
             job.StartedBy ??= origin.StartedBy;
             job.AwaitingRepositoryAt = null;
             job.Log($"Repository: {repo?.Name ?? origin.Repo}");

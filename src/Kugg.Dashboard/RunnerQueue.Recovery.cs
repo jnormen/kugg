@@ -10,7 +10,7 @@ internal sealed partial class RunnerQueue
 
     private string? RecoveryKeyFor(Waiting waiting, RunnerCall call) =>
         ExternalRunnersOnly && call is { Team: false, CanPublish: true, Repositories: not null, RecoveryKeyId: { Length: 64 } key }
-        && key.All(char.IsAsciiHexDigit) && waiting.Work.Definition.Board.UsesRepository
+        && key.All(char.IsAsciiHexDigit) && waiting.Work.UsesRepository
         && !string.IsNullOrWhiteSpace(waiting.Work.Job.StartedBy) && !string.IsNullOrWhiteSpace(waiting.Work.Job.Repo)
         && waiting.Work.Step.Agents.Any(member => !StepDelivery.IsReadOnly(member)) ? key : null;
 

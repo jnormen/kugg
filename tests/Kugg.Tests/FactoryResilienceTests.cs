@@ -192,7 +192,7 @@ public sealed partial class FactoryResilienceTests
         return Grant(grant) with { Results = results, State = state };
     }
 
-    private static readonly RunnerCall Worker = new(Clis: ["claude"], Owners: ["Test"], WaitSeconds: 10);
+    private static readonly RunnerCall Worker = new(Clis: ["claude"], Owners: ["Test"], ProtocolVersion: RunnerLimits.ProtocolVersion, WaitSeconds: 10);
 
     private static async Task<StepAssignment> Take(McpDashboard server)
     {

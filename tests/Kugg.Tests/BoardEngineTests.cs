@@ -751,7 +751,7 @@ public sealed class BoardEngineTests : IDisposable
         var job = new Card
         {
             BoardVersions = { ["sample"] = version },
-            Id = CardId, Title = "Card", Branch = "workspace/sample/001-card", Base = "main", Worktree = Path.Combine(_folder, "wt"),
+            Repo = repo, Id = CardId, Title = "Card", Branch = "workspace/sample/001-card", Base = "main", Worktree = Path.Combine(_folder, "wt"),
             Stage = "merge", Workflow = new() { Workspace = "sample", Visit = 1, VisitLimit = 50, Activities = activities ?? [] },
         };
         store.Board.Update(board => board.Jobs.Add(job));

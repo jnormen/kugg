@@ -13,7 +13,8 @@ using Xunit;
 namespace Kugg.Browser.Tests;
 
 internal sealed record BoardResponse(BoardSnapshot[] Repos);
-internal sealed record BoardSnapshot(string Id, string WorkspaceId, string RepositoryId, string? ConfigurationError, CardEntry[] Jobs);
+internal sealed record BoardSnapshot(string Id, string WorkspaceId, string RepositoryId, string? ConfigurationError, CardEntry[] Jobs, RepositoryOption[] Repositories);
+internal sealed record RepositoryOption(string Identity);
 internal sealed record CardEntry(Card Job, bool Live, CardFile[] Files, AvailableAction[] Actions)
 {
     public string[] ActionIds => [.. Actions.Select(action => action.Id)];
@@ -47,11 +48,12 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         _http.DefaultRequestHeaders.Add("X-Kugg-Dashboard", "workspace");
     }
 
-    public static async Task<WorkflowWorkspace> CreateAsync(bool runners = false, bool freshDemo = false)
+    public static async Task<WorkflowWorkspace> CreateAsync(bool runners = false, bool freshDemo = false, Action<string>? prepareHome = null)
     {
         var workspace = new WorkflowWorkspace();
         try
         {
+            prepareHome?.Invoke(workspace.Home);
             await workspace.StartServerAsync(runners, freshDemo);
             return workspace;
         }
@@ -233,8 +235,9 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
     public async Task<JsonObject> MapAsync(params (string Key, string Value)[] query) =>
         JsonNode.Parse(await GetTextAsync("/guide/map", query))!.AsObject();
 
-    public Task<ApiReply> StartAsync(string workspace, string request, string? tool = "codex", string? model = "gpt-5.5", string? reference = null, bool auto = false) =>
-        PostAsync("/api/workspace/run", new {workspace, request, tool, model, reference, auto});
+    public Task<ApiReply> StartAsync(string workspace, string request, string? tool = "codex", string? model = "gpt-5.5", string? reference = null, bool auto = false, bool useCheckout = true) =>
+        PostAsync("/api/workspace/run", new {workspace, request, tool, model, reference, auto,
+            repository = useCheckout && workspace.Split('/')[0] == Source.Id.Split('/')[0] ? Source.Repositories.SingleOrDefault()?.Identity : null});
 
     public async Task<HttpStatusCode> SubmitAsync(string workspace, Card card, string? answer = null, bool cancel = false,
         string? consult = null, bool remember = false, bool stop = false, DateTimeOffset? interruptedAt = null)

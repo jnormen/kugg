@@ -102,10 +102,10 @@ internal static class Cards
         var live = ValidateNewCard(card);
         var source = Reference(card.Reference);
         if (string.IsNullOrWhiteSpace(card.Request)) throw new InvalidDataException("Enter a request for the card.");
-        var origin = await ResolveOriginAsync(card, live.Board.UsesRepository, cancellationToken);
         // The card runs on the board as it is now: later changes reach new cards only.
         var version = BoardVersions.Save(card.Root, card.Workspace);
         var definition = BoardDefinition.Load(BoardVersions.FolderOf(card.Root, card.Workspace, version));
+        var origin = await ResolveOriginAsync(card, cancellationToken);
         var (type, title) = JobType.SplitPrefix(card.Request, definition);
         // A board can be archived during the snapshot. Recheck before writing the new card.
         return await EditMembershipAsync(() =>
@@ -144,15 +144,15 @@ internal static class Cards
         return live;
     }
 
-    // Null on a workspace without a checkout here: the card waits for its repository (unless the board does not use Git).
-    private static async Task<CardRepository.Origin?> ResolveOriginAsync(NewCard card, bool usesRepository, CancellationToken token)
+    // Resolve only the caller's choice or the workspace binding. A later board
+    // can use the same origin even if no step on the entry board uses Git.
+    private static async Task<CardRepository.Origin?> ResolveOriginAsync(NewCard card, CancellationToken token)
     {
-        if (!usesRepository) return null;
         if (WorkspaceRepos.WorkspaceOf(card.Root)?.RepositoryRoot is { } pinned)
         {
             if (card.Origin is { Repo.Length: > 0 } source && !WorkspaceRepos.Is(WorkspaceRepo.At(pinned), source.Repo))
                 throw new InvalidOperationException("This workspace is locked to its repository.");
-            return await CardRepository.OriginAsync(pinned, token);
+            return card.Origin is { Repo.Length: > 0 } ? card.Origin : await CardRepository.OriginAsync(pinned, token);
         }
         if (card.Origin is { Repo.Length: > 0 }) return card.Origin;
         return await CardRepository.OriginAsync(card.Root, token);
@@ -176,8 +176,9 @@ internal static class Cards
 
     private static Card BuildNewCard(string id, string jobDir, NewCard card, CardSetup setup)
     {
-        var usesRepository = setup.Definition.Board.UsesRepository;
         var entry = setup.Definition.EntryStep(card.Source);
+        var first = setup.Definition.Steps[entry];
+        var usesRepository = setup.Origin != null && !first.Disabled && first.UsesRepository(setup.Origin.Repo);
         var worktree = usesRepository
             ? Path.Combine(KuggHome.Directory, "wt", KuggHome.ShortHash(setup.State.StateDirectory + id))
             : Path.Combine(jobDir, "workspace");
@@ -205,7 +206,7 @@ internal static class Cards
         started.Log($"Created in {setup.Definition.Board.Name} from {card.Source}", workspace: card.Workspace);
         started.Log(card.AwaitingTakeover ? "Waiting for a CLI to take over" : $"Starting model: {card.Model ?? "tool default"}");
         if (setup.Reference != null) started.Log($"Reference: {setup.Reference}");
-        if (setup.Definition.Board.UsesRepository && setup.Origin == null && !card.AwaitingTakeover)
+        if (setup.Origin == null && !card.AwaitingTakeover && CardRepository.UsesRepository(setup.Definition, started))
             CardRepository.AwaitRepository(started, card.Root, card.Runners);
     }
 
@@ -245,7 +246,9 @@ internal static class Cards
         if (request.Stop || request.Cancel || request.Steps != null)
         {
             var existing = job.Repo is { } identity ? CardRepository.CheckoutOf(identity, board) : null;
-            return existing ?? board;
+            // A server can be reading the board through a different checkout.
+            // Never run Git cleanup against it when the card's checkout is absent.
+            return existing ?? WorkspaceRepos.WorkspaceOf(board)?.Folder ?? board;
         }
         return CardRepository.RootFor(job, board);
     }

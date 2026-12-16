@@ -2492,7 +2492,7 @@ async function conversationHtml(repo, job, files, live) {
     const what = askedAgain ? 'asked' : waitingCli ? 'waits for a CLI' : job.stage === 'failed' ? 'failed' : 'stopped'
     const body = askedAgain ? asked('again', job.note, false)
       : waitingCli
-        ? `<p>Paste this command into your CLI (Claude Code, Copilot CLI or Codex) in your repository to take over and start the card:</p><pre class="cli-cmd"><code>${esc(takeoverCommand(repo.id, job.id))}</code></pre><div class="cli-cmd-actions">${copyCliButton(repo.id, job.id, true)}</div>`
+        ? `<p>Paste this command into your CLI (Claude Code, Copilot CLI or Codex) to start the card. Use a matching checkout to supply a missing repository, or choose one when asked.</p><pre class="cli-cmd"><code>${esc(takeoverCommand(repo.id, job.id))}</code></pre><div class="cli-cmd-actions">${copyCliButton(repo.id, job.id, true)}</div>`
       : interruptedNoteHtml(job, interruptedRunFor(job, visit))
     const tone = askedAgain ? 'ask' : waitingCli ? '' : job.stage === 'failed' ? 'stop' : 'halt'
     posts.push({at: when, html: visitHtml(tone, `${who(visit, step.name)}${what} · visit ${visit} · ${cvTime(when)}</small>`,
@@ -2918,7 +2918,11 @@ async function refreshServerInfo() {
 }
 
 async function startLiveBoard() {
-  $('server-version').onclick = () => $('about-kugg').showModal()
+  $('server-version').onclick = event => {
+    // WebKit does not focus a button on click. Give the dialog a return target.
+    event.currentTarget.focus({ preventScroll: true })
+    $('about-kugg').showModal()
+  }
   if (DEMO_MODE) {
     refreshServerInfo()
     return pollLoop()

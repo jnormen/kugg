@@ -48,7 +48,7 @@ public sealed partial class RemoteRunnerTests
     private static async Task<string> NewCardAsync(McpDashboard dashboard, SampleRepository sample, string request = "Write a greeting")
     {
         var result = await dashboard.Client.CallToolAsync("create_card",
-            new Dictionary<string, object?> { ["board"] = sample.BoardId, ["request"] = request, ["cli"] = "claude" },
+            new Dictionary<string, object?> { ["board"] = sample.BoardId, ["repo"] = sample.Repo, ["request"] = request, ["cli"] = "claude" },
             cancellationToken: TestContext.Current.CancellationToken);
         var text = ((ModelContextProtocol.Protocol.TextContentBlock)result.Content.Single()).Text;
         Assert.True(result.IsError != true, text);
@@ -611,7 +611,7 @@ public sealed partial class RemoteRunnerTests
         File.WriteAllText(Path.Combine(state.JobDirectory(id), "feature.md"), "Track parcel");
         state.Board.Update(board => board.Jobs.Add(new Card
         {
-            Id = id, Title = "Track", Base = "main", Branch = "workspace/sample/track",
+            Repo = sample.Repo, Id = id, Title = "Track", Base = "main", Branch = "workspace/sample/track",
             Worktree = Path.Combine(sample.Root, "tree"), Stage = "parcel", Tool = "claude",
             BoardVersions = { [key] = version }, Workflow = new() { Workspace = key, VisitLimit = 8 }
         }));
@@ -680,7 +680,7 @@ public sealed partial class RemoteRunnerTests
         var card = await NewCardAsync(dashboard, sample);
 
         // Act
-        var (status, text) = await PostAsync(dashboard, "take", new RunnerCall(Clis: ["claude"], WaitSeconds: 20, Owners: ["Test"]));
+        var (status, text) = await PostAsync(dashboard, "take", new RunnerCall(Clis: ["claude"], ProtocolVersion: RunnerLimits.ProtocolVersion, WaitSeconds: 20, Owners: ["Test"]));
         var sut = JsonSerializer.Deserialize<StepAssignment>(text, BoardJson.Options)!;
 
         // Assert: nothing in it is a path of the server's machine.
@@ -716,7 +716,7 @@ public sealed partial class RemoteRunnerTests
         await using (var before = await McpDashboard.StartAsync(sample.Repo, runnerLease: lease))
         {
             card = await NewCardAsync(before, sample);
-            var (_, text) = await PostAsync(before, "take", new RunnerCall(Clis: ["claude"], Owners: ["Test"], WaitSeconds: 20));
+            var (_, text) = await PostAsync(before, "take", new RunnerCall(Clis: ["claude"], Owners: ["Test"], ProtocolVersion: RunnerLimits.ProtocolVersion, WaitSeconds: 20));
             var taken = JsonSerializer.Deserialize<StepAssignment>(text, BoardJson.Options)!;
             var state = taken.State!;
             state.Steps.Add(new() { AttemptId = Guid.NewGuid(), Step = "binder", Status = StepStatus.Done, CostUsd = 0.25m });
@@ -766,7 +766,7 @@ public sealed partial class RemoteRunnerTests
         using var sample = await SampleRepository.CreateAsync(("work", "done"));
         await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
         var card = await NewCardAsync(dashboard, sample);
-        var (_, text) = await PostAsync(dashboard, "take", new RunnerCall(Clis: ["claude"], WaitSeconds: 20, Owners: ["Test"]));
+        var (_, text) = await PostAsync(dashboard, "take", new RunnerCall(Clis: ["claude"], ProtocolVersion: RunnerLimits.ProtocolVersion, WaitSeconds: 20, Owners: ["Test"]));
         var taken = JsonSerializer.Deserialize<StepAssignment>(text, BoardJson.Options)!;
         var state = taken.State!;
         var worktree = sample.Card(card).Worktree;

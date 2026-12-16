@@ -275,6 +275,7 @@
       const drillButton=element('button','Explore members ')
       drillButton.insertAdjacentHTML('beforeend',actionIcon('right'))
       drillButton.className='drill'; drillButton.onclick=()=>openAgents(step); details.append(drillButton)
+      if (step.repository) details.append(element('p','Repository · '+step.repository))
       details.append(element('strong','Members · '+ step.execution))
       const list = document.createElement('ul')
       for (const agent of step.agents) {

@@ -87,9 +87,9 @@ internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner
         try
         {
             File.WriteAllText(Path.Combine(tmp, "board.yaml"),
-                $"id: {key}\nname: Agent\nrepository: none\nstart: run\ncolumns:\n  - name: Run\n    steps: [./run.yaml]\n    triggers: [dashboard]\n  - name: Done\n    states: [done, failed, rejected]\n");
+                $"id: {key}\nname: Agent\nstart: run\ncolumns:\n  - name: Run\n    steps: [./run.yaml]\n    triggers: [dashboard]\n  - name: Done\n    states: [done, failed, rejected]\n");
             File.WriteAllText(Path.Combine(tmp, "run.yaml"),
-                $"id: run\nname: Run\nagents:\n  - id: worker\n    instructions: ./AGENT.md\n    models: ['{document.Definition.Spec.Model}']\nroutes:\n  - outcome: completed\n    to: done\n");
+                $"id: run\nname: Run\nrepository: none\nagents:\n  - id: worker\n    instructions: ./AGENT.md\n    models: ['{document.Definition.Spec.Model}']\nroutes:\n  - outcome: completed\n    to: done\n");
             File.WriteAllText(Path.Combine(tmp, "AGENT.md"), document.Markdown);
             var version = BoardVersions.Hash(tmp);
             var path = Path.Combine(versions, version);

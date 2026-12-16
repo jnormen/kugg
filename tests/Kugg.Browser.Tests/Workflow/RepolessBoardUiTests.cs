@@ -43,20 +43,20 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         var dialog = page.Locator("dialog[open]");
         await Assertions.Expect(dialog).ToBeVisibleAsync();
         await dialog.Locator("input[name='name']").FillAsync("Discovery");
-        var dialogRepoCheck = dialog.GetByLabel("Uses a Git repository");
-        await Assertions.Expect(dialogRepoCheck).ToBeCheckedAsync();
-        await dialogRepoCheck.UncheckAsync();
-        await Assertions.Expect(dialogRepoCheck).Not.ToBeCheckedAsync();
+        await Assertions.Expect(dialog.GetByLabel("Uses a Git repository")).ToHaveCountAsync(0);
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Create board" }).ClickAsync();
         await Assertions.Expect(dialog).ToBeHiddenAsync();
         await Assertions.Expect(page.Locator("#be-form h2")).ToContainTextAsync("Discovery");
 
-        // 2. Verify Board Editor opens on the new repo-less board with the checkbox unchecked.
-        var editorRepoCheck = page.Locator("#be-form").GetByLabel("Uses a Git repository");
-        await Assertions.Expect(editorRepoCheck).ToBeVisibleAsync();
-        await Assertions.Expect(editorRepoCheck).Not.ToBeCheckedAsync();
+        // 2. Only the step has a repository selector.
+        await Assertions.Expect(page.Locator("#be-form").GetByLabel("Uses a Git repository")).ToHaveCountAsync(0);
+        var work = page.Locator("#be-canvas [data-sel='step:work']");
+        await work.ClickAsync();
+        var mode = page.Locator("#be-form").GetByRole(AriaRole.Combobox, new() { Name = "Repository" });
+        await Assertions.Expect(mode).ToHaveValueAsync("required");
+        await Assertions.Expect(mode.Locator("option")).ToHaveCountAsync(3);
+        await mode.SelectOptionAsync("none");
 
-        // Check layout of Board Editor (including the new checkbox) at 1440px and 390px in both themes & fonts.
         await BrowserLayout.CheckAsync(page, "board editor (repo-less, dark)", allSizes: true);
         await page.Locator("#theme").ClickAsync();
         await BrowserLayout.CheckAsync(page, "board editor (repo-less, light)", allSizes: true);
@@ -82,7 +82,8 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
 
         await page.GetByRole(AriaRole.Link, new() { Name = "Settings" }).ClickAsync();
         await page.Locator("[data-edit-board='demo-workspace/discovery']").ClickAsync();
-        await Assertions.Expect(page.Locator("#be-form").GetByLabel("Uses a Git repository")).Not.ToBeCheckedAsync();
+        await work.ClickAsync();
+        await Assertions.Expect(mode).ToHaveValueAsync("none");
 
         // 5. Return to Jobs: verify Repository selector is hidden for Discovery and visible for Dark Factory.
         await page.GetByRole(AriaRole.Link, new() { Name = "Jobs" }).ClickAsync();
@@ -138,7 +139,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await page.Keyboard.PressAsync("Escape");
 
         // 7. Start a card on Discovery with an explicit CLI (as a CLI/runner does) and verify it finishes cleanly.
-        var started = await workspace.StartAsync(discoveryId, "Analyze market fit for enterprise rollout");
+        var started = await workspace.StartAsync(discoveryId, "Analyze market fit for enterprise rollout", useCheckout: false);
         Assert.Equal(System.Net.HttpStatusCode.Accepted, started.Status);
         var startedId = started.Text.Trim();
 
@@ -179,14 +180,13 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         }
         await page.Keyboard.PressAsync("Escape");
 
-        // 8. Toggle 'Uses a Git repository' back ON for the existing Discovery board, publish, and confirm Jobs shows the repo picker.
+        // Require Git for this step and verify the composer offers a repository.
         await page.GetByRole(AriaRole.Link, new() { Name = "Settings" }).ClickAsync();
         await page.Locator("[data-edit-board='demo-workspace/discovery']").ClickAsync();
-        await Assertions.Expect(page.Locator("#be-form h2")).ToContainTextAsync("Discovery");
-        var toggleCheck = page.Locator("#be-form").GetByLabel("Uses a Git repository");
-        await Assertions.Expect(toggleCheck).Not.ToBeCheckedAsync();
-        await toggleCheck.CheckAsync();
-        await Assertions.Expect(toggleCheck).ToBeCheckedAsync();
+        await work.ClickAsync();
+        await Assertions.Expect(page.Locator("#be-form h2")).ToContainTextAsync("Work step");
+        await Assertions.Expect(mode).ToHaveValueAsync("none");
+        await mode.SelectOptionAsync("required");
         await Assertions.Expect(publishBtn).ToBeEnabledAsync();
         await publishBtn.ClickAsync();
         await Assertions.Expect(confirmDialog).ToBeVisibleAsync();
@@ -196,6 +196,20 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await page.GetByRole(AriaRole.Link, new() { Name = "Jobs" }).ClickAsync();
         await boardSelect.SelectOptionAsync((await workspace.BoardAsync("discovery")).Id);
         await Assertions.Expect(repoSelect).ToBeVisibleAsync();
+
+        await Assertions.Expect(repoSelect).ToHaveValueAsync("");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Settings" }).ClickAsync();
+        await page.Locator("[data-edit-board='demo-workspace/discovery']").ClickAsync();
+        await work.ClickAsync();
+        await Assertions.Expect(mode).ToHaveValueAsync("required");
+        await mode.SelectOptionAsync("optional");
+        await publishBtn.ClickAsync();
+        await confirmDialog.GetByRole(AriaRole.Button, new() { Name = "Yes, publish" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#be-status")).ToContainTextAsync("Published.");
+        await page.ReloadAsync();
+        await work.ClickAsync();
+        await Assertions.Expect(mode).ToHaveValueAsync("optional");
+        await BrowserLayout.CheckAsync(page, "step repository", allSizes: true);
 
         Assert.Empty(consoleErrors);
         Assert.Empty(pageErrors);

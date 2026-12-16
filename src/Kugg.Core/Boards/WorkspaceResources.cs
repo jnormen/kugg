@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
@@ -65,6 +66,44 @@ internal static class WorkspaceResources
     }
 
     internal static string[] Split(string text) => Documents(text).Select(d => d.Text).ToArray();
+
+    // YamlDotNet counts lines from the start of each document. Keep the position
+    // in the author's file, even when several resources share a single file.
+    internal sealed record Source(string File, int Line, string Text)
+    {
+        internal T Read<T>(Func<string, T> parse)
+        {
+            try { return parse(Text); }
+            catch (YamlException error)
+            {
+                var line = Line + Math.Max(1, error.Start.Line) - 1;
+                var column = Math.Max(1, error.Start.Column);
+                var message = error.InnerException?.Message ?? error.Message;
+                var unknown = Regex.Match(message, @"^Property '([a-zA-Z][a-zA-Z0-9_-]*)' not found on type");
+                var hint = unknown.Success ? $"Unknown key '{unknown.Groups[1].Value}'. Check its spelling and indentation."
+                    : message.StartsWith("While ", StringComparison.Ordinal) ? message
+                    : "Check the field names, value types, indentation and duplicate keys.";
+                throw new YamlException(error.Start, error.End, $"{File}, line {line}, column {column}: {hint}", error);
+            }
+            catch (InvalidDataException error)
+            {
+                throw new InvalidDataException($"{File}, document starting at line {Line}: {error.Message}", error);
+            }
+        }
+    }
+
+    internal static IEnumerable<Source> Sources(string path)
+    {
+        var text = BoardDefinition.ReadText(path);
+        var line = 1;
+        var previous = 0;
+        foreach (var (offset, document) in Documents(text))
+        {
+            line += text.AsSpan(previous, offset - previous).Count('\n');
+            previous = offset;
+            yield return new(Path.GetFileName(path), line, document);
+        }
+    }
 
     internal static Resource FromFile(string board, string path, string text)
     {
@@ -134,6 +173,8 @@ internal static class WorkspaceResources
             throw new InvalidDataException("A board resource needs a board and an id.");
         if (header.Kind is not ("Board" or "Column" or "Step" or "CardType" or "File"))
             throw new InvalidDataException($"Unknown resource kind '{header.Kind}'.");
+        if (header.Kind == "Board" && header.Id != board)
+            throw new InvalidDataException($"The Board id must match board '{board}'.");
         if (header.Kind == "File" && (KindFor(header.Id) != "File" || !IsRelativePath(header.Id)))
             throw new InvalidDataException($"Invalid asset path '{header.Id}'.");
         var text = header.Kind == "File" ? header.Spec as string ?? throw new InvalidDataException("A file needs text.") : SpecText(document, header.Spec);

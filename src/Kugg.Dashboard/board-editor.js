@@ -884,7 +884,6 @@ function boardForm() {
     <button type="button" class="btn ws-remove" data-be="delete">${buttonLabel('trash','Delete board')}</button></div>
     <p class="metric-note">ID <code>${esc(model.id)}</code></p>
     ${field('Name', model.name, v => { model.name = v })}
-    ${field('Uses a Git repository', (model.repository || 'required') !== 'none', on => { model.repository = on ? 'required' : 'none' }, {type: 'checkbox', hint: 'Cards work in a Git worktree and branch. Uncheck for analysis, discovery or operations boards that need no repository.'})}
     ${field('Colour', model.color, v => { model.color = orNull(v) }, {color: true, placeholder: 'none', hint: 'Tints every column of the board. A column with a background of its own keeps that.'})}
     ${taskField(model, 'Board instructions', 'board-instructions', INTENT_HINT)}
     ${resumeField(model, true)}
@@ -1016,6 +1015,7 @@ function stepForm(step) {
       ${field('ID', step.id, (v, input) => renameStep(step, v, input), {mono: true, commit: true, hint: 'Routes lead to this ID.'})}</div>
     ${field('Members run', step.execution, v => { step.execution = v }, {options: [['parallel', 'together'], ['sequential', 'one after another, in the order below']]})}
     ${field('Run this step', !step.disabled, on => { step.disabled = !on; changed({inspector: true}) }, {type: 'checkbox', hint: 'Uncheck to switch the step off. Its members then run nothing, and a card that reaches it moves straight on by one of its routes.'})}
+    ${field('Repository', step.repository, v => { step.repository = v }, {options: [['none', 'None'], ['optional', 'Optional'], ['required', 'Required']], hint: 'None uses the card folder. Optional uses Git if the card already has a repository. Required pauses to ask when one is missing.'})}
     ${field('Keep published branch', step.retainBranch !== false, on => { step.retainBranch = on }, {type: 'checkbox', hint: 'On by default. Once a step keeps the remote branch, later steps cannot allow deletion. Turn off only for disposable branches.'})}
     ${step.disabled && step.routes.length > 1 ? field('While off, cards follow', step.whenDisabled || '', v => { step.whenDisabled = orNull(v); changed() }, {options: [...(step.routes.some(r => r.outcome === step.whenDisabled) ? [] : [['', 'choose an outcome']]), ...step.routes.filter(r => r.outcome).map(r => [r.outcome, `${r.outcome} → ${destinationName(r.to)}`])], hint: 'The card moves on as if the step had returned this outcome.'}) : ''}
     ${field('Icon', step.marker?.icon || '', v => { const icon = orNull(v), label = step.marker?.label ?? null
@@ -1245,7 +1245,7 @@ function addStep(columnIndex) {
   const id = uniqueId('step', stepsOf(model).map(s => s.id))
   const all = model.columns.flatMap(c => c.steps), after = column.steps.at(-1) ?? all.filter(s => stepIndex(s) < columnIndex).at(-1)
   const next = all[all.indexOf(after) + 1]
-  model.steps.push({file: null, step: {id, instructions: null, name: 'New step', marker: null, execution: 'parallel', disabled: false, whenDisabled: null, agents: [], models: [], effort: null,
+  model.steps.push({file: null, step: {id, instructions: null, name: 'New step', repository: 'required', marker: null, execution: 'parallel', disabled: false, whenDisabled: null, agents: [], models: [], effort: null,
     routes: [{outcome: 'completed', when: null, to: next || declaredStates().find(s => s === 'done') || '', approval: null}]}})
   column.steps.push(id)
   editor.selection = {kind: 'step', id}
@@ -1414,7 +1414,6 @@ async function openNewBoard(trigger) {
     <fieldset class="be-set"><legend>Start from</legend>
       <label class="check"><input type="radio" name="from" value="empty" checked> One step and its end states, to build up yourself</label>
       <label class="check"><input type="radio" name="from" value="template"> The Dark Factory: intake, spec, build, checks, review, approve, merge</label></fieldset>
-    <label class="check"><input type="checkbox" name="usesRepository" checked> Uses a Git repository <small>uncheck for analysis, discovery or operations boards that need no repository</small></label>
     <label><span>What this board is for <small>optional · ${esc(INTENT_HINT)}</small></span><textarea name="instructions" class="prose" rows="5" maxlength="20000" placeholder="${esc(INTENT_PLACEHOLDER)}"></textarea></label>
     <p role="status"></p><footer><button type="submit" class="btn primary">${buttonLabel('plus', 'Create board')}</button><button type="button" class="btn">Cancel</button></footer></form>`
   const form = dialog.querySelector('form'), status = form.querySelector('[role=status]'), create = form.querySelector('[type=submit]')
@@ -1431,7 +1430,7 @@ async function openNewBoard(trigger) {
       status.textContent = 'Creating…'
       const response = await editorPost('create', {repository: '@workspace/' + workspace, id: form.elements.id.value,
         name: form.elements.name.value, template: form.elements.from.value === 'template',
-        repositoryMode: form.elements.usesRepository.checked ? 'required' : 'none', instructions: orNull(form.elements.instructions.value)})
+        instructions: orNull(form.elements.instructions.value)})
       if (!response.ok) { status.textContent = await response.text(); return }
       const {id} = await response.json()
       dialog.close()

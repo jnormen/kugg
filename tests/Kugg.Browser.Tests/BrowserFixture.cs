@@ -60,12 +60,17 @@ public sealed class BrowserFixture : IAsyncLifetime
 
             Assertions.SetDefaultExpectTimeout(15_000);
             _playwright = await Playwright.CreateAsync();
-            _browser = await _playwright.Chromium.LaunchAsync(new()
-            {
-                Channel = Environment.GetEnvironmentVariable("PW_CHANNEL") ?? "chrome",
-                ExecutablePath = Environment.GetEnvironmentVariable("CHROME_BIN"),
-                Headless = true
-            });
+            var executable = Environment.GetEnvironmentVariable("CHROME_BIN");
+            var channel = Environment.GetEnvironmentVariable("PW_CHANNEL")
+                ?? (executable != null ? "chrome" : OperatingSystem.IsMacOS() ? "webkit"
+                    : OperatingSystem.IsWindows() ? "msedge" : "chrome");
+            Console.WriteLine($"Kugg browser: {channel}");
+            _browser = channel == "webkit"
+                ? await _playwright.Webkit.LaunchAsync(new() { Headless = true })
+                : await _playwright.Chromium.LaunchAsync(new()
+                {
+                    Channel = channel, ExecutablePath = executable, Headless = true
+                });
         }
         catch
         {
@@ -88,6 +93,37 @@ public sealed class BrowserFixture : IAsyncLifetime
         if (javaScript)
             await context.AddInitScriptAsync($"localStorage.setItem('factory.theme', '{(dark ? "dark" : "light")}')");
         return context;
+    }
+
+    internal static async Task DragBeforeAsync(ILocator source, ILocator target)
+    {
+        if (source.Page.Context.Browser?.BrowserType.Name != "webkit")
+        {
+            await source.DragToAsync(target, new() { TargetPosition = new() { X = 5, Y = 2 } });
+            return;
+        }
+
+        // Headless WebKit sends dragend before the first dragover. Exercise the HTML drag
+        // handlers with one transfer and require the target to accept the drop.
+        await source.ScrollIntoViewIfNeededAsync();
+        await target.ScrollIntoViewIfNeededAsync();
+        await using var destination = await target.ElementHandleAsync();
+        await source.EvaluateAsync("""
+            (handle, target) => {
+                const row = handle.closest('[draggable=true]')
+                const dataTransfer = new DataTransfer()
+                function send(element, type) {
+                    const box = element.getBoundingClientRect()
+                    return element.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true,
+                        dataTransfer, clientX: box.left + 5, clientY: box.top + 2 }))
+                }
+                if (!row || !send(row, 'dragstart')) throw Error('Cannot start drag')
+                send(target, 'dragenter')
+                if (send(target, 'dragover')) throw Error('Target rejected drag')
+                send(target, 'drop')
+                send(row, 'dragend')
+            }
+            """, destination);
     }
 
     public async ValueTask DisposeAsync()

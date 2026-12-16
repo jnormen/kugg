@@ -63,7 +63,7 @@ internal sealed partial class RunnerQueue
         try
         {
             var snapshot = BoardVersions.Checked(board.Repo.Path, board.BoardKey, version);
-            return MatchingTargets(board.Workspace.Id, card, BoardDefinition.Load(snapshot).Board.UsesRepository);
+            return MatchingTargets(board.Workspace.Id, card, CardRepository.UsesRepository(BoardDefinition.Load(snapshot), card));
         }
         catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
         {

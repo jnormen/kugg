@@ -64,8 +64,11 @@ internal sealed partial class RemoteRunner
             store.Board.WorkerLeaseId = assignment.LeaseId;
             var live = store.Board.UpdateJob(job.Id, card =>
             {
-                card.Worktree = job.Worktree;
-                card.Base = job.Base;
+                if (assignment.UsesRepository)
+                {
+                    card.Worktree = job.Worktree;
+                    card.Base = job.Base;
+                }
             });
             if (live.Assignment?.LeaseId != assignment.LeaseId) throw new OperationCanceledException("The assignment ended before placement.");
         }

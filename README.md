@@ -72,6 +72,7 @@ kugg run "Add pagination to the orders API"
 | `kugg answer` | Answer a question or request rework. |
 | `kugg resume` | Resume a failed or stopped card. |
 | `kugg server` | Choose Local or Remote and control whether a remote server can run jobs on this computer. |
+| `kugg lint <workspace-folder>` | Check [workspace YAML](docs/workspace.md#what-do-i-configure-in-yaml) without publishing. Pass a standalone `agent.yaml` path to check the agent separately. |
 | `kugg status` | Check the server, active cards and agent connections. |
 | `kugg init` | Repeat setup after changing agent CLIs. |
 | `kugg skillspector install` | Install the optional static [skill scanner](docs/workspace.md#check-a-skill) on the local dashboard host. Use `kugg skillspector check` or `kugg skillspector remove` to verify or remove it. |
@@ -98,7 +99,7 @@ Use `kugg update --check` to check manually or `kugg update` to install now. Set
 
 The release workflow also tests the server image on Linux AMD64 and ARM64 and publishes it as `ghcr.io/jnormen/kugg-server:<version>`. Select the version beside **Kugg** to check which server you reached and where work runs. See [running the container](docs/architecture.md#the-server-in-a-container) for registry access and runner setup.
 
-To start a test build, open **Actions → Build Kugg → Run workflow**. Select **Run the full Chrome suite** for all browser tests. Manual runs and pull requests only produce temporary build artifacts. The 30-day artifact limit does not apply to releases.
+To start a test build, open **Actions → Build Kugg → Run workflow**. Select **Run the full Chrome and WebKit suites** for all browser tests. Manual runs and pull requests only produce temporary build artifacts. The 30-day artifact limit does not apply to releases.
 
 ## Build from source
 
@@ -157,17 +158,34 @@ The [developer guide](docs/workspace.md#build-a-board-that-asks-for-help) builds
 
 ## Run the tests
 
-Install stable Chrome, Git and Python 3.9+ (available as `python3`) for the full suite. Edge is needed for the second browser pass. The .NET test project also runs two offline Python suites for change health and the packaged skill helpers. They verify the tools shipped with Kugg. A factory uses the test commands of the repository on its card.
+Install the .NET SDK, PowerShell 7, Git and Python 3.9+ (available as `python3`). The test fixture chooses one browser for your computer.
+
+| System | Browser | Setup |
+| --- | --- | --- |
+| macOS | Playwright WebKit | Run the two commands below once and after WebKit version changes |
+| Windows | Microsoft Edge | Use the installed stable channel |
+| Linux | Google Chrome | Install stable Chrome |
+
+On macOS, Playwright caches its own WebKit build. Your installed Safari stays unchanged.
+
+    dotnet build Kugg.slnx -c Release
+    pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install webkit
+
+Run `pwsh -NoProfile -File tools/check-ci.ps1` for the standard selection in your platform browser.
+
+The .NET test project also runs two offline Python suites for change health and the packaged skill helpers. They verify the tools shipped with Kugg. A factory uses the test commands of the repository on its card.
 
 Kugg’s pre-push hook and GitHub Actions set `KUGG_REQUIRE_PYTHON_TESTS=1`. Both Python suites must run at least one test and pass without skips before packaging. A missing interpreter fails the check. For a regular local .NET run without this flag, missing Python produces an explicit skip. To repeat the release check for these suites after a Release build, run
 
     KUGG_REQUIRE_PYTHON_TESTS=1 dotnet test --solution Kugg.slnx -c Release --no-build -- --filter-method Kugg.Tests.FactoryArchitectureTests.PackagedHelpersPassTheirOfflineControls
 
-Run the full solution with stable Chrome and five Edge smoke tests with
+Run the full solution including all browser tests locally with
 
-    pwsh -File tools/check-kugg.ps1 -Dashboard
+    pwsh -NoProfile -File tools/check-kugg.ps1
 
-The Edge selection covers session recovery, live reconnect, board editing, skill uploads and diagram rendering. For browser-specific changes and before pushing dashboard changes, run `pwsh -File tools/check-kugg.ps1 -Dashboard -FullEdge` to run the entire Edge suite after Chrome.
+Use `-BrowserOnly` for the full browser project or `-BrowserSmoke` for five focused tests covering session recovery, live reconnect, board editing, skill uploads and diagram rendering.
+
+GitHub Actions runs the standard Chrome selection on Ubuntu. Publishing from `main` also requires the five WebKit tests on macOS. Version tags and manual full runs exercise both complete browser suites. Local runs use only the platform browser.
 
 Kugg's own test suite exercises Enterprise, Dark Factory and a custom board with scripted workers on local servers. It checks recovery, duplicate and late reports, step routing and recorded costs. No agent CLI, provider or real pull request is involved. The default schedule uses seed 20261214. To explore ten consecutive seeds after a Release build, run
 
@@ -177,7 +195,7 @@ Use the seed printed on failure and one round to replay the generated choices. T
 
 The [manual factory evaluation](tools/Kugg.Evaluation/README.md) exercises Acceptance, Verify, Test Review, Code Review and a complete local card on synthetic Git repositories. It supports generated counterexamples, offline replay and paired skill comparisons. Use `--compare-skill` to compare matching saved runs or `--blind-skill` to read paired reports without the assignment labels. Run `dotnet run --project tools/Kugg.Evaluation -c Release -- --cases all --template all` for offline controls. Model calls require an explicit live run and a call limit.
 
-Run `./tools/pre-push` to check the committed HEAD in a temporary directory. It runs the Release build, full Chrome and core suites, installs both local packages and checks the NuGet index generation. The test factory starts with an empty agent library already present. Dashboard changes also require the separate Edge run above.
+Run `./tools/pre-push` to check the committed HEAD in a temporary directory. It runs the Release build, full platform browser and core suites, installs both local packages and checks the NuGet index generation. The test factory starts with an empty agent library already present.
 
 To run this automatically for each outgoing commit tip in a clone with the default Git hooks directory and no existing pre-push hook, run `install -m 755 tools/pre-push "$(git rev-parse --git-path hooks/pre-push)"` from a POSIX shell. Repeat after changing the script. If you already have a hook, integrate the checks there and preserve Git's standard input.
 

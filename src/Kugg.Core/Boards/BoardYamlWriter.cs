@@ -42,7 +42,6 @@ internal static class BoardYamlWriter
 
     private static OrderedDictionary<string, object> BoardYaml(BoardModel board, Func<BoardColumn, IEnumerable<string>> stepFiles) => Fields(
         ("id", board.Id), ("name", board.Name), ("color", board.Color), ("start", board.Start),
-        ("repository", string.IsNullOrWhiteSpace(board.Repository) || board.Repository == BoardDefinition.RepositoryRequired ? null : board.Repository),
         ("maxVisits", board.MaxVisits == BoardDefinition.DefaultMaxVisits ? null : board.MaxVisits),
         ("maxCostUsd", board.MaxCostUsd), ("instructions", board.Instructions), ("resumeAfterQuestion", board.ResumeAfterQuestion), ("questionColumn", board.QuestionColumn),
         ("columns", board.Columns.Select(column => column.File is { } path ? Fields(("file", path)) : ColumnYaml(column, stepFiles(column))).ToList()));
@@ -62,6 +61,7 @@ internal static class BoardYamlWriter
         ("models", step.Models),
         ("effort", step.Effort),
         ("execution", step.Execution == "parallel" ? null : step.Execution),
+        ("repository", step.Repository == StepDefinition.RepositoryRequired ? null : step.Repository),
         ("disabled", step.Disabled), ("whenDisabled", step.WhenDisabled), ("retainBranch", new Explicit(step.RetainBranch)),
         ("agents", step.Agents.Select(member => Fields(
             ("id", member.Skill != null && member.Id == SkillCatalog.SplitId(member.Skill).Name ? null : member.Id),

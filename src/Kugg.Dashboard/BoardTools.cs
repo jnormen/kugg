@@ -23,7 +23,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
     private const int MaxContentChars = 200_000;
 
     [McpServerTool(Name = "list_boards", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Every board on this machine: its ID (use it in the other tools), repository, name, start step, whether it uses a Git repository (usesRepository), columns with their steps and the triggers they receive new cards from (create_card needs a column with mcp), and how many cards are in each stage.")]
+    [Description("Every board on this machine: its ID (use it in the other tools), workspace, name, start step, columns with their steps and the triggers they receive new cards from (create_card needs a column with mcp), and how many cards are in each stage.")]
     public IReadOnlyList<BoardSummary> ListBoards() => McpErrors.Explained(Boards);
 
     private IReadOnlyList<BoardSummary> Boards()
@@ -35,8 +35,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
         {
             var definition = BoardIndex.Definition(board, out var error);
             return new BoardSummary(
-                board.Id, board.Repo.Name, definition?.Board.Name ?? board.BoardKey, definition?.Board.Start,
-                definition?.Board.UsesRepository ?? true,
+                board.Id, board.Workspace.Id, definition?.Board.Name ?? board.BoardKey, definition?.Board.Start,
                 [.. definition?.Board.Columns.Select(c => new ColumnSummary(c.Name, c.Steps, c.States, [.. c.Triggers.Select(t => t.Source)])) ?? []],
                 cards[board.Id].GroupBy(c => c.Job.Stage).OrderBy(g => g.Key, StringComparer.Ordinal)
                     .ToDictionary(g => g.Key, g => g.Count()),
@@ -157,7 +156,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
     }
 
     [McpServerTool(Name = "get_step", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("What one step of a board asks for: its name, whether it is disabled, which outcome it follows while disabled, whether its agents run in parallel or in turn, each member with its primary skill, models and supporting skills, and where each outcome routes the card.")]
+    [Description("What one step of a board asks for: its name, its repository mode, whether it is disabled, which outcome it follows while disabled, whether its agents run in parallel or in turn, each member with its primary skill, models and supporting skills, and where each outcome routes the card.")]
     public StepDetail GetStep(
         [Description("The board's ID from list_boards.")] string board,
         [Description("The step's ID, as list_boards lists it under a column.")] string step) =>
@@ -171,7 +170,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
         var found = definition.Steps.GetValueOrDefault(step)
             ?? throw new McpException($"No step '{step}' on board '{board}'. Steps: {string.Join(", ", definition.Steps.Keys)}.");
         return new StepDetail(
-            found.Id, found.Name, found.Execution, found.Disabled, found.Disabled ? found.SkipOutcome : null, found.RetainBranch,
+            found.Id, found.Name, found.Execution, found.Disabled, found.Disabled ? found.SkipOutcome : null, found.RetainBranch, found.Repository,
             [.. found.Agents.Select(a => new StepAgent(a.Id, a.Skill, a.Name, a.Description, a.Models.Count > 0 ? a.Models : found.Models, [.. a.SupportingSkills()]))],
             [.. found.Routes.Select(r => new StepRoute(r.Outcome, r.When, r.To, r.Approval != null, r.DelaySeconds))]);
     }
@@ -182,7 +181,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
         card.Source == board ? card.Job.Id : $"{card.Job.Id}~{card.Source.BoardKey}";
 }
 
-internal sealed record BoardSummary(string Id, string Repository, string Name, string? Start, bool UsesRepository,
+internal sealed record BoardSummary(string Id, string Workspace, string Name, string? Start,
     IReadOnlyList<ColumnSummary> Columns, IReadOnlyDictionary<string, int> CardsByStage, string? Error);
 
 internal sealed record ColumnSummary(string Name, IReadOnlyList<string> Steps, IReadOnlyList<string> States, IReadOnlyList<string> Triggers);
@@ -202,7 +201,7 @@ internal sealed record CardDiffResult(string Board, string Card, string Range, s
 
 internal sealed record CardEvent(DateTimeOffset At, string Text);
 
-internal sealed record StepDetail(string Id, string Name, string Execution, bool Disabled, string? WhenDisabled, bool RetainBranch, IReadOnlyList<StepAgent> Agents, IReadOnlyList<StepRoute> Routes);
+internal sealed record StepDetail(string Id, string Name, string Execution, bool Disabled, string? WhenDisabled, bool RetainBranch, string Repository, IReadOnlyList<StepAgent> Agents, IReadOnlyList<StepRoute> Routes);
 
 internal sealed record StepAgent(string Id, string? Skill, string? Name, string? Description, IReadOnlyList<string> Models,
     IReadOnlyList<string> Skills);

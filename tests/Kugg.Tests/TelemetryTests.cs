@@ -411,14 +411,24 @@ public sealed class TelemetryTests : IDisposable
                 state.Board.Update(b => b.Jobs.Add(new Card { Id = jobId, Base = "main", Branch = "feature/same", Title = state.StateDirectory }));
             }
             using var http = new HttpClient { BaseAddress = new Uri(server.Url) };
-            async Task<System.Text.Json.JsonElement[]> Poll()
+            async Task<System.Text.Json.JsonElement> Poll()
             {
                 using var json = System.Text.Json.JsonDocument.Parse(await http.GetStringAsync("api/boards", stop.Token));
-                return json.RootElement.GetProperty("repos").EnumerateArray().Select(r => r.Clone()).ToArray();
+                return json.RootElement.Clone();
             }
-            Assert.Single(await Poll());
+            var before = await Poll();
+            Assert.Single(before.GetProperty("repos").EnumerateArray());
             registered = [RepoRegistry.Describe(another)];
-            var boards = await Poll();
+            // Changing the in-memory registry sends no watcher event. Check the first fresh snapshot.
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            var after = await Poll();
+            while (after.GetProperty("now").GetString() == before.GetProperty("now").GetString()
+                   && elapsed.Elapsed < TimeSpan.FromSeconds(3))
+            {
+                await Task.Delay(50, stop.Token);
+                after = await Poll();
+            }
+            var boards = after.GetProperty("repos").EnumerateArray().ToArray();
             Assert.Equal(2, boards.Length);
             Assert.Equal(2, boards.Select(b => b.GetProperty("repositoryId").GetString()).Distinct().Count());
             Assert.Equal(2, boards.Select(b => b.GetProperty("id").GetString()).Distinct().Count());

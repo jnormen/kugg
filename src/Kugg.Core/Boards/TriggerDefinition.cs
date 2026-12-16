@@ -57,13 +57,17 @@ internal sealed record TriggerDefinition(string Kind, string Id, TriggerSpec Spe
         Spec.PreviewRule().Validate(connection);
     }
 
-    internal static HashSet<string> ValidateAll(IEnumerable<string> documents, ConnectionDefinition[] connections)
+    internal static HashSet<string> ValidateAll(IEnumerable<WorkspaceResources.Source> documents, ConnectionDefinition[] connections)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var document in documents)
         {
-            var definition = Parse(document);
-            definition.Validate(connections);
+            var definition = document.Read(text =>
+            {
+                var trigger = Parse(text);
+                trigger.Validate(connections);
+                return trigger;
+            });
             if (!ids.Add(definition.Id)) throw new InvalidDataException("Duplicate trigger ID in this workspace.");
         }
         return ids;

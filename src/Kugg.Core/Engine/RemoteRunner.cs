@@ -177,7 +177,8 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         try
         {
             var owners = Team ? null : await OwnersAsync(repositories.Values, token);
-            taken = await PostAsync("take", CleanupCall(repositories) with { CanPublish = true, Clis = clis, WaitSeconds = waitSeconds,
+            taken = await PostAsync("take", CleanupCall(repositories) with { ProtocolVersion = RunnerLimits.ProtocolVersion,
+                CanPublish = true, Clis = clis, WaitSeconds = waitSeconds,
                 Owners = owners, RecoveryKeyId = Team ? null : ReadRecoveryKey()?.Id }, wake.Token);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested && wake.Changed)

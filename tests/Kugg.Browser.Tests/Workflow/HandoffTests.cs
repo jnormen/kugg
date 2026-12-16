@@ -31,7 +31,7 @@ public sealed class HandoffTests(BrowserFixture browser)
         await page.GotoAsync(workspace.Url + "/?board=" + Uri.EscapeDataString(sender) + "#view-editor");
         var senderButton = page.Locator($"[data-open-board='{sender}']");
         var receiverButton = page.Locator($"[data-open-board='{receiver}']");
-        await receiverButton.DragToAsync(senderButton, new() { TargetPosition = new() { X = 5, Y = 2 } });
+        await BrowserFixture.DragBeforeAsync(receiverButton, senderButton);
         await Expect(senderButton.Locator("../preceding-sibling::*[1]")).ToHaveAttributeAsync("data-board", receiver);
         await receiverButton.ClickAsync();
         await Expect(receiverButton).ToHaveAttributeAsync("aria-current", "true");

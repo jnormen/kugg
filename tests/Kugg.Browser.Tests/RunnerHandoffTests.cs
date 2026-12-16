@@ -32,7 +32,7 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
             var data = JsonNode.Parse(await response.TextAsync())!;
             data["runners"] = true;
             var board = data["repos"]!.AsArray().First(r => (string?)r!["teamId"] == "demo-workspace")!;
-            board["usesRepository"] = true;
+            board["stepDefinitions"]!["plant"] = new JsonObject { ["repository"] = "required" };
             board["jobs"] = System.Text.Json.JsonSerializer.SerializeToNode(new[]
             {
                 new { live = false, actions = new[] { new { id = "resume", label = "Resume" } }, files = Array.Empty<string>(),

@@ -38,14 +38,11 @@ internal sealed class CardDatabase(DbContextOptions<CardDatabase> options) : DbC
                 version integer NOT NULL, home uuid NOT NULL
             )
             """);
-        var binding = Database.SqlQueryRaw<Binding>("SELECT version AS \"Version\", home AS \"Home\" FROM kugg.installation").SingleOrDefault();
-        if (binding is { Version: not 1 })
-            throw new InvalidOperationException("Unsupported Kugg database schema. Check the server version.");
+        var binding = ReadBinding();
         var marker = BoardStorage.Marker;
         if (File.Exists(marker))
         {
-            if (binding == null || !Guid.TryParse(File.ReadAllText(marker), out var id) || binding.Home != id)
-                throw new InvalidOperationException("The selected database does not match this factory home. Restore the matching pair.");
+            CheckHome(binding);
         }
         else
         {
@@ -58,6 +55,22 @@ internal sealed class CardDatabase(DbContextOptions<CardDatabase> options) : DbC
             Kugg.Boards.AtomicFile.Write(marker, id.ToString(), overwrite: false);
         }
         tx.Commit();
+    }
+
+    internal void VerifyInstallation() => CheckHome(ReadBinding());
+
+    private Binding? ReadBinding()
+    {
+        var binding = Database.SqlQueryRaw<Binding>("SELECT version AS \"Version\", home AS \"Home\" FROM kugg.installation").SingleOrDefault();
+        if (binding is { Version: not 1 })
+            throw new InvalidOperationException("Unsupported Kugg database schema. Check the server version.");
+        return binding;
+    }
+
+    private static void CheckHome(Binding? binding)
+    {
+        if (binding == null || !Guid.TryParse(File.ReadAllText(BoardStorage.Marker), out var id) || binding.Home != id)
+            throw new InvalidOperationException("The selected database does not match this factory home. Restore the matching pair.");
     }
 
     private sealed record Binding(int Version, Guid Home);

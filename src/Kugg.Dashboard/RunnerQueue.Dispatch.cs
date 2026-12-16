@@ -61,12 +61,13 @@ internal sealed partial class RunnerQueue
             }
             StepInput input;
             try { input = LoadInput(waiting, runner, job); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 // Only this assignment is reserved. Let the same poll take other work.
                 // No runner took a lease, and a prepared publication must survive the delay.
                 waiting.CheckAfter = _clock.GetUtcNow() + TimeSpan.FromSeconds(10);
                 Logger?.InputDeferred(waiting.Id, error.GetType().Name);
+                RecordInputDelay(waiting, job, error);
                 return null;
             }
             for (var retry = 0; ; retry++)
@@ -94,6 +95,32 @@ internal sealed partial class RunnerQueue
         }
     }
 
+    private static void RecordInputDelay(Waiting waiting, Card job, Exception error)
+    {
+        var cause = error switch
+        {
+            UnauthorizedAccessException => "access denied",
+            InvalidOperationException => "workspace unavailable",
+            FileNotFoundException or DirectoryNotFoundException => "file or folder missing",
+            _ => "file busy or unavailable",
+        };
+        var message = $"Step '{waiting.Work.Step.Name}' waits for a runner: the server cannot read the step input ({cause}). Retrying in 10 seconds.";
+        if (job.Events.LastOrDefault()?.Text == message) return;
+        // A locked board must not turn a diagnostic into another queue blockage.
+        try
+        {
+            waiting.Work.Store.Board.TryUpdateJob(job.Id, current =>
+            {
+                CurrentGrant(waiting, current);
+                current.Log(message);
+            }, 0);
+        }
+        catch (Exception writeError) when (writeError is IOException or UnauthorizedAccessException)
+        {
+            // The queue already logged the delay. Try again on the next failed read.
+        }
+    }
+
     private static bool IsOfferable(Waiting waiting, DateTimeOffset now) =>
         !waiting.StopToken.IsCancellationRequested && !waiting.Done.Task.IsCompleted
         && !(waiting.CheckAfter > now)
@@ -101,7 +128,7 @@ internal sealed partial class RunnerQueue
 
     private static bool CanRunAssignment(RunnerCall runner, Waiting waiting, Card job)
     {
-        var usesRepository = waiting.Work.Definition.Board.UsesRepository;
+        var usesRepository = waiting.Work.UsesRepository;
         if (!runner.Allows(waiting.Work.Store.WorkspaceId) || !RunnerMatching.MayTake(runner, job, usesRepository)) return false;
         if (waiting.Attempt == 0 && waiting.RunnerId is { } id && (!CanTarget(runner, job, usesRepository) || Target(runner).Id != id)) return false;
         if (!CanRecover(job, runner) && !File.Exists(RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id))) return false;
@@ -123,7 +150,8 @@ internal sealed partial class RunnerQueue
 
     private StepInput LoadInput(Waiting waiting, RunnerCall runner, Card job)
     {
-        var version = job.BoardVersions[job.Progress.Board];
+        if (!job.BoardVersions.TryGetValue(job.Progress.Board, out var version) || string.IsNullOrEmpty(version))
+            throw new InvalidDataException("This card has no saved board version for the requested step.");
         var workspace = WorkspaceRepos.WorkspaceOf(waiting.Work.Store.Home)
             ?? throw new InvalidOperationException($"{waiting.Work.Store.Home} is in no workspace.");
         if (!runner.Allows(workspace.Id) || waiting.Work.Store.WorkspaceId is { } original && original != workspace.Id)
@@ -181,7 +209,7 @@ internal sealed partial class RunnerQueue
         return new(waiting.Id, input.Workspace.Id, input.Workspace.Name, job.Progress.Board, waiting.Work.HomeBoard, input.Version, job.Id, waiting.Work.Step.Id, job.Progress.Visit,
             [.. waiting.Work.Step.Agents.Select(member => member.Id)], attempt, lease, (int)Lease.TotalSeconds, job.Tool, job.Repo)
         {
-            UsesRepository = waiting.Work.Definition.Board.UsesRepository,
+            UsesRepository = waiting.Work.UsesRepository,
             SharesCardStore = Shares(input.Runner.Home),
             RecoveryEnabled = waiting.RecoveryKeyId != null && input.Prepared == null,
             Recovery = input.Recovery,
@@ -195,7 +223,7 @@ internal sealed partial class RunnerQueue
     private static void Assign(Waiting waiting, StepInput input, Card current, StepLease grant)
     {
         var before = CurrentGrant(waiting, current);
-        if (!CanRunAssignment(input.Runner, waiting, current) || current.BoardVersions[current.Progress.Board] != input.Version ||
+        if (!CanRunAssignment(input.Runner, waiting, current) || current.BoardVersions.GetValueOrDefault(current.Progress.Board) != input.Version ||
             current.Recovery != input.Card.Recovery || current.DiscardUnfinishedWork != input.Card.DiscardUnfinishedWork)
             throw new LeaseLostException("The assigned work changed before it could be handed out.");
         if (before.LeaseId != null) current.StopAttempts();

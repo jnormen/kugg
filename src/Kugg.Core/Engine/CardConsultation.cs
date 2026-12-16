@@ -12,7 +12,7 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
 
     private const string DefaultConsultInstructions =
         "You are being consulted for advice on an open question while the card waits for its owner. "
-        + "Do not modify repository files. Inspect the codebase as needed and write concise, actionable advice to {{output}}.\n\n"
+        + "Do not modify repository files. Inspect the available evidence and write concise, actionable advice to {{output}}.\n\n"
         + "**Question:**\n{{question}}";
 
     internal sealed record Request(string Home, string ExpectedWorkspace, string JobId, string ExpertId,
@@ -23,7 +23,7 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
         string Worktree, bool UsesRepository, string PromptFile, StepRun Run, string Log);
 
     private sealed record ConsultContext(
-        string Directory, BoardDefinition Live, Card Job, string Current, StepMember Member, string Slug, string Output, string Worktree);
+        string Directory, BoardDefinition Live, Card Job, string Current, StepMember Member, string Slug, string Output, string Worktree, bool UsesRepository);
 
     private readonly CardWorktrees _worktrees = new(workspace, new GitCli(processes));
     private string _configPath = workspace.ConfigPath;
@@ -53,7 +53,8 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
         if (!SkillCatalog.IsSkillId(request.ExpertId)) throw new InvalidDataException($"Invalid expert '{request.ExpertId}'.");
 
         var live = BoardDefinition.Load(BoardFolders.DirectoryFor(workspace.Home, current));
-        _configPath = CardRepository.SettingsFile(workspace, current, CardStore.DefinitionFolder(workspace.Home, job, current));
+        var snapshot = CardStore.DefinitionFolder(workspace.Home, job, current);
+        _configPath = CardRepository.SettingsFile(workspace, current, snapshot);
         var expert = SkillCatalog.ResolveExpert(request.ExpertId, live.Folder)
             ?? throw new InvalidOperationException($"Unknown expert '{request.ExpertId}'. Only skills in the '{SkillCatalog.ExpertsFolder}/' folder can be consulted.");
         var slug = SkillCatalog.SplitId(expert.Id).Name;
@@ -63,19 +64,20 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
 
         var member = new StepMember { Id = slug, Skill = expert.Id };
         member.Apply(expert);
-        var usesRepository = live.Board.UsesRepository && !string.IsNullOrEmpty(job.Branch);
-        var worktree = await ResolveConsultWorktreeAsync(live, job, usesRepository, token);
-        var promptFile = WriteConsultPrompt(new(directory, live, job, current, member, slug, output, worktree));
+        var definition = BoardDefinition.Load(snapshot);
+        var usesRepository = !string.IsNullOrEmpty(job.Branch) && CardRepository.UsesRepository(definition, job);
+        var worktree = await ResolveConsultWorktreeAsync(job, usesRepository, token);
+        var promptFile = WriteConsultPrompt(new(directory, live, job, current, member, slug, output, worktree, usesRepository));
         var (run, log) = Steps.NewRun(request.JobId, $"consult-{slug}", new(progress.Visit, progress.PausedAt ?? job.Stage, "Consultation", member.Icon, false, current));
         run.Agent = expert.Id;
         run.Skills = [.. member.AssignedSkills()];
         return new(directory, job, member, slug, output, worktree, usesRepository, promptFile, run, log);
     }
 
-    private async Task<string> ResolveConsultWorktreeAsync(BoardDefinition live, Card job, bool usesRepository, CancellationToken token)
+    private async Task<string> ResolveConsultWorktreeAsync(Card job, bool usesRepository, CancellationToken token)
     {
         if (usesRepository) return await _worktrees.AttachAsync(job, token);
-        var folder = Steps.WorkingFolder(live, job);
+        var folder = Path.Combine(workspace.JobDirectory(job.Id), "workspace");
         Directory.CreateDirectory(folder);
         return folder;
     }
@@ -89,7 +91,7 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
         var template = StepPrompts.AgentInstructions(context.Live, context.Member) + "\n\n" + consultTask
             + BoardMemory.ForAgents(workspace.Home, context.Current)
             + $"\n\nTime budget for this consultation: {Steps.TimeBudgetLabel()}. If you hit an environment, credential, tool or skill problem, note it briefly under a `## Harness issues` heading in your advice.";
-        var prompt = Steps.Prompt(context.Job, new(context.Slug, context.Output, context.Worktree), template)
+        var prompt = Steps.Prompt(context.Job, new(context.Slug, context.Output, context.Worktree, context.UsesRepository), template)
             .Replace("{{question}}", context.Job.Note ?? "", StringComparison.Ordinal);
         var promptFile = Path.Combine(context.Directory, $"consult-{context.Job.Progress.Visit}-{context.Slug}.prompt.txt");
         File.WriteAllText(promptFile, prompt);
@@ -155,7 +157,7 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
             Timeout = stepTimeout, QuietLimit = config.StallTimeout, RepeatLimit = config.RepeatLimit, Lean = config.LeanAgents,
             Model = consult.Member.Models.FirstOrDefault() ?? consult.Job.Progress.StartingModel, Effort = consult.Member.Effort,
             ReportFile = consult.Output, AllowedTools = consult.Member.AllowedTools,
-            Environment = Steps.CardEnvironment(consult.Job, consult.Directory, workingDirectory: consult.Worktree),
+            Environment = Steps.CardEnvironment(consult.Job, consult.Directory, workingDirectory: consult.Worktree, usesRepository: consult.UsesRepository),
         }, consult.Run, snapshot => Steps.SaveProgress(consult.Job.Id, snapshot), token);
         // A consulted expert only advises: the worktree is put back whatever access its own file gives it.
         return consult.UsesRepository

@@ -17,14 +17,14 @@ public sealed class StepPromptBuilderTests : IDisposable
         var member = new StepMember { Id = "weigher", ColumnInstructions = "./weigh.md" };
         var step = new StepDefinition
         {
-            Id = "weigh", Name = "Weigh", Execution = execution,
+            Id = "weigh", Name = "Weigh", Repository = StepDefinition.RepositoryNone, Execution = execution,
             Agents = [new() { Id = "counter" }, member],
             Routes = [new() { Outcome = BoardDefinition.Completed, To = "done" }]
         };
         var board = new BoardDefinition
         {
             Folder = _root.FullName, ReadSource = _ => instruction,
-            Board = new("parcels", "Parcels", step.Id, [], BoardDefinition.DefaultMaxVisits, null, Repository: BoardDefinition.RepositoryNone),
+            Board = new("parcels", "Parcels", step.Id, [], BoardDefinition.DefaultMaxVisits, null),
             Steps = new() { [step.Id] = step }
         };
         var job = new Card { Id = "001", Title = "Package", Base = "", Branch = "", Stage = step.Id, Workflow = new() { Visit = 2 } };

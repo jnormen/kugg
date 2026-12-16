@@ -12,7 +12,7 @@ namespace Kugg.Boards;
 internal sealed record BoardModel(string Id, string Name, string Start, int MaxVisits, decimal? MaxCostUsd,
     List<BoardColumn> Columns, List<BoardStep> Steps, Dictionary<string, string> Texts, string? Instructions = null,
     Dictionary<string, CardTypeDefinition>? CardTypes = null, string? ResumeAfterQuestion = null, string? QuestionColumn = null, string? Color = null,
-    string Repository = BoardDefinition.RepositoryRequired, List<string>? RemovedInstructions = null);
+    List<string>? RemovedInstructions = null);
 
 /// <summary>A step and the board-relative file it lives in. A new step has no file yet.</summary>
 internal sealed record BoardStep(string? File, StepDefinition Step);
@@ -141,7 +141,7 @@ internal sealed class BoardDraft(string repo, string key)
         var columns = BoardDefinition.ReadColumns(manifest, path => model.Columns.FirstOrDefault(c => c.File == path)
             ?? throw new InvalidDataException($"Unknown column file '{path}'. Add the column in the Board view."));
         foreach (var column in columns.Where(c => c.File == null)) ColumnStepIds(column, files);
-        return model with { Id = manifest.Id, Name = manifest.Name, Start = manifest.Start, MaxVisits = manifest.MaxVisits, MaxCostUsd = manifest.MaxCostUsd, Instructions = manifest.Instructions, ResumeAfterQuestion = manifest.ResumeAfterQuestion, QuestionColumn = manifest.QuestionColumn, Color = manifest.Color, Repository = string.IsNullOrWhiteSpace(manifest.Repository) ? BoardDefinition.RepositoryRequired : manifest.Repository, Columns = columns };
+        return model with { Id = manifest.Id, Name = manifest.Name, Start = manifest.Start, MaxVisits = manifest.MaxVisits, MaxCostUsd = manifest.MaxCostUsd, Instructions = manifest.Instructions, ResumeAfterQuestion = manifest.ResumeAfterQuestion, QuestionColumn = manifest.QuestionColumn, Color = manifest.Color, Columns = columns };
     }
 
     private static void ColumnStepIds(BoardColumn column, Dictionary<string, string> files)
@@ -202,9 +202,8 @@ internal sealed class BoardDraft(string repo, string key)
 
     /// <summary>Create workspace <paramref name="key"/> with one step and its end states: the smallest board that loads.
     /// <paramref name="instructions"/>, when given, is what the board is for, kept in <see cref="InstructionsFile"/>.</summary>
-    public static void CreateEmpty(string repo, string key, string name, string? instructions = null, string repository = BoardDefinition.RepositoryRequired)
+    public static void CreateEmpty(string repo, string key, string name, string? instructions = null)
     {
-        var repositoryMode = BoardDefinition.NormalizeRepositoryMode(repository);
         SkillCatalog.EnsureGlobalSkills();
         var folder = NewFolder(repo, key);
         var staging = Path.Combine(Path.GetDirectoryName(folder) ?? repo, $".creating-{Guid.NewGuid():N}");
@@ -222,7 +221,7 @@ internal sealed class BoardDraft(string repo, string key)
                 new() { File = "./columns/done.yaml", Name = "Done", Icon = "done", Color = "var(--done)", States = ["done", "rejected"] },
             ];
             var intent = BoardText(instructions) ?? BoardTemplate.Files().Single(f => f.Path == "instructions.md").Text;
-            var board = new BoardModel(key, name, work.Id, BoardDefinition.DefaultMaxVisits, null, columns, [], [], InstructionsFile, Repository: repositoryMode);
+            var board = new BoardModel(key, name, work.Id, BoardDefinition.DefaultMaxVisits, null, columns, [], [], InstructionsFile);
             WriteAtomically(Path.Combine(staging, "board.yaml"), BoardYamlWriter.Board(board, column => column.Steps.Select(id => $"./steps/{id}.yaml")));
             foreach (var column in columns)
                 WriteAtomically(Path.Combine(staging, column.File![2..]), BoardYamlWriter.Column(column, column.Steps.Select(id => $"./steps/{id}.yaml")));
@@ -242,16 +241,15 @@ internal sealed class BoardDraft(string repo, string key)
 
     /// <summary>Create workspace <paramref name="key"/> from the Dark Factory template, named <paramref name="name"/>,
     /// with <paramref name="instructions"/> as what the board is for when given.</summary>
-    public static bool CreateFromTemplate(string repo, string key, string name, string? instructions = null, string repository = BoardDefinition.RepositoryRequired)
+    public static bool CreateFromTemplate(string repo, string key, string name, string? instructions = null)
     {
-        var repositoryMode = BoardDefinition.NormalizeRepositoryMode(repository);
         var intent = BoardText(instructions);
         NewFolder(repo, key);
         BoardInstaller.Create(repo, key);
         var draft = new BoardDraft(repo, key);
         var live = draft.ReadLive();
-        if (live.Model.Name == name && intent == null && live.Model.Repository == repositoryMode) return false;
-        var model = live.Model with { Name = name, Repository = repositoryMode };
+        if (live.Model.Name == name && intent == null) return false;
+        var model = live.Model with { Name = name };
         if (intent != null)
         {
             var path = model.Instructions ?? InstructionsFile;
@@ -503,8 +501,7 @@ internal sealed class BoardDraft(string repo, string key)
         var types = CardTypeDefinition.Files(folder).ToDictionary(path => Path.GetFileNameWithoutExtension(path),
             path => BoardDefinition.Parse<CardTypeDefinition>(folder, path, Text(path)), StringComparer.Ordinal);
         var model = new BoardModel(manifest.Id, manifest.Name, manifest.Start, manifest.MaxVisits, manifest.MaxCostUsd, columns, steps,
-            TaskTexts(folder, steps, columns, manifest.Instructions), manifest.Instructions, types, manifest.ResumeAfterQuestion, manifest.QuestionColumn, manifest.Color,
-            string.IsNullOrWhiteSpace(manifest.Repository) ? BoardDefinition.RepositoryRequired : manifest.Repository);
+            TaskTexts(folder, steps, columns, manifest.Instructions), manifest.Instructions, types, manifest.ResumeAfterQuestion, manifest.QuestionColumn, manifest.Color);
         var paths = steps.DistinctBy(s => s.Step.Id).ToDictionary(s => s.Step.Id, s => s.File ?? "", StringComparer.Ordinal);
         return new(model, BoardYamlWriter.Board(model, column => column.Steps.Select(id => paths[id])), columnYaml, stepYaml, originals);
     }

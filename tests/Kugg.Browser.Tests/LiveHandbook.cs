@@ -60,12 +60,12 @@ internal sealed partial class LiveChecks
         await Find("#flow-details button").Filter(new() { HasTextRegex = new Regex("^CHANGES") }).First.ClickAsync();
         await Expect(Find("#flow-graph [aria-pressed=true]")).ToHaveAttributeAsync("aria-label", "Implementation");
 
-        // Mobile emulation also sets the layout viewport used by the diagram's fit control.
-        var session = await page.Context.NewCDPSessionAsync(page);
+        // The fit control reads the layout viewport. Exercise the same width on both engines.
+        var desktop = page.ViewportSize!;
         try
         {
-            await session.SendAsync("Emulation.setDeviceMetricsOverride",
-                new Dictionary<string, object> { ["width"] = 390, ["height"] = 760, ["deviceScaleFactor"] = 1, ["mobile"] = true });
+            await page.SetViewportSizeAsync(390, 760);
+            await Wait("innerWidth === 390", "Phone layout viewport");
             await Click("#close-inspector");
             await Click("#rail-toggle");
             await Click("#flow-reload");
@@ -80,9 +80,7 @@ internal sealed partial class LiveChecks
         }
         finally
         {
-            await session.SendAsync("Emulation.clearDeviceMetricsOverride");
-            await session.DetachAsync();
-            await page.SetViewportSizeAsync(1440, 1000);
+            await page.SetViewportSizeAsync(desktop.Width, desktop.Height);
         }
 
         await Click(".guide-tabs a[href^='/guide/wiki/intro']");
@@ -166,7 +164,7 @@ internal sealed partial class LiveChecks
                 return preview && first.offsetTop === before && !document.querySelector('.sort-space');
             }
             """));
-        await sandbox.Locator("h2").DragToAsync(Find("[data-workspace]").First.Locator("h2"));
+        await BrowserFixture.DragBeforeAsync(sandbox.Locator("h2"), Find("[data-workspace]").First.Locator("h2"));
         await Expect(Find("[data-workspace]").First).ToHaveAttributeAsync("data-workspace", "local-sandbox");
         await sandbox.GetByRole(AriaRole.Link, new() { Name = "Boards" }).ClickAsync();
         await Expect(Find("#workspace option")).ToHaveCountAsync(2);

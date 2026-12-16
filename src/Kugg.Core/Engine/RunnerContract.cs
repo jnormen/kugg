@@ -32,7 +32,7 @@ internal sealed record StepAssignment(string Assignment, string WorkspaceId, str
 
     public bool SharesCardStore { get; init; }
 
-    /// <summary>True when the board uses a Git repository checkout and card branch; false for repository-less boards.</summary>
+    /// <summary>True when this visit uses the card repository and branch.</summary>
     public bool UsesRepository { get; init; } = true;
 
     public string? PreparedHead { get; init; }
@@ -85,7 +85,8 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
     Card? State = null, IReadOnlyList<RunnerFile>? Files = null, string? Error = null, string? Home = null,
     IReadOnlyList<string>? Owners = null, bool Team = false, string? PublishedHead = null, bool CanPublish = false, bool RequiresPublication = true, Guid? CompletedCleanup = null, bool AcceptCleanups = false,
     string? RecoveryKeyId = null, RecoveryPacket? Recovery = null, string? RecoveryStatus = null, long RecoverySequence = 0,
-    IReadOnlyDictionary<string, string>? CheckoutOwners = null, CheckoutResult? CheckoutResult = null)
+    IReadOnlyDictionary<string, string>? CheckoutOwners = null, CheckoutResult? CheckoutResult = null,
+    int? ProtocolVersion = null)
 {
     // Assigned only by the authenticated server. It is never a runner assertion or a report field.
     [System.Text.Json.Serialization.JsonIgnore]

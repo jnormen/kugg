@@ -50,7 +50,9 @@ internal sealed partial class RunnerQueue
     private static StepLease ValidatePublication(Waiting waiting, RunnerCall report, Card job)
     {
         var grant = CurrentGrant(waiting, job);
-        if (waiting.Work.Definition.Board.UsesRepository && report.Error == null &&
+        if (!waiting.Work.UsesRepository && report.PublishedHead != null)
+            throw new InvalidDataException("A step without a repository cannot publish a commit.");
+        if (waiting.Work.UsesRepository && report.Error == null &&
             report.PublishedHead == null && job.PublishedHead != null)
             throw new InvalidDataException("A published card requires a commit in its report.");
         return grant;
@@ -200,7 +202,7 @@ internal sealed partial class RunnerQueue
             var grant = ValidatePublication(waiting, report, job);
             if (remote)
             {
-                if (report.State != null) RunnerStepFiles.MergeState(job, report.State);
+                if (report.State != null) RunnerStepFiles.MergeState(job, report.State, work.UsesRepository);
                 if (report.Files is { Count: > 0 } files) ApplyFiles(waiting, delivery, files);
             }
             // A durable journal must finish under the original grant, even after expiry.

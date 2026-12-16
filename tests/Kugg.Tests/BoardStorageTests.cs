@@ -6,6 +6,21 @@ namespace Kugg.Tests;
 public sealed class BoardStorageTests
 {
     [Fact, Trait("Storage", "Regression")]
+    public async Task OfflineInspectionReadsTheMatchingStoreWithoutChangingTheCard()
+    {
+        using var sample = await SampleRepository.CreateAsync(("map", "done"));
+        var store = sample.Store;
+        store.Board.Update(state => state.Jobs.Add(new() { Id = "fruit", Branch = "", Base = "", Title = "Inspect" }));
+        var job = TestHome.Postgres is { } connection
+            ? PostgresStorage.InspectCards(connection).Single(row => row.Workspace == sample.Workspace.Id
+                && row.Board == SampleRepository.Key && row.Job.Id == "fruit").Job
+            : new FileBoardStorage(store.StateDirectory).Read().Jobs.Single();
+        Assert.Equal("Inspect", job.Title);
+        Assert.Null(job.Ended);
+        Assert.Equal("Inspect", store.Board.Find(job.Id)!.Title);
+    }
+
+    [Fact, Trait("Storage", "Regression")]
     public async Task ReassignmentRejectsOldPulsesAndTheWorkerCannotReviveItsLease()
     {
         using var sample = await SampleRepository.CreateAsync(("map", "done"));

@@ -124,7 +124,7 @@ public sealed class SharedAccessTests
             try
             {
                 var take = new { home = "pc", clis = new[] { "claude" }, repositories = new[] { card.Repo },
-                    allowedWorkspaces = new[] { a.Workspace.Id }, waitSeconds = 0 };
+                    allowedWorkspaces = new[] { a.Workspace.Id }, protocolVersion = RunnerLimits.ProtocolVersion, waitSeconds = 0 };
                 var workerA = Sign("Kugg.Runner", a.Workspace.Id);
                 var workerB = Sign("Kugg.Runner", b.Workspace.Id);
                 await Send(workerB, "api/runner/take", take, HttpStatusCode.NoContent);

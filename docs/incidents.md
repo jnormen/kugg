@@ -4,6 +4,46 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Closing About Kugg lost focus in WebKit
+
+Clicking a button in WebKit left the previous element focused when the modal opened. Focus the launcher before opening the dialog and check where focus lands after both Escape and the close button.
+
+## The handbook test assumed Chromium input events
+
+The phone viewport used a Chromium-only session. Headless WebKit ended a drag before sending any dragover event. Set the viewport through Playwright. Keep native drag coverage in Chromium and exercise the HTML drag handlers with a shared transfer in WebKit, checking acceptance, cancellation and saved order. Wait for the trigger catalog before clicking the checkboxes it replaces.
+
+## The steps guide grew beyond two phone screens
+
+The Git choices and the review example together pushed the steps page to 1,682 pixels at 390 × 800. Keep both tasks concise. Report the topic and actual dimensions when the handbook exceeds its layout budget.
+
+## A last-step flag prevented a completed card from updating its checkout
+
+A reply could finish a card without another step. A final step without Git also cleared the in-memory flag. Decide from the durable card and configured terminal state. Exercise both routes and keep the checkout safety checks.
+
+## An unrelated working directory supplied the repository and branch
+
+The CLI always sent the current Git origin. This could reject a local request or tie a remote job to the wrong runner. Match automatic choices against the selected workspace. Keep explicit choices separate and verify an existing card's identity again at takeover.
+
+## A runner could receive a step it could not parse
+
+A runner without the step repository contract could take a lease and fail loading the saved YAML. Check the protocol before assigning work, omit default values when writing steps and inspect active frozen versions before upgrading.
+
+## Missing step input could leave a card waiting silently
+
+A file lock produced only a server log. A missing version could throw during assignment. Keep read delays visible on the affected card, reject missing versions there and keep offering other cards in the same poll.
+
+## An invalid workspace gave no source location at startup
+
+A broken list in the second document produced a parser message without the original filename or line. The workspace list hid the warning. Keep the source position when splitting documents, show the error beside the affected workspace and check that another workspace remains available. A repo workspace must also tolerate a parse failure while locating its manifest for the board list.
+
+## A dashboard test read the same snapshot twice
+
+The test added a second checkout to an in-memory registry and expected the next HTTP request to list both. No file notification invalidated the cached response. Allow a bounded wait for the snapshot timestamp to change, then check both checkouts and their separate files on the first fresh response.
+
+## A registered checkout gained its first Git remote
+
+A regression test added an origin to a checkout after workspace registration. Looking up the caller only by the saved repository identity rejected the new remote because the workspace still knew the directory path. Match an explicitly supplied identity against the current checkout as well as the workspace registry. Without a caller choice, never infer a global workspace's target from the checkout used to read its board.
+
 ## An evaluation followed the checkout path to the card store
 
 On macOS a checkout under `/private/var` and a factory home under `/var` made the evaluation path check cross a system link. This denied valid requests. Check every component of the card store from the factory home, keeping linked storage and history files out of bounds.

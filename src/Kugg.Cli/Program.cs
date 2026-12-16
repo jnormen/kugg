@@ -62,6 +62,10 @@ static CommandApp BuildApp()
         cfg.AddCommand<InitCommand>("init")
             .WithDescription("Re-run setup: install /factory skill and connect kugg MCP (also runs automatically on first 'kugg').");
 
+        cfg.AddCommand<LintCommand>("lint")
+            .WithDescription("Check local workspace YAML or a standalone agent without publishing or running a job.")
+            .WithExample("lint", "./workspaces/support");
+
         cfg.AddCommand<SkillOptCommand>("skillopt")
             .WithDescription("Install, check or update the optional SkillOpt tool in a private Python environment.");
 

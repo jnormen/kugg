@@ -6,6 +6,7 @@ using Kugg.Engine;
 namespace Kugg.Cli.Client;
 
 public sealed record KuggInstance(string Dashboard, string Version, string? HomeDirectory);
+public sealed record RepositorySnapshot(string Identity);
 
 public sealed record BoardsSnapshot(DateTimeOffset Now, List<BoardSnapshot>? Repos, bool Workspaces, bool Runners)
 {
@@ -21,13 +22,13 @@ public sealed record BoardSnapshot(
     string TeamName,
     string WorkspaceName,
     string? Color,
-    bool UsesRepository,
     string? Purpose,
     string? ConfigurationError,
     List<CardSnapshot>? Jobs)
 {
     public IReadOnlyList<CardSnapshot> SafeJobs => Jobs ?? [];
     public List<BoardColumn>? Columns { get; init; }
+    public List<RepositorySnapshot> Repositories { get; init; } = [];
 
     // Older servers omit columns. In that case the server validates the entry when the request arrives.
     [JsonIgnore]
@@ -161,7 +162,6 @@ public sealed record McpBoardSummary(
     string Id,
     string Name,
     string? Workspace,
-    bool UsesRepository,
     [property: JsonPropertyName("mcpTriggers")] List<string>? McpTriggers = null);
 
 public sealed record GitContext(string? Root, string? RemoteUrl, string? Branch, string? UserName);

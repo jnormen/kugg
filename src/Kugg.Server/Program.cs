@@ -20,6 +20,7 @@ using Microsoft.Extensions.Logging.Console;
 // It stops on Ctrl+C, SIGTERM or a stop request from the page, like the CLI's dashboard.
 
 // A container's health check. The image has no curl, so this program asks the server that runs beside it.
+if (args is ["check-upgrade"]) return Kugg.Server.RepositoryUpgrade.Check();
 if (args is ["probe", ..]) return await ProbeAsync(args[1..]);
 
 var port = DashboardAddress.DefaultPort;

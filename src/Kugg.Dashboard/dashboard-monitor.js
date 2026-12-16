@@ -927,6 +927,16 @@ async function removeWorkspace(ws) {
   if (removed) location.replace('/')
 }
 
+function workspaceProblem(ws) {
+  if (!ws.loadError) return ''
+  return `<div class="be-alert ws-problem" role="alert">
+    <b>Workspace could not be loaded</b>
+    <p>${esc(ws.loadError)}</p>
+    <p>Check that the folder is accessible. For YAML errors, run <code>kugg lint .</code> in the workspace folder on the server. Fix the source and restart Kugg.</p>
+    <a href="/guide/wiki/yaml">Check workspace YAML</a>
+  </div>`
+}
+
 function workspaceRow(ws,view) {
   const kinds=data.repos.filter(r=>r.teamId===ws.id).flatMap(repo=>repo.jobs.map(e=>jobKind(cardStatus(e.job,e.live))))
   const waiting=kinds.filter(kind=>kind==='needs').length
@@ -939,7 +949,7 @@ function workspaceRow(ws,view) {
       <a class="btn" href="${workspaceLink(ws.id)}">${actionIcon('jobs')} Jobs</a>
       <a class="btn" href="${workspaceLink(ws.id,'boards')}">${icon('board')} Boards</a>
       ${workspaceRemoveButton(ws,true)}
-    </div></section>`
+    </div>${workspaceProblem(ws)}</section>`
 }
 
 async function removeBoard(board, ws) {
@@ -963,7 +973,7 @@ function workspaceOverview(ws) {
   return `<section class="skill-group" data-workspace="${esc(ws.id)}">
     <h2>${actionIcon('workspace')} ${esc(ws.name)} ${workspaceOrigin(ws)}</h2>
     ${ws.workspaceFolder?'<p class="metric-note ws-path">'+esc(ws.workspaceFolder)+'</p>':''}
-    ${ws.loadError?`<div class="be-alert" role="alert"><b>Workspace could not be loaded</b><p>${esc(ws.loadError)}</p></div>`:''}
+    ${workspaceProblem(ws)}
     <p class="metric-note">${esc(workspaceUpdateLabel(ws))}. ${ws.inheritedBoards?.length?'Only inherited boards receive future template updates.':'Your boards stay as you edit them.'}</p>
     <p class="ws-actions"><button type="button" class="btn" data-ws-rename="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('edit','Edit workspace')}</button>
       ${workspaceRemoveButton(ws)}</p>
@@ -1012,7 +1022,7 @@ async function renderWorkspaces(force=false) {
     setHtml(host,html)
     for(const row of host.querySelectorAll('[data-workspace]')) {
       row.draggable=list.length>1
-      row.onclick=event=>{if(!event.target.closest('a,button')) row.querySelector('.ws-open').click()}
+      row.onclick=event=>{if(!event.target.closest('a,button,.ws-problem')) row.querySelector('.ws-open').click()}
       row.querySelector('[data-ws-delete]').onclick=()=>removeWorkspace(list.find(ws=>ws.id===row.dataset.workspace))
     }
     bindWorkspaceOrder(host)
@@ -1432,11 +1442,15 @@ function initComposer() {
   }
 }
 
-// The boards a job can start on: the workspace boards the filters show that take cards from the dashboard.
+function canChooseRepository(board) {
+  return Object.values(board?.stepDefinitions || {}).some(step => !step.disabled && step.repository !== 'none')
+}
+
+// Show the workspace boards that accept cards from the dashboard.
 function offerBoards() {
   const form=$('composer'), {board}=form.elements, start=form.querySelector('[type=submit]')
   const shown=visibleSources().filter(r=>(r.workspaceId || (DEMO_MODE && r.boardId)) && !r.configurationError), boards=shown.filter(r=>DEMO_MODE || takesDashboardCards(r))
-  const key=JSON.stringify([shown.length,...boards.map(r=>[r.id,r.teamName,r.workspaceName,r.usesRepository,r.repositories,r.columns?.find(c=>c.triggers?.some(t=>t.source==='dashboard'))?.name])])
+  const key=JSON.stringify([shown.length,...boards.map(r=>[r.id,r.teamName,r.workspaceName,canChooseRepository(r),r.repositoryLocked,r.repositories,r.columns?.find(c=>c.triggers?.some(t=>t.source==='dashboard'))?.name])])
   if(form.dataset.boards===key) return
   form.dataset.boards=key
   const kept=board.value
@@ -1450,7 +1464,7 @@ function offerBoards() {
 }
 
 // A card on a workspace's board works in one of the workspace's repositories: chosen here when there are several,
-// the one the repository filter shows first. Hidden for boards configured with repository: none.
+// or deferred until a step requires one. Hide the picker if all steps run without Git.
 function offerRepositories() {
   const composer = $('composer')
   if (composer.dataset.destination !== composer.elements.board.value) {
@@ -1464,14 +1478,18 @@ function offerRepositories() {
   destination.hidden=!column || !activeWorkspace
   if(!destination.hidden) setHtml(destination,
     `<span>${actionIcon('workspace')}${esc(ownerName(selected))}</span><span>→ ${icon('board')}${esc(selected.workspaceName)}</span><span>→ ${icon('trigger')}${esc(column.name)}</span>`)
-  const usesRepo=selected?.usesRepository!==false
-  repository.hidden=!usesRepo || !selected
+  repository.hidden=!canChooseRepository(selected)
   if(repository.hidden){repository.replaceChildren();repository.disabled=true;return}
   const repos=selected?.repositories||[]
-  // Always shown: with one repository it says which, and with none it says the CLI brings its own.
-  const kept=repository.value||selectedCardRepo
-  repository.replaceChildren(...(repos.length?repos.map(r=>new Option(r.name,r.identity)):[new Option('From your CLI on takeover','')]))
-  repository.disabled=repos.length<2
+  const kept=repository.dataset.board===board.value ? repository.value : ''
+  repository.dataset.board=board.value
+  repository.replaceChildren(new Option(repos.length?'Choose when needed':'From your CLI on takeover',''), ...repos.map(r=>new Option(r.name,r.identity)))
+  if(selected.repositoryLocked && repos.length) {
+    repository.replaceChildren(new Option(repos[0].name,repos[0].identity))
+    repository.disabled=true
+    return
+  }
+  repository.disabled=!repos.length
   if(repos.some(r=>r.identity===kept)) repository.value=kept
 }
 

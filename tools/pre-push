@@ -24,9 +24,9 @@ verify_commit() (
     version=0.2.0
     dotnet build Kugg.slnx -c Release -p:Version="$version"
     # A developer's focused browser run must not narrow the outgoing gate.
-    unset PARITY_ONLY PARITY_MOTION CHROME_BIN
-    echo "Kugg: running the full test suite with Chrome"
-    PW_CHANNEL=chrome dotnet test --solution Kugg.slnx -c Release --no-build --minimum-expected-tests 11 > "$scratch/tests.log" 2>&1 || {
+    unset PARITY_ONLY PARITY_MOTION CHROME_BIN PW_CHANNEL
+    echo "Kugg: running the full test suite in the platform browser"
+    dotnet test --solution Kugg.slnx -c Release --no-build --minimum-expected-tests 11 > "$scratch/tests.log" 2>&1 || {
         cat "$scratch/tests.log" >&2
         exit 1
     }
