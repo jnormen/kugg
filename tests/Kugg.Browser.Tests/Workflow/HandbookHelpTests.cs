@@ -81,6 +81,40 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
         await Expect(page.Locator("h1[id='skill/review/code-health']")).ToBeVisibleAsync();
     }
 
+    private static async Task CheckTopicSizeAsync(IPage page, string id)
+    {
+        var size = await page.EvaluateAsync<int[]>("[document.body.scrollWidth, document.body.scrollHeight, innerWidth, innerHeight]");
+        Assert.True(size[0] <= size[2] && size[1] < 2 * size[3],
+            $"Handbook '{id}' is {size[0]}×{size[1]} in a {size[2]}×{size[3]} viewport.");
+    }
+
+    [Theory]
+    [InlineData(390)]
+    [InlineData(1440)]
+    public async Task ImprovementGuidesExplainResultsAndLinkBackToEachOther(int width)
+    {
+        await using var context = await browser.NewContextAsync(width, width > 400);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/guide/wiki/intro?scope=demo-workspace");
+        await page.Locator(".choices a[href*='/optimize-flows']").ClickAsync();
+        foreach (var id in new[] { "optimize-flows", "evaluate-jobs" })
+        {
+            await Expect(page.Locator("h1#" + id)).ToBeVisibleAsync();
+            await Expect(page.Locator("#menu a[aria-current=location]")).ToHaveAttributeAsync("href", "/guide/wiki/" + id + "?scope=demo-workspace");
+            await CheckTopicSizeAsync(page, id);
+            await page.Locator("article details").EvaluateAllAsync("items => items.forEach(item => item.open = true)");
+            await BrowserLayout.CheckAsync(page, id);
+            if (id == "optimize-flows")
+            {
+                await Expect(page.Locator("article")).ToContainTextAsync("Apply to this workspace");
+                await page.Locator("article a[href*='/evaluate-jobs']").First.ClickAsync();
+            }
+        }
+        await Expect(page.Locator("article")).ToContainTextAsync("100% Report match");
+        await page.Locator("article details a[href*='/optimize-flows']").ClickAsync();
+        await Expect(page.Locator("h1#optimize-flows")).ToBeVisibleAsync();
+    }
+
     [Fact]
     public async Task HandbookCatalogIncludesEachShippedGuideAndResolvesReferencesLocally()
     {
@@ -133,9 +167,7 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
             Assert.EndsWith("/guide/wiki/" + id + "?scope=demo-workspace", page.Url);
             await Expect(page.Locator("article")).ToHaveCountAsync(1);
             await Expect(page.Locator("article table, article pre, .skill-entry")).ToHaveCountAsync(0);
-            var size = await page.EvaluateAsync<int[]>("[document.body.scrollWidth, document.body.scrollHeight, innerWidth, innerHeight]");
-            Assert.True(size[0] <= size[2] && size[1] < 2 * size[3],
-                $"Handbook '{id}' is {size[0]}×{size[1]} in a {size[2]}×{size[3]} viewport.");
+            await CheckTopicSizeAsync(page, id);
             if (id != "dark-factory") await page.Locator("footer a").Last.ClickAsync();
         }
         await page.GoBackAsync();

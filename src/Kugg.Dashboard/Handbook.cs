@@ -32,6 +32,8 @@ internal static class Handbook
         ("templates", "Templates", "layers"),
         ("enterprise", "Enterprise", "intake"),
         ("dark-factory", "Dark Factory", "build"),
+        ("optimize-flows", "Optimize flows", "observability"),
+        ("evaluate-jobs", "Evaluate jobs", "gate"),
         (Skills, "Skill guides", "book"),
         ("yaml", "Edit YAML by hand", "docs"),
         (Reference, "Reference", "docs")
@@ -95,7 +97,15 @@ internal static class Handbook
         for (var i = 0; i < Contents.Length; i++)
         {
             var item = Topics.Value[Contents[i].Id];
-            if (i is 1 or 7 or 10) menu.Append($"<small>{(i == 1 ? "Build a board" : i == 7 ? "Factory templates" : "Look up")}</small>");
+            var group = item.Id switch
+            {
+                "setup" => "Build a board",
+                "templates" => "Factory templates",
+                "optimize-flows" => "Improve a flow",
+                Skills => "Look up",
+                _ => null
+            };
+            if (group != null) menu.Append($"<small>{group}</small>");
             var active = i == index ? " aria-current=\"location\"" : "";
             menu.Append($"<a href=\"{item.Url}\"{active}><i data-icon=\"{item.Icon}\"></i>{WebUtility.HtmlEncode(item.Title)}</a>");
         }

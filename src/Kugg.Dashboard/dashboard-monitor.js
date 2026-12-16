@@ -89,7 +89,8 @@ const handbookTopics = {
   agents: ['standalone-agents', 'Set up an agent'],
   skills: ['assign-skills-and-edit-their-source', 'Choose a skill and its scope'],
   quality: ['check-a-skill', 'Check a skill'],
-  optimize: ['optimize-a-skill', 'Optimize a skill'],
+  optimize: ['optimize-flows', 'Optimize a skill'],
+  evaluate: ['evaluate-jobs', 'Interpret an evaluation'],
   memory: ['remember-a-decision', 'Save a board decision'],
   routes: ['route-and-approval-fields', 'Configure routes and approvals']
 }

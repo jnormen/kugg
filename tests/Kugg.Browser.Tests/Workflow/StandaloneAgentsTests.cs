@@ -62,6 +62,7 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await page.Locator("[data-optimize]").ClickAsync();
         // Optimizing is asked for from the owner's agent CLI: the dashboard words the request.
         var prompt = page.Locator(".ag-dialog [name=prompt]");
+        await Expect(page.Locator(".ag-dialog .handbook-help")).ToHaveAttributeAsync("href", "/guide?scope=demo-workspace#optimize-flows");
         var first = await page.Locator(".ag-dialog [name=skill]").InputValueAsync();
         await Expect(prompt).ToHaveValueAsync($"/factory optimize the skill {first} in workspace demo-workspace");
         await page.Locator(".ag-dialog [name=skill]").SelectOptionAsync("workflow/spec");

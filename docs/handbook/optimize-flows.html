@@ -1,0 +1,22 @@
+<p class="lead"><strong>Optimize</strong> uses recent CLI sessions to suggest better instructions for one skill. You decide whether to apply them. Board steps, models and routes stay as configured.</p>
+<h2>Start with a recurring problem</h2>
+<p>In <strong>Insights → Quality</strong>, look for jobs with rework. Read the reports. If a reviewer repeatedly misses a boundary case, try improving its skill. If the right outcome leads to the wrong step, <a href="/guide/wiki/routes">fix the route</a> instead.</p>
+<ol class="steps">
+<li>Open <strong>Insights → Optimize</strong> or <strong>Agents → Optimize</strong> on the machine with the checkout and session history. Choose <strong>Install SkillOpt</strong> if needed.</li>
+<li>Choose the target skill and repository if prompted. Select <strong>Copy prompt</strong> and paste it into your agent CLI. Confirm the run after reviewing the data and cost.</li>
+<li>Read the reply or open <strong>Agents → History</strong>. Applying the change is a separate decision.</li>
+</ol>
+<p class="note">SkillOpt samples up to five sessions from the last 72 hours and up to four tasks. The model provider may receive excerpts, project context and skill instructions. Calls can cost money outside board limits. Saved <a href="/guide/wiki/evaluate-jobs">evaluations</a> stay separate.</p>
+<h2>What did the run find?</h2>
+<p>For example, <code>Score 0.620 → 0.780</code> means the candidate scored higher than the original on this sample. Job success may differ.</p>
+<details><summary>Review the proposed edits</summary>
+<p>Check the task count, estimated tokens and reasons for each edit. Read <strong>Proposed instructions</strong>. For the reviewer, look for a concrete boundary test. Leave a suggestion unapplied if it assumes one project’s filenames or drops a check.</p></details>
+<details><summary>No matching tasks or no validated improvement</summary>
+<p><strong>No matching tasks</strong> means there was no usable sample. Check the exact checkout directory, time window and source (archived Codex sessions or Claude Code history).</p>
+<p><strong>No validated improvement</strong> means the candidate did not pass the comparison. Read the reason and keep the original. Repeating the run can charge for the same sessions.</p></details>
+<details><summary>Apply, verify or undo</summary>
+<p><strong>Apply to this workspace</strong> updates the workspace copy. Its permissions header, global skill and other workspaces stay intact. Check any template warning before applying.</p>
+<p>Try a new job with the missed case and another that previously passed. <a href="/guide/wiki/evaluate-jobs">Evaluate both</a> and compare rework and cost. Use <strong>Undo</strong> in History if quality falls. Kugg blocks an overwrite if the instructions changed. Review those edits and rerun before applying a fresh proposal.</p></details>
+<details><summary>Start from Skills or schedule runs</summary>
+<p><strong>Skills → Quality → Optimize</strong> opens an agent form for the selected skill. Select the workspace copy if it overrides a global skill. Board copies are ineligible. Choose the repository, session source, CLI and model. <strong>Save &amp; run</strong> asks for confirmation. <strong>Save agent</strong> stores the settings. Scheduled runs also leave proposals for review.</p></details>
+<p class="more"><a href="/guide/wiki/optimize-a-skill">Installation, scope and template updates</a></p>

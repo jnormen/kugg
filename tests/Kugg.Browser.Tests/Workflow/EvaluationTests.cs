@@ -80,6 +80,7 @@ public sealed class EvaluationTests(BrowserFixture browser)
         var visit = visits.Last();
         await loops.Last.ClickAsync();
         var dialog = page.Locator("dialog.evaluation");
+        await Expect(dialog.Locator(".handbook-help")).ToHaveAttributeAsync("href", new System.Text.RegularExpressions.Regex("#evaluate-jobs$"));
         await Expect(dialog.Locator("select[name=visit]")).ToHaveValueAsync(visit.ToString());
         await Expect(dialog.Locator(".eval-check")).ToHaveCountAsync(job.Steps.Count(s => s.WorkspaceRun?.Visit == visit));
         await dialog.Locator("[type=submit]").ClickAsync();

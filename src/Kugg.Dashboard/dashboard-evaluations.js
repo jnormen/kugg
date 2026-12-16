@@ -73,7 +73,7 @@ const Evaluations = (() => {
     const dialog = document.createElement('dialog')
     dialog.className = 'skill-editor evaluation'
     dialog.setAttribute('aria-labelledby','eval-heading')
-    dialog.innerHTML = `<header><h2 id="eval-heading">Evaluate job</h2><button class="btn" data-dismiss>Close</button></header>
+    dialog.innerHTML = `<header>${dialogHeading('Evaluate job','evaluate','eval-heading')}<button class="btn" data-dismiss>Close</button></header>
       <b>${esc(entry.job.title)}</b><p class="metric-note">Local checks and optional human ratings. No agent runs or workflow changes.</p>
       <div data-content></div><p role="status">Checking reports…</p>`
     document.body.append(dialog)

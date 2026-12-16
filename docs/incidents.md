@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Optimize instructions exceeded two phone screens
+
+The first Optimize flows page opened a detailed review by default and reached 1,734 pixels on a 390 × 800 screen. Keep the score example visible and put optional actions under expandable headings. Check the initial height and the expanded layout of both improvement guides.
+
 ## Arcade keyboard navigation blocked two pushes on macOS
 
 The full WebKit run caught eight focus failures outside the standard CI selection.
