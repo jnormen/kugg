@@ -174,11 +174,12 @@
     <div class="d-meta" id="d-meta"></div>
     <div id="d-runner" hidden></div>
     <div id="d-recovery" hidden><span></span> <a href="/guide#recover-unfinished-code" target="_blank" rel="noopener">How recovery works <i data-action-icon="external"></i></a></div>
+    <button class="icon-btn" id="d-size" aria-label="Expand card" title="Expand card"><i data-action-icon="expand"></i></button>
     <button class="icon-btn close" data-close aria-label="Close"><i data-action-icon="close"></i></button>
   </div>
   <div class="d-tabs" role="tablist">
     <button class="d-tab" role="tab" data-tab="details" aria-selected="true">Details</button>
-    <button class="d-tab" role="tab" data-tab="conversation" aria-selected="false">Conversation<span class="count" id="d-waiting" hidden></span></button>
+    <button class="d-tab" role="tab" data-tab="conversation" aria-selected="false"><i data-action-icon="conversation"></i>Conversation<span class="count" id="d-waiting" hidden></span></button>
     <button class="d-tab" role="tab" data-tab="reports" aria-selected="false">Reports</button>
     <button class="d-tab" role="tab" data-tab="changes" aria-selected="false">Changes</button>
     <button class="d-tab" role="tab" data-tab="runs" aria-selected="false">Runs &amp; cost</button>
@@ -186,6 +187,7 @@
   </div>
   <div class="d-body" id="d-body">
     <article class="doc" id="d-doc"></article>
+    <aside id="d-people" aria-label="On this card"></aside>
   </div>
 </aside>
 

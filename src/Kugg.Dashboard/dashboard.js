@@ -40,7 +40,7 @@ function workspaceLanes(repo) {
   if (!repo) return []
   if (columnCache.has(repo)) return columnCache.get(repo)
   const lanes = (repo.columns || []).map(col => ({
-    key: col.name,
+    key: col.name, column: col,
     label: col.name, sub: col.description, icon: col.icon, color: col.color, tint: col.background || repo.color, triggers: col.triggers,
     empty: col.emptyText, highlight: col.highlight, stages: [...col.steps, ...col.states]
   }))
@@ -645,7 +645,7 @@ function render() {
     return `<section class="lane ${lane.tint ? 'tinted' : ''} ${highlight ? 'emphasis' : ''} ${highlight && cards.some(needsYou) ? 'attention' : ''}" data-lane="${esc(id)}" style="--lc:${esc(lane.color || 'currentColor')}${lane.tint ? ';--tint:' + esc(lane.tint) : ''}" aria-label="${esc(lane.label)}">
       <div class="lane-head">${graphic ? `<span class="ico">${graphic}</span>` : ''}<h2>${esc(lane.label)}</h2>${triggerMark(lane.triggers)}<span class="count">${cards.length}</span></div>
       ${lane.sub ? `<div class="lane-sub">${esc(lane.sub)}</div>` : ''}
-      <div class="lane-body">${cards.map(card).join('') || (lane.empty ? `<div class="lane-empty">${esc(lane.empty)}</div>` : '')}</div></section>`
+      <div class="lane-body">${cards.map(entry => card(entry, lane.column)).join('') || (lane.empty ? `<div class="lane-empty">${esc(lane.empty)}</div>` : '')}</div></section>`
   }
   // Several boards at once: each board is a row of its own, with its own
   // columns and cards as they are. One board fills the page as before.
@@ -683,7 +683,7 @@ function render() {
   const errors = visibleSources().filter(r => r.configurationError)
   $('unplaced').hidden = !unplaced.length && !errors.length
   const unplacedHtml=errors.map(r => `<p>${esc(r.name)} · ${esc(r.configurationError)}</p>`).join('') +
-    (unplaced.length ? '<h2>Cards outside configured columns</h2>' + unplaced.map(card).join('') : '')
+    (unplaced.length ? '<h2>Cards outside configured columns</h2>' + unplaced.map(entry => card(entry)).join('') : '')
   if(shown.get($('unplaced'))!==unplacedHtml){updateBoardNodes($('unplaced'),unplacedHtml);shown.set($('unplaced'),unplacedHtml)}
   if (html !== lastBoard) { swapBoard(html, jobs); lastBoard = html }
   $('board').removeAttribute('aria-busy')
@@ -730,28 +730,79 @@ const reviewButton = (job, repo, inline = false) => reviewable(job) ? `<button c
   inline ? 'Review' : job.stage === 'needs-human' ? 'Review before you decide' : 'Review the change'}</button>` : ''
 const cardAge = job => job.ended ? `<span>${ago(job.created, job.ended)}</span>` : since(job.created)
 
-// Every card: where it has been, who works on it now, and the owner's action.
-function card({ job, repo, live }) {
+const activityLabels = {created:'Started the card', takeover:'Took over', answered:'Answered', rework:'Requested changes', repository:'Selected a repository'}
+function answerAuthor(job, visit) {
+  return job.interactions?.find(a => a.visit === visit && (a.action === 'answered' || a.action === 'rework'))?.actor || 'Unknown'
+}
+function participants(job) {
+  const people = new Map()
+  for (const {actor, action} of job.interactions || []) {
+    if (actor?.trim()) people.set(actor.trim(), activityLabels[action] || 'Participated')
+  }
+  if (job.startedBy && !people.has(job.startedBy)) people.set(job.startedBy, 'Runner owner')
+  return [...people]
+}
+function initials(name) {
+  const words = name.split(/[\s._-]+/u).filter(Boolean)
+  const letters = words.length > 1 ? [Array.from(words[0])[0], Array.from(words.at(-1))[0]] : Array.from(name).slice(0, 2)
+  return letters.join('').toUpperCase()
+}
+function personMark(name) {
+  return `<span class="person-mark" title="${esc(name)}">${esc(initials(name))}</span>`
+}
+function peopleButton(job) {
+  const names = participants(job).map(([name]) => name)
+  if (!names.length) return ''
+  const label = esc('View timeline · ' + names.join(', '))
+  const extra = names.length > 3 ? `<span class="person-mark extra">+${names.length - 3}</span>` : ''
+  return `<button class="c-by" data-card-tab="timeline" title="${label}" aria-label="${label}">${names.slice(0,3).map(personMark).join('')}${extra}</button>`
+}
+
+// A question and its response share a visit. Count the open question before its file reaches the snapshot.
+function questionCount(job, files) {
+  const visits = new Set()
+  let answered = false
+  for (const file of files || []) {
+    const m = /^(question|response)-(\d+)\.md$/.exec(file.path)
+    if (!m) continue
+    visits.add(+m[2])
+    if (m[1] === 'response' && +m[2] === job.workflow?.visit) answered = true
+  }
+  if (job.stage === 'needs-human' && job.workflow) {
+    if (answered) return visits.size + 1
+    visits.add(job.workflow.visit)
+  }
+  return visits.size
+}
+function conversationButton(job, files) {
+  const count = questionCount(job, files)
+  if (!count) return ''
+  const pending = job.stage === 'needs-human'
+  const label = `Conversation · ${count} question${count === 1 ? '' : 's'}${pending ? ', one needs your answer' : ''}`
+  return `<button class="c-talk${pending ? ' pending' : ''}" data-card-tab="conversation" title="${label}" aria-label="${label}">${actionIcon('conversation')}${count}</button>`
+}
+
+// Each card shows its current work and the owner's action.
+function card({ job, repo, live, files }, column) {
   const [state, tone] = cardStatus(job, live), finished = tone === 'done' || tone === 'quiet', dim = !boardLit(job, repo), lit = boardLitOnly(job, repo)
-  const compact = stepColumn(repo, job.workflow?.pausedAt || job.stage)?.compact
-  const path = finished || compact ? null : cardPath(job, repo, live)
+  const waitingCli = awaitingCli(job)
   const tags = repoTag(repo, job), cost = costOf(job)
-  const action = awaitingCli(job) ? copyCliButton(repo.id, job.id)
+  const action = waitingCli ? copyCliButton(repo.id, job.id)
     : prNeedsHuman(job) ? pullRequestLink(job.pullRequest.url)
     : decisionLabel(job, repo, live) && !stopOnly(job) ? actionButton(job, repo, live) : reviewButton(job, repo)
   const stop = stopOnly(job) ? stopButton(job, repo, 'c-stop') : ''
-  const cardTone = state === 'rejected' ? 'rejected' : tone
+  const cardTone = state === 'rejected' ? 'rejected' : waitingCli ? 'unclaimed' : tone
   const step = job.workflow?.stepName || (job.stage === 'rejected' ? state : job.stage)
-  const runs = tone === 'run' && live && !waitingForRunner(job), asks = tone === 'warn' && state !== 'stopped' && !awaitingCli(job)
-  return `<article class="card tone-${cardTone} t-${esc(job.type || 'none')}${asks ? ' asks' : ''}${dim ? ' dim' : lit ? ' lit' : ''}" data-repo="${esc(repo.id)}" data-job="${esc(job.id)}" style="view-transition-name:${transitionName(repo, job)}">${runs ? '<span class="run-light" aria-hidden="true"></span>' : ''}
-    <div class="c-head"><span class="c-type">${typeIcon(job.type)}${esc(typeName(job.type))}</span><span class="c-id"${
-      job.reference ? ` title="Reference: ${esc(job.reference)}"` : ''}>#${esc(job.id.split('-')[0])}${job.reference ? ' · ' + esc(referenceLabel(job.reference)) : ''}</span><span class="c-state"><i></i>${state}</span></div>
+  const runs = tone === 'run' && live && !waitingForRunner(job) && !prIsWaiting(job), asks = state === 'needs you'
+  return `<article class="card tone-${cardTone} t-${esc(job.type || 'none')}${asks ? ' asks' : ''}${dim ? ' dim' : lit ? ' lit' : ''}" data-repo="${esc(repo.id)}" data-job="${esc(job.id)}" style="view-transition-name:${transitionName(repo, job)}">
+    <div class="c-head"><span class="c-type"><span class="type-bar${runs ? ' run-light' : ''}" aria-hidden="true"></span>${esc(typeName(job.type))}</span><span class="c-id"${
+      job.reference ? ` title="Reference: ${esc(job.reference)}"` : ''}>#${esc(job.id.split('-')[0])}${job.reference ? ' · ' + esc(referenceLabel(job.reference)) : ''}</span><span class="c-state">${asks ? icon('human') : cardTone === 'rejected' ? icon('stopped') : tone === 'done' ? icon('done') : '<i></i>'}${state}</span></div>
     <div class="c-title ${job.stage === 'rejected' ? 'struck' : ''}"><button class="open-btn" aria-label="Open ${esc(job.id)}: ${esc(job.title)}">${esc(job.title)}</button></div>
     ${tags ? `<div class="c-tags">${tags}</div>` : ''}
-    ${path && (path.visits.length || path.ahead.length) ? pathRows(path) + crewHtml(path.visits.at(-1), job, live) : ''}
-    ${finished ? '' : nowLine(job, repo, live)}
+    ${finished || waitingCli ? '' : columnProgress(job, repo, live, column)}
+    ${finished ? '' : waitingCli ? '<p class="c-now">Paste the command into your agent CLI to start.</p>' : nowLine(job, repo, live)}
     ${action}
-    <div class="c-end">${startedBy(job, 'c-by')}${cost ? `<span class="cost">${esc(cost)}</span>` : ''}${agentOf(job)}<span>${esc(step)}</span><span>${cardAge(job)}</span>${stop}</div>
+    <div class="c-end">${peopleButton(job)}${cost ? `<span class="cost">${esc(cost)}</span>` : ''}${agentOf(job)}<span class="c-step" title="${esc(step)}">${esc(step)}</span>${conversationButton(job, files)}<span>${cardAge(job)}</span>${stop}</div>
   </article>`
 }
 
@@ -778,7 +829,6 @@ function cardStatus(job, live) {
 
 const TONE_WORDS = { ok: 'done', back: 'sent the card back', run: 'running', ask: 'waits for you', stop: 'failed', halt: 'stopped', todo: 'not started' }
 const FAILED_RUN = ['error', 'timeout', 'stalled', 'looping']
-const SHOWN_ROUNDS = 3
 const isConsultation = run => run.step.startsWith('consult-')
 
 // A step is drawn with its own icon, otherwise the icon its members share, otherwise its column's.
@@ -791,7 +841,7 @@ function stepIcon(repo, stepId, runIcons) {
 // The visits the card made to this board's steps, in order. A visit sent the card back when the step
 // after it comes earlier on the board; the next visit then starts a new round. No outcome name but ASK
 // is read: only where the card went, and which members chose the outcome its visit ended with.
-function cardPath(job, repo, live) {
+function cardVisits(job, repo, live) {
   const board = job.workflow?.currentWorkspace || job.workflow?.workspace
   const here = workspace => !board || !workspace || workspace === board
   const byNumber = new Map()
@@ -805,23 +855,16 @@ function cardPath(job, repo, live) {
   const order = (repo.columns || []).flatMap(column => column.steps || []), rank = id => order.indexOf(id)
   const ended = (job.events || []).filter(e => e.outcome && e.stepId && here(e.workspace))
   visits.forEach((visit, i) => {
-    const previous = visits[i - 1], next = visits[i + 1]
+    const next = visits[i + 1]
     visit.icon = stepIcon(repo, visit.stepId, [...visit.runs.values()].map(r => r.workspaceRun.icon))
     visit.outcome = ended.find(e => e.stepId === visit.stepId && ms(e.at) >= visit.started && (!next || ms(e.at) <= next.started))?.outcome
     visit.back = !!next && rank(next.stepId) >= 0 && rank(next.stepId) < rank(visit.stepId)
-    visit.round = previous ? previous.round + (previous.back ? 1 : 0) : 1
     visit.current = !next && !job.ended
     visit.tone = !visit.current ? (visit.back ? 'back' : 'ok')
       : job.stage === 'failed' ? 'stop' : job.stage === 'needs-human' ? 'ask' : live && working(job) ? 'run' : 'halt'
     visit.members = visitMembers(visit, job, live)
-    const senders = visit.back ? visit.members.filter(m => m.tone === 'back').map(m => m.id) : []
-    visit.title = `${visit.name} — ${TONE_WORDS[visit.tone]}${senders.length && visit.members.length > 1 ? ' by ' + senders.join(', ') : ''}`
   })
-  const last = visits.at(-1)
-  // A step that is switched off runs nothing, so a card has no mark to reach there.
-  const ahead = job.ended ? [] : order.slice(last ? rank(last.stepId) + 1 : 0).filter(id => !repo.stepDefinitions?.[id]?.disabled)
-    .map(id => ({ icon: stepIcon(repo, id, []), title: (repo.stepDefinitions?.[id]?.name || id) + ' — not reached' }))
-  return { visits, ahead }
+  return visits
 }
 
 // The members of a visit with the tone of how each ended. The visit the card is in also lists the
@@ -837,30 +880,45 @@ function visitMembers(visit, job, live) {
 }
 
 const pathMark = (kind, symbol, tone, title) => `<span class="${kind} ${tone}" title="${esc(title)}">${configuredIcon(symbol)}</span>`
-function pathRows({ visits, ahead }) {
-  const rounds = []
-  for (const visit of visits) (rounds[visit.round - 1] ||= []).push(visit)
-  if (!rounds.length) rounds.push([])
-  const numbered = rounds.length > 1, hidden = Math.max(0, rounds.length - SHOWN_ROUNDS), lastRound = rounds.length - 1
-  const row = (round, n) => `<div class="row">${numbered ? `<small title="Round ${n + 1}">${n + 1}</small>` : ''}${
-    round.map(v => pathMark('visit', v.icon, v.tone, v.title)).join('')}${n === lastRound ? ahead.map(s => pathMark('visit', s.icon, 'todo', s.title)).join('') : ''}</div>`
-  // A card that went round many times shows its last rounds; the earlier ones are counted.
-  const folded = hidden ? `<div class="row"><small></small><span class="more">${hidden === 1 ? 'round 1: sent back' : `rounds 1–${hidden}: sent back ${hidden} times`}</span></div>` : ''
-  return `<div class="c-path" role="img" aria-label="${esc(pathLabel({ visits, ahead }))}">${folded}${rounds.map((round, n) => n < hidden ? '' : row(round, n)).join('')}</div>`
-}
-function pathLabel({ visits, ahead }) {
-  const rounds = []
-  for (const visit of visits) (rounds[visit.round - 1] ||= []).push(visit)
-  const numbered = rounds.length > 1
-  return 'Path. ' + rounds.map((round, n) => (numbered ? `Round ${n + 1}: ` : '') + round.map(v => v.title).join(', ')).filter(Boolean)
-    .concat(ahead.length ? ['Not reached: ' + ahead.map(s => s.title.replace(/ — not reached$/, '')).join(', ')] : []).join('. ')
+// The board shows this column once. Reports keep every visit, including earlier rounds.
+function columnProgress(job, repo, live, column) {
+  if (!column?.steps.length || column.compact) return ''
+  const steps = column.steps.filter(id => !repo.stepDefinitions?.[id]?.disabled)
+  const current = job.awaitingRepositoryAt || (working(job) ? job.stage : job.workflow?.pausedAt || job.stage)
+  const index = steps.indexOf(current)
+  if (index < 0) return ''
+
+  // A return to a previous step starts a fresh pass. Never show an old result as current.
+  const visits = cardVisits(job, repo, live), last = visits.at(-1)
+  const reached = new Map()
+  for (const visit of visits) {
+    if (visit.back || !steps.includes(visit.stepId)) reached.clear()
+    else reached.set(visit.stepId, visit)
+  }
+  const waiting = waitingForRunner(job) || prIsWaiting(job)
+  const marks = steps.map((id, i) => {
+    const visit = i <= index && reached.get(id)
+    const name = visit?.name || repo.stepDefinitions?.[id]?.name || id
+    let tone = visit ? 'ok' : 'todo'
+    if (i === index) {
+      if (job.stage === 'needs-human' || prNeedsHuman(job)) tone = 'ask'
+      else if (waiting) tone = 'todo'
+      else tone = visit?.tone || (live && working(job) ? 'run' : 'todo')
+    }
+    const status = tone !== 'todo' ? TONE_WORDS[tone] : i === index ? 'waiting' : 'not reached'
+    return {name, icon: visit?.icon || stepIcon(repo, id, []), tone, title: name + ' — ' + status}
+  })
+  const label = column.name + ': ' + marks.map(m => m.title).join(', ')
+  const row = `<div class="c-path" role="img" aria-label="${esc(label)}"><small>${esc(marks[index].name)} · ${index + 1}/${steps.length}</small><span class="c-marks">${
+    marks.map(m => pathMark('visit', m.icon, m.tone, m.title)).join('')}</span></div>`
+  return row + (last?.stepId === current ? crewHtml(last) : '')
 }
 
 // Who works in the step the card is in, when it has several members: who is done, who runs, who asked.
-function crewHtml(visit, job, live) {
+function crewHtml(visit) {
   if (!visit?.current || visit.members.length < 2) return ''
   const label = visit.name + ': ' + visit.members.map(m => `${m.id} ${TONE_WORDS[m.tone]}`).join(', ')
-  return `<div class="c-crew" role="img" aria-label="${esc(label)}"><small>${esc(visit.name)}</small>${
+  return `<div class="c-crew" role="img" aria-label="${esc(label)}"><small>Members</small>${
     visit.members.map(m => pathMark('member', m.icon, m.tone, `${m.id} — ${TONE_WORDS[m.tone]}`)).join('')}</div>`
 }
 
@@ -967,12 +1025,22 @@ function locate(target) {
 }
 const GONE = '<p class="note">This card is no longer on this board: it was moved or removed. Close this view and open the card from the board.</p>'
 function findOpen() { return locate(open) }
+function expandCard(full) {
+  $('drawer').classList.toggle('expanded', full)
+  const button = $('d-size')
+  button.title = full ? 'Restore card size' : 'Expand card'
+  button.setAttribute('aria-label', button.title)
+  button.innerHTML = actionIcon(full ? 'shrink' : 'expand')
+}
+$('d-size').onclick = () => expandCard(!$('drawer').classList.contains('expanded'))
+
 function openDrawer(repo, job, returnFocus, file = null, tab = null, focusReply = false) {
   tab ||= file ? 'reports' : null
   open = { repo, job, file, tab, returnFocus, focusReply }
   // A card that waits for an answer or failed opens on its conversation; any other on its details.
   if (!tab) { const e = findOpen(); open.tab = e && (e.job.stage === 'needs-human' || e.job.stage === 'failed' || answerable(e.job, e.repo, e.live)) ? 'conversation' : 'details' }
   openText = null
+  expandCard(false)
   $('drawer').hidden = false
   document.body.classList.add('open')
   $('drawer').querySelector('.close').focus()
@@ -1031,6 +1099,7 @@ async function refreshDrawer() {
   if (!entry) {
     if (!open || openText === GONE) return
     openText = GONE
+    setHtml($('d-people'), '')
     $('d-meta').innerHTML = '<span class="pill warn">moved or removed</span>'
     $('d-doc').innerHTML = GONE
     return
@@ -1042,10 +1111,17 @@ async function refreshDrawer() {
   $('d-head').className = `d-head t-${job.type || 'none'}`
   $('d-top').innerHTML = `${typeTag(job)}<span class="meta">#${esc(job.id.split('-')[0])} · ${esc(repo.name)}</span>`
   $('d-title').textContent = job.title
+  $('d-body').classList.toggle('with-people', open.tab === 'conversation' || open.tab === 'details')
+  const [status] = cardStatus(job, live)
+  const people = participants(job)
+  setHtml($('d-people'), `<h4>On this card</h4>
+    <p>Status <strong>${esc(status)}</strong></p><p>Step <strong>${esc(job.workflow?.stepName || job.stage)}</strong></p>
+    ${people.length ? '<h4>People</h4>' : ''}${people.map(([name, role]) => `<div class="d-person">${personMark(name)}<div>${esc(name)}<small>${role}</small></div></div>`).join('')}
+    <button class="report-link" id="d-history">View timeline</button>`)
   const stageCls = job.stage === 'needs-human' || stopped || waitingCli || prNeedsHuman(job) ? 'warn' : job.stage === 'failed' ? 'stop' : completedCard(job) ? 'done' : ''
   const canCopyTakeover = !job.ended && (waitingCli || waitingForRunner(job) || (!live && job.stage !== 'needs-human'))
-  $('d-meta').innerHTML = [`<span class="pill ${stageCls}">${esc(prNeedsHuman(job) ? `${job.stage} · needs you` : waitingCli ? `${job.stage} · waiting for CLI` : stopped ? `${job.stage} · stopped` : job.stage)}</span>`,
-    referencePill(job), job.startedBy ? `<span class="pill" title="Started by ${esc(job.startedBy)}">${icon('human')}${esc(job.startedBy)}</span>` : '', job.branch ? `<span class="pill code">${esc(job.branch)}${job.base ? ` → ${esc(job.base)}` : ''}</span>` : '', agentOf(job) ? `<span class="pill">${agentOf(job)}</span>` : '',
+  $('d-meta').innerHTML = [`<span class="pill ${stageCls}">${esc(job.stage === 'needs-human' ? status : prNeedsHuman(job) ? `${job.stage} · needs you` : waitingCli ? `${job.stage} · waiting for CLI` : stopped ? `${job.stage} · stopped` : job.stage)}</span>`,
+    referencePill(job), peopleButton(job), job.branch ? `<span class="pill code">${esc(job.branch)}${job.base ? ` → ${esc(job.base)}` : ''}</span>` : '', agentOf(job) ? `<span class="pill">${agentOf(job)}</span>` : '',
     `<span class="pill">${ago(job.created, job.ended)}</span>`,
     // The job's own buttons sit at the end of its head, the same on every tab: they act on the job,
     // not on the document below.
@@ -1059,11 +1135,13 @@ async function refreshDrawer() {
   const hasGitCode = Boolean(job.branch || job.mergeCommit || job.publishedHead || job.pullRequest?.url)
   if (changesTab) changesTab.hidden = !hasGitCode
   if (!hasGitCode && open.tab === 'changes') open.tab = 'details'
-  $('d-waiting').hidden = !waits
-  $('d-waiting').textContent = waits ? '1' : ''
+  const questions = questionCount(job, files)
+  $('d-waiting').hidden = !questions && !waits
+  $('d-waiting').classList.toggle('pending', waits)
+  $('d-waiting').textContent = questions || (waits ? '!' : '')
   conversationTab.setAttribute('aria-label', waits ? 'Conversation, a question waits for you' : 'Conversation')
   if (open.tab !== 'conversation') replyForm.remove()
-  document.querySelectorAll('.d-tab').forEach((t) => t.setAttribute('aria-selected', t.dataset.tab === open.tab))
+  $('drawer').querySelectorAll('.d-tab').forEach((t) => t.setAttribute('aria-selected', t.dataset.tab === open.tab))
 
   if (open.tab === 'conversation') {
     if (waits) setUpReply(repo, job)
@@ -1212,7 +1290,7 @@ const svgLine = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d
 const VISIT_FILE = /^(instructions|question|consult|response)-(\d+)(?:-.+)?\.md$/
 function reportsHtml(job, repo, files, live, texts) {
   const runs = (job.steps || []).filter((s) => !isConsultation(s))
-  const path = cardPath(job, repo, live).visits
+  const path = cardVisits(job, repo, live)
   const sections = new Map(), asked = [], result = [], summary = []
   const section = (key, make) => sections.get(key) || sections.set(key, { key, files: [], ...make() }).get(key)
   const visitSection = (n) => section('visit-' + n, () => {
@@ -1267,10 +1345,10 @@ function reportsHtml(job, repo, files, live, texts) {
 // One report in the story: folded to its headline, unfolded to the whole of it. The owner's own words
 // (an answer, instructions) read as in the conversation. A member without a report yet is a plain row.
 function reportItem(job, f, run, visit, texts) {
-  const kind = f && VISIT_FILE.exec(f.path)?.[1]
+  const [, kind, number] = (f && VISIT_FILE.exec(f.path)) || []
   const text = f ? texts[f.path] : null
   if (kind === 'response' || kind === 'instructions')
-    return `<div class="cv-reply"><div class="cv-who"><span class="dot sm you">${icon('human')}</span><b>You</b><span>${kind === 'response' ? 'answered' : 'resumed it with instructions'}</span>${
+    return `<div class="cv-reply"><div class="cv-who"><span class="dot sm you">${icon('human')}</span><b>${kind === 'response' ? esc(answerAuthor(job, Number(number))) : 'You'}</b><span>${kind === 'response' ? 'answered' : 'resumed it with instructions'}</span>${
       f.written ? `<time>${esc(clock(f.written))}</time>` : ''}</div><div class="md">${text === null ? '<p class="note">Could not read it.</p>' : markdown(text, true)}</div></div>`
   const member = run?.step || (f.path.includes('/') ? f.path.split('/')[1].replace(/\.md$/, '') : null)
   const documentName = f && !f.path.includes('/') && (CARD_DOCUMENTS[f.path] || (kind === 'question' ? ['Question', 'human'] : kind === 'consult' ? ['Advice · ' + consultantName(f.path.replace(/^consult-\d+-|\.md$/g, '')), 'advice'] : null))
@@ -1963,7 +2041,10 @@ function tiles(job, points) {
 
 function timelineHtml(job, files, repo, live) {
   const events = job.events || []
-  if (!events.length) return '<p class="note">No events yet.</p>'
+  const interactions = (job.interactions || []).slice().reverse()
+  const activity = interactions.length ? `<h4 class="runs-h">People</h4><ol class="d-interactions">${interactions.map(a =>
+    `<li>${a.actor ? personMark(a.actor) : icon('human')}<span><b>${esc(a.actor || 'Unknown')}</b> · ${activityLabels[a.action] || 'Participated'}${a.visit != null ? ' · visit ' + esc(a.visit) : ''}</span><time>${esc(new Date(a.at).toLocaleString())}</time></li>`).join('')}</ol>` : ''
+  if (!events.length) return activity || '<p class="note">No events yet.</p>'
   const rows = events.map((ev, i) => {
     const took = i ? ms(ev.at) - ms(events[i - 1].at) : null
     const path = ev.text.match(/\b[\w-]+\.md\b/)?.[0]
@@ -1973,7 +2054,7 @@ function timelineHtml(job, files, repo, live) {
       <span class="dot">${configuredIcon(eventIcon(ev.text, repo))}</span>
       <div><div class="a-text">${esc(ev.text.replace(STOPPED_BY_OWNER, 'Stopped manually'))}</div><div class="a-meta">${esc(new Date(ev.at).toLocaleString())} · ${span(ms(ev.at) - ms(job.created))} in</div>${report}</div></li>`
   })
-  return `${ganttHtml(job, {job, repo, live})}<h4 class="runs-h">Events</h4><ol class="tl">${rows.reverse().join('')}</ol>`
+  return `${activity}${ganttHtml(job, {job, repo, live})}<h4 class="runs-h">Events</h4><ol class="tl">${rows.reverse().join('')}</ol>`
 }
 
 function runsTable(job, width, files = [], repo = null) {
@@ -2438,7 +2519,7 @@ async function conversationHtml(repo, job, files, live) {
   const visitHtml = (tone, head, words, body, rest = '') => `<section class="cv-post ${tone}"><div class="cv-in"><div class="cv-stack">
     <h4>${head}</h4><div class="cv-line"><span class="cv-avatar">${icon('bot')}</span>${body}</div>${words ? `<p class="cv-meta ${tone}">${esc(words)}</p>` : ''}</div></div>${rest}</section>`
   const who = (n, name) => { const agent = agentOf(n); return agent && agent !== name ? `<b>${esc(agent)}</b> <small>${esc(name)} · ` : `<b>${esc(name)}</b> <small>` }
-  const path = cardPath(job, repo, live).visits, posts = []
+  const path = cardVisits(job, repo, live), posts = []
   // A question often carries the specification it asks about. The parts of it the Details tab already
   // shows (the card's own fields, by heading) fold away under one line instead of repeating.
   const shown = new Set((job.cardFields || []).map(f => f.label.toLowerCase()))
@@ -2473,7 +2554,7 @@ async function conversationHtml(repo, job, files, live) {
       const answered = time(v.response) ?? when, index = answerEvent(job, answered)
       const changes = index >= 0 && job.events[index].text.startsWith('Human requested changes:')
       const text = texts.get(v.response.path) ?? ''
-      replies.push(`<div class="cv-reply mine"><div class="cv-stack"><div class="cv-bubble">${text.trim() ? cvText(`r-${v.visit}`, markdown(text, true), text.length > 600) : '<p>An empty answer.</p>'}</div><div class="cv-who"><b>You</b><span>${changes ? 'requested changes' : 'answered'}</span>${cvTime(answered)}</div></div><span class="cv-avatar you">${icon('human')}</span></div>`)
+      replies.push(`<div class="cv-reply mine"><div class="cv-stack"><div class="cv-bubble">${text.trim() ? cvText(`r-${v.visit}`, markdown(text, true), text.length > 600) : '<p>An empty answer.</p>'}</div><div class="cv-who"><b>${esc(answerAuthor(job, v.visit))}</b><span>${changes ? 'requested changes' : 'answered'}</span>${cvTime(answered)}</div></div><span class="cv-avatar you">${icon('human')}</span></div>`)
       const moved = movedAfter(job, index, answered)
       if (moved) after = `<p class="rp-back moved cv-event">${configuredIcon(eventIcon(moved.text, repo))}<span>${movedText(moved.text, repo)} · ${esc(clock(moved.at))}</span></p>`
     }
@@ -2671,6 +2752,11 @@ document.addEventListener('click', async (e) => {
   // On the board a card picked by a click keeps its colour and every other card turns grey; a click on
   // the board around the cards shows them all again, as Escape does.
   if (boardFocus && e.target.closest('.board-area') && !e.target.closest('.card, button, a, select, input, label, summary')) return clearBoardFilter()
+  const shortcut = e.target.closest('[data-card-tab]')
+  if (shortcut && !shortcut.closest('#drawer')) {
+    const card = shortcut.closest('article.card')
+    if (card) return openDrawer(card.dataset.repo, card.dataset.job, shortcut, null, shortcut.dataset.cardTab)
+  }
   const opener = e.target.closest('.alert, .a-item[data-job], .card')
   if (opener?.matches('.card') && opener.closest('#board, #unplaced')) { boardFocus = { repo: opener.dataset.repo, job: opener.dataset.job }; render() }
   if (opener && !opener.closest('.drawer')) {
@@ -2694,8 +2780,13 @@ document.addEventListener('click', async (e) => {
     open.tab = 'reports'; open.scrollTo = f.dataset.file; open.focusReport = true; openText = null
     return refreshDrawer()
   }
-  const t = e.target.closest('.d-tab')
-  if (t && open) { open.tab = t.dataset.tab; openText = null; return refreshDrawer() }
+  const t = e.target.closest('#drawer .d-tab')
+  if (open && (t || e.target.closest('#d-history, #d-meta [data-card-tab]'))) {
+    open.tab = t?.dataset.tab || 'timeline'
+    if (!t) document.querySelector('#drawer [data-tab=timeline]').focus()
+    openText = null
+    return refreshDrawer()
+  }
   const more = e.target.closest('[data-more]')
   if (more && open) { (open.expanded ||= new Set()).add(more.dataset.more); return refreshDrawer() }
   if (e.target.closest('[data-close]')) closeDrawer()

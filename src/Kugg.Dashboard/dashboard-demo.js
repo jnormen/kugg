@@ -194,7 +194,10 @@ export function demoBoards() {
   ]
   const jobs = [
     {
-      job: { ...base, id: '008-acceptance-coverage', title: 'Verify the requirements before merge',
+      job: { ...base, id: '008-acceptance-coverage', startedBy: 'Linnea Berg',
+        interactions: [{at:ago(46), action:'created', actor:'Ada Lovelace-Montgomery'},
+          {at:ago(43), action:'takeover', actor:'Linnea Berg'}, {at:ago(40), action:'answered', actor:'Samira Ek', visit:2}],
+        title: 'Verify the requirements before merge',
         type: 'story', stage: 'needs-human',
         note: 'AC-2 has no test that checks the original wording.\n\n**Decision needed.** Should the builder add that test, or is counting the clauses enough?',
         workflow: flow('review', 5, { acceptance: 'ASK', security: 'PASS', code: 'PASS', test: 'PASS', observability: 'PASS' }, { pausedAt: 'review', destination: 'review' }),

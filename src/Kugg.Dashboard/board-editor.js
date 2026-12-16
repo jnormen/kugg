@@ -524,7 +524,7 @@ function drawCanvas() {
   const testLane = editor.test && testColumn()
   const lanes = model.columns.map((column, index) => {
     const steps = column.steps.map(id => stepCard(id, column, id === bad)).join('')
-    const body = (testLane === index ? `<div class="be-test-card">${card({job: testJob(), repo: testRepo(), live: testLive()})}</div>` : '')
+    const body = (testLane === index ? `<div class="be-test-card">${card({job: testJob(), repo: testRepo(), live: testLive()}, column)}</div>` : '')
       + (column.states.length ? `<div class="lane-empty">Holds the cards that are ${column.states.map(esc).join(', ')}</div>`
         : steps + `<button type="button" class="be-add" data-add-step="${index}">${actionIcon('plus')}<span>Add step</span></button>`)
     const graphic = column.icon && (Object.hasOwn(ICON, column.icon) ? icon(column.icon) : esc(column.icon))

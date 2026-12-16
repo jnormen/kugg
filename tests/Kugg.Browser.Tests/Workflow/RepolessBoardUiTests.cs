@@ -127,6 +127,8 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(unclaimedCard).ToBeVisibleAsync();
         await Assertions.Expect(unclaimedCard.Locator(".c-state")).ToContainTextAsync("waiting for CLI");
         await Assertions.Expect(unclaimedCard.Locator("[data-copy-cli]")).ToBeVisibleAsync();
+        await Assertions.Expect(unclaimedCard.Locator(".c-path, .c-crew, .run-light")).ToHaveCountAsync(0);
+        Assert.Equal("none", await unclaimedCard.EvaluateAsync<string>("el => getComputedStyle(el, '::after').animationName"));
         await BrowserLayout.CheckAsync(page, "unclaimed card on board (dark)", allSizes: true);
         await page.Locator("#theme").ClickAsync();
         await BrowserLayout.CheckAsync(page, "unclaimed card on board (light)", allSizes: true);

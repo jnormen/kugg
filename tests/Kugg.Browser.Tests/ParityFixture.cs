@@ -98,12 +98,16 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         await DefineAsync("""
         const closedEntry = decision => ({live:false, job:{...job, id:decision, decision, stage:'rejected',
           workflow:{...flow, stepName:null}, ended:job.updated, actions:[]}})
-        repo.jobs = [entry, closedEntry('rejected'), closedEntry('cancelled')]
+        const checking = {...entry, job:{...job, id:'checking', stage:'gate',
+          steps:job.steps.filter(s => ['build','gate'].includes(s.workspaceRun?.stepId) && s.workspaceRun.visit <= 4)}}
+        repo.jobs = [entry, checking, {...fresh, job:{...fresh.job, id:'reviewing'}}, closedEntry('rejected'), closedEntry('cancelled')]
         job.stage = 'needs-human'
         job.workflow = {...flow, pausedAt:'review'}
         """);
         await page.EvaluateAsync("draw()");
         await CheckHeightAsync(false);
+        await CheckAsync("""doc.querySelector('.lane[aria-label="Needs you"] .card.asks')?.dataset.job""", await page.EvaluateAsync<JsonElement>("job.id"), "a question appears in the configured waiting column");
+        await CheckAsync("doc.querySelector('.card.asks .c-path')", null, "a state-only column has no step icons");
         await DefineAsync("const root = doc.documentElement, previousTheme = root.getAttribute('data-theme')");
         await DefineAsync("""
         const rejectedCard = doc.querySelector('.card[data-job="rejected"]'), cancelledCard = doc.querySelector('.card[data-job="cancelled"]')
@@ -120,6 +124,9 @@ internal sealed class ParityFixture(IPage page, bool reduced)
             const string lane = "doc.querySelector('.lane.emphasis.attention')";
             await CheckAsync($"page.getComputedStyle({lane}.querySelector('h2')).color", orange, theme + " Needs you heading");
             await CheckAsync($"page.getComputedStyle({lane}.querySelector('.count')).backgroundColor", orange, theme + " attention count");
+            await CheckAsync("styleOf(doc.querySelector('.card.asks .c-state')).color", theme == "light" ? "rgb(194, 65, 12)" : "rgb(255, 190, 11)", theme + " question uses the original warning colour");
+            await CheckAsync("styleOf(doc.querySelector('.card.asks .person-mark')).backgroundColor",
+                theme == "light" ? "rgb(241, 241, 239)" : "rgb(35, 36, 39)", theme + " initials stay neutral");
             await CheckAsync("styleOf(rejectedCard.querySelector('.c-state')).color", red, theme + " rejected status");
             await CheckAsync("styleOf(rejectedCard).backgroundColor !== styleOf(cancelledCard).backgroundColor", true, theme + " rejection has a distinct fill");
             await CheckAsync("styleOf(cancelledCard.querySelector('.c-state')).color === styleOf(cancelledCard.querySelector('.c-id')).color", true, theme + " cancellation stays neutral");
@@ -240,9 +247,9 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         await CheckAsync("[...reviewing.querySelectorAll('.c-crew .member')].map(el => el.title)", new object?[] { "acceptance — done", "security — done", "code — running", "test — done", "observability — done" }, "the members of the step the card is in show how each ended");
         await CheckAsync("[...reviewing.querySelectorAll('.c-crew .member')].map(el => el.classList[1])", new object?[] { "ok", "ok", "run", "ok", "ok" }, "an outcome name carries no colour of its own");
         await CheckAsync("[...implementing.querySelectorAll('.c-crew .member')].map(el => el.title)", new object?[] { "builder — running", "commit — not started" }, "a tool is a member of its step");
-        await DefineAsync("const rows = card => [...card.querySelectorAll('.c-path .row')].map(row => [...row.querySelectorAll('.visit')].map(el => el.classList[1]).join(' '))");
-        await CheckAsync("rows(implementing)", new object?[] { "ok ok ok ok back", "run todo todo todo todo" }, "a visit that sent the card back to an earlier step starts a new round");
-        await CheckAsync("implementing.querySelector('.c-path .back').title", "Review — sent the card back by acceptance, code", "the members whose outcome the visit ended with sent the card back");
+        await CheckAsync("[...implementing.querySelectorAll('.c-path .visit')].map(el => el.classList[1])",
+            new[] { "run", "todo" }, "returning to Build resets its checks without repeating previous rounds");
+        await CheckAsync("reviewing.querySelectorAll('.c-path .visit').length", 1, "only this column's steps appear");
         await CheckAsync("implementing.querySelector('.c-now').textContent.replace(/ · active [^—]*ago/, '')", "builder · claude-sonnet-5.5 — Add the assertion missing for AC-2", "what the running member does now, with its model");
         await CheckAsync("/ · active [^—]*ago — /.test(implementing.querySelector('.c-now').textContent)", true, "how long ago the running member was last heard from");
         await CheckAsync("!!implementing.querySelector('.c-end .agent')", true, "the card names the CLI and the model");
@@ -428,8 +435,8 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         """);
         await page.EvaluateAsync("draw()");
         await CheckAsync("[...doc.querySelectorAll('.lane h2')].map(el => el.textContent)", new object?[] { "The pond", "The river" }, "custom process owns every lane");
-        await CheckAsync("[...doc.querySelectorAll('.c-path .visit')].map(el => el.title)", new object?[] { "Visit the pond — done", "Go downstream — running" }, "custom step names in visit order");
-        await CheckAsync("[...doc.querySelectorAll('.c-path .visit')].map(el => el.textContent)", new object?[] { "🦆", "🛶" }, "a step uses the icon its members share, otherwise its column icon");
+        await CheckAsync("[...doc.querySelectorAll('.c-path .visit')].map(el => el.title)", new object?[] { "Go downstream — running" }, "only the active custom column appears");
+        await CheckAsync("[...doc.querySelectorAll('.c-path .visit')].map(el => el.textContent)", new object?[] { "🛶" }, "a step with different member icons uses its own column icon");
         await CheckAsync("[...doc.querySelectorAll('.c-crew .member')].map(el => [el.textContent, el.title])", new object?[] { new object?[] { "🔭", "watcher — running" }, new object?[] { "🧭", "pilot — not started" } }, "custom agent icons in the step the card is in");
         await DefineAsync("""
         const river = {...pond, id:'river', workspaceId:'river',

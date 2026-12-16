@@ -499,8 +499,11 @@ function jobRow({entry,status:[state,tone]},index=0) {
 }
 
 // Who started a job, as a tag with a person icon: empty when git had no user name.
-function startedBy(job, cls='jr-by') {
-  return job.startedBy ? '<span class="'+cls+'" title="Started by '+esc(job.startedBy)+'">'+icon('human')+esc(job.startedBy)+'</span>' : ''
+function startedBy(job) {
+  const creator = job.interactions?.find(a => a.action === 'created')?.actor
+  const name = creator || job.startedBy
+  const label = creator ? 'Started by ' : 'Runner owner · '
+  return name ? '<span class="jr-by" title="'+label+esc(name)+'">'+icon('human')+esc(name)+'</span>' : ''
 }
 
 // A row's status in one short line: who runs and what they did last, or the start of the question.

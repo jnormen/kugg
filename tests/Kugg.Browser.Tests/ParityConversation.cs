@@ -6,12 +6,14 @@ internal sealed partial class ParityChecks
 {
     private async Task CheckConversationAsync()
     {
-        var labels = page.Locator(".card .c-path").First.Locator(".visit.todo");
-        string[] upcoming = ["Tests & scans", "Mutation tests", "Acceptance", "Change review", "Systems review",
-            "Review", "Documentation", "Pull request", "Approval", "Merge"];
-        await Assertions.Expect(labels).ToHaveCountAsync(upcoming.Length);
-        Assert.Equal(upcoming.Select(name => name + " — not reached"),
-            await labels.EvaluateAllAsync<string[]>("nodes => nodes.map(n => n.title)"));
+        var build = page.Locator(".card[data-job='004-given-when-then'] .c-path");
+        await Assertions.Expect(build.Locator(".visit")).ToHaveCountAsync(4);
+        Assert.Equal(new[] { "Tests & scans — not reached", "Mutation tests — not reached", "Acceptance — not reached" },
+            await build.Locator(".visit.todo").EvaluateAllAsync<string[]>("nodes => nodes.map(n => n.title)"));
+        var approval = page.Locator(".card[data-job='006-approve-preview'] .c-path");
+        await Assertions.Expect(approval.Locator("small")).ToHaveTextAsync("Approval · 2/3");
+        Assert.Equal(new[] { "Pull request — not reached", "Approval — running", "Merge — not reached" },
+            await approval.Locator(".visit").EvaluateAllAsync<string[]>("nodes => nodes.map(n => n.title)"));
         var conversing = "!document.querySelector('#drawer').hidden && document.querySelector('.d-tab[data-tab=conversation]')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('#d-doc [data-reply-slot] #reply-form')";
         var question = "document.querySelector('#d-doc .cv-card.open > .md')";
         var closed = "!document.body.classList.contains('open')";
@@ -44,7 +46,18 @@ internal sealed partial class ParityChecks
         await WaitAsync("[...document.querySelectorAll('#d-doc .cv-post')].some(p => /You.*resumed Implementation with instructions/.test(p.querySelector('.cv-who').textContent) && p.textContent.includes('Fix the two unit tests'))", "instructions the owner gave earlier, in the conversation");
         await page.Locator("#drawer [data-close]").First.ClickAsync();
         await WaitAsync(closed, "card closed");
-        await page.Locator(""".card[data-job="008-acceptance-coverage"] .open-btn""").First.ClickAsync();
+        var card = page.Locator(""".card[data-job="008-acceptance-coverage"]""").First;
+        await Assertions.Expect(card.Locator(".c-talk")).ToHaveTextAsync("2");
+        await Assertions.Expect(card.Locator(".c-by .person-mark")).ToHaveCountAsync(3);
+        await card.Locator(".c-by").ClickAsync();
+        await Assertions.Expect(page.Locator("#d-doc .d-interactions")).ToContainTextAsync("Linnea Berg");
+        await page.Keyboard.PressAsync("Escape");
+        await card.Locator(".c-talk").ClickAsync();
+        await Assertions.Expect(page.Locator("#d-waiting")).ToHaveTextAsync("2");
+        await page.Locator("#d-size").ClickAsync();
+        await WaitAsync("document.querySelector('#drawer').offsetWidth === innerWidth", "expand the card");
+        await page.Locator("#d-size").ClickAsync();
+        await WaitAsync("Math.abs(document.querySelector('#drawer').getBoundingClientRect().left * 2 + document.querySelector('#drawer').getBoundingClientRect().width - innerWidth) < 2", "centre the restored card");
         var history = await ReadWhenAsync("""
         (() => {
           const posts = [...document.querySelectorAll('#d-doc .cv-post')]
@@ -58,12 +71,15 @@ internal sealed partial class ParityChecks
         """, "the history of a card that asked twice");
         Assert.Matches(@"^Specification\s*(· )?asked · visit 2.* answered$", Text(history, "asked"));
         Assert.StartsWith("May the builder implement this specification?", Text(history, "question"));
-        Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(new object[][] { [true, "Advice · architect", true], [false, "You", true] }), history.GetProperty("replies")), "advice, then owner answer");
+        Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(new object[][] { [true, "Advice · architect", true], [false, "Samira Ek", true] }), history.GetProperty("replies")), "advice, then owner answer");
         Assert.Contains("Moved to Implementation", Text(history, "moved"));
         Assert.Equal("waits for you", Text(history, "waiting"));
         Assert.True(Flag(history, "open"));
         Assert.False(Flag(history, "form"));
         await LayoutAsync("the conversation of a card");
+        await page.Locator(".d-tab[data-tab=reports]").ClickAsync();
+        await Assertions.Expect(page.Locator("#d-doc .cv-reply .cv-who b")).ToHaveTextAsync("Samira Ek");
+        await page.Locator(".d-tab[data-tab=conversation]").ClickAsync();
         await page.EvaluateAsync("""
         (() => {
           const job = findOpen().job

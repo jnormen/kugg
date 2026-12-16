@@ -111,25 +111,25 @@ internal sealed partial class ParityChecks
         (() => {
           const cards = [...document.querySelectorAll('#board .card')], word = c => c.querySelector('.c-state').textContent.trim()
           const running = cards.find(c => word(c) === 'running' && c.classList.contains('t-story')), waits = cards.find(c => ['needs you', 'asks you', 'read the spec'].includes(word(c)))
-          const others = cards.filter(c => !['running', 'judging'].includes(word(c)))
+          const others = cards.filter(c => !['running', 'judging', 'needs you'].includes(word(c)))
           if (!running || !waits) return null
-          const light = running.querySelector(':scope > .run-light'), probe = document.createElement('i')
+          const light = running.querySelector('.c-type .run-light'), probe = document.createElement('i')
           probe.style.color = 'var(--t-story)'; running.append(probe); const story = getComputedStyle(probe).color; probe.remove()
-          return {light: light ? getComputedStyle(light, '::before').animationName : 'no light', typed: !!light && getComputedStyle(running).borderTopColor === story,
-            topEdge: light && light.offsetTop <= 0 && light.offsetHeight > 0 && light.offsetHeight <= 3 && light.offsetWidth > running.clientWidth * .9,
+          return {light: light ? getComputedStyle(light, '::before').animationName : 'no light', typed: !!light && getComputedStyle(light).backgroundColor === story,
+            topEdge: light && light.offsetTop < 30 && light.offsetHeight > 0 && light.offsetHeight <= 5 && light.offsetWidth >= 22 && light.offsetWidth < running.clientWidth / 3,
             dot: getComputedStyle(running.querySelector('.c-state i')).animationName,
-            waitDot: getComputedStyle(waits.querySelector('.c-state i')).animationName,
+            waitDot: getComputedStyle(waits.querySelector('.c-state svg')).animationName,
             waits: getComputedStyle(waits, '::after').animationName, waitsLight: !!waits.querySelector('.run-light'),
             stray: others.filter(c => c.querySelector('.run-light') || getComputedStyle(c, '::after').animationName !== 'none' ||
-              (word(c) !== 'needs you' && getComputedStyle(c.querySelector('.c-state i')).animationName !== 'none')).map(c => c.dataset.job)}
+              getComputedStyle(c.querySelector('.c-state > :first-child')).animationName !== 'none').map(c => c.dataset.job)}
         })()
         """, "a running and a waiting card on the board");
         Assert.Equal(reduced ? "none" : "card-sweep", Text(board, "light"));
         Assert.True(Flag(board, "typed"));
         Assert.True(Flag(board, "topEdge"));
         Assert.Equal("none", Text(board, "dot"));
-        Assert.Equal(reduced ? "none" : "dot-pulse", Text(board, "waitDot"));
-        Assert.Equal("none", Text(board, "waits"));
+        Assert.Equal("none", Text(board, "waitDot"));
+        Assert.Equal(reduced ? "none" : "beat", Text(board, "waits"));
         Assert.False(Flag(board, "waitsLight"));
         Assert.Empty(Strings(board.GetProperty("stray")));
         var continuity = await page.EvaluateAsync<JsonElement>("""
@@ -160,7 +160,7 @@ internal sealed partial class ParityChecks
         await WaitAsync("document.body.classList.contains('open') && !!document.querySelector('#d-top .type svg.i') && document.querySelector('#d-title').textContent.length > 40", "a card's detail view with its type tag");
         await LayoutAsync("a card's detail view");
         static string TypeGap(string selector) => $"parseFloat(getComputedStyle(document.querySelector('{selector}')).columnGap)";
-        await WaitAsync(TypeGap("#board .c-type") + " >= 7", "the type icon at least 7px from its label on a card");
+        await WaitAsync(TypeGap("#board .c-type") + " >= 7", "the type bar at least 7px from its label on a card");
         await WaitAsync(TypeGap("#d-top .type") + " >= 7", "the type icon at least 7px from its label in the detail head");
         await WaitAsync(TypeGap("#board .c-type") + " === " + TypeGap("#d-top .type"), "the same icon-to-label space on a card and in the detail head");
         await page.EvaluateAsync("closeDrawer()");

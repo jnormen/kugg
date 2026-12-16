@@ -237,7 +237,9 @@ internal sealed partial class LiveChecks
         await Act("completed");
         await Expect(Find("#be-test")).ToContainTextAsync("in Tests & scans");
         await Act("FAIL");
-        await Expect(Find("#be-canvas .be-test-card .c-path .row")).ToHaveCountAsync(2);
+        var progress = Find("#be-canvas .be-test-card .c-path");
+        await Expect(progress.Locator(".visit.run")).ToHaveAttributeAsync("title", "Implementation — running");
+        await Expect(progress.Locator(".visit.todo")).ToHaveCountAsync(3);
         // Only a high-risk result takes the mutation route.
         await Act("completed");
         await Expect(Find("#be-test")).ToContainTextAsync("in Tests & scans");
