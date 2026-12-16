@@ -84,7 +84,7 @@ internal sealed class CardTools(McpCards cards, IHttpContextAccessor http)
         [Description("True to send the card back for the changes the answer asks for, where the question offers that.")] bool rework = false,
         [Description("The visit returned with the question. Prevents a late reply from answering a later question.")] int? visit = null,
         CancellationToken cancellationToken = default) =>
-        McpErrors.ExplainedAsync(() => cards.AnswerAsync(board, card, answer, new(rework, visit), cancellationToken));
+        McpErrors.ExplainedAsync(() => cards.AnswerAsync(board, card, answer, new(rework, visit, SharedIdentity.Starter(http.HttpContext)), cancellationToken));
 
     [McpServerTool(Name = "wait_card", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Follow a running card directly over MCP without leaving chat or opening another terminal. Streams live stage transitions, tool activity and completed step summaries via MCP notifications/progress, and returns as soon as the card needs an answer, completes a step, finishes, or the wait window elapses (default 45s). Pass the returned stepCount and eventCount as afterSteps and afterEvents on the next call.")]

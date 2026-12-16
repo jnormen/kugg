@@ -12,6 +12,7 @@ internal sealed record CardRequest(string Root, string Workspace, string Job)
 
     /// <summary>The owner's answer to a waiting card, or the changes asked for with <see cref="Rework"/>.</summary>
     public string? Answer { get; init; }
+    internal string? AnsweredBy { get; init; }
     public bool Rework { get; init; }
     public string? Instructions { get; init; }
     public bool DiscardUnfinishedWork { get; init; }
@@ -49,6 +50,7 @@ internal sealed record NewCard(string Root, string Workspace, string Request)
     /// <summary>Authenticated by the server, independently of CLI hints and the host checkout's Git identity.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     internal string? VerifiedStarter { get; init; }
+    internal string? RequestedBy { get; init; }
 
     public string? Model { get; init; }
     public bool Auto { get; init; }
@@ -203,6 +205,7 @@ internal static class Cards
 
     private static void LogNewCardEvents(Card started, NewCard card, CardSetup setup)
     {
+        started.Interactions.Add(new(started.Created, "created", card.VerifiedStarter ?? card.RequestedBy ?? started.StartedBy));
         started.Log($"Created in {setup.Definition.Board.Name} from {card.Source}", workspace: card.Workspace);
         started.Log(card.AwaitingTakeover ? "Waiting for a CLI to take over" : $"Starting model: {card.Model ?? "tool default"}");
         if (setup.Reference != null) started.Log($"Reference: {setup.Reference}");
@@ -272,7 +275,7 @@ internal static class Cards
         var runner = Runner(request, target.State, target.Job, reportFailure);
         var result = await runner.RunWorkflowAsync(new(target.Home, request.Workspace, target.Job.Id)
         {
-            Answer = request.Answer, Rework = request.Rework, Instructions = request.Instructions,
+            Answer = request.Answer, AnsweredBy = request.AnsweredBy, Rework = request.Rework, Instructions = request.Instructions,
             DiscardUnfinishedWork = request.DiscardUnfinishedWork, Guard = request.Guard, Accepted = accepted,
         }, token);
         var active = result.Workflow?.CurrentWorkspace ?? target.Home;

@@ -8,6 +8,7 @@ public sealed record JobEvent(DateTimeOffset At, string Text,
     string? Workspace = null, string? StepId = null, string? Outcome = null, string? Destination = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Comparison = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Delayed = false);
+public sealed record CardInteraction(DateTimeOffset At, string Action, string? Actor, int? Visit = null);
 public sealed record StepVisit(int Visit, string StepId, string StepName, string? Icon, bool Parallel, string? Workspace = null);
 public sealed record ToolSignal(long Sequence, DateTimeOffset At, string Tool, string? Path, bool BoardFile = false);
 
@@ -118,8 +119,10 @@ public sealed class Card
     /// <summary>The trigger the card came in by: <c>mcp</c>, <c>cli</c> or <c>dashboard</c>.</summary>
     public string? Source { get; set; }
 
-    /// <summary>Who started the card: the repository's <c>git config user.name</c> when it was created,
-    /// the name on their commits. Null when git has none. Kept in the factory's own data, not the repo.</summary>
+    // The runner owner can change on takeover. Keep human decisions independently of the rolling event log.
+    public List<CardInteraction> Interactions { get; set; } = [];
+
+    /// <summary>The current owner for runner matching and checkout sync.</summary>
     public string? StartedBy { get; set; }
 
     /// <summary>True for a card handed to the team's runners. Otherwise the card is its starter's own:

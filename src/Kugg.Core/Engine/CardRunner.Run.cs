@@ -23,6 +23,7 @@ internal sealed record WorkflowRequest(string Home, string Workspace, string Job
 {
     /// <summary>The owner's answer to the question a card waits on, or the changes asked for with <see cref="Rework"/>.</summary>
     public string? Answer { get; init; }
+    internal string? AnsweredBy { get; init; }
 
     /// <summary>The answer asks for changes: the card takes the rework route of its checkpoint.</summary>
     public bool Rework { get; init; }
@@ -70,7 +71,7 @@ public sealed partial class CardRunner
         if (job.Stage == Stage.NeedsHuman)
         {
             if (string.IsNullOrWhiteSpace(request.Answer)) return job;
-            job = _questions.ApplyAnswer(job, request.Answer, request.Rework, definition, board);
+            job = _questions.ApplyAnswer(job, request.Answer, request.Rework, definition, board, request.AnsweredBy);
         }
         job = Claim(job.Id, request.Instructions, request.DiscardUnfinishedWork);
         using var activity = KuggTelemetry.StartCardRun(job, board, workspace.WorkspaceId);

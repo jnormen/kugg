@@ -79,8 +79,9 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
             if (target == null) return Text(409, "That runner is unavailable or no longer matches this card. Refresh and choose again.");
             executor = queue.ResumeOn(target);
         }
+        var actor = SharedIdentity.Starter(request.HttpContext);
         var refused = await runs.LaunchAsync(accepted => Cards.ExecuteAsync(
-            BuildReplyRequest(board, reply, withoutText, accepted) with { Steps = executor }, runs.Output, runs.ReportFailure, runs.Token));
+            BuildReplyRequest(board, reply, withoutText, accepted) with { Steps = executor, AnsweredBy = actor }, runs.Output, runs.ReportFailure, runs.Token));
         return AnswerResponse(refused, reply.Consult);
     }
 

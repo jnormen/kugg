@@ -322,7 +322,7 @@ public sealed class RepolessBoardTests : IDisposable
         var request = new CardRequest(workspace.Folder, "garden", id) { Agents = agent };
         Assert.Equal(2, await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token));
         var first = store.Board.Find(id)!;
-        var answer = request with { Answer = "Pears", Guard = new(first.Progress.Visit, null) };
+        var answer = request with { Answer = "Pears", AnsweredBy = "Eva", Guard = new(first.Progress.Visit, null) };
         Assert.Equal(2, await Cards.ExecuteAsync(answer, TextWriter.Null, _ => { }, token));
         var budget = store.Board.Find(id)!;
         Assert.Contains("maxCostUsd", budget.Note);
@@ -334,6 +334,12 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.Equal("Pears", FileText("response", first));
         Assert.Contains("maxCostUsd", FileText("question", budget));
         Assert.Equal("Continue", FileText("response", budget));
+        var interactions = CardStore.Runtime(workspace.Folder, "garden").Board.Find(id)!.Interactions;
+        Assert.Equal(["created", "answered", "answered"], interactions.Select(a => a.Action));
+        Assert.Equal("Eva", interactions[1].Actor);
+        Assert.Equal(first.Progress.Visit, interactions[1].Visit);
+        Assert.Null(interactions[2].Actor);
+        Assert.Equal(budget.Progress.Visit, interactions[2].Visit);
         Assert.Equal(2, calls);
     }
 

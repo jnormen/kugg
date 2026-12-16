@@ -63,7 +63,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
 
     internal sealed record TakeOverRequest(LaunchOptions Launch, CardRepository.Origin? Source = null, RetryOptions? Retry = null);
 
-    internal sealed record AnswerOptions(bool Rework = false, int? Visit = null);
+    internal sealed record AnswerOptions(bool Rework = false, int? Visit = null, string? AnsweredBy = null);
 
     public async Task<CardTurn> CreateAsync(string boardId, string request, LaunchOptions options, CardRepository.Origin? source,
         CancellationToken token)
@@ -75,7 +75,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         var tool = AgentTool(options.Cli);
         var id = await Cards.CreateAsync(new(root, board.BoardKey, request.Trim())
         {
-            Model = options.Model, Tool = tool, Reference = options.Reference, VerifiedStarter = options.VerifiedStarter,
+            Model = options.Model, Tool = tool, Reference = options.Reference, VerifiedStarter = options.VerifiedStarter, RequestedBy = starter,
             Source = ColumnTrigger.Mcp, TeamRuns = options.Team, Runners = host.ExternalRunnersOnly, Origin = origin,
         }, token);
         // A card without its repository waits for the answer; there is nothing to run yet.
@@ -201,6 +201,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         if (update.RepoId != null) job.Repo = update.RepoId;
         if (string.IsNullOrEmpty(job.Base) && update.BaseBranch is { Length: > 0 }) job.Base = update.BaseBranch;
         ResumeAwaitingRepository(job);
+        job.Interactions.Add(new(DateTimeOffset.Now, "takeover", update.Starter));
         job.Log(FormatTakeOverLog(update));
     }
 
@@ -307,7 +308,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
             throw new ModelContextProtocol.McpException($"Card '{cardId}' does not wait for an answer: it is in {card.Job.Stage}.");
         await StartAsync(card, new(card.Board.Repo.Path, card.Board.BoardKey, card.Reference)
         {
-            Agents = host.Agents, Steps = host.Steps, Answer = answer, Rework = options.Rework,
+            Agents = host.Agents, Steps = host.Steps, Answer = answer, AnsweredBy = options.AnsweredBy, Rework = options.Rework,
             Guard = new(options.Visit ?? card.Job.Progress.Visit, null),
         });
         return Turn(boardId, cardId);

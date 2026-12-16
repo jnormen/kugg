@@ -7,7 +7,7 @@ internal sealed class CardQuestions(BoardRuntime workspace)
 {
     /// <summary>Keep the owner's answer where the next agents read it, and send the waiting card on:
     /// to what the checkpoint offered, or to its rework step when the answer asks for changes.</summary>
-    internal Card ApplyAnswer(Card job, string answer, bool rework, BoardDefinition definition, string board)
+    internal Card ApplyAnswer(Card job, string answer, bool rework, BoardDefinition definition, string board, string? actor)
     {
         var destination = (rework ? job.Progress.Rework : job.Progress.Destination)
             ?? throw new InvalidOperationException("This checkpoint has no such action.");
@@ -26,6 +26,7 @@ internal sealed class CardQuestions(BoardRuntime workspace)
             var progress = j.Progress;
             if (rework)
                 j.QualityEvents?.Add(new(progress.Visit, board, progress.PausedAt ?? j.Stage, "owner", Rework: true));
+            j.Interactions.Add(new(DateTimeOffset.Now, rework ? "rework" : "answered", actor, progress.Visit));
             j.Feedback = [.. j.Feedback, response];
             j.Log($"Human {(rework ? "requested changes" : "answered")}: {Headline(answer)}");
             if (chosen != null) progress.ChosenModel = chosen;

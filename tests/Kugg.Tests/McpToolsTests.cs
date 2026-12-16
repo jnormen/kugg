@@ -469,12 +469,14 @@ public sealed class McpToolsTests : IDisposable
         var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var blocking = new BlockingAgent(started, hold);
+        var git = new GitCli(new ProcessRunner());
+        Assert.True((await git.RunAsync(Repo, "config user.name Robin", TestContext.Current.CancellationToken)).Succeeded);
         string cardId;
         await using (var dashboard = await McpDashboard.StartAsync(Repo, agents: blocking))
         {
             var created = await CallAsync(dashboard.Client, "create_card", new()
             {
-                ["board"] = boardId, ["request"] = "Switch owner", ["repo"] = Repo, ["cli"] = "claude"
+                ["board"] = boardId, ["request"] = "Switch owner", ["startedBy"] = "Robin", ["repo"] = Repo, ["cli"] = "claude"
             });
             cardId = created.GetProperty("card").GetString()!;
             await started.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
@@ -495,7 +497,8 @@ public sealed class McpToolsTests : IDisposable
             hold.TrySetResult();
         }
 
-        // Take over the stopped card with a different CLI (copilot) and verify it finishes.
+        // The new runner must advertise the new owner's name.
+        Assert.True((await git.RunAsync(Repo, "config user.name Test", TestContext.Current.CancellationToken)).Succeeded);
         await using var dashboard2 = await McpDashboard.StartAsync(Repo, agents: new CompletingAgent("copilot", "OK"));
         var taken = await CallAsync(dashboard2.Client, "take_over_card", new()
         {
@@ -506,6 +509,9 @@ public sealed class McpToolsTests : IDisposable
         Assert.Equal("done", after.GetProperty("stage").GetString());
         Assert.Equal("copilot", after.GetProperty("cli").GetString());
         Assert.Equal("Test", after.GetProperty("startedBy").GetString());
+        var actions = CardStore.Runtime(Repo, "custom").Board.Find(cardId)!.Interactions;
+        Assert.Equal(["created", "takeover"], actions.Select(a => a.Action));
+        Assert.Equal(["Robin", "Test"], actions.Select(a => a.Actor));
     }
 
     [Fact]

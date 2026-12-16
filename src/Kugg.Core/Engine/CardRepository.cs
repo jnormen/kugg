@@ -110,6 +110,7 @@ internal static class CardRepository
             PrepareBranch(job, store, home);
             job.StartedBy ??= origin.StartedBy;
             job.AwaitingRepositoryAt = null;
+            job.Interactions.Add(new(DateTimeOffset.Now, "repository", request.AnsweredBy, job.Progress.Visit));
             job.Log($"Repository: {repo?.Name ?? origin.Repo}");
         });
         // The answer consumed the waiting guard. Guard the resume against the state we just saved.
