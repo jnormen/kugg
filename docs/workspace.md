@@ -999,7 +999,9 @@ Open dashboards receive a SignalR notification when the layout changes and load 
 
 Opening a card brings up a centred dialog. Expand it for more space. On phones it fills the screen. Cards normally open on **Details**, which shows the card fields or the original request when available. Cards awaiting an answer and failed cards open on **Conversation**.
 
-Select the speech bubble to go straight to **Conversation**. The number counts questions, including the open one. A question and its response count once. The runner keeps questions in the job folder as `question-<visit>.md`. Select **Read question and respond** to see the question, earlier answers and the answer form.
+Select the speech bubble on the left to go straight to **Conversation**. The number counts questions, including the open one. A question and its response count once. The runner keeps questions in the job folder as `question-<visit>.md`. Select **Read question and respond** to see the question, earlier answers and the answer form.
+
+On a card waiting for your answer, look under **On this card → Step** in the open card to see which step asked. The time on the right of the board card measures elapsed time since the card was created.
 
 Select the initials to open **Timeline**. Kugg records who started the card, took over, answered, requested changes or selected a repository. The current runner owner can change without replacing these entries. Actions without a recorded name show **Unknown**. Earlier cards can lack this history.
 

@@ -50,6 +50,7 @@ public sealed class PullRequestPresentationTests(BrowserFixture browser)
             var lane = displayed.Locator("xpath=ancestor::section[@data-lane]");
             await Expect(lane).ToHaveAttributeAsync("aria-label", automaticWait ? "Approve" : "Needs you");
             await Expect(displayed.Locator(".c-path .visit")).ToHaveCountAsync(automaticWait ? 3 : 0);
+            if (!automaticWait) await Expect(displayed.Locator(".c-end .c-step")).ToHaveCountAsync(0);
             Assert.Equal(!automaticWait, await displayed.EvaluateAsync<bool>("el => el.matches('.asks')"));
             await Expect(page.Locator("#kpis .kpi").Filter(new() { HasText = "need you" }).Locator("b")).ToHaveTextAsync(automaticWait ? "0" : "1");
             if (externalReview && !automaticWait)

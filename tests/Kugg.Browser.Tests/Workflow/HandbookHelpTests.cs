@@ -183,25 +183,33 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
     [InlineData(390)]
     public async Task HandbookScreenshotsOpenLocallyAndFitThePage(int width)
     {
-        await using var context = await browser.NewContextAsync(width);
+        await using var context = await browser.NewContextAsync(width, width > 400);
         var page = await context.NewPageAsync();
         var seen = new HashSet<string>();
-        foreach (var topic in new[] { "explore-your-own-flow", "start-a-card-from-jobs", "enterprise-demo",
+        foreach (var topic in new[] { "intro", "setup", "columns", "steps", "routes", "triggers", "connections",
+            "templates", "enterprise", "dark-factory", "optimize-flows", "evaluate-jobs", "yaml",
+            "explore-your-own-flow", "start-a-card-from-jobs", "enterprise-demo",
             "edit-a-board-in-the-dashboard", "manage-workspace-triggers", "set-up-jira-cloud",
             "assign-skills-and-edit-their-source", "ask-an-agent-before-you-answer", "how-the-dark-factory-board-is-configured" })
         {
             await page.GotoAsync("/guide/wiki/" + topic);
-            var image = page.Locator("#handbook img").First;
-            await Expect(image).ToBeVisibleAsync();
-            await image.ScrollIntoViewIfNeededAsync();
-            await image.EvaluateAsync("img => img.decode()");
-            Assert.True(await image.EvaluateAsync<bool>("""
-                img => img.alt.trim().length > 0 && img.naturalWidth > 0 &&
-                       img.src.startsWith(location.origin + '/guide/screenshots/') &&
-                       img.closest('a')?.href === img.src &&
-                       img.getBoundingClientRect().right <= innerWidth
-                """));
-            seen.Add(Path.GetFileName((await image.GetAttributeAsync("src"))!));
+            var images = page.Locator("#handbook img");
+            await Expect(images.First).ToBeVisibleAsync();
+            await page.Locator("article details:has(img)").EvaluateAllAsync("items => items.forEach(item => item.open = true)");
+            foreach (var image in await images.AllAsync())
+            {
+                await Expect(image).ToBeVisibleAsync();
+                await image.ScrollIntoViewIfNeededAsync();
+                await image.EvaluateAsync("img => img.decode()");
+                var src = (await image.GetAttributeAsync("src"))!;
+                Assert.True(await image.EvaluateAsync<bool>("""
+                    img => img.alt.trim().length > 0 && img.naturalWidth > 0 &&
+                           img.src.startsWith(location.origin + '/guide/screenshots/') &&
+                           img.closest('a')?.href === img.src &&
+                           img.getBoundingClientRect().left >= 0 && img.getBoundingClientRect().right <= innerWidth
+                    """), $"{topic}: {src} at {width}px");
+                seen.Add(Path.GetFileName(src));
+            }
         }
         await page.GotoAsync("/guide/wiki/columns");
         foreach (var file in new[] { "board.png", "respond.png" })

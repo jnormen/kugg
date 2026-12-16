@@ -1,12 +1,16 @@
-<p class="lead">A column groups steps. While a step runs, its card appears in that column.</p>
+<p class="lead">A running card appears in its step’s column.</p>
 <ol class="journey" aria-label="Flow">
   <li><i data-icon="intake"></i><strong>Intake</strong><span>Read the request</span></li>
   <li><i data-icon="build"></i><strong>Build & test</strong><span>Change and check</span></li>
   <li><i data-icon="review"></i><strong>Review</strong><span>Inspect the result</span></li>
   <li><i data-icon="done"></i><strong>Done</strong><span>Show completion</span></li>
 </ol>
-<p><strong>Approval · 2/3</strong> means the second of three enabled steps in this column. The short bar shows the card type and moves during work.</p>
-<p>Cards waiting for your answer or a manual PR decision move to <strong>Needs you</strong>. A pulsing frame marks the request. Use <strong>Jobs → Needs you</strong> to find them across boards.</p>
+<div class="illustrated">
+<div><p><strong>Approval · 2/3</strong> means step two of three enabled steps. The type bar moves during work.</p>
+<p>Questions and manual PR decisions move to <strong>Needs you</strong> with a pulsing frame. Find them across boards in <strong>Jobs → Needs you</strong>.</p>
+</div>
+<figure><a href="/guide/screenshots/waiting-card.png"><img alt="Card #001 in Needs you with the question count on the left and elapsed time and initials on the right" src="/guide/screenshots/waiting-card.png"></a></figure>
+</div>
 <details><summary>Read the board and its status icons</summary>
 <p>Hover over a step for its name and status. <strong>Members</strong> shows who works on this step. Open <strong>Reports</strong> for earlier visits. A green check means done and a red cross means rejected.</p>
 <p>For <strong>waiting for CLI</strong>, paste the copied command into your agent CLI to start the card.</p>
@@ -14,6 +18,7 @@
 <a href="/guide/screenshots/board.png"><img alt="Card #006 running in Approve and #001 waiting for an answer in Needs you" src="/guide/screenshots/board.png"></a>
 </details>
 <details><summary>How do I answer a question?</summary>
+<p>Open the card to see which step asked the question under <strong>On this card → Step</strong>. The time beside the initials runs from when the card started.</p>
 <p>Select the speech bubble to open <strong>Conversation</strong>. Its number counts questions, including answered ones. Select the initials to see who started the card, took over or answered in <strong>Timeline</strong>. An action without a recorded name appears as <strong>Unknown</strong>.</p>
 <p>Choose <strong>Read question and respond</strong>. In <strong>Conversation</strong>, read the question and enter your answer. You can ask an expert for advice before choosing <strong>Send answer</strong>.</p>
 <a href="/guide/screenshots/respond.png"><img alt="Conversation on #009 with the question, expert advice controls and answer field" src="/guide/screenshots/respond.png"></a>
@@ -21,8 +26,8 @@
 <h2>Add a Review column</h2>
 <ol class="steps">
 <li>Open <strong>Edit board → Add column</strong>. Choose its name, icon and colour.</li>
-<li>Choose <strong>Add step</strong> inside the column. Give the step a reviewer and <a href="/guide/wiki/steps">define its outcomes</a>.</li>
-<li>Open the preceding step and <a href="/guide/wiki/routes">route</a> its successful outcome to your new review step.</li>
+<li>Choose <strong>Add step</strong> inside the column. Assign a reviewer and <a href="/guide/wiki/steps">define its outcomes</a>.</li>
+<li><a href="/guide/wiki/routes">Route</a> the preceding step’s success to Review.</li>
 </ol>
-<p>Drag the column header to change the layout. Routes still control the order of work. To start cards here, select the column and choose a <a href="/guide/wiki/triggers">trigger</a>.</p>
+<p>Drag headers to change layout. Routes control execution. Choose a <a href="/guide/wiki/triggers">trigger</a> to start cards here.</p>
 <p class="more"><a href="/guide/wiki/column-spec">Column fields</a> · <a href="/guide/wiki/states-available-to-a-column">Card states</a> · <a href="/guide/wiki/choose-an-icon">Icons</a></p>

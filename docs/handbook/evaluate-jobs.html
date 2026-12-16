@@ -1,8 +1,14 @@
-<p class="lead">Use <strong>Eval</strong> to check what arrived and judge whether it solved the problem. Kugg reads saved evidence locally. No model runs, skill changes or workflow decisions follow from a rating.</p>
-<p>Open a finished, failed or stopped job and choose <strong>Evaluate job</strong>. For one step, use <strong>Timeline → Trace → Eval</strong> beside the run. A visit includes every member and retry in that visit. A later return to the same step has its own visit. Live jobs and demo cards have no Eval action.</p>
+<p class="lead"><strong>Eval</strong> checks saved evidence locally. Ratings never run a model or change the workflow.</p>
+<p>Select <strong>Evaluate job</strong> in <strong>Jobs</strong> after a run ends or fails. For one step, use <strong>Timeline → Trace → Eval</strong>. Live and demo cards have no Eval action.</p>
+<figure><a href="/guide/screenshots/evaluate-action.png"><img alt="A rejected job with Evaluate job on the right, next to the timestamps" src="/guide/screenshots/evaluate-action.png"></a></figure>
 <h2>Read the two checks together</h2>
-<p><strong>Attempts completed</strong> counts finished attempts marked <code>done</code> out of all tries. <strong>Report match</strong> counts matching receipts out of comparable completed attempts.</p>
-<p class="note">One attempt timed out. A retry finished and its report matched the receipt. That gives <strong>50% Attempts completed</strong> (1 of 2) and <strong>100% Report match</strong> (1 of 1). The answer could still be wrong.</p>
+<div class="illustrated">
+<div><p><strong>Attempts completed</strong> counts finished attempts marked <code>done</code> out of all tries. <strong>Report match</strong> counts matching receipts out of comparable completed attempts.</p>
+<p>Both passed. Open <strong>View request</strong> to judge the rejection.</p>
+</div>
+<figure><a href="/guide/screenshots/evaluate-job.png"><img alt="Whole job evaluation showing both scores, View request, View attempt log and Human ratings" src="/guide/screenshots/evaluate-job.png"></a></figure>
+</div>
+<p class="note">A timeout followed by a successful retry can give <strong>50% Attempts completed</strong> (1 of 2) and <strong>100% Report match</strong> (1 of 1).</p>
 <details><summary>Which action should I take?</summary>
 <ul>
 <li><strong>Low completion.</strong> Open <strong>View attempt log</strong> for the failed try. Compare the retry. Check timeouts, missing tools and access before changing instructions.</li>
@@ -14,8 +20,9 @@
 <p>Rate the goal, correctness, evidence, instructions, decision and tool use independently. Choose <strong>Met</strong> (1), <strong>Partly met</strong> (0.5), <strong>Missed</strong> (0) or leave <strong>Unknown</strong> where evidence is missing.</p>
 <p>Explain any ratings in <strong>Reasons and evidence</strong>. For example, “Visit 3 tested 11:59 and 12:01. The request also requires 12:00.” In <strong>Suggested improvement</strong>, write “Add an exact-cutoff test.” Select <strong>Save evaluation</strong> to keep the assessment. <strong>Cancel</strong> discards the preview.</p>
 <p>Open <strong>Evaluation history</strong> to review an earlier assessment. <strong>Delete evaluation</strong> removes only that assessment after confirmation.</p></details>
-<details><summary>Compare jobs or visits in Insights → Evaluations</summary>
-<p>Check the board and card creation period. Select <strong>Whole jobs</strong> or <strong>Step visits</strong> and a measure. Charts use the latest assessment for each current completion, grouped by completion day in UTC. Earlier assessments remain in history.</p>
+<details><summary>Compare jobs or visits in Insights</summary>
+<p>A visit includes all members and retries for one pass through a step. A later return starts another visit.</p>
+<p>In <strong>Insights → Evaluations</strong>, check the board and card creation period. Select <strong>Whole jobs</strong> or <strong>Step visits</strong> and a measure. Charts use the latest assessment for each current completion, grouped by completion day in UTC. Earlier assessments remain in history.</p>
 <p>Check coverage first. “2 of 10” means only two evaluations supplied that measure. Kugg averages the two scores equally and skips unknowns. A model or skill set shares the visit score, so inspect individual reports before attributing a problem.</p>
 <p>If the same instruction fails repeatedly, <a href="/guide/wiki/optimize-flows">review a skill proposal</a>. Run comparable jobs and rate them again to see if the change helped.</p></details>
 <p class="more"><a href="/guide/wiki/learning-from-card-history">Scoring, history and learning reports</a></p>

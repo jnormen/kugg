@@ -41,6 +41,18 @@ footer span:last-child {text-align:right}
 footer a,.crumbs a,.return {text-decoration:none;font-weight:550}
 .return {display:inline-block;margin:26px 0}
 article img {width:100%;display:block;border-radius:10px;border:1px solid var(--line);margin:16px 0;cursor:zoom-in}
+article figure {margin:18px 0}
+article figure a {display:block;width:fit-content;max-width:100%;border-radius:10px}
+article figure img {width:auto;max-width:100%;height:auto;margin:0}
+article figure a:hover img {border-color:var(--accent)}
+article figcaption {margin-top:7px;color:var(--muted);font-size:14px}
+/* A control captured without its surrounding panel still needs a little space around it. */
+article .control img {background:#1d1e21;padding:12px}
+.illustrated {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,46%);gap:24px;align-items:center;margin:18px 0}
+.illustrated figure {margin:0}
+@media(max-width:740px) {
+  .illustrated {grid-template-columns:minmax(0,1fr);gap:8px}
+}
 pre,.diagram,table {display:block;max-width:100%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:9px}
 pre,.diagram {padding:14px;font:14px/1.55 var(--mono)}
 pre:has(.language-text) {white-space:pre-wrap;overflow-wrap:anywhere}

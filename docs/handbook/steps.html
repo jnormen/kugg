@@ -1,4 +1,4 @@
-<p class="lead">Members use skills to do the work. Their reported outcomes determine the next step.</p>
+<p class="lead">Members use skills and report outcomes that determine the next step.</p>
 <ol class="journey" aria-label="Flow">
   <li><i data-icon="story"></i><strong>Card</strong><span>Request and evidence</span></li>
   <li><i data-icon="bot"></i><strong>Member</strong><span>Agent and skill</span></li>
@@ -6,18 +6,22 @@
   <li><i data-icon="decision"></i><strong>Route</strong><span>Pick the next step</span></li>
 </ol>
 <h2>When does a card need Git?</h2>
-<p>Start <code>/factory</code> in a matching workspace checkout to carry its repository and branch across steps and boards. You can also start outside Git.</p>
+<p>Open <strong>Settings → Boards</strong> and select a step. Find <strong>Repository</strong> below <strong>Run this step</strong>.</p>
+<div class="illustrated">
 <ul>
-<li><strong>None</strong> always uses the card folder.</li>
-<li><strong>Optional</strong> uses the card’s checkout if set. It never asks.</li>
-<li><strong>Required</strong> (default) asks for a missing repository before assigning a worker. Answer on the card to resume.</li>
+<li><strong>None</strong> uses the card folder.</li>
+<li><strong>Optional</strong> uses Git only if the card already has a repository.</li>
+<li><strong>Required</strong> (default) asks on the card if the repository is missing.</li>
 </ul>
-<p>Try <strong>None</strong> for research and <strong>Required</strong> for coding. Disabled steps skip the check. Intake can ask immediately if it reads code. <a href="/guide/wiki/yaml">See the Step YAML</a>.</p>
+<figure class="control"><a href="/guide/screenshots/step-repository.png"><img alt="Repository selector set to Required with help for all three modes" src="/guide/screenshots/step-repository.png"></a></figure>
+</div>
+<details><summary>How does a card get a repository?</summary>
+<p>Start <code>/factory</code> in a matching checkout to carry its repository and branch across steps and boards. Outside Git, the first enabled step requiring a repository asks you to choose one. Answer on the card to resume. <a href="/guide/wiki/yaml">See the Step YAML</a>.</p></details>
 <h2>Create a review step</h2>
 <ol class="steps">
-<li>Select <strong>Add step</strong> in the Review column. Give it a unique ID and a readable name.</li>
-<li>Add a member, choose the model and assign a skill. Try <a href="/guide/wiki/skill/review/code-health">Code health</a>. Use <strong>Open skill</strong> to inspect the active instructions.</li>
-<li>Run members in parallel or in order. Set <a href="/guide/wiki/routes">routes</a> for each outcome and for disagreements.</li>
-<li>Use <strong>Test a card</strong> to try outcomes without calling a model.</li>
+<li>In Review, select <strong>Add step</strong>. Set its ID and name.</li>
+<li>Add a member. Choose a model and a skill such as <a href="/guide/wiki/skill/review/code-health">Code health</a>.</li>
+<li>Choose parallel or sequential work and set <a href="/guide/wiki/routes">routes</a> for outcomes and disagreements.</li>
+<li>Try outcomes with <strong>Test a card</strong>.</li>
 </ol>
 <p class="more"><a href="/guide/wiki/one-entry-under-agents">Member fields</a> · <a href="/guide/wiki/choose-models-and-control-execution-order">Models and order</a> · <a href="/guide/wiki/assign-skills-and-edit-their-source">Edit a skill</a></p>

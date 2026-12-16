@@ -1,17 +1,18 @@
-<p class="lead"><strong>Optimize</strong> uses recent CLI sessions to suggest better instructions for one skill. You decide whether to apply them. Board steps, models and routes stay as configured.</p>
-<h2>Start with a recurring problem</h2>
-<p>In <strong>Insights → Quality</strong>, look for jobs with rework. Read the reports. If a reviewer repeatedly misses a boundary case, try improving its skill. If the right outcome leads to the wrong step, <a href="/guide/wiki/routes">fix the route</a> instead.</p>
+<p class="lead"><strong>Optimize</strong> suggests edits to one skill using recent CLI sessions. You decide what to apply.</p>
 <ol class="steps">
-<li>Open <strong>Insights → Optimize</strong> or <strong>Agents → Optimize</strong> on the machine with the checkout and session history. Choose <strong>Install SkillOpt</strong> if needed.</li>
-<li>Choose the target skill and repository if prompted. Select <strong>Copy prompt</strong> and paste it into your agent CLI. Confirm the run after reviewing the data and cost.</li>
-<li>Read the reply or open <strong>Agents → History</strong>. Applying the change is a separate decision.</li>
+<li>Open <strong>Insights → Optimize</strong> or <strong>Agents → Optimize</strong> where the checkout and sessions live. Install SkillOpt if prompted.
+<figure class="control"><a href="/guide/screenshots/insights-tools.png"><img alt="Insights toolbar with Optimize immediately after the period controls" src="/guide/screenshots/insights-tools.png"></a></figure></li>
+<li>Choose a skill and, if asked, a repository. Select <strong>Copy prompt</strong> and paste it into your agent CLI. Review data and cost before confirming.</li>
+<li>Read the reply or open <strong>Agents → History</strong>.</li>
 </ol>
-<p class="note">SkillOpt samples up to five sessions from the last 72 hours and up to four tasks. The model provider may receive excerpts, project context and skill instructions. Calls can cost money outside board limits. Saved <a href="/guide/wiki/evaluate-jobs">evaluations</a> stay separate.</p>
+<figure><a href="/guide/screenshots/optimize.png"><img alt="Optimize a skill with workflow/spec selected and Copy prompt below the generated prompt" src="/guide/screenshots/optimize.png"></a></figure>
+<p class="note">SkillOpt samples up to five sessions from the last 72 hours and up to four tasks. The provider may receive excerpts, project context and instructions. Charges can exceed board limits.</p>
 <h2>What did the run find?</h2>
-<p>For example, <code>Score 0.620 → 0.780</code> means the candidate scored higher than the original on this sample. Job success may differ.</p>
+<p><code>Score 0.620 → 0.780</code> shows a gain on this sample. Check new jobs before drawing conclusions.</p>
 <details><summary>Review the proposed edits</summary>
+<p>In <strong>Insights → Quality</strong>, check jobs with rework. If a reviewer repeatedly misses a boundary case, improve its skill. If the right outcome leads to the wrong step, <a href="/guide/wiki/routes">fix the route</a>. Optimize leaves routes, models, steps and saved <a href="/guide/wiki/evaluate-jobs">evaluations</a> unchanged.</p>
 <p>Check the task count, estimated tokens and reasons for each edit. Read <strong>Proposed instructions</strong>. For the reviewer, look for a concrete boundary test. Leave a suggestion unapplied if it assumes one project’s filenames or drops a check.</p></details>
-<details><summary>No matching tasks or no validated improvement</summary>
+<details><summary>Why was there no proposal?</summary>
 <p><strong>No matching tasks</strong> means there was no usable sample. Check the exact checkout directory, time window and source (archived Codex sessions or Claude Code history).</p>
 <p><strong>No validated improvement</strong> means the candidate did not pass the comparison. Read the reason and keep the original. Repeating the run can charge for the same sessions.</p></details>
 <details><summary>Apply, verify or undo</summary>

@@ -807,7 +807,12 @@ function card({ job, repo, live, files }, column) {
     ${finished || waitingCli ? '' : columnProgress(job, repo, live, column)}
     ${finished ? '' : waitingCli ? '<p class="c-now">Paste the command into your agent CLI to start.</p>' : nowLine(job, repo, live)}
     ${action}
-    <div class="c-end">${peopleButton(job)}${cost ? `<span class="cost">${esc(cost)}</span>` : ''}${agentOf(job)}<span class="c-step" title="${esc(step)}">${esc(step)}</span>${conversationButton(job, files)}<span>${cardAge(job)}</span>${stop}</div>
+    <div class="c-end">
+      ${conversationButton(job, files)}
+      ${cost ? `<span class="cost">${esc(cost)}</span>` : ''}${agentOf(job)}
+      ${asks ? '' : `<span class="c-step" title="${esc(step)}">${esc(step)}</span>`}
+      <span class="c-people">${cardAge(job)}${peopleButton(job)}</span>${stop}
+    </div>
   </article>`
 }
 

@@ -1,5 +1,7 @@
 <p class="lead">Start with one working file, check it locally and follow a request from a column to a finished card.</p>
 <h2>Where to edit</h2>
+<p>To inspect a draft in the dashboard, open <strong>Settings → Boards</strong>, select a board and choose <strong>YAML</strong> next to <strong>Routes</strong>.</p>
+<figure><a href="/guide/screenshots/yaml-tab.png"><img alt="Board, Routes and YAML tabs with YAML selected" src="/guide/screenshots/yaml-tab.png"></a></figure>
 <p>Open the workspace folder on the server. Global workspaces live under <code>workspaces/&lt;id&gt;/</code> in the Kugg home. A repo workspace lives in <code>.kugg/workspaces/&lt;id&gt;/</code> in its checkout. For a first experiment use a new local workspace. Keep a copy of the original files and check for unpublished editor changes.</p>
 <p>Use top-level <code>.yaml</code> or <code>.yml</code> files. Separate documents with <code>---</code> at the left margin. Indent with spaces. Kugg groups documents by <code>kind</code> and ID. Edit the source files and leave the generated <code>.boards/</code> directory alone. Check <a href="/guide/wiki/templates-and-updates">template inheritance</a> before changing a board that receives updates.</p>
 <h2>Check and reload</h2>

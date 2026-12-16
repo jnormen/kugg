@@ -28,10 +28,12 @@ public sealed class ArcadeTests(BrowserFixture browser)
             """);
         await page.Locator("#arcade").ClickAsync();
         await Expect(page.GetByRole(AriaRole.Dialog, new() { Name = "Arcade" }).Locator("#star-jobs button")).ToHaveCountAsync(24);
+        await CheckJobRowsAsync(page);
         await BrowserLayout.CheckAsync(page, "game covers and active jobs");
         await page.Locator("[data-game=star-shift]").ClickAsync();
         var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Star Shift" });
         await Expect(dialog.Locator("#star-jobs button")).ToHaveCountAsync(24);
+        await CheckJobRowsAsync(page);
         await BrowserLayout.CheckAsync(page, "game and active jobs");
 
         // The first drone moves out of range while a busy runner prepares the tap.
@@ -168,6 +170,21 @@ public sealed class ArcadeTests(BrowserFixture browser)
         await Expect(page.Locator("#star-sound")).ToBeDisabledAsync();
         await page.Locator("#star-pause").TapAsync();
         await Expect(page.Locator("#star-play")).ToHaveTextAsync("Resume");
+    }
+
+    private static async Task CheckJobRowsAsync(IPage page)
+    {
+        Assert.True(await page.Locator("#star-jobs").EvaluateAsync<bool>("""
+            list => {
+              const [first, second] = list.querySelectorAll('button')
+              const row = first.getBoundingClientRect()
+              const fill = getComputedStyle(first).backgroundColor
+              return fill !== 'rgba(0, 0, 0, 0)' && fill !== getComputedStyle(list.closest('.star-panel')).backgroundColor
+                && row.bottom < second.getBoundingClientRect().top
+                && row.bottom <= list.getBoundingClientRect().bottom + 1
+                && list.scrollWidth <= list.clientWidth
+            }
+            """), "Jobs should be distinct, spaced buttons with a complete first row and no horizontal scrolling.");
     }
 
     [Fact]

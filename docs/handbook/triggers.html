@@ -4,11 +4,14 @@
   <li><i data-icon="columns"></i><strong>Column</strong><span>Select the entry</span></li>
   <li><i data-icon="bot"></i><strong>First step</strong><span>Begin work</span></li>
 </ol>
+<div class="illustrated">
 <ol class="steps">
 <li>Open the board editor and choose a column that contains steps.</li>
 <li>Under <strong>Triggers</strong>, select <strong>Dashboard</strong> for cards created in Jobs or <strong>CLI / MCP</strong> for requests from an agent or terminal.</li>
 <li>Choose <strong>Test a card</strong> to verify the Dashboard entry. <strong>Publish</strong> and check <strong>Triggers → Used by</strong> for the saved links.</li>
 </ol>
+<figure class="control"><a href="/guide/screenshots/column-triggers.png"><img alt="Triggers in the column settings with Dashboard and CLI / MCP checked above Create new trigger" src="/guide/screenshots/column-triggers.png"></a></figure>
+</div>
 <h2>Preview issues from another system</h2>
 <p>Choose <strong>Create new trigger → When an issue matches</strong>. Select a <a href="/guide/wiki/connections">connection</a>, set a filter and use <strong>Preview matches</strong>. Check a known issue ID before saving.</p>
 <p class="note">Jira Cloud and Azure DevOps currently support manual previews only. Saving a filter or interval does not start jobs.</p>

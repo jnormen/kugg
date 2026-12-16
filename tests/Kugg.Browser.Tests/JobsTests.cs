@@ -176,6 +176,29 @@ public sealed class JobsTests(BrowserFixture browser)
     }
 
     [Theory, ClassData<DashboardConfigurations>]
+    public async Task WaitingCardKeepsConversationLeftAndTimeBesideParticipants(int width, bool dark)
+    {
+        await using var context = await browser.NewContextAsync(width, dark);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-boards");
+        var card = page.Locator("#board .card[data-job='001-dashboard-status']");
+        await Expect(card.Locator("[data-reply]")).ToBeVisibleAsync();
+        var footer = card.Locator(".c-end");
+        await Expect(footer.Locator(".c-step")).ToHaveCountAsync(0);
+        await Expect(footer.Locator("[data-since]")).Not.ToBeEmptyAsync();
+        await card.ScrollIntoViewIfNeededAsync();
+        Assert.True(await footer.EvaluateAsync<bool>("""
+            row => {
+              const box = row.getBoundingClientRect()
+              const [talk, time, people] = ['.c-talk', '[data-since]', '.c-by'].map(s => row.querySelector(s).getBoundingClientRect())
+              return Math.abs(talk.left - box.left) < 1 && Math.abs(people.right - box.right) < 1
+                && talk.right < time.left && time.right < people.left
+                && time.top >= talk.top && time.bottom <= people.bottom
+            }
+            """), "The question, elapsed time and participants should fit on one row in that order.");
+    }
+
+    [Theory, ClassData<DashboardConfigurations>]
     public async Task SelectingRowFocusesItsBoardCard(int width, bool dark)
     {
         await using var context = await browser.NewContextAsync(width, dark);

@@ -1,5 +1,12 @@
 <p class="lead">A route pairs a reported outcome with a destination. A checkpoint can pause the card for a person before it moves.</p>
-<h2>Example from Dark Factory</h2>
+<div class="illustrated">
+<div>
+<p>Select a step and scroll past its members to <strong>Routes</strong>. Find the reported <strong>Outcome</strong> and choose a destination under <strong>Leads to</strong>. Use <strong>When</strong> to tell the agent when to choose that outcome.</p>
+<p>Here, Intake sends a duplicate request to <strong>rejected</strong>. To pause first, check <strong>Ask me before it moves on</strong> at the bottom of the route. Set where a change request goes and try both answers with <strong>Test a card</strong>.</p>
+</div>
+<figure><a href="/guide/screenshots/route.png"><img alt="Intake route from REJECT to State · rejected with the approval checkbox at the bottom" src="/guide/screenshots/route.png"></a></figure>
+</div>
+<details><summary>How the Dark Factory PR approver routes decisions</summary>
 <div class="fork"><strong><i data-icon="approver"></i> PR approver</strong>
 <ul>
 <li><code>APPROVED</code><i data-icon="merge"></i> Merge</li>
@@ -9,6 +16,5 @@
 <li><code>FEEDBACK</code><i data-icon="review"></i> Read PR feedback</li>
 </ul></div>
 <p>See <a href="/guide/wiki/skill/workflow/pr-approve">how the approver assesses risk</a> and <a href="/guide/wiki/skill/workflow/pr-feedback">what happens after PR comments</a>.</p>
-<h2>Wire a route</h2>
-<p>Select a step in the editor. Under <strong>Routes</strong>, set the outcome, condition and target. If a person must approve the move, set the checkpoint and where a change request goes. Try both answers with <strong>Test a card</strong> before publishing.</p>
+</details>
 <p class="more"><a href="/guide/wiki/one-entry-under-routes">Route fields</a> · <a href="/guide/wiki/who-returns-the-outcome">Who decides?</a> · <a href="/guide/wiki/change-what-approve-means">Approval rules</a></p>
