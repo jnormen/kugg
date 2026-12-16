@@ -203,6 +203,15 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
                 """));
             seen.Add(Path.GetFileName((await image.GetAttributeAsync("src"))!));
         }
+        await page.GotoAsync("/guide/wiki/columns");
+        foreach (var file in new[] { "board.png", "respond.png" })
+        {
+            var image = page.Locator($"#handbook details img[src='/guide/screenshots/{file}']");
+            await image.Locator("xpath=ancestor::details/summary").ClickAsync();
+            await Expect(image).ToBeVisibleAsync();
+            await image.EvaluateAsync("img => img.decode()");
+            Assert.True(await image.EvaluateAsync<bool>("img => img.closest('a')?.href === img.src && img.getBoundingClientRect().right <= innerWidth"));
+        }
         Assert.Equal(Directory.GetFiles(Path.Combine(BrowserFixture.RepoRoot, "docs", "screenshots"), "*.png")
             .Select(Path.GetFileName).Order(), seen.Order());
     }

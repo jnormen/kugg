@@ -4,6 +4,26 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Refresh hid the selected Insights tab on phones
+
+A live redraw replaced the tab strip and restored keyboard focus without its horizontal scroll position. Preserve the strip’s scroll position on refresh and bring the chosen tab into view on selection. Exercise End, redraw and Home at phone width.
+
+## Human decisions stayed outside the waiting column
+
+Step overrides pinned questions to Approve, and a pull request requiring action still used its working step. When a board declares a column for `needs-human`, send both kinds of requests there, including previously saved questions. Keep automatic waits in the working column and preserve the resume destination.
+
+## Card examples made the Columns guide too long on phones
+
+The extra status and participant descriptions pushed the Columns guide to 1,815 pixels on a 390 × 800 screen. Keep the distinction between status and column visible. Put secondary details beside the expandable screenshots and check both images on phones.
+
+## Card styling changed the board palette
+
+Local overrides replaced the board’s attention colours and assigned pastel colours to initials. Keep the existing theme colours for the board and use its neutral surface for initials. Check both themes against the original palette.
+
+## Repeated steps crowded the board card
+
+An approval card showed previous rounds alongside future steps from other columns. The owner could not tell which icons belonged to the decision. Show each enabled step of the current column once, label its members separately and keep the history in Reports. Mark questions on the card even when the board keeps them in a working column.
+
 ## Optimize instructions exceeded two phone screens
 
 The first Optimize flows page opened a detailed review by default and reached 1,734 pixels on a 390 × 800 screen. Keep the score example visible and put optional actions under expandable headings. Check the initial height and the expanded layout of both improvement guides.

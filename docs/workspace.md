@@ -267,7 +267,7 @@ Finished cards, including Done, Merged and Rejected, stop pulsing immediately. T
 3. Choose **Create card** or press Ctrl+Enter. If creation cannot be confirmed, choose **Refresh jobs** and check for the card before retrying.
 4. Choose **Copy CLI command** and run it in a compatible agent CLI such as Codex in the target repository. A teammate with access to that workspace and repository can also take over. The card waits until someone starts it.
 
-Before you create the card, read the destination under the request. Here, `SD-42` is the reference. The card enters **Orchestrator → Intake**.
+Before you create the card, read the destination under the request. Here, `SD-42` is the reference. **Choose when needed** leaves the repository open until a step needs it. The card enters **Orchestrator → Intake**.
 
 [![New card for a truncated export row, with SD-42 in Reference and Auto checkpoints off](screenshots/new-card.png)](screenshots/new-card.png)
 
@@ -297,7 +297,7 @@ Use **Jobs** with **All boards** selected, or start a card from an agent CLI. On
 
 **Bug Factory** asks for missing evidence before changing code. Elevated risk requires owner approval even with auto checkpoints enabled. Failed checks or verification send the card back to **Fix**. A verified correction enters **Dark Factory › Review** with its original worktree, specification, evidence and answers. It skips story planning. Verify selects the same review scope as Acceptance on Dark Factory.
 
-**Dark Factory** handles review, documentation, PR creation, approval and merge for both paths. Review or approval findings go through **Build & test** on this board, including the original regression check or measurement, before another review. The card appears once, on its current board. Find questions and stopped work under **Needs you** there. PR decisions stay in **Approve**. **Jobs** gives you one list across boards.
+**Dark Factory** handles review, documentation, PR creation, approval and merge for both paths. Review or approval findings go through **Build & test** on this board, including the original regression check or measurement, before another review. The card appears once, on its current board. Find questions and stopped work under **Needs you** there. Manual PR decisions also appear in **Needs you**. Automatic checks stay in **Approve**. **Jobs** gives you one list across boards.
 
 These boards perform real work when run with an agent. To explore the routes without changing a repository, open **Guide › Flow map** or use a demo card in the board editor.
 
@@ -355,7 +355,7 @@ flowchart TD
     Decision -->|Request changes| Build
 ```
 
-Diamonds show owner decisions on routes. An agent can also ask a question during a step. The card waits in **Needs you** and resumes when the owner answers.
+Diamonds show owner decisions on routes. An agent can also ask a question during a step. The **needs you** badge marks a question. The card moves to **Needs you** and resumes when the owner answers.
 
 Open **Edit board → Routes** for the current draft or **Guide → Flow map → Workflow routes** for the saved board. Select **Intake** to see its outgoing arrows and their conditions. Select **DIRECT_BUILD → Implementation** to follow the shortcut. **Download README** exports the selected board’s configured steps and routes as Mermaid.
 
@@ -896,7 +896,7 @@ The following tables cover the YAML keys the loader accepts. Use the exact spell
 | `columns` | List of column IDs, required | One entry such as `build-and-test` per column, left to right. Existing inline column definitions still load. |
 | `maxVisits` | Positive integer, default `60` | How many step visits a card may make before it stops and asks you. This bounds a loop between steps that has no exit of its own. Your answer grants the same allowance again. A clean run of the shipped board makes seven visits. |
 | `maxCostUsd` | Positive number, no default | Select **Enable cost limit** and enter a positive USD amount. Without it, unknown costs never stop a card. With it, the card pauses before another step when the reported total reaches the threshold or an agent run has no reported cost. The amount shown is a lower bound. Your answer covers only the unknown runs shown. |
-| `questionColumn` | Column name, optional | Display an unanswered agent question here. Defaults to the column holding `needs-human`, or the asking step’s column if the board has no waiting column. |
+| `questionColumn` | Column name, optional | Fallback for boards without a column holding `needs-human`. If omitted, the question stays in the asking step’s column. |
 | `resumeAfterQuestion` | Step ID, optional | After an agent asks, send the answer to this step. Defaults to the asking step. |
 | `instructions` | Path to a Markdown file, optional | What the board is for, e.g. `./instructions.md`. Every agent on the board reads it first. See [Say what the board is for](#say-what-the-board-is-for). |
 
@@ -916,7 +916,7 @@ See the [Dark Factory column files](../src/Kugg.Core/Boards/Template/). The flow
 | `background` | Text, optional | Tints the column's background, in the same forms as `color`. Choose **Inherit** beside **Background** to remove this field and follow the board's `color`. |
 | `instructions` | Markdown file, optional | Every agent in this column reads it after the board instructions. Set it in **Column instructions**. |
 | `highlight` | Boolean, default `false` | Set to `true` to emphasize the heading and card outlines. Cards needing attention strengthen the highlight. |
-| `compact` | Boolean, default `false` | Set on a working column to hide the progress line on its cards and omit its steps from the line elsewhere. The steps still execute. |
+| `compact` | Boolean, default `false` | Set on a working column to hide the progress line on its cards. The steps still execute. |
 | `triggers` | List of sources, optional | Use `mcp` or `dashboard` to receive new cards. Use `trigger: pos-bugs` to link a workspace preview. A new card enters the column's first step. A column without triggers gets cards only by a route. See [Where new cards come in](#where-new-cards-come-in). |
 
 ### Where new cards come in
@@ -991,9 +991,19 @@ The same icon names and emoji work in three places.
 | Card progress line | `marker` in a step file | `marker: { label: check, icon: "🔎" }` |
 | Agent status | `icon` on an entry in a step's `agents` list | `icon: context` |
 
-By default the progress line uses the step name and column icon. Adjacent steps in one column can share a position by declaring the same marker label and icon. Open dashboards receive a SignalR notification when the layout changes and load the saved layout. When you open the board, cards appear with their columns. The entrance takes at most 196 ms and respects reduced motion.
+**Approval · 2/3** shows the step's position among the enabled steps of the current column. Each appears once in column order. Hover over an icon for its name and status. **Members** shows the participants in the current step when it has several. Columns that only hold states have no step icons. Open **Reports** for all visits, including repeated work.
 
-Opening a card selects **Details**. When the card has no typed fields yet, Details shows the original request if available. The **Reports** tab reads as the card's story: what you asked (the feature and the spec), then each step visit in order with the report every agent wrote, then the result (the PR or the decision). A report shows its first line folded; unfold it for the model, the time it took and its run's log. A member still at work shows as a row without a report, and a visit that sent the card back says who sent it and where. The raw CLI output of each run is under **Runs** and **Timeline**. The **Details** tab shows the card fields, followed by every question the card asked you, each with your answer and any advice underneath, and the instructions you gave when you resumed it. The runner keeps each question in the job folder as `question-<visit>.md`. When a workspace job requests a decision, select **Read question and respond** on the card. The details open on the Details tab with the open question formatted and the answer form under it.
+The short bar shows the card type. Its highlight moves while work is running. A pulsing frame marks a request for your input in the column holding `needs-human`. With reduced motion the frame stays still. **Waiting for CLI** means the card awaits takeover. Choose **Copy CLI command** and paste it into your agent CLI to start.
+
+Open dashboards receive a SignalR notification when the layout changes and load the saved layout. When you open the board, cards appear with their columns. The entrance takes at most 196 ms and respects reduced motion.
+
+Opening a card brings up a centred dialog. Expand it for more space. On phones it fills the screen. Cards normally open on **Details**, which shows the card fields or the original request when available. Cards awaiting an answer and failed cards open on **Conversation**.
+
+Select the speech bubble to go straight to **Conversation**. The number counts questions, including the open one. A question and its response count once. The runner keeps questions in the job folder as `question-<visit>.md`. Select **Read question and respond** to see the question, earlier answers and the answer form.
+
+Select the initials to open **Timeline**. Kugg records who started the card, took over, answered, requested changes or selected a repository. The current runner owner can change without replacing these entries. Actions without a recorded name show **Unknown**. Earlier cards can lack this history.
+
+Open **Reports** for each step visit and its agent reports, including repeated work. Expand a report for the model, duration and log. Members still at work have a row without a report. **Runs & cost** and **Timeline** include the raw CLI output.
 
 ## Skill guides
 
@@ -1082,12 +1092,12 @@ Every file referenced by a column's `steps` list has the same structure. Pick a 
 | --- | --- | --- |
 | `id` | ID, required | Key used by `start` and incoming routes. Use a unique ID across the board. The six runtime state names are reserved. |
 | `name` | Text, required | Human-readable step name in progress and run history. |
-| `questionColumn` | Column name, optional | Override the board’s waiting column for questions from this step. The card keeps its waiting state and actions. |
+| `questionColumn` | Column name, optional | Override the board’s fallback for this step only if no column holds `needs-human`. The answer follows the configured route. |
 | `resumeAfterQuestion` | Step ID or `'@current'`, optional | Override the board's destination after a question. `'@current'` resumes the step that asked. |
 | `instructions` | Board-relative Markdown file, optional | Every agent in the step receives this text after the column instructions and before its own assignment. |
-| `marker` | Object, optional | Customizes this step's position on the card progress line. Without it, the line shows the step name and column icon. |
-| `marker.label` | Text, required inside `marker` | Short label under the progress symbol. Adjacent steps in a column share one marker when both declare the same label and effective icon. |
-| `marker.icon` | Icon name or emoji, defaults to column icon | Overrides the progress symbol for this marker. |
+| `marker` | Object, optional | Customizes the symbol for this step. |
+| `marker.label` | Text, required inside `marker` | Short marker label. The board card displays the step name and counts each enabled step separately. |
+| `marker.icon` | Icon name or emoji, optional | Overrides the progress symbol. The fallback is the shared member icon, then the column icon. |
 | `agents` | List of members, required | The members to run on each visit to the step. A step needs at least one. |
 | `execution` | `parallel` or `sequential`, default `parallel` | Parallel starts the members together and waits for all of them. Sequential runs them in YAML order, in the listed order. The prompt of a later agent names the reports of the members that ran before it in the step and tells it to read them first. |
 | `models` | Ordered list of model IDs, default inherited | Model preferences shared by agents in this step. Applies to agents only. |
@@ -1460,7 +1470,7 @@ Memory belongs to a board, not to a step. Write the decision so it says when it 
 
 In **Jobs**, choose **Respond** to open the card's **Conversation**. Expand **Not sure? Get advice from an expert first**, choose an expert such as the architect and select **Get advice**. No agent is chosen for you, and you do not need to write anything first. The agent reads the card, the question and the change so far, and writes `consult-<visit>-<agent>.md` in the job folder with a recommendation, the options and a draft answer. The section shows that the agent is being asked, lets you stop it, and shows the advice when it arrives. You can close the window meanwhile: the advice is saved on the card. **Use as draft answer** puts the draft into your answer for you to edit, below anything you already wrote.
 
-[![Conversation on card 009 showing the specification question, the architect consultation and the answer field](screenshots/respond.png)](screenshots/respond.png)
+[![Conversation on #009 with the specification question, an architect consultation, the answer field and the People panel](screenshots/respond.png)](screenshots/respond.png)
 
 The advice never moves the card. You still choose **Send answer** or **Request changes**. The agent runs read-only with its own models, comes from the board as it is now, and its run counts in the card's cost. One question takes at most three consultations.
 
@@ -1479,9 +1489,13 @@ The Dark Factory board comes from the template shipped in the CLI. It is an exam
 intake → spec → build → gate → [mutation for elevated risk] → acceptance → review → docs → pr → approve → merge → merged
 ```
 
-The board groups related steps into columns. In this example, three cards are running and **Needs you** holds a question you can open with **Read question and respond**.
+In the demo, #006 is running **Approval**, the second of three steps in **Approve**. Card #001 is waiting in **Needs you**. Choose **Read question and respond** or select the speech bubble to open its question.
 
-[![Dark Factory board showing Build & Test, Review, Approve, Needs you and Done](screenshots/board.png)](screenshots/board.png)
+[![Dark Factory showing #006 running in Approve and #001 awaiting an answer in Needs you](screenshots/board.png)](screenshots/board.png)
+
+**When does a card move to Needs you?** A question, an approval checkpoint or a pull request requiring human action moves the card to **Needs you**. Use **Open pull request** for a decision on the provider. A pull request waiting only for automated checks stays in **Approve**. After you answer a question, the board’s route or resume step determines where the card goes next.
+
+On custom boards, the column whose `states` include `needs-human` collects requests, even for an already paused card. If no column holds that state, Kugg uses the step’s `questionColumn`, then the board’s, then the asking step’s own column. Placement does not change the answer destination.
 
 An accepted card needs verifiable criteria. A small change can carry them directly from intake. A failed check or a change request goes back for correction. Documentation that creates a commit returns to checks so the resulting revision is tested, accepted and reviewed before publication.
 

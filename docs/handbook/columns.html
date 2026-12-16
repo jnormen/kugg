@@ -1,10 +1,23 @@
-<p class="lead">A column groups steps on the board. A card appears in the column that owns its current step.</p>
+<p class="lead">A column groups steps. While a step runs, its card appears in that column.</p>
 <ol class="journey" aria-label="Flow">
   <li><i data-icon="intake"></i><strong>Intake</strong><span>Read the request</span></li>
   <li><i data-icon="build"></i><strong>Build & test</strong><span>Change and check</span></li>
   <li><i data-icon="review"></i><strong>Review</strong><span>Inspect the result</span></li>
   <li><i data-icon="done"></i><strong>Done</strong><span>Show completion</span></li>
 </ol>
+<p><strong>Approval · 2/3</strong> means the second of three enabled steps in this column. The short bar shows the card type and moves during work.</p>
+<p>Cards waiting for your answer or a manual PR decision move to <strong>Needs you</strong>. A pulsing frame marks the request. Use <strong>Jobs → Needs you</strong> to find them across boards.</p>
+<details><summary>Read the board and its status icons</summary>
+<p>Hover over a step for its name and status. <strong>Members</strong> shows who works on this step. Open <strong>Reports</strong> for earlier visits. A green check means done and a red cross means rejected.</p>
+<p>For <strong>waiting for CLI</strong>, paste the copied command into your agent CLI to start the card.</p>
+<p>In Dark Factory, #006 is running in Approve and #001 is waiting in Needs you. If #006 needs your decision, it moves to Needs you too. Automatic checks stay in Approve. On a custom board, the column holding <code>needs-human</code> collects the questions.</p>
+<a href="/guide/screenshots/board.png"><img alt="Card #006 running in Approve and #001 waiting for an answer in Needs you" src="/guide/screenshots/board.png"></a>
+</details>
+<details><summary>How do I answer a question?</summary>
+<p>Select the speech bubble to open <strong>Conversation</strong>. Its number counts questions, including answered ones. Select the initials to see who started the card, took over or answered in <strong>Timeline</strong>. An action without a recorded name appears as <strong>Unknown</strong>.</p>
+<p>Choose <strong>Read question and respond</strong>. In <strong>Conversation</strong>, read the question and enter your answer. You can ask an expert for advice before choosing <strong>Send answer</strong>.</p>
+<a href="/guide/screenshots/respond.png"><img alt="Conversation on #009 with the question, expert advice controls and answer field" src="/guide/screenshots/respond.png"></a>
+</details>
 <h2>Add a Review column</h2>
 <ol class="steps">
 <li>Open <strong>Edit board → Add column</strong>. Choose its name, icon and colour.</li>
