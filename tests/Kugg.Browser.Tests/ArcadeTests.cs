@@ -127,6 +127,64 @@ public sealed class ArcadeTests(BrowserFixture browser)
         await page.WaitForFunctionAsync("() => outputs.every(m => m.context.state === 'closed')");
     }
 
+    [Theory]
+    [InlineData(390, true, false)]
+    [InlineData(1440, false, true)]
+    public async Task OnlyQuestionsAndNewRejectionsDrawAttention(int width, bool dark, bool reduced)
+    {
+        await using var context = await browser.NewContextAsync(width, dark);
+        var page = await context.NewPageAsync();
+        await page.EmulateMediaAsync(new() { ReducedMotion = reduced ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
+        await page.GotoAsync("/demo#view-boards");
+        await Expect(page.Locator(".card.asks").First).ToBeVisibleAsync();
+        await page.EvaluateAsync("""
+            () => {
+              clearTimeout(pollTimer)
+              const repo = data.repos.find(r => r.jobs.some(e => e.job.stage === 'needs-human'))
+              const waiting = repo.jobs.find(e => e.job.stage === 'needs-human')
+              const stopped = structuredClone(waiting)
+              Object.assign(stopped.job, {id:'002-export', title:'Check the export', stage:'stopped'})
+              for (const r of data.repos) r.jobs = []
+              repo.jobs = [stopped, waiting]
+              render()
+            }
+            """);
+        await page.Locator("#arcade").ClickAsync();
+        await page.Locator("[data-game=star-shift]").ClickAsync();
+        var rows = page.Locator("#star-jobs button");
+        await Expect(rows.First).ToContainTextAsync("Needs you");
+        await Expect(rows.Last).ToContainTextAsync("Stopped");
+        await Expect(rows.First).ToHaveCSSAsync("animation-name", reduced ? "none" : "star-job-pulse");
+        if (!reduced) await Expect(rows.First).ToHaveCSSAsync("animation-iteration-count", "infinite");
+        await Expect(rows.Last).ToHaveCSSAsync("animation-name", "none");
+
+        await page.EvaluateAsync("""
+            () => {
+              const job = data.repos.flatMap(r => r.jobs).find(e => e.job.id === '002-export').job
+              Object.assign(job, {stage:'rejected', ended:new Date().toISOString()})
+              render()
+            }
+            """);
+        await Expect(rows.Last).ToContainTextAsync("Rejected");
+        await Expect(rows.Last).ToHaveCSSAsync("animation-name", reduced ? "none" : "star-job-pulse");
+        if (!reduced) await Expect(rows.Last).ToHaveCSSAsync("animation-iteration-count", "2");
+        Assert.NotEqual(await rows.First.EvaluateAsync<string>("el => getComputedStyle(el).backgroundColor"),
+            await rows.Last.EvaluateAsync<string>("el => getComputedStyle(el).backgroundColor"));
+
+        // Updating another job redraws the list. A cancellation must neither pulse nor replay the rejection.
+        await page.EvaluateAsync("""
+            () => {
+              const job = data.repos.flatMap(r => r.jobs).find(e => e.job.stage === 'needs-human').job
+              Object.assign(job, {stage:'rejected', decision:'cancelled', ended:new Date().toISOString()})
+              render()
+            }
+            """);
+        await Expect(rows.First).ToContainTextAsync("Rejected");
+        await Expect(rows.Last).ToContainTextAsync("Cancelled");
+        await Expect(rows.First).ToHaveCSSAsync("animation-name", "none");
+        await Expect(rows.Last).ToHaveCSSAsync("animation-name", "none");
+    }
+
     [Fact]
     public async Task FailedCardWaitingForItsOwnerIsListed()
     {

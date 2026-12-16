@@ -449,6 +449,7 @@ const games = [
 // job finished while the player was watching it, until the dialog closes.
 function jobMonitor(dialog) {
   const watched = new Set()
+  const pulsedRejections = new Set()
   const list = $('star-jobs')
   list.onclick = event => {
     const button = event.target.closest('button')
@@ -463,17 +464,25 @@ function jobMonitor(dialog) {
       const key = JSON.stringify([repo.id, job.id])
       // A failed card waits in the owner's column until it is resumed or cancelled: it is not over.
       if (tone === 'run' || tone === 'warn' || (tone === 'stop' && !job.ended)) watched.add(key)
-      if (watched.has(key)) rows.push({job, repo, state, tone, key})
+      if (!watched.has(key)) continue
+      const priority = state === 'needs you' || tone === 'stop' ? 2 : state === 'rejected' || tone === 'warn' ? 1 : 0
+      rows.push({job, repo, state, tone, key, priority})
     }
-    rows.sort((a, b) => (b.tone === 'warn' || b.tone === 'stop') - (a.tone === 'warn' || a.tone === 'stop') || ms(b.job.created) - ms(a.job.created))
+    rows.sort((a, b) => b.priority - a.priority || ms(b.job.created) - ms(a.job.created))
     $('star-count').textContent = rows.length
     const focus = list.contains(document.activeElement) && document.activeElement.dataset.key
     setHtml(list, rows.map(({job, repo, state, tone, key}) =>
-      `<button class="jr-status" data-key="${esc(key)}" data-repo="${esc(repo.id)}" data-job="${esc(job.id)}"
+      `<button class="jr-status" data-state="${esc(state)}" data-key="${esc(key)}" data-repo="${esc(repo.id)}" data-job="${esc(job.id)}"
         title="${esc(cardPlace(repo, job))} · ${esc(job.title)}">
         ${icon(job.type || 'job')}<span>#${esc(job.id.split('-')[0])} ${esc(job.title)}</span>
         <span class="job-chip c-state tone-${tone}"><i></i>${esc(state[0].toUpperCase()+state.slice(1))}</span>
       </button>`).join('') || '<span>No active jobs</span>')
+    // A change to another job can rebuild the list. Only pulse a rejection once per game dialog.
+    for (const row of list.querySelectorAll('[data-state="rejected"]')) {
+      if (pulsedRejections.has(row.dataset.key)) continue
+      pulsedRejections.add(row.dataset.key)
+      row.classList.add('just-rejected')
+    }
     if (focus) [...list.children].find(el => el.dataset.key === focus)?.focus({preventScroll:true})
   }
 }
