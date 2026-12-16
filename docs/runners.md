@@ -141,6 +141,7 @@ folds matching updates into `board.json` and flushes it to disk, including compl
 | What happens | What Kugg does |
 | --- | --- |
 | A runner stops answering | Its lease runs out after ten minutes without a pulse, and the step is offered again as a new attempt. A late report or pulse on the old lease is refused. The runner polls for a new grant. A separate runner can reuse its last complete, unacknowledged result only on the immediately following attempt for the same assignment, with matching inputs, member receipts and verified Git revisions where applicable. Otherwise it runs the step again. |
+| The server cannot read an input file for a runner | The server logs a warning, defers that step for ten seconds and looks for other eligible work in the same poll. No lease attempt is spent. If the warning repeats, check the file locks and read permissions on the server. |
 | Three runners in a row lose the same step | The card fails and says why. **Resume** offers the step again. |
 | The same report arrives twice | It is accepted twice: the runner cannot know whether the first one arrived. |
 | The owner stops the card | The runner hears it in its next pulse and ends the step. Its report is no longer taken. |

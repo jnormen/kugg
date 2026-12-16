@@ -59,7 +59,16 @@ internal sealed partial class RunnerQueue
                     return null;
                 }
             }
-            var input = LoadInput(waiting, runner, job);
+            StepInput input;
+            try { input = LoadInput(waiting, runner, job); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Only this assignment is reserved. Let the same poll take other work.
+                // No runner took a lease, and a prepared publication must survive the delay.
+                waiting.CheckAfter = _clock.GetUtcNow() + TimeSpan.FromSeconds(10);
+                Logger?.InputDeferred(waiting.Id, error.GetType().Name);
+                return null;
+            }
             for (var retry = 0; ; retry++)
             {
                 token.ThrowIfCancellationRequested();

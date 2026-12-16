@@ -15,7 +15,9 @@ internal sealed partial class CardsApi
     // Keep assessments outside the job folder sent to workers. The original store follows handoffs.
     private static string EvaluationPath(StoredCard card)
     {
-        BoardFolders.CheckTarget(card.Source.Repo.Path, card.Store.StateDirectory);
+        // The checkout and factory home can use different aliases for the same
+        // parent directory. Check links from the root that owns the card store.
+        BoardFolders.CheckTarget(KuggHome.Directory, card.Store.StateDirectory);
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(card.Job.Id)));
         return ConfinedFile.ResolveTarget(card.Store.StateDirectory, $".evaluations-{key}.json")
             ?? throw new InvalidDataException("Unsafe evaluation path.");

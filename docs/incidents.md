@@ -4,6 +4,26 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## An evaluation followed the checkout path to the card store
+
+On macOS a checkout under `/private/var` and a factory home under `/var` made the evaluation path check cross a system link. This denied valid requests. Check every component of the card store from the factory home, keeping linked storage and history files out of bounds.
+
+## A model fallback test read a cached board after an external edit
+
+The test requested a snapshot immediately after breaking the board YAML. The file watcher had not yet invalidated the previous snapshot. Wait for the configuration error before checking the other board and resuming the original card from its saved version.
+
+## An unreadable input blocked the next card
+
+Opening a locked input before granting a lease returned HTTP 500 on every sequential poll. Defer that assignment and let the same poll select another eligible card. Preserve the original attempt count and any prepared publication until a runner receives a lease.
+
+## Database notifications stopped after a transient outage
+
+EF wrapped a connection failure in an exception that escaped the dashboard's database loop. Log the failure and retry pending revisions after a delay. Exercise failures during both polling and acknowledgement, and let shutdown cancel the wait.
+
+## File contention exhausted retries too early
+
+Synchronous readers failed during a board replacement, Windows writers only yielded briefly on a sharing violation, and unrelated board releases consumed a writer's lock attempts. Give readers time to see the completed file, preserve an interrupted replacement and retry only the final move of a durable write on transient Windows errors. Measure synchronous lock waits by elapsed time.
+
 ## Resizing the board interrupted a view transition
 
 Edge reported an unhandled rejection when the viewport changed between the two captures of a board update. The cards had already updated. Handle a skipped animation through the transition's ready promise and preserve failures from the DOM update itself. Exercise resizing between captures and check both the resulting board and page errors.

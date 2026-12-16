@@ -1,9 +1,9 @@
-using System.Data.Common;
 using System.Threading.Channels;
 using Kugg.Boards;
 using Kugg.Engine;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Kugg.Dashboard;
 
@@ -14,7 +14,7 @@ internal sealed class BoardHub : Hub
 
 /// <summary>Local CLI processes and runners share the file store. A single watcher per store
 /// notifies all connected dashboards, including when a different process was the writer.</summary>
-internal sealed class BoardChanges(IHubContext<BoardHub> hub) : BackgroundService
+internal sealed class BoardChanges(IHubContext<BoardHub> hub, ILogger<BoardChanges> logger) : BackgroundService
 {
     private readonly Channel<bool> _changes = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
     {
@@ -71,7 +71,7 @@ internal sealed class BoardChanges(IHubContext<BoardHub> hub) : BackgroundServic
 
     // A committed change remains pending across restart until the hub has sent a refresh.
     // The revision token also protects a newer commit made during the send.
-    private async Task ObserveDatabaseAsync(ISharedStorage storage, CancellationToken token)
+    internal async Task ObserveDatabaseAsync(ISharedStorage storage, CancellationToken token)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
         while (await timer.WaitForNextTickAsync(token))
@@ -83,9 +83,11 @@ internal sealed class BoardChanges(IHubContext<BoardHub> hub) : BackgroundServic
                 await hub.Clients.All.SendAsync("BoardsChanged", Interlocked.Increment(ref _revision), token);
                 await storage.AcknowledgeAsync(changes, token);
             }
-            catch (Exception error) when (error is DbException or TimeoutException or IOException)
+            catch (Exception error) when (!token.IsCancellationRequested && error is not OutOfMemoryException)
             {
-                // A failed send leaves the changes queued. Avoid polling a failed database at full speed.
+                // EF can wrap provider failures. Re-read pending revisions after any
+                // failed poll, send or acknowledgement, including a transport timeout.
+                logger.BoardChangesInterrupted(error.GetBaseException().GetType().Name);
                 await Task.Delay(TimeSpan.FromSeconds(5), token);
             }
         }

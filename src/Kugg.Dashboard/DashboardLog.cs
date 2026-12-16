@@ -36,4 +36,10 @@ internal static partial class DashboardLog
 
     [LoggerMessage(EventId = 11, Level = LogLevel.Warning, Message = "Storage interrupted report for assignment {Assignment} ({ErrorType})")]
     public static partial void ReportInterrupted(this ILogger logger, string assignment, string errorType);
+
+    [LoggerMessage(EventId = 12, Level = LogLevel.Warning, Message = "Input unavailable for assignment {Assignment} ({ErrorType}). Retrying on a later poll.")]
+    public static partial void InputDeferred(this ILogger logger, string assignment, string errorType);
+
+    [LoggerMessage(EventId = 13, Level = LogLevel.Warning, Message = "Could not broadcast or acknowledge database changes ({ErrorType}). Retrying in five seconds.")]
+    public static partial void BoardChangesInterrupted(this ILogger logger, string errorType);
 }

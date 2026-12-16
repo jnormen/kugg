@@ -18,7 +18,9 @@ public sealed class ModelFallbackTests
         Assert.Equal("failed", failed.Stage);
         Assert.Equal("read", failed.FailedAt);
         File.WriteAllText(Path.Combine(folder, "board.yaml"), "id: neighbor\nname: Neighbor\nstart: read\ncolumns:\n  - \n");
-        Assert.False(string.IsNullOrEmpty((await workspace.BoardAsync("neighbor")).ConfigurationError));
+        // An external YAML edit reaches the snapshot cache through the file watcher.
+        await WorkflowWorkspace.UntilAsync(async () =>
+            !string.IsNullOrEmpty((await workspace.BoardAsync("neighbor")).ConfigurationError));
         var healthy = await workspace.BoardAsync("dark-factory");
         Assert.Equal(workspace.Source.Id, healthy.Id);
         Assert.Equal(existing.Id, Assert.Single(healthy.Jobs).Job.Id);

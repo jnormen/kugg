@@ -243,8 +243,10 @@ public sealed class ChecksAndGitTests : IDisposable
         Assert.Equal(contents, File.ReadAllText(path));
     }
 
-    [Fact]
-    public async Task Board_ReadsTheCards_When_ItsFileIsBeingReplacedAtTheMomentOfTheRead()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Board_ReadsTheCards_When_ItsFileIsBeingReplacedAtTheMomentOfTheRead(bool asynchronous)
     {
         // Arrange: a writer between "board.json is gone" and "board.json.tmp is moved in", as Windows
         // shows a replace to a reader for a moment.
@@ -256,11 +258,73 @@ public sealed class ChecksAndGitTests : IDisposable
         var replaced = Task.Run(async () => { await Task.Delay(150); File.Move(file + ".tmp", file); }, TestContext.Current.CancellationToken);
 
         // Act
-        var state = await board.ReadAsync(TestContext.Current.CancellationToken);
-        await replaced;
+        BoardState state;
+        try { state = asynchronous ? await board.ReadAsync(TestContext.Current.CancellationToken) : board.Read(); }
+        finally { await replaced; }
 
         // Assert
         Assert.Equal(["001-x"], state.Jobs.Select(j => j.Id));
+    }
+
+    [Fact]
+    public void DurableWriteRetriesWindowsSharingErrorsButPropagatesOtherFailures()
+    {
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        var attempts = 0;
+        var result = AtomicFile.RetryWindows(() =>
+        {
+            if (++attempts <= 4) throw new IOException("Sharing violation", unchecked((int)0x80070020));
+            return "published";
+        }, durable: true);
+        Assert.Equal("published", result);
+        Assert.True(elapsed.Elapsed >= TimeSpan.FromMilliseconds(150));
+
+        var permanent = new IOException("Disk full", unchecked((int)0x80070070));
+        attempts = 0;
+        Assert.Same(permanent, Assert.Throws<IOException>(() => AtomicFile.RetryWindows<int>(() =>
+        {
+            attempts++;
+            throw permanent;
+        }, durable: true)));
+        Assert.Equal(1, attempts);
+    }
+
+    [Fact]
+    public async Task DurableWriteSurvivesBriefWindowsSharingViolation()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows prevents replacing an open file without delete sharing.");
+        var path = Path.Combine(_root, "receipt.json");
+        AtomicFile.Write(path, "old");
+        using var held = File.OpenRead(path);
+        var release = Task.Delay(200, TestContext.Current.CancellationToken).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
+        try { AtomicFile.Write(path, "new"); }
+        finally { await release; }
+        Assert.Equal("new", File.ReadAllText(path));
+        Assert.Empty(Directory.EnumerateFiles(_root, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task UnrelatedBoardReleasesCannotExhaustAWaitingWritersTimeout()
+    {
+        var board = new BoardStore(_root);
+        // Find another directory sharing the same monitor. Only the original
+        // board's lock file stays busy while the other writer keeps signalling.
+        static int Bucket(string path) => StringComparer.OrdinalIgnoreCase.GetHashCode(path) & 63;
+        var other = new BoardStore(Enumerable.Range(0, 10000).Select(i => Path.Combine(_root, $"other-{i}"))
+            .First(path => Bucket(path) == Bucket(_root)));
+        var token = TestContext.Current.CancellationToken;
+        Task<BoardState> writer;
+        using (board.AcquireLock())
+        {
+            writer = Task.Run(() => board.Update(_ => { }), token);
+            for (var i = 0; i < 350 && !writer.IsCompleted; i++)
+            {
+                using (other.AcquireLock()) { }
+                await Task.Delay(3, token);
+            }
+        }
+        await writer;
+        Assert.True(File.Exists(Path.Combine(_root, "board.json")));
     }
 
     [Theory]

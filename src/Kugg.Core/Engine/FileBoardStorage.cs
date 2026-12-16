@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Kugg.Boards;
 
@@ -19,6 +20,18 @@ internal sealed partial class FileBoardStorage(string stateDirectory) : IBoardSt
 
     public BoardState Read()
     {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return ReadOnce(); }
+            catch (IOException) when (CanRetryRead(attempt)) { Thread.Sleep(25); }
+        }
+    }
+
+    private bool CanRetryRead(int attempt) =>
+        attempt < 40 && (File.Exists(BoardPath + ".tmp") || File.Exists(BoardPath));
+
+    private BoardState ReadOnce()
+    {
         // A writer folds contacts into board.json before removing them. Read in the
         // opposite order to avoid pairing an old board with an already removed contact.
         var contacts = ReadContacts();
@@ -36,8 +49,8 @@ internal sealed partial class FileBoardStorage(string stateDirectory) : IBoardSt
         for (var attempt = 0; ; attempt++)
         {
             token.ThrowIfCancellationRequested();
-            try { return Read(); }
-            catch (IOException) when (attempt < 40 && (File.Exists(BoardPath + ".tmp") || File.Exists(BoardPath)))
+            try { return ReadOnce(); }
+            catch (IOException) when (CanRetryRead(attempt))
             {
                 await Task.Delay(25, token);
             }
@@ -90,7 +103,9 @@ internal sealed partial class FileBoardStorage(string stateDirectory) : IBoardSt
 
     private BoardState UpdateLocked(Action<BoardState> change)
     {
-        var state = Read();
+        // A writer already owns board.lock. No competing writer can finish a
+        // replacement until we leave, so report an interrupted move immediately.
+        var state = ReadOnce();
         change(state);
         Save(state);
         return state;
@@ -204,7 +219,7 @@ internal sealed partial class FileBoardStorage(string stateDirectory) : IBoardSt
 
     private Card UpdateJobLocked(string jobId, Action<Card> change)
     {
-        var state = Read();
+        var state = ReadOnce();
         var job = state.Jobs.Find(j => j.Id == jobId)
             ?? throw new InvalidOperationException($"Job '{jobId}' is not on the board.");
         if (WorkerLeaseId != null && job.Assignment?.LeaseId != WorkerLeaseId) return job;
@@ -231,17 +246,27 @@ internal sealed partial class FileBoardStorage(string stateDirectory) : IBoardSt
     public IDisposable AcquireLock()
     {
         var signal = Signal;
+        var started = Stopwatch.GetTimestamp();
+        Directory.CreateDirectory(stateDirectory);
         lock (signal)
-            for (var attempt = 0; ; attempt++)
+            while (true)
             {
-                if (TryLock(attempt) is { } gate) return gate;
-                Monitor.Wait(signal, 50);
+                // Other boards can share this signal. A wake-up is a hint, not
+                // 50 ms spent waiting. On timeout make one last throwing attempt.
+                var remaining = TimeSpan.FromSeconds(10) - Stopwatch.GetElapsedTime(started);
+                if (OpenLock(retry: remaining > TimeSpan.Zero) is { } gate) return gate;
+                Monitor.Wait(signal, Math.Min(50, (int)Math.Ceiling(remaining.TotalMilliseconds)));
             }
     }
 
     private BoardLock? TryLock(int attempt)
     {
         if (attempt == 0) Directory.CreateDirectory(stateDirectory);
+        return OpenLock(retry: attempt < 200);
+    }
+
+    private BoardLock? OpenLock(bool retry)
+    {
         try
         {
             var file = new FileStream(LockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None,
@@ -249,6 +274,6 @@ internal sealed partial class FileBoardStorage(string stateDirectory) : IBoardSt
             return new BoardLock(file, Signal);
         }
         // Windows reports access denied while the previous holder's delete-on-close is pending.
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 200) { return null; }
+        catch (Exception e) when (retry && e is IOException or UnauthorizedAccessException) { return null; }
     }
 }

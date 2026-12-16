@@ -341,7 +341,7 @@ public sealed class TelemetryTests : IDisposable
         }));
         var clock = new SnapshotClock();
         using var boards = new BoardsApi(new DashboardContext("http://localhost/", _root, new BoardIndex(_root, () => [])), clock: clock);
-        using var changes = new BoardChanges(null!);
+        using var changes = new BoardChanges(null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoardChanges>.Instance);
         var token = TestContext.Current.CancellationToken;
         var first = (await boards.SnapshotAsync(changes.Revision, changes, token)).Item3;
         Assert.True(first.Length > 4 * 1024 * 1024);

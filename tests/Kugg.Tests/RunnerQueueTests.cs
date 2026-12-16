@@ -71,6 +71,39 @@ public sealed class RunnerQueueTests
         }
     }
 
+    [Fact, Trait("Storage", "Regression")]
+    public async Task LockedInputLetsAnotherCardRunAndDoesNotSpendALease()
+    {
+        using var sample = await SampleRepository.CreateAsync(("collect", "done"));
+        var clock = new LeaseClock();
+        await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(2), runnerClock: clock);
+        var first = await NewCardAsync(server, sample);
+        await UntilAsync(sample, first, card => card.Assignment != null);
+        var second = await NewCardAsync(server, sample);
+        await UntilAsync(sample, second, card => card.Assignment != null);
+
+        var path = Path.Combine(sample.Store.JobDirectory(first), "evidence.md");
+        using (File.Open(path, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            var next = await TakeAsync(server, Claude, 0);
+            Assert.Equal(HttpStatusCode.OK, next.Status);
+            Assert.Equal(second, next.Body.GetProperty("card").GetString());
+            Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "report", Report(next.Body))).Status);
+            Assert.Equal(HttpStatusCode.NoContent, (await TakeAsync(server, Claude, 0)).Status);
+            Assert.Equal(0, sample.Card(first).Assignment!.Attempt);
+            Assert.Null(sample.Card(first).Assignment!.LeaseId);
+        }
+
+        clock.Advance(TimeSpan.FromSeconds(15));
+        var recovered = await TakeAsync(server, Claude, 0);
+        Assert.Equal(HttpStatusCode.OK, recovered.Status);
+        Assert.Equal(first, recovered.Body.GetProperty("card").GetString());
+        Assert.Equal(1, recovered.Body.GetProperty("attempt").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "report", Report(recovered.Body))).Status);
+        foreach (var id in new[] { first, second })
+            await UntilAsync(sample, id, card => card.Stage == "done");
+    }
+
     [Fact]
     [Trait("Storage", "Regression")]
     public async Task DelayedRouteHoldsNoAssignmentAndResumesAfterHostReplacement()
