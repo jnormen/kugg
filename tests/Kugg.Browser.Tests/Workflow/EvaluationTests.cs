@@ -25,7 +25,14 @@ public sealed class EvaluationTests(BrowserFixture browser)
         await Expect(page.Locator("#monitor-body [data-evaluate]")).ToHaveCountAsync(0);
         Assert.True(await tabs.EvaluateAsync<bool>("el => el.scrollWidth > el.clientWidth && el.scrollHeight === el.clientHeight"));
         await tabs.Locator("[data-insights-tab=evaluations]").PressAsync("End");
-        await Expect(tabs.Locator("[data-insights-tab=cards]")).ToBeInViewportAsync();
+        var cards = tabs.Locator("[data-insights-tab=cards]");
+        await Expect(cards).ToBeInViewportAsync();
+        // A live update rebuilds the tab strip even when its selection has not changed.
+        await page.EvaluateAsync("() => { shown.delete(document.getElementById('monitor-body')); renderMonitor(visible()) }");
+        await Expect(cards).ToBeFocusedAsync();
+        await Expect(cards).ToBeInViewportAsync();
+        await cards.PressAsync("Home");
+        await Expect(tabs.Locator("[data-insights-tab=overview]")).ToBeInViewportAsync();
     }
 
     [Fact]

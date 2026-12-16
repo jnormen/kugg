@@ -294,7 +294,9 @@ function initMonitor() {
     localStorage.setItem('factory.insightsTab',id)
     renderMonitor(visible())
     playEntrance()
-    if(focus) $('monitor-body').querySelector('[data-insights-tab="'+id+'"]')?.focus()
+    const selected=$('monitor-body').querySelector('[data-insights-tab="'+id+'"]')
+    if(focus) selected?.focus({preventScroll:true})
+    selected?.scrollIntoView({block:'nearest',inline:'nearest'})
   }
   // The tabs are one stop for the keyboard: the arrows, Home and End move between them.
   $('monitor-body').onkeydown = e => {
@@ -372,9 +374,12 @@ function renderMonitor(jobs) {
   const focused=host.contains(document.activeElement)?document.activeElement:null
   const opener=open?.returnFocus
   const scroll=host.querySelector('.monitor-scroll')?.scrollLeft
+  const tabScroll=host.querySelector('.insights-tabs')?.scrollLeft
   setHtml(host,html)
   tick()
   if(scroll && host.querySelector('.monitor-scroll')) host.querySelector('.monitor-scroll').scrollLeft=scroll
+  const tabs=host.querySelector('.insights-tabs')
+  if(tabs && tabScroll) tabs.scrollLeft=tabScroll
   // The control that had the focus gets it back after the redraw: a job's link, or the filter chip pressed.
   const replacement=button=>button?.matches('[data-jobs-filter]') ? host.querySelector('[data-jobs-filter="'+button.dataset.jobsFilter+'"]')
     : button?.matches('[data-jobs-all]') ? host.querySelector('[data-jobs-all]')
