@@ -56,6 +56,7 @@ public sealed class ArcadeTests(BrowserFixture browser)
         await Expect(score).ToHaveTextAsync("000010");
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Close game" }).ClickAsync();
         await Expect(dialog).ToBeHiddenAsync();
+        await Expect(page.Locator("#arcade")).ToBeFocusedAsync();
     }
 
     [Fact]
@@ -218,6 +219,10 @@ public sealed class ArcadeTests(BrowserFixture browser)
             "c => [...c.getContext('2d').getImageData(0, 0, c.width, c.height).data].some(v => v > 0)"), "a cover shows its game");
         await BrowserLayout.CheckAsync(page, "three game covers");
 
+        await page.Keyboard.PressAsync("Tab");
+        await Expect(covers.Nth(1)).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Shift+Tab");
+        await Expect(covers.Nth(0)).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
         await Expect(covers.Nth(1)).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Enter");

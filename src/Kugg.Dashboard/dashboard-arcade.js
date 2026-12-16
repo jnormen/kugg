@@ -509,7 +509,7 @@ export function play(onClose) {
         </div>
       </div>
       <div class="star-covers" role="group" aria-label="Choose a game">${games.map(def => `
-        <button class="star-cover" data-game="${def.id}" style="--tint:${def.tint}">
+        <button class="star-cover" tabindex="0" data-game="${def.id}" style="--tint:${def.tint}">
           <canvas width="320" height="200" aria-hidden="true"></canvas>
           <strong>${esc(def.name)}</strong><small>${esc(def.tagline)}</small><span></span>
         </button>`).join('')}</div>

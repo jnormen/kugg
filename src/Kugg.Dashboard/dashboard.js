@@ -226,7 +226,9 @@ applyTheme()
 $('theme').onclick = () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % 3]; localStorage.setItem('factory.theme', theme); applyTheme() }
 
 let arcadeJobs
-$('arcade').onclick = async () => {
+$('arcade').onclick = async event => {
+  // WebKit does not focus a clicked button. Give the dialog a return target.
+  event.currentTarget.focus({ preventScroll: true })
   try {
     const arcade = await import('/dashboard-arcade.js')
     if (!$('star-shift')) arcadeJobs = arcade.play(() => { arcadeJobs = null })

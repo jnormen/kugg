@@ -4,6 +4,14 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Arcade keyboard navigation blocked two pushes on macOS
+
+The full WebKit run caught eight focus failures outside the standard CI selection.
+Clicking the launcher left the dialog without a return target. Tab skipped the next
+game cover. Focus the launcher before opening the dialog and keep the covers in
+natural tab order with explicit `tabindex="0"`. Test Tab and Shift+Tab, then verify
+focus after both Escape and the close button.
+
 ## Closing About Kugg lost focus in WebKit
 
 Clicking a button in WebKit left the previous element focused when the modal opened. Focus the launcher before opening the dialog and check where focus lands after both Escape and the close button.
