@@ -33,6 +33,7 @@ public sealed class PullRequestPresentationTests(BrowserFixture browser)
         job["created"] = JsonSerializer.SerializeToNode(DateTimeOffset.UtcNow.AddDays(-5));
         job["note"] = "Review this high risk change before it can merge.";
         job["pullRequest"] = JsonSerializer.SerializeToNode(new { id = 7, url = prUrl, head = new string('a', 40), status = "active", requiresHuman = externalReview && !automaticWait, observationStep = "merge", waitReason = automaticWait ? "Waiting for required build checks." : "Human merge required. The target validation policy is missing." });
+        // An existing card can still point at the old waiting location.
         job["workflow"]!["questionColumn"] = "Approve";
         job["workflow"]!["pausedAt"] = "approve";
         if (externalReview) job["stage"] = "merge";
@@ -46,13 +47,16 @@ public sealed class PullRequestPresentationTests(BrowserFixture browser)
             var displayed = page.Locator($".card[data-job='{card.Id}']");
             await Expect(displayed).ToBeVisibleAsync();
             await Expect(displayed.Locator(".c-state")).ToHaveTextAsync(automaticWait ? "waiting" : "needs you");
+            var lane = displayed.Locator("xpath=ancestor::section[@data-lane]");
+            await Expect(lane).ToHaveAttributeAsync("aria-label", automaticWait ? "Approve" : "Needs you");
+            await Expect(displayed.Locator(".c-path .visit")).ToHaveCountAsync(automaticWait ? 3 : 0);
+            Assert.Equal(!automaticWait, await displayed.EvaluateAsync<bool>("el => el.matches('.asks')"));
             await Expect(page.Locator("#kpis .kpi").Filter(new() { HasText = "need you" }).Locator("b")).ToHaveTextAsync(automaticWait ? "0" : "1");
             if (externalReview && !automaticWait)
             {
                 await Expect(displayed).ToContainTextAsync("The target validation policy is missing.");
                 await Expect(displayed.GetByRole(Microsoft.Playwright.AriaRole.Link, new() { Name = "Open pull request" })).ToHaveAttributeAsync("href", prUrl);
             }
-            await Expect(displayed.Locator("xpath=ancestor::section[@data-lane]")).ToHaveAttributeAsync("aria-label", "Approve");
             await BrowserLayout.CheckAsync(page, "PR approval card", allSizes: true);
             await displayed.Locator(".open-btn").ClickAsync();
             await page.Locator("#drawer [data-tab=reports]").ClickAsync();
@@ -72,6 +76,7 @@ public sealed class PullRequestPresentationTests(BrowserFixture browser)
                 File.WriteAllText(statePath, state.ToJsonString());
                 await page.GotoAsync(workspace.Url + "/#view-boards");
                 await Expect(displayed.Locator("[data-reply]")).ToBeVisibleAsync();
+                await Expect(lane).ToHaveAttributeAsync("aria-label", "Needs you");
                 await Expect(displayed.GetByRole(Microsoft.Playwright.AriaRole.Link, new() { Name = "Open pull request" })).ToHaveCountAsync(0);
                 job["stage"] = "build";
                 File.WriteAllText(statePath, state.ToJsonString());

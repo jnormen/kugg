@@ -712,8 +712,12 @@ const testFinished = () => !editor.test.pending && !findStep(editor.test.stage)
 const testLive = () => !testFinished() && !editor.test.pending
 function testColumn() {
   const test = editor.test, columns = editor.model.columns
-  const index = columns.findIndex(c => test.pending ? (test.pending.column ? c.name === test.pending.column : c.states.includes('needs-human')) : c.steps.includes(test.stage) || c.states.includes(test.stage))
-  return index >= 0 ? index : test.pending ? columns.findIndex(c => c.steps.includes(test.pending.from)) : -1
+  if (!test.pending) return columns.findIndex(c => c.steps.includes(test.stage) || c.states.includes(test.stage))
+  const waiting = columns.findIndex(c => c.states.includes('needs-human'))
+  if (waiting >= 0) return waiting
+  const fallback = findStep(test.pending.from)?.step.questionColumn || editor.model.questionColumn
+  const index = columns.findIndex(c => c.name === fallback)
+  return index >= 0 ? index : columns.findIndex(c => c.steps.includes(test.pending.from))
 }
 
 function testRepo() {
@@ -776,7 +780,6 @@ function onTestAction(label) {
   } else if (label === 'ASK' && !step?.routes.some(r => r.outcome.toUpperCase() === 'ASK')) {
     const target = step?.resumeAfterQuestion || editor.model.resumeAfterQuestion
     chooseOutcome({outcome: 'ASK', to: target && target !== '@current' ? target : test.stage, approval: {mode:'always'}})
-    test.pending.column = step?.questionColumn || editor.model.questionColumn
   }
   else if (step) chooseOutcome(step.routes.find(r => r.outcome === label))
   if (editor.view !== 'board') editor.view = 'board'
@@ -907,12 +910,14 @@ function resumeField(settings, board = false) {
   const inherited = editor.model.resumeAfterQuestion
   const options = [['', board ? 'Step that asked' : 'Board default · ' + (inherited && inherited !== '@current' ? stepName(inherited) : 'step that asked')],
     ...(!board ? [['@current', 'Step that asked']] : []), ...stepsOf(editor.model).map(s => [s.id, s.name || s.id])]
-  const waiting = editor.model.columns.find(c => c.states.includes('needs-human'))?.name || 'Column of the step that asked'
-  const columns = [['', board ? waiting + ' (automatic)' : 'Board default · ' + (editor.model.questionColumn || waiting)],
-    ...editor.model.columns.map(c => [c.name, c.name])]
-  return field('Wait for an answer in', settings.questionColumn || '', v => { settings.questionColumn = orNull(v) },
-    {options: columns, hint: 'An agent’s question pauses the card in this column until someone answers.'})
-    + field('Resume after a question', (board && settings.resumeAfterQuestion === '@current' ? '' : settings.resumeAfterQuestion) || '', v => { settings.resumeAfterQuestion = orNull(v) },
+  const waiting = editor.model.columns.find(c => c.states.includes('needs-human'))
+  const fallback = 'Column of the step that asked'
+  const placement = waiting
+    ? `<p class="note">Questions wait in ${esc(waiting.name)}, the column for <code>needs-human</code>.</p>`
+    : field('Wait for an answer in', settings.questionColumn || '', v => { settings.questionColumn = orNull(v) },
+      {options: [['', board ? fallback : 'Board default · ' + (editor.model.questionColumn || fallback)],
+        ...editor.model.columns.map(c => [c.name, c.name])], hint: 'Used when no column holds needs-human.'})
+  return placement + field('Resume after a question', (board && settings.resumeAfterQuestion === '@current' ? '' : settings.resumeAfterQuestion) || '', v => { settings.resumeAfterQuestion = orNull(v) },
     {options, hint: 'The selected step receives the answer and continues the work.'})
 }
 

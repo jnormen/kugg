@@ -378,6 +378,18 @@ public sealed class BoardEngineTests : IDisposable
         Assert.Equal("May the builder implement this specification?", job.Note);
     }
 
+    [Fact]
+    public void WaitingStateOwnsQuestionsWithoutChangingWhereAnswersGo()
+    {
+        var board = new BoardLayout("orchard", "Orchard", "sort",
+            [new() { Name = "Fruit", Steps = ["sort"] }, new() { Name = "Decisions", States = ["needs-human"] }],
+            BoardDefinition.DefaultMaxVisits, null, QuestionColumn: "Fruit");
+        var step = new StepDefinition { Id = "sort", Name = "Sort", QuestionColumn = "Fruit", ResumeAfterQuestion = "pack" };
+        Assert.Equal("Decisions", step.WaitingColumn(board));
+        Assert.Equal("pack", step.ResumeTarget(board));
+        Assert.Equal("Fruit", step.WaitingColumn(board with { Columns = [board.Columns[0]] }));
+    }
+
     [Theory]
     [InlineData(null, null, "review")]
     [InlineData("intake", null, "intake")]

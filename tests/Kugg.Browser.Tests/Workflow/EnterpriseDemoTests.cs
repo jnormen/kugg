@@ -38,7 +38,14 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
             Assert.Equal("Needs you", card.Workflow.QuestionColumn);
             Assert.Equal("diagnose", card.Workflow.PausedAt);
             Assert.DoesNotContain(card.Steps, step => step.Step == "fixer");
+            await using var context = await browser.NewContextAsync();
+            var page = await context.NewPageAsync();
+            await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");
+            var waiting = page.Locator($"[data-row='demo-workspace/bug-factory'] .lane[aria-label='Needs you'] .card[data-job='{id}']");
+            await Expect(waiting.Locator(".c-state")).ToHaveTextAsync("needs you");
+            await Expect(waiting.Locator("[data-reply]")).ToBeVisibleAsync();
             Assert.Equal(HttpStatusCode.Accepted, await ws.SubmitAsync("demo-workspace/bug-factory", card, "Hello."));
+            await Expect(waiting).ToHaveCountAsync(0);
             card = await NextStop(card.Workflow.Visit);
         }
         Assert.Equal("merged", card.Stage);

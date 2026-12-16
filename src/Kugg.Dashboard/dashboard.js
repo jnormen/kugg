@@ -53,7 +53,12 @@ function laneKey(entry) {
   const stage = working(job) && !live && !prIsWaiting(job) && !awaitingCli(job) ? 'stopped' : job.stage
   const candidates = (repo.columns || repo.workspaceId) ? workspaceLanes(repo)
     : repoSources().filter(r => repositoryId(r) === repositoryId(repo)).flatMap(workspaceLanes)
-  if (stage === 'needs-human' && candidates.some(l => l.key === job.workflow?.questionColumn)) return job.workflow.questionColumn
+  // A saved question may still point at an earlier layout. The board owns the waiting state.
+  if (stage === 'needs-human' || prNeedsHuman(job)) {
+    const waiting = candidates.find(l => l.column.states.includes('needs-human'))
+    if (waiting) return waiting.key
+    if (stage === 'needs-human' && candidates.some(l => l.key === job.workflow?.questionColumn)) return job.workflow.questionColumn
+  }
   return (candidates.find(l => l.stages.includes(stage)) || candidates.find(l => l.stages.includes(job.stage)))?.key
 }
 const $ = (id) => document.getElementById(id)

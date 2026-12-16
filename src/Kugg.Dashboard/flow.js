@@ -413,7 +413,7 @@
           const repeated=target && test.visited.has(target)
           if(route.to==='needs-human' || repeated || (route.approval && (route.approval.mode==='always' || !test.auto))) {
             test.pending={to:route.to==='needs-human'?step.id:route.to,rework:route.approval?.onRework,
-              column:model.board.columns.find(c=>c.states.includes('needs-human'))?.name,
+              column:questionColumn(step),
               question:route.approval?.question || (repeated?'Continue to a previously visited board?':'This outcome requests a human response.')}
             showTest()
           } else moveTest(route.to,route.outcome)

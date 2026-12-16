@@ -4,7 +4,6 @@ id: merge
 spec:
   id: merge
   name: Merge
-  questionColumn: Approve
   marker: { label: merge, icon: merge }
   retainBranch: true
   agents:

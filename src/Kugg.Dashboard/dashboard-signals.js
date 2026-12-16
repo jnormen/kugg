@@ -239,7 +239,7 @@ const FactorySignals = (() => {
       ids.push(target)
     }
     const question=key(b.id,key('column',b.board,card.questionColumn))
-    const attention=card.kind==='ask' && b.nodes.has(question)?question:b.stateColumns.get(card.stage)
+    const attention=card.kind==='ask' ? b.stateColumns.get('needs-human') ?? question : b.stateColumns.get(card.stage)
     if(b.nodes.has(attention)&&!ids.includes(attention))ids.push(attention)
     return ids
   }

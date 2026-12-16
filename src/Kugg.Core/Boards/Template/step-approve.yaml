@@ -4,7 +4,6 @@ id: approve
 spec:
   id: approve
   name: Approval
-  questionColumn: Approve
   marker: { label: approve, icon: approve }
   retainBranch: true
   agents:

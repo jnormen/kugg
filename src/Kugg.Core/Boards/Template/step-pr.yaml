@@ -5,7 +5,6 @@ spec:
   id: pr
   name: Pull request
   retainBranch: true
-  questionColumn: Approve
   marker: { label: pr, icon: approve }
   agents:
     - id: pr-create

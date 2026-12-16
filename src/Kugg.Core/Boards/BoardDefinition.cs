@@ -96,8 +96,9 @@ public sealed class StepDefinition
     internal string? SourceFile { get; set; }
     public string? QuestionColumn { get; set; }
     public string? ResumeAfterQuestion { get; set; }
-    internal string? WaitingColumn(BoardLayout board) => QuestionColumn ?? board.QuestionColumn
-        ?? board.Columns.FirstOrDefault(c => c.States.Contains("needs-human"))?.Name
+    internal string? WaitingColumn(BoardLayout board) =>
+        board.Columns.FirstOrDefault(c => c.States.Contains("needs-human"))?.Name
+        ?? QuestionColumn ?? board.QuestionColumn
         ?? board.Columns.FirstOrDefault(c => c.Steps.Contains(Id))?.Name;
     internal string ResumeTarget(BoardLayout board) =>
         (ResumeAfterQuestion ?? board.ResumeAfterQuestion) is { } target && target != "@current" ? target : Id;
