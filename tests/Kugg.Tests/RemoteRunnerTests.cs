@@ -378,12 +378,7 @@ public sealed partial class RemoteRunnerTests
         using var sample = await SampleRepository.CreateAsync(("work", "done"));
         using var output = new StringWriter();
         using var log = new RecordingLogger();
-        using var listener = new ActivityListener
-        {
-            ShouldListenTo = source => source.Name == KuggTelemetry.Name,
-            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
-        };
-        ActivitySource.AddActivityListener(listener);
+        using var listener = RecordingLogger.ListenToRunnerActivities();
         ActivityTraceId? trace = null;
         var original = new IOException("Cannot read the checkout.");
         var agent = new ScriptedAgent(("", ""))

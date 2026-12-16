@@ -47,6 +47,8 @@ public sealed class RunnerProgramTests
         const string owner = "Renée";
         await GitAsync(clone, $"config user.name {owner}");
         sample.ForgetCheckout();
+        // Exercise the standalone runner while the in-process runner test's listener is active.
+        using var listener = personalCli ? null : RecordingLogger.ListenToRunnerActivities();
         await using var dashboard = await McpDashboard.StartAsync(sample.Home, runnerLease: TimeSpan.FromMinutes(1));
         if (personalCli)
         {
