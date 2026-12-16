@@ -161,6 +161,7 @@ public sealed class McpCardTests : IDisposable
 
         // Assert: the dashboard's own agent ran the card.
         Assert.Equal(("codex", "done", ColumnTrigger.Mcp), (sut.Tool, sut.Stage, sut.Source));
+        Assert.Equal("codex", sut.SourceCli);
         Assert.Equal(["code"], agent.Ran.Select(r => r.Role));
         Assert.False(turn.TryGetProperty("work", out _));
     }
@@ -622,6 +623,7 @@ public sealed class McpCardTests : IDisposable
         Assert.Equal("done", sut.Stage);
         Assert.False(File.Exists(stray));
         Assert.False(sut.DiscardUnfinishedWork);
+        Assert.Null(sut.SourceCli); // The caller omitted the CLI. A takeover cannot supply it retroactively.
         var instructionFiles = Directory.GetFiles(CardStore.Runtime(Repo, Key).JobDirectory(card), "instructions-*.md");
         Assert.Contains(instructionFiles, f => File.ReadAllText(f).Contains("Start clean after takeover."));
     }

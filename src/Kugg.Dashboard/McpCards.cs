@@ -76,7 +76,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         var id = await Cards.CreateAsync(new(root, board.BoardKey, request.Trim())
         {
             Model = options.Model, Tool = tool, Reference = options.Reference, VerifiedStarter = options.VerifiedStarter, RequestedBy = starter,
-            Source = ColumnTrigger.Mcp, TeamRuns = options.Team, Runners = host.ExternalRunnersOnly, Origin = origin,
+            Source = ColumnTrigger.Mcp, SourceCli = options.Cli, TeamRuns = options.Team, Runners = host.ExternalRunnersOnly, Origin = origin,
         }, token);
         // A card without its repository waits for the answer; there is nothing to run yet.
         if (CardStore.Runtime(root, board.BoardKey).Board.Find(id)?.AwaitingRepositoryAt == null)

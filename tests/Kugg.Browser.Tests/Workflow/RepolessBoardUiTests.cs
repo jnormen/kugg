@@ -125,6 +125,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await page.Locator("#workspace").SelectOptionAsync(new SelectOptionValue { Label = "Discovery" });
         var unclaimedCard = page.Locator(".card", new() { HasTextString = "Unclaimed discovery question" });
         await Assertions.Expect(unclaimedCard).ToBeVisibleAsync();
+        await Assertions.Expect(unclaimedCard.Locator(".c-title .c-source")).ToHaveAccessibleNameAsync("Started via Dashboard");
         await Assertions.Expect(unclaimedCard.Locator(".c-state")).ToContainTextAsync("waiting for CLI");
         await Assertions.Expect(unclaimedCard.Locator("[data-copy-cli]")).ToBeVisibleAsync();
         await Assertions.Expect(unclaimedCard.Locator(".c-path, .c-crew, .run-light")).ToHaveCountAsync(0);

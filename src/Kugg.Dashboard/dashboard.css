@@ -378,6 +378,9 @@ body[data-density=standard] .c-end .c-step { min-width: 0; flex: 1 1 0; text-ali
 .open-btn::after { content: ""; position: absolute; inset: 0; border-radius: 9px; }
 a.pill { text-decoration: none; } a.pill:hover { color: var(--accent); border-color: var(--accent); }
 .c-title { margin: 6px 0 0; font-size: 14.5px; line-height: 1.38; font-weight: 600; }
+.card .c-title { display: flex; align-items: flex-start; gap: 6px; }
+.c-source { position: relative; z-index: 1; display: flex; align-items: center; height: 1.38em; color: var(--muted); }
+.c-source svg.i { width: 15px; height: 15px; }
 
 
 /* A verdict as a ring around an icon: the checks in the review. */

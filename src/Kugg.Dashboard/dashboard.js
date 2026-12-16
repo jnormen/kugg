@@ -31,6 +31,18 @@ const triggerLabel = source => TRIGGER_SOURCES[source]?.name || source
 const triggerCaption = t => t.source === 'trigger' ? t.settings + ' (preview only)' : t.settings && ['jira','azure-devops'].includes(t.source)
   ? (t.source === 'jira' ? 'Jira Cloud' : 'Azure DevOps') + ' (no automatic start)' : triggerLabel(t.source)
 const triggerIcon = source => icon(TRIGGER_SOURCES[source]?.icon || 'trigger')
+function cardSource({source, sourceCli}) {
+  if (!source) return ''
+  const cli = source === 'mcp' || source === 'cli'
+  const key = cli ? sourceCli : source
+  const mark = Object.hasOwn(SOURCE_MARKS, key) && SOURCE_MARKS[key]
+  const name = mark ? mark.name : cli ? 'CLI / MCP' : triggerLabel(source)
+  const label = esc('Started via ' + name)
+  const glyph = mark
+    ? `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="${mark.path}"/></svg>`
+    : triggerIcon(cli ? 'mcp' : source)
+  return `<span class="c-source" role="img" aria-label="${label}" title="${label}">${glyph}</span>`
+}
 // The mark on a column that receives new cards; pointing at it names the sources.
 // Whether cards can be started on a board from the dashboard: one of its columns lists that trigger.
 const takesDashboardCards = repo => (repo.columns || []).some(c => (c.triggers || []).some(t => t.source === 'dashboard'))
@@ -802,7 +814,7 @@ function card({ job, repo, live, files }, column) {
   return `<article class="card tone-${cardTone} t-${esc(job.type || 'none')}${asks ? ' asks' : ''}${dim ? ' dim' : lit ? ' lit' : ''}" data-repo="${esc(repo.id)}" data-job="${esc(job.id)}" style="view-transition-name:${transitionName(repo, job)}">
     <div class="c-head"><span class="c-type"><span class="type-bar${runs ? ' run-light' : ''}" aria-hidden="true"></span>${esc(typeName(job.type))}</span><span class="c-id"${
       job.reference ? ` title="Reference: ${esc(job.reference)}"` : ''}>#${esc(job.id.split('-')[0])}${job.reference ? ' · ' + esc(referenceLabel(job.reference)) : ''}</span><span class="c-state">${asks ? icon('human') : cardTone === 'rejected' ? icon('stopped') : tone === 'done' ? icon('done') : '<i></i>'}${state}</span></div>
-    <div class="c-title ${job.stage === 'rejected' ? 'struck' : ''}"><button class="open-btn" aria-label="Open ${esc(job.id)}: ${esc(job.title)}">${esc(job.title)}</button></div>
+    <div class="c-title ${job.stage === 'rejected' ? 'struck' : ''}">${cardSource(job)}<button class="open-btn" aria-label="Open ${esc(job.id)}: ${esc(job.title)}">${esc(job.title)}</button></div>
     ${tags ? `<div class="c-tags">${tags}</div>` : ''}
     ${finished || waitingCli ? '' : columnProgress(job, repo, live, column)}
     ${finished ? '' : waitingCli ? '<p class="c-now">Paste the command into your agent CLI to start.</p>' : nowLine(job, repo, live)}

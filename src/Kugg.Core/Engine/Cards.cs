@@ -51,6 +51,7 @@ internal sealed record NewCard(string Root, string Workspace, string Request)
     [System.Text.Json.Serialization.JsonIgnore]
     internal string? VerifiedStarter { get; init; }
     internal string? RequestedBy { get; init; }
+    internal string? SourceCli { get; init; }
 
     public string? Model { get; init; }
     public bool Auto { get; init; }
@@ -190,7 +191,7 @@ internal static class Cards
             Id = id, Title = setup.Title, Type = setup.Type, QualityEvents = [],
             AllowBranchDeletion = !setup.Definition.Steps[entry].RetainBranch,
             Base = setup.Origin?.Base ?? "", Branch = usesRepository ? $"workspace/{card.Workspace}/{id}" : "",
-            Worktree = worktree, Stage = entry, Source = card.Source,
+            Worktree = worktree, Stage = entry, Source = card.Source, SourceCli = card.SourceCli,
             Repo = setup.Origin?.Repo, AutoBuild = card.Auto, Reference = setup.Reference,
             TeamRuns = card.TeamRuns, StartedBy = card.VerifiedStarter ?? setup.Origin?.StartedBy ?? card.Origin?.StartedBy,
             BoardVersions = { [card.Workspace] = setup.Version },

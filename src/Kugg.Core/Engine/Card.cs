@@ -119,6 +119,10 @@ public sealed class Card
     /// <summary>The trigger the card came in by: <c>mcp</c>, <c>cli</c> or <c>dashboard</c>.</summary>
     public string? Source { get; set; }
 
+    /// <summary>The CLI reported at creation, independent of later runner or owner changes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SourceCli { get; init; }
+
     // The runner owner can change on takeover. Keep human decisions independently of the rolling event log.
     public List<CardInteraction> Interactions { get; set; } = [];
 

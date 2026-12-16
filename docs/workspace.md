@@ -1493,6 +1493,8 @@ intake → spec → build → gate → [mutation for elevated risk] → acceptan
 
 In the demo, #006 is running **Approval**, the second of three steps in **Approve**. Card #001 is waiting in **Needs you**. Choose **Read question and respond** or select the speech bubble to open its question.
 
+Hover over the icon before a card title to see where the job started. The board icon means **Dashboard**. A CLI icon identifies the client reported at creation, even after another agent takes over. A robot means the CLI/MCP request did not identify a client. Select the initials for the people involved.
+
 [![Dark Factory showing #006 running in Approve and #001 awaiting an answer in Needs you](screenshots/board.png)](screenshots/board.png)
 
 **When does a card move to Needs you?** A question, an approval checkpoint or a pull request requiring human action moves the card to **Needs you**. Use **Open pull request** for a decision on the provider. A pull request waiting only for automated checks stays in **Approve**. After you answer a question, the board’s route or resume step determines where the card goes next.

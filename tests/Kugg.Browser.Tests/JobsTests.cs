@@ -26,6 +26,34 @@ public sealed class JobsTests(BrowserFixture browser)
 
     private static Task<int> CountAsync(ILocator chip) => chip.Locator(".count").EvaluateAsync<int>("el => Number(el.textContent)");
 
+    [Theory, ClassData<DashboardConfigurations>]
+    public async Task CardTitleShowsTheOriginalTriggerAfterTakeover(int width, bool dark)
+    {
+        await using var context = await browser.NewContextAsync(width, dark);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-boards");
+        ILocator Source(string id) => page.Locator($".card[data-job^='{id}-'] .c-title .c-source");
+        await Expect(Source("004")).ToHaveAccessibleNameAsync("Started via Codex");
+        await Expect(Source("005")).ToHaveAccessibleNameAsync("Started via Claude Code");
+        await Expect(Source("006")).ToHaveAccessibleNameAsync("Started via GitHub Copilot");
+        await Expect(Source("001")).ToHaveAccessibleNameAsync("Started via Dashboard");
+        await page.EvaluateAsync("""
+            () => {
+              const job = id => data.repos[0].jobs.find(e => e.job.id.startsWith(id)).job
+              job('004').tool = 'claude'
+              job('005').sourceCli = null
+              job('006').source = null
+              render()
+            }
+            """);
+        await Expect(Source("004")).ToHaveAttributeAsync("title", "Started via Codex");
+        await Expect(Source("005")).ToHaveAccessibleNameAsync("Started via CLI / MCP");
+        await Expect(Source("006")).ToHaveCountAsync(0);
+        await BrowserLayout.CheckAsync(page, "card source icons");
+        await Source("004").ClickAsync();
+        await Expect(page.Locator("#d-title")).ToHaveTextAsync("Make acceptance criteria readable");
+    }
+
     [Fact]
     public async Task PullRequestsSeparateAutomaticAndHumanTimeAndExcludeUntimedReports()
     {

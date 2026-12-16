@@ -183,7 +183,7 @@ export function demoBoards() {
   }
   // What the board API sends for a card.
   const base = {
-    tool: 'copilot', branch: 'workspace/dark-factory/003-demo', base: 'main', startedBy: 'Ada Lovelace-Montgomery',
+    source: 'mcp', sourceCli: 'copilot', tool: 'copilot', branch: 'workspace/dark-factory/003-demo', base: 'main', startedBy: 'Ada Lovelace-Montgomery',
     created: ago(75), updated: ago(1), ended: null, mergeCommit: null,
   }
   const failedFiles = [
@@ -194,7 +194,7 @@ export function demoBoards() {
   ]
   const jobs = [
     {
-      job: { ...base, id: '008-acceptance-coverage', startedBy: 'Linnea Berg',
+      job: { ...base, source: 'dashboard', sourceCli: null, id: '008-acceptance-coverage', startedBy: 'Linnea Berg',
         interactions: [{at:ago(46), action:'created', actor:'Ada Lovelace-Montgomery'},
           {at:ago(43), action:'takeover', actor:'Linnea Berg'}, {at:ago(40), action:'answered', actor:'Samira Ek', visit:2}],
         title: 'Verify the requirements before merge',
@@ -213,7 +213,7 @@ export function demoBoards() {
         { path: 'spec.md' }, { path: 'visit-5/acceptance.md', tone: 'warn' }],
     },
     {
-      job: { ...base, id: '001-dashboard-status', title: 'Present factory progress clearly',
+      job: { ...base, source: 'dashboard', sourceCli: null, id: '001-dashboard-status', title: 'Present factory progress clearly',
         type: 'story', stage: 'needs-human',
         note: 'Tests & scans failed three times: 857 unit tests pass, but 2 live-service E2E tests cannot run without the service.\n\n**Decision needed.** Start the service in the checks, or leave those two tests out here?',
         workflow: flow('build', 8, { builder: 'ASK', commit: 'pending' }, { pausedAt: 'build', destination: 'build' }),
@@ -252,7 +252,7 @@ export function demoBoards() {
       }, live: false, files: [{ path: 'spec.md', tone: 'good' }],
     },
     {
-      job: { ...base, id: '004-given-when-then', title: 'Make acceptance criteria readable',
+      job: { ...base, sourceCli: 'codex', id: '004-given-when-then', title: 'Make acceptance criteria readable',
         type: 'story', stage: 'build',
         workflow: flow('build', 6, { builder: 'pending', commit: 'pending' }),
         steps: [...specified(50), ...built(3, 40), toolRun('gate', 4, 'checks', 'done', 36, 'PASS'),
@@ -263,7 +263,7 @@ export function demoBoards() {
       }, live: true, files: [{ path: 'spec.md', tone: 'good' }, { path: 'visit-5/acceptance.md', tone: 'warn' }],
     },
     {
-      job: { ...base, id: '005-review-copy', title: 'Improve review summary and report hierarchy',
+      job: { ...base, sourceCli: 'claude', id: '005-review-copy', title: 'Improve review summary and report hierarchy',
         type: 'issue', stage: 'review',
         workflow: flow('review', 5, { acceptance: 'PASS', security: 'PASS', code: 'pending', test: 'PASS', observability: 'PASS' }),
         steps: [...specified(30), ...built(3, 22), toolRun('gate', 4, 'checks', 'done', 20, 'PASS'),
@@ -285,7 +285,7 @@ export function demoBoards() {
       }, live: true, files: [{ path: 'spec.md', tone: 'good' }],
     },
     {
-      job: { ...base, id: '007-factory-merged', title: 'Make failed gates impossible to approve',
+      job: { ...base, source: 'dashboard', sourceCli: null, id: '007-factory-merged', title: 'Make failed gates impossible to approve',
         type: 'bug', stage: 'merged', mergeCommit: 'd0637b33d8a',
         ended: ago(20), updated: ago(20),
         workflow: flow('merge', 8, {}, { stepName: null }),

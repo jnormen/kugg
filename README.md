@@ -27,7 +27,12 @@ Describe a task in your terminal or agent chat. Kugg creates a card, runs the st
 
 A **workspace** groups repositories, boards and jobs. Try the demo board, build your own in the editor or define it in YAML. The CLI includes the dashboard, a local worker and an MCP bridge for Claude Code, GitHub Copilot CLI and Codex.
 
-[![Kugg demo board with three running cards, a question on #001 in Needs you and a completed bug fix](docs/screenshots/board.png)](docs/screenshots/board.png)
+<a href="docs/screenshots/board.png">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/board.png">
+    <img src="docs/screenshots/board-flow.svg" alt="Kugg demo board with jobs in Build &amp; test, Review, Approve and Done, and a question awaiting an answer in Needs you.">
+  </picture>
+</a>
 
 [Start a card](docs/workspace.md#start-a-card-from-jobs) · [Follow work across boards](docs/workspace.md#enterprise-demo) · [Answer a question](docs/workspace.md#ask-an-agent-before-you-answer) · [Edit a board](docs/workspace.md#edit-a-board-in-the-dashboard)
 
