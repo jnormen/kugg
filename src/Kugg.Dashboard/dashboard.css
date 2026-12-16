@@ -158,6 +158,11 @@ input::placeholder, textarea::placeholder {color:var(--muted);opacity:1}
 .card.tone-warn { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
 .card.tone-stop { border-color: color-mix(in srgb, var(--stop) 55%, var(--line)); }
 .card.tone-done { opacity: .82; }
+.card.tone-done .c-state i { background: var(--card-ok); }
+.card.tone-rejected { border-color: color-mix(in srgb, var(--stop) 70%, var(--line));
+  background: color-mix(in srgb, var(--stop) 9%, var(--card)); }
+.card.tone-rejected .c-state { color: var(--card-rejected); }
+.card.tone-rejected .c-state i { background: currentColor; }
 .lane.emphasis .card, .lane.emphasis .card:hover { box-shadow: 0 0 0 2px var(--lc), 0 6px 16px -8px color-mix(in srgb, var(--lc) 60%, transparent); }
 
 /* The card's head: type, number and reference, and its state as a dot and a word. */
@@ -173,13 +178,14 @@ input::placeholder, textarea::placeholder {color:var(--muted);opacity:1}
 .tone-stop .c-state { color: var(--stop); } .tone-stop .c-state i { background: var(--stop); }
 .tone-done .c-state i, .tone-good .c-state i { background: var(--good); }
 .tone-good .c-state { color: var(--good); }
-/* The running status dot pulses while an agent works on a card, row or board. */
-:is(.card:has(> .run-light), .job-row.running) .c-state i, .board-row-head .c-state.on i { animation: dot-pulse 1.6s ease-out infinite; }
+/* Only a request for the owner's attention pulses on a board card. */
+.card.asks .c-state i { animation: dot-pulse 2.6s ease-out infinite; }
+.job-row.running .c-state i, .board-row-head .c-state.on i { animation: dot-pulse 1.6s ease-out infinite; }
 @keyframes dot-pulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent); background: var(--accent); }
-  50% { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 70%, transparent); background: currentColor; }
+  50% { background: color-mix(in srgb, currentColor 55%, transparent); }
   70% { box-shadow: 0 0 0 6px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; background: var(--accent); }
+  100% { box-shadow: 0 0 0 0 transparent; background: currentColor; }
 }
 .card .c-tags { margin: 8px 0 0; }
 /* Jobs: where a job is described and started, then a row per job. */
@@ -261,31 +267,17 @@ input::placeholder, textarea::placeholder {color:var(--muted);opacity:1}
 .jr-id .jr-type { display: inline-flex; vertical-align: -3px; margin-right: 6px; padding-top: 0; }
 .jr-id .jr-type svg.i { width: 14px; height: 14px; }
 .job-row:hover { background: var(--card-hover); }
-/* An active job row has a pulsing frame: in its type's colour while an agent works, in the warning
-   colour while it waits for its owner's answer. A waiting card pulses the same way; a working card
-   has a light running round it (.run-light, below). A stopped, failed or finished job has neither. */
-:is(.job-row.running, .job-row.asks, .card.asks)::after { content: ""; position: absolute; inset: 2px; border: 1.5px solid var(--warn); border-radius: 8px; pointer-events: none; animation: beat 1.4s ease-in-out infinite; }
+/* Job rows keep their pulsing frame. On cards, a single light crosses the top edge. */
+:is(.job-row.running, .job-row.asks)::after { content: ""; position: absolute; inset: 2px; border: 1.5px solid var(--warn); border-radius: 8px; pointer-events: none; animation: beat 1.4s ease-in-out infinite; }
 .job-row.running::after { border-color: var(--run, var(--accent)); }
-.card.asks::after { border-radius: 4px; }
-/* The running light: a soft band in the card type's colour (--run: the type, or the accent for a
-   card without one) travels along the permanent frame. A conic gradient turns and
-   is masked to the frame; the glow sits on the wrapper, since a filter on the masked layer would be
-   masked away with it. */
-@property --comet { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-.run-light { position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; filter: drop-shadow(0 0 9px color-mix(in srgb, var(--run) 75%, transparent)); }
-.run-light::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 2px;
-  background: conic-gradient(from var(--comet), transparent 0 50%, color-mix(in srgb, var(--run) 35%, transparent) 64%, color-mix(in srgb, var(--run) 52%, white) 80%,
-              color-mix(in srgb, var(--run) 35%, transparent) 94%, transparent 100%);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  animation: comet 4s linear infinite; }
-@keyframes comet { to { --comet: 360deg; } }
-.card { --run: var(--accent); } .card.t-story { --run: var(--t-story); } .card.t-bug { --run: var(--t-bug); } .card.t-issue { --run: var(--t-issue); } .card.t-task { --run: var(--t-task); }
-.card:has(> .run-light) {border-color:var(--run)}
-/* Without motion the light stands still as a frame in the type colour with a soft glow. */
+.card:has(> .run-light) { border-color: var(--tc, var(--accent)); }
+.run-light { position: absolute; inset: -1px 4px auto; height: 3px; overflow: hidden; border-radius: 2px; pointer-events: none; color: var(--tc, var(--accent)); }
+.run-light::before { content: ""; display: block; width: 45%; height: 100%;
+  background: linear-gradient(90deg, transparent, currentColor 45%, color-mix(in srgb, currentColor 45%, white) 75%, transparent);
+  animation: card-sweep 2.4s ease-in-out infinite; }
+@keyframes card-sweep { from { transform: translateX(-100%); } 90%, to { transform: translateX(225%); } }
 @media (prefers-reduced-motion: reduce) {
-  .run-light { display: none; } .run-light::before { animation: none; }
-  .card:has(> .run-light) { border-color: var(--run); box-shadow: 0 0 0 1px var(--run), 0 0 12px -2px var(--run); }
+  .run-light::before { animation: none; width: 100%; background: currentColor; }
 }
 @media (forced-colors: active) { .run-light { display: none; } }
 .jr-type { color: var(--tc, var(--muted)); align-self: start; padding-top: 2px; }
@@ -339,18 +331,16 @@ body[data-density=compact] .card :is(.c-path,.c-crew,.c-by,.agent,.cost) {displa
 .c-path .row > small { width: 13px; font: 700 10px var(--mono); color: var(--faint); }
 .c-path .more { font-size: 11px; color: var(--warn); }
 .visit, .member { flex: none; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; border: 1.5px solid transparent; color: var(--muted); }
-.visit svg.i, .member svg.i { width: 12px; height: 12px; }
+.visit svg.i, .member svg.i { width: 14px; height: 14px; stroke-width: 1.7; }
 .member { width: 20px; height: 20px; border-radius: 50%; }
-:is(.visit, .member).ok { color: var(--good); background: var(--good-soft); }
+:is(.visit, .member).ok { color: var(--card-ok); }
+.visit.ok { background: color-mix(in srgb, var(--card-ok) 10%, transparent); }
 :is(.visit, .member).back { color: var(--warn); background: var(--warn-soft); border-color: var(--warn); }
-/* A running mark pulses its colours, not its opacity: a small element fading in and out gets a layer
-   of its own, whose edges show stray coloured pixels on a scaled display. */
-:is(.visit, .member).run { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); animation: mark-beat 1.4s ease-in-out infinite; }
-@keyframes mark-beat { 50% { color: color-mix(in srgb, var(--accent) 45%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); background: transparent; } }
+:is(.visit, .member).run { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 :is(.visit, .member).ask { color: var(--warn); background: var(--warn-soft); border-color: var(--warn); }
 :is(.visit, .member).stop { color: var(--stop); background: var(--stop-soft); border-color: var(--stop); }
 :is(.visit, .member).halt { border-color: var(--muted); border-style: dashed; }
-:is(.visit, .member).todo { color: var(--faint); border-color: var(--line-strong); border-style: dashed; opacity: .7; }
+:is(.visit, .member).todo { color: var(--faint); border: 1px solid var(--line); opacity: .85; }
 .c-crew { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 7px; padding: 6px 8px; border-radius: 6px; background: var(--sunken); }
 .c-crew small { margin-right: 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
 .c-now { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
@@ -525,7 +515,7 @@ a.pill { text-decoration: none; } a.pill:hover { color: var(--accent); border-co
 
 @media (prefers-reduced-motion: reduce) {
   .lane-head .count.bump { transform: none; }
-  .runs .st.running, .av.wait, :is(.visit, .member).run, .card.moved, .jpt.now .dot, .route .rail.now, .g-bar.running, :is(.job-row.running, .job-row.asks, .card.asks)::after, :is(.card:has(> .run-light), .job-row.running) .c-state i, .board-row-head .c-state.on i { animation: none; }
+  .runs .st.running, .av.wait, .card.moved, .jpt.now .dot, .route .rail.now, .g-bar.running, :is(.job-row.running, .job-row.asks)::after, .card.asks .c-state i, .job-row.running .c-state i, .board-row-head .c-state.on i { animation: none; }
   .card { transition: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }

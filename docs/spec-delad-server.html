@@ -117,6 +117,9 @@ li[id] { scroll-margin-top:78px }
 </ol>
 <blockquote>Läs docs/spec-delad-server.html#nasta-session. Jag har kollat bygget och provat Kugg på den andra datorn. Fråga hur det gick. Sammanfatta sedan öppna frågor i #beslut, börja med lagring, streaming och pollning. Vilka problem löser förslagen, vad kostar de och vad behöver vi mäta? Vi ska diskutera innan vi ändrar arkitekturen.</blockquote>
 <p>Detta är den gemensamma planfilen. Håll <a href="#beslut">frågelistan</a> aktuell här. När en fråga är avgjord, ersätt den med beslut, datum, motiv och länk till verifieringen. <a href="#historik">Historiken</a> bevarar tidigare alternativ.</p>
+<h3 id="kortstil">Kort på tavlan · 16 december 2026</h3>
+<p>Klara steg och agenter visas i salviagrönt. En ljuslinje i överkant visar arbete och bara statuspunkten pulserar vid <code>needs you</code>. Vid minskad rörelse är markeringarna stilla. Avvisade kort är röda och avbrutna kort behåller sin vanliga bakgrund. Knappar och kortlayout är oförändrade.</p>
+<p>Kontrollerat i WebKit på Mac med ljust och mörkt tema vid 390 och 1 546 pixlar. Före push återstår hela webbläsarsviten på den committade versionen.</p>
 <h3 id="webblasartest">Webbläsartester · 16 december 2026</h3>
 <p>Lokalt körs Playwright WebKit på Mac, Edge på Windows och Chrome på Linux. Mac behöver ingen Edge-installation. I GitHub Actions körs Chrome på Ubuntu. Före publicering från <code>main</code> måste även fem WebKit-prov på macOS gå igenom. Versionstaggar och manuellt vald full kontroll kör hela båda sviterna. Se <a href="../README.md#run-the-tests">testkommandon</a>.</p>
 <p>Sju riktade WebKit-prov gick igenom lokalt, inklusive fokus efter stängd dialog, mobilvy, redigering och omordning. De fem WebKit-proven inför publicering gick också igenom med GitHub Actions miljöflagga på Mac. Linux-kontrollen av två sökvägar till samma Chrome använde simulerade kommandon.</p>

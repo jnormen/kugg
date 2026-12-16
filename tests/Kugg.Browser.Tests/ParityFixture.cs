@@ -96,21 +96,38 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         await page.EvaluateAsync("draw()");
         await CheckHeightAsync(true);
         await DefineAsync("""
-        repo.jobs = [entry]
+        const closedEntry = decision => ({live:false, job:{...job, id:decision, decision, stage:'rejected',
+          workflow:{...flow, stepName:null}, ended:job.updated, actions:[]}})
+        repo.jobs = [entry, closedEntry('rejected'), closedEntry('cancelled')]
         job.stage = 'needs-human'
         job.workflow = {...flow, pausedAt:'review'}
         """);
         await page.EvaluateAsync("draw()");
         await CheckHeightAsync(false);
         await DefineAsync("const root = doc.documentElement, previousTheme = root.getAttribute('data-theme')");
-        foreach (var (theme, orange) in new[] { ("light", "rgb(196, 65, 0)"), ("dark", "rgb(255, 106, 16)") })
+        await DefineAsync("""
+        const rejectedCard = doc.querySelector('.card[data-job="rejected"]'), cancelledCard = doc.querySelector('.card[data-job="cancelled"]')
+        const styleOf = el => page.getComputedStyle(el)
+        """);
+        await CheckAsync("cancelledCard.querySelector('.c-end').textContent.includes('cancelled')", true, "missing step name keeps the cancellation label");
+        foreach (var (theme, orange, red, sage) in new[]
+        {
+            ("light", "rgb(196, 65, 0)", "rgb(174, 35, 35)", "rgb(62, 112, 89)"),
+            ("dark", "rgb(255, 106, 16)", "rgb(255, 144, 144)", "rgb(142, 185, 163)")
+        })
         {
             await page.EvaluateAsync("theme => root.setAttribute('data-theme', theme)", theme);
             const string lane = "doc.querySelector('.lane.emphasis.attention')";
             await CheckAsync($"page.getComputedStyle({lane}.querySelector('h2')).color", orange, theme + " Needs you heading");
             await CheckAsync($"page.getComputedStyle({lane}.querySelector('.count')).backgroundColor", orange, theme + " attention count");
+            await CheckAsync("styleOf(rejectedCard.querySelector('.c-state')).color", red, theme + " rejected status");
+            await CheckAsync("styleOf(rejectedCard).backgroundColor !== styleOf(cancelledCard).backgroundColor", true, theme + " rejection has a distinct fill");
+            await CheckAsync("styleOf(cancelledCard.querySelector('.c-state')).color === styleOf(cancelledCard.querySelector('.c-id')).color", true, theme + " cancellation stays neutral");
+            await CheckAsync("styleOf(doc.querySelector('.c-path .visit.ok')).color", sage, theme + " completed step");
+            await CheckAsync("styleOf(doc.querySelector('.c-crew .member.ok')).color", sage, theme + " completed agent");
         }
         await DefineAsync("""
+        repo.jobs = [entry]
         if (previousTheme === null) root.removeAttribute('data-theme')
         else root.setAttribute('data-theme', previousTheme)
         job.stage = 'review'
@@ -122,7 +139,7 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         const anim = (selector, pseudo) => page.getComputedStyle(card.querySelector(selector), pseudo).animationName
         const animations = [anim('.c-path .visit.run'), anim('.c-crew .member.run')]
         """);
-        await CheckAsync("animations", new[] { reduced ? "none" : "mark-beat", reduced ? "none" : "mark-beat" }, "live pulses");
+        await CheckAsync("animations", new[] { "none", "none" }, "running step and agent icons stay still");
         await DefineAsync("const cost = card.querySelector('.cost').textContent");
         await CheckAsync("cost", "$0.50", "card cost");
         await CheckAsync("doc.querySelector('#kpis .kpi:last-child b').textContent", await page.EvaluateAsync<JsonElement>("cost"), "board spend");

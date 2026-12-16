@@ -8,6 +8,7 @@
     --line: #dededa; --line-strong: #c9c9c4;
     --text: #1b1c1f; --muted: #5e6068; --faint: #656872;
     --accent: #1c54cc; --accent-soft: #ebf1fe; --brand: #e2001a;
+    --card-ok: #3e7059; --card-rejected: #ae2323;
     --good: #0a7d3e; --warn: #c2410c; --stop: #d11a1a; --done: #2563eb; --on-warn: #ffffff;
     /* The same hues as the dark theme, deep enough for white: green, orange for what waits for you
        (yellow does not read on white), red, blue. Status surfaces are light tints of them; the colour is
@@ -29,6 +30,7 @@
     --line: #34353a; --line-strong: #44464c;
     --text: #ececee; --muted: #a5a7af; --faint: #9da2af;
     --accent: #8ca5ff; --accent-soft: rgb(108 140 255 / .12); --brand: #ff3348;
+    --card-ok: #8eb9a3; --card-rejected: #ff9090;
     --good: #1fe07a; --warn: #ffbe0b; --stop: #ff4f4f; --done: #6c8cff; --on-warn: #161719;
     --good-soft: rgb(31 224 122 / .26); --warn-soft: rgb(255 190 11 / .26); --stop-soft: rgb(255 79 79 / .26);
     --attn: #ff6a10; --attn-soft: rgb(255 106 16 / .26);
@@ -46,6 +48,7 @@
       --line: #34353a; --line-strong: #44464c;
       --text: #ececee; --muted: #a5a7af; --faint: #9da2af;
       --accent: #8ca5ff; --accent-soft: rgb(108 140 255 / .12); --brand: #ff3348;
+      --card-ok: #8eb9a3; --card-rejected: #ff9090;
       --good: #1fe07a; --warn: #ffbe0b; --stop: #ff4f4f; --done: #6c8cff; --on-warn: #161719;
       --good-soft: rgb(31 224 122 / .26); --warn-soft: rgb(255 190 11 / .26); --stop-soft: rgb(255 79 79 / .26);
     --attn: #ff6a10; --attn-soft: rgb(255 106 16 / .26);

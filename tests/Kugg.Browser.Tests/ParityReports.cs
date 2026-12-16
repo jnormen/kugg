@@ -116,21 +116,26 @@ internal sealed partial class ParityChecks
           const light = running.querySelector(':scope > .run-light'), probe = document.createElement('i')
           probe.style.color = 'var(--t-story)'; running.append(probe); const story = getComputedStyle(probe).color; probe.remove()
           return {light: light ? getComputedStyle(light, '::before').animationName : 'no light', typed: !!light && getComputedStyle(running).borderTopColor === story,
+            topEdge: light && light.offsetTop <= 0 && light.offsetHeight > 0 && light.offsetHeight <= 3 && light.offsetWidth > running.clientWidth * .9,
             dot: getComputedStyle(running.querySelector('.c-state i')).animationName,
+            waitDot: getComputedStyle(waits.querySelector('.c-state i')).animationName,
             waits: getComputedStyle(waits, '::after').animationName, waitsLight: !!waits.querySelector('.run-light'),
-            stray: others.filter(c => c.querySelector('.run-light') || getComputedStyle(c.querySelector('.c-state i')).animationName !== 'none' || (word(c) === 'stopped' && getComputedStyle(c, '::after').animationName !== 'none')).map(c => c.dataset.job)}
+            stray: others.filter(c => c.querySelector('.run-light') || getComputedStyle(c, '::after').animationName !== 'none' ||
+              (word(c) !== 'needs you' && getComputedStyle(c.querySelector('.c-state i')).animationName !== 'none')).map(c => c.dataset.job)}
         })()
         """, "a running and a waiting card on the board");
-        Assert.Equal(reduced ? "none" : "comet", Text(board, "light"));
+        Assert.Equal(reduced ? "none" : "card-sweep", Text(board, "light"));
         Assert.True(Flag(board, "typed"));
-        Assert.Equal(reduced ? "none" : "dot-pulse", Text(board, "dot"));
-        Assert.Equal(reduced ? "none" : "beat", Text(board, "waits"));
+        Assert.True(Flag(board, "topEdge"));
+        Assert.Equal("none", Text(board, "dot"));
+        Assert.Equal(reduced ? "none" : "dot-pulse", Text(board, "waitDot"));
+        Assert.Equal("none", Text(board, "waits"));
         Assert.False(Flag(board, "waitsLight"));
         Assert.Empty(Strings(board.GetProperty("stray")));
         var continuity = await page.EvaluateAsync<JsonElement>("""
         (() => {
           const card=document.querySelector('#board article:has(.run-light)'),layer=card.querySelector('.run-light'),lane=card.parentElement
-          const animation=()=>layer.getAnimations({subtree:true}).find(a=>a.animationName==='comet')
+          const animation=()=>layer.getAnimations({subtree:true}).find(a=>a.animationName==='card-sweep')
           const original=animation(),started=original?.startTime
           const entries=visible(),current=entries.find(e=>e.repo.id===card.dataset.repo && e.job.id===card.dataset.job)
           const other=entries.find(e=>e.job!==current.job && document.querySelector('#board [data-job="'+e.job.id+'"]'))
@@ -144,7 +149,7 @@ internal sealed partial class ParityChecks
           } finally {current.job.title=a;other.job.title=b;render()}
         })()
         """);
-        Assert.True(continuity.GetBoolean(), "polling preserves the running frame and animation clock");
+        Assert.True(continuity.GetBoolean(), "polling preserves the top line and animation clock");
         await page.EvaluateAsync("""
             const contractCard = visible().find(e => e.job.stage === 'build').job
             contractCard.title = 'Commerce.ReturnNotification /api/returnnotifications/{orderNumber} ' + 'ReturnNotificationDtoListEnvelope'.repeat(5)
