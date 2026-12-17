@@ -3,10 +3,8 @@ const BoardControls = (() => {
   const area = document.querySelector('.board-area')
   const search = document.getElementById('board-search')
   const dialog = document.getElementById('card-actions')
-  const current = document.getElementById('board-current')
-  const actions = document.getElementById('board-actions')
   const controls = [document.getElementById('card-repo').parentElement, document.getElementById('card-density').parentElement, document.getElementById('new-card')]
-  let selected, pendingLink, menuCard, menuState
+  let pendingLink, menuCard, menuState, anchor
 
   function navigate(board, params) {
     dialog.close()
@@ -29,7 +27,7 @@ const BoardControls = (() => {
   function followLink() {
     const target = pendingLink
     pendingLink = null
-    if (locate(target)) openDrawer(target.repo, target.job, actions)
+    if (locate(target)) openDrawer(target.repo, target.job, search)
     else $('board-total').textContent = 'Card no longer available'
   }
 
@@ -37,7 +35,7 @@ const BoardControls = (() => {
     boardFocus = null
     lastBoard = null
     render()
-    if (search.value.trim()) selected?.scrollIntoView({block:'nearest', inline:'nearest'})
+    if (search.value.trim()) area.querySelector('article.card')?.scrollIntoView({block:'nearest', inline:'nearest'})
   }
   function filter(jobs) {
     const query = search.value.trim().toLowerCase()
@@ -55,17 +53,8 @@ const BoardControls = (() => {
     sync()
   }
 
-  function select(card) {
-    selected = card
-    current.hidden = actions.hidden = !card
-    if (!card) { current.textContent = ''; return }
-    const title = '#' + card.dataset.job.split('-')[0] + '  ' + card.querySelector('.open-btn').textContent
-    if (current.textContent !== title) current.textContent = title
-    current.title = 'Open ' + title
-  }
-
   // A live update can replace a control, move the card or withdraw the action.
-  // Never send a choice made against one card to the next selected card.
+  // Never send a choice made against one card to a different card.
   function state(card) {
     const {repo, job} = card.dataset
     const entry = locate({repo, job})
@@ -77,16 +66,31 @@ const BoardControls = (() => {
   }
   function sync() {
     if (dialog.open && (!menuCard.isConnected || state(menuCard) !== menuState)) dialog.close()
-    select(area.querySelector('article.lit') || (selected?.isConnected && selected)
-      || area.querySelector('article.asks') || area.querySelector('article.card'))
   }
 
-  current.onclick = () => selected?.querySelector('.open-btn').click()
-  actions.onclick = () => show(selected, actions)
-  document.addEventListener('focusin', e => {
-    const card = e.target.closest('.board-area article.card')
-    if (card && !dialog.open) select(card)
+  area.addEventListener('contextmenu', event => {
+    const card = event.target.closest('article.card')
+    if (!card || event.target.closest('a, input, textarea')) return
+    event.preventDefault()
+    const {clientX:x, clientY:y} = event
+    show(card, card.querySelector('.c-actions'), x || y ? {x, y} : null)
   })
+
+  function positionMenu() {
+    if (!dialog.open) return
+    const view = window.visualViewport
+    const left = view?.offsetLeft || 0, top = view?.offsetTop || 0
+    const right = left + (view?.width || innerWidth), bottom = top + (view?.height || innerHeight)
+    const gap = 10
+    dialog.style.maxHeight = Math.max(0, bottom - top - 2*gap) + 'px'
+    const {width, height} = dialog.getBoundingClientRect()
+    const x = anchor.x + width > right - gap && anchor.right - width >= left + gap ? anchor.right - width : anchor.x
+    const y = anchor.y + height > bottom - gap && anchor.top - height >= top + gap ? anchor.top - height : anchor.y
+    dialog.style.left = Math.max(left + gap, Math.min(x, right - gap - width)) + 'px'
+    dialog.style.top = Math.max(top + gap, Math.min(y, bottom - gap - height)) + 'px'
+  }
+  window.addEventListener('resize', positionMenu)
+  window.visualViewport?.addEventListener('resize', positionMenu)
   const list = document.getElementById('actions-list')
   const query = document.getElementById('actions-search')
   query.oninput = () => {
@@ -107,15 +111,14 @@ const BoardControls = (() => {
     if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) dialog.close()
   }
 
-  function show(card, opener) {
+  function show(card, opener, point) {
     if (!card?.isConnected) return
-    select(card)
     menuCard = card
     menuState = state(card)
     const {repo, job} = card.dataset
     const entry = locate({repo, job})
     if (!menuState) return
-    $('actions-title').textContent = current.textContent
+    $('actions-title').textContent = '#' + job.split('-')[0] + '  ' + entry.job.title
     list.replaceChildren()
     query.value = ''
     function add(mark, label, run, keepOpen = false) {
@@ -153,7 +156,7 @@ const BoardControls = (() => {
       if (DEMO_MODE) url.pathname = '/demo'
       url.hash = 'view-boards?' + new URLSearchParams({repo, job})
       button.dataset.label = 'Copy card link'
-      copyToClipboard(url.href, button)
+      once(button, () => copyToClipboard(url.href, button))
     }, true)
     const stop = card.querySelector('.c-stop')
     if (stop && !stop.disabled) add(actionIcon('stop'), stop.textContent, () => card.querySelector('.c-stop')?.click()).className = 'stop-action'
@@ -162,7 +165,14 @@ const BoardControls = (() => {
     empty.hidden = true
     list.append(empty)
     opener.focus({preventScroll:true})
+    const box = opener.getBoundingClientRect()
+    anchor = point ? { ...point, right:point.x, top:point.y }
+      : {x:box.left, right:box.right, y:box.bottom + 5, top:box.top - 5}
+    // Keep the on-screen keyboard out of the way until a touch user chooses Search.
+    query.autofocus = !matchMedia('(pointer: coarse)').matches
     dialog.showModal()
+    positionMenu()
+    dialog.scrollTop = 0
   }
   return {navigate, filter, refresh, sync, show}
 })()

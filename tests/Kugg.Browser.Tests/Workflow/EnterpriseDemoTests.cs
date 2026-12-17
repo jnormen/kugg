@@ -6,6 +6,98 @@ namespace Kugg.Browser.Tests;
 
 public sealed class EnterpriseDemoTests(BrowserFixture browser)
 {
+    private static Task<Card> NextStop(WorkflowWorkspace ws, int after = 0) =>
+        WorkflowWorkspace.WaitForAsync(async () =>
+        {
+            foreach (var board in await ws.BoardsAsync())
+            {
+                var entry = board.Jobs.SingleOrDefault();
+                if (entry == null || entry.Live || entry.Job.Workflow!.Visit <= after) continue;
+                Assert.True(entry.Job.Stage != "failed", entry.Job.Note);
+                if (entry.Job.Stage is "needs-human" or "merged" or "rejected") return entry.Job;
+            }
+            return null;
+        }, "the card to finish or ask for help", seconds: 100, pollMilliseconds: 350);
+
+    [Theory]
+    [InlineData("bug-factory", "Standalone enterprise greeting", "bug", "merged")]
+    [InlineData("ux-factory", "Fast standalone enterprise greeting", "story", "needs-human")]
+    public async Task SpecialistIntakeClassifiesAndRunsWithoutAnOrchestrator(string templateId, string request, string type, string stage)
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        var created = await ws.PostAsync("/api/board-editor/create", new
+        {
+            repository = ws.Source.RepositoryId, id = "studio", name = "Studio", template = true, templateId
+        });
+        Assert.True(created.Status == HttpStatusCode.OK, created.Text);
+        var board = await ws.BoardAsync("studio");
+        var card = await ws.RunAsync(board.Id, request, auto: true);
+        Assert.True(card.Stage == stage, card.Note);
+        Assert.Equal(type, card.Type);
+        Assert.Equal("studio", Assert.Single(card.BoardVersions.Keys));
+        Assert.DoesNotContain(card.Steps, step => step.Step == "dispatcher");
+        if (type == "bug")
+        {
+            Assert.Equal(2, card.Steps.Count(s => s.Step == "fixer"));
+            Assert.Contains(card.Steps, step => step.Step == "merge");
+        }
+        else
+        {
+            Assert.Equal("present", card.Workflow!.PausedAt);
+            Assert.DoesNotContain(card.Steps, step => step.Step == "pr-create");
+        }
+    }
+
+    [Fact]
+    public async Task UnclearWorkWaitsForScopeThenForVisualFeedbackEvenOnAuto()
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
+        var started = await ws.StartAsync(ws.Source.Id, "Fast UX enterprise greeting", auto: true);
+        Assert.True(started.Status == HttpStatusCode.Accepted, started.Text);
+        var question = await NextStop(ws);
+        Assert.Equal("triage", question.Workflow!.PausedAt);
+        Assert.Equal(HttpStatusCode.Accepted, await ws.SubmitAsync(ws.Source.Id, question, "Add a greeting screen."));
+        var preview = await NextStop(ws, question.Workflow.Visit);
+        Assert.Equal("present", preview.Workflow!.PausedAt);
+        Assert.Equal("ux-factory", preview.Workflow.CurrentWorkspace);
+        Assert.DoesNotContain(preview.Steps, s => s.Step == "pr-create");
+
+        const string board = "demo-workspace/ux-factory";
+        await using var context = await browser.NewContextAsync(width: 1440);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");
+        await page.Locator($"[data-row='{board}'] .card [data-reply]").ClickAsync();
+        var images = page.Locator(".card-preview img");
+        await Expect(images).ToHaveCountAsync(2);
+        await page.WaitForFunctionAsync("() => [...document.querySelectorAll('.card-preview img')].every(i => i.naturalWidth > 0)");
+        await page.SetViewportSizeAsync(390, 844);
+        await Expect(images.Last).ToBeVisibleAsync();
+        Assert.True(await images.EvaluateAllAsync<bool>("items => items.every(i => i.getBoundingClientRect().right <= innerWidth)"));
+        foreach (var file in new[] { "../feature.md", "../previews/before.png", "remote.svg" })
+            Assert.Equal(HttpStatusCode.NotFound, (await ws.GetAsync("/api/card-preview",
+                ("repo", board), ("job", preview.Id), ("file", file))).Status);
+
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await ws.GetAsync("/api/card-preview",
+            ("repo", board), ("job", preview.Id), ("file", "invalid.png"))).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await ws.GetAsync("/api/card-preview",
+            ("repo", ws.Source.Id), ("job", preview.Id), ("file", "before.png"))).Status);
+
+        var feedback = await ws.PostAsync("/api/workspace/answer", new
+        {
+            workspace = board, job = preview.Id, visit = preview.Workflow.Visit, answer = "Use a full stop.", rework = true
+        });
+        Assert.Equal(HttpStatusCode.Accepted, feedback.Status);
+        var revised = await NextStop(ws, preview.Workflow.Visit);
+        Assert.Equal("present", revised.Workflow!.PausedAt);
+        foreach (var member in new[] { "designer", "visual", "journey", "presenter" })
+            Assert.Equal(2, revised.Steps.Count(s => s.Step == member));
+        Assert.DoesNotContain(revised.Steps, s => s.Step == "pr-create");
+        Assert.Equal(HttpStatusCode.Accepted, await ws.SubmitAsync(board, revised));
+        var done = await NextStop(ws, revised.Workflow.Visit);
+        Assert.Equal("merged", done.Stage);
+        Assert.Equal("Hello.", File.ReadAllText(Path.Combine(ws.Repo, "greeting.txt")).Trim());
+    }
+
     [Theory]
     [InlineData("Fast enterprise greeting", "story")]
     [InlineData("Unclear enterprise greeting", "bug")]
@@ -17,19 +109,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         Assert.True(started.Status == HttpStatusCode.Accepted, started.Text);
         var id = started.Text.Trim() + "~orchestrator";
 
-        Task<Card> NextStop(int after = 0) => WorkflowWorkspace.WaitForAsync(async () =>
-        {
-            foreach (var board in new[] { "orchestrator", "bug-factory", "dark-factory" })
-            {
-                var entry = (await ws.BoardAsync(board)).Jobs.SingleOrDefault();
-                if (entry == null || entry.Live || entry.Job.Workflow!.Visit <= after) continue;
-                Assert.True(entry.Job.Stage != "failed", entry.Job.Note);
-                if (entry.Job.Stage is "needs-human" or "merged" or "rejected") return entry.Job;
-            }
-            return null;
-        }, "the card to finish or ask for help", seconds: 100, pollMilliseconds: 350);
-
-        var card = await NextStop();
+        var card = await NextStop(ws);
         if (type == "bug")
         {
             Assert.Equal("needs-human", card.Stage);
@@ -46,7 +126,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
             await Expect(waiting.Locator("[data-reply]")).ToBeVisibleAsync();
             Assert.Equal(HttpStatusCode.Accepted, await ws.SubmitAsync("demo-workspace/bug-factory", card, "Hello."));
             await Expect(waiting).ToHaveCountAsync(0);
-            card = await NextStop(card.Workflow.Visit);
+            card = await NextStop(ws, card.Workflow.Visit);
         }
         Assert.Equal("merged", card.Stage);
         Assert.Equal(id, card.Id);
@@ -64,6 +144,11 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         {
             Assert.DoesNotContain("bug-factory", card.BoardVersions.Keys);
             Assert.Contains(card.Events, e => e.StepId == "spec" && e.Outcome == "READY_TO_BUILD");
+            Assert.Equal(["CHANGES", "PASS"], card.Steps.Where(s => s.Step == "critic").Select(s => s.Outcome));
+            Assert.Equal(2, card.Steps.Count(s => s.Step == "spec-writer"));
+            var criterion = Assert.Single(card.CardFields!.Single(f => f.Id == "acceptance").Scenarios!);
+            Assert.Equal("AC-1", criterion.Id);
+            Assert.Contains("final character must be a period", criterion.Then);
             Assert.Contains(card.Steps, s => s.Step == "builder");
         }
         else
@@ -138,7 +223,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
 
         Assert.Contains(card.Events, e => e.StepId == "triage" && e.Outcome == "STORY");
         Assert.Contains(card.Events, e => e.StepId == "gate" && e.Outcome == "DOCS_ONLY" && e.Destination == "pr");
-        Assert.Equal(["intake", "dispatcher", "spec-writer", "builder", "checks", "pr-create", "approver", "merge"], card.Steps.Select(s => s.Step));
+        Assert.Equal(["intake", "dispatcher", "spec-writer", "critic", "builder", "checks", "pr-create", "approver", "merge"], card.Steps.Select(s => s.Step));
     }
 
     [Fact]
@@ -149,7 +234,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");
         var rows = page.Locator("#board .board-row");
-        await Expect(rows).ToHaveCountAsync(3);
+        await Expect(rows).ToHaveCountAsync(4);
 
         var colours = new HashSet<string>();
         foreach (var row in await rows.AllAsync())
@@ -161,17 +246,21 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
                 await Expect(column).ToHaveCSSAsync("background-color", background);
             await Expect(row.Locator(".lane[aria-label='Needs you']")).Not.ToHaveCSSAsync("background-color", background);
         }
-        Assert.Equal(3, colours.Count);
+        Assert.Equal(4, colours.Count);
 
         var rejected = rows.Locator(".lane[aria-label='Rejected']");
         var done = rows.Locator(".lane[aria-label='Done']");
         await Expect(rejected).ToHaveCSSAsync("--tint", "#000000");
-        await Expect(done).ToHaveCSSAsync("--tint", "#000000");
+        await Expect(done).ToHaveCountAsync(2);
         var finalBackground = await rejected.EvaluateAsync<string>("el => getComputedStyle(el).backgroundColor");
         Assert.DoesNotContain(finalBackground, colours);
-        await Expect(done).ToHaveCSSAsync("background-color", finalBackground);
         await Expect(rejected.Locator(".lane-head .ico")).ToHaveCSSAsync("color", "rgb(255, 79, 79)");
-        await Expect(done.Locator(".lane-head .ico")).ToHaveCSSAsync("color", "rgb(108, 140, 255)");
+        foreach (var column in await done.AllAsync())
+        {
+            await Expect(column).ToHaveCSSAsync("--tint", "#000000");
+            await Expect(column).ToHaveCSSAsync("background-color", finalBackground);
+            await Expect(column.Locator(".lane-head .ico")).ToHaveCSSAsync("color", "rgb(108, 140, 255)");
+        }
     }
 
     [Fact]
@@ -182,8 +271,8 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");
         var rows = page.Locator("#board .board-row");
-        await Expect(rows.Locator(".board-row-head h2")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory"]);
-        await Expect(rows.Last.Locator(".board-row-head")).ToBeInViewportAsync();
+        await Expect(rows.Locator(".board-row-head h2")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory", "UX Factory"]);
+        await Expect(rows.Nth(2).Locator(".board-row-head")).ToBeInViewportAsync();
         await Expect(rows.First.Locator(".board-summary")).ToContainTextAsync("0 cards");
         await rows.First.Locator(".board-name").ClickAsync();
         await Expect(rows.First.Locator("[data-fold]")).ToHaveAttributeAsync("aria-expanded", "false");
@@ -191,7 +280,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await Expect(rows.First.Locator("[data-fold]")).ToHaveAttributeAsync("aria-expanded", "false");
         await rows.First.Locator("[data-fold]").PressAsync("Enter");
         await Expect(rows.First.Locator("[data-fold]")).ToBeFocusedAsync();
-        await Expect(rows.Locator("[aria-label='Needs you']")).ToHaveCountAsync(3);
+        await Expect(rows.Locator("[aria-label='Needs you']")).ToHaveCountAsync(4);
         await Expect(rows.Locator(".lane-trigger")).ToHaveCountAsync(1);
         foreach (var width in new[] { 1440, 390 })
         {
@@ -224,7 +313,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         var template = form.Locator("[name=template]");
         await Expect(template).ToHaveValueAsync("dark-factory");
         await template.SelectOptionAsync("enterprise");
-        await Expect(form.Locator("[data-boards] input:checked")).ToHaveCountAsync(3);
+        await Expect(form.Locator("[data-boards] input:checked")).ToHaveCountAsync(4);
         await Expect(form.Locator("[name=replace]")).ToBeVisibleAsync();
         await form.GetByRole(AriaRole.Button, new() { Name = "Save workspace" }).ClickAsync();
         await Expect(form).ToBeVisibleAsync();
@@ -232,19 +321,19 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await form.Locator("[name=replace]").CheckAsync();
         await form.GetByRole(AriaRole.Button, new() { Name = "Save workspace" }).ClickAsync();
         await Expect(page.Locator("[data-workspace=demo-workspace]")).ToContainTextAsync("Inherits from Enterprise");
-        await Expect(page.Locator(".ws-row:has([data-edit-board]) .ws-name")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory"]);
-        await Expect(page.Locator(".ws-link-state")).ToHaveTextAsync(["Inherited", "Inherited", "Inherited"]);
+        await Expect(page.Locator(".ws-row:has([data-edit-board]) .ws-name")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory", "UX Factory"]);
+        await Expect(page.Locator(".ws-link-state")).ToHaveTextAsync(["Inherited", "Inherited", "Inherited", "Inherited"]);
         await edit.ClickAsync();
         await Expect(template).ToHaveValueAsync("enterprise");
         await form.Locator("[name=inherit]").UncheckAsync();
         await Expect(form.Locator("[name=importBoard] [value=enterprise]")).ToHaveCountAsync(0);
         await form.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
-        await Expect(page.Locator("[data-edit-board]")).ToHaveCountAsync(3);
+        await Expect(page.Locator("[data-edit-board]")).ToHaveCountAsync(4);
         await page.Locator("[data-monitor='boards']").First.ClickAsync();
-        await Expect(page.Locator("#board .board-row-head h2")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory"]);
+        await Expect(page.Locator("#board .board-row-head h2")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory", "UX Factory"]);
         await Expect(page.Locator("#board .lane-trigger")).ToHaveCountAsync(1);
         await page.ReloadAsync();
-        await Expect(page.Locator("#board .board-row-head h2")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory"]);
+        await Expect(page.Locator("#board .board-row-head h2")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory", "UX Factory"]);
     }
 
     [Fact]
@@ -268,12 +357,12 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await form.Locator("[data-boards] input[value=bug-factory]").UncheckAsync();
         await form.Locator("[type=submit]").ClickAsync();
         var labels = page.Locator(".ws-link-state");
-        await Expect(labels).ToHaveTextAsync(["Inherited", "Independent", "Inherited"]);
+        await Expect(labels).ToHaveTextAsync(["Inherited", "Independent", "Inherited", "Inherited"]);
         await edit.ClickAsync();
-        await Expect(form.Locator("[data-boards] input:checked")).ToHaveCountAsync(2);
+        await Expect(form.Locator("[data-boards] input:checked")).ToHaveCountAsync(3);
         await inherit.UncheckAsync();
         await form.Locator("[type=submit]").ClickAsync();
-        await Expect(labels).ToHaveTextAsync(["Independent", "Independent", "Independent"]);
+        await Expect(labels).ToHaveTextAsync(["Independent", "Independent", "Independent", "Independent"]);
     }
 
     [Fact]
@@ -298,7 +387,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await Expect(form.Locator("[data-preset]")).ToBeVisibleAsync();
         await form.Locator("[type=submit]").ClickAsync();
         var row = page.Locator("[data-workspace=pilot]");
-        await Expect(row).ToContainTextAsync("3 boards");
+        await Expect(row).ToContainTextAsync("4 boards");
         await Expect(row).ToContainTextAsync("Independent");
         var remove = row.Locator("[data-ws-delete]");
         await remove.ClickAsync();

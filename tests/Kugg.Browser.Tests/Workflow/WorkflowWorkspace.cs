@@ -131,7 +131,7 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
     {
         var initial = await WaitForAsync(async () => await BoardsAsync() is { Length: > 0 } boards ? boards : null,
             "the server to create the initial board");
-        Assert.Equal(freshDemo ? new[] { "orchestrator", "bug-factory", "dark-factory" } : ["dark-factory"],
+        Assert.Equal(freshDemo ? new[] { "orchestrator", "bug-factory", "dark-factory", "ux-factory" } : ["dark-factory"],
             initial.Select(board => board.WorkspaceId));
         var source = initial[0];
         if (!alreadyLinked)
@@ -251,7 +251,7 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         }
     }
 
-    private async Task<BoardSnapshot[]> BoardsAsync()
+    internal async Task<BoardSnapshot[]> BoardsAsync()
     {
         if (_server == null) throw new InvalidOperationException("No server has been started.");
         if (_server.HasExited) throw new InvalidOperationException($"Packaged Kugg exited with code {_server.ExitCode}.");

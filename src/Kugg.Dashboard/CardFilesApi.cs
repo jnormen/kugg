@@ -26,6 +26,28 @@ internal sealed partial class CardFilesApi(DashboardContext context)
         return card == null ? Text(404, "Unknown card.") : Json(InsightsTools.Learning(card.Job, DateTimeOffset.UtcNow));
     }
 
+    [GeneratedRegex(@"\A[A-Za-z0-9][A-Za-z0-9_.-]{0,120}\.png\z", RegexOptions.CultureInvariant)]
+    private static partial Regex PreviewName();
+
+    public (int, string, byte[]) ReadPreview(string? repoId, string? jobId, string? file)
+    {
+        var board = context.FindBoard(repoId);
+        if (board == null || string.IsNullOrEmpty(jobId) || file == null || !PreviewName().IsMatch(file))
+            return Text(404, "Unknown preview.");
+        var card = context.Index.CardsOn(board, out var error).FirstOrDefault(c => BoardTools.Reference(board, c) == jobId);
+        if (error != null) return Text(500, error);
+        if (card == null) return Text(404, "Unknown card.");
+        var path = ConfinedFile.Resolve(card.Store.JobsDirectory, $"{card.Job.Id}/previews/{file}");
+        if (path == null) return Text(404, "Unknown preview.");
+        using var stream = File.OpenRead(path);
+        if (stream.Length is < 8 or > RunnerLimits.MaxFileBytes) return Text(413, "Invalid preview size.");
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        if (!bytes.AsSpan(0, 8).SequenceEqual((ReadOnlySpan<byte>)[137, 80, 78, 71, 13, 10, 26, 10]))
+            return Text(415, "Expected PNG.");
+        return (200, "image/png", bytes);
+    }
+
     public (int, string, byte[]) ReadJobFile(string? repoId, string? relativePath)
     {
         var repo = context.FindBoard(repoId);

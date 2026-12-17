@@ -36,3 +36,7 @@ Critique `{{job_dir}}/spec.md` with fresh eyes before the builder invests time i
 ## Set aside
 - <Concerns checked and deliberately left out, with a one-line reason, or "None">
 ```
+
+When assigned a readiness review, apply it before the verdict. Require any material decision,
+dependency and verification method in the agreement itself. ASK for a specific missing owner
+decision or prerequisite. Do not change the agreement as a reviewer.

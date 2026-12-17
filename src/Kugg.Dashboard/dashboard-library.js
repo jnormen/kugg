@@ -369,12 +369,12 @@ const DashboardLibrary = (() => {
       if (tab === 'Quality') {
         showReport()
         if (catalog.scanner) {
-          find('[data-scan]').onclick = () => scanBatch([item])
-          find('[data-scan-all]').onclick = () => scanBatch(items)
+          find('[data-scan]').onclick = e => once(e.currentTarget, () => scanBatch([item]))
+          find('[data-scan-all]').onclick = e => once(e.currentTarget, () => scanBatch(items))
         }
         find('[data-optimize-skill]').onclick = e => once(e.currentTarget,()=>FactoryAgents.optimizeSkill(item))
       }
-      if (find('[data-remove]')) find('[data-remove]').onclick = remove
+      if (find('[data-remove]')) find('[data-remove]').onclick = e => once(e.currentTarget, remove)
       if (find('[data-upload]')) {
         find('[data-upload]').disabled = !!state.scan
         find('[data-upload]').onclick = () => upload(item)
@@ -435,7 +435,7 @@ const DashboardLibrary = (() => {
           <textarea name="body" required spellcheck="false" rows="16"></textarea></label>
         <div role="alert"></div>
         <footer class="lib-actions"><button type="submit" class="btn primary">${buttonLabel('save','Save '+what)}</button>
-          <button type="button" class="btn">Cancel</button></footer></form>`
+          <button type="button" class="btn quiet apart">${buttonLabel('close','Cancel')}</button></footer></form>`
       pane.scrollTop = 0
       const form = find('form'), body = form.elements.body, status = find('[role=alert]')
       let suggested = template('')
@@ -466,20 +466,22 @@ const DashboardLibrary = (() => {
       form.onsubmit = async event => {
         event.preventDefault()
         if (state.busy) return
-        const id = saveId(), scope = saveScope()
-        const copyFrom = !memory && !create && scope !== selected.scope ? selected.scope : null
-        const content = body.value
-        state.busy = form.inert = true
-        status.textContent = ''
-        try {
-          if (memory) await post('/api/workspace/memory',{workspace:board.id,name:id,content,original})
-          else await post('/api/skills/save',{...target(scope),id,file:create ? mainFile : file,content,original,copyFrom})
-          refresh(id,scope,!create && tab === 'Files' ? file : null, copyFrom ? 'Saved copy to ' + scopeName(scope) : 'Saved')
-        } catch (error) {
-          state.busy = form.inert = false
-          status.textContent = error.message
-          status.scrollIntoView({block:'nearest'})
-        }
+        return once(form.querySelector('[type=submit]'), async () => {
+          const id = saveId(), scope = saveScope()
+          const copyFrom = !memory && !create && scope !== selected.scope ? selected.scope : null
+          const content = body.value
+          state.busy = form.inert = true
+          status.textContent = ''
+          try {
+            if (memory) await post('/api/workspace/memory',{workspace:board.id,name:id,content,original})
+            else await post('/api/skills/save',{...target(scope),id,file:create ? mainFile : file,content,original,copyFrom})
+            refresh(id,scope,!create && tab === 'Files' ? file : null, copyFrom ? 'Saved copy to ' + scopeName(scope) : 'Saved')
+          } catch (error) {
+            state.busy = form.inert = false
+            status.textContent = error.message
+            status.scrollIntoView({block:'nearest'})
+          }
+        })
       }
       const firstField = create ? form.elements.name : body
       firstField.focus()
@@ -521,7 +523,7 @@ const DashboardLibrary = (() => {
         <p class="metric-note">${catalog.scanner ? 'Uploads are scanned without model calls. Package names and versions may be sent to OSV.dev.' : 'Security scanner unavailable. See Quality for setup.'}</p>
         <label>Files<input type="file" name="files" multiple required accept="${item ? '.md,.txt,.json,.yaml,.yml,.sh,.ps1,.cs,.ts,.js,.py' : '.md'}"></label>
         <p role="alert"></p><footer><button type="submit" class="btn primary">${buttonLabel('upload','Upload')}</button>
-        <button type="button" class="btn">Cancel</button></footer></form>`
+        <button type="button" class="btn quiet apart">${buttonLabel('close','Cancel')}</button></footer></form>`
       const form = dialog.querySelector('form')
       bindFolder(form)
       function previewUpload() {
@@ -540,19 +542,21 @@ const DashboardLibrary = (() => {
       form.onsubmit = async event => {
         event.preventDefault()
         if (state.busy || !active()) return
-        const scope = item ? item.scope : form.elements.scope.value
-        state.busy = form.inert = true
-        try {
-          const files = await Promise.all([...form.elements.files.files].map(async f => ({name:f.name,content:await f.text()})))
-          const response = await post('/api/skills/upload',{...target(scope),folder:item ? null : folderOf(form) || null,skill:item?.id || null,files})
-          const {uploaded} = await response.json()
-          dialog.close()
-          if (catalog.scanner) scanBatch([...new Set(uploaded.map(f => f.id))].map(id => ({scope,id})))
-          refresh(uploaded[0].id,scope,item ? uploaded[0].file : null,'Uploaded')
-        } catch (error) {
-          state.busy = form.inert = false
-          dialog.querySelector('[role=alert]').textContent = error.message
-        }
+        return once(form.querySelector('[type=submit]'), async () => {
+          const scope = item ? item.scope : form.elements.scope.value
+          state.busy = form.inert = true
+          try {
+            const files = await Promise.all([...form.elements.files.files].map(async f => ({name:f.name,content:await f.text()})))
+            const response = await post('/api/skills/upload',{...target(scope),folder:item ? null : folderOf(form) || null,skill:item?.id || null,files})
+            const {uploaded} = await response.json()
+            dialog.close()
+            if (catalog.scanner) scanBatch([...new Set(uploaded.map(f => f.id))].map(id => ({scope,id})))
+            refresh(uploaded[0].id,scope,item ? uploaded[0].file : null,'Uploaded')
+          } catch (error) {
+            state.busy = form.inert = false
+            dialog.querySelector('[role=alert]').textContent = error.message
+          }
+        })
       }
       document.body.append(dialog)
       dialog.showModal()

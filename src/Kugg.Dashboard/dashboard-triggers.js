@@ -191,11 +191,11 @@ const FactoryTriggers = (() => {
     if (catalog.canTest) find('[data-preview]').onclick = () => test(connection,{connection:spec.connection,...spec.filter})
     find('[data-edit]').onclick = () => editTrigger(catalog,selected,refresh)
     find('[data-yaml]').onclick = () => editTrigger(catalog,selected,refresh,{code:true})
-    find('[data-delete-trigger]').onclick = async () => {
+    find('[data-delete-trigger]').onclick = e => once(e.currentTarget, async () => {
       if (!await confirmAction({title:'Delete ' + spec.name + '?',icon:'trash',yes:'Delete trigger',no:'Cancel',
         html:`<p>Delete this trigger from ${esc(catalog.workspace)}. Its connection and external items stay unchanged. Remove all links from published boards and drafts first.</p>`})) return
       try { await post('trigger-delete',{...ref(selected),name:spec.name}); await refresh() } catch (e) { error(e) }
-    }
+    })
   }
 
   // Reuse a single request while the inspector redraws. Leaving the editor or opening

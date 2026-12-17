@@ -1,14 +1,14 @@
-<p class="lead"><strong>Eval</strong> checks saved evidence locally. Ratings never run a model or change the workflow.</p>
-<p>Select <strong>Evaluate job</strong> in <strong>Jobs</strong> after a run ends or fails. For one step, use <strong>Timeline → Trace → Eval</strong>. Live and demo cards have no Eval action.</p>
+<p class="lead"><strong>Eval</strong> checks saved evidence locally without running a model or changing the workflow.</p>
+<p>Use <strong>Jobs → Evaluate job</strong> for a finished run or <strong>Timeline → Trace → Eval</strong> for one step. Demo cards are excluded.</p>
 <figure><a href="/guide/screenshots/evaluate-action.png"><img alt="A rejected job with Evaluate job on the right, next to the timestamps" src="/guide/screenshots/evaluate-action.png"></a></figure>
 <h2>Read the two checks together</h2>
 <div class="illustrated">
-<div><p><strong>Attempts completed</strong> counts finished attempts marked <code>done</code> out of all tries. <strong>Report match</strong> counts matching receipts out of comparable completed attempts.</p>
-<p>Both passed. Open <strong>View request</strong> to judge the rejection.</p>
+<div><p><strong>Attempts completed</strong> is the share of tries marked <code>done</code>. <strong>Report match</strong> is the share of comparable reports that match their receipts.</p>
+<p>Check the rejection in <strong>View request</strong>.</p>
 </div>
 <figure><a href="/guide/screenshots/evaluate-job.png"><img alt="Whole job evaluation showing both scores, View request, View attempt log and Human ratings" src="/guide/screenshots/evaluate-job.png"></a></figure>
 </div>
-<p class="note">A timeout followed by a successful retry can give <strong>50% Attempts completed</strong> (1 of 2) and <strong>100% Report match</strong> (1 of 1).</p>
+<p class="note">One timeout, then success. <strong>50% Attempts completed</strong> (1/2), <strong>100% Report match</strong> (1/1).</p>
 <details><summary>Which action should I take?</summary>
 <ul>
 <li><strong>Low completion.</strong> Open <strong>View attempt log</strong> for the failed try. Compare the retry. Check timeouts, missing tools and access before changing instructions.</li>

@@ -8,7 +8,7 @@ namespace Kugg.Boards;
 /// </summary>
 internal static class BoardInstaller
 {
-    public static void Create(string repo, string key)
+    public static void Create(string repo, string key, string template = BoardTemplate.Default)
     {
         var workspace = WorkspaceRepos.Join(repo);
         RepositoryWorkspace.ValidateFiles(workspace);
@@ -24,7 +24,7 @@ internal static class BoardInstaller
         Directory.CreateDirectory(staging);
         try
         {
-            StageTemplate(staging, key, profile.HasFrontend);
+            StageTemplate(staging, key, template, profile.HasFrontend);
             File.WriteAllText(Path.Combine(staging, "config.md"), RepoConfig.BoardDefaults);
             var board = BoardDefinition.Load(staging);
             File.WriteAllText(Path.Combine(staging, "README.md"), BoardReadme.Render(board, FlowMap(repo, key)));
@@ -47,15 +47,13 @@ internal static class BoardInstaller
         foreach (var target in KuggSkills.ProjectTargets(repo, launcher)) AddToRepository(repo, target, launcher.Content);
     }
 
-    private static void StageTemplate(string staging, string key, bool frontend)
+    private static void StageTemplate(string staging, string key, string template, bool frontend)
     {
-        foreach (var (target, text) in BoardTemplate.Files(frontend: frontend))
+        foreach (var (target, text) in BoardTemplate.Files(template, frontend: frontend, installedId: key == template ? null : key))
         {
             var path = Path.Combine(staging, target);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var body = target == "board.yaml" && key != "dark-factory"
-                ? text.Replace("id: dark-factory", $"id: {key}").Replace("name: Dark Factory", $"name: '{key}'") : text;
-            File.WriteAllText(path, body);
+            File.WriteAllText(path, text);
         }
     }
 

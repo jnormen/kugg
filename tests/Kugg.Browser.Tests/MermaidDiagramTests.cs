@@ -30,6 +30,21 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
     }
 
     [Fact]
+    public async Task EnterpriseDiagramShowsTheOwnerDecisionBeforePublication()
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/guide/wiki/enterprise-demo");
+        var diagram = page.Locator("#enterprise-demo ~ .diagram").First;
+        await diagram.ScrollIntoViewIfNeededAsync();
+        var svg = diagram.Locator("svg");
+        await Expect(svg).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        foreach (var label in new[] { "ASK", "UX", "Prepare", "Owner reviews screenshots", "Request changes", "Approve" })
+            await Expect(svg).ToContainTextAsync(label);
+        await BrowserLayout.CheckAsync(page, "Enterprise routes", allSizes: true);
+    }
+
+    [Fact]
     public async Task HandbookShowsTheDefaultBoardShortcutAndReturnRoutes()
     {
         await using var context = await browser.NewContextAsync();
@@ -37,7 +52,7 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
         await page.GotoAsync("/guide#default-board-routes");
         var diagram = page.Locator("#default-board-routes ~ .diagram").First;
         await Expect(diagram.Locator("svg")).ToBeVisibleAsync(new() { Timeout = 30_000 });
-        foreach (var label in new[] { "DIRECT_BUILD", "ACCEPT", "REJECT", "OWNER_APPROVAL_REQUIRED", "CHANGES", "BLOCKED", "MERGED" })
+        foreach (var label in new[] { "DIRECT_BUILD", "ACCEPT", "REJECT", "OWNER_APPROVAL_REQUIRED", "Prepare", "CHANGES", "BLOCKED", "MERGED" })
             await Expect(diagram.Locator("svg")).ToContainTextAsync(label);
         await BrowserLayout.CheckAsync(page, "Default board routes", allSizes: true);
         await diagram.ScrollIntoViewIfNeededAsync();

@@ -22,8 +22,8 @@ public sealed partial class FactoryResilienceTests
         var ids = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => NewCardAsync(server, sample)));
         var git = new IntegrationRepo(sample, conflicts);
         foreach (var step in template == "enterprise"
-                     ? new[] { "intake", "triage", "spec", "build", "gate", "acceptance", "review", "docs", "pr" }
-                     : new[] { "intake", "spec", "build", "gate", "acceptance", "review", "docs", "pr" })
+                     ? new[] { "intake", "triage", "spec", "prepare", "build", "gate", "acceptance", "review", "docs", "pr" }
+                     : new[] { "intake", "spec", "prepare", "build", "gate", "acceptance", "review", "docs", "pr" })
         {
             var wave = await Task.WhenAll(ids.Select(_ => Take(server)));
             Assert.Equal(5, wave.DistinctBy(g => g.Card).Count());
@@ -75,7 +75,7 @@ public sealed partial class FactoryResilienceTests
     {
         var outcome = grant.Step switch
         {
-            "intake" => "ACCEPT", "triage" => "TASK", "spec" => "READY_TO_BUILD",
+            "intake" => "ACCEPT", "triage" => "TASK", "spec" => "READY_TO_BUILD", "prepare" => "PASS",
             "build" or "rebuild" or "pr" => "completed",
             "gate" or "recheck" or "acceptance" or "review" => "PASS", "docs" => "UNCHANGED",
             "approve" => await git.Approve(grant.Card),

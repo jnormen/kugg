@@ -63,6 +63,7 @@ public static class FirstStart
                 return;
             }
         }
+        BoardTemplate.UpgradeLinks(ws, templates, revisions);
         WorkspaceTemplates.Apply(ws, templates, revisions);
         AgentExamples.Install(ws, templates);
     }

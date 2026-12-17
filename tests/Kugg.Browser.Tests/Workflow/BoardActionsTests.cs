@@ -7,7 +7,7 @@ public sealed class BoardActionsTests(BrowserFixture browser)
     [Theory]
     [InlineData(390, false)]
     [InlineData(1550, true)]
-    public async Task SearchAndActionsStayOnTheSelectedCard(int width, bool dark)
+    public async Task SearchAndActionsStayOnTheClickedCard(int width, bool dark)
     {
         await using var context = await browser.NewContextAsync(width, dark);
         var page = await context.NewPageAsync();
@@ -17,7 +17,7 @@ public sealed class BoardActionsTests(BrowserFixture browser)
         await Expect(card).ToBeVisibleAsync();
         await search.FillAsync("no match for this title");
         await Expect(page.Locator("#board-total")).ToHaveTextAsync("No matching cards");
-        await Expect(page.Locator("#board-actions")).ToBeHiddenAsync();
+        await Expect(page.Locator(".board-foot,#board-actions,#board-current")).ToHaveCountAsync(0);
         await search.FillAsync("#001");
         await Expect(page.Locator("#board article")).ToHaveCountAsync(1);
         await card.Locator(".c-actions").ClickAsync();
@@ -29,7 +29,10 @@ public sealed class BoardActionsTests(BrowserFixture browser)
         await page.Keyboard.PressAsync("Escape");
         await Expect(menu).ToBeHiddenAsync();
         await Expect(card.Locator(".c-actions")).ToBeFocusedAsync();
-        await page.Locator("#board-actions").ClickAsync();
+        await card.Locator(".open-btn").ClickAsync(new() { Button = MouseButton.Right });
+        await Expect(menu.Locator("#actions-title")).ToContainTextAsync("#001");
+        await Expect(menu.Locator("input")).ToHaveValueAsync("");
+        await BrowserLayout.CheckAsync(page, "right-click menu");
         await menu.GetByText("Read question and respond").ClickAsync();
         await Expect(page.Locator("#d-title")).ToHaveTextAsync("Present factory progress clearly");
         await Expect(page.Locator("[data-tab=conversation]")).ToHaveAttributeAsync("aria-selected", "true");
@@ -41,6 +44,36 @@ public sealed class BoardActionsTests(BrowserFixture browser)
         await Expect(page.Locator(".card.dim").First).ToBeVisibleAsync();
         await page.Locator("#clear-focus").ClickAsync();
         await Expect(page.Locator(".card.dim")).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task ContextMenuFollowsThePointerAndLeavesTheRestOfTheBoardAlone()
+    {
+        await using var context = await browser.NewContextAsync(width: 1550);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-boards");
+        var first = page.Locator("article[data-job^='001-']");
+        var other = page.Locator("article[data-job^='004-']");
+        await first.Locator(".c-actions").FocusAsync();
+        await other.ScrollIntoViewIfNeededAsync();
+        var box = (await other.BoundingBoxAsync())!;
+        var x = box.X + 15;
+        var y = box.Y + 15;
+        await page.Mouse.ClickAsync(x, y, new() { Button = MouseButton.Right });
+        var menu = page.Locator("#card-actions");
+        await Expect(menu.Locator("#actions-title")).ToContainTextAsync("#004");
+        var popup = (await menu.BoundingBoxAsync())!;
+        Assert.InRange(Math.Min(Math.Abs(popup.X - x), Math.Abs(popup.X + popup.Width - x)), 0, 2);
+        Assert.InRange(Math.Min(Math.Abs(popup.Y - y), Math.Abs(popup.Y + popup.Height - y)), 0, 2);
+        await page.Mouse.ClickAsync(5, 5);
+        await Expect(menu).ToBeHiddenAsync();
+        await Expect(page.Locator("#drawer")).ToBeHiddenAsync();
+        Assert.True(await page.Locator("#board").EvaluateAsync<bool>(
+            "el => el.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true}))"));
+        await other.Locator(".c-actions").PressAsync("Enter");
+        await Expect(menu).ToBeVisibleAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(other.Locator(".c-actions")).ToBeFocusedAsync();
     }
 
     [Fact]
@@ -56,7 +89,7 @@ public sealed class BoardActionsTests(BrowserFixture browser)
                 value: { writeText: async url => { window.copied = url } }
             })
             """);
-        await page.Locator("#board-actions").ClickAsync();
+        await page.Locator($"#board article.card[data-job='{job.Id}']").ClickAsync(new() { Button = MouseButton.Right });
         await page.Locator("#card-actions").GetByText("Copy card link").ClickAsync();
         await Expect(page.Locator("#card-actions")).ToContainTextAsync("Copied");
         var link = await page.EvaluateAsync<string>("window.copied");

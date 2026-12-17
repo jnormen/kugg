@@ -113,12 +113,19 @@ function dialogHeading(title, topic, id = '') {
 
 // One request per click: the button shows that it works and ignores further clicks until the
 // request settles.
-async function once(button, work) {
+async function once(button, work, form = null) {
   if (button.getAttribute('aria-busy') === 'true') return
+  // Commands that share a payload must not race each other or accept edits mid-save.
+  const peers = form ? [...form.elements].filter(el => el !== button && !el.disabled) : []
+  for (const control of peers) control.disabled = true
   button.setAttribute('aria-busy', 'true')
   button.disabled = true
   try { return await work() }
-  finally { button.removeAttribute('aria-busy'); button.disabled = false }
+  finally {
+    button.removeAttribute('aria-busy')
+    button.disabled = false
+    for (const control of peers) control.disabled = false
+  }
 }
 
 // The one confirmation for every action that interrupts, removes or publishes something: what happens,
@@ -132,7 +139,7 @@ function confirmAction({title, html, yes, icon, no, tone = 'danger', match}) {
     dialog.setAttribute('aria-labelledby', 'confirm-title')
     dialog.setAttribute('aria-describedby', 'confirm-body')
     dialog.innerHTML = '<form method="dialog"><h2 id="confirm-title"></h2><div id="confirm-body"></div><footer><button class="btn ' + tone + '" value="yes">'
-      + buttonLabel(icon, yes) + '</button><button class="btn" value="no">' + esc(no) + '</button></footer></form>'
+      + buttonLabel(icon, yes) + '</button><button class="btn quiet" value="no">' + buttonLabel('close', no) + '</button></footer></form>'
     dialog.querySelector('h2').textContent = title
     dialog.querySelector('#confirm-body').innerHTML = html
     const form = dialog.querySelector('form'), confirm = form.querySelector('[value=yes]'), cancel = form.querySelector('[value=no]')
@@ -281,7 +288,7 @@ function initMonitor() {
     if (monitorView === 'insights') $('monitor-title').insertAdjacentHTML('beforeend',handbookHelp('metrics'))
     workspacesShown = ''; finishedLimit = 50
     $('monitor-controls').inert=false
-    $('monitor-controls').innerHTML = monitorView === 'insights' ? periodControl() + (DEMO_MODE ? '' : '<button type="button" class="btn" data-optimize>Optimize</button>') : ''
+    $('monitor-controls').innerHTML = monitorView === 'insights' ? periodControl() + (DEMO_MODE ? '' : '<button type="button" class="btn" data-optimize>'+buttonLabel('optimize','Optimize')+'</button>') : ''
     renderMonitor(visible())
     playEntrance()
     if (focus && monitorView!=='boards') (inSettings ? current : $('monitor-title')).focus()
@@ -290,7 +297,8 @@ function initMonitor() {
   // The menu entry of the view a job's page was opened from leads back to that view.
   rail.addEventListener('click',e=>{ if(open && e.target.closest('[data-monitor]')) closeDrawer() })
   $('monitor-controls').onclick = e => {
-    if(e.target.closest('[data-optimize]')) { FactoryAgents.optimize();return }
+    const optimize = e.target.closest('[data-optimize]')
+    if(optimize) return once(optimize, FactoryAgents.optimize)
     const period=e.target.closest('[data-period]')
     if(!period) return
     insightsPeriod=period.dataset.period
@@ -1199,7 +1207,7 @@ function bindOrderedRows(rows,handle,save,focusTarget) {
 }
 
 function workspaceTemplateName(id) {
-  return id.split('-').map(word=>word.charAt(0).toUpperCase()+word.slice(1)).join(' ')
+  return id.split('-').map(word=>word==='ux'?'UX':word.charAt(0).toUpperCase()+word.slice(1)).join(' ')
 }
 
 function workspaceUpdateLabel(ws) {
@@ -1208,8 +1216,8 @@ function workspaceUpdateLabel(ws) {
 }
 
 function workspaceTemplateOptions(ws,creation=false) {
-  const sets=ws?.templateSets??{enterprise:['orchestrator','bug-factory','dark-factory']}
-  return [...Object.keys(sets),...(ws?.availableTemplates??['dark-factory'])].map(id=>{
+  const sets=ws?.templateSets??{enterprise:['orchestrator','bug-factory','dark-factory','ux-factory']}
+  return [...Object.keys(sets),...(ws?.availableTemplates??['dark-factory','bug-factory','ux-factory'])].map(id=>{
     const count=sets[id]?.length||1
     return '<option value="'+esc(id)+'">'+esc(workspaceTemplateName(id))+(creation?' template':'')+' · '+count+(count===1?' board':' boards')+'</option>'
   }).join('')
@@ -1239,7 +1247,7 @@ function openNewWorkspaceDialog(trigger,list) {
     +(copies.length?'<option value="#copy">Copy an existing workspace</option>':'')+'</optgroup></select></label>'
     +'<label hidden><span>Workspace to copy</span><select name="copyFrom">'+copies.map(ws=>'<option value="'+esc(ws.id)+'">'+esc(ws.name)+'</option>').join('')+'</select><small>Your copy is independent. Repositories stay with the original workspace.</small></label>'
     +'<div class="ws-template"><small data-preset></small>'+inheritanceControl()+'</div>'
-    +'<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn">Cancel</button></footer></form>'
+    +'<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn quiet apart">' + buttonLabel('close','Cancel') + '</button></footer></form>'
   const form=dialog.querySelector('form'), status=form.querySelector('[role=status]'), save=form.querySelector('[type=submit]')
   const {storage,repositoryFolder,from,copyFrom,inherit}=form.elements
   const updateStorage=()=>{
@@ -1253,9 +1261,11 @@ function openNewWorkspaceDialog(trigger,list) {
     form.elements.name.required=!open
     copyFrom.closest('label').hidden=open || from.value!=='#copy'
     form.querySelector('.ws-template').hidden=open || from.value.startsWith('#')
-    form.querySelector('[data-preset]').textContent=from.value==='enterprise'
-      ? 'Orchestrator routes requests to Bug Factory or Dark Factory. Both share one review process.'
-      : 'One board handles intake, implementation, review and delivery.'
+    form.querySelector('[data-preset]').textContent=({
+      enterprise:'Orchestrator routes defects to Bug Factory, screens to UX Factory and service work to Dark Factory.',
+      'bug-factory':'Reproduce the problem, fix the cause and verify the original case before delivery.',
+      'ux-factory':'Refine a screen and compare screenshots before you approve publication.'
+    })[from.value] ?? 'One board handles intake, specification, preparation, implementation, review and delivery.'
     updateInheritanceHint(form,repo)
     save.innerHTML=open?buttonLabel('folder','Open workspace'):buttonLabel('plus','Create workspace')
     status.textContent=''
@@ -1307,7 +1317,7 @@ function openRenameDialog(trigger,ws) {
     +'<fieldset><legend>Boards that receive updates</legend><div data-boards></div></fieldset>'
     +'<label class="check" hidden><input type="checkbox" name="replace"><span data-warning></span></label></div></div>'
     +'<label><span>Import board</span><select name="importBoard"><option value="">Keep current boards</option>'+imports.map(id=>'<option value="'+esc(id)+'">'+esc(workspaceTemplateName(id))+'</option>').join('')+'</select></label>'
-    +'<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn">Cancel</button></footer></form>'
+    +'<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn quiet apart">' + buttonLabel('close','Cancel') + '</button></footer></form>'
   const form=dialog.querySelector('form'), status=form.querySelector('[role=status]'), save=form.querySelector('[type=submit]'), id=trigger.dataset.wsRename
   const {name,inherit,template,importBoard,replace}=form.elements
   name.value=trigger.dataset.name
@@ -1378,7 +1388,7 @@ function openRepositoryDialog(trigger,onAdded) {
     +'<label><span data-runner>Repository on an online runner <small>Enter the identity from kugg checkout. This links it to the workspace until removed.</small></span>'
     +'<span data-server>Folder on the Kugg server <small>Enter a Git checkout on the server. If another workspace has it, the link moves here.</small></span>'
     +'<input name="path" required class="mono" spellcheck="false"></label>'
-    +'<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn">Cancel</button></footer></form>'
+    +'<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn quiet apart">' + buttonLabel('close','Cancel') + '</button></footer></form>'
   const form=dialog.querySelector('form'), status=form.querySelector('[role=status]'), save=form.querySelector('[type=submit]')
   const onRunner=()=>runnerMode && form.elements.location.value==='runner'
   function locationChanged() {

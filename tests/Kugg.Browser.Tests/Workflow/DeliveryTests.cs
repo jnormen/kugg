@@ -102,7 +102,7 @@ public sealed class DeliveryTests(BrowserFixture browser)
                 Assert.True(approval.Visit > first.CardFields![1].Visit);
             });
         var steps = first.Steps.Select(s => s.Step).ToHashSet();
-        foreach (var expected in new[] { "intake", "spec-writer", "builder", "checks", "acceptance", "docs", "pr-create", "approver", "merge",
+        foreach (var expected in new[] { "intake", "spec-writer", "critic", "builder", "checks", "acceptance", "docs", "pr-create", "approver", "merge",
             "security", "test", "code", "observability", "health", "accessibility" })
             Assert.Contains(expected, steps);
         Assert.Contains(first.Events, e => e.Outcome == "PASS" && e.StepId == "gate");
@@ -140,7 +140,7 @@ public sealed class DeliveryTests(BrowserFixture browser)
         Assert.True(fast.Stage == "merged", fast.Note);
         Assert.DoesNotContain(fast.Events, e => e.Text.StartsWith("Waiting for a response", StringComparison.Ordinal));
         Assert.Contains(fast.Events, e => e.StepId == "intake" && e.Outcome == "DIRECT_BUILD");
-        Assert.DoesNotContain(fast.Steps, s => s.Step == "spec-writer");
+        Assert.DoesNotContain(fast.Steps, s => s.Step is "spec-writer" or "critic");
         foreach (var member in new[] { "builder", "checks", "acceptance", "security", "approver", "merge" })
             Assert.Contains(fast.Steps, s => s.Step == member);
         Assert.Equal("Hello Direct greeting", File.ReadAllText(Path.Combine(workspace.Repo, "greeting.txt")).Trim());

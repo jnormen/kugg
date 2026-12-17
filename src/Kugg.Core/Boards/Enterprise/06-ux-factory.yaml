@@ -1,0 +1,22 @@
+kind: Board
+board: ux-factory
+id: ux-factory
+spec:
+  id: ux-factory
+  name: UX Factory
+  color: "#54326e"
+  start: spec
+  instructions: ./instructions.md
+  columns: [spec, prepare, build-and-test, review, visual, approve, needs-you, done]
+---
+kind: Column
+board: ux-factory
+id: done
+spec:
+  name: Done
+  description: merged · rejected
+  icon: done
+  color: var(--done)
+  background: "#000000"
+  emptyText: No items
+  states: [merged, rejected, done]

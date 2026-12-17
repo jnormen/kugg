@@ -83,11 +83,9 @@ internal sealed class ParityFixture(IPage page, bool reduced)
     {
         await CheckAsync("doc.querySelector('#alert').hidden", empty, "attention banner visibility");
         var height = await page.EvaluateAsync<int>("doc.documentElement.clientHeight");
-        const string footer = "doc.querySelector('.board-foot').getBoundingClientRect()";
-        await CheckAsync($"{footer}.height > 0", true, "board footer is visible");
-        await CheckAsync("doc.getElementById('board').getBoundingClientRect().bottom",
-            await page.EvaluateAsync<double>($"{footer}.top"), "board meets its footer without a gap or overlap");
-        await CheckAsync($"Math.round({footer}.bottom)", height, "board footer reaches the viewport bottom");
+        await CheckAsync("doc.querySelector('.board-foot') === null", true, "actions belong to cards");
+        await CheckAsync("Math.round(doc.getElementById('board').getBoundingClientRect().bottom)", height,
+            "columns reach the viewport bottom without a gap");
         if (await page.EvaluateAsync<bool>("page.getComputedStyle(doc.getElementById('activity')).display !== 'none'"))
             await CheckAsync("Math.round(doc.getElementById('activity').getBoundingClientRect().bottom)", height, "activity reaches the viewport bottom");
     }

@@ -10,27 +10,54 @@ internal static class BoardTemplate
     internal const string Enterprise = "enterprise";
     internal const string Default = "dark-factory";
 
-    /// <summary>Every file of the template: its path below the board folder, with <c>/</c> between
-    /// the segments, and its text.</summary>
-    private static readonly (string Board, string Path, string Text)[] Packaged = [.. Read(Definitions)];
-    private static readonly Dictionary<string, Dictionary<string, string>> Linked = EnterpriseBoards();
+    private static readonly Dictionary<string, Dictionary<string, string>> Linked = Documents("EnterpriseTemplate/");
+    private static readonly Dictionary<string, Dictionary<string, string>> Standalone = StandaloneBoards();
 
-    // A linked set is one choice. Importing any of its boards alone could leave dangling handoffs.
-    private static Dictionary<string, Dictionary<string, string>> EnterpriseBoards()
+    private static Dictionary<string, Dictionary<string, string>> Documents(string prefix) =>
+        Read(prefix).GroupBy(f => f.Board).ToDictionary(g => g.Key, g => g.ToDictionary(f => f.Path, f => f.Text));
+
+    // Compose only the shipped editions. The editor, snapshots and runner receive ordinary complete YAML.
+    private static Dictionary<string, Dictionary<string, string>> StandaloneBoards()
     {
-        var boards = Read("EnterpriseTemplate/").GroupBy(f => f.Board)
-            .ToDictionary(g => g.Key, g => g.ToDictionary(f => f.Path, f => f.Text));
-        foreach (var (key, files) in boards)
+        var editions = Documents(Definitions);
+        var delivery = editions[Default];
+        var bugs = editions["bug-factory"];
+        foreach (var (path, text) in Linked["bug-factory"])
+            if (path is "columns/diagnose.yaml" or "instructions/verify.md"
+                || path.StartsWith("card-types/", StringComparison.Ordinal))
+                bugs.Add(path, text);
+
+        foreach (var (path, text) in delivery)
+        {
+            editions["ux-factory"].TryAdd(path, text);
+            if (!path.StartsWith("card-types/", StringComparison.Ordinal)
+                && path is not ("steps/spec.yaml" or "steps/prepare.yaml" or "columns/spec.yaml"
+                    or "columns/prepare.yaml" or "instructions/spec.md" or "columns/build-and-test.yaml"))
+                bugs.TryAdd(path, text);
+        }
+        foreach (var (key, files) in Linked)
         {
             files.TryAdd("config.md", RepoConfig.BoardDefaults);
-            // Share delivery definitions with the standalone edition. The entry documents belong
-            // only to that edition. Files explicitly supplied in the set take precedence.
-            foreach (var file in Packaged)
-                if (file.Path is "presentation.md" or "columns/needs-you.yaml" ||
-                    file.Board == key && file.Path is not ("columns/intake.yaml" or "steps/intake.yaml" or "instructions/intake.md"))
-                    files.TryAdd(file.Path, file.Text);
+            files.TryAdd("presentation.md", delivery["presentation.md"]);
+            files.TryAdd("columns/needs-you.yaml", delivery["columns/needs-you.yaml"]);
+            // Enterprise has one intake. The diagnostic board already defines its own handoffs.
+            if (key != Default && key != "ux-factory") continue;
+            foreach (var (path, text) in editions[key])
+                if (path is not ("columns/intake.yaml" or "steps/intake.yaml" or "instructions/intake.md"))
+                    files.TryAdd(path, text);
         }
-        return boards;
+        // Standalone specialists classify at their own intake. In Enterprise the same
+        // fields are supplied by Orchestrator before the card crosses boards.
+        foreach (var key in new[] { "bug-factory", "ux-factory" })
+            foreach (var path in editions[key].Keys.Where(p => p.StartsWith("card-types/", StringComparison.Ordinal)
+                         && p.EndsWith(".yaml", StringComparison.Ordinal)).ToArray())
+            {
+                var type = BoardDefinition.Parse<CardTypeDefinition>(key, path, editions[key][path]);
+                var source = BoardDefinition.Parse<CardTypeDefinition>("orchestrator", path, Linked["orchestrator"][path]);
+                type.Fields[type.Fields.FindIndex(f => f.Id == "title")] = source.Fields.Single(f => f.Id == "title");
+                editions[key][path] = BoardYamlWriter.CardType(type);
+            }
+        return editions;
     }
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Sets { get; } =
@@ -38,6 +65,20 @@ internal static class BoardTemplate
 
     public static IReadOnlyList<string> BoardsOf(string template) =>
         Sets.TryGetValue(template, out var boards) ? boards : [template];
+
+    // A linked dispatcher from an earlier Enterprise release now needs another destination.
+    // Leave independent boards, local documents and explicit selections on existing boards alone.
+    internal static void UpgradeLinks(WorkspaceInfo ws, List<string> templates, Dictionary<string, string> revisions)
+    {
+        const string added = "ux-factory";
+        if (!templates.Contains(Enterprise) || !revisions.TryGetValue("orchestrator", out var previous)
+            || string.IsNullOrEmpty(previous) || revisions.ContainsKey(added)
+            || Workspaces.ListedBoards(ws.Folder).Contains(added)
+            || Directory.Exists(Workspaces.BoardFolder(ws, added))
+            || WorkspaceResources.Files(ws.Folder).Values.SelectMany(docs => docs)
+                .Any(doc => WorkspaceResources.BoardIdOf(doc) == added)) return;
+        revisions.Add(added, "");
+    }
 
     public static IEnumerable<(string Board, Dictionary<string, string> Files)> Materialize(string template, bool demo)
     {
@@ -52,17 +93,19 @@ internal static class BoardTemplate
         yield return (template, standalone);
     }
 
-    public static IReadOnlyList<string> Ids { get; } = [.. Packaged.Where(f => f.Path == "board.yaml").Select(f => f.Board)];
+    public static IReadOnlyList<string> Ids { get; } = [.. Standalone.Keys];
 
-    public static IEnumerable<(string Path, string Text)> Files(string board = Default, string? displayName = null, bool frontend = false)
+    public static IEnumerable<(string Path, string Text)> Files(string board = Default, string? displayName = null, bool frontend = false, string? installedId = null)
     {
         var additions = frontend ? Read("FrontendMembers/").Where(f => f.Board == board).ToDictionary(f => f.Path, f => f.Text) : null;
-        foreach (var file in Packaged.Where(f => f.Board == board))
+        if (!Standalone.TryGetValue(board, out var files)) yield break;
+        foreach (var file in files)
         {
-            var text = file.Path == "board.yaml" && displayName != null ? NamedManifest(file.Text, displayName) : file.Text;
-            if (additions != null && additions.TryGetValue(file.Path, out var document))
-                text = WithMembers(board, file.Path, text, document);
-            yield return (file.Path, text);
+            var text = file.Key == "board.yaml" && (displayName ?? installedId) is { } name
+                ? NamedManifest(file.Value, name, installedId) : file.Value;
+            if (additions != null && additions.TryGetValue(file.Key, out var document))
+                text = WithMembers(board, file.Key, text, document);
+            yield return (file.Key, text);
         }
     }
 
@@ -77,14 +120,14 @@ internal static class BoardTemplate
         return BoardYamlWriter.Step(step);
     }
 
-    private static string NamedManifest(string text, string name)
+    private static string NamedManifest(string text, string name, string? installedId)
     {
         var yaml = new YamlStream();
         yaml.Load(new StringReader(text));
-        ((YamlMappingNode)yaml.Documents.Single().RootNode).Children["name"] = new YamlScalarNode(name);
-        using var writer = new StringWriter { NewLine = "\n" };
-        yaml.Save(writer, assignAnchors: false);
-        return writer.ToString();
+        var root = (YamlMappingNode)yaml.Documents.Single().RootNode;
+        root.Children["name"] = new YamlScalarNode(name);
+        if (installedId != null) root.Children["id"] = new YamlScalarNode(installedId);
+        return WorkspaceResources.DocumentText(yaml);
     }
 
     private static IEnumerable<(string Board, string Path, string Text)> Read(string prefix)

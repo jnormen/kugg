@@ -14,7 +14,7 @@ internal sealed class BoardEditorApi(DashboardContext context)
     private sealed record BoardEditorRequest(string Id, string? Base, BoardModel? Model);
     /// <param name="Repository">The board's owner: a workspace's checkout here, or its folder. Unused with <paramref name="NewWorkspace"/>.</param>
     /// <param name="NewWorkspace">The name of a workspace to make for the board, instead of an existing owner.</param>
-    private sealed record NewBoardRequest(string Repository, string Id, string Name, bool Template, string? Instructions = null, string? NewWorkspace = null);
+    private sealed record NewBoardRequest(string Repository, string Id, string Name, bool Template, string? Instructions = null, string? NewWorkspace = null, string? TemplateId = null);
     private sealed record BoardTextRequest(string Id, string Base, BoardModel Model, string Path, string Text);
     private sealed record DeleteBoardRequest(string Id, string Name, string? RepositoryRoot = null);
 
@@ -130,6 +130,8 @@ internal sealed class BoardEditorApi(DashboardContext context)
     {
         if (request == null || !BoardDefinition.IsId(request.Id) || request.Id.Length > 60 || string.IsNullOrWhiteSpace(request.Name) || request.Name.Length > 100)
             return Text(400, "Give the board a name and an ID of letters, digits, '-' or '_'.");
+        if (request.TemplateId != null && (!request.Template || !BoardTemplate.Ids.Contains(request.TemplateId)))
+            return Text(400, "Choose a standalone board template.");
         if (request.NewWorkspace is { } workspaceName && (string.IsNullOrWhiteSpace(workspaceName) || workspaceName.Length > 100))
             return Text(400, "Give the workspace a name of at most 100 characters.");
         if (request.NewWorkspace != null && context.Index.VisibleWorkspaces != null)
@@ -164,7 +166,8 @@ internal sealed class BoardEditorApi(DashboardContext context)
         try
         {
             var name = request.Name.Trim();
-            var exported = request.Template && BoardDraft.CreateFromTemplate(repo.Path, request.Id, name, request.Instructions);
+            var exported = request.Template && BoardDraft.CreateFromTemplate(repo.Path, request.Id, name, request.Instructions,
+                request.TemplateId ?? BoardTemplate.Default);
             if (!request.Template)
             {
                 BoardDraft.CreateEmpty(repo.Path, request.Id, name, request.Instructions);

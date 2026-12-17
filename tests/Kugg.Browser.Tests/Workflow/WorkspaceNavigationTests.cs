@@ -121,22 +121,41 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         Assert.NotEqual(created.Text, next.Text);
     }
 
-    [Fact]
-    public async Task BoardDeletionRequiresThePublishedNameAndPreservesTheNeighbour()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("bug-factory")]
+    [InlineData("ux-factory")]
+    public async Task BoardDeletionRequiresThePublishedNameAndPreservesTheNeighbour(string? templateId)
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();
         const string id = "demo-workspace/orchard";
         const string name = "Spring harvest";
-        var creation = await workspace.PostAsync("/api/board-editor/create", new
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        if (templateId == null)
         {
-            repository = workspace.Source.RepositoryId, id = "orchard", name, template = false
-        });
-        Assert.Equal(HttpStatusCode.OK, creation.Status);
+            var creation = await workspace.PostAsync("/api/board-editor/create", new
+            {
+                repository = workspace.Source.RepositoryId, id = "orchard", name, template = false
+            });
+            Assert.Equal(HttpStatusCode.OK, creation.Status);
+        }
+        else
+        {
+            await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-editor");
+            await page.Locator("[data-be=new]").ClickAsync();
+            var form = page.Locator("dialog[open]");
+            await form.Locator("[name=name]").FillAsync(name);
+            await form.Locator("[name=id]").FillAsync("orchard");
+            await form.Locator($"[name=from][value='{templateId}']").CheckAsync();
+            await form.Locator("[type=submit]").ClickAsync();
+            await Expect(page.Locator("#be-form h2")).ToContainTextAsync(name);
+            var expected = templateId == "bug-factory" ? "diagnose" : "present";
+            await Expect(page.Locator($"#be-canvas [data-sel='step:{expected}']").First).ToBeAttachedAsync();
+        }
         var folder = workspace.Folder("orchard");
         Assert.Equal(HttpStatusCode.Conflict, (await workspace.PostAsync("/api/board-editor/delete", new { id, name = "orchard" })).Status);
         Assert.True(File.Exists(Path.Combine(folder, "board.yaml")));
-        await using var context = await browser.NewContextAsync();
-        var page = await context.NewPageAsync();
         await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-workspaces");
         await page.Locator($"[data-edit-board='{id}']").ClickAsync();
         await page.Locator("[data-be=delete]").ClickAsync();

@@ -46,8 +46,8 @@ public sealed class TemplateInheritanceTests
             if (scenario is "original" or "legacy")
             {
                 Assert.Equal(["enterprise"], Workspaces.Settings(ws).Templates);
-                Assert.Equal(["orchestrator", "bug-factory", "dark-factory"], Workspaces.Boards(ws));
-                Assert.Equal(3, Workspaces.Inheritance(ws).Count);
+                Assert.Equal(["orchestrator", "bug-factory", "dark-factory", "ux-factory"], Workspaces.Boards(ws));
+                Assert.Equal(4, Workspaces.Inheritance(ws).Count);
             }
             else
             {
@@ -88,7 +88,7 @@ public sealed class TemplateInheritanceTests
             File.Delete(bad);
             WorkspaceSetup.Edit(ws, "New name", Workspaces.FollowTemplateMode, ["enterprise"], null);
             Assert.Null(WorkspaceLoadErrors.Get(ws));
-            Assert.Equal(["orchestrator", "bug-factory", "dark-factory"], Workspaces.Boards(ws));
+            Assert.Equal(["orchestrator", "bug-factory", "dark-factory", "ux-factory"], Workspaces.Boards(ws));
         }
         finally { TestWorkspace.DeleteWorkspace(ws); }
     }
@@ -118,8 +118,8 @@ public sealed class TemplateInheritanceTests
             Assert.Equal(200, status);
             using var response = JsonDocument.Parse(body);
             var row = Assert.Single(response.RootElement.EnumerateArray());
-            Assert.Equal(3, row.GetProperty("boards").GetArrayLength());
-            Assert.Equal(3, row.GetProperty("inheritedBoards").GetArrayLength());
+            Assert.Equal(4, row.GetProperty("boards").GetArrayLength());
+            Assert.Equal(4, row.GetProperty("inheritedBoards").GetArrayLength());
         }
         finally { TestWorkspace.DeleteWorkspace(ws); }
     }
@@ -132,7 +132,7 @@ public sealed class TemplateInheritanceTests
         try
         {
             var template = Workspaces.Inheritance(ws);
-            Assert.Equal(3, template.Count);
+            Assert.Equal(4, template.Count);
             Assert.All(template.Values, version => Assert.Equal(64, version.Length));
             BoardDraft.CreateEmpty(ws.Folder, "custom", "Orchard");
             Workspaces.AddBoard(ws, "custom");
@@ -179,6 +179,32 @@ public sealed class TemplateInheritanceTests
     }
 
     [Fact]
+    public void PreviousLinkedEnterpriseReceivesTheNewDestinationWithItsDispatcher()
+    {
+        using var hold = Workspaces.Exclusive();
+        var ws = WorkspaceSetup.Create(Name(), empty: true);
+        try
+        {
+            Workspaces.SetMode(ws, Workspaces.FollowTemplateMode, ["enterprise"]);
+            Workspaces.RecordRevisions(ws, new()
+            {
+                ["orchestrator"] = "previous", ["bug-factory"] = "previous", ["dark-factory"] = "previous"
+            });
+            FirstStart.Refresh(ws);
+            Assert.Equal(["orchestrator", "bug-factory", "dark-factory", "ux-factory"], Workspaces.Boards(ws));
+            Assert.Equal(64, Workspaces.Inheritance(ws)["ux-factory"].Length);
+            var file = Path.Combine(ws.Folder, "board-ux-factory.yaml");
+            WorkspaceSetup.Edit(ws, ws.Name, Workspaces.FollowTemplateMode, ["enterprise"], null,
+                ["orchestrator", "bug-factory", "dark-factory"]);
+            File.WriteAllText(file, File.ReadAllText(file).Replace("name: UX Factory", "name: Our studio"));
+            FirstStart.Refresh(ws);
+            Assert.DoesNotContain("ux-factory", Workspaces.Inheritance(ws).Keys);
+            Assert.Equal("Our studio", BoardDefinition.Load(Workspaces.BoardFolder(ws, "ux-factory")).Board.Name);
+        }
+        finally { TestWorkspace.DeleteWorkspace(ws); }
+    }
+
+    [Fact]
     public void InvalidLocalYamlCannotPartiallyApplyAnUpdate()
     {
         using var hold = Workspaces.Exclusive();
@@ -211,8 +237,8 @@ public sealed class TemplateInheritanceTests
         try
         {
             WorkspaceSetup.Edit(ws, ws.Name, Workspaces.FollowTemplateMode, ["enterprise"], null,
-                ["orchestrator", "bug-factory", "dark-factory"]);
-            Assert.Equal(["orchestrator", "bug-factory", "dark-factory"], Workspaces.Boards(ws));
+                ["orchestrator", "bug-factory", "dark-factory", "ux-factory"]);
+            Assert.Equal(["orchestrator", "bug-factory", "dark-factory", "ux-factory"], Workspaces.Boards(ws));
             WorkspaceSetup.Edit(ws, ws.Name, Workspaces.FollowTemplateMode, ["enterprise"], null, ["orchestrator", "dark-factory"]);
             var links = Workspaces.Inheritance(ws);
             links["orchestrator"] = "old";
@@ -224,10 +250,10 @@ public sealed class TemplateInheritanceTests
             FirstStart.Refresh(ws);
             Assert.Contains("Owner guidance.", File.ReadAllText(skill));
             Assert.NotEqual("old", Workspaces.Inheritance(ws)["orchestrator"]);
-            Assert.Equal(3, Workspaces.Boards(ws).Count);
+            Assert.Equal(4, Workspaces.Boards(ws).Count);
             WorkspaceSetup.Edit(ws, ws.Name, Workspaces.LocalMode, [], null);
             Assert.Empty(Workspaces.Inheritance(ws));
-            Assert.Equal(3, Workspaces.Boards(ws).Count);
+            Assert.Equal(4, Workspaces.Boards(ws).Count);
             Assert.Equal(root, Workspaces.Find(ws.Id)?.RepositoryRoot);
         }
         finally

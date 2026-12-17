@@ -159,6 +159,12 @@ internal static class WorkspaceResources
             else if (item is YamlScalarNode { Value: { } id } && BoardDefinition.IsId(id))
                 items.Children[index] = kind == "Board" ? new YamlMappingNode { { "file", $"./columns/{id}.yaml" } } : new YamlScalarNode($"./steps/{id}.yaml");
         }
+        return DocumentText(yaml);
+    }
+
+    // Editable files must accept additional fields without opening a second YAML document.
+    internal static string DocumentText(YamlStream yaml)
+    {
         using var buffer = new StringWriter { NewLine = "\n" };
         yaml.Save(buffer, assignAnchors: false);
         var result = buffer.ToString().ReplaceLineEndings("\n");

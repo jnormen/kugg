@@ -31,11 +31,27 @@ public sealed class HandoffTests(BrowserFixture browser)
         await page.GotoAsync(workspace.Url + "/?board=" + Uri.EscapeDataString(sender) + "#view-editor");
         var senderButton = page.Locator($"[data-open-board='{sender}']");
         var receiverButton = page.Locator($"[data-open-board='{receiver}']");
-        await BrowserFixture.DragBeforeAsync(receiverButton, senderButton);
-        await Expect(senderButton.Locator("../preceding-sibling::*[1]")).ToHaveAttributeAsync("data-board", receiver);
-        await receiverButton.ClickAsync();
-        await Expect(receiverButton).ToHaveAttributeAsync("aria-current", "true");
-        await senderButton.ClickAsync();
+        // Change boards before the server can echo the new order. Neither click should move the next target.
+        var releaseMove = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await page.RouteAsync("**/api/workspaces/move", async route =>
+        {
+            await releaseMove.Task;
+            await route.ContinueAsync();
+        });
+        var move = page.WaitForResponseAsync("**/api/workspaces/move");
+        try
+        {
+            await BrowserFixture.DragBeforeAsync(receiverButton, senderButton);
+            var preceding = senderButton.Locator("../preceding-sibling::*[1]");
+            await Expect(preceding).ToHaveAttributeAsync("data-board", receiver);
+            await receiverButton.ClickAsync();
+            await Expect(receiverButton).ToHaveAttributeAsync("aria-current", "true");
+            await Expect(preceding).ToHaveAttributeAsync("data-board", receiver);
+            await senderButton.ClickAsync();
+            await Expect(senderButton).ToHaveAttributeAsync("aria-current", "true");
+        }
+        finally { releaseMove.TrySetResult(); }
+        Assert.True((await move).Ok);
         await page.Locator("[data-sel='step:act']").ClickAsync();
         var picker = page.GetByRole(AriaRole.Combobox, new() { Name = "Leads to", Exact = true });
         await Expect(picker.Locator("option[value='act']")).ToHaveTextAsync("sender / sender action");

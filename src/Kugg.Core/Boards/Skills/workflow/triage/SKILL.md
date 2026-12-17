@@ -19,7 +19,11 @@ question. Honour a supplied type and the owner's clarification. If the type need
 how to resubmit with the right prefix. Keep the assigned type visible in the report.
 
 A board may also offer an outcome for a kind of change instead of a type, described by its condition.
-Choose it only when the request and the intake report show that the whole condition holds. In doubt,
-choose the outcome of the type. The card keeps its type either way.
+Use a more specific outcome when the whole condition holds. Preserve the assigned type.
+For a planned change distinguish a human using a screen from a machine calling a contract.
+A new MCP tool, REST endpoint, schema, CLI or data service alone has no visual deliverable, even
+in a web repo. A screen with its own supporting endpoint is one visual journey. Keep defects
+on the diagnostic path. For ambiguous requests such as "improve search", ASK which surface
+and behaviour should change. Use the reply on retry. Do not guess from the project stack.
 
 Give the classification and the decisive evidence in the requested report field.

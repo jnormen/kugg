@@ -12,6 +12,7 @@ The specification, original request, constraints and relevant implementation evi
 Read the agreement as written → try a failure case
              ↓
 Check boundaries, simplicity and testability
+├─ Missing decision or prerequisite → ASK what is needed
 ├─ Material gap → CHANGES with a specific edit
 └─ No material gap found → PASS
 ```
@@ -23,3 +24,5 @@ Check boundaries, simplicity and testability
 ## Technical detail
 
 Links findings to the specific section or criterion. Settled decisions are reopened only when evidence shows a contradiction or concrete failure. Leaves files untouched.
+
+With a readiness assignment, check the dependencies, observable results and evidence in the agreement. Return correctable gaps to its author. Ask the owner only when a missing decision or prerequisite blocks the assessment.

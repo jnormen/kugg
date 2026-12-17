@@ -31,6 +31,15 @@
 .ag-status.failed,.ag-status.interrupted {background:var(--stop-soft);color:var(--stop)}
 .ag-status.running,.ag-status.queued,.ag-switch [aria-pressed=true] {background:var(--accent-soft);color:var(--accent)}
 .ag-dialog {width:min(720px,94vw);line-height:1.45}
+.ag-form footer {border-top:1px solid var(--line);padding-top:16px}
+.ag-remove {margin-top:12px}
+.ag-remove .btn.ws-remove {color:var(--stop)}
+@media(max-width:500px) {
+  .ag-form footer {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ag-form footer .btn {min-height:42px;padding-inline:6px}
+  .ag-form footer .apart {grid-column:1 / -1;margin:4px 0 0}
+  .ag-form footer .primary:only-of-type, .ag-form footer .primary:nth-last-child(2) {grid-column:1 / -1}
+}
 .ag-grid {display:grid;grid-template-columns:1.15fr .85fr 1fr;gap:10px}
 .ag-dialog :is(input,textarea,select,label) {min-width:0;max-width:100%}
 .ag-dialog :is(input:not([type=checkbox]),textarea,select) {box-sizing:border-box;width:100%}

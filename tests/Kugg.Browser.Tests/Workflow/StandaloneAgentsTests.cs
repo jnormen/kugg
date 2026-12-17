@@ -5,6 +5,65 @@ namespace Kugg.Browser.Tests;
 
 public sealed class StandaloneAgentsTests(BrowserFixture browser)
 {
+    [Theory]
+    [InlineData(1440)]
+    [InlineData(390)]
+    public async Task SlowAgentSaveLocksBothCommandsAndAllowsRetryAfterFailure(int width)
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        var reduced = width == 390;
+        await page.EmulateMediaAsync(new() { ReducedMotion = reduced ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");
+        await page.Locator("[data-optimize]").ClickAsync();
+        await VisibleAction(page, "schedule").ClickAsync();
+        var form = page.Locator(".ag-form");
+        var save = form.Locator("[data-agent-action=save]");
+        Assert.Equal(!reduced, await save.EvaluateAsync<bool>("el => getComputedStyle(el).transitionProperty.includes('scale')"));
+        var start = form.Locator("[data-agent-action=start]");
+        var cancel = form.Locator("[data-agent-action=close]");
+        await Expect(form.Locator("footer button svg.i")).ToHaveCountAsync(3);
+        await BrowserLayout.CheckAsync(page, "optimization actions");
+        var last = (await start.BoundingBoxAsync())!;
+        var close = (await cancel.BoundingBoxAsync())!;
+        Assert.True(close.X > last.X + last.Width + 20 || close.Y > last.Y + last.Height);
+
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requests = 0;
+        await page.RouteAsync("**/api/agents/preview", async route =>
+        {
+            Interlocked.Increment(ref requests);
+            await pending.Task;
+            await route.FulfillAsync(new() { Status = 503, Body = "Preview unavailable" });
+        });
+        try
+        {
+            await save.ClickAsync();
+            await Expect(save).ToHaveAttributeAsync("aria-busy", "true");
+            await Expect(save).ToBeDisabledAsync();
+            await Expect(start).ToBeDisabledAsync();
+            await Expect(cancel).ToBeDisabledAsync();
+            Assert.True(await save.EvaluateAsync<bool>("el => getComputedStyle(el, '::before').borderTopWidth === '2px'"));
+            Assert.Equal(reduced, await save.EvaluateAsync<bool>("el => getComputedStyle(el, '::before').animationName === 'none'"));
+            await save.EvaluateAsync("el => el.click()");
+            await start.EvaluateAsync("el => el.click()");
+            await page.Keyboard.PressAsync("Escape");
+            await Expect(form).ToBeVisibleAsync();
+        }
+        finally { pending.TrySetResult(); }
+        await Expect(page.Locator(".ag-dialog .ag-error")).ToHaveTextAsync("Preview unavailable");
+        await Expect(save).ToBeEnabledAsync();
+        await Expect(start).ToBeEnabledAsync();
+        await Expect(cancel).ToBeEnabledAsync();
+        Assert.Equal(1, requests);
+        await start.ClickAsync();
+        await Expect(start).ToBeEnabledAsync();
+        Assert.Equal(2, requests);
+        await cancel.ClickAsync();
+        await Expect(form).ToHaveCountAsync(0);
+    }
+
     [Fact]
     public async Task EnterpriseReviewCanRunOnceOnRealCardMetricsAndBeRemoved()
     {

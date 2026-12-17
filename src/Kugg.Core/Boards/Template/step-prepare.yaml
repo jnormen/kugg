@@ -1,0 +1,21 @@
+kind: Step
+board: dark-factory
+id: prepare
+spec:
+  id: prepare
+  name: Prepare
+  retainBranch: false
+  askAfterVisits: 2
+  agents:
+    - id: critic
+      skill: review/spec-critique
+      skills: [review/readiness]
+  routes:
+    - outcome: CHANGES
+      measurement: { result: failed, rework: true }
+      when: Scope, a dependency, the design or a verification rule needs correction in the agreement.
+      to: spec
+    - outcome: PASS
+      measurement: { result: passed }
+      when: The recorded choices and checks are sufficient to implement and verify the agreed request.
+      to: build

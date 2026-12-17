@@ -84,21 +84,19 @@ input::placeholder, textarea::placeholder {color:var(--muted);opacity:1}
 @media (prefers-reduced-motion: reduce) { .board-needs i { animation: none; } }
 /* Keep search and filters above both board layouts. */
 .board-strip {min-width:0;padding:10px 22px 0}
-.board-tools,.board-search,.board-foot,.actions-heading {display:flex;align-items:center;gap:10px}
+.board-tools,.board-search,.actions-heading {display:flex;align-items:center;gap:10px}
 .board-tools {flex-wrap:wrap}
+#board-total {flex:none;font-size:12px;white-space:nowrap}
 .board-tools [hidden],#jump-column {display:none}
 .board-tools .repo-select {min-width:0;max-width:100%}
 .board-tools select {min-width:0}
 .board-search {flex:1 1 200px;min-width:0;max-width:100%;color:var(--muted)}
 .board-search svg.i {width:19px;height:19px}
 .board-search input {width:100%;min-width:0;background:transparent;border:0;border-radius:6px;color:var(--text);font:inherit;font-size:16px;padding:5px 2px}
-.board-foot {flex:none;min-width:0;border-top:1px solid var(--line);background:var(--panel);padding:5px 18px;font-size:13px;color:var(--muted)}
-.board-foot button,.c-actions,#card-actions button {cursor:pointer;background:transparent;border:none;border-radius:7px;padding:6px 9px}
-.board-foot button:hover,.c-actions:hover,#card-actions button:is(:hover,:focus-visible) {background:color-mix(in srgb,var(--text) 9%,transparent);color:var(--text)}
-#board-current {flex:1;min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;text-align:left}
-#board-actions:not([hidden]),#card-actions button:not([hidden]) {display:flex;align-items:center;gap:9px;color:var(--text);font-weight:550}
-#board-actions {margin-left:auto;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
-#card-actions {position:fixed;inset:auto 12px 50px auto;margin:0;max-width:calc(100vw - 24px);width:370px;max-height:calc(100dvh - 64px);
+.c-actions,#card-actions button {cursor:pointer;background:transparent;border:none;border-radius:7px;padding:6px 9px}
+.c-actions:hover,#card-actions button:is(:hover,:focus-visible) {background:color-mix(in srgb,var(--text) 9%,transparent);color:var(--text)}
+#card-actions button:not([hidden]) {display:flex;align-items:center;gap:9px;color:var(--text);font-weight:550}
+#card-actions {position:fixed;inset:0 auto auto 0;margin:0;max-width:calc(100vw - 24px);width:370px;max-height:calc(100dvh - 20px);overflow:auto;overscroll-behavior:contain;
   background:color-mix(in srgb,var(--card) 98%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:var(--text);padding:7px;border-radius:15px;
   box-shadow:0 12px 44px #0005,inset 0 1px #ffffff12;border:1px solid var(--line-strong);font-size:14px}
 #card-actions::backdrop {background:#0002}
@@ -118,7 +116,6 @@ input::placeholder, textarea::placeholder {color:var(--muted);opacity:1}
   .board-tools {gap:6px}
   .board-tools .board-search {flex-basis:100%}
   #jump-column:not([hidden]) {display:block;min-width:0;max-width:100%;padding:6px 8px;border:1px solid var(--line-strong);border-radius:8px;background:var(--panel);font-size:13px}
-  .board-foot {padding:4px 8px;gap:4px;font-size:12px}
   #actions-search {font-size:16px}
 }
 .board-edit {display:inline-flex;align-items:center;gap:6px;padding:4px;color:var(--muted);font-size:13px;text-decoration:none}
@@ -131,7 +128,7 @@ input::placeholder, textarea::placeholder {color:var(--muted);opacity:1}
 #board.by-board .lane-body { flex: 1 0 auto; overflow: visible; }
 .board-row .lane-empty { margin-block: auto; padding-block: 16px; color: var(--muted); }
 .board-row .lane-sub { color: var(--muted); }
-.board-row-lanes:not(:has(.card)) { grid-auto-columns: minmax(154px, 1fr); gap: 12px; }
+.board-row-lanes:not(:has(.card)) { grid-auto-columns: minmax(132px, 1fr); gap: 12px; }
 .board-row .lane { container-type: inline-size; }
 @container (width < 216px) {
   .board-row .lane-head { padding-inline: 10px; gap: 5px; }
@@ -807,11 +804,15 @@ table.diff td.empty { background: var(--sunken); }
 .btn, .rv-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 32px; padding: 5px 12px; border: 1px solid var(--line-strong);
        border-radius: 7px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; line-height: 1.2; cursor: pointer; text-decoration: none; }
 .btn[hidden], .rv-btn[hidden] { display: none; }
-.btn, .rv-btn { transition: transform 160ms var(--ease-out), border-color 150ms ease; }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.btn, .rv-btn, .icon-btn, .c-stop, .c-actions, #card-actions button, .seg button, .jobs-filter button, .a-filter button) {
+    transition: scale 180ms var(--ease-out), background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+  }
+  :is(.btn, .rv-btn, .icon-btn, .c-stop, .c-actions, #card-actions button, .seg button, .jobs-filter button, .a-filter button):active:not(:disabled) {
+    scale: .96; transition-duration: 70ms;
+  }
+}
 @media (hover: hover) and (pointer: fine) { .btn:hover, .rv-btn:hover { border-color: var(--accent); } }
-/* A press answers at once: the button gives a little, then springs back. */
-.btn:active:not(:disabled), .rv-btn:active:not(:disabled) { transform: scale(0.97); }
-:is(.icon-btn, .c-stop, .seg button, .jobs-filter button, .a-filter button):active:not(:disabled) { transform: scale(0.97); }
 /* A finger needs more room than a pointer, and iOS zooms the page for a field under 16px. */
 @media (pointer: coarse) {
   .be-order .btn, .icon-btn { min-width: 44px; min-height: 44px; }
@@ -826,11 +827,12 @@ table.diff td.empty { background: var(--sunken); }
 .rv-btn { position: relative; z-index: 1; display: flex; width: 100%; margin-top: 9px; }
 .rv-btn.stop { border-color: var(--line-strong); background: var(--card); color: var(--text); }
 button:disabled { opacity: .55; cursor: not-allowed; }
-:is(.btn, .rv-btn, .c-stop)[aria-busy="true"] > svg.i { display: none; }
-:is(.btn, .rv-btn, .c-stop)[aria-busy="true"]::before, .spin { content: ""; flex: none; width: 12px; height: 12px; border: 2px solid currentColor;
+button[aria-busy="true"]:disabled { cursor: progress; opacity: .9; }
+button[aria-busy="true"] > svg { display: none; }
+button[aria-busy="true"]::before, .spin { content: ""; display: inline-block; flex: none; width: 12px; height: 12px; border: 2px solid currentColor;
        border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { :is(.btn, .rv-btn, .c-stop)[aria-busy="true"]::before, .spin { animation: none; } }
+@media (prefers-reduced-motion: reduce) { button[aria-busy="true"]::before, .spin { animation: none; } }
 /* ---- Conversation: each question a card asked, its answers below it, and the answer form ---- */
 .d-tab[hidden] { display: none; }
 #monitor-page:has(.insights-tabs) {scrollbar-gutter:stable}
@@ -949,6 +951,13 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .cv-chat .cv-card, .cv-bubble { --fade: var(--ai); background: var(--ai); color: var(--on-ai); border: 0; box-shadow: var(--shadow); border-radius: 10px; padding: 9px 14px; min-width: 0; overflow-wrap: anywhere; line-height: 1.5; }
 .cv-chat .cv-card.open { box-shadow: var(--shadow); border: 0; }
 .cv-post.ask .cv-card { --fade: var(--ai-ask); background: var(--ai-ask); color: var(--on-tone); }
+.cv-post.ask .cv-card:has(.card-preview) { --fade: var(--ai); background: var(--ai); color: var(--on-ai); border: 1px solid var(--line-strong); }
+.cv-stack:has(.card-preview) { max-width: 100%; }
+.cv-card .md:has(> .card-preview) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; }
+.cv-card .md:has(> .card-preview) > :not(.card-preview) { grid-column: 1 / -1; margin: 0; }
+.card-preview { min-width: 0; margin: 0; }
+.card-preview img { display: block; max-width: 100%; max-height: 55vh; border-radius: 8px; cursor: zoom-in; }
+.card-preview figcaption { margin-top: 6px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .cv-post.stop .cv-card { --fade: var(--ai-stop); background: var(--ai-stop); color: var(--on-tone); }
 .cv-chat :is(.cv-card, .cv-bubble) :is(h1, h2, h3, h4, h5, p, li, strong, b, em, summary, a, .cv-more, td, th) { color: inherit; }
 .cv-chat :is(.cv-card, .cv-bubble) a, .cv-chat :is(.cv-card, .cv-bubble) .cv-more { text-decoration: underline; }
@@ -1261,7 +1270,6 @@ body.monitor-open .layout {grid-template-columns:minmax(0,1fr)}
 .skill-editor label:not([hidden]) {transition:opacity 160ms var(--ease-out), transform 160ms var(--ease-out)}
 @starting-style { .skill-editor label:not([hidden]) {opacity:0;transform:translateY(4px)} }
 @media (prefers-reduced-motion: reduce) {
-  .btn:active:not(:disabled), .rv-btn:active:not(:disabled) {transform:none}
   @starting-style { .skill-editor[open] {transform:none} .skill-editor label:not([hidden]) {transform:none} }
 }
 .skill-editor h2 {margin:0 0 14px;font-size:19px}
@@ -1277,7 +1285,10 @@ a.handbook-help:focus-visible {outline:2px solid var(--accent);outline-offset:1p
 .skill-editor input,.skill-editor textarea {background:var(--sunken);color:var(--text);border:1px solid var(--line-strong);border-radius:6px;padding:9px;font:13px/1.5 var(--mono);resize:vertical}
 .skill-editor select {background:var(--sunken);color:var(--text);border:1px solid var(--line-strong);border-radius:6px;padding:8px;font:inherit}
 .skill-editor label.check {display:flex;align-items:center;gap:8px}
-.skill-editor footer {display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.skill-editor footer {display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:18px}
+.skill-editor footer .btn {min-height:36px}
+.skill-editor footer .btn[value=no] {margin-inline-start:auto}
+.skill-editor.confirm-removal footer .btn[value=no],.evaluation footer [data-cancel] {margin-inline:0 auto}
 .skill-editor.ws-dialog {width:min(32rem,94vw)}
 .ws-dialog :is(input,select) {min-width:0;max-width:100%}
 .ws-dialog small {display:block;color:var(--muted);font-size:13px;line-height:1.5}

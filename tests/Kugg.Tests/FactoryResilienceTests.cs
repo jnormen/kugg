@@ -50,6 +50,7 @@ public sealed partial class FactoryResilienceTests
         {
             path.Add(new(dark, "intake", "ACCEPT"));
             path.Add(new(dark, "spec", "READY_TO_BUILD"));
+            path.Add(new(dark, "prepare", "PASS"));
             Build(highRisk: verdict != "ROUTINE", outcome: verdict);
         }
         if (verdict == "ROUTINE") path.Add(new(dark, "review-change", "BROADEN"));

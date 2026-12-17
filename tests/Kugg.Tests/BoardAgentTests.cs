@@ -296,7 +296,10 @@ public sealed class BoardAgentTests : IDisposable
         var sut = BoardDefinition.Load(folder);
 
         // Assert
-        Assert.Equal(["intake", "spec", "build", "gate", "rebuild", "recheck", "mutation", "acceptance", "review-change", "review-systems", "review", "docs", "pr", "approve", "refresh", "resolve", "merge"], sut.Steps.Keys);
+        Assert.Equal(["intake", "spec", "prepare", "build", "gate", "rebuild", "recheck", "mutation", "acceptance", "review-change", "review-systems", "review", "docs", "pr", "approve", "refresh", "resolve", "merge"], sut.Steps.Keys);
+        var critic = Assert.Single(sut.Steps["prepare"].Agents);
+        Assert.Equal(SkillProfile.ReadOnly, critic.Access);
+        Assert.Contains("review/readiness", critic.Skills);
         Assert.True(sut.Steps["merge"].ExclusiveTarget);
         Assert.Equal(2, sut.Steps["resolve"].AskAfterVisits);
         Assert.False(Directory.Exists(Path.Combine(folder, "operations")));

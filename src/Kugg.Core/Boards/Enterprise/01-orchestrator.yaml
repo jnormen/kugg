@@ -26,7 +26,7 @@ board: orchestrator
 id: triage
 spec:
   name: Triage
-  description: Bugs and issues → Bug Factory · Stories and tasks → Dark Factory · Text edits → straight to the edit
+  description: Defects → Bug · Interface changes → UX · Services and tools → Dark
   icon: trigger
   color: var(--t-task)
   emptyText: No cards to route
@@ -87,18 +87,22 @@ spec:
       measurement: { result: neutral }
       when: An issue is an existing technical problem with measurable impact.
       to: workspace/bug-factory/diagnose
+    - outcome: UX
+      measurement: { result: neutral }
+      when: A planned story or task explicitly creates or changes a human-facing screen, interaction, layout, navigation or accessibility. Include supporting service work for that same journey. A repository with a frontend, a user story or a service consumer alone is insufficient. ASK if the intended surface is unclear.
+      to: workspace/ux-factory/spec
     - outcome: STORY
       measurement: { result: neutral }
-      when: A story adds or changes user-visible behaviour.
+      when: A non-visual story adds a capability without changing an interface for people.
       to: workspace/dark-factory/spec
     - outcome: TASK
       measurement: { result: neutral }
-      when: A task is planned technical work such as an upgrade or documentation.
+      when: A non-visual task changes tooling, MCP, REST endpoints, services, infrastructure or documentation.
       to: workspace/dark-factory/spec
 ---
 kind: File
 board: orchestrator
 id: instructions.md
 spec: |
-  Intake checks scope and identifies the type. Triage sends bugs and issues to Bug Factory and planned work to Dark Factory. A decided wording change in documentation skips specification, checks and review.
+  Intake checks scope and identifies the type. Route defects to Bug Factory. For planned work use UX Factory only for a requested human-facing interface change. Service contracts and machine clients belong in Dark Factory. A decided wording change in documentation skips specification, checks and review.
   Respect a type supplied by the owner. If scope or type is uncertain, use ASK with one concrete question before proceeding.

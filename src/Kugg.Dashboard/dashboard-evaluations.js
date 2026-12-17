@@ -93,9 +93,9 @@ const Evaluations = (() => {
           `<label>Evaluate<select name="visit">${options([['','Whole job'], ...visits],visit)}</select></label>`}
         ${findings(saved?.checks || checks.filter(c => !visit || c.visit === Number(visit)), entry.job, saved && checks)}
         ${ratings(saved)}
-        <footer><button type="button" class="btn" data-cancel>${saved?'Close':'Cancel'}</button>
-        ${saved ? '<button type="button" class="btn ws-remove" data-delete-eval>Delete evaluation</button>' :
-          '<button class="btn primary" type="submit">Save evaluation</button>'}</footer>
+        <footer><button type="button" class="btn quiet" data-cancel>${buttonLabel('close',saved?'Close':'Cancel')}</button>
+        ${saved ? '<button type="button" class="btn ws-remove" data-delete-eval>'+buttonLabel('trash','Delete evaluation')+'</button>' :
+          '<button class="btn primary" type="submit">'+buttonLabel('save','Save evaluation')+'</button>'}</footer>
         </fieldset></form>`
       const form = content.querySelector('form')
       form.onchange = event => {
@@ -107,7 +107,7 @@ const Evaluations = (() => {
       form.querySelector('[data-cancel]').onclick = () => dialog.close()
       form.querySelector('[data-delete-eval]')?.addEventListener('click', () => {
         const footer = form.querySelector('footer')
-        footer.innerHTML = '<p>Delete this evaluation and its ratings permanently? The job and its reports will be kept.</p><button type="button" class="btn">Cancel</button><button type="submit" class="btn ws-remove">Confirm delete</button>'
+        footer.innerHTML = '<p>Delete this evaluation and its ratings permanently? The job and its reports will be kept.</p><button type="button" class="btn quiet" data-cancel>'+buttonLabel('close','Cancel')+'</button><button type="submit" class="btn ws-remove">'+buttonLabel('trash','Confirm delete')+'</button>'
         footer.querySelector('button').onclick = () => draw(selected)
         footer.querySelector('button').focus()
       })
@@ -121,7 +121,9 @@ const Evaluations = (() => {
           form.elements.reason.focus()
           return
         }
+        const submit = form.querySelector('[type=submit]')
         try {
+          submit.setAttribute('aria-busy', 'true')
           busy = true
           form.querySelector('fieldset').disabled = true
           status.textContent = saved ? 'Deleting…' : 'Saving…'
@@ -137,7 +139,10 @@ const Evaluations = (() => {
         } catch (error) {
           status.textContent = error.message
           form.querySelector('fieldset').disabled = false
-        } finally { busy = false }
+        } finally {
+          submit.removeAttribute('aria-busy')
+          busy = false
+        }
       }
     }
     dialog.addEventListener('toggle', async event => {

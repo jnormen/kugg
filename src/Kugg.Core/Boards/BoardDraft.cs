@@ -241,11 +241,11 @@ internal sealed class BoardDraft(string repo, string key)
 
     /// <summary>Create workspace <paramref name="key"/> from the Dark Factory template, named <paramref name="name"/>,
     /// with <paramref name="instructions"/> as what the board is for when given.</summary>
-    public static bool CreateFromTemplate(string repo, string key, string name, string? instructions = null)
+    public static bool CreateFromTemplate(string repo, string key, string name, string? instructions = null, string template = BoardTemplate.Default)
     {
         var intent = BoardText(instructions);
         NewFolder(repo, key);
-        BoardInstaller.Create(repo, key);
+        BoardInstaller.Create(repo, key, template);
         var draft = new BoardDraft(repo, key);
         var live = draft.ReadLive();
         if (live.Model.Name == name && intent == null) return false;

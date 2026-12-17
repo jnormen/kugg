@@ -134,6 +134,7 @@ public sealed partial class DashboardServer
         api.MapGet("/evaluations", () => Result(CardsApi.EvaluationSummaries()));
         api.MapGet("/evaluation", (string? repo, string? job) => Result(CardsApi.PreviewEvaluation(repo, job)));
         api.MapPost("/evaluation", async (HttpRequest request) => Result(await CardsApi.EditEvaluationAsync(request, token)));
+        api.MapGet("/card-preview", (string? repo, string? job, string? file) => Result(FilesApi.ReadPreview(repo, job, file)));
         api.MapGet("/file", (string? repo, string? path) => Result(FilesApi.ReadJobFile(repo, path)));
         api.MapGet("/diff", async (string? repo, string? job) => Result(await FilesApi.ReadJobDiffAsync(repo, job, token)));
     }

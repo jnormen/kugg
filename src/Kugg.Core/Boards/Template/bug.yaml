@@ -1,0 +1,154 @@
+kind: Board
+board: bug-factory
+id: bug-factory
+spec:
+  id: bug-factory
+  name: Bug Factory
+  color: "#452128"
+  start: intake
+  instructions: ./instructions.md
+  columns: [intake, diagnose, fix, verify, review, approve, needs-you, done]
+---
+kind: File
+board: bug-factory
+id: instructions.md
+spec: |
+  Repair an observed defect or a measurable technical issue. Preserve the original baseline and regression guard through every revision, including integration and review corrections. Ask when evidence or intent is missing.
+---
+kind: Column
+board: bug-factory
+id: fix
+spec:
+  name: Fix
+  description: Keep the regression and fix its cause.
+  instructions: ./instructions/build-and-test.md
+  icon: build
+  color: var(--stop)
+  steps: [build, rebuild]
+---
+kind: Column
+board: bug-factory
+id: verify
+spec:
+  name: Verify
+  description: Repeat the failing case and check neighbouring behaviour.
+  instructions: ./instructions/build-and-test.md
+  icon: gate
+  color: var(--t-bug)
+  steps: [gate, recheck, mutation, acceptance]
+---
+kind: Step
+board: bug-factory
+id: build
+spec:
+  id: build
+  name: Correct the cause
+  retainBranch: false
+  agents:
+    - id: fixer
+      skill: workflow/repair
+      skills: [workflow/git-commit, guidelines/add-test, guidelines/project-stack]
+  routes:
+    - outcome: completed
+      measurement: { result: neutral }
+      to: gate
+---
+kind: Step
+board: bug-factory
+id: intake
+spec:
+  id: intake
+  name: Intake
+  retainBranch: false
+  agents:
+    - id: intake
+      skill: workflow/intake
+  routes:
+    - outcome: REJECT
+      measurement: { result: neutral, delivery: declined }
+      when: The request does not belong here, duplicates what exists or costs far more than it is worth.
+      to: rejected
+    - outcome: ACCEPT
+      measurement: { result: neutral }
+      when: The request describes broken behaviour or a technical problem with observable impact. Ask for the missing trigger or expectation if unsure.
+      to: diagnose
+---
+kind: Step
+board: bug-factory
+id: gate
+spec:
+  id: gate
+  name: Tests & scans
+  marker: { label: test, icon: gate }
+  retainBranch: false
+  agents:
+    - id: checks
+      skill: workflow/test-checks
+      skills: [review/code-health, guidelines/project-stack]
+  routes:
+    - outcome: FAIL
+      measurement: { result: failed, rework: true }
+      when: Build, test selection, target safety, required tests, protected paths, security checks or revision verification failed, or a test change hides a defect or lacks justification.
+      to: build
+    - outcome: HIGH_RISK
+      measurement: { result: passed }
+      when: Required checks passed and elevated risk warrants targeted mutation testing.
+      to: mutation
+    - outcome: PASS
+      measurement: { result: passed }
+      when: Required checks passed without elevated risk.
+      to: acceptance
+---
+kind: Step
+board: bug-factory
+id: diagnose
+spec:
+  id: diagnose
+  retainBranch: false
+  name: Establish the baseline
+  agents:
+    - id: investigator
+      skill: workflow/diagnose
+  routes:
+    - outcome: OWNER_APPROVAL_REQUIRED
+      measurement: { result: neutral }
+      when: The scope or risk requires an owner decision before changing the code.
+      to: build
+      approval:
+        mode: always
+        question: Do you approve the proposed fix and its verification criteria?
+        onRework: diagnose
+    - outcome: CONFIRMED
+      measurement: { result: neutral }
+      when: The problem is demonstrated, the expected result is clear and the fix is low-risk.
+      to: build
+---
+kind: Step
+board: bug-factory
+id: acceptance
+spec:
+  id: acceptance
+  name: Verify the fix
+  instructions: ./instructions/verify.md
+  marker: { label: test, icon: acceptance }
+  retainBranch: false
+  agents:
+    - id: verifier
+      skill: workflow/acceptance
+  routes:
+    - outcome: CHANGES
+      measurement: { result: failed, rework: true }
+      when: A criterion is not met, or cannot be verified by its rule.
+      to: build
+    - outcome: ROUTINE
+      measurement: { result: passed }
+      when: All required proof holds on the tested revision. The whole change is contained, reversible, ordinary risk and needs no specialist. No earlier elevated risk applies.
+      to: review-change
+    - outcome: SYSTEMS
+      measurement: { result: passed }
+      when: All required proof holds including an executed challenge and control. Elevated risk is confined to storage, concurrency, retries, recovery or a compatible API change in one subsystem. No security, financial, migration, other specialist or uncertain impact.
+      to: review-systems
+    - outcome: PASS
+      measurement: { result: passed }
+      when: All required proof holds and the change needs full review, including sensitive, broad or hard-to-classify impact. Use this when neither narrower scope is justified.
+      to: review

@@ -182,12 +182,29 @@ function drawBoardList(boards,selected) {
   }
   const destination=nav.hidden?$('be-root').querySelector('.be-bar'):nav
   if(add.parentElement!==destination) destination.insertBefore(add,nav.hidden?destination.firstChild:list)
-  const html='<section>'+boards.map(board=>`<div class="be-board-row" data-board="${esc(board.id)}">
-      <button type="button" class="btn quiet" data-open-board="${esc(board.id)}" aria-current="${board.id===selected}" draggable="${boards.length>1}"
+  // A drop moves the actual rows before the server echoes their new order. Selecting a board
+  // must not rebuild them from the previous order or replace the button under the pointer.
+  const key=JSON.stringify(boards.map(b=>[b.id,b.workspaceName]))
+  if(shown.get(list)!==key) {
+    shown.set(list,key)
+    bindBoardList(list,boards)
+  }
+  for(const button of list.querySelectorAll('[data-open-board]')) {
+    const current=String(button.dataset.openBoard===selected)
+    if(button.getAttribute('aria-current')!==current) button.setAttribute('aria-current',current)
+  }
+}
+
+function bindBoardList(list,boards) {
+  const buttons=list.querySelectorAll('[data-open-board]')
+  const matches=buttons.length===boards.length && boards.every((b,i)=>
+    buttons[i].dataset.openBoard===b.id && buttons[i].querySelector('span').textContent===b.workspaceName)
+  if(!matches) {
+    list.innerHTML='<section>'+boards.map(board=>`<div class="be-board-row" data-board="${esc(board.id)}">
+      <button type="button" class="btn quiet" data-open-board="${esc(board.id)}" draggable="${boards.length>1}"
         title="${esc(board.workspaceName)}${boards.length>1?' · Drag to change dashboard order':''}">${icon('board')}<span>${esc(board.workspaceName)}</span></button>
       <small role="status"></small></div>`).join('')+'</section>'
-  if(shown.get(list)===html) return
-  setHtml(list,html)
+  }
   for(const section of list.querySelectorAll('section')) {
     const rows=[...section.querySelectorAll('[data-board]')]
     bindOrderedRows(rows,'[draggable=true]',async (row,target,after)=>{
@@ -1466,7 +1483,7 @@ async function discardDraft() {
   await openEditorBoard(editor.board)
 }
 
-// A new board: empty, or from the Dark Factory template, as Kugg's first start makes it.
+// A new board: empty or copied from a standalone template.
 async function openNewBoard(trigger) {
   const workspace = editor.workspace
   if (!workspace) { location.hash = 'view-workspaces'; return }
@@ -1478,9 +1495,11 @@ async function openNewBoard(trigger) {
     <label><span>ID <small>the board’s folder in the workspace and how commands name the board</small></span><input name="id" required maxlength="60" pattern="[A-Za-z][A-Za-z0-9_\\-]*" class="mono"></label>
     <fieldset class="be-set"><legend>Start from</legend>
       <label class="check"><input type="radio" name="from" value="empty" checked> One step and its end states, to build up yourself</label>
-      <label class="check"><input type="radio" name="from" value="template"> The Dark Factory: intake, spec, build, checks, review, approve, merge</label></fieldset>
+      <label class="check"><input type="radio" name="from" value="template"> Dark Factory · Specify, prepare, build and deliver</label>
+      <label class="check"><input type="radio" name="from" value="bug-factory"> Bug Factory · Diagnose, fix and verify</label>
+      <label class="check"><input type="radio" name="from" value="ux-factory"> UX Factory · Refine, preview and get feedback</label></fieldset>
     <label><span>What this board is for <small>optional · ${esc(INTENT_HINT)}</small></span><textarea name="instructions" class="prose" rows="5" maxlength="20000" placeholder="${esc(INTENT_PLACEHOLDER)}"></textarea></label>
-    <p role="status"></p><footer><button type="submit" class="btn primary">${buttonLabel('plus', 'Create board')}</button><button type="button" class="btn">Cancel</button></footer></form>`
+    <p role="status"></p><footer><button type="submit" class="btn primary">${buttonLabel('plus', 'Create board')}</button><button type="button" class="btn quiet apart">${buttonLabel('close','Cancel')}</button></footer></form>`
   const form = dialog.querySelector('form'), status = form.querySelector('[role=status]'), create = form.querySelector('[type=submit]')
   let typedId = false
   form.elements.name.oninput = () => { if (!typedId) form.elements.id.value = form.elements.name.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '') }
@@ -1494,7 +1513,8 @@ async function openNewBoard(trigger) {
     once(create, async () => {
       status.textContent = 'Creating…'
       const response = await editorPost('create', {repository: '@workspace/' + workspace, id: form.elements.id.value,
-        name: form.elements.name.value, template: form.elements.from.value === 'template',
+        name: form.elements.name.value, template: form.elements.from.value !== 'empty',
+        templateId: form.elements.from.value.endsWith('-factory') ? form.elements.from.value : null,
         instructions: orNull(form.elements.instructions.value)})
       if (!response.ok) { status.textContent = await response.text(); return }
       const {id} = await response.json()

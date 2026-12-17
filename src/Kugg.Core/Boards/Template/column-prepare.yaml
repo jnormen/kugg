@@ -1,0 +1,9 @@
+kind: Column
+board: dark-factory
+id: prepare
+spec:
+  name: Prepare
+  description: Check scope, dependencies and how to prove each criterion.
+  icon: review
+  color: var(--t-issue)
+  steps: [prepare]

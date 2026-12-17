@@ -302,13 +302,13 @@ $('activity-close').onclick = () => setActivity(false)
 
 let notify = localStorage.getItem('factory.notify') === 'on' && 'Notification' in window && Notification.permission === 'granted'
 $('notify').setAttribute('aria-pressed', notify)
-$('notify').onclick = async () => {
+$('notify').onclick = e => once(e.currentTarget, async () => {
   if (!('Notification' in window)) return
   if (!notify && Notification.permission !== 'granted' && (await Notification.requestPermission()) !== 'granted') return
   notify = !notify
   localStorage.setItem('factory.notify', notify ? 'on' : 'off')
   $('notify').setAttribute('aria-pressed', notify)
-}
+})
 // What a job that just changed state has to say to someone who is not looking at the board:
 // everything that waits for a human, and a merge. Null for a step that just moves on.
 const awaitingReply = job => job?.workflow && job.stage === 'needs-human'
@@ -2118,10 +2118,22 @@ function runsTable(job, width, files = [], repo = null) {
 }
 
 // ---- Events --------------------------------------------------------------------------------
-function questionHtml(note) {
+function questionHtml(note, repo, job) {
   // Promote a decision the author explicitly marked. Other questions keep their original order.
   const heading = /^(?:#{1,6}\s+Decision needed\b|\*\*Decision needed[.:]?\*\*)/im.exec(note)
-  const format = text => markdown(text, true, {question:true})
+  const format = text => {
+    const paragraph = value => markdown(value, true, {question:true})
+    let html = '', start = 0
+    // Resolve only card-local screenshots. Never fetch an agent-supplied URL.
+    for (const match of text.matchAll(/^!\[([^\]\r\n]{1,140})\]\(previews\/([a-zA-Z0-9][a-zA-Z0-9_.-]{0,120}\.png)\)[ \t]*\r?$/gm)) {
+      const url = esc('/api/card-preview?' + new URLSearchParams({repo, job, file:match[2]}))
+      const caption = esc(match[1])
+      html += paragraph(text.slice(start, match.index))
+        + '<figure class="card-preview"><a href="'+url+'" target="_blank" rel="noopener"><img src="'+url+'" alt="'+caption+'"></a><figcaption>'+caption+'</figcaption></figure>'
+      start = match.index + match[0].length
+    }
+    return html + paragraph(text.slice(start))
+  }
   if (!heading || !heading.index) return format(note)
   return format(note.slice(heading.index)) + '<details><summary>Background and evidence</summary>' +
     format(note.slice(0, heading.index)) + '</details>'
@@ -2291,6 +2303,8 @@ function lockReply() {
   R('runner-choice').disabled = locked
   for (const choice of R('reply-actions').children) choice.disabled = locked
   R('reply-consult').disabled = locked || !R('reply-agent').value
+  if (replyAsking) R('reply-consult').setAttribute('aria-busy', 'true')
+  else R('reply-consult').removeAttribute('aria-busy')
 }
 // The experts in the experts/ folder, for a second opinion before the human answers.
 async function loadConsultants(board, offered) {
@@ -2551,7 +2565,7 @@ async function conversationHtml(repo, job, files, live) {
   const asked = (key, note, clamp) => {
     const repeat = shown.size ? [...note.matchAll(/^#{1,6}\s+(.+?)\s*$/gm)].find(m => shown.has(m[1].toLowerCase())) : null
     const own = repeat ? note.slice(0, repeat.index).trim() : note
-    const html = questionHtml(own) + (repeat ? `<details class="cv-repeat"><summary>${esc([...shown].length > 1 ? 'The specification it asks about' : 'What it refers to')}, as in Details</summary><div class="md">${markdown(note.slice(repeat.index), true)}</div></details>` : '')
+    const html = questionHtml(own, repo.id, job.id) + (repeat ? `<details class="cv-repeat"><summary>${esc([...shown].length > 1 ? 'The specification it asks about' : 'What it refers to')}, as in Details</summary><div class="md">${markdown(note.slice(repeat.index), true)}</div></details>` : '')
     return clamp ? cvText(key, html, own.length > 600) : `<div class="md">${html}</div>`
   }
   for (const v of [...visits.values()].sort((a, b) => a.visit - b.visit)) {
@@ -2745,7 +2759,7 @@ document.addEventListener('click', async (e) => {
   const resumeHere = e.target.closest('[data-resume-here]')
   if (resumeHere) { e.stopPropagation(); FactoryRunners.showCommand(resumeHere); return }
   const copyCli = e.target.closest('[data-copy-cli]')
-  if (copyCli) { e.stopPropagation(); copyToClipboard(takeoverCommand(copyCli.dataset.repo, copyCli.dataset.job), copyCli); return }
+  if (copyCli) { e.stopPropagation(); once(copyCli, () => copyToClipboard(takeoverCommand(copyCli.dataset.repo, copyCli.dataset.job), copyCli)); return }
   const reply = e.target.closest('[data-reply]')
   if (reply) return openReply(reply.dataset.repo, reply.dataset.job, reply)
   const suggest = e.target.closest('[data-suggest]')

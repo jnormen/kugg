@@ -22,8 +22,8 @@ const FactoryConnections = (() => {
     d.setAttribute('aria-label', title)
     d.innerHTML = `<form autocomplete="off">${dialogHeading(title, topic)}${html}
       <p class="ag-error" role="alert"></p>
-      <footer>${label ? `<button class="btn primary" type="submit">${esc(label)}</button>` : ''}
-        <button class="btn" type="button" data-cancel>Cancel</button></footer></form>`
+      <footer>${label ? `<button class="btn primary" type="submit">${buttonLabel('save',label)}</button>` : ''}
+        <button class="btn quiet apart" type="button" data-cancel>${buttonLabel('close','Cancel')}</button></footer></form>`
     const find = css => d.querySelector(css)
     const controller = new AbortController()
     d.onclose = () => { controller.abort(); d.remove() }
@@ -72,7 +72,7 @@ const FactoryConnections = (() => {
       secret.value = ''
       const {matches} = await pending
       result.textContent = matches.length ? 'Read succeeded · ' + matches.join(' · ') : 'Read succeeded. No visible items match.'
-      find('[data-cancel]').textContent = 'Close'
+      find('[data-cancel]').innerHTML = buttonLabel('close','Close')
     }
   }
 
@@ -292,11 +292,11 @@ const FactoryConnections = (() => {
         edit(selected, refresh)
         document.querySelector('.cx-dialog[open] [data-mode=yaml]').click()
       }
-      find('[data-disconnect]').onclick = async () => {
+      find('[data-disconnect]').onclick = e => once(e.currentTarget, async () => {
         if (!await confirmAction({title:'Disconnect ' + spec.name + '?', icon:'trash', yes:'Disconnect', no:'Cancel',
           html:`<p>Remove the connection definition from ${esc(catalog.workspace)}. The provider, project and credentials stay unchanged. Remove any linked triggers first.</p>`})) return
         try { await post('disconnect',{...ref(selected),name:spec.name}); await refresh() } catch (e) { error(e) }
-      }
+      })
     }
     refresh(view === 'triggers' ? new URLSearchParams(location.hash.split('?')[1]).get('id') : null)
   }

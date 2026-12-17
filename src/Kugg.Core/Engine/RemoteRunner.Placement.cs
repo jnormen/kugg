@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Kugg.Boards;
 
 namespace Kugg.Engine;
@@ -158,7 +159,8 @@ internal sealed partial class RemoteRunner
         return known;
     }
 
-    private readonly Dictionary<string, string?> _names = [];
+    // Parallel takes discover owners while cleanup requests read this cache.
+    private readonly ConcurrentDictionary<string, string?> _names = new();
 
     /// <summary>Whose runner this is: the names its checkouts commit under, which is how a card knows who started it.</summary>
     private async Task<IReadOnlyList<string>> OwnersAsync(IEnumerable<string> checkouts, CancellationToken token)
@@ -180,7 +182,7 @@ internal sealed partial class RemoteRunner
         try
         {
             var name = await git.RunAsync(checkout, "config user.name", token);
-            _names[checkout] = name.Succeeded && !string.IsNullOrWhiteSpace(name.Output) ? name.Output.Trim() : null;
+            _names.TryAdd(checkout, name.Succeeded && !string.IsNullOrWhiteSpace(name.Output) ? name.Output.Trim() : null);
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException)
         {

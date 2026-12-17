@@ -4,6 +4,42 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Parallel takes could corrupt the runner’s checkout owner cache
+
+Two calls on the same runner populated a dictionary while a cleanup request read it. Cache the first result for each checkout in a concurrent collection. Keep the parallel card test on a single runner instance.
+
+## A board could move under the next click in the editor
+
+Selecting a board after a drop rebuilt the list in the last server order while the move was still pending. The next click could select the wrong board. Update selection in place, keep the dropped order until the response and exercise both clicks with the move request held open.
+
+## A longer dialog screenshot pushed the mobile guide to two screens
+
+The full evaluation dialog showed its new buttons but left no room below the handbook height limit at 390px. Keep the controls in the picture and check the whole chapter with its images loaded when replacing screenshots.
+
+## Board actions appeared detached from their card
+
+The bottom bar showed an automatically selected job even before the owner chose one. The distance between the title, button and card made the target unclear. Open the menu on the requested card and check that changing focus, filtering or a live update cannot redirect its actions.
+
+## A corrected specification broke the acceptance format
+
+A scripted writer appended a separate sentence after the last verification rule. The scenario reader rightly rejected it. Put a correction in the existing criterion, preserve its ID and check the recorded field and the specification used by later workers.
+
+## Renaming an installed template made its manifest hard to edit
+
+The board guide test appended a field to a renamed board and the loader saw a second document. The template name writer left a YAML end marker in the file. Serialize editable manifests with the same single-document writer as the workspace resources.
+
+## Adding Prepare overflowed the mobile Columns chapter
+
+The expanded example repeated the plan already illustrated in Dark Factory and exceeded two screens on a phone. Keep the general column example short and show template-specific decisions on their own pages.
+
+## A card-type guide stopped all templates loading
+
+The specialist template assembler parsed a Markdown guide in the card-types folder as YAML. The template tests caught it before release. Select only YAML definitions when composing fields and preserve sibling resources unchanged.
+
+## Parallel branch tests skipped Prepare
+
+The installed step list and five-branch test expected implementation as soon as the specification was written. It failed when the template added an independent critique. Exercise the whole path on both templates and check a correction returns to the author before the build.
+
 ## New screenshots pushed handbook chapters past two screens
 
 The new examples lengthened Columns and Connections on phones and Enterprise on desktop. Keep the first view short and put additional examples in expandable sections. Check both widths. A click below the lazy screenshots in Metrics also missed its target. Reserve the images’ dimensions before they load to keep links in place.

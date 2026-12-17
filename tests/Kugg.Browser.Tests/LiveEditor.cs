@@ -255,6 +255,8 @@ internal sealed partial class LiveChecks
         await Act("Request changes");
         await Expect(Find("#be-test")).ToContainTextAsync("in Specification");
         await Act("READY_TO_BUILD");
+        await Expect(testCardLane).ToHaveAttributeAsync("aria-label", "Prepare");
+        await Act("PASS");
         await Expect(testCardLane).ToHaveAttributeAsync("aria-label", "Build & test");
         await Act("completed");
         await Expect(Find("#be-test")).ToContainTextAsync("in Tests & scans");

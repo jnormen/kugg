@@ -42,6 +42,11 @@ const ICON = {
 // Icons for buttons, on the same 24px grid as the board icons. Kept apart from ICON, which is the
 // catalogue a board picks its column icons from.
 const ACTION_ICON = {
+  play: '<path d="M7 4.5v15l12-7.5z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+  tune: '<path d="M4 7h3m4 0h9M4 17h9m4 0h3"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>',
+  code: '<path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16"/>',
+  optimize: '<path d="m10 4 2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4L10 4Zm9-2v6m-3-3h6"/>',
   search: '<circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>',
   more: '<g fill="currentColor" stroke="none"><circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></g>',
   workspace: '<g stroke="none" fill="currentColor"><path opacity=".5" d="M1 7a3 3 0 0 1 3-3h5l2.4 2.4H20a3 3 0 0 1 3 3V15H1Z"/><rect x="1" y="9" width="22" height="12" rx="3"/></g>',

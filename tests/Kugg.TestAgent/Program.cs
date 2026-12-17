@@ -45,6 +45,8 @@ var title = File.ReadAllText(Path.Combine(job, "feature.md"));
 var stagedReview = title == "Direct greeting with review";
 var enterprise = title.Contains("enterprise greeting", StringComparison.Ordinal);
 var retry = prompt.Contains("Your delivery is incomplete");
+bool OwnerSays(string text) => Directory.GetFiles(job, "response-*.md").Any(path =>
+    prompt.Contains(Path.GetFileName(path)) && File.ReadAllText(path).Contains(text));
 void Outcome(string value) => File.WriteAllText(output + ".outcome", value);
 const string criteria = "## Acceptance criteria\n- AC-1 **Given** a fresh checkout\n  **When** I read greeting.txt\n  **Then** I see Hello.\n  Verify: inspection — greeting.txt\n";
 string report;
@@ -61,6 +63,14 @@ switch (role)
         var type = Regex.Match(prompt, @"## Card type: \w+ \((\w+)\)").Groups[1].Value;
         Require(type.Length > 0 && PreviousOutcome("intake") == "ACCEPT", "Triage lacks the intake decision or card type");
         Require(prompt.Contains("TEXT_EDIT"), "Triage is not offered the text edit route");
+        if (title.StartsWith("Fast UX", StringComparison.Ordinal))
+        {
+            Require(prompt.Contains("UX:"), "Missing interface route");
+            Outcome(OwnerSays("Add a greeting screen.") ? "UX" : "ASK");
+            report = OwnerSays("Add a greeting screen.") ? "## Classification\nA story with a visible screen."
+                : "Does the greeting need a visible screen or only a service?";
+            break;
+        }
         Outcome(title.StartsWith("Text", StringComparison.Ordinal) ? "TEXT_EDIT" : type.ToUpperInvariant());
         report = $"## Classification\n{type} based on the request.\n";
         break;
@@ -86,7 +96,8 @@ switch (role)
             break;
         }
         var problem = prompt.Contains("## Card type: Issue") ? "Problem and impact" : "Reproduction and expected behaviour";
-        Require(PreviousOutcome("dispatcher") != null && prompt.Contains("## " + problem), "Missing issue or bug fields");
+        Require((title == "Standalone enterprise greeting" ? PreviousOutcome("intake") == "ACCEPT" : PreviousOutcome("dispatcher") != null)
+            && prompt.Contains("## " + problem), "Missing issue or bug fields");
         report = $"## {problem}\nNo greeting on a new checkout.\n\n" + criteria;
         File.WriteAllText(Path.Combine(job, "spec.md"), report);
         Outcome("CONFIRMED");
@@ -120,11 +131,41 @@ switch (role)
         var heading = Regex.Match(prompt, @"^- ## (.+?) \(markdown\)", RegexOptions.Multiline);
         Require(heading.Success && prompt.Contains("stable AC-1"), "Specification prompt lacks a field or stable AC-1");
         var spec = $"## {heading.Groups[1].Value}\nWrite a greeting.\n\n" + (title != "Risky greeting" || retry ? criteria : "");
+        if (title == "Fast enterprise greeting" && PreviousOutcome("critic") == "CHANGES")
+            spec = spec.Replace("I see Hello.", "I see Hello and the final character must be a period.");
         File.WriteAllText(Path.Combine(job, "spec.md"), spec);
         Outcome(title.StartsWith("Fast", StringComparison.Ordinal) || title.StartsWith("Docs only", StringComparison.Ordinal) ? "READY_TO_BUILD" : "OWNER_APPROVAL_REQUIRED");
         report = "The specification is ready.\n\n" + spec;
         break;
+    case "critic":
+        Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("AC-1"), "Missing specification");
+        Outcome(title == "Fast enterprise greeting" && PreviousOutcome("critic") == null ? "CHANGES" : "PASS");
+        report = "Check that the greeting ends with a period.";
+        break;
+    case "designer":
+        var revised = PreviousOutcome("presenter") == "READY";
+        if (revised) Require(OwnerSays("Use a full stop."), "Lost preview feedback");
+        File.WriteAllText("greeting.txt", revised ? "Hello.\n" : "Hello\n");
+        await CommitChangesAsync(job);
+        report = "Implemented the greeting.";
+        break;
+    case "visual":
+    case "journey":
+        Outcome("PASS");
+        report = "Checked the greeting.";
+        break;
+    case "presenter":
+        var previews = Path.Combine(job, "previews");
+        Directory.CreateDirectory(previews);
+        File.WriteAllText(Path.Combine(previews, "invalid.png"), "<html>Invalid picture</html>");
+        foreach (var name in new[] { "before", "after" })
+            File.WriteAllBytes(Path.Combine(previews, name + ".png"), Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
+        Outcome("READY");
+        report = "![Before](previews/before.png)\n![Proposal](previews/after.png)";
+        break;
     case "builder":
+        if (title == "Fast enterprise greeting") RequireCorrectedSpec();
         Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("Verify: inspection"), "Builder lacks the acceptance criterion");
         if (stagedReview && PreviousOutcome("approver") == "CHANGES")
             File.WriteAllText("greeting.txt", "Hello revised greeting.\n");
@@ -144,6 +185,7 @@ switch (role)
         report = "Committed changes.";
         break;
     case "checks":
+        if (title == "Fast enterprise greeting") RequireCorrectedSpec();
         Outcome(title.StartsWith("Docs only", StringComparison.Ordinal) && prompt.Contains("DOCS_ONLY") ? "DOCS_ONLY" : "PASS");
         report = "GATE: PASS\n\nAll checks passed.";
         if (title == "Risky greeting")
@@ -173,6 +215,7 @@ switch (role)
             break;
         }
     case "acceptance":
+        if (title == "Fast enterprise greeting") RequireCorrectedSpec();
         Outcome("PASS");
         report = "| AC | Result | Evidence |\n| --- | --- | --- |\n| AC-1 | verified | greeting.txt contains Hello. |\n";
         break;
@@ -314,6 +357,9 @@ switch (role)
 }
 File.WriteAllText(output, report);
 return 0;
+
+void RequireCorrectedSpec() =>
+    Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("final character must be a period"), "Correction lost");
 
 string? PreviousOutcome(string member)
 {

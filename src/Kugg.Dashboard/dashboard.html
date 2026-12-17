@@ -88,7 +88,7 @@
 <div class="board-strip">
   <div class="board-tools">
     <label class="board-search"><i data-action-icon="search"></i><span class="sr">Search cards</span>
-      <input id="board-search" title="Search by title, ID or reference" type="search" placeholder="Search cards…" autocomplete="off"></label>
+      <input id="board-search" aria-label="Search cards" title="Search by title, ID or reference" type="search" placeholder="Search cards…" autocomplete="off"><span id="board-total" role="status"></span></label>
     <button class="btn" type="button" id="clear-focus" hidden></button>
     <select id="jump-column" aria-label="Jump to column" hidden></select>
     <a class="board-edit" id="edit-current" hidden><i data-action-icon="edit"></i>Edit board</a>
@@ -107,11 +107,6 @@
   <main class="board-area" aria-label="Factory board">
     <div class="board" id="board" tabindex="-1"></div>
     <section id="unplaced" hidden aria-label="Cards outside configured columns"></section>
-    <div class="board-foot">
-      <span id="board-total" role="status"></span>
-      <button id="board-current" type="button" hidden></button>
-      <button id="board-actions" type="button" aria-haspopup="dialog" aria-controls="card-actions" hidden>Actions <i data-action-icon="more"></i></button>
-    </div>
   </main>
   <main id="monitor-page" hidden aria-labelledby="monitor-title">
     <nav class="d-tabs settings-tabs" id="settings-tabs" aria-label="Settings" hidden>

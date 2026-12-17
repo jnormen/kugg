@@ -1,1 +1,2 @@
 Use the agreed scope and the owner’s answers when specifying the work. Keep the specification and assigned card fields consistent.
+If a previous critique requested changes, read its latest report. Resolve each material finding in spec.md and the matching fields. Keep stable criterion IDs. Record actual affected callers, dependencies, verification commands or inspections and the chosen design. Ask for unresolved owner decisions. Do not invent a UI for API, REST or MCP requests.

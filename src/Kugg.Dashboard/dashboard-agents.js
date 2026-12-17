@@ -4,7 +4,12 @@ const FactoryAgents = (() => {
   let timer, snapshot, previous, epoch=0
   const time = stamp => stamp ? new Date(stamp).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}) : '—'
   const active = a => a.runs?.[0] && !a.runs[0].ended
-  const button = (cmd,label,style='') => `<button type="button" class="btn ${style}" data-agent-action="${cmd}">${label}</button>`
+  const icons = {
+    new:'plus', save:'save', start:'play', run:'play', stop:'stop', edit:'edit', delete:'trash', close:'close',
+    history:'clock', schedule:'clock', check:'retry', install:'download', optimize:'optimize', draft:'plus',
+    apply:'save', revert:'rework', form:'tune', yaml:'code'
+  }
+  const button = (cmd,label,style='') => `<button type="button" class="btn ${style}" data-agent-action="${cmd}">${icons[cmd] ? buttonLabel(icons[cmd], label) : esc(label)}</button>`
   const options = items => items.map(([id,text])=>`<option value="${esc(id)}">${esc(text)}</option>`).join('')
   const post = (action,body={}) => request('/api/agents/'+action,{
     method:'POST', headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},
@@ -51,7 +56,7 @@ const FactoryAgents = (() => {
     $('monitor-scope').textContent='Workspace automation'
     if($('agents-list')) return
     if(DEMO_MODE) { $('monitor-body').innerHTML='<p class="lane-empty">Open a local workspace to run agents.</p>';return }
-    $('monitor-controls').innerHTML=button('new','+ New agent','primary')
+    $('monitor-controls').innerHTML=button('new','New agent','primary')
     $('monitor-controls').querySelector('button').onclick=e=>once(e.currentTarget,()=>edit().catch(showError))
     $('monitor-body').innerHTML='<div id="agents-note" role="status"></div><div id="agents-error" role="alert" class="ag-error"></div><div id="agents-list" aria-live="polite">Loading agents…</div>'
     $('agents-list').onclick=e=>{
@@ -226,7 +231,7 @@ const FactoryAgents = (() => {
         <label>Prompt<textarea name="prompt" readonly rows="3" class="ag-prompt"></textarea></label>
         <p class="ag-note">The run reads up to five sessions started in the repository in the last 72 hours. The provider may receive excerpts, project context and skill instructions. Each run can incur charges.</p>
         ${data.skillOpt.installed?'':'<p class="ag-note">SkillOpt is not installed on this server yet.</p>'}
-        <footer><button type="button" class="btn primary" data-agent-action="copy" data-label="Copy prompt">Copy prompt</button>${data.skillOpt.installed?'':button('install','Install SkillOpt')}${button('schedule','Run on a schedule…')+button('close','Close')}</footer>`, 'optimize')
+        <footer><button type="button" class="btn primary" data-agent-action="copy" data-label="Copy prompt">${buttonLabel('copy','Copy prompt')}</button>${data.skillOpt.installed?'':button('install','Install SkillOpt')}${button('schedule','Run on a schedule…')+button('close','Close')}</footer>`, 'optimize')
       d.querySelector('[data-review]')?.addEventListener('click',()=>d.close())
       const q=key=>d.querySelector('[name='+key+']')
       const write=()=>{q('prompt').value=`/factory optimize the skill ${q('skill').value} in workspace ${activeWorkspace}`+(q('repository')?` for repository ${q('repository').value}`:'')}
@@ -295,7 +300,8 @@ const FactoryAgents = (() => {
       <label data-yaml hidden>agent.yaml<textarea name="yaml" rows="13" spellcheck="false"></textarea></label>
       ${skill?'':`<label>AGENT.md<textarea name="markdown" required rows="6" placeholder="Describe the task, constraints and expected report.">${esc(item?.markdown)}</textarea></label>`}
       ${skill&&data.local&&!data.skillOpt.installed?'<div class="ag-actions" data-local-install>'+button('install','Install SkillOpt')+'<span>Requires Python 3.10+ on this server</span></div>':''}
-      <footer>${button('save','Save agent','primary')+(skill?button('start','Save & run'):'')+button('close','Cancel')+(item?button('delete','Delete','danger apart'):'')}</footer>
+      <footer>${button('save','Save agent','primary')+(skill?button('start','Save & run'):'')+button('close','Cancel','quiet apart')}</footer>
+      ${item?'<div class="ag-remove">'+button('delete','Delete','quiet ws-remove')+'</div>':''}
     </form>`, skill ? 'optimize' : 'agents')
     const f=d.querySelector('form'), field=k=>f.elements.namedItem(k), q=k=>f.querySelector('[data-'+k+']')
     f.onsubmit=e=>e.preventDefault()
@@ -385,7 +391,10 @@ const FactoryAgents = (() => {
       if(e.target.closest('[data-schedule]') || ['scheduled','execution','metrics','cli'].includes(e.target.name)) sync()
     }
     d.addEventListener('close',()=>clearTimeout(previewTimer))
-    d.oncancel=e=>{ if(changed) { e.preventDefault(); close() } }
+    d.oncancel=e=>{
+      if(f.querySelector('[aria-busy=true]')) e.preventDefault()
+      else if(changed) { e.preventDefault(); close() }
+    }
     async function close() {
       if(!changed || await confirmAction({title:'Discard edits?',html:'The saved agent will stay unchanged.',yes:'Discard',no:'Keep editing',icon:'trash'})) d.close()
     }
@@ -421,13 +430,17 @@ const FactoryAgents = (() => {
           yes:start?'Save & run':'Enable schedule',no:'Cancel',icon:'save',tone:'primary'})) return
       const confirmed={id,confirm:true,skillScope:target?.scope,expectedRunner:machine?.id}
       const saved=await post('save',{...body,...confirmed,revision:item?.revision})
-      d.close()
-      goToList()
-      if(start){await post('run',{...confirmed,revision:saved.revision});goToList()}
+      // A failed launch still leaves a saved agent. Return to its row to retry the run.
+      try {
+        if(start) await post('run',{...confirmed,revision:saved.revision})
+      } finally {
+        d.close()
+        goToList()
+      }
     }
     f.onclick=e=>{
       const b=e.target.closest('button')
-      if(b) once(b,()=>command(b.dataset.agentAction).catch(showError))
+      if(b && !b.disabled) once(b,()=>command(b.dataset.agentAction).catch(showError),f)
     }
   }
   return {render,leave,optimize,optimizeSkill}

@@ -138,9 +138,9 @@ const FactoryRunners = (() => {
       + (!usesRepository(repo, job) ? '.' : ' in the matching checkout.') + '</p>'
       + '<pre class="cli-cmd"><code>' + esc(command) + '</code></pre>'
       + '<p class="note">This attempt keeps the same owner and agent. ' + esc(recoveryNote(repo, job)) + '</p>'
-      + '<form method="dialog"><footer><button type="button" class="btn primary" data-label="Copy command" autofocus>Copy command</button><button class="btn">Close</button></footer></form>'
+      + '<form method="dialog"><footer><button type="button" class="btn primary" data-label="Copy command" autofocus>'+buttonLabel('copy','Copy command')+'</button><button class="btn">Close</button></footer></form>'
     const copy = dialog.querySelector('[data-label]')
-    copy.onclick = () => copyToClipboard(command, copy)
+    copy.onclick = () => once(copy, () => copyToClipboard(command, copy))
     dialog.onclose = () => dialog.remove()
     document.body.append(dialog)
     dialog.showModal()
@@ -161,6 +161,7 @@ const FactoryRunners = (() => {
     async function load() {
       status.textContent = 'Checking matching runners…'
       refresh.disabled = true
+      refresh.setAttribute('aria-busy','true')
       try {
         const {targets} = await get('?' + new URLSearchParams({board:repo.id, job:job.id}))
         if (replyTarget !== target) return
@@ -175,7 +176,12 @@ const FactoryRunners = (() => {
           : 'No matching personal runner available to select. Resume queues the job until a runner can take it. ' + connectionHint
       } catch (error) {
         if (replyTarget === target) status.textContent = error.message
-      } finally { if (replyTarget === target) refresh.disabled = false }
+      } finally {
+        if (replyTarget === target) {
+          refresh.disabled = false
+          refresh.removeAttribute('aria-busy')
+        }
+      }
     }
     refresh.onclick = load
     load()

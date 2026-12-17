@@ -7,7 +7,7 @@ spec:
   color: "#34527e"
   start: spec
   instructions: ./instructions.md
-  columns: [spec, build-and-test, review, approve, needs-you, done]
+  columns: [spec, prepare, build-and-test, review, approve, needs-you, done]
 ---
 kind: File
 board: dark-factory
