@@ -271,6 +271,7 @@ function initMonitor() {
       if (link.dataset.monitor === monitorView || ('settings' in link.dataset && inSettings)) link.setAttribute('aria-current','page')
       else link.removeAttribute('aria-current')
     }
+    BoardControls.navigate(monitorView === 'boards', params)
     $('settings-tabs').hidden = !inSettings
     $('monitor-page').hidden = monitorView === 'boards'
     $('composer').hidden = monitorView !== 'jobs'

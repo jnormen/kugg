@@ -129,7 +129,7 @@ public sealed class RecoveryTests(BrowserFixture browser)
         await Expect(suggestions).ToBeVisibleAsync();
         await Expect(page.Locator("#reply-text")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("diagnose why it took so long"));
 
-        await BrowserLayout.CheckAsync(page, $"failed card conversation ({(dark ? "dark" : "light")})", allSizes: true);
+        await BrowserLayout.CheckAsync(page, $"failed card conversation (system preference {(dark ? "dark" : "light")})", allSizes: true);
 
         // Signals highlights the failed card in red (--stop) with a clickable alert button that opens Conversation.
         await page.Locator("#drawer button[data-close]").ClickAsync();
@@ -141,7 +141,7 @@ public sealed class RecoveryTests(BrowserFixture browser)
         var alertBtn = page.Locator(".signal-alerts button.signal-card");
         await Expect(alertBtn).ToBeVisibleAsync();
         await Expect(alertBtn).ToContainTextAsync("Failed in");
-        await BrowserLayout.CheckAsync(page, $"failed card signals ({(dark ? "dark" : "light")})", allSizes: true);
+        await BrowserLayout.CheckAsync(page, $"failed card signals (system preference {(dark ? "dark" : "light")})", allSizes: true);
         await alertBtn.ClickAsync();
         await Expect(page.Locator(".d-tab[data-tab=conversation]")).ToHaveAttributeAsync("aria-selected", "true");
     }
@@ -192,7 +192,7 @@ public sealed class RecoveryTests(BrowserFixture browser)
         // Leaving and returning to Runs & cost restores the journey cleanly, and parallel Review renders styled member buttons.
         await page.Locator(".d-tab[data-tab=runs]").ClickAsync();
         await Expect(page.Locator("#j-read")).ToBeVisibleAsync();
-        await BrowserLayout.CheckAsync(page, $"journey details ({(dark ? "dark" : "light")})", allSizes: true);
+        await BrowserLayout.CheckAsync(page, $"journey details (system preference {(dark ? "dark" : "light")})", allSizes: true);
 
         await page.Locator("#drawer button[data-close]").ClickAsync();
         var reviewCard = page.Locator(".card[data-job='008-acceptance-coverage']");
@@ -202,6 +202,6 @@ public sealed class RecoveryTests(BrowserFixture browser)
         await review.ClickAsync();
         await Expect(read).ToContainTextAsync("4 of 5 verified.");
         await Expect(read.Locator(".jread-links .btn").First).ToBeVisibleAsync();
-        await BrowserLayout.CheckAsync(page, $"parallel journey details ({(dark ? "dark" : "light")})", allSizes: true);
+        await BrowserLayout.CheckAsync(page, $"parallel journey details (system preference {(dark ? "dark" : "light")})", allSizes: true);
     }
 }

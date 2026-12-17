@@ -40,7 +40,7 @@ As a maintainer, I want the approval to be explicitly blocked by a failed gate, 
 
 ## Decisions
 D-1 Keep the existing one-page dashboard and add presentation-only demo data — why: no real jobs should be changed by preview mode.
-D-2 Use semantic icons and existing theme tokens — why: the preview must match light and dark themes.
+D-2 Use semantic icons and dashboard colours so the preview matches the board.
 `,
   'visit-7/checks.md': `GATE: FAIL
 

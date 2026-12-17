@@ -6,7 +6,7 @@
 // and reaches the folder only when it is published whole. A test card runs through the draft's
 // routes on the same columns, and the draft can be read as its routes or as the YAML it writes.
 
-// Theme colours offered for icons and highlights: they adapt between light and dark mode.
+// Dashboard colours offered for icons and highlights.
 // Extra tokens remain recognised cleanly when already present in YAML.
 const THEME_COLORS = [
   ['var(--accent)', 'Blue'],
@@ -809,7 +809,7 @@ function optionMarkup(options, value) {
 }
 function colorOptions(current) {
   const theme = [...THEME_COLORS]
-  const options = [['', 'Inherit'], {group: 'Theme (adapts to light & dark)', options: theme}]
+  const options = [['', 'Inherit'], {group: 'Dashboard colours', options: theme}]
   if (current && !theme.some(([key]) => key === current)) {
     if (Object.hasOwn(EXTRA_THEME_COLORS, current)) theme.push([current, EXTRA_THEME_COLORS[current]])
     else options.push([current, /^#[0-9a-f]{3,6}$/i.test(current) ? `Custom (${current})` : current, true])
@@ -1025,7 +1025,7 @@ function columnForm(index) {
     ${!column.states.length ? triggerFields(column) : ''}
     <h3 class="be-h">Appearance</h3>
     <div class="be-row">${iconField(column.icon, v => { column.icon = orNull(v) })}
-      ${field('Icon colour', column.color || '', v => { column.color = orNull(v) }, {options: colorOptions(column.color), color: true, hint: 'Theme colours adapt to light and dark mode. Click the swatch for a custom colour.'})}</div>
+      ${field('Icon colour', column.color || '', v => { column.color = orNull(v) }, {options: colorOptions(column.color), color: true, hint: 'Click the swatch for a custom colour.'})}</div>
     ${field('Background', column.background, v => { column.background = orNull(v) }, {color: true, inherited: editor.model.color ?? '', placeholder: 'inherit', hint: 'Inherit uses the board’s colour and follows any changes to it.'})}
     ${field('Text when empty', column.emptyText, v => { column.emptyText = orNull(v) })}
     ${column.states.includes('needs-human') ? field('Frame the cards while one waits for you', column.highlight, v => { column.highlight = v }, {type: 'checkbox', hint: 'Every card here gets a frame in the column’s colour, and the heading stands out, as Needs you does on the board.'}) : ''}
@@ -1385,14 +1385,6 @@ function onEditorInput(event) {
   // Measurement fields are independent. Keep the section open while editing them.
   changed({inspector: picking && !event.target.closest('.be-measure')})
 }
-
-function syncColorSwatches() {
-  for (const swatch of document.querySelectorAll('#be-form .be-swatch')) {
-    const [picker, companion] = swatch.querySelectorAll('[data-f]')
-    if (picker?.type === 'color' && companion) picker.value = hexOf(companion.value || picker.dataset.inherited || '')
-  }
-}
-new MutationObserver(syncColorSwatches).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']})
 
 function selectPart(select) {
   const [kind, id] = select.split(/:(.*)/s)

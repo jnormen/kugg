@@ -82,12 +82,14 @@ internal sealed class ParityFixture(IPage page, bool reduced)
     private async Task CheckHeightAsync(bool empty)
     {
         await CheckAsync("doc.querySelector('#alert').hidden", empty, "attention banner visibility");
-        foreach (var id in new[] { "board", "activity" })
-        {
-            var panel = $"doc.getElementById('{id}')";
-            if (await page.EvaluateAsync<bool>($"page.getComputedStyle({panel}).display !== 'none'"))
-                await CheckAsync($"Math.round({panel}.getBoundingClientRect().bottom)", await page.EvaluateAsync<int>("doc.documentElement.clientHeight"), id + " reaches the viewport bottom");
-        }
+        var height = await page.EvaluateAsync<int>("doc.documentElement.clientHeight");
+        const string footer = "doc.querySelector('.board-foot').getBoundingClientRect()";
+        await CheckAsync($"{footer}.height > 0", true, "board footer is visible");
+        await CheckAsync("doc.getElementById('board').getBoundingClientRect().bottom",
+            await page.EvaluateAsync<double>($"{footer}.top"), "board meets its footer without a gap or overlap");
+        await CheckAsync($"Math.round({footer}.bottom)", height, "board footer reaches the viewport bottom");
+        if (await page.EvaluateAsync<bool>("page.getComputedStyle(doc.getElementById('activity')).display !== 'none'"))
+            await CheckAsync("Math.round(doc.getElementById('activity').getBoundingClientRect().bottom)", height, "activity reaches the viewport bottom");
     }
 
     private async Task BoardAppearanceAsync()
@@ -108,35 +110,25 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         await CheckHeightAsync(false);
         await CheckAsync("""doc.querySelector('.lane[aria-label="Needs you"] .card.asks')?.dataset.job""", await page.EvaluateAsync<JsonElement>("job.id"), "a question appears in the configured waiting column");
         await CheckAsync("doc.querySelector('.card.asks .c-path')", null, "a state-only column has no step icons");
-        await DefineAsync("const root = doc.documentElement, previousTheme = root.getAttribute('data-theme')");
         await DefineAsync("""
         const rejectedCard = doc.querySelector('.card[data-job="rejected"]'), cancelledCard = doc.querySelector('.card[data-job="cancelled"]')
         const styleOf = el => page.getComputedStyle(el)
         """);
         await CheckAsync("cancelledCard.querySelector('.c-end').textContent.includes('cancelled')", true, "missing step name keeps the cancellation label");
-        foreach (var (theme, orange, red, sage) in new[]
-        {
-            ("light", "rgb(196, 65, 0)", "rgb(174, 35, 35)", "rgb(62, 112, 89)"),
-            ("dark", "rgb(255, 106, 16)", "rgb(255, 144, 144)", "rgb(142, 185, 163)")
-        })
-        {
-            await page.EvaluateAsync("theme => root.setAttribute('data-theme', theme)", theme);
-            const string lane = "doc.querySelector('.lane.emphasis.attention')";
-            await CheckAsync($"page.getComputedStyle({lane}.querySelector('h2')).color", orange, theme + " Needs you heading");
-            await CheckAsync($"page.getComputedStyle({lane}.querySelector('.count')).backgroundColor", orange, theme + " attention count");
-            await CheckAsync("styleOf(doc.querySelector('.card.asks .c-state')).color", theme == "light" ? "rgb(194, 65, 12)" : "rgb(255, 190, 11)", theme + " question uses the original warning colour");
-            await CheckAsync("styleOf(doc.querySelector('.card.asks .person-mark')).backgroundColor",
-                theme == "light" ? "rgb(241, 241, 239)" : "rgb(35, 36, 39)", theme + " initials stay neutral");
-            await CheckAsync("styleOf(rejectedCard.querySelector('.c-state')).color", red, theme + " rejected status");
-            await CheckAsync("styleOf(rejectedCard).backgroundColor !== styleOf(cancelledCard).backgroundColor", true, theme + " rejection has a distinct fill");
-            await CheckAsync("styleOf(cancelledCard.querySelector('.c-state')).color === styleOf(cancelledCard.querySelector('.c-id')).color", true, theme + " cancellation stays neutral");
-            await CheckAsync("styleOf(doc.querySelector('.c-path .visit.ok')).color", sage, theme + " completed step");
-            await CheckAsync("styleOf(doc.querySelector('.c-crew .member.ok')).color", sage, theme + " completed agent");
-        }
+        const string orange = "rgb(255, 106, 16)", red = "rgb(255, 144, 144)", sage = "rgb(142, 185, 163)";
+        const string lane = "doc.querySelector('.lane.emphasis.attention')";
+        await CheckAsync($"page.getComputedStyle({lane}.querySelector('h2')).color", orange, "Needs you heading");
+        await CheckAsync($"page.getComputedStyle({lane}.querySelector('.count')).backgroundColor", orange, "attention count");
+        await CheckAsync("styleOf(doc.querySelector('.card.asks .c-state')).color", "rgb(255, 190, 11)", "question uses the original warning colour");
+        await CheckAsync("styleOf(doc.querySelector('.card.asks .person-mark')).backgroundColor",
+            "rgb(35, 36, 39)", "initials stay neutral");
+        await CheckAsync("styleOf(rejectedCard.querySelector('.c-state')).color", red, "rejected status");
+        await CheckAsync("styleOf(rejectedCard).backgroundColor !== styleOf(cancelledCard).backgroundColor", true, "rejection has a distinct fill");
+        await CheckAsync("styleOf(cancelledCard.querySelector('.c-state')).color === styleOf(cancelledCard.querySelector('.c-id')).color", true, "cancellation stays neutral");
+        await CheckAsync("styleOf(doc.querySelector('.c-path .visit.ok')).color", sage, "completed step");
+        await CheckAsync("styleOf(doc.querySelector('.c-crew .member.ok')).color", sage, "completed agent");
         await DefineAsync("""
         repo.jobs = [entry]
-        if (previousTheme === null) root.removeAttribute('data-theme')
-        else root.setAttribute('data-theme', previousTheme)
         job.stage = 'review'
         job.workflow = flow
         """);

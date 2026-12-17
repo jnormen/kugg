@@ -57,10 +57,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(mode.Locator("option")).ToHaveCountAsync(3);
         await mode.SelectOptionAsync("none");
 
-        await BrowserLayout.CheckAsync(page, "board editor (repo-less, dark)", allSizes: true);
-        await page.Locator("#theme").ClickAsync();
-        await BrowserLayout.CheckAsync(page, "board editor (repo-less, light)", allSizes: true);
-        await page.Locator("#theme").ClickAsync();
+        await BrowserLayout.CheckAsync(page, "board editor (repo-less)", allSizes: true);
 
         // 3. Add the Dashboard trigger to the Work column and publish the board so it appears in Jobs.
         await page.Locator("#be-canvas [data-sel='column:0']").ClickAsync();
@@ -98,10 +95,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await boardSelect.SelectOptionAsync(discoveryId);
         await Assertions.Expect(repoSelect).ToBeHiddenAsync();
 
-        await BrowserLayout.CheckAsync(page, "jobs composer (repo-less, dark)", allSizes: true);
-        await page.Locator("#theme").ClickAsync();
-        await BrowserLayout.CheckAsync(page, "jobs composer (repo-less, light)", allSizes: true);
-        await page.Locator("#theme").ClickAsync();
+        await BrowserLayout.CheckAsync(page, "jobs composer (repo-less)", allSizes: true);
 
         var automatic = composer.Locator("[name=auto]");
         await automatic.CheckAsync();
@@ -110,7 +104,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(repoSelect).ToBeVisibleAsync();
 
         // 6. Create an unclaimed card from the dashboard composer (no hardcoded CLI/model), verify it sits
-        //    in its trigger column with a Copy CLI command button, and check layout in both themes.
+        //    in its trigger column with a Copy CLI command button, and check layout on narrow and wide screens.
         await Assertions.Expect(discoveryOption).ToHaveAttributeAsync("value", discoveryId);
         await boardSelect.SelectOptionAsync(discoveryId);
         await Assertions.Expect(repoSelect).ToBeHiddenAsync();
@@ -130,10 +124,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(unclaimedCard.Locator("[data-copy-cli]")).ToBeVisibleAsync();
         await Assertions.Expect(unclaimedCard.Locator(".c-path, .c-crew, .run-light")).ToHaveCountAsync(0);
         Assert.Equal("none", await unclaimedCard.EvaluateAsync<string>("el => getComputedStyle(el, '::after').animationName"));
-        await BrowserLayout.CheckAsync(page, "unclaimed card on board (dark)", allSizes: true);
-        await page.Locator("#theme").ClickAsync();
-        await BrowserLayout.CheckAsync(page, "unclaimed card on board (light)", allSizes: true);
-        await page.Locator("#theme").ClickAsync();
+        await BrowserLayout.CheckAsync(page, "unclaimed card on board", allSizes: true);
 
         await unclaimedCard.ClickAsync();
         await Assertions.Expect(page.Locator("#d-title")).ToContainTextAsync("Unclaimed discovery question");

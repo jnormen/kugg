@@ -4,6 +4,14 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## New screenshots pushed handbook chapters past two screens
+
+The new examples lengthened Columns and Connections on phones and Enterprise on desktop. Keep the first view short and put additional examples in expandable sections. Check both widths. A click below the lazy screenshots in Metrics also missed its target. Reserve the images’ dimensions before they load to keep links in place.
+
+## The board height check missed the new Actions row
+
+The packaged dashboard test measured the bottom of the columns after a footer was added to the board. Check that the columns meet the footer without a gap or overlap and that the footer and visible Activity panel reach the viewport bottom, with and without cards.
+
 ## A clean but behind PR stopped at Merge
 
 The approver accepted green source checks and a local trial merge even though the provider required an up-to-date PR. Merge correctly refused to write but asked the owner for a routine refresh. Check ancestry at approval and allow a fresh branch update at merge only for that verified sole blocker. Require fresh CI and approval afterwards.

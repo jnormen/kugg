@@ -33,6 +33,7 @@
     <EmbeddedResource Include="dashboard.css" LogicalName="Kugg.Dashboard.dashboard.css" />
     <EmbeddedResource Include="dashboard.js" LogicalName="Kugg.Dashboard.dashboard.js" />
     <EmbeddedResource Include="dashboard-icons.js" LogicalName="Kugg.Dashboard.dashboard-icons.js" />
+    <EmbeddedResource Include="dashboard-board.js" LogicalName="Kugg.Dashboard.dashboard-board.js" />
     <EmbeddedResource Include="dashboard-monitor.js" LogicalName="Kugg.Dashboard.dashboard-monitor.js" />
     <EmbeddedResource Include="dashboard-evaluations.js" LogicalName="Kugg.Dashboard.dashboard-evaluations.js" />
     <EmbeddedResource Include="dashboard-quality.js" LogicalName="Kugg.Dashboard.dashboard-quality.js" />

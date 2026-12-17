@@ -40,10 +40,12 @@ footer {margin-top:26px;padding-top:16px;border-top:1px solid var(--line);displa
 footer span:last-child {text-align:right}
 footer a,.crumbs a,.return {text-decoration:none;font-weight:550}
 .return {display:inline-block;margin:26px 0}
-article img {width:100%;display:block;border-radius:10px;border:1px solid var(--line);margin:16px 0;cursor:zoom-in}
+article img:not([width]) {width:100%}
+article img {display:block;border-radius:10px;border:1px solid var(--line);margin:16px 0;cursor:zoom-in}
 article figure {margin:18px 0}
 article figure a {display:block;width:fit-content;max-width:100%;border-radius:10px}
-article figure img {width:auto;max-width:100%;height:auto;margin:0}
+article figure img:not([width]) {width:auto}
+article figure img {max-width:100%;height:auto;margin:0}
 article figure a:hover img {border-color:var(--accent)}
 article figcaption {margin-top:7px;color:var(--muted);font-size:14px}
 /* A control captured without its surrounding panel still needs a little space around it. */
@@ -101,7 +103,6 @@ input::placeholder {color:var(--muted)}
 .journey i,.fork i {background:var(--accent-soft);width:48px;height:48px;border-radius:15px;margin-bottom:8px}
 .journey svg {width:26px;height:26px}
 .journey li:nth-child(2) i,.fork li:nth-child(2) i {color:#b18df4;background:#9772db20}
-html[data-theme=light] .journey li:nth-child(2) i,html[data-theme=light] .fork li:nth-child(2) i {color:#7240b5}
 .journey li:last-child i,.fork li:first-child i {color:var(--good);background:var(--good-soft)}
 .journey [data-icon=git] {background:#ed592820;color:#ed5928}
 .journey li:not(:last-child)::after,.fork li::before {content:"";position:absolute;background:var(--muted);

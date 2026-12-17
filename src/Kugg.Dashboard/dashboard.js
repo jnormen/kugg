@@ -215,6 +215,7 @@ function swapBoard(html, jobs) {
       const target = same || next?.querySelector('.open-btn')
       target?.focus({ preventScroll: true })
     }
+    BoardControls.sync()
     tick()
     for (const card of board.querySelectorAll('article.card')) if (moved.includes(card.style.viewTransitionName)) card.classList.add('moved')
     board.querySelectorAll('.lane').forEach(l => {
@@ -231,16 +232,6 @@ function swapBoard(html, jobs) {
   // fails, finished rejects too and the update error still reaches the page.
   transition.ready.catch(() => transition.finished)
 }
-
-// ---- Preferences ---------------------------------------------------------------------------
-const THEMES = ['system', 'light', 'dark']
-let theme = initialTheme
-function applyTheme() {
-  if (theme === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', theme)
-  $('theme').title = `Theme: ${theme} (click to change)`; $('theme-label').textContent = `Theme: ${theme}`
-}
-applyTheme()
-$('theme').onclick = () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % 3]; localStorage.setItem('factory.theme', theme); applyTheme() }
 
 let arcadeJobs
 $('arcade').onclick = async event => {
@@ -641,9 +632,9 @@ function render() {
   const isFinished = e => success.includes(e.job.stage)
   const completed = count(isFinished)
   const cost = spent(jobs)
-  setHtml($('kpis'), `<div class="kpi"><b>${running}</b><span>running</span></div>
-    <div class="kpi ${waiting.length ? 'hot' : ''}"><b>${waiting.length}</b><span>need you</span></div>
-    <div class="kpi"><b>${completed}</b><span>${completion}</span></div>
+  setHtml($('kpis'), `<div class="kpi">${icon('observability')}<b>${running}</b><span>running</span></div>
+    <div class="kpi ${waiting.length ? 'hot' : ''}">${icon('human')}<b>${waiting.length}</b><span>need you</span></div>
+    <div class="kpi">${icon('done')}<b>${completed}</b><span>${completion}</span></div>
     ${cost === null ? '' : `<div class="kpi" title="What the AI CLIs reported for the jobs shown: Claude in USD, Copilot in AI credits at $0.01 each. Codex reports no cost."><b>$${cost.toFixed(2)}</b><span>spent</span></div>`}`)
   const totalWaiting = all.filter(needsYou).length
   document.title = (totalWaiting ? `(${totalWaiting}) ` : '') + 'Kugg'
@@ -668,12 +659,13 @@ function render() {
   // columns and cards as they are. One board fills the page as before.
   const boardRows = visibleSources().filter(r => r.workspaceId || r.columns)
   const byBoard = boardRows.length > 1
-  boardTools(boardRows,lanes,jobs)
+  const matches = BoardControls.filter(jobs)
+  boardTools(boardRows,lanes,matches)
   $('board').classList.toggle('by-board', byBoard)
   const html = !byBoard
-    ? lanes.map((lane) => laneHtml(lane, jobs.filter((e) => laneKey(e) === lane.key).sort(boardOrder), lane.key)).join('')
+    ? lanes.map((lane) => laneHtml(lane, matches.filter((e) => laneKey(e) === lane.key).sort(boardOrder), lane.key)).join('')
     : boardRows.map((repo) => {
-      const mine = jobs.filter((e) => e.repo.id === repo.id)
+      const mine = matches.filter((e) => e.repo.id === repo.id)
       const purpose = (repo.purpose || '').replace(/^#+\s*/gm, '').trim()
       const open = openPurposes.has(repo.id)
       const closed = closedBoards.has(repo.id)
@@ -696,14 +688,15 @@ function render() {
         ${purpose && open ? `<p class="board-row-purpose">${esc(purpose.length > 400 ? purpose.slice(0, 400) + '…' : purpose)}</p>` : ''}
         ${closed ? '' : `<div class="board-row-lanes">${workspaceLanes(repo).map((lane) => laneHtml(lane, mine.filter((e) => laneKey(e) === lane.key).sort(boardOrder), repo.id + '|' + lane.key)).join('')}</div>`}</section>`
     }).join('')
-  const unplaced = jobs.filter(e => laneKey(e) == null).sort(boardOrder)
+  const unplaced = matches.filter(e => laneKey(e) == null).sort(boardOrder)
   const errors = visibleSources().filter(r => r.configurationError)
   $('unplaced').hidden = !unplaced.length && !errors.length
   const unplacedHtml=errors.map(r => `<p>${esc(r.name)} · ${esc(r.configurationError)}</p>`).join('') +
     (unplaced.length ? '<h2>Cards outside configured columns</h2>' + unplaced.map(entry => card(entry)).join('') : '')
   if(shown.get($('unplaced'))!==unplacedHtml){updateBoardNodes($('unplaced'),unplacedHtml);shown.set($('unplaced'),unplacedHtml)}
-  if (html !== lastBoard) { swapBoard(html, jobs); lastBoard = html }
+  if (html !== lastBoard) { swapBoard(html, matches); lastBoard = html }
   $('board').removeAttribute('aria-busy')
+  BoardControls.refresh(boardRows, matches)
   renderFeed(jobs)
   renderMonitor(jobs)
   arcadeJobs?.(jobs)
@@ -812,6 +805,7 @@ function card({ job, repo, live, files }, column) {
   const step = job.workflow?.stepName || (job.stage === 'rejected' ? state : job.stage)
   const runs = tone === 'run' && live && !waitingForRunner(job) && !prIsWaiting(job), asks = state === 'needs you'
   return `<article class="card tone-${cardTone} t-${esc(job.type || 'none')}${asks ? ' asks' : ''}${dim ? ' dim' : lit ? ' lit' : ''}" data-repo="${esc(repo.id)}" data-job="${esc(job.id)}" style="view-transition-name:${transitionName(repo, job)}">
+    <button type="button" class="c-actions" aria-label="Actions for ${esc(job.title)}" aria-haspopup="dialog" aria-controls="card-actions" title="Actions">${actionIcon('more')}</button>
     <div class="c-head"><span class="c-type"><span class="type-bar${runs ? ' run-light' : ''}" aria-hidden="true"></span>${esc(typeName(job.type))}</span><span class="c-id"${
       job.reference ? ` title="Reference: ${esc(job.reference)}"` : ''}>#${esc(job.id.split('-')[0])}${job.reference ? ' · ' + esc(referenceLabel(job.reference)) : ''}</span><span class="c-state">${asks ? icon('human') : cardTone === 'rejected' ? icon('stopped') : tone === 'done' ? icon('done') : '<i></i>'}${state}</span></div>
     <div class="c-title ${job.stage === 'rejected' ? 'struck' : ''}">${cardSource(job)}<button class="open-btn" aria-label="Open ${esc(job.id)}: ${esc(job.title)}">${esc(job.title)}</button></div>
@@ -1073,6 +1067,7 @@ function showOnBoard(repoId, jobId) {
   const entry = locate({ repo: repoId, job: jobId })
   if (!entry) return
   if (DEMO_MODE) selectedRepo = ownerId(entry.repo)
+  $('board-search').value = ''
   selectedWorkspace = entry.repo.workspaceId || ''
   if (selectedCardRepo && cardRepo(entry.job) !== selectedCardRepo) selectedCardRepo = ''
   // The job keeps its colour on the board; every other card turns grey until the owner shows all again.
@@ -2721,6 +2716,8 @@ document.addEventListener('click', async (e) => {
     }
     return
   }
+  const actions = e.target.closest('.c-actions')
+  if (actions) return BoardControls.show(actions.closest('.card'), actions)
   const stop = e.target.closest('[data-stop]')
   if (stop) { e.stopPropagation(); return stopCard(stop) }
   const fold = e.target.closest('[data-fold]')

@@ -97,22 +97,19 @@ public sealed class PullRequestPresentationTests(BrowserFixture browser)
     {
         var folder = Path.Combine(BrowserFixture.RepoRoot, "artifacts", "pr-delivery");
         Directory.CreateDirectory(folder);
-        foreach (var theme in new[] { "dark", "light" })
+        foreach (var view in new[] { "board", "reports", "changes" })
         {
-            foreach (var view in new[] { "board", "reports", "changes" })
+            var start = new ProcessStartInfo("node")
             {
-                var start = new ProcessStartInfo("node")
-                {
-                    WorkingDirectory = BrowserFixture.RepoRoot, UseShellExecute = false, CreateNoWindow = true,
-                    ArgumentList = { "tools/screenshot.mjs", url + "/#view-boards", Path.Combine(folder, $"{view}-{theme}.png"), "--theme", theme }
-                };
-                start.ArgumentList.Add("--eval");
-                start.ArgumentList.Add($"document.querySelector('.card[data-job=\"{id}\"]').scrollIntoView({{block:'nearest',inline:'center'}});"
-                    + (view == "board" ? "" : $"document.querySelector('.card[data-job=\"{id}\"] .open-btn').click(); document.querySelector('#drawer [data-tab={view}]').click()"));
-                using var process = Process.Start(start)!;
-                await process.WaitForExitAsync(TestContext.Current.CancellationToken);
-                Assert.Equal(0, process.ExitCode);
-            }
+                WorkingDirectory = BrowserFixture.RepoRoot, UseShellExecute = false, CreateNoWindow = true,
+                ArgumentList = { "tools/screenshot.mjs", url + "/#view-boards", Path.Combine(folder, $"{view}.png") }
+            };
+            start.ArgumentList.Add("--eval");
+            start.ArgumentList.Add($"document.querySelector('.card[data-job=\"{id}\"]').scrollIntoView({{block:'nearest',inline:'center'}});"
+                + (view == "board" ? "" : $"document.querySelector('.card[data-job=\"{id}\"] .open-btn').click(); document.querySelector('#drawer [data-tab={view}]').click()"));
+            using var process = Process.Start(start)!;
+            await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(0, process.ExitCode);
         }
     }
 }

@@ -6,16 +6,22 @@
   <li><i data-icon="done"></i><strong>Done</strong><span>Show completion</span></li>
 </ol>
 <div class="illustrated">
-<div><p><strong>Approval · 2/3</strong> means step two of three enabled steps. The type bar moves during work.</p>
-<p>Questions and manual PR decisions move to <strong>Needs you</strong> with a pulsing frame. Find them across boards in <strong>Jobs → Needs you</strong>.</p>
+<div><p><strong>Approval · 2/5</strong> means step two of five. The type bar moves during work.</p>
+<p>Find questions and manual PR decisions across boards in <strong>Jobs → Needs you</strong>.</p>
 </div>
 <figure><a href="/guide/screenshots/waiting-card.png"><img alt="Card #001 in Needs you with the question count on the left and elapsed time and initials on the right" src="/guide/screenshots/waiting-card.png"></a></figure>
 </div>
+<details><summary>Search cards and open Actions</summary>
+<p>Use <strong>Search cards</strong> to find a title, card number or reference across the selected boards. The counts in the header still include cards outside the search results.</p>
+<p>Select <strong>…</strong> beside a card’s status, or choose <strong>Actions</strong> for the card named at the bottom of the view. Search the menu to find an action. The choices depend on the card’s current state.</p>
+<p>Choose <strong>Focus on this card</strong> to dim the others. <strong>Show all</strong> clears the focus. Use <strong>Copy card link</strong> to share a direct link with someone who has access to the workspace.</p>
+<figure><a href="/guide/screenshots/card-actions.png"><img alt="Actions for card #001 with options to respond, review the change, open the timeline and copy a link" src="/guide/screenshots/card-actions.png"></a></figure>
+</details>
 <details><summary>Read the board and its status icons</summary>
 <p>Hover over the icon before the title to see how the card started. The board means <strong>Dashboard</strong>. Claude Code, Codex and GitHub Copilot have their own icons. The robot means the CLI/MCP client is unknown. The icon stays the same when someone takes over.</p>
-<p>Hover over a step for its name and status. <strong>Members</strong> shows who works on this step. Open <strong>Reports</strong> for earlier visits. A green check means done and a red cross means rejected.</p>
+<p>Step counts include only enabled steps. Hover over a step for its name and status. <strong>Members</strong> shows who works on this step. Open <strong>Reports</strong> for earlier visits. A green check means done and a red cross means rejected.</p>
 <p>For <strong>waiting for CLI</strong>, paste the copied command into your agent CLI to start the card.</p>
-<p>In Dark Factory, #006 is running in Approve and #001 is waiting in Needs you. If #006 needs your decision, it moves to Needs you too. Automatic checks stay in Approve. On a custom board, the column holding <code>needs-human</code> collects the questions.</p>
+<p>In Dark Factory, #006 is running in Approve and #001 is waiting in Needs you. If #006 needs your decision, it moves there too and its frame pulses. Automatic checks stay in Approve. On a custom board, the column holding <code>needs-human</code> collects the questions.</p>
 <a href="/guide/screenshots/board.png"><img alt="Card #006 running in Approve and #001 waiting for an answer in Needs you" src="/guide/screenshots/board.png"></a>
 </details>
 <details><summary>How do I answer a question?</summary>
@@ -30,5 +36,5 @@
 <li>Choose <strong>Add step</strong> inside the column. Assign a reviewer and <a href="/guide/wiki/steps">define its outcomes</a>.</li>
 <li><a href="/guide/wiki/routes">Route</a> the preceding step’s success to Review.</li>
 </ol>
-<p>Drag headers to change layout. Routes control execution. Choose a <a href="/guide/wiki/triggers">trigger</a> to start cards here.</p>
+<p>Drag headers to reorder columns. Routes control execution. A <a href="/guide/wiki/triggers">trigger</a> can start cards here.</p>
 <p class="more"><a href="/guide/wiki/column-spec">Column fields</a> · <a href="/guide/wiki/states-available-to-a-column">Card states</a> · <a href="/guide/wiki/choose-an-icon">Icons</a></p>

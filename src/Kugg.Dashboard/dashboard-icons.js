@@ -42,6 +42,8 @@ const ICON = {
 // Icons for buttons, on the same 24px grid as the board icons. Kept apart from ICON, which is the
 // catalogue a board picks its column icons from.
 const ACTION_ICON = {
+  search: '<circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>',
+  more: '<g fill="currentColor" stroke="none"><circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></g>',
   workspace: '<g stroke="none" fill="currentColor"><path opacity=".5" d="M1 7a3 3 0 0 1 3-3h5l2.4 2.4H20a3 3 0 0 1 3 3V15H1Z"/><rect x="1" y="9" width="22" height="12" rx="3"/></g>',
   jobs: '<g stroke="none" fill="currentColor"><rect x="8" y="1" width="8" height="4" rx="1.6"/><path fill-rule="evenodd" d="M6.5 3.5V4Q6.5 6.5 9 6.5H15Q17.5 6.5 17.5 4V3.5H18Q21.5 3.5 21.5 7V19Q21.5 22.5 18 22.5H6Q2.5 22.5 2.5 19V7Q2.5 3.5 6 3.5ZM5 11l2.6 2.6 4-4.1-1.4-1.4-2.6 2.7-1.2-1.2Zm0 6 2.6 2.6 4-4.1-1.4-1.4-2.6 2.7-1.2-1.2ZM13 10h5v2h-5ZM13 16h5v2h-5Z"/></g>',
   conversation: '<path d="M21 11.5c0 4.7-4.2 8.5-9.5 8.5-1.3 0-2.5-.2-3.6-.7L3 21l1.5-4.7A8 8 0 0 1 2 11.5C2 6.8 6.2 3 11.5 3S21 6.8 21 11.5Z"/><path d="M8 12h.1m3.3 0h.1m3.3 0h.1"/>',

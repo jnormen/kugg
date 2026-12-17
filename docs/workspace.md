@@ -224,6 +224,10 @@ Open **Workspaces** and choose a name to see its **Jobs**, or choose **Boards** 
 
 On large screens the menu starts expanded. Use the control at the bottom to remember a different desktop preference. On a phone, choose **Menu** to see the labels. **Jobs**, **Boards**, **Insights**, **Agents**, **Skills**, **Memory**, **Connections** and **Triggers** share the selected workspace. **Guide** and **Settings** stay at the bottom. The guide lists this workspace’s boards and opens the flow map for the selected board when the choice is unambiguous.
 
+In **Boards**, search by title, card number or reference. Select **…** beside the status on a card or choose **Actions** for the card named at the bottom. Search the menu to see what you can do next. **Copy card link** opens the same card for anyone with access to this workspace.
+
+[![Actions for a card waiting for an answer](screenshots/card-actions.png)](screenshots/card-actions.png)
+
 In this example, **Needs you** brings five jobs to the top. Choose **Respond** on #009 to [answer the question](#ask-an-agent-before-you-answer), or **Review** on #008 to inspect the change.
 
 [![Jobs with Respond beside a specification question and Review beside a request to check test coverage](screenshots/jobs.png)](screenshots/jobs.png)
@@ -265,7 +269,7 @@ A waiting card sends a one-way pulse through its column to its step or decision.
 
 | Signal | What it means | What to do |
 | --- | --- | --- |
-| Waiting for CLI · yellow in dark mode, burnt orange in light mode | A new card needs a CLI to claim it. | Open the card and copy the takeover command. |
+| Waiting for CLI · yellow | A new card needs a CLI to claim it. | Open the card and copy the takeover command. |
 | Waiting for runner or PR · violet | A runner has yet to claim the step, or a pull request is pending. | Check **Jobs → Runners** or the linked PR. |
 | Needs you · orange | The board is waiting for an answer or approval. | Open the card to respond. |
 | No contact · lime dotted line | The runner has not checked in for 30 seconds or its lease has expired. | Check the lease in the card. Only the server can release the assignment. A new check-in restores the active colour. |
@@ -290,6 +294,8 @@ If live updates disconnect, the header shows the last successful refresh. Wait f
 ## Enterprise demo
 
 A fresh **Demo Workspace** inherits the **Enterprise** template. Open **Boards › All boards** to see its three boards. To make your own copy, choose **New workspace › Start with › Enterprise template · 3 boards**. Leave **Inherit template updates** unchecked to keep your changes through upgrades.
+
+[![All three Enterprise boards with example cards](screenshots/enterprise.png)](screenshots/enterprise.png)
 
 Choose **Dark Factory** for a single board with its own intake. Enterprise reuses the same delivery steps and skills, with intake on Orchestrator and additional entry points for verified fixes and text edits. Removing a linked board requires redirecting its handoffs and preserving an entry trigger.
 
@@ -945,7 +951,7 @@ See the [Dark Factory column files](../src/Kugg.Core/Boards/Template/). The flow
 | `description` | Text, optional | Subtitle under the column heading. Omit for no subtitle. |
 | `emptyText` | Text, optional | Message inside an empty column, e.g. `No open questions`. Omit to leave the column empty. |
 | `icon` | Icon name or emoji, optional | Symbol next to the heading and default symbol for this column's progress markers. Omit for a text-only heading. |
-| `color` | Text, optional | Colour of the column's icon and of its frame when it is highlighted. Quote three- or six-digit hex colors, e.g. `"#d98224"`, because YAML treats a leading `#` as a comment. Theme colors such as `var(--attn)` follow the dashboard theme. |
+| `color` | Text, optional | Colour of the column's icon and of its frame when it is highlighted. Quote three- or six-digit hex colors, e.g. `"#d98224"`, because YAML treats a leading `#` as a comment. Use a token such as `var(--attn)` to reuse a dashboard colour. |
 | `background` | Text, optional | Tints the column's background, in the same forms as `color`. Choose **Inherit** beside **Background** to remove this field and follow the board's `color`. |
 | `instructions` | Markdown file, optional | Every agent in this column reads it after the board instructions. Set it in **Column instructions**. |
 | `highlight` | Boolean, default `false` | Set to `true` to emphasize the heading and card outlines. Cards needing attention strengthen the highlight. |
@@ -1027,7 +1033,7 @@ The same icon names and emoji work in these places.
 | Agent status | `icon` on an entry in a step's `agents` list | `icon: context` |
 | Card field | `icon` on a field in a card type | `icon: ui` |
 
-**Approval · 2/3** shows the step's position among the enabled steps of the current column. Each appears once in column order. Hover over an icon for its name and status. **Members** shows the participants in the current step when it has several. Columns that only hold states have no step icons. Open **Reports** for all visits, including repeated work.
+**Approval · 2/5** shows the step's position among the enabled steps of the current column. Each appears once in column order. Hover over an icon for its name and status. **Members** shows the participants in the current step when it has several. Columns that only hold states have no step icons. Open **Reports** for all visits, including repeated work.
 
 The short bar shows the card type. Its highlight moves while work is running. A pulsing frame marks a request for your input in the column holding `needs-human`. With reduced motion the frame stays still. **Waiting for CLI** means the card awaits takeover. Choose **Copy CLI command** and paste it into your agent CLI to start.
 

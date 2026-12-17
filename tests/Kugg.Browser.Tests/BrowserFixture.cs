@@ -85,12 +85,11 @@ public sealed class BrowserFixture : IAsyncLifetime
             BaseURL = Url,
             ViewportSize = new() { Width = width, Height = width == 390 ? 800 : 900 },
             HasTouch = width == 390,
+            // Vary the operating system preference to catch accidental colour changes.
             ColorScheme = dark ? ColorScheme.Dark : ColorScheme.Light,
             JavaScriptEnabled = javaScript
         });
         context.SetDefaultNavigationTimeout(60_000);
-        if (javaScript)
-            await context.AddInitScriptAsync($"localStorage.setItem('factory.theme', '{(dark ? "dark" : "light")}')");
         return context;
     }
 

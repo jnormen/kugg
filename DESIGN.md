@@ -6,7 +6,7 @@ Kugg is an operational dashboard. A waiting question, its owner and the next ava
 
 ## Colors
 
-[theme.css](src/Kugg.Dashboard/theme.css) owns the light and dark palettes. Use `--bg` for the workspace, `--panel` for persistent controls, `--card` for work and `--sunken` for inset content. Use `--text` and `--muted` for reading. Pair status colors with words and icons. Test text on actual tinted surfaces in both themes. Aim for at least 4.5 to 1 contrast for ordinary text.
+[theme.css](src/Kugg.Dashboard/theme.css) defines the dark palette for the dashboard and handbook. Use `--bg` for the workspace, `--panel` for persistent controls, `--card` for work and `--sunken` for inset content. Use `--text` and `--muted` for reading. Pair status colors with words and icons. Test text on actual tinted surfaces on desktop and mobile. Aim for at least 4.5 to 1 contrast for ordinary text.
 
 ## Typography
 

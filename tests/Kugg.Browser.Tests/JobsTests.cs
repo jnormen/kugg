@@ -114,11 +114,19 @@ public sealed class JobsTests(BrowserFixture browser)
     }
 
     [Theory, ClassData<DashboardConfigurations>]
-    public async Task PageUsesSelectedThemeAndColorScheme(int width, bool dark)
+    public async Task DashboardAndHandbookStayDarkWithAnySystemOrStoredPreference(int width, bool dark)
     {
         await using var context = await browser.NewContextAsync(width, dark);
+        await context.AddInitScriptAsync("localStorage.setItem('factory.theme', 'light')");
         var page = await OpenJobsAsync(context);
-        await Expect(page.Locator("html")).ToHaveAttributeAsync("data-theme", dark ? "dark" : "light");
+        await Expect(page.Locator("#theme")).ToHaveCountAsync(0);
+        await Expect(page.Locator("html")).ToHaveCSSAsync("color-scheme", "dark");
+        await Expect(page.Locator(".factory-rail a .rail-tile svg").First).ToHaveCSSAsync("filter", "none");
+        foreach (var route in new[] { "/guide", "/guide/wiki/intro" })
+        {
+            await page.GotoAsync(route);
+            await Expect(page.Locator("html")).ToHaveCSSAsync("color-scheme", "dark");
+        }
         Assert.Equal(dark, await page.EvaluateAsync<bool>("matchMedia('(prefers-color-scheme: dark)').matches"));
     }
 

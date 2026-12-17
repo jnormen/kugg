@@ -1,0 +1,3 @@
+[new] Search cards across boards by title, number or reference and use Actions to respond, review, focus or copy a card link.
+[improved] The updated Boards view keeps card controls together and shows the selected card at the bottom.
+[improved] The dashboard, editor and handbook now stay dark regardless of system preferences.

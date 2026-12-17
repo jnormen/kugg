@@ -30,7 +30,7 @@ A **workspace** groups repositories, boards and jobs. Try the demo board, build 
 <a href="docs/screenshots/board.png">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/board.png">
-    <img src="docs/screenshots/board-flow.svg" alt="Kugg demo board with jobs in Build &amp; test, Review, Approve and Done, and a question awaiting an answer in Needs you.">
+    <img src="docs/screenshots/board-flow.svg" alt="Cards move through the Kugg demo board. After an answer, card #001 returns from Needs you to Build &amp; test.">
   </picture>
 </a>
 

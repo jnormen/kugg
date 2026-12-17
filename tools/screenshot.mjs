@@ -1,6 +1,6 @@
 // Screenshots of a page in headless Chrome or Edge (CHROME_BIN), through the guarded browser: never start
 // a browser for a screenshot any other way, as one that hangs is left running.
-// node tools/screenshot.mjs <url> <out.png> [--width 1440] [--height 1000] [--theme dark|light] [--at 700,2500] [--eval <js>]
+// node tools/screenshot.mjs <url> <out.png> [--width 1440] [--height 1000] [--at 700,2500] [--eval <js>]
 //   --eval runs a script in the page 1.5 s after it loads, before the shots: to open a panel or select something.
 //   --at takes a shot at each time (ms after the page loads): out-700.png, out-2500.png. One time: out.png.
 // The run stops itself after 60 s (SCREENSHOT_DEADLINE) and closes the browser however it ends.
@@ -9,9 +9,9 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {startBrowser, guardRun} from './headless-browser.mjs'
 
 const [url, out, ...rest] = process.argv.slice(2)
-if (!url || !out) { console.error('usage: node tools/screenshot.mjs <url> <out.png> [--width n] [--height n] [--theme dark|light] [--at ms,ms]'); process.exit(2) }
+if (!url || !out) { console.error('usage: node tools/screenshot.mjs <url> <out.png> [--width n] [--height n] [--at ms,ms]'); process.exit(2) }
 const option = (name, fallback) => { const i = rest.indexOf('--' + name); return i < 0 ? fallback : rest[i + 1] }
-const width = +option('width', 1440), height = +option('height', 1000), theme = option('theme'), at = option('at', '2000').split(',').map(Number), script = option('eval')
+const width = +option('width', 1440), height = +option('height', 1000), at = option('at', '2000').split(',').map(Number), script = option('eval')
 
 const chrome = await startBrowser('kugg-shot', {width, height})
 let socket
@@ -35,7 +35,6 @@ try {
   const send = (method, params = {}) => new Promise(resolve => { const i = ++id; pending.set(i, resolve); socket.send(JSON.stringify({id: i, method, params})) })
   await send('Runtime.enable'); await send('Page.enable')
   await send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile: width < 600})
-  if (theme) await send('Page.addScriptToEvaluateOnNewDocument', {source: `localStorage.setItem('factory.theme', ${JSON.stringify(theme)})`})
   await send('Page.navigate', {url})
   const start = Date.now()
   if (script) {

@@ -221,7 +221,7 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
                 await Expect(page.Locator("[data-skill-scope=workspace][data-skill-id='team-java/spring-rules']")).ToBeVisibleAsync();
 
                 // 5. Verify layout at 1440px and 390px in both system and wide fonts.
-                await BrowserLayout.CheckAsync(page, "skills library (dark)", allSizes: true);
+                await BrowserLayout.CheckAsync(page, "skills library (dark system preference)", allSizes: true);
 
                 // 6. Verify Needs you -> Get advice lists ONLY experts/ skills (global + workspace).
                 await page.GotoAsync(workspace.Url + "/#view-boards");
@@ -255,7 +255,7 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
             }
             else
             {
-                await BrowserLayout.CheckAsync(page, "skills library (light)", allSizes: true);
+                await BrowserLayout.CheckAsync(page, "skills library (light system preference)", allSizes: true);
             }
         }
     }

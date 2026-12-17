@@ -7,23 +7,21 @@ namespace Kugg.Browser.Tests;
 public sealed class MermaidDiagramTests(BrowserFixture browser)
 {
     [Theory]
-    [InlineData(390, "light", "neutral")]
-    [InlineData(1440, "dark", "dark")]
-    public async Task HandbookFollowsAJobAcrossComputers(int width, string mode, string theme)
+    [InlineData(390, false)]
+    [InlineData(1440, true)]
+    public async Task HandbookFollowsAJobAcrossComputers(int width, bool dark)
     {
-        await using var context = await browser.NewContextAsync(width);
+        await using var context = await browser.NewContextAsync(width, dark);
         var page = await context.NewPageAsync();
         await page.GotoAsync("/guide/wiki/how-it-works");
-        await page.EvaluateAsync("mode => document.documentElement.dataset.theme = mode", mode);
         await Expect(page.Locator(".code-locations svg")).ToHaveCountAsync(3);
         await BrowserLayout.CheckAsync(page, "How it works");
         foreach (var id in new[] { "from-request-to-commit", "when-a-computer-goes-offline" })
         {
             await page.GotoAsync("/guide/wiki/" + id);
-            await page.EvaluateAsync("mode => document.documentElement.dataset.theme = mode", mode);
             var diagram = page.Locator($"[data-journey='{id}']");
             await diagram.ScrollIntoViewIfNeededAsync();
-            await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", theme, new() { Timeout = 30_000 });
+            await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "dark", new() { Timeout = 30_000 });
             await Expect(diagram.Locator("svg[role=img]")).ToBeVisibleAsync();
             await BrowserLayout.CheckAsync(page, id);
         }
@@ -43,9 +41,9 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
             await Expect(diagram.Locator("svg")).ToContainTextAsync(label);
         await BrowserLayout.CheckAsync(page, "Default board routes", allSizes: true);
         await diagram.ScrollIntoViewIfNeededAsync();
-        await page.EvaluateAsync("document.documentElement.dataset.theme = 'light'");
-        await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "neutral");
-        await BrowserLayout.CheckAsync(page, "Default board routes in light theme", allSizes: true);
+        await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
+        await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "dark");
+        await BrowserLayout.CheckAsync(page, "Diagram with a light system preference", allSizes: true);
     }
 
     [Fact]
@@ -69,9 +67,11 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
         await BrowserLayout.CheckAsync(page, "Mermaid handbook", allSizes: true);
 
         await diagram.ScrollIntoViewIfNeededAsync();
-        await page.EvaluateAsync("document.documentElement.dataset.theme = 'light'");
-        await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "neutral", new() { Timeout = 30_000 });
-        await BrowserLayout.CheckAsync(page, "Mermaid handbook in light theme", allSizes: true);
+        await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
+        await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "dark");
+        await BrowserLayout.CheckAsync(page, "Diagram with a light system preference", allSizes: true);
+        await page.ReloadAsync();
+        await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "dark", new() { Timeout = 30_000 });
         await page.Locator(".guide-tabs a[href='/guide']").ClickAsync();
         await page.GoBackAsync();
         await diagram.ScrollIntoViewIfNeededAsync();
@@ -116,7 +116,7 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
                 await diagram.ScrollIntoViewIfNeededAsync();
                 await Expect(diagram.Locator("svg")).ToBeVisibleAsync(new() { Timeout = 30_000 });
                 await Expect(diagram.GetByRole(AriaRole.Img)).ToHaveAccessibleNameAsync(new System.Text.RegularExpressions.Regex(".+"));
-                await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", dark ? "dark" : "neutral");
+                await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "dark");
             }
             await BrowserLayout.CheckAsync(page, "Mermaid HTML plan", allSizes: true);
         }
@@ -128,18 +128,15 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
     {
         var folder = Path.Combine(BrowserFixture.RepoRoot, "artifacts/mermaid");
         Directory.CreateDirectory(folder);
-        foreach (var theme in new[] { "dark", "light" })
+        var start = new ProcessStartInfo("node")
         {
-            var start = new ProcessStartInfo("node")
-            {
-                WorkingDirectory = BrowserFixture.RepoRoot, UseShellExecute = false, CreateNoWindow = true,
-                ArgumentList = { "tools/screenshot.mjs", url, Path.Combine(folder, $"after-{name}-{theme}.png"),
-                    "--theme", theme, "--at", "5000", "--eval",
-                    $"document.documentElement.dataset.theme = '{theme}'; document.querySelector(location.hash)?.scrollIntoView();" }
-            };
-            using var process = Process.Start(start)!;
-            await process.WaitForExitAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(0, process.ExitCode);
-        }
+            WorkingDirectory = BrowserFixture.RepoRoot, UseShellExecute = false, CreateNoWindow = true,
+            ArgumentList = { "tools/screenshot.mjs", url, Path.Combine(folder, $"after-{name}.png"),
+                "--at", "5000", "--eval",
+                "document.querySelector(location.hash)?.scrollIntoView();" }
+        };
+        using var process = Process.Start(start)!;
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, process.ExitCode);
     }
 }

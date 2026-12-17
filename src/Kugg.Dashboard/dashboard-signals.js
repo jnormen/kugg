@@ -523,7 +523,7 @@ const FactorySignals = (() => {
         rebuild()
       }
     }
-    // Keep pulses on the same connection during a resize, a poll or a theme change.
+    // Keep pulses on the same connection during a resize or a poll.
     // Measure distance in each board's own cell, before camera zoom or pan.
     const bodies=new Map()
     let lastStep=0,lastPaint=0
@@ -726,8 +726,7 @@ const FactorySignals = (() => {
       if(pulses.length||!motion.matches)frame=requestAnimationFrame(loop)
     }
     const resize=new ResizeObserver(()=>paint());resize.observe(canvas)
-    const theme=new MutationObserver(()=>paint());theme.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
-    return {updateGlobal,close(){disposed=true;resize.disconnect();theme.disconnect();cancelAnimationFrame(frame)}}
+    return {updateGlobal,close(){disposed=true;resize.disconnect();cancelAnimationFrame(frame)}}
   }
   function createGlobal(host,demo){
     const view=createView(host)
