@@ -20,7 +20,37 @@ public sealed class SkillQualityViewTests(BrowserFixture browser)
         await page.Locator("[data-section=Quality]").ClickAsync();
         await Expect(page.Locator(".lib-content")).ToContainTextAsync("server administrator");
         await Expect(page.Locator(".lib-content")).Not.ToContainTextAsync("skillspector install");
-        await Expect(page.Locator("[data-optimize-skill]")).ToBeDisabledAsync();
+        // A shared server can have several remote checkouts and a Windows checkout without an origin.
+        File.WriteAllText(Path.Combine(ws.Home, "workspaces", "demo-workspace", "repos.json"), """
+            [{"identity":"github.com/team/a","name":"a","path":""},
+             {"identity":"github.com/team/b","name":"b","path":""},
+             {"identity":"C:/private/repo","name":"repo","path":""}]
+            """);
+        await page.Locator("[data-optimize-skill]").ClickAsync();
+        var form = page.Locator(".ag-form");
+        var execution = form.Locator("[name=execution]");
+        await Expect(execution.Locator("option")).ToHaveTextAsync(["Personal runner", "Team runner"]);
+        await Expect(execution).ToHaveValueAsync("personal");
+        await Expect(form.Locator("[name=runner]")).ToBeVisibleAsync();
+        await Expect(form).ToContainTextAsync("KUGG_RUNNER_SKILLOPT=1");
+        var repository = form.Locator("[name=repository]");
+        await Expect(repository.Locator("option")).ToHaveCountAsync(2);
+        await repository.SelectOptionAsync("github.com/team/b");
+        await execution.SelectOptionAsync("team");
+        await Expect(repository).ToHaveValueAsync("github.com/team/b");
+        await Expect(form.Locator("[name=runner]")).ToBeHiddenAsync();
+        await Expect(form.Locator("[data-local-install]")).ToHaveCountAsync(0);
+        var denied = await ws.PostAsync("/api/agents/save", new
+        {
+            workspace = "demo-workspace", id = "unavailable",
+            definition = new { kind = "Agent", id = "unavailable", spec = new
+            {
+                name = "Unavailable", task = "skillopt", execution = "local", cli = "codex", model = "automatic",
+                source = "codex", skill = "review/observability-review", repository = ws.Repo
+            } }
+        });
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, denied.Status);
+        Assert.Contains("Choose a remote runner", denied.Text);
         var reply = await ws.PostAsync("/api/skills/scan", new { scope = "workspace", workspace = ws.Source.Id.Split('/')[0],
             id = "review/observability-review", run = true });
         Assert.Contains("unavailable", reply.Text);
@@ -63,6 +93,7 @@ public sealed class SkillQualityViewTests(BrowserFixture browser)
         File.WriteAllText(ws.ScannerPath, OperatingSystem.IsWindows()
             ? $"""
               @echo off
+              if defined ANTHROPIC_API_KEY exit /b 3
               if "%1"=="--version" (echo SkillSpector v2.13.0& exit /b 0)
               if not "%*"=="scan skill --no-llm --format json --output report.json" exit /b 2
               if not exist skill\SKILL.md exit /b 2
@@ -72,6 +103,7 @@ public sealed class SkillQualityViewTests(BrowserFixture browser)
               """
             : $"""
               #!/bin/sh
+              test -z "$ANTHROPIC_API_KEY" || exit 3
               if [ "$1" = "--version" ]; then echo 'SkillSpector v2.13.0'; exit 0; fi
               test "$*" = "scan skill --no-llm --format json --output report.json" || exit 2
               test -f skill/SKILL.md && test -f skill/notes.md || exit 2

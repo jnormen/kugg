@@ -67,6 +67,8 @@ internal static class PersonalRunner
             WorkingDirectory = home, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
+        // A remote has isolated card storage but uses the same locally installed optimizer.
+        info.Environment["KUGG_RUNNER_SKILLOPT_ROOT"] = RunnerOptimization.Root;
         info.Environment["KUGG_FACTORY_HOME"] = home;
         foreach (var arg in prefix) info.ArgumentList.Add(arg);
         info.ArgumentList.Add(session == null ? "personal-runner" : "local-runner");
@@ -84,18 +86,20 @@ internal static class PersonalRunner
         throw new InvalidOperationException("The personal runner did not start within 10 seconds.");
     }
 
+    private static bool IsSelected(string url, Guid? session, KuggConfig initial)
+    {
+        var config = KuggConfig.Load();
+        if (!session.HasValue) return config.AllowsRunner(url);
+        if (!KuggConfig.IsLocal(url)) return false;
+        // An explicit local start on a different port is valid until the saved target changes.
+        if (config.AutoStart() && config.ResolveServerUrl() == url) return true;
+        return config.Server == initial.Server && config.Port == initial.Port;
+    }
+
     internal static async Task<int> RunAsync(string url, Guid? session)
     {
-        // An explicit local start on a different port is valid until the saved target changes.
         var initial = KuggConfig.Load();
-        bool Selected()
-        {
-            var config = KuggConfig.Load();
-            if (!session.HasValue) return config.AllowsRunner(url);
-            return KuggConfig.IsLocal(url) && (config.AutoStart() && config.ResolveServerUrl() == url
-                || config.Server == initial.Server && config.Port == initial.Port);
-        }
-
+        bool Selected() => IsSelected(url, session, initial);
         if (!Selected()) return 1;
         if (!OperatingSystem.IsWindows()) _ = StartSession();
         using var stop = new CancellationTokenSource();
@@ -115,20 +119,14 @@ internal static class PersonalRunner
         try
         {
             var missed = 0;
-            var nextProbe = Environment.TickCount64 + 1500;
+            var probe = Stopwatch.StartNew();
             while (!work.IsCompleted)
             {
                 await Task.Delay(500);
-                if (lease != null && !Selected())
-                {
-                    // A fast switch back may have found our lock just before we released it.
-                    lease.Dispose();
-                    lease = Selected() ? TryLock(file) : null;
-                    if (lease == null) await polling.CancelAsync();
-                }
+                await CheckSelectionAsync();
 
-                if (!session.HasValue || Environment.TickCount64 < nextProbe) continue;
-                nextProbe = Environment.TickCount64 + 1500;
+                if (!session.HasValue || probe.ElapsedMilliseconds < 1500) continue;
+                probe.Restart();
                 var instance = await KuggLocalHost.ReadInstanceAsync(http, url, stop.Token);
                 if (instance == null && ++missed < 2) continue;
                 if (instance?.Session != session) break;
@@ -142,6 +140,15 @@ internal static class PersonalRunner
             await work;
         }
         return 0;
+
+        async Task CheckSelectionAsync()
+        {
+            if (lease == null || Selected()) return;
+            lease.Dispose();
+            // A fast switch back may have found our lock just before we released it.
+            lease = Selected() ? TryLock(file) : null;
+            if (lease == null) await polling.CancelAsync();
+        }
     }
 
     // Recheck the selection on both sides of a long poll. An old poll cannot start

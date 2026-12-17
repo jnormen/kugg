@@ -370,11 +370,13 @@ public static class Workspaces
             .Where(key => File.Exists(Path.Combine(BoardFolder(workspace, key), "board.yaml"))).Distinct().OrderBy(key => ranks.GetValueOrDefault(key, int.MaxValue))];
     }
 
-    public static string BoardFolder(WorkspaceInfo workspace, string key)
+    public static string BoardFolder(WorkspaceInfo workspace, string key) => Path.Combine(BoardsRoot(workspace), key);
+
+    internal static string BoardsRoot(WorkspaceInfo workspace)
     {
         var legacy = Path.Combine(workspace.Folder, "boards");
         var generated = Path.Combine(workspace.Folder, BoardsFolderName);
-        return Path.Combine(Directory.Exists(legacy) && !Directory.Exists(generated) ? legacy : generated, key);
+        return Directory.Exists(legacy) && !Directory.Exists(generated) ? legacy : generated;
     }
 
     public static string SkillsFolder(WorkspaceInfo workspace) => Path.Combine(workspace.Folder, "skills");

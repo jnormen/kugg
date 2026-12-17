@@ -70,15 +70,7 @@ public sealed class ProcessRunner
         process.StandardInput.Close();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        try
-        {
-            await process.WaitForExitAsync(cancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-            KillTree(process);
-            throw;
-        }
+        await WaitOrKillAsync(process, cancellationToken);
         Volatile.Read(ref failure)?.Throw();
         return process.ExitCode;
     }
@@ -137,10 +129,11 @@ public sealed class ProcessRunner
     /// stream is returned as a raw prefix, preserving whitespace and line endings.</summary>
     public async Task<ProcessResult> CaptureAsync(
         string command, string arguments, string? workingDirectory = null, CancellationToken cancellationToken = default,
-        IReadOnlyDictionary<string, string>? environment = null, int? maxCharsPerStream = null, Encoding? outputEncoding = null)
+        IReadOnlyDictionary<string, string>? environment = null, int? maxCharsPerStream = null, Encoding? outputEncoding = null,
+        IReadOnlyCollection<string>? unset = null)
     {
         if (maxCharsPerStream is { } limit) ArgumentOutOfRangeException.ThrowIfNegative(limit);
-        using var process = new Process { StartInfo = BuildStartInfo(command, arguments, workingDirectory, environment, outputEncoding: outputEncoding) };
+        using var process = new Process { StartInfo = BuildStartInfo(command, arguments, workingDirectory, environment, unset, outputEncoding) };
         // Keep stdout and stderr separate: many CLIs (az especially) write warnings to
         // stderr, so a value query's result must be stdout ONLY — otherwise a stderr
         // warning corrupts the captured token / connection string / version.
@@ -148,6 +141,12 @@ public sealed class ProcessRunner
         process.StandardInput.Close();
         var stdout = ReadOutputAsync(process.StandardOutput, maxCharsPerStream, cancellationToken);
         var stderr = ReadOutputAsync(process.StandardError, maxCharsPerStream, cancellationToken);
+        await WaitOrKillAsync(process, cancellationToken);
+        return new ProcessResult(process.ExitCode, await stdout, await stderr);
+    }
+
+    private static async Task WaitOrKillAsync(Process process, CancellationToken cancellationToken)
+    {
         try
         {
             await process.WaitForExitAsync(cancellationToken);
@@ -157,7 +156,6 @@ public sealed class ProcessRunner
             KillTree(process);
             throw;
         }
-        return new ProcessResult(process.ExitCode, await stdout, await stderr);
     }
 
     private static async Task<string> ReadOutputAsync(StreamReader reader, int? maxChars, CancellationToken token)
@@ -225,40 +223,32 @@ public sealed class ProcessRunner
     {
         if (Path.IsPathRooted(command) && File.Exists(command)) return command;
 
-        var pathDirs = SearchPath
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
         var extensions = OperatingSystem.IsWindows()
             ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT")
                 .Split(';', StringSplitOptions.RemoveEmptyEntries)
-            : [string.Empty];
+            : [];
 
-        // Try PATHEXT extensions first so on Windows `az` resolves to az.cmd (the real
-        // launcher) rather than an extensionless bash shim sitting in the same folder.
-        foreach (var dir in pathDirs)
+        // A Windows launcher such as az.cmd takes precedence over an extensionless shell shim.
+        foreach (var directory in ExecutableDirectories())
         {
-            foreach (var ext in extensions)
+            foreach (var extension in extensions)
             {
-                var candidate = Path.Combine(dir, command + ext);
+                var candidate = Path.Combine(directory, command + extension);
                 if (File.Exists(candidate)) return candidate;
             }
-            var exact = Path.Combine(dir, command);
-            if (File.Exists(exact)) return exact;
-        }
-
-        // Fallback: some tools install into a user-local bin dir that isn't always on PATH —
-        // notably the Claude Code native installer, which drops claude.exe in ~/.local/bin.
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        string[] fallbackDirs = [Path.Combine(home, ".local", "bin"), Path.Combine(home, "bin")];
-        foreach (var dir in fallbackDirs)
-        {
-            foreach (var ext in extensions)
-            {
-                var candidate = Path.Combine(dir, command + ext);
-                if (File.Exists(candidate)) return candidate;
-            }
-            var exact = Path.Combine(dir, command);
+            var exact = Path.Combine(directory, command);
             if (File.Exists(exact)) return exact;
         }
         return command;
+    }
+
+    private IEnumerable<string> ExecutableDirectories()
+    {
+        foreach (var directory in SearchPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            yield return directory;
+        // The Claude Code installer can place its launcher outside PATH.
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        yield return Path.Combine(home, ".local", "bin");
+        yield return Path.Combine(home, "bin");
     }
 }

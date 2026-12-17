@@ -12,6 +12,8 @@ skills: [docs/to-prd]
 
 Write `{{job_dir}}/spec.md` with sufficient detail to implement the change and verify each criterion.
 
+For code changes, use the AI-native code guideline when assigned to identify the entry point, affected contracts and a focused check.
+
 ## Read
 - `{{job_dir}}/feature.md`, `{{config}}`, and the intake report.
 - Existing code and conventions adjacent to the change.

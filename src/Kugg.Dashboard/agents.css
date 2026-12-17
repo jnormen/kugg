@@ -62,3 +62,19 @@
 .ag-proposal details {border:0;padding:0}
 .ag-prompt {font:13px/1.6 var(--mono);resize:none}
 .ag-note {font-size:13px;line-height:1.5;color:var(--muted)}
+.rn-stats div:last-child strong {font-size:26px}
+.rn-machines article {grid-template-columns:1fr .85fr 1.4fr}
+.rn-queue {margin:0 0 20px;border:1px solid var(--line);border-radius:14px;padding:18px 20px;background:var(--panel)}
+.rn-queue h2 {font-size:16px;margin:0 0 12px}
+.rn-task {overflow-wrap:anywhere;line-height:1.5;font-size:14px}
+.rn-task svg.i {margin-right:7px;vertical-align:middle;color:var(--accent)}
+.rn-task small {display:block;font-size:13px;color:var(--muted);margin:2px 0}
+.rn-task + .rn-task {border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+@media(min-width:851px) {
+  .rn-stats {grid-template-columns:repeat(4,1fr)}
+  .rn-queue .rn-task {display:grid;grid-template-columns:1fr .85fr 1.4fr;gap:14px}
+}
+@media(max-width:650px) {
+  .rn-machines article {grid-template-columns:1fr}
+  .rn-queue {padding:14px}
+}

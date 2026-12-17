@@ -66,8 +66,8 @@ static CommandApp BuildApp()
             .WithDescription("Show the current checkout for /factory as JSON, optionally registering it for the personal runner.");
 
         cfg.AddCommand<LintCommand>("lint")
-            .WithDescription("Check local workspace YAML or a standalone agent without publishing or running a job.")
-            .WithExample("lint", "./workspaces/support");
+            .WithDescription("Check a workspace, a repository with .kugg/workspaces or a standalone agent locally.")
+            .WithExample("lint", "./.kugg/workspaces/support");
 
         cfg.AddCommand<SkillOptCommand>("skillopt")
             .WithDescription("Install, check or update the optional SkillOpt tool in a private Python environment.");

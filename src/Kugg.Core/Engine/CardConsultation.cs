@@ -67,9 +67,12 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
         var definition = BoardDefinition.Load(snapshot);
         var usesRepository = !string.IsNullOrEmpty(job.Branch) && CardRepository.UsesRepository(definition, job);
         var worktree = await ResolveConsultWorktreeAsync(job, usesRepository, token);
-        var promptFile = WriteConsultPrompt(new(directory, live, job, current, member, slug, output, worktree, usesRepository));
+        var sources = new HashSet<string>(StringComparer.Ordinal);
+        var promptFile = WriteConsultPrompt(new(directory, live, job, current, member, slug, output, worktree, usesRepository), sources);
         var (run, log) = Steps.NewRun(request.JobId, $"consult-{slug}", new(progress.Visit, progress.PausedAt ?? job.Stage, "Consultation", member.Icon, false, current));
         run.Agent = expert.Id;
+        run.DefinitionRoot = live.Folder;
+        run.PromptFiles = [.. sources];
         run.Skills = [.. member.AssignedSkills()];
         return new(directory, job, member, slug, output, worktree, usesRepository, promptFile, run, log);
     }
@@ -82,14 +85,14 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
         return folder;
     }
 
-    private string WriteConsultPrompt(ConsultContext context)
+    private string WriteConsultPrompt(ConsultContext context, ISet<string> sources)
     {
         var consultTask = SkillCatalog.Resolve(SkillCatalog.ConsultSkill, context.Live.Folder) is { } consultSkill
-            ? StepPrompts.SkillInstructions(context.Live, consultSkill.Id)
+            ? StepPrompts.SkillInstructions(context.Live, consultSkill.Id, promptFiles: sources)
             : DefaultConsultInstructions;
         // The question is data for the agent, placed where the consult skill asks for it.
-        var template = StepPrompts.AgentInstructions(context.Live, context.Member) + "\n\n" + consultTask
-            + BoardMemory.ForAgents(workspace.Home, context.Current)
+        var template = StepPrompts.AgentInstructions(context.Live, context.Member, sources) + "\n\n" + consultTask
+            + BoardMemory.ForAgents(workspace.Home, context.Current, sources)
             + $"\n\nTime budget for this consultation: {Steps.TimeBudgetLabel()}. If you hit an environment, credential, tool or skill problem, note it briefly under a `## Harness issues` heading in your advice.";
         var prompt = Steps.Prompt(context.Job, new(context.Slug, context.Output, context.Worktree, context.UsesRepository), template)
             .Replace("{{question}}", context.Job.Note ?? "", StringComparison.Ordinal);
@@ -154,6 +157,7 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
         Task<int> RunOnceAsync() => agent.RunAsync(new()
         {
             Role = consult.Slug, PromptFile = consult.PromptFile, WorkingDirectory = consult.Worktree, LogBase = consult.Log,
+            UsesRepository = consult.UsesRepository,
             Timeout = stepTimeout, QuietLimit = config.StallTimeout, RepeatLimit = config.RepeatLimit, Lean = config.LeanAgents,
             Model = consult.Member.Models.FirstOrDefault() ?? consult.Job.Progress.StartingModel, Effort = consult.Member.Effort,
             ReportFile = consult.Output, AllowedTools = consult.Member.AllowedTools,

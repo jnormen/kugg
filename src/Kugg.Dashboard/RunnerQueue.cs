@@ -49,6 +49,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     private sealed class Waiting(StepWork work)
     {
         public StepWork Work => work;
+        public AgentDispatch? Agent { get; set; }
         public string Id { get; init; } = Guid.NewGuid().ToString("N");
         public int Attempt { get; set; }
         public string? LeaseId { get; set; }
@@ -60,6 +61,17 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         /// <summary>True while the step counts as with a runner.</summary>
         public bool Leased { get; set; }
         public bool Stopped { get; set; }
+
+        public bool VisibleTo(IReadOnlySet<string>? scope, string? workspace = null)
+        {
+            if (Stopped || Done.Task.IsCompleted) return false;
+            var id = Work.Store.WorkspaceId;
+            if (workspace != null && id != workspace) return false;
+            return scope == null || id != null && scope.Contains(id);
+        }
+
+        public bool HasLease(DateTimeOffset now) => Leased && LeaseId != null && Expires > now;
+
         public CancellationToken StopToken { get; set; }
         public LeaseWrite? Write { get; set; }
         public bool Accepted { get; set; }
@@ -76,10 +88,20 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
 
     public Task<List<MemberReport>> RunAsync(StepWork work, CancellationToken token) => EnqueueAsync(work, null, token);
 
-    private async Task<List<MemberReport>> EnqueueAsync(StepWork work, RunnerTarget? target, CancellationToken token)
+    internal bool HasActiveLease(StepWork work)
+    {
+        lock (_gate)
+            return _waiting.Any(item => ReferenceEquals(item.Work, work) && !item.Stopped && item.HasLease(_clock.GetUtcNow()));
+    }
+
+    internal Task<List<MemberReport>> RunAgentAsync(StepWork work, AgentDispatch agent, CancellationToken token) =>
+        EnqueueAsync(work, null, token, agent);
+
+    private async Task<List<MemberReport>> EnqueueAsync(StepWork work, RunnerTarget? target, CancellationToken token, AgentDispatch? agent = null)
     {
         var now = _clock.GetUtcNow();
         var waiting = CreateWaiting(work, now, Activity.Current?.Id);
+        waiting.Agent = agent;
         waiting.StopToken = token;
         if (target != null && work.Job.Assignment == null)
         {
@@ -229,7 +251,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
             // A lease survives a restart. Reattach its live presence for counts and pulses only.
             var id = Target(seen.Key).Id;
             foreach (var item in _waiting)
-                if (item.Leased && item.Runner == null && item.RunnerId == id)
+                if (item.Leased && item.Runner == null && item.RunnerId == id && item.Work.Job.TeamRuns == runner.Team)
                     item.Runner = seen;
             return seen;
         }
@@ -252,9 +274,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
             var queued = new List<QueuedStepInfo>();
             foreach (var item in _waiting)
             {
-                if (item.Stopped || item.Done.Task.IsCompleted) continue;
-                var store = item.Work.Store;
-                if (scope != null && (store.WorkspaceId == null || !scope.Contains(store.WorkspaceId))) continue;
+                if (!item.VisibleTo(scope)) continue;
                 // Show the queue's last observed requirements. Dispatch rechecks the current grant on disk.
                 var job = item.MatchHint ?? item.Work.Job;
                 queued.Add(BuildQueuedStepInfo(item, job, now, onlineCalls));
@@ -266,7 +286,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     private static QueuedStepInfo BuildQueuedStepInfo(Waiting waiting, Card job, DateTimeOffset now, List<RunnerCall> onlineCalls)
     {
         var usesRepo = waiting.Work.UsesRepository;
-        var leased = waiting.Leased && waiting.LeaseId != null && waiting.Expires > now;
+        var leased = waiting.HasLease(now);
         var matching = onlineCalls.Count(call => CanRunAssignment(call, waiting, job));
         return new(
             waiting.Id, job.Progress.Board, job.Id, waiting.Work.Step.Id, waiting.Work.Step.Name,

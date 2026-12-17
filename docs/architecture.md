@@ -14,6 +14,8 @@ choose the work. Step and agent names have no execution semantics. A factory can
 combine or omit the example's work and have no PR workflow. A member's assigned skill can carry scripts and describe when to run them. The [architecture contract](../AGENTS.md)
 and regression tests apply to every orchestration change.
 
+Agent CLI calls, SkillOpt, SkillSpector and scheduled observers use the same filter for inherited provider credentials, Kugg token and session settings, identity client secrets, connection strings and OTLP exporter settings. The filter also runs for the installer and version probes of these two Python tools. An approved observer still receives its observation key. Tools retain access to other host settings, signed-in accounts, files and network resources. Use trusted runners.
+
 ### Scheduled observations (built)
 
 A primary skill can declare an optional [observer](workspace.md#scheduled-observations).
@@ -370,7 +372,7 @@ The local navigator loads the checked board version into a `BoardDefinition` and
 | When | Component and data flow |
 | --- | --- |
 | Server startup | `FirstStart.Prepare` ensures `demo-workspace` exists, then calls `Refresh` for each workspace. Independent workspaces only load their own documents. The server image supplies the packaged templates. A new copy is independent by default. Saving a template selection and refreshing an inherited workspace use the same staged installation in `WorkspaceTemplates`. For inherited boards, Kugg compares packaged content hashes with the manifest’s `inheritedBoards` entries and stages changed definitions alongside unchanged local documents before publishing. An invalid workspace has a load error in Settings and other workspaces can load. |
-| Load or refresh | The loader separates Workspace, Connection and Trigger documents and groups remaining top-level `.yaml` and `.yml` documents by board. It resolves column and step IDs, loads the staged board and publishes the execution files under `.boards/`. A refresh also replaces workspace skills and preserves board memory. `WorkspaceFiles.Publish` restores the previous files when an operation throws during publication. |
+| Load or refresh | The loader separates Workspace, Connection and Trigger documents and groups remaining top-level `.yaml` and `.yml` documents by board. It resolves column and step IDs, loads the staged board and publishes the execution files under `.boards/`. The global library and fully inherited workspaces compare separate skill manifests at startup. Only unchanged packaged files can be replaced or retired. Mixed workspaces add missing defaults. Board memory and files outside the compiled inventory stay in place. `WorkspaceFiles.Publish` restores the previous files when an operation throws during publication. |
 | Edit | `WorkspacesApi` passes mode changes and one-time imports to `WorkspaceSetup`. An import checks for conflicts before publication. Saving a mode change selects the source for next startup. `BoardDraft` validates board edits and publishes them back to the authored documents. |
 | Start or resume a card | The card records its board version. The runner receives that version with its lease. Changes to template definitions or assigned skills apply to future cards. Board memory and the board's `config.md` are live inputs. A handoff selects a version on the receiving board. |
 
@@ -466,7 +468,7 @@ The global CLI checks GitHub Releases on interactive startup. The release manife
 
 After a successful version lookup the global CLI also checks the separately installed `Kugg.Runner`. It upgrades an older runner to the CLI version, verifies the installation and warns about newer versions. The runner is optional. GitHub downloads use the tagged runner asset and its SHA-256 digest. If a separate runner is locked, stop it, run `kugg update` again and restart it. For shared servers, coordinate the server rollout separately.
 
-The CLI refreshes installed user-level `/factory` files from the active package. Each file has a SHA-256 receipt. Local edits and project copies stay untouched. Run `kugg init --refresh-skills` to repeat just this part and reopen the agent session. Use `kugg init` for a full reinstall including MCP registration.
+The CLI refreshes installed user-level `/factory` files from the active package. Each file has a SHA-256 receipt. Edited files with receipts and project copies stay untouched. A legacy installation with a verified guide and no launcher receipt gets a launcher backup before migration. Run `kugg init --refresh-skills` to repeat just this part and reopen the agent session. Use `kugg init` for a full reinstall including MCP registration.
 
 Set `KUGG_NUGET_FEED` to `off` to disable automatic checks, to an absolute directory for offline packages or to an HTTPS NuGet v3 index with anonymous read access and a package base address. A command-line `--source` overrides this setting. The official GitHub Pages index uses registration metadata pointing to versioned packages in Releases. Kugg uses the matching GitHub manifest for its own updates.
 

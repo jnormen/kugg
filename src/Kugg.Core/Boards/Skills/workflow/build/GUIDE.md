@@ -2,6 +2,8 @@
 
 The builder changes the product and shows which parts of the agreement it could verify. Its report lets a reader trace each promise to a result.
 
+For code changes, use the AI-native code guideline when assigned to keep the rule and its verification easy to find. Preserve repository boundaries.
+
 ## What it uses
 
 Use the agreed specification, open findings, the card’s working copy and the project’s own conventions and test tools. Select supporting guidance only where it applies to the affected projects.

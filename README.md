@@ -77,9 +77,9 @@ kugg run "Add pagination to the orders API"
 | `kugg answer` | Answer a question or request rework. |
 | `kugg resume` | Resume a failed or stopped card. |
 | `kugg server` | Choose Local or Remote and control whether a remote server can run jobs on this computer. |
-| `kugg lint <workspace-folder>` | Check [workspace YAML](docs/workspace.md#what-do-i-configure-in-yaml) without publishing. Pass a standalone `agent.yaml` path to check the agent separately. |
+| `kugg lint <workspace-folder>` | Check [workspace YAML](docs/workspace.md#what-do-i-configure-in-yaml) without publishing. Accepts a workspace folder, `workspace.yaml`, a repo root with `.kugg/workspaces`, or a standalone agent folder or `agent.yaml`. |
 | `kugg status` | Check the server, active cards and agent connections. |
-| `kugg init` | Repeat setup after changing agent CLIs. |
+| `kugg init` | Install `/factory` and register MCP from any folder. Use `kugg init --no-start` for offline setup. |
 | `kugg checkout` | Show the repository identity, branch and user for this project. Use `--register` to make it available to the selected personal runner. |
 | `kugg skillspector install` | Install the optional static [skill scanner](docs/workspace.md#check-a-skill) on the local dashboard host. Use `kugg skillspector check` or `kugg skillspector remove` to verify or remove it. |
 | `kugg skillopt install` | Install the optional SkillOpt tool in a private Python environment. Use `kugg skillopt check` to check PyPI. |
@@ -104,6 +104,10 @@ Use `kugg update --check` to check manually or `kugg update` to install now. Set
 [Build Kugg](https://github.com/jnormen/kugg/actions/workflows/build.yml) builds and tests the solution, including Aspire. Each successful push at the tip of `main` publishes both tools to [GitHub Releases](https://github.com/jnormen/kugg/releases) and updates the [NuGet index](https://jnormen.github.io/kugg/index.json). The version is `0.2.<run number>`.
 
 The release workflow also tests the server image on Linux AMD64 and ARM64 and publishes it as `ghcr.io/jnormen/kugg-server:<version>`. Select the version beside **Kugg** to check which server you reached and where work runs. See [running the container](docs/architecture.md#the-server-in-a-container) for registry access and runner setup.
+
+Open **About Kugg → Release notes** or **Guide → Handbook → Release notes** for published versions. For a confirmed user-visible change, the Merge report suggests a sentence you can copy to [the release notes file](docs/release-notes.txt). Use one plain-text line per change. The handbook and its search index contain only dated releases.
+
+Release builds embed the version and the UTC day the workflow started. After GitHub publishes the release, Actions archives those lines on `main` with the actual UTC publication date, which can differ across midnight. The bot updates the handbook and clears the text file in one commit. Pull that commit before your next push. If branch rules reject it or another push wins the race, the archive job fails without overwriting newer work. Reconcile only the shipped lines against the release tag before publishing again.
 
 To start a test build, open **Actions → Build Kugg → Run workflow**. Select **Run the full Chrome and WebKit suites** for all browser tests. Manual runs and pull requests only produce temporary build artifacts. The 30-day artifact limit does not apply to releases.
 
@@ -146,7 +150,7 @@ Open **Handbook → Skill guides** to search the shipped skills by task, decisio
 
 The [board sources](src/Kugg.Core/Boards/) include global skills in `Skills/`, editable workspace defaults in `Guidelines/` and the chat launcher in `Chat/factory/`. Kugg.Core embeds these files directly, including companion documents. No external plugin is needed. The factory uses stable skill IDs so custom boards and overrides keep working.
 
-Global updates refresh managed `/factory` files and align an installed standalone runner. Use `kugg init --refresh-skills` to refresh just the launcher without changing MCP settings. Reopen the agent session. Check any project-local `/factory` overrides separately. Existing local workspace customizations are preserved. The sample health check uses the target repository's own lint and analysis tools when available.
+Global updates refresh managed `/factory` files and align an installed standalone runner. Use `kugg init --refresh-skills` to refresh installed copies without changing MCP settings. Local edits with receipts stay in place. If only the guide has a valid receipt and the launcher has none, Kugg backs up the old launcher before upgrading it. Explicit `kugg init` backs up unrecognized or locally edited launcher files beside the originals before replacing them. The interactive shell accepts both `init` and `kugg init`. Reopen the agent session. Check any project-local `/factory` overrides separately. Existing local workspace customizations are preserved. The sample health check uses the target repository's own lint and analysis tools when available.
 
 ## User-defined factories
 
@@ -169,8 +173,7 @@ Install the .NET SDK, PowerShell 7, Git and Python 3.9+ (available as `python3`)
 | System | Browser | Setup |
 | --- | --- | --- |
 | macOS | Playwright WebKit | Run the two commands below once and after WebKit version changes |
-| Windows | Microsoft Edge | Use the installed stable channel |
-| Linux | Google Chrome | Install stable Chrome |
+| Windows and Linux | Chromium via Google Chrome | Install stable Chrome |
 
 On macOS, Playwright caches its own WebKit build. Your installed Safari stays unchanged.
 
@@ -185,7 +188,9 @@ Kugg’s pre-push hook and GitHub Actions set `KUGG_REQUIRE_PYTHON_TESTS=1`. Bot
 
     KUGG_REQUIRE_PYTHON_TESTS=1 dotnet test --solution Kugg.slnx -c Release --no-build -- --filter-method Kugg.Tests.FactoryArchitectureTests.PackagedHelpersPassTheirOfflineControls
 
-Run the full solution including all browser tests locally with
+For a single CI run that includes the full browser suite, run `pwsh -NoProfile -File tools/check-ci.ps1 -FullBrowserTests`.
+
+You can also run the full solution locally with
 
     pwsh -NoProfile -File tools/check-kugg.ps1
 

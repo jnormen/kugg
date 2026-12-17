@@ -219,6 +219,11 @@ public sealed class BoardTests : IDisposable
         var definition = BoardDefinition.Load(second);
         var security = definition.Steps["review"].Agents.First(a => a.Id == "security");
         Assert.Equal("review/security-review", security.Skill);
+        foreach (var step in new[] { "spec", "build", "review" })
+        {
+            var agent = Assert.Single(definition.Steps[step].Agents, a => a.AssignedSkills().Contains("guidelines/ai-native-code"));
+            Assert.Contains("guidelines/ai-native-code/SKILL.md", StepPrompts.AgentInstructions(definition, agent));
+        }
         Assert.DoesNotContain("guidelines/add-test", definition.Steps["review"].Agents.SelectMany(agent => agent.AssignedSkills()));
         var instructions = StepPrompts.AgentInstructions(definition, security);
         Assert.Contains("# Writing for this board", instructions);
@@ -233,7 +238,7 @@ public sealed class BoardTests : IDisposable
         File.WriteAllText(Path.Combine(_repo, "package.json"), """{ "dependencies": { "react": "19.0.0" } }""");
         BoardInstaller.Create(_repo, "web");
         var definition = BoardDefinition.Load(BoardFolders.DirectoryFor(_repo, "web"));
-        Assert.Equal(["security", "code", "test", "observability", "ux-review", "ui-review"],
+        Assert.Equal(["security", "code", "test", "observability", "health", "ux-review", "ui-review"],
             definition.Steps["review"].Agents.Select(a => a.Id));
     }
 

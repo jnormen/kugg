@@ -29,9 +29,19 @@ internal sealed record AgentSchedule(string Cron, string TimeZone, bool Enabled 
 
 internal sealed record AgentSpec(string Name, string Execution, string Cli, string Model,
     string Task = "prompt", AgentSchedule? Schedule = null, string? Repository = null, string? Skill = null,
-    string? Source = null, string? Instructions = null)
+    string? Source = null, string? Instructions = null, string? Input = null, string? Runner = null)
 {
     public AgentSpec() : this("", "", "", "") { }
+
+    internal RunnerOptimization? Optimization()
+    {
+        if (Task != "skillopt") return null;
+        if (Execution == "remote" || Instructions != null || Source is not ("claude" or "codex"))
+            throw new InvalidDataException("SkillOpt needs a transcript source, repository and skill. Use personal, team or local execution.");
+        if (string.IsNullOrWhiteSpace(Repository) || Skill == null || !SkillCatalog.IsSkillId(Skill))
+            throw new InvalidDataException("SkillOpt needs a repository and skill.");
+        return new(Repository, Source, Skill);
+    }
 }
 
 internal sealed record AgentDefinition(string Kind, string Id, AgentSpec Spec)
@@ -51,24 +61,25 @@ internal sealed record AgentDefinition(string Kind, string Id, AgentSpec Spec)
         if (Kind != "Agent" || Spec == null) throw new InvalidDataException("Expected kind Agent with a spec.");
         if (string.IsNullOrWhiteSpace(Spec.Name) || Spec.Name.Length > 100 || Spec.Name.Any(char.IsControl))
             throw new InvalidDataException("Enter a short agent name.");
-        if (Spec.Execution is not ("local" or "remote") || !AgentCli.Supported.Contains(Spec.Cli))
-            throw new InvalidDataException("Select local or remote execution and a supported CLI.");
+        // "remote" is the original team-only format. Keep existing documents usable.
+        if (Spec.Execution is not ("local" or "personal" or "team" or "remote") || !AgentCli.Supported.Contains(Spec.Cli))
+            throw new InvalidDataException("Select personal, team or local execution and a supported CLI.");
+        if (Spec.Runner is { } runner && (Spec.Execution != "personal" || !ValidRunnerId(runner)))
+            throw new InvalidDataException("Choose a personal runner from the list.");
         if (!BoardDefinition.ModelId(Spec.Model) || Spec.Model.Length > 128)
             throw new InvalidDataException("Enter a valid model ID or automatic.");
+        if (Spec.Input != null && (Spec.Task != "prompt" || Spec.Input != "card-metrics"))
+            throw new InvalidDataException("Only prompt agents can use card-metrics input.");
         if (Spec.Task == "prompt")
         {
-            if (Spec.Instructions != "./AGENT.md" || Spec.Skill != null || Spec.Source != null || Spec.Repository != null)
+            if (Spec is not { Instructions: "./AGENT.md", Skill: null, Source: null, Repository: null })
                 throw new InvalidDataException("Prompt agents use instructions from ./AGENT.md.");
         }
-        else if (Spec.Task == "skillopt")
-        {
-            if (Spec.Execution != "local" || Spec.Source is not ("claude" or "codex") ||
-                string.IsNullOrWhiteSpace(Spec.Repository) || !SkillCatalog.IsSkillId(Spec.Skill) || Spec.Instructions != null)
-                throw new InvalidDataException("SkillOpt needs local execution, a transcript source, repository and skill.");
-        }
-        else throw new InvalidDataException("Unknown agent task.");
+        else if (Spec.Optimization() == null) throw new InvalidDataException("Unknown agent task.");
         Spec.Schedule?.Next(DateTimeOffset.UtcNow);
     }
+
+    private static bool ValidRunnerId(string id) => id.Length == 64 && id.All(char.IsAsciiHexDigit);
 
     internal string Yaml() => new SerializerBuilder().WithNamingConvention(CamelCaseNamingConvention.Instance)
         .ConfigureDefaultValuesHandling(DefaultValuesHandling.OmitNull).Build().Serialize(this);

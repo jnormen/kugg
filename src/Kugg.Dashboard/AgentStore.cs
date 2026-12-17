@@ -4,8 +4,10 @@ using System.Text.Json;
 namespace Kugg.Dashboard;
 
 internal sealed record AgentRun(string Id, DateTimeOffset Started, string Trigger, string Status,
-    DateTimeOffset? Ended = null, string? Report = null, JobOwner? Owner = null, SkillProposal? Proposal = null);
-internal sealed record AgentState(string? Revision, DateTimeOffset? Next, List<AgentRun> Runs)
+    DateTimeOffset? Ended = null, string? Report = null, JobOwner? Owner = null, SkillProposal? Proposal = null,
+    string? Input = null);
+internal sealed record PersonalTarget(string Id, string? Owner);
+internal sealed record AgentState(string? Revision, DateTimeOffset? Next, List<AgentRun> Runs, PersonalTarget? ScheduledRunner = null)
 {
     internal AgentRun? Active => Runs.FirstOrDefault() is { Ended: null } run ? run : null;
 }
@@ -13,8 +15,8 @@ internal sealed record AgentState(string? Revision, DateTimeOffset? Next, List<A
 // Authorizations and schedules belong to this machine. A checkout can never register an unattended job.
 internal sealed class AgentStore(WorkspaceInfo workspace)
 {
-    internal static string Root => Path.Combine(Workspaces.Root, ".agents");
-    internal string Folder => Safe(workspace.Id + "-" + KuggHome.ShortHash(workspace.Folder));
+    internal static string Root => AgentExamples.Root;
+    internal string Folder => AgentExamples.Folder(workspace);
     private static string Safe(string path) => ConfinedFile.ResolveTarget(Root, path)
         ?? throw new InvalidDataException("Agent files cannot use symbolic links.");
 
@@ -63,12 +65,14 @@ internal sealed class AgentStore(WorkspaceInfo workspace)
             throw new InvalidOperationException("Agent already exists or was changed elsewhere. Reload before saving.");
     }
 
-    internal void Save(AgentDocument doc, string? revision, DateTimeOffset now)
+    internal void Save(AgentDocument doc, string? revision, DateTimeOffset now, PersonalTarget? scheduledRunner = null)
     {
         var (id, spec) = (doc.Definition.Id, doc.Definition.Spec);
         Check(id, revision);
         var next = spec.Schedule is { Enabled: true } schedule ? schedule.Next(now) : (DateTimeOffset?)null;
-        var state = State(id) with { Revision = doc.Revision, Next = next };
+        if (next != null && spec.Execution == "personal" && scheduledRunner == null)
+            throw new InvalidOperationException("Choose a personal runner before enabling the schedule.");
+        var state = State(id) with { Revision = doc.Revision, Next = next, ScheduledRunner = scheduledRunner };
         var live = workspace with { Folder = FileOf(id, ""), RepositoryRoot = null };
         var stage = live with { Folder = Path.Combine(Folder, ".save-" + Guid.NewGuid().ToString("N")) };
         Directory.CreateDirectory(stage.Folder);
@@ -88,7 +92,7 @@ internal sealed class AgentStore(WorkspaceInfo workspace)
         var path = FileOf(id, "");
         if (Directory.EnumerateFileSystemEntries(path).Any(p => Path.GetFileName(p) is not ("agent.yaml" or "AGENT.md" or "state.json")))
             throw new InvalidOperationException("Move extra files out of the agent folder before deleting it.");
-        Directory.Move(path, Path.Combine(Folder, ".removed-" + Guid.NewGuid().ToString("N")));
+        Directory.Move(path, Path.Combine(Folder, $".removed-{id}.{Guid.NewGuid():N}"));
     }
 
     internal void PauseForDisconnect()

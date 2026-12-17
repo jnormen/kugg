@@ -1,4 +1,5 @@
 using Kugg.Dashboard;
+using Kugg.Engine;
 using Kugg.Processes;
 using Spectre.Console.Cli;
 
@@ -6,8 +7,8 @@ namespace Kugg.Cli.Commands;
 
 public sealed class SkillSpectorSettings : CommandSettings
 {
-    [CommandArgument(0, "<action>")]
-    public string Action { get; init; } = "";
+    [CommandArgument(0, "[action]")]
+    public string Action { get; init; } = "check";
 }
 
 /// <summary>Installation is an explicit host operation, never a request from a dashboard client.</summary>
@@ -92,7 +93,7 @@ public sealed class SkillSpectorCommand : AsyncCommand<SkillSpectorSettings>
 
         async Task Run(string executable, string arguments)
         {
-            var result = await runner.CaptureAsync(executable, arguments, folder, token, environment: env, maxCharsPerStream: 1600);
+            var result = await runner.CaptureAsync(executable, arguments, folder, token, environment: env, maxCharsPerStream: 1600, unset: AgentCli.PrivateVariables());
             if (!result.Succeeded) throw new InvalidOperationException($"Could not install SkillSpector. {result.Error}");
         }
     }

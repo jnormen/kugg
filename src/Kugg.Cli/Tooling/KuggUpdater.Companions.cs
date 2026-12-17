@@ -48,7 +48,7 @@ public sealed partial class KuggUpdater
 
             if (target == CurrentVersion)
             {
-                foreach (var skill in KuggMcpSetup.InstallFactorySkill(KuggConfig.DefaultHome, refresh: true, checkOnly))
+                foreach (var skill in FactoryLauncher.Apply(KuggConfig.DefaultHome, checkOnly ? LauncherMode.Check : LauncherMode.Refresh))
                     if (!skill.Ok)
                     {
                         KuggTheme.Warn(console, Markup.Escape(skill.Detail));

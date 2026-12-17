@@ -27,34 +27,27 @@ internal sealed record ApiReply(HttpStatusCode Status, string Text);
 internal sealed class WorkflowWorkspace : IAsyncDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("kugg-workflow-").FullName;
-    private readonly HttpClient _http;
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
     private Process? _server;
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     public string Repo => Path.Combine(_root, "Smoke repository");
     public string Home => Path.Combine(_root, "state");
     public string ScannerPath => Path.Combine(_root, "bin", OperatingSystem.IsWindows() ? "skillspector.cmd" : "skillspector");
-    public string Url { get; }
-    public BoardSnapshot Source { get; private set; } = null!;
+    public string Url => (_http.BaseAddress ?? throw new InvalidOperationException("The server is not ready.")).GetLeftPart(UriPartial.Authority);
+    private BoardSnapshot? _source;
+    public BoardSnapshot Source => _source ?? throw new InvalidOperationException("No board has been loaded.");
 
-    private WorkflowWorkspace()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        Url = $"http://localhost:{((IPEndPoint)listener.LocalEndpoint).Port}";
-        // A start request snapshots the board and prepares a real Git worktree before returning 202.
-        _http = new HttpClient { BaseAddress = new Uri(Url), Timeout = TimeSpan.FromSeconds(30) };
-        _http.DefaultRequestHeaders.Add("Origin", Url);
-        _http.DefaultRequestHeaders.Add("X-Kugg-Dashboard", "workspace");
-    }
+    private WorkflowWorkspace() { }
 
-    public static async Task<WorkflowWorkspace> CreateAsync(bool runners = false, bool freshDemo = false, Action<string>? prepareHome = null, bool alreadyLinked = false)
+    public static async Task<WorkflowWorkspace> CreateAsync(bool runners = false, bool freshDemo = false,
+        Action<string>? prepareHome = null, bool alreadyLinked = false, int? firstPort = null)
     {
         var workspace = new WorkflowWorkspace();
         try
         {
             prepareHome?.Invoke(workspace.Home);
-            await workspace.StartServerAsync(runners, freshDemo, alreadyLinked);
+            await workspace.StartServerAsync(runners, freshDemo, alreadyLinked, firstPort);
             return workspace;
         }
         catch
@@ -64,7 +57,7 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         }
     }
 
-    private async Task StartServerAsync(bool runners, bool freshDemo, bool alreadyLinked)
+    private async Task StartServerAsync(bool runners, bool freshDemo, bool alreadyLinked, int? firstPort)
     {
         // Most workflow tests explicitly choose the standalone template, including its own intake.
         if (!freshDemo)
@@ -73,7 +66,29 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
             File.WriteAllText(Path.Combine(demo.FullName, "workspace.yaml"),
                 "kind: Workspace\nname: Demo Workspace\nmode: follow-template\ntemplateSelected: true\ntemplates: [dark-factory]\nboards: [dark-factory]\n");
         }
+        await CreateRepositoryAsync();
+        var start = ServerStartInfo(runners, alreadyLinked);
+        await LaunchAsync(start, firstPort);
+        _http.DefaultRequestHeaders.Add("Origin", Url);
+        _http.DefaultRequestHeaders.Add("X-Kugg-Dashboard", "workspace");
+        _source = await LoadSourceAsync(freshDemo, alreadyLinked);
+    }
+
+    private async Task CreateRepositoryAsync()
+    {
         Directory.CreateDirectory(Repo);
+        await GitAsync("init", "-q", "-b", "main");
+        await GitAsync("config", "core.autocrlf", "false");
+        await GitAsync("config", "user.name", "Factory test");
+        await GitAsync("config", "user.email", "test@example.com");
+        Directory.CreateDirectory(Path.Combine(Repo, "docs"));
+        File.WriteAllText(Path.Combine(Repo, "docs", "README.md"), "# Greeting service\n");
+        await GitAsync("add", "docs");
+        await GitAsync("commit", "-qm", "base");
+    }
+
+    private string InstallToolShims()
+    {
         var bin = Directory.CreateDirectory(Path.Combine(_root, "bin")).FullName;
         foreach (var name in new[] { "codex", "trivy", "gitleaks" })
         {
@@ -86,18 +101,13 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
                 File.SetUnixFileMode(shim, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
         }
+        return bin;
+    }
 
-        await GitAsync("init", "-q", "-b", "main");
-        await GitAsync("config", "core.autocrlf", "false");
-        await GitAsync("config", "user.name", "Factory test");
-        await GitAsync("config", "user.email", "test@example.com");
-        Directory.CreateDirectory(Path.Combine(Repo, "docs"));
-        File.WriteAllText(Path.Combine(Repo, "docs", "README.md"), "# Greeting service\n");
-        await GitAsync("add", "docs");
-        await GitAsync("commit", "-qm", "base");
-
-        var start = StartInfo("dotnet", BrowserFixture.ServerDll,
-            "--port", _http.BaseAddress!.Port.ToString(), "--parent", Environment.ProcessId.ToString());
+    private ProcessStartInfo ServerStartInfo(bool runners, bool alreadyLinked)
+    {
+        var bin = InstallToolShims();
+        var start = StartInfo("dotnet", BrowserFixture.ServerDll, "--parent", Environment.ProcessId.ToString());
         if (alreadyLinked)
         {
             // Simulate a restart in a previously approved checkout, using the same path even through /var symlinks.
@@ -110,36 +120,91 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         start.Environment["KUGG_FACTORY_HOME"] = Home;
         // Never run an operator's installed scanner from a browser fixture.
         start.Environment["KUGG_SKILLSPECTOR"] = runners ? "" : ScannerPath;
+        start.Environment["ANTHROPIC_API_KEY"] = "server-only";
         start.Environment["KUGG_TEST_AGENT_DLL"] = BrowserFixture.AgentDll;
         start.Environment["AI_AGENT"] = "codex";
         start.Environment["PATH"] = bin + Path.PathSeparator + start.Environment["PATH"];
-        // Keep the server's transcript with the test that ran it, including expected agent failures.
-        start.RedirectStandardOutput = start.RedirectStandardError = true;
-        var output = TestContext.Current.TestOutputHelper;
-        _server = Process.Start(start)!;
-        void Log(object sender, DataReceivedEventArgs entry)
-        {
-            if (entry.Data is not null) output?.WriteLine(entry.Data);
-        }
-        _server.OutputDataReceived += Log;
-        _server.ErrorDataReceived += Log;
-        _server.BeginOutputReadLine();
-        _server.BeginErrorReadLine();
+        return start;
+    }
+
+    private async Task<BoardSnapshot> LoadSourceAsync(bool freshDemo, bool alreadyLinked)
+    {
         var initial = await WaitForAsync(async () => await BoardsAsync() is { Length: > 0 } boards ? boards : null,
             "the server to create the initial board");
         Assert.Equal(freshDemo ? new[] { "orchestrator", "bug-factory", "dark-factory" } : ["dark-factory"],
             initial.Select(board => board.WorkspaceId));
-        Source = initial[0];
+        var source = initial[0];
         if (!alreadyLinked)
         {
-            Assert.Empty(Source.Repositories);
+            Assert.Empty(source.Repositories);
             Assert.False(Directory.Exists(Path.Combine(Repo, ".agents")));
             Assert.False(Directory.Exists(Path.Combine(Repo, ".claude")));
             var attach = await PostAsync("/api/workspaces/repository", new { workspace = "demo-workspace", path = Repo });
             Assert.True(attach.Status == HttpStatusCode.OK, attach.Text);
-            Source = (await BoardsAsync())[0];
+            source = (await BoardsAsync())[0];
         }
-        Assert.Single(Source.Repositories);
+        Assert.Single(source.Repositories);
+        return source;
+    }
+
+    private static int AvailablePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    private async Task LaunchAsync(ProcessStartInfo start, int? firstPort)
+    {
+        // Another fixture may bind between the port probe and Kestrel. Only our own
+        // process can confirm readiness. An HTTP response might be from that other server.
+        start.RedirectStandardOutput = start.RedirectStandardError = true;
+        start.ArgumentList.Add("--port");
+        for (var attempt = 0; ; attempt++)
+        {
+            var port = attempt == 0 && firstPort.HasValue ? firstPort.Value : AvailablePort();
+            var address = new Uri($"http://localhost:{port}/");
+            start.ArgumentList.Add(port.ToString());
+            _server = Process.Start(start) ?? throw new InvalidOperationException("Could not start packaged Kugg.");
+            if (await WaitForListenerAsync(_server, address))
+            {
+                _http.BaseAddress = address;
+                return;
+            }
+            if (attempt >= 2)
+                throw new InvalidOperationException($"Packaged Kugg could not bind after three attempts. Last address was {address}.");
+            _server.Dispose();
+            _server = null;
+            start.ArgumentList.RemoveAt(start.ArgumentList.Count - 1);
+        }
+    }
+
+    private static async Task<bool> WaitForListenerAsync(Process server, Uri address)
+    {
+        var output = TestContext.Current.TestOutputHelper;
+        var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bindFailed = false;
+        server.OutputDataReceived += (_, entry) =>
+        {
+            if (entry.Data == null) { ready.TrySetResult(false); return; }
+            output?.WriteLine(entry.Data);
+            if (entry.Data.StartsWith($"Kugg on {address}", StringComparison.Ordinal)) ready.TrySetResult(true);
+        };
+        server.ErrorDataReceived += (_, entry) =>
+        {
+            if (entry.Data == null) return;
+            output?.WriteLine(entry.Data);
+            if (entry.Data.StartsWith($"Could not listen on {address}", StringComparison.Ordinal)) bindFailed = true;
+        };
+        server.BeginOutputReadLine();
+        server.BeginErrorReadLine();
+        if (await ready.Task.WaitAsync(TimeSpan.FromSeconds(30), Cancellation)) return true;
+
+        // Drain stderr before deciding whether a different port can help.
+        await server.WaitForExitAsync(Cancellation);
+        if (!bindFailed)
+            throw new InvalidOperationException($"Packaged Kugg exited with code {server.ExitCode} before listening on {address}.");
+        return false;
     }
 
     private ProcessStartInfo StartInfo(string executable, params string[] arguments)
@@ -153,7 +218,7 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
     {
         var info = StartInfo("git", args);
         info.RedirectStandardOutput = info.RedirectStandardError = true;
-        using var process = Process.Start(info)!;
+        using var process = Process.Start(info) ?? throw new InvalidOperationException("Could not start git.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
         var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
@@ -188,14 +253,16 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
 
     private async Task<BoardSnapshot[]> BoardsAsync()
     {
-        if (_server!.HasExited) throw new InvalidOperationException($"Packaged Kugg exited with code {_server.ExitCode}.");
+        if (_server == null) throw new InvalidOperationException("No server has been started.");
+        if (_server.HasExited) throw new InvalidOperationException($"Packaged Kugg exited with code {_server.ExitCode}.");
         try
         {
             using var response = await _http.GetAsync("/api/boards", Cancellation);
             if (!response.IsSuccessStatusCode)
                 throw new InvalidDataException($"Reading /api/boards returned {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(Cancellation)}");
             var boards = await response.Content.ReadFromJsonAsync<BoardResponse>(BoardJson.Options, Cancellation);
-            return boards!.Repos.Where(board => board.ConfigurationError?.StartsWith("Could not read the board", StringComparison.Ordinal) != true).ToArray();
+            Assert.NotNull(boards);
+            return boards.Repos.Where(board => board.ConfigurationError?.StartsWith("Could not read the board", StringComparison.Ordinal) != true).ToArray();
         }
         catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.ConnectionError) { return []; }
         catch (TaskCanceledException) when (!Cancellation.IsCancellationRequested) { return []; }
@@ -251,7 +318,7 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
     }
 
     public async Task<JsonObject> MapAsync(params (string Key, string Value)[] query) =>
-        JsonNode.Parse(await GetTextAsync("/guide/map", query))!.AsObject();
+        JsonNode.Parse(await GetTextAsync("/guide/map", query))?.AsObject() ?? throw new InvalidDataException("Missing guide map.");
 
     public Task<ApiReply> StartAsync(string workspace, string request, string? tool = "codex", string? model = "gpt-5.5", string? reference = null, bool auto = false, bool useCheckout = true) =>
         PostAsync("/api/workspace/run", new {workspace, request, tool, model, reference, auto,
@@ -260,7 +327,8 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
     public async Task<HttpStatusCode> SubmitAsync(string workspace, Card card, string? answer = null, bool cancel = false,
         string? consult = null, bool remember = false, bool stop = false, DateTimeOffset? interruptedAt = null)
     {
-        var result = await PostAsync("/api/workspace/answer", new {workspace, job = card.Id, visit = card.Workflow!.Visit,
+        Assert.NotNull(card.Workflow);
+        var result = await PostAsync("/api/workspace/answer", new {workspace, job = card.Id, visit = card.Workflow.Visit,
             answer = answer ?? (cancel ? "" : "Approved."), cancel, consult, remember, stop, interruptedAt});
         if (result.Status != HttpStatusCode.Accepted)
             TestContext.Current.TestOutputHelper?.WriteLine($"Card {card.Id} returned {(int)result.Status}: {result.Text}");
@@ -303,6 +371,16 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         await LiveChecks.RunAsync(await context.NewPageAsync(), Url, mode, id, Home);
     }
 
+    private void ClearReadOnlyFiles()
+    {
+        foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+        {
+            var attributes = File.GetAttributes(file);
+            if (attributes.HasFlag(FileAttributes.ReadOnly))
+                File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly);
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         try
@@ -323,13 +401,7 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
             {
                 try
                 {
-                    if (OperatingSystem.IsWindows())
-                        foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
-                        {
-                            var attributes = File.GetAttributes(file);
-                            if (attributes.HasFlag(FileAttributes.ReadOnly))
-                                File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly);
-                        }
+                if (OperatingSystem.IsWindows()) ClearReadOnlyFiles();
                     Directory.Delete(_root, recursive: true);
                     break;
                 }

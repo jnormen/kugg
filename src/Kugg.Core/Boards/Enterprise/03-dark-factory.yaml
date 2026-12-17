@@ -21,6 +21,7 @@ board: dark-factory
 id: instructions/build-and-test.md
 spec: |
   Work from the agreed specification and verification criteria. Address every review or approval finding.
+  Include existing Code Health findings. Verify each repair and preserve coverage. ASK about scope conflicts or unresolved repeated issues. Never weaken the checks.
   For a correction originally verified by Bug Factory, preserve the original baseline and regression test.
   Recheck the trigger and the neighbouring case, or repeat the issue measurement under comparable conditions.
   Include this evidence in the checks and acceptance reports before returning to review.

@@ -380,6 +380,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             var exit = await agent.RunAsync(new()
             {
                 Role = member.Id, PromptFile = prompt.File, WorkingDirectory = workdir, LogBase = log,
+                UsesRepository = step.UsesRepository(job.Repo),
                 Timeout = settings.Timeout, QuietLimit = config.StallTimeout, RepeatLimit = config.RepeatLimit, Lean = config.LeanAgents,
                 Model = model, Effort = member.Effort ?? step.Effort, ReportFile = output, AllowedTools = member.AllowedTools,
                 Environment = CardEnvironment(job, visit, workingDirectory: workdir, usesRepository: step.UsesRepository(job.Repo)),

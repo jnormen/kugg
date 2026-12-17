@@ -30,7 +30,7 @@ internal static partial class RepeatObservation
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(40));
             var result = await runner.CaptureAsync(python, "-I -B " + file, directory, timeout.Token,
-                new Dictionary<string, string> { ["KUGG_OBSERVE_KEY"] = match.Groups[1].Value }, maxCharsPerStream: 128);
+                new Dictionary<string, string> { ["KUGG_OBSERVE_KEY"] = match.Groups[1].Value }, maxCharsPerStream: 128, unset: AgentCli.PrivateVariables());
             if (!result.Succeeded || result.Error.Length != 0 || result.Output.TrimEnd('\r', '\n') != match.Groups[2].Value)
                 return null;
             return new(task.Member.Id, last.Outcome!, first + "\nUnchanged observation. Repeating the scheduled wait.");

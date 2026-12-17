@@ -2,6 +2,8 @@
 
 Design review follows a change across the places that depend on it, including what happens if work stops halfway through.
 
+When assigned, use the AI-native code guideline to check whether the next change can find and verify this rule. Report only specific regressions with consequences.
+
 ## What it uses
 
 The change, a real caller, a comparable implementation and the affected saved data or interfaces.

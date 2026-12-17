@@ -1,0 +1,12 @@
+{
+  "review/design-review/GUIDE.md": "31305984f820304e01d0f0593a20e6814898916eff28658c9e7beda415127c1a",
+  "review/design-review/SKILL.md": "dc50c38b5af025f57be56572904ca42c641a56510dd3cdd8c6212a6e04316f90",
+  "workflow/build/GUIDE.md": "d909d8bbee4c15e1a18a2569388e849e180071b1aaa220c2d066e7446801278f",
+  "workflow/build/SKILL.md": "6f3fc8f0d5ffaa6f63becef27b0ed80845c55d900e8ab84bbbe223779551bf8a",
+  "workflow/pr-approve/GUIDE.md": "9de2e1265df993f103c66dc4938254480b8bdcc926410465a2301c684815a6dd",
+  "workflow/pr-approve/SKILL.md": "871aef5d34f37641a4550964460cd718252da4118d0c197ceb3d93f7b2fa9a76",
+  "workflow/pr-merge/GUIDE.md": "e8b9561b029e978368e81a3ca30611a22469db9affffacdd2c965dc94cd231db",
+  "workflow/pr-merge/SKILL.md": "41b9cd1a1fc485c2e32c5213a402e5edc653d327531829cb265de8a084eec5fc",
+  "workflow/spec/GUIDE.md": "94ae492d140b58ff6d117aa9c0093ff0ffb2f18d87721db246f593a070eda8ae",
+  "workflow/spec/SKILL.md": "c23adfc1995d9293d9606beb8d56680f85cfbb6a233eb5bd15a3fa76cb658d47"
+}

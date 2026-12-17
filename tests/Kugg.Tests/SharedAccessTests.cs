@@ -59,9 +59,11 @@ public sealed class SharedAccessTests
             List<Claim> claims = [new("roles", role), new("sub", "tester"), new("kugg_owner", "Test"),
                 new("kugg_repository", WorkspaceRepo.At(a.Repo).Identity)];
             claims.AddRange(workspaces.Select(id => new Claim("kugg_workspace", id)));
-            return new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(Issuer, "api", claims,
-                expires: DateTime.UtcNow.AddMinutes(2), signingCredentials: new SigningCredentials(key, SecurityAlgorithms.RsaSha256)));
+            return SignClaims(claims);
         }
+        string SignClaims(IEnumerable<Claim> claims) =>
+            new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(Issuer, "api", claims,
+                expires: DateTime.UtcNow.AddMinutes(2), signingCredentials: new SigningCredentials(key, SecurityAlgorithms.RsaSha256)));
         async Task<string> Send(string access, string path, object? body = null, HttpStatusCode expected = HttpStatusCode.OK)
         {
             using var request = new HttpRequestMessage(body == null ? HttpMethod.Get : HttpMethod.Post, path);
@@ -130,9 +132,15 @@ public sealed class SharedAccessTests
                 await Send(workerB, "api/runner/take", take, HttpStatusCode.NoContent);
                 Assert.DoesNotContain("worker", await Send(reader, "api/runners"));
                 Assert.Contains("worker", await Send(writer, "api/runners"));
+                Assert.Contains("worker", await Send(writer, $"api/runners?workspace={b.Workspace.Id}"));
+                await Send(writer, $"api/runners?workspace={a.Workspace.Id}", expected: HttpStatusCode.NotFound);
                 var grant = JsonSerializer.Deserialize<StepAssignment>(await Send(workerA, "api/runner/take", take), BoardJson.Options)!;
                 var pulse = new { home = "pc", grant.Assignment, grant.LeaseId };
                 await Send(workerB, "api/runner/pulse", pulse, HttpStatusCode.Forbidden);
+                // Even with the original subject, workspace and machine, a reduced grant cannot renew this lease.
+                var reduced = SignClaims([new("roles", "Kugg.Runner"), new("sub", "tester"),
+                    new("kugg_owner", "Test"), new("kugg_workspace", a.Workspace.Id)]);
+                await Send(reduced, "api/runner/pulse", pulse, HttpStatusCode.Forbidden);
                 await Send(workerA, "api/runner/pulse", pulse);
                 Assert.DoesNotContain(grant.LeaseId, await Send(reader, "api/boards"));
                 var report = new RunnerCall(Home: "pc", Assignment: grant.Assignment, LeaseId: grant.LeaseId,
@@ -205,6 +213,8 @@ public sealed class SharedAccessTests
             Assert.Single(queue.Snapshot(own.AllowedWorkspaces).QueuedSteps);
             var grant = Assert.IsType<StepAssignment>(await queue.TakeAsync(own, TimeSpan.Zero, token));
             Assert.Equal(id, grant.Card);
+            var view = System.Text.Json.JsonSerializer.SerializeToElement(queue.DashboardStatus(null, sample.Workspace.Id), BoardJson.Options);
+            Assert.Single(view.GetProperty("runners").EnumerateArray());
             Assert.False(queue.OwnsGrant(grant.Assignment, other.Home!));
             Assert.True(queue.OwnsGrant(grant.Assignment, own.Home!));
             queue.RequestCleanup(new(card.Repo!, "card", "main", id, null) { WorkspaceId = sample.Workspace.Id });

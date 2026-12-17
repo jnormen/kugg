@@ -35,11 +35,11 @@ internal static class WorkspaceTemplates
                 throw new InvalidOperationException("Stop running cards before changing the workspace template.");
         }
         Apply(ws, Workspaces.Settings(edit).Templates, revisions, edit);
-        FirstStart.ClearError(ws);
+        WorkspaceLoadErrors.Clear(ws);
     }
 
-    internal static void Apply(WorkspaceInfo ws, List<string> templates, Dictionary<string, string>? revisions,
-        WorkspaceInfo? edit = null)
+    private static Dictionary<string, Dictionary<string, string>> ChangedBoards(
+        WorkspaceInfo ws, List<string> templates, Dictionary<string, string>? revisions)
     {
         var updates = new Dictionary<string, Dictionary<string, string>>();
         foreach (var (board, files) in templates.Distinct().SelectMany(id => BoardTemplate.Materialize(id, ws.Id == Workspaces.DemoId)))
@@ -54,7 +54,19 @@ internal static class WorkspaceTemplates
             }
             updates.Add(board, files);
         }
-        if (updates.Count == 0)
+        return updates;
+    }
+
+    internal static void Apply(WorkspaceInfo ws, List<string> templates, Dictionary<string, string>? revisions,
+        WorkspaceInfo? edit = null)
+    {
+        var updates = ChangedBoards(ws, templates, revisions);
+        // A release can change only a skill or guideline. Shared files in a mixed workspace
+        // may also be used by independent boards, so only fill missing defaults there.
+        var inheritsAll = revisions != null && Workspaces.ListedBoards(ws.Folder).All(revisions.ContainsKey);
+        var skills = Workspaces.SkillsFolder(ws);
+        var refreshSkills = inheritsAll ? SkillPackage.Workspace.NeedsUpdate(skills) : SkillPackage.Workspace.MissingFiles(skills);
+        if (updates.Count == 0 && !refreshSkills)
         {
             WorkspaceDocuments.LoadLocal(ws);
             return;
@@ -67,41 +79,61 @@ internal static class WorkspaceTemplates
         Directory.CreateDirectory(image.Folder);
         try
         {
-            var documents = WorkspaceResources.YamlFiles(ws.Folder).ToList();
-            var manifest = Workspaces.ManifestPath(ws.Folder);
-            foreach (var file in documents)
-            {
-                BoardFolders.CheckTarget(ws.Folder, file);
-                var source = edit != null && file == manifest ? Workspaces.ManifestPath(edit.Folder) : file;
-                File.Copy(source, Path.Combine(image.Folder, Path.GetFileName(file)));
-            }
-            var boardRoot = Path.GetDirectoryName(Workspaces.BoardFolder(ws, FirstStart.DefaultBoard))!;
-            foreach (var folder in new[] { boardRoot, Workspaces.SkillsFolder(ws) })
-            {
-                BoardFolders.CheckTarget(ws.Folder, folder);
-                if (Directory.Exists(folder)) BoardFolders.Snapshot(folder, Path.Combine(image.Folder, Path.GetFileName(folder)));
-            }
-            SkillCatalog.SeedWorkspaceSkills(image.Folder);
-            // Shared skills may also serve independent boards. Only restore packaged defaults
-            // when the entire workspace inherits its definitions. Keep additional user skills.
-            if (revisions != null && Workspaces.ListedBoards(ws.Folder).All(revisions.ContainsKey))
-                foreach (var file in KuggSkills.GlobalFiles().Concat(KuggSkills.WorkspaceFiles()))
-                    File.WriteAllBytes(Path.Combine(Workspaces.SkillsFolder(image), file.RelativePath), file.Content);
+            var documents = StageWorkspace(ws, image, edit);
+            if (inheritsAll && refreshSkills) SkillPackage.Workspace.Sync(Workspaces.SkillsFolder(image));
+            else if (refreshSkills) SkillCatalog.SeedWorkspaceSkills(image.Folder);
             Workspaces.IncludeTemplateBoards(image, templates.SelectMany(BoardTemplate.BoardsOf).ToList(), updates.Keys);
-            foreach (var (board, files) in updates)
-            {
-                WorkspaceDocuments.Install(image, board, files);
-                var memory = Path.Combine(Workspaces.BoardFolder(ws, board), "memory");
-                if (Directory.Exists(memory))
-                    BoardFolders.Snapshot(memory, Path.Combine(Workspaces.BoardFolder(image, board), "memory"));
-                WorkspaceDocuments.Export(image, board);
-            }
-            if (revisions != null) Workspaces.RecordRevisions(image, revisions);
+            foreach (var (board, files) in updates) ReplaceDefinition(image, board, files);
+            if (revisions != null && updates.Count > 0) Workspaces.RecordRevisions(image, revisions);
             WorkspaceDocuments.LoadLocal(image);
             var paths = Directory.EnumerateFileSystemEntries(image.Folder).Concat(documents)
                 .Select(Path.GetFileName).OfType<string>();
             WorkspaceFiles.Publish(ws, image, paths);
         }
         finally { Directory.Delete(image.Folder, true); }
+    }
+
+    private static List<string> StageWorkspace(WorkspaceInfo ws, WorkspaceInfo image, WorkspaceInfo? edit)
+    {
+        var documents = WorkspaceResources.YamlFiles(ws.Folder).ToList();
+        var manifest = Workspaces.ManifestPath(ws.Folder);
+        foreach (var file in documents)
+        {
+            BoardFolders.CheckTarget(ws.Folder, file);
+            var source = edit != null && file == manifest ? Workspaces.ManifestPath(edit.Folder) : file;
+            File.Copy(source, Path.Combine(image.Folder, Path.GetFileName(file)));
+        }
+        foreach (var folder in new[] { Workspaces.BoardsRoot(ws), Workspaces.SkillsFolder(ws) })
+        {
+            BoardFolders.CheckTarget(ws.Folder, folder);
+            if (Directory.Exists(folder)) BoardFolders.Snapshot(folder, Path.Combine(image.Folder, Path.GetFileName(folder)));
+        }
+        return documents;
+    }
+
+    // Keep files outside the compiled board inventory (memory, board skills and owner assets).
+    // Restore them after exporting so they don't become template-owned on the next refresh.
+    private static void ReplaceDefinition(WorkspaceInfo image, string board, Dictionary<string, string> files)
+    {
+        var folder = Workspaces.BoardFolder(image, board);
+        var inventory = WorkspaceDocuments.InventoryPath(folder);
+        var owned = File.Exists(inventory) ? File.ReadLines(inventory) :
+            WorkspaceResources.Files(image.Folder).Values.SelectMany(docs => docs)
+                .Where(doc => WorkspaceResources.BoardIdOf(doc) == board).Select(doc => WorkspaceResources.Parse(doc).Path);
+        var managed = owned.ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        var previous = folder + ".previous-" + Guid.NewGuid().ToString("N");
+        if (Directory.Exists(folder)) BoardFolders.MoveDirectory(folder, previous);
+        WorkspaceDocuments.Install(image, board, files);
+        WorkspaceDocuments.Export(image, board);
+        if (!Directory.Exists(previous)) return;
+        foreach (var source in Directory.EnumerateFiles(previous, "*", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(previous, source).Replace('\\', '/');
+            if (managed.Contains(relative)) continue;
+            var target = Path.Combine(folder, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Move(source, target);
+        }
+        Directory.Delete(previous, true);
     }
 }

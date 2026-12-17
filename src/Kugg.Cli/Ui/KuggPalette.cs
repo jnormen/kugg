@@ -228,13 +228,19 @@ public static class KuggPalette
         if (suggestions.Count > 0)
         {
             var pad = suggestions.Max(c => c.Name.Length);
-            for (var i = 0; i < suggestions.Count; i++)
+            // Keep the highlighted row in view even when the terminal is shorter than the menu.
+            var rows = Math.Clamp(console.Profile.Height - 7, 1, suggestions.Count);
+            var first = Math.Clamp(selected - rows / 2, 0, suggestions.Count - rows);
+            for (var i = first; i < first + rows; i++)
             {
                 var entry = suggestions[i];
                 var active = i == selected;
                 var marker = active ? $"[{KuggTheme.CyanHex}]{KuggTheme.Arrow(console)}[/]" : " ";
                 var nameStyle = active ? $"bold {KuggTheme.CyanHex}" : KuggTheme.SkyHex;
-                items.Add(new Markup($" {marker} [{nameStyle}]{Markup.Escape(entry.Name.PadRight(pad))}[/]  [{KuggTheme.MutedHex}]{Markup.Escape(entry.Description)}[/]"));
+                var room = Math.Max(0, console.Profile.Width - pad - 6);
+                var description = entry.Description.Length <= room ? entry.Description
+                    : room > 1 ? entry.Description[..(room - 1)] + "…" : "";
+                items.Add(new Markup($" {marker} [{nameStyle}]{Markup.Escape(entry.Name.PadRight(pad))}[/]  [{KuggTheme.MutedHex}]{Markup.Escape(description)}[/]"));
             }
         }
 

@@ -43,6 +43,11 @@ const MENU_ICON = {
     <circle cx="12" cy="2.5" r="2" fill="#bbfaff"/>
     <rect x="5" y="9" width="14" height="8" rx="3.5" fill="#12396a"/>
     <path d="M9 12v2m6-2v2" stroke="#9afffc" stroke-width="2" stroke-linecap="round"/>`,
+  runners: menuGradient('runners', '#99f3df', '#1ac6ae', '#087681') + `
+    <g fill="url(#rail-runners)"><rect x="1" y="2" width="22" height="9" rx="3"/>
+    <rect x="1" y="13" width="22" height="9" rx="3"/></g>
+    <path d="M5 6.5h5M5 17.5h5" stroke="#075060" stroke-width="2" stroke-linecap="round"/>
+    <g fill="#e1fff5"><circle cx="18" cy="6.5" r="1.5"/><circle cx="18" cy="17.5" r="1.5"/></g>`,
   skills: `
     <g stroke-linejoin="round" stroke-width="1.2">
     <path d="m2 17 10-5 10 5-10 5z" fill="#d74e40" stroke="#d74e40"/>
@@ -89,6 +94,7 @@ const handbookTopics = {
   agents: ['standalone-agents', 'Set up an agent'],
   skills: ['assign-skills-and-edit-their-source', 'Choose a skill and its scope'],
   quality: ['check-a-skill', 'Check a skill'],
+  metrics: ['read-metrics', 'Read Insights and card metrics'],
   optimize: ['optimize-flows', 'Optimize a skill'],
   evaluate: ['evaluate-jobs', 'Interpret an evaluation'],
   memory: ['remember-a-decision', 'Save a board decision'],
@@ -250,6 +256,7 @@ function initMonitor() {
     // Each view draws the page body from scratch: what one view left there is never taken for another's.
     if (monitorView !== previous) {
       if(previous==='agents') FactoryAgents.leave()
+      if(previous==='runners') FactoryRunners.leave()
       if(previous==='insights') FactorySignals.closeGlobal()
       shown.delete($('monitor-body')); $('monitor-body').replaceChildren(); entering = true
     }
@@ -270,6 +277,7 @@ function initMonitor() {
     $('new-card').hidden = DEMO_MODE || monitorView === 'jobs' || !visibleSources().some(r => r.workspaceId && takesDashboardCards(r))
     const current = document.querySelector('[data-monitor][aria-current=page]')
     $('monitor-title').textContent = current.textContent
+    if (monitorView === 'insights') $('monitor-title').insertAdjacentHTML('beforeend',handbookHelp('metrics'))
     workspacesShown = ''; finishedLimit = 50
     $('monitor-controls').inert=false
     $('monitor-controls').innerHTML = monitorView === 'insights' ? periodControl() + (DEMO_MODE ? '' : '<button type="button" class="btn" data-optimize>Optimize</button>') : ''
@@ -346,6 +354,7 @@ function renderMonitor(jobs) {
     : [repos.size===1?[...repos][0]:repos.size+' workspaces', boards.size===1?[...boards][0]:boards.size+' boards'].join(' / ')
   if(monitorView==='connections' || monitorView==='triggers') { FactoryConnections.render(monitorView);return }
   if(monitorView==='agents') { FactoryAgents.render();return }
+  if(monitorView==='runners') { FactoryRunners.render();return }
   if(monitorView==='skills' || monitorView==='memory') {
     if (loaded) DashboardLibrary.render(data.repos.filter(r => r.workspaceId))
     return

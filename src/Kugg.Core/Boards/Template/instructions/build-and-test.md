@@ -1,1 +1,2 @@
 Work from the agreed specification and acceptance criteria. Report the checks performed, their results and any criteria that remain unverified.
+Read the latest Code Health report after review. Correct every confirmed finding, including existing debt. Verify each fix, preserve test coverage and report what changed. If a repair conflicts with the agreed scope or the same issue persists without a safe fix, ASK the owner. Never change scoring rules or exclude code to pass.

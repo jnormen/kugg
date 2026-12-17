@@ -4,7 +4,7 @@ id: review
 spec:
   name: Review
   instructions: ./instructions/review.md
-  description: Reviewers read the change · docs brought up to date
+  description: Change review · repository Code Health · documentation
   icon: review
   color: var(--t-task)
   emptyText: No items

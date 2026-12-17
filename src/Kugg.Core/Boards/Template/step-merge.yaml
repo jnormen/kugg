@@ -12,7 +12,7 @@ spec:
   routes:
     - outcome: REVIEW_REQUIRED
       measurement: { result: neutral }
-      when: The open PR now has new feedback or requires a fresh review on the approved source.
+      when: The approved source needs a new review because of feedback or a missing or changed target revision.
       to: approve
     - outcome: BLOCKED
       measurement: { result: unknown, question: unknown }

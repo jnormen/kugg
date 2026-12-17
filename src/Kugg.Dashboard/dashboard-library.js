@@ -79,13 +79,12 @@ const DashboardLibrary = (() => {
       const note = scope === 'board' ? 'Only this board uses this copy.'
         : scope === 'workspace' ? 'Shared by boards in this workspace unless they have their own copy.'
         : 'Changes apply wherever this global version is active.'
-      const reset = scope === 'board' ? catalog.boardFollowsTemplate
-        : scope === 'workspace' && catalog.workspaceTemplateFiles.includes(id + '/' + name)
+      const inherited = scope === 'workspace' && catalog.workspaceTemplateFiles.includes(id + '/' + name)
       const local = scope === 'board' && catalog.generatedInRepository
       const current = versions.get(id)?.[0].scope
       const overridden = board && (current === 'board' && scope !== 'board' || current === 'workspace' && scope === 'global')
       return `<div class="lib-impact">${overridden ? `<strong>${esc(board.workspaceName)} uses the ${current} copy.</strong>` : ''}${esc(note)}
-        ${reset ? '<strong>Template updates can replace this file. Turn off template updates to keep local edits.</strong>' : ''}
+        ${inherited ? '<strong>Template updates keep local edits. Merge future changes to an edited file yourself.</strong>' : ''}
         ${local ? '<strong>This board folder is excluded from Git by default.</strong>' : ''}</div>`
     }
     const skillId = params.get('skill')
@@ -298,8 +297,7 @@ const DashboardLibrary = (() => {
       if (!use.rows.length && !use.unavailable.length) advice.push('No assignments found on published boards in this workspace.')
       const issues = (label,values) => values.length ? `<div class="lib-issues"><strong>${label}</strong>
         <ul>${values.map(v => '<li>'+esc(v)+'</li>').join('')}</ul></div>` : ''
-      const blocked = catalog.shared ? 'Open a local dashboard on the machine with the CLI sessions to optimize.'
-        : item.scope === 'board' ? 'SkillOpt supports workspace and global skills. This board copy is separate.'
+      const blocked = item.scope === 'board' ? 'SkillOpt supports workspace and global skills. This board copy is separate.'
         : item.scope === 'global' && copies.some(s=>s.scope === 'workspace') ? 'Select the workspace copy to optimize this skill.'
         : item.headerError ? 'Repair the skill header before optimizing.' : ''
       const disabled = state.scan ? 'disabled' : ''

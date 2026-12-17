@@ -37,36 +37,46 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
         {
             var store = new AgentStore(ws);
             foreach (var id in store.Ids())
-            {
-                try
-                {
-                    var state = store.State(id);
-                    if (state.Next is not { } next) continue;
-                    var doc = store.Get(id);
-                    if (doc.Revision != state.Revision || doc.Definition.Spec.Schedule is not { Enabled: true } schedule) continue;
-                    scheduled = true;
-                    var now = clock.GetUtcNow();
-                    if (next > now) continue;
-                    // Consume this occurrence before dispatch. Skip overlaps and missed minutes after sleep.
-                    state = state with { Next = schedule.Next(now) };
-                    store.Write(id, state);
-                    if (state.Active == null && now - next < TimeSpan.FromMinutes(1)) Start(ws, doc, "schedule");
-                }
-                catch (Exception e) when (e is not OutOfMemoryException)
-                { warn($"Agent {ws.Id}/{id}: {e.Message}"); }
-            }
+                scheduled |= CheckSchedule(ws, store, id);
         }
         _scheduled = scheduled;
     }
 
+    private bool CheckSchedule(WorkspaceInfo ws, AgentStore store, string id)
+    {
+        var enabled = false;
+        try
+        {
+            var state = store.State(id);
+            if (state.Next is not { } next) return false;
+            var doc = store.Get(id);
+            if (doc.Revision != state.Revision || doc.Definition.Spec.Schedule is not { Enabled: true } schedule)
+                return false;
+
+            // Keep the scheduler alive even if dispatch fails for this occurrence.
+            enabled = true;
+            var now = clock.GetUtcNow();
+            if (next > now) return true;
+            // Consume this occurrence before dispatch. Skip overlaps and missed minutes after sleep.
+            store.Write(id, state with { Next = schedule.Next(now) });
+            if (state.Active == null && now - next < TimeSpan.FromMinutes(1))
+                Start(ws, doc, "schedule", state.ScheduledRunner);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            warn($"Agent {ws.Id}/{id}: {e.Message}");
+        }
+        return enabled;
+    }
+
     // The caller holds Workspaces.Exclusive. Persist the running owner before returning to the UI.
-    internal void Start(WorkspaceInfo ws, AgentDocument doc, string trigger)
+    internal void Start(WorkspaceInfo ws, AgentDocument doc, string trigger, PersonalTarget? target = null)
     {
         var store = new AgentStore(ws);
         var id = doc.Definition.Id;
         var state = store.State(id);
         if (state.Active != null) throw new InvalidOperationException("This agent is already running.");
-        var remote = doc.Definition.Spec.Execution == "remote";
+        var remote = doc.Definition.Spec.Execution != "local";
         var run = new AgentRun(Guid.NewGuid().ToString("N"), clock.GetUtcNow(), trigger,
             remote ? "queued" : "running", Owner: JobOwner.Current());
         lock (_gate)
@@ -75,7 +85,7 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
             store.Write(id, state with { Runs = [run, .. state.Runs.Take(9)] });
             var cancel = CancellationTokenSource.CreateLinkedTokenSource(stopping);
             cancel.CancelAfter(AgentExecution.Limit);
-            _live.Add(run.Id, (cancel, Task.Run(() => ExecuteAsync(ws, doc, run, cancel))));
+            _live.Add(run.Id, (cancel, Task.Run(() => ExecuteAsync(ws, doc, run, cancel, target))));
         }
     }
 
@@ -89,15 +99,17 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
         }
     }
 
-    private async Task ExecuteAsync(WorkspaceInfo ws, AgentDocument doc, AgentRun run, CancellationTokenSource cancel)
+    private async Task ExecuteAsync(WorkspaceInfo ws, AgentDocument doc, AgentRun run, CancellationTokenSource cancel, PersonalTarget? target)
     {
         try
         {
             string status, report;
             SkillProposal? proposal = null;
+            string? input = null;
             try
             {
-                (report, proposal) = await execution.RunAsync(ws, doc, run.Id, () => Update(run with { Status = "running" }), cancel.Token);
+                (report, proposal, input) = await execution.RunAsync(ws, doc, run.Id,
+                    running => Update(run with { Status = running ? "running" : "queued" }), cancel.Token, target);
                 status = "completed";
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)
@@ -107,7 +119,7 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
             }
             catch (Exception e) when (e is not OutOfMemoryException) { status = "failed"; report = e.Message; }
             Update(run with { Status = status, Report = report.Length > 32000 ? report[..32000] + "…" : report,
-                Ended = clock.GetUtcNow(), Owner = null, Proposal = proposal });
+                Ended = clock.GetUtcNow(), Owner = null, Proposal = proposal, Input = input });
         }
         catch (Exception e) when (e is not OutOfMemoryException) { warn("Could not save agent result: " + e.Message); }
         finally

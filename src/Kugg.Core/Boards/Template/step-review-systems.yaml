@@ -14,16 +14,22 @@ spec:
       instructions: ./instructions/review-systems.md
       models: [sonnet, claude-sonnet-5.5, automatic]
       access: read-only
-      skills: [review/performance-review, review/observability-review]
+      skills: [guidelines/ai-native-code, review/performance-review, review/observability-review]
     - id: testing
       skill: review/test-mindset
       name: Failure and recovery reviewer
       models: [sonnet, claude-sonnet-5.5, automatic]
       access: read-only
+    - id: health
+      skill: review/repository-health
+      name: Code Health
+      instructions: ./instructions/review-health.md
+      models: [sonnet, claude-sonnet-5.5, automatic]
+      access: read-only
   routes:
     - outcome: CHANGES
       measurement: { result: failed, rework: true }
-      when: A defect or missing required proof needs correction.
+      when: A defect or missing required proof needs correction, or the repository Code Health score is below 10/10.
       to: build
     - outcome: BROADEN
       measurement: { result: neutral }

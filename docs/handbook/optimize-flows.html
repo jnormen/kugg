@@ -1,11 +1,17 @@
-<p class="lead"><strong>Optimize</strong> suggests edits to one skill using recent CLI sessions. You decide what to apply.</p>
+<p class="lead">Start with <strong>Context → Optimize</strong> on a card to inspect repeated reads without a model call.</p>
+<h2>Review patterns across cards</h2>
+<p>Enterprise’s <strong>Agents → AI Optimization Review</strong> starts paused on <strong>Personal runner</strong>. In <strong>Edit → Run on</strong>, choose Personal or Team and check the CLI. Check availability in <strong>Runners</strong>. Choose <strong>Run now</strong> and read <strong>History</strong>.</p>
+<details><summary>What does the review measure?</summary><p>The model sees a summary of up to 20 closed cards from the last 30 days. It can propose experiments for code, skills, workflow and context. Check whether repeated reads came before a change or verified it. Compare similar jobs after one change. Look for lower tokens per verified delivery with stable first pass yield and rework. <a href="/guide/wiki/review-workspace-card-metrics">Input, cost and schedule</a></p></details>
+<h2>Optimize one skill</h2>
+<p>Open <strong>Insights → Optimize</strong> or <strong>Agents → Optimize</strong>. Choose the <a href="/guide/wiki/optimize-a-skill">runner with your sessions</a>. Review edits in <strong>History</strong>.</p>
+<figure class="control"><a href="/guide/screenshots/insights-tools.png"><img alt="Insights toolbar with Optimize immediately after the period controls" src="/guide/screenshots/insights-tools.png"></a></figure>
+<details><summary>Use a local dashboard and CLI</summary>
 <ol class="steps">
-<li>Open <strong>Insights → Optimize</strong> or <strong>Agents → Optimize</strong> where the checkout and sessions live. Install SkillOpt if prompted.
-<figure class="control"><a href="/guide/screenshots/insights-tools.png"><img alt="Insights toolbar with Optimize immediately after the period controls" src="/guide/screenshots/insights-tools.png"></a></figure></li>
+<li>Open <strong>Optimize</strong> where the checkout and sessions live. Install SkillOpt if prompted.</li>
 <li>Choose a skill and, if asked, a repository. Select <strong>Copy prompt</strong> and paste it into your agent CLI. Review data and cost before confirming.</li>
 <li>Read the reply or open <strong>Agents → History</strong>.</li>
 </ol>
-<figure><a href="/guide/screenshots/optimize.png"><img alt="Optimize a skill with workflow/spec selected and Copy prompt below the generated prompt" src="/guide/screenshots/optimize.png"></a></figure>
+<figure><a href="/guide/screenshots/optimize.png"><img alt="Optimize a skill with workflow/spec selected and Copy prompt below the generated prompt" src="/guide/screenshots/optimize.png"></a></figure></details>
 <p class="note">SkillOpt samples up to five sessions from the last 72 hours and up to four tasks. The provider may receive excerpts, project context and instructions. Charges can exceed board limits.</p>
 <h2>What did the run find?</h2>
 <p><code>Score 0.620 → 0.780</code> shows a gain on this sample. Check new jobs before drawing conclusions.</p>

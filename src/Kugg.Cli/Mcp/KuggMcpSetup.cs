@@ -1,10 +1,8 @@
 using System.Diagnostics;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Kugg.Boards;
 using Kugg.Cli.Server;
 
 namespace Kugg.Cli.Mcp;
@@ -22,6 +20,7 @@ public sealed record SetupReport(
 public static partial class KuggMcpSetup
 {
     public const string ServerName = "kugg";
+    private static readonly TimeSpan RegistrationTimeout = TimeSpan.FromSeconds(15);
     private const string ClaudeExecutable = "claude";
 
     private static readonly JsonSerializerOptions PrettyJson = new() { WriteIndented = true };
@@ -33,24 +32,30 @@ public static partial class KuggMcpSetup
         bool preserveEdits = false)
     {
         var home = homeOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var skills = InstallFactorySkill(home, preserveEdits: preserveEdits);
-        var mcp = new List<SetupEntryResult>
-        {
-            await RegisterClaudeAsync(explicitHttpUrl, ct),
-            RegisterCopilot(home, explicitHttpUrl),
-            RegisterCodex(home, explicitHttpUrl),
-        };
-        return new SetupReport(skills, mcp);
+        var skills = FactoryLauncher.Apply(home, preserveEdits ? LauncherMode.FirstRun : LauncherMode.Install);
+        return new SetupReport(skills, await RegisterClientsAsync(home, explicitHttpUrl, ct));
     }
+
+    internal static async Task<IReadOnlyList<SetupEntryResult>> RegisterClientsAsync(
+        string home, string? explicitHttpUrl, CancellationToken ct) =>
+    [
+        await RegisterClaudeAsync(explicitHttpUrl, ct),
+        RegisterCopilot(home, explicitHttpUrl),
+        RegisterCodex(home, explicitHttpUrl),
+    ];
+
+    private static string CopilotConfig(string home) => Path.Combine(home, ".copilot", "mcp-config.json");
+    private static string CodexConfig(string home) => Path.Combine(home, ".codex", "config.toml");
+    private static bool HasCodexServer(string path) => File.Exists(path) && CodexSectionRegex().IsMatch(File.ReadAllText(path));
 
     public static bool IsSetupNeeded(string? homeOverride = null)
     {
         var home = homeOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var hasSkills = SkillTargets(home).All(t => File.Exists(Path.Combine(t.Dir, "SKILL.md")));
-        var copilotPath = Path.Combine(home, ".copilot", "mcp-config.json");
-        var codexPath = Path.Combine(home, ".codex", "config.toml");
+        var hasSkills = FactoryLauncher.InstalledForAll(home);
+        var copilotPath = CopilotConfig(home);
+        var codexPath = CodexConfig(home);
         var hasCopilot = CheckJsonHasKugg(copilotPath);
-        var hasCodex = File.Exists(codexPath) && CodexSectionRegex().IsMatch(File.ReadAllText(codexPath));
+        var hasCodex = HasCodexServer(codexPath);
         return !(hasSkills && hasCopilot && hasCodex);
     }
 
@@ -59,23 +64,23 @@ public static partial class KuggMcpSetup
         var home = homeOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var results = new List<SetupEntryResult>();
 
-        var skills = InstallFactorySkill(home, refresh: true, checkOnly: true);
-        var skillCount = skills.Count;
+        var skills = FactoryLauncher.Apply(home, LauncherMode.Check);
+        var skillCount = skills.Count(s => s.Ok);
         results.AddRange(skills.Where(s => !s.Ok));
         results.Add(new SetupEntryResult(
             "/factory skill",
-            skillCount > 0,
-            skillCount > 0 ? $"installed in {skillCount} user skill folder(s)" : "not installed — run 'kugg init'"));
+            skillCount > 0 && skillCount == skills.Count,
+            skills.Count > 0 ? $"{skillCount} of {skills.Count} installed copies up to date" : "not installed — run 'kugg init'"));
 
-        var copilotPath = Path.Combine(home, ".copilot", "mcp-config.json");
+        var copilotPath = CopilotConfig(home);
         var copilotOk = CheckJsonHasKugg(copilotPath);
         results.Add(new SetupEntryResult(
             "Copilot CLI MCP",
             copilotOk,
             copilotOk ? copilotPath : "not configured — run 'kugg init'"));
 
-        var codexPath = Path.Combine(home, ".codex", "config.toml");
-        var codexOk = File.Exists(codexPath) && CodexSectionRegex().IsMatch(File.ReadAllText(codexPath));
+        var codexPath = CodexConfig(home);
+        var codexOk = HasCodexServer(codexPath);
         results.Add(new SetupEntryResult(
             "Codex CLI MCP",
             codexOk,
@@ -90,86 +95,19 @@ public static partial class KuggMcpSetup
         return results;
     }
 
-    internal static IReadOnlyList<SetupEntryResult> InstallFactorySkill(string home, bool refresh = false, bool checkOnly = false, bool preserveEdits = false)
-    {
-        var files = KuggSkills.FilesFor("factory");
-        var results = new List<SetupEntryResult>();
-
-        foreach (var (name, targetDir) in SkillTargets(home))
-        {
-            if (!refresh || File.Exists(Path.Combine(targetDir, "SKILL.md")))
-                results.Add(WriteSkillFiles(name, targetDir, files, refresh || preserveEdits, checkOnly));
-        }
-        return results;
-    }
-
-    private static SetupEntryResult WriteSkillFiles(string name, string targetDir, IReadOnlyList<PackagedSkillFile> files, bool refresh, bool checkOnly)
-    {
-        try
-        {
-            if (!checkOnly) Directory.CreateDirectory(targetDir);
-            foreach (var file in files)
-            {
-                var trimmed = file.RelativePath.StartsWith("factory/", StringComparison.OrdinalIgnoreCase)
-                    ? file.RelativePath["factory/".Length..]
-                    : file.RelativePath;
-                var dest = Path.Combine(targetDir, trimmed.Replace('/', Path.DirectorySeparatorChar));
-                var marker = dest + ".kugg-sha256";
-                var installed = File.Exists(dest) ? File.ReadAllBytes(dest) : null;
-                var changed = installed == null || !file.Content.AsSpan().SequenceEqual(installed);
-                if (changed && refresh && installed != null && !ManagedFile(marker, installed))
-                    return new(name, false, $"Kept locally edited {dest}. Review it before running kugg init.");
-                if (checkOnly)
-                {
-                    if (changed) return new(name, false, $"Update available for {dest}.");
-                    continue;
-                }
-                EnsureParentDirectory(dest);
-                if (changed) AtomicFile.Write(dest, stream => stream.Write(file.Content));
-                var digest = Convert.ToHexStringLower(SHA256.HashData(file.Content));
-                if (!File.Exists(marker) || File.ReadAllText(marker) != digest)
-                    AtomicFile.Write(marker, digest);
-            }
-            return new SetupEntryResult(name, true, targetDir);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return new SetupEntryResult(name, false, ex.Message);
-        }
-    }
-
-    // Before install receipts, only known unmodified releases are safe to refresh.
-    private static bool ManagedFile(string marker, byte[] installed)
-    {
-        var hash = Convert.ToHexStringLower(SHA256.HashData(installed));
-        if (File.Exists(marker)) return File.ReadAllText(marker) == hash;
-        return hash is "65027e82468117dccad717aa27dd3cad7b3d1b0f83b39cffc22039c93592fc81"
-            or "73c671fc4793f26b74be02ca47398538b297f07e3e440036a65a87ac140f8f8d"
-            or "61370bc6e9ea22061e3f4d3874629aec5937ca1b855bb85f7cb4477f317fe17d"
-            or "c7c0fa32a32954a3a074bc6934466facdbe254ed41d67416c73fe653d0b26452"
-            or "24b2c94485dc8a2a2646b4281b892b7343ca77fbdccd25fcc8a9617c7e3c68bf"
-            or "f6714e9bde14c493f8ca698e13c07bafc344854a1a9219a97271a09bc63fe127";
-    }
-
-    private static (string Name, string Dir)[] SkillTargets(string home) =>
-    [
-        ("Claude skill", Path.Combine(home, ".claude", "skills", "factory")),
-        ("Copilot skill", Path.Combine(home, ".copilot", "skills", "factory")),
-        ("Codex skill", Path.Combine(home, ".codex", "skills", "factory")),
-        ("Agents skill", Path.Combine(home, ".agents", "skills", "factory")),
-    ];
-
     internal static SetupEntryResult RegisterCopilot(string home, string? explicitHttpUrl)
     {
-        var path = Path.Combine(home, ".copilot", "mcp-config.json");
+        var path = CopilotConfig(home);
         try
         {
             EnsureParentDirectory(path);
             var root = File.Exists(path)
-                ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? new JsonObject()
+                ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? throw new JsonException("Expected a JSON object in " + path)
                 : new JsonObject();
 
-            var servers = root["mcpServers"] as JsonObject ?? new JsonObject();
+            if (root["mcpServers"] is not (null or JsonObject))
+                throw new JsonException("Expected an mcpServers object in " + path);
+            var servers = root["mcpServers"]?.AsObject() ?? new JsonObject();
             root["mcpServers"] = servers;
 
             servers[ServerName] = string.IsNullOrWhiteSpace(explicitHttpUrl)
@@ -199,7 +137,7 @@ public static partial class KuggMcpSetup
 
     internal static SetupEntryResult RegisterCodex(string home, string? explicitHttpUrl)
     {
-        var path = Path.Combine(home, ".codex", "config.toml");
+        var path = CodexConfig(home);
         try
         {
             EnsureParentDirectory(path);
@@ -297,7 +235,7 @@ public static partial class KuggMcpSetup
         var stderrTask = proc.StandardError.ReadToEndAsync(ct);
         _ = proc.StandardOutput.ReadToEndAsync(ct);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        timeout.CancelAfter(RegistrationTimeout);
         await proc.WaitForExitAsync(timeout.Token);
         return (proc.ExitCode, await stderrTask);
     }

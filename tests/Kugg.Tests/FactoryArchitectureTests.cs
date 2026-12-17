@@ -18,6 +18,7 @@ public sealed class FactoryArchitectureTests
 
     [Theory]
     [InlineData("test-change-health.py")]
+    [InlineData("test-repository-health.py")]
     [InlineData("test-skill-scripts.py")]
     public async Task PackagedHelpersPassTheirOfflineControls(string suite)
     {

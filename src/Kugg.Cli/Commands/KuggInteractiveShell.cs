@@ -81,7 +81,7 @@ public sealed class KuggInteractiveShell(Func<CommandApp> appFactory)
         if (!KuggMcpSetup.IsSetupNeeded())
         {
             if (KuggUpdater.IsGlobalTool)
-                foreach (var skill in KuggMcpSetup.InstallFactorySkill(KuggConfig.DefaultHome, refresh: true).Where(s => !s.Ok))
+                foreach (var skill in FactoryLauncher.Apply(KuggConfig.DefaultHome, LauncherMode.Refresh).Where(s => !s.Ok))
                     KuggTheme.Warn(console, Markup.Escape(skill.Detail));
             return;
         }
@@ -94,7 +94,10 @@ public sealed class KuggInteractiveShell(Func<CommandApp> appFactory)
         foreach (var skill in report.Skills.Where(s => !s.Ok))
             KuggTheme.Warn(console, Markup.Escape(skill.Detail));
         var okMcp = report.McpClients.Count(r => r.Ok);
-        KuggTheme.Success(console, $"Installed /factory skill and connected kugg MCP ({okMcp} agent CLI(s) ready).");
+        if (report.Skills.All(skill => skill.Ok) && okMcp > 0)
+            KuggTheme.Success(console, $"Installed /factory skill and connected kugg MCP ({okMcp} agent CLI(s) ready).");
+        else
+            KuggTheme.Warn(console, "Setup incomplete. Run 'kugg status' for details or 'kugg init --no-start' to retry offline.");
     }
 
     private static void PrintHelp(IAnsiConsole console)
@@ -134,6 +137,9 @@ public sealed class KuggInteractiveShell(Func<CommandApp> appFactory)
             current.Append(ch);
         }
         if (current.Length > 0) tokens.Add(current.ToString());
+        // Accept commands pasted from terminal instructions, including the executable name.
+        if (tokens.Count > 1 && tokens[0].Equals("kugg", StringComparison.OrdinalIgnoreCase))
+            tokens.RemoveAt(0);
         return [.. tokens];
     }
 }

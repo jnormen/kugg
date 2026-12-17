@@ -30,7 +30,7 @@ internal static class SkillScanner
 
     internal static async Task VerifyAsync(string command, string folder, CancellationToken token)
     {
-        var check = await new ProcessRunner().CaptureAsync(command, "--version", folder, token, maxCharsPerStream: 256);
+        var check = await new ProcessRunner().CaptureAsync(command, "--version", folder, token, maxCharsPerStream: 256, unset: AgentCli.PrivateVariables());
         if (!check.Succeeded || check.Output.Trim() != "SkillSpector v" + Version)
             throw new InvalidOperationException($"Install SkillSpector {Version} to match Kugg’s scanner.");
     }
@@ -97,7 +97,7 @@ internal static class SkillScanner
                 var runner = new ProcessRunner();
                 await VerifyAsync(command, temp.FullName, limit.Token);
                 var result = await runner.CaptureAsync(command, "scan skill --no-llm --format json --output report.json",
-                    temp.FullName, limit.Token, maxCharsPerStream: 512);
+                    temp.FullName, limit.Token, maxCharsPerStream: 512, unset: AgentCli.PrivateVariables());
                 var report = new FileInfo(Path.Combine(temp.FullName, "report.json"));
                 if (result.ExitCode is not (0 or 1) || !report.Exists || report.Length > 16 * 1024 * 1024)
                     throw new InvalidDataException("SkillSpector did not return a usable report.");

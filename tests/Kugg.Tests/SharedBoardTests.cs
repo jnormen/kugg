@@ -557,12 +557,15 @@ public sealed class SharedBoardTests : IDisposable
         var folder = Workspaces.BoardFolder(_team, "dark-factory");
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "obsolete.md"), "old");
+        var ownerFile = Path.Combine(folder, "private-notes.txt");
+        File.WriteAllText(ownerFile, "keep");
         var state = Directory.CreateDirectory(Workspaces.StateFolderOf(folder));
         var report = Path.Combine(state.FullName, "sentinel.log");
         File.WriteAllText(report, "history");
         File.WriteAllText(Path.Combine(_team.Folder, "old.yaml"), "kind: File\nboard: dark-factory\nid: obsolete.md\nspec: obsolete\n");
         FirstStart.Refresh(_team);
         Assert.False(File.Exists(Path.Combine(folder, "obsolete.md")));
+        Assert.Equal("keep", File.ReadAllText(ownerFile));
         Assert.False(File.Exists(Path.Combine(_team.Folder, "old.yaml")));
         Assert.Equal("history", File.ReadAllText(report));
         Assert.Equal("Dark Factory", BoardDefinition.Load(folder).Board.Name);

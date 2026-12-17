@@ -6,7 +6,7 @@
 <p>Use top-level <code>.yaml</code> or <code>.yml</code> files. Separate documents with <code>---</code> at the left margin. Indent with spaces. Kugg groups documents by <code>kind</code> and ID. Edit the source files and leave the generated <code>.boards/</code> directory alone. Check <a href="/guide/wiki/templates-and-updates">template inheritance</a> before changing a board that receives updates.</p>
 <h2>Check and reload</h2>
 <ol class="steps">
-<li>From the workspace folder run <code>kugg lint .</code> on the machine with the workspace’s skills. You can also pass a directory, for example <code>kugg lint ./workspaces/support</code>. This checks the files together without publishing, running an agent or contacting an issue tracker.</li>
+<li>From the workspace folder run <code>kugg lint .</code> on the machine with the workspace’s skills. From the repository root, <code>kugg lint .</code> discovers workspaces under <code>.kugg/workspaces/</code>. To check one, pass its folder or <code>workspace.yaml</code>. For launcher and MCP setup use <code>kugg init</code> in any folder. This checks the files together without publishing, running an agent or contacting an issue tracker.</li>
 <li>Exit code <strong>0</strong> means the local checks passed. On <strong>1</strong>, fix the reported problem and run the command again. The check stops at the first error. It cannot verify credentials, future template updates or whether an agent will choose the intended route.</li>
 <li>Restart the Kugg server to load disk edits. Open the workspace and use <a href="/guide/wiki/test-a-route-on-your-board">Test a card</a> to try each outcome. Running cards keep their saved version.</li>
 </ol>
@@ -110,10 +110,11 @@ spec:
   name: Support digest
   task: prompt
   instructions: ./AGENT.md
-  execution: local
+  execution: personal
   cli: codex
   model: automatic</code></pre>
-<p>Use the editor to authorize schedule changes. <a href="/guide/wiki/standalone-agents">Standalone agents and scheduling</a></p>
+<p>Set <code>execution</code> to <code>personal</code> for your runner, <code>team</code> for a shared worker or <code>local</code> for the dashboard host when available. Choose a specific personal machine in the editor to set <code>runner</code>.</p>
+<p>Add <code>input: card-metrics</code> under <code>spec</code> for a summary of recent closed cards in <code>feature.md</code>. <a href="/guide/wiki/review-workspace-card-metrics">Review the data shared with the model</a>. Use the editor to authorize schedule changes. <a href="/guide/wiki/standalone-agents">Standalone agents and scheduling</a></p>
 <h2>If the workspace fails to load</h2>
 <p>Check the warning on the Workspaces page or under Settings → Overview. A previously loaded board may still be visible. Correct the source before publishing more changes.</p>
 <ul>

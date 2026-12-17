@@ -11,6 +11,11 @@ const Quality = (() => {
   const checked = r => measured(r) && !r.quality.unknown && r.quality.failed + r.quality.passed > 0
   const classified = r => measured(r) && !r.quality.unknown && r.job.qualityEvents.some(e => e.kind === 'decision')
   const known = key => r => r.quality?.[key] != null
+  const attempts = r => (r.job.steps || []).filter(run=>run.tool!=='tool')
+  const traced = r => attempts(r).length>0 && attempts(r).every(run=>run.context)
+  const perJob = key => rows => rows.flatMap(attempts).reduce((total,run)=>total+run.context[key],0)/rows.length
+  const firstWrite = r => Math.min(...attempts(r).filter(run=>run.context?.firstProjectWriteMs!=null)
+    .map(run=>Date.parse(run.started)+run.context.firstProjectWriteMs)) - Math.min(...attempts(r).map(run=>Date.parse(run.started)))
   // Each measure declares its own denominator. Missing prices never count as zero.
   const metrics = {
     failures: ['Failures per job', checked, rows => sum(rows,'failed')/rows.length, average],
@@ -24,6 +29,16 @@ const Quality = (() => {
     time: ['Rework time',known('reworkMs'),rows => sum(rows,'reworkMs'),ms => span(ms)],
     delivery: ['Cost per delivery',r=>known('delivered')(r) && known('totalUsd')(r),
       rows => sum(rows,'delivered') ? sum(rows,'totalUsd')/sum(rows,'delivered') : null,usd],
+    reworkTokens: ['Rework tokens',known('reworkTokens'),rows => sum(rows,'reworkTokens'),n=>compact(n)],
+    reads: ['Observed read requests per job',traced,perJob('reads'),average],
+    searches: ['Observed searches per job',traced,perJob('searches'),average],
+    opaque: ['Opaque shell calls per job',traced,perJob('opaqueShell'),average],
+    firstWrite: ['Mean time to first project write',r=>traced(r) && Number.isFinite(firstWrite(r)),
+      rows=>rows.reduce((total,row)=>total+firstWrite(row),0)/rows.length,ms=>span(ms)],
+    verifiedTokens: ['Tokens per verified delivery',r=>known('verifiedDelivery')(r) && known('totalTokens')(r),
+      rows => sum(rows,'verifiedDelivery') ? sum(rows,'totalTokens')/sum(rows,'verifiedDelivery') : null,n=>compact(n)],
+    verifiedCost: ['Cost per verified delivery',r=>known('verifiedDelivery')(r) && known('totalUsd')(r),
+      rows => sum(rows,'verifiedDelivery') ? sum(rows,'totalUsd')/sum(rows,'verifiedDelivery') : null,usd],
     retries: ['Retries per job',known('retries'),rows => sum(rows,'retries')/rows.length,average],
     technical: ['Technical failures per job',known('technicalFailures'),rows => sum(rows,'technicalFailures')/rows.length,average]
   }
@@ -38,6 +53,12 @@ const Quality = (() => {
   function groupKey({job,repo}) {
     if (group === 'version') return versions(job)
     if (group === 'board') return repo.id
+    if (group === 'repo') return job.repo || 'No repository recorded'
+    if (group === 'type') return job.type || 'No type recorded'
+    if (group === 'model') {
+      const models = (job.steps || []).filter(r=>r.tool!=='tool').flatMap(r=>r.models?.length?r.models:[r.requestedModel ? r.requestedModel+' (requested)' : 'Unknown'])
+      return [...new Set(models)].sort().join(' · ') || 'Unknown'
+    }
     const date = new Date(job.created)
     if (group === 'week') date.setUTCDate(date.getUTCDate() - (date.getUTCDay()+6)%7)
     return date.toISOString().slice(0,10)
@@ -57,7 +78,7 @@ const Quality = (() => {
 
   function trends(closed) {
     const options = Object.fromEntries(Object.entries(metrics).map(([id,[label]])=>[id,label]))
-    const groups = {week:'Week of creation',day:'Day of creation',version:'Board versions',board:'Board'}
+    const groups = {week:'Week of creation',day:'Day of creation',version:'Board versions',board:'Board',repo:'Repository',type:'Card type',model:'Model set'}
     const controls = `<div class="eval-controls">${selector('metric','Measure',options,metric)}${selector('group','Compare by',groups,group)}</div>`
     const buckets = new Map()
     for (const row of closed) {
@@ -111,10 +132,11 @@ const Quality = (() => {
         ${detail?`<ul>${detail}</ul>`:''}${q?.reworkVisits?.length?`<small>Rework visits · ${esc(q.reworkVisits.join(', '))}</small>`:''}</details></td>
         <td>${q?.questions??'—'}</td><td>${failures}</td><td>${q?.changes??'—'}</td><td>${q?.technicalFailures??'—'}</td>
         <td>${q?.stopped??'—'}</td><td>${q?.retries??'—'}</td><td>${q?.reworkMs==null?'—':span(q.reworkMs)}</td>
-        <td>${usd(q?.reworkUsd??null)}</td><td>${usd(q?.totalUsd??null)}</td></tr>`
+        <td>${usd(q?.reworkUsd??null)}</td><td>${usd(q?.totalUsd??null)}</td>
+        <td>${q?.reworkTokens==null?'—':compact(q.reworkTokens)}</td><td>${q?.totalTokens==null?'—':compact(q.totalTokens)}</td></tr>`
     }).join('')
     return panel('Quality by job',entries.length+' jobs · including open work',table(
-      ['Job','Needs you','Failed checks','Rework requests','Technical errors','Stopped','Retries','Rework time','Rework cost','Total cost'],body),
+      ['Job','Needs you','Failed checks','Rework requests','Technical errors','Stopped','Retries','Rework time','Rework cost','Total cost','Rework tokens','Total tokens'],body),
       'A dash means unknown or not applicable. Rework includes the resolving check. Overlapping time and attempts are counted once.')
   }
 
@@ -132,6 +154,7 @@ const Quality = (() => {
     }).join('')
     const gap = checkedJobs.length < closed.length ? '<p class="metric-note">Job rates need classified outcomes. Set Quality measurements on each route in the board editor. Existing cards keep their original definitions.</p>' : ''
     return `<div data-quality>${panel('Recorded events','All selected jobs',`<div class="metric-grid">${head}</div>`+gap)}
+      <p class="metric-note">Verified delivery requires a classified delivery, a final non-neutral check that passed and no unresolved rework. Totals include unsuccessful classified jobs with complete usage. Tokens include cache.</p>
       ${closed.length?`<div class="metric-grid">${cards}</div>${trends(closed)}`:'<p class="lane-empty">Trends will appear when jobs close.</p>'}
       ${breakdown(entries)}${jobs(entries)}</div>`
   }

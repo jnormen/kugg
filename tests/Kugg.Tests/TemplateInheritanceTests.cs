@@ -78,13 +78,16 @@ public sealed class TemplateInheritanceTests
             var definition = File.ReadAllText(yaml);
             var bad = Path.Combine(ws.Folder, "invalid.yaml");
             File.WriteAllText(bad, "kind: Board\nboard: bad\nid: bad\nspec: {id: bad, name: Broken, start: missing}\n");
+            WorkspaceLoadErrors.Record(ws, "Previous load failed");
             Assert.Throws<InvalidDataException>(() => WorkspaceSetup.Edit(ws, "New name", Workspaces.FollowTemplateMode, ["enterprise"], null));
+            Assert.NotNull(WorkspaceLoadErrors.Get(ws));
             Assert.Equal(before, File.ReadAllText(manifest));
             Assert.Equal(definition, File.ReadAllText(yaml));
             Assert.Equal(["dark-factory"], Workspaces.Boards(ws));
             Assert.False(File.Exists(Path.Combine(ws.Folder, "board-orchestrator.yaml")));
             File.Delete(bad);
             WorkspaceSetup.Edit(ws, "New name", Workspaces.FollowTemplateMode, ["enterprise"], null);
+            Assert.Null(WorkspaceLoadErrors.Get(ws));
             Assert.Equal(["orchestrator", "bug-factory", "dark-factory"], Workspaces.Boards(ws));
         }
         finally { TestWorkspace.DeleteWorkspace(ws); }

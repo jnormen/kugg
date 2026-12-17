@@ -6,7 +6,8 @@ namespace Kugg.Dashboard;
 /// A missing history or an unclassified decision cannot demonstrate a clean run.</summary>
 internal sealed record QualityMetrics(int? Questions, int? Changes, int Passed, int Failed, int Unknown,
     bool? Delivered, bool? FirstPass, int TechnicalFailures, int Stopped, int? Retries,
-    int[] ReworkVisits, bool Unresolved, decimal? ReworkUsd, long? ReworkMs, decimal? TotalUsd, int Unpriced)
+    int[] ReworkVisits, bool Unresolved, decimal? ReworkUsd, long? ReworkMs, decimal? TotalUsd, int Unpriced,
+    long? ReworkTokens, long? TotalTokens, bool? VerifiedDelivery)
 {
     internal static QualityMetrics Measure(Card job)
     {
@@ -15,15 +16,14 @@ internal sealed record QualityMetrics(int? Questions, int? Changes, int Passed, 
         var passed = decisions.Count(e => e.Result == "passed");
         var failed = decisions.Count(e => e.Result == "failed");
         var unknown = decisions.Count(e => e.Result is not ("failed" or "passed" or "neutral"));
-        var latest = decisions.LastOrDefault();
-        bool? delivered = job.Decision == "cancelled" ? false :
-            job.Ended != null && latest?.Destination == job.Stage && latest?.Visit + 1 == job.Workflow?.Visit
-                ? latest?.Delivery switch { "delivered" => true, "declined" => false, _ => (bool?)null }
-                : null;
-        var starts = events?.Where(e => e.Rework).DistinctBy(e => e.Visit).ToArray();
-        var covered = events != null && unknown == 0 && decisions.Length > 0;
-        bool? first = delivered.HasValue && covered && passed + failed > 0
-            ? delivered.Value && failed == 0 && starts!.Length == 0 : null;
+        var visits = Rework(events ?? [], job.Steps, out var unresolved);
+        var delivered = Delivery(job, decisions.LastOrDefault());
+        var changes = events?.Where(e => e.Rework).DistinctBy(e => e.Visit).Count();
+        var covered = unknown == 0 && decisions.Length > 0;
+        var lastCheck = decisions.LastOrDefault(e => e.Result is "passed" or "failed");
+        var assessed = covered && delivered.HasValue && lastCheck != null;
+        bool? first = assessed ? delivered == true && failed == 0 && changes == 0 : null;
+        bool? verified = assessed ? delivered == true && !unresolved && lastCheck?.Result == "passed" : null;
 
         var runs = job.Steps;
         var placed = runs.All(r => r.WorkspaceRun != null);
@@ -31,15 +31,27 @@ internal sealed record QualityMetrics(int? Questions, int? Changes, int Passed, 
         var technical = runs.Count(r => r.Status is StepStatus.Error or StepStatus.Looping or StepStatus.Stalled or StepStatus.Timeout);
         var stopped = runs.Count(r => r.Status == StepStatus.Stopped);
         var unpriced = runs.Count(r => r.KnownCostUsd == null && r.Tool != "tool");
-        var visits = Rework(events ?? [], runs, out var unresolved);
         var repeated = runs.Where(r => r.WorkspaceRun != null && visits.Contains(r.WorkspaceRun.Visit)).ToArray();
-        var known = covered && placed && !unresolved && (starts!.Length == 0 || repeated.Length > 0);
-        return new(events?.Count(e => e.Kind == "question"), starts?.Length, passed, failed, unknown,
+        var known = covered && placed && !unresolved && (changes == 0 || repeated.Length > 0);
+        return new(events?.Count(e => e.Kind == "question"), changes, passed, failed, unknown,
             delivered, first, technical, stopped, retries, [.. visits.Order()], unresolved,
             known && repeated.All(r => r.KnownCostUsd != null || r.Tool == "tool") ? repeated.Sum(r => r.KnownCostUsd ?? 0m) : null,
             known && repeated.All(r => r.Ended >= r.Started) ? InsightsTools.ActiveMillis(repeated, job.Updated) : null,
-            unpriced == 0 && runs.Count > 0 ? runs.Sum(r => r.KnownCostUsd ?? 0m) : null, unpriced);
+            unpriced == 0 && runs.Count > 0 ? runs.Sum(r => r.KnownCostUsd ?? 0m) : null, unpriced,
+            known ? Tokens(repeated) : null, runs.Any(r => r.Tool != "tool") ? Tokens(runs) : null, verified);
     }
+
+    private static bool? Delivery(Card job, QualityEvent? latest)
+    {
+        if (job.Decision == "cancelled") return false;
+        if (job.Ended == null || latest == null || latest.Destination != job.Stage ||
+            latest.Visit + 1 != job.Workflow?.Visit) return null;
+        return latest.Delivery switch { "delivered" => true, "declined" => false, _ => null };
+    }
+
+    private static long? Tokens(IEnumerable<StepRun> attempts) =>
+        attempts.All(r => r.Tool == "tool" || r.TokensReported)
+            ? attempts.Sum(r => r.PromptTokens + r.OutputTokens) : null;
 
     // Include the retry and the check that resolves it, never the triggering visit.
     // Overlapping corrections can cover the same visit, but charge its attempts only once.

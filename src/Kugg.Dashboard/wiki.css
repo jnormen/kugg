@@ -48,6 +48,10 @@ article figure a:hover img {border-color:var(--accent)}
 article figcaption {margin-top:7px;color:var(--muted);font-size:14px}
 /* A control captured without its surrounding panel still needs a little space around it. */
 article .control img {background:#1d1e21;padding:12px}
+.releases summary span {display:inline-block;margin-left:10px;font-size:14px;font-weight:400;color:var(--muted)}
+.releases h2 {margin:16px 0 0;font:600 16px/1.5 var(--mono);color:var(--accent)}
+.releases ul {margin:4px 0 18px}
+.releases li {margin:4px 0}
 .illustrated {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,46%);gap:24px;align-items:center;margin:18px 0}
 .illustrated figure {margin:0}
 @media(max-width:740px) {

@@ -160,7 +160,7 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         await DefineAsync("""
         const name = page.getComputedStyle(card).viewTransitionName
         // Capture the short-lived counter highlights when the move reaches the DOM.
-        // Edge can finish their 220 ms lifetime before the transition's ready promise resolves.
+        // The 220 ms animation can finish before the transition's ready promise resolves.
         let highlightedCounts
         const counterObserver = new MutationObserver(() => {
           if (!doc.querySelector('.lane[aria-label="Approve"] .card.moved')) return

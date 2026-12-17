@@ -2,6 +2,7 @@ using System.Net;
 using Kugg.Boards;
 using Kugg.Engine;
 using Xunit;
+using static Microsoft.Playwright.Assertions;
 
 namespace Kugg.Browser.Tests;
 
@@ -14,6 +15,20 @@ public sealed class DeliveryTests(BrowserFixture browser)
         ConfigureDeliveryBoard(workspace);
         var job = await workspace.RunAsync(workspace.Source.Id, "Direct greeting with review");
         Assert.True(job.Stage == "merged", job.Note);
+        var afterHealth = job.Steps.SkipWhile(s => s.Step != "health").ToList();
+        Assert.Equal("CHANGES", afterHealth.First().Outcome);
+        Assert.Equal(["builder", "checks", "acceptance"], afterHealth.Skip(1).TakeWhile(s => s.Step != "health")
+            .Where(s => s.Step is "builder" or "checks" or "acceptance").Select(s => s.Step));
+        Assert.Equal("PASS", afterHealth.Last(s => s.Step == "health").Outcome);
+
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/#view-boards");
+        await page.Locator($".card[data-job='{job.Id}'] .open-btn").ClickAsync();
+        await page.Locator("#drawer [data-tab=reports]").ClickAsync();
+        var reports = page.Locator("#d-doc");
+        await Expect(reports.Locator("[data-file='summary.md']")).ToContainTextAsync("Code Health 10.0/10");
+        await Expect(reports.Locator("summary .report-rating").Filter(new() { HasText = "8.5/10" })).ToBeVisibleAsync();
         Assert.Equal(["pr.changes", "pr.created", "pr.human", "pr.merged"], job.Milestones!.Select(m => m.Name).Order());
         Assert.Collection(job.QualityEvents!.Where(e => e.Step == "approve" && e.Kind == "decision"),
             e => Assert.True(e is { Result: "failed", Rework: true }),
@@ -31,7 +46,7 @@ public sealed class DeliveryTests(BrowserFixture browser)
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync(alreadyLinked: true);
         var boardId = workspace.Source.Id;
-        async Task<Card[]> Jobs() => (await workspace.BoardAsync("dark-factory")).Jobs.Select(e => e.Job).ToArray();
+        async Task<CardEntry> Entry() => Assert.Single((await workspace.BoardAsync("dark-factory")).Jobs);
         foreach (var launcher in new[] { ".claude", ".agents" })
             Assert.Contains("name: factory", File.ReadAllText(Path.Combine(workspace.Repo, launcher, "skills/factory/SKILL.md")));
         ConfigureDeliveryBoard(workspace);
@@ -39,20 +54,23 @@ public sealed class DeliveryTests(BrowserFixture browser)
         File.AppendAllText(Path.Combine(folder, "card-types/task.yaml"),
             "\n  - id: decision\n    label: Approval summary\n    type: markdown\n    description: Record the approval decision.\n    fillAt: approve\n    writer: approver\n");
         var paused = await workspace.RunAsync(boardId, "Risky greeting", auto: true);
-        Assert.Equal(paused.Id, Assert.Single(await Jobs()).Id);
+        Assert.Equal(paused.Id, (await Entry()).Job.Id);
         Assert.Equal("needs-human", paused.Stage);
         Assert.Equal("spec", paused.Workflow!.PausedAt);
         await workspace.CheckUiAsync(browser, "--rework", paused.Id);
 
         var revision = await WorkflowWorkspace.WaitForAsync(async () =>
-            (await Jobs()).SingleOrDefault(card => card.Stage == "needs-human" && card.Workflow!.Visit > paused.Workflow.Visit),
-            "revised specification");
+        {
+            var entry = await Entry();
+            var card = entry.Job;
+            return !entry.Live && card.Stage == "needs-human" && card.Workflow!.Visit > paused.Workflow.Visit ? card : null;
+        }, "revised specification to accept an answer");
         Assert.Equal(HttpStatusCode.Conflict, await workspace.SubmitAsync(boardId, paused));
         Assert.Equal(HttpStatusCode.Accepted, await workspace.SubmitAsync(boardId, revision));
 
         var first = await WorkflowWorkspace.WaitForAsync(async () =>
         {
-            var entry = Assert.Single((await workspace.BoardAsync("dark-factory")).Jobs);
+            var entry = await Entry();
             var card = entry.Job;
             if (card.Workflow!.Visit != revision.Workflow!.Visit)
                 Assert.True(card.Stage is not ("failed" or "needs-human"), card.Note);
@@ -85,9 +103,10 @@ public sealed class DeliveryTests(BrowserFixture browser)
             });
         var steps = first.Steps.Select(s => s.Step).ToHashSet();
         foreach (var expected in new[] { "intake", "spec-writer", "builder", "checks", "acceptance", "docs", "pr-create", "approver", "merge",
-            "security", "test", "code", "observability", "accessibility" })
+            "security", "test", "code", "observability", "health", "accessibility" })
             Assert.Contains(expected, steps);
         Assert.Contains(first.Events, e => e.Outcome == "PASS" && e.StepId == "gate");
+        Assert.Contains("Code Health 10.0/10", File.ReadAllText(Assert.Single(workspace.CardFiles(first.Id + "/summary.md"))));
         var security = first.Steps.First(s => s.Step == "security");
         Assert.Equal("PASS", security.Outcome);
         Assert.Contains("review/security-review", security.Skills);
@@ -133,7 +152,7 @@ public sealed class DeliveryTests(BrowserFixture browser)
     private static void ConfigureDeliveryBoard(WorkflowWorkspace workspace)
     {
         File.WriteAllText(Path.Combine(workspace.Folder("dark-factory"), "config.md"), "## Test commands\n- `git --version`\n");
-        // The deterministic reviewers wait for all five members to start before they report.
+        // The deterministic reviewers wait for each other before reporting.
         workspace.AddAccessibilityReviewer();
     }
 }

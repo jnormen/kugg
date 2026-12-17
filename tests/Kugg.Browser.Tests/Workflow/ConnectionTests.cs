@@ -4,6 +4,14 @@ namespace Kugg.Browser.Tests;
 
 public sealed class ConnectionTests(BrowserFixture browser)
 {
+    [Fact]
+    public async Task WorkspaceAvoidsAnOccupiedPortBeforeReadingBoards()
+    {
+        var occupied = new Uri(browser.Url).Port;
+        await using var workspace = await WorkflowWorkspace.CreateAsync(firstPort: occupied);
+        Assert.NotEqual(occupied, new Uri(workspace.Url).Port);
+    }
+
     [Theory]
     [InlineData(1440)]
     [InlineData(390)]

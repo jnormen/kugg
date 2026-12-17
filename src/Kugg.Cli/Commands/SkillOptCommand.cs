@@ -5,8 +5,8 @@ namespace Kugg.Cli.Commands;
 
 public sealed class SkillOptSettings : CommandSettings
 {
-    [CommandArgument(0, "<action>")]
-    public string Action { get; init; } = "";
+    [CommandArgument(0, "[action]")]
+    public string Action { get; init; } = "check";
 }
 
 public sealed class SkillOptCommand : AsyncCommand<SkillOptSettings>

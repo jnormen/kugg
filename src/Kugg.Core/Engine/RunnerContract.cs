@@ -27,6 +27,7 @@ internal sealed record StepAssignment(string Assignment, string WorkspaceId, str
     /// <summary>The card as the server has it.</summary>
     public Card? State { get; init; }
 
+    public RunnerOptimization? Optimization { get; init; }
     public bool RecoveryEnabled { get; init; }
     public RecoveryPacket? Recovery { get; init; }
 
@@ -86,7 +87,9 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
     IReadOnlyList<string>? Owners = null, bool Team = false, string? PublishedHead = null, bool CanPublish = false, bool RequiresPublication = true, Guid? CompletedCleanup = null, bool AcceptCleanups = false,
     string? RecoveryKeyId = null, RecoveryPacket? Recovery = null, string? RecoveryStatus = null, long RecoverySequence = 0,
     IReadOnlyDictionary<string, string>? CheckoutOwners = null, CheckoutResult? CheckoutResult = null,
-    int? ProtocolVersion = null)
+    int? ProtocolVersion = null, int? Capacity = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool SkillOpt = false)
 {
     // Assigned only by the authenticated server. It is never a runner assertion or a report field.
     [System.Text.Json.Serialization.JsonIgnore]

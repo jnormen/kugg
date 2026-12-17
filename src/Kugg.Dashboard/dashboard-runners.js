@@ -6,6 +6,10 @@ const FactoryRunners = (() => {
     return response.json()
   }
 
+  const role = r => (r.team?'Team':'Personal') + (r.checkouts==null?'':' · '+r.checkouts+(r.checkouts===1?' repository':' repositories'))
+  const recovery = r => r.team || r.recoveryEnabled==null ? '' : ' · Recovery '+(r.recoveryEnabled?'on':'off')
+  const tools = r => r.clis.join(' · ') || (r.active?'Awaiting runner details':'No agent CLI')
+
   function show() {
     const dialog = document.createElement('dialog')
     dialog.className = 'skill-editor ws-dialog runner-list'
@@ -20,7 +24,7 @@ const FactoryRunners = (() => {
         setHtml(list, runners.map(r => {
           const state = !r.online ? 'Offline' : r.active ? 'Running' : r.polling ? 'Polling' : 'Online'
           return '<section><strong>' + esc(r.name) + '</strong><span class="tag ' + (r.online ? 'good' : 'warn') + '">' + state + '</span>'
-            + '<small>' + (r.team ? 'Team' : 'Personal') + ' · ' + esc(r.clis.join(', ') || 'No agent CLI') + ' · ' + r.checkouts + ' repos' + (r.team ? '' : r.recoveryEnabled ? ' · Recovery on' : ' · Recovery off') + '</small>'
+            + '<small>' + role(r) + ' · ' + esc(tools(r)) + recovery(r) + '</small>'
             + '<small>' + r.active + ' active · Last seen ' + since(r.lastSeen) + ' ago</small></section>'
         }).join('') || '<p>No recent runners. Open Kugg on the machine with your checkout and use <b>server</b> to check its connection.</p>')
         tick()
@@ -177,5 +181,64 @@ const FactoryRunners = (() => {
     load()
   }
 
-  return {control, updateCard, contactDeadline, offer, cliButton, showCommand}
+  let timer, generation = 0
+  function leave() { clearTimeout(timer); generation++ }
+
+  function runLine(task, waiting) {
+    const name=task.agent || task.card
+    const detail=task.agent ? 'Agent' : task.board+' / '+task.step
+    const target=task.team?'Team':'Personal'
+    const match=task.matching===0?'No matching runner online':'Waiting for a free slot'
+    return `<div class="rn-task"><div>${icon(task.agent?'bot':'job')}<b>${esc(name)}</b></div>
+      <small>${esc(detail)} · ${esc(task.cli || 'Any CLI')}${waiting?' · '+target:''}</small>
+      ${waiting?`<small>${match} · Queued ${since(task.offered)} ago</small>`:''}</div>`
+  }
+
+  function machines({runners,waiting=[]}) {
+    const online=runners.filter(r=>r.online).length
+    const active=runners.reduce((n,r)=>n+r.active,0)
+    return `<div class="ag-stats rn-stats">
+      <div>Online<strong>${online}</strong></div><div>Offline<strong>${runners.length-online}</strong></div>
+      <div>Running<strong>${active}</strong></div><div>Queued<strong>${waiting.length}</strong></div></div>
+      ${waiting.length?`<section class="rn-queue"><h2>Waiting for a runner</h2>${waiting.map(t=>runLine(t,true)).join('')}</section>`:''}
+      <section class="ag-list rn-machines">${runners.map(r=>{
+        const state=!r.online?'Offline':r.active?'Running':'Online'
+        return `<article><div><strong>${esc(r.name)}</strong>
+          <small>${role(r)}</small>
+          <small>${esc(tools(r))}${r.skillOpt?' · SkillOpt':''}</small></div>
+          <div><span class="ag-status ${!r.online?'stopped':r.active?'running':'completed'}">${state}</span>
+            <small>${r.polling?'Polling for work':'Last seen '+since(r.lastSeen)+' ago'}</small>
+            <small>${r.capacity?r.active+' / '+r.capacity+' slots in use':r.active+' active'}${recovery(r)}</small></div>
+          <div>${r.tasks?.map(t=>runLine(t,false)).join('') || '<small>No active work</small>'}</div></article>`
+      }).join('') || '<div class="ag-empty"><h2>No recent runners</h2><p>Open Kugg on the machine with your CLI or connect a team runner.</p></div>'}</section>
+      <p class="ag-caption">Work in this workspace · Refreshes every 5 seconds. A runner stays online for two minutes after last contact and disappears after ten minutes.</p>`
+  }
+
+  function render() {
+    $('monitor-scope').textContent='Workspace execution'
+    if ($('rn-list')) return
+    $('monitor-controls').replaceChildren()
+    const host=$('monitor-body')
+    if(DEMO_MODE) { host.innerHTML='<p class="lane-empty">Connect to a Kugg server to see live runners.</p>';return }
+    host.innerHTML='<div id="rn-list">Checking runners…</div>'
+    const list=$('rn-list'), ticket=++generation
+    async function refresh() {
+      if(ticket!==generation || !list.isConnected) return
+      if(!document.hidden) {
+        try {
+          const status=await get('?workspace='+encodeURIComponent(activeWorkspace))
+          if(ticket!==generation || !list.isConnected) return
+          setHtml(list,machines(status))
+          tick()
+        } catch(error) {
+          if(ticket!==generation || !list.isConnected) return
+          list.textContent=error.message
+        }
+      }
+      timer=setTimeout(refresh,5000)
+    }
+    refresh()
+  }
+
+  return {control, updateCard, contactDeadline, offer, cliButton, showCommand, render, leave}
 })()

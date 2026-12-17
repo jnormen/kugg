@@ -1,0 +1,197 @@
+using System.Net;
+using Kugg.Boards;
+using Kugg.Cli.Commands;
+using Kugg.Cli.Server;
+using Kugg.Cli.Ui;
+using Kugg.Dashboard;
+using Kugg.Engine;
+
+namespace Kugg.Tests;
+
+public sealed class CliServerTests : CliTestHome
+{
+    [Fact]
+    public async Task CredentialsFollowRotationButNeverFollowAnUntrustedServerAddress()
+    {
+        var path = Path.Combine(Home, "access");
+        var token = TestContext.Current.CancellationToken;
+        var echo = new StubHttpHandler(request => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(request.Headers.Authorization?.ToString() ?? ""),
+        });
+        using var http = new HttpClient(new ServerAccess.Credentials("https://kugg.example", path, echo));
+        Assert.Empty(await http.GetStringAsync("http://kugg.example/", token));
+        Assert.Empty(await http.GetStringAsync("https://kugg.example:444/", token));
+        Assert.Empty(await http.GetStringAsync("https://other.example/", token));
+        await Assert.ThrowsAsync<HttpRequestException>(() => http.GetStringAsync("https://kugg.example/mcp", token));
+        await File.WriteAllTextAsync(path, "first", token);
+        Assert.Equal("Bearer first", await http.GetStringAsync("https://kugg.example/mcp", token));
+        await File.WriteAllTextAsync(path, "second", token);
+        Assert.Equal("Bearer second", await http.GetStringAsync("https://kugg.example/api/runner/pulse", token));
+    }
+
+    [Theory]
+    [InlineData("http://localhost:5171", "0.1.5+abc", true, true)]
+    [InlineData("http://localhost:5171", "0.1.5+abc", false, false)]
+    [InlineData("https://kugg.example", "0.1.5+abc", true, false)]
+    [InlineData("http://localhost:5171", "99.0.0", true, false)]
+    [InlineData("http://localhost:5171", "", true, false)]
+    public void UpgradeOnlyOlderManagedLocalServer(string url, string version, bool managed, bool expected)
+    {
+        Assert.Equal(expected, KuggLocalHost.NeedsUpgrade(url, new(version, managed)));
+        Assert.False(KuggLocalHost.NeedsUpgrade(url, new(KuggBanner.Version + "+abc", true)));
+    }
+
+    [Fact]
+    public void ServerMenuAndRunnerConsentFollowOnlyTheSelectedHttpsOrigin()
+    {
+        Assert.Equal("server", KuggPalette.Match(KuggCommandsIndex.Commands, "server")[0].Name);
+        var original = new KuggConfig().WithTarget("https://KUGG.example:443");
+        const string url = "https://kugg.example/";
+        var home = PersonalRunner.RemoteHome(url);
+        Assert.Equal(home, PersonalRunner.RemoteHome(url, home));
+        Assert.False(original.AllowsRunner(url));
+        Assert.False(original.WithRunner(false).AllowsRunner(url));
+        var trusted = original.WithRunner(true);
+        var local = trusted.WithTarget("local");
+        KuggConfig.Save(local, Home);
+        Assert.False(local.AllowsRunner(url));
+        var restored = KuggConfig.Load(Home).WithTarget(url);
+        Assert.True(restored.AllowsRunner(url));
+        Assert.Contains("enabled", ServerCommand.Summary(restored));
+        Assert.False(restored.WithRunner(false).AllowsRunner(url));
+        foreach (var other in new[] { "https://kugg.example:8443/", "https://kugg.example.org/" })
+        {
+            Assert.False(trusted.AllowsRunner(other));
+            Assert.False((trusted with { Server = other }).AllowsRunner(other));
+            Assert.False(trusted.WithTarget(other).AllowsRunner(other));
+            Assert.NotEqual(PersonalRunner.RemoteHome(url), PersonalRunner.RemoteHome(other));
+        }
+        foreach (var invalid in new[] { "http://kugg.example", "http://localhost:5171", "https://kugg.example/path/" })
+            Assert.Throws<InvalidOperationException>(() => original.WithTarget(invalid).WithRunner(true));
+        foreach (var invalid in new[] { "https://user@kugg.example/", url + "?x=1", url + "#x" })
+            Assert.Throws<InvalidOperationException>(() => original.WithTarget(invalid));
+    }
+
+    [Fact]
+    public async Task SwitchingDuringATakeRejectsLateResponsesButAllowsFinalReports()
+    {
+        var selected = true;
+        var calls = new List<string>();
+        var handler = new PersonalRunner.SessionHandler(null, () => selected, new StubHttpHandler(request =>
+        {
+            calls.Add(request.RequestUri!.AbsolutePath);
+            selected = false;
+            return new(HttpStatusCode.OK);
+        }));
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://kugg.example/api/runner/") };
+        var ct = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.PostAsync("take", null, ct));
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.PostAsync("cleanup", null, ct));
+        using var report = await client.PostAsync("report", null, ct);
+        Assert.True(report.IsSuccessStatusCode);
+        Assert.Equal(["/api/runner/take", "/api/runner/report"], calls);
+    }
+
+    [Fact]
+    public async Task ManagedRunnerStillRejectsAReplacementLocalSession()
+    {
+        using var client = new HttpClient(new PersonalRunner.SessionHandler(Guid.NewGuid(), () => true,
+            new StubHttpHandler(_ => new(HttpStatusCode.OK))));
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.PostAsync(
+            "http://127.0.0.1:5171/api/runner/take", null, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ConfiguredLoopbackTunnelDoesNotStartOrUpgradeLocalServices()
+    {
+        const string url = "http://127.0.0.1:5180/";
+        var config = new KuggConfig(url);
+        Assert.False(config.AutoStart());
+        Assert.False(new KuggConfig().AutoStart(url));
+        Assert.True(config.AutoStart("local"));
+        Assert.True(new KuggConfig().AutoStart());
+        using var http = new HttpClient(new StubHttpHandler(request =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Equal(url + "api/instance", request.RequestUri!.AbsoluteUri);
+            return new(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"dashboard":"kugg","version":"0.1.1","cliManaged":true}""")
+            };
+        }));
+        var result = await KuggLocalHost.EnsureRunningAsync(http, url, null, Home, TestContext.Current.CancellationToken,
+            requireCurrentBuild: true, autoStart: config.AutoStart());
+        Assert.True(result.Ready);
+        Assert.False(result.StartedNow);
+        Assert.Null(result.Runtime);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Home));
+    }
+
+    [Fact]
+    public void PackagedCliUsesMatchingRegistryVersionAndRequiresExternalWorkers()
+    {
+        var tool = new LocalContainer("docker", 5171, null);
+        Assert.Equal($"ghcr.io/jnormen/kugg-server:{KuggBanner.Version}", tool.Image);
+        var instance = new KuggLocalHost.Instance(KuggBanner.Version, false, Container: true, OwnRunner: false);
+        Assert.True(instance.MatchesImage);
+        Assert.False((instance with { Version = "99.0.0" }).MatchesImage);
+        Assert.False((instance with { OwnRunner = true }).MatchesImage);
+        Assert.False((instance with { Container = false }).MatchesImage);
+        File.WriteAllText(Path.Combine(Home, "Dockerfile"), "");
+        File.WriteAllText(Path.Combine(Home, "Kugg.slnx"), "");
+        Assert.Null(LocalContainer.SourceRoot(Path.Combine(Home, "tools", "net11.0", "any")));
+        var bin = Path.Combine(Home, "src", "Kugg.Cli", "bin", "Release", "net11.0");
+        Assert.Equal(Home, LocalContainer.SourceRoot(bin));
+    }
+
+    [Fact]
+    public void UpgradeLegacyNativeServerUsingThisFactoryHome()
+    {
+        const string url = "http://localhost:5171";
+        var old = new KuggLocalHost.Instance("0.1.6+abc", null, KuggHome.Directory);
+
+        Assert.True(KuggLocalHost.NeedsUpgrade(url, old, requireCurrentBuild: true));
+        Assert.False(KuggLocalHost.NeedsUpgrade(url, old with { Managed = false }, requireCurrentBuild: true));
+        Assert.False(KuggLocalHost.NeedsUpgrade(url, old with { HomeDirectory = Home }, requireCurrentBuild: true));
+        Assert.False(KuggLocalHost.NeedsUpgrade(url, old with { Version = "1.0.0" }, requireCurrentBuild: true));
+        Assert.False(KuggLocalHost.NeedsUpgrade("https://kugg.example", old, requireCurrentBuild: true));
+    }
+
+    [Fact]
+    public void OpeningLocalDashboardMatchesTheCliAndDashboardBuilds()
+    {
+        const string url = "http://localhost:5171";
+        var current = new KuggLocalHost.Instance(DashboardServer.CurrentVersion, true, DashboardBuild: DashboardServer.DashboardBuild);
+
+        Assert.False(KuggLocalHost.NeedsUpgrade(url, current, requireCurrentBuild: true));
+        Assert.True(KuggLocalHost.NeedsUpgrade(url, current with { DashboardBuild = Guid.Empty }, requireCurrentBuild: true));
+        Assert.True(KuggLocalHost.NeedsUpgrade(url, current with { Version = "0.1.9" }, requireCurrentBuild: true));
+        Assert.True(KuggLocalHost.NeedsUpgrade(url, current with { Version = "99.0.0" }, requireCurrentBuild: true));
+        Assert.False(KuggLocalHost.NeedsUpgrade(url, current with { Version = "99.0.0" }));
+    }
+
+    [Fact]
+    public void Config_roundtrips_and_normalizes_local_and_remote_urls()
+    {
+        Assert.Equal("http://127.0.0.1:5171/", KuggConfig.Load(Home).ResolveServerUrl());
+
+        var remote = new KuggConfig(Server: KuggConfig.NormalizeUrl("https://kugg.team.example"), Port: 6100, DefaultCli: "claude");
+        KuggConfig.Save(remote, Home);
+
+        var loaded = KuggConfig.Load(Home);
+        Assert.Equal("https://kugg.team.example/", loaded.ResolveServerUrl());
+        Assert.False(KuggConfig.IsLocal(loaded.ResolveServerUrl()));
+        Assert.Equal("https://kugg.team.example", KuggConfig.DisplayUrl(loaded.ResolveServerUrl()));
+        Assert.Equal("https://kugg.team.example/mcp", KuggConfig.McpEndpoint(loaded.ResolveServerUrl()));
+
+        // "local" override switches back to loopback with configured port
+        var localUrl = loaded.ResolveServerUrl("local");
+        Assert.Equal("http://127.0.0.1:6100/", localUrl);
+        Assert.True(KuggConfig.IsLocal(localUrl));
+        Assert.Equal("http://localhost:6100", KuggConfig.DisplayUrl(localUrl));
+        Assert.Equal("http://127.0.0.1:6100/mcp", KuggConfig.McpEndpoint(localUrl));
+
+        Assert.Throws<InvalidOperationException>(() => KuggConfig.NormalizeUrl("ftp://invalid"));
+    }
+}

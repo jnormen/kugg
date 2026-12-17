@@ -1,5 +1,6 @@
 const layout = /* template-layout */{}
-export const demoFile = (path) => ({
+const contextLogs = new Map()
+export const demoFile = (path) => contextLogs.get(path) || ({
   'spec.md': `# Spec: Present factory progress clearly
 
 ## Summary
@@ -311,6 +312,24 @@ export function demoBoards() {
       }, live: true, files: [{ path: 'spec.md', tone: 'good' }],
     },
   ]
+  const example = jobs.find(entry=>entry.job.id==='001-dashboard-status')
+  for (const attempt of example.job.steps.filter(r=>r.tool!=='tool')) {
+    const build = attempt.step==='builder'
+    const primary = build?'workflow/build':'workflow/intake'
+    attempt.skills = build?[primary,'guidelines/ai-native-code']:[primary]
+    attempt.promptFiles = ['instructions.md','skills/'+primary+'/SKILL.md']
+    const at = seconds => new Date(Date.parse(attempt.started)+seconds*1000).toISOString()
+    const trace = [{operation:'read',source:'card',path:'feature.md',at:at(4),end:at(7)}]
+    if (build) trace.push(
+      {operation:'read',source:'skill',path:'skills/guidelines/ai-native-code/SKILL.md',at:at(12),end:at(14)},
+      {operation:'search',source:'tool',at:at(18)},
+      {operation:'read',source:'project',path:'src/Kugg.Dashboard/dashboard.html',at:at(24),end:at(30)},
+      {operation:'read',source:'project',path:'src/Kugg.Dashboard/DashboardServer.cs',at:at(44),end:at(52)},
+      {operation:'write',source:'project',path:'src/Kugg.Dashboard/dashboard.html',at:at(70),end:at(92)},
+      {operation:'read',source:'project',path:'src/Kugg.Dashboard/dashboard.html',at:at(100),end:at(106)})
+    attempt.context = {saved:true,events:trace.length,opaqueShell:0,reads:build?5:1,searches:build?1:0,firstProjectWriteMs:build?70000:null}
+    contextLogs.set(attempt.log.slice(0,-4)+'.context.log',JSON.stringify(trace))
+  }
   return { now: now.toISOString(), repos: [{ ...repo, ...layout, jobs }] }
 }
 
@@ -332,6 +351,7 @@ index 30d9a81..b23b1ff 100644
 export async function openExample(openDrawer) {
   const example = new URLSearchParams(location.search).get('example')
   const job = { story: '003-review-accessibility', gate: '001-dashboard-status', coverage: '008-acceptance-coverage', retry: '004-given-when-then', review: '005-review-copy' }[example]
+  if (example==='context') return openDrawer('demo','001-dashboard-status',null,null,'context')
   if (!job) return
   const report = { gate: 'visit-7/checks.md', coverage: 'visit-5/acceptance.md' }[example]
   await openDrawer('demo', job, document.querySelector(`.card[data-job="${job}"] .open-btn`), report || 'spec.md')

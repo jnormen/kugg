@@ -30,7 +30,7 @@ internal sealed class WorkspacesApi(DashboardContext context, RunnerQueue? queue
     {
         (string Mode, List<string> Templates) settings;
         string[] inherited = [];
-        var problem = FirstStart.LoadError(workspace);
+        var problem = WorkspaceLoadErrors.Get(workspace);
         try
         {
             settings = Workspaces.Settings(workspace);
@@ -146,7 +146,7 @@ internal sealed class WorkspacesApi(DashboardContext context, RunnerQueue? queue
                     return Text(409, "Stop the running cards before deleting this workspace.");
             new AgentStore(workspace).PauseForDisconnect();
             Workspaces.Delete(workspace);
-            FirstStart.ClearError(workspace);
+            WorkspaceLoadErrors.Clear(workspace);
             return Text(200, workspace.RepositoryRoot == null ? "Workspace deleted." : "Workspace disconnected.");
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException or JsonException)

@@ -98,8 +98,25 @@ public sealed class ProcessRunnerTests
         lock (lines) Assert.Equal(["absent"], lines);
     }
 
+    [Theory]
+    [InlineData("ANTHROPIC_FOUNDRY_API_KEY")]
+    [InlineData("OPENAI_API_KEY")]
+    [InlineData("KUGG_TOKEN_FILE")]
+    [InlineData("Identity__ClientSecret")]
+    public async Task CaptureRemovesPrivateSettingsAndKeepsTheObserverInput(string name)
+    {
+        var environment = new Dictionary<string, string> { ["KUGG_OBSERVE_KEY"] = "expected", [name] = "private" };
+        var (command, args) = OperatingSystem.IsWindows()
+            ? ("cmd.exe", $"/d /c \"if not defined {name} echo %KUGG_OBSERVE_KEY%\"")
+            : ("/bin/sh", $"-c \"test -z \\\"${name}\\\" && echo $KUGG_OBSERVE_KEY\"");
+        var result = await new ProcessRunner().CaptureAsync(command, args, environment: environment,
+            unset: Kugg.Engine.AgentCli.PrivateVariables(), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(result.Succeeded);
+        Assert.Equal("expected", result.Output.Trim());
+    }
+
     [Fact]
-    public void ApiKeyVariables_CoverEveryWayAnAgentCliBillsAnApiInsteadOfItsLogin()
+    public void ApiKeyVariables_CoverTheSupportedCloudLogins()
     {
         // Act
         var variables = Kugg.Engine.AgentCli.ApiKeyVariables;

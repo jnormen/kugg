@@ -23,17 +23,19 @@ internal static class WorkspaceSetup
                 if (inherit)
                 {
                     Workspaces.SetMode(workspace, Workspaces.FollowTemplateMode, [template]);
-                    FirstStart.Refresh(workspace);
+                    WorkspaceTemplates.Apply(workspace, [template], Workspaces.Inheritance(workspace));
                 }
                 else WorkspaceTemplates.InstallCopy(workspace, template);
             }
             else if (copyFrom != null) CopyBoards(copyFrom, workspace);
             else if (!empty)
             {
-                BoardInstaller.Create(workspace.Folder, FirstStart.DefaultBoard);
-                WorkspaceDocuments.Export(workspace, FirstStart.DefaultBoard);
+                BoardInstaller.Create(workspace.Folder, BoardTemplate.Default);
+                WorkspaceDocuments.Export(workspace, BoardTemplate.Default);
             }
-            return repositoryRoot == null ? workspace : RepositoryWorkspace.Install(workspace, repositoryRoot);
+            var created = repositoryRoot == null ? workspace : RepositoryWorkspace.Install(workspace, repositoryRoot);
+            if (template != null) AgentExamples.Install(created, [template]);
+            return created;
         }
         catch
         {
@@ -122,7 +124,10 @@ internal static class WorkspaceSetup
             var edited = Workspaces.Rename(image, name);
             paths.Add(manifestName);
             if (mode == Workspaces.FollowTemplateMode)
+            {
                 WorkspaceTemplates.ApplySelection(workspace, image);
+                AgentExamples.Install(workspace, templates!);
+            }
             else
                 WorkspaceFiles.Publish(workspace, image, paths);
             return workspace with { Name = edited.Name };

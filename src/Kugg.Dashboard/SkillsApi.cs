@@ -13,6 +13,9 @@ namespace Kugg.Dashboard;
 internal sealed class SkillsApi(DashboardContext context, bool shared = false)
 {
     private const long MaxRequestBytes = 2 * 1024 * 1024;
+    private const int MaxScanBytes = 4 * 1024;
+    private const int MaxDeleteBytes = 64 * 1024;
+    private const int MaxUploadFiles = 50;
     private static readonly string[] DefaultFolders = ["workflow", "experts", "review", "docs", "guidelines"];
     private sealed record SaveSkillRequest(string Scope, string? Workspace, string? Board, string Id, string? File, string Content, string? Original, string? CopyFrom);
     private sealed record UploadFileItem(string Name, string Content);
@@ -24,26 +27,15 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
         SkillCatalog.EnsureGlobalSkills();
         var (wsInfo, boardFolder) = ResolveContext(workspaceId, boardId);
         if (wsInfo?.RepositoryError is { } problem) return Text(409, problem);
+        var workspaceRoot = wsInfo == null ? null : Workspaces.SkillsFolder(wsInfo);
+        var boardRoot = boardFolder == null ? null : Path.Combine(boardFolder, "skills");
         var globalSkills = SkillCatalog.ReadRoot(HomeLayout.Skills, SkillCatalog.GlobalScope);
-        var workspaceSkills = wsInfo != null
-            ? SkillCatalog.ReadRoot(Workspaces.SkillsFolder(wsInfo), SkillCatalog.WorkspaceScope)
-            : [];
-        var boardSkills = boardFolder != null
-            ? SkillCatalog.ReadRoot(Path.Combine(boardFolder, "skills"), SkillCatalog.BoardScope)
-            : [];
+        var workspaceSkills = workspaceRoot == null ? [] : SkillCatalog.ReadRoot(workspaceRoot, SkillCatalog.WorkspaceScope);
+        var boardSkills = boardRoot == null ? [] : SkillCatalog.ReadRoot(boardRoot, SkillCatalog.BoardScope);
+        var visible = SkillCatalog.Merge(globalSkills, workspaceSkills, boardSkills);
+        var folders = visible.Values.Select(entry => entry.Folder).OfType<string>().Union(DefaultFolders, StringComparer.Ordinal);
+        var checkout = wsInfo?.RepositoryRoot;
 
-        var visible = boardSkills.Concat(workspaceSkills).Concat(globalSkills).DistinctBy(entry => entry.Id)
-            .ToDictionary(entry => entry.Id, StringComparer.Ordinal);
-        var folders = new HashSet<string>(DefaultFolders, StringComparer.Ordinal);
-        foreach (var entry in globalSkills.Concat(workspaceSkills).Concat(boardSkills))
-            if (entry.Folder is { Length: > 0 } folder) folders.Add(folder);
-
-        // Show the actual storage layout, including legacy boards and repository workspaces.
-        // Shared dashboards never need to disclose the server's absolute paths.
-        string DisplayPath(string folder, string? checkout = null) => !shared ? folder.Replace('\\', '/')
-            : (checkout == null ? "Kugg home/" : "Repository/") + Path.GetRelativePath(checkout ?? KuggHome.Directory, folder).Replace('\\', '/');
-        var inherited = wsInfo == null ? [] : Workspaces.Inheritance(wsInfo);
-        var resetsDefaults = wsInfo != null && inherited.Count > 0 && Workspaces.ListedBoards(wsInfo.Folder).All(inherited.ContainsKey);
         return Json(new
         {
             WorkspaceId = wsInfo?.Id,
@@ -51,13 +43,12 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
             Roots = new
             {
                 Global = DisplayPath(HomeLayout.Skills),
-                Workspace = wsInfo == null ? null : DisplayPath(Workspaces.SkillsFolder(wsInfo), wsInfo.RepositoryRoot),
-                Board = boardFolder == null ? null : DisplayPath(Path.Combine(boardFolder, "skills"), wsInfo?.RepositoryRoot),
+                Workspace = DisplayPath(workspaceRoot, checkout),
+                Board = DisplayPath(boardRoot, checkout),
             },
-            BoardFollowsTemplate = boardFolder != null && inherited.ContainsKey(Path.GetFileName(boardFolder)),
-            GeneratedInRepository = wsInfo?.RepositoryRoot != null && boardFolder != null
+            GeneratedInRepository = checkout != null && boardFolder != null
                 && Path.GetFileName(Path.GetDirectoryName(boardFolder)) == Workspaces.BoardsFolderName,
-            WorkspaceTemplateFiles = resetsDefaults
+            WorkspaceTemplateFiles = wsInfo != null && SkillProposals.InheritsSkills(wsInfo)
                 ? KuggSkills.GlobalFiles().Concat(KuggSkills.WorkspaceFiles()).Select(f => f.RelativePath).ToArray() : [],
             Folders = folders.Order(StringComparer.Ordinal).ToArray(),
             Scanner = SkillScanner.Command(shared) != null,
@@ -67,6 +58,15 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
             Workspace = workspaceSkills.Select(s => Describe(s, visible)),
             Board = boardSkills.Select(s => Describe(s, visible)),
         });
+    }
+
+    // Shared dashboards must not disclose absolute server paths.
+    private string? DisplayPath(string? folder, string? checkout = null)
+    {
+        if (folder == null) return null;
+        if (!shared) return folder.Replace('\\', '/');
+        var prefix = checkout == null ? "Kugg home/" : "Repository/";
+        return prefix + Path.GetRelativePath(checkout ?? KuggHome.Directory, folder).Replace('\\', '/');
     }
 
     public (int, string, byte[]) ReadFile(string? scope, string? workspaceId, string? boardId, string? id, string? file)
@@ -92,7 +92,7 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
     internal async Task<(int, string, byte[])> ScanAsync(HttpRequest request, CancellationToken token)
     {
         if (!context.FromThisPage(request, "workspace")) return Text(403, "Same-origin workspace request required.");
-        if (BodyLength(request) is < 1 or > 4096) return Text(400, "Invalid scan request size.");
+        if (BodyLength(request) is < 1 or > MaxScanBytes) return Text(400, "Invalid scan request size.");
         ScanRequest? input;
         try { input = await JsonSerializer.DeserializeAsync<ScanRequest>(request.Body, BoardJson.Options, token); }
         catch (JsonException) { return Text(400, "Invalid scan request."); }
@@ -120,9 +120,8 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
         SaveSkillRequest? edit;
         try { edit = await JsonSerializer.DeserializeAsync<SaveSkillRequest>(request.Body, BoardJson.Options, token); }
         catch (JsonException) { return Text(400, "Invalid skill request."); }
-        if (edit == null || !SkillCatalog.IsSkillId(edit.Id) || edit.Id.Length > 120 || string.IsNullOrWhiteSpace(edit.Content))
-            return Text(400, "Enter a valid skill ID (name or folder/name) and content.");
-        if (HasReservedSegment(edit.Id)) return Text(400, "That skill ID is reserved.");
+        if (edit == null || !SkillCatalog.IsSkillId(edit.Id) || string.IsNullOrWhiteSpace(edit.Content))
+            return Text(400, $"Enter a valid skill ID (name or folder/name, up to {SkillCatalog.MaxSkillIdLength} characters) and content.");
         var relative = string.IsNullOrWhiteSpace(edit.File) ? "SKILL.md" : edit.File.Trim().Replace('\\', '/');
         if (!IsSafeCompanionPath(relative)) return Text(400, "Invalid file name.");
 
@@ -162,16 +161,18 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
     private (int, string, byte[]) SaveCopy(SaveSkillRequest edit, string relative, string root)
     {
         if (edit.Original == null || (edit.CopyFrom, edit.Scope) is not
-            (("global", "workspace") or ("global", "board") or ("workspace", "board")))
+            ((SkillCatalog.GlobalScope, SkillCatalog.WorkspaceScope or SkillCatalog.BoardScope) or
+             (SkillCatalog.WorkspaceScope, SkillCatalog.BoardScope)))
             return Text(400, "Choose a more specific destination for this skill.");
         var sourceRoot = ResolveRoot(edit.CopyFrom, edit.Workspace, edit.Board, out var error);
         if (sourceRoot == null) return Text(404, error ?? "Skill source not found.");
         var main = ConfinedFile.Resolve(sourceRoot, edit.Id + "/SKILL.md");
         var target = ConfinedFile.ResolveTarget(root, edit.Id);
         var folder = SkillCatalog.SplitId(edit.Id).Folder;
-        if (main == null || target == null || (folder != null && ConfinedFile.Resolve(sourceRoot, folder + "/SKILL.md") != null))
+        var nestedInSkill = folder != null && ConfinedFile.Resolve(sourceRoot, folder + "/SKILL.md") != null;
+        if (main == null || target == null || nestedInSkill)
             return Text(400, "Invalid source or destination.");
-        if (Directory.Exists(target) || File.Exists(target) || (folder != null && File.Exists(Path.Combine(root, folder, "SKILL.md"))))
+        if (Directory.Exists(target) || File.Exists(target))
             return Text(409, "A skill already exists here. Reopen the latest version.");
         var parent = Path.GetDirectoryName(target)!;
         var staging = Path.Combine(parent, ".copy-" + Guid.NewGuid().ToString("N"));
@@ -197,36 +198,43 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
         catch (JsonException) { return Text(400, "Invalid upload request."); }
         if (upload == null || upload.Files is not { Count: > 0 })
             return Text(400, "Choose at least one file to upload.");
-        if (upload.Files.Count > 50) return Text(400, "Upload at most 50 files at a time.");
+        if (upload.Files.Count > MaxUploadFiles) return Text(400, $"Upload at most {MaxUploadFiles} files at a time.");
 
         var folder = string.IsNullOrWhiteSpace(upload.Folder) ? null : upload.Folder.Trim().ToLowerInvariant();
         if (folder != null && (!BoardDefinition.IsId(folder) || HasReservedSegment(folder)))
             return Text(400, "Folder name must use letters, digits, '-' or '_'.");
 
         var targetSkill = string.IsNullOrWhiteSpace(upload.Skill) ? null : upload.Skill.Trim();
-        if (targetSkill != null && (!SkillCatalog.IsSkillId(targetSkill) || HasReservedSegment(targetSkill)))
+        if (targetSkill != null && !SkillCatalog.IsSkillId(targetSkill))
             return Text(400, "Invalid target skill ID.");
 
         try
         {
-            return await Workspaces.ExclusiveAsync(() =>
-            {
-                var root = ResolveRoot(upload.Scope, upload.Workspace, upload.Board, out var error, writing: true);
-                if (root == null) return Text(404, error ?? "Skill scope not found.");
-                // Validate the full request before replacing any existing file.
-                var files = upload.Files.Select(item => PlanUpload(root, folder, targetSkill, item)).ToList();
-                foreach (var group in files.GroupBy(file => file.Id))
-                    CheckSkillSlot(root, group.Key, create: group.Any(file => file.File == "SKILL.md"));
-                foreach (var file in files)
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(file.Path)!);
-                    AtomicFile.Write(file.Path, file.Content);
-                }
-                return Json(new { Uploaded = files.Select(file => new { file.Id, file.File }) });
-            }, token);
+            return await Workspaces.ExclusiveAsync(() => Upload(upload, folder, targetSkill), token);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
         { return Text(400, e.Message); }
+    }
+
+    private (int, string, byte[]) Upload(UploadSkillsRequest upload, string? folder, string? targetSkill)
+    {
+        var root = ResolveRoot(upload.Scope, upload.Workspace, upload.Board, out var error, writing: true);
+        if (root == null) return Text(404, error ?? "Skill scope not found.");
+
+        // Compare final targets: distinct names can collapse to one slug or companion basename.
+        var files = upload.Files.Select(item => PlanUpload(root, folder, targetSkill, item)).ToList();
+        var paths = new HashSet<string>(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+        foreach (var file in files)
+            if (!paths.Add(file.Path)) return Text(400, $"Multiple uploads target '{file.Id}/{file.File}'.");
+        foreach (var group in files.GroupBy(file => file.Id))
+            CheckSkillSlot(root, group.Key, create: group.Any(file => file.File == "SKILL.md"));
+
+        foreach (var file in files)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file.Path)!);
+            AtomicFile.Write(file.Path, file.Content);
+        }
+        return Json(new { Uploaded = files.Select(file => new { file.Id, file.File }) });
     }
 
     private sealed record PlannedUpload(string Id, string File, string Path, string Content);
@@ -239,29 +247,12 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
         if (!IsSafeCompanionPath(cleanName))
             throw new InvalidDataException($"Invalid file name '{item.Name}'.");
 
-        string skillId;
-        string relFile;
-        if (targetSkill != null)
+        var skillId = targetSkill ?? UploadedSkillId(folder, cleanName, item.Content);
+        var relFile = targetSkill == null ? "SKILL.md" : cleanName;
+        if (targetSkill != null && cleanName.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
         {
-            skillId = targetSkill;
-            relFile = cleanName;
-            if (relFile.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
-            {
-                relFile = "SKILL.md";
-                SkillProfile.Parse(item.Content);
-            }
-        }
-        else
-        {
-            if (!cleanName.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"Upload '{cleanName}' into an existing skill, or upload Markdown (.md) files into a folder.");
-            if (cleanName.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("Rename 'SKILL.md' to '<skill-name>.md' when uploading to a folder, or upload it into a specific skill.");
-            var profile = SkillProfile.Parse(item.Content);
-            var slug = DeriveSkillSlug(profile.Name, Path.GetFileNameWithoutExtension(cleanName));
-            if (slug == null) throw new InvalidDataException($"Could not derive a skill ID from '{cleanName}'.");
-            skillId = folder != null ? $"{folder}/{slug}" : slug;
             relFile = "SKILL.md";
+            SkillProfile.Parse(item.Content);
         }
 
         var path = ConfinedFile.ResolveTarget(root, $"{skillId}/{relFile}")
@@ -269,10 +260,25 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
         return new(skillId, relFile, path, item.Content);
     }
 
+    private static string UploadedSkillId(string? folder, string name, string content)
+    {
+        if (!name.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"Upload '{name}' into an existing skill, or upload Markdown (.md) files into a folder.");
+        if (name.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Rename 'SKILL.md' to '<skill-name>.md' when uploading to a folder, or upload it into a specific skill.");
+        var profile = SkillProfile.Parse(content);
+        var slug = DeriveSkillSlug(profile.Name, Path.GetFileNameWithoutExtension(name))
+            ?? throw new InvalidDataException($"Could not derive a skill ID from '{name}'.");
+        var id = SkillCatalog.CombineId(folder, slug);
+        if (!SkillCatalog.IsSkillId(id))
+            throw new InvalidDataException($"Skill IDs can contain at most {SkillCatalog.MaxSkillIdLength} characters.");
+        return id;
+    }
+
     public async Task<(int, string, byte[])> DeleteAsync(HttpRequest request, CancellationToken token)
     {
         if (!context.FromThisPage(request, "workspace")) return Text(403, "Same-origin workspace request required.");
-        if (BodyLength(request) is < 1 or > 65536) return Text(400, "Invalid request size.");
+        if (BodyLength(request) is < 1 or > MaxDeleteBytes) return Text(400, "Invalid request size.");
         DeleteSkillRequest? delete;
         try { delete = await JsonSerializer.DeserializeAsync<DeleteSkillRequest>(request.Body, BoardJson.Options, token); }
         catch (JsonException) { return Text(400, "Invalid delete request."); }
@@ -295,16 +301,10 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
         CheckSkillSlot(root, delete.Id);
         var skillDir = ConfinedFile.ResolveTarget(root, delete.Id)
             ?? throw new InvalidDataException("Invalid skill path.");
-        if (!string.IsNullOrWhiteSpace(delete.File) && !delete.File.Trim().Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
-        {
-            var rel = delete.File.Trim().Replace('\\', '/');
-            if (!IsSafeCompanionPath(rel)) return Text(400, "Invalid file name.");
-            var target = ConfinedFile.ResolveTarget(skillDir, rel)
-                ?? throw new InvalidDataException("Invalid file path.");
-            if (!File.Exists(target)) return Text(404, "File not found.");
-            File.Delete(target);
-            return Text(200, "File deleted.");
-        }
+        var file = delete.File?.Trim().Replace('\\', '/');
+        if (!string.IsNullOrEmpty(file) && !file.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
+            return DeleteCompanion(skillDir, file);
+
         Directory.Delete(skillDir, recursive: true);
         if (delete.Id.Contains('/'))
         {
@@ -313,6 +313,16 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
                 Directory.Delete(parent);
         }
         return Text(200, "Skill deleted.");
+    }
+
+    private static (int, string, byte[]) DeleteCompanion(string skillDir, string file)
+    {
+        if (!IsSafeCompanionPath(file)) return Text(400, "Invalid file name.");
+        var target = ConfinedFile.ResolveTarget(skillDir, file)
+            ?? throw new InvalidDataException("Invalid file path.");
+        if (!File.Exists(target)) return Text(404, "File not found.");
+        File.Delete(target);
+        return Text(200, "File deleted.");
     }
 
     private (WorkspaceInfo? Workspace, string? BoardFolder) ResolveContext(string? workspaceId, string? boardId)

@@ -4,43 +4,131 @@ using Kugg.Engine;
 
 namespace Kugg.Tests;
 
-/// <summary>
-/// The stream readers, the intake header, the security scans' parsers and code health, fed with
-/// output captured from the real tools (claude 2.1.284, codex-cli 0.169.0, copilot 1.0.115),
-/// trimmed to the events that matter.
-/// </summary>
-public sealed class TelemetryTests : IDisposable
+/// <summary>Agent telemetry from real CLI output trimmed to the events each scenario needs.</summary>
+public sealed partial class TelemetryTests : IDisposable
 {
     private readonly string _root = TestWorkspace.NewCheckout("factory-telemetry-");
 
     public void Dispose() => TestWorkspace.DeleteCheckout(_root);
 
     [Fact]
+    public void ContextSurvivesSignalRotationWithoutCommandsOrOutsidePaths()
+    {
+        var run = new StepRun { Step = "custom" };
+        var trace = new ContextTrace(_root, Path.Combine(_root, "board"));
+        RecordToolActivity(trace, run);
+        var path = Path.Combine(_root, "attempt");
+        var summary = trace.Save(path, run.Started);
+        Assert.True(summary.Saved);
+        Assert.False(summary.Truncated);
+        Assert.Equal(80, summary.Searches);
+        Assert.Equal(1, summary.OpaqueShell);
+        Assert.NotNull(summary.FirstProjectWriteMs);
+        Assert.Equal(64, run.Signals.Count);
+        var json = File.ReadAllText(path + ".context.log");
+        Assert.DoesNotContain("private", json);
+        Assert.DoesNotContain("secret", json);
+        var events = System.Text.Json.JsonSerializer.Deserialize<ContextEvent[]>(json, BoardJson.Options);
+        Assert.NotNull(events);
+        Assert.Equal(85, events.Length);
+        Assert.Equal("skill", events[0].Source);
+        Assert.NotNull(events[0].End);
+        Assert.Equal("project", events[1].Source);
+        Assert.True(events[2].Inferred);
+        Assert.Equal("docs/notes.md", events[2].Path);
+        var windows = new ContextTrace(_root, null);
+        windows.Observe(run, "shell", null, command: """ "C:\Program Files\PowerShell\7\pwsh.exe" -Command "Get-Content -LiteralPath 'docs/my notes.md'" """);
+        Assert.Equal(1, windows.Save(Path.Combine(_root, "powershell"), run.Started).Reads);
+    }
+
+    private static void RecordToolActivity(ContextTrace trace, StepRun run)
+    {
+        var stream = new ClaudeStream { Trace = trace };
+        stream.Accept("""{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"Read","input":{"file_path":"board/skills/custom/SKILL.md"}}]}}""", run);
+        stream.Accept("""{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a"}]}}""", run);
+        stream.Accept("""{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"src/logic"}}]}}""", run);
+        var codex = new CodexStream { Trace = trace };
+        codex.Accept("""{"type":"item.started","item":{"type":"command_execution","command":"cat docs/notes.md"}}""", run);
+        codex.Accept("""{"type":"item.started","item":{"type":"command_execution","command":"cat ../private.txt"}}""", run);
+        codex.Accept("""{"type":"item.started","item":{"type":"command_execution","command":"echo secret | cat"}}""", run);
+        for (var i = 0; i < 80; i++)
+            codex.Accept("""{"type":"item.started","item":{"type":"command_execution","command":"rg secret"}}""", run);
+    }
+
+    [Fact]
+    public void CopilotFailedWritesAndCappedHistoryRemainExplicit()
+    {
+        var trace = new ContextTrace(_root, null);
+        var stream = new CopilotStream("unused") { Trace = trace };
+        var run = new StepRun { Step = "note" };
+        stream.Accept("""{"type":"tool.execution_start","data":{"toolCallId":"w","toolName":"edit","arguments":{"path":"notes"}}}""", run);
+        stream.Accept("""{"type":"tool.execution_complete","data":{"toolCallId":"w","success":false}}""", run);
+        for (var i = 0; i < 2050; i++) trace.Observe(run, "read", "notes");
+        var summary = trace.Save(Path.Combine(_root, "long"), run.Started);
+        Assert.True(summary.Truncated);
+        Assert.Equal(2050, summary.Reads);
+        Assert.Null(summary.FirstProjectWriteMs);
+    }
+
+    [Fact]
+    public void MissingTurnUsageCannotBecomeAZeroTokenSample()
+    {
+        var stream = new CodexStream();
+        var run = new StepRun { Step = "map", Tool = "codex" };
+        var job = new Card { Id = "001", Title = "Map", Base = "", Branch = "", Steps = [run] };
+        const string zero = """{"type":"turn.completed","usage":{"input_tokens":0,"output_tokens":0}}""";
+        stream.Accept(zero, run);
+        Assert.Equal(0L, QualityMetrics.Measure(job).TotalTokens);
+        stream.Accept("""{"type":"turn.completed"}""", run);
+        stream.Accept(zero, run);
+        Assert.Equal(3, run.Turns);
+        Assert.Null(QualityMetrics.Measure(job).TotalTokens);
+    }
+
+    [Fact]
+    public void EmptyModelUsageDoesNotEstablishTokenCoverage()
+    {
+        var run = new StepRun { Step = "map" };
+        var stream = new ClaudeStream();
+        stream.Accept("""{"type":"result","modelUsage":{}}""", run);
+        Assert.False(run.TokensReported);
+        stream.Accept("""{"type":"assistant","message":{"id":"m","usage":{"input_tokens":5,"output_tokens":1}}}""", run);
+        stream.Accept("""{"type":"result","modelUsage":{}}""", run);
+        Assert.True(run.TokensReported);
+        Assert.Equal(5, run.InputTokens);
+    }
+
+    [Fact]
+    public void PartialModelUsageDoesNotEstablishTokenCoverage()
+    {
+        var file = Path.Combine(_root, "usage.json");
+        File.WriteAllText(file, """
+            {"modelMetrics":{"a":{"usage":{"inputTokens":12,"outputTokens":3}},"b":{"usage":{"inputTokens":1}}}}
+            """);
+        var run = new StepRun { Step = "map" };
+        new CopilotStream(file).Finish(run);
+        Assert.False(run.TokensReported);
+    }
+
+    [Fact]
     public void ClaudeStream_CountsUsageOncePerMessage_AndTakesCostFromTheResult()
     {
-        string[] lines =
-        [
-            """{"type":"system","subtype":"init","session_id":"a93ab6cb","model":"claude-haiku-4-5-20251001"}""",
-            """{"type":"system","subtype":"thinking_tokens","estimated_tokens":50}""",
-            """{"type":"assistant","message":{"id":"msg_1","model":"claude-haiku-4-5-20251001","content":[{"type":"thinking","thinking":"…"}],"usage":{"input_tokens":10,"cache_creation_input_tokens":11227,"cache_read_input_tokens":14848,"output_tokens":3}}}""",
-            """{"type":"assistant","message":{"id":"msg_1","model":"claude-haiku-4-5-20251001","content":[{"type":"text","text":"Hi!"}],"usage":{"input_tokens":10,"cache_creation_input_tokens":11227,"cache_read_input_tokens":14848,"output_tokens":3}}}""",
-            """{"type":"assistant","message":{"id":"msg_2","model":"claude-haiku-4-5-20251001","content":[{"type":"tool_use","name":"Bash","input":{"command":"dotnet test Demo.slnx","description":"Run the tests"}}],"usage":{"input_tokens":5,"output_tokens":20}}}""",
-            "not json at all",
-            """{"type":"result","subtype":"success","is_error":false,"total_cost_usd":0.0250388,"duration_ms":2986,"num_turns":1,"session_id":"a93ab6cb","modelUsage":{"claude-haiku-4-5-20251001":{"inputTokens":10,"outputTokens":218,"cacheReadInputTokens":14848,"cacheCreationInputTokens":11227,"thinkingTokens":189,"costUSD":0.0250388}}}""",
-        ];
         var run = new StepRun { Step = "builder" };
         var stream = new ClaudeStream();
 
         // Before the result: running sums, one count per message id.
-        foreach (var line in lines[..5])
-            stream.Accept(line, run);
+        stream.Accept("""{"type":"system","subtype":"init","session_id":"a93ab6cb","model":"claude-haiku-4-5-20251001"}""", run);
+        stream.Accept("""{"type":"system","subtype":"thinking_tokens","estimated_tokens":50}""", run);
+        stream.Accept("""{"type":"assistant","message":{"id":"msg_1","model":"claude-haiku-4-5-20251001","content":[{"type":"thinking","thinking":"…"}],"usage":{"input_tokens":10,"cache_creation_input_tokens":11227,"cache_read_input_tokens":14848,"output_tokens":3}}}""", run);
+        stream.Accept("""{"type":"assistant","message":{"id":"msg_1","model":"claude-haiku-4-5-20251001","content":[{"type":"text","text":"Hi!"}],"usage":{"input_tokens":10,"cache_creation_input_tokens":11227,"cache_read_input_tokens":14848,"output_tokens":3}}}""", run);
+        stream.Accept("""{"type":"assistant","message":{"id":"msg_2","model":"claude-haiku-4-5-20251001","content":[{"type":"tool_use","name":"Bash","input":{"command":"dotnet test Demo.slnx","description":"Run the tests"}}],"usage":{"input_tokens":5,"output_tokens":20}}}""", run);
         Assert.Equal(15, run.InputTokens);
         Assert.Equal(23, run.OutputTokens);
         Assert.Null(run.CostUsd);
         Assert.Equal("▶ Bash: Run the tests", run.Recent[^1]);
 
-        foreach (var line in lines[5..])
-            stream.Accept(line, run);
+        stream.Accept("not json at all", run);
+        stream.Accept("""{"type":"result","subtype":"success","is_error":false,"total_cost_usd":0.0250388,"duration_ms":2986,"num_turns":1,"session_id":"a93ab6cb","modelUsage":{"claude-haiku-4-5-20251001":{"inputTokens":10,"outputTokens":218,"cacheReadInputTokens":14848,"cacheCreationInputTokens":11227,"thinkingTokens":189,"costUSD":0.0250388}}}""", run);
 
         Assert.Equal(0.0250388m, run.CostUsd);
         Assert.Equal(10, run.InputTokens);
@@ -190,447 +278,6 @@ public sealed class TelemetryTests : IDisposable
         Assert.Equal("stalled", run.Status);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"took {clock.Elapsed}");
         Assert.Contains("did nothing for", File.ReadAllText(logBase + ".log"));
-    }
-
-    private static int FreePort()
-    {
-        var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        probe.Start();
-        var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-        return port;
-    }
-
-    [Fact]
-    public async Task Dashboard_KeepsServingWhileAPageAsks_AndExitsWhenNobodyDoes()
-    {
-        var server = new DashboardServer(FreePort(), _root);
-        var running = await server.StartAsync(TestContext.Current.CancellationToken, idleExit: TimeSpan.FromSeconds(1));
-        using var http = new HttpClient();
-
-        // A page polling for longer than the idle limit keeps it alive.
-        for (var poll = 0; poll < 8; poll++)
-        {
-            Assert.True((await http.GetAsync(server.Url, TestContext.Current.CancellationToken)).IsSuccessStatusCode);
-            await Task.Delay(200, TestContext.Current.CancellationToken);
-        }
-        Assert.False(running.IsCompleted);
-
-        // The last tab is closed: it ends by itself.
-        await running.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
-    }
-
-    [Fact]
-    public async Task BackgroundDashboardStopsOnlyAfterItsLastTabCloses()
-    {
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var server = new DashboardServer(FreePort(), _root) { TabGrace = TimeSpan.FromMilliseconds(600) };
-        var running = await server.StartAsync(stop.Token, TimeSpan.FromMinutes(10));
-        using var http = new HttpClient { BaseAddress = new Uri(server.Url) };
-        using var board = new System.Net.WebSockets.ClientWebSocket();
-        using var guide = new System.Net.WebSockets.ClientWebSocket();
-        var uri = new UriBuilder(server.Url) { Scheme = "ws", Path = "/api/tab" }.Uri;
-        try
-        {
-            foreach (var page in new[] { "/", "/guide", "/icons", "/demo" })
-                Assert.Contains("/dashboard-tab.js", await http.GetStringAsync(page, stop.Token));
-            foreach (var tab in new[] { board, guide })
-            {
-                tab.Options.SetRequestHeader("Origin", server.Url.TrimEnd('/'));
-                await tab.ConnectAsync(uri, stop.Token);
-            }
-            await board.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, null, stop.Token);
-            await Task.Delay(TimeSpan.FromSeconds(1.5), stop.Token);
-            Assert.False(running.IsCompleted);
-            guide.Abort(); // A browser can also disappear without a close frame.
-            await running.WaitAsync(TimeSpan.FromSeconds(15), stop.Token);
-        }
-        finally
-        {
-            await stop.CancelAsync();
-            await running;
-        }
-    }
-
-    [Fact]
-    public async Task WorkspaceDashboard_ServesTheDemoWithTheTemplateLayout()
-    {
-        var server = new DashboardServer(FreePort(), _root) { RegisteredRepositories = () => [] };
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var serving = await server.StartAsync(stop.Token);
-        try
-        {
-            using var http = new HttpClient { BaseAddress = new Uri(server.Url) };
-            var demo = await http.GetStringAsync("dashboard-demo.js", stop.Token);
-            Assert.DoesNotContain("/* template-layout */", demo);
-            Assert.Contains("export function demoBoards", demo);
-        }
-        finally
-        {
-            await stop.CancelAsync();
-            await serving;
-        }
-    }
-
-    [Fact]
-    public async Task WorkspaceDashboard_ExposesAttentionStatesAndStepRolesAfterRenamingColumns()
-    {
-        Kugg.Boards.BoardInstaller.Create(_root, "sample");
-        var columnFolder = Path.Combine(Kugg.Boards.BoardFolders.DirectoryFor(_root, "sample"), "columns");
-        var waiting = Path.Combine(columnFolder, "needs-you.yaml");
-        File.WriteAllText(waiting, File.ReadAllText(waiting).Replace("name: Needs you", "name: Ask the owner"));
-        var review = Path.Combine(columnFolder, "review.yaml");
-        File.WriteAllText(review, File.ReadAllText(review).Replace("name: Review", "name: Kalle Anka")
-            .Replace("Reviewers read the change · docs brought up to date", "Ask the neighbor")
-            .Replace("icon: review", "icon: 🦆"));
-        var server = new DashboardServer(FreePort(), _root) { RegisteredRepositories = () => [] };
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var running = await server.StartAsync(stop.Token);
-        try
-        {
-            using var http = new HttpClient();
-            using var json = System.Text.Json.JsonDocument.Parse(await http.GetStringAsync(server.Url + "api/boards", stop.Token));
-            var repo = Assert.Single(json.RootElement.GetProperty("repos").EnumerateArray());
-            var columns = repo.GetProperty("columns").EnumerateArray().ToDictionary(c => c.GetProperty("name").GetString()!);
-            Assert.Contains(columns["Ask the owner"].GetProperty("states").EnumerateArray(), s => s.GetString() == "needs-human");
-            var custom = columns["Kalle Anka"];
-            Assert.Equal("Ask the neighbor", custom.GetProperty("description").GetString());
-            Assert.Equal("🦆", custom.GetProperty("icon").GetString());
-            Assert.True(columns["Ask the owner"].GetProperty("highlight").GetBoolean());
-            var steps = custom.GetProperty("steps").EnumerateArray().Select(s => s.GetString()!).ToList();
-            Assert.Equal(["Change review", "Systems review", "Review", "Documentation"],
-                steps.Select(s => repo.GetProperty("stepDefinitions").GetProperty(s).GetProperty("name").GetString()));
-        }
-        finally
-        {
-            await stop.CancelAsync();
-            await running;
-        }
-    }
-
-    [Fact]
-    public void ReadJobFile_KeepsValidUtf8_WhenTheLogWindowStartsInsideAnEmoji()
-    {
-        BoardInstaller.Create(_root, "sample");
-        var context = new DashboardContext("http://localhost/", _root, new BoardIndex(_root, () => []));
-        var board = Assert.Single(context.Boards());
-        var logs = Directory.CreateDirectory(Path.Combine(board.Open().JobDirectory("001-test"), "logs"));
-        var suffix = new string('a', 512 * 1024 - 1);
-        File.WriteAllText(Path.Combine(logs.FullName, "work.log"), "🚀" + suffix);
-
-        var (status, _, body) = new CardFilesApi(context).ReadJobFile(board.Id, "001-test/logs/work.log");
-
-        Assert.Equal(200, status);
-        Assert.Equal("[earlier output left out]\n" + suffix, new System.Text.UTF8Encoding(false, true).GetString(body));
-    }
-
-    private sealed class SnapshotClock : TimeProvider
-    {
-        public long Timestamp { get; set; }
-        public override long GetTimestamp() => Timestamp;
-    }
-
-    [Fact]
-    public async Task LargeBoardBroadcastReconnectAndOldRevisionUseTheLatestScopeSnapshot()
-    {
-        BoardInstaller.Create(_root, "sample");
-        var storage = CardStore.Runtime(_root, "sample");
-        storage.Board.Update(board => board.Jobs.Add(new Card
-        {
-            Id = "001", Title = new string('a', 5 * 1024 * 1024), Base = "main", Branch = "work"
-        }));
-        var clock = new SnapshotClock();
-        using var boards = new BoardsApi(new DashboardContext("http://localhost/", _root, new BoardIndex(_root, () => [])), clock: clock);
-        using var changes = new BoardChanges(null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoardChanges>.Instance);
-        var token = TestContext.Current.CancellationToken;
-        var first = (await boards.SnapshotAsync(changes.Revision, changes, token)).Item3;
-        Assert.True(first.Length > 4 * 1024 * 1024);
-        Assert.Same(first, (await boards.SnapshotAsync(changes.Revision, changes, token)).Item3);
-        Assert.Same(first, (await boards.SnapshotAsync(null, changes, token)).Item3);
-        Assert.Same(first, (await boards.SnapshotAsync(changes.Revision - 1, changes, token)).Item3);
-        storage.Board.UpdateJob("001", card => card.Title = "Changed");
-        changes.Invalidate();
-        var latest = (await boards.SnapshotAsync(changes.Revision - 1, changes, token)).Item3;
-        Assert.Contains("Changed", System.Text.Encoding.UTF8.GetString(latest));
-        Assert.Same(latest, (await boards.SnapshotAsync(null, changes, token)).Item3);
-        clock.Timestamp += clock.TimestampFrequency;
-        Assert.NotSame(latest, (await boards.SnapshotAsync(null, changes, token)).Item3);
-    }
-
-    [Fact]
-    public void BoardsPoll_ListsAReportWhileItsWriterHoldsItOpen()
-    {
-        const string id = "001-review";
-        BoardInstaller.Create(_root, "sample");
-        var storage = CardStore.Runtime(_root, "sample");
-        var visit = Directory.CreateDirectory(Path.Combine(storage.JobDirectory(id), "visit-1"));
-        var report = Path.Combine(visit.FullName, "review.md");
-        File.WriteAllText(report, "VERDICT: CHANGES\n");
-        storage.Board.Update(board => board.Jobs.Add(new Card { Id = id, Title = "Review", Base = "main", Branch = "review" }));
-        using var boards = new BoardsApi(new DashboardContext("http://localhost/", _root, new BoardIndex(_root, () => [])));
-
-        string? PollTone()
-        {
-            var (status, _, body) = boards.BoardsJson();
-            Assert.Equal(200, status);
-            using var json = System.Text.Json.JsonDocument.Parse(body);
-            var file = Assert.Single(json.RootElement.GetProperty("repos")[0].GetProperty("jobs")[0].GetProperty("files").EnumerateArray());
-            Assert.Equal("visit-1/review.md", file.GetProperty("path").GetString());
-            return file.TryGetProperty("tone", out var tone) ? tone.GetString() : null;
-        }
-
-        using (File.Open(report, FileMode.Open, FileAccess.Write, FileShare.None))
-        {
-            var tone = PollTone();
-            if (OperatingSystem.IsWindows()) Assert.Null(tone);
-        }
-        using (File.Open(report, FileMode.Open, FileAccess.Write, FileShare.Read))
-            Assert.Equal("warn", PollTone());
-    }
-
-    [Fact]
-    public async Task WorkspaceDashboard_DiscoversReposOnPollAndKeepsIdenticalJobIdsSeparate()
-    {
-        var another = Directory.CreateDirectory(Path.Combine(_root, "another")).FullName;
-        const string jobId = "001-same";
-        TestWorkspace.Join(another);
-        Kugg.Boards.BoardInstaller.Create(_root, "sample");
-        Kugg.Boards.BoardInstaller.Create(another, "sample");
-        var first = Kugg.Engine.CardStore.Runtime(_root, "sample");
-        var second = Kugg.Engine.CardStore.Runtime(another, "sample");
-        RegisteredRepo[] registered = [];
-        var server = new DashboardServer(FreePort(), _root) { RegisteredRepositories = () => registered };
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var serving = await server.StartAsync(stop.Token);
-        try
-        {
-            foreach (var state in new[] { first, second })
-            {
-                Directory.CreateDirectory(state.JobDirectory(jobId));
-                File.WriteAllText(Path.Combine(state.JobDirectory(jobId), "feature.md"), state.StateDirectory);
-                state.Board.Update(b => b.Jobs.Add(new Card { Id = jobId, Base = "main", Branch = "feature/same", Title = state.StateDirectory }));
-            }
-            using var http = new HttpClient { BaseAddress = new Uri(server.Url) };
-            async Task<System.Text.Json.JsonElement> Poll()
-            {
-                using var json = System.Text.Json.JsonDocument.Parse(await http.GetStringAsync("api/boards", stop.Token));
-                return json.RootElement.Clone();
-            }
-            var before = await Poll();
-            Assert.Single(before.GetProperty("repos").EnumerateArray());
-            registered = [RepoRegistry.Describe(another)];
-            // Changing the in-memory registry sends no watcher event. Check the first fresh snapshot.
-            var elapsed = System.Diagnostics.Stopwatch.StartNew();
-            var after = await Poll();
-            while (after.GetProperty("now").GetString() == before.GetProperty("now").GetString()
-                   && elapsed.Elapsed < TimeSpan.FromSeconds(3))
-            {
-                await Task.Delay(50, stop.Token);
-                after = await Poll();
-            }
-            var boards = after.GetProperty("repos").EnumerateArray().ToArray();
-            Assert.Equal(2, boards.Length);
-            Assert.Equal(2, boards.Select(b => b.GetProperty("repositoryId").GetString()).Distinct().Count());
-            Assert.Equal(2, boards.Select(b => b.GetProperty("id").GetString()).Distinct().Count());
-            foreach (var board in boards)
-            {
-                var job = Assert.Single(board.GetProperty("jobs").EnumerateArray()).GetProperty("job");
-                var id = Uri.EscapeDataString(board.GetProperty("id").GetString()!);
-                Assert.Equal(job.GetProperty("title").GetString(), await http.GetStringAsync($"api/file?repo={id}&path={jobId}/feature.md", stop.Token));
-                Assert.Equal(new DirectoryInfo(board.GetProperty("path").GetString()!).Name, board.GetProperty("name").GetString());
-            }
-        }
-        finally
-        {
-            await stop.CancelAsync();
-            await serving;
-            foreach (var state in new[] { first, second })
-                if (Directory.Exists(state.StateDirectory)) Directory.Delete(state.StateDirectory, true);
-        }
-    }
-
-    [Fact]
-    public async Task Dashboard_RejectsWrongMethodsAndCrossOriginLiveConnections()
-    {
-        // Arrange
-        var sut = new DashboardServer(FreePort(), _root);
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var serving = await sut.StartAsync(stop.Token);
-        using var http = new HttpClient { BaseAddress = new Uri(sut.Url) };
-        try
-        {
-            // Act
-            using var write = await http.PostAsync("api/boards", null, stop.Token);
-            using var read = await http.GetAsync("api/workspace/run", stop.Token);
-            http.DefaultRequestHeaders.Add("Origin", "https://another.example");
-            using var negotiate = await http.PostAsync("live/boards/negotiate?negotiateVersion=1", null, stop.Token);
-
-            // Assert
-            Assert.Equal(System.Net.HttpStatusCode.MethodNotAllowed, write.StatusCode);
-            Assert.Equal(System.Net.HttpStatusCode.MethodNotAllowed, read.StatusCode);
-            Assert.Equal(System.Net.HttpStatusCode.Forbidden, negotiate.StatusCode);
-        }
-        finally
-        {
-            await stop.CancelAsync();
-            await serving;
-        }
-    }
-
-    [Fact]
-    public async Task Dashboard_StopsOnALocalStopRequest_ButNotOnOneWithoutTheHeader()
-    {
-        var server = new DashboardServer(FreePort(), _root);
-        var running = await server.StartAsync(TestContext.Current.CancellationToken);
-        using var http = new HttpClient();
-
-        var refused = await http.PostAsync(server.Url + "api/stop", null, TestContext.Current.CancellationToken);
-        Assert.Equal(System.Net.HttpStatusCode.Forbidden, refused.StatusCode);
-        Assert.False(running.IsCompleted);
-
-        using var stop = new HttpRequestMessage(HttpMethod.Post, server.Url + "api/stop");
-        stop.Headers.Add(DashboardServer.StopHeader, "stop");
-        await http.SendAsync(stop, TestContext.Current.CancellationToken);
-        await running.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-    }
-
-    [Theory]
-    [InlineData("", "frame-ancestors 'self'")]
-    [InlineData("no-such-page", "frame-ancestors 'self'")]
-    public async Task StartAsync_ForbidsFramingByOtherSitesAndTypeSniffing_When_AnyPathIsAsked(string path, string policy)
-    {
-        // Arrange
-        var sut = new DashboardServer(FreePort(), _root);
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var serving = await sut.StartAsync(stop.Token);
-        using var http = new HttpClient();
-        try
-        {
-            // Act
-            using var response = await http.GetAsync(sut.Url + path, stop.Token);
-
-            // Assert
-            Assert.Equal([policy], response.Headers.GetValues("Content-Security-Policy"));
-            Assert.Equal(["nosniff"], response.Headers.GetValues("X-Content-Type-Options"));
-        }
-        finally
-        {
-            await stop.CancelAsync();
-            await serving;
-        }
-    }
-
-    [Fact]
-    public async Task RunAsync_Answers400_When_AReplyNamesNoCard()
-    {
-        // Arrange
-        Kugg.Boards.BoardInstaller.Create(_root, "sample");
-        var sut = new DashboardServer(FreePort(), _root) { RegisteredRepositories = () => [] };
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var serving = await sut.StartAsync(stop.Token);
-        using var http = new HttpClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, sut.Url + "api/workspace/answer")
-        {
-            Content = new StringContent($$"""{"workspace":"{{TestWorkspace.BoardId(_root, "sample")}}","answer":"yes"}"""),
-        };
-        request.Headers.Add(DashboardServer.StopHeader, "workspace");
-        request.Headers.Add("Origin", sut.Url.TrimEnd('/'));
-        try
-        {
-            // Act
-            using var response = await http.SendAsync(request, stop.Token);
-
-            // Assert
-            Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
-        }
-        finally
-        {
-            await stop.CancelAsync();
-            await serving;
-        }
-    }
-
-    [Fact]
-    public async Task RunAsync_Answers400_When_TheRequestNamesAnotherHost()
-    {
-        // Arrange
-        var sut = new DashboardServer(FreePort(), _root) { RegisteredRepositories = () => [] };
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var serving = await sut.StartAsync(stop.Token);
-        using var http = new HttpClient();
-        try
-        {
-            // Act: the same socket, but the name a rebinding page would send.
-            // The loopback addresses are this machine's own; any other name is refused, however the request got here.
-            using var request = new HttpRequestMessage(HttpMethod.Get, sut.Url.Replace("localhost", "127.0.0.1") + "api/boards");
-            request.Headers.Host = "boards.example:" + new Uri(sut.Url).Port;
-            using var response = await http.SendAsync(request, stop.Token);
-
-            // Assert
-            Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
-        }
-        finally
-        {
-            await stop.CancelAsync();
-            await serving;
-        }
-    }
-
-    [Fact]
-    public async Task StartAsync_AnswersAnErrorNobodyExpectedWithoutItsText_And_ReportsIt()
-    {
-        // Arrange: a server whose list of repositories cannot be read.
-        // Even with an agent library present, scheduling must not read the checkout registry.
-        Directory.CreateDirectory(AgentStore.Root);
-        var reported = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        var sut = new DashboardServer(FreePort(), _root)
-        {
-            RegisteredRepositories = () => throw new NotSupportedException(@"C:\Users\someone\registry.json is broken"),
-            ReportFailure = reported.Enqueue,
-        };
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var serving = await sut.StartAsync(stop.Token);
-        using var http = new HttpClient();
-        try
-        {
-            // Act
-            using var answer = await http.GetAsync(sut.Url + "api/boards", TestContext.Current.CancellationToken);
-            var text = await answer.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-
-            // Assert: the page is told that it failed, the log why.
-            Assert.Equal(System.Net.HttpStatusCode.InternalServerError, answer.StatusCode);
-            Assert.Equal("The server could not answer this request. Its log says why.", text);
-            var failure = Assert.Single(reported);
-            Assert.StartsWith("GET /api/boards failed: System.NotSupportedException", failure);
-            Assert.Contains("registry.json is broken", failure);
-        }
-        finally
-        {
-            await stop.CancelAsync();
-            await serving;
-        }
-    }
-
-    [Fact]
-    public async Task StartAsync_Throws_When_ThePortIsTaken()
-    {
-        // Arrange
-        var taken = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        taken.Start();
-        try
-        {
-            var sut = new DashboardServer(((System.Net.IPEndPoint)taken.LocalEndpoint).Port, _root);
-
-            // Act
-            var error = await Record.ExceptionAsync(() => sut.StartAsync(TestContext.Current.CancellationToken));
-
-            // Assert
-            Assert.IsType<DashboardListenException>(error);
-        }
-        finally
-        {
-            taken.Stop();
-        }
     }
 
     [Fact]

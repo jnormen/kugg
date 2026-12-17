@@ -1,4 +1,4 @@
-using System.Text;
+using Kugg.Engine;
 using System.Text.Json;
 using Kugg.Boards;
 
@@ -7,13 +7,13 @@ namespace Kugg.Dashboard;
 /// <summary>Optional Python tool. Never import project code or a user-wide Sleep config into Kugg.</summary>
 internal static class SkillOpt
 {
-    internal const string Supported = "0.2.0";
-    private static readonly string Root = Path.Combine(KuggHome.Directory, "tools", "skillopt");
-    private static readonly string Env = Path.Combine(Root, Supported);
-    private static readonly string Python = Path.Combine(Env, OperatingSystem.IsWindows() ? @"Scripts\python.exe" : "bin/python");
+    internal const string Supported = RunnerOptimization.Supported;
+    private static string Root => RunnerOptimization.Root;
+    private static string Env => RunnerOptimization.Env;
+    private static string Python => RunnerOptimization.Python;
     private static readonly HttpClient Registry = new() { Timeout = TimeSpan.FromSeconds(4) };
     private static string Cache => Path.Combine(Root, "latest");
-    internal static bool Installed => File.Exists(Python) && File.Exists(Path.Combine(Env, ".ready"));
+    internal static bool Installed => RunnerOptimization.Installed;
     internal static string? Latest
     {
         get
@@ -57,7 +57,7 @@ internal static class SkillOpt
         AtomicFile.Write(Path.Combine(Env, ".ready"), Supported);
         async Task Run(string executable, string args)
         {
-            var result = await runner.CaptureAsync(executable, args, Root, timeout.Token, maxCharsPerStream: 1000);
+            var result = await runner.CaptureAsync(executable, args, Root, timeout.Token, maxCharsPerStream: 1000, unset: AgentCli.PrivateVariables());
             if (!result.Succeeded) throw new InvalidOperationException("SkillOpt installation failed. " + result.Error);
         }
     }
@@ -69,36 +69,34 @@ internal static class SkillOpt
 
     internal static SkillEntry Target(WorkspaceInfo ws, AgentSpec spec)
     {
-        if (spec.Repository == null || !Path.IsPathFullyQualified(spec.Repository) ||
-            !WorkspaceRepos.Of(ws).Any(r => r.Path == spec.Repository && Directory.Exists(r.Path)) ||
-            ConfinedFile.ResolveTarget(spec.Repository, "CLAUDE.md") == null)
-            throw new InvalidDataException("Choose a connected repository that is present on the server.");
+        var repositories = WorkspaceRepos.Of(ws);
+        if (spec.Execution == "local")
+        {
+            if (spec.Repository == null || !Path.IsPathFullyQualified(spec.Repository) ||
+                !repositories.Any(r => r.Path == spec.Repository && Directory.Exists(r.Path)) ||
+                ConfinedFile.ResolveTarget(spec.Repository, "CLAUDE.md") == null)
+                throw new InvalidDataException("Choose a connected repository that is present on the server.");
+        }
+        else if (spec.Repository == null || RepoAddress.IsCheckoutPath(spec.Repository) ||
+            !repositories.Any(r => r.Identity == spec.Repository))
+            throw new InvalidDataException("Choose a connected Git repository identity for the runner.");
         return Skills(ws).FirstOrDefault(s => s.Id == spec.Skill)
             ?? throw new InvalidDataException("Choose an existing workspace or global skill.");
     }
 
-    internal static async Task<AgentResult> RunAsync(WorkspaceInfo ws, AgentSpec spec, CancellationToken token)
+    internal static async Task<AgentResult> RunAsync(SkillEntry target, RunnerOptimization task, AgentSpec spec, CancellationToken token)
     {
-        if (!Installed) throw new InvalidOperationException("Install SkillOpt in Agents first.");
-        var runner = new ProcessRunner();
-        if (runner.Locate(spec.Cli) == null) throw new InvalidOperationException("Install " + spec.Cli + " on the server first.");
-        var target = Target(ws, spec);
-        var dir = Directory.CreateTempSubdirectory("kugg-skillopt-").FullName;
-        try
-        {
-            using var stream = typeof(SkillOpt).Assembly.GetManifestResourceStream("Kugg.Dashboard.skillopt.py")!;
-            using var reader = new StreamReader(stream);
-            File.WriteAllText(Path.Combine(dir, "run.py"), reader.ReadToEnd());
-            File.WriteAllText(Path.Combine(dir, "input.json"), JsonSerializer.Serialize(spec, BoardJson.Options));
-            // Omit all permissions and frontmatter. SkillOpt only sees a disposable copy of the instructions.
-            File.WriteAllText(Path.Combine(dir, "SKILL.md"), target.Profile.Body);
-            var result = await runner.CaptureAsync(Python, "-I -X utf8 run.py", dir, token, maxCharsPerStream: 32000, outputEncoding: Encoding.UTF8);
-            if (!result.Succeeded) throw new InvalidOperationException("SkillOpt failed. " + result.Error[^Math.Min(800, result.Error.Length)..]);
-            // The run leaves the instructions it proposes beside its report, when it proposes any.
-            var proposed = Path.Combine(dir, "proposal.md");
-            return new(result.Output, File.Exists(proposed) && File.ReadAllText(proposed) is { Length: > 0 } body
-                ? new SkillProposal(target.Id, target.Profile.Body, body) : null);
-        }
-        finally { Directory.Delete(dir, true); }
+        var result = await task.EvaluateAsync(task.Repository, spec.Cli, spec.Model, target.Profile.Body, token);
+        return Result(target, result);
+    }
+
+    private static AgentResult Result(SkillEntry target, OptimizationResult result) =>
+        new(result.Report, result.Proposal is { Length: > 0 } body ? new SkillProposal(target.Id, target.Profile.Body, body) : null);
+
+    internal static AgentResult ReadReport(SkillEntry target, string report)
+    {
+        var result = JsonSerializer.Deserialize<OptimizationResult>(report, BoardJson.Options);
+        if (result?.Report == null) throw new InvalidDataException("Missing SkillOpt report.");
+        return Result(target, result);
     }
 }

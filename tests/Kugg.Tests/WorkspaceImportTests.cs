@@ -149,7 +149,7 @@ public sealed class WorkspaceImportTests : IDisposable
     }
 
     [Fact]
-    public void FollowingReplacesDefinitionsAndSkillsButPreservesOwnerDecisions()
+    public void EnablingInheritanceRestoresMissingDefaultsAndKeepsLocalSkillsAndDecisions()
     {
         WorkspaceSetup.Edit(_workspace, _workspace.Name, "local", [], Template);
         var memory = Directory.CreateDirectory(Path.Combine(Workspaces.BoardFolder(_workspace, Template), "memory"));
@@ -158,8 +158,14 @@ public sealed class WorkspaceImportTests : IDisposable
         var file = KuggSkills.GlobalFiles().First(f => f.RelativePath.EndsWith("/SKILL.md"));
         var skill = Path.Combine(Workspaces.SkillsFolder(_workspace), file.RelativePath);
         File.AppendAllText(skill, "\nLocal edit.\n");
+        var local = File.ReadAllBytes(skill);
+        var guide = KuggSkills.GlobalFiles().First(f => f.RelativePath.EndsWith("/GUIDE.md", StringComparison.Ordinal));
+        var missing = Path.Combine(Workspaces.SkillsFolder(_workspace), guide.RelativePath);
+        File.Delete(missing);
         WorkspaceSetup.Edit(_workspace, _workspace.Name, "follow-template", [Template], null);
-        Assert.Equal(file.Content, File.ReadAllBytes(skill));
+        FirstStart.Refresh(_workspace);
+        Assert.Equal(local, File.ReadAllBytes(skill));
+        Assert.Equal(guide.Content, File.ReadAllBytes(missing));
         Assert.Equal("Escalate to the shift lead.", File.ReadAllText(note));
     }
 

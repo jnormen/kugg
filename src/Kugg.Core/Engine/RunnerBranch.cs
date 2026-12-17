@@ -27,13 +27,26 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         if (branch == card.Base) throw new InvalidDataException("The card branch must differ from its base branch.");
     }
 
+    private async Task FetchBranchAsync(string repo, string branch, CancellationToken token)
+    {
+        var target = $"refs/remotes/origin/{branch}";
+        var command = $"fetch --no-write-fetch-head --no-tags origin refs/heads/{branch}:{target}";
+        var result = await git.RunAsync(repo, command, token);
+        if (result.Succeeded) return;
+        // Worktrees share remote-tracking refs. Another fetch can advance this ref between
+        // negotiation and locking. Require a successful fresh fetch before trusting it.
+        if (!result.Error.Contains(target, StringComparison.Ordinal)) throw new IOException(result.Combined);
+        await Task.Delay(50, token);
+        await RunAsync(repo, command, token);
+    }
+
     private async Task<string?> AttachPublishedAsync(string repo, Card card, bool allowUnfinishedWork, bool discardUnfinishedWork, string? recoveryBase, CancellationToken token)
     {
         var branch = card.Branch;
         if (card.PublishedHead != null)
-            await RunAsync(repo, $"fetch --no-tags origin refs/heads/{card.Base}:refs/remotes/origin/{card.Base}", token);
+            await FetchBranchAsync(repo, card.Base, token);
         var source = card.PublishedHead == null ? card.Base : branch;
-        await RunAsync(repo, $"fetch --no-tags origin refs/heads/{source}:refs/remotes/origin/{source}", token);
+        await FetchBranchAsync(repo, source, token);
         var start = await RunAsync(repo, $"rev-parse refs/remotes/origin/{source}", token);
         if (card.PublishedHead != null && start != card.PublishedHead) throw Changed(branch);
         // A fresh clone can fetch a newer main while the first computer is offline.

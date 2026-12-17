@@ -178,18 +178,22 @@ public sealed class DisabledStepTests
     [InlineData("mutation", "PASS", "acceptance")]
     [InlineData("docs", "UPDATED", "gate")]
     [InlineData("docs", "UNCHANGED", "pr")]
+    [InlineData("pr", "completed", "approve")]
     [InlineData("approve", "APPROVED", "merge")]
     [InlineData("approve", "ASK", Stage.NeedsHuman)]
     [InlineData("approve", "CHANGES", "build")]
     [InlineData("approve", "WAITING", "approve")]
     [InlineData("merge", "REVIEW_REQUIRED", "approve")]
+    [InlineData("merge", "BLOCKED", Stage.NeedsHuman)]
+    [InlineData("merge", "MERGED", "merged")]
     public void TemplateRoutesReportedEvidence(string from, string outcome, string destination)
     {
         var board = BoardDefinition.Default.Value;
         var step = board.Steps[from];
         var card = new Card { Id = "001", Title = "Check", Base = "main", Branch = "topic", Stage = from, Workflow = new() };
         Assert.False(step.Disabled);
-        var result = Workflow.Decide(step, [new MemberReport(step.Agents.Single().Id, outcome, "Observation")]);
+        var result = Workflow.Decide(step, step.Agents.Select(member => new MemberReport(member.Id,
+            member.Id == "health" ? "PASS" : outcome, "Observation")).ToList());
         Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), step, result);
         Assert.Equal(destination, card.Stage);
         Assert.Equal(outcome == "WAITING", card.Progress.NotBefore.HasValue);
@@ -206,11 +210,34 @@ public sealed class DisabledStepTests
         var board = BoardDefinition.Default.Value;
         var step = board.Steps["review-systems"];
         var card = new Card { Id = "001", Title = "Retry", Base = "main", Branch = "topic", Stage = step.Id, Workflow = new() };
-        Assert.Equal(2, step.Agents.Count);
-        var result = Workflow.Decide(step, [new MemberReport("design", design, "Design"),
-            new MemberReport("testing", testing, "Tests")]);
+        var result = Workflow.Decide(step, step.Agents.Select(agent => new MemberReport(agent.Id,
+            agent.Id switch { "design" => design, "testing" => testing, _ => "PASS" }, agent.Name ?? agent.Id)).ToList());
         Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), step, result);
         Assert.Equal(destination, card.Stage);
+    }
+
+    [Theory]
+    [InlineData("review-change")]
+    [InlineData("review-systems")]
+    [InlineData("review")]
+    public void RepositoryHealthCanRequireRebuildAndRetestOnEveryReviewPath(string id)
+    {
+        var board = BoardDefinition.Default.Value;
+        var step = board.Steps[id];
+        var health = Assert.Single(step.Agents, agent => agent.Skill == "review/repository-health");
+        Assert.Equal(SkillProfile.ReadOnly, health.Access);
+        Assert.Contains("score.py", StepPrompts.AgentInstructions(board, health));
+        var card = new Card { Id = "001", Title = "Repair", Base = "main", Branch = "topic", Stage = id, Workflow = new() };
+        var scope = new RouteScope(board, board.Board.Id, new HashSet<string>());
+        StepOutcome Decision(string outcome) => Workflow.Decide(step, step.Agents.Select(agent =>
+            new MemberReport(agent.Id, agent == health ? outcome : "PASS", "Observation")).ToList());
+
+        Assert.Equal("PASS", Decision("PASS").Outcome);
+        Assert.Equal("ASK", Decision("ASK").Outcome);
+        Workflow.FollowRoute(card, scope, step, Decision("CHANGES"));
+        Assert.Equal("build", card.Stage);
+        Workflow.FollowRoute(card, scope, board.Steps[card.Stage], new("completed", "Repaired"));
+        Assert.Equal("gate", card.Stage);
     }
 
     [Fact]

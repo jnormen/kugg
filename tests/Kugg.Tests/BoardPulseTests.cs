@@ -89,6 +89,23 @@ public sealed class BoardPulseTests : IDisposable
     }
 
     [Fact]
+    public async Task PollReadsTheDurableCardWhenAContactFileIsBeingRemoved()
+    {
+        var store = new FileBoardStorage(_root);
+        store.Update(state => state.Jobs.Add(Active("item")));
+        File.WriteAllText(ContactsPath, "{}");
+        ValueTask<BoardState> poll;
+        const FileShare share = FileShare.ReadWrite | FileShare.Delete;
+        using (File.Open(ContactsPath, FileMode.Open, FileAccess.Read, share))
+        {
+            // Windows can still list the file but deny new readers until the last handle closes.
+            new FileStream(ContactsPath, FileMode.Open, FileAccess.Read, share, 1, FileOptions.DeleteOnClose).Dispose();
+            poll = store.ReadAsync(TestContext.Current.CancellationToken);
+        }
+        Assert.Equal("item", Assert.Single((await poll).Jobs).Id);
+    }
+
+    [Fact]
     public void QuietPulseRechecksReplacedGrantEvenWithTheSameSizeAndWriteTime()
     {
         var store = new FileBoardStorage(_root);

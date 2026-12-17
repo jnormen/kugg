@@ -200,163 +200,208 @@ public sealed class SkillCatalogTests : IDisposable
     }
 
     [Fact]
-    public async Task SkillsApi_SupportsCreateUploadCompanionReadDeleteAndRejectsTraversal()
+    public void SnapshotFollowsCyclicDependenciesAndKeepsCompanionFoldersInsideFlatSkills()
+    {
+        BoardInstaller.Create(_repo, "cycle");
+        var skills = Path.Combine(WorkspaceRepos.WorkspaceOf(_repo)!.Folder, "skills");
+        var expert = Directory.CreateDirectory(Path.Combine(skills, "experts", "local")).FullName;
+        var helper = Directory.CreateDirectory(Path.Combine(skills, "helper")).FullName;
+        var examples = Directory.CreateDirectory(Path.Combine(helper, "examples")).FullName;
+        File.WriteAllText(Path.Combine(expert, "SKILL.md"), "---\nskills: [helper]\n---\nAsk for help.");
+        File.WriteAllText(Path.Combine(helper, "SKILL.md"), "---\nskills: [experts/local]\n---\nHelp.");
+        File.WriteAllText(Path.Combine(examples, "SKILL.md"), "Sample companion");
+
+        var snapshot = BoardVersions.FolderOf(_repo, "cycle", BoardVersions.Save(_repo, "cycle"));
+        var frozen = SkillCatalog.ReadRoot(Path.Combine(snapshot, "skills"), SkillCatalog.BoardScope).ToDictionary(entry => entry.Id);
+        Assert.Contains("experts/local", frozen.Keys);
+        Assert.Contains("examples/SKILL.md", frozen["helper"].Files);
+        Assert.DoesNotContain("helper/examples", frozen.Keys);
+    }
+
+    private static HttpClient SkillClient(McpDashboard dashboard)
+    {
+        var http = new HttpClient { BaseAddress = new Uri(dashboard.Server.Url + "api/skills/") };
+        http.DefaultRequestHeaders.Add("Origin", dashboard.Server.Url.TrimEnd('/'));
+        http.DefaultRequestHeaders.Add("X-Kugg-Dashboard", "workspace");
+        return http;
+    }
+
+    private static async Task<HttpStatusCode> PostAsync(HttpClient http, string action, object body)
+    {
+        using var content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+        using var response = await http.PostAsync(action, content, TestContext.Current.CancellationToken);
+        return response.StatusCode;
+    }
+
+    [Fact]
+    public async Task SkillsApi_ListsSkillsAndProtectsScanAndSave()
     {
         using var sample = await SampleRepository.CreateAsync(("work", "done"));
         await using var dashboard = await McpDashboard.StartAsync(sample.Repo);
-        using var http = new HttpClient();
+        using var http = SkillClient(dashboard);
         var token = TestContext.Current.CancellationToken;
-        var origin = dashboard.Server.Url.TrimEnd('/');
+        var workspace = sample.Workspace.Id;
+        var query = $"?workspace={Uri.EscapeDataString(workspace)}&board={Uri.EscapeDataString(sample.BoardId)}";
+        using var list = JsonDocument.Parse(await http.GetStringAsync(dashboard.Server.Url + "api/skills" + query, token));
+        Assert.True(list.RootElement.GetProperty("global").GetArrayLength() > 0);
+        Assert.Contains("experts", list.RootElement.GetProperty("folders").EnumerateArray().Select(e => e.GetString()));
 
-        async Task<HttpResponseMessage> Post(string path, object body)
+        Assert.Equal(HttpStatusCode.BadRequest, await PostAsync(http, "scan",
+            new { scope = "workspace", workspace, id = "../other", run = true }));
+        using var outside = new HttpClient();
+        using var response = await outside.PostAsync(dashboard.Server.Url + "api/skills/scan", new StringContent("{}"), token);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+        const string content = "---\nname: DB Expert\ndescription: PostgreSQL advisor.\nmodel: sonnet\ntools: Read, Grep\n---\nCheck indexes.\n";
+        foreach (var id in new[] { "../escape", "experts/CON" })
+            Assert.Equal(HttpStatusCode.BadRequest, await PostAsync(http, "save", new { scope = "workspace", workspace, id, content }));
+        Assert.Equal(HttpStatusCode.OK, await PostAsync(http, "save",
+            new { scope = "workspace", workspace, id = "experts/db-expert", content }));
+    }
+
+    [Fact]
+    public async Task SkillsApi_UploadsReadsAndDeletesSkillWithCompanion()
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        await using var dashboard = await McpDashboard.StartAsync(sample.Repo);
+        using var http = SkillClient(dashboard);
+        var token = TestContext.Current.CancellationToken;
+        var workspace = sample.Workspace.Id;
+        const string skill = "java-stack/spring-boot";
+        var fileUrl = $"file?scope=workspace&workspace={Uri.EscapeDataString(workspace)}&id={Uri.EscapeDataString(skill)}&file=";
+
+        Assert.Equal(HttpStatusCode.OK, await PostAsync(http, "upload", new
         {
-            using var req = new HttpRequestMessage(HttpMethod.Post, dashboard.Server.Url + path)
-            {
-                Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
-            };
-            req.Headers.Add("Origin", origin);
-            req.Headers.Add("X-Kugg-Dashboard", "workspace");
-            return await http.SendAsync(req, token);
-        }
-
-        // 1. List returns global and workspace groups with default folders.
-        var listText = await http.GetStringAsync($"{dashboard.Server.Url}api/skills?workspace={Uri.EscapeDataString(sample.Workspace.Id)}&board={Uri.EscapeDataString(sample.BoardId)}", token);
-        using var listDoc = JsonDocument.Parse(listText);
-        Assert.True(listDoc.RootElement.GetProperty("global").GetArrayLength() > 0);
-        Assert.Contains("experts", listDoc.RootElement.GetProperty("folders").EnumerateArray().Select(e => e.GetString()));
-
-        using (var invalid = await Post("api/skills/scan", new { scope = "workspace", workspace = sample.Workspace.Id, id = "../other", run = true }))
-            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-        using (var outside = await http.PostAsync(dashboard.Server.Url + "api/skills/scan", new StringContent("{}"), token))
-            Assert.Equal(HttpStatusCode.Forbidden, outside.StatusCode);
-
-        // 2. Create a workspace expert skill.
-        using (var saved = await Post("api/skills/save", new
+            scope = "workspace", workspace, folder = "java-stack",
+            files = new[] { new { name = "spring-boot.md", content = "---\nname: Spring Boot\n---\nUse constructor injection.\n" } }
+        }));
+        Assert.Equal(HttpStatusCode.OK, await PostAsync(http, "upload", new
         {
-            scope = "workspace",
-            workspace = sample.Workspace.Id,
-            id = "experts/db-expert",
-            content = "---\nname: DB Expert\ndescription: PostgreSQL advisor.\nmodel: sonnet\ntools: Read, Grep\n---\nCheck indexes.\n"
-        }))
-        {
-            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
-        }
-
-        // 3. Upload a markdown skill directly into a custom folder AND a companion file into the skill.
-        using (var uploaded = await Post("api/skills/upload", new
-        {
-            scope = "workspace",
-            workspace = sample.Workspace.Id,
-            folder = "java-stack",
+            scope = "workspace", workspace, skill,
             files = new[]
             {
-                new { name = "spring-boot.md", content = "---\nname: Spring Boot\n---\nUse constructor injection.\n" }
+                new { name = "checklist.md", content = "- Check transactional boundaries.\n" },
+                new { name = "example.txt", content = "Example" }
             }
-        }))
-        {
-            Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
-        }
+        }));
+        Assert.Contains("Use constructor injection.", await http.GetStringAsync(fileUrl + "SKILL.md", token));
+        Assert.Contains("transactional boundaries", await http.GetStringAsync(fileUrl + "checklist.md", token));
+        Assert.Equal("Example", await http.GetStringAsync(fileUrl + "example.txt", token));
+        Assert.Equal(HttpStatusCode.OK, await PostAsync(http, "delete", new { scope = "workspace", workspace, id = skill, file = "example.txt" }));
+        using var removed = await http.GetAsync(fileUrl + "example.txt", token);
+        Assert.Equal(HttpStatusCode.NotFound, removed.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await PostAsync(http, "delete", new { scope = "workspace", workspace, id = skill }));
+        using var missing = await http.GetAsync(fileUrl + "SKILL.md", token);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
 
-        using (var companion = await Post("api/skills/upload", new
-        {
-            scope = "workspace",
-            workspace = sample.Workspace.Id,
-            skill = "java-stack/spring-boot",
-            files = new[]
-            {
-                new { name = "checklist.md", content = "- Check transactional boundaries.\n" }
-            }
-        }))
-        {
-            Assert.Equal(HttpStatusCode.OK, companion.StatusCode);
-        }
+    [Theory]
+    [InlineData("")]
+    [InlineData("other/checklist.md")]
+    public async Task InvalidOrDuplicateCompanionLeavesEntireUploadUntouched(string lastName)
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        await using var dashboard = await McpDashboard.StartAsync(sample.Repo);
+        using var http = SkillClient(dashboard);
+        var path = Directory.CreateDirectory(Path.Combine(Workspaces.SkillsFolder(sample.Workspace), "audit")).FullName;
+        File.WriteAllText(Path.Combine(path, "SKILL.md"), "Inspect changes");
+        File.WriteAllText(Path.Combine(path, "checklist.md"), "Original");
 
-        // A later validation error must not replace the first file of this batch.
-        using (var invalid = await Post("api/skills/upload", new
+        var status = await PostAsync(http, "upload", new
         {
-            scope = "workspace",
-            workspace = sample.Workspace.Id,
-            skill = "java-stack/spring-boot",
+            scope = "workspace", workspace = sample.Workspace.Id, skill = "audit",
             files = new[]
             {
                 new { name = "checklist.md", content = "Unvalidated replacement" },
-                new { name = "", content = "Missing name" }
+                new { name = "extra.md", content = "New" },
+                new { name = lastName, content = "Invalid" }
             }
-        }))
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Equal("Original", File.ReadAllText(Path.Combine(path, "checklist.md")));
+        Assert.False(File.Exists(Path.Combine(path, "extra.md")));
+    }
+
+    [Fact]
+    public async Task DifferentNamesResolvingToOneSkillRejectTheBatch()
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        await using var dashboard = await McpDashboard.StartAsync(sample.Repo);
+        using var http = SkillClient(dashboard);
+        var status = await PostAsync(http, "upload", new
         {
-            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-        }
+            scope = "workspace", workspace = sample.Workspace.Id, folder = "team",
+            files = new[]
+            {
+                new { name = "one.md", content = "---\nname: Code Check\n---\nFirst" },
+                new { name = "two.md", content = "---\nname: code-check\n---\nSecond" }
+            }
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.False(File.Exists(Path.Combine(Workspaces.SkillsFolder(sample.Workspace), "team", "code-check", "SKILL.md")));
+    }
 
-        // 4. Read back uploaded files.
-        var skillBody = await http.GetStringAsync(
-            $"{dashboard.Server.Url}api/skills/file?scope=workspace&workspace={Uri.EscapeDataString(sample.Workspace.Id)}&id=java-stack%2Fspring-boot&file=SKILL.md", token);
-        Assert.Contains("Use constructor injection.", skillBody);
-        var companionBody = await http.GetStringAsync(
-            $"{dashboard.Server.Url}api/skills/file?scope=workspace&workspace={Uri.EscapeDataString(sample.Workspace.Id)}&id=java-stack%2Fspring-boot&file=checklist.md", token);
-        Assert.Contains("transactional boundaries", companionBody);
+    [Fact]
+    public async Task UploadedSkillWithLongFolderAndNameCanBeEdited()
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        await using var dashboard = await McpDashboard.StartAsync(sample.Repo);
+        using var http = SkillClient(dashboard);
+        var workspace = sample.Workspace.Id;
+        var folder = new string('a', 60);
+        var name = new string('b', 60);
+        var id = $"{folder}/{name}";
+        Assert.Equal(HttpStatusCode.OK, await PostAsync(http, "upload", new
+        {
+            scope = "workspace", workspace, folder, files = new[] { new { name = name + ".md", content = "First" } }
+        }));
+        Assert.Equal(HttpStatusCode.OK, await PostAsync(http, "save",
+            new { scope = "workspace", workspace, id, original = "First", content = "Updated" }));
+        Assert.Equal("Updated", File.ReadAllText(Path.Combine(Workspaces.SkillsFolder(sample.Workspace), folder, name, "SKILL.md")));
+    }
 
-        // A category is also a syntactically valid flat ID. None of the write paths may
-        // erase its children, hide them behind a new SKILL.md, or edit them as companions.
+    [Fact]
+    public async Task UploadRejectsIdsThatCannotBeReadBack()
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        await using var dashboard = await McpDashboard.StartAsync(sample.Repo);
+        using var http = SkillClient(dashboard);
+        var folder = new string('a', 100);
+        var name = new string('b', 60);
+        Assert.Equal(HttpStatusCode.BadRequest, await PostAsync(http, "upload", new
+        {
+            scope = "workspace", workspace = sample.Workspace.Id, folder,
+            files = new[] { new { name = name + ".md", content = "Invalid" } }
+        }));
+        Assert.False(File.Exists(Path.Combine(Workspaces.SkillsFolder(sample.Workspace), folder, name, "SKILL.md")));
+    }
+
+    [Fact]
+    public async Task SkillsApi_PreventsCategoryAndFlatSkillFromHidingEachOther()
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        await using var dashboard = await McpDashboard.StartAsync(sample.Repo);
+        using var http = SkillClient(dashboard);
         var workspace = sample.Workspace.Id;
         const string category = "java-stack";
         const string content = "---\nname: Java Stack\n---\nA flat skill.\n";
-        using (var remove = await Post("api/skills/delete", new { scope = "workspace", workspace, id = category }))
-            Assert.Equal(HttpStatusCode.NotFound, remove.StatusCode);
-        using (var child = await Post("api/skills/delete", new
-            { scope = "workspace", workspace, id = category, file = "spring-boot/checklist.md" }))
-            Assert.Equal(HttpStatusCode.NotFound, child.StatusCode);
-        using (var replace = await Post("api/skills/save", new { scope = "workspace", workspace, id = category, content }))
-            Assert.Equal(HttpStatusCode.UnprocessableEntity, replace.StatusCode);
-        using (var upload = await Post("api/skills/upload", new
-            { scope = "workspace", workspace, files = new[] { new { name = "java-stack.md", content } } }))
-            Assert.Equal(HttpStatusCode.BadRequest, upload.StatusCode);
         var path = Path.Combine(Workspaces.SkillsFolder(sample.Workspace), category);
+        var child = Directory.CreateDirectory(Path.Combine(path, "spring-boot")).FullName;
+        File.WriteAllText(Path.Combine(child, "SKILL.md"), "Child");
+        File.WriteAllText(Path.Combine(child, "checklist.md"), "Original");
+
+        Assert.Equal(HttpStatusCode.NotFound, await PostAsync(http, "delete", new { scope = "workspace", workspace, id = category }));
+        Assert.Equal(HttpStatusCode.NotFound, await PostAsync(http, "delete",
+            new { scope = "workspace", workspace, id = category, file = "spring-boot/checklist.md" }));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, await PostAsync(http, "save", new { scope = "workspace", workspace, id = category, content }));
+        Assert.Equal(HttpStatusCode.BadRequest, await PostAsync(http, "upload",
+            new { scope = "workspace", workspace, files = new[] { new { name = "java-stack.md", content } } }));
         Assert.False(File.Exists(Path.Combine(path, "SKILL.md")));
-        Assert.Equal(companionBody, File.ReadAllText(Path.Combine(path, "spring-boot", "checklist.md")));
-        using (var flat = await Post("api/skills/save", new { scope = "workspace", workspace, id = "solitary", content }))
-            Assert.Equal(HttpStatusCode.OK, flat.StatusCode);
-        using (var nested = await Post("api/skills/save", new { scope = "workspace", workspace, id = "solitary/child", content }))
-            Assert.Equal(HttpStatusCode.UnprocessableEntity, nested.StatusCode);
-        using (var flat = await Post("api/skills/delete", new { scope = "workspace", workspace, id = "solitary" }))
-            Assert.Equal(HttpStatusCode.OK, flat.StatusCode);
-
-        // 5. Reject path traversal and reserved names.
-        using (var badTraversal = await Post("api/skills/save", new
-        {
-            scope = "workspace",
-            workspace = sample.Workspace.Id,
-            id = "../escape",
-            content = "nope"
-        }))
-        {
-            Assert.Equal(HttpStatusCode.BadRequest, badTraversal.StatusCode);
-        }
-
-        using (var badReserved = await Post("api/skills/save", new
-        {
-            scope = "workspace",
-            workspace = sample.Workspace.Id,
-            id = "experts/CON",
-            content = "nope"
-        }))
-        {
-            Assert.Equal(HttpStatusCode.BadRequest, badReserved.StatusCode);
-        }
-
-        // 6. Delete the uploaded skill and verify it is gone.
-        using (var deleted = await Post("api/skills/delete", new
-        {
-            scope = "workspace",
-            workspace = sample.Workspace.Id,
-            id = "java-stack/spring-boot"
-        }))
-        {
-            Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
-        }
-
-        var missing = await http.GetAsync(
-            $"{dashboard.Server.Url}api/skills/file?scope=workspace&workspace={Uri.EscapeDataString(sample.Workspace.Id)}&id=java-stack%2Fspring-boot&file=SKILL.md", token);
-        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal("Original", File.ReadAllText(Path.Combine(child, "checklist.md")));
+        Assert.Equal(HttpStatusCode.OK, await PostAsync(http, "save", new { scope = "workspace", workspace, id = "solitary", content }));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, await PostAsync(http, "save",
+            new { scope = "workspace", workspace, id = "solitary/child", content }));
+        Assert.Equal(HttpStatusCode.OK, await PostAsync(http, "delete", new { scope = "workspace", workspace, id = "solitary" }));
     }
 
     [Fact]
@@ -450,8 +495,8 @@ public sealed class SkillCatalogTests : IDisposable
 
         public async Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken cancellationToken)
         {
-            var i = Interlocked.Increment(ref _index) - 1;
-            var entry = script[Math.Min(i, script.Length - 1)];
+            var turn = Interlocked.Increment(ref _index) - 1;
+            var entry = script[Math.Min(turn, script.Length - 1)];
             var promptText = await File.ReadAllTextAsync(options.PromptFile, cancellationToken);
             lock (CapturedTools)
             {

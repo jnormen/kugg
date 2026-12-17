@@ -178,7 +178,8 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         {
             var owners = Team ? null : await OwnersAsync(repositories.Values, token);
             taken = await PostAsync("take", CleanupCall(repositories) with { ProtocolVersion = RunnerLimits.ProtocolVersion,
-                CanPublish = true, Clis = clis, WaitSeconds = waitSeconds,
+                CanPublish = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps,
+                SkillOpt = RunnerOptimization.Enabled,
                 Owners = owners, RecoveryKeyId = Team ? null : ReadRecoveryKey()?.Id }, wake.Token);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested && wake.Changed)
@@ -417,7 +418,18 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         var (assignment, store, definition, job) = placed;
         var step = definition.Steps.TryGetValue(assignment.Step, out var found) ? found
             : throw new InvalidDataException($"Version {assignment.Version} has no step '{assignment.Step}'.");
-        var runner = new CardRunner(store, Agents(assignment.Cli ?? job.Tool ?? AgentCli.Supported[0]), processes, _ => { }, StepTimeout)
+        var cli = assignment.Cli ?? job.Tool ?? AgentCli.Supported[0];
+        IAgentRunner agent;
+        if (assignment.Optimization is { } optimization)
+        {
+            if (!RunnerOptimization.Enabled || assignment.UsesRepository || step.Agents.Count != 1 || step.Routes.Count != 1 ||
+                RepoAddress.IsCheckoutPath(optimization.Repository) || !Repositories().TryGetValue(optimization.Repository, out var checkout) ||
+                !string.Equals(WorkspaceRepo.At(checkout).Identity, optimization.Repository, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("SkillOpt is not enabled for this checkout on the runner.");
+            agent = new OptimizationRunner(optimization, checkout, cli, step.Routes.Single().Outcome);
+        }
+        else agent = Agents(cli);
+        var runner = new CardRunner(store, agent, processes, _ => { }, StepTimeout)
         {
             ObserverDirectory = ObserverDirectory,
             AssignedMemory = assignment.SharesCardStore ? null : BoardMemory.FromAssignment(assignment.Files),

@@ -36,7 +36,7 @@ public sealed class StepRun
 
     public List<string> Models { get; set; } = [];
 
-    /// <summary>False when the CLI reports no tokens at all; the counts below are then meaningless.</summary>
+    /// <summary>True when the CLI supplied input and output totals. Partial counts cannot establish usage.</summary>
     public bool TokensReported { get; set; }
 
     public long InputTokens { get; set; }
@@ -76,6 +76,7 @@ public sealed class StepRun
     public List<string> Recent { get; set; } = [];
     internal string? DefinitionRoot { get; set; }
     public string[]? PromptFiles { get; set; }
+    public ContextUsage? Context { get; set; }
     public List<ToolSignal> Signals { get; set; } = [];
 
     /// <summary>A copy safe to hand to another thread while this one keeps changing.</summary>

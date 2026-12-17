@@ -9,7 +9,7 @@ spec:
   agents:
     - id: spec-writer
       skill: workflow/spec
-      skills: [docs/to-prd]
+      skills: [guidelines/ai-native-code, docs/to-prd]
   routes:
     - outcome: OWNER_APPROVAL_REQUIRED
       measurement: { result: neutral }

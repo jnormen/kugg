@@ -49,51 +49,63 @@ public static class KuggLocalHost
 
         try
         {
-            var current = await ReadInstanceAsync(http, serverUrl, cancellationToken);
-            var runtime = await LocalContainer.FindAsync(port, cancellationToken);
-            string? replace = null;
-            if (current?.Session is Guid running)
-            {
-                replace = await runtime.OwnedIdAsync(running, cancellationToken);
-                if (replace == null)
-                    return new(false, false, serverUrl, Error: $"Another server owns port {port}. Use --server {serverUrl} to connect to it.");
-                if (current.MatchesImage && await runtime.IsCurrentAsync(replace, cancellationToken))
-                {
-                    if (!deferRunner) await PersonalRunner.EnsureAsync(serverUrl, running, cancellationToken);
-                    return new(true, false, serverUrl, current.Version, Runtime: runtime.Description, LocalSession: running);
-                }
-            }
-            else if (current != null && (!NeedsUpgrade(serverUrl, current, requireCurrentBuild)
-                || current.HomeDirectory != KuggHome.Directory))
-                return new(false, false, serverUrl, Error: $"A different server is already on port {port}. Stop it first or use --server {serverUrl}.");
-
-            // Keep the previous server available until the replacement image is present.
-            await runtime.EnsureImageAsync(cancellationToken);
-            if (replace != null)
-                await runtime.StopAsync(replace, cancellationToken);
-            else if (current != null && !await StopLocalAsync(http, serverUrl, cancellationToken))
-                return new(false, false, serverUrl, Error: $"Could not stop the old CLI server on {serverUrl}.");
-
-            var session = Guid.NewGuid();
-            await runtime.StartAsync(session, cancellationToken);
-            var deadline = DateTimeOffset.UtcNow + StartupTimeout;
-            while (DateTimeOffset.UtcNow < deadline)
-            {
-                if (await ReadInstanceAsync(http, serverUrl, cancellationToken) is { } started && started.Session == session)
-                {
-                    if (!started.MatchesImage)
-                        return new(false, false, serverUrl, Error: "Unexpected server version or runner mode. Check the server image.");
-                    if (!deferRunner) await PersonalRunner.EnsureAsync(serverUrl, session, cancellationToken);
-                    return new(true, true, serverUrl, started.Version, Runtime: runtime.Description, LocalSession: session);
-                }
-                await Task.Delay(PollInterval, cancellationToken);
-            }
-            return new(false, false, serverUrl, Error: $"Container did not answer on {serverUrl} within {StartupTimeout.TotalSeconds:0}s. Check {runtime.Description}.");
+            var result = await EnsureContainerAsync(http, serverUrl, requireCurrentBuild, cancellationToken);
+            if (!deferRunner && result.LocalSession is Guid session)
+                await PersonalRunner.EnsureAsync(serverUrl, session, cancellationToken);
+            return result;
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
         {
             return new(false, false, serverUrl, Error: error.Message);
         }
+    }
+
+    private static async Task<EnsureServerResult> EnsureContainerAsync(HttpClient http, string serverUrl,
+        bool requireCurrentBuild, CancellationToken cancellationToken)
+    {
+        var port = new Uri(serverUrl).Port;
+        var current = await ReadInstanceAsync(http, serverUrl, cancellationToken);
+        var runtime = await LocalContainer.FindAsync(port, cancellationToken);
+        string? replace = null;
+        if (current?.Session is Guid running)
+        {
+            replace = await runtime.OwnedIdAsync(running, cancellationToken);
+            if (replace == null)
+                return new(false, false, serverUrl, Error: $"Another server owns port {port}. Use --server {serverUrl} to connect to it.");
+            if (current.MatchesImage && await runtime.IsCurrentAsync(replace, cancellationToken))
+                return new(true, false, serverUrl, current.Version, Runtime: runtime.Description, LocalSession: running);
+        }
+        else if (current != null && (!NeedsUpgrade(serverUrl, current, requireCurrentBuild)
+            || current.HomeDirectory != KuggHome.Directory))
+            return new(false, false, serverUrl, Error: $"A different server is already on port {port}. Stop it first or use --server {serverUrl}.");
+
+        // Keep the previous server available until the replacement image is present.
+        await runtime.EnsureImageAsync(cancellationToken);
+        if (replace != null)
+            await runtime.StopAsync(replace, cancellationToken);
+        else if (current != null && !await StopLocalAsync(http, serverUrl, cancellationToken))
+            return new(false, false, serverUrl, Error: $"Could not stop the old CLI server on {serverUrl}.");
+
+        var session = Guid.NewGuid();
+        await runtime.StartAsync(session, cancellationToken);
+        var started = await WaitForSessionAsync(http, serverUrl, session, cancellationToken);
+        if (started == null)
+            return new(false, false, serverUrl, Error: $"Container did not answer on {serverUrl} within {StartupTimeout.TotalSeconds:0}s. Check {runtime.Description}.");
+        if (!started.MatchesImage)
+            return new(false, false, serverUrl, Error: "Unexpected server version or runner mode. Check the server image.");
+        return new(true, true, serverUrl, started.Version, Runtime: runtime.Description, LocalSession: session);
+    }
+
+    private static async Task<Instance?> WaitForSessionAsync(HttpClient http, string serverUrl, Guid session, CancellationToken token)
+    {
+        var timer = Stopwatch.StartNew();
+        while (timer.Elapsed < StartupTimeout)
+        {
+            var instance = await ReadInstanceAsync(http, serverUrl, token);
+            if (instance?.Session == session) return instance;
+            await Task.Delay(PollInterval, token);
+        }
+        return null;
     }
 
     /// <summary>Returns the server version when a Kugg server answers at <paramref name="serverUrl"/>, otherwise null.</summary>
@@ -120,6 +132,10 @@ public static class KuggLocalHost
         return requireCurrentBuild ? !instance.IsCurrentBuild : parsed && Version.Parse(Ui.KuggBanner.Version) > running;
     }
 
+    private static Guid? ReadGuid(JsonElement data, string key) =>
+        data.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String && value.TryGetGuid(out var id)
+            ? id : null;
+
     internal static async Task<Instance?> ReadInstanceAsync(HttpClient http, string serverUrl, CancellationToken cancellationToken)
     {
         try
@@ -135,11 +151,7 @@ public static class KuggLocalHost
             bool? managed = doc.RootElement.TryGetProperty("cliManaged", out var ownership)
                 && ownership.ValueKind is JsonValueKind.True or JsonValueKind.False ? ownership.GetBoolean() : null;
             var home = doc.RootElement.TryGetProperty("homeDirectory", out var folder) ? folder.GetString() : null;
-            Guid? build = doc.RootElement.TryGetProperty("dashboardBuild", out var id)
-                && id.ValueKind == JsonValueKind.String && id.TryGetGuid(out var guid) ? guid : null;
-            Guid? session = doc.RootElement.TryGetProperty("localSession", out var local)
-                && local.ValueKind == JsonValueKind.String && local.TryGetGuid(out var key) ? key : null;
-            return new(version, managed, home, build, session,
+            return new(version, managed, home, ReadGuid(doc.RootElement, "dashboardBuild"), ReadGuid(doc.RootElement, "localSession"),
                 doc.RootElement.TryGetProperty("container", out var container) && container.ValueKind == JsonValueKind.True,
                 !doc.RootElement.TryGetProperty("ownRunner", out var runner) || runner.ValueKind != JsonValueKind.False);
         }
@@ -180,7 +192,7 @@ public static class KuggLocalHost
     {
         var runner = new Kugg.Processes.ProcessRunner();
         var top = await runner.CaptureAsync("git", "rev-parse --show-toplevel", workingDirectory, cancellationToken);
-        return top.Succeeded && !string.IsNullOrWhiteSpace(top.Output) ? top.Output.Trim() : null;
+        return top.Succeeded && !string.IsNullOrWhiteSpace(top.Output) ? Path.GetFullPath(top.Output.Trim()) : null;
     }
 
     /// <summary>Advertise a checkout to the local runner without changing workspace membership.</summary>

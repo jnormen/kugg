@@ -23,12 +23,14 @@ internal sealed partial class FileBoardStorage(string stateDirectory) : IBoardSt
         for (var attempt = 0; ; attempt++)
         {
             try { return ReadOnce(); }
-            catch (IOException) when (CanRetryRead(attempt)) { Thread.Sleep(25); }
+            catch (Exception error) when (CanRetryRead(error, attempt)) { Thread.Sleep(25); }
         }
     }
 
-    private bool CanRetryRead(int attempt) =>
-        attempt < 40 && (File.Exists(BoardPath + ".tmp") || File.Exists(BoardPath));
+    // On Windows a deleted overlay can still be listed but deny access until its last reader closes.
+    private bool CanRetryRead(Exception error, int attempt) =>
+        attempt < 40 && (error is IOException || (OperatingSystem.IsWindows() && error is UnauthorizedAccessException))
+        && (File.Exists(BoardPath + ".tmp") || File.Exists(BoardPath));
 
     private BoardState ReadOnce()
     {
@@ -50,7 +52,7 @@ internal sealed partial class FileBoardStorage(string stateDirectory) : IBoardSt
         {
             token.ThrowIfCancellationRequested();
             try { return ReadOnce(); }
-            catch (IOException) when (CanRetryRead(attempt))
+            catch (Exception error) when (CanRetryRead(error, attempt))
             {
                 await Task.Delay(25, token);
             }

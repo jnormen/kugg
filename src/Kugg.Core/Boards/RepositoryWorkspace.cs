@@ -6,11 +6,13 @@ internal static class RepositoryWorkspace
 {
     internal const string Link = ".repository";
 
+    internal static string WorkspacesFolder(string root) => Path.Combine(root, ".kugg", "workspaces");
+
     internal static string Folder(string root, string id)
     {
         if (!Path.IsPathFullyQualified(root) || !BoardDefinition.IsId(id))
             throw new InvalidDataException("Invalid repository workspace path.");
-        return Path.Combine(root, ".kugg", "workspaces", id);
+        return Path.Combine(WorkspacesFolder(root), id);
     }
 
     internal static void RequireFreeCheckout(string root)

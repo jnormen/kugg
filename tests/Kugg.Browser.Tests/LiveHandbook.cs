@@ -9,14 +9,28 @@ internal sealed partial class LiveChecks
 {
     private async Task CheckHandbookAsync()
     {
+        await CheckSkillExplorerAsync();
+        await CheckRouteMapAsync();
+        await CheckMobileMapAsync();
+        await CheckHandbookPagesAsync();
+        await CheckWorkspaceInheritanceAsync();
+        await CheckSandboxWorkspaceAsync();
+        await CheckRepoWorkspaceAsync();
+    }
+
+    private async Task CheckSkillExplorerAsync()
+    {
         await Go("/guide");
         await Expect(Find("#flow-readme")).ToBeEnabledAsync();
         await Expect(Find("#flow-graph button").First).ToBeVisibleAsync();
         await Wait("document.querySelector('.skill-board [data-kind=board]') && [...document.querySelectorAll('#flow-outline button')].every(b => b.dataset.board)",
             "Board overview and board selectors");
-        const string observer = ".skill-board [data-kind=skill][aria-label^='review/observability-review · ";
-        await Expect(Find(observer + "Systems review · design · ']")).ToBeAttachedAsync();
-        await Find(observer + "Review · observability · ']").PressAsync("Enter");
+        // The same skill is reachable inside a group and directly on another member.
+        await Find(".skill-board [data-kind=agent][aria-label^='Systems review · design · ']").PressAsync("Enter");
+        var grouped = Find("#flow-details details").Filter(new() { HasText = "review/observability-review" });
+        await grouped.Locator("summary").ClickAsync();
+        await Expect(grouped.Locator("pre")).ToContainTextAsync("name:");
+        await Find(".skill-board [data-kind=skill][aria-label^='review/observability-review · Review · observability · ']").PressAsync("Enter");
         await Expect(Find("#flow-details pre").First).ToContainTextAsync("name:");
         await Expect(Find("#skill-explorer[open]")).ToBeVisibleAsync();
         await Find("#explorer-links button").Filter(new() { HasText = "signal-bars.md" }).ClickAsync();
@@ -26,6 +40,10 @@ internal sealed partial class LiveChecks
         await Expect(Find("#explorer-title")).ToHaveTextAsync("review/observability-review");
         await Expect(Find("#explorer-links button").First).ToBeVisibleAsync();
         await Click("#explorer-close");
+    }
+
+    private async Task CheckRouteMapAsync()
+    {
         await Click("#flow-view");
         await Wait("document.querySelector('#flow-viewport').clientHeight > innerHeight * .55 && document.querySelectorAll('.wires path.wire').length > 4 && !!document.querySelector('animateMotion')",
             "The route map fills its viewport and draws animated wires");
@@ -59,7 +77,10 @@ internal sealed partial class LiveChecks
         await Expect(Find("#flow-details li details[open] pre").First).ToContainTextAsync("name:");
         await Find("#flow-details button").Filter(new() { HasTextRegex = new Regex("^CHANGES") }).First.ClickAsync();
         await Expect(Find("#flow-graph [aria-pressed=true]")).ToHaveAttributeAsync("aria-label", "Implementation");
+    }
 
+    private async Task CheckMobileMapAsync()
+    {
         // The fit control reads the layout viewport. Exercise the same width on both engines.
         var desktop = page.ViewportSize!;
         try
@@ -82,7 +103,10 @@ internal sealed partial class LiveChecks
         {
             await page.SetViewportSizeAsync(desktop.Width, desktop.Height);
         }
+    }
 
+    private async Task CheckHandbookPagesAsync()
+    {
         await Click(".guide-tabs a[href^='/guide/wiki/intro']");
         await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
         await Wait("getComputedStyle(document.documentElement).colorScheme === 'dark'", "Guide keeps its dark theme");
@@ -100,7 +124,10 @@ internal sealed partial class LiveChecks
         await Go("/guide/wiki/route-and-approval-fields");
         await Click("article a[href='/guide/wiki/one-entry-under-routes']");
         await Expect(Find("article table")).ToContainTextAsync("approval.onRework");
+    }
 
+    private async Task CheckWorkspaceInheritanceAsync()
+    {
         await Go("/");
         await Expect(Find("[data-ws-new]")).ToBeVisibleAsync();
         await Click(".ws-open");
@@ -127,6 +154,10 @@ internal sealed partial class LiveChecks
         await Expect(inherit).Not.ToBeCheckedAsync();
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
         await Click(".workspace-path a");
+    }
+
+    private async Task CheckSandboxWorkspaceAsync()
+    {
         await Click("[data-ws-new]");
         var createWorkspace = Find("dialog[open]");
         await createWorkspace.Locator("input[name=name]").FillAsync("Local sandbox");
@@ -147,25 +178,7 @@ internal sealed partial class LiveChecks
         await Expect(Find("[data-edit-board]")).ToHaveCountAsync(1);
         await Click(".workspace-path a");
         await Expect(sandbox.Locator("h2")).ToContainTextAsync("1 board");
-        // The neighbour has a new layout position before release. Cancelling restores the old order.
-        Assert.True(await sandbox.EvaluateAsync<bool>("""
-            source => {
-                const first = source.parentNode.querySelector('[data-workspace]'), before = first.offsetTop;
-                const dt = new DataTransfer();
-                function send(el, type) {
-                    const box = el.getBoundingClientRect();
-                    el.dispatchEvent(new DragEvent(type, {bubbles:true, cancelable:true, dataTransfer:dt,
-                        clientX:box.left+20, clientY:box.top+10}));
-                }
-                send(source, 'dragstart');
-                send(first, 'dragover');
-                const preview = first.offsetTop > before && getComputedStyle(source).outlineStyle === 'solid';
-                send(source, 'dragend');
-                return preview && first.offsetTop === before && !document.querySelector('.sort-space');
-            }
-            """));
-        await BrowserFixture.DragBeforeAsync(sandbox.Locator("h2"), Find("[data-workspace]").First.Locator("h2"));
-        await Expect(Find("[data-workspace]").First).ToHaveAttributeAsync("data-workspace", "local-sandbox");
+        await CheckWorkspaceOrderAsync(sandbox);
         await sandbox.GetByRole(AriaRole.Link, new() { Name = "Boards" }).ClickAsync();
         await Expect(Find("#workspace option")).ToHaveCountAsync(2);
         await Expect(Find("#board .lane").First).ToBeVisibleAsync();
@@ -188,7 +201,29 @@ internal sealed partial class LiveChecks
         await Find("dialog[open]").GetByText("Delete workspace", new() { Exact = true }).ClickAsync();
         await Expect(Find("[data-ws-new]")).ToBeVisibleAsync();
         await Expect(sandbox).ToHaveCountAsync(0);
-        await CheckRepoWorkspaceAsync();
+    }
+
+    private async Task CheckWorkspaceOrderAsync(ILocator sandbox)
+    {
+        // The neighbour has a new layout position before release. Cancelling restores the old order.
+        Assert.True(await sandbox.EvaluateAsync<bool>("""
+            source => {
+                const first = source.parentNode.querySelector('[data-workspace]'), before = first.offsetTop;
+                const dt = new DataTransfer();
+                function send(el, type) {
+                    const box = el.getBoundingClientRect();
+                    el.dispatchEvent(new DragEvent(type, {bubbles:true, cancelable:true, dataTransfer:dt,
+                        clientX:box.left+20, clientY:box.top+10}));
+                }
+                send(source, 'dragstart');
+                send(first, 'dragover');
+                const preview = first.offsetTop > before && getComputedStyle(source).outlineStyle === 'solid';
+                send(source, 'dragend');
+                return preview && first.offsetTop === before && !document.querySelector('.sort-space');
+            }
+            """));
+        await BrowserFixture.DragBeforeAsync(sandbox.Locator("h2"), Find("[data-workspace]").First.Locator("h2"));
+        await Expect(Find("[data-workspace]").First).ToHaveAttributeAsync("data-workspace", "local-sandbox");
     }
 
     private async Task CheckRepoWorkspaceAsync()

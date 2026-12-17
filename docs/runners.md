@@ -23,6 +23,14 @@ Publish local ports on localhost. A trusted pilot can use a [private HTTPS ingre
 Local sessions allow anonymous access. Shared servers require a scoped runner token and a trusted
 operator group. Each worker token needs exactly one `kugg_workspace` ID. See [shared access](architecture.md#shared-access) for claims, token rotation, revocation and the trust boundary.
 
+## Monitor runners in a workspace
+
+Open **Runners** for online machines, their roles and CLIs, current agent names or card steps, and the queue for the selected workspace. The view refreshes every five seconds. Online means a poll is open or the last contact was within two minutes. After ten minutes without contact an idle runner disappears. A machine may be online and still lack a matching CLI, checkout, owner or execution role. Active jobs count unexpired leases in this workspace. Other workspaces can use slots on the same host.
+
+[Standalone agents](workspace.md#standalone-agents) use **Run on** to select Personal or Team. A personal schedule keeps the chosen machine across reconnects and lease retries. Team tasks go to a compatible team worker. Direct local agents bypass the queue.
+
+A runner can report optional `capacity` and `skillOpt` fields on take. Older workers show only active counts and cannot take SkillOpt work. An opted-in runner receives an `optimization` assignment with a Git identity, session source and skill ID. It resolves the identity against its own registered checkout before evaluating the supplied instructions. See [SkillOpt setup and data access](workspace.md#optimize-a-skill).
+
 ## Choose where your personal runner works
 
 Run `kugg`, press **↓** and choose **server**, or run `kugg server`. The selection applies to

@@ -162,12 +162,10 @@ public sealed class KuggServerClient(HttpClient http, string serverUrl)
     /// <summary>Detect Git root, remote URL, current branch and user.name for the given directory.</summary>
     public static async Task<GitContext> DetectGitContextAsync(string directory, CancellationToken cancellationToken = default)
     {
-        var runner = new Kugg.Processes.ProcessRunner();
-        var top = await runner.CaptureAsync("git", "rev-parse --show-toplevel", directory, cancellationToken);
-        if (!top.Succeeded || string.IsNullOrWhiteSpace(top.Output))
-            return new(null, null, null, null);
+        var root = await KuggLocalHost.FindGitRootAsync(directory, cancellationToken);
+        if (root == null) return new(null, null, null, null);
 
-        var root = top.Output.Trim();
+        var runner = new Kugg.Processes.ProcessRunner();
         var remoteTask = runner.CaptureAsync("git", "remote get-url origin", root, cancellationToken);
         var branchTask = runner.CaptureAsync("git", "branch --show-current", root, cancellationToken);
         var userTask = runner.CaptureAsync("git", "config user.name", root, cancellationToken);

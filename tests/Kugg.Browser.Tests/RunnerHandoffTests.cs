@@ -6,6 +6,48 @@ namespace Kugg.Browser.Tests;
 public sealed class RunnerHandoffTests(BrowserFixture browser)
 {
     [Theory]
+    [InlineData(1440)]
+    [InlineData(390)]
+    public async Task RunnerOverviewUpdatesWorkAndQueueWithoutNavigation(int width)
+    {
+        await using var context = await browser.NewContextAsync(width, true);
+        var page = await context.NewPageAsync();
+        var finished = false;
+        var now = DateTimeOffset.UtcNow;
+        await page.RouteAsync("**/api/runners?workspace=*", route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json",
+            Json = new
+            {
+                runners = new object[]
+                {
+                    new { name = "studio · c23df0", online = true, team = false, polling = true, recoveryEnabled = true,
+                        clis = new[] { "codex", "claude" }, checkouts = 3, capacity = 8, active = finished ? 0 : 1, lastSeen = now,
+                        tasks = finished ? Array.Empty<object>() : [new { agent = "AI Optimization Review", cli = "codex" }] },
+                    new { name = "worker-east · b7f832", online = true, team = true, polling = false, clis = new[] { "claude" },
+                        active = 1, checkouts = 2, capacity = 1, lastSeen = now, tasks = new[] { new { card = "042-order-history",
+                            board = "orders", step = "Verify changes", cli = "claude" } } },
+                    new { name = "laptop · f8de19", online = false, team = false, clis = new[] { "copilot" },
+                        checkouts = 1, active = 0, lastSeen = now.AddMinutes(-4) }
+                },
+                waiting = finished ? Array.Empty<object>() : [new { agent = "Weekly digest", cli = "copilot", team = true,
+                    matching = 0, offered = now.AddMinutes(-2) }]
+            }
+        }));
+        await page.GotoAsync("/?workspace=demo-workspace#view-runners");
+        var list = page.Locator("#rn-list");
+        await Expect(list).ToContainTextAsync("AI Optimization Review");
+        await Expect(list).ToContainTextAsync("Verify changes");
+        await Expect(list).ToContainTextAsync("Weekly digest");
+        await Expect(list).ToContainTextAsync("1 / 8 slots");
+        await Expect(list).ToContainTextAsync("No matching runner online");
+        await BrowserLayout.CheckAsync(page, "Runner overview");
+        finished = true;
+        await Expect(list).Not.ToContainTextAsync("Weekly digest", new() { Timeout = 12000 });
+        await Expect(list).Not.ToContainTextAsync("AI Optimization Review");
+    }
+
+    [Theory]
     [InlineData(390)]
     [InlineData(1440)]
     public async Task RunnerStatusAndExplicitResumeKeepTheChoiceUntilConfirmed(int width)

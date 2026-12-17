@@ -24,7 +24,7 @@ internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
             return new WorkspaceSummary(
                 workspace.Id, workspace.Name, mode, [.. Workspaces.Boards(workspace)],
                 [.. WorkspaceRepos.Of(workspace).Select(r => new WorkspaceRepositorySummary(r.Identity, r.Name, r.Path, Directory.Exists(r.Path)))],
-                FirstStart.LoadError(workspace));
+                WorkspaceLoadErrors.Get(workspace));
         })];
 
     [McpServerTool(Name = "attach_repository", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]

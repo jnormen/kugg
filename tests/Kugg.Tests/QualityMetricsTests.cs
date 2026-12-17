@@ -52,6 +52,20 @@ public sealed class QualityMetricsTests
         Assert.Equal(1, result.Changes);
         Assert.False(result.FirstPass);
         Assert.True(result.Delivered);
+        Assert.True(result.VerifiedDelivery);
+        Assert.Null(result.ReworkTokens);
+        foreach (var run in job.Steps)
+        {
+            run.TokensReported = true;
+            run.InputTokens = 10;
+            run.OutputTokens = 5;
+            run.ThinkingTokens = 3;
+            run.CacheReadTokens = 30;
+            run.CacheWriteTokens = 5;
+        }
+        var measured = QualityMetrics.Measure(job);
+        Assert.Equal(100, measured.ReworkTokens);
+        Assert.Equal(200, measured.TotalTokens);
         Assert.Equal(5m, result.ReworkUsd);
         Assert.Equal(7m, result.TotalUsd);
         Assert.Equal(15_000, result.ReworkMs);
@@ -84,6 +98,26 @@ public sealed class QualityMetricsTests
         Assert.Null(result.TotalUsd);
         job.Steps.Last().Credits = 50;
         Assert.Equal(4.5m, QualityMetrics.Measure(job).ReworkUsd);
+    }
+
+    [Fact]
+    public void NeutralDeliveryNeedsACheckAndMustStillMatchTheFinalVisit()
+    {
+        var job = NewJob();
+        job.Ended = DateTimeOffset.UnixEpoch;
+        job.Workflow!.Visit = 3;
+        job.QualityEvents = [new(2, "library", "publish", "decision", Result: "neutral",
+            Delivery: "delivered", Destination: job.Stage)];
+        var unverified = QualityMetrics.Measure(job);
+        Assert.True(unverified.Delivered);
+        Assert.Null(unverified.VerifiedDelivery);
+        Assert.Null(unverified.FirstPass);
+
+        job.QualityEvents.Insert(0, new(1, "library", "proof", "decision", Result: "passed"));
+        Assert.True(QualityMetrics.Measure(job).VerifiedDelivery);
+        job.Workflow.Visit++;
+        Assert.Null(QualityMetrics.Measure(job).Delivered);
+        Assert.Null(QualityMetrics.Measure(job).VerifiedDelivery);
     }
 
     [Fact]

@@ -24,6 +24,8 @@ Use the highest credible production impact, including indirect effects. Prior el
 
 ## Decision
 
+Resolve the current target commit from the provider or the local-only target checkout. Record its full ID alongside the source ID. If the target has commits outside the source, verify integration against that target. Check for conflicts and require applicable checks on the combined revision, or a verified provider queue that enforces those checks before merge. Two passing branches can break each other even when Git merges cleanly. Return CHANGES for a conflict or missing required integration evidence, and ASK if the live target cannot be established.
+
 Match required checks, applicable mutation, acceptance, reviews and publication across boards to HEAD. Verify originals and justify omissions. A matching tested tree covers only content checks when policy permits. Never repeat a current suite to write this decision. High and critical require an executed independent challenge and negative control. Optional receipt index: `python3 -I -B "{{skill:workflow/pr-approve}}/evidence.py" visit-N/member ...`.
 
 Compare the review scope actually delivered with the highest risk and applicable requirements. Require evidence from every assigned reviewer, including any escalation. Return CHANGES for a narrower review than the risk permits.
@@ -35,7 +37,7 @@ Compare the review scope actually delivered with the highest risk and applicable
 - With no human requirement, outstanding feedback or other blocker and all mandatory evidence current, return APPROVED now. Example: one verified README wording change with no behavioural impact and no applicable review requirement.
 - Locally ASK for high risk or any human requirement. Recheck explicit approval against the same SHA, risk and gaps. Requested correction → CHANGES. Never use hosted outcomes locally.
 
-Consider counterevidence and recheck HEAD. APPROVED requires verified scope, reversibility, current evidence and all required decisions.
+Consider counterevidence and recheck both revisions. If the target moved, reassess against its new tip. APPROVED requires verified scope, reversibility, current evidence and all required decisions.
 
 ## Report (`{{output}}`)
 ```markdown
@@ -44,5 +46,5 @@ Consider counterevidence and recheck HEAD. APPROVED requires verified scope, rev
 - Risk: <low|medium|high|critical> — <failure impact, reversibility and human review trigger if any>
 - Decision: <one offered outcome or ASK>
 - External review: <requirement, reviewer IDs, current evidence, outstanding keys or local>
-- Commit: `<sha>` · PR: `<url or local>`
+- Commit: `<sha>` · Target: `<target sha>` · PR: `<url or local>`
 ```

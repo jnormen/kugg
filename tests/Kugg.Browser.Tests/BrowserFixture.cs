@@ -62,8 +62,7 @@ public sealed class BrowserFixture : IAsyncLifetime
             _playwright = await Playwright.CreateAsync();
             var executable = Environment.GetEnvironmentVariable("CHROME_BIN");
             var channel = Environment.GetEnvironmentVariable("PW_CHANNEL")
-                ?? (executable != null ? "chrome" : OperatingSystem.IsMacOS() ? "webkit"
-                    : OperatingSystem.IsWindows() ? "msedge" : "chrome");
+                ?? (executable == null && OperatingSystem.IsMacOS() ? "webkit" : "chrome");
             Console.WriteLine($"Kugg browser: {channel}");
             _browser = channel == "webkit"
                 ? await _playwright.Webkit.LaunchAsync(new() { Headless = true })

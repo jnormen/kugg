@@ -17,6 +17,8 @@ Implement `{{job_dir}}/spec.md` in `{{worktree}}`. Follow repository rules, affe
 - Verify each criterion through its required interface. Inspect focused results. Consolidate only new duplication, preserving distinct risks and levels. Rerun affected checks. Classify new cases for full Regression and applicable critical Smoke or bounded read-only Health. Verify selectors locally with isolated data. Tags grant no live access.
 - Record applicable D-n decisions as ADRs. Commit intended changes using workflow/git-commit and leave a clean checkout.
 
+For code changes, use the AI-native code guideline when assigned to keep the rule and its verification easy to find. Preserve repository boundaries.
+
 ## Report (`{{output}}`)
 
 ## Summary

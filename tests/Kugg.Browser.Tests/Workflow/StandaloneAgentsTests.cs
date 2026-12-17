@@ -5,6 +5,103 @@ namespace Kugg.Browser.Tests;
 
 public sealed class StandaloneAgentsTests(BrowserFixture browser)
 {
+    [Fact]
+    public async Task EnterpriseReviewCanRunOnceOnRealCardMetricsAndBeRemoved()
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
+        await CompleteMeasuredCardAsync(ws);
+
+        await using var context = await browser.NewContextAsync(1440, true);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-agents");
+        var row = page.Locator("[data-agent-id=optimization-review]");
+        await Expect(row).ToContainTextAsync("Paused");
+        await Expect(row).ToContainTextAsync("No runs yet");
+        await Expect(row).ToContainTextAsync("Personal runner");
+        var settings = JsonNode.Parse(await ws.GetTextAsync("/api/agents", ("workspace", "demo-workspace"), ("setup", "false")))!;
+        var agent = settings["agents"]!.AsArray().Single(a => a?["id"]?.GetValue<string>() == "optimization-review")!;
+        var denied = await ws.PostAsync("/api/agents/run", new { workspace = "demo-workspace", id = "optimization-review",
+            revision = agent["revision"]!.GetValue<string>(), confirm = false });
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, denied.Status);
+        await BrowserLayout.CheckAsync(page, "Enterprise review agent", allSizes: true);
+        await row.Locator("[data-agent-action=run]").ClickAsync();
+        await Expect(page.Locator("dialog[open]")).ToContainTextAsync("20 closed cards");
+        var machine = settings["personal"]!.AsArray().Single()!;
+        await Expect(page.Locator("dialog[open]")).ToContainTextAsync(machine["name"]!.GetValue<string>());
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(row.Locator(".ag-status")).ToHaveTextAsync("completed", new() { Timeout = 30000 });
+        await Expect(row).ToContainTextAsync("Paused");
+        await CheckImprovementDraftAsync(page, row);
+        await EnablePersonalScheduleAsync(page, row, machine);
+        await page.SetViewportSizeAsync(390, 800);
+        await row.Locator("[data-agent-action=delete]").ClickAsync();
+        await page.GetByText("Keep agent").ClickAsync();
+        await row.Locator("[data-agent-action=delete]").ClickAsync();
+        await page.Locator("dialog[open] [name=confirmation]").FillAsync("AI Optimization Review");
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(row).ToHaveCountAsync(0);
+        await page.ReloadAsync();
+        await Expect(page.Locator(".ag-list")).ToBeVisibleAsync();
+        await Expect(row).ToHaveCountAsync(0);
+    }
+
+    private static async Task CompleteMeasuredCardAsync(WorkflowWorkspace ws)
+    {
+        var boardFolder = await ws.TransferBoardAsync("atlas", "done", "Accept map?");
+        var step = Path.Combine(boardFolder, "steps/act.yaml");
+        File.WriteAllText(step, File.ReadAllText(step).Replace("handoff-agent", "map-reader")
+            .Replace("to: done", "to: done\n    measurement: {result: passed, delivery: delivered}"));
+        var board = (await ws.BoardAsync("atlas")).Id;
+        var card = await ws.RunAsync(board, "Map the greeting");
+        Assert.Equal(System.Net.HttpStatusCode.Accepted, await ws.SubmitAsync(board, card));
+        Assert.Equal("done", (await ws.SettledAsync(board, card.Id)).Stage);
+    }
+
+    private static async Task CheckImprovementDraftAsync(IPage page, ILocator row)
+    {
+        await row.Locator("[data-agent-action=history]").ClickAsync();
+        await Expect(page.Locator(".ag-dialog pre")).ToContainTextAsync("1 repeated project file");
+        await page.Locator(".ag-dialog [data-agent-action=draft]").ClickAsync();
+        await Expect(page.Locator("#job-request")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("1 repeated project file"));
+        await Expect(page.Locator("#composer [name=auto]")).Not.ToBeCheckedAsync();
+        await page.Locator("#job-request").FillAsync("Keep my existing draft");
+        await page.Locator("[data-monitor=agents]").ClickAsync();
+        await row.Locator("[data-agent-action=history]").ClickAsync();
+        await page.Locator(".ag-dialog [data-agent-action=draft]").ClickAsync();
+        await Expect(page.Locator(".ag-dialog .ag-error")).ToContainTextAsync("already have a draft");
+        await Expect(page.Locator("#job-request")).ToHaveValueAsync("Keep my existing draft");
+        await page.Locator(".ag-dialog [data-agent-action=close]").ClickAsync();
+    }
+
+    private static async Task EnablePersonalScheduleAsync(IPage page, ILocator row, JsonNode machine)
+    {
+        await row.Locator("[data-agent-action=edit]").ClickAsync();
+        var form = page.Locator(".ag-form");
+        await Expect(form.Locator("[name=metrics]")).ToBeCheckedAsync();
+        await Expect(form.Locator("[name=execution]")).ToHaveValueAsync("personal");
+        await Expect(form.Locator("[name=runner]")).ToBeVisibleAsync();
+        await form.Locator("[name=execution]").SelectOptionAsync("team");
+        await Expect(form.Locator("[name=runner]")).ToBeHiddenAsync();
+        await form.Locator("[data-agent-action=yaml]").ClickAsync();
+        await Expect(form.Locator("[name=yaml]")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("execution: team"));
+        await form.Locator("[data-agent-action=form]").ClickAsync();
+        await form.Locator("[name=execution]").SelectOptionAsync("personal");
+        await Expect(form.Locator("[name=enabled]")).Not.ToBeCheckedAsync();
+        await form.Locator("[name=enabled]").CheckAsync();
+        await form.Locator("[data-agent-action=save]").ClickAsync();
+        await Expect(page.Locator("dialog[open]").Last).ToContainTextAsync(machine["name"]!.GetValue<string>());
+        var save = await page.RunAndWaitForRequestAsync(() => LiveChecks.ConfirmDialogAsync(page), "**/api/agents/save");
+        Assert.Equal(machine["id"]!.GetValue<string>(), JsonNode.Parse(save.PostData!)!["expectedRunner"]!.GetValue<string>());
+        await Expect(row).ToContainTextAsync("Next ·");
+        await page.ReloadAsync();
+        await row.Locator("[data-agent-action=edit]").ClickAsync();
+        await Expect(form.Locator("[name=execution]")).ToHaveValueAsync("personal");
+        await Expect(form.Locator("[name=enabled]")).ToBeCheckedAsync();
+        await form.Locator("[data-agent-action=close]").ClickAsync();
+    }
+
+    private static ILocator VisibleAction(IPage page, string id) => page.Locator($"[data-agent-action='{id}']:visible").First;
+
     [Theory]
     [InlineData(1440, true)]
     [InlineData(390, false)]
@@ -14,36 +111,47 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync(width, dark);
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-agents");
+        await CreateWeeklyDigestAsync(page);
+        await RunAndRemoveDigestAsync(page, width);
+        await CheckOptimizationPromptAsync(page, ws);
+    }
+
+    private static async Task CreateWeeklyDigestAsync(IPage page)
+    {
         var form = page.Locator(".ag-form");
-        ILocator Action(string id) => page.Locator($"[data-agent-action='{id}']:visible").First;
         await Expect(page.Locator(".ag-empty")).ToBeVisibleAsync();
         await BrowserLayout.CheckAsync(page, "empty agents");
-        await Action("new").ClickAsync();
+        await VisibleAction(page, "new").ClickAsync();
         await form.Locator("[name=name]").FillAsync("Weekly digest");
         await form.Locator("[name=markdown]").FillAsync("Report your findings.");
         await form.Locator("[name=scheduled]").CheckAsync();
-        await Action("night").ClickAsync();
+        await VisibleAction(page, "night").ClickAsync();
         await Expect(form.Locator("[data-next]")).ToContainTextAsync("If enabled");
-        await Action("yaml").ClickAsync();
+        await VisibleAction(page, "yaml").ClickAsync();
         var yaml = form.Locator("[name=yaml]");
         await Expect(yaml).ToBeVisibleAsync();
         var text = await yaml.InputValueAsync();
         Assert.Contains("kind: Agent", text);
         Assert.Contains("0 2 * * *", text);
         await yaml.FillAsync(text.Replace("0 2 * * *", "not-a-schedule"));
-        await Action("save").ClickAsync();
+        await VisibleAction(page, "save").ClickAsync();
         await Expect(page.Locator(".ag-dialog .ag-error")).ToContainTextAsync("cron");
         await yaml.FillAsync(text);
-        await Action("form").ClickAsync();
-        await Action("save").ClickAsync();
+        await VisibleAction(page, "form").ClickAsync();
+        await VisibleAction(page, "save").ClickAsync();
+    }
+
+    private static async Task RunAndRemoveDigestAsync(IPage page, int width)
+    {
+        var form = page.Locator(".ag-form");
         var row = page.Locator("[data-agent-id=weekly-digest]");
         await Expect(row).ToContainTextAsync("Paused");
-        await Action("run").ClickAsync();
+        await VisibleAction(page, "run").ClickAsync();
         await LiveChecks.ConfirmDialogAsync(page);
         await Expect(row.Locator(".ag-status")).ToHaveTextAsync("completed");
-        await Action("history").ClickAsync();
+        await VisibleAction(page, "history").ClickAsync();
         await Expect(page.Locator(".ag-dialog pre")).ToContainTextAsync("Completed Weekly digest");
-        await Action("close").ClickAsync();
+        await VisibleAction(page, "close").ClickAsync();
         await page.ReloadAsync();
         await Expect(row).ToContainTextAsync("Weekly digest");
         await BrowserLayout.CheckAsync(page, "saved agent");
@@ -51,13 +159,18 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await page.GetByText("Keep agent").ClickAsync();
         if (width > 400)
         {
-            await Action("edit").ClickAsync();
+            await VisibleAction(page, "edit").ClickAsync();
             await form.Locator("[data-agent-action=delete]").ClickAsync();
         }
         else await row.Locator("[data-agent-action=delete]").ClickAsync();
         await page.Locator("dialog[open] [name=confirmation]").FillAsync("Weekly digest");
         await LiveChecks.ConfirmDialogAsync(page);
         await Expect(row).ToHaveCountAsync(0);
+    }
+
+    private static async Task CheckOptimizationPromptAsync(IPage page, WorkflowWorkspace ws)
+    {
+        var form = page.Locator(".ag-form");
         await page.Locator("[data-monitor=insights]").ClickAsync();
         await page.Locator("[data-optimize]").ClickAsync();
         // Optimizing is asked for from the owner's agent CLI: the dashboard words the request.
@@ -70,15 +183,15 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await Expect(page.Locator(".ag-dialog")).ToContainTextAsync("SkillOpt is not installed");
         await Expect(page.Locator(".ag-dialog select[name=cli]")).ToHaveCountAsync(0);
         await BrowserLayout.CheckAsync(page, "optimize prompt");
-        await Action("copy").ClickAsync();
-        await Action("close").ClickAsync();
+        await VisibleAction(page, "copy").ClickAsync();
+        await VisibleAction(page, "close").ClickAsync();
         await Expect(page.Locator(".ag-dialog")).ToHaveCountAsync(0);
         await page.Locator("[data-optimize]").ClickAsync();
-        await Action("schedule").ClickAsync();
+        await VisibleAction(page, "schedule").ClickAsync();
         await Expect(form.Locator("[name=source]")).ToHaveValueAsync("codex");
         Assert.Equal(Path.GetFileName(ws.Repo), Path.GetFileName(await form.Locator("[name=repository]").InputValueAsync()));
-        await Expect(Action("install")).ToBeVisibleAsync();
-        await Action("start").ClickAsync();
+        await Expect(VisibleAction(page, "install")).ToBeVisibleAsync();
+        await VisibleAction(page, "start").ClickAsync();
         await Expect(page.Locator(".ag-dialog .ag-error")).ToContainTextAsync("Install SkillOpt");
     }
 
@@ -92,16 +205,63 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-agents");
         var form = page.Locator(".ag-form");
-        ILocator Action(string id) => page.Locator($"[data-agent-action='{id}']:visible").First;
-        await Action("new").ClickAsync();
+        await VisibleAction(page, "new").ClickAsync();
         await form.Locator("[name=name]").FillAsync("Heron tuner");
         await form.Locator("[name=markdown]").FillAsync("Report your findings.");
-        await Action("save").ClickAsync();
+        await VisibleAction(page, "save").ClickAsync();
         var row = page.Locator("[data-agent-id=heron-tuner]");
-        await Action("run").ClickAsync();
+        await VisibleAction(page, "run").ClickAsync();
         await LiveChecks.ConfirmDialogAsync(page);
         await Expect(row.Locator(".ag-status")).ToHaveTextAsync("completed");
 
+        var (copy, shared, original) = RecordSuggestion(ws);
+
+        await page.ReloadAsync();
+        await Expect(row).ToContainTextAsync("Suggestion to review");
+        await VisibleAction(page, "history").ClickAsync();
+        var suggestion = page.Locator(".ag-dialog .ag-proposal");
+        await Expect(suggestion).ToContainTextAsync("Suggestion for workflow/intake");
+        await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Not applied");
+        await suggestion.Locator("summary").ClickAsync();
+        await Expect(suggestion.Locator("pre")).ToContainTextAsync("Count the herons before asking.");
+        await BrowserLayout.CheckAsync(page, "suggestion to review");
+
+        // Cancelling changes nothing.
+        await VisibleAction(page, "apply").ClickAsync();
+        await Expect(page.Locator("dialog.confirm")).ToContainTextAsync("own copy of workflow/intake");
+        await page.Locator("dialog.confirm button[value=no]").ClickAsync();
+        await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Not applied");
+        Assert.Equal(original, File.ReadAllText(copy));
+
+        await VisibleAction(page, "apply").ClickAsync();
+        await Expect(page.Locator("dialog.confirm")).ToContainTextAsync("keep your edited file");
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Applied");
+        Assert.Contains("Count the herons before asking.", File.ReadAllText(copy));
+        Assert.StartsWith("---", File.ReadAllText(copy));
+        Assert.DoesNotContain("Count the herons", File.ReadAllText(shared));
+        await BrowserLayout.CheckAsync(page, "applied suggestion");
+
+        // An edit after applying is the owner's: undoing is refused and says why.
+        var written = File.ReadAllText(copy);
+        File.WriteAllText(copy, written + "\nOwner's rule.\n");
+        await VisibleAction(page, "revert").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(page.Locator(".ag-dialog .ag-error")).ToContainTextAsync("edited after");
+        File.WriteAllText(copy, written);
+
+        await VisibleAction(page, "revert").ClickAsync();
+        await page.Locator("dialog.confirm button[value=no]").ClickAsync();
+        Assert.Equal(written, File.ReadAllText(copy));
+        await VisibleAction(page, "revert").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Not applied");
+        Assert.Equal(original, File.ReadAllText(copy));
+        await Expect(VisibleAction(page, "apply")).ToBeVisibleAsync();
+    }
+
+    private static (string Copy, string Shared, string Original) RecordSuggestion(WorkflowWorkspace ws)
+    {
         // An optimizer run leaves the instructions it proposes on its run. Record one as it would.
         // The demo workspace has its own copy of the packaged skill, beside the global one.
         bool Intake(string file) => file.Replace('\\', '/').EndsWith("/skills/workflow/intake/SKILL.md", StringComparison.Ordinal);
@@ -116,49 +276,6 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         var state = JsonNode.Parse(File.ReadAllText(stateFile))!;
         state["runs"]![0]!["proposal"] = new JsonObject { ["skill"] = "workflow/intake", ["base"] = body, ["body"] = body + "\n- Count the herons before asking.\n", ["status"] = "pending" };
         File.WriteAllText(stateFile, state.ToJsonString());
-
-        await page.ReloadAsync();
-        await Expect(row).ToContainTextAsync("Suggestion to review");
-        await Action("history").ClickAsync();
-        var suggestion = page.Locator(".ag-dialog .ag-proposal");
-        await Expect(suggestion).ToContainTextAsync("Suggestion for workflow/intake");
-        await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Not applied");
-        await suggestion.Locator("summary").ClickAsync();
-        await Expect(suggestion.Locator("pre")).ToContainTextAsync("Count the herons before asking.");
-        await BrowserLayout.CheckAsync(page, "suggestion to review");
-
-        // Cancelling changes nothing.
-        await Action("apply").ClickAsync();
-        await Expect(page.Locator("dialog.confirm")).ToContainTextAsync("own copy of workflow/intake");
-        await page.Locator("dialog.confirm button[value=no]").ClickAsync();
-        await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Not applied");
-        Assert.Equal(original, File.ReadAllText(copy));
-
-        await Action("apply").ClickAsync();
-        // Every board of the demo inherits its template: the owner is told the change will not last.
-        await Expect(page.Locator("dialog.confirm")).ToContainTextAsync("next template update");
-        await LiveChecks.ConfirmDialogAsync(page);
-        await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Applied");
-        Assert.Contains("Count the herons before asking.", File.ReadAllText(copy));
-        Assert.StartsWith("---", File.ReadAllText(copy));
-        Assert.DoesNotContain("Count the herons", File.ReadAllText(shared));
-        await BrowserLayout.CheckAsync(page, "applied suggestion");
-
-        // An edit after applying is the owner's: undoing is refused and says why.
-        var written = File.ReadAllText(copy);
-        File.WriteAllText(copy, written + "\nOwner's rule.\n");
-        await Action("revert").ClickAsync();
-        await LiveChecks.ConfirmDialogAsync(page);
-        await Expect(page.Locator(".ag-dialog .ag-error")).ToContainTextAsync("edited after");
-        File.WriteAllText(copy, written);
-
-        await Action("revert").ClickAsync();
-        await page.Locator("dialog.confirm button[value=no]").ClickAsync();
-        Assert.Equal(written, File.ReadAllText(copy));
-        await Action("revert").ClickAsync();
-        await LiveChecks.ConfirmDialogAsync(page);
-        await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Not applied");
-        Assert.Equal(original, File.ReadAllText(copy));
-        await Expect(Action("apply")).ToBeVisibleAsync();
+        return (copy, shared, original);
     }
 }

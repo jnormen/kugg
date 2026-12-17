@@ -2,27 +2,60 @@ using Kugg.Boards;
 
 namespace Kugg.Dashboard;
 
-/// <summary>Compile a Markdown agent into a single repository-free step. Local and team runs use
-/// identical instructions, delivery checks and model selection. No board is added to the workspace.</summary>
-/// <summary>What a run delivers: its report and, from an optimizer, the instructions it proposes.</summary>
-internal sealed record AgentResult(string Report, SkillProposal? Proposal = null);
+internal sealed record AgentResult(string Report, SkillProposal? Proposal = null, string? Input = null);
 
+/// <summary>Compile a Markdown agent into a single repository-free step. Local and queued runs use
+/// identical instructions, delivery checks and model selection. No board is added to the workspace.</summary>
 internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner, bool local)
 {
     internal static readonly TimeSpan Limit = TimeSpan.FromMinutes(60);
 
     public async Task<AgentResult> RunAsync(WorkspaceInfo workspace, AgentDocument document, string runId,
-        Action running, CancellationToken token)
+        Action<bool> setRunning, CancellationToken token, PersonalTarget? target = null)
     {
         var spec = document.Definition.Spec;
         if (!local && spec.Execution == "local")
             throw new InvalidOperationException("This server only accepts remote agents.");
-        if (spec.Task == "skillopt") return await SkillOpt.RunAsync(workspace, spec, token);
+        var optimization = spec.Optimization();
+        SkillEntry? skill = null;
+        if (optimization != null)
+        {
+            skill = SkillOpt.Target(workspace, spec);
+            if (spec.Execution == "local")
+                return await SkillOpt.RunAsync(skill, optimization, spec, token);
+        }
 
-        var remote = spec.Execution == "remote";
-        var processes = new ProcessRunner();
-        if (!remote && testRunner == null && processes.Locate(spec.Cli) == null)
-            throw new InvalidOperationException($"Install {spec.Cli} on the dashboard host or choose another CLI.");
+        var input = spec.Input == "card-metrics" ? await AgentCardMetrics.BuildAsync(workspace, token) : skill?.Profile.Body ?? spec.Name;
+        if (input == null) return new("No closed cards with recorded attempts in the last 30 days. No model call was made.");
+
+        var work = CreateWork(workspace, document, runId, target);
+        var directory = work.Store.JobDirectory(runId);
+        var localRunner = spec.Execution == "local" ? LocalRunner(work.Store, spec.Cli) : null;
+        work.Job.Worktree = Directory.CreateDirectory(Path.Combine(directory, "workspace")).FullName;
+        var registered = false;
+        try
+        {
+            File.WriteAllText(Path.Combine(directory, "feature.md"), input);
+            await work.Store.Board.UpdateAsync(board => board.Jobs.Add(work.Job), token);
+            registered = true;
+            var report = localRunner != null
+                ? Report(await localRunner.RunTakenStepAsync(work.HomeBoard, work.Definition, work.Job, work.Step, token))
+                : await RunRemoteAsync(work, new(spec.Name, target, optimization), setRunning, token);
+            return skill == null ? new(report, Input: spec.Input) : SkillOpt.ReadReport(skill, report);
+        }
+        finally
+        {
+            if (registered)
+                await work.Store.Board.UpdateAsync(board => board.Jobs.RemoveAll(card => card.Id == runId), CancellationToken.None);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static StepWork CreateWork(WorkspaceInfo workspace, AgentDocument document, string runId, PersonalTarget? target)
+    {
+        var spec = document.Definition.Spec;
+        if (spec.Execution == "personal" && (target == null || spec.Runner != null && target.Id != spec.Runner))
+            throw new InvalidOperationException("Choose a personal runner and save the agent.");
         var key = "agent-" + document.Revision[..20];
         if (Directory.Exists(Workspaces.BoardFolder(workspace, key)))
             throw new InvalidOperationException("A board uses the reserved execution ID for this agent.");
@@ -31,35 +64,36 @@ internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner
         var step = definition.Steps["run"];
         var job = new Card
         {
-            Id = runId, Title = spec.Name, Base = "", Branch = "", Stage = step.Id, Tool = spec.Cli, TeamRuns = remote,
+            Id = runId, Title = spec.Name, Base = "", Branch = "", Stage = step.Id, Tool = spec.Cli,
+            TeamRuns = spec.Execution is "team" or "remote", StartedBy = target?.Owner,
             BoardVersions = new() { [key] = version }, Workflow = new() { Workspace = key },
-            Worktree = Path.Combine(store.JobDirectory(runId), "workspace")
         };
-        Directory.CreateDirectory(job.Worktree);
-        File.WriteAllText(Path.Combine(store.JobDirectory(runId), "feature.md"), spec.Name);
-        await store.Board.UpdateAsync(board => board.Jobs.Add(job), token);
-        try
-        {
-            if (remote) return new(await RunRemoteAsync(new(definition, job, step, store, key), running, token));
-            var runner = new CardRunner(store, testRunner ?? new AgentCli(spec.Cli, processes), processes, _ => { }, Limit);
-            return new(Report(await runner.RunTakenStepAsync(key, definition, job, step, token)));
-        }
-        finally
-        {
-            await store.Board.UpdateAsync(board => board.Jobs.RemoveAll(card => card.Id == runId), CancellationToken.None);
-            Directory.Delete(store.JobDirectory(runId), recursive: true);
-        }
+        return new(definition, job, step, store, key);
     }
 
-    private async Task<string> RunRemoteAsync(StepWork work, Action running, CancellationToken token)
+    private CardRunner LocalRunner(BoardRuntime store, string cli)
+    {
+        var processes = new ProcessRunner();
+        if (testRunner == null && processes.Locate(cli) == null)
+            throw new InvalidOperationException($"Install {cli} on the dashboard host or choose another CLI.");
+        return new CardRunner(store, testRunner ?? new AgentCli(cli, processes), processes, _ => { }, Limit);
+    }
+
+    private async Task<string> RunRemoteAsync(StepWork work, AgentDispatch dispatch, Action<bool> setRunning, CancellationToken token)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var result = queue.RunAsync(work, lifetime.Token);
+        var result = queue.RunAgentAsync(work, dispatch, lifetime.Token);
         try
         {
-            while (!result.IsCompleted && !token.IsCancellationRequested && work.Store.Board.Find(work.Job.Id)?.Assignment?.LeaseId == null)
+            // A lease can expire and be taken again. Only persist transitions, without reading the board on every poll.
+            var running = false;
+            while (!result.IsCompleted && !token.IsCancellationRequested)
+            {
+                var leased = queue.HasActiveLease(work);
+                if (running != leased) setRunning(leased);
+                running = leased;
                 await Task.WhenAny(result, Task.Delay(500, token));
-            if (!result.IsCompleted && !token.IsCancellationRequested) running();
+            }
             return Report(await result);
         }
         finally
@@ -88,9 +122,11 @@ internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner
         {
             File.WriteAllText(Path.Combine(tmp, "board.yaml"),
                 $"id: {key}\nname: Agent\nstart: run\ncolumns:\n  - name: Run\n    steps: [./run.yaml]\n    triggers: [dashboard]\n  - name: Done\n    states: [done, failed, rejected]\n");
+            var access = document.Definition.Spec.Input == null ? "" : "    access: read-only\n";
             File.WriteAllText(Path.Combine(tmp, "run.yaml"),
-                $"id: run\nname: Run\nrepository: none\nagents:\n  - id: worker\n    instructions: ./AGENT.md\n    models: ['{document.Definition.Spec.Model}']\nroutes:\n  - outcome: completed\n    to: done\n");
-            File.WriteAllText(Path.Combine(tmp, "AGENT.md"), document.Markdown);
+                $"id: run\nname: Run\nrepository: none\nagents:\n  - id: worker\n    instructions: ./AGENT.md\n{access}    models: ['{document.Definition.Spec.Model}']\nroutes:\n  - outcome: completed\n    to: done\n");
+            File.WriteAllText(Path.Combine(tmp, "AGENT.md"), document.Definition.Spec.Task == "skillopt"
+                ? "Evaluate the supplied skill instructions using the installed SkillOpt tool." : document.Markdown);
             var version = BoardVersions.Hash(tmp);
             var path = Path.Combine(versions, version);
             try { Directory.Move(tmp, path); }

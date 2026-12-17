@@ -1189,6 +1189,10 @@ async function refreshDrawer() {
     showTab(open.tab, changesHtml(diff, 'dw') + (diff.files?.length ? '' : pullRequestLink(diff.url)))
     return
   }
+  if (open.tab === 'context') {
+    await CardContext.show(open, entry)
+    return
+  }
   if (open.tab === 'runs') {
     showTab(open.tab, runsTable(job, $('d-doc').clientWidth - 60, files, repo))
     if (open.journeyIndex != null) showJourneyDetail(open.journeyIndex, true)
@@ -1263,6 +1267,12 @@ function reportHeadline(text) {
   const at = lines.findIndex((l) => /^#+\s+Summary\b/i.test(l))
   const line = (at >= 0 ? lines.slice(at + 1) : lines).find((l) => !/^#|^```|^\||^[A-Z][A-Z_ ]*:\s*\S+$/.test(l)) || ''
   return line.replace(/^[-*]\s+|^\d+\.\s+/, '').replace(/\*\*|`/g, '')
+}
+// A reviewer may lead its Summary with a rating. Keep its label and colour in the report.
+function headlineHtml(line) {
+  const match = /^(🟢|🟡|🔴) (.{1,60}? (?:10(?:\.0)?|[0-9](?:\.\d)?)\/10)(?=\s|$)/u.exec(line)
+  if (!match) return esc(line)
+  return `<strong class="report-rating">${esc(match[0])}</strong>${esc(line.slice(match[0].length))}`
 }
 // A short summary excerpt of a report or note (its Summary section when present, otherwise its opening lines).
 function reportExcerpt(text, limit = 420) {
@@ -1394,7 +1404,7 @@ function reportItem(job, f, run, visit, texts) {
     : f.path === 'spec.md' ? specView(text, job)
     : `<div class="md">${markdown(text)}</div>`
   return `<details class="rp-entry" ${f.path === 'summary.md' ? 'open' : ''} data-file="${esc(f.path)}"><summary>${symbolHtml}${who}<span class="rp-side">${side}<span class="rp-chev">${svgLine('m9 18 6-6-6-6')}</span></span>
-    <p>${esc(text === null ? '' : reportHeadline(text))}</p></summary><div class="rp-body">${facts}${body}</div></details>`
+    <p>${headlineHtml(reportHeadline(text))}</p></summary><div class="rp-body">${facts}${body}</div></details>`
 }
 // ---- Changes: what a job does to the code --------------------------------------------------
 // A job has a change once a write step has finished, its branch was published, or it was merged.
@@ -1989,7 +1999,7 @@ function showJourneyDetail(index, pinned = false) {
           m.file ? `<button type="button" class="btn" data-file="${esc(m.file.path)}">Report</button>` : '',
           m.log ? `<button type="button" class="btn" data-log="${esc(m.log)}" data-title="${esc(m.name)}">Log</button>` : '',
         ].filter(Boolean).join('')
-        return `<li><b>${esc(m.name)}</b>${m.outcome ? `<span class="tag">${esc(m.outcome)}</span>` : ''}<span>${esc(summary)}</span>${links ? `<span class="jread-links">${links}</span>` : ''}</li>`
+        return `<li><b>${esc(m.name)}</b>${m.outcome ? `<span class="tag">${esc(m.outcome)}</span>` : ''}<span>${headlineHtml(summary)}</span>${links ? `<span class="jread-links">${links}</span>` : ''}</li>`
       }).join('')
       out.innerHTML = `${head}<ul class="jread-list">${rows}</ul>`
     }
@@ -2105,7 +2115,7 @@ function runsTable(job, width, files = [], repo = null) {
     <td>${n(sum('cacheReadTokens'))} / ${n(sum('cacheWriteTokens'))}</td><td>${n(sum('thinkingTokens'))}</td><td>${reported.reduce((t, s) => t + Number(s.turns || 0), 0)}</td>
     <td>${usd === null ? '—' : `$${usd.toFixed(4)}`}</td><td>${Math.round(totalMs / 1000)}s</td></tr>`
   const live = steps.filter((s) => s.status === 'running' && (s.recent || []).length)
-  return `${waitBanner}${tiles(job, points)}${journeyHtml(job, points, width, files, repo)}<h4 class="runs-h">Every agent and tool run</h4><table class="runs"><thead><tr><th>Step</th><th>Model</th><th>In</th><th>Out</th><th>Cache read / write</th><th>Thinking</th><th>Turns</th><th>Cost</th><th>Time</th></tr></thead>
+  return `${waitBanner}${tiles(job, points)}${journeyHtml(job, points, width, files, repo)}<h4 class="runs-h">Every agent and tool run ${handbookHelp('metrics')}</h4><table class="runs"><thead><tr><th>Step</th><th>Model</th><th>In</th><th>Out</th><th>Cache read / write</th><th>Thinking</th><th>Turns</th><th>Cost</th><th>Time</th></tr></thead>
     <tbody>${rows}${total}</tbody></table>
     <p class="runs-note">Tokens and cost are what each CLI reported. Claude reports exact USD; Copilot reports GitHub AI credits, shown at GitHub's $${CREDIT_USD} per credit${
       credited.length ? ` (${esc(credits(credited.reduce((t, s) => t + Number(s.credits), 0)))} for this job)` : ''}; an older Copilot CLI reports premium requests; Codex reports tokens only. Nothing here is estimated.</p>

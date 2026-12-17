@@ -1,0 +1,14 @@
+kind: Agent
+id: optimization-review
+spec:
+  name: AI Optimization Review
+  execution: personal
+  cli: codex
+  model: automatic
+  task: prompt
+  instructions: ./AGENT.md
+  input: card-metrics
+  schedule:
+    cron: "0 8 * * 1"
+    timeZone: UTC
+    enabled: false

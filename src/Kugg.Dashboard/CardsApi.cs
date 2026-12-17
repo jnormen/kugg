@@ -85,10 +85,12 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
         return AnswerResponse(refused, reply.Consult);
     }
 
-    internal (int, string, byte[]) Runners(string? boardId, string? job)
+    internal (int, string, byte[]) Runners(string? boardId, string? job, string? workspace = null)
     {
-        if (!externalRunnersOnly || steps is not RunnerQueue queue) return Text(404, "External runner mode required.");
-        if (boardId == null && job == null) return Json(queue.DashboardStatus(context.Index.VisibleWorkspaces));
+        if (steps is not RunnerQueue queue) return Text(404, "Runner queue unavailable.");
+        if (workspace != null && !context.Index.Workspaces().Any(ws => ws.Id == workspace)) return Text(404, "Workspace not found.");
+        if (boardId == null && job == null) return Json(queue.DashboardStatus(context.Index.VisibleWorkspaces, workspace));
+        if (!externalRunnersOnly) return Text(404, "External runner mode required.");
         if (context.FindBoard(boardId) is not { } board || string.IsNullOrWhiteSpace(job)) return Text(404, "Card not found.");
         return Json(new { Targets = queue.ResumeTargets(board, job) });
     }

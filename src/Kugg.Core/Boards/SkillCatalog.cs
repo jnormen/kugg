@@ -39,19 +39,18 @@ internal static class SkillCatalog
     public const string ExpertsFolder = "experts";
     public const string ConsultSkill = "workflow/consult";
 
+    public const int MaxSkillIdLength = 140;
+
     private static readonly Lock SeedGate = new();
     private static readonly Regex ReservedWindowsName = new(@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$", RegexOptions.IgnoreCase);
 
     /// <summary>True for <c>&lt;name&gt;</c> or <c>&lt;folder&gt;/&lt;name&gt;</c> where each segment is a valid ID.</summary>
     public static bool IsSkillId(string? id)
     {
-        if (string.IsNullOrWhiteSpace(id) || id.Length > 140) return false;
+        if (string.IsNullOrWhiteSpace(id) || id.Length > MaxSkillIdLength) return false;
         var parts = id.Split('/');
         return parts.Length is 1 or 2 && parts.All(p => BoardDefinition.IsId(p) && !ReservedWindowsName.IsMatch(p));
     }
-
-    public static bool IsFolderName(string? folder) =>
-        !string.IsNullOrWhiteSpace(folder) && folder.Length <= 60 && BoardDefinition.IsId(folder) && !ReservedWindowsName.IsMatch(folder);
 
     public static (string? Folder, string Name) SplitId(string id)
     {
@@ -62,7 +61,13 @@ internal static class SkillCatalog
     public static string CombineId(string? folder, string name) =>
         string.IsNullOrWhiteSpace(folder) ? name : $"{folder}/{name}";
 
-    /// <summary>Ensure Kugg's packaged global skills exist in <c>~/.kugg/skills/</c>. Never overwrites existing files.</summary>
+    internal static void RefreshGlobalSkills()
+    {
+        lock (SeedGate)
+            if (SkillPackage.Global.NeedsUpdate(HomeLayout.Skills)) SkillPackage.Global.Sync(HomeLayout.Skills);
+    }
+
+    /// <summary>Fill missing defaults on demand. Only server startup upgrades an existing global package.</summary>
     public static void EnsureGlobalSkills() => Seed(HomeLayout.Skills, KuggSkills.GlobalFiles());
 
     /// <summary>Copy packaged skills for a template import, preserving any local workspace overrides.</summary>
@@ -77,6 +82,7 @@ internal static class SkillCatalog
             {
                 var target = Path.Combine([root, .. file.RelativePath.Split('/')]);
                 if (File.Exists(target)) continue;
+                BoardFolders.CheckTarget(Path.GetDirectoryName(root)!, target);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 WriteAtomically(target, file.Content);
             }
@@ -102,53 +108,55 @@ internal static class SkillCatalog
         var root = new DirectoryInfo(skillsRoot);
         if (!root.Exists || root.Attributes.HasFlag(FileAttributes.ReparsePoint)) return entries;
 
-        foreach (var dir in root.EnumerateDirectories().OrderBy(d => d.Name, StringComparer.Ordinal))
+        foreach (var dir in SkillDirectories(root))
         {
-            if (dir.Attributes.HasFlag(FileAttributes.ReparsePoint) || !BoardDefinition.IsId(dir.Name)) continue;
             var direct = Path.Combine(dir.FullName, "SKILL.md");
             if (IsPlainFile(direct))
             {
-                entries.Add(ReadEntry(dir.Name, null, dir.Name, scope, dir.FullName, direct));
-                continue;
+                entries.Add(ReadEntry(dir, null, scope, direct));
+                continue; // Subdirectories of a flat skill contain companions.
             }
-            // Category folder: skills/<folder>/<skill>/SKILL.md
-            foreach (var child in dir.EnumerateDirectories().OrderBy(d => d.Name, StringComparer.Ordinal))
+            foreach (var child in SkillDirectories(dir))
             {
-                if (child.Attributes.HasFlag(FileAttributes.ReparsePoint) || !BoardDefinition.IsId(child.Name)) continue;
                 var nested = Path.Combine(child.FullName, "SKILL.md");
-                if (!IsPlainFile(nested)) continue;
-                var id = $"{dir.Name}/{child.Name}";
-                entries.Add(ReadEntry(id, dir.Name, child.Name, scope, child.FullName, nested));
+                if (IsPlainFile(nested)) entries.Add(ReadEntry(child, dir.Name, scope, nested));
             }
         }
         return entries;
     }
 
+    private static IEnumerable<DirectoryInfo> SkillDirectories(DirectoryInfo parent) =>
+        parent.EnumerateDirectories()
+            .Where(dir => !dir.Attributes.HasFlag(FileAttributes.ReparsePoint) && BoardDefinition.IsId(dir.Name))
+            .OrderBy(dir => dir.Name, StringComparer.Ordinal);
+
     /// <summary>All skills visible to a board (board overrides workspace, which overrides global).</summary>
     public static IReadOnlyDictionary<string, SkillEntry> VisibleForBoard(string boardFolder, string? workspaceFolder = null, bool includeGlobal = true)
     {
         if (includeGlobal) EnsureGlobalSkills();
-        var merged = new SortedDictionary<string, SkillEntry>(StringComparer.Ordinal);
-        if (includeGlobal)
-        {
-            foreach (var entry in ReadRoot(HomeLayout.Skills, GlobalScope))
-                merged[entry.Id] = entry;
-        }
         var ws = workspaceFolder ?? WorkspaceFolderForBoard(boardFolder);
-        if (ws != null)
-        {
-            foreach (var entry in ReadRoot(Path.Combine(ws, "skills"), WorkspaceScope))
-                merged[entry.Id] = entry;
-        }
-        foreach (var entry in ReadRoot(Path.Combine(boardFolder, "skills"), BoardScope))
+        return Merge(
+            global: includeGlobal ? ReadRoot(HomeLayout.Skills, GlobalScope) : [],
+            workspace: ws == null ? [] : ReadRoot(Path.Combine(ws, "skills"), WorkspaceScope),
+            board: ReadRoot(Path.Combine(boardFolder, "skills"), BoardScope));
+    }
+
+    internal static IReadOnlyDictionary<string, SkillEntry> Merge(
+        IEnumerable<SkillEntry> global, IEnumerable<SkillEntry> workspace, IEnumerable<SkillEntry> board)
+    {
+        var merged = new SortedDictionary<string, SkillEntry>(StringComparer.Ordinal);
+        foreach (var entry in global.Concat(workspace).Concat(board))
             merged[entry.Id] = entry;
         return merged;
     }
 
+    private static bool IsExpert(SkillEntry entry) =>
+        string.Equals(entry.Folder, ExpertsFolder, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Only the skills in the <c>experts/</c> folder visible to the board.</summary>
     public static IReadOnlyList<SkillEntry> ExpertsForBoard(string boardFolder, string? workspaceFolder = null, bool includeGlobal = true) =>
         [.. VisibleForBoard(boardFolder, workspaceFolder, includeGlobal).Values
-            .Where(s => string.Equals(s.Folder, ExpertsFolder, StringComparison.OrdinalIgnoreCase))
+            .Where(IsExpert)
             .OrderBy(s => s.Profile.Name ?? s.Name, StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>Resolve a skill ID (exact <c>folder/name</c> or flat <c>name</c>, falling back to an unambiguous short name).</summary>
@@ -180,32 +188,28 @@ internal static class SkillCatalog
     {
         var all = VisibleForBoard(definition.Folder);
         var needed = new HashSet<string>(StringComparer.Ordinal);
-        var queue = new Queue<string>();
-
+        var queue = new Queue<SkillEntry>();
         void Enqueue(string id)
         {
-            var resolved = ResolveInMap(id, all);
-            if (resolved != null && needed.Add(resolved.Id)) queue.Enqueue(resolved.Id);
+            var entry = ResolveInMap(id, all);
+            if (entry != null && needed.Add(entry.Id)) queue.Enqueue(entry);
         }
 
-        foreach (var step in definition.Steps.Values)
-            foreach (var member in step.Agents)
-            {
-                foreach (var skill in member.AssignedSkills()) Enqueue(skill);
-                foreach (var referenced in StepPrompts.ReferencedSkills(definition, member)) Enqueue(referenced);
-            }
-        foreach (var expert in all.Values.Where(s => string.Equals(s.Folder, ExpertsFolder, StringComparison.OrdinalIgnoreCase)))
-            Enqueue(expert.Id);
-        Enqueue(ConsultSkill);
-
-        while (queue.TryDequeue(out var id))
+        foreach (var id in SnapshotRoots(definition, all.Values)) Enqueue(id);
+        while (queue.TryDequeue(out var entry))
         {
-            var entry = all[id];
-            foreach (var dep in entry.Profile.Skills) Enqueue(dep);
+            foreach (var dependency in entry.Profile.Skills) Enqueue(dependency);
             var targetDir = Path.Combine([snapshotFolder, "skills", .. entry.Id.Split('/')]);
-            if (Directory.Exists(targetDir)) continue;
-            CopyDirectory(entry.Directory, targetDir);
+            if (!Directory.Exists(targetDir)) CopyDirectory(entry.Directory, targetDir);
         }
+    }
+
+    private static IEnumerable<string> SnapshotRoots(BoardDefinition definition, IEnumerable<SkillEntry> visible)
+    {
+        var members = definition.Steps.Values.SelectMany(step => step.Agents);
+        var assigned = members.SelectMany(member =>
+            member.AssignedSkills().Concat(StepPrompts.ReferencedSkills(definition, member)));
+        return assigned.Concat(visible.Where(IsExpert).Select(expert => expert.Id)).Append(ConsultSkill);
     }
 
     internal static SkillEntry? ResolveInMap(string skillId, IReadOnlyDictionary<string, SkillEntry> all)
@@ -219,19 +223,19 @@ internal static class SkillCatalog
         return null;
     }
 
-    private static SkillEntry ReadEntry(string id, string? folder, string name, string scope, string directory, string skillFile)
+    private static SkillEntry ReadEntry(DirectoryInfo directory, string? folder, string scope, string skillFile)
     {
         var text = BoardDefinition.ReadText(skillFile);
         SkillProfile profile;
         string? headerError = null;
         try { profile = SkillProfile.Parse(text); }
         catch (InvalidDataException e) { profile = new(null, null, null, [], null, null, [], [], text); headerError = e.Message; }
-        var files = Directory.EnumerateFiles(directory, "*", new EnumerationOptions
+        var files = Directory.EnumerateFiles(directory.FullName, "*", new EnumerationOptions
             { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false })
-            .Select(f => Path.GetRelativePath(directory, f).Replace('\\', '/'))
+            .Select(f => Path.GetRelativePath(directory.FullName, f).Replace('\\', '/'))
             .Order(StringComparer.Ordinal)
             .ToList();
-        return new(id, folder, name, scope, directory, skillFile, profile, files)
+        return new(CombineId(folder, directory.Name), folder, directory.Name, scope, directory.FullName, skillFile, profile, files)
         {
             HeaderError = headerError,
             HeaderLines = text.ReplaceLineEndings("\n").Count(c => c == '\n') - profile.Body.ReplaceLineEndings("\n").Count(c => c == '\n')

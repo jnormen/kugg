@@ -34,7 +34,12 @@ public sealed class InitCommand : AsyncCommand<InitSettings>
         var console = AnsiConsole.Console;
         if (settings.RefreshSkills)
         {
-            var skills = KuggMcpSetup.InstallFactorySkill(KuggConfig.DefaultHome, refresh: true);
+            var skills = FactoryLauncher.Apply(KuggConfig.DefaultHome, LauncherMode.Refresh);
+            if (skills.Count == 0)
+            {
+                KuggTheme.Info(console, "No /factory copies installed. Use kugg init --no-start to install without starting a server.");
+                return 0;
+            }
             WriteSection(console, "Global /factory skill", skills);
             return skills.All(s => s.Ok) ? 0 : 1;
         }
@@ -44,16 +49,20 @@ public sealed class InitCommand : AsyncCommand<InitSettings>
         var displayUrl = KuggConfig.DisplayUrl(serverUrl);
         if (!KuggTheme.InShell) KuggBanner.WriteCompact(console, displayUrl);
 
-        if (!settings.NoStart)
+        // A missing container engine or unreachable server must not block a launcher repair.
+        var installed = FactoryLauncher.Apply(KuggConfig.DefaultHome, LauncherMode.Install);
+        WriteSection(console, "1. Global /factory skill", installed);
+        if (settings.NoStart && settings.Server != null) KuggConfig.Save(config);
+        if (!settings.NoStart && await ServerCommand.SelectAsync(console, config, ct, save: settings.Server != null) != 0)
         {
-            if (await ServerCommand.SelectAsync(console, config, ct, save: settings.Server != null) != 0) return 1;
+            KuggTheme.Warn(console, "Server unavailable. MCP settings unchanged. Run kugg init --no-start to set up MCP offline.");
+            return 1;
         }
-        else if (settings.Server != null) KuggConfig.Save(config);
 
-        var report = await KuggMcpSetup.InstallAsync(explicitHttpUrl: settings.DirectHttp ? serverUrl : null, ct: ct);
-        WriteSection(console, "1. Global /factory skill", report.Skills);
+        var clients = await KuggMcpSetup.RegisterClientsAsync(KuggConfig.DefaultHome, settings.DirectHttp ? serverUrl : null, ct);
         console.WriteLine();
-        WriteSection(console, "2. MCP registration", report.McpClients);
+        WriteSection(console, "2. MCP registration", clients);
+        if (installed.Any(skill => !skill.Ok) || !clients.Any(client => client.Ok)) return 1;
 
         WriteNextSteps(console);
         return 0;

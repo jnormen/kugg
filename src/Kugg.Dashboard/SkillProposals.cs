@@ -28,11 +28,9 @@ internal static class SkillProposals
         ConfinedFile.ResolveTarget(Workspaces.SkillsFolder(ws), skill + "/" + SkillFile)
             ?? throw new InvalidDataException("Invalid skill path.");
 
-    internal const string TemplateWarning = "Every board in this workspace inherits its template. The next template update restores the packaged skills and replaces this change. Turn off Inherit template updates for a board to keep it.";
+    internal const string TemplateWarning = "The next template update will keep your edited file. You will need to merge future changes to that file yourself.";
 
-    /// <summary>True when a template update would put the packaged skills back: a workspace whose
-    /// boards all inherit has no instructions of its own to keep.</summary>
-    internal static bool RestoredByTemplate(WorkspaceInfo ws)
+    internal static bool InheritsSkills(WorkspaceInfo ws)
     {
         try
         {
@@ -55,6 +53,9 @@ internal static class SkillProposals
         var raw = File.ReadAllText(current.SkillFile);
         var (header, _) = FrontMatter.Split(raw);
         var body = Normal(proposal.Body) + "\n";
+        // A leading BOM would be consumed when the workspace reads SKILL.md again.
+        if (header == null && FrontMatter.Split(body.TrimStart('\uFEFF')).Yaml != null)
+            throw new InvalidOperationException("An optimizer may change instructions only. The suggestion adds a skill header.");
         var content = header == null ? body : $"---\n{header}\n---\n\n{body}";
         SkillProfile.Parse(content);
 
@@ -167,14 +168,23 @@ internal sealed class SkillProposalTools(BoardIndex index, AgentHost host)
 
             using var hold = Workspaces.Exclusive();
             var store = new AgentStore(ws);
-            // One optimizer per skill: a later request with another CLI or model updates it.
-            var existing = store.Ids().Contains(id) ? store.Get(id) : null;
-            if (existing is { Definition.Spec.Task: not "skillopt" })
-                throw new InvalidOperationException($"An agent named {id} already exists and is not an optimizer.");
-            if (existing?.Revision != document.Revision) store.Save(document, existing?.Revision, host.Clock.GetUtcNow());
+            SaveManualOptimizer(store, document, host.Clock.GetUtcNow());
             host.Scheduler().Start(ws, document, "mcp");
             return Describe(ws, id, store.State(id).Runs[0]);
         });
+
+    // An MCP request may change the CLI or model of a local one-off optimizer.
+    // The same generated ID can also belong to a user-configured agent.
+    internal static void SaveManualOptimizer(AgentStore store, AgentDocument document, DateTimeOffset now)
+    {
+        var id = document.Definition.Id;
+        var existing = store.Ids().Contains(id) ? store.Get(id) : null;
+        if (existing?.Revision == document.Revision) return;
+        if (existing?.Definition.Spec is { } saved && (saved.Skill != document.Definition.Spec.Skill ||
+            saved is not { Task: "skillopt", Execution: "local", Schedule: null }))
+            throw new InvalidOperationException($"Agent {id} has a separate configuration. Run it from Agents or use a different agent ID.");
+        store.Save(document, existing?.Revision, now);
+    }
 
     [McpServerTool(Name = "get_skill_optimization", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Follow an optimizer run: waits until it ends or the window elapses, then returns its status, its report with scores and proposed edits, and its suggestion when it made one. While status is running or queued, call again. Show a suggestion and any warning to the person before apply_skill_proposal.")]
@@ -204,7 +214,7 @@ internal sealed class SkillProposalTools(BoardIndex index, AgentHost host)
         run.Proposal == null ? null : Warning(ws));
 
     [McpServerTool(Name = "list_skill_proposals", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("The suggestions optimizer runs have made for skills in a workspace, newest first: the agent and run that made it, the skill, whether it is pending or applied, the run's report with scores and proposed edits, and the full proposed instructions, and a warning when a template update would replace an applied suggestion. Show the person the report and any warning before applying anything.")]
+    [Description("List workspace skill suggestions from optimizer runs, newest first. Each includes the agent, run, skill, status, report, proposed instructions and any notice about merging future template changes. Show the person the report and any notice before applying anything.")]
     public IReadOnlyList<SkillProposalSummary> ListSkillProposals(
         [Description("The workspace's ID from list_workspaces.")] string workspace) =>
         McpErrors.Explained(() =>
@@ -248,7 +258,7 @@ internal sealed class SkillProposalTools(BoardIndex index, AgentHost host)
                 changed.Started, changed.Report ?? "", changed.Proposal.Body, Warning(ws));
         });
 
-    private static string? Warning(WorkspaceInfo ws) => SkillProposals.RestoredByTemplate(ws) ? SkillProposals.TemplateWarning : null;
+    private static string? Warning(WorkspaceInfo ws) => SkillProposals.InheritsSkills(ws) ? SkillProposals.TemplateWarning : null;
 
     private WorkspaceInfo Find(string workspace)
     {

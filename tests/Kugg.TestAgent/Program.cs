@@ -128,6 +128,8 @@ switch (role)
         Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("Verify: inspection"), "Builder lacks the acceptance criterion");
         if (stagedReview && PreviousOutcome("approver") == "CHANGES")
             File.WriteAllText("greeting.txt", "Hello revised greeting.\n");
+        else if (stagedReview && PreviousOutcome("health") == "CHANGES")
+            File.WriteAllText("greeting.txt", "Hello reviewed greeting.\n");
         else if (enterprise && PreviousOutcome("code") == "CHANGES")
         {
             Require(prompt.Contains("original baseline and regression test"), "Rework lost the original acceptance rules");
@@ -254,8 +256,23 @@ switch (role)
         }
         report = "Read the feature.";
         break;
+    case "map-reader":
+        ReadEvent(1);
+        Console.WriteLine("""{"type":"item.completed","item":{"id":"read-1","type":"mcp_tool_call","status":"completed"}}""");
+        ReadEvent(2);
+        Console.WriteLine("""{"type":"item.completed","item":{"type":"file_change","changes":[{"path":"docs/README.md"}]}}""");
+        Console.WriteLine("""{"type":"turn.completed","usage":{"input_tokens":88,"cached_input_tokens":50,"output_tokens":12}}""");
+        report = "Mapped the greeting.";
+        break;
     case "handoff-agent":
         report = $"Read card: {title}. Completed {Path.GetFileName(visit)}.";
+        break;
+    case "worker" when title.StartsWith("{\"since\"", StringComparison.Ordinal):
+        var sample = JsonSerializer.Deserialize<JsonElement>(title).GetProperty("cards")[0];
+        Require(sample.GetProperty("totalTokens").GetInt64() == 100 && sample.GetProperty("verifiedDelivery").GetBoolean(), "Missing measured delivery");
+        var observed = sample.GetProperty("latestAttempts")[0].GetProperty("observed");
+        var repeated = observed.GetProperty("repeatedBeforeFirstWrite").GetInt32();
+        report = $"Scripted example · {sample.GetProperty("board")} #{sample.GetProperty("number")}\n\nContext · {repeated} repeated project file before the first write.\n\nCheck whether the two reads cover different ranges. Compare similar cards before changing the instructions.";
         break;
     case "worker":
         report = $"Completed {title}.";
@@ -282,14 +299,17 @@ switch (role)
         report = "Second report.";
         break;
     default:
-        string[] reviewers = enterprise ? ["security", "code", "test", "observability"] :
-            ["security", "code", "test", "observability", "accessibility"];
+        string[] reviewers = enterprise ? ["security", "code", "test", "observability", "health"] :
+            ["security", "code", "test", "observability", "health", "accessibility"];
         Require(reviewers.Contains(role), $"Unexpected test agent {role}");
         File.WriteAllText(Path.Combine(visit, role + ".started"), "");
         await WaitUntilAsync(() => reviewers.All(r => File.Exists(Path.Combine(visit, r + ".started"))), 20);
         var correction = role == "code" && title == "Missing enterprise greeting" && !File.Exists("docs/review.md");
-        Outcome(correction ? "CHANGES" : "PASS");
-        report = correction ? "Document the regression test." : "Reviewed.";
+        var healthRepair = role == "health" && stagedReview && File.ReadAllText("greeting.txt").Trim() == $"Hello {title}";
+        Outcome(correction || healthRepair ? "CHANGES" : "PASS");
+        report = healthRepair ? "## Summary\n🟡 **Code Health 8.5/10** · Correct the greeting."
+            : role == "health" ? "## Summary\n🟢 **Code Health 10.0/10** · No confirmed findings."
+            : correction ? "Document the regression test." : "Reviewed.";
         break;
 }
 File.WriteAllText(output, report);

@@ -11,7 +11,9 @@ Check which reviewers were required for that impact and which actually reported 
 ## How it works
 
 ```text
-Check scope and evidence on the current revision
+Check scope and evidence on the current source and target
+├─ Unknown target → ASK
+├─ Conflict or missing mandatory integration checks without an enforcing queue → CHANGES
 ├─ Fixable defect, scope error or invalid required proof → CHANGES
 ├─ Unclear impact, access, risk dispute or owner decision → ASK
 └─ Apply the highest risk and all human review rules
@@ -22,7 +24,7 @@ Check scope and evidence on the current revision
       ├─ Required reviewer unknown or action unclear → ASK
       └─ Required review pending → request or reply once if assigned
          └─ Confirmed pending decision → WAITING
-Recheck evidence, decisions and HEAD → APPROVED only if complete
+Recheck both revisions, evidence and decisions → APPROVED only if complete
 ```
 
 ## Examples
@@ -42,6 +44,8 @@ If reviewers disagree about whether a helper changes the amount charged, trace i
 Trusted project guidelines can raise risk or require a person for additional operations such as closing a payroll period. A change cannot exempt itself by editing those rules. A database migration needs human review even when reverting the code appears easy because changed data can persist.
 
 ## Technical detail
+
+For example, one job can remove an API while another adds a caller in a different file. Both jobs may pass alone. When the target has moved ahead, verify the combined revision or the provider queue that will check it. Record both commit IDs so the merger can detect a later change.
 
 Compare the published head and local revision against the latest required checks, applicable mutation results, acceptance and each assigned review. List the IDs, results and any missing evidence or permitted omissions. High and critical risk also require an executed independent scenario and negative control. Owner approval cannot waive mandatory failures. The owner gets the risk, the reason and the exact revision to review. For a hosted pull request, the report includes its link.
 

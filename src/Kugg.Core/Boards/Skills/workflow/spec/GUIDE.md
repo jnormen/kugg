@@ -2,6 +2,8 @@
 
 Specification turns a request into a short agreement about what someone must be able to do and how they will know it worked.
 
+For code changes, use the AI-native code guideline when assigned to identify the entry point, affected contracts and a focused check.
+
 ## What it uses
 
 The request, intake report, project constraints, nearby implementation and decisions already made by the owner.

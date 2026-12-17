@@ -64,6 +64,7 @@
     <dt>Status</dt><dd>Under development</dd>
     <dt>Source code</dt><dd><a href="https://github.com/jnormen/kugg" target="_blank" rel="noopener">Kugg on GitHub</a></dd>
     <dt>Server version</dt><dd id="about-version"></dd>
+    <dt>Updates</dt><dd><a href="/guide/wiki/release-notes" target="_blank" rel="noopener">Release notes</a></dd>
     <dt>Server address</dt><dd id="about-address"></dd>
     <dt>Environment</dt><dd id="about-environment"></dd>
     <dt>Execution</dt><dd id="about-runner"></dd>
@@ -77,6 +78,7 @@
     <a href="#view-insights" data-monitor="insights" title="Insights">Insights</a>
     <span class="rail-divider" aria-hidden="true"></span>
     <a href="#view-agents" data-monitor="agents" title="Agents">Agents</a>
+    <a href="#view-runners" data-monitor="runners" title="Runners">Runners</a>
     <a href="#view-skills" data-monitor="skills" title="Skills">Skills</a>
     <a href="#view-memory" data-monitor="memory" title="Memory">Memory</a>
     <span class="rail-divider" aria-hidden="true"></span>
@@ -182,6 +184,7 @@
     <button class="d-tab" role="tab" data-tab="conversation" aria-selected="false"><i data-action-icon="conversation"></i>Conversation<span class="count" id="d-waiting" hidden></span></button>
     <button class="d-tab" role="tab" data-tab="reports" aria-selected="false">Reports</button>
     <button class="d-tab" role="tab" data-tab="changes" aria-selected="false">Changes</button>
+    <button class="d-tab" role="tab" data-tab="context" aria-selected="false">Context</button>
     <button class="d-tab" role="tab" data-tab="runs" aria-selected="false">Runs &amp; cost</button>
     <button class="d-tab" role="tab" data-tab="timeline" aria-selected="false">Timeline</button>
   </div>
@@ -218,7 +221,7 @@
       typeof Element.prototype.replaceChildren === 'function' && window.CSS && typeof CSS.escape === 'function') {
     document.body.replaceChild(shell.content, statusMessage)
     var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-evaluations.js', '/dashboard-quality.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
-      '/board-editor.js', '/dashboard-agents.js', '/signalr.min.js', '/dashboard.js']
+      '/board-editor.js', '/dashboard-agents.js', '/dashboard-context.js', '/signalr.min.js', '/dashboard.js']
     scripts.forEach(function (src) {
       var script = document.createElement('script')
       script.async = false

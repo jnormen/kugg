@@ -437,7 +437,7 @@ function cardFieldForm(type, f) {
     ${shell ? '' : field('Format', f.type, v => { f.type = v }, {options:[['text','Text'],['markdown','Markdown'],['scenarios','Acceptance scenarios']]})}
     ${field('Description for the agent', f.description, v => { f.description = v }, {rows:3})}
     ${field('Instruction file', f.instructions, v => { f.instructions = orNull(v) }, {mono:true, placeholder:'./card-types/scenarios.md'})}
-    ${shell ? '' : field('Icon', f.icon || '', v => { f.icon = orNull(v) }, {options:iconOptions(f.icon), glyph:f.icon})}
+    ${shell ? '' : iconField(f.icon, v => { f.icon = orNull(v) })}
     ${assignment}`
 }
 
@@ -644,10 +644,11 @@ function stepCard(id, column, bad) {
 const skipRoute = step => step.routes.find(route => route.outcome === step.whenDisabled) || (step.routes.length === 1 ? step.routes[0] : null)
 
 // The step's own icon when it names one, else the icon its members share, else its column's.
-const stepIconOf = (step, column) => step.marker?.icon || sharedIconOf(step, column)
-const sharedIconOf = (step, column) => {
-  const icons = step.agents.map(m => memberIcon(m))
-  return new Set(icons).size === 1 ? icons[0] : column.icon || 'reviewer'
+const stepIconOf = (step, column) => step.marker?.icon || inheritedStepIcon(step, column).fallback
+const inheritedStepIcon = (step, column) => {
+  const icons = step.agents.map(memberIcon)
+  if (new Set(icons).size === 1) return {fallback: icons[0], source: 'from members'}
+  return column.icon ? {fallback: column.icon, source: 'from column'} : {fallback: 'reviewer', source: 'default'}
 }
 // A member by its ID and primary skill.
 function memberLabel(member) {
@@ -812,7 +813,7 @@ function colorOptions(current) {
   }
   return options
 }
-function field(label, value, set, {type = 'text', hint = '', options = null, list = '', mono = false, rows = 0, placeholder = '', commit = false, color = false, inherited, glyph = undefined} = {}) {
+function field(label, value, set, {type = 'text', hint = '', options = null, list = '', mono = false, rows = 0, placeholder = '', commit = false, color = false, inherited} = {}) {
   const n = formFields.push(set) - 1, id = 'be-f' + n
   const attrs = `id="${id}" data-f="${n}"${commit ? ' data-commit' : ''}${placeholder ? ` placeholder="${esc(placeholder)}"` : ''}${hint ? ` aria-describedby="${id}-hint"` : ''}`
   const control = type === 'checkbox' ? `<input type="checkbox" ${attrs} ${value ? 'checked' : ''}>`
@@ -824,17 +825,77 @@ function field(label, value, set, {type = 'text', hint = '', options = null, lis
     const picker = `<input type="color" data-f="${n}"${reset ? ` data-inherited="${esc(inherited)}"` : ''} class="${value ? '' : 'unset'}" value="${hexOf(value || inherited)}" aria-label="Pick ${esc(label.toLowerCase())}" title="Pick a custom colour">`
     return `<div class="be-field"><span><label for="${id}">${esc(label)}</label></span><span class="be-swatch">${picker}${control}${reset}</span><small id="${id}-hint">${esc(hint)}</small></div>`
   }
-  const shown = glyph === undefined ? control : `<span class="be-swatch"><i class="be-glyph" title="Shown">${configuredIcon(glyph)}</i>${control}</span>`
   return type === 'checkbox'
     ? `<label class="be-check">${control} ${esc(label)}${hint ? `<small id="${id}-hint">${esc(hint)}</small>` : ''}</label>`
-    : `<label class="be-field" for="${id}"><span>${esc(label)}</span>${shown}${hint ? `<small id="${id}-hint">${esc(hint)}</small>` : ''}</label>`
+    : `<label class="be-field" for="${id}"><span>${esc(label)}</span>${control}${hint ? `<small id="${id}-hint">${esc(hint)}</small>` : ''}</label>`
 }
 function act(label, run, {symbol = '', tone = '', title = ''} = {}) {
   const n = formActions.push(run) - 1
   return `<button type="button" class="btn ${tone}" data-a="${n}"${title ? ` title="${esc(title)}" aria-label="${esc(title)}"` : ''}>${symbol ? actionIcon(symbol) : ''}${label ? `<span>${esc(label)}</span>` : ''}</button>`
 }
-// The empty choice names the icon shown without one, and where that icon comes from.
-const iconOptions = (current, shown = '', from = '') => [['', shown ? `${shown} (${from})` : 'none'], ...Object.keys(ICON).map(name => [name, name]), ...(current && !Object.hasOwn(ICON, current) ? [[current, current]] : [])]
+function iconField(value, set, {fallback = '', source = '', hint = ''} = {}) {
+  const current = value || ''
+  const caption = name => name || (fallback ? `${fallback} (${source})` : 'None')
+  const preview = name => `<span aria-hidden="true">${configuredIcon(name || fallback) || '—'}</span><span>${esc(caption(name))}</span>`
+  const n = formActions.push(() => {
+    const opener = $('be-icon-' + n)
+    const names = Object.keys(ICON).sort()
+    if (current && !Object.hasOwn(ICON, current)) names.unshift(current)
+    const dialog = document.createElement('dialog')
+    dialog.className = 'skill-editor be-icons'
+    dialog.setAttribute('aria-labelledby', 'be-icon-title')
+    dialog.innerHTML = `<div class="help-heading"><h2 id="be-icon-title">Choose an icon</h2>
+      <button type="button" class="icon-btn" aria-label="Cancel">${actionIcon('close')}</button></div>
+      <input type="search" aria-label="Search icons" placeholder="Search icons" autocomplete="off">
+      <div class="be-icon-grid">${['', ...names].map(name =>
+        `<button type="button" data-icon-value="${esc(name)}" aria-pressed="${current === name}"${current === name ? ' autofocus' : ''}>${preview(name)}</button>`).join('')}</div>
+      <p class="metric-note" role="status" hidden>No matching icons.</p>`
+    const search = dialog.querySelector('input')
+    const grid = dialog.querySelector('.be-icon-grid')
+    const visible = () => [...grid.querySelectorAll('button:not([hidden])')]
+    search.oninput = () => {
+      const term = search.value.trim().toLowerCase().replaceAll(' ', '_')
+      for (const button of grid.children)
+        button.hidden = !caption(button.dataset.iconValue).toLowerCase().replaceAll(' ', '_').includes(term)
+      dialog.querySelector('[role=status]').hidden = visible().length > 0
+      grid.scrollTop = 0
+    }
+    dialog.onkeydown = event => {
+      const buttons = visible()
+      if (!buttons.length) return
+      const index = buttons.indexOf(event.target)
+      if (event.target === search) {
+        if (event.key === 'Enter') { event.preventDefault(); buttons[0].click() }
+        if (event.key === 'ArrowDown') { event.preventDefault(); buttons[0].focus() }
+      } else if (index >= 0) {
+        const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length
+        const next = {ArrowLeft:index-1, ArrowRight:index+1, ArrowUp:index-columns, ArrowDown:index+columns, Home:0, End:buttons.length-1}
+        if (!Object.hasOwn(next, event.key)) return
+        event.preventDefault()
+        if (event.key === 'ArrowUp' && index < columns) search.focus()
+        else buttons[next[event.key]]?.focus()
+      }
+    }
+    dialog.onclick = event => {
+      const button = event.target.closest('button')
+      if (!button) return
+      const name = button.dataset.iconValue
+      dialog.close()
+      if (opener.isConnected && name !== undefined && name !== current) {
+        opener.focus({preventScroll:true})
+        set(name)
+        changed({inspector:true})
+      }
+    }
+    dialog.onclose = () => dialog.remove()
+    document.body.append(dialog)
+    dialog.showModal()
+  }) - 1
+  return `<div class="be-field"><span id="be-icon-label-${n}">Icon</span>
+    <button type="button" id="be-icon-${n}" class="be-icon-choice" data-a="${n}" aria-haspopup="dialog"
+      aria-labelledby="be-icon-label-${n} be-icon-${n}">${preview(current)}${actionIcon('down')}</button>
+    ${hint ? `<small>${esc(hint)}</small>` : ''}</div>`
+}
 
 // What had the focus, so a redraw can give it back: a field or button by its number, else the heading.
 function focusKey(host) {
@@ -960,7 +1021,7 @@ function columnForm(index) {
     ${field('Description', column.description, v => { column.description = orNull(v) }, {hint: 'Under the column name on the board.'})}
     ${!column.states.length ? triggerFields(column) : ''}
     <h3 class="be-h">Appearance</h3>
-    <div class="be-row">${field('Icon', column.icon || '', v => { column.icon = orNull(v) }, {options: iconOptions(column.icon)})}
+    <div class="be-row">${iconField(column.icon, v => { column.icon = orNull(v) })}
       ${field('Icon colour', column.color || '', v => { column.color = orNull(v) }, {options: colorOptions(column.color), color: true, hint: 'Theme colours adapt to light and dark mode. Click the swatch for a custom colour.'})}</div>
     ${field('Background', column.background, v => { column.background = orNull(v) }, {color: true, inherited: editor.model.color ?? '', placeholder: 'inherit', hint: 'Inherit uses the board’s colour and follows any changes to it.'})}
     ${field('Text when empty', column.emptyText, v => { column.emptyText = orNull(v) })}
@@ -1023,9 +1084,11 @@ function stepForm(step) {
     ${field('Repository', step.repository, v => { step.repository = v }, {options: [['none', 'None'], ['optional', 'Optional'], ['required', 'Required']], hint: 'None uses the card folder. Optional uses Git if the card already has a repository. Required pauses to ask when one is missing.'})}
     ${field('Keep published branch', step.retainBranch !== false, on => { step.retainBranch = on }, {type: 'checkbox', hint: 'On by default. Once a step keeps the remote branch, later steps cannot allow deletion. Turn off only for disposable branches.'})}
     ${step.disabled && step.routes.length > 1 ? field('While off, cards follow', step.whenDisabled || '', v => { step.whenDisabled = orNull(v); changed() }, {options: [...(step.routes.some(r => r.outcome === step.whenDisabled) ? [] : [['', 'choose an outcome']]), ...step.routes.filter(r => r.outcome).map(r => [r.outcome, `${r.outcome} → ${destinationName(r.to)}`])], hint: 'The card moves on as if the step had returned this outcome.'}) : ''}
-    ${field('Icon', step.marker?.icon || '', v => { const icon = orNull(v), label = step.marker?.label ?? null
+    ${iconField(step.marker?.icon, v => { const icon = orNull(v), label = step.marker?.label ?? null
       // A marker needs a label: one made here for its icon is labelled with the step's ID, and goes when it has neither.
-      step.marker = icon || label ? {label: label ?? step.id, icon} : null }, {options: iconOptions(step.marker?.icon, sharedIconOf(step, column), step.agents.length && new Set(step.agents.map(m => memberIcon(m))).size === 1 ? 'its members\' icon' : 'its column\'s icon'), glyph: stepIconOf(step, column), hint: 'Drawn on the step\'s card and on its outcomes.'})}
+      step.marker = icon || label ? {label: label ?? step.id, icon} : null }, {
+        ...inheritedStepIcon(step, column),
+        hint: 'Drawn on the step’s card and on its outcomes.'})}
     <div class="be-row">${field('Default models for this step', step.models.join(', '), v => { step.models = csv(v) }, {mono: true, placeholder: 'Use the card’s starting model', hint: 'Agents inherit this list unless they set their own. First model, then fallbacks in order.'})}
       ${field('Default effort', step.effort || '', v => { step.effort = orNull(v) }, {options: [['', 'CLI default'], ['low', 'low'], ['medium', 'medium'], ['high', 'high'], ['max', 'max']], hint: 'Reasoning effort passed to Claude, Codex or Copilot when supported.'})}</div>
     ${step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? '<p class="metric-note">The explicit ASK route handles questions for this step.</p>' : resumeField(step)}
@@ -1077,7 +1140,7 @@ function memberForm(step, member, index) {
     ${field('Models', member.models.join(', '), v => { member.models = csv(v) }, {mono: true, placeholder: modelHint, hint: 'First choice, followed by fallbacks in order.'})}
     ${taskField(member, 'Extra instructions', step.id + '-' + memberId(member), 'Optional local instructions read alongside the skill.')}
     ${pickList('Supporting skills', 'Skill', editor.choices.skills, member.skills, list => { member.skills = list }, step.id)}
-    ${field('Icon', member.icon || '', v => { member.icon = orNull(v) }, {options: iconOptions(member.icon, profile?.icon || 'reviewer', profile?.icon ? 'from skill' : 'default'), glyph: memberIcon(member)})}</div>`
+    ${iconField(member.icon, v => { member.icon = orNull(v) }, {fallback: profile?.icon || 'reviewer', source: profile?.icon ? 'from skill' : 'default'})}</div>`
 }
 
 // The models a member runs on when it names none: the step's, else the card's.

@@ -17,7 +17,8 @@ internal sealed record RunnerQueueSnapshot(bool ExternalRunnersOnly, IReadOnlyLi
     IReadOnlyList<QueuedStepInfo> QueuedSteps, int PendingCleanups);
 
 internal sealed record RunnerInfo(string Runner, bool Online, bool Polling, bool Team, bool CanPublish,
-    IReadOnlyList<string> Clis, IReadOnlyList<string> Owners, IReadOnlyList<string> Repositories, DateTimeOffset LastSeen, bool RecoveryEnabled);
+    IReadOnlyList<string> Clis, IReadOnlyList<string> Owners, IReadOnlyList<string> Repositories, DateTimeOffset LastSeen, bool RecoveryEnabled,
+    int? Capacity = null, bool SkillOpt = false);
 
 internal sealed record QueuedStepInfo(string AssignmentId, string Board, string Card, string Step, string StepName,
     bool Leased, int Attempt, string WaitingFor, DateTimeOffset OfferedAt, DateTimeOffset? LeaseExpiresAt, int MatchingOnlineRunners);

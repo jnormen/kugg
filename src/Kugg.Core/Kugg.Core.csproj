@@ -30,8 +30,11 @@
          workspace edits its own copy. -->
     <EmbeddedResource Include="Boards\Template\**\*.yaml;Boards\Template\**\*.yml" LogicalName="BoardTemplate/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="Boards\Compatibility.json" LogicalName="BoardCompatibility.json" />
+    <EmbeddedResource Include="Boards\LegacySkills.json" LogicalName="LegacySkills.json" />
+    <EmbeddedResource Include="Engine\skillopt.py" LogicalName="Kugg.Engine.skillopt.py" />
     <EmbeddedResource Include="Boards\Frontend\*.yaml" LogicalName="FrontendMembers/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Boards\Enterprise\*.yaml" LogicalName="EnterpriseTemplate/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Boards\Enterprise\Agents\**\agent.yaml;Boards\Enterprise\Agents\**\AGENT.md" WithCulture="false" LogicalName="AgentExamples/enterprise/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="Boards\Template\**\*.md" LogicalName="BoardAsset/dark-factory/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\docs\factory.schema.yaml" LogicalName="BoardAsset/dark-factory/step-reference.yaml" />
   </ItemGroup>

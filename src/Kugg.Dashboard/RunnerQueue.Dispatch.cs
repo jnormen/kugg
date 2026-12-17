@@ -130,6 +130,11 @@ internal sealed partial class RunnerQueue
     {
         var usesRepository = waiting.Work.UsesRepository;
         if (!runner.Allows(waiting.Work.Store.WorkspaceId) || !RunnerMatching.MayTake(runner, job, usesRepository)) return false;
+        // A scheduled personal assignment stays pinned across lease loss. A card resume targets only its first grant.
+        if (waiting.Agent?.Personal is { } personal &&
+            (runner.Team || string.IsNullOrWhiteSpace(runner.Home) || Target(runner).Id != personal.Id)) return false;
+        if (waiting.Agent?.Optimization is { } optimization && (!runner.SkillOpt ||
+            runner.Repositories?.Contains(optimization.Repository, StringComparer.OrdinalIgnoreCase) != true)) return false;
         if (waiting.Attempt == 0 && waiting.RunnerId is { } id && (!CanTarget(runner, job, usesRepository) || Target(runner).Id != id)) return false;
         if (!CanRecover(job, runner) && !File.Exists(RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id))) return false;
         if (!usesRepository || runner.CanPublish) return true;
@@ -210,6 +215,7 @@ internal sealed partial class RunnerQueue
             [.. waiting.Work.Step.Agents.Select(member => member.Id)], attempt, lease, (int)Lease.TotalSeconds, job.Tool, job.Repo)
         {
             UsesRepository = waiting.Work.UsesRepository,
+            Optimization = waiting.Agent?.Optimization,
             SharesCardStore = Shares(input.Runner.Home),
             RecoveryEnabled = waiting.RecoveryKeyId != null && input.Prepared == null,
             Recovery = input.Recovery,

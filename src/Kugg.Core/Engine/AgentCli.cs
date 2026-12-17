@@ -17,6 +17,7 @@ public sealed record AgentRunOptions
     public required string PromptFile { get; init; }
 
     public required string WorkingDirectory { get; init; }
+    public bool UsesRepository { get; init; } = true;
 
     /// <summary>The path of the run's log files, without an extension.</summary>
     public required string LogBase { get; init; }
@@ -100,16 +101,18 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
     /// charged without them knowing.</summary>
     public static readonly IReadOnlyList<string> ApiKeyVariables =
     [
-        "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_FOUNDRY_API_KEY",
         "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
         "OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY",
     ];
 
-    // Both the help probe and normal invocation run outside the server/runner trust boundary.
+    // Filter at the first child process. Python helpers can start agent CLIs of their own.
     // Configuration keys are case insensitive even on hosts with case-sensitive environments.
     internal static string[] PrivateVariables() =>
-        [.. ApiKeyVariables, "KUGG_TOKEN_FILE", "Identity__ClientSecret", .. Environment.GetEnvironmentVariables().Keys.Cast<string>()
+        [.. ApiKeyVariables, "KUGG_TOKEN_FILE", "KUGG_LOCAL_SESSION", "Identity__ClientSecret", .. Environment.GetEnvironmentVariables().Keys.Cast<string>()
             .Where(name => name.StartsWith("OTEL_EXPORTER_OTLP_", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("ConnectionStrings__", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("ConnectionStrings:", StringComparison.OrdinalIgnoreCase)
                 || name.Equals("Identity__ClientSecret", StringComparison.OrdinalIgnoreCase)
                 || name.Equals("Identity:ClientSecret", StringComparison.OrdinalIgnoreCase))];
 
@@ -215,6 +218,8 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
             (_options, _stream, _run, _flush, _timer) = (options, stream, run, flush, timer);
             if (Path.GetDirectoryName(options.LogBase) is { Length: > 0 } logs)
                 Directory.CreateDirectory(logs);
+            _stream.Trace = new(options.WorkingDirectory, run.DefinitionRoot,
+                Path.GetDirectoryName(Path.GetDirectoryName(options.LogBase)), options.UsesRepository);
             _raw = new StreamWriter(options.LogBase + ".jsonl", append: true) { AutoFlush = true };
             _log = new StreamWriter(options.LogBase + ".log", append: true) { AutoFlush = true };
         }
@@ -253,6 +258,7 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
             {
                 _closed = true; // Ignore late lines from a killed CLI.
                 _stream.Finish(_run);
+                _run.Context = _stream.Trace?.Save(_options.LogBase, _run.Started);
                 _run.Ended = DateTimeOffset.Now;
                 _run.DurationMs ??= (long)(_run.Ended.Value - _run.Started).TotalMilliseconds;
             }
@@ -299,6 +305,8 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
             lock (_gate)
             {
                 _closed = true;
+                // Cancellation can leave RunAsync before Finish. Keep the interrupted attempt separate.
+                _run.Context ??= _stream.Trace?.Save(_options.LogBase, _run.Started);
                 _raw.Dispose();
                 _log.Dispose();
             }
@@ -363,12 +371,10 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
     internal static string ToolArguments(string cli, string? help, IReadOnlyList<string> allowed, bool report, bool lean)
     {
         if (!lean && allowed.Count == 0) return "";
-        InvalidOperationException Unsupported(string requirement) =>
-            new($"{cli} cannot enforce the required tool policy ({requirement}). Check the installed CLI, agentTools and the skill's tools list.");
+        var flags = help?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [];
         void Require(string flag)
         {
-            if (help == null || !help.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Contains(flag))
-                throw Unsupported(flag);
+            if (!flags.Contains(flag)) throw Unsupported(cli, flag);
         }
         switch (cli)
         {
@@ -381,26 +387,33 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
             case "copilot":
                 Require("--available-tools");
                 Require("--disable-builtin-mcps");
-                string Map(string name) => name.ToLowerInvariant() switch
-                {
-                    "read" => "view",
-                    "write" => "create",
-                    "edit" => "edit",
-                    "bash" => OperatingSystem.IsWindows() ? "powershell" : "bash",
-                    "glob" => "glob",
-                    "grep" => "grep",
-                    "webfetch" => "web_fetch",
-                    _ => throw Unsupported(name),
-                };
-                IReadOnlyList<string> names = allowed.Count > 0 ? allowed : ["Read", "Write", "Edit", "Bash", "Glob", "Grep", "WebFetch"];
-                var tools = names.Select(Map).ToList();
-                if (report) tools.Add("create");
-                return "--disable-builtin-mcps --available-tools " + string.Join(" ", tools.Distinct());
+                return "--disable-builtin-mcps --available-tools " + EffectiveCopilotTools(allowed, report);
             case "codex" when !lean:
                 return "";
             default:
-                throw Unsupported("lean");
+                throw Unsupported(cli, "lean");
         }
+    }
+
+    private static InvalidOperationException Unsupported(string cli, string requirement) =>
+        new($"{cli} cannot enforce the required tool policy ({requirement}). Check the installed CLI, agentTools and the skill's tools list.");
+
+    private static string EffectiveCopilotTools(IReadOnlyList<string> allowed, bool report)
+    {
+        if (allowed.Count == 0) allowed = ["Read", "Write", "Edit", "Bash", "Glob", "Grep", "WebFetch"];
+        var tools = allowed.Select(name => name.ToLowerInvariant() switch
+        {
+            "read" => "view",
+            "write" => "create",
+            "edit" => "edit",
+            "bash" => OperatingSystem.IsWindows() ? "powershell" : "bash",
+            "glob" => "glob",
+            "grep" => "grep",
+            "webfetch" => "web_fetch",
+            _ => throw Unsupported("copilot", name),
+        });
+        if (report) tools = tools.Append("create");
+        return string.Join(" ", tools.Distinct());
     }
 
     /// <summary>Tools passed to Claude's <c>--tools</c>. When a Markdown subagent declares an allowlist
@@ -462,9 +475,12 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
     {
         if (model is not null && !Boards.BoardDefinition.ModelId(model))
             throw new ArgumentException("Invalid model ID.", nameof(model));
-        var modelOption = model is null ? ""
-            : Boards.BoardDefinition.IsAutomaticModel(model) ? (tool == "copilot" ? " --model auto" : "")
-            : $" --model {model}";
+        var modelOption = model switch
+        {
+            null => "",
+            _ when Boards.BoardDefinition.IsAutomaticModel(model) => tool == "copilot" ? " --model auto" : "",
+            _ => $" --model {model}"
+        };
         var effortOption = string.IsNullOrWhiteSpace(effortArguments) ? "" : $" {effortArguments.Trim()}";
         var copilotTools = leanArguments.Length == 0 ? "--allow-all" : leanArguments + " --allow-all-tools";
         var quoted = $"\"{instruction}\"";

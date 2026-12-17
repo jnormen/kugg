@@ -25,6 +25,33 @@ public sealed class YamlLintTests : IDisposable
     }
 
     [Fact]
+    public void RepositoryLintFindsAllWorkspacesWithoutPublishingOrReadingUnrelatedRootYaml()
+    {
+        var root = _folder.CreateSubdirectory(".kugg/workspaces");
+        var first = root.CreateSubdirectory("customer support");
+        var second = root.CreateSubdirectory("shipping");
+        File.WriteAllText(Path.Combine(_folder.FullName, "pipeline.yaml"), "not: a workspace");
+        var firstManifest = Path.Combine(first.FullName, "workspace.yaml");
+        var secondManifest = Path.Combine(second.FullName, "settings.yml");
+        File.WriteAllText(firstManifest, Examples()[0]);
+        File.WriteAllText(secondManifest, "kind: Workspace\nboards: [broken");
+        Assert.Contains("settings.yml", Check(false));
+        File.WriteAllText(secondManifest, Examples()[0]);
+        Check(true);
+        Check(true, firstManifest);
+        Assert.Empty(first.GetDirectories());
+        Assert.Empty(second.GetDirectories());
+    }
+
+    [Fact]
+    public void EmptyFolderExplainsWhatToLintWithoutCreatingAWorkspace()
+    {
+        var error = Check(false);
+        Assert.Contains("kugg lint", error);
+        Assert.Empty(_folder.GetFileSystemInfos());
+    }
+
+    [Fact]
     public void HandbookExamplesPassWithoutPublishingAndLoadOnRefresh()
     {
         var examples = Examples();
@@ -43,6 +70,7 @@ public sealed class YamlLintTests : IDisposable
         Assert.Contains("AGENT.md", Check(false, path));
         File.WriteAllText(Path.Combine(agent.FullName, "AGENT.md"), "Summarize yesterday's support requests.");
         Check(true, path);
+        Check(true, agent.FullName);
     }
 
     [Theory]

@@ -190,6 +190,8 @@ An agent on a board is a model started by the engine with no person at the keybo
 
 For a card created in **Jobs**, use **Copy CLI command** in the agent CLI you want to run it with. That CLI must support the model preferences configured on the step or member. To start from an editor chat connected to Kugg, use `/factory`. It calls the server over MCP. The worker starts the agent process, so the chat can close while the card runs.
 
+**Which updates reach my computer?** Workspace inheritance follows the selected templates on the server. The `/factory` launcher belongs to your local chat client. A global CLI update refreshes installed copies. Some older installations have a valid guide receipt but no launcher receipt. Kugg saves the old launcher beside it as a unique `.bak` file before migrating it. A modified file with an existing receipt stays in place. If `kugg status` reports an unrecognized or edited copy, review the file first. Explicit `kugg init` saves a backup before replacing it and registers MCP. Use `kugg init --no-start` if the server is offline. Restart the chat session and check for a project-local override.
+
 A workspace lists available repositories. A card can carry one repository and base branch across steps, restarts and board handoffs. The saved definition of each enabled step determines whether it uses Git. Set **Repository** on the step in the editor.
 
 Only Step documents accept `repository`. Before upgrading a factory that sets it on a Board, move the value to each step that relied on it and remove the Board field. Finish any active jobs using that Board format before upgrading. Their saved versions are immutable. Use the [upgrade check](runners.md#check-before-upgrading) to identify them. The editor omits the default `required` setting when saving steps.
@@ -309,7 +311,9 @@ In the standalone Dark Factory template, a new card enters **Intake**. Intake se
 
 Acceptance and Bug Factory's Verify choose a review scope for the entire change **after** verifying the requirements on the tested commit. Previous evidence sets a minimum risk. Missing mandatory proof sends work back for correction.
 
-| Outcome | When it applies | Who reviews |
+Every scope includes an independent **Code Health** reviewer alongside the change reviewers below. It checks all committed production and test code, including older debt. See [the review guide](../src/Kugg.Core/Boards/Skills/review/repository-health/GUIDE.md). The reviewer uses Python 3.9+ to calculate the score and create a Markdown report. Below 10/10 the card returns to Implementation and Tests & scans. Incomplete evidence requires an owner decision. An exact 10 clears only this reviewer.
+
+| Outcome | When it applies | Change reviewers |
 | --- | --- | --- |
 | `ROUTINE` | Contained, reversible work with ordinary risk and no specialist requirement | One reviewer checks behaviour, callers and regression coverage. |
 | `SYSTEMS` | Risk confined to storage, concurrency, retries, recovery or a compatible API change in one subsystem, with a successful independent challenge and negative control | Two reviewers separately check design and failure coverage. |
@@ -334,9 +338,9 @@ flowchart TD
     Mutation -->|FAIL| Build
     Mutation -->|PASS or UNMEASURED| Acceptance
     Acceptance -->|CHANGES| Build
-    Acceptance -->|ROUTINE| Change["Change review · one reviewer"]
-    Acceptance -->|SYSTEMS| Systems["Systems review · two reviewers"]
-    Acceptance -->|PASS| Review["Full review"]
+    Acceptance -->|ROUTINE| Change["Change review + Code Health"]
+    Acceptance -->|SYSTEMS| Systems["Systems review + Code Health"]
+    Acceptance -->|PASS| Review["Full review + Code Health"]
     Change -->|BROADEN| Review
     Systems -->|BROADEN| Review
     Change -->|CHANGES| Build
@@ -387,7 +391,7 @@ With `create_card`, `take_over_card`, `wait_card`, `answer_card`, `resume_card` 
 
 ## What do I configure in YAML?
 
-Open **Handbook → Edit YAML by hand** for a complete workspace and examples of all nine document kinds. Run `kugg lint .` inside the workspace folder or pass its path. To check a standalone agent, pass its `agent.yaml` path instead. The command checks local files without publishing or starting the server. It exits with 0 on success or 1 on a failed check. Correct the first reported problem, repeat the check and restart the server to reload your files.
+Open **Handbook → Edit YAML by hand** for a complete workspace and examples of all nine document kinds. Run `kugg lint .` inside the workspace folder or pass its folder or `workspace.yaml` path. From a repository root the command checks workspaces in `.kugg/workspaces/`. To check a standalone agent, pass its `agent.yaml` or a folder where that is the only YAML file. The command checks local files without publishing or starting the server. It exits with 0 on success or 1 on a failed check. Correct the first reported problem, repeat the check and restart the server to reload your files.
 
 If a workspace fails to load, look for the warning on the Workspaces page or in **Settings → Overview**. Fix the original YAML file. A generated path such as `./steps/triage.yaml` refers to the Step document with ID `triage`. Keep `repository` inside the Step spec. A Board spec containing that key fails validation.
 
@@ -452,7 +456,7 @@ The shortcuts are `kugg dashboard https://kugg.example.internal` and `kugg dashb
 
 Select the version beside **Kugg** to open **About Kugg**. Check the server address and version before comparing two dashboards. **External runners only** means a separate runner must pick up the work. **Built-in runner enabled** means this server can also run jobs itself. The number in the header belongs to the server. Check your installed CLI separately with `kugg --version`.
 
-Run `kugg init` to install or refresh the bundled `/factory` chat skill and configure MCP. The container stores cards in a named volume. Existing native workspaces stay on disk and need a separate migration. For storage and native access, see [Architecture](architecture.md#the-server-in-a-container). Use `kugg down` to stop the local CLI server. Boards and cards stay on disk.
+Run `kugg init` from any folder to install the bundled `/factory` chat skill and configure MCP. The launcher installs before the server check. Use `kugg init --no-start` to configure MCP offline. Explicit setup backs up changed files it cannot verify. Automatic refresh preserves local edits and backs up a legacy launcher when only its guide has a valid receipt. The container stores cards in a named volume. Existing native workspaces stay on disk and need a separate migration. For storage and native access, see [Architecture](architecture.md#the-server-in-a-container). Use `kugg down` to stop the local CLI server. Boards and cards stay on disk.
 
 Open `http://localhost:5171/` unless you chose another port. Each workspace owns its boards. Two workspaces can use the same board key. For example, `demo-workspace/dark-factory` and `support/dark-factory` identify different boards. Use the full ID in CLI commands and MCP calls. A local workspace created empty stays empty until you add a board.
 
@@ -505,7 +509,9 @@ Under **New workspace › Start with**, choose **Enterprise** for the three-boar
 
 **Settings › Overview** shows **Inherited** or **Independent** on every board. In **Edit workspace**, uncheck a board to keep its current version. For example, uncheck **Bug Factory** to customize it while **Orchestrator** and **Dark Factory** still receive updates. Clear **Inherit template updates** to keep all boards as they are. When you change templates, **Save workspace** installs the selected boards immediately and refreshes the list. Confirm replacements before saving. Boards outside the new template stay independent. Check handoffs when customizing one part of a shared workflow.
 
-Boards you add yourself stay independent. When every board inherits, a changed board template also refreshes the packaged workspace skills. If a board is independent, Kugg keeps existing shared skills and adds missing defaults. Additional skills, saved decisions, repository registrations, cards, reports and board history stay in place.
+Boards you add yourself stay independent. When every board inherits, Kugg checks packaged skills and guidelines at startup even if no board changed. In a workspace with both inherited and independent boards, Kugg adds missing defaults and keeps existing shared files. Board memory, additional skills, repository registrations, cards, reports and history stay in place.
+
+The server checks global skills separately. Both global and fully inherited skill folders use `.kugg-package.json` to record the previous package's SHA-256 hashes. Keep it with the skills when moving a workspace. Kugg replaces or removes a file only when it matches the previous package. It preserves added files and local edits, including applied suggestions. Missing packaged files are restored. Older installations without a receipt keep unknown versions and adopt recognized defaults. Inherited board YAML still follows the replacement rules above.
 
 ### Startup and storage
 
@@ -987,13 +993,16 @@ When several boards are visible, columns with the same name share a lane. The fi
 
 Start the dashboard with `kugg start` and open the gallery to see each icon beside its exact YAML name. If you chose another port, open `/icons` on that port. [Browse the icon gallery](http://localhost:5171/icons).
 
-The same icon names and emoji work in three places.
+In the editor, click **Icon** to see the symbols and their names. Search by name or use the arrow keys and press Enter to select. Press Escape to cancel. The first option clears the override and shows the inherited icon and its source when one applies.
+
+The same icon names and emoji work in these places.
 
 | Where | YAML field | Example |
 | --- | --- | --- |
 | Column heading | `icon` in the column’s YAML | `icon: review` |
 | Card progress line | `marker` in a step file | `marker: { label: check, icon: "🔎" }` |
 | Agent status | `icon` on an entry in a step's `agents` list | `icon: context` |
+| Card field | `icon` on a field in a card type | `icon: ui` |
 
 **Approval · 2/3** shows the step's position among the enabled steps of the current column. Each appears once in column order. Hover over an icon for its name and status. **Members** shows the participants in the current step when it has several. Columns that only hold states have no step icons. Open **Reports** for all visits, including repeated work.
 
@@ -1025,7 +1034,13 @@ These guides describe the shipped defaults. For your board’s copy, open **Skil
 
 Choose **Agents → New agent** in a workspace. Write the task and the expected report in `AGENT.md`. Pick the CLI and model, or use `automatic` for the CLI default. Switch between **Settings** and **YAML** to inspect or edit the definition. Save, then choose **Run now**. **History** shows the last ten runs and their reports, up to 32,000 characters per report.
 
-The agent runs a single task in a separate working directory without a repository checkout. It can use the tools and credentials available to its CLI. A separate working directory provides no operating system sandbox. Use trusted instructions. Local means the machine hosting the dashboard. Remote sends the instructions to a compatible external `kugg-runner --team` through the usual queue, with leases, heartbeats and report validation. A remote task waits in **Queued** until that runner connects. The one-hour limit includes queue time. Stop an active task on the server that started it.
+In **Agents → Edit → Run on**, choose where the task runs. Use trusted instructions. A separate working directory gives the CLI access to the tools and credentials of the execution host and provides no operating system sandbox.
+
+- **Personal runner** uses one of your online runners with the chosen CLI. If several match, choose **Machine**. The optional YAML field `runner` stores its routing ID. A manual run resolves the machine when you start it. Check the machine name when confirming a run or schedule. If the selection changes before saving, refresh Agents and confirm again. If that machine disconnects, scheduled work waits for it. To move the schedule, edit and confirm it again.
+- **Team runner** queues the task for any compatible team worker in this workspace. Existing prompt agents with `execution: remote` keep this behavior. The editor saves `execution: team`.
+- **Local server** runs directly on the dashboard host when local execution is available.
+
+Open **Runners** to see who is online, which agents and card steps are running in this workspace and what is queued. Check the CLI and the runner type if nothing matches. Direct local agent runs appear in **Agents → History**. The one-hour limit includes queue time. Stop an active task on the server that started it.
 
 Kugg keeps `agent.yaml`, `AGENT.md` and local run state in the directory shown under Agents, below `workspaces/.agents/` in Kugg's home folder. Keep Agent documents separate from board YAML. A checkout alone cannot enable unattended execution. If you edit the files on disk, open the editor and save again to authorize the changed schedule. Disconnecting a repo workspace pauses its schedules.
 
@@ -1048,6 +1063,18 @@ spec:
 Omit `schedule` for a manual agent. The five cron fields are minute, hour, day of month, month and weekday. This example means 08:00 Monday through Friday in Stockholm. The editor previews the next occurrence in the browser's time zone. Kugg uses Cronos, including its daylight-saving behavior and its requirement that both day fields match if both are constrained.
 
 Enabling a schedule keeps a local background dashboard running after tabs close. The server checks every ten seconds. An occurrence that overlaps another run of the agent or is at least one minute late is skipped. A stopped server or sleeping computer cannot start agents. Restart the server to resume future schedules. A process interruption is recorded and the unfinished task is never automatically replayed. A manual run leaves the schedule unchanged.
+
+### Review workspace card metrics
+
+Enterprise includes **AI Optimization Review** under **Agents**. New copies use **Personal runner** by default. Existing configurations stay unchanged. Its Monday 08:00 UTC schedule starts paused. Choose **Edit** to inspect the instructions, CLI and model. Choose **Run now** and confirm to try one report without enabling the schedule. Read **History**. To repeat it, select **Edit → Enable unattended runs**, save and confirm. **Delete** removes the agent and its history from the list. Template refreshes preserve your edits and deletion on this host.
+
+Any prompt agent can select **Include workspace card metrics** (`input: card-metrics`). Kugg puts a JSON summary in `feature.md` in the run folder. It selects up to 20 cards closed in the past 30 days with recorded attempts, newest first. Each card includes totals and up to six recent attempts. The input lists eligible and included counts because a size limit can shorten the sample. No eligible cards means no model call. A new run can cover the same cards again.
+
+The selected CLI, model provider and the selected runner can receive card numbers, dates, types, board, version, step, member, model and assigned skill IDs, repository group numbers, quality, cost, token and tool counts. The summary omits titles, file paths, file contents, prompts and transcripts. Missing measurements are unknown. A missing trace can leave file counts unavailable even when tokens are known. Check truncated traces and opaque shell calls on the card. Model calls can incur charges.
+
+The example asks for up to three experiments covering code, skills, workflow or context. Check cited cards and alternative explanations before creating a follow-up. For example, two reads before a write might cover different ranges. Compare similar cards after one change and check first pass yield and rework alongside tokens per verified delivery. The report alone changes no code or instructions. [SkillOpt](#optimize-a-skill) uses separate CLI sessions.
+
+Choose **Draft improvement card** in the report to open an editable request when the workspace accepts dashboard cards. Keep one experiment, check the board and repository, then create the card yourself. The action leaves any existing draft intact.
 
 ### Check a skill
 
@@ -1074,19 +1101,21 @@ Kugg’s GitHub Actions workflow scans the packaged skills in a separate advisor
 
 From **Skills → Quality → Optimize**, Kugg opens an agent form for the selected version. Choose the repository, session source, CLI and model. **Save & run** asks for confirmation before reading sessions. **Save agent** saves the configuration for later. Review reports and proposed text in **Agents → History**. Board copies and global copies overridden by the workspace cannot be targeted here. Opening the form, checking files and viewing estimates never start an optimization.
 
-To start from an agent CLI instead, open **Insights → Optimize** or **Agents → Optimize**. Install Microsoft SkillOpt Sleep on the dashboard host using **Install SkillOpt** or `kugg skillopt install`. This creates an isolated Python environment under Kugg's tools directory and downloads a tested release and dependencies from PyPI. Python 3.10+ with venv is needed only for this feature. No separate daemon is needed. Interactive `kugg` checks PyPI at most daily after installation. `kugg update` and `kugg skillopt check` request a fresh check. Use `kugg skillopt update` to install the version supported by this Kugg build. A newer upstream release waits for a compatible Kugg version.
+To start from an agent CLI on a local dashboard, open **Insights → Optimize** or **Agents → Optimize**. Install Microsoft SkillOpt Sleep on the dashboard host using **Install SkillOpt** or `kugg skillopt install`. This creates an isolated Python environment under Kugg's tools directory and downloads a tested release and dependencies from PyPI. Python 3.10+ with venv is needed only for this feature. No separate daemon is needed. Interactive `kugg` checks PyPI at most daily after installation. `kugg update` and `kugg skillopt check` request a fresh check. Use `kugg skillopt update` to install the version supported by this Kugg build. A newer upstream release waits for a compatible Kugg version.
 
 Choose the skill. Kugg words a request for your agent CLI, for example `/factory optimize the skill workflow/spec in workspace demo-workspace`. Copy it into Claude Code, Codex or Copilot CLI. `/factory` tells you what the run reads and may cost, starts one run over MCP with the CLI your session uses, shows what it suggests and asks before it changes the skill. The board knows nothing about CLIs: the one that asks is the one that evaluates.
 
-To run an optimizer unattended, choose **Run on a schedule…**. That sets up a local Agent with `task: skillopt`, `repository` (absolute checkout path), `skill` (for example `workflow/spec`) and `source` (`codex` or `claude`) in place of `instructions`, with a CLI and model of its own. It can use the same schedule as a prompt agent. A run started from the CLI appears under **Agents** too, as `optimize-<skill>`. A workspace copy of a skill takes precedence over a global one.
+To configure an optimizer in **Agents**, use **Optimize** and, on a local dashboard, **Run on a schedule…**. You can leave the schedule off. The agent uses `task: skillopt`, `repository`, `skill` (for example `workflow/spec`) and `source` (`codex` or `claude`) in place of `instructions`. A workspace copy of a skill takes precedence over a global one.
 
-**Review the data and cost before enabling runs.** SkillOpt 0.2.0 reads archived Codex sessions or Claude Code project history on this machine. Kugg selects the exact project directory, up to five recent sessions over 72 hours and up to four tasks per run. Sessions may include other work mentioned in the same conversation. Session excerpts, the skill body and project context such as `CLAUDE.md` may go to the model provider. These are CLI sessions, separate from Kugg's card metrics. Runs can incur multiple model calls, outside board cost limits. Repeated runs can analyze the same sessions.
+For **Personal** or **Team**, run `kugg skillopt install` on the intended runner host and start the updated runner with `KUGG_RUNNER_SKILLOPT=1`. Connect the repository there. Select the Git identity in the agent editor. Kugg matches a runner advertising that identity, SkillOpt and the CLI. Use **Personal** for sessions on a specific machine. **Team** reads sessions on whichever eligible worker takes the job. Local execution uses the absolute checkout path on the dashboard host. The direct MCP command runs locally and appears under **Agents** as `optimize-<skill>`. A manual MCP request cannot replace a scheduled agent or an agent assigned to a runner. If the ID is taken, open the existing agent in **Agents**.
+
+**Review the data and cost before enabling runs.** SkillOpt 0.2.0 reads archived Codex sessions or Claude Code project history on the execution host. Kugg selects the exact project directory, up to five recent sessions over 72 hours and up to four tasks per run. Sessions may include other work mentioned in the same conversation. Session excerpts, the skill body and project context such as `CLAUDE.md` may go to the model provider. These are CLI sessions, separate from Kugg's card metrics. Runs can incur multiple model calls, outside board cost limits. Repeated runs can analyze the same sessions.
 
 The optimizer compares proposed edits with the starting instructions. Open the run history to see the scores and proposed edits when available. With no usable history, a run can finish without a proposal. Treat all output as a suggestion. The optimizer receives a temporary copy of the skill body without the permissions header, and a run changes no skill.
 
 A run that proposes edits keeps the full proposed instructions with its report. In **Agents → History**, open **Proposed instructions** to read them and choose **Apply to this workspace**. Kugg writes them to the workspace's own copy of the skill and keeps the skill's header, so access, tools and models stay as declared. Global skills and other workspaces are not changed. **Undo** puts the skill back as it was. Kugg refuses to undo when you edited the skill after applying, and refuses to apply a suggestion made from instructions that have changed since: run the optimizer again. From an agent CLI, ask `/factory` for the suggestions: it lists them with `list_skill_proposals` and applies one after you agree.
 
-A workspace whose boards all inherit a template gets the packaged skills back at the next template update, which replaces an applied suggestion. Kugg says so before you apply. To keep the change, turn off **Inherit template updates** for at least one board.
+Applying a suggestion makes that skill file a local edit. Template updates keep it. Review and merge future upstream changes to that file yourself.
 
 ## Step and agent fields
 
@@ -1181,7 +1210,7 @@ Here, **Orchestrator** is selected, but the **Decision record** skill belongs to
 
 For a change on just one board, open the workspace skill, choose **Edit skill → Save to → New copy · Board** and check the board name and path. **Save copy** copies the entire skill folder, including companion files, and applies your edit to the new copy. **Cancel** leaves no copy. For a global skill with no workspace version, the editor defaults to a new workspace copy. To update an existing copy, select it under **Source** first. New jobs pick up changes when they snapshot the board.
 
-Template updates can replace files on a board that follows a template. When all boards follow templates, updates can also restore packaged workspace files. Turn off template updates for the relevant board before making long-lived changes. In a repository workspace, the generated `.boards/` directory is ignored by Git by default. Use workspace skills for changes you want to share through Git.
+Turn off template updates for a board before customizing its inherited YAML. Local skill edits and board-specific skill copies survive refreshes. In a repository workspace, the generated `.boards/` directory is ignored by Git by default. Use workspace skills for changes you want to share through Git.
 
 Choose **New skill** to select a destination and folder, or **Upload files** to import Markdown skills. To add a script or reference to an existing skill, open **Files** and choose **Upload file**. Uploads replace matching files. Select a companion file to edit or delete it. **Delete skill** removes the selected version and all its companion files after confirmation. A lower-priority version can then become active.
 
@@ -1595,6 +1624,18 @@ Names start with a lowercase ASCII letter and contain up to 40 lowercase letters
 
 The example PR skills use `pr.created` and `pr.linked` with the original opening time, `pr.human`, `pr.changes` or `pr.automatic` with `?`, and `pr.merged` or `pr.closed` with completion time. Review claims and timestamps come from the reporting agents. Verify important findings against the provider.
 
+### Inspect context on a card
+
+Open **Context** and choose all agent attempts or a single attempt. **Timeline** puts one file on each row. Expand it to see the agent, elapsed time and operation. A dot marks an observation. A bar spans the observed request and result, including waiting or buffering. Neither shows how long a model considered the file.
+
+Use **Files** to filter by path or source. Project files, card files, skills and board instructions have separate origins. **Assigned skills** lists the skills offered to the agent. Prompt sources contributed text at launch. A read request shows an attempt to open a path. None proves the agent followed the guidance. Check **Changes** for the actual Git diff.
+
+Use **Optimize** to inspect repeated reads and discovery before the first project write. Compare agents before changing guidance. Reading another range, checking a fix or performing an independent review may justify another read. Input tokens cover the whole attempt. Exact tokens per file or discovery phase are unavailable.
+
+Kugg saves a bounded activity log alongside each CLI log when the attempt ends. It records relative paths and timing without command text or file contents. Up to 2,048 observations fit within 500,000 bytes. Live, older, truncated or unavailable traces can have limited history. Simple shell reads and searches are inferred. Opaque commands may touch more files. Missing observations cannot demonstrate zero activity.
+
+The optional `guidelines/ai-native-code` skill covers eight principles for finding, changing and verifying a behaviour. The shipped template assigns it for specification, implementation and design review. In an existing customized board, assign the workspace guideline as a supporting skill where applicable. Compare similar cards before and after the change.
+
 ### Quality measurements
 
 Open a step in the board editor and expand **Quality measurements** on each route. For example, a failed test run or a review that requires fixes can use `measurement: { result: failed, rework: true }`. Classify the successful check as `passed`. Each visit contributes one chosen decision regardless of the number of reviewers or individual assertions. Skipped steps contribute none.
@@ -1604,6 +1645,10 @@ Open a step in the board editor and expand **Quality measurements** on each rout
 Trends group closed jobs by creation date in UTC or by board or version. Each measure shows its sample size. Failure averages require fully classified decisions and at least one check. First pass yield also requires a known delivery outcome and counts deliveries without a failed check or rework. Cost per delivery includes priced unsuccessful jobs in the numerator. Compare similar jobs and coverage across periods.
 
 Rework starts with the next visit and includes the next passing check on the same board and step. Owner requests run through the next decision at that step. Overlapping intervals count once per job. Time measures active runs. Cost uses reported prices for those attempts. Unresolved intervals and missing prices leave the corresponding totals unknown. These figures describe work in the interval, which can include unrelated work.
+
+**Verified delivery** uses a classified delivery with a passing last non-neutral check and no unresolved rework. It depends on what the board checks. Tokens and cost per verified delivery divide the totals for eligible closed jobs, including unsuccessful ones, by verified deliveries in the same sample. Missing token or price data excludes a job from that measure. Tokens include cache once. Rework tokens use the same visits as rework time.
+
+Compare by repository, card type or model set as well as board version. The model set labels requested fallbacks when a CLI reports no model. Observed read requests and searches include inferred commands and can include failed attempts. Compare opaque shell coverage alongside these counts. Time to first project write runs from the first agent start to the first observed project write without a reported failure, including intervening waits.
 
 ### Learning from card history
 

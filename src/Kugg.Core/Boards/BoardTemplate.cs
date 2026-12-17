@@ -8,6 +8,7 @@ internal static class BoardTemplate
     private const string Definitions = "BoardTemplate/";
     private const string Assets = "BoardAsset/";
     internal const string Enterprise = "enterprise";
+    internal const string Default = "dark-factory";
 
     /// <summary>Every file of the template: its path below the board folder, with <c>/</c> between
     /// the segments, and its text.</summary>
@@ -53,7 +54,7 @@ internal static class BoardTemplate
 
     public static IReadOnlyList<string> Ids { get; } = [.. Packaged.Where(f => f.Path == "board.yaml").Select(f => f.Board)];
 
-    public static IEnumerable<(string Path, string Text)> Files(string board = "dark-factory", string? displayName = null, bool frontend = false)
+    public static IEnumerable<(string Path, string Text)> Files(string board = Default, string? displayName = null, bool frontend = false)
     {
         var additions = frontend ? Read("FrontendMembers/").Where(f => f.Board == board).ToDictionary(f => f.Path, f => f.Text) : null;
         foreach (var file in Packaged.Where(f => f.Board == board))

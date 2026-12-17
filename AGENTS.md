@@ -55,6 +55,20 @@ run. Reviewers must reject template-dependent runtime decisions even when all
 template tests pass. Update the handbook's factory contract when the protocol
 changes.
 
+## Interpreting code health
+
+When reviewing Kugg's code health, report production code and tests separately.
+Compare the same responsibilities before and after, including moved code. Call
+out file splits because a file-based score can improve from regrouping alone.
+Keep the tool's original score visible. Judge changes by confirmed maintenance
+risks, regressions and coverage. A perfect score is not a release requirement.
+
+Check findings against their context. For example, a test with an injected HTTP
+handler can exercise the client without network access. A fixture spelling out
+expected wire values independently can catch a contract change. Explain these
+cases before dismissing a finding. Keep checks for unsafe writes, lost errors,
+blocking calls, complex decisions and real dependency cycles.
+
 ## Standalone build
 
 **Basic checks include the normal CI build and tests.** Before reporting any
@@ -84,15 +98,16 @@ the full browser suite or a second browser only with explicit approval. A dashbo
 does not trigger a full run. If a push requires outstanding deep checks, explain
 the requirement and get that choice before starting them. Keep all push gates.
 
-Run one local browser per platform. Use Playwright WebKit on macOS, installed Edge
-on Windows and stable Chrome on Linux. Never fetch Edge for a Mac check. If WebKit
+Run one local browser per platform. Run the Chromium suite once using stable Chrome
+on Windows and Linux. Use Playwright WebKit on macOS. If WebKit
 is missing, build Release and install it once with
 `pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install webkit`.
 The [test guide](README.md#run-the-tests) covers local setup and release checks.
 
-For approved deep testing, run `pwsh -NoProfile -File tools/check-kugg.ps1` for the
-full solution including all browser tests, also for dashboard changes. The five
-focused checks in `-BrowserSmoke` cover session recovery, live updates, editing,
+For approved deep testing, run `pwsh -NoProfile -File tools/check-ci.ps1 -FullBrowserTests`
+once. This covers the required CI checks and the full solution including all
+browser tests, also for dashboard changes. The five
+focused checks in `tools/check-kugg.ps1 -BrowserSmoke` cover session recovery, live updates, editing,
 uploads and diagram rendering. They never replace a required full run.
 In other shells use the same commands and selection as the script.
 

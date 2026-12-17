@@ -26,6 +26,9 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
@@ -37,6 +40,19 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '11.0.x'
+
+      - name: Check release note generation
+        run: python3 -B tools/test-release-notes.py
+
+      # Use one UTC date for the CLI and both server architectures, even on retries.
+      - &release-notes
+        name: Prepare the embedded release notes
+        if: github.repository == 'jnormen/kugg' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          python3 tools/release_notes.py "$KUGG_VERSION" "${created:0:10}"
 
       - name: Build Release including Aspire and test Kugg and dashboard
         env:
@@ -147,6 +163,9 @@ jobs:
     name: Server image (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
     strategy:
       matrix:
         include:
@@ -158,6 +177,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - *release-notes
       - name: Build and verify the server on native Linux
         env:
           ARCH: ${{ matrix.arch }}
@@ -274,6 +294,29 @@ jobs:
             echo 'kugg --version'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  release-notes:
+    needs: release
+    if: needs.release.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Archive only the notes from the published commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          published=$(gh release view "v$KUGG_VERSION" --json publishedAt --jq .publishedAt)
+          python3 tools/release_notes.py "$KUGG_VERSION" "${published:0:10}"
+          files=(docs/handbook/release-notes.html docs/release-notes.txt)
+          if git diff --quiet -- "${files[@]}"; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Archive release notes for v$KUGG_VERSION" -- "${files[@]}"
+          # A normal push from the released SHA refuses to overwrite a newer main.
+          git push origin HEAD:refs/heads/main
 
   feed:
     needs: release

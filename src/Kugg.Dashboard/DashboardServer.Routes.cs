@@ -38,6 +38,7 @@ public sealed partial class DashboardServer
         ["/dashboard-monitor.js"] = ("dashboard-monitor.js", "text/javascript"),
         ["/dashboard-evaluations.js"] = ("dashboard-evaluations.js", "text/javascript"),
         ["/dashboard-quality.js"] = ("dashboard-quality.js", "text/javascript"),
+        ["/dashboard-context.js"] = ("dashboard-context.js", "text/javascript"),
         ["/dashboard-signals.js"] = ("dashboard-signals.js", "text/javascript"),
         ["/board-editor.js"] = ("board-editor.js", "text/javascript"),
         ["/dashboard-tab.js"] = ("dashboard-tab.js", "text/javascript"),
@@ -53,9 +54,9 @@ public sealed partial class DashboardServer
         var connections = new ConnectionsApi(Context, OwnRunner && !AnyAddress);
         api.MapPost("/connections/{action}", async (HttpRequest request, string action) =>
             Result(await connections.ActionAsync(request, action, request.HttpContext.RequestAborted)));
-        var agents = new AgentsApi(Context, _scheduler!, RunnerClock, OwnRunner);
-        api.MapGet("/agents", async (string? workspace, bool? setup, CancellationToken aborted) =>
-            Result(await agents.ListAsync(workspace, setup == true, aborted)));
+        var agents = new AgentsApi(Context, _scheduler!, RunnerClock, OwnRunner, Queue);
+        api.MapGet("/agents", async (HttpContext http, string? workspace, bool? setup, CancellationToken aborted) =>
+            Result(await agents.ListAsync(workspace, setup == true, SharedIdentity.Starter(http), aborted)));
         api.MapPost("/agents/{action}", async (HttpRequest request, string action) =>
             Result(await agents.ActionAsync(request, action, token)));
         MapRunnerApi(api, token);
@@ -124,7 +125,7 @@ public sealed partial class DashboardServer
             OwnRunner, Container = Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") is "true" or "1",
             LocalSession = IngressHost == null ? LocalSession : null
         })));
-        api.MapGet("/runners", (string? board, string? job) => Result(CardsApi.Runners(board, job)));
+        api.MapGet("/runners", (string? board, string? job, string? workspace) => Result(CardsApi.Runners(board, job, workspace)));
         api.MapGet("/boards", async (long? revision, BoardsApi boards, BoardChanges changes, CancellationToken aborted) =>
             Result(await boards.SnapshotAsync(revision, changes, aborted)));
         api.MapGet("/card/wait", (HttpContext context) => CardWaitEndpoint.ServeWaitAsync(context, AgentCards, token));

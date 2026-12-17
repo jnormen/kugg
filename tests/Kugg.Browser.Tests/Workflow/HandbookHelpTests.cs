@@ -7,6 +7,30 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
     [Theory]
     [InlineData(390)]
     [InlineData(1440)]
+    public async Task AboutOpensDatedReleaseNotesWithoutLeavingTheDashboard(int width)
+    {
+        await using var context = await browser.NewContextAsync(width, width > 400);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-jobs");
+        await page.Locator("#server-version").ClickAsync();
+        var about = page.Locator("#about-kugg");
+        var notes = await context.RunAndWaitForPageAsync(() =>
+            about.GetByRole(AriaRole.Link, new() { Name = "Release notes" }).ClickAsync());
+        await Expect(notes.Locator("h1")).ToHaveTextAsync("Release notes");
+        await Expect(notes.Locator("#sections [aria-current]")).ToHaveTextAsync("Release notes");
+        var days = notes.Locator("article details:has(time)");
+        await Expect(days.First.Locator("h2").First).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^v\d+\.\d+\.\d+"));
+        await Expect(days.First.Locator("li").First).ToBeVisibleAsync();
+        await days.Last.Locator("summary").ClickAsync();
+        await Expect(days.Last.Locator("li").First).ToBeVisibleAsync();
+        await BrowserLayout.CheckAsync(notes, "Release notes");
+        await notes.CloseAsync();
+        await Expect(about).ToBeVisibleAsync();
+    }
+
+    [Theory]
+    [InlineData(390)]
+    [InlineData(1440)]
     public async Task BrokenWorkspaceLinksToYamlHelpAndLeavesOtherBoardsAccessible(int width)
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync(prepareHome: home =>
@@ -116,6 +140,22 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
     }
 
     [Fact]
+    public async Task MetricsGuideConnectsInsightsToTheCardAndPreservesScope()
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/guide/wiki/intro?scope=demo-workspace");
+        await page.Locator(".choices a[href*='/read-metrics']").ClickAsync();
+        await Expect(page.Locator("#read-metrics")).ToBeVisibleAsync();
+        await CheckTopicSizeAsync(page, "read-metrics");
+        await page.Locator("article details").EvaluateAllAsync("items => items.forEach(item => item.open = true)");
+        await BrowserLayout.CheckAsync(page, "read metrics", allSizes: true);
+        await page.Locator("article a[href*='/inspect-context-on-a-card']").ClickAsync();
+        await Expect(page.Locator("#inspect-context-on-a-card")).ToBeVisibleAsync();
+        Assert.EndsWith("/guide/wiki/inspect-context-on-a-card?scope=demo-workspace", page.Url);
+    }
+
+    [Fact]
     public async Task HandbookCatalogIncludesEachShippedGuideAndResolvesReferencesLocally()
     {
         await using var context = await browser.NewContextAsync();
@@ -187,7 +227,7 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         var seen = new HashSet<string>();
         foreach (var topic in new[] { "intro", "setup", "columns", "steps", "routes", "triggers", "connections",
-            "templates", "enterprise", "dark-factory", "optimize-flows", "evaluate-jobs", "yaml",
+            "templates", "enterprise", "dark-factory", "optimize-flows", "evaluate-jobs", "read-metrics", "yaml",
             "explore-your-own-flow", "start-a-card-from-jobs", "enterprise-demo",
             "edit-a-board-in-the-dashboard", "manage-workspace-triggers", "set-up-jira-cloud",
             "assign-skills-and-edit-their-source", "ask-an-agent-before-you-answer", "how-the-dark-factory-board-is-configured" })

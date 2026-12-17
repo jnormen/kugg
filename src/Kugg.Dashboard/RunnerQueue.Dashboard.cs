@@ -4,6 +4,9 @@ using Kugg.Engine;
 namespace Kugg.Dashboard;
 
 internal sealed record RunnerTarget(string Id, string Name);
+internal sealed record AgentDispatch(string Name, PersonalTarget? Personal, RunnerOptimization? Optimization);
+internal sealed record AgentMachine(string Id, string Name, IReadOnlyList<string> Clis, bool SkillOpt,
+    IReadOnlyList<string> Repositories);
 
 internal sealed partial class RunnerQueue
 {
@@ -31,25 +34,79 @@ internal sealed partial class RunnerQueue
         return new(id, $"{host} · {id[..6]}");
     }
 
-    internal object DashboardStatus(IReadOnlySet<string>? scope = null)
+    internal IReadOnlyList<AgentMachine> PersonalMachines(string workspace, string? owner, IReadOnlyList<string>? connected = null)
+    {
+        lock (_gate)
+            return [.. _presence.Snapshot(_clock.GetUtcNow()).OnlineCalls
+                .Where(call => call.Allows(workspace) && !call.Team && !string.IsNullOrWhiteSpace(call.Home) &&
+                    // Shared servers bind ownership to the verified identity.
+                    (owner == null ? call.AllowedWorkspaces == null : call.Owners?.Contains(owner, StringComparer.Ordinal) == true))
+                .Select(call => new AgentMachine(Target(call).Id, Target(call).Name, call.Clis ?? [], call.SkillOpt,
+                    call.SkillOpt && connected != null ? [.. connected.Intersect(call.Repositories ?? [], StringComparer.OrdinalIgnoreCase)] : []))
+                .OrderBy(m => m.Name)];
+    }
+
+    internal PersonalTarget? BindPersonal(string workspace, AgentSpec spec, string? owner)
+    {
+        if (spec.Execution != "personal") return null;
+        var choices = PersonalMachines(workspace, owner, spec.Repository == null ? null : [spec.Repository])
+            .Where(m => m.Clis.Contains(spec.Cli, StringComparer.OrdinalIgnoreCase) && (spec.Runner == null || m.Id == spec.Runner)
+                && (spec.Task != "skillopt" || m.Repositories.Count > 0)).ToList();
+        return choices.Count switch
+        {
+            1 => new(choices[0].Id, owner),
+            0 => throw new InvalidOperationException($"No matching personal runner online with {spec.Cli}. Check Runners and edit the agent."),
+            _ => throw new InvalidOperationException("Several personal runners match. Edit the agent and choose a machine.")
+        };
+    }
+
+    internal object DashboardStatus(IReadOnlySet<string>? scope = null, string? workspace = null)
     {
         lock (_gate)
         {
             var now = _clock.GetUtcNow();
-            var (runners, _) = _presence.Snapshot(now, scope);
-            var active = _waiting.Where(w => scope == null || w.Work.Store.WorkspaceId is { } ws && scope.Contains(ws))
-                .Where(w => w.Leased && w.Expires > now && !w.Stopped && !w.Done.Task.IsCompleted)
-                .Select(w => w.Runner?.Key).OfType<string>().ToLookup(key => key);
+            if (workspace != null && scope != null)
+                scope = scope.Where(id => id == workspace).ToHashSet(StringComparer.Ordinal);
+            var (runners, online) = _presence.Snapshot(now, scope, workspace);
+            var visible = _waiting.Where(item => item.VisibleTo(scope, workspace)).ToList();
+            var machines = runners.ToDictionary(r => (Target(r.Runner).Id, r.Team));
+            bool Active(Waiting item) => item.HasLease(now) && item.RunnerId != null;
+            var active = visible.Where(Active).ToLookup(item => (Id: item.RunnerId!, Team: item.Work.Job.TeamRuns));
+
+            // A busy runner may only pulse after restart. Show its durable grant until
+            // the next poll advertises capabilities. Never use a grant to match new work.
+            var keys = machines.Keys.Union(active.Select(group => group.Key));
             return new
             {
-                Runners = runners.Select(info => new
-                {
-                    Target(info.Runner).Name,
-                    info.Team, info.Online, info.Polling, info.LastSeen, info.Clis, info.RecoveryEnabled,
-                    Checkouts = info.Repositories.Count, Active = active[info.Runner].Count()
-                }).ToList()
+                Runners = keys.Select(Machine).ToList(),
+                Waiting = visible.Where(item => !Active(item))
+                    .Select(item => Describe(item, online.Count(call => CanRunAssignment(call, item, item.MatchHint ?? item.Work.Job)))).ToList()
             };
+
+            object Machine((string Id, bool Team) key)
+            {
+                var info = machines.GetValueOrDefault(key);
+                var tasks = active[key].ToList();
+                var latest = tasks.MaxBy(item => item.LastContact);
+                var seen = info?.LastSeen ?? latest?.LastContact ?? DateTimeOffset.MinValue;
+                return new
+                {
+                    Name = info != null ? Target(info.Runner).Name : latest?.RunnerName ?? "Runner",
+                    key.Team, Online = info?.Online ?? RunnerPresence.Recent(now, seen),
+                    Polling = info?.Polling ?? false, LastSeen = seen, Clis = info?.Clis ?? [],
+                    RecoveryEnabled = info?.RecoveryEnabled, Capacity = info?.Capacity, SkillOpt = info?.SkillOpt,
+                    Checkouts = scope == null ? info?.Repositories.Count : null,
+                    Active = tasks.Count, Tasks = tasks.Select(item => Describe(item, 0)).ToList()
+                };
+            }
         }
+
+        static object Describe(Waiting item, int matching) => new
+        {
+            Team = item.Work.Job.TeamRuns, Cli = item.Work.Job.Tool, item.Offered, Matching = matching,
+            Agent = item.Agent?.Name, Board = item.Agent == null ? item.Work.Job.Progress.Board : null,
+            Card = item.Agent == null ? item.Work.Job.Id : null, Step = item.Agent == null ? item.Work.Step.Name : null
+        };
     }
 
     internal IReadOnlyList<RunnerTarget> ResumeTargets(BoardSource board, string reference) =>

@@ -33,8 +33,10 @@ public sealed class RecoveryTests(BrowserFixture browser)
 
             var after = await WorkflowWorkspace.WaitForAsync(async () =>
             {
-                var job = Assert.Single((await workspace.BoardAsync("interrupted")).Jobs).Job;
-                return job.Stage == "act" ? null : job;
+                // The question can be visible before the runner releases the card. Only then
+                // can the stale request exercise revision checks and the next interruption start.
+                var current = Assert.Single((await workspace.BoardAsync("interrupted")).Jobs);
+                return current.Live || current.Job.Stage == "act" ? null : current.Job;
             }, $"interrupted card to process {action}");
             Assert.Equal(HttpStatusCode.Conflict, await Submit());
             Assert.Equal(before.Steps.Count + (action == "instructions" ? 1 : 0), after.Steps.Count);

@@ -4,6 +4,88 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Concurrent reviews raced to update origin/main
+
+Two cards fetched the newly merged base at once in separate worktrees of one clone. Git rejected the second tracking ref update because the first fetch had already advanced it. Avoid writing the shared FETCH_HEAD, retry a failed fetch naming its local tracking ref once and require success before checking the accepted commit. Never retry a push this way.
+
+## A card wait failed while Windows removed a contact file
+
+A poll during a board handoff saw <code>board.contacts</code> but Windows denied opening it until the last reader closed. Both poll paths retried I/O errors only. Use the same bounded read retries for Windows access denials and propagate persistent failures. Keep writers outside that retry loop.
+
+## An upgrade kept an untouched Merge skill
+
+The upgrade check against v0.2.72 found that the new release note instructions stayed out of an inherited workspace. The migration lacked both original Merge file hashes. For each changed skill file in the first release with receipts, record the LF-normalised hash from the last release without receipts. Verify that originals upgrade and local edits survive.
+
+## An approval test submitted both answers while the runner still held the card
+
+The revised specification appeared before the runner released its lease. Both the stale and current answers received 409. Keep the live flag when polling and wait for the newer question on an idle card before checking both responses.
+
+## Review setup overflowed the mobile Steps guide
+
+The 390-pixel handbook check caught a third screen after a skill-specific setup example was added to the general steps. Keep the short example there and explain report commands in the skill guide.
+
+## Two files in a skill upload could replace each other
+
+Different Markdown names could produce the same skill ID. Companion paths could also reduce to the same filename. Both requests succeeded and only the last file survived. Check for duplicate destinations after normalising all names and before writing any file.
+
+An upload with a 60-character folder and a 60-character skill name also produced a valid ID that the editor rejected. Validate the complete ID with the same catalog rule on upload and save.
+
+## An interruption test raced the previous runner
+
+The recovery test saw a question and immediately simulated another interruption while the previous runner still owned the card. A stale answer could receive a conflict just because the runner was busy. Wait for the changed stage and an inactive card before checking stale submissions or editing the fixture.
+
+## A release that only changed skills could be skipped
+
+The server compared board revisions alone. Packaged skills stayed stale until a board changed, then the refresh could replace local edits. Compare the skill package independently, only replace or retire files matching the previous hashes and publish with the validated workspace. Older chat installations could also have a receipt for the guide alone. Back up the launcher before migrating that layout.
+
+## Setup could leave the launcher and its guide out of sync
+
+A refresh could write the guide before noticing an unrecognized launcher. A failed server start also prevented explicit setup from repairing the launcher. Check the whole skill before automated updates, back up unrecognized files on explicit setup, and install the launcher before connecting. Keep setup accessible from any directory. The shell accepts the same command with or without the leading `kugg`.
+
+## Cancelling agent startup left input on disk
+
+An agent wrote its input before registering the job. Cancellation during registration skipped cleanup. Start cleanup protection as soon as the job directory exists and unregister only a job that was registered.
+
+## A suggestion could add a skill header
+
+For a skill without frontmatter, the proposed body became the entire file. A valid YAML header in that text changed the skill's capabilities. Check for a new header before writing or copying anything, including when a byte order mark precedes it.
+
+## Runner selection and status could disagree with the workspace
+
+A personal schedule could silently move to a newly connected machine while the confirmation was open. Confirm the machine ID again at dispatch or save. One lost lease left Agents showing a running job while Runners showed it waiting. Follow the active lease through expiry and reassignment. A workspace filter must also apply to runner presence for administrators with access to every workspace.
+
+## Context and token totals overstated their coverage
+
+The live fallback showed external paths from older signals. Withhold absolute and parent paths when building file rows. Empty usage objects and incomplete turns counted as measured zeros, skewing tokens per verified delivery. Require input and output counts while preserving explicitly reported zeros.
+
+## A workflow test read another server's board
+
+Two parallel test processes chose the same free port. The workflow fixture accepted a response from the other server before its own process reported a bind failure. Wait for the child to confirm it is listening before sending HTTP requests. Retry only a failed bind on a new port and exercise the collision with an already listening server.
+
+## Runner and optimizer state could disappear or change without a new choice
+
+A server restart restored the lease but lost the worker from the dashboard until it polled again. Show the saved grant during pulses and require a fresh poll for new work. Changing a runner type reset the repository list to its first entry. Keep the Git identity or ask for a new selection. A manual MCP optimization could reuse a scheduled agent ID and replace its settings. Reject collisions with a separate configuration.
+
+## An optional example could turn a successful workspace update into an error
+
+An unavailable agent directory caused seeding to fail after the workspace was published. Report the separate warning and retry on template refresh. Leave registered checkouts and edited examples intact.
+
+## A fourth assigned skill changed how the flow map exposed the group
+
+The handbook test expected a separate button for every skill of the design member. The map groups longer lists under the member. Exercise opening the group and reading the assigned skill as well as following a direct link from a different member.
+
+## A helper process could inherit credentials filtered from direct agent runs
+
+SkillOpt starts a CLI from Python. The captured process path inherited provider keys and Kugg settings, even when the direct agent launch removed them. Filter before starting the first helper, including installation, scanner probes and approved observations. Check a child process with synthetic values and verify the observer still receives its input.
+
+## The workspace review pushed the Optimize guide past two screens
+
+Adding a second workflow above the illustrated local CLI example made the guide 2,035 pixels tall on a 390 × 800 phone. Keep the two starting points visible, expand the local example on demand and check both collapsed and expanded layouts.
+
+## Windows checkout identity differed from the Git root
+
+The checkout registration test found that Git returned forward slashes while the local registry used native separators. Normalize the Git root once at discovery so CLI callers, runner path checks and checkout identities agree without an origin.
+
 ## Generated code repeated obvious operations in comments
 
 The owner reported excessive comments. Builder and Repair lacked a final check for redundant explanations. Prefer clear names and simple conditions, preserve required documentation and explain constraints that readers could otherwise miss.
