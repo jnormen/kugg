@@ -44,7 +44,12 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         else
         {
             Assert.Equal("present", card.Workflow!.PausedAt);
-            Assert.DoesNotContain(card.Steps, step => step.Step == "pr-create");
+            Assert.Equal("Approve", card.Workflow.QuestionColumn);
+            Assert.Equal(HttpStatusCode.Accepted, await ws.SubmitAsync(board.Id, card));
+            var approved = await ws.SettledAsync(board.Id, card.Id);
+            Assert.Equal("done", approved.Stage);
+            Assert.DoesNotContain(approved.Steps, step => step.Step is "builder" or "checks" or "pr-create" or "merge");
+            Assert.False(File.Exists(Path.Combine(ws.Repo, "greeting.txt")));
         }
     }
 
@@ -60,13 +65,14 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         var preview = await NextStop(ws, question.Workflow.Visit);
         Assert.Equal("present", preview.Workflow!.PausedAt);
         Assert.Equal("ux-factory", preview.Workflow.CurrentWorkspace);
-        Assert.DoesNotContain(preview.Steps, s => s.Step == "pr-create");
+        Assert.Equal("Approve", preview.Workflow.QuestionColumn);
+        Assert.DoesNotContain(preview.Steps, s => s.Step is "spec-writer" or "builder" or "checks" or "pr-create" or "merge");
 
         const string board = "demo-workspace/ux-factory";
         await using var context = await browser.NewContextAsync(width: 1440);
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");
-        await page.Locator($"[data-row='{board}'] .card [data-reply]").ClickAsync();
+        await page.Locator($"[data-row='{board}'] .lane[aria-label='Approve'] .card [data-reply]").ClickAsync();
         var images = page.Locator(".card-preview img");
         await Expect(images).ToHaveCountAsync(2);
         await page.WaitForFunctionAsync("() => [...document.querySelectorAll('.card-preview img')].every(i => i.naturalWidth > 0)");
@@ -82,20 +88,43 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         Assert.Equal(HttpStatusCode.NotFound, (await ws.GetAsync("/api/card-preview",
             ("repo", ws.Source.Id), ("job", preview.Id), ("file", "before.png"))).Status);
 
-        var feedback = await ws.PostAsync("/api/workspace/answer", new
-        {
-            workspace = board, job = preview.Id, visit = preview.Workflow.Visit, answer = "Use a full stop.", rework = true
-        });
-        Assert.Equal(HttpStatusCode.Accepted, feedback.Status);
+        await page.Locator("#reply-text").FillAsync("Use a full stop.");
+        await page.Locator("#reply-actions [value=rework]").ClickAsync();
         var revised = await NextStop(ws, preview.Workflow.Visit);
         Assert.Equal("present", revised.Workflow!.PausedAt);
         foreach (var member in new[] { "designer", "visual", "journey", "presenter" })
             Assert.Equal(2, revised.Steps.Count(s => s.Step == member));
-        Assert.DoesNotContain(revised.Steps, s => s.Step == "pr-create");
-        Assert.Equal(HttpStatusCode.Accepted, await ws.SubmitAsync(board, revised));
+        Assert.Contains("revised.png", revised.Note);
+        Assert.DoesNotContain(revised.Steps, s => s.Step is "spec-writer" or "builder" or "checks" or "pr-create" or "merge");
+        Assert.False(File.Exists(Path.Combine(ws.Repo, "greeting.txt")));
+        await Expect(page.Locator(".card-preview img[src*='revised.png']")).ToBeVisibleAsync();
+        var approve = page.Locator("#reply-actions").GetByRole(AriaRole.Button, new() { Name = "Approve", Exact = true });
+        await approve.ClickAsync();
+        await Expect(page.Locator("#reply-text")).ToHaveAttributeAsync("aria-invalid", "true");
+        await page.Locator("#reply-text").FillAsync("Approved for implementation.");
+        await approve.ClickAsync();
         var done = await NextStop(ws, revised.Workflow.Visit);
         Assert.Equal("merged", done.Stage);
+        Assert.Equal("dark-factory", done.Workflow!.CurrentWorkspace);
+        Assert.Contains(done.Steps, s => s.Step == "spec-writer");
+        Assert.Contains(done.Steps, s => s.Step == "critic");
+        Assert.Contains(done.Steps, s => s.Step == "builder");
+        Assert.Contains(done.Steps, s => s.Step == "checks");
         Assert.Equal("Hello.", File.ReadAllText(Path.Combine(ws.Repo, "greeting.txt")).Trim());
+    }
+
+    [Fact]
+    public async Task ServiceWorkReachesSpecificationWithoutAVisualDecision()
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
+        var started = await ws.StartAsync(ws.Source.Id, "Fast REST endpoint enterprise greeting", auto: true);
+        Assert.True(started.Status == HttpStatusCode.Accepted, started.Text);
+        var card = await NextStop(ws);
+        Assert.Equal("merged", card.Stage);
+        Assert.Equal("dark-factory", card.Workflow!.CurrentWorkspace);
+        Assert.DoesNotContain("ux-factory", card.BoardVersions.Keys);
+        Assert.Contains(card.Events, e => e.StepId == "triage" && e.Destination == "workspace/dark-factory/spec");
+        Assert.Contains(card.Steps, step => step.Step == "builder");
     }
 
     [Theory]
@@ -251,7 +280,8 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         var rejected = rows.Locator(".lane[aria-label='Rejected']");
         var done = rows.Locator(".lane[aria-label='Done']");
         await Expect(rejected).ToHaveCSSAsync("--tint", "#000000");
-        await Expect(done).ToHaveCountAsync(2);
+        await Expect(done).ToHaveCountAsync(1);
+        await Expect(page.Locator("[data-row='demo-workspace/ux-factory'] .lane[aria-label='Done']")).ToHaveCountAsync(0);
         var finalBackground = await rejected.EvaluateAsync<string>("el => getComputedStyle(el).backgroundColor");
         Assert.DoesNotContain(finalBackground, colours);
         await Expect(rejected.Locator(".lane-head .ico")).ToHaveCSSAsync("color", "rgb(255, 79, 79)");

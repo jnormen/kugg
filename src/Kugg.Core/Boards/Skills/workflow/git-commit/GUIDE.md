@@ -1,6 +1,6 @@
 # Save an identifiable revision
 
-A commit records the intended changes together so another person or worker can identify precisely what was saved.
+A commit records the intended changes together so another person or worker can identify precisely what was saved. The selected runner controls reasoning settings.
 
 ## What it uses
 

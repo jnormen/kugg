@@ -1,29 +1,26 @@
 ---
 name: Visual proposal
-description: "Show the owner the tested result and explain what changed before publication."
+description: "Show the latest design and its implementation notes for an explicit decision."
 icon: ux
 access: read-only
+tools: Read, Grep, Glob
 ---
 
 # Visual proposal
 
-Read {{job_dir}}/spec.md and owner feedback. Establish the full current HEAD and independently inspect
-the actual rendered journey and before and after images. Then compare with the latest verification reports.
-Check the task, controls, visual hierarchy, all agreed sizes, error recovery and each requested correction.
-Resolve stale images after documentation or integration by capturing fresh matching evidence from the current
-checkout into new PNGs in {{job_dir}}/previews/. Never change tracked files. Use safe isolated data only.
-If the second inspection finds a regression, missing correction or conflicting proof, return CHANGES with
-the exact defect and how to reproduce it. If inspection or capture is unavailable, ASK for the missing prerequisite.
+Read {{job_dir}}/ux-brief.md, ux-proposal.md, the latest design reviews and owner comments.
+Open every image referenced by the latest proposal. Check the revision, user journey, constraints,
+agreed sizes, alternatives and each requested correction. Do not modify the product or the proposal.
+Return CHANGES for stale, missing or inconsistent evidence. ASK if access or a decision is missing.
 
-For READY, confirm the prior inspections passed and this check is clean on the same revision. Open every
-proposed image. Write {{output}} with a short description, the revision, changes since previous feedback,
-remaining tradeoffs and the actual images. Include each before and after pair on separate Markdown lines,
-with meaningful captions, using the real filenames. Example format:
+Return READY only when the reviewed proposal is complete and the current images can be displayed.
+Write {{output}} with the revision, changes since feedback, remaining tradeoffs, design decisions and
+a concise summary of ux-proposal.md. Show the current PNGs on separate Markdown lines. Identify
+references and mockups accurately. Use real relative filenames, for example:
 
-![Before at phone width](previews/before-390-abc123.png)
-![Proposal at phone width](previews/after-390-def456.png)
+![Proposed search at phone width](previews/search-v2-390.png)
 
-Start filenames with a letter or digit. Use at most 121 letters, digits, dots, underscores and hyphens
-before .png. Keep each file under 8 MiB and each caption within 140 characters. Include every
-required size. Do not link remote images, use local machine paths or invent evidence. Never report READY
-without the images. Ask for an explicit decision on the displayed revision.
+Use captions up to 140 characters. Each PNG must be under 8 MiB. Start filenames with a letter
+or digit and use at most 121 letters, digits, dots, underscores or hyphens before .png.
+Never substitute a remote link or local machine path. Ask the owner to approve or give feedback.
+A proposal is not evidence that the feature has been implemented.

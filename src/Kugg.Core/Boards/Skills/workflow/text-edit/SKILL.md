@@ -3,7 +3,6 @@ name: Text editor
 description: "Make an already decided wording change to documentation or other text files, straight from the card."
 icon: docs
 models: [sonnet, claude-sonnet-5.5, automatic]
-effort: low
 access: write
 ---
 

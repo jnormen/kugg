@@ -43,7 +43,7 @@ marker:                          # Optional. Customize this step on the card pro
   icon: <string>                 # Optional. Icon name or emoji. Defaults to the column icon.
 
 models: [<model-id>, ...]        # Optional. Ordered model preferences for this step's members.
-effort: <low | medium | high | max>  # Optional. Default reasoning effort for this step's members (passed to Claude, Codex or Copilot when supported).
+effort: <low | medium | high | max>  # Optional legacy hint. Omit to use the selected runner’s own settings.
 execution: <parallel | sequential>  # Optional. Default: parallel.
 repository: <none | optional | required>  # Defaults to required. Only required asks for a missing repository.
 exclusiveTarget: <true | false>  # One turn per repo and base on this server. Consecutive eligible steps keep priority. Default false.

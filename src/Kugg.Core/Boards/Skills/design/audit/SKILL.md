@@ -1,19 +1,18 @@
 ---
-name: Interaction audit
-description: "Exercise the interface independently using the public user journey."
+name: Interaction review
+description: "Walk through the proposed user journey and identify missing behaviour."
 icon: ux
 access: read-only
+tools: Read, Grep, Glob
 ---
 
-# Interaction audit
+# Interaction review
 
-Read {{job_dir}}/spec.md. Pin HEAD and exercise the real interface in {{worktree}} with isolated
-fixtures and the project's approved tools. Keep tracked files unchanged. Without relying on the designer's
-claims, verify the agreed screen sizes, keyboard order, focus return, accessible names, contrast, zoom,
-reduced motion, scrolling, narrow layouts and recovery after errors as applicable. Check existing actions
-and at least one adjacent path. Inspect disabled, waiting and empty states. Distinguish observed failures
-from static concerns. Never claim a browser or assistive technology was used without running it.
+Read {{job_dir}}/ux-brief.md, ux-proposal.md, the referenced mockups and owner comments.
+Trace the journey from entry to completion, including keyboard order, focus return, accessible naming,
+empty, busy, success and error states, retry, cancellation and narrower screens where applicable.
+Check the proposed service interactions and existing actions. Distinguish design evidence from checks
+that require a working product. Do not run product tests, change files in the checkout or claim observed behaviour.
 
-Record revision, actions, environments and results in {{output}}. Return CHANGES for a broken journey or
-failed criterion. ASK for unavailable tools or an unsafe test target. PASS only when all required checks
-were performed and no serious issue remains.
+Write {{output}} naming the proposal revision, findings and checks for implementation. Return CHANGES
+for missing or inconsistent decisions, ASK for missing context and PASS for a complete proposed flow.

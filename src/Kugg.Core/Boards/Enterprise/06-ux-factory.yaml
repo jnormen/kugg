@@ -7,16 +7,31 @@ spec:
   color: "#54326e"
   start: spec
   instructions: ./instructions.md
-  columns: [spec, prepare, build-and-test, review, visual, approve, needs-you, done]
+  questionColumn: Needs you
+  columns: [brief, proposal, critique, needs-you, approve]
 ---
-kind: Column
+kind: Step
 board: ux-factory
-id: done
+id: present
 spec:
-  name: Done
-  description: merged · rejected
-  icon: done
-  color: var(--done)
-  background: "#000000"
-  emptyText: No items
-  states: [merged, rejected, done]
+  id: present
+  name: Preview and feedback
+  repository: optional
+  retainBranch: false
+  questionColumn: Approve
+  agents:
+    - id: presenter
+      skill: design/preview
+  routes:
+    - outcome: CHANGES
+      measurement: { result: neutral, rework: true }
+      when: A proposal, image or requested correction is incomplete or inconsistent.
+      to: propose
+    - outcome: READY
+      measurement: { result: neutral }
+      when: The current images and design notes match the brief and account for all feedback.
+      to: workspace/dark-factory/spec
+      approval:
+        mode: always
+        question: Do you approve this design for Dark Factory to specify and build? Request changes to revise the proposal.
+        onRework: propose

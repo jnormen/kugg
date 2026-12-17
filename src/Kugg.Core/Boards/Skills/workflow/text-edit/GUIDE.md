@@ -1,6 +1,6 @@
 # Change wording that is already agreed
 
-The text editor applies a wording change whose meaning has already been settled. It flags requests that would change the product itself.
+The text editor applies a wording change whose meaning has already been settled. It flags requests that would change the product itself. The selected runner controls reasoning settings.
 
 ## What it uses
 

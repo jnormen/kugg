@@ -30,7 +30,7 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
     }
 
     [Fact]
-    public async Task EnterpriseDiagramShowsTheOwnerDecisionBeforePublication()
+    public async Task EnterpriseDiagramShowsTheOwnerDecisionBeforeImplementation()
     {
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
@@ -39,7 +39,7 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
         await diagram.ScrollIntoViewIfNeededAsync();
         var svg = diagram.Locator("svg");
         await Expect(svg).ToBeVisibleAsync(new() { Timeout = 30_000 });
-        foreach (var label in new[] { "ASK", "UX", "Prepare", "Owner reviews screenshots", "Request changes", "Approve" })
+        foreach (var label in new[] { "ASK", "UX", "Prepare", "Owner reviews mockups", "Dark Factory Spec", "Revise mockups", "Request changes", "Approve" })
             await Expect(svg).ToContainTextAsync(label);
         await BrowserLayout.CheckAsync(page, "Enterprise routes", allSizes: true);
     }

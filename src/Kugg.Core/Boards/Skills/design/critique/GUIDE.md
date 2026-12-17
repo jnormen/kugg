@@ -1,11 +1,11 @@
 # Visual critique
 
-Compare the rendered result with the intended hierarchy and the existing product.
+Compare proposed mockups with the design brief and product rules.
 
 ## How it works
 
-The reviewer compares the real images with the brief, identifies the affected region and ranks findings by their effect on the task. Material differences need another revision. Missing access prompts a question.
+The reviewer checks the current PNGs against the brief, project design rules and owner comments. Each issue identifies an image, region and consequence. Material gaps need revision. Missing access prompts a question.
 
 ## Example
 
-A primary action disappears under a footer at phone width. The reviewer cites the specific screenshot and explains which action cannot be reached.
+A long title obscures the only action on the phone mockup. Point to the clipped control and request a layout that keeps it visible.

@@ -89,7 +89,7 @@ spec:
       to: workspace/bug-factory/diagnose
     - outcome: UX
       measurement: { result: neutral }
-      when: A planned story or task explicitly creates or changes a human-facing screen, interaction, layout, navigation or accessibility. Include supporting service work for that same journey. A repository with a frontend, a user story or a service consumer alone is insufficient. ASK if the intended surface is unclear.
+      when: A planned story or task explicitly creates or changes a human-facing screen, interaction, layout, navigation or accessibility. Keep supporting service requirements on the card for implementation after design approval. A repository with a frontend, a user story or a service consumer alone is insufficient. ASK if the intended surface is unclear.
       to: workspace/ux-factory/spec
     - outcome: STORY
       measurement: { result: neutral }

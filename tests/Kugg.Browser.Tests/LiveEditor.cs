@@ -136,6 +136,9 @@ internal sealed partial class LiveChecks
         await Expect(EditorField("Skill", member)).ToHaveValueAsync("review/security-review");
         await Expect(EditorField("Name", member)).ToHaveValueAsync("Security reviewer");
         await Expect(EditorField("Access", member)).ToHaveValueAsync("read-only");
+        await Expect(Find("#be-form")).Not.ToContainTextAsync("Effort");
+        await Expect(Find("#be-form")).Not.ToContainTextAsync("Default effort");
+        await Expect(Find("#be-form")).Not.ToContainTextAsync("CLI default");
         var models = EditorField("Models", member);
         await Expect(models).ToHaveValueAsync(new Regex(@"opus, claude-opus-5\.5"));
         await models.FillAsync("first-review-model, backup-review-model");

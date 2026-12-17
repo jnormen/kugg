@@ -29,7 +29,15 @@ internal static class BoardTemplate
 
         foreach (var (path, text) in delivery)
         {
-            editions["ux-factory"].TryAdd(path, text);
+            // Design cards share type names and titles, without the delivery board's
+            // specification fields, instructions or implementation steps.
+            if (path == "presentation.md") editions["ux-factory"].Add(path, text);
+            if (path.StartsWith("card-types/", StringComparison.Ordinal) && path.EndsWith(".yaml", StringComparison.Ordinal))
+            {
+                var type = BoardDefinition.Parse<CardTypeDefinition>(Default, path, text);
+                type.Fields.RemoveAll(field => field.Id != "title");
+                editions["ux-factory"].Add(path, BoardYamlWriter.CardType(type));
+            }
             if (!path.StartsWith("card-types/", StringComparison.Ordinal)
                 && path is not ("steps/spec.yaml" or "steps/prepare.yaml" or "columns/spec.yaml"
                     or "columns/prepare.yaml" or "instructions/spec.md" or "columns/build-and-test.yaml"))
@@ -39,11 +47,11 @@ internal static class BoardTemplate
         {
             files.TryAdd("config.md", RepoConfig.BoardDefaults);
             files.TryAdd("presentation.md", delivery["presentation.md"]);
-            files.TryAdd("columns/needs-you.yaml", delivery["columns/needs-you.yaml"]);
+            if (key != "ux-factory") files.TryAdd("columns/needs-you.yaml", delivery["columns/needs-you.yaml"]);
             // Enterprise has one intake. The diagnostic board already defines its own handoffs.
             if (key != Default && key != "ux-factory") continue;
             foreach (var (path, text) in editions[key])
-                if (path is not ("columns/intake.yaml" or "steps/intake.yaml" or "instructions/intake.md"))
+                if (path is not ("columns/intake.yaml" or "steps/intake.yaml" or "instructions/intake.md" or "columns/approved.yaml"))
                     files.TryAdd(path, text);
         }
         // Standalone specialists classify at their own intake. In Enterprise the same

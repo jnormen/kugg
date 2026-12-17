@@ -1,0 +1,2 @@
+[fixed] Review mockups, request revisions and approve the design before Enterprise sends your card to Dark Factory for implementation.
+[improved] The board editor leaves reasoning settings to the selected runner by default.

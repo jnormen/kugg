@@ -132,6 +132,28 @@ public sealed class BoardDraftTests : IDisposable
     }
 
     [Fact]
+    public void EditingANamePreservesExplicitRunnerHintsAndLeavesDefaultsUnset()
+    {
+        var draft = Template();
+        var opened = draft.Open();
+        var step = opened.Model.Steps.Single(s => s.Step.Id == "build").Step;
+        Assert.Null(step.Effort);
+        Assert.All(step.Agents, member => Assert.Null(member.Effort));
+        step.Effort = "high";
+        step.Agents[0].Effort = "medium";
+        Assert.Null(draft.Save(opened.Base, opened.Model).Problem);
+        draft.Publish();
+        var reopened = draft.Open();
+        Assert.Null(draft.Save(reopened.Base, reopened.Model with { Name = "Renamed" }).Problem);
+        draft.Publish();
+        var saved = BoardDefinition.Load(Folder).Steps;
+        Assert.Equal("high", saved["build"].Effort);
+        Assert.Equal("medium", saved["build"].Agents[0].Effort);
+        Assert.Null(saved["merge"].Effort);
+        Assert.Null(saved["merge"].Agents[0].Effort);
+    }
+
+    [Fact]
     public void PublishedBranchRetentionSurvivesEditingAndPublishing()
     {
         var draft = Template();

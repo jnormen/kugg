@@ -55,7 +55,7 @@ switch (role)
     case "intake" when enterprise:
         Require(prompt.Contains("## Card type:") && !prompt.Contains("DIRECT_BUILD:"), "Missing intake types or unexpected shortcut");
         if (prompt.Contains("Choose the card type"))
-            File.WriteAllText(output + ".type", title.StartsWith("Fast", StringComparison.Ordinal) || title.StartsWith("Docs only", StringComparison.Ordinal) ? "story" : title.StartsWith("Text", StringComparison.Ordinal) ? "task" : "bug");
+            File.WriteAllText(output + ".type", title.StartsWith("Fast REST", StringComparison.Ordinal) ? "task" : title.StartsWith("Fast", StringComparison.Ordinal) || title.StartsWith("Docs only", StringComparison.Ordinal) ? "story" : title.StartsWith("Text", StringComparison.Ordinal) ? "task" : "bug");
         Outcome(title.StartsWith("Reject", StringComparison.Ordinal) ? "REJECT" : "ACCEPT");
         report = $"## Title\n{title}\n";
         break;
@@ -131,6 +131,14 @@ switch (role)
         var heading = Regex.Match(prompt, @"^- ## (.+?) \(markdown\)", RegexOptions.Multiline);
         Require(heading.Success && prompt.Contains("stable AC-1"), "Specification prompt lacks a field or stable AC-1");
         var spec = $"## {heading.Groups[1].Value}\nWrite a greeting.\n\n" + (title != "Risky greeting" || retry ? criteria : "");
+        if (title == "Fast UX enterprise greeting")
+        {
+            var proposal = File.ReadAllText(Path.Combine(job, "ux-proposal.md"));
+            Require(proposal.StartsWith("Hello.") && proposal.Contains("revised.png")
+                && File.Exists(Path.Combine(job, "previews", "revised.png"))
+                && File.Exists(Path.Combine(job, "ux-brief.md")), "Missing approved design after handoff");
+            spec = spec.Replace("Write a greeting.", "Use the approved mockup revised.png.");
+        }
         if (title == "Fast enterprise greeting" && PreviousOutcome("critic") == "CHANGES")
             spec = spec.Replace("I see Hello.", "I see Hello and the final character must be a period.");
         File.WriteAllText(Path.Combine(job, "spec.md"), spec);
@@ -142,32 +150,43 @@ switch (role)
         Outcome(title == "Fast enterprise greeting" && PreviousOutcome("critic") == null ? "CHANGES" : "PASS");
         report = "Check that the greeting ends with a period.";
         break;
+    case "researcher":
+        report = "The greeting screen should use the existing typography.";
+        File.WriteAllText(Path.Combine(job, "ux-brief.md"), report);
+        break;
     case "designer":
+        Require(File.Exists(Path.Combine(job, "ux-brief.md")), "Missing design brief");
         var revised = PreviousOutcome("presenter") == "READY";
         if (revised) Require(OwnerSays("Use a full stop."), "Lost preview feedback");
-        File.WriteAllText("greeting.txt", revised ? "Hello.\n" : "Hello\n");
-        await CommitChangesAsync(job);
-        report = "Implemented the greeting.";
+        var previews = Path.Combine(job, "previews");
+        Directory.CreateDirectory(previews);
+        var mockup = revised ? "revised" : "after";
+        foreach (var name in revised ? new[] { mockup } : new[] { "before", mockup })
+            File.WriteAllBytes(Path.Combine(previews, name + ".png"), Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
+        report = (revised ? "Hello." : "Hello") + $"\n![Before](previews/before.png)\n![Proposal](previews/{mockup}.png)";
+        File.WriteAllText(Path.Combine(job, "ux-proposal.md"), report);
         break;
     case "visual":
     case "journey":
+        Require(File.Exists(Path.Combine(job, "ux-proposal.md")), "Missing proposal");
         Outcome("PASS");
-        report = "Checked the greeting.";
+        report = "Checked the greeting mockup.";
         break;
     case "presenter":
-        var previews = Path.Combine(job, "previews");
-        Directory.CreateDirectory(previews);
-        File.WriteAllText(Path.Combine(previews, "invalid.png"), "<html>Invalid picture</html>");
-        foreach (var name in new[] { "before", "after" })
-            File.WriteAllBytes(Path.Combine(previews, name + ".png"), Convert.FromBase64String(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
+        File.WriteAllText(Path.Combine(job, "previews", "invalid.png"), "<html>Invalid picture</html>");
         Outcome("READY");
-        report = "![Before](previews/before.png)\n![Proposal](previews/after.png)";
+        report = File.ReadAllText(Path.Combine(job, "ux-proposal.md"));
         break;
     case "builder":
         if (title == "Fast enterprise greeting") RequireCorrectedSpec();
         Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("Verify: inspection"), "Builder lacks the acceptance criterion");
-        if (stagedReview && PreviousOutcome("approver") == "CHANGES")
+        if (title == "Fast UX enterprise greeting")
+        {
+            Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("revised.png"), "Lost approved mockup");
+            File.WriteAllText("greeting.txt", "Hello.\n");
+        }
+        else if (stagedReview && PreviousOutcome("approver") == "CHANGES")
             File.WriteAllText("greeting.txt", "Hello revised greeting.\n");
         else if (stagedReview && PreviousOutcome("health") == "CHANGES")
             File.WriteAllText("greeting.txt", "Hello reviewed greeting.\n");

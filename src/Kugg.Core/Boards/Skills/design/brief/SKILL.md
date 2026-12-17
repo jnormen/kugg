@@ -1,6 +1,6 @@
 ---
 name: Design brief
-description: "Identify the human task and the states that must be demonstrated."
+description: "Identify the human task, project rules and decisions needed for a design proposal."
 icon: ux
 access: read-only
 tools: Read, Grep, Glob
@@ -8,12 +8,12 @@ tools: Read, Grep, Glob
 
 # Design brief
 
-Read the request, existing screens, nearby components, design system and applicable project guidance.
-Name the person, entry point, action and expected visible result. If the task, audience, platform or
-choice between service and screen is unclear, ASK one concrete question with a recommendation.
-Do not add a screen for a machine contract. Include service changes only when the agreed journey needs them.
+Read {{job_dir}}/feature.md, owner answers, supplied references, workspace guidance and {{config}}.
+Inspect relevant design rules, components and existing screens when available. Cite actual sources.
+Distinguish confirmed constraints from assumptions. ASK one specific question with options when the
+audience, surface, goal or an important tradeoff is unclear. Never infer a screen from a service request.
 
-Include in the specification the visual direction, constraints to preserve, real route and fixtures,
-target sizes, keyboard path and expected idle, busy, empty, success and error states where relevant.
-Distinguish a new surface from refinement. Agree on a safe way to run and capture it. State the observable
-acceptance checks and why any normally relevant state or viewport is excluded.
+Write {{job_dir}}/ux-brief.md and summarize it in {{output}}. Record the user, goal, entry point, flow,
+visible outcome, non-goals, applicable rules, accessibility, devices, states, required service behaviour
+and observable acceptance criteria. Separate what to preserve from what is open to exploration.
+Use safe example data. Leave the product and repository unchanged.

@@ -2,19 +2,19 @@
 <div class="fork"><strong><i data-icon="intake"></i> Orchestrator · Intake and triage</strong><ul>
 <li><span>Bug or issue</span><i data-icon="bug"></i> Bug Factory · Diagnose and fix</li>
 <li><span>Service or tool</span><i data-icon="spec"></i> Dark Factory · Specify, prepare and build</li>
-<li><span>Screen or interaction</span><i data-icon="ux"></i> UX Factory · Refine and preview</li>
+<li><span>Screen or interaction</span><i data-icon="ux"></i> UX Factory · Propose and revise</li>
 <li><span>Agreed wording</span><i data-icon="docs"></i> Dark Factory · Text edit</li>
 </ul></div>
-<p>“Improve search” needs a question. Does the search screen change, the API or both? MCP tools and REST endpoints alone go to Dark Factory. A screen with its endpoint stays together in UX Factory.</p>
+<p>“Improve search” needs a question. Does the search screen change, the API or both? MCP tools and REST endpoints alone go to Dark Factory. For a screen and its endpoint, UX proposes the journey. Dark Factory builds both after approval.</p>
 <details><summary>Follow a bug</summary>
 <p>Try <code>bug: Export misses the last row</code>. <a href="/guide/wiki/skill/workflow/intake">Intake</a> checks scope and duplicates. <a href="/guide/wiki/skill/workflow/triage">Triage</a> selects Bug Factory. <a href="/guide/wiki/skill/workflow/diagnose">Diagnose</a> reproduces the failure. <a href="/guide/wiki/skill/workflow/repair">Repair</a> fixes it and verifies the original case.</p>
 <p>Verified fixes join <a href="/guide/wiki/dark-factory">Dark Factory</a> at Review with their worktree and evidence. Agreed wording can go straight from Text edit to PR. Approval still checks the diff.</p>
 </details>
 <figure><a href="/guide/screenshots/signals.png"><img alt="Signals showing Orchestrator connected to Bug Factory, Dark Factory and UX Factory" src="/guide/screenshots/signals.png"></a><figcaption>Open <strong>Signals</strong> and follow the dashed arrows between boards to trace a handoff.</figcaption></figure>
 <details><summary>Review a UX proposal</summary>
-<p>Agree on a <a href="/guide/wiki/skill/design/brief">design brief</a>. After Prepare, the designer captures the baseline, implements the change on a branch and runs the journey. Visual critique and interaction checks run together. A fresh check confirms the tested revision.</p>
-<p>Open <strong>Needs you → Conversation</strong>. Compare the images and select one for full size. Send an explicit approval to open the PR or use <strong>Request changes</strong> with feedback. Each revision comes back for a decision, even with Auto on. Missing access or evidence requires a question.</p>
-<figure><a href="/guide/screenshots/ux-preview.png"><img alt="Before and proposed interface in a card awaiting feedback" src="/guide/screenshots/ux-preview.png"></a><figcaption>Example proposal in Conversation, before publication.</figcaption></figure>
+<p>Agree on a <a href="/guide/wiki/skill/design/brief">design brief</a>. The designer uses project rules to draw mockups. Reviewers check layout, interactions and feedback. Product code stays unchanged.</p>
+<p>Open <strong>Approve → Conversation</strong>. Select an image for full size. Use <strong>Request changes</strong> to revise the proposal. Each version needs your approval, even with Auto on. Enter your feedback and choose <strong>Approve</strong> to send the card, notes and images to <strong>Dark Factory → Spec → Prepare → Build &amp; test</strong>. Standalone UX stops at <strong>Approved</strong>.</p>
+<figure><a href="/guide/screenshots/ux-preview.png"><img alt="Saved reports before and after adding Preview buttons, with Approve and Request changes below" src="/guide/screenshots/ux-preview.png"></a><figcaption>Example mockup in Conversation, before implementation.</figcaption></figure>
 </details>
 <details><summary>See all four boards</summary>
 <figure><a href="/guide/screenshots/enterprise.png"><img alt="Orchestrator, Bug Factory, Dark Factory and UX Factory with example cards in the same workspace" src="/guide/screenshots/enterprise.png"></a><figcaption>Choose <strong>Boards → All boards</strong> to see all four boards. Select a board name to collapse or expand its columns.</figcaption></figure>

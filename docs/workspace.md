@@ -297,7 +297,7 @@ A fresh **Demo Workspace** inherits the **Enterprise** template. Open **Boards �
 
 [![All four Enterprise boards with example cards](screenshots/enterprise.png)](screenshots/enterprise.png)
 
-Choose **Dark Factory**, **Bug Factory** or **UX Factory** for one board with its own intake, review and delivery. A standalone Bug Factory keeps diagnosis, repair, regression verification and PR review on the same board. Enterprise reuses the same delivery steps and skills, with intake on Orchestrator and additional entry points for verified fixes and text edits. Removing a linked board requires redirecting its handoffs and preserving an entry trigger.
+Choose **Dark Factory**, **Bug Factory** or **UX Factory** for one board with its own intake. Standalone UX ends with an approved proposal. To send it to an existing delivery board, change the READY destination on Preview and feedback and keep the approval enabled. A standalone Bug Factory keeps diagnosis, repair, regression verification and PR review on the same board. Enterprise reuses the same delivery steps and skills, with intake on Orchestrator and additional entry points for verified fixes and text edits. Removing a linked board requires redirecting its handoffs and preserving an entry trigger.
 
 Open **Insights → Signals** and choose **All boards** in the header. Follow the dashed arrows from **Orchestrator** to the three receiving boards. Select a single board in the header to inspect its steps.
 
@@ -310,7 +310,7 @@ Use **Jobs** with **All boards** selected, or start a card from an agent CLI. On
 | `bug: The export truncates the last row` | Bug Factory → Diagnose | Reproduce the failure, show a failing regression test and verify the original trigger and a neighbouring case after the fix. |
 | `issue: Export now uses twice the memory` | Bug Factory → Diagnose | Establish a baseline and repeat the measurement under the same conditions against an agreed target. |
 | `story: Let API clients export selected rows` | Dark Factory → Spec | Define the user outcome and test each acceptance criterion. |
-| `story: Add a screen to choose rows and a matching endpoint` | UX Factory → Design brief | Inspect the actual journey and ask the owner to compare screenshots before opening a PR. |
+| `story: Add a screen to choose rows and a matching endpoint` | UX Factory → Design brief | Agree on a mockup, then send the same card to Dark Factory for the screen and endpoint. |
 | `task: Expose an MCP tool or REST endpoint for export` | Dark Factory → Spec | Check inputs, permissions, responses and failure cases. |
 | `Improve export` | Orchestrator → Needs you | Ask which interface and what outcome the owner wants before choosing a board. |
 | `task: Update the export library` | Dark Factory → Spec | Specify the technical change and how to verify it. |
@@ -320,11 +320,11 @@ Use **Jobs** with **All boards** selected, or start a card from an agent CLI. On
 
 **Bug Factory** asks for missing evidence before changing code. Elevated risk requires owner approval even with auto checkpoints enabled. Failed checks or verification send the card back to **Fix**. A verified correction enters **Dark Factory › Review** with its original worktree, specification, evidence and answers. It skips story planning. Verify selects the same review scope as Acceptance on Dark Factory.
 
-**UX Factory** handles a planned change to a screen or interaction, including a supporting endpoint. A frontend in the repository alone does not trigger visual work. Existing defects still go through diagnosis. The [brief](../src/Kugg.Core/Boards/Skills/design/brief/GUIDE.md) records the journey, states, sizes and constraints. The designer captures the baseline, changes a branch and captures the result. A visual critic and a journey reviewer work independently. A fresh [preview check](../src/Kugg.Core/Boards/Skills/design/preview/GUIDE.md) confirms the same revision. Missing access or evidence requires a question.
+**UX Factory** develops a proposal for a planned interaction. A frontend in the repository alone does not trigger visual work. Existing defects still go through diagnosis. The [brief](../src/Kugg.Core/Boards/Skills/design/brief/GUIDE.md) records the relevant project rules, journey, states, sizes and constraints in `ux-brief.md`. The designer draws mockups with sample data, records the latest decisions in `ux-proposal.md` and keeps each revision’s images in `previews/`. Reviewers critique layout and behaviour before the [preview](../src/Kugg.Core/Boards/Skills/design/preview/GUIDE.md). The product stays unchanged.
 
 A question can show a card-local PNG on a separate Markdown line such as `![Before at phone width](previews/before-390.png)`. Save the file in the card’s `previews` directory. Use a unique filename for each revision. The dashboard resolves the current card and accepts only local PNGs up to 8 MiB.
 
-Open **Needs you → Conversation** and select an image for full size. **Send answer** with explicit approval to continue to publication. **Request changes** sends your feedback to the designer for another pass through verification and preview. Auto cannot skip this decision. The owner reviews a working branch before publication. The later PR checks still apply.
+Open the card under **Approve → Conversation**. Select an image for full size. Use **Request changes** to explain what to revise. The designer updates the proposal and returns it for another decision. Auto cannot skip approval. Write your feedback and choose **Approve** to accept the displayed version. Enterprise passes the same card, images, feedback and notes to **Dark Factory → Spec**. The writer turns the approved design into acceptance criteria. **Prepare** checks the specification before **Build & test** implements and checks the screen and any supporting endpoint. Standalone UX shows the result under **Approved**.
 
 [![Comparison in the decision on a UX card](screenshots/ux-preview.png)](screenshots/ux-preview.png)
 
@@ -335,19 +335,18 @@ flowchart TD
     Triage -->|STORY or TASK| Spec["Dark Factory Spec"] --> Prepare --> Build --> Review
     Triage -->|ASK| Clarify["Owner clarifies scope"] --> Triage
     Triage -->|TEXT_EDIT| Edit["Agreed text edit"] --> PR
-    Triage -->|UX| Brief["Design brief"] --> Plan["Prepare"] --> Refine["Capture and refine"]
-    Refine --> Checks["Tests, acceptance, review and docs"]
-    Checks --> Inspect["Visual critique and journey audit"]
+    Triage -->|UX| Brief["Design brief and project rules"] --> Refine["Revise mockups and notes"]
+    Refine --> Inspect["Visual and interaction critique"]
     Inspect -->|CHANGES| Refine
     Inspect -->|PASS| Preview["Independent preview check"]
     Preview -->|CHANGES| Refine
-    Preview -->|READY| Decision{"Owner reviews screenshots"}
+    Preview -->|READY| Decision{"Owner reviews mockups"}
     Decision -->|Request changes| Refine
-    Decision -->|Approve| PR
+    Decision -->|Approve| Spec
     Review --> Docs --> PR
 ```
 
-**Dark Factory** handles review, documentation, PR creation, approval and merge for service work and verified repairs. Review or approval findings go through **Build & test** on this board, including the original regression check or measurement, before another review. The card appears once, on its current board. Find questions and stopped work under **Needs you** there. Manual PR decisions also appear in **Needs you**. Automatic checks stay in **Approve**. **Jobs** gives you one list across boards.
+**Dark Factory** handles review, documentation, PR creation, approval and merge for approved designs, service work and verified repairs. Review or approval findings go through **Build & test** on this board, including the original regression check or measurement, before another review. The card appears once, on its current board. Find questions and stopped work under **Needs you** there. Manual PR decisions also appear in **Needs you**. Automatic checks stay in **Approve**. **Jobs** gives you one list across boards.
 
 These boards perform real work when run with an agent. To explore the routes without changing a repository, open **Guide › Flow map** or use a demo card in the board editor.
 

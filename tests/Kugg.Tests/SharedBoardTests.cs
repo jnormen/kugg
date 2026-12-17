@@ -205,7 +205,8 @@ public sealed class SharedBoardTests : IDisposable
         foreach (var board in boards.Values)
         {
             Assert.True(File.Exists(Path.Combine(board.Folder, "config.md")));
-            var waiting = Assert.Single(board.Board.Columns, c => c.States.Contains("needs-human"));
+            var waiting = Assert.Single(board.Board.Columns, c => c.States.Contains("failed"));
+            Assert.Equal(waiting.Name, board.Steps[board.Board.Start].WaitingColumn(board.Board));
             Assert.Equal("Needs you", waiting.Name);
             Assert.Contains("failed", waiting.States);
             Assert.Contains("stopped", waiting.States);
@@ -224,7 +225,7 @@ public sealed class SharedBoardTests : IDisposable
         Assert.Equal("workspace/dark-factory/spec", routes["STORY"]);
         Assert.Equal(routes["STORY"], routes["TASK"]);
         Assert.Equal("workspace/ux-factory/spec", routes["UX"]);
-        AssertPreviewDecision(boards["ux-factory"]);
+        AssertPreviewDecision(boards["ux-factory"], "workspace/dark-factory/spec");
         var fixes = boards["bug-factory"];
         Assert.Equal("fix", fixes.Steps["checks"].Routes.Single(r => r.Outcome == "FAIL").To);
         Assert.Equal("mutation", fixes.Steps["checks"].Routes.Single(r => r.Outcome == "HIGH_RISK").To);
@@ -242,20 +243,26 @@ public sealed class SharedBoardTests : IDisposable
         Assert.Equal("build", boards["dark-factory"].Steps["review"].Routes.Single(r => r.Outcome == "CHANGES").To);
     }
 
-    private static void AssertPreviewDecision(BoardDefinition board)
+    private static void AssertPreviewDecision(BoardDefinition board, string destination)
     {
         var ready = board.Steps["present"].Routes.Single(r => r.Outcome == "READY");
         Assert.Equal("always", ready.Approval?.Mode);
-        Assert.Equal("build", ready.Approval?.OnRework);
-        Assert.Equal("pr", ready.To);
-        Assert.Equal("inspect", board.Steps["docs"].Routes.Single(r => r.Outcome == "UNCHANGED").To);
-        Assert.DoesNotContain(board.Steps["gate"].Routes, r => r.Outcome == "DOCS_ONLY");
+        Assert.Equal("propose", ready.Approval?.OnRework);
+        Assert.Equal(destination, ready.To);
+        Assert.Equal("Approve", board.Steps["present"].WaitingColumn(board.Board));
+        Assert.DoesNotContain(board.Board.Columns, c => c.Name == "Done");
+        Assert.All(board.Steps.Values, step =>
+        {
+            Assert.Contains(step.Id, new[] { "intake", "spec", "propose", "inspect", "present" });
+            Assert.All(step.Agents, member => Assert.Equal("read-only", member.Access));
+        });
+        Assert.Equal("propose", board.Steps["inspect"].Routes.Single(r => r.Outcome == "CHANGES").To);
     }
 
     [Theory]
     [InlineData("bug-factory", "diagnose")]
     [InlineData("ux-factory", "spec")]
-    public void SpecialistTemplatesHaveTheirOwnIntakeAndDelivery(string template, string first)
+    public void SpecialistTemplatesHaveTheirOwnIntakeAndDestination(string template, string first)
     {
         var workspace = WorkspaceSetup.Create("Factory " + Guid.NewGuid().ToString("N"), template: template);
         try
@@ -267,10 +274,10 @@ public sealed class SharedBoardTests : IDisposable
             Assert.Equal(board.CardTypes.Keys.Order(), board.TypesToClassify(board.Steps["intake"]).Select(t => t.Id).Order());
             Assert.Equal(first, board.Steps["intake"].Routes.Single(r => r.Outcome == "ACCEPT").To);
             Assert.All(board.Steps.Values.SelectMany(s => s.Routes), r => Assert.Null(RouteDefinition.Handoff(r.To)));
-            Assert.Contains("merge", board.Steps.Keys);
-            if (first == "spec") AssertPreviewDecision(board);
+            if (first == "spec") AssertPreviewDecision(board, "done");
             else
             {
+                Assert.Contains("merge", board.Steps.Keys);
                 Assert.Equal("build", board.Steps["diagnose"].Routes.Single(r => r.Outcome == "CONFIRMED").To);
                 Assert.Equal("fixer", Assert.Single(board.Steps["build"].Agents).Id);
                 Assert.Equal("verifier", Assert.Single(board.Steps["acceptance"].Agents).Id);

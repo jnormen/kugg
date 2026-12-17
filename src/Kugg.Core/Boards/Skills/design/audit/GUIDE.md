@@ -1,11 +1,11 @@
-# Interaction audit
+# Interaction review
 
-Exercise the interface independently using the public user journey.
+Walk through the proposed user journey and identify missing behaviour.
 
 ## How it works
 
-An independent reviewer reproduces the journey, including keyboard use and recovery from failure. It lists actual checks, flags regressions and asks for help if a required environment is unavailable.
+The reviewer traces the proposed behaviour across the mockups and written notes. A missing recovery path needs revision. Keyboard and assistive technology checks that require a working product are recorded for implementation.
 
 ## Example
 
-After a rejected save, the form must preserve the draft and identify the error. A screenshot alone cannot establish that Tab reaches the retry button.
+A retry should preserve the draft. The reviewer asks where focus returns after a failed save and records a keyboard check for the implementation.

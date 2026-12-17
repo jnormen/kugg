@@ -1,6 +1,6 @@
 # Publish the change for review
 
-This skill packages the change and its evidence into a pull request, a proposal to merge one branch into another.
+This skill packages the change and its evidence into a pull request, a proposal to merge one branch into another. The selected runner controls reasoning settings.
 
 ## What it uses
 

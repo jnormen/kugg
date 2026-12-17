@@ -1,6 +1,6 @@
 # Is the change intact on the new target?
 
-Use the original request, branch identities, provider policy and previous reports. This agent only combines revisions that Git can merge without help. It works on the card branch.
+Use the original request, branch identities, provider policy and previous reports. This agent only combines revisions that Git can merge without help. It works on the card branch. The selected runner controls reasoning settings.
 
 ## How it works
 

@@ -1,6 +1,6 @@
 # Has the approved change actually merged?
 
-Merge completes the approved change at its destination and records the revision that proves completion. The PR link lets the owner verify what happened.
+Merge completes the approved change at its destination and records the revision that proves completion. The PR link lets the owner verify what happened. The selected runner controls reasoning settings.
 
 ## What it uses
 

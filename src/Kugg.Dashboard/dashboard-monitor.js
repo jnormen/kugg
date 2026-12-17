@@ -1262,9 +1262,9 @@ function openNewWorkspaceDialog(trigger,list) {
     copyFrom.closest('label').hidden=open || from.value!=='#copy'
     form.querySelector('.ws-template').hidden=open || from.value.startsWith('#')
     form.querySelector('[data-preset]').textContent=({
-      enterprise:'Orchestrator routes defects to Bug Factory, screens to UX Factory and service work to Dark Factory.',
+      enterprise:'Orchestrator routes defects to Bug Factory, design proposals to UX Factory then Dark Factory and service work to Dark Factory.',
       'bug-factory':'Reproduce the problem, fix the cause and verify the original case before delivery.',
-      'ux-factory':'Refine a screen and compare screenshots before you approve publication.'
+      'ux-factory':'Compare design proposals, request changes and approve a brief for implementation.'
     })[from.value] ?? 'One board handles intake, specification, preparation, implementation, review and delivery.'
     updateInheritanceHint(form,repo)
     save.innerHTML=open?buttonLabel('folder','Open workspace'):buttonLabel('plus','Create workspace')

@@ -1111,8 +1111,7 @@ function stepForm(step) {
       step.marker = icon || label ? {label: label ?? step.id, icon} : null }, {
         ...inheritedStepIcon(step, column),
         hint: 'Drawn on the step’s card and on its outcomes.'})}
-    <div class="be-row">${field('Default models for this step', step.models.join(', '), v => { step.models = csv(v) }, {mono: true, placeholder: 'Use the card’s starting model', hint: 'Agents inherit this list unless they set their own. First model, then fallbacks in order.'})}
-      ${field('Default effort', step.effort || '', v => { step.effort = orNull(v) }, {options: [['', 'CLI default'], ['low', 'low'], ['medium', 'medium'], ['high', 'high'], ['max', 'max']], hint: 'Reasoning effort passed to Claude, Codex or Copilot when supported.'})}</div>
+    ${field('Default models for this step', step.models.join(', '), v => { step.models = csv(v) }, {mono: true, placeholder: 'Use the card’s starting model', hint: 'Agents inherit this list unless they set their own. First model, then fallbacks in order.'})}
     ${step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? '<p class="metric-note">The explicit ASK route handles questions for this step.</p>' : resumeField(step)}
     ${taskField(step, 'Shared step instructions', step.id + '-shared', 'Read by every member in this step.')}
     <h3 class="be-h">Members <small>skills and subagents that do the work</small></h3>
@@ -1149,7 +1148,6 @@ function memberForm(step, member, index) {
   if (member.skill && !details.some(s => s.id === member.skill)) skillOptions.push([member.skill, member.skill + ' (not found)'])
   const profile = skillDetail(member.skill)
   const accessDefault = profile?.access ? `default from skill (${profile.access})` : 'default (write)'
-  const effortDefault = profile?.effort ? `from skill (${profile.effort})` : step.effort ? `from step (${step.effort})` : 'CLI default'
   const modelHint = profile?.models?.length ? `skill's: ${profile.models.join(', ')}` : inheritedModels(step)
   return `<div class="be-card">${head}
     <div class="be-row">${field('Skill', member.skill || '', v => setId('skill', orNull(v)), {options: skillOptions, hint: profile?.description || 'Primary skill or subagent defining how this member works.'})}
@@ -1157,8 +1155,7 @@ function memberForm(step, member, index) {
     ${member.skill ? skillLink(member.skill, step.id) : ''}
     ${field('Name', member.name || '', v => { member.name = orNull(v) }, {placeholder: profile?.title || ''})}
     ${field('Description', member.description || '', v => { member.description = orNull(v) }, {rows: 2, placeholder: profile?.description || ''})}
-    <div class="be-row">${field('Access', member.access || '', v => { member.access = orNull(v) }, {options: [['', accessDefault], ['read-only','read-only'], ['write','write']]})}
-      ${field('Effort', member.effort || '', v => { member.effort = orNull(v) }, {options: [['', effortDefault], ['low', 'low'], ['medium', 'medium'], ['high', 'high'], ['max', 'max']]})}</div>
+    ${field('Access', member.access || '', v => { member.access = orNull(v) }, {options: [['', accessDefault], ['read-only','read-only'], ['write','write']]})}
     ${field('Models', member.models.join(', '), v => { member.models = csv(v) }, {mono: true, placeholder: modelHint, hint: 'First choice, followed by fallbacks in order.'})}
     ${taskField(member, 'Extra instructions', step.id + '-' + memberId(member), 'Optional local instructions read alongside the skill.')}
     ${pickList('Supporting skills', 'Skill', editor.choices.skills, member.skills, list => { member.skills = list }, step.id)}
@@ -1335,7 +1332,7 @@ function addStep(columnIndex) {
   const id = uniqueId('step', stepsOf(model).map(s => s.id))
   const all = model.columns.flatMap(c => c.steps), after = column.steps.at(-1) ?? all.filter(s => stepIndex(s) < columnIndex).at(-1)
   const next = all[all.indexOf(after) + 1]
-  model.steps.push({file: null, step: {id, instructions: null, name: 'New step', repository: 'required', marker: null, execution: 'parallel', disabled: false, whenDisabled: null, agents: [], models: [], effort: null,
+  model.steps.push({file: null, step: {id, instructions: null, name: 'New step', repository: 'required', marker: null, execution: 'parallel', disabled: false, whenDisabled: null, agents: [], models: [],
     routes: [{outcome: 'completed', when: null, to: next || declaredStates().find(s => s === 'done') || '', approval: null}]}})
   column.steps.push(id)
   editor.selection = {kind: 'step', id}
@@ -1343,7 +1340,7 @@ function addStep(columnIndex) {
 }
 
 function addMember(step) {
-  step.agents.push({id: '', skill: null, instructions: '', skills: [], models: [], effort: null, icon: null,
+  step.agents.push({id: '', skill: null, instructions: '', skills: [], models: [], icon: null,
     name: null, description: null, access: null})
   changed({inspector: true})
 }
@@ -1497,7 +1494,7 @@ async function openNewBoard(trigger) {
       <label class="check"><input type="radio" name="from" value="empty" checked> One step and its end states, to build up yourself</label>
       <label class="check"><input type="radio" name="from" value="template"> Dark Factory · Specify, prepare, build and deliver</label>
       <label class="check"><input type="radio" name="from" value="bug-factory"> Bug Factory · Diagnose, fix and verify</label>
-      <label class="check"><input type="radio" name="from" value="ux-factory"> UX Factory · Refine, preview and get feedback</label></fieldset>
+      <label class="check"><input type="radio" name="from" value="ux-factory"> UX Factory · Design proposals and agree on a handoff</label></fieldset>
     <label><span>What this board is for <small>optional · ${esc(INTENT_HINT)}</small></span><textarea name="instructions" class="prose" rows="5" maxlength="20000" placeholder="${esc(INTENT_PLACEHOLDER)}"></textarea></label>
     <p role="status"></p><footer><button type="submit" class="btn primary">${buttonLabel('plus', 'Create board')}</button><button type="button" class="btn quiet apart">${buttonLabel('close','Cancel')}</button></footer></form>`
   const form = dialog.querySelector('form'), status = form.querySelector('[role=status]'), create = form.querySelector('[type=submit]')

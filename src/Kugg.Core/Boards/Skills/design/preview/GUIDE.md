@@ -1,13 +1,13 @@
 # Visual proposal
 
-Show the owner the tested result and explain what changed before publication.
+Show the latest design and its implementation notes for an explicit decision.
 
 ## How it works
 
-A fresh reviewer checks the final revision and each earlier finding, then shows the before and after images with a short explanation. A defect requires correction. Without real screenshots the reviewer must ask for help.
+The reviewer checks the latest notes, comments, reviews and images together. The owner sees the current mockups and decisions and can ask for another revision. Missing or stale evidence requires correction. Without access the reviewer asks for help.
 
-Use separate Markdown image lines with captions up to 140 characters. Each PNG stays under 8 MiB in the card’s previews folder. Use a short alphanumeric filename with optional dots, underscores or hyphens and a lowercase .png extension. Open each image before sharing it.
+The report links PNGs under `previews/` on separate Markdown lines. Each image stays under 8 MiB with a caption up to 140 characters.
 
 ## Example
 
-Compare the same empty list on a phone and desktop. If the proposed retry button clips on the phone, send the defect back. Otherwise show both pairs for a decision.
+Show the latest phone and desktop mockups. Explain what happens when Save fails and where the draft remains. Ask the owner to accept the design or describe a change.

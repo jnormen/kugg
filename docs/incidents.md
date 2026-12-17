@@ -4,6 +4,14 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## The UX proposal was implemented before the owner saw it
+
+UX inherited the delivery template, so the owner saw a coded solution at the end of review. Give design its own read-only steps. Exercise a revision and verify that the approved images and notes reach the implementation board before any product changes.
+
+## Provider controls leaked into the board editor
+
+Step and member forms exposed reasoning flags and packaged skills selected a level. Keep runner-specific tuning out of default workflow controls and preserve existing explicit settings on round trips.
+
 ## Parallel takes could corrupt the runner’s checkout owner cache
 
 Two calls on the same runner populated a dictionary while a cleanup request read it. Cache the first result for each checkout in a concurrent collection. Keep the parallel card test on a single runner instance.

@@ -28,6 +28,11 @@ Record progress and remaining verification in that plan. The historical notes pr
 5. Preserve platform integrity: lease ownership, atomic persistence, exact source
    verification and repository-enforced permissions/policies. These protect the
    execution protocol; they do not choose when a factory approves or merges.
+6. Keep boards, steps, skills and their editor independent of a particular CLI or
+   provider. A card must be able to use its chosen runner. Do not prescribe
+   reasoning effort in shipped skills or expose provider switches as workflow
+   controls. Keep tool-specific arguments in adapters. Preserve explicit settings
+   in existing user YAML when editing unrelated fields.
 
 ## Completion evidence
 

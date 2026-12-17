@@ -2118,6 +2118,7 @@ function runsTable(job, width, files = [], repo = null) {
 }
 
 // ---- Events --------------------------------------------------------------------------------
+const previewImage = /^!\[([^\]\r\n]{1,140})\]\(previews\/([a-zA-Z0-9][a-zA-Z0-9_.-]{0,120}\.png)\)[ \t]*\r?$/gm
 function questionHtml(note, repo, job) {
   // Promote a decision the author explicitly marked. Other questions keep their original order.
   const heading = /^(?:#{1,6}\s+Decision needed\b|\*\*Decision needed[.:]?\*\*)/im.exec(note)
@@ -2125,7 +2126,7 @@ function questionHtml(note, repo, job) {
     const paragraph = value => markdown(value, true, {question:true})
     let html = '', start = 0
     // Resolve only card-local screenshots. Never fetch an agent-supplied URL.
-    for (const match of text.matchAll(/^!\[([^\]\r\n]{1,140})\]\(previews\/([a-zA-Z0-9][a-zA-Z0-9_.-]{0,120}\.png)\)[ \t]*\r?$/gm)) {
+    for (const match of text.matchAll(previewImage)) {
       const url = esc('/api/card-preview?' + new URLSearchParams({repo, job, file:match[2]}))
       const caption = esc(match[1])
       html += paragraph(text.slice(start, match.index))
@@ -2237,7 +2238,10 @@ function setUpReply(repo, job) {
   const same = replyTarget && JSON.stringify({...replyTarget, title: undefined, actions: undefined}) === JSON.stringify(target)
   const repositoryQuestion = !!job.awaitingRepositoryAt && !interrupted
   const repositories = repositoryQuestion ? repo.repositories || [] : null
-  const actions = JSON.stringify([job.actions, repositories])
+  // Label the two choices on a visual approval explicitly. Ordinary questions still take an answer.
+  const previewDecision = !interrupted && !repositoryQuestion && job.actions.some(a => a.id === 'rework')
+    && !!job.note?.match(previewImage)
+  const actions = JSON.stringify([job.actions, repositories, previewDecision])
   if (same && replyTarget.actions === actions) return
   if (!same) {
     const textField = R('reply-text'), fieldLabel = replyForm.querySelector('label[for="reply-text"]')
@@ -2245,7 +2249,8 @@ function setUpReply(repo, job) {
     textField.value = ''
     textField.removeAttribute('aria-invalid')
     textField.placeholder = interrupted ? 'What the agent should do differently. Leave empty to resume as it was.' : 'Write your answer, or what should change…'
-    fieldLabel.textContent = interrupted ? 'New instructions' : 'Your answer'
+    fieldLabel.textContent = interrupted ? 'New instructions' : previewDecision ? 'Your feedback' : 'Your answer'
+    if (previewDecision) textField.placeholder = 'Confirm the proposal or describe what should change…'
     const suggestionsBox = R('reply-suggestions')
     const showSuggestions = interrupted && !textField.hidden && job.actions.some(a => a.id === 'instructions')
     suggestionsBox.hidden = !showSuggestions
@@ -2292,6 +2297,9 @@ function setUpReply(repo, job) {
       choice.innerHTML = buttonLabel('plus', 'Add repository')
       choice.title = 'Add a repository to this workspace, then choose it for the card.'
       choice.onclick = () => openRepositoryDialog(choice, pollLoop)
+    } else if (action.id === 'answer' && previewDecision) {
+      choice.innerHTML = buttonLabel('save', 'Approve')
+      choice.title = 'Accept this proposal and continue with your feedback.'
     } else choice.innerHTML = buttonLabel(look.icon, action.label)
     row.append(choice)
   }

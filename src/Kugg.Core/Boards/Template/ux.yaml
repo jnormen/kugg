@@ -7,7 +7,91 @@ spec:
   color: "#54326e"
   start: intake
   instructions: ./instructions.md
-  columns: [intake, spec, prepare, build-and-test, review, visual, approve, needs-you, done]
+  questionColumn: Needs you
+  columns: [intake, brief, proposal, critique, needs-you, approve, approved]
+---
+kind: File
+board: ux-factory
+id: instructions.md
+spec: |
+  Design the requested experience using project rules, existing components and owner decisions.
+  Ask one focused question when the audience, surface or desired behaviour is unclear.
+  Only create design notes, mockups and reports in the card folder. Leave product files and Git untouched.
+  Preserve the original request, service requirements, earlier proposals and owner feedback.
+---
+kind: Column
+board: ux-factory
+id: intake
+spec:
+  name: Intake
+  description: Identify the human task and the surface to design.
+  icon: intake
+  color: var(--good)
+  steps: [intake]
+  triggers: [mcp, dashboard]
+---
+kind: Column
+board: ux-factory
+id: brief
+spec:
+  name: Design brief
+  description: Read project rules and agree on the journey.
+  icon: ux
+  color: var(--t-story)
+  steps: [spec]
+---
+kind: Column
+board: ux-factory
+id: proposal
+spec:
+  name: Proposal
+  description: Sketch the states and revise them with feedback.
+  icon: ux
+  color: var(--accent)
+  steps: [propose]
+---
+kind: Column
+board: ux-factory
+id: critique
+spec:
+  name: Critique
+  description: Compare the mockups with the brief and design rules.
+  icon: ux
+  color: var(--t-task)
+  steps: [inspect]
+---
+kind: Column
+board: ux-factory
+id: needs-you
+spec:
+  name: Needs you
+  description: Questions and interrupted work.
+  icon: human
+  color: var(--attn)
+  background: "#513906"
+  highlight: true
+  states: [failed, stopped, rejected]
+---
+kind: Column
+board: ux-factory
+id: approve
+spec:
+  name: Approve
+  description: Review the proposal or request changes.
+  icon: approve
+  color: var(--attn)
+  highlight: true
+  steps: [present]
+---
+kind: Column
+board: ux-factory
+id: approved
+spec:
+  name: Approved
+  description: Design decisions and mockups ready for handoff.
+  icon: ux
+  color: var(--good)
+  states: [done]
 ---
 kind: Step
 board: ux-factory
@@ -15,6 +99,7 @@ id: intake
 spec:
   id: intake
   name: Intake
+  repository: optional
   retainBranch: false
   agents:
     - id: intake
@@ -22,60 +107,12 @@ spec:
   routes:
     - outcome: REJECT
       measurement: { result: neutral, delivery: declined }
-      when: The request does not belong here, duplicates what exists or costs far more than it is worth.
+      when: The request is out of scope, duplicated or exclusively for a service with no human interface.
       to: rejected
     - outcome: ACCEPT
       measurement: { result: neutral }
-      when: The owner wants a human-facing screen or interaction. Ask which journey if unclear. Decline pure service work and point to a delivery board.
+      when: The owner wants a new or revised human interaction. ASK if the intended surface is unclear.
       to: spec
----
-kind: Step
-board: ux-factory
-id: gate
-spec:
-  id: gate
-  name: Tests & scans
-  marker: { label: test, icon: gate }
-  retainBranch: false
-  agents:
-    - id: checks
-      skill: workflow/test-checks
-      skills: [review/code-health, guidelines/project-stack]
-  routes:
-    - outcome: FAIL
-      measurement: { result: failed, rework: true }
-      when: Build, test selection, target safety, required tests, protected paths, security checks or revision verification failed, or a test change hides a defect or lacks justification.
-      to: build
-    - outcome: HIGH_RISK
-      measurement: { result: passed }
-      when: Required checks passed and elevated risk warrants targeted mutation testing.
-      to: mutation
-    - outcome: PASS
-      measurement: { result: passed }
-      when: Required checks passed without elevated risk.
-      to: acceptance
----
-kind: Step
-board: ux-factory
-id: docs
-spec:
-  id: docs
-  name: Documentation
-  marker: { label: docs, icon: docs }
-  retainBranch: false
-  agents:
-    - id: docs
-      skill: workflow/docs
-      skills: [workflow/git-commit, docs/documentation-workflow, docs/suggest-doc-modules]
-  routes:
-    - outcome: UPDATED
-      measurement: { result: neutral }
-      when: Documentation changed the tested revision. Recheck the new commit.
-      to: gate
-    - outcome: UNCHANGED
-      measurement: { result: neutral }
-      when: No new commit was needed and the reviewed revision is unchanged.
-      to: inspect
 ---
 kind: Step
 board: ux-factory
@@ -83,105 +120,54 @@ id: spec
 spec:
   id: spec
   name: Design brief
-  marker: { label: spec, icon: spec }
+  repository: optional
   retainBranch: false
   agents:
-    - id: spec-writer
-      skill: workflow/spec
-      skills: [guidelines/ai-native-code, docs/to-prd, design/brief]
-  routes:
-    - outcome: OWNER_APPROVAL_REQUIRED
-      measurement: { result: neutral }
-      when: Scope is uncertain, a part of the request is left out or had to be guessed, business decisions remain, or the change carries elevated risk.
-      to: prepare
-      approval:
-        mode: always
-        question: May the designer implement this brief on a branch for your preview?
-        onRework: spec
-    - outcome: READY_TO_BUILD
-      measurement: { result: neutral }
-      when: The specification covers every part of the request, the acceptance criteria are clear and this low-risk change is within the team's authority.
-      to: prepare
----
-kind: File
-board: ux-factory
-id: instructions.md
-spec: |
-  Work on the requested human journey only. A matching backend change is allowed when necessary for that journey. Ask when the surface, intended behaviour or design direction is unclear. Never infer a visual request from the tech stack.
-  Preserve behaviour, brand, accessibility and existing themes unless explicitly changing them. Use isolated data. Do not publish a proposal without the owner's decision on the current visuals. On any correction, repeat visual verification.
----
-kind: Column
-board: ux-factory
-id: spec
-spec:
-  name: Design brief
-  description: Agree on the journey, constraints and target states.
-  instructions: ./instructions/spec.md
-  icon: ux
-  color: var(--t-story)
-  steps: [spec]
----
-kind: Column
-board: ux-factory
-id: build-and-test
-spec:
-  name: Refine & test
-  description: Capture the baseline, implement and check the change.
-  instructions: ./instructions/build-and-test.md
-  icon: build
-  color: var(--accent)
-  steps: [build, gate, rebuild, recheck, mutation, acceptance]
----
-kind: Step
-board: ux-factory
-id: build
-spec:
-  id: build
-  name: Refine the interface
-  retainBranch: false
-  askAfterVisits: 5
-  agents:
-    - id: designer
-      skill: design/refine
-      skills: [workflow/git-commit, review/ui-review, review/ux-review, guidelines/project-stack, guidelines/add-test]
+    - id: researcher
+      skill: design/brief
   routes:
     - outcome: completed
       measurement: { result: neutral }
-      to: gate
+      to: propose
 ---
-kind: Column
+kind: Step
 board: ux-factory
-id: visual
+id: propose
 spec:
-  name: Visual QA
-  description: Two fresh checks, then your decision on the screenshots.
-  icon: ux
-  color: var(--t-task)
-  steps: [inspect, present]
+  id: propose
+  name: Sketch the journey
+  repository: optional
+  retainBranch: false
+  agents:
+    - id: designer
+      skill: design/refine
+  routes:
+    - outcome: completed
+      measurement: { result: neutral }
+      to: inspect
 ---
 kind: Step
 board: ux-factory
 id: inspect
 spec:
   id: inspect
-  name: Critique and audit
-  execution: parallel
+  name: Critique the proposal
+  repository: optional
   retainBranch: false
+  execution: parallel
   agents:
     - id: visual
       skill: design/critique
-      skills: [review/ui-review]
     - id: journey
       skill: design/audit
-      skills: [review/ux-review]
   routes:
     - outcome: CHANGES
-      measurement: { result: failed, rework: true }
-      when: A material defect, regression or missing visual evidence needs correction.
-      to: build
+      measurement: { result: neutral, rework: true }
+      when: The proposed layout or behaviour needs revision.
+      to: propose
     - outcome: PASS
-      measurement: { result: passed }
-      when: The tested interface meets the brief and has no blocking findings.
+      measurement: { result: neutral }
+      when: Both reviews find the proposal consistent with the brief.
       to: present
 ---
 kind: Step
@@ -190,20 +176,22 @@ id: present
 spec:
   id: present
   name: Preview and feedback
+  repository: optional
   retainBranch: false
+  questionColumn: Approve
   agents:
     - id: presenter
       skill: design/preview
   routes:
     - outcome: CHANGES
-      measurement: { result: failed, rework: true }
-      when: The second inspection found a regression, unmet criterion or stale evidence.
-      to: build
+      measurement: { result: neutral, rework: true }
+      when: A proposal, image or requested correction is incomplete or inconsistent.
+      to: propose
     - outcome: READY
-      measurement: { result: passed }
-      when: The current revision passed an independent second inspection and the report shows its before and after screenshots.
-      to: pr
+      measurement: { result: neutral }
+      when: The current images and design notes match the brief and account for all feedback.
+      to: done
       approval:
         mode: always
-        question: Do you approve the interface shown below for publication? Request changes with your feedback if anything is missing or looks wrong.
-        onRework: build
+        question: Do you approve these mockups and design notes for handoff? Request changes to revise the proposal.
+        onRework: propose

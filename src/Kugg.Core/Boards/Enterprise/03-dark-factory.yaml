@@ -13,6 +13,7 @@ kind: File
 board: dark-factory
 id: instructions.md
 spec: |
+  If the card carries an approved design, read ux-proposal.md, ux-brief.md and the referenced previews in the card folder. Resolve the latest owner feedback. Carry the agreed behaviour, states, accessibility and constraints into spec.md with stable criteria. Keep the approved images and notes intact. ASK before deviating from the approved proposal.
   Specify and build stories and tasks. Review, document and deliver every change, including verified fixes from Bug Factory.
   Use ASK with a concrete question when a decision is missing. Respect the owner's answers.
 ---
@@ -23,6 +24,7 @@ spec: |
   Assess the current source against its own base. Flag a newer target or merge conflict for Approval when integration is required at merge. Do not request a rebuild for that alone. Still block on unmet source criteria, failed checks, changed HEAD or missing required evidence.
   Leave target updates and conflict resolution to the target queue and publication to the pull request step. Do not merge, rebase or push here.
   After a branch update, verify both changes on the new revision. Use the original request when there is no specification. Run fresh checks, acceptance and review even for text edits. For integrated text changes, report PASS after successful checks.
+  For an approved UX proposal, compare the implemented journey with the approved mockups at the agreed sizes. Exercise interaction, accessibility and error recovery. Include required service work and report deviations.
   Work from the agreed specification and verification criteria. Address every review or approval finding.
   Include existing Code Health findings. Verify each repair and preserve coverage. ASK about scope conflicts or unresolved repeated issues. Never weaken the checks.
   For a correction originally verified by Bug Factory, preserve the original baseline and regression test.
