@@ -13,6 +13,7 @@ public sealed class ModelChoiceTests
     private sealed class PickyAgent(string says, params string[] has) : IAgentRunner
     {
         public List<string?> Tried { get; } = [];
+        public bool StartedWork { get; init; }
         public bool SetStatusWithoutFlushing { get; init; }
         public string Tool => "codex";
 
@@ -21,7 +22,12 @@ public sealed class ModelChoiceTests
             lock (Tried) Tried.Add(options.Model);
             if (!has.Contains(options.Model))
             {
-                await File.WriteAllTextAsync(options.LogBase + ".jsonl", "{\"type\":\"turn.failed\",\"error\":{\"message\":\"" + says + "\"}}\n", cancellationToken);
+                var failure = System.Text.Json.JsonSerializer.Serialize(new { type = "turn.failed", error = new { message = says } });
+                var stream = new CodexStream();
+                stream.Accept("""{"type":"turn.started"}""", run);
+                if (StartedWork) stream.Accept("""{"type":"item.started","item":{"type":"command_execution","command":"build"}}""", run);
+                stream.Accept(failure, run);
+                await File.WriteAllTextAsync(options.LogBase + ".jsonl", failure + "\n", cancellationToken);
                 run.Turns = 0;
                 if (SetStatusWithoutFlushing) run.Status = StepStatus.Error;
                 return 1;
@@ -43,6 +49,42 @@ public sealed class ModelChoiceTests
 
     private static Task RunAsync(SampleRepository sample, string card, IAgentRunner agent, string? answer = null) =>
         Cards.ExecuteAsync(new(sample.Repo, SampleRepository.Key, card) { Agents = agent, Answer = answer }, TextWriter.Null, _ => { }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task BrokenStreamDoesNotRepeatAnUncertainRequestOrPublishPrivateDetails()
+    {
+        var (sample, card) = await CardAsync("pick-a, pick-b");
+        using var _ = sample;
+        var agent = new PickyAgent("stream disconnected before completion: https://private.example");
+        await RunAsync(sample, card, agent);
+        var failed = sample.Card(card);
+        Assert.Equal(Stage.Failed, failed.Stage);
+        Assert.Equal(["pick-a"], agent.Tried);
+        Assert.Contains("stream disconnected", failed.Note);
+        Assert.DoesNotContain("private.example", failed.Note);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConnectionFailureKeepsTheModelAndAllowsResumingTheSameCard(bool startedWork)
+    {
+        var (sample, card) = await CardAsync("pick-a, pick-b");
+        using var _ = sample;
+        var agent = new PickyAgent("workspace routing discovery failed") { StartedWork = startedWork };
+        await RunAsync(sample, card, agent);
+        var failed = sample.Card(card);
+        Assert.Equal((Stage.Failed, "work"), (failed.Stage, failed.FailedAt));
+        Assert.Contains("workspace routing discovery failed", failed.Note);
+        Assert.Contains("Resume", failed.Note);
+        Assert.Equal(startedWork ? 1 : 2, agent.Tried.Count);
+        Assert.All(agent.Tried, model => Assert.Equal("pick-a", model));
+
+        var recovered = new PickyAgent("", "pick-a");
+        await RunAsync(sample, card, recovered);
+        Assert.Equal("done", sample.Card(card).Stage);
+        Assert.Equal(["pick-a"], recovered.Tried);
+    }
 
     [Theory]
     [InlineData(true)]

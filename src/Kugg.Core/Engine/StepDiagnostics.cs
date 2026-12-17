@@ -50,6 +50,8 @@ internal static class StepDiagnostics
             return $"{run.Step} was stopped because it {WhyStopped(run)}{ElapsedNote(run)}. {activity}.{work} "
                 + $"Resume with instructions that tell it what to do differently (unfinished work stays in the worktree), or see {attempt.Log}.log";
         }
+        if (run.ConnectionFailure is { } cause)
+            return $"{run.Step} lost its connection to {run.Tool} ({cause}).{work} Check connectivity and sign-in, then Resume this card to retry the step. See {attempt.Log}.log";
         return $"{run.Step} failed (exit {attempt.Exit}): {Undelivered(step, attempt.HasReport, attempt.Written, attempt.Outcome)}. {activity}.{work} See {attempt.Log}.log";
     }
 

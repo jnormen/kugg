@@ -261,6 +261,8 @@ public sealed class ClaudeStream : AgentStream
 /// </summary>
 public sealed class CodexStream : AgentStream
 {
+    private bool _sawItem;
+
     protected override string? Read(JsonElement e, StepRun run)
     {
         switch (Str(e, "type"))
@@ -271,7 +273,27 @@ public sealed class CodexStream : AgentStream
                 return null;
 
             case "item.started" or "item.completed":
+                _sawItem = true;
                 return ReadItem(e, run);
+
+            case "turn.failed":
+                // Only a failed routing lookup establishes that no request reached the model.
+                // A reconnect notice or a warning from an optional MCP server is not terminal.
+                var error = Str(Obj(e, "error"), "message") switch
+                {
+                    "workspace routing discovery failed" => "workspace routing discovery failed",
+                    string text when text.StartsWith("stream disconnected before completion", StringComparison.OrdinalIgnoreCase) => "stream disconnected before completion",
+                    string text when text.StartsWith("Connection failed: error sending request", StringComparison.OrdinalIgnoreCase) => "request could not be sent",
+                    _ => null,
+                };
+                if (error != null)
+                {
+                    run.ConnectionFailure = error;
+                    run.FailedBeforeWork = !_sawItem && error == "workspace routing discovery failed";
+                    ResultFailed = true;
+                    return $"Connection failed: {error}";
+                }
+                return null;
 
             case "turn.completed":
                 return ReadTurn(e, run);

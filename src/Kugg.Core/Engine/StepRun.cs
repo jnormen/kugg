@@ -20,6 +20,9 @@ public sealed class StepRun
     public StepVisit? WorkspaceRun { get; set; }
     public string? Tool { get; set; }
     public string? TraceId { get; set; }
+    // Transient parser state for this attempt only. Never persist provider error payloads.
+    internal string? ConnectionFailure { get; set; }
+    internal bool FailedBeforeWork { get; set; }
 
     /// <summary>running, done, error, timeout or stalled (no output for too long, so it was stopped).</summary>
     public string Status { get; set; } = StepStatus.Running;

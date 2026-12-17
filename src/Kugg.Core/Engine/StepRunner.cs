@@ -234,6 +234,12 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
                 continue;
             }
             mayRetry = false;
+            if (attempt.Run.ConnectionFailure != null)
+            {
+                workspace.Board.UpdateJob(task.Job.Id, j => j.Log($"{task.Member.Id}: {attempt.Run.ConnectionFailure}. Retrying once on the same model."));
+                await Task.Delay(TimeSpan.FromSeconds(2), token);
+                continue;
+            }
             keepReport = attempt is { Exit: 0, HasReport: true };
             File.AppendAllText(prompt.File, BuildRetryNote(task.Step, task.Output, attempt, deliveryError));
         }
@@ -244,6 +250,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     private string? RecordStartupDiagnostic(AgentAttempt attempt, string output, string? model)
     {
         if (!NeverStarted(attempt, output)) return null;
+        if (attempt.Run.ConnectionFailure != null) return attempt.Run.ConnectionFailure;
         var diagnostic = StepDiagnostics.LastWords(attempt);
         if (StepDiagnostics.NamesMissingModel(diagnostic))
             settings.Missing.Remember(agent.Tool, model);
@@ -303,6 +310,9 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     internal static AttemptAction DecideAttempt(AgentAttempt attempt, AttemptDecisionContext context)
     {
         if (attempt.Delivered != null && context.DeliveryError == null) return AttemptAction.Deliver;
+        if (attempt.Run.ConnectionFailure != null)
+            return context.MayRetry && context.StartupError != null && attempt.Run.FailedBeforeWork && attempt.Written.Length == 0
+                ? AttemptAction.Retry : AttemptAction.Fail;
         if (context.StartupError != null)
         {
             if (context.HasNextModel) return AttemptAction.TryNextModel;

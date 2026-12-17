@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A connection failure looked like a missing report
+
+Codex reported a terminal workspace routing failure after a previous attempt stalled. The card showed an unrelated log line. Use the terminal event, retain the worktree and only retry a failed lookup automatically when no work started and the retry is still available.
+
 ## A parallel test suppressed runner traces during pre-push
 
 A process-wide listener collected server spans without setting the recorded flag. A separate runner inherited that decision and completed its card without a trace ID. Record the parent spans in runner tests and exercise the standalone runner with that listener active, independent of test order.

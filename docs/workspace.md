@@ -136,6 +136,8 @@ every executed step explicitly permits cleanup and the accepted commit still mat
 Older saved cards and cleanup requests without positive permission keep the branch.
 Check for external work before cleaning up those branches manually.
 
+If Codex reports a terminal workspace routing lookup failure before it performs work, Kugg can use the step's remaining retry once on the same model. A failed connection after a tool call requires manual recovery. Check connectivity and sign-in, inspect the unfinished files and select **Resume** on the same card. An optional MCP startup warning alone does not trigger a retry.
+
 An interrupted step can be resumed on a specific eligible personal runner. The choice narrows
 the first grant of the retry. It cannot change the card owner, board version, step, route or
 repository. The server requires runner protocol version 1 on every request for work.
