@@ -18,7 +18,7 @@ Compare the observed failure with the agreed contract
 ├─ Demonstrable test defect → correct only the faulty part and verify both controls
 └─ Ambiguous or conflicting evidence → ask before editing
              ↓
-Check a neighbouring case → commit and report
+Review the diff for clarity → check a neighbouring case → commit and report
 Conflicting diagnosis or wider scope → ask
 ```
 
@@ -27,6 +27,8 @@ Conflicting diagnosis or wider scope → ask
 An order total of 90 instead of the agreed 100 calls for a code fix. Changing the assertion to 90 hides the bug. If the agreed discount actually requires 90 and the test omitted it, cite the pricing rule. Show that the corrected check accepts 90 and rejects an undiscounted 100.
 
 If the first retry creates a duplicate order, repair exercises that exact retry again. It also checks that a genuinely new order still succeeds. These writes belong in isolated Regression. A fast critical path may also qualify for Smoke. Health permits only bounded read-only probes.
+
+Name the check `orderAlreadyExists` and skip the comment that repeats it. A brief comment can explain why a timeout may still mean the provider accepted the order. Preserve required documentation and directives. Keep debugging history in the report.
 
 ## Technical detail
 

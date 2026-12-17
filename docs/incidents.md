@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Generated code repeated obvious operations in comments
+
+The owner reported excessive comments. Builder and Repair lacked a final check for redundant explanations. Prefer clear names and simple conditions, preserve required documentation and explain constraints that readers could otherwise miss.
+
 ## Starting Kugg could attach a checkout without asking
 
 Local startup joined the default workspace and an external runner could accept an unlinked repository. Keep runner registration separate from workspace membership. Ask for the workspace first, require confirmation for MCP attachment and verify the link before binding a card. Test project launcher installation on startup with a previously linked checkout. An unrelated startup directory must stay untouched.

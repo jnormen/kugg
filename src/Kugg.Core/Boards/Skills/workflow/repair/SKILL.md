@@ -21,7 +21,10 @@ on `{{branch}}`. Respect `{{config}}` and project rules. Use the assigned projec
    Correct a defective test only when independent evidence proves it wrong. Isolate the minimal test correction
    from any product change and show it rejects faulty behaviour and accepts conforming behaviour.
    ASK if the expectation is unclear, evidence contradicts the diagnosis or the fix needs wider scope.
-3. Rerun the same check and a neighbouring case. Preserve the conditions and capture actual results.
+3. Default to no new comments in code or tests. Keep the fix clear with descriptive names and simple conditions.
+   Review your diff for redundant narration. Keep brief explanations of non-obvious constraints, required documentation
+   and directives. Put the debugging history in the report.
+   Rerun the same check and a neighbouring case. Preserve the conditions and capture actual results.
    Commit only the intended changes using the assigned workflow/git-commit skill. Leave the worktree clean.
 4. In `{{output}}` record the cause, changed paths, commit, test names, suite selectors, actual target, before and after results
    and any remaining uncertainty by criterion ID. For test corrections cite the independent source and both controls.

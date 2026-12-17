@@ -21,11 +21,14 @@ Compare the failure with the agreed behaviour
 ├─ Proven test defect → correct it separately and show it still catches a fault
 └─ Unclear expectation → ask before changing it
 New cases overlap → simplify and rerun while preserving distinct risks
+Review the diff → clarify names and conditions, remove redundant new comments
 Agreed work finished → commit and report observations
 Contradictory requirement → ask for a decision
 ```
 
 ## Example
+
+Use `hasUnsavedChanges` for the condition that triggers a warning. A comment saying “check for unsaved changes” adds nothing. If a browser loses the last edit when the form closes, a short explanation of why the save must finish first can prevent a regression. Keep required documentation and directives. Put the work history and verification details in the report.
 
 If reopening a form drops the saved value, fix persistence and keep the original expectation. If the test opens a different account by mistake, show which account the requirement specifies, correct the fixture and demonstrate that a lost value still fails the test.
 
