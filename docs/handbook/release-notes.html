@@ -1,7 +1,20 @@
 <p class="lead">What changed in Kugg, grouped by publication date (UTC).</p>
 <div class="releases">
 <details open>
-<summary><time datetime="2026-12-17">17 December 2026</time> <span>v0.2.72 – v0.2.71</span></summary>
+<summary><time datetime="2026-12-17">17 December 2026</time> <span>v0.2.73 – v0.2.71</span></summary>
+<h2>v0.2.73</h2>
+<ul><li>Choose a personal or team runner for each agent. Open Runners to see who is online and which jobs are running.</li>
+<li>Open Context on a job to see when agents read or changed project files and skills, and spot repeated reads.</li>
+<li>Use Insights and the new handbook guide to compare token use, rework and cost per verified delivery.</li>
+<li>Enterprise includes an optional AI Optimization Review agent. Its schedule is off by default and it uses a personal runner.</li>
+<li>Dark Factory reviews the whole repository for Code Health. Cards show separate production and test scores, fixes and verification steps. Confirmed issues send the card back through build and tests.</li>
+<li>When the target branch changes after approval, the merge instructions now call for a fresh review against the new revision.</li>
+<li>Fixed a race that could stop one of two jobs fetching the same updated branch in a shared checkout.</li>
+<li>Fixed intermittent card tracking failures on Windows when a runner updated its status during a board handoff.</li>
+<li>Inherited workspaces refresh packaged skills while preserving local edits. CLI updates also refresh managed /factory files.</li>
+<li>Repair /factory with kugg init even when the server is unavailable, and run kugg lint from a repository root.</li>
+<li>Preview icons in the picker before saving your selection.</li>
+<li>Read release notes in About Kugg or the handbook. Merge reports now suggest a sentence for user-visible changes.</li></ul>
 <h2>v0.2.72</h2>
 <ul><li>Updated the CLI package version. Dashboard and workflow behaviour stayed the same.</li></ul>
 <h2>v0.2.71</h2>
