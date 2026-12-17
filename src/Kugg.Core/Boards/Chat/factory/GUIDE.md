@@ -1,14 +1,18 @@
 # Start or follow a card
 
-Choose a workspace, then an eligible board. A card already created in Jobs keeps its ID. Use takeover for that card. For a new request, use creation.
+Read `list_workspaces`. With one visible workspace, use it. With several, ask for a choice by name and ID unless the user already selected one. With none, stop. Then choose an eligible board in that workspace. A card already created in Jobs keeps its ID. Use takeover for that card. For a new request, use creation.
 
 | Starting point | What to send |
 | --- | --- |
 | The card already has a repository | Keep it. Omit repository and branch on takeover. |
-| A matching checkout | Send the credential-free remote, Git user and current branch, even for an initial step without Git. |
-| A specific repository chosen on another machine | Send its registered identity. Let the worker find its branch. |
+| An attached checkout | Run `kugg checkout` in the project. Send its repository identity, Git user and current branch, even for an initial step without Git. |
+| A specific repository chosen on another machine | Send its attached identity. Let the worker find its branch. |
 | Outside Git with no repository selected | Start without repository or branch. |
 
-For example, a research step can finish without Git. If the card later asks which repository to use, relay the question, wait for the owner and send the answer on that same card and visit. Follow the returned board and card IDs after any handoff. A workspace’s repository list is never a reason to guess the first checkout.
+A checkout without a remote uses its Git root, including when chat starts in a subfolder. Check the full identity in the selected workspace. If missing, ask “Add example.org/team/web to Demo Workspace (demo-workspace) before starting this job?” A yes allows a persistent link. A no ends the request without a card. Wait on ambiguous answers. Never silently omit the repository or move a checkout.
 
-For interrupted personal runs, follow the dedicated recovery procedure in [the launcher](SKILL.md). A takeover can change the owner and must never substitute for recovery.
+For external runners check `runner_status`. After consent, if necessary, register the checkout with `kugg checkout --register` on an approved personal runner or `kugg-runner register <git-root>` on a standalone runner. Registration alone grants no workspace membership. Use `attach_repository` with the chosen workspace ID, `confirmed: true` and the advertised `runnerRepository`. For a checkout on the server use `path` instead. Verify the link with `list_workspaces`. Stop if unsupported or refused. Undo with `detach_repository`. Outside Git, never initialize a repository as part of intake.
+
+For example, a research step can finish without Git. If the card later asks which repository to use, relay the question, wait for the owner, check workspace membership and consent as above, then send the answer on that same card and visit. Follow the returned board and card IDs after any handoff. A workspace’s repository list is never a reason to guess the first checkout.
+
+If an MCP request fails, check whether the server already applied it before considering another call. For interrupted personal runs, follow the dedicated recovery procedure in [the launcher](SKILL.md). A takeover can change the owner and must never substitute for recovery.

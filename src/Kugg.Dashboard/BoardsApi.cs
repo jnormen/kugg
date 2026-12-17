@@ -75,7 +75,7 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
             TeamId = source.Workspace.Id,
             TeamName = source.Workspace.Name,
             // The repositories a new card on the board can work in.
-            Repositories = WorkspaceRepos.Of(source.Workspace).Where(r => Directory.Exists(r.Path)).Select(r => new { r.Identity, r.Name }),
+            Repositories = WorkspaceRepos.Of(source.Workspace).Where(r => r.RunnerOnly ? runners : Directory.Exists(r.Path)).Select(r => new { r.Identity, r.Name }),
             WorkspaceName = definition?.Board.Name ?? source.BoardKey,
             // What the board's row shows when several boards are on the page: its colour, and what it is for.
             definition?.Board.Color,

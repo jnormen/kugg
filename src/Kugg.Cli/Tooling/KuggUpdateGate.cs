@@ -35,6 +35,7 @@ public static class KuggUpdateGate
         if (latest.Version <= tool.CurrentVersion)
         {
             console.MarkupLine($"[{KuggTheme.MutedHex}]v{tool.CurrentVersion} is up to date.[/]");
+            await tool.SyncCompanionsAsync(console, tool.CurrentVersion, false, cancellationToken);
             return KuggUpdateGateResult.Continue;
         }
 
@@ -43,6 +44,7 @@ public static class KuggUpdateGate
         var result = await RunWithSpinnerAsync(console, $"Installing kugg v{latest.Version}...",
             () => tool.UpdateAsync(latest.Version!, cancellationToken));
 
+        if (result.Succeeded) await tool.SyncCompanionsAsync(console, latest.Version!, false, cancellationToken);
         return Finish(console, result, latest.Version!, tool.CurrentVersion);
     }
 

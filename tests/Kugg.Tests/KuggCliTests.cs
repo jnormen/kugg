@@ -22,6 +22,103 @@ public sealed class KuggCliTests : IDisposable
     public KuggCliTests() => Directory.CreateDirectory(_tempHome);
 
     [Fact]
+    public void GlobalToolDetectionResolvesLinkedHomeAndExcludesOtherInstallations()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(_tempHome, "home", "tools")).FullName;
+        var cli = Directory.CreateDirectory(Path.Combine(root, ".store", "kugg.cli")).FullName;
+        Assert.True(KuggUpdater.IsGlobalInstallation(cli, root));
+        Assert.False(KuggUpdater.IsGlobalInstallation(Path.Combine(root, ".store-other", "foo"), root));
+        if (OperatingSystem.IsWindows()) return;
+        var alias = Path.Combine(_tempHome, "alias");
+        Directory.CreateSymbolicLink(alias, Path.GetDirectoryName(root)!);
+        Assert.True(KuggUpdater.IsGlobalInstallation(cli, Path.Combine(alias, "tools")));
+    }
+
+    [Fact]
+    public async Task CheckoutUsesGitRootWithoutOriginAndRegistersOnlyForTheApprovedRunner()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var folder = Directory.CreateDirectory(Path.Combine(_tempHome, "Demo project", "subfolder")).FullName;
+        var empty = await CheckoutCommand.ReadAsync(folder, new(), _tempHome, false, token);
+        Assert.Null(empty.Repo);
+        Assert.False(empty.CanRegister);
+        Assert.False(Directory.Exists(Path.Combine(folder, ".git")));
+
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var nested = Directory.CreateDirectory(Path.Combine(sample.Repo, "inner")).FullName;
+        var root = (await KuggServerClient.DetectGitContextAsync(nested, token)).Root!;
+        var remote = new KuggConfig("https://team.example/");
+        var unpaired = await CheckoutCommand.ReadAsync(nested, remote, _tempHome, false, token);
+        Assert.Equal(root, unpaired.Repo);
+        Assert.False(unpaired.CanRegister);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CheckoutCommand.ReadAsync(nested, remote, _tempHome, true, token));
+        var selected = remote.WithRunner(true);
+        var found = await CheckoutCommand.ReadAsync(nested, selected, _tempHome, true, token);
+        Assert.Equal(root, found.Repo);
+        Assert.NotEmpty(found.BaseBranch!);
+        var registry = Path.Combine(PersonalRunner.RemoteHome(remote.Server!, _tempHome), "repos.json");
+        Assert.Equal(found.Repo, Assert.Single(RepoRegistry.All(registry)).Identity);
+        Assert.False(File.Exists(Path.Combine(_tempHome, "repos.json")));
+
+        var git = new Kugg.Processes.ProcessRunner();
+        Assert.True((await git.CaptureAsync("git", "remote add origin https://user:secret@example.com/team/project.git", root, token)).Succeeded);
+        var local = await CheckoutCommand.ReadAsync(nested, new(), _tempHome, true, token);
+        Assert.Equal("example.com/team/project", local.Repo);
+        Assert.Equal(local.Repo, Assert.Single(RepoRegistry.All(Path.Combine(_tempHome, "repos.json"))).Identity);
+    }
+
+    [Fact]
+    public void RefreshUpdatesManagedLaunchersAndPreservesCustomInstructionsAndMcpSettings()
+    {
+        KuggMcpSetup.InstallFactorySkill(_tempHome);
+        var launcher = Path.Combine(_tempHome, ".agents", "skills", "factory", "SKILL.md");
+        var custom = Path.Combine(_tempHome, ".codex", "skills", "factory", "SKILL.md");
+        var mcp = Path.Combine(_tempHome, ".codex", "config.toml");
+        File.WriteAllText(mcp, "custom settings");
+        var expected = File.ReadAllText(launcher);
+        File.WriteAllText(custom, "my launcher");
+        File.WriteAllText(launcher, "old launcher");
+        File.WriteAllText(launcher + ".kugg-sha256", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(launcher))));
+        var check = KuggMcpSetup.InstallFactorySkill(_tempHome, refresh: true, checkOnly: true);
+        Assert.Equal(2, check.Count(s => !s.Ok));
+        Assert.Equal("old launcher", File.ReadAllText(launcher));
+        var applied = KuggMcpSetup.InstallFactorySkill(_tempHome, refresh: true);
+        Assert.Single(applied, s => !s.Ok);
+        Assert.Equal(expected, File.ReadAllText(launcher));
+        Assert.Equal("my launcher", File.ReadAllText(custom));
+        Assert.Equal("custom settings", File.ReadAllText(mcp));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunnerDownloadPinsTheTagAndRejectsChangedBytes(bool correct)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var bytes = Encoding.UTF8.GetBytes("runner");
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+        using var http = new HttpClient(new StubHttpHandler(request => request.RequestUri!.AbsoluteUri switch
+        {
+            "https://api.github.com/repos/jnormen/kugg/releases/tags/v0.2.70" =>
+                JsonResponse($$"""{"assets":[{"name":"Kugg.Runner.0.2.70.nupkg","digest":"sha256:{{hash}}"}]}"""),
+            "https://github.com/jnormen/kugg/releases/download/v0.2.70/Kugg.Runner.0.2.70.nupkg" =>
+                new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(correct ? bytes : [0]) },
+            _ => throw new InvalidOperationException("Unexpected release URL"),
+        }));
+        var download = GitHubRelease.DownloadRunnerAsync(http, _tempHome, new(0, 2, 70), token);
+        if (correct)
+        {
+            await download;
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(_tempHome, "Kugg.Runner.0.2.70.nupkg"), token));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => download);
+            Assert.Empty(Directory.GetFiles(_tempHome));
+        }
+    }
+
+    [Fact]
     public void UnrelatedCheckoutDoesNotBindACardOrSupplyItsBranch()
     {
         var board = new BoardSnapshot("team/desk", "", "Desk", "desk", "team", "Team", "Desk", null, null, null, []);

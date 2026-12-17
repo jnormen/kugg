@@ -9,11 +9,11 @@ namespace Kugg.Dashboard;
 
 /// <summary>The workspaces and the repositories each works in: <c>/api/workspaces</c> lists them, and
 /// <c>/api/workspaces/repository</c> adds a checkout on this machine to a workspace or takes it off.</summary>
-internal sealed class WorkspacesApi(DashboardContext context)
+internal sealed class WorkspacesApi(DashboardContext context, RunnerQueue? queue = null)
 {
     /// <param name="Path">The checkout on this machine: a folder inside a Git repository.</param>
     /// <param name="Remove">True to take the checkout off the workspace instead.</param>
-    private sealed record RepositoryRequest(string Workspace, string Path, bool Remove = false);
+    private sealed record RepositoryRequest(string Workspace, string? Path = null, bool Remove = false, string? RunnerRepository = null);
 
     private (int, string, byte[])? ManagementError(HttpRequest request)
     {
@@ -183,9 +183,22 @@ internal sealed class WorkspacesApi(DashboardContext context)
         RepositoryRequest? edit;
         try { edit = await JsonSerializer.DeserializeAsync<RepositoryRequest>(request.Body, BoardJson.Options, token); }
         catch (JsonException) { return Text(400, "Invalid request."); }
-        if (edit == null || string.IsNullOrWhiteSpace(edit.Path)) return Text(400, "Enter the repository's folder on this machine.");
+        if (edit == null || string.IsNullOrWhiteSpace(edit.Path) == string.IsNullOrWhiteSpace(edit.RunnerRepository))
+            return Text(400, "Choose one server folder or runner repository.");
         if (context.Index.Workspaces().FirstOrDefault(w => w.Id == edit.Workspace) is not { } workspace) return Text(404, "Workspace not found.");
         if (workspace.RepositoryRoot != null) return Text(409, "This workspace is locked to its repository.");
+        if (!string.IsNullOrWhiteSpace(edit.RunnerRepository))
+        {
+            if (edit.Remove)
+            {
+                WorkspaceRepos.DetachRunner(workspace, edit.RunnerRepository);
+                return Text(200, "Removed.");
+            }
+            if (queue == null) return Text(409, "No runner queue available.");
+            try { return Json(queue.AttachRepository(workspace, edit.RunnerRepository)); }
+            catch (InvalidOperationException e) { return Text(409, e.Message); }
+        }
+        if (string.IsNullOrWhiteSpace(edit.Path)) return Text(400, "Enter a checkout folder.");
         if (edit.Remove)
         {
             return await Workspaces.ExclusiveAsync(() =>
@@ -207,7 +220,7 @@ internal sealed class WorkspacesApi(DashboardContext context)
         if (root == null) return Text(422, $"{folder} is not inside a Git repository with a checkout.");
         try { await Workspaces.ExclusiveAsync(() => WorkspaceRepos.Assign(workspace, root), token); }
         catch (InvalidOperationException e) { return Text(409, e.Message); }
-        RepoRegistry.Register(root);
+        RepoRegistry.Remember(root);
         return Json(WorkspaceRepo.At(root));
     }
 }

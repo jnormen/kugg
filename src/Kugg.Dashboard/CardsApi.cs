@@ -103,10 +103,12 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
             return Text(StatusCodes.Status400BadRequest, "Select a board and describe the work.");
         if (ValidateToolAndModel(card, out var tool, out var model) is { } validationError)
             return validationError;
-        var root = ResolveCardRoot(board, card.Repository);
+        var runnerRepo = externalRunnersOnly && card.Repository is { Length: > 0 } identity
+            && WorkspaceRepos.Of(board.Workspace).Any(r => r.RunnerOnly && r.Identity == identity);
+        var root = ResolveCardRoot(board, runnerRepo ? null : card.Repository);
         if (root == null) return Text(StatusCodes.Status409Conflict, $"{card.Repository} is not checked out on this machine.");
         var owner = SharedIdentity.Starter(request.HttpContext);
-        var (id, createError) = await CreateCardAsync(root, board.BoardKey, new(card, tool, model, owner), token);
+        var (id, createError) = await CreateCardAsync(root, board.BoardKey, new(card, tool, model, owner), runnerRepo ? new("", owner, card.Repository!) : null, token);
         if (createError is { } failedCreate) return failedCreate;
         if (id is null) return Text(StatusCodes.Status409Conflict, "Could not create card.");
         // A card without a CLI waits to be taken over from a CLI; one without its repository waits for the answer.
@@ -184,7 +186,7 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
     }
 
     private async Task<(string? Id, (int, string, byte[])? Error)> CreateCardAsync(
-        string root, string boardKey, ValidatedCard card, CancellationToken token)
+        string root, string boardKey, ValidatedCard card, CardRepository.Origin? origin, CancellationToken token)
     {
         try
         {
@@ -192,7 +194,7 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
             var id = await Cards.CreateAsync(new(root, boardKey, card.Input.Request.Trim())
             {
                 Model = card.Model, Auto = card.Input.Auto, Tool = card.Tool, Reference = card.Input.Reference,
-                VerifiedStarter = card.Owner,
+                VerifiedStarter = card.Owner, Origin = origin,
                 Source = ColumnTrigger.Dashboard, Runners = externalRunnersOnly, AwaitingTakeover = card.Tool == null,
             }, token);
             return (id, null);

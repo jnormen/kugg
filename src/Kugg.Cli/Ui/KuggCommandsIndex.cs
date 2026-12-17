@@ -17,6 +17,7 @@ public static class KuggCommandsIndex
         new("stop", "Pause a running card (or --cancel to cancel a waiting/failed card)."),
         new("watch", "Attach zero-token live streaming and inline Q&A to any active card."),
         new("status", "Show target server, health, MCP setup and active cards."),
+        new("checkout", "Show the Git checkout for /factory or register it for the personal runner."),
         new("lint", "Check local YAML in a workspace folder or a standalone agent.yaml file."),
         new("update", "Check for and install a newer version of the kugg CLI."),
         new("init", "Re-run setup: refresh /factory skill and MCP registration (supports --server / --http)."),

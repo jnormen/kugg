@@ -167,6 +167,7 @@ public static class Workspaces
         BoardFolders.CheckTarget(Root, current.Folder);
         foreach (var repo in All().SelectMany(WorkspaceRepos.Of))
         {
+            if (repo.RunnerOnly) continue;
             var relative = Path.GetRelativePath(current.Folder, repo.Path);
             if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
                 throw new InvalidOperationException("Move the Git checkout outside the workspace folder before deleting this workspace.");

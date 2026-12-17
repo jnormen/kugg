@@ -373,6 +373,8 @@ Claude Code, Codex and GitHub Copilot CLI — or add the HTTP endpoint by hand:
 | Codex | Under `[mcp_servers.kugg]` in `~/.codex/config.toml`: `url = "http://127.0.0.1:5171/mcp"` |
 | GitHub Copilot CLI | `/mcp add` in a session, type **HTTP**, URL `http://127.0.0.1:5171/mcp` |
 
+Run `kugg checkout` in the same folder as your chat. A project with no remote uses the absolute Git root, including from subfolders. Outside Git the repository and branch are empty. With external runners, `list_workspaces` shows workspace membership and `runner_status` shows runner availability. If your project is missing on your personal runner, run `kugg checkout --register` there. It writes only to the registry for the selected local or approved remote runner. For a standalone runner use `kugg-runner register <git-root>` in its environment. The launcher checks the chosen workspace before starting a card. If the project is missing, it asks whether to add it to that workspace. Declining leaves the workspace unchanged and creates no card. After approval, an administrator can use `attach_repository` with `confirmed: true` and either a server `path` or the online runner’s `runnerRepository` identity. Runner links have no server path. Use **Settings → Overview → Repositories → Remove** or `detach_repository` to remove a link and keep the checkout and existing cards.
+
 | Tool | What it returns |
 | --- | --- |
 | `list_workspaces` | Workspaces and their attached repositories. The bundled `/factory` asks you to choose a workspace when several are available, then a board. Outside Git it starts without a repository and relays the question when a step needs one. |
@@ -475,7 +477,7 @@ Kugg remembers the folder in a local registration and never scans your repositor
 ### Connect a repository
 
 1. Open a global workspace and choose **Settings → Overview → Add repository**.
-2. Enter the absolute path to the checkout or a folder inside it on the machine running Kugg. A path on your laptop works when your laptop hosts the dashboard. A Git URL alone cannot identify a local checkout.
+2. For **Online runner**, enter the exact identity from `kugg checkout` on a runner available to this workspace. For **Kugg server**, enter the absolute path to a checkout or a folder inside it on the server.
 3. Check the workspace name before adding. A checkout can belong to one workspace at a time. Adding one that belongs to another global workspace moves its link.
 4. Check the path under **Repositories**. Choose **Remove** to detach the link and leave the checkout on disk.
 

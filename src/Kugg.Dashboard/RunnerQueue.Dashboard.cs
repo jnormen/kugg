@@ -72,6 +72,22 @@ internal sealed partial class RunnerQueue
         }
     }
 
+    internal WorkspaceRepo AttachRepository(WorkspaceInfo workspace, string identity)
+    {
+        if (!ExternalRunnersOnly || string.IsNullOrWhiteSpace(identity) || identity.Any(char.IsControl)
+            || identity.IndexOfAny(['?', '#']) >= 0 || RepoAddress.Identity(identity) != identity
+            || !AdvertisesRepository(workspace.Id, identity))
+            throw new InvalidOperationException($"Choose an exact repository identity advertised by an online runner for {workspace.Name}.");
+        return WorkspaceRepos.AttachRunner(workspace, identity);
+    }
+
+    private bool AdvertisesRepository(string workspace, string identity)
+    {
+        lock (_gate)
+            return _presence.Snapshot(_clock.GetUtcNow()).OnlineCalls
+                .Any(call => call.Allows(workspace) && call.Repositories?.Contains(identity) == true);
+    }
+
     private IReadOnlyList<RunnerTarget> MatchingTargets(string workspace, Card card, bool usesRepository)
     {
         lock (_gate)

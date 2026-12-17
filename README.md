@@ -64,7 +64,7 @@ Choose **New workspace → Start with → Enterprise template · 3 boards** for 
 
 For a factory that belongs to one checkout, choose **New workspace → Storage → Repo · create in a Git repository** and enter its root folder. Kugg saves the definitions in `.kugg/workspaces/<id>/`. After cloning, choose **Repo · open existing workspace** and enter that workspace folder. Kugg remembers your choice locally and never scans other repositories. [See workspace storage and modes](docs/workspace.md#workspaces-own-the-boards).
 
-For coding tasks, install [Git](https://git-scm.com/downloads) and sign in to a supported agent CLI. Run `kugg` in an interactive terminal for guided setup. On first use it installs the `/factory` skill and registers the `kugg mcp` bridge with your agent CLIs. You can then type `/factory <your task>` in an agent chat or start a card from a project directory.
+For coding tasks, install [Git](https://git-scm.com/downloads) and sign in to a supported agent CLI. Run `kugg` in an interactive terminal for guided setup. On first use it installs the `/factory` skill and registers the `kugg mcp` bridge with your agent CLIs. You can then type `/factory <your task>` in an agent chat or start a card from a project directory. Chat uses the only visible workspace or asks you to choose among several. If your project is missing from that workspace, chat asks before linking it. Declining cancels the request before a card starts.
 
 ```sh
 kugg run "Add pagination to the orders API"
@@ -80,6 +80,7 @@ kugg run "Add pagination to the orders API"
 | `kugg lint <workspace-folder>` | Check [workspace YAML](docs/workspace.md#what-do-i-configure-in-yaml) without publishing. Pass a standalone `agent.yaml` path to check the agent separately. |
 | `kugg status` | Check the server, active cards and agent connections. |
 | `kugg init` | Repeat setup after changing agent CLIs. |
+| `kugg checkout` | Show the repository identity, branch and user for this project. Use `--register` to make it available to the selected personal runner. |
 | `kugg skillspector install` | Install the optional static [skill scanner](docs/workspace.md#check-a-skill) on the local dashboard host. Use `kugg skillspector check` or `kugg skillspector remove` to verify or remove it. |
 | `kugg skillopt install` | Install the optional SkillOpt tool in a private Python environment. Use `kugg skillopt check` to check PyPI. |
 | `kugg down` | Stop the local server and keep your boards and cards. |
@@ -145,7 +146,7 @@ Open **Handbook → Skill guides** to search the shipped skills by task, decisio
 
 The [board sources](src/Kugg.Core/Boards/) include global skills in `Skills/`, editable workspace defaults in `Guidelines/` and the chat launcher in `Chat/factory/`. Kugg.Core embeds these files directly, including companion documents. No external plugin is needed. The factory uses stable skill IDs so custom boards and overrides keep working.
 
-Use `kugg init` to reinstall the bundled chat launcher after upgrading. Check any project-local `/factory` overrides separately. Existing local workspace customizations are preserved. The sample health check uses the target repository's own lint and analysis tools when available.
+Global updates refresh managed `/factory` files and align an installed standalone runner. Use `kugg init --refresh-skills` to refresh just the launcher without changing MCP settings. Reopen the agent session. Check any project-local `/factory` overrides separately. Existing local workspace customizations are preserved. The sample health check uses the target repository's own lint and analysis tools when available.
 
 ## User-defined factories
 

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -28,10 +29,11 @@ public static partial class KuggMcpSetup
     public static async Task<SetupReport> InstallAsync(
         string? explicitHttpUrl = null,
         string? homeOverride = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool preserveEdits = false)
     {
         var home = homeOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var skills = InstallFactorySkill(home);
+        var skills = InstallFactorySkill(home, preserveEdits: preserveEdits);
         var mcp = new List<SetupEntryResult>
         {
             await RegisterClaudeAsync(explicitHttpUrl, ct),
@@ -57,7 +59,9 @@ public static partial class KuggMcpSetup
         var home = homeOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var results = new List<SetupEntryResult>();
 
-        var skillCount = SkillTargets(home).Count(t => File.Exists(Path.Combine(t.Dir, "SKILL.md")));
+        var skills = InstallFactorySkill(home, refresh: true, checkOnly: true);
+        var skillCount = skills.Count;
+        results.AddRange(skills.Where(s => !s.Ok));
         results.Add(new SetupEntryResult(
             "/factory skill",
             skillCount > 0,
@@ -86,31 +90,45 @@ public static partial class KuggMcpSetup
         return results;
     }
 
-    internal static IReadOnlyList<SetupEntryResult> InstallFactorySkill(string home)
+    internal static IReadOnlyList<SetupEntryResult> InstallFactorySkill(string home, bool refresh = false, bool checkOnly = false, bool preserveEdits = false)
     {
         var files = KuggSkills.FilesFor("factory");
         var results = new List<SetupEntryResult>();
 
         foreach (var (name, targetDir) in SkillTargets(home))
         {
-            results.Add(WriteSkillFiles(name, targetDir, files));
+            if (!refresh || File.Exists(Path.Combine(targetDir, "SKILL.md")))
+                results.Add(WriteSkillFiles(name, targetDir, files, refresh || preserveEdits, checkOnly));
         }
         return results;
     }
 
-    private static SetupEntryResult WriteSkillFiles(string name, string targetDir, IReadOnlyList<PackagedSkillFile> files)
+    private static SetupEntryResult WriteSkillFiles(string name, string targetDir, IReadOnlyList<PackagedSkillFile> files, bool refresh, bool checkOnly)
     {
         try
         {
-            Directory.CreateDirectory(targetDir);
+            if (!checkOnly) Directory.CreateDirectory(targetDir);
             foreach (var file in files)
             {
                 var trimmed = file.RelativePath.StartsWith("factory/", StringComparison.OrdinalIgnoreCase)
                     ? file.RelativePath["factory/".Length..]
                     : file.RelativePath;
                 var dest = Path.Combine(targetDir, trimmed.Replace('/', Path.DirectorySeparatorChar));
+                var marker = dest + ".kugg-sha256";
+                var installed = File.Exists(dest) ? File.ReadAllBytes(dest) : null;
+                var changed = installed == null || !file.Content.AsSpan().SequenceEqual(installed);
+                if (changed && refresh && installed != null && !ManagedFile(marker, installed))
+                    return new(name, false, $"Kept locally edited {dest}. Review it before running kugg init.");
+                if (checkOnly)
+                {
+                    if (changed) return new(name, false, $"Update available for {dest}.");
+                    continue;
+                }
                 EnsureParentDirectory(dest);
-                File.WriteAllBytes(dest, file.Content);
+                if (changed) AtomicFile.Write(dest, stream => stream.Write(file.Content));
+                var digest = Convert.ToHexStringLower(SHA256.HashData(file.Content));
+                if (!File.Exists(marker) || File.ReadAllText(marker) != digest)
+                    AtomicFile.Write(marker, digest);
             }
             return new SetupEntryResult(name, true, targetDir);
         }
@@ -118,6 +136,19 @@ public static partial class KuggMcpSetup
         {
             return new SetupEntryResult(name, false, ex.Message);
         }
+    }
+
+    // Before install receipts, only known unmodified releases are safe to refresh.
+    private static bool ManagedFile(string marker, byte[] installed)
+    {
+        var hash = Convert.ToHexStringLower(SHA256.HashData(installed));
+        if (File.Exists(marker)) return File.ReadAllText(marker) == hash;
+        return hash is "65027e82468117dccad717aa27dd3cad7b3d1b0f83b39cffc22039c93592fc81"
+            or "73c671fc4793f26b74be02ca47398538b297f07e3e440036a65a87ac140f8f8d"
+            or "61370bc6e9ea22061e3f4d3874629aec5937ca1b855bb85f7cb4477f317fe17d"
+            or "c7c0fa32a32954a3a074bc6934466facdbe254ed41d67416c73fe653d0b26452"
+            or "24b2c94485dc8a2a2646b4281b892b7343ca77fbdccd25fcc8a9617c7e3c68bf"
+            or "f6714e9bde14c493f8ca698e13c07bafc344854a1a9219a97271a09bc63fe127";
     }
 
     private static (string Name, string Dir)[] SkillTargets(string home) =>

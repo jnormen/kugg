@@ -799,6 +799,7 @@ public sealed partial class RemoteRunnerTests
         Assert.True((await git.RunAsync(other, "commit -m init", token)).Succeeded);
 
         await TestWorkspace.RedirectOriginAsync(other, remoteUrl);
+        WorkspaceRepos.AttachRunner(sample.Workspace, RepoAddress.Normalize(remoteUrl));
 
         var registryDir = Path.Combine(sample.Root, "runner-home");
         Directory.CreateDirectory(registryDir);

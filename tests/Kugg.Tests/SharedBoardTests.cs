@@ -163,7 +163,7 @@ public sealed class SharedBoardTests : IDisposable
     }
 
     [Fact]
-    public async Task FirstStart_GivesANewRepositoryOneIntakeAndTwoConnectedFactories()
+    public async Task FirstStart_PreparesTheDemoWithoutAttachingTheCurrentCheckout()
     {
         // Arrange: no default workspace yet in this run's factory folder.
         var repo = await RepositoryAsync("fresh", "https://dev.azure.com/unSquared/Store/_git/fresh");
@@ -181,7 +181,10 @@ public sealed class SharedBoardTests : IDisposable
             Assert.Equal(["enterprise"], Workspaces.Settings(workspace).Templates);
             Assert.Equal(["orchestrator", "bug-factory", "dark-factory"], Workspaces.Boards(workspace));
             AssertEnterpriseBoards(workspace);
-            Assert.Empty(CardStore.Runtime(repo, FirstStart.DefaultBoard).Board.Read().Jobs);
+            Assert.Null(WorkspaceRepos.WorkspaceOf(repo));
+            Kugg.Cli.Server.KuggLocalHost.TryRegisterRepo(repo);
+            Assert.Null(WorkspaceRepos.WorkspaceOf(repo));
+            Assert.Empty(CardStore.Runtime(workspace.Folder, FirstStart.DefaultBoard).Board.Read().Jobs);
             Assert.False(Directory.Exists(Path.Combine(repo, "workspaces")), "the board is the workspace's, not the repository's");
             Assert.False(File.Exists(Path.Combine(repo, "kugg.md")));
             Assert.Equal("follow-template", Workspaces.Settings(workspace).Mode);

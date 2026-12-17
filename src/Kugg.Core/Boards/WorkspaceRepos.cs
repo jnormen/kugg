@@ -3,9 +3,12 @@ using System.Text.Json;
 namespace Kugg.Boards;
 
 /// <param name="Identity">The repository's git address, or the path of one without a remote.</param>
-/// <param name="Path">Where it is checked out on this machine.</param>
+/// <param name="Path">Local checkout, or empty for an identity available only through runners.</param>
 public sealed record WorkspaceRepo(string Identity, string Name, string Path)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool RunnerOnly => string.IsNullOrEmpty(Path);
+
     /// <summary>The repository checked out at <paramref name="root"/>, named by the last part of its
     /// address (the same on every machine), or by its folder without a remote.</summary>
     public static WorkspaceRepo At(string root)
@@ -75,6 +78,28 @@ public static class WorkspaceRepos
                 JsonSerializer.Serialize(kept.Append(repo).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase), BoardJson.Options));
             return repo;
         }
+    }
+
+    /// <summary>A runner's identity is never a path on the server, even for a Git root without a remote.</summary>
+    internal static WorkspaceRepo AttachRunner(WorkspaceInfo workspace, string identity)
+    {
+        using var hold = Workspaces.Exclusive();
+        if (workspace.RepositoryRoot != null) throw new InvalidOperationException("This workspace is locked to its repository.");
+        var repos = Known(workspace);
+        if (repos.FirstOrDefault(r => r.Identity == identity) is { } existing) return existing;
+        var repo = new WorkspaceRepo(identity, identity.Replace('\\', '/').Split('/')[^1], "");
+        AtomicFile.Write(Path.Combine(workspace.Folder, FileName),
+            JsonSerializer.Serialize(repos.Append(repo).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase), BoardJson.Options));
+        return repo;
+    }
+
+    internal static void DetachRunner(WorkspaceInfo workspace, string identity)
+    {
+        using var hold = Workspaces.Exclusive();
+        var repos = Known(workspace);
+        if (!repos.Any(r => r.RunnerOnly && r.Identity == identity)) return;
+        AtomicFile.Write(Path.Combine(workspace.Folder, FileName),
+            JsonSerializer.Serialize(repos.Where(r => !r.RunnerOnly || r.Identity != identity), BoardJson.Options));
     }
 
     /// <summary>Give the checkout at <paramref name="root"/> to <paramref name="workspace"/>, taking it off any

@@ -62,6 +62,11 @@ public static partial class RepoAddress
         return string.Join('/', path.Prepend(host)).ToLowerInvariant();
     }
 
+    // A runner with no remote advertises its Git root, including Windows paths on a Linux server.
+    internal static string Identity(string value) =>
+        Path.IsPathRooted(value) || value is [_, ':', '\\' or '/', ..] || value.StartsWith(@"\\", StringComparison.Ordinal)
+            ? value : Normalize(value);
+
     /// <summary>The organization in an address (<c>dev.azure.com/&lt;org&gt;/…</c>, <c>github.com/&lt;org&gt;/…</c>), or null.</summary>
     public static string? Organization(string? address) => address?.Split('/') is [_, var organization, _, ..] ? organization : null;
 

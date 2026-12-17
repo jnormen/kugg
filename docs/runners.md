@@ -176,12 +176,12 @@ identity provider to authorize each advertised name and repository.
 
 ## A server without the code
 
-The server needs no checkout of a card's repository. `create_card` with `repo` (the address) and
-`startedBy` makes a card for a repository the server has never seen; the worker that takes its
+A runner advertises availability independently of the workspace. An administrator links the identity to the chosen workspace using **Add repository** or [the confirmed MCP tool](mcp.md). A runner link stores only the identity and name. The server needs no checkout of a card's repository. `create_card` with `repo` (the address) and
+`startedBy` makes a card for that linked repository. Then the worker that takes its
 first Git step says which branch it starts from (the one its checkout is on, unless `baseBranch` named
 one).
 
-In **Jobs**, the workspace comes from the page URL and each step decides whether a repository is needed. The picker offers attached checkouts present on the server. With none available, **From your CLI on takeover** leaves the repository for the claiming CLI. A card created without a CLI waits for takeover, including on a repository-free step. Select **Copy CLI command** and paste it into your agent CLI. A card that still needs a repository can ask its owner for one. See [New card](workspace.md#explore-your-own-flow).
+In **Jobs**, the workspace comes from the page URL and each step decides whether a repository is needed. The picker offers attached server checkouts and, on an external-runner server, linked runner identities. With none available, **From your CLI on takeover** leaves the repository for the claiming CLI. A card created without a CLI waits for takeover, including on a repository-free step. Select **Copy CLI command** and paste it into your agent CLI. A card that still needs a repository can ask its owner for one. See [New card](workspace.md#explore-your-own-flow).
 
 In the [server container](architecture.md#the-server-in-a-container), **About Kugg** shows
 **External runners only**. Give the runner access to the checkout and its Git remote.

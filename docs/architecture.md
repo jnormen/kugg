@@ -464,6 +464,10 @@ details before sharing telemetry. See the [monitoring and alerting plan](spec-de
 
 The global CLI checks GitHub Releases on interactive startup. The release manifest identifies the version and SHA-256 digest. The installer downloads that version from its tag and verifies the digest before updating. For a one-time check use `kugg update --check --source github`.
 
+After a successful version lookup the global CLI also checks the separately installed `Kugg.Runner`. It upgrades an older runner to the CLI version, verifies the installation and warns about newer versions. The runner is optional. GitHub downloads use the tagged runner asset and its SHA-256 digest. If a separate runner is locked, stop it, run `kugg update` again and restart it. For shared servers, coordinate the server rollout separately.
+
+The CLI refreshes installed user-level `/factory` files from the active package. Each file has a SHA-256 receipt. Local edits and project copies stay untouched. Run `kugg init --refresh-skills` to repeat just this part and reopen the agent session. Use `kugg init` for a full reinstall including MCP registration.
+
 Set `KUGG_NUGET_FEED` to `off` to disable automatic checks, to an absolute directory for offline packages or to an HTTPS NuGet v3 index with anonymous read access and a package base address. A command-line `--source` overrides this setting. The official GitHub Pages index uses registration metadata pointing to versioned packages in Releases. Kugg uses the matching GitHub manifest for its own updates.
 
 ### Start scripts

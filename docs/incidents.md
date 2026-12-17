@@ -4,6 +4,14 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Starting Kugg could attach a checkout without asking
+
+Local startup joined the default workspace and an external runner could accept an unlinked repository. Keep runner registration separate from workspace membership. Ask for the workspace first, require confirmation for MCP attachment and verify the link before binding a card. Test project launcher installation on startup with a previously linked checkout. An unrelated startup directory must stay untouched.
+
+## Chat required Git at intake and tried to attach a runner folder on the server
+
+An outdated global launcher still required a repository. The server could not see the local path and the installed standalone runner lacked registration. Refresh managed launchers, keep installed tools aligned and check the personal runner before sending a checkout. Test upgrades through linked home directories as well as direct paths.
+
 ## A connection failure looked like a missing report
 
 Codex reported a terminal workspace routing failure after a previous attempt stalled. The card showed an unrelated log line. Use the terminal event, retain the worktree and only retry a failed lookup automatically when no work started and the retry is still available.

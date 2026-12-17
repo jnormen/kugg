@@ -24,9 +24,7 @@ public sealed class KuggInteractiveShell(Func<CommandApp> appFactory)
         KuggBanner.Write(console, serverLabel);
 
         // Running from source or an isolated tool path must not update a different, global installation.
-        if (Path.GetFullPath(AppContext.BaseDirectory).StartsWith(
-            Path.Combine(KuggLockedToolReplacer.GlobalToolsRoot, ".store") + Path.DirectorySeparatorChar,
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        if (KuggUpdater.IsGlobalTool)
         {
             var gate = await KuggUpdateGate.EnsureLatestAsync(console, cancellationToken: CancellationToken.None);
             if (gate == KuggUpdateGateResult.Updated) return 0;
@@ -80,13 +78,21 @@ public sealed class KuggInteractiveShell(Func<CommandApp> appFactory)
 
     internal static async Task EnsureFirstRunSetupAsync(IAnsiConsole console)
     {
-        if (!KuggMcpSetup.IsSetupNeeded()) return;
+        if (!KuggMcpSetup.IsSetupNeeded())
+        {
+            if (KuggUpdater.IsGlobalTool)
+                foreach (var skill in KuggMcpSetup.InstallFactorySkill(KuggConfig.DefaultHome, refresh: true).Where(s => !s.Ok))
+                    KuggTheme.Warn(console, Markup.Escape(skill.Detail));
+            return;
+        }
 
         var report = await KuggUpdateGate.RunWithSpinnerAsync(
             console,
             "First run: installing /factory skill and connecting kugg MCP...",
-            () => KuggMcpSetup.InstallAsync(ct: CancellationToken.None));
+            () => KuggMcpSetup.InstallAsync(ct: CancellationToken.None, preserveEdits: true));
 
+        foreach (var skill in report.Skills.Where(s => !s.Ok))
+            KuggTheme.Warn(console, Markup.Escape(skill.Detail));
         var okMcp = report.McpClients.Count(r => r.Ok);
         KuggTheme.Success(console, $"Installed /factory skill and connected kugg MCP ({okMcp} agent CLI(s) ready).");
     }

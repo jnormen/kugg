@@ -9,7 +9,7 @@ the other connections. The spec behind the shared server is [spec-delad-server.h
 The dashboard server also serves MCP at `/mcp` over stateless Streamable HTTP.
 On a protected server every MCP request needs a bearer token. A `Kugg.Reader` can inspect
 the workspaces named by `kugg_workspace`. A `Kugg.Operator` can also change their contents.
-Only `Kugg.Admin` may attach or detach server checkouts. Runner diagnostics show the
+Only `Kugg.Admin` may attach or detach server checkouts and runner identities. Runner diagnostics show the
 authorized workspaces and omit owners and repository lists for scoped users.
 Configure [shared access](architecture.md#shared-access) before connecting. The server derives the
 starter from the authenticated identity. The `startedBy` argument is for local sessions.
@@ -44,7 +44,11 @@ The following tools read factory state:
 
 A browser tab’s workspace selection is local to that tab. MCP calls do not inherit it. To target a workspace explicitly, use `list_workspaces` for the workspace ID and attached repositories. Match that ID against the first part of the full IDs from `list_boards`. Check the configured triggers. Use `get_step` to see the `repository` mode of each step. For example, `support/dark-factory` and `demo-workspace/dark-factory` can have different entry columns and repositories.
 
-The bundled `/factory` asks for a workspace first when needed and offers its eligible boards. Inside a matching checkout it supplies the repository and base branch. Outside Git it starts without either. A required step asks when the card lacks a repository. Answer with `answer_card` to continue that visit. Give it a full board ID when names overlap. On a fresh installation the [enterprise demo](workspace.md#enterprise-demo) accepts new cards on Orchestrator. Use `kugg run --board demo-workspace/orchestrator "task: Check the release notes"`. Older demos following the standalone template still receive cards on `demo-workspace/dark-factory`. Both use `create_card` and the `mcp` trigger. A card created in **Jobs** has already entered via `dashboard`. Use `take_over_card` to claim an unassigned card. For an interrupted personal job, use the retry options below.
+The bundled `/factory` reads `list_workspaces` and uses the only visible workspace. With several, it waits for your choice unless you already specified a workspace or full board ID. It then offers eligible boards in that workspace. Inside a matching checkout it supplies the repository and base branch. Outside Git it starts without either. A required step asks when the card lacks a repository. Answer with `answer_card` to continue that visit. Give it a full board ID when names overlap. On a fresh installation the [enterprise demo](workspace.md#enterprise-demo) accepts new cards on Orchestrator. Use `kugg run --board demo-workspace/orchestrator "task: Check the release notes"`. Older demos following the standalone template still receive cards on `demo-workspace/dark-factory`. Both use `create_card` and the `mcp` trigger. A card created in **Jobs** has already entered via `dashboard`. Use `take_over_card` to claim an unassigned card. For an interrupted personal job, use the retry options below.
+
+Run `kugg checkout` from the directory where you asked for work. Use the returned `repo`, `baseBranch` and `startedBy` together. A local repository can have a Git root and no remote. Check the exact identity against the chosen workspace in `list_workspaces`. If absent, ask whether to add this repository to that named workspace. Wait for explicit approval. A refusal ends the request before `create_card`. Never omit a known repository to bypass a refusal.
+
+After approval call `attach_repository` with `workspace`, `confirmed: true` and either `path` for a server checkout or `runnerRepository` for an exact identity advertised by an online runner allowed in this workspace. Check `runner_status` for availability. If needed, `kugg checkout --register` advertises the checkout on the selected personal runner. This alone grants no workspace membership. Re-read `list_workspaces` and verify the link before creating the card. Only administrators can change workspace links. If a link is missing when a later step needs Git, repeat the consent check before answering that same card. After an interrupted write, check the card or list of cards before sending the request again.
 
 ### Resume on this computer
 
@@ -65,8 +69,8 @@ These tools change workspace and board configuration:
 
 | Tool | Does |
 | --- | --- |
-| `attach_repository` | Attaches a local checkout to a global workspace. Disconnect a repo workspace in the dashboard before reassigning its checkout. |
-| `detach_repository` | Removes a checkout from a global workspace. A repo workspace keeps its checkout until you disconnect the workspace. |
+| `attach_repository` | Links an approved server checkout or runner identity to a global workspace. Requires explicit confirmation. Never moves a server checkout between workspaces. |
+| `detach_repository` | Removes a server checkout link or runner identity from a global workspace without deleting files. A repo workspace keeps its checkout until you disconnect the workspace. |
 | `save_memory` | Creates or updates a standing decision for a board |
 | `optimize_skill` | Starts one optimizer run for a skill with the session's CLI, after the person agreed to session analysis. Changes no skill |
 | `apply_skill_proposal` | Writes an optimizer suggestion to the workspace's copy of the skill. The skill's header is kept |

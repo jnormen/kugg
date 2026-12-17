@@ -17,6 +17,10 @@ public sealed class InitSettings : CommandSettings
     [Description("Register direct HTTP MCP URL instead of the auto-starting 'kugg mcp' stdio bridge.")]
     public bool DirectHttp { get; init; }
 
+    [CommandOption("--refresh-skills")]
+    [Description("Refresh installed global /factory files, keeping local edits and MCP settings.")]
+    public bool RefreshSkills { get; init; }
+
     [CommandOption("--no-start")]
     [Description("Skip starting the local Kugg server during init.")]
     public bool NoStart { get; init; }
@@ -28,6 +32,12 @@ public sealed class InitCommand : AsyncCommand<InitSettings>
     public override async Task<int> ExecuteAsync(CommandContext context, InitSettings settings, CancellationToken ct)
     {
         var console = AnsiConsole.Console;
+        if (settings.RefreshSkills)
+        {
+            var skills = KuggMcpSetup.InstallFactorySkill(KuggConfig.DefaultHome, refresh: true);
+            WriteSection(console, "Global /factory skill", skills);
+            return skills.All(s => s.Ok) ? 0 : 1;
+        }
         var config = KuggConfig.Load();
         if (settings.Server != null) config = config.WithTarget(settings.Server);
         var serverUrl = config.ResolveServerUrl();

@@ -7,12 +7,12 @@ using ModelContextProtocol.Server;
 namespace Kugg.Dashboard;
 
 /// <summary>Workspaces and their attached Git repositories over MCP: inspect what is wired up and
-/// attach or detach local checkouts on this machine.</summary>
+/// attach or detach server checkouts and runner identities.</summary>
 [McpServerToolType]
 internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
 {
     [McpServerTool(Name = "list_workspaces", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Every workspace on this server: its ID, name, mode, board keys, attached Git repositories (identity, name, path, whether the folder exists here) and any load error.")]
+    [Description("Visible workspaces with ID, name, mode, boards, repositories and load errors. Choose the only workspace or ask the user which one first. Runner links have no server path. Check identity before creating a card.")]
     public IReadOnlyList<WorkspaceSummary> ListWorkspaces() => McpErrors.Explained(WorkspacesList);
 
     private IReadOnlyList<WorkspaceSummary> WorkspacesList() =>
@@ -28,17 +28,27 @@ internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
         })];
 
     [McpServerTool(Name = "attach_repository", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Attach a local Git repository checkout on this server's machine to a global workspace so its boards can run cards in it. On a headless/container server using external runners, register local checkouts on the host with 'kugg-runner register <path>' instead.")]
+    [Description("Ask permission naming the repository and workspace first. After an explicit yes, attach exactly one server checkout or online runner identity. Cancel before creating the card on refusal. Use detach_repository to undo.")]
     public Task<AttachedRepository> AttachRepository(
-        [Description("The workspace's ID from list_workspaces.")] string workspace,
-        [Description("Folder path inside a Git repository checkout on this machine.")] string path,
+        [Description("Workspace ID from list_workspaces.")] string workspace,
+        [Description("True only after the user approved adding this repository to this workspace.")] bool confirmed = false,
+        [Description("Folder inside a Git checkout on the server only.")] string? path = null,
+        [Description("Exact identity from runner_status for external runners. Never send a runner folder as path.")] string? runnerRepository = null,
         CancellationToken cancellationToken = default) =>
-        McpErrors.ExplainedAsync(() => AttachAsync(workspace, path, cancellationToken));
+        McpErrors.ExplainedAsync(() => AttachAsync(workspace, confirmed, path, runnerRepository, cancellationToken));
 
-    private async Task<AttachedRepository> AttachAsync(string workspaceId, string path, CancellationToken token)
+    private async Task<AttachedRepository> AttachAsync(string workspaceId, bool confirmed, string? path, string? runnerRepository, CancellationToken token)
     {
-        if (index.VisibleWorkspaces != null) throw new McpException("Managing server checkouts requires an administrator.");
+        if (index.VisibleWorkspaces != null) throw new McpException("Managing workspace repositories requires an administrator.");
         var workspace = FindWorkspace(workspaceId);
+        if (!confirmed) throw new McpException($"Ask the user before adding a repository to {workspace.Name}. Only pass confirmed after approval.");
+        if ((path == null) == (runnerRepository == null))
+            throw new McpException("Specify either path on this server or runnerRepository from runner_status.");
+        if (runnerRepository != null)
+        {
+            var link = queue.AttachRepository(workspace, runnerRepository);
+            return new(workspace.Id, link.Identity, link.Name, link.Path);
+        }
         if (string.IsNullOrWhiteSpace(path))
             throw new McpException("Enter the repository's folder path on this machine.");
         var typed = path.Trim();
@@ -47,7 +57,7 @@ internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
         var folder = Path.GetFullPath(typed);
         if (!Directory.Exists(folder))
             throw new McpException(queue.ExternalRunnersOnly
-                ? $"{folder} does not exist on this Kugg server (running with external runners). Register local checkouts on your machine with 'kugg-runner register \"{typed}\"'."
+                ? $"{folder} does not exist on this Kugg server (running with external runners). Run 'kugg checkout --register' inside your project for a personal runner. For a standalone runner use 'kugg-runner register \"{typed}\"'."
                 : $"{folder} does not exist on this machine.");
         var processes = new ProcessRunner();
         if (processes.Locate("git") is null)
@@ -55,9 +65,14 @@ internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
         var root = await new GitCli(processes).MainCheckoutAsync(folder, token);
         if (root == null)
             throw new McpException($"{folder} is not inside a Git repository with a checkout.");
-        WorkspaceRepos.Assign(workspace, root);
-        RepoRegistry.Register(root);
-        var repo = WorkspaceRepo.At(root);
+        WorkspaceRepo repo;
+        using (Workspaces.Exclusive())
+        {
+            if (WorkspaceRepos.WorkspaceOf(root) is { } owner && owner.Id != workspace.Id)
+                throw new McpException($"This checkout already belongs to {owner.Name}. Disconnect it there first.");
+            repo = WorkspaceRepos.Add(workspace, root);
+        }
+        RepoRegistry.Remember(root);
         return new(workspace.Id, repo.Identity, repo.Name, repo.Path);
     }
 
@@ -70,7 +85,7 @@ internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
 
     private DetachedRepository Detach(string workspaceId, string repository)
     {
-        if (index.VisibleWorkspaces != null) throw new McpException("Managing server checkouts requires an administrator.");
+        if (index.VisibleWorkspaces != null) throw new McpException("Managing workspace repositories requires an administrator.");
         var workspace = FindWorkspace(workspaceId);
         var wanted = repository.Trim();
         if (string.IsNullOrWhiteSpace(wanted))
@@ -83,7 +98,8 @@ internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
             || string.Equals(r.Name, wanted, StringComparison.OrdinalIgnoreCase));
         if (found == null)
             throw new McpException($"No repository '{wanted}' attached to workspace '{workspace.Id}'. Ask list_workspaces for attached repositories.");
-        WorkspaceRepos.Remove(workspace, found.Path);
+        if (found.RunnerOnly) WorkspaceRepos.DetachRunner(workspace, found.Identity);
+        else WorkspaceRepos.Remove(workspace, found.Path);
         return new(workspace.Id, found.Identity, found.Name, found.Path);
     }
 

@@ -20,9 +20,9 @@ public static class FirstStart
         var workspaces = Workspaces.All();
         if (workspaces.Count == 0) return null;
         // A server with only repository workspaces has no default for unrelated checkouts.
-        var workspace = repoRoot != null ? WorkspaceRepos.Join(repoRoot)
-            : workspaces.All(ws => ws.RepositoryRoot != null) ? Workspaces.InDisplayOrder(workspaces).First()
-            : Workspaces.Default(null);
+        var member = repoRoot == null ? null : WorkspaceRepos.WorkspaceOf(repoRoot);
+        var workspace = member ?? (workspaces.All(ws => ws.RepositoryRoot != null)
+            ? Workspaces.InDisplayOrder(workspaces).First() : Workspaces.Default(null));
         foreach (var ws in workspaces)
         {
             if (!Directory.Exists(ws.Folder)) continue;
@@ -38,7 +38,7 @@ public static class FirstStart
                 Console.Error.WriteLine($"Check the workspace files with kugg lint \"{ws.Folder}\" and restart the server after correcting them.");
             }
         }
-        if (repoRoot != null) BoardInstaller.PrepareCheckout(repoRoot);
+        if (member != null && repoRoot != null) BoardInstaller.PrepareCheckout(repoRoot);
         return workspace;
     }
 

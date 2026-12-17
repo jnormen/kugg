@@ -30,7 +30,7 @@ public sealed record KuggLatestVersion(Version? Version, KuggFeedFailure Failure
 /// Checks GitHub Releases or a configured package source for the latest published <c>Kugg.Cli</c> version and performs
 /// safe self-updates (including Windows locked-shim replacement).
 /// </summary>
-public sealed class KuggUpdater
+public sealed partial class KuggUpdater
 {
     public const string PackageId = "Kugg.Cli";
     public const string CommandName = "kugg";
@@ -199,13 +199,13 @@ public sealed class KuggUpdater
             .DefaultIfEmpty()
             .Max();
 
-    private async Task<string?> FindInstalledVersionAsync(CancellationToken ct)
+    private async Task<string?> FindInstalledVersionAsync(CancellationToken ct, string packageId = PackageId)
     {
         var list = await _runner.CaptureAsync("dotnet", "tool list -g", cancellationToken: ct);
         if (!list.Succeeded) return null;
         var row = list.Output.Split('\n')
             .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            .FirstOrDefault(fields => fields.Length >= 2 && fields[0].Equals(PackageId, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(fields => fields.Length >= 2 && fields[0].Equals(packageId, StringComparison.OrdinalIgnoreCase));
         return row?[1].Trim();
     }
 

@@ -96,8 +96,14 @@ public sealed class McpToolsTests : IDisposable
         Assert.Contains("custom", ws.GetProperty("boards").EnumerateArray().Select(b => b.GetString()));
         Assert.Single(ws.GetProperty("repositories").EnumerateArray());
 
+        var refused = await dashboard.Client.CallToolAsync("attach_repository",
+            new Dictionary<string, object?> { ["workspace"] = _workspace.Id, ["path"] = nested },
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(refused.IsError);
+        Assert.Null(WorkspaceRepos.WorkspaceOf(ExtraRepo));
+
         // Attach from a nested subfolder: resolves to the repository root.
-        var attached = await CallAsync(dashboard.Client, "attach_repository", new() { ["workspace"] = _workspace.Id, ["path"] = nested });
+        var attached = await CallAsync(dashboard.Client, "attach_repository", new() { ["workspace"] = _workspace.Id, ["path"] = nested, ["confirmed"] = true });
         Assert.Equal("example.org/team/extra-service", attached.GetProperty("identity").GetString());
 
         var afterAttach = Assert.Single((await CallAsync(dashboard.Client, "list_workspaces")).EnumerateArray());
@@ -112,9 +118,71 @@ public sealed class McpToolsTests : IDisposable
 
         // Missing folder returns an MCP error.
         var missing = await dashboard.Client.CallToolAsync("attach_repository",
-            new Dictionary<string, object?> { ["workspace"] = _workspace.Id, ["path"] = Path.Combine(_root, "does-not-exist") },
+            new Dictionary<string, object?> { ["workspace"] = _workspace.Id, ["confirmed"] = true, ["path"] = Path.Combine(_root, "does-not-exist") },
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(missing.IsError);
+    }
+
+    [Fact]
+    public async Task WorkspaceChoiceDoesNotMoveAnExistingCheckout()
+    {
+        await SetupCustomBoardAsync();
+        await InitGitAsync(ExtraRepo);
+        var other = TestWorkspace.Join(ExtraRepo);
+        var tools = new WorkspaceTools(new BoardIndex(Repo, () => [], () => [_workspace!, other]), new RunnerQueue());
+        Assert.Equal(2, tools.ListWorkspaces().Count);
+        await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() =>
+            tools.AttachRepository(_workspace!.Id, confirmed: true, path: ExtraRepo, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(other.Id, WorkspaceRepos.WorkspaceOf(ExtraRepo)?.Id);
+        Assert.Single(WorkspaceRepos.Of(_workspace!));
+        var scoped = new WorkspaceTools(new BoardIndex(Repo, () => [], () => [_workspace!, other])
+        {
+            Visibility = () => new HashSet<string> { other.Id },
+        }, new RunnerQueue());
+        Assert.Equal(other.Id, Assert.Single(scoped.ListWorkspaces()).Id);
+        await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() =>
+            scoped.AttachRepository(other.Id, confirmed: true, path: Repo, cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("example.org/team/project")]
+    [InlineData(@"C:\Code\MyProject")]
+    [InlineData("/Users/test/Code/MyProject")]
+    public async Task RunnerAvailabilityDoesNotGrantWorkspaceMembership(string identity)
+    {
+        var board = await SetupCustomBoardAsync();
+        await using var dashboard = await McpDashboard.StartAsync(Repo, ownRunner: false);
+        var token = TestContext.Current.CancellationToken;
+        using var http = new HttpClient();
+        using var response = await http.PostAsync(dashboard.Server.Url + "api/runner/take",
+            new StringContent(JsonSerializer.Serialize(new
+            {
+                home = "worker", clis = new[] { "codex" }, repositories = new[] { identity },
+                protocolVersion = RunnerLimits.ProtocolVersion, waitSeconds = 0,
+            }), System.Text.Encoding.UTF8, "application/json"), token);
+        response.EnsureSuccessStatusCode();
+        var args = new Dictionary<string, object?> { ["board"] = board, ["repo"] = identity, ["request"] = "Analyze" };
+        var refused = await dashboard.Client.CallToolAsync("create_card", args, cancellationToken: token);
+        Assert.True(refused.IsError);
+        Assert.Empty(CardStore.Runtime(Repo, "custom").Board.Read().Jobs);
+
+        var link = new Dictionary<string, object?> { ["workspace"] = _workspace!.Id, ["runnerRepository"] = identity, ["confirmed"] = false };
+        Assert.True((await dashboard.Client.CallToolAsync("attach_repository", link, cancellationToken: token)).IsError);
+        link["confirmed"] = true;
+        link["runnerRepository"] = "example.org/team/unknown";
+        Assert.True((await dashboard.Client.CallToolAsync("attach_repository", link, cancellationToken: token)).IsError);
+        link["runnerRepository"] = identity;
+        await CallAsync(dashboard.Client, "attach_repository", link);
+        await CallAsync(dashboard.Client, "attach_repository", link);
+        var workspace = Assert.Single((await CallAsync(dashboard.Client, "list_workspaces")).EnumerateArray());
+        var entry = Assert.Single(workspace.GetProperty("repositories").EnumerateArray(), r => r.GetProperty("identity").GetString() == identity);
+        Assert.False(entry.GetProperty("present").GetBoolean());
+        Assert.Null(WorkspaceRepos.CheckoutOf(_workspace, identity));
+        await CallAsync(dashboard.Client, "create_card", args);
+        Assert.Equal(identity, Assert.Single(CardStore.Runtime(Repo, "custom").Board.Read().Jobs).Repo);
+        await CallAsync(dashboard.Client, "detach_repository", new() { ["workspace"] = _workspace.Id, ["repository"] = identity });
+        Assert.True((await dashboard.Client.CallToolAsync("create_card", args, cancellationToken: token)).IsError);
+        Assert.Single(WorkspaceRepos.Of(_workspace));
     }
 
     [Fact]
@@ -123,7 +191,8 @@ public sealed class McpToolsTests : IDisposable
         var boardId = await SetupCustomBoardAsync();
         await using var dashboard = await McpDashboard.StartAsync(Repo, ownRunner: false);
 
-        // Start a card targeting a repo no runner holds.
+        // Start a card targeting an attached repo no runner holds.
+        WorkspaceRepos.AttachRunner(_workspace!, "example.org/team/missing-repo");
         await CallAsync(dashboard.Client, "create_card", new()
         {
             ["board"] = boardId,

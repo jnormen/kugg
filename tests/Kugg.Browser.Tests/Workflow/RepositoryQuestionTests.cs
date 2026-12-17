@@ -1,5 +1,8 @@
 using System.Net;
+using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using static Microsoft.Playwright.Assertions;
 
 namespace Kugg.Browser.Tests;
 
@@ -23,15 +26,31 @@ public sealed class RepositoryQuestionTests(BrowserFixture browser)
         await page.GetByRole(AriaRole.Button, new() { Name = "Choose repository", Exact = true }).First.ClickAsync();
         var form = page.Locator("#reply-form");
         if (runners)
-            await form.GetByLabel("Git remote address").FillAsync("https://example.org/team/project.git");
-        else
         {
-            await form.GetByRole(AriaRole.Button, new() { Name = "Add repository" }).ClickAsync();
-            var dialog = page.Locator("dialog[open]");
-            await dialog.GetByRole(AriaRole.Textbox).FillAsync(workspace.Repo);
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Add repository" }).ClickAsync();
-            await form.GetByRole(AriaRole.Combobox).SelectOptionAsync(new SelectOptionValue { Label = "Smoke repository" });
+            using var runner = new HttpClient();
+            using var body = new StringContent(JsonSerializer.Serialize(new
+            {
+                home = "test-runner", clis = new[] { "codex" }, repositories = new[] { "example.org/team/project" },
+                protocolVersion = 1, waitSeconds = 0,
+            }), Encoding.UTF8, "application/json");
+            using var poll = await runner.PostAsync(workspace.Url + "/api/runner/take", body, TestContext.Current.CancellationToken);
+            Assert.True(poll.IsSuccessStatusCode, await poll.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+            await page.SetViewportSizeAsync(390, 844);
         }
+        var add = form.GetByRole(AriaRole.Button, new() { Name = "Add repository" });
+        await add.ClickAsync();
+        var dialog = page.Locator("dialog[open]");
+        if (runners)
+        {
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+            await add.ClickAsync();
+            await dialog.GetByRole(AriaRole.Textbox).FillAsync("example.org/team/unknown");
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Add repository" }).ClickAsync();
+            await Expect(dialog.GetByRole(AriaRole.Status)).ToContainTextAsync("online runner");
+        }
+        await dialog.GetByRole(AriaRole.Textbox).FillAsync(runners ? "example.org/team/project" : workspace.Repo);
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Add repository" }).ClickAsync();
+        await form.GetByRole(AriaRole.Combobox).SelectOptionAsync(new SelectOptionValue { Label = runners ? "project" : "Smoke repository" });
 
         await form.GetByRole(AriaRole.Button, new() { Name = "Send answer" }).ClickAsync();
         var job = await WorkflowWorkspace.WaitForAsync(async () =>
@@ -43,7 +62,26 @@ public sealed class RepositoryQuestionTests(BrowserFixture browser)
             return card["awaitingRepositoryAt"] == null && startedWork ? card : null;
         }, "the card to leave the repository question");
         if (runners)
+        {
             Assert.Equal("example.org/team/project", (string?)job["repo"]);
+            var next = await workspace.PostAsync("/api/workspace/run", new
+            {
+                workspace = board, request = "Use an attached runner", repository = "example.org/team/project",
+            });
+            Assert.Equal(HttpStatusCode.Accepted, next.Status);
+            await page.GotoAsync(workspace.Url + "/?workspace=" + board.Split('/')[0] + "#view-workspaces");
+            var remove = page.Locator("[data-repo-remove][data-identity='example.org/team/project']");
+            await remove.ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "No, keep it" }).ClickAsync();
+            await remove.ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Yes, remove it" }).ClickAsync();
+            await Expect(remove).ToHaveCountAsync(0);
+            var rejected = await workspace.PostAsync("/api/workspace/run", new
+            {
+                workspace = board, request = "Detached", repository = "example.org/team/project",
+            });
+            Assert.Equal(HttpStatusCode.Conflict, rejected.Status);
+        }
         else
         {
             static string Canonical(string p) => p.StartsWith("/private/var/", StringComparison.Ordinal) ? p["/private".Length..] : p;

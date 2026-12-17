@@ -230,7 +230,7 @@ public sealed class ServeCommand : AsyncCommand<ServeSettings>
         var gitMarkerPath = Path.Combine(repo, GitMarker);
         var inRepository = Directory.Exists(gitMarkerPath) || File.Exists(gitMarkerPath);
         var started = FirstStart.Prepare(inRepository ? repo : null);
-        if (!inRepository) repo = started?.Folder ?? Workspaces.Root;
+        if (!inRepository || WorkspaceRepos.WorkspaceOf(repo) == null) repo = started?.Folder ?? Workspaces.Root;
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         if (settings.ParentPid is > 0) _ = DashboardServer.StopWithParentAsync(settings.ParentPid.Value, stop);

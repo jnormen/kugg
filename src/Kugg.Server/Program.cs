@@ -82,11 +82,10 @@ catch (Exception error) when (error is not OutOfMemoryException)
 }
 using var database = postgres;
 
-// The repository joins its workspace, which gets the Dark Factory board on first start.
-// Outside a repository the default workspace is shown through its own folder.
+// Only an attached checkout selects a workspace at startup.
 var inRepository = Directory.Exists(Path.Combine(repo, ".git")) || File.Exists(Path.Combine(repo, ".git"));
 var started = FirstStart.Prepare(inRepository ? repo : null);
-if (!inRepository) repo = started?.Folder ?? Workspaces.Root;
+if (!inRepository || WorkspaceRepos.WorkspaceOf(repo) == null) repo = started?.Folder ?? Workspaces.Root;
 
 using var stop = new CancellationTokenSource();
 if (parent.HasValue) _ = DashboardServer.StopWithParentAsync(parent.Value, stop);

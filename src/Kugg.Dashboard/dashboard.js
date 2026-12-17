@@ -2219,8 +2219,7 @@ function setUpReply(repo, job) {
   if (interrupted) target.interruptedAt = job.updated
   const same = replyTarget && JSON.stringify({...replyTarget, title: undefined, actions: undefined}) === JSON.stringify(target)
   const repositoryQuestion = !!job.awaitingRepositoryAt && !interrupted
-  const remoteAddress = repositoryQuestion && data.runners
-  const repositories = repositoryQuestion && !remoteAddress ? repo.repositories || [] : null
+  const repositories = repositoryQuestion ? repo.repositories || [] : null
   const actions = JSON.stringify([job.actions, repositories])
   if (same && replyTarget.actions === actions) return
   if (!same) {
@@ -2229,8 +2228,7 @@ function setUpReply(repo, job) {
     textField.value = ''
     textField.removeAttribute('aria-invalid')
     textField.placeholder = interrupted ? 'What the agent should do differently. Leave empty to resume as it was.' : 'Write your answer, or what should change…'
-    fieldLabel.textContent = remoteAddress ? 'Git remote address' : interrupted ? 'New instructions' : 'Your answer'
-    if (remoteAddress) textField.placeholder = 'https://host/team/repository.git'
+    fieldLabel.textContent = interrupted ? 'New instructions' : 'Your answer'
     const suggestionsBox = R('reply-suggestions')
     const showSuggestions = interrupted && !textField.hidden && job.actions.some(a => a.id === 'instructions')
     suggestionsBox.hidden = !showSuggestions
@@ -2275,7 +2273,7 @@ function setUpReply(repo, job) {
       choice.dataset.repoAdd = repo.teamId
       choice.dataset.name = repo.teamName
       choice.innerHTML = buttonLabel('plus', 'Add repository')
-      choice.title = 'Add a Git checkout to this workspace, then choose it for the card.'
+      choice.title = 'Add a repository to this workspace, then choose it for the card.'
       choice.onclick = () => openRepositoryDialog(choice, pollLoop)
     } else choice.innerHTML = buttonLabel(look.icon, action.label)
     row.append(choice)

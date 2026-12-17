@@ -48,13 +48,13 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         _http.DefaultRequestHeaders.Add("X-Kugg-Dashboard", "workspace");
     }
 
-    public static async Task<WorkflowWorkspace> CreateAsync(bool runners = false, bool freshDemo = false, Action<string>? prepareHome = null)
+    public static async Task<WorkflowWorkspace> CreateAsync(bool runners = false, bool freshDemo = false, Action<string>? prepareHome = null, bool alreadyLinked = false)
     {
         var workspace = new WorkflowWorkspace();
         try
         {
             prepareHome?.Invoke(workspace.Home);
-            await workspace.StartServerAsync(runners, freshDemo);
+            await workspace.StartServerAsync(runners, freshDemo, alreadyLinked);
             return workspace;
         }
         catch
@@ -64,7 +64,7 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         }
     }
 
-    private async Task StartServerAsync(bool runners, bool freshDemo)
+    private async Task StartServerAsync(bool runners, bool freshDemo, bool alreadyLinked)
     {
         // Most workflow tests explicitly choose the standalone template, including its own intake.
         if (!freshDemo)
@@ -98,6 +98,14 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
 
         var start = StartInfo("dotnet", BrowserFixture.ServerDll,
             "--port", _http.BaseAddress!.Port.ToString(), "--parent", Environment.ProcessId.ToString());
+        if (alreadyLinked)
+        {
+            // Simulate a restart in a previously approved checkout, using the same path even through /var symlinks.
+            File.WriteAllText(Path.Combine(Home, "workspaces", "demo-workspace", "repos.json"),
+                JsonSerializer.Serialize(new[] { WorkspaceRepo.At(Repo) }, BoardJson.Options));
+            start.ArgumentList.Add("--repo");
+            start.ArgumentList.Add(Repo);
+        }
         if (runners) start.ArgumentList.Add("--runners");
         start.Environment["KUGG_FACTORY_HOME"] = Home;
         // Never run an operator's installed scanner from a browser fixture.
@@ -122,6 +130,16 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         Assert.Equal(freshDemo ? new[] { "orchestrator", "bug-factory", "dark-factory" } : ["dark-factory"],
             initial.Select(board => board.WorkspaceId));
         Source = initial[0];
+        if (!alreadyLinked)
+        {
+            Assert.Empty(Source.Repositories);
+            Assert.False(Directory.Exists(Path.Combine(Repo, ".agents")));
+            Assert.False(Directory.Exists(Path.Combine(Repo, ".claude")));
+            var attach = await PostAsync("/api/workspaces/repository", new { workspace = "demo-workspace", path = Repo });
+            Assert.True(attach.Status == HttpStatusCode.OK, attach.Text);
+            Source = (await BoardsAsync())[0];
+        }
+        Assert.Single(Source.Repositories);
     }
 
     private ProcessStartInfo StartInfo(string executable, params string[] arguments)

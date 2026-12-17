@@ -39,12 +39,16 @@ public sealed class UpdateCommand : AsyncCommand<UpdateSettings>
         if (latest.Version <= updater.CurrentVersion)
         {
             KuggTheme.Success(console, $"kugg v{updater.CurrentVersion} is up to date.");
-            return 0;
+            var aligned = await updater.SyncCompanionsAsync(console, updater.CurrentVersion, settings.CheckOnly, cancellationToken);
+            return aligned || settings.CheckOnly ? 0 : 1;
         }
 
         console.MarkupLine($"  current [{KuggTheme.SkyHex}]v{updater.CurrentVersion}[/] → latest [{KuggTheme.GoodHex}]v{latest.Version}[/] [{KuggTheme.WarnHex}](update available)[/]");
         if (settings.CheckOnly)
+        {
+            await updater.SyncCompanionsAsync(console, updater.CurrentVersion, true, cancellationToken);
             return 0;
+        }
 
         var result = await KuggUpdateGate.RunWithSpinnerAsync(console, $"Installing kugg v{latest.Version}...",
             () => updater.UpdateAsync(latest.Version!, cancellationToken));
@@ -57,6 +61,6 @@ public sealed class UpdateCommand : AsyncCommand<UpdateSettings>
 
         KuggTheme.RestartRequired = true;
         KuggTheme.Success(console, $"kugg v{latest.Version} is installed. Run [{KuggTheme.CyanHex}]kugg[/] again to use it.");
-        return 0;
+        return await updater.SyncCompanionsAsync(console, latest.Version!, false, cancellationToken) ? 0 : 1;
     }
 }

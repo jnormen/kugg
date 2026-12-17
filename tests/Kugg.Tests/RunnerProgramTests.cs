@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
+using Kugg.Boards;
 using Kugg.Engine;
 
 namespace Kugg.Tests;
@@ -47,6 +48,7 @@ public sealed class RunnerProgramTests
         const string owner = "Renée";
         await GitAsync(clone, $"config user.name {owner}");
         sample.ForgetCheckout();
+        WorkspaceRepos.AttachRunner(sample.Workspace, RepoAddress.Normalize(Remote));
         // Exercise the standalone runner while the in-process runner test's listener is active.
         using var listener = personalCli ? null : RecordingLogger.ListenToRunnerActivities();
         await using var dashboard = await McpDashboard.StartAsync(sample.Home, runnerLease: TimeSpan.FromMinutes(1));

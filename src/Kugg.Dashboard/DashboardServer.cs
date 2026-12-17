@@ -159,7 +159,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     /// <summary>The cards this server runs; set when it starts serving.</summary>
     private CardRuns Runs => _cardRuns ?? throw new InvalidOperationException("The dashboard is not serving.");
 
-    private WorkspacesApi WorkspacesApi => _workspaces ??= new(Context);
+    private WorkspacesApi WorkspacesApi => _workspaces ??= new(Context, Queue);
     private CardsApi CardsApi => _cards ??= new(Context, Runs, Agents, Queue, !OwnRunner);
     private CardFilesApi FilesApi => _files ??= new(Context);
     private GuideApi GuideApi => _guide ??= new(Context);

@@ -94,7 +94,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         CardRepository.Origin? withoutRepo = starter is { Length: > 0 } ? new("", starter, "") : null;
         if (source == null) return withoutRepo;
         ValidateOrigin(source);
-        var caller = Path.IsPathRooted(source.Repo) ? source.Repo : RepoAddress.Normalize(source.Repo);
+        var caller = RepoAddress.Identity(source.Repo);
         var checkout = board.Workspace.RepositoryRoot != null || !index.VisibilityConfigured
             ? CardRepository.CheckoutOf(caller, board.Repo.Path) : null;
         if (checkout != null)
@@ -106,7 +106,12 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
             return local with { Base = source.Base.Length > 0 ? source.Base : local.Base, StartedBy = starter ?? local.StartedBy };
         }
         if (host.ExternalRunnersOnly && board.Workspace.RepositoryRoot == null)
-            return source with { Repo = caller, StartedBy = starter };
+        {
+            if (WorkspaceRepos.Of(board.Workspace).Any(r => r.Identity == caller))
+                return source with { Repo = caller, StartedBy = starter };
+            throw new ModelContextProtocol.McpException(
+                $"{caller} is not attached to {board.Workspace.Name}. Ask before using attach_repository. Do not retry without the repository.");
+        }
         throw new ModelContextProtocol.McpException(
             $"{caller} is not one of {board.Workspace.Name}'s repositories on this machine. Add it under Settings › Workspaces in the dashboard, then try again.");
     }

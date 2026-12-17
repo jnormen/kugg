@@ -62,6 +62,9 @@ static CommandApp BuildApp()
         cfg.AddCommand<InitCommand>("init")
             .WithDescription("Re-run setup: install /factory skill and connect kugg MCP (also runs automatically on first 'kugg').");
 
+        cfg.AddCommand<CheckoutCommand>("checkout")
+            .WithDescription("Show the current checkout for /factory as JSON, optionally registering it for the personal runner.");
+
         cfg.AddCommand<LintCommand>("lint")
             .WithDescription("Check local workspace YAML or a standalone agent without publishing or running a job.")
             .WithExample("lint", "./workspaces/support");

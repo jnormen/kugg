@@ -73,7 +73,7 @@ internal static class CardRepository
 
     internal const string RepositoryQuestion = "Which repository is this for?";
 
-    internal const string RunnerRepositoryQuestion = RepositoryQuestion + " Enter the Git remote address of a repository checked out on the runner.";
+    internal const string RunnerRepositoryQuestion = RepositoryQuestion + " Enter the Git remote address or runner identity of a repository attached to this workspace.";
 
     /// <summary>Give a waiting card the repository the answer names (its name or address), and let it
     /// start at the step it waited before. Without an answer, the card keeps waiting.</summary>
@@ -83,7 +83,7 @@ internal static class CardRepository
         if (request.Rework) throw new InvalidOperationException("Choose a repository to start this card.");
         var workspace = WorkspaceRepos.WorkspaceOf(request.Root) ?? throw new InvalidOperationException($"Card {card.Id} is on no workspace's board.");
         var wanted = answer.Trim();
-        var address = RepoAddress.Normalize(wanted);
+        var address = RepoAddress.Identity(wanted);
         var repo = WorkspaceRepos.Of(workspace).FirstOrDefault(r => Directory.Exists(r.Path) && (string.Equals(r.Name, wanted, StringComparison.OrdinalIgnoreCase)
             || WorkspaceRepos.Is(r, wanted) || r.Identity == address));
         Origin origin;
@@ -93,10 +93,8 @@ internal static class CardRepository
         else if (workspace.RepositoryRoot == null && request.Steps?.ExternalRunnersOnly == true)
         {
             // As for a card started over MCP, the runner matches this identity and supplies its base branch.
-            var parts = address.Split('/', 2);
-            if (parts.Length != 2 || Uri.CheckHostName(parts[0]) == UriHostNameType.Unknown || parts[1].Length == 0
-                || wanted.IndexOfAny(['\\', '?', '#']) >= 0 || Path.IsPathRooted(wanted) || wanted.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Enter the Git remote address of a repository on the runner.");
+            if (!WorkspaceRepos.Of(workspace).Any(r => r.Identity == address))
+                throw new InvalidOperationException($"Attach the runner repository to {workspace.Name} before answering.");
             origin = new("", card.StartedBy, address);
         }
         else throw new InvalidOperationException($"{workspace.Name} has no matching checkout. Add the repository to the workspace first.");

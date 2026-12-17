@@ -29,7 +29,7 @@ public sealed class DeliveryTests(BrowserFixture browser)
     [Fact]
     public async Task PackagedCliInstallsLaunchersAndMergesAfterHumanRework()
     {
-        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        await using var workspace = await WorkflowWorkspace.CreateAsync(alreadyLinked: true);
         var boardId = workspace.Source.Id;
         async Task<Card[]> Jobs() => (await workspace.BoardAsync("dark-factory")).Jobs.Select(e => e.Job).ToArray();
         foreach (var launcher in new[] { ".claude", ".agents" })

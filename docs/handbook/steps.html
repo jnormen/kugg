@@ -16,7 +16,8 @@
 <figure class="control"><a href="/guide/screenshots/step-repository.png"><img alt="Repository selector set to Required with help for all three modes" src="/guide/screenshots/step-repository.png"></a></figure>
 </div>
 <details><summary>How does a card get a repository?</summary>
-<p>Start <code>/factory</code> in a matching checkout to carry its repository and branch across steps and boards. Outside Git, the first enabled step requiring a repository asks you to choose one. Answer on the card to resume. <a href="/guide/wiki/yaml">See the Step YAML</a>.</p></details>
+<p><code>/factory</code> uses the only visible workspace or asks you to choose one. If the project is missing, chat asks whether to link it to that named workspace. Decline to stop before a card is created. Remove a link in <strong>Settings → Overview → Repositories</strong>. Your files stay in place.</p>
+<p>Start <code>/factory</code> in a matching checkout to carry its repository and branch across steps and boards. Run <code>kugg checkout</code> from your project to check the selection. A local repository without a remote uses its Git root. If your personal runner lacks that checkout, run <code>kugg checkout --register</code> there. Outside Git, the first enabled step requiring a repository asks you to choose one. On the card, choose an attached repository or use <strong>Add repository</strong> if none are listed. Send the answer to resume. <a href="/guide/wiki/yaml">See the Step YAML</a>.</p></details>
 <details><summary>What if Codex loses its connection?</summary>
 <p>A routing failure before work starts can retry once on the same model. If the card fails, check your network and sign-in, review any unfinished files and choose <strong>Resume</strong> on the same card. Keep the existing work unless you intend to discard it.</p></details>
 <h2>Create a review step</h2>

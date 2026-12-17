@@ -1110,6 +1110,7 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.Equal("dark-factory", waiting.Workflow?.CurrentWorkspace);
         Assert.Contains("Git remote address", waiting.Note ?? "");
 
+        WorkspaceRepos.AttachRunner(workspace, RepoAddress.Of(repo)!);
         // Assign repo and resume: dark-factory commits & pushes via codeRunner, then hands off to brownfield (no git).
         var phase2 = Task.Run(() => Cards.ExecuteAsync(new(workspace.Folder, "dark-factory", cardId)
         {

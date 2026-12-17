@@ -997,8 +997,8 @@ function workspaceOverview(ws) {
     </section>
     <section class="skill-group"><h2>Repositories <small>${ws.repositories.length}</small></h2>
       <p class="ws-actions" ${ws.repositoryRoot?'hidden':''}><button type="button" class="btn" data-repo-add="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('plus','Add repository')}</button></p>
-      ${ws.repositories.map(r=>`<div class="ws-row">${actionIcon('repo')}<span class="ws-name" title="${esc(r.identity)}">${esc(r.name)}</span><small>${esc(r.path)}${r.present?'':' · not on this machine'}</small>
-        <button type="button" class="btn ws-remove" ${ws.repositoryRoot?'hidden':''} data-repo-remove="${esc(ws.id)}" data-path="${esc(r.path)}" data-name="${esc(r.name)}" title="Remove repository" aria-label="Remove ${esc(r.name)}">${buttonLabel('trash','Remove')}</button></div>`).join('') || '<p>No repository yet. A card that needs one waits until one is chosen.</p>'}
+      ${ws.repositories.map(r=>`<div class="ws-row">${actionIcon('repo')}<span class="ws-name" title="${esc(r.identity)}">${esc(r.name)}</span><small>${r.path?esc(r.path)+(r.present?'':' · not on this machine'):esc(r.identity)+' · runner'}</small>
+        <button type="button" class="btn ws-remove" ${ws.repositoryRoot?'hidden':''} data-repo-remove="${esc(ws.id)}" data-path="${esc(r.path)}" data-identity="${esc(r.identity)}" data-name="${esc(r.name)}" title="Remove repository" aria-label="Remove ${esc(r.name)}">${buttonLabel('trash','Remove')}</button></div>`).join('') || '<p>No repository yet. A card that needs one waits until one is chosen.</p>'}
       <p role="status" class="metric-note"></p></section>`
 }
 
@@ -1057,9 +1057,9 @@ async function renderWorkspaces(force=false) {
   rename.onclick=()=>openRenameDialog(rename,ws)
   for(const remove of host.querySelectorAll('[data-repo-remove]')) remove.onclick=()=>once(remove,async()=>{
     const sure=await confirmAction({title:'Remove this repository from the workspace?',icon:'trash',yes:'Yes, remove it',no:'No, keep it',
-      html:'<p><b>'+esc(remove.dataset.name)+'</b> leaves the workspace. Its cards stay on the boards, and the folder on this machine is not touched.</p>'})
+      html:'<p><b>'+esc(remove.dataset.name)+'</b> leaves the workspace. Its cards stay on the boards, and all checkout files stay in place.</p>'})
     if(!sure) return
-    const result=await saveWorkspaceRepository({workspace:remove.dataset.repoRemove,path:remove.dataset.path,remove:true})
+    const result=await saveWorkspaceRepository({workspace:remove.dataset.repoRemove,path:remove.dataset.path,runnerRepository:remove.dataset.path?undefined:remove.dataset.identity,remove:true})
     if(!result.ok) {remove.closest('section').querySelector('[role=status]').textContent=await result.text();return}
     const section=remove.dataset.repoRemove
     await renderWorkspaces(true)
@@ -1362,9 +1362,24 @@ function openRepositoryDialog(trigger,onAdded) {
   const dialog=document.createElement('dialog')
   dialog.className='skill-editor'
   dialog.setAttribute('aria-labelledby','repo-dialog-title')
+  const runnerMode=!!data.runners
   dialog.innerHTML='<form>'+dialogHeading('Add a repository to '+trigger.dataset.name,'repository','repo-dialog-title')
-    +'<label><span>Folder on the Kugg server <small>a folder inside a Git checkout visible to the server; if another workspace has it, it moves here</small></span><input name="path" required class="mono" placeholder="~/src/orders-api" spellcheck="false"></label><p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn">Cancel</button></footer></form>'
+    +(runnerMode?'<label><span>Location</span><select name="location"><option value="runner">Online runner</option><option value="server">Kugg server</option></select></label>':'')
+    +'<label><span data-runner>Repository on an online runner <small>Enter the identity from kugg checkout. This links it to the workspace until removed.</small></span>'
+    +'<span data-server>Folder on the Kugg server <small>Enter a Git checkout on the server. If another workspace has it, the link moves here.</small></span>'
+    +'<input name="path" required class="mono" spellcheck="false"></label>'
+    +'<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn">Cancel</button></footer></form>'
   const form=dialog.querySelector('form'), status=form.querySelector('[role=status]'), save=form.querySelector('[type=submit]')
+  const onRunner=()=>runnerMode && form.elements.location.value==='runner'
+  function locationChanged() {
+    form.querySelector('[data-runner]').hidden=!onRunner()
+    form.querySelector('[data-server]').hidden=onRunner()
+    form.elements.path.placeholder=onRunner()?'github.com/team/orders-api':'~/src/orders-api'
+    form.elements.path.value=''
+    status.textContent=''
+  }
+  if(runnerMode) form.elements.location.onchange=locationChanged
+  locationChanged()
   save.innerHTML=buttonLabel('plus','Add repository')
   form.querySelector('footer [type=button]').onclick=()=>dialog.close()
   dialog.onclose=()=>{dialog.remove();if(trigger.isConnected)trigger.focus()}
@@ -1373,7 +1388,8 @@ function openRepositoryDialog(trigger,onAdded) {
     await once(save,async()=>{
       status.textContent='Adding…'
       try {
-        const result=await saveWorkspaceRepository({workspace:trigger.dataset.repoAdd,path:form.elements.path.value})
+        const value=form.elements.path.value.trim()
+        const result=await saveWorkspaceRepository({workspace:trigger.dataset.repoAdd,...(onRunner()?{runnerRepository:value}:{path:value})})
         if(!result.ok) throw Error(await result.text())
         dialog.close()
         await onAdded()
