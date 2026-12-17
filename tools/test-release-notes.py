@@ -37,6 +37,18 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertEqual(second.count("Show A and B."), 1)
         self.assertTrue(second.endswith(self.page.split("<details open>")[1]))
 
+    def test_groups_by_kind_with_one_icon_per_heading_and_escapes_text(self):
+        notes = "[fixed] Fix <bug>.\n[new] Add search.\n[fixed] Repair A & B.\nExisting note."
+        result = promote(self.page, "99.2.3", self.day, notes)
+        entry = result.split("<h2>v99.2.3</h2>")[1].split("<h2>")[0]
+        self.assertEqual(entry.count('data-icon="bug"'), 1)
+        self.assertIn("Fix &lt;bug&gt;.", entry)
+        self.assertIn("Repair A &amp; B.", entry)
+        self.assertLess(entry.index("New"), entry.index("Add search."))
+        self.assertLess(entry.index("Improvements"), entry.index("Existing note."))
+        self.assertLess(entry.index("Bug fixes"), entry.index("Fix &lt;bug&gt;."))
+        self.assertNotIn("[fixed]", entry)
+
     def test_invalid_inputs_cannot_consume_notes(self):
         with self.assertRaises(ValueError):
             promote(self.page, "<b>oops</b>", self.day, "Change")

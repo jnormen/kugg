@@ -3,27 +3,34 @@
 <details open>
 <summary><time datetime="2026-12-17">17 December 2026</time> <span>v0.2.74 – v0.2.71</span></summary>
 <h2>v0.2.74</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Dark Factory and Enterprise now queue pull request approval and merge by repository and target branch while other cards continue working.</li>
 <li>The templates resolve straightforward conflicts on the card branch and repeat checks and review before merge.</li>
-<li>Unclear or repeated conflicts go to Needs you for a decision.</li>
-<li>Clean branch updates keep the conflict allowance intact and require fresh checks and approval.</li>
 <li>Board editors can queue steps by target branch and set a visit limit before asking the owner.</li></ul>
+<h3><i data-icon="edit"></i>Improvements</h3>
+<ul><li>Unclear or repeated conflicts go to Needs you for a decision.</li>
+<li>Clean branch updates keep the conflict allowance intact and require fresh checks and approval.</li></ul>
 <h2>v0.2.73</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Choose a personal or team runner for each agent. Open Runners to see who is online and which jobs are running.</li>
 <li>Open Context on a job to see when agents read or changed project files and skills, and spot repeated reads.</li>
 <li>Use Insights and the new handbook guide to compare token use, rework and cost per verified delivery.</li>
 <li>Enterprise includes an optional AI Optimization Review agent. Its schedule is off by default and it uses a personal runner.</li>
 <li>Dark Factory reviews the whole repository for Code Health. Cards show separate production and test scores, fixes and verification steps. Confirmed issues send the card back through build and tests.</li>
-<li>When the target branch changes after approval, the merge instructions now call for a fresh review against the new revision.</li>
-<li>Fixed a race that could stop one of two jobs fetching the same updated branch in a shared checkout.</li>
-<li>Fixed intermittent card tracking failures on Windows when a runner updated its status during a board handoff.</li>
-<li>Inherited workspaces refresh packaged skills while preserving local edits. CLI updates also refresh managed /factory files.</li>
-<li>Repair /factory with kugg init even when the server is unavailable, and run kugg lint from a repository root.</li>
 <li>Preview icons in the picker before saving your selection.</li>
 <li>Read release notes in About Kugg or the handbook.</li></ul>
+<h3><i data-icon="edit"></i>Improvements</h3>
+<ul><li>When the target branch changes after approval, the merge instructions now call for a fresh review against the new revision.</li>
+<li>Inherited workspaces refresh packaged skills while preserving local edits. CLI updates also refresh managed /factory files.</li>
+<li>Repair /factory with kugg init even when the server is unavailable, and run kugg lint from a repository root.</li></ul>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
+<ul><li>Fixed a race that could stop one of two jobs fetching the same updated branch in a shared checkout.</li>
+<li>Fixed intermittent card tracking failures on Windows when a runner updated its status during a board handoff.</li></ul>
 <h2>v0.2.72</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Updated the CLI package version. Dashboard and workflow behaviour stayed the same.</li></ul>
 <h2>v0.2.71</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Ask before linking a checkout to a workspace through /factory.</li>
 <li>Show Codex connection failures and retry safe routing lookups.</li>
 <li>Updated Builder and Repair guidance to favour clearer code and fewer redundant comments.</li></ul>
@@ -32,23 +39,33 @@
 <details>
 <summary><time datetime="2026-12-16">16 December 2026</time> <span>v0.2.70 – v0.2.63</span></summary>
 <h2>v0.2.70</h2>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
 <ul><li>Fixed dashboard colours and made trace checks reliable when runner tests run in parallel.</li></ul>
 <h2>v0.2.69</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Board cards show where each job started.</li></ul>
 <h2>v0.2.68</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Arcade highlights jobs awaiting a reply and newly rejected jobs.</li></ul>
 <h2>v0.2.67</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Simplified card footers, separated jobs in Arcade and added illustrations to the handbook.</li></ul>
 <h2>v0.2.66</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Find questions and manual pull request decisions together in Needs you.</li>
-<li>Open a card to see column progress and who took part across runner handoffs.</li>
-<li>Keep the selected Insights tab after refreshing.</li></ul>
+<li>Open a card to see column progress and who took part across runner handoffs.</li></ul>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
+<ul><li>Keep the selected Insights tab after refreshing.</li></ul>
 <h2>v0.2.65</h2>
-<ul><li>Made rejected jobs easier to spot and simplified card movement.</li>
-<li>Added handbook guidance for optimising skills and evaluating jobs.</li></ul>
+<h3><i data-icon="plus"></i>New</h3>
+<ul><li>Added handbook guidance for optimising skills and evaluating jobs.</li></ul>
+<h3><i data-icon="edit"></i>Improvements</h3>
+<ul><li>Made rejected jobs easier to spot and simplified card movement.</li></ul>
 <h2>v0.2.64</h2>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
 <ul><li>Restored keyboard focus when leaving Arcade and checked navigation in WebKit.</li></ul>
 <h2>v0.2.63</h2>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
 <ul><li>Fixed job evaluation on macOS when the checkout and card store use different system path aliases.</li>
 <li>Restored database notifications after temporary outages and prevented unreadable input from blocking the next card.</li></ul>
 </details>
@@ -56,12 +73,17 @@
 <details>
 <summary><time datetime="2026-12-15">15 December 2026</time> <span>v0.2.62 – v0.2.58</span></summary>
 <h2>v0.2.62</h2>
-<ul><li>Tightened checks for shared servers and runners.</li>
-<li>Added optional PostgreSQL storage for pilot deployments.</li></ul>
+<h3><i data-icon="plus"></i>New</h3>
+<ul><li>Added optional PostgreSQL storage for pilot deployments.</li></ul>
+<h3><i data-icon="edit"></i>Improvements</h3>
+<ul><li>Tightened checks for shared servers and runners.</li></ul>
 <h2>v0.2.61</h2>
-<ul><li>Updated pull request approval checks to use review evidence for the current revision.</li>
-<li>Fixed Linux browser checks when two paths point to the same Chrome executable.</li></ul>
+<h3><i data-icon="edit"></i>Improvements</h3>
+<ul><li>Updated pull request approval checks to use review evidence for the current revision.</li></ul>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
+<ul><li>Fixed Linux browser checks when two paths point to the same Chrome executable.</li></ul>
 <h2>v0.2.58</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Evaluate completed jobs and individual step visits using their recorded evidence.</li>
 <li>Compare requests for help, failed checks and rework costs across boards.</li></ul>
 </details>
@@ -69,116 +91,169 @@
 <details>
 <summary><time datetime="2026-12-14">14 December 2026</time> <span>v0.2.57 – v0.2.42</span></summary>
 <h2>v0.2.57</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Reorganised handbook tasks into linked pages for board setup, templates and reference material.</li></ul>
 <h2>v0.2.56</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Search the handbook’s skill directory by task, decision or skill ID.</li></ul>
 <h2>v0.2.55</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Updated pull request approval guidance to weigh impact, evidence and reversibility.</li></ul>
 <h2>v0.2.54</h2>
-<ul><li>Keep completed job summaries available through MCP.</li>
-<li>Required offline Python checks before release.</li></ul>
+<h3><i data-icon="plus"></i>New</h3>
+<ul><li>Keep completed job summaries available through MCP.</li></ul>
+<h3><i data-icon="edit"></i>Improvements</h3>
+<ul><li>Required offline Python checks before release.</li></ul>
 <h2>v0.2.53</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Improved runner delivery recovery and handling of pull request feedback.</li>
 <li>Separated eligibility checks from evidence collection for evaluations.</li></ul>
 <h2>v0.2.52</h2>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
 <ul><li>Restored dark backgrounds for Done and Rejected in the Enterprise demo and a red icon for Rejected.</li></ul>
 <h2>v0.2.51</h2>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
 <ul><li>Fixed three demo columns that kept their old background colours.</li></ul>
 <h2>v0.2.50</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Updated Enterprise board colours.</li></ul>
 <h2>v0.2.48</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Documented deployment choices for planned Keycloak and Microsoft Entra ID support.</li></ul>
 <h2>v0.2.47</h2>
-<ul><li>Follow work from MCP through runners with distributed traces and local Aspire monitoring.</li>
-<li>Retry workspace removal when Windows briefly locks its registration.</li></ul>
+<h3><i data-icon="plus"></i>New</h3>
+<ul><li>Follow work from MCP through runners with distributed traces and local Aspire monitoring.</li></ul>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
+<ul><li>Retry workspace removal when Windows briefly locks its registration.</li></ul>
 <h2>v0.2.46</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Personal runners can update a registered checkout after a hosted merge. Card events show the result.</li></ul>
 <h2>v0.2.45</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Updated the shared server roadmap and checks for its diagrams.</li></ul>
 <h2>v0.2.44</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Added companion guides that describe what shipped skills need, decide and return.</li></ul>
 <h2>v0.2.43</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Updated About Kugg and board colours.</li></ul>
 <h2>v0.2.42</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Signals shows open cards, their types, waiting paths and contact warnings.</li></ul>
 </details>
 
 <details>
 <summary><time datetime="2026-12-13">13 December 2026</time> <span>v0.2.41 – v0.2.34</span></summary>
 <h2>v0.2.41</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Recover encrypted Git drafts across personal runners on a shared server.</li></ul>
 <h2>v0.2.40</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Start the dashboard in Docker or Podman with a separate runner on the host.</li>
 <li>Published versioned server images.</li></ul>
 <h2>v0.2.39</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Refreshed dashboard icons and screenshots for boards, jobs and connections.</li></ul>
 <h2>v0.2.38</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Clarified when a demo job is waiting for a decision.</li></ul>
 <h2>v0.2.37</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Create workspace triggers before creating a board and see which columns use them.</li></ul>
 <h2>v0.2.36</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Reworked trigger setup and how triggers connect to columns.</li></ul>
 <h2>v0.2.35</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Reorganised the navigation menu and added contextual help.</li></ul>
 <h2>v0.2.34</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Preview Jira Cloud and Azure DevOps Services filters on demand. Automatic intake was still in development.</li></ul>
 </details>
 
 <details>
 <summary><time datetime="2026-12-12">12 December 2026</time> <span>v0.2.33 – v0.2.3</span></summary>
 <h2>v0.2.33</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>See who owns a skill, inspect its path and save an independent workspace or board copy.</li></ul>
 <h2>v0.2.31</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Added project instructions for launching /factory from agent chat.</li></ul>
 <h2>v0.2.30</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Check skill quality, optionally run a static scan and configure SkillOpt for selected skills.</li></ul>
 <h2>v0.2.29</h2>
-<ul><li>Search and edit Skills and Memory directly from the sidebar.</li>
-<li>Fixed late settings responses overwriting a newly opened dashboard view.</li></ul>
+<h3><i data-icon="plus"></i>New</h3>
+<ul><li>Search and edit Skills and Memory directly from the sidebar.</li></ul>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
+<ul><li>Fixed late settings responses overwriting a newly opened dashboard view.</li></ul>
 <h2>v0.2.28</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Highlighted the selected board in the editor.</li></ul>
 <h2>v0.2.27</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Opening YAML now follows the selected column in the board editor.</li></ul>
 <h2>v0.2.26</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Added Prism Break and Comet Trail to Arcade and a choice of three games.</li></ul>
 <h2>v0.2.25</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Added a blind comparison of original and revised templates.</li></ul>
 <h2>v0.2.24</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Removed the manually maintained update date from the README.</li></ul>
 <h2>v0.2.22</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Start an optimisation from an agent CLI over MCP.</li></ul>
 <h2>v0.2.21</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Apply or undo an optimiser suggestion from run history or over MCP.</li></ul>
 <h2>v0.2.19</h2>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
 <ul><li>Read acceptance results from the column named in the report.</li></ul>
 <h2>v0.2.18</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Send documentation-only changes directly from checks to the pull request.</li></ul>
 <h2>v0.2.15</h2>
-<ul><li>Clarified the project's development status in the README.</li></ul>
+<h3><i data-icon="edit"></i>Improvements</h3>
+<ul><li>Clarified the project&#x27;s development status in the README.</li></ul>
 <h2>v0.2.14</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Let agreed text edits go straight to a pull request in Enterprise.</li>
-<li>Show handoffs between boards and list failed cards in Arcade.</li>
-<li>Prevent a card's temporary worktree from being registered as a repository checkout.</li></ul>
+<li>Show handoffs between boards and list failed cards in Arcade.</li></ul>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
+<ul><li>Prevent a card&#x27;s temporary worktree from being registered as a repository checkout.</li></ul>
 <h2>v0.2.13</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Gave dashboard boards more room and kept their summaries visible.</li></ul>
 <h2>v0.2.12</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Install inherited boards on Save and upgrade untouched single-board demos.</li></ul>
 <h2>v0.2.11</h2>
-<ul><li>Made template updates opt-in and preserved independent workspace boards.</li>
-<li>Prevented a partially created workspace from appearing during dashboard refreshes.</li></ul>
+<h3><i data-icon="edit"></i>Improvements</h3>
+<ul><li>Made template updates opt-in and preserved independent workspace boards.</li></ul>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
+<ul><li>Prevented a partially created workspace from appearing during dashboard refreshes.</li></ul>
 <h2>v0.2.10</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Connected Orchestrator, Bug Factory and shared Dark Factory review in the Enterprise demo.</li></ul>
 <h2>v0.2.9</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Added removal actions alongside creation and name checks before archiving.</li></ul>
 <h2>v0.2.8</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Added a development handoff review and updated CLI packaging.</li></ul>
 <h2>v0.2.7</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Schedule standalone workspace agents with cron and enable optional SkillOpt reviews.</li></ul>
 <h2>v0.2.5</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Added repository workspaces and improved card recovery, delivery and storage.</li></ul>
 <h2>v0.2.4</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Install the CLI directly with dotnet from the GitHub-hosted NuGet feed.</li></ul>
 <h2>v0.2.3</h2>
+<h3><i data-icon="plus"></i>New</h3>
 <ul><li>Published tested builds to GitHub Releases and made GitHub the default source for CLI updates.</li></ul>
 </details>
 </div>

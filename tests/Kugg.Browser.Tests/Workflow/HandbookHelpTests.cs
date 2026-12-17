@@ -21,6 +21,10 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
         var days = notes.Locator("article details:has(time)");
         await Expect(days.First.Locator("h2").First).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^v\d+\.\d+\.\d+"));
         await Expect(days.First.Locator("li").First).ToBeVisibleAsync();
+        var fixes = days.Filter(new() { HasText = "Bug fixes" }).First;
+        if (!await fixes.Locator("h3").First.IsVisibleAsync())
+            await fixes.Locator("summary").ClickAsync();
+        await Expect(fixes.Locator("h3 [data-icon=bug] svg").First).ToBeVisibleAsync();
         await days.Last.Locator("summary").ClickAsync();
         await Expect(days.Last.Locator("li").First).ToBeVisibleAsync();
         await BrowserLayout.CheckAsync(notes, "Release notes");

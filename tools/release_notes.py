@@ -10,6 +10,33 @@ PAGE = Path("docs/handbook/release-notes.html")
 NOTES = Path("docs/release-notes.txt")
 
 
+CATEGORIES = {
+    "[new]": ("New", "plus"),
+    "[improved]": ("Improvements", "edit"),
+    "[fixed]": ("Bug fixes", "bug"),
+}
+
+
+def render_groups(notes):
+    groups = {tag: [] for tag in CATEGORIES}
+    for line in notes.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        tag, _, text = line.partition(" ")
+        if tag.lower() not in groups or not text:
+            tag, text = "[improved]", line
+        groups[tag.lower()].append(f"<li>{escape(text.strip())}</li>")
+
+    sections = []
+    for tag, items in groups.items():
+        if items:
+            title, icon = CATEGORIES[tag]
+            sections.append(f'<h3><i data-icon="{icon}"></i>{title}</h3>')
+            sections.append("<ul>" + "\n".join(items) + "</ul>")
+    return "\n".join(sections) or "<ul><li>No user-facing changes were listed for this release.</li></ul>"
+
+
 def promote(page, version, day, notes):
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Expected a numeric Kugg version")
@@ -26,10 +53,7 @@ def promote(page, version, day, notes):
     if day < previous:
         raise ValueError("Release date precedes the latest release")
 
-    items = "\n".join(f"<li>{escape(line.strip())}</li>" for line in notes.splitlines() if line.strip())
-    if not items:
-        items = "<li>No user-facing changes were listed for this release.</li>"
-    entry = f"{heading}\n<ul>{items}</ul>\n"
+    entry = f"{heading}\n{render_groups(notes)}\n"
     if day == previous:
         versions = f"v{version} – {latest[3] or latest[2]}"
         history = history[latest.end():]

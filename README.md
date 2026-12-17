@@ -105,7 +105,7 @@ Use `kugg update --check` to check manually or `kugg update` to install now. Set
 
 The release workflow also tests the server image on Linux AMD64 and ARM64 and publishes it as `ghcr.io/jnormen/kugg-server:<version>`. Select the version beside **Kugg** to check which server you reached and where work runs. See [running the container](docs/architecture.md#the-server-in-a-container) for registry access and runner setup.
 
-Open **About Kugg → Release notes** or **Guide → Handbook → Release notes** for published versions. Before releasing Kugg, add a short description of each user-visible Kugg change to [the release notes file](docs/release-notes.txt). Use one plain-text line per change. The handbook and its search index contain only dated releases.
+Open **About Kugg → Release notes** or **Guide → Handbook → Release notes** for published versions. Before releasing Kugg, add a short description of each user-visible Kugg change to [the release notes file](docs/release-notes.txt). Use one line per change, starting with `[new]`, `[improved]` or `[fixed]`. Untagged lines appear under Improvements. The handbook and its search index contain only dated releases.
 
 Release builds embed the version and the UTC day the workflow started. After GitHub publishes the release, Actions archives those lines on `main` with the actual UTC publication date, which can differ across midnight. The bot updates the handbook and clears the text file in one commit. Pull that commit before your next push. If branch rules reject it or another push wins the race, the archive job fails without overwriting newer work. Reconcile only the shipped lines against the release tag before publishing again.
 
