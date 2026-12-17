@@ -1,2 +1,0 @@
-[new] Release notes in About Kugg now group each version’s changes under New, Improvements and Bug fixes.
-[improved] Icons make it easier to spot fixes and features in older releases too.
