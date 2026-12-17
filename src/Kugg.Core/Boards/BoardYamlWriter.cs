@@ -63,6 +63,7 @@ internal static class BoardYamlWriter
         ("execution", step.Execution == "parallel" ? null : step.Execution),
         ("repository", step.Repository == StepDefinition.RepositoryRequired ? null : step.Repository),
         ("disabled", step.Disabled), ("whenDisabled", step.WhenDisabled), ("retainBranch", new Explicit(step.RetainBranch)),
+        ("exclusiveTarget", step.ExclusiveTarget), ("askAfterVisits", step.AskAfterVisits),
         ("agents", step.Agents.Select(member => Fields(
             ("id", member.Skill != null && member.Id == SkillCatalog.SplitId(member.Skill).Name ? null : member.Id),
             ("skill", member.Skill),

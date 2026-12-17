@@ -5,6 +5,41 @@ namespace Kugg.Dashboard;
 
 internal sealed partial class RunnerQueue
 {
+    // A restarted server accepts polls before all card navigators have rejoined the queue.
+    private readonly Dictionary<string, ((string Repo, string Branch) Target, DateTimeOffset Until)> _recoveringTargets = [];
+
+    private static (string Repo, string Branch)? TargetOf(Card job) =>
+        job.Repo is { } repo ? (RepoAddress.Identity(repo), job.Base) : null;
+
+    internal void RestoreTarget(Card job)
+    {
+        if (job.Assignment is { ExclusiveTarget: true, LeaseId: not null, Expires: { } until } lease
+            && until > _clock.GetUtcNow() && TargetOf(job) is { } target)
+            lock (_gate) _recoveringTargets[lease.Id] = (target, until);
+    }
+
+    private readonly HashSet<(string Repo, string Branch)> _routingTargets = [];
+
+    private void HoldForRouting((string Repo, string Branch) target, TargetTurn turn)
+    {
+        _routingTargets.Add(target);
+        turn.Release = () =>
+        {
+            lock (_gate)
+            {
+                _routingTargets.Remove(target);
+                Offered();
+            }
+        };
+    }
+
+    // Called under _gate. Include the reservation while its lease is being written outside the lock.
+    private bool TargetBusy(Waiting candidate, DateTimeOffset now) =>
+        candidate.Target is { } target &&
+        (_routingTargets.Contains(target) || _recoveringTargets.Values.Any(r => r.Target == target && r.Until > now)
+         || _waiting.Any(other => other != candidate && other.Target == target
+             && (other.Write != null || other.HasLease(now) || other.ApplyingFiles)));
+
     /// <summary>The step that waits longest among those this runner can run and nobody holds.</summary>
     private LeaseWrite? Reserve(RunnerCall runner)
     {
@@ -14,6 +49,7 @@ internal sealed partial class RunnerQueue
             if (!runner.Allows(waiting.Work.Store.WorkspaceId)) continue;
             if (waiting.Write != null || !IsOfferable(waiting, now)) continue;
             if (waiting.ApplyingFiles) return new LeaseWrite(this, waiting);
+            if (TargetBusy(waiting, now)) continue;
             if (waiting.Leased)
             {
                 Lost(waiting);
@@ -185,6 +221,7 @@ internal sealed partial class RunnerQueue
         var attempt = waiting.Attempt + 1;
         var grant = new StepLease(waiting.Id, waiting.Work.Step.Id, waiting.Work.Job.Progress.Visit, attempt, lease)
         {
+            ExclusiveTarget = waiting.Target != null,
             RunnerId = target.Id, RunnerName = target.Name, RecoveryKeyId = input.RecoveryKey,
             LastContact = now, Expires = now + Lease, CheckAfter = waiting.CheckAfter,
         };

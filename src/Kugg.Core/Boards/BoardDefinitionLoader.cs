@@ -185,6 +185,7 @@ internal sealed partial class BoardDefinition
                 checkInstructions(instructions);
             }
             Check(step.Marker == null || !string.IsNullOrWhiteSpace(step.Marker.Label), $"Missing marker label in {path}.");
+            Check(step.AskAfterVisits is null or > 0, $"askAfterVisits must be positive in {path}.");
             Check(step.Execution is "parallel" or "sequential", $"Invalid execution mode in {path}.");
             Check(step.Agents.Count > 0, $"{path} has no work: list at least one member.");
             Check(step.Models.All(ModelId), $"Invalid model in {path}.");

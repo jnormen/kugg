@@ -126,6 +126,12 @@ public sealed class StepDefinition
     /// already have shared their branch before a report was saved.</summary>
     public bool RetainBranch { get; set; } = true;
 
+    /// <summary>Share a single runner slot across opted-in steps for this repository and base branch.</summary>
+    public bool ExclusiveTarget { get; set; }
+
+    /// <summary>Ask the owner before routing here again after this many visits on this board.</summary>
+    public int? AskAfterVisits { get; set; }
+
     /// <summary>The outcome a card follows through this step while it is off. A step with a single
     /// route needs none.</summary>
     public string? WhenDisabled { get; set; }

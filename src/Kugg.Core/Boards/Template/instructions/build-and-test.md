@@ -1,2 +1,5 @@
+Assess the current source against its own base. Flag a newer target or merge conflict for Approval when integration is required at merge. Do not request a rebuild for that alone. Still block on unmet source criteria, failed checks, changed HEAD or missing required evidence.
+Leave target updates and conflict resolution to the target queue and publication to the pull request step. Do not merge, rebase or push here.
+After a branch update, verify both changes on the new revision. Use the original request when there is no specification. Run fresh checks, acceptance and review even for text edits. For integrated text changes, report PASS after successful checks.
 Work from the agreed specification and acceptance criteria. Report the checks performed, their results and any criteria that remain unverified.
 Read the latest Code Health report after review. Correct every confirmed finding, including existing debt. Verify each fix, preserve test coverage and report what changed. If a repair conflicts with the agreed scope or the same issue persists without a safe fix, ASK the owner. Never change scoring rules or exclude code to pass.

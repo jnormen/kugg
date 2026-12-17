@@ -46,6 +46,8 @@ models: [<model-id>, ...]        # Optional. Ordered model preferences for this 
 effort: <low | medium | high | max>  # Optional. Default reasoning effort for this step's members (passed to Claude, Codex or Copilot when supported).
 execution: <parallel | sequential>  # Optional. Default: parallel.
 repository: <none | optional | required>  # Defaults to required. Only required asks for a missing repository.
+exclusiveTarget: <true | false>  # One turn per repo and base on this server. Consecutive eligible steps keep priority. Default false.
+askAfterVisits: <integer>        # Positive. Ask before routing back after this many visits to the step.
 retainBranch: <true | false>     # Defaults to true. Only explicitly disposable steps permit later branch cleanup.
 disabled: <true | false>         # Optional. Default: false. A step that is off runs no members: a card that reaches it follows whenDisabled at once.
 whenDisabled: <outcome>          # Optional. One of this step's route outcomes: where a card goes while the step is off. Required when a step that is off has several routes.

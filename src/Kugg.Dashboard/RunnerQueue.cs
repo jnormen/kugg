@@ -49,6 +49,8 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     private sealed class Waiting(StepWork work)
     {
         public StepWork Work => work;
+        public (string Repo, string Branch)? Target { get; } =
+            work.Step.ExclusiveTarget && work.UsesRepository ? TargetOf(work.Job) : null;
         public AgentDispatch? Agent { get; set; }
         public string Id { get; init; } = Guid.NewGuid().ToString("N");
         public int Attempt { get; set; }
@@ -110,12 +112,22 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         }
         // The navigator still owns this card exclusively. Publish it only after recovery.
         if (work.Job.Assignment?.Id == waiting.Id && RestoreDelivery(waiting) is { } delivery)
+        {
+            lock (_gate) _recoveringTargets.Remove(waiting.Id);
             return Results(delivery);
+        }
         if (!waiting.ApplyingFiles)
             waiting.MatchHint = await RememberAsync(waiting, waiting.LeaseId != null ? null : $"Step '{work.Step.Name}' waits for a runner: " + RunnerMatching.WhichRunner(work.Job, work.UsesRepository));
         lock (_gate)
         {
-            _waiting.Add(waiting);
+            _recoveringTargets.Remove(waiting.Id);
+            // Return to the front of this target's queue. An unavailable runner must
+            // still leave the target free for other eligible work.
+            var before = work.Turn?.Release != null && waiting.Target != null
+                ? _waiting.FindIndex(item => item.Target == waiting.Target) : -1;
+            work.Turn?.Dispose();
+            if (before < 0) _waiting.Add(waiting);
+            else _waiting.Insert(before, waiting);
             KuggTelemetry.StepsWaiting.Add(1, QueueTags(waiting));
             if (waiting.LeaseId != null) Hold(waiting);
             Offered();
@@ -149,6 +161,9 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         {
             if (waiting.Stopped) _stopped[waiting.Id] = _clock.GetUtcNow();
             _waiting.Remove(waiting);
+            if (waiting.Target is { } target && waiting.Done.Task.IsCompletedSuccessfully && waiting.Work.Turn is { } turn)
+                HoldForRouting(target, turn);
+            else if (waiting.Target != null) Offered();
             KuggTelemetry.StepsWaiting.Add(-1, QueueTags(waiting));
             Release(waiting);
             Forget();
@@ -283,14 +298,15 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         }
     }
 
-    private static QueuedStepInfo BuildQueuedStepInfo(Waiting waiting, Card job, DateTimeOffset now, List<RunnerCall> onlineCalls)
+    private QueuedStepInfo BuildQueuedStepInfo(Waiting waiting, Card job, DateTimeOffset now, List<RunnerCall> onlineCalls)
     {
         var usesRepo = waiting.Work.UsesRepository;
         var leased = waiting.HasLease(now);
         var matching = onlineCalls.Count(call => CanRunAssignment(call, waiting, job));
         return new(
             waiting.Id, job.Progress.Board, job.Id, waiting.Work.Step.Id, waiting.Work.Step.Name,
-            leased, waiting.Attempt, RunnerMatching.WhichRunner(job, usesRepo), waiting.Offered,
+            leased, waiting.Attempt, !leased && TargetBusy(waiting, now)
+                ? "Waiting for another step on this repository and target branch" : RunnerMatching.WhichRunner(job, usesRepo), waiting.Offered,
             leased ? waiting.Expires : null, matching);
     }
 
@@ -354,6 +370,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
             job.Progress.NotBefore = null;
             job.Assignment = new(waiting.Id, waiting.Work.Step.Id, waiting.Work.Job.Progress.Visit, waiting.Attempt, waiting.LeaseId)
             {
+                ExclusiveTarget = waiting.Target != null,
                 CheckAfter = waiting.CheckAfter, Expires = waiting.Expires, RunnerId = waiting.RunnerId, RecoveryKeyId = waiting.RecoveryKeyId,
                 RecoverySequence = job.Assignment?.LeaseId == waiting.LeaseId ? job.Assignment?.RecoverySequence ?? 0 : 0,
                 RunnerName = waiting.RunnerName, LastContact = waiting.LastContact,

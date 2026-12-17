@@ -186,6 +186,20 @@ public sealed class DisabledStepTests
     [InlineData("merge", "REVIEW_REQUIRED", "approve")]
     [InlineData("merge", "BLOCKED", Stage.NeedsHuman)]
     [InlineData("merge", "MERGED", "merged")]
+    [InlineData("merge", "CONFLICT", "resolve")]
+    [InlineData("merge", "UPDATE_REQUIRED", "refresh")]
+    [InlineData("approve", "CONFLICT", "resolve")]
+    [InlineData("approve", "UPDATE_REQUIRED", "refresh")]
+    [InlineData("refresh", "CONFLICT", "resolve")]
+    [InlineData("refresh", "RECHECK", "recheck")]
+    [InlineData("refresh", "REFRESHED", "approve")]
+    [InlineData("refresh", "ASK", Stage.NeedsHuman)]
+    [InlineData("resolve", "RESOLVED", "rebuild")]
+    [InlineData("rebuild", "completed", "recheck")]
+    [InlineData("recheck", "FAIL", "rebuild")]
+    [InlineData("recheck", "HIGH_RISK", "mutation")]
+    [InlineData("recheck", "PASS", "acceptance")]
+    [InlineData("resolve", "ASK", Stage.NeedsHuman)]
     public void TemplateRoutesReportedEvidence(string from, string outcome, string destination)
     {
         var board = BoardDefinition.Default.Value;
@@ -197,6 +211,42 @@ public sealed class DisabledStepTests
         Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), step, result);
         Assert.Equal(destination, card.Stage);
         Assert.Equal(outcome == "WAITING", card.Progress.NotBefore.HasValue);
+    }
+
+    [Fact]
+    public void IntegratedTextCannotTakeTheDocumentationShortcut()
+    {
+        var board = BoardDefinition.Default.Value;
+        var shortcut = new MemberReport("checks", "DOCS_ONLY", "Only one documentation line changed");
+        Assert.Equal("DOCS_ONLY", Workflow.Decide(board.Steps["gate"], [shortcut]).Outcome);
+        Assert.Throws<InvalidDataException>(() => Workflow.Decide(board.Steps["recheck"], [shortcut]));
+    }
+
+    [Fact]
+    public void CleanUpdatesNeverConsumeTheConflictLimit()
+    {
+        var board = BoardDefinition.Default.Value;
+        var card = new Card { Id = "001", Title = "Update", Base = "main", Branch = "topic", Stage = "approve",
+            AutoBuild = true, Workflow = new(), QualityEvents = [] };
+        var scope = new RouteScope(board, board.Board.Id, new HashSet<string>());
+        for (var i = 0; i < 3; i++)
+        {
+            Workflow.FollowRoute(card, scope, board.Steps["approve"], new("UPDATE_REQUIRED", "new base"));
+            Assert.Equal("refresh", card.Stage);
+            Workflow.FollowRoute(card, scope, board.Steps["refresh"], new("REFRESHED", "same change"));
+            Assert.Equal("approve", card.Stage);
+        }
+        foreach (var from in new[] { "approve", "refresh" })
+        {
+            Workflow.FollowRoute(card, scope, board.Steps[from], new("CONFLICT", "formats"));
+            Assert.Equal("resolve", card.Stage);
+            Workflow.FollowRoute(card, scope, board.Steps["resolve"], new("RESOLVED", "both changes"));
+            Assert.Equal("rebuild", card.Stage);
+        }
+        Workflow.FollowRoute(card, scope, board.Steps["merge"], new("CONFLICT", "new conflict"));
+        Assert.Equal(Stage.NeedsHuman, card.Stage);
+        Assert.Equal("resolve", card.Progress.Destination);
+        Assert.Contains("new conflict", card.Note);
     }
 
     [Theory]

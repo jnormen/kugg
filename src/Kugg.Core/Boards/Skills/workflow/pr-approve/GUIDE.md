@@ -13,7 +13,8 @@ Check which reviewers were required for that impact and which actually reported 
 ```text
 Check scope and evidence on the current source and target
 ├─ Unknown target → ASK
-├─ Conflict or missing mandatory integration checks without an enforcing queue → CHANGES
+├─ Verified Git conflict → CONFLICT if offered, else CHANGES
+├─ Clean branch behind a required target or needing new checks → UPDATE_REQUIRED if offered, else CHANGES
 ├─ Fixable defect, scope error or invalid required proof → CHANGES
 ├─ Unclear impact, access, risk dispute or owner decision → ASK
 └─ Apply the highest risk and all human review rules
@@ -36,7 +37,7 @@ Recheck both revisions, evidence and decisions → APPROVED only if complete
 | Correct a typo in VAT help text without changing its meaning | low | APPROVED if no other rule applies |
 | Add a reversible display filter for invoices | medium | APPROVED if it leaves amounts, access and exports unchanged |
 | Change retry timing for a background indexer | high | Require independent verification and a negative control. ASK locally. A hosted PR may proceed if no human review rule applies. |
-| Change one rounding operation in a VAT calculation | critical | Require human approval even if all tests pass. Locally ASK. For a hosted PR with no review yet, use REVIEW_REQUIRED. |
+| Change one rounding operation in a VAT calculation | critical | Require human approval even if all tests pass. Locally ASK. For a hosted PR request the required review when authorized and return WAITING once confirmed. |
 | Change exchange rates, discounts, refund limits, ledger posting or duplicate payment prevention | critical | Require human approval. Include indirect effects through shared helpers and configuration. |
 
 If reviewers disagree about whether a helper changes the amount charged, trace its callers. If still uncertain, ASK which business rule applies. A confirmed bug or missing mandatory proof requires CHANGES. For example, a payment retry needs an independently executed retry scenario and a control showing that a separate valid payment still succeeds.
@@ -54,6 +55,8 @@ Critical risk always requires human approval. A risky gap in optional mutation t
 An explicit local approval applies only to the same commit, risk and gaps. Recheck before approving. A requested fix means CHANGES. Check even low-risk PRs for new feedback. After a requested correction, require a reply and fresh review on the new commit. Record outstanding items and verify trusted independent decisions, reviewer IDs, current SHA or iteration and any remaining blockers. An answered thread still needs reviewer confirmation. A hosted review cannot waive a separate business decision. If hosted routes are unavailable, ask the owner.
 
 Record a human review requirement even if approval comes later. Ordinary owner questions do not count as PR review. Use the canonical hosted PR URL. Local runs emit no PR metrics.
+
+For a clean branch refresh, verify both parents, unchanged wording, independent paths, fresh local checks and the published revision. Recheck live CI, review obligations and the target. Approve only that pair of commits.
 
 Reuse original current check results when the project permits. A tested tree can support a content check but cannot prove a check required on a specific commit. Verify the complete diff even for Markdown. Instructions, executable examples or configuration can change behaviour.
 

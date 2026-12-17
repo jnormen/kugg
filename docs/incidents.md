@@ -4,6 +4,18 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A clean but behind PR stopped at Merge
+
+The approver accepted green source checks and a local trial merge even though the provider required an up-to-date PR. Merge correctly refused to write but asked the owner for a routine refresh. Check ancestry at approval and allow a fresh branch update at merge only for that verified sole blocker. Require fresh CI and approval afterwards.
+
+## Conflict resolution skipped acceptance and review
+
+A real five-PR test returned DOCS_ONLY after resolving a same-line conflict. The ordinary checks step still offered a direct route to publication, despite instructions to repeat review. Use separate integration checks with no documentation shortcut after resolution or a requested recheck. Keep the shortcut for ordinary text edits.
+
+## Clean updates exhausted the conflict allowance
+
+In a protected five-PR test, two cards needed owner replies for clean updates. One had never conflicted. Repeated changes to the target invalidated work across the queue. Separate clean updates from conflict resolution and keep the turn through adjacent eligible steps. A new source or target still requires current checks and a new approval. In the repeat run, review and acceptance sent correct work back to implementation solely because unrelated files on the target changed. Leave merge-time freshness to the queue and keep blocking on actual defects and missing evidence.
+
 ## Concurrent reviews raced to update origin/main
 
 Two cards fetched the newly merged base at once in separate worktrees of one clone. Git rejected the second tracking ref update because the first fetch had already advanced it. Avoid writing the shared FETCH_HEAD, retry a failed fetch naming its local tracking ref once and require success before checking the accepted commit. Never retry a push this way.

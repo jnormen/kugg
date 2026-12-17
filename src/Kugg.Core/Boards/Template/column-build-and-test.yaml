@@ -8,4 +8,4 @@ spec:
   icon: build
   color: var(--accent)
   emptyText: No items
-  steps: [build, gate, mutation, acceptance]
+  steps: [build, gate, rebuild, recheck, mutation, acceptance]

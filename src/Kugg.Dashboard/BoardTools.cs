@@ -170,7 +170,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
         var found = definition.Steps.GetValueOrDefault(step)
             ?? throw new McpException($"No step '{step}' on board '{board}'. Steps: {string.Join(", ", definition.Steps.Keys)}.");
         return new StepDetail(
-            found.Id, found.Name, found.Execution, found.Disabled, found.Disabled ? found.SkipOutcome : null, found.RetainBranch, found.Repository,
+            found.Id, found.Name, found.Execution, found.Disabled, found.Disabled ? found.SkipOutcome : null, found.RetainBranch, found.Repository, found.ExclusiveTarget, found.AskAfterVisits,
             [.. found.Agents.Select(a => new StepAgent(a.Id, a.Skill, a.Name, a.Description, a.Models.Count > 0 ? a.Models : found.Models, [.. a.SupportingSkills()]))],
             [.. found.Routes.Select(r => new StepRoute(r.Outcome, r.When, r.To, r.Approval != null, r.DelaySeconds))]);
     }
@@ -201,7 +201,7 @@ internal sealed record CardDiffResult(string Board, string Card, string Range, s
 
 internal sealed record CardEvent(DateTimeOffset At, string Text);
 
-internal sealed record StepDetail(string Id, string Name, string Execution, bool Disabled, string? WhenDisabled, bool RetainBranch, string Repository, IReadOnlyList<StepAgent> Agents, IReadOnlyList<StepRoute> Routes);
+internal sealed record StepDetail(string Id, string Name, string Execution, bool Disabled, string? WhenDisabled, bool RetainBranch, string Repository, bool ExclusiveTarget, int? AskAfterVisits, IReadOnlyList<StepAgent> Agents, IReadOnlyList<StepRoute> Routes);
 
 internal sealed record StepAgent(string Id, string? Skill, string? Name, string? Description, IReadOnlyList<string> Models,
     IReadOnlyList<string> Skills);

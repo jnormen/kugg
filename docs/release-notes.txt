@@ -1,0 +1,5 @@
+Dark Factory and Enterprise now queue pull request approval and merge by repository and target branch while other cards continue working.
+The templates resolve straightforward conflicts on the card branch and repeat checks and review before merge.
+Unclear or repeated conflicts go to Needs you for a decision.
+Clean branch updates keep the conflict allowance intact and require fresh checks and approval.
+Board editors can queue steps by target branch and set a visit limit before asking the owner.

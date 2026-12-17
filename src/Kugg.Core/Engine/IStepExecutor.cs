@@ -8,6 +8,19 @@ namespace Kugg.Engine;
 internal sealed record StepWork(BoardDefinition Definition, Card Job, StepDefinition Step, BoardRuntime Store, string HomeBoard)
 {
     internal bool UsesRepository => Step.UsesRepository(Job.Repo);
+    internal TargetTurn? Turn { get; init; }
+}
+
+/// <summary>Bridges the short gap between a reported exclusive step and its immediate successor.
+/// Owned by one navigator. No runner lease is kept while it decides the route.</summary>
+internal sealed class TargetTurn : IDisposable
+{
+    internal Action? Release { get; set; }
+    public void Dispose()
+    {
+        Release?.Invoke();
+        Release = null;
+    }
 }
 
 /// <summary>Runs one visit of a card to a step, with all the step's members, and returns what each

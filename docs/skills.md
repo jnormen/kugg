@@ -28,6 +28,8 @@ To see what happens in a particular case, follow a branch under **How it works**
 | [Ask for review and show what changed](../src/Kugg.Core/Boards/Skills/workflow/pr-respond/GUIDE.md) | `workflow/pr-respond` |
 | [What did the reviewers decide?](../src/Kugg.Core/Boards/Skills/workflow/pr-feedback/GUIDE.md) | `workflow/pr-feedback` |
 | [Has the approved change actually merged?](../src/Kugg.Core/Boards/Skills/workflow/pr-merge/GUIDE.md) | `workflow/pr-merge` |
+| [Is the change intact on the new target?](../src/Kugg.Core/Boards/Skills/workflow/refresh-branch/GUIDE.md) | `workflow/refresh-branch` |
+| [Can the card safely include the latest target?](../src/Kugg.Core/Boards/Skills/workflow/resolve-merge-conflict/GUIDE.md) | `workflow/resolve-merge-conflict` |
 | [What evidence supports this choice?](../src/Kugg.Core/Boards/Skills/workflow/research/GUIDE.md) | `workflow/research` |
 | [Get advice on a decision](../src/Kugg.Core/Boards/Skills/workflow/consult/GUIDE.md) | `workflow/consult` |
 | [Why does the same rework keep coming back?](../src/Kugg.Core/Boards/Skills/workflow/retrospective/GUIDE.md) | `workflow/retrospective` |

@@ -1,0 +1,16 @@
+kind: Step
+board: dark-factory
+id: rebuild
+spec:
+  id: rebuild
+  name: Verify conflict resolution
+  marker: { label: rebuild, icon: build }
+  retainBranch: false
+  agents:
+    - id: builder
+      skill: workflow/build
+      skills: [guidelines/ai-native-code, workflow/git-commit, guidelines/add-test, guidelines/project-stack]
+  routes:
+    - outcome: completed
+      measurement: { result: neutral }
+      to: recheck

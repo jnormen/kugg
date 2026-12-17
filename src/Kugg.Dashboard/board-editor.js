@@ -689,8 +689,11 @@ function keepTestOnBoard() {
 function chooseOutcome(route) {
   const test = editor.test, approval = route.approval
   test.visits.at(-1).outcome = route.outcome
+  const next = findStep(route.to)?.step
   if (route.to === 'needs-human' || (approval && (approval.mode === 'always' || !test.automatic)))
     test.pending = {from: test.stage, to: route.to === 'needs-human' ? test.stage : route.to, rework: approval?.onRework, question: approval?.question || TEST_QUESTION}
+  else if (next?.askAfterVisits && !next.disabled && test.visits.filter(v => !v.skipped && v.stepId === next.id).length >= next.askAfterVisits)
+    test.pending = {from: test.stage, to: next.id, question: next.name + ' reached its visit limit. How should it proceed?'}
   else enterStep(route.to)
 }
 
@@ -1082,6 +1085,8 @@ function stepForm(step) {
     ${field('Members run', step.execution, v => { step.execution = v }, {options: [['parallel', 'together'], ['sequential', 'one after another, in the order below']]})}
     ${field('Run this step', !step.disabled, on => { step.disabled = !on; changed({inspector: true}) }, {type: 'checkbox', hint: 'Uncheck to switch the step off. Its members then run nothing, and a card that reaches it moves straight on by one of its routes.'})}
     ${field('Repository', step.repository, v => { step.repository = v }, {options: [['none', 'None'], ['optional', 'Optional'], ['required', 'Required']], hint: 'None uses the card folder. Optional uses Git if the card already has a repository. Required pauses to ask when one is missing.'})}
+    ${field('Queue by target branch', !!step.exclusiveTarget, on => { step.exclusiveTarget = on }, {type: 'checkbox', hint: 'One turn per repository and base branch across boards. Consecutive queued steps keep priority until a delay, a question or a handoff.'})}
+    ${field('Ask before repeating after this many visits', step.askAfterVisits ?? '', v => { step.askAfterVisits = v ? Number(v) : null }, {type: 'number', hint: 'Leave blank for the board limits alone. Counts visits to this step on this card.'})}
     ${field('Keep published branch', step.retainBranch !== false, on => { step.retainBranch = on }, {type: 'checkbox', hint: 'On by default. Once a step keeps the remote branch, later steps cannot allow deletion. Turn off only for disposable branches.'})}
     ${step.disabled && step.routes.length > 1 ? field('While off, cards follow', step.whenDisabled || '', v => { step.whenDisabled = orNull(v); changed() }, {options: [...(step.routes.some(r => r.outcome === step.whenDisabled) ? [] : [['', 'choose an outcome']]), ...step.routes.filter(r => r.outcome).map(r => [r.outcome, `${r.outcome} → ${destinationName(r.to)}`])], hint: 'The card moves on as if the step had returned this outcome.'}) : ''}
     ${iconField(step.marker?.icon, v => { const icon = orNull(v), label = step.marker?.label ?? null

@@ -227,6 +227,22 @@ internal sealed partial class LiveChecks
         await Find("#be-answer").FillAsync("Continue with the decision");
         await Act("Send answer");
         await Expect(testCardLane).ToHaveAttributeAsync("aria-label", "Approve");
+        await Act("UPDATE_REQUIRED");
+        await Expect(Find("#be-test")).ToContainTextAsync("in Refresh clean branch");
+        await Act("REFRESHED");
+        await Expect(Find("#be-test")).ToContainTextAsync("in Approval");
+        await Act("APPROVED");
+        await Click("[data-sel='step:merge']");
+        await Expect(Find("#be-form .be-check").Filter(new() { HasText = "Queue by target branch" }).Locator("input")).ToBeCheckedAsync();
+        await Act("UPDATE_REQUIRED");
+        await Expect(Find("#be-test")).ToContainTextAsync("in Refresh clean branch");
+        await Act("REFRESHED");
+        await Expect(Find("#be-test")).ToContainTextAsync("in Approval");
+        await Act("APPROVED");
+        await Act("CONFLICT");
+        await Expect(Find("#be-test")).ToContainTextAsync("in Update card branch");
+        await Act("RESOLVED");
+        await Expect(testCardLane).ToHaveAttributeAsync("aria-label", "Build & test");
         await Act("Restart");
         await Act("ACCEPT");
         await Expect(testCardLane).ToHaveAttributeAsync("aria-label", "Spec");
@@ -245,7 +261,8 @@ internal sealed partial class LiveChecks
         await Act("FAIL");
         var progress = Find("#be-canvas .be-test-card .c-path");
         await Expect(progress.Locator(".visit.run")).ToHaveAttributeAsync("title", "Implementation — running");
-        await Expect(progress.Locator(".visit.todo")).ToHaveCountAsync(3);
+        var buildSteps = await testCardLane.Locator(".be-step").CountAsync();
+        await Expect(progress.Locator(".visit.todo")).ToHaveCountAsync(buildSteps - 1);
         // Only a high-risk result takes the mutation route.
         await Act("completed");
         await Expect(Find("#be-test")).ToContainTextAsync("in Tests & scans");

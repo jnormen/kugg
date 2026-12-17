@@ -49,6 +49,15 @@ internal static class Workflow
             PauseForRoute(job, scope, new(step, route, decided, repeated));
             return;
         }
+        if (scope.Definition.Steps.TryGetValue(route.To, out var nextStep) && !nextStep.Disabled
+            && nextStep.AskAfterVisits is int limit && job.QualityEvents?.Count(
+                item => item.Kind == "decision" && item.Board == scope.Board && item.Step == nextStep.Id) >= limit)
+        {
+            Pause(job, new(step.Id, nextStep.Id, null,
+                $"{nextStep.Name} already ran {limit} or more times. How should it proceed?\n\n{decided.Message}",
+                step.WaitingColumn(scope.Definition.Board)), "limit");
+            return;
+        }
         Enter(job, scope.Definition, scope.Board, route.To);
         // How a card ended is what its last step reported.
         if (job.Ended != null) job.Note = decided.Message;

@@ -188,7 +188,7 @@ const FactoryRunners = (() => {
     const name=task.agent || task.card
     const detail=task.agent ? 'Agent' : task.board+' / '+task.step
     const target=task.team?'Team':'Personal'
-    const match=task.matching===0?'No matching runner online':'Waiting for a free slot'
+    const match=task.targetBusy?'Waiting for the target branch':task.matching===0?'No matching runner online':'Waiting for a free slot'
     return `<div class="rn-task"><div>${icon(task.agent?'bot':'job')}<b>${esc(name)}</b></div>
       <small>${esc(detail)} · ${esc(task.cli || 'Any CLI')}${waiting?' · '+target:''}</small>
       ${waiting?`<small>${match} · Queued ${since(task.offered)} ago</small>`:''}</div>`

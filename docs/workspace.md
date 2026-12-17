@@ -128,6 +128,16 @@ matches the card branch tip. The separate `syncCheckoutOn` setting controls
 personal checkout updates. The decision uses the saved card when it reaches the
 configured successful state, even after an owner reply or a final step without Git.
 
+A step with `exclusiveTarget: true` shares a queue with other opted-in steps for
+the same repository and base branch on one Kugg server, across boards and runners.
+The oldest eligible card starts first. Its next eligible step keeps priority on the
+same target when both steps opt in and the route is immediate. A delay, a question,
+a board transfer or other work releases the turn. An unavailable runner cannot block
+other eligible cards. Waiting consumes no runner slot or model tokens.
+An active lease retains its place across restart. Other branches, steps without a
+repository and steps without this setting can run concurrently. External writers
+and independent servers remain subject to the repository's own protections.
+
 Each step protects the published card branch by default. Set `retainBranch: false`
 only on steps that never share the branch with another system. Kugg records protection
 before dispatch. Once set, it survives retries, board handoffs and cancellation.
@@ -353,7 +363,20 @@ flowchart TD
     Docs -->|UNCHANGED| PR["Pull request"] --> Approval
     Approval -->|CHANGES| Build
     Approval -->|WAITING · 15 min| Approval
-    Approval -->|APPROVED| Merge
+    Approval -->|APPROVED| Merge["Merge · one per target"]
+    Approval -->|UPDATE_REQUIRED| Refresh["Refresh clean branch"]
+    Refresh -->|REFRESHED| Approval
+    Refresh -->|RECHECK| Recheck["Integration checks"]
+    Refresh -->|CONFLICT| Update["Update card branch"]
+    Approval -->|CONFLICT| Update
+    Merge -->|CONFLICT| Update
+    Merge -->|UPDATE_REQUIRED| Refresh
+    Update -->|RESOLVED| Rebuild["Verify conflict resolution"]
+    Rebuild --> Recheck
+    Recheck -->|FAIL| Rebuild
+    Recheck -->|HIGH_RISK| Mutation
+    Recheck -->|PASS| Acceptance
+    Update -->|ASK| Owner["Needs you"]
     Merge -->|REVIEW_REQUIRED| Approval
     Merge -->|MERGED| Merged([Merged])
     Merge -->|BLOCKED| Decision{"Owner decision"}
@@ -1138,6 +1161,8 @@ Every file referenced by a column's `steps` list has the same structure. Pick a 
 | `models` | Ordered list of model IDs, default inherited | Model preferences shared by agents in this step. Applies to agents only. |
 | `disabled` | `true` or `false`, default `false` | Switches the step off without removing it. Its members run nothing. A card that reaches it is recorded as skipped and follows the route named by `whenDisabled`, including any approval on that route. |
 | `repository` | `none`, `optional` or `required`. Defaults to `required` | Choose the card folder, use an existing repository when available, or require a checkout. See the [factory contract](#factory-contract). |
+| `exclusiveTarget` | Boolean, default false | **Queue by target branch** runs one opted-in step at a time for the same repository and base on this server. |
+| `askAfterVisits` | Positive integer, optional | Ask the owner before automatic routing to this step after this many reported visits on this board and card. A reply permits another visit. |
 | `retainBranch` | `true` or `false`, default `true` | **Keep published branch** protects the remote card branch once the step starts. Kugg still releases a clean worktree. See the [factory contract](#factory-contract). |
 | `whenDisabled` | One of the step's outcomes, optional | The outcome a card follows while the step is off. Required when a step that is off has several routes. A step with one route follows that route. |
 | `routes` | Nonempty ordered list of route objects, required | Declares the possible exits. The runner follows one route after the step produces its outcome. |
@@ -1663,6 +1688,12 @@ Rate any of the six human criteria as met (1), partly met (0.5) or missed (0). L
 A learning report is an on-demand snapshot. It includes the outcome, board versions, run history, skills, models, timings, reported costs, stops, questions, change requests, PRs and retained decisions with code health comparisons. Inspect `unpricedAgentRuns`, `eventHistoryAtLimit` and `milestonesTruncated` before comparing cards. Repeated scheduled visits to the same step count as visits without adding rework. The rolling history holds 200 events. Deleted cards have no report.
 
 Use `workflow/retrospective` to compare recurring problems against similar successful jobs, including failed and interrupted work in the sample. Follow visit and member IDs to the original report files to establish causes. Each proposal should identify a measurable improvement, a reproducing case and a separate control case. Owner approval is required before recording memory. Downloads and retrospective analysis do not automatically change skills or start new jobs.
+
+### Parallel pull requests
+
+Both templates build cards and open PRs in parallel. **Approval**, **Refresh clean branch** and **Merge** share one turn for a repository and target branch while the card can continue immediately. **Runners** shows when a target is busy. A changed target needs a new decision against the combined result. A hosted merge requires protection for the approved source and tested target. A queued provider request remains unconfirmed until the provider reports completion.
+
+A verified conflict releases the queue. **Update card branch** can combine independent changes on the card branch. The builder verifies the resolution. **Integration checks** has no documentation shortcut. Passing changes continue through acceptance, review, the same PR and approval again. A clean branch update goes to **Refresh clean branch**. Code, shared paths, changed inputs or incomplete evidence require fresh verification starting at **Integration checks**. Only an unchanged, independent, low-risk wording edit with new local checks may return directly to **Approval**. The approver still checks the exact published head, target, required CI and reviews. Competing requirements go to **Needs you**. After two conflict resolution visits, the owner must decide before another attempt. Clean updates do not count against this limit. A failed check or policy block alone never authorizes conflict resolution.
 
 ### Change what approve means
 

@@ -306,6 +306,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
                 continue;
             }
             if (job == null || !ShouldReofferCard(job)) continue;
+            Queue.RestoreTarget(job);
             _ = Runs.LaunchAsync(accepted => Kugg.Engine.Cards.ExecuteAsync(
                 new(board.Repo.Path, board.BoardKey, job.Id) { Accepted = accepted, Agents = Agents, Steps = Queue },
                 Runs.Output, Runs.ReportFailure, Runs.Token));

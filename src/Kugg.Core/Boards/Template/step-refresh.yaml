@@ -1,0 +1,25 @@
+kind: Step
+board: dark-factory
+id: refresh
+spec:
+  id: refresh
+  name: Refresh clean branch
+  marker: { label: refresh, icon: git }
+  retainBranch: true
+  exclusiveTarget: true
+  agents:
+    - id: refresh
+      skill: workflow/refresh-branch
+  routes:
+    - outcome: CONFLICT
+      measurement: { result: neutral, rework: true }
+      when: Git now confirms a conflict between the exact source and current target.
+      to: resolve
+    - outcome: RECHECK
+      measurement: { result: neutral }
+      when: The branch is current but the change needs new verification or review beyond the approval checks.
+      to: recheck
+    - outcome: REFRESHED
+      measurement: { result: neutral }
+      when: Verified unchanged low-risk wording alone with fresh local checks. Require a new approval and current CI.
+      to: approve

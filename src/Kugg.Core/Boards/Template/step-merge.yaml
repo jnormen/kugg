@@ -6,17 +6,26 @@ spec:
   name: Merge
   marker: { label: merge, icon: merge }
   retainBranch: true
+  exclusiveTarget: true
   agents:
     - id: merge
       skill: workflow/pr-merge
   routes:
+    - outcome: CONFLICT
+      measurement: { result: neutral, rework: true }
+      when: The current source and target have a verified Git conflict.
+      to: resolve
+    - outcome: UPDATE_REQUIRED
+      measurement: { result: neutral, rework: true }
+      when: The approved pair still matches and the only blocker is a verified clean branch behind a required target.
+      to: refresh
     - outcome: REVIEW_REQUIRED
       measurement: { result: neutral }
       when: The approved source needs a new review because of feedback or a missing or changed target revision.
       to: approve
     - outcome: BLOCKED
       measurement: { result: unknown, question: unknown }
-      when: The branch conflicts with its base, checks fail, or the PR cannot merge yet.
+      when: Checks fail, policy blocks delivery or completion cannot be confirmed.
       to: merge
       approval:
         mode: always

@@ -169,6 +169,7 @@ public sealed partial class CardRunner
     /// card is where no step runs. An ended card gives back its worktree.</summary>
     private async Task<Card> NavigateAsync(Card job, BoardDefinition definition, string board, string home, CancellationToken token)
     {
+        using var turn = new TargetTurn();
         var visited = new HashSet<string>(StringComparer.Ordinal) { board };
         while (true)
         {
@@ -200,8 +201,11 @@ public sealed partial class CardRunner
             // Persist before dispatch. The member may publish a reference and then lose its lease or be stopped.
             if (step.RetainBranch && job.AllowBranchDeletion)
                 job = workspace.Board.UpdateJob(job.Id, j => j.AllowBranchDeletion = false);
-            var reports = await RunStepAsync(definition, job, step, home, token);
+            var reports = await RunStepAsync(definition, job, step, home, turn, token);
             job = RouteAfter(job, new(definition, board, visited), step, reports);
+            if (job.Progress.NotBefore != null || job.Progress.PendingWorkspace != null ||
+                !definition.Steps.TryGetValue(job.Stage, out var next) || next.Disabled || !next.ExclusiveTarget)
+                turn.Dispose();
         }
         if (job.Ended == null) return job;
         job = await _worktrees.ReleaseAsync(job, Executor != null, Executor);
@@ -219,7 +223,7 @@ public sealed partial class CardRunner
     }
 
     /// <summary>One visit of a card to a step, reported as a span and in the step duration metric.</summary>
-    private async Task<List<MemberReport>> RunStepAsync(BoardDefinition definition, Card job, StepDefinition step, string home, CancellationToken token)
+    private async Task<List<MemberReport>> RunStepAsync(BoardDefinition definition, Card job, StepDefinition step, string home, TargetTurn turn, CancellationToken token)
     {
         var board = job.Progress.Board;
         using var activity = KuggTelemetry.StartStep(job, board, step.Id, job.Progress.Visit, workspace.WorkspaceId);
@@ -229,7 +233,7 @@ public sealed partial class CardRunner
         try
         {
             return reports = Executor is { } elsewhere
-                ? await elsewhere.RunAsync(new(definition, job, step, workspace, home), token)
+                ? await elsewhere.RunAsync(new(definition, job, step, workspace, home) { Turn = turn }, token)
                 : await VisitStepAsync(definition, job, step, token);
         }
         catch (Exception e) { error = e; throw; }

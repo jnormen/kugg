@@ -63,13 +63,14 @@ public sealed partial class RunnerQueueTests
     internal static Task<string> NewCardAsync(McpDashboard dashboard, SampleRepository sample) =>
         CreateCardAsync(dashboard, sample, team: false);
 
-    private static async Task<string> CreateCardAsync(McpDashboard dashboard, SampleRepository sample, bool team)
+    private static async Task<string> CreateCardAsync(McpDashboard dashboard, SampleRepository sample, bool team, string? baseBranch = null)
     {
         var arguments = new Dictionary<string, object?>
         {
             ["board"] = sample.BoardId, ["repo"] = sample.Repo, ["request"] = "Write a greeting", ["cli"] = "claude"
         };
         if (team) arguments["team"] = true;
+        if (baseBranch != null) arguments["baseBranch"] = baseBranch;
         var result = await dashboard.Client.CallToolAsync("create_card", arguments,
             cancellationToken: TestContext.Current.CancellationToken);
         var text = ((ModelContextProtocol.Protocol.TextContentBlock)result.Content.Single()).Text;
@@ -88,6 +89,68 @@ public sealed partial class RunnerQueueTests
             if (reached(snapshot)) return snapshot;
             await Task.Delay(50, limit.Token);
         }
+    }
+
+    [Theory, Trait("Storage", "Regression")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AdjacentExclusiveStepsKeepTheirTurnUntilAQuestionOrDelay(bool delay)
+    {
+        using var sample = await SampleRepository.CreateAsync(("weave", "pack"), ("pack", "ship"), ("ship", "done"));
+        var folder = BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key);
+        foreach (var step in new[] { "weave", "pack", "ship" })
+        {
+            var path = Path.Combine(folder, "steps", step + ".yaml");
+            if (delay && step == "pack") File.AppendAllText(path, "    delaySeconds: 3600\n");
+            File.AppendAllText(path, "exclusiveTarget: true\n");
+        }
+        await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(2));
+        var first = await NewCardAsync(server, sample);
+        var weave = (await TakeAsync(server, Claude)).Body;
+        var waiting = await NewCardAsync(server, sample);
+        await UntilAsync(sample, waiting, _ => server.Server.Queue.Snapshot().QueuedSteps.Count == 2);
+        var poll = TakeAsync(server, Claude);
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "report", Report(weave))).Status);
+        var pack = (await poll).Body;
+        Assert.Equal((first, "pack"), (ReadStep(pack).Card, ReadStep(pack).Step));
+        var report = Report(pack, delay ? "completed" : "ASK");
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "report", report)).Status);
+        await UntilAsync(sample, first, c => delay ? c.Progress.NotBefore != null : c.Stage == Stage.NeedsHuman);
+        var other = await TakeStepAsync(server);
+        Assert.Equal((waiting, "weave"), (other.Card, other.Step));
+    }
+
+    [Fact, Trait("Storage", "Regression")]
+    public async Task ExclusiveTargetSurvivesRestartAndLeavesOtherBranchesFree()
+    {
+        using var sample = await SampleRepository.CreateAsync(("weave", "done"));
+        var folder = BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key);
+        File.AppendAllText(Path.Combine(folder, "steps", "weave.yaml"), "exclusiveTarget: true\n");
+        string first, waiting;
+        JsonElement grant;
+        await using (var before = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(2)))
+        {
+            first = await NewCardAsync(before, sample);
+            grant = (await TakeAsync(before, Claude)).Body;
+            Assert.Equal(first, ReadStep(grant).Card);
+            waiting = await NewCardAsync(before, sample);
+            await UntilAsync(sample, waiting, c => c.Assignment != null);
+            var independent = await CreateCardAsync(before, sample, team: false, baseBranch: "maintenance");
+            var other = (await TakeAsync(before, Claude)).Body;
+            Assert.Equal(independent, ReadStep(other).Card);
+            Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(before, "report", Report(other))).Status);
+            await UntilAsync(sample, independent, c => c.Ended != null);
+        }
+
+        await using var after = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(2));
+        await UntilAsync(sample, waiting, c => c.Owner != null && after.Server.Queue.Snapshot().QueuedSteps.Count == 2);
+        Assert.Equal(HttpStatusCode.NoContent, (await TakeAsync(after, Claude, 0)).Status);
+        Assert.Equal(0, Assignment(sample.Card(waiting)).Attempt);
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(after, "report", Report(grant))).Status);
+        var next = (await TakeAsync(after, Claude)).Body;
+        Assert.Equal(waiting, ReadStep(next).Card);
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(after, "report", Report(next))).Status);
+        foreach (var id in new[] { first, waiting }) await UntilAsync(sample, id, c => c.Stage == "done");
     }
 
     [Theory]

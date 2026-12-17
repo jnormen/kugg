@@ -20,6 +20,9 @@ kind: File
 board: dark-factory
 id: instructions/build-and-test.md
 spec: |
+  Assess the current source against its own base. Flag a newer target or merge conflict for Approval when integration is required at merge. Do not request a rebuild for that alone. Still block on unmet source criteria, failed checks, changed HEAD or missing required evidence.
+  Leave target updates and conflict resolution to the target queue and publication to the pull request step. Do not merge, rebase or push here.
+  After a branch update, verify both changes on the new revision. Use the original request when there is no specification. Run fresh checks, acceptance and review even for text edits. For integrated text changes, report PASS after successful checks.
   Work from the agreed specification and verification criteria. Address every review or approval finding.
   Include existing Code Health findings. Verify each repair and preserve coverage. ASK about scope conflicts or unresolved repeated issues. Never weaken the checks.
   For a correction originally verified by Bug Factory, preserve the original baseline and regression test.
@@ -36,7 +39,7 @@ spec:
   icon: build
   color: var(--accent)
   emptyText: No items
-  steps: [edit, build, gate, mutation, acceptance]
+  steps: [edit, build, gate, rebuild, recheck, mutation, acceptance]
 ---
 kind: Column
 board: dark-factory

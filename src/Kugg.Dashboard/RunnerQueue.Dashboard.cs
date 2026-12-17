@@ -101,8 +101,9 @@ internal sealed partial class RunnerQueue
             }
         }
 
-        static object Describe(Waiting item, int matching) => new
+        object Describe(Waiting item, int matching) => new
         {
+            TargetBusy = TargetBusy(item, _clock.GetUtcNow()),
             Team = item.Work.Job.TeamRuns, Cli = item.Work.Job.Tool, item.Offered, Matching = matching,
             Agent = item.Agent?.Name, Board = item.Agent == null ? item.Work.Job.Progress.Board : null,
             Card = item.Agent == null ? item.Work.Job.Id : null, Step = item.Agent == null ? item.Work.Step.Name : null

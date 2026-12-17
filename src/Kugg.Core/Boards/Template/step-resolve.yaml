@@ -1,0 +1,17 @@
+kind: Step
+board: dark-factory
+id: resolve
+spec:
+  id: resolve
+  name: Update card branch
+  marker: { label: resolve, icon: merge }
+  retainBranch: true
+  askAfterVisits: 2
+  agents:
+    - id: resolver
+      skill: workflow/resolve-merge-conflict
+  routes:
+    - outcome: RESOLVED
+      measurement: { result: neutral }
+      when: The card branch includes the verified target and preserves both changes.
+      to: rebuild

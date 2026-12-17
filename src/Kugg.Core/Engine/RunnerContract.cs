@@ -53,6 +53,7 @@ internal sealed record StepAssignment(string Assignment, string WorkspaceId, str
 /// <param name="LeaseId">The lease of the runner that has it, or null while it waits for one.</param>
 public sealed record StepLease(string Id, string Step, int Visit, int Attempt, string? LeaseId)
 {
+    public bool ExclusiveTarget { get; init; }
     /// <summary>Before the first grant, an optional choice for this attempt. After grant, the current runner for diagnostics only.</summary>
     public string? RunnerId { get; init; }
     public string? RecoveryKeyId { get; init; }

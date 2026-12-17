@@ -1,0 +1,25 @@
+kind: Step
+board: dark-factory
+id: recheck
+spec:
+  id: recheck
+  name: Integration checks
+  marker: { label: recheck, icon: gate }
+  retainBranch: false
+  agents:
+    - id: checks
+      skill: workflow/test-checks
+      skills: [review/code-health, guidelines/project-stack]
+  routes:
+    - outcome: FAIL
+      measurement: { result: failed, rework: true }
+      when: A required check failed or the combined revision lacks reliable evidence.
+      to: rebuild
+    - outcome: HIGH_RISK
+      measurement: { result: passed }
+      when: Required checks passed and elevated risk warrants targeted mutation testing.
+      to: mutation
+    - outcome: PASS
+      measurement: { result: passed }
+      when: Required checks passed without elevated risk, including text changes.
+      to: acceptance

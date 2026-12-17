@@ -6,11 +6,20 @@ spec:
   name: Approval
   marker: { label: approve, icon: approve }
   retainBranch: true
+  exclusiveTarget: true
   agents:
     - id: approver
       skill: workflow/pr-approve
       instructions: ./instructions/review-request.md
   routes:
+    - outcome: CONFLICT
+      measurement: { result: neutral, rework: true }
+      when: The current source and target have a verified Git conflict.
+      to: resolve
+    - outcome: UPDATE_REQUIRED
+      measurement: { result: neutral, rework: true }
+      when: The target advanced and the clean combination needs fresh checks on the card branch.
+      to: refresh
     - outcome: CHANGES
       measurement: { result: failed, rework: true }
       when: The change cannot merge as it is and the builder can fix it.

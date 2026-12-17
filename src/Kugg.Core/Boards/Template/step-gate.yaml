@@ -17,7 +17,7 @@ spec:
       to: build
     - outcome: DOCS_ONLY
       measurement: { result: passed }
-      when: Every check passed and the card's whole diff changes only documentation, text or images. No code, test or build input changed.
+      when: No branch integration needs fresh review, every check passed and the card's whole diff changes only documentation, text or images. No code, test or build input changed.
       to: pr
     - outcome: HIGH_RISK
       measurement: { result: passed }
