@@ -1,2 +1,0 @@
-[fixed] Parallel jobs sharing a Git clone now coordinate worktree setup and cleanup so they cannot interrupt each other's checkout.
-[fixed] You can cancel a card immediately after stopping it while the previous runner releases its lock.
