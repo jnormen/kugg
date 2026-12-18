@@ -116,6 +116,10 @@ focused checks in `tools/check-kugg.ps1 -BrowserSmoke` cover session recovery, l
 uploads and diagram rendering. They never replace a required full run.
 In other shells use the same commands and selection as the script.
 
+Before calling a change ready to push, verify the exact outgoing tree with
+`tools/pre-push`. The CI script runs test projects sequentially while the hook
+runs them together in a clean directory. Report both results separately.
+
 Before pushing, wait for every required local check to pass, including the full
 platform browser suite for dashboard changes. GitHub Actions checks Chrome on
 Ubuntu and requires the WebKit smoke tests on macOS before publishing.

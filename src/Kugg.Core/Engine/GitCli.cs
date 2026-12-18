@@ -65,15 +65,26 @@ public sealed class GitCli(ProcessRunner runner)
         return result.Succeeded && Path.IsPathFullyQualified(result.Output) ? result.Output : null;
     }
 
+    // Git can enumerate another worktree before its commondir file exists. All linked
+    // checkouts and runner processes must coordinate on the same file.
+    private async Task<FileStream> LockWorktreesAsync(string repo, CancellationToken token)
+    {
+        var common = await CommonDirectoryAsync(repo, token)
+            ?? throw new IOException($"Cannot locate the shared Git directory for '{repo}'.");
+        var path = Path.Combine(common, "kugg-worktrees.lock");
+        return await ExclusiveFile.OpenAsync(path, TimeSpan.FromMinutes(2), token);
+    }
+
     /// <summary>Make sure the job's worktree exists on its branch: create both from <paramref name="baseBranch"/>
     /// the first time, re-attach the existing branch when only the folder is gone.</summary>
     public async Task<ProcessResult> EnsureWorktreeAsync(string repo, string worktree, string branch, string baseBranch, CancellationToken cancellationToken)
     {
+        if (!HasGitMarker(repo)) return new ProcessResult(1, "", $"Missing Git checkout at '{repo}'.");
+        using var gate = await LockWorktreesAsync(repo, cancellationToken);
         if (HasGitMarker(worktree))
             return await IsCardWorktreeAsync(repo, worktree, branch, cancellationToken)
                 ? new ProcessResult(0, "exists", "")
                 : new ProcessResult(1, "", $"Cannot verify repository and branch '{branch}' at '{worktree}'. Inspect it before resuming.");
-        if (!HasGitMarker(repo)) return new ProcessResult(1, "", $"Missing Git checkout at '{repo}'.");
 
         // What was in the folder before this call is not this call's to remove: without its .git it
         // cannot be told from a card's work that lost its pointer, and it may be the only copy.
@@ -95,13 +106,13 @@ public sealed class GitCli(ProcessRunner runner)
         }
         catch (OperationCanceledException)
         {
-            if (!heldFiles) await RemoveWorktreeAsync(repo, worktree, CancellationToken.None);
+            if (!heldFiles) await RemoveWorktreeLockedAsync(repo, worktree, CancellationToken.None);
             throw;
         }
         if (added.Succeeded) return added;
         if (heldFiles)
             return added with { Error = $"{worktree} holds files but is not a Git worktree, so it was left as it is. Move its files away or delete the folder, then resume. {added.Error}".Trim() };
-        await RemoveWorktreeAsync(repo, worktree, CancellationToken.None);
+        await RemoveWorktreeLockedAsync(repo, worktree, CancellationToken.None);
         return added;
     }
 
@@ -157,6 +168,7 @@ public sealed class GitCli(ProcessRunner runner)
     public async Task<string?> ReleaseAsync(string repo, string? worktree, string branch, string baseBranch, CancellationToken cancellationToken)
     {
         if (!HasGitMarker(repo)) throw new IOException($"Missing Git checkout at '{repo}'.");
+        using var gate = await LockWorktreesAsync(repo, cancellationToken);
         var held = Directory.Exists(worktree);
         if (held && worktree != null)
         {
@@ -186,6 +198,7 @@ public sealed class GitCli(ProcessRunner runner)
     /// <summary>Find the linked worktree currently checked out on <paramref name="branch"/>, or null if none.</summary>
     public async Task<string?> FindWorktreeForBranchAsync(string repo, string branch, CancellationToken cancellationToken)
     {
+        using var gate = await LockWorktreesAsync(repo, cancellationToken);
         var list = await RunAsync(repo, "worktree list --porcelain", cancellationToken);
         if (!list.Succeeded) throw new IOException(list.Combined);
         var target = $"refs/heads/{branch}";
@@ -205,6 +218,12 @@ public sealed class GitCli(ProcessRunner runner)
 
     /// <summary>Remove a worktree and its folder. One that is not there is not an error.</summary>
     public async Task RemoveWorktreeAsync(string repo, string worktree, CancellationToken cancellationToken)
+    {
+        using var gate = await LockWorktreesAsync(repo, cancellationToken);
+        await RemoveWorktreeLockedAsync(repo, worktree, cancellationToken);
+    }
+
+    private async Task RemoveWorktreeLockedAsync(string repo, string worktree, CancellationToken cancellationToken)
     {
         await RunAsync(repo, $"worktree remove --force \"{worktree}\"", cancellationToken);
         // Git forgets the worktree but can leave its folder behind with the build output in it

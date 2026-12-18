@@ -240,7 +240,7 @@ internal static class Cards
         request = request with { Root = checkout };
         var target = new CardTarget(CardStore.Runtime(board, home, checkout), home, job);
         if (request.Stop) return RequestStop(request, target.State, job, output);
-        if (request.Cancel) return await CancelAsync(request, target, output);
+        if (request.Cancel) return await CancelAsync(request, target, output, token);
         return await RunCardRequestAsync(request, target, output, reportFailure, token);
     }
 
@@ -314,9 +314,9 @@ internal static class Cards
         return ExitSuccess;
     }
 
-    private static async Task<int> CancelAsync(CardRequest request, CardTarget target, TextWriter output)
+    private static async Task<int> CancelAsync(CardRequest request, CardTarget target, TextWriter output, CancellationToken token)
     {
-        CardRunner.Cancel(target.State, target.Job, new(target.Home, request.Workspace, request.Guard));
+        await CardRunner.CancelAsync(target.State, target.Job, new(target.Home, request.Workspace, request.Guard), token);
         var cancelled = target.State.Board.Find(target.Job.Id) ?? target.Job;
         await new CardWorktrees(target.State, new GitCli(new ProcessRunner())).ReleaseAsync(cancelled, request.Steps != null, request.Steps);
         request.Accepted?.Invoke();

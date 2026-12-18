@@ -109,7 +109,8 @@ public sealed partial class FactoryResilienceTests
         {
             var id = grant.Card;
             var tree = Tree(id);
-            await Run(sample.Repo, $"worktree add -b {grant.State!.Branch} \"{tree}\" main");
+            var attached = await _git.EnsureWorktreeAsync(sample.Repo, tree, grant.State!.Branch, "main", TestContext.Current.CancellationToken);
+            Assert.True(attached.Succeeded, attached.Combined);
             var file = conflicts && Interlocked.Increment(ref _authors) <= 3 ? "formats" : $"file-{id}";
             File.WriteAllText(Path.Combine(tree, file), id + "\n");
             await Run(tree, $"add {file}");

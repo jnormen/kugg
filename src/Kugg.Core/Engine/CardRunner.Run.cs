@@ -304,12 +304,17 @@ public sealed partial class CardRunner
 
     /// <summary>Close a waiting or interrupted card on its owner's word. The caller handles cleanup.
     /// Refused when the card is no longer as <paramref name="request"/>'s guard saw it.</summary>
-    internal static void Cancel(BoardRuntime store, Card job, CancelRequest request)
+    internal static async Task CancelAsync(BoardRuntime store, Card job, CancelRequest request, CancellationToken token)
     {
         // Checked before the lease too: a card with a live runner gets the action's own message, not the lease's.
         CardAction.Cancel.Require(job);
-        // The runner owns this lease until all step work has finished.
-        using var lease = CardStore.RunnerLease(store.JobDirectory(job.Id));
+        // ReleaseNavigator clears Owner before RunWorkflowAsync disposes the lease.
+        // Only wait for a guarded decision on that stopped visit. Recheck it under the lease.
+        var directory = store.JobDirectory(job.Id);
+        using var lease = job.Owner == null && job.StoppedByOwner && request.Guard?.Matches(job) == true
+            ? await CardStore.LeaseAfterStopAsync(directory, token)
+            : CardStore.RunnerLease(directory);
+        token.ThrowIfCancellationRequested();
         store.Board.UpdateJob(job.Id, j =>
         {
             CardAction.Cancel.Require(j);

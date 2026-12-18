@@ -35,11 +35,16 @@ internal static class CardStore
         }
         return found;
     }
+    private static string LeasePath(string jobDirectory) => Path.Combine(jobDirectory, "runner.lock");
+
+    internal static Task<FileStream> LeaseAfterStopAsync(string jobDirectory, CancellationToken token) =>
+        ExclusiveFile.OpenAsync(LeasePath(jobDirectory), TimeSpan.FromSeconds(5), token);
+
     /// <summary>The lease a runner holds on a card for as long as it works on it. A process crash
     /// releases it, and two runners can never advance the same visit.</summary>
     internal static FileStream RunnerLease(string jobDirectory)
     {
-        try { return new FileStream(Path.Combine(jobDirectory, "runner.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+        try { return new FileStream(LeasePath(jobDirectory), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
         catch (IOException e) when (e is not DirectoryNotFoundException)
         {
             throw new InvalidOperationException("Another runner is working on this card. Stop it first.", e);

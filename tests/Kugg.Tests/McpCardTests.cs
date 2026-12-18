@@ -505,6 +505,50 @@ public sealed class McpCardTests : IDisposable
         Assert.Equal(("done", false), (sut.Stage, sut.StoppedByOwner));
     }
 
+    [Theory, Trait("Storage", "Regression")]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task CancelAfterStopWaitsForTheLeaseAndRechecksTheOriginalDecision(bool changed, bool disconnected)
+    {
+        await RepositoryAsync("  - outcome: completed\n    to: done\n");
+        var token = TestContext.Current.CancellationToken;
+        var id = await Cards.CreateAsync(new(Repo, Key, "Write a greeting") { Tool = "claude", Source = ColumnTrigger.Mcp }, token);
+        var store = CardStore.Runtime(Repo, Key);
+        var runs = new CardRuns(token, TextWriter.Null, _ => { }, _ => { });
+        var cards = new McpCards(new BoardIndex(Repo, () => []), runs, "http://localhost/", new(null, new RunnerQueue()));
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(token);
+        Task<CardTurn> cancel;
+        using (CardStore.RunnerLease(store.JobDirectory(id)))
+        {
+            // get_card can already report live=false while the previous run still owns runner.lock.
+            store.Board.UpdateJob(id, job =>
+            {
+                job.Log($"{Card.StoppedByOwnerText} in {job.Stage}");
+                job.StopRuns();
+            });
+            cancel = cards.StopAsync(BoardId, id, true, request.Token);
+            Assert.False(cancel.IsCompleted);
+            Assert.Null(Stored(id).Ended);
+            if (disconnected)
+            {
+                await request.CancelAsync();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancel);
+                Assert.Null(Stored(id).Ended);
+                return;
+            }
+            if (changed) store.Board.UpdateJob(id, job => job.Progress.Visit++);
+        }
+        if (changed)
+        {
+            await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() => cancel);
+            Assert.Null(Stored(id).Ended);
+            return;
+        }
+        Assert.Equal(Stage.Rejected, (await cancel.WaitAsync(TimeSpan.FromSeconds(10), token)).Stage);
+        Assert.Equal("cancelled", Stored(id).Decision);
+    }
+
     [Fact, Trait("Storage", "Regression")]
     public async Task ResumeWaitsForTheFailedNavigatorToReleaseTheCard()
     {

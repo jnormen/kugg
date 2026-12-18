@@ -19,6 +19,51 @@ public sealed class WorktreeRecoveryTests
     }
 
     [Fact]
+    public async Task WorktreeOperationsWaitForTheCommonDirectoryAndCanBeCancelled()
+    {
+        using var sample = await SampleRepository.CreateAsync(("fold", "done"));
+        var repo = sample.Repo;
+        var linked = Path.Combine(sample.Root, "linked");
+        var next = Path.Combine(sample.Root, "next");
+        await Run(repo, $"worktree add -b first \"{linked}\" main");
+        var other = new GitCli(new ProcessRunner());
+
+        // Simulate another runner holding the registry while Git is initializing a worktree.
+        using (File.Open(Path.Combine(repo, ".git", "kugg-worktrees.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        using (var wait = CancellationTokenSource.CreateLinkedTokenSource(Token))
+        {
+            wait.CancelAfter(TimeSpan.FromSeconds(1));
+            var attach = other.EnsureWorktreeAsync(linked, next, "second", "main", wait.Token);
+            var lookup = Git.FindWorktreeForBranchAsync(repo, "first", wait.Token);
+            var release = Git.ReleaseAsync(repo, linked, "first", "main", wait.Token);
+            await Task.WhenAll(new Task[] { attach, lookup, release }.Select(task =>
+                Assert.ThrowsAnyAsync<OperationCanceledException>(() => task)));
+        }
+
+        Assert.False(Directory.Exists(next));
+        Assert.Equal("first", await Git.CurrentBranchAsync(linked, Token));
+        var retry = await other.EnsureWorktreeAsync(linked, next, "second", "main", Token);
+        Assert.True(retry.Succeeded, retry.Combined);
+        Assert.Equal("second", await Git.CurrentBranchAsync(next, Token));
+    }
+
+    [Fact]
+    public async Task ParallelRunnersShareOneCheckoutAndKeepWorkOnReattach()
+    {
+        using var sample = await SampleRepository.CreateAsync(("fold", "done"));
+        var tree = Path.Combine(sample.Root, "shared");
+        var clients = Enumerable.Range(0, 5).Select(_ => new GitCli(new ProcessRunner())).ToArray();
+        var results = await Task.WhenAll(clients.Select(git =>
+            git.EnsureWorktreeAsync(sample.Repo, tree, "shared", "main", Token)));
+        Assert.All(results, result => Assert.True(result.Succeeded, result.Combined));
+        Assert.Equal("shared", await Git.CurrentBranchAsync(tree, Token));
+        File.WriteAllText(Path.Combine(tree, "draft"), "unsaved");
+        Assert.Contains("kept", await Git.ReleaseAsync(sample.Repo, tree, "shared", "main", Token));
+        Assert.True((await clients[0].EnsureWorktreeAsync(sample.Repo, tree, "shared", "main", Token)).Succeeded);
+        Assert.Equal("unsaved", File.ReadAllText(Path.Combine(tree, "draft")));
+    }
+
+    [Fact]
     public async Task PrivateIndexCapturesNetChangesAndProtectsDirtyWorktrees()
     {
         using var sample = await SampleRepository.CreateAsync(("fold", "done"));

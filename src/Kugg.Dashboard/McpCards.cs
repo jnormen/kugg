@@ -349,12 +349,13 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
 
     private async Task CancelCardAsync(FoundCard card, CancellationToken token)
     {
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(runs.Token, token);
         var guard = new CardGuard(card.Job.Progress.Visit, card.Job.Stage == Stage.NeedsHuman ? null : card.Job.Updated);
         var (cancelRefused, cancelRun) = await runs.StartAsync(accepted =>
             Cards.ExecuteAsync(new(card.Board.Repo.Path, card.Board.BoardKey, card.Reference)
             {
                 Cancel = true, Steps = host.Steps, Guard = guard, Accepted = accepted,
-            }, runs.Output, runs.ReportFailure, runs.Token));
+            }, runs.Output, runs.ReportFailure, lifetime.Token));
         if (cancelRefused != null) throw new ModelContextProtocol.McpException(cancelRefused);
         await cancelRun.WaitAsync(token);
     }

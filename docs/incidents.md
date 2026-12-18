@@ -4,6 +4,14 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Cancelling a stopped card could still report a busy runner
+
+The pre-push suite caught `stop_card` refusing cancellation after `get_card` reported `live=false`. The navigator saved the cleared owner before disposing its exclusive lease. Wait briefly for that lease on a guarded cancellation after a stop. Recheck the original decision under the lock and abandon a disconnected request. Reproduce the gap by holding the lease after clearing the owner.
+
+## Parallel jobs could see a partially registered Git worktree
+
+The five-branch test failed on Ubuntu when Git read another worktree's missing `commondir` file. The test called `git worktree add` directly and the runner also allowed concurrent changes to the same registry. Coordinate worktree setup, lookup and cleanup across processes using the clone's common Git directory. Exercise the runner's checkout code in the parallel test and keep the jobs themselves concurrent.
+
 ## The UX proposal was implemented before the owner saw it
 
 UX inherited the delivery template, so the owner saw a coded solution at the end of review. Give design its own read-only steps. Exercise a revision and verify that the approved images and notes reach the implementation board before any product changes.
