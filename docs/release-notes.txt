@@ -1,0 +1,6 @@
+[fixed] Board views immediately reflect changes to linked repositories on the same server.
+[fixed] You can answer a newly visible question while the previous run releases the card.
+[fixed] Moving a repository to a workspace with an unreadable repository list preserves its original link.
+[fixed] On narrow screens the History button stays in place when New card appears.
+[fixed] Edit workspace stays clickable while the board list loads.
+[fixed] Resume, Get advice and Cancel can wait for the previous run to release a card that just became idle.

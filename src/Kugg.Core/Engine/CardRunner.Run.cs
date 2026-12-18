@@ -21,6 +21,10 @@ internal sealed record CancelRequest(string Home, string ExpectedWorkspace, Card
 /// Without an answer or instructions the card is resumed where it is.</summary>
 internal sealed record WorkflowRequest(string Home, string Workspace, string JobId)
 {
+    // The client may withdraw a decision while waiting for the lease. Once accepted,
+    // the workflow belongs to the runner and outlives that request.
+    internal CancellationToken AdmissionToken { get; init; }
+
     /// <summary>The owner's answer to the question a card waits on, or the changes asked for with <see cref="Rework"/>.</summary>
     public string? Answer { get; init; }
     internal string? AnsweredBy { get; init; }
@@ -52,19 +56,16 @@ internal sealed record WorkflowRequest(string Home, string Workspace, string Job
 
 public sealed partial class CardRunner
 {
-    /// <summary>The suffix of the file that records what a member delivered, next to its report. Tools
-    /// write files of their own into the visit folder, so a receipt is told apart by this name.</summary>
-
-
     /// <summary>Take a card as far as it goes without its owner. Returns the card as it is left:
     /// ended, waiting for an answer, failed or stopped.</summary>
     internal async Task<Card> RunWorkflowAsync(WorkflowRequest request, CancellationToken token)
     {
         var directory = workspace.JobDirectory(request.JobId);
         // A process crash releases the lease. An overlapping answer/resume cannot advance the same visit twice.
-        using var lease = CardStore.RunnerLease(directory);
-        using var stop = new StopRequest(directory, token);
+        using var lease = await CardStore.DecisionLeaseAsync(directory, request.Guard, token, request.AdmissionToken);
+        request.AdmissionToken.ThrowIfCancellationRequested();
         var (job, board) = Admit(request);
+        using var stop = new StopRequest(directory, token);
         if (job.Ended != null) return job;
         var definition = BoardDefinition.Load(BoardVersions.Checked(workspace.Home, board, job.BoardVersions.GetValueOrDefault(board) ?? throw new InvalidDataException($"Card {job.Id} has no version of board '{board}'.")));
         UseConfigOf(board, definition.Folder);
@@ -309,11 +310,9 @@ public sealed partial class CardRunner
         // Checked before the lease too: a card with a live runner gets the action's own message, not the lease's.
         CardAction.Cancel.Require(job);
         // ReleaseNavigator clears Owner before RunWorkflowAsync disposes the lease.
-        // Only wait for a guarded decision on that stopped visit. Recheck it under the lease.
+        // Only wait for the observed visit. Recheck it under the lease.
         var directory = store.JobDirectory(job.Id);
-        using var lease = job.Owner == null && job.StoppedByOwner && request.Guard?.Matches(job) == true
-            ? await CardStore.LeaseAfterStopAsync(directory, token)
-            : CardStore.RunnerLease(directory);
+        using var lease = await CardStore.DecisionLeaseAsync(directory, request.Guard, token);
         token.ThrowIfCancellationRequested();
         store.Board.UpdateJob(job.Id, j =>
         {

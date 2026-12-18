@@ -47,9 +47,10 @@ public sealed class McpCardTests : IDisposable
     }
 
     private static async Task<JsonElement> CallAsync(McpClient client, string tool, Dictionary<string, object?> arguments,
-        IProgress<ModelContextProtocol.ProgressNotificationValue>? progress = null)
+        string? progressToken = null)
     {
-        var result = await client.CallToolAsync(tool, arguments, progress, cancellationToken: TestContext.Current.CancellationToken);
+        var options = progressToken == null ? null : new ModelContextProtocol.RequestOptions { ProgressToken = new ProgressToken(progressToken) };
+        var result = await client.CallToolAsync(tool, arguments, options: options, cancellationToken: TestContext.Current.CancellationToken);
         var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
         Assert.True(result.IsError != true, text);
         return JsonDocument.Parse(text).RootElement;
@@ -205,14 +206,17 @@ public sealed class McpCardTests : IDisposable
         var cancellation = TestContext.Current.CancellationToken;
         await agent.Started.WaitAsync(cancellation);
 
-        // Progress<T> posts callbacks independently of CallToolAsync completing.
+        // The MCP client dispatches messages concurrently and disposes a per-call
+        // handler as soon as the result arrives. Keep listening through both assertions.
         var working = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var summary = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var progress = new Progress<ModelContextProtocol.ProgressNotificationValue>(value =>
+        await using var subscription = dashboard.Client.RegisterNotificationHandler(NotificationMethods.ProgressNotification, (notification, _) =>
         {
-            if (value.Message is not { } line) return;
-            if (line.Contains("▸ Work", StringComparison.OrdinalIgnoreCase)) working.TrySetResult();
-            if (line.Contains("✓ code")) summary.TrySetResult(line);
+            var token = notification.Params?["progressToken"]?.GetValue<string>();
+            var line = notification.Params?["message"]?.GetValue<string>();
+            if (token == "running" && line?.Contains("▸ Work", StringComparison.OrdinalIgnoreCase) == true) working.TrySetResult();
+            if (token == "continuation" && line?.Contains("✓ code") == true) summary.TrySetResult(line);
+            return ValueTask.CompletedTask;
         });
 
         JsonElement workingTurn;
@@ -221,7 +225,7 @@ public sealed class McpCardTests : IDisposable
             workingTurn = await CallAsync(dashboard.Client, "wait_card", new()
             {
                 ["board"] = BoardId, ["card"] = card, ["seconds"] = 1, ["afterSteps"] = 0, ["afterEvents"] = 0
-            }, progress);
+            }, "running");
             await working.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellation);
             Assert.Equal("working", workingTurn.GetProperty("status").GetString());
             Assert.Equal(0, workingTurn.GetProperty("stepCount").GetInt32());
@@ -240,7 +244,7 @@ public sealed class McpCardTests : IDisposable
             ["afterSteps"] = workingTurn.GetProperty("stepCount").GetInt32(),
             ["afterEvents"] = workingTurn.GetProperty("eventCount").GetInt32(),
             ["stopOnStep"] = false,
-        }, progress);
+        }, "continuation");
         Assert.Equal("done", doneTurn.GetProperty("status").GetString());
         Assert.Equal(1, doneTurn.GetProperty("stepCount").GetInt32());
         const string expected = "completed: Wrote the friendly greeting.";
@@ -448,6 +452,49 @@ public sealed class McpCardTests : IDisposable
         Assert.Contains("answer_card", asked.GetProperty("next").GetString());
         Assert.Equal("done", sut.Stage);
         Assert.Equal(2, agent.Ran.Count);
+    }
+
+    [Theory]
+    [InlineData("released")]
+    [InlineData("new-visit")]
+    [InlineData("disconnected")]
+    public async Task AnswerWaitsForTheQuestionLeaseAndChecksTheVisitAgain(string handoff)
+    {
+        await RepositoryAsync("  - outcome: PASS\n    when: The colour is chosen.\n    to: done\n");
+        var token = TestContext.Current.CancellationToken;
+        var agent = new TestAgent(Asks, Passes);
+        var id = await Cards.CreateAsync(new(Repo, Key, "Pick a colour") { Tool = "claude", Source = ColumnTrigger.Mcp }, token);
+        await Cards.ExecuteAsync(new(Repo, Key, id) { Agents = agent }, TextWriter.Null, Assert.Fail, token);
+        var store = CardStore.Runtime(Repo, Key);
+        var visit = Stored(id).Progress.Visit;
+        Assert.Equal(Stage.NeedsHuman, Stored(id).Stage);
+        using var client = CancellationTokenSource.CreateLinkedTokenSource(token);
+        Task<int> answer;
+        using (CardStore.RunnerLease(store.JobDirectory(id)))
+        {
+            // The question has been published, but the navigator has not yet left RunWorkflowAsync.
+            store.Board.UpdateJob(id, job => job.Owner = JobOwner.Current());
+            answer = Cards.ExecuteAsync(new(Repo, Key, id) { Agents = agent, Guard = new(visit, null), Answer = "Blue.", AdmissionToken = client.Token },
+                TextWriter.Null, Assert.Fail, token);
+            Assert.False(answer.IsCompleted);
+            if (handoff == "disconnected") await client.CancelAsync();
+            store.Board.UpdateJob(id, job =>
+            {
+                job.StopRuns();
+                if (handoff == "new-visit") job.Progress.Visit++;
+            });
+        }
+        if (handoff == "released")
+        {
+            Assert.Equal(0, await answer);
+            Assert.Equal("done", Stored(id).Stage);
+            return;
+        }
+        if (handoff == "disconnected") await Assert.ThrowsAnyAsync<OperationCanceledException>(() => answer);
+        else await Assert.ThrowsAsync<InvalidOperationException>(() => answer);
+        Assert.Equal(Stage.NeedsHuman, Stored(id).Stage);
+        Assert.Single(agent.Ran);
+        Assert.Empty(Directory.GetFiles(store.JobDirectory(id), "response-*.md"));
     }
 
     [Fact]

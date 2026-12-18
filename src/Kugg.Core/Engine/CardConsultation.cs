@@ -16,7 +16,8 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
         + "**Question:**\n{{question}}";
 
     internal sealed record Request(string Home, string ExpectedWorkspace, string JobId, string ExpertId,
-        CardGuard? Guard = null, Action? Accepted = null);
+        CardGuard? Guard = null, Action? Accepted = null, DateTimeOffset? ObservedAt = null,
+        CancellationToken AdmissionToken = default);
 
     private sealed record PreparedConsult(
         string Directory, Card Job, StepMember Member, string Slug, string Output,
@@ -34,7 +35,8 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
     internal async Task<string> ConsultAsync(Request request, CancellationToken token)
     {
         var directory = workspace.JobDirectory(request.JobId);
-        using var lease = CardStore.RunnerLease(directory);
+        using var lease = await CardStore.DecisionLeaseAsync(directory, request.Guard, token, request.AdmissionToken);
+        request.AdmissionToken.ThrowIfCancellationRequested();
         using var stop = new CardRunner.StopRequest(directory, token);
         var prepared = await PrepareConsultAsync(directory, request, stop.Token);
         return await ExecuteConsultAsync(prepared, stop, request.Accepted);
@@ -47,8 +49,10 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
         var current = progress.CurrentWorkspace ?? request.Home;
         if (current != request.ExpectedWorkspace) throw new InvalidOperationException($"This card has moved to '{current}'.");
         CardAction.Consult.Require(job);
-        // The action is only there for a card that waits, so of what the caller saw only the visit is left to compare.
-        if (request.Guard != null && progress.Visit != request.Guard.Visit)
+        // Advice leaves the visit open. Do not start a second paid consultation if
+        // another one completed while this request was waiting for the lease.
+        if (request.Guard != null && (!request.Guard.Matches(job) ||
+            request.ObservedAt is { } observed && job.Updated != observed))
             throw new InvalidOperationException("This card has already moved. Refresh the board.");
         if (!SkillCatalog.IsSkillId(request.ExpertId)) throw new InvalidDataException($"Invalid expert '{request.ExpertId}'.");
 

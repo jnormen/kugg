@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Serialization;
 using Kugg.Boards;
-using Kugg.Engine;
 
 namespace Kugg.Dashboard;
 
@@ -302,7 +301,10 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
                 throw new ModelContextProtocol.McpException($"Card '{cardId}' is already running. Call stop_card first if you want to resume with new instructions or discard unfinished work.");
             return Turn(boardId, cardId);
         }
-        await StartAsync(card, RetryRequest(card, retry));
+        await StartAsync(card, RetryRequest(card, retry) with
+        {
+            Guard = new(card.Job.Progress.Visit, card.Job.Updated), AdmissionToken = token,
+        });
         return Turn(boardId, cardId);
     }
 
@@ -314,6 +316,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         await StartAsync(card, new(card.Board.Repo.Path, card.Board.BoardKey, card.Reference)
         {
             Agents = host.Agents, Steps = host.Steps, Answer = answer, AnsweredBy = options.AnsweredBy, Rework = options.Rework,
+            AdmissionToken = token,
             Guard = new(options.Visit ?? card.Job.Progress.Visit, null),
         });
         return Turn(boardId, cardId);

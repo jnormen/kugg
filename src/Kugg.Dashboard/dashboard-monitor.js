@@ -995,8 +995,18 @@ async function removeBoard(board, ws) {
   }
 }
 
-function workspaceOverview(ws) {
+function workspaceBoards(ws) {
   const boards=data.repos.filter(r=>r.teamId===ws.id)
+  return `<h2>Boards <small>${loaded ? boards.length : 'Loading…'}</small></h2>
+      <p class="ws-actions"><button type="button" class="btn" data-ws-board>${buttonLabel('plus','New board')}</button></p>
+      ${boards.map(b=>`<div class="ws-row">${icon('board')}<span class="ws-name">${esc(b.workspaceName)}</span><small>${esc(b.workspaceId)}</small><span class="ws-link-state">${ws.inheritedBoards?.includes(b.workspaceId)?"Inherited":"Independent"}</span>
+        <div class="ws-board-actions">
+          <a class="btn" data-edit-board="${esc(b.id)}" href="#view-editor?board=${encodeURIComponent(b.workspaceId)}">${buttonLabel('edit','Edit board')}</a>
+          <button type="button" class="btn ws-remove" data-delete-board="${esc(b.id)}" aria-label="Delete board ${esc(b.workspaceName)}">${buttonLabel('trash','Delete board')}</button>
+        </div></div>`).join('')}`
+}
+
+function workspaceOverview(ws) {
   return `<section class="skill-group" data-workspace="${esc(ws.id)}">
     <h2>${actionIcon('workspace')} ${esc(ws.name)} ${workspaceOrigin(ws)}</h2>
     ${ws.workspaceFolder?'<p class="metric-note ws-path">'+esc(ws.workspaceFolder)+'</p>':''}
@@ -1005,14 +1015,7 @@ function workspaceOverview(ws) {
     <p class="ws-actions"><button type="button" class="btn" data-ws-rename="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('edit','Edit workspace')}</button>
       ${workspaceRemoveButton(ws)}</p>
     <p role="status" class="metric-note"></p></section>
-    <section class="skill-group"><h2>Boards <small>${boards.length}</small></h2>
-      <p class="ws-actions"><button type="button" class="btn" data-ws-board>${buttonLabel('plus','New board')}</button></p>
-      ${boards.map(b=>`<div class="ws-row">${icon('board')}<span class="ws-name">${esc(b.workspaceName)}</span><small>${esc(b.workspaceId)}</small><span class="ws-link-state">${ws.inheritedBoards?.includes(b.workspaceId)?"Inherited":"Independent"}</span>
-        <div class="ws-board-actions">
-          <a class="btn" data-edit-board="${esc(b.id)}" href="#view-editor?board=${encodeURIComponent(b.workspaceId)}">${buttonLabel('edit','Edit board')}</a>
-          <button type="button" class="btn ws-remove" data-delete-board="${esc(b.id)}" aria-label="Delete board ${esc(b.workspaceName)}">${buttonLabel('trash','Delete board')}</button>
-        </div></div>`).join('')}
-    </section>
+    <section class="skill-group" id="ws-boards"></section>
     <section class="skill-group"><h2>Repositories <small>${ws.repositories.length}</small></h2>
       <p class="ws-actions" ${ws.repositoryRoot?'hidden':''}><button type="button" class="btn" data-repo-add="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('plus','Add repository')}</button></p>
       ${ws.repositories.map(r=>`<div class="ws-row">${actionIcon('repo')}<span class="ws-name" title="${esc(r.identity)}">${esc(r.name)}</span><small>${r.path?esc(r.path)+(r.present?'':' · not on this machine'):esc(r.identity)+' · runner'}</small>
@@ -1059,10 +1062,13 @@ async function renderWorkspaces(force=false) {
   const ws=list.find(item=>item.id===activeWorkspace)
   if(!ws) {location.replace('/?missing='+encodeURIComponent(activeWorkspace));return}
   setWorkspaceName(ws.name)
-  const html=workspaceOverview(ws)
-  if(html===workspacesShown && !force) return
-  workspacesShown=html
+  // Board data can arrive during an Edit workspace click. Keep the workspace
+  // controls attached when only the board list changes.
+  const html=workspaceOverview(ws), boards=workspaceBoards(ws)
+  if(html+boards===workspacesShown && !force) return
+  workspacesShown=html+boards
   setHtml(host,html)
+  setHtml($('ws-boards'),boards)
   playEntrance()
   host.querySelector('[data-ws-board]').onclick=event=>openNewBoard(event.currentTarget)
   host.querySelector('[data-ws-delete]').onclick=()=>removeWorkspace(ws)

@@ -113,7 +113,7 @@ function entranceItems() {
   return [...$('monitor-body').querySelectorAll(ENTER_BLOCKS)].map((el, i) => [el, Math.min(i, 12) * 45, 'translateY(12px)'])
 }
 function playEntrance() {
-  if (!loaded || !entering) return
+  if (!entering || (!loaded && monitorView !== 'workspaces')) return
   const items = entranceItems()
   // Not drawn yet (a library still reading its files): the draw that brings the blocks plays it.
   if (!items.length) return

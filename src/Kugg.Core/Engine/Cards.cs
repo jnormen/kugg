@@ -22,6 +22,7 @@ internal sealed record CardRequest(string Root, string Workspace, string Job)
     public bool Stop { get; init; }
     public DateTimeOffset? ReleaseAt { get; init; }
     public CardGuard? Guard { get; init; }
+    internal CancellationToken AdmissionToken { get; init; }
 
     /// <summary>What runs the card's agents instead of an agent CLI started here: a test's own.
     /// Null for an agent CLI on this machine.</summary>
@@ -265,18 +266,23 @@ internal static class Cards
             : request.Accepted;
         if (request.Consult is { } consultant)
         {
+            CardAction.Consult.Require(target.Job);
             var processes = new ProcessRunner();
             var agents = ResolveAgent(request, target.Job, processes);
             var consultation = new CardConsultation(target.State, agents, processes, TimeSpan.FromMinutes(Math.Max(request.TimeoutMinutes, 1)));
-            var advice = await consultation.ConsultAsync(new(target.Home, request.Workspace, target.Job.Id, consultant, request.Guard, accepted), token);
+            var advice = await consultation.ConsultAsync(new(target.Home, request.Workspace, target.Job.Id,
+                consultant, request.Guard, accepted, target.Job.Updated, request.AdmissionToken), token);
             output.WriteLine($"Advice from {consultant}: {advice}");
             output.WriteLine("The card still waits for your answer.");
             return ExitNeedsHuman;
         }
+        if (request.Answer != null && CardAction.Consulting(target.Job))
+            CardAction.Answer.Require(target.Job);
         var runner = Runner(request, target.State, target.Job, reportFailure);
         var result = await runner.RunWorkflowAsync(new(target.Home, request.Workspace, target.Job.Id)
         {
             Answer = request.Answer, AnsweredBy = request.AnsweredBy, Rework = request.Rework, Instructions = request.Instructions,
+            AdmissionToken = request.AdmissionToken,
             DiscardUnfinishedWork = request.DiscardUnfinishedWork, Guard = request.Guard, Accepted = accepted,
         }, token);
         var active = result.Workflow?.CurrentWorkspace ?? target.Home;
@@ -316,7 +322,8 @@ internal static class Cards
 
     private static async Task<int> CancelAsync(CardRequest request, CardTarget target, TextWriter output, CancellationToken token)
     {
-        await CardRunner.CancelAsync(target.State, target.Job, new(target.Home, request.Workspace, request.Guard), token);
+        using var admission = CancellationTokenSource.CreateLinkedTokenSource(token, request.AdmissionToken);
+        await CardRunner.CancelAsync(target.State, target.Job, new(target.Home, request.Workspace, request.Guard), admission.Token);
         var cancelled = target.State.Board.Find(target.Job.Id) ?? target.Job;
         await new CardWorktrees(target.State, new GitCli(new ProcessRunner())).ReleaseAsync(cancelled, request.Steps != null, request.Steps);
         request.Accepted?.Invoke();

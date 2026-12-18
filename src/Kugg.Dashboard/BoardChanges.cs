@@ -14,7 +14,7 @@ internal sealed class BoardHub : Hub
 
 /// <summary>Local CLI processes and runners share the file store. A single watcher per store
 /// notifies all connected dashboards, including when a different process was the writer.</summary>
-internal sealed class BoardChanges(IHubContext<BoardHub> hub, ILogger<BoardChanges> logger) : BackgroundService
+internal sealed class BoardChanges(IHubContext<BoardHub> hub, ILogger<BoardChanges> logger, Func<long>? localVersion = null) : BackgroundService
 {
     private readonly Channel<bool> _changes = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
     {
@@ -27,7 +27,7 @@ internal sealed class BoardChanges(IHubContext<BoardHub> hub, ILogger<BoardChang
     // Invalidate immediately, before the debounced broadcast. A local board save
     // is visible even to a request that outruns the file watcher.
     private long _observed;
-    internal long CacheVersion => Volatile.Read(ref _observed) + (ExecuteTask == null ? 0 : BoardStore.Changes) + Revision;
+    internal long CacheVersion => Volatile.Read(ref _observed) + (localVersion?.Invoke() ?? BoardStore.Changes + WorkspaceRepos.Changes) + Revision;
 
     internal void Invalidate()
     {

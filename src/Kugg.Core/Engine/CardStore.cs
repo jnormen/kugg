@@ -9,6 +9,7 @@ internal static class CardStore
 {
     /// <summary>The card store of board <paramref name="key"/>, with the board's own settings.</summary>
     /// <param name="home">A folder of the board's workspace: the board and its cards are found through it.</param>
+    /// <param name="key">The board identifier within that workspace.</param>
     /// <param name="checkout">The checkout the card works in, when it is another folder.</param>
     public static BoardRuntime Runtime(string home, string key, string? checkout = null)
     {
@@ -37,8 +38,15 @@ internal static class CardStore
     }
     private static string LeasePath(string jobDirectory) => Path.Combine(jobDirectory, "runner.lock");
 
-    internal static Task<FileStream> LeaseAfterStopAsync(string jobDirectory, CancellationToken token) =>
-        ExclusiveFile.OpenAsync(LeasePath(jobDirectory), TimeSpan.FromSeconds(5), token);
+    // A decision can become available before the outgoing navigator releases runner.lock.
+    // Only guarded decisions may wait. Callers must revalidate under the lease before acting.
+    internal static async Task<FileStream> DecisionLeaseAsync(string jobDirectory, CardGuard? guard,
+        CancellationToken token, CancellationToken admission = default)
+    {
+        if (guard == null) return RunnerLease(jobDirectory);
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(token, admission);
+        return await ExclusiveFile.OpenAsync(LeasePath(jobDirectory), TimeSpan.FromSeconds(5), waiting.Token);
+    }
 
     /// <summary>The lease a runner holds on a card for as long as it works on it. A process crash
     /// releases it, and two runners can never advance the same visit.</summary>

@@ -27,13 +27,31 @@ public static class WorkspaceRepos
 {
     private const string FileName = "repos.json";
 
+    private static long _changes;
+    internal static long Changes => Volatile.Read(ref _changes);
+
+    // In-process readers can arrive before the filesystem watcher reports the rename.
+    private static void Save(WorkspaceInfo workspace, IEnumerable<WorkspaceRepo> repositories)
+    {
+        AtomicFile.Write(Path.Combine(workspace.Folder, FileName), JsonSerializer.Serialize(repositories, BoardJson.Options));
+        Interlocked.Increment(ref _changes);
+    }
+
+    private static IReadOnlyList<WorkspaceRepo> ReadList(string file)
+    {
+        var repos = JsonSerializer.Deserialize<List<WorkspaceRepo>>(BoardDefinition.ReadText(file), BoardJson.Options);
+        if (repos == null || repos.Any(repo => repo?.Path == null || string.IsNullOrWhiteSpace(repo.Identity)))
+            throw new JsonException("Expected a list of repositories with identities and checkout paths.");
+        return repos;
+    }
+
     public static IReadOnlyList<WorkspaceRepo> Of(WorkspaceInfo workspace)
     {
         if (workspace.RepositoryRoot is { } root) return [WorkspaceRepo.At(root)];
         var file = Path.Combine(workspace.Folder, FileName);
         if (!File.Exists(file)) return [];
         // A workspace removed while it is read has no repositories.
-        try { return JsonSerializer.Deserialize<List<WorkspaceRepo>>(BoardDefinition.ReadText(file), BoardJson.Options) ?? []; }
+        try { return ReadList(file); }
         catch (Exception e) when (e is JsonException or IOException) { return []; }
     }
 
@@ -44,7 +62,7 @@ public static class WorkspaceRepos
     {
         if (workspace.RepositoryRoot is { } root) return [WorkspaceRepo.At(root)];
         var file = Path.Combine(workspace.Folder, FileName);
-        try { return JsonSerializer.Deserialize<List<WorkspaceRepo>>(BoardDefinition.ReadText(file), BoardJson.Options) ?? []; }
+        try { return ReadList(file); }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return []; }
         catch (JsonException e)
         {
@@ -54,7 +72,12 @@ public static class WorkspaceRepos
 
     /// <summary>Record the checkout at <paramref name="root"/>. A second clone of the same repository
     /// replaces the first: the workspace's cards for it then work in the one used last.</summary>
-    public static WorkspaceRepo Add(WorkspaceInfo workspace, string root)
+    public static WorkspaceRepo Add(WorkspaceInfo workspace, string root) => Link(workspace, root, transfer: false);
+
+    /// <summary>Transfer the checkout from any other workspace.</summary>
+    public static WorkspaceRepo Assign(WorkspaceInfo workspace, string root) => Link(workspace, root, transfer: true);
+
+    private static WorkspaceRepo Link(WorkspaceInfo workspace, string root, bool transfer)
     {
         // A process started inside a card's worktree shares the repository's address. Listing it would
         // replace the real checkout, and the card's next step would look for its worktree somewhere else.
@@ -71,12 +94,50 @@ public static class WorkspaceRepos
             if (WorkspaceOf(repo.Path) is { RepositoryRoot: not null })
                 throw new InvalidOperationException("This checkout belongs to a repository workspace. Disconnect it first.");
             var repos = Known(workspace);
-            if (repos.Contains(repo)) return repo;
-            // A repository whose folder is away for the moment (an unmounted drive) stays on the list.
-            var kept = repos.Where(r => r.Identity != repo.Identity && !SamePath(r.Path, repo.Path));
-            AtomicFile.Write(Path.Combine(workspace.Folder, FileName),
-                JsonSerializer.Serialize(kept.Append(repo).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase), BoardJson.Options));
+            if (transfer) Transfer(workspace, repo, repos);
+            else AddCheckout(workspace, repo, repos);
             return repo;
+        }
+    }
+
+    private static void AddCheckout(WorkspaceInfo workspace, WorkspaceRepo repo, IReadOnlyList<WorkspaceRepo> repos)
+    {
+        if (repos.Contains(repo)) return;
+        // A repository whose folder is away for the moment (an unmounted drive) stays on the list.
+        var kept = repos.Where(r => r.Identity != repo.Identity && !SamePath(r.Path, repo.Path));
+        Save(workspace, kept.Append(repo).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase));
+    }
+
+    // Validate all lists before the first removal. Keep the originals under the same
+    // workspace lock so a failed destination write can restore the old links.
+    private static void Transfer(WorkspaceInfo target, WorkspaceRepo repo, IReadOnlyList<WorkspaceRepo> repos)
+    {
+        var sources = Workspaces.All().Where(w => w.Id != target.Id)
+            .Select(w => (Workspace: w, Repos: Known(w)))
+            .Where(s => s.Repos.Any(r => SamePath(r.Path, repo.Path))).ToList();
+        if (sources.Any(s => s.Workspace.RepositoryRoot != null))
+            throw new InvalidOperationException("This checkout belongs to a repository workspace. Disconnect it first.");
+        var removed = 0;
+        try
+        {
+            foreach (var source in sources)
+            {
+                Save(source.Workspace, source.Repos.Where(r => !SamePath(r.Path, repo.Path)));
+                removed++;
+            }
+            AddCheckout(target, repo, repos);
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            List<Exception> errors = [failure];
+            foreach (var source in sources.Take(removed))
+            {
+                try { Save(source.Workspace, source.Repos); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { errors.Add(error); }
+            }
+            if (errors.Count > 1)
+                throw new IOException("Repository transfer failed and previous links could not all be restored.", new AggregateException(errors));
+            throw;
         }
     }
 
@@ -88,8 +149,7 @@ public static class WorkspaceRepos
         var repos = Known(workspace);
         if (repos.FirstOrDefault(r => r.Identity == identity) is { } existing) return existing;
         var repo = new WorkspaceRepo(identity, identity.Replace('\\', '/').Split('/')[^1], "");
-        AtomicFile.Write(Path.Combine(workspace.Folder, FileName),
-            JsonSerializer.Serialize(repos.Append(repo).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase), BoardJson.Options));
+        Save(workspace, repos.Append(repo).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase));
         return repo;
     }
 
@@ -98,23 +158,7 @@ public static class WorkspaceRepos
         using var hold = Workspaces.Exclusive();
         var repos = Known(workspace);
         if (!repos.Any(r => r.RunnerOnly && r.Identity == identity)) return;
-        AtomicFile.Write(Path.Combine(workspace.Folder, FileName),
-            JsonSerializer.Serialize(repos.Where(r => !r.RunnerOnly || r.Identity != identity), BoardJson.Options));
-    }
-
-    /// <summary>Give the checkout at <paramref name="root"/> to <paramref name="workspace"/>, taking it off any
-    /// other workspace: a checkout belongs to one workspace.</summary>
-    public static WorkspaceRepo Assign(WorkspaceInfo workspace, string root)
-    {
-        var path = WorkspaceRepo.At(root).Path;
-        using (Workspaces.Exclusive())
-        {
-            if (workspace.RepositoryRoot != null) return Add(workspace, path);
-            if (WorkspaceOf(path) is { RepositoryRoot: not null })
-                throw new InvalidOperationException("This checkout belongs to a repository workspace. Disconnect it first.");
-            foreach (var other in Workspaces.All().Where(w => w.Id != workspace.Id)) Remove(other, path);
-            return Add(workspace, path);
-        }
+        Save(workspace, repos.Where(r => !r.RunnerOnly || r.Identity != identity));
     }
 
     /// <summary>Take the checkout at <paramref name="root"/> off <paramref name="workspace"/>. Its cards stay on the boards.</summary>
@@ -126,8 +170,7 @@ public static class WorkspaceRepos
             var repos = Known(workspace);
             if (!repos.Any(r => SamePath(r.Path, path))) return;
             if (workspace.RepositoryRoot != null) throw new InvalidOperationException("Disconnect the workspace to release this checkout.");
-            AtomicFile.Write(Path.Combine(workspace.Folder, FileName),
-                JsonSerializer.Serialize(repos.Where(r => !SamePath(r.Path, path)), BoardJson.Options));
+            Save(workspace, repos.Where(r => !SamePath(r.Path, path)));
         }
     }
 
@@ -190,7 +233,7 @@ public static class WorkspaceRepos
 
         public static WorkspaceInfo? Find(string path, Func<WorkspaceInfo?> read)
         {
-            var stamp = Stamp();
+            var stamp = $"{Changes}:{Stamp()}";
             var known = Volatile.Read(ref _known);
             if (known.Stamp != stamp) Volatile.Write(ref _known, known = new(stamp, new(StringComparer.Ordinal)));
             lock (known.Workspaces)

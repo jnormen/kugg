@@ -1640,6 +1640,20 @@ body.settings-open > header > :is(.repo-select,#new-card) {display:none}
 .star-field {grid-column:1/-1}
 @media (max-width:740px) {
   body > header {column-gap:9px}
+  /* Keep the actions below the header still when New card arrives during a click. */
+  body.monitor-open > header:has(.workspace-path:not([hidden])) {
+    display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;
+    > .brand {grid-area:1/1}
+    > .spacer {display:none}
+    > .conn {grid-area:1/2}
+    > #arcade {grid-area:1/3}
+    > #notify {grid-area:1/4}
+    > .workspace-path {grid-area:2/1/3/-1;min-height:32px}
+    &:has(#new-card:not([hidden])) > .workspace-path {grid-column-end:2}
+    > #new-card {grid-area:2/2/3/-1;justify-self:end}
+    > :is(.repo-select,#sync-status) {grid-column:1/-1;min-width:0}
+    > .repo-select select {flex:1;min-width:0}
+  }
   .star-space {grid-template-columns:minmax(0,1fr);grid-template-rows:clamp(76px,15dvh,116px) auto 1fr}
 }
 @media (min-aspect-ratio: 19/10), (orientation:landscape) and (max-height:520px) {

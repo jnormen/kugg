@@ -336,9 +336,9 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await using var ws = await WorkflowWorkspace.CreateAsync();
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
-        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-workspaces");
         var edit = page.Locator("[data-ws-rename]");
-        await edit.ClickAsync();
+        await LiveChecks.ClickDuringBoardLoadAsync(page, edit,
+            () => page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-workspaces"), page.Locator("[data-edit-board]"));
         var form = page.Locator("dialog[open]");
         var template = form.Locator("[name=template]");
         await Expect(template).ToHaveValueAsync("dark-factory");

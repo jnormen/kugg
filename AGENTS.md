@@ -85,6 +85,11 @@ templates and diagrams. Wait for exit code zero and check both project summaries
 If it fails, fix the cause and rerun. If blocked, report the blocker and do not
 claim readiness. Never narrow the CI selection to make a run pass.
 
+Investigate intermittent failures before retrying. Capture the failing state,
+fix the cause and add a regression check that exercises that state. A green
+rerun alone does not resolve a failure. Address confirmed review findings in
+the same change and verify the corrections.
+
 When changing CI or its scripts, exercise the affected branch on the runner's
 OS with the triggering environment. For Linux Chrome discovery, include two
 PATH entries that resolve to the same executable.

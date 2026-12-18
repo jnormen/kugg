@@ -81,7 +81,10 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
         }
         var actor = SharedIdentity.Starter(request.HttpContext);
         var refused = await runs.LaunchAsync(accepted => Cards.ExecuteAsync(
-            BuildReplyRequest(board, reply, withoutText, accepted) with { Steps = executor, AnsweredBy = actor }, runs.Output, runs.ReportFailure, runs.Token));
+            BuildReplyRequest(board, reply, withoutText, accepted) with
+            {
+                Steps = executor, AnsweredBy = actor, AdmissionToken = request.HttpContext.RequestAborted,
+            }, runs.Output, runs.ReportFailure, runs.Token));
         return AnswerResponse(refused, reply.Consult);
     }
 

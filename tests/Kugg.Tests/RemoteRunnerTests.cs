@@ -510,7 +510,8 @@ public sealed partial class RemoteRunnerTests
         var idle = await sut.RunOnceAsync(0, TestContext.Current.CancellationToken);
         var answered = await dashboard.Client.CallToolAsync("answer_card",
             new Dictionary<string, object?> { ["board"] = sample.BoardId, ["card"] = card, ["answer"] = answer }, cancellationToken: TestContext.Current.CancellationToken);
-        await sut.RunOnceAsync(20, TestContext.Current.CancellationToken);
+        Assert.True(answered.IsError != true, System.Text.Json.JsonSerializer.Serialize(answered.Content));
+        Assert.True(await sut.RunOnceAsync(20, TestContext.Current.CancellationToken));
         var job = await UntilAsync(sample, card, j => j.Ended != null);
 
         // Assert
@@ -520,7 +521,6 @@ public sealed partial class RemoteRunnerTests
         Assert.Equal(answer, File.ReadAllText(Assert.Single(Directory.GetFiles(directory, "response-*.md"))));
         Assert.Equal(report, job.Note?.Trim());
         Assert.False(idle);
-        Assert.True(answered.IsError != true);
         Assert.Equal("done", job.Stage);
     }
 

@@ -67,6 +67,26 @@ internal sealed partial class LiveChecks(IPage page, HttpClient http)
         return response.StatusCode;
     }
 
+    // Make the initial board response arrive between pointer down and pointer up.
+    internal static async Task ClickDuringBoardLoadAsync(IPage page, ILocator button, Func<Task> navigate, ILocator loaded)
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await page.RouteAsync("**/api/boards*", async route =>
+        {
+            await release.Task;
+            await route.ContinueAsync();
+        });
+        try
+        {
+            await navigate();
+            await button.HoverAsync();
+            await page.Mouse.DownAsync();
+        }
+        finally { release.TrySetResult(); }
+        await Expect(loaded).ToBeVisibleAsync();
+        await page.Mouse.UpAsync();
+    }
+
     internal static async Task ConfirmDialogAsync(IPage page)
     {
         var confirm = page.Locator("dialog[open] [value=yes]");

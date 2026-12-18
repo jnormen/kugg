@@ -4,6 +4,34 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Resume, advice and cancellation could fail during handoff
+
+The manual stability probe held runner.lock after a card had become idle. Resume, Get advice and Cancel returned HTTP 409 even though the previous owner was gone. Wait briefly for a guarded action, check the board and visit again under the lock and reject a changed interruption. A consultation leaves the question open, so check the observed revision before starting another paid request. Exercise the handoff with the real lock held for each action.
+
+## An arriving board list discarded an Edit workspace click
+
+The workspace loaded first. The initial board response replaced the entire overview, including the button under the pointer. Render the board list independently and start the entrance animation with the overview. Hold the board response until pointer down and verify the edit dialog opens on pointer up.
+
+## History moved during a click on a narrow screen
+
+The agent list loaded before the board. When New card appeared, the header wrapped and moved History between pointer down and pointer up. Give the workspace path and New card a stable row on narrow screens. Release the board response during the click and verify the suggestion opens. Check that the board selector fills its box when the workspace has several boards.
+
+## Moving a checkout could lose the old link
+
+Review tests showed that moving a repository detached it before checking the destination list. JSON null also passed as an empty list. Validate all lists before changing membership and restore earlier links if the destination write fails. Exercise malformed JSON, null entries and a failed write with the original checkout intact.
+
+## A wait_card test lost the final progress notification
+
+The summary reached the MCP response but the test sometimes missed its notification. The client can finish a response and unregister its per-call progress handler while dispatching notifications. Under concurrent calls a session subscription saw all 1,000 summaries on each platform while the per-call handlers missed some. Keep the subscription until the assertions finish and match each notification to its request token. Require the summary in both the notification and the result.
+
+## Answering a new question could time out on the runner
+
+The question was readable before the previous run released its exclusive lease. The runner test continued polling after a refused answer and hid the immediate error. Let a guarded answer wait for the lease, recheck the visit under it and honour disconnection while waiting. Assert acceptance before polling for the next run.
+
+## A linked repository was missing from the next board read
+
+The browser fixture received success from the repository endpoint and then read a cached board without the link. Repository writes relied on asynchronous filesystem notifications. Advance the local revision after successful saves and test both adding and removing links with a frozen clock and no watcher.
+
 ## Cancelling a stopped card could still report a busy runner
 
 The pre-push suite caught `stop_card` refusing cancellation after `get_card` reported `live=false`. The navigator saved the cleared owner before disposing its exclusive lease. Wait briefly for that lease on a guarded cancellation after a stop. Recheck the original decision under the lock and abandon a disconnected request. Reproduce the gap by holding the lease after clearing the owner.

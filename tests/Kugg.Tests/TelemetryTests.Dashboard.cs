@@ -150,6 +150,33 @@ public sealed partial class TelemetryTests
     }
 
     [Fact]
+    public async Task RepositoryChangesAreVisibleBeforeTheFileWatcherAndCacheExpiry()
+    {
+        using var sample = await SampleRepository.CreateAsync(("fold", "done"));
+        var index = new BoardIndex(sample.Repo, () => [], () => [sample.Workspace]);
+        using var boards = new BoardsApi(new DashboardContext("http://localhost/", sample.Repo, index), runners: true, clock: new SnapshotClock());
+        using var changes = new BoardChanges(null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoardChanges>.Instance);
+        async Task<string[]> Repositories()
+        {
+            var snapshot = await boards.SnapshotAsync(changes.Revision, changes, TestContext.Current.CancellationToken);
+            using var json = JsonDocument.Parse(snapshot.Item3);
+            var board = Assert.Single(json.RootElement.GetProperty("repos").EnumerateArray());
+            return board.GetProperty("repositories").EnumerateArray().Select(r => r.GetProperty("identity").GetString()!).ToArray();
+        }
+
+        var original = Assert.Single(await Repositories());
+        var path = Directory.CreateDirectory(Path.Combine(sample.Root, "second")).FullName;
+        var linked = WorkspaceRepos.Add(sample.Workspace, path);
+        Assert.Contains(linked.Identity, await Repositories());
+        WorkspaceRepos.Remove(sample.Workspace, path);
+        Assert.Equal(original, Assert.Single(await Repositories()));
+        var remote = WorkspaceRepos.AttachRunner(sample.Workspace, "example.org/team/project");
+        Assert.Contains(remote.Identity, await Repositories());
+        WorkspaceRepos.DetachRunner(sample.Workspace, remote.Identity);
+        Assert.Equal(original, Assert.Single(await Repositories()));
+    }
+
+    [Fact]
     public async Task LargeBoardBroadcastReconnectAndOldRevisionUseTheLatestScopeSnapshot()
     {
         BoardInstaller.Create(_root, "sample");
@@ -160,7 +187,7 @@ public sealed partial class TelemetryTests
         }));
         var clock = new SnapshotClock();
         using var boards = new BoardsApi(new DashboardContext("http://localhost/", _root, new BoardIndex(_root, () => [])), clock: clock);
-        using var changes = new BoardChanges(null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoardChanges>.Instance);
+        using var changes = new BoardChanges(null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoardChanges>.Instance, localVersion: () => 0);
         var token = TestContext.Current.CancellationToken;
         var first = (await boards.SnapshotAsync(changes.Revision, changes, token)).Item3;
         Assert.True(first.Length > 4 * 1024 * 1024);

@@ -33,7 +33,7 @@ internal sealed record CardAction(string Id, string Label)
     }
 
     /// <summary>True when what runs on the card is only advice on the question it waits on.</summary>
-    private static bool Consulting(Card job) =>
+    internal static bool Consulting(Card job) =>
         job.Stage == Stage.NeedsHuman && job.Running.Count > 0 && job.Running.Keys.All(name => name.StartsWith("consult-", StringComparison.Ordinal));
 
     internal void Require(Card job)

@@ -275,9 +275,11 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
 
         var (copy, shared, original) = RecordSuggestion(ws);
 
-        await page.ReloadAsync();
-        await Expect(row).ToContainTextAsync("Suggestion to review");
-        await VisibleAction(page, "history").ClickAsync();
+        await LiveChecks.ClickDuringBoardLoadAsync(page, row.Locator("[data-agent-action=history]"), async () =>
+        {
+            await page.ReloadAsync();
+            await Expect(row).ToContainTextAsync("Suggestion to review");
+        }, page.Locator("#new-card"));
         var suggestion = page.Locator(".ag-dialog .ag-proposal");
         await Expect(suggestion).ToContainTextAsync("Suggestion for workflow/intake");
         await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Not applied");

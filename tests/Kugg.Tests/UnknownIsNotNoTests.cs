@@ -142,6 +142,41 @@ public sealed class UnknownIsNotNoTests : IDisposable
         Assert.True((await _git.RunAsync(repo, "show-ref --verify refs/heads/work/one", token)).Succeeded);
     }
 
+    [Theory]
+    [InlineData("[{ damaged")]
+    [InlineData("null")]
+    [InlineData("[null]")]
+    public void AssignKeepsTheOriginalLinkWhenTheDestinationListCannotBeRead(string invalid)
+    {
+        var source = TestWorkspace.Join(Directory.CreateDirectory(Path.Combine(_root, "checkout")).FullName);
+        var destination = new WorkspaceInfo("other", "Other", Directory.CreateDirectory(Path.Combine(_root, "other")).FullName);
+        var path = Assert.Single(WorkspaceRepos.Of(source)).Path;
+        var list = Path.Combine(destination.Folder, "repos.json");
+        File.WriteAllText(list, invalid);
+        try
+        {
+            Assert.Throws<InvalidDataException>(() => WorkspaceRepos.Assign(destination, path));
+            Assert.Equal(path, Assert.Single(WorkspaceRepos.Of(source)).Path);
+            Assert.Equal(invalid, File.ReadAllText(list));
+        }
+        finally { TestWorkspace.DeleteCheckout(path); }
+    }
+
+    [Fact]
+    public void AssignRestoresTheOriginalLinkIfTheDestinationWriteFails()
+    {
+        var path = Directory.CreateDirectory(Path.Combine(_root, "checkout")).FullName;
+        var source = TestWorkspace.Join(path);
+        var missing = new WorkspaceInfo("other", "Other", Path.Combine(_root, "missing"));
+        try
+        {
+            Assert.Throws<DirectoryNotFoundException>(() => WorkspaceRepos.Assign(missing, path));
+            Assert.Equal(path, Assert.Single(WorkspaceRepos.Of(source)).Path);
+            Assert.Equal(source.Id, WorkspaceRepos.WorkspaceOf(path)?.Id);
+        }
+        finally { TestWorkspace.DeleteCheckout(path); }
+    }
+
     [Fact]
     public void Add_ThrowsAndLeavesTheList_When_TheListCannotBeRead()
     {

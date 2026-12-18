@@ -206,6 +206,8 @@ Kugg's own test suite exercises Enterprise, Dark Factory and a custom board with
 
 Use the seed printed on failure and one round to replay the generated choices. The seed controls the scenario, while the operating system schedules competing requests. The round limit is 100. The separate storage outage cases run with `RunnerQueueTests` in the full suite.
 
+The [manual stability campaign](tools/stability/README.md) runs only on request. Use `python3 -B tools/stability/run.py` to exercise concurrent cards, server loss, stale decisions, human approval and competing Git branches in temporary repositories. Add `--live` only for an optional Codex decision probe.
+
 The [manual factory evaluation](tools/Kugg.Evaluation/README.md) exercises Acceptance, Verify, Test Review, Code Review and a complete local card on synthetic Git repositories. It supports generated counterexamples, offline replay and paired skill comparisons. Use `--compare-skill` to compare matching saved runs or `--blind-skill` to read paired reports without the assignment labels. Run `dotnet run --project tools/Kugg.Evaluation -c Release -- --cases all --template all` for offline controls. Model calls require an explicit live run and a call limit.
 
 Run `./tools/pre-push` to check the committed HEAD in a temporary directory. It runs the Release build, full platform browser and core suites, installs both local packages and checks the NuGet index generation. The test factory starts with an empty agent library already present.
