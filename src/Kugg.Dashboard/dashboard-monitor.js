@@ -398,14 +398,15 @@ function renderMonitor(jobs) {
   if(scroll && host.querySelector('.monitor-scroll')) host.querySelector('.monitor-scroll').scrollLeft=scroll
   const tabs=host.querySelector('.insights-tabs')
   if(tabs && tabScroll) tabs.scrollLeft=tabScroll
-  // The control that had the focus gets it back after the redraw: a job's link, or the filter chip pressed.
-  const replacement=button=>button?.matches('[data-jobs-filter]') ? host.querySelector('[data-jobs-filter="'+button.dataset.jobsFilter+'"]')
-    : button?.matches('[data-jobs-all]') ? host.querySelector('[data-jobs-all]')
-    : button?.matches('[data-insights-tab]') ? host.querySelector('[data-insights-tab="'+button.dataset.insightsTab+'"]')
-    : button?.matches('.monitor-open-job') && [...host.querySelectorAll('.monitor-open-job')].find(b=>
-    b.dataset.repo===button.dataset.repo && b.dataset.job===button.dataset.job)
+  // Match the action as well as the card. A row can have several buttons for the same job.
+  function replacement(control) {
+    const identity = [...control.attributes].filter(a => a.name.startsWith('data-') || a.name === 'href')
+    if (!identity.length) return null
+    const selector = control.matches('.monitor-open-job') ? '.monitor-open-job' : control.localName
+    return host.querySelector(selector + identity.map(a => '[' + a.name + '="' + CSS.escape(a.value) + '"]').join(''))
+  }
   if(focused) (replacement(focused)||host.querySelector('.monitor-more'))?.focus({preventScroll:true})
-  if(opener && !opener.isConnected && replacement(opener)) open.returnFocus=replacement(opener)
+  if(opener && !opener.isConnected) open.returnFocus=replacement(opener) || opener
 }
 
 function jobLink({job,repo},text='#'+job.id.split('-')[0]+' · '+job.title) {
@@ -976,7 +977,7 @@ function workspaceRow(ws,view) {
       <a class="btn" href="${workspaceLink(ws.id)}">${actionIcon('jobs')} Jobs</a>
       <a class="btn" href="${workspaceLink(ws.id,'boards')}">${icon('board')} Boards</a>
       ${workspaceRemoveButton(ws,true)}
-    </div>${workspaceProblem(ws)}</section>`
+    </div><small role="status"></small>${workspaceProblem(ws)}</section>`
 }
 
 async function removeBoard(board, ws) {
@@ -1158,15 +1159,19 @@ function bindOrderedRows(rows,handle,save,focusTarget) {
     if(saving || !target || target===row) return
     saving=true
     const focused=row.contains(document.activeElement)
+    const status=row.querySelector('[role=status]')
+    status.textContent=''
     try {
       await save(row,target,after)
-      if(focused) focusTarget(row)?.focus()
     } catch(error) {
       const next=rows[rows.indexOf(row)+1]
       if(next) next.before(row)
       else rows.at(-2).after(row)
-      row.querySelector('[role=status]').textContent=error.message
-    } finally {saving=false}
+      status.textContent=error.message
+    } finally {
+      saving=false
+      if(focused) focusTarget(row)?.focus()
+    }
   }
   function finish(commit) {
     if(!lifted) return

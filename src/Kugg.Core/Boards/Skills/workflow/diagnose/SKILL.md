@@ -13,6 +13,13 @@ Read `{{card}}`, the intake and classification reports, owner answers, `{{config
 Use the isolated worktree. Keep repository files unchanged. Record the baseline commit and distinguish
 observations from hypotheses.
 
+- For each suspected cause, identify a credible alternative, such as a faulty fixture or a different
+  owner of the state. Check both explanations against every known observation, including successes.
+  Reject a contradiction or state the unverified condition needed to explain it. Never assume that
+  condition just to save a theory. Predict what would overturn the leading explanation. Run the
+  smallest distinguishing check or inspect decisive evidence. Record both predictions, the actual
+  result and which explanation it rules out. If the evidence refutes the report, say so. If causes
+  remain indistinguishable, name the missing observation and avoid assigning an unsupported cause.
 - For a bug, reproduce the smallest failing case. Capture the trigger, observed result and expected behaviour
   from an existing contract or owner decision. For a failing test, record its case, input, assertion and original
   failure. Use the independent expectation to distinguish a product defect from a faulty test or environment.

@@ -6,6 +6,40 @@ namespace Kugg.Tests;
 public sealed class CardWaitStreamTests
 {
     [Fact]
+    public void RepeatedPulseDoesNotReintroduceAnEvictedPrefix()
+    {
+        var card = new Card { Id = "001", Title = "Music", Branch = "song", Base = "main" };
+        for (var i = 0; i < Card.MaxEvents; i++) card.Log($"event {i}");
+        var pulse = card.Events.ToList();
+        card.Log("server");
+        pulse.Add(new(DateTimeOffset.Now, "worker"));
+        card.MergeEvents(pulse);
+        card.MergeEvents(pulse);
+        Assert.Equal(Card.MaxEvents + 2, card.EventCount);
+        Assert.Equal(["server", "worker"], card.Events.TakeLast(2).Select(e => e.Text));
+    }
+
+    [Fact]
+    public async Task ResumedWatchFollowsEvictedHistoryAndReportsGaps()
+    {
+        var card = new Card { Id = "001", Title = "Music", Branch = "song", Base = "main", Stage = "compose" };
+        for (var i = 0; i < Card.MaxEvents; i++) card.Log("first");
+        var stream = new CardWaitStream(0, Card.MaxEvents);
+        Assert.Empty(stream.CollectDelta(card, "", false));
+        card.Log("encore");
+        Assert.Contains("encore", Assert.Single(stream.CollectDelta(card, "", false)));
+        var json = System.Text.Json.JsonSerializer.Serialize(card);
+        var saved = System.Text.Json.JsonSerializer.Deserialize<Card>(json)!;
+        saved.Log("curtain");
+        var turn = await McpCardWatcher.WatchAsync(() => new(saved, "", new("sample", saved.Id, saved.Stage, "done", "", "")),
+            TimeSpan.Zero, new(1, 0, Card.MaxEvents + 1, true, null), TestContext.Current.CancellationToken);
+        Assert.Equal(Card.MaxEvents + 2, turn.EventCount);
+        Assert.Contains("curtain", Assert.Single(turn.Progress));
+        Assert.Empty(new CardWaitStream(0, turn.EventCount).CollectDelta(saved, "", false));
+        Assert.Equal(Card.MaxEvents + 1, new CardWaitStream(0, 0).CollectDelta(saved, "", false).Count);
+    }
+
+    [Fact]
     public async Task WaitCursorAdvancesOnlyWhenTheMemberResultAndReceiptAreAvailable()
     {
         var folder = Directory.CreateTempSubdirectory("kugg-cursor-");

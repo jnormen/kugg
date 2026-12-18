@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Diagnostics.CodeAnalysis;
 using Kugg.Boards;
 
 namespace Kugg.Engine;
@@ -18,10 +19,13 @@ internal sealed record RunnerOptimization(string Repository, string Source, stri
     internal static bool Installed => File.Exists(Python) && File.Exists(Path.Combine(Env, ".ready"));
     internal static bool Enabled => Environment.GetEnvironmentVariable("KUGG_RUNNER_SKILLOPT") == "1" && Installed;
 
+    // Transcript formats accepted by SkillOpt are independent of which CLI runs the optimizer.
+    internal static bool SupportsSource([NotNullWhen(true)] string? source) => source is "claude" or "codex";
+
     internal async Task<OptimizationResult> EvaluateAsync(string checkout, string cli, string model, string instructions, CancellationToken token)
     {
         if (!Installed) throw new InvalidOperationException("Install SkillOpt on the execution host first.");
-        if (!AgentCli.Supported.Contains(cli) || !BoardDefinition.ModelId(model) || Source is not ("claude" or "codex") ||
+        if (!AgentCli.Supported.Contains(cli) || !BoardDefinition.ModelId(model) || !SupportsSource(Source) ||
             !SkillCatalog.IsSkillId(Skill) || ConfinedFile.ResolveTarget(checkout, "CLAUDE.md") == null)
             throw new InvalidDataException("Invalid SkillOpt input.");
         var runner = new ProcessRunner();

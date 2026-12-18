@@ -73,16 +73,16 @@ internal sealed class BoardIndex(string homeRepo, Func<IReadOnlyList<RegisteredR
     public static ILookup<string, StoredCard> CardsByBoard(IEnumerable<BoardSource> boards, IDictionary<string, string> errors) =>
         boards.SelectMany(source =>
         {
-            var store = source.Open();
             try
             {
+                var store = source.Open();
                 return store.Board.Read().Jobs.Select(job =>
                 {
                     var boardId = source.IdOf(job.Workflow?.CurrentWorkspace ?? source.BoardKey);
                     return (BoardId: boardId, Card: new StoredCard(source, store, job));
                 });
             }
-            catch (Exception e) when (e is JsonException or IOException)
+            catch (Exception e) when (e is JsonException or IOException or InvalidDataException or UnauthorizedAccessException)
             {
                 errors[source.Id] = $"Could not read the board: {e.Message}";
                 return [];
@@ -96,13 +96,13 @@ internal sealed class BoardIndex(string homeRepo, Func<IReadOnlyList<RegisteredR
         foreach (var source in boards)
         {
             token.ThrowIfCancellationRequested();
-            var store = source.Open();
             try
             {
+                var store = source.Open();
                 var state = await store.Board.ReadAsync(token);
                 cards.AddRange(state.Jobs.Select(job => new StoredCard(source, store, job)));
             }
-            catch (Exception e) when (e is JsonException or IOException)
+            catch (Exception e) when (e is JsonException or IOException or InvalidDataException or UnauthorizedAccessException)
             {
                 errors[source.Id] = $"Could not read the board: {e.Message}";
             }

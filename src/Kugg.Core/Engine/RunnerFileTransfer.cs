@@ -16,8 +16,9 @@ internal static class RunnerFileTransfer
             IgnoreInaccessible = false,
         };
         var hashes = new Dictionary<string, string>();
-        foreach (var file in Directory.EnumerateFiles(folder, "*", options).Where(IsTransferableFile))
+        foreach (var file in Directory.EnumerateFiles(folder, "*", options))
         {
+            if (ConfinedFile.IsReservedCardFile(folder, file)) continue;
             if (hashes.Count == RunnerLimits.MaxFiles)
                 throw new InvalidDataException($"Card folder exceeds the limit of {RunnerLimits.MaxFiles} files.");
             hashes.Add(file, Fingerprint(file));
@@ -36,7 +37,9 @@ internal static class RunnerFileTransfer
             budget.Charge(0);
             files.Add(new(RunnerFile.Card, RelativePath(folder, removed), "", Deleted: true));
         }
-        foreach (var (file, hash) in current.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        foreach (var (file, hash) in current
+                     .OrderBy(entry => RelativePath(folder, entry.Key).StartsWith("logs/", StringComparison.Ordinal))
+                     .ThenBy(entry => entry.Key, StringComparer.Ordinal))
         {
             if (before.TryGetValue(file, out var known) && known == hash) continue;
             if (TryReadTransferFile(folder, file, budget) is { } transfer)
@@ -49,6 +52,7 @@ internal static class RunnerFileTransfer
     {
         var relative = RelativePath(folder, file);
         using var stream = File.OpenRead(file);
+        if (relative.StartsWith("logs/", StringComparison.Ordinal) && !budget.Fits(stream.Length)) return null;
         if (stream.Length > RunnerLimits.MaxFileBytes)
         {
             if (relative.StartsWith("logs/", StringComparison.Ordinal)) return null;
@@ -65,7 +69,4 @@ internal static class RunnerFileTransfer
 
     private static string RelativePath(string folder, string file) =>
         Path.GetRelativePath(folder, file).Replace(Path.DirectorySeparatorChar, '/');
-
-    private static bool IsTransferableFile(string file) =>
-        Path.GetFileName(file) is not (RunnerLimits.LockFileName or CardRunner.StopRequest.FileName or RunnerAuthorization.FileName);
 }

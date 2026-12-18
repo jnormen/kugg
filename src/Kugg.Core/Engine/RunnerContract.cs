@@ -53,6 +53,11 @@ internal sealed record StepAssignment(string Assignment, string WorkspaceId, str
 /// <param name="LeaseId">The lease of the runner that has it, or null while it waits for one.</param>
 public sealed record StepLease(string Id, string Step, int Visit, int Attempt, string? LeaseId)
 {
+    /// <summary>A stopped delivery must be reconciled before the step can be changed.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PublicationPending { get; init; }
+    /// <summary>Identifies the saved file journal without authorizing the old writer.</summary>
+    public string? DeliveryLeaseId { get; init; }
     public bool ExclusiveTarget { get; init; }
     /// <summary>Before the first grant, an optional choice for this attempt. After grant, the current runner for diagnostics only.</summary>
     public string? RunnerId { get; init; }
@@ -90,8 +95,19 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
     IReadOnlyDictionary<string, string>? CheckoutOwners = null, CheckoutResult? CheckoutResult = null,
     int? ProtocolVersion = null, int? Capacity = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool SkillOpt = false)
+    bool SkillOpt = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    Guid? PollId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool AcceptPendingCleanup = false)
 {
+    // A take advertises support. Only a separate, leased pulse after the
+    // worktree has been reset acknowledges an owner's discard request.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AcceptDiscard { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Discarded { get; init; }
+
     // Assigned only by the authenticated server. It is never a runner assertion or a report field.
     [System.Text.Json.Serialization.JsonIgnore]
     internal IReadOnlySet<string>? AllowedWorkspaces { get; init; }
@@ -100,7 +116,11 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
 }
 
 /// <summary>The answer to a pulse: <see cref="Stop"/> when the owner stopped the card, so the runner ends the step at once.</summary>
-internal sealed record PulseAnswer([property: System.Text.Json.Serialization.JsonRequired] bool Stop);
+internal sealed record PulseAnswer([property: System.Text.Json.Serialization.JsonRequired] bool Stop)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Discarded { get; init; }
+}
 
 /// <summary>A finished or cancelled card whose remote branch and runner worktree should be cleaned up
 /// by a runner that has a checkout of <paramref name="Repository"/>.</summary>
@@ -111,6 +131,7 @@ internal sealed record BranchCleanup(string Repository, string Branch, string Ba
 
     // A separate personal update can wait for its owner independently of branch cleanup.
     public string? SyncOwner { get; init; }
+    public Guid? PendingAssignment { get; init; }
     // Server-only address for the acknowledgment. Never sent to a runner.
     public string? CardDirectory { get; init; }
 }

@@ -17,7 +17,7 @@ namespace Kugg.Cli.Mcp;
 ///   <item>Resolves the server URL from <c>~/.kugg/config.json</c> (so <c>kugg connect &lt;url&gt;</c>
 ///         instantly switches all AI clients between local and remote Kugg servers).</item>
 ///   <item>When pointing at local Kugg, transparently auto-starts the container and runner on first
-///         request and retries once if the local server was stopped between calls.</item>
+///         request and retries discovery once if the local server stopped between calls.</item>
 ///   <item>Registers the current Git repository in <see cref="RepoRegistry"/> so the local runner
 ///         can pick up cards immediately without manual repo registration.</item>
 ///   <item>Never writes anything except JSON-RPC lines to stdout; diagnostics go to stderr.</item>
@@ -34,10 +34,15 @@ public sealed class McpStdioBridge(
     private const string JsonMediaType = "application/json";
 
     private readonly HttpClient _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromMinutes(6) };
-    private string? _sessionId;
-    private bool _serverEnsured;
-    private string? _activeServer;
-    private bool _runnerEnsured;
+    private Connection? _active;
+
+    private sealed class Connection(string url)
+    {
+        public string Url => url;
+        public volatile string? SessionId;
+        public volatile bool ServerEnsured;
+        public bool RunnerEnsured;
+    }
 
     public static McpStdioBridge CreateDefault(string? explicitUrl = null)
     {
@@ -66,18 +71,45 @@ public sealed class McpStdioBridge(
 
     public async Task<int> RunAsync(TextReader input, TextWriter output, TextWriter error, CancellationToken ct = default)
     {
-        while (!ct.IsCancellationRequested)
+        // Keep reading control messages while a tool (e.g. wait_card) is streaming.
+        // Initialization remains ordered and a slow consumer cannot split a JSON line.
+        var calls = new List<Task>();
+        using var writing = new SemaphoreSlim(1);
+        error = TextWriter.Synchronized(error);
+        async Task WriteAsync(string response)
         {
-            var line = await ReadLineSafeAsync(input, ct);
-            if (line is null) break;
-            if (string.IsNullOrWhiteSpace(line)) continue;
-
-            await ForwardMessageAsync(line, error, async resp =>
+            await writing.WaitAsync(ct);
+            try
             {
-                await output.WriteLineAsync(resp.AsMemory(), ct);
+                await output.WriteLineAsync(response.AsMemory(), ct);
                 await output.FlushAsync(ct);
-            }, ct);
+            }
+            finally { writing.Release(); }
         }
+
+        try
+        {
+            while (await ReadLineSafeAsync(input, ct) is { } line)
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                var request = RequestInfo(line);
+                if (request.Method != "tools/call")
+                {
+                    await ForwardAsync(line, request, error, WriteAsync, ct);
+                    continue;
+                }
+                foreach (var done in calls.Where(t => t.IsCompleted).ToArray())
+                {
+                    calls.Remove(done);
+                    await done;
+                }
+                if (calls.Count >= 32)
+                    await EmitAllAsync(ErrorResponse(request.Id, "Too many concurrent tool calls."), WriteAsync);
+                else
+                    calls.Add(ForwardAsync(line, request, error, WriteAsync, ct));
+            }
+        }
+        finally { await Task.WhenAll(calls); }
         return 0;
     }
 
@@ -92,27 +124,66 @@ public sealed class McpStdioBridge(
         return collected;
     }
 
-    internal async Task ForwardMessageAsync(string rawJson, TextWriter error, Func<string, Task> onMessage, CancellationToken ct)
+    internal Task ForwardMessageAsync(string rawJson, TextWriter error, Func<string, Task> onMessage, CancellationToken ct) =>
+        ForwardAsync(rawJson, RequestInfo(rawJson), error, onMessage, ct);
+
+    private async Task ForwardAsync(string rawJson, Request request, TextWriter error, Func<string, Task> onMessage, CancellationToken ct)
     {
         var serverUrl = resolveServerUrl();
-        if (_activeServer != serverUrl)
-        {
-            _activeServer = serverUrl;
-            _sessionId = null;
-            _serverEnsured = false;
-            _runnerEnsured = false;
-        }
+        if (_active?.Url != serverUrl) _active = new Connection(serverUrl);
+        var connection = _active;
         var isLocal = KuggConfig.IsLocal(serverUrl);
-        var (requestId, resumeHere) = RequestInfo(rawJson);
+        var retryable = request.Method is "initialize" or "tools/list" or "ping";
+        try
+        {
+            await EnsureRunnerAsync(connection, error, ct);
+            for (var attempt = 0; ; attempt++)
+            {
+                if (isLocal && !connection.ServerEnsured)
+                {
+                    connection.ServerEnsured = await ensureLocalServer(serverUrl, ct);
+                    if (!connection.ServerEnsured)
+                    {
+                        await EmitAllAsync(ErrorResponse(request.Id, $"Local Kugg server at {serverUrl} could not be started. Run 'kugg start' to inspect."), onMessage);
+                        return;
+                    }
+                }
+                try
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    timeout.CancelAfter(_http.Timeout);
+                    await SendOnceAsync(connection, rawJson, request.Id, request.ResumeHere, error, onMessage, timeout.Token);
+                    return;
+                }
+                catch (HttpRequestException ex) when (retryable && isLocal && attempt == 0)
+                {
+                    await error.WriteLineAsync($"[kugg mcp] Local server unreachable ({ex.Message}); starting local Kugg server...".AsMemory(), ct);
+                    connection.SessionId = null;
+                    connection.ServerEnsured = false;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            if (ex is HttpRequestException) connection.ServerEnsured = false;
+            await error.WriteLineAsync($"[kugg mcp] Request failed: {ex.Message}".AsMemory(), ct);
+            var hint = isLocal ? "Run 'kugg start' to check the local server." : "Check server connectivity or run 'kugg connect local'.";
+            if (request.Method == "tools/call") hint += " Check the result before retrying. The call may already have succeeded.";
+            await EmitAllAsync(ErrorResponse(request.Id, $"Cannot reach Kugg at {serverUrl}: {ex.Message}. {hint}"), onMessage);
+        }
+    }
 
-        if (runnerEnabled?.Invoke(serverUrl) != true) _runnerEnsured = false;
-        else if (!_runnerEnsured)
+    private async Task EnsureRunnerAsync(Connection connection, TextWriter error, CancellationToken ct)
+    {
+        var serverUrl = connection.Url;
+        if (runnerEnabled?.Invoke(serverUrl) != true) connection.RunnerEnsured = false;
+        else if (!connection.RunnerEnsured)
         {
             try
             {
                 var root = await KuggLocalHost.FindGitRootAsync(Environment.CurrentDirectory, ct);
                 await PersonalRunner.EnsureRemoteAsync(serverUrl, root, ct);
-                _runnerEnsured = true;
+                connection.RunnerEnsured = true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
             {
@@ -121,47 +192,10 @@ public sealed class McpStdioBridge(
             }
         }
 
-        if (isLocal && !_serverEnsured && !await EnsureStartedAsync(serverUrl, ct))
-        {
-            await EmitAllAsync(ErrorResponse(requestId, $"Local Kugg server at {serverUrl} could not be started. Run 'kugg start' to inspect."), onMessage);
-            return;
-        }
-
-        for (var attempt = 0; attempt < 2; attempt++)
-        {
-            try
-            {
-                await SendOnceAsync(serverUrl, rawJson, requestId, resumeHere, error, onMessage, ct);
-                return;
-            }
-            catch (HttpRequestException ex) when (attempt == 0 && isLocal)
-            {
-                await error.WriteLineAsync($"[kugg mcp] Local server unreachable ({ex.Message}); starting local Kugg server...".AsMemory(), ct);
-                _sessionId = null;
-                if (!await EnsureStartedAsync(serverUrl, ct))
-                {
-                    await EmitAllAsync(ErrorResponse(requestId, $"Could not start local Kugg server at {serverUrl}."), onMessage);
-                    return;
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                await error.WriteLineAsync($"[kugg mcp] Request failed: {ex.Message}".AsMemory(), ct);
-                var hint = isLocal ? "Run 'kugg start' to check the local server." : "Check server connectivity or run 'kugg connect local'.";
-                await EmitAllAsync(ErrorResponse(requestId, $"Cannot reach Kugg at {serverUrl}: {ex.Message}. {hint}"), onMessage);
-                return;
-            }
-        }
-    }
-
-    private async Task<bool> EnsureStartedAsync(string serverUrl, CancellationToken ct)
-    {
-        _serverEnsured = await ensureLocalServer(serverUrl, ct);
-        return _serverEnsured;
     }
 
     private async Task SendOnceAsync(
-        string serverUrl,
+        Connection connection,
         string rawJson,
         JsonNode? requestId,
         bool resumeHere,
@@ -169,6 +203,7 @@ public sealed class McpStdioBridge(
         Func<string, Task> onMessage,
         CancellationToken ct)
     {
+        var serverUrl = connection.Url;
         using var req = new HttpRequestMessage(HttpMethod.Post, serverUrl.TrimEnd('/') + "/mcp")
         {
             Content = new StringContent(rawJson, Encoding.UTF8, JsonMediaType),
@@ -176,12 +211,12 @@ public sealed class McpStdioBridge(
         req.Headers.TryAddWithoutValidation("Accept", $"{JsonMediaType}, text/event-stream");
         if (resumeHere && personalHome?.Invoke(serverUrl) is { } home)
             req.Headers.Add(RunnerLimits.RunnerHeader, RunnerLimits.RoutingId(RunnerLimits.HomeOf(home)));
-        if (!string.IsNullOrEmpty(_sessionId))
-            req.Headers.TryAddWithoutValidation("Mcp-Session-Id", _sessionId);
+        if (!string.IsNullOrEmpty(connection.SessionId))
+            req.Headers.TryAddWithoutValidation("Mcp-Session-Id", connection.SessionId);
 
         using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         if (resp.Headers.TryGetValues("Mcp-Session-Id", out var ids))
-            _sessionId = ids.FirstOrDefault() ?? _sessionId;
+            connection.SessionId = ids.FirstOrDefault() ?? connection.SessionId;
 
         if (resp.StatusCode is HttpStatusCode.Accepted or HttpStatusCode.NoContent)
             return;
@@ -238,7 +273,7 @@ public sealed class McpStdioBridge(
         var combined = string.Join("\n", eventData).Trim();
         eventData.Clear();
         if (combined.Length > 0 && (combined.StartsWith('{') || combined.StartsWith('[')))
-            await onMessage(combined);
+            await onMessage(SseJsonParser.ToSingleLine(combined));
     }
 
     private static async Task EmitAllAsync(IReadOnlyList<string> messages, Func<string, Task> onMessage)
@@ -262,17 +297,19 @@ public sealed class McpStdioBridge(
     private static IReadOnlyList<string> ErrorResponse(JsonNode? requestId, string message) =>
         requestId is null ? [] : [BuildErrorJson(requestId, ServerErrorCode, message)];
 
-    private static (JsonNode? Id, bool ResumeHere) RequestInfo(string rawJson)
+    private sealed record Request(JsonNode? Id, string? Method, bool ResumeHere);
+
+    private static Request RequestInfo(string rawJson)
     {
         try
         {
             var node = JsonNode.Parse(rawJson) as JsonObject;
-            return (node?["id"]?.DeepClone(), node?["method"]?.ToString() == "tools/call" &&
+            return new(node?["id"]?.DeepClone(), node?["method"]?.ToString(), node?["method"]?.ToString() == "tools/call" &&
                 node["params"] is JsonObject args && args["name"]?.ToString() == "resume_card_here");
         }
         catch (JsonException)
         {
-            return (null, false);
+            return new(null, null, false);
         }
     }
 

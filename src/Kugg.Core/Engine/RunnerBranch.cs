@@ -9,6 +9,8 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         if (!remotes.Split('\n', StringSplitOptions.TrimEntries).Contains("origin"))
         {
             if (card.PublishedHead != null) throw new IOException("This card needs its published origin.");
+            if (discardUnfinishedWork)
+                await AttachWorktreeAsync(repo, card, card.Base, discardUnfinishedWork, token);
             return null;
         }
         await ValidateBranchesAsync(repo, card, token);
@@ -58,17 +60,25 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
                 throw new IOException("Cannot verify the original recovery commit against the remote.");
             start = recoveryBase;
         }
+        var tree = await AttachWorktreeAsync(repo, card, start, discardUnfinishedWork, token);
+        return await ResolveWorktreeBaseAsync(tree, card, start, allowUnfinishedWork, token);
+    }
+
+    private async Task<string> AttachWorktreeAsync(string repo, Card card, string start, bool discard, CancellationToken token)
+    {
         var tree = StepRunner.Worktree(card);
+        var branch = card.Branch;
         var attached = await git.EnsureWorktreeAsync(repo, tree, branch, start, token);
         if (!attached.Succeeded) throw new IOException(attached.Combined);
         if (await git.CurrentBranchAsync(tree, token) != branch)
             throw new IOException($"The runner worktree at '{tree}' is on a different branch. Inspect it before resuming.");
-        if (discardUnfinishedWork)
+        if (discard)
         {
+            if (authorize != null) await authorize(token);
             await RunAsync(tree, "reset --hard HEAD", token);
             await RunAsync(tree, "clean -fd", token);
         }
-        return await ResolveWorktreeBaseAsync(tree, card, start, allowUnfinishedWork, token);
+        return tree;
     }
 
     private readonly record struct WorktreeCheck(string Tree, string Head, string Start, bool Dirty, bool DescendsFromStart);
@@ -155,6 +165,24 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         if (authorize != null) await authorize(token);
         await RunAsync(repo, $"push --force-with-lease={target}:{card.PublishedHead} origin {head}:{target}", token);
         await RemovePendingAsync(repo, pending, head, token);
+    }
+
+    // Only the server knows when no surviving lease can still need a prepared publication.
+    internal async Task RemoveAbandonedAsync(string repo, Guid assignment, string baseBranch, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(baseBranch))
+            throw new InvalidDataException("Cannot clean up a pending publication without its base branch.");
+        if (!(await RunAsync(repo, "remote", token)).Split('\n', StringSplitOptions.TrimEntries).Contains("origin")) return;
+        var id = assignment.ToString("N");
+        var refs = await RunAsync(repo, $"ls-remote --refs origin {PendingRef(id, "*")}", token);
+        foreach (var line in refs.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (line.Trim().Split('\t') is not [var head, var target] ||
+                head.Length is not (40 or 64) || !head.All(char.IsAsciiHexDigit) ||
+                target != PendingRef(id, head) || target == $"refs/heads/{baseBranch}") continue;
+            var result = await RemovePendingAsync(repo, target, head, token);
+            if (!result.Succeeded) throw new IOException(result.Combined);
+        }
     }
 
     // A cleanup failure cannot invalidate a published commit.

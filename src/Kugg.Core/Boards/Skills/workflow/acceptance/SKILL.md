@@ -9,7 +9,9 @@ access: read-only
 
 # Acceptance — card {{job_id}}
 
-Pin HEAD. Derive expected behaviour from `{{job_dir}}/spec.md` or the original agreement. Before reading the implementation, proposed tests or prior verdicts, choose a fresh counterexample outside the builder's checkout. Keep inputs private until verification. On rework also reproduce the known fault.
+Pin HEAD. Derive expected behaviour from `{{job_dir}}/spec.md` or the original agreement. Before reading the implementation, proposed tests or prior verdicts, choose a fresh counterexample outside the builder's checkout. Predict the correct result and the result a plausible faulty implementation would return.
+Choose an input where they differ. If the check accepts both, replace it before granting credit.
+Keep inputs private until verification. On rework also reproduce the known fault.
 
 ## Evidence
 
@@ -25,4 +27,4 @@ Use CHANGES for a changed revision, unmet criterion, surviving fault, missing ma
 
 Only after every requirement holds, choose the successful outcome matching the entire change under the offered rules. Justify any narrower scope against previous risk findings. Use PASS when it is the only success or no narrower scope is justified.
 
-Record the verdict, risk and reason. Include exactly one line `Verified commit: <full SHA>` using the lowercase Git ID alone after the label. If unknown, state the gap instead. Give each AC's result, test or inspection and source. Record the fresh input, expected and actual results, negative control, command and evidence path or why execution was inapplicable. List gaps and next actions.
+Record the verdict, risk and reason. Include exactly one line `Verified commit: <full SHA>` using the lowercase Git ID alone after the label. If unknown, state the gap instead. Give each AC's result, test or inspection and source. Record the fresh input, competing prediction, expected and actual results, negative control, command and evidence path or why execution was inapplicable. List gaps and next actions.

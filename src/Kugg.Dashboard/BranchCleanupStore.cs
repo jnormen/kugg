@@ -19,8 +19,9 @@ internal sealed class BranchCleanupStore(string directory, TimeProvider clock)
 
     public bool Add(BranchCleanup cleanup)
     {
+        Validate(cleanup);
         if (_cleanups.Any(c => c.WorkspaceId == cleanup.WorkspaceId && c.CardId == cleanup.CardId && c.Branch == cleanup.Branch && c.SyncOwner == cleanup.SyncOwner
-            && c.CardDirectory == cleanup.CardDirectory && SameRepository(c.Repository, cleanup.Repository)))
+            && c.PendingAssignment == cleanup.PendingAssignment && c.CardDirectory == cleanup.CardDirectory && SameRepository(c.Repository, cleanup.Repository)))
             return false;
         Directory.CreateDirectory(directory);
         // A pre-upgrade queue entry has an expected head, but no proof the board allowed deletion.
@@ -62,19 +63,44 @@ internal sealed class BranchCleanupStore(string directory, TimeProvider clock)
     private string CleanupPath(Guid id) => Path.Combine(directory, $"{id:N}.json");
 
     private bool IsAvailable(BranchCleanup item, RunnerCall runner) =>
-        runner.Allows(item.WorkspaceId) && _retryAfter.GetValueOrDefault(item.Id) <= clock.GetUtcNow()
+        (item.PendingAssignment == null || runner.AcceptPendingCleanup) && runner.Allows(item.WorkspaceId) && _retryAfter.GetValueOrDefault(item.Id) <= clock.GetUtcNow()
         && runner.Repositories?.Any(repo => SameRepository(repo, item.Repository)
             && (item.SyncOwner == null || !runner.Team && runner.CheckoutOwners?.GetValueOrDefault(repo) == item.SyncOwner)) == true;
 
     private static bool SameRepository(string left, string right) =>
         string.Equals(RepoAddress.Normalize(left), RepoAddress.Normalize(right), StringComparison.OrdinalIgnoreCase);
 
-    private static List<BranchCleanup> ReadCleanups(string folder) => !Directory.Exists(folder) ? [] :
-        Directory.EnumerateFiles(folder, "*.json").Select(file =>
+    private static void Validate(BranchCleanup request)
+    {
+        if (request is not { Repository.Length: > 0, Branch.Length: > 0, CardId.Length: > 0 } ||
+            string.IsNullOrWhiteSpace(request.Base))
+            throw new InvalidDataException("Invalid cleanup identity.");
+        if (request.ExpectedHead is { } head && !RunnerMatching.IsValidCommitId(head))
+            throw new InvalidDataException("Invalid cleanup head.");
+    }
+
+    private static List<BranchCleanup> ReadCleanups(string folder)
+    {
+        var requests = new List<BranchCleanup>();
+        if (!Directory.Exists(folder)) return requests;
+        foreach (var file in Directory.EnumerateFiles(folder, "*.json"))
         {
-            using var stored = JsonDocument.Parse(File.ReadAllText(file));
-            var request = stored.RootElement.Deserialize<BranchCleanup>(BoardJson.Options)
-                ?? throw new InvalidDataException($"Empty cleanup in {file}.");
-            return request with { ExpectedHead = stored.RootElement.TryGetProperty("deletableHead", out var head) ? head.GetString() : null };
-        }).ToList();
+            try
+            {
+                using var stored = JsonDocument.Parse(File.ReadAllText(file));
+                var request = stored.RootElement.Deserialize<BranchCleanup>(BoardJson.Options);
+                if (request == null || Path.GetFileNameWithoutExtension(file) != request.Id.ToString("N"))
+                    throw new InvalidDataException("Invalid cleanup identity.");
+                var head = stored.RootElement.TryGetProperty("deletableHead", out var value) ? value.GetString() : null;
+                request = request with { ExpectedHead = head };
+                Validate(request);
+                requests.Add(request);
+            }
+            catch (Exception error) when (error is JsonException or IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                Console.Error.WriteLine($"Keeping unreadable cleanup {Path.GetFileName(file)} for inspection ({error.GetType().Name}).");
+            }
+        }
+        return requests;
+    }
 }

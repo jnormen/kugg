@@ -7,9 +7,16 @@ namespace Kugg.Engine;
 internal sealed partial class PostgresBoard(PostgresStorage storage, string workspace, string board) : IBoardStorage
 {
     private static readonly JsonSerializerOptions Json = new(BoardJson.Options) { WriteIndented = false };
+    private readonly PostgresArchive _archive = new(KuggHome.Directory, workspace, board);
     public string? WorkerLeaseId { get; set; }
-    private IQueryable<StoredEntry> Rows(CardDatabase db) =>
-        db.Entries.Where(x => x.Workspace == workspace && x.Board == board);
+    private IQueryable<StoredEntry> Rows(CardDatabase db)
+    {
+        // The archive callback reads the original state to validate the removal.
+        // Other handles must not expose old rows or add new ones during recovery.
+        if (!storage.ArchiveGate.IsHeldByCurrentThread && _archive.Exists)
+            throw new InvalidDataException($"Reopen {workspace}/{board} to finish archiving before accessing its cards.");
+        return db.Entries.Where(x => x.Workspace == workspace && x.Board == board);
+    }
 
     private IQueryable<StoredEntry> CardRow(CardDatabase db, string id) =>
         Rows(db).Where(x => !x.Receipt && x.Id == id);
@@ -111,10 +118,33 @@ internal sealed partial class PostgresBoard(PostgresStorage storage, string work
 
     public void Archive(Action move)
     {
-        using var db = Begin() ?? throw new BoardStore.BusyException();
-        var archive = ".deleted-" + Guid.NewGuid().ToString("N");
+        lock (storage.ArchiveGate)
+        {
+            using var db = Begin() ?? throw new BoardStore.BusyException();
+            var id = Guid.NewGuid();
+            ArchiveRows(db, id);
+            _archive.Move(id, move);
+            Commit(db);
+            _archive.Complete();
+        }
+    }
+
+    internal void ResumeArchive()
+    {
+        if (!_archive.Exists) return;
+        lock (storage.ArchiveGate)
+        {
+            if (_archive.Pending() is not { } id) return;
+            using var db = Begin() ?? throw new BoardStore.BusyException();
+            ArchiveRows(db, id);
+            Commit(db);
+            _archive.Complete();
+        }
+    }
+
+    private void ArchiveRows(CardDatabase db, Guid id)
+    {
+        var archive = ".deleted-" + id.ToString("N");
         db.Database.ExecuteSql($"UPDATE kugg.entries SET \"Board\" = {archive} WHERE \"Workspace\" = {workspace} AND \"Board\" = {board}");
-        move();
-        Commit(db);
     }
 }

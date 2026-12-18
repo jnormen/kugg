@@ -42,4 +42,7 @@ internal static partial class DashboardLog
 
     [LoggerMessage(EventId = 13, Level = LogLevel.Warning, Message = "Could not broadcast or acknowledge database changes ({ErrorType}). Retrying in five seconds.")]
     public static partial void BoardChangesInterrupted(this ILogger logger, string errorType);
+
+    [LoggerMessage(EventId = 14, Level = LogLevel.Information, Message = "Runner request waiting for {Phase} during startup")]
+    public static partial void RunnerWaitingForRecovery(this ILogger logger, string phase);
 }

@@ -25,6 +25,9 @@ internal sealed record WorkflowRequest(string Home, string Workspace, string Job
     // the workflow belongs to the runner and outlives that request.
     internal CancellationToken AdmissionToken { get; init; }
 
+    // Validate on the admission snapshot, then repeat on the current card in the owner write.
+    internal Action<Card>? TakeOver { get; init; }
+
     /// <summary>The owner's answer to the question a card waits on, or the changes asked for with <see cref="Rework"/>.</summary>
     public string? Answer { get; init; }
     internal string? AnsweredBy { get; init; }
@@ -64,7 +67,13 @@ public sealed partial class CardRunner
         // A process crash releases the lease. An overlapping answer/resume cannot advance the same visit twice.
         using var lease = await CardStore.DecisionLeaseAsync(directory, request.Guard, token, request.AdmissionToken);
         request.AdmissionToken.ThrowIfCancellationRequested();
-        var (job, board) = Admit(request);
+        var (job, board) = await AdmitAsync(request, token);
+        if (request.TakeOver is { } transfer && job.AwaitingRepositoryAt != null)
+        {
+            var waiting = await workspace.Board.UpdateJobAsync(job.Id, transfer, token);
+            request.Accepted?.Invoke();
+            return waiting;
+        }
         using var stop = new StopRequest(directory, token);
         if (job.Ended != null) return job;
         var definition = BoardDefinition.Load(BoardVersions.Checked(workspace.Home, board, job.BoardVersions.GetValueOrDefault(board) ?? throw new InvalidDataException($"Card {job.Id} has no version of board '{board}'.")));
@@ -74,7 +83,10 @@ public sealed partial class CardRunner
             if (string.IsNullOrWhiteSpace(request.Answer)) return job;
             job = _questions.ApplyAnswer(job, request.Answer, request.Rework, definition, board, request.AnsweredBy);
         }
-        job = Claim(job.Id, request.Instructions, request.DiscardUnfinishedWork);
+        var previous = job.Owner;
+        var navigator = JobOwner.Current() with { Navigator = stop.Navigator };
+        job = await ClaimAsync(request, navigator, token);
+        previous?.Replaced();
         using var activity = KuggTelemetry.StartCardRun(job, board, workspace.WorkspaceId);
         Exception? failure = null;
         try
@@ -86,7 +98,11 @@ public sealed partial class CardRunner
         catch (OperationCanceledException)
         {
             var requested = stop.Requested;
-            return workspace.Board.UpdateJob(job.Id, j => j.Log(requested ? $"{Card.StoppedByOwnerText} in {j.Stage}" : $"Stopped in {j.Stage}"));
+            return await workspace.Board.UpdateJobAsync(job.Id, j =>
+            {
+                if (requested) j.RecordOwnerStop("");
+                else j.Log($"Stopped in {j.Stage}");
+            }, CancellationToken.None);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -96,20 +112,29 @@ public sealed partial class CardRunner
         }
         finally
         {
-            var left = workspace.Board.UpdateJob(job.Id, ReleaseNavigator);
+            Card left;
+            try { left = await workspace.Board.UpdateJobAsync(job.Id, ReleaseNavigator, CancellationToken.None); }
+            catch
+            {
+                navigator.ReleaseFailed();
+                throw;
+            }
             KuggTelemetry.CardRunEnded(activity, board, left, failure, workspace.WorkspaceId);
         }
     }
 
     /// <summary>The card a request is about and the board it is on, once the card is where the caller
     /// saw it and the request fits its state.</summary>
-    private (Card Job, string Board) Admit(WorkflowRequest request)
+    private async ValueTask<(Card Job, string Board)> AdmitAsync(WorkflowRequest request, CancellationToken token)
     {
-        var job = workspace.Board.Find(request.JobId) ?? throw new InvalidOperationException("Unknown workspace job.");
+        var job = (await workspace.Board.ReadAsync(token)).Jobs.Find(card => card.Id == request.JobId) ?? throw new InvalidOperationException("Unknown workspace job.");
         var board = job.Progress.CurrentWorkspace ?? request.Home;
         if (board != request.Workspace) throw new InvalidOperationException($"This card has moved to '{board}'.");
         if (request.Guard?.Matches(job) == false)
             throw new InvalidOperationException("This card has already moved. Refresh the board.");
+        request.TakeOver?.Invoke(job);
+        if (job.Assignment?.PublicationPending == true && (request.Instructions != null || request.DiscardUnfinishedWork))
+            throw new InvalidOperationException("Resume to finish the saved delivery before changing this step.");
         if (request.Instructions != null && !CanAcceptInstructions(request.Instructions, job))
             throw new InvalidOperationException("New instructions require an interrupted or failed job and a non-empty message.");
         // An ended card is only shown, and so is a waiting one that gets no answer: neither needs an action.
@@ -138,23 +163,34 @@ public sealed partial class CardRunner
 
     /// <summary>Make this runner the card's owner. New instructions start a visit of their own, and a
     /// failed card goes back to the step it failed in.</summary>
-    private Card Claim(string jobId, string? instructions, bool discardUnfinishedWork) =>
-        workspace.Board.UpdateJob(jobId, j =>
+    private ValueTask<Card> ClaimAsync(WorkflowRequest request, JobOwner owner, CancellationToken token) =>
+        workspace.Board.UpdateJobAsync(request.JobId, j =>
         {
+            request.TakeOver?.Invoke(j);
+            var instructions = request.Instructions;
+            var discardUnfinishedWork = request.DiscardUnfinishedWork;
+            // A discarded patch invalidates the member receipts that described it.
+            // Rejoining an existing assignment on startup keeps its visit and intent.
+            if (instructions != null || discardUnfinishedWork)
+            {
+                j.Progress.Visit++;
+                j.Progress.Activities.Clear();
+            }
             if (instructions != null)
             {
-                // Keep completed receipts in the previous visit. New instructions need fresh reports.
-                var name = $"instructions-{++j.Progress.Visit}.md";
-                File.WriteAllText(Path.Combine(workspace.JobDirectory(jobId), name), instructions);
+                var name = $"instructions-{j.Progress.Visit}.md";
+                File.WriteAllText(Path.Combine(workspace.JobDirectory(request.JobId), name), instructions);
                 j.Feedback.Add(name);
                 j.Log($"Resumed with instructions: {Headline(instructions)}");
             }
             // A run its owner stopped stays stopped until someone asks for more: this says someone did.
             else if (j.StoppedByOwner)
                 j.Log($"Resumed in {j.Stage}");
+            j.OwnerStopped = false;
             if (discardUnfinishedWork)
                 j.Log("Discarding unfinished work in worktree and retrying");
-            j.DiscardUnfinishedWork = discardUnfinishedWork;
+            if (j.Assignment?.Visit != j.Progress.Visit || j.Assignment.Step != j.Stage)
+                j.DiscardUnfinishedWork = discardUnfinishedWork;
             if (j is { Stage: Stage.Failed, FailedAt: { } failedAt })
             {
                 j.Stage = failedAt;
@@ -162,9 +198,9 @@ public sealed partial class CardRunner
             }
             ReleaseNavigator(j);
             j.AwaitingTakeover = false;
-            j.Owner = JobOwner.Current();
-            j.Tool = agent.Tool;
-        });
+            j.Owner = owner;
+            if (Executor == null) j.Tool = agent.Tool;
+        }, token);
 
     /// <summary>The loop: run the step the card is in and follow the route its outcome has, until the
     /// card is where no step runs. An ended card gives back its worktree.</summary>
@@ -182,28 +218,28 @@ public sealed partial class CardRunner
             if (step.Disabled)
             {
                 var scope = new RouteScope(definition, board, visited);
-                job = _questions.KeepQuestion(workspace.Board.UpdateJob(job.Id, j => SkipDisabled(j, scope, step)));
+                job = _questions.KeepQuestion(await workspace.Board.UpdateJobAsync(job.Id, j => SkipDisabled(j, scope, step), token));
                 continue;
             }
             var usesRepository = step.UsesRepository(job.Repo);
             if (usesRepository && string.IsNullOrEmpty(job.Repo))
-                return workspace.Board.UpdateJob(job.Id, j =>
-                    CardRepository.AwaitRepository(j, workspace.Home, Executor?.ExternalRunnersOnly == true));
+                return await workspace.Board.UpdateJobAsync(job.Id, j =>
+                    CardRepository.AwaitRepository(j, workspace.Home, Executor?.ExternalRunnersOnly == true), token);
             if (usesRepository && string.IsNullOrEmpty(job.Branch))
-                job = workspace.Board.UpdateJob(job.Id, j => CardRepository.PrepareBranch(j, workspace, home));
+                job = await workspace.Board.UpdateJobAsync(job.Id, j => CardRepository.PrepareBranch(j, workspace, home), token);
             // The navigator retains the card lock, but no worker lease or agent is held while waiting.
             if (job.Progress.NotBefore is { } start)
             {
                 var remaining = start - DateTimeOffset.UtcNow;
                 if (remaining > TimeSpan.Zero) await Task.Delay(remaining, token);
                 // A queued assignment replaces the deadline atomically. A local step has no assignment.
-                if (Executor == null) job = workspace.Board.UpdateJob(job.Id, j => j.Progress.NotBefore = null);
+                if (Executor == null) job = await workspace.Board.UpdateJobAsync(job.Id, j => j.Progress.NotBefore = null, token);
             }
             // Persist before dispatch. The member may publish a reference and then lose its lease or be stopped.
             if (step.RetainBranch && job.AllowBranchDeletion)
-                job = workspace.Board.UpdateJob(job.Id, j => j.AllowBranchDeletion = false);
+                job = await workspace.Board.UpdateJobAsync(job.Id, j => j.AllowBranchDeletion = false, token);
             var reports = await RunStepAsync(definition, job, step, home, turn, token);
-            job = RouteAfter(job, new(definition, board, visited), step, reports);
+            job = await RouteAfterAsync(job, new(definition, board, visited), step, reports);
             if (job.Progress.NotBefore != null || job.Progress.PendingWorkspace != null ||
                 !definition.Steps.TryGetValue(job.Stage, out var next) || next.Disabled || !next.ExclusiveTarget)
                 turn.Dispose();
@@ -261,13 +297,13 @@ public sealed partial class CardRunner
         // A visit that has not started has no receipts yet. One found here was not written by this runner.
         if (job.Progress.Activities.Count == 0)
             foreach (var stray in Directory.EnumerateFiles(visitFolder, "*" + StepRunner.ReceiptFile)) File.Delete(stray);
-        workspace.Board.UpdateJob(job.Id, j =>
+        await workspace.Board.UpdateJobAsync(job.Id, j =>
         {
             var progress = j.Progress;
             progress.Activities = step.Agents.ToDictionary(a => a.Id, _ => Verdict.Pending);
             progress.Icons = step.Agents.ToDictionary(a => a.Id, a => a.Icon);
             progress.StepName = step.Name;
-        });
+        }, token);
         var members = () => Steps.RunMembersAsync(definition, job, step, visitFolder, token);
         var reports = usesRepository && step.Agents.All(a => a.Access == SkillProfile.ReadOnly)
             ? await Steps.LeavingWorktreeUntouchedAsync(job.Id, worktree, step.Name, token, members)
@@ -278,14 +314,14 @@ public sealed partial class CardRunner
 
     /// <summary>Send the card where the outcome of its step leads: into another step, to another board,
     /// to an end state, or to its owner when the route needs an answer or the outcome has no route.</summary>
-    private Card RouteAfter(Card job, RouteScope scope, StepDefinition step, IReadOnlyList<MemberReport> reports)
+    private async ValueTask<Card> RouteAfterAsync(Card job, RouteScope scope, StepDefinition step, IReadOnlyList<MemberReport> reports)
     {
         var decided = Decide(step, reports);
-        return _questions.KeepQuestion(workspace.Board.UpdateJob(job.Id, j =>
+        return _questions.KeepQuestion(await workspace.Board.UpdateJobAsync(job.Id, j =>
         {
             j.Assignment = null;
             FollowRoute(j, scope, step, decided);
-        }));
+        }, CancellationToken.None));
     }
 
     private async Task<(string Worktree, Card Job)> PrepareStepWorkspaceAsync(BoardDefinition definition, Card job, CancellationToken token)
@@ -294,13 +330,13 @@ public sealed partial class CardRunner
         {
             var folder = Steps.WorkingFolder(definition, job);
             Directory.CreateDirectory(folder);
-            var cleared = job.DiscardUnfinishedWork ? workspace.Board.UpdateJob(job.Id, j => j.DiscardUnfinishedWork = false) : job;
+            var cleared = job.DiscardUnfinishedWork ? await workspace.Board.UpdateJobAsync(job.Id, j => j.DiscardUnfinishedWork = false, token) : job;
             return (folder, cleared);
         }
         var worktree = await _worktrees.AttachAsync(job, token);
         if (!job.DiscardUnfinishedWork) return (worktree, job);
         await _worktrees.DiscardUnfinishedWorkAsync(worktree, job.Branch, token);
-        return (worktree, workspace.Board.UpdateJob(job.Id, j => j.DiscardUnfinishedWork = false));
+        return (worktree, await workspace.Board.UpdateJobAsync(job.Id, j => j.DiscardUnfinishedWork = false, token));
     }
 
     /// <summary>Close a waiting or interrupted card on its owner's word. The caller handles cleanup.
@@ -314,7 +350,7 @@ public sealed partial class CardRunner
         var directory = store.JobDirectory(job.Id);
         using var lease = await CardStore.DecisionLeaseAsync(directory, request.Guard, token);
         token.ThrowIfCancellationRequested();
-        store.Board.UpdateJob(job.Id, j =>
+        await store.Board.UpdateJobAsync(job.Id, j =>
         {
             CardAction.Cancel.Require(j);
             if (j.Workflow is not { } progress || (progress.CurrentWorkspace ?? request.Home) != request.ExpectedWorkspace || request.Guard?.Matches(j) == false)
@@ -327,7 +363,7 @@ public sealed partial class CardRunner
             progress.PausedAt = progress.Rework = progress.Destination = progress.PendingWorkspace = progress.PendingStep = progress.QuestionColumn = null;
             progress.Activities.Clear();
             j.Log("Cancelled by user");
-        });
+        }, token);
     }
 
     /// <summary>Keep the whole error next to the card's logs: the card itself shows only the message.</summary>
@@ -359,9 +395,7 @@ public sealed partial class CardRunner
 
         public StopRequest(string jobDirectory, CancellationToken token)
         {
-            _file = Path.Combine(jobDirectory, FileName);
-            // A request nobody was running to hear is not meant for this run.
-            File.Delete(_file);
+            _file = PathFor(jobDirectory, Navigator);
             _source = CancellationTokenSource.CreateLinkedTokenSource(token);
             Token = _source.Token;
             _ = WatchAsync(Token);
@@ -369,6 +403,11 @@ public sealed partial class CardRunner
 
         public CancellationToken Token { get; }
         public bool Requested { get; private set; }
+        public Guid Navigator { get; } = Guid.NewGuid();
+
+        // Older navigators used a fixed name. A late stop for a new run can only reach its own watcher.
+        internal static string PathFor(string folder, Guid navigator) =>
+            Path.Combine(folder, navigator == Guid.Empty ? FileName : $"{FileName}.{navigator:N}");
 
         private async Task WatchAsync(CancellationToken token)
         {
@@ -378,8 +417,6 @@ public sealed partial class CardRunner
                 {
                     await Task.Delay(Every, token);
                     if (!File.Exists(_file)) continue;
-                    try { File.Delete(_file); }
-                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
                     Requested = true;
                     await _source.CancelAsync();
                     return;
@@ -392,6 +429,11 @@ public sealed partial class CardRunner
         {
             _source.Cancel();
             _source.Dispose();
+            if (Requested)
+            {
+                try { File.Delete(_file); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* unique to this run */ }
+            }
         }
     }
 

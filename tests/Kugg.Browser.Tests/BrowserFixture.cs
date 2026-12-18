@@ -1,7 +1,6 @@
 using System.Diagnostics;
-using System.Net;
-using System.Net.Sockets;
 using System.Reflection;
+using Kugg.Engine;
 
 [assembly: AssemblyFixture(typeof(Kugg.Browser.Tests.BrowserFixture))]
 [assembly: Xunit.v3.Parallelization(MaxThreads = 4)]
@@ -23,40 +22,42 @@ public sealed class BrowserFixture : IAsyncLifetime
     private IBrowser? _browser;
     public string Url { get; private set; } = "";
 
+    internal static void UseTestTools(ProcessStartInfo start, string root)
+    {
+        var bin = Directory.CreateDirectory(Path.Combine(root, "bin")).FullName;
+        // Shadow every built-in adapter, including launchers found outside PATH.
+        // The test agent rejects any tool for which it has no scripted response.
+        foreach (var name in AgentCli.Supported.Concat(["trivy", "gitleaks"]))
+        {
+            var shim = Path.Combine(bin, name);
+            if (OperatingSystem.IsWindows())
+                File.WriteAllText(shim + ".cmd", $"@echo off\r\ndotnet \"%KUGG_TEST_AGENT_DLL%\" {name} %*\r\n");
+            else
+            {
+                File.WriteAllText(shim, $"#!/bin/sh\nexec dotnet \"$KUGG_TEST_AGENT_DLL\" {name} \"$@\"\n");
+                File.SetUnixFileMode(shim, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+        start.Environment["KUGG_TEST_AGENT_DLL"] = AgentDll;
+        if (OperatingSystem.IsWindows()) start.Environment["PATHEXT"] = ".CMD;.EXE;.BAT;.COM";
+        start.Environment["PATH"] = bin + Path.PathSeparator + start.Environment["PATH"];
+    }
+
     public async ValueTask InitializeAsync()
     {
         try
         {
-            using var listener = new TcpListener(IPAddress.Loopback, 0);
-            listener.Start();
-            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            listener.Stop();
-            Url = $"http://localhost:{port}";
             var info = new ProcessStartInfo("dotnet")
             {
                 UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = _home.FullName,
-                ArgumentList = { ServerDll, "--port", port.ToString(),
-                    "--parent", Environment.ProcessId.ToString() },
+                ArgumentList = { ServerDll, "--parent", Environment.ProcessId.ToString() },
                 Environment = { ["KUGG_FACTORY_HOME"] = _home.FullName }
             };
-            _server = Process.Start(info)!;
+            UseTestTools(info, _home.FullName);
+            var (server, address) = await PackagedServer.StartAsync(info, TestContext.Current.CancellationToken, Console.WriteLine);
+            _server = server;
+            Url = address.GetLeftPart(UriPartial.Authority);
             AppDomain.CurrentDomain.ProcessExit += StopServer;
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
-            var deadline = Stopwatch.StartNew();
-            while (true)
-            {
-                if (_server.HasExited) throw new InvalidOperationException($"Kugg.Server exited with {_server.ExitCode}");
-                try
-                {
-                    using var response = await client.GetAsync(Url + "/demo");
-                    response.EnsureSuccessStatusCode();
-                    break;
-                }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && deadline.Elapsed.TotalSeconds < 30)
-                {
-                    await Task.Delay(100);
-                }
-            }
 
             Assertions.SetDefaultExpectTimeout(15_000);
             _playwright = await Playwright.CreateAsync();

@@ -430,9 +430,18 @@ public static class Workspaces
             var link = Path.Combine(folder, RepositoryWorkspace.Link);
             if (File.Exists(link))
             {
-                BoardFolders.CheckTarget(Root, link);
-                repository = File.ReadAllText(link);
-                folder = RepositoryWorkspace.Folder(repository, id);
+                try
+                {
+                    BoardFolders.CheckTarget(Root, link);
+                    repository = BoardDefinition.ReadText(link);
+                    _ = Path.GetFullPath(repository);
+                    folder = RepositoryWorkspace.Folder(repository, id);
+                }
+                catch (Exception e) when (e is InvalidDataException or ArgumentException or NotSupportedException)
+                {
+                    // The registration still reserves its ID. Never open it as a local workspace.
+                    return null;
+                }
                 var registered = new WorkspaceInfo(id, id, folder) { RepositoryRoot = repository };
                 // Keep the checkout reserved and allow Disconnect even if a branch
                 // removed the workspace or replaced it with a symbolic link.

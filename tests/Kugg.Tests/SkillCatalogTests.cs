@@ -199,6 +199,61 @@ public sealed class SkillCatalogTests : IDisposable
         Assert.Equal("Add Feature v1", SkillCatalog.Resolve("guidelines/add-feature", snapshotDir)?.Profile.Name);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SavedSkillDoesNotResolveAgainstLaterGlobalAdditions(bool qualified)
+    {
+        var name = "fruit" + Guid.NewGuid().ToString("N");
+        var folder = TestWorkspace.CreateEmptyBoard(_repo, WorkspaceRepos.WorkspaceOf(_repo)!, "orchard");
+        var reference = qualified ? $"garden/{name}" : name;
+        var skill = Directory.CreateDirectory(Path.Combine(folder, "skills", "garden", name));
+        File.WriteAllText(Path.Combine(folder, "steps", "work.yaml"),
+            $"id: work\nname: Harvest\nagents:\n  - id: worker\n    skill: {reference}\nroutes:\n  - outcome: completed\n    to: done\n");
+        File.WriteAllText(Path.Combine(skill.FullName, "SKILL.md"), "---\naccess: read-only\ntools: Read\n---\nCount pears.");
+        var version = BoardVersions.Save(_repo, "orchard");
+        BoardDefinition Reopen() => BoardDefinition.Load(BoardVersions.Checked(_repo, "orchard", version));
+        Assert.Equal("read-only", Reopen().Steps["work"].Agents.Single().Access);
+
+        var global = Directory.CreateDirectory(Path.Combine(HomeLayout.Skills, name));
+        File.WriteAllText(Path.Combine(global.FullName, "SKILL.md"), "---\naccess: write\ntools: Edit\n---\nReplace fruit.");
+        var frozen = Reopen();
+        var member = Assert.Single(frozen.Steps["work"].Agents);
+        Assert.Equal("read-only", member.Access);
+        Assert.Equal(["Read"], member.AllowedTools);
+        Assert.Contains("Count pears.", StepPrompts.AgentInstructions(frozen, member));
+        Assert.Equal(qualified ? "read-only" : "write", BoardDefinition.Load(folder).Steps["work"].Agents.Single().Access);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SnapshotPreservesFlatAndGroupedSkillsFromDifferentScopes(bool flatOnBoard)
+    {
+        var ws = WorkspaceRepos.WorkspaceOf(_repo)!;
+        var board = TestWorkspace.CreateEmptyBoard(_repo, ws, "orchard");
+        var flat = Directory.CreateDirectory(Path.Combine(flatOnBoard ? board : ws.Folder, "skills", "fruit")).FullName;
+        var group = Directory.CreateDirectory(Path.Combine(flatOnBoard ? ws.Folder : board, "skills", "fruit", "pick")).FullName;
+        File.WriteAllText(Path.Combine(flat, "SKILL.md"), "---\naccess: write\n---\nPlant trees.");
+        File.WriteAllText(Path.Combine(group, "SKILL.md"), "---\naccess: read-only\n---\nCount pears.");
+        var companion = Directory.CreateDirectory(Path.Combine(flat, "pick")).FullName;
+        File.WriteAllText(Path.Combine(companion, "SKILL.md"), "Companion, never a member.");
+        File.WriteAllText(Path.Combine(board, "steps", "work.yaml"),
+            "id: work\nname: Orchard\nagents:\n  - skill: fruit\n  - skill: fruit/pick\nroutes:\n  - outcome: completed\n    to: done\n");
+        static void Check(BoardDefinition definition)
+        {
+            var members = definition.Steps["work"].Agents;
+            Assert.Equal(["write", "read-only"], members.Select(m => m.Access));
+            Assert.Contains("Plant trees.", StepPrompts.AgentInstructions(definition, members[0]));
+            Assert.Contains("Count pears.", StepPrompts.AgentInstructions(definition, members[1]));
+            Assert.Equal("Companion, never a member.", File.ReadAllText(Path.Combine(definition.ResolveSkill("fruit")!.Directory, "pick", "SKILL.md")));
+        }
+        Check(BoardDefinition.Load(board));
+        var version = BoardVersions.Save(_repo, "orchard");
+        File.WriteAllText(Path.Combine(group, "SKILL.md"), "Changed.");
+        Check(BoardDefinition.Load(BoardVersions.Checked(_repo, "orchard", version)));
+    }
+
     [Fact]
     public void SnapshotFollowsCyclicDependenciesAndKeepsCompanionFoldersInsideFlatSkills()
     {

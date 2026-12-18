@@ -25,6 +25,9 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     /// <summary>The agent CLIs this runner offers. A test names them; otherwise those installed here.</summary>
     internal IReadOnlyList<string>? Clis { get; init; }
 
+    // The host can wait for its own agent to exit when revoking a lease.
+    internal Func<StepAssignment, Task, CancellationToken>? TrackLocalExecution { get; init; }
+
     /// <summary>Checkouts this runner works in besides those its workspaces and registry already list.</summary>
     internal IReadOnlyList<string> Checkouts { get; init; } = [];
 
@@ -80,7 +83,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             {
                 await slots.WaitAsync(poll);
                 var assignment = await TryTakeForSlotAsync(slots, poll);
-                if (assignment == null || poll.IsCancellationRequested) continue;
+                if (assignment == null) continue;
                 TrackSlotTask(active, RunSlotAsync(assignment, slots, token));
             }
         }
@@ -120,11 +123,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     {
         Task[] remaining;
         lock (active) remaining = [.. active];
-        try { await Task.WhenAll(remaining); }
-        catch (Exception)
-        {
-            // Remaining slot tasks already logged their own errors or stopped on cancellation during shutdown.
-        }
+        await Task.WhenAll(remaining);
     }
 
     private async Task RunSlotAsync(StepAssignment assignment, SemaphoreSlim slots, CancellationToken token)
@@ -133,6 +132,11 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException or JsonException)
         {
             if (!token.IsCancellationRequested) log.ServerAway(server, error.Message);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            log.StepFailed(assignment.Card, assignment.Step, error.Message, error);
         }
         finally { slots.Release(); }
     }
@@ -170,34 +174,46 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         if (_cleanupPending)
         {
             _cleanupPending = false;
-            await RunCleanupsAsync(repositories, token, includeSync: false);
+            await RunCleanupsAsync(repositories, CleanupCall(repositories, null), token);
         }
         using var wake = RegistryWatcher.Start(RegistryPath, waitSeconds, token);
-        HttpResponseMessage taken;
+        var owners = Team ? null : await OwnersAsync(repositories.Values, token);
+        var cleanup = CleanupCall(repositories, owners);
+        var call = cleanup with { ProtocolVersion = RunnerLimits.ProtocolVersion,
+            CanPublish = true, AcceptDiscard = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps,
+            SkillOpt = RunnerOptimization.Enabled, PollId = wake.Watching ? Guid.NewGuid() : null,
+            Owners = owners?.Values.Distinct(StringComparer.Ordinal).ToArray(), RecoveryKeyId = Team ? null : ReadRecoveryKey()?.Id };
+        var take = PostAsync("take", call, token);
+        // A checkout change can race the reply to an already persisted grant. Wake only the
+        // server's idle wait. Even on old servers which ignore this hint we must read the reply.
+        if (call.PollId != null && await Task.WhenAny(take, Task.Delay(Timeout.Infinite, wake.Token)) != take && !token.IsCancellationRequested)
+            await WakeIdlePollAsync(call, token);
+        using var taken = await take;
+        return await HandleTakeResponseAsync(taken, repositories, cleanup, token);
+    }
+
+    private async Task WakeIdlePollAsync(RunnerCall call, CancellationToken token)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(2));
         try
         {
-            var owners = Team ? null : await OwnersAsync(repositories.Values, token);
-            taken = await PostAsync("take", CleanupCall(repositories) with { ProtocolVersion = RunnerLimits.ProtocolVersion,
-                CanPublish = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps,
-                SkillOpt = RunnerOptimization.Enabled,
-                Owners = owners, RecoveryKeyId = Team ? null : ReadRecoveryKey()?.Id }, wake.Token);
+            using var response = await PostAsync("cleanup", new(PollId: call.PollId, Team: Team), limit.Token);
+            response.EnsureSuccessStatusCode();
         }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested && wake.Changed)
+        catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException)
         {
-            // A checkout was registered while idle: poll again immediately with the updated repository list.
-            return (null, false);
+            if (!token.IsCancellationRequested) log.CleanupPollFailed(error);
         }
-        using (taken)
-            return await HandleTakeResponseAsync(taken, repositories, token);
     }
 
     private async Task<(StepAssignment? Assignment, bool RanCleanup)> HandleTakeResponseAsync(
-        HttpResponseMessage taken, Dictionary<string, string> repositories, CancellationToken token)
+        HttpResponseMessage taken, Dictionary<string, string> repositories, RunnerCall cleanup, CancellationToken token)
     {
         var hasCleanups = taken.Headers.Contains("X-Kugg-Cleanups");
         if (taken.StatusCode == HttpStatusCode.NoContent)
         {
-            if (hasCleanups) await RunCleanupsAsync(repositories, token);
+            if (hasCleanups) await RunCleanupsAsync(repositories, cleanup, token);
             return (null, hasCleanups);
         }
         if (!taken.IsSuccessStatusCode)
@@ -210,16 +226,16 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         return (assignment, false);
     }
 
-    private RunnerCall CleanupCall(Dictionary<string, string> repositories, bool includeSync = true) =>
-        new(AcceptCleanups: true, Repositories: [.. repositories.Keys], Team: Team,
-            CheckoutOwners: Team || !includeSync ? null : repositories.Where(pair => _names.GetValueOrDefault(pair.Value) != null)
-                .ToDictionary(pair => pair.Key, pair => _names[pair.Value]!));
+    private RunnerCall CleanupCall(Dictionary<string, string> repositories, Dictionary<string, string>? owners) =>
+        new(AcceptCleanups: true, AcceptPendingCleanup: true, Repositories: [.. repositories.Keys], Team: Team,
+            CheckoutOwners: owners == null ? null : repositories.Where(pair => owners.ContainsKey(pair.Value))
+                .ToDictionary(pair => pair.Key, pair => owners[pair.Value]));
 
-    private async Task RunCleanupsAsync(Dictionary<string, string> repositories, CancellationToken token, bool includeSync = true)
+    private async Task RunCleanupsAsync(Dictionary<string, string> repositories, RunnerCall call, CancellationToken token)
     {
         try
         {
-            using var response = await PostAsync("cleanup", CleanupCall(repositories, includeSync), token);
+            using var response = await PostAsync("cleanup", call, token);
             response.EnsureSuccessStatusCode();
             var cleanups = JsonSerializer.Deserialize<List<BranchCleanup>>(await response.Content.ReadAsStringAsync(token), BoardJson.Options) ?? [];
             if (cleanups.Count == 0) return;
@@ -243,7 +259,11 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         try
         {
             CheckoutResult? result = null;
-            if (cleanup.SyncOwner != null)
+            if (cleanup.PendingAssignment is { } assignment)
+            {
+                await branch.RemoveAbandonedAsync(checkout, assignment, cleanup.Base, token);
+            }
+            else if (cleanup.SyncOwner != null)
             {
                 if (Team) return;
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -271,7 +291,9 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
 
     private async Task RunAsync(StepAssignment assignment, CancellationToken token)
     {
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var localStop = TrackLocalExecution?.Invoke(assignment, exited.Task) ?? default;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token, localStop);
         using var activity = KuggTelemetry.StartRunnerStep(assignment);
         log.StepTaken(assignment.Card, assignment.Step, assignment.Attempt);
         RunnerCall report;
@@ -279,6 +301,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         PlacedStep? placed = null;
         try
         {
+            stop.Token.ThrowIfCancellationRequested();
             placed = await RecoverCompletedAsync(assignment, stop.Token) ?? await PlaceAsync(assignment, stop.Token);
             report = await RunWithPulseAsync(placed, stop);
         }
@@ -299,8 +322,10 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             KuggTelemetry.RunnerStepFailed(activity, error);
             failure = error;
             log.StepFailed(assignment.Card, assignment.Step, error.Message, error);
-            report = new(Error: error.Message, Files: TryCollectPartialFiles(placed, assignment));
+            report = new(Error: error.Message, Files: TryCollectPartialFiles(placed, assignment),
+                RequiresPublication: assignment.PreparedHead != null || placed?.MayHaveStaged == true);
         }
+        finally { exited.TrySetResult(); }
         report = report with
         {
             Assignment = assignment.Assignment, LeaseId = assignment.LeaseId,
@@ -308,7 +333,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         };
         try
         {
-            await FinishReportAsync(assignment, report, placed?.Completed, activity, token);
+            await FinishReportAsync(assignment, report, placed, activity, token);
         }
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
         {
@@ -330,6 +355,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
 
     private async Task<RunnerCall> RunWithPulseAsync(PlacedStep placed, CancellationTokenSource stop)
     {
+        using var writer = placed.Assignment.UsesRepository ? LockWorktree(placed.Job) : null;
         var authorizationPath = Path.Combine(placed.Store.JobDirectory(placed.Job.Id), RunnerAuthorization.FileName);
         var authorization = new RunnerAuthorization(server, new(Assignment: placed.Assignment.Assignment,
             LeaseId: placed.Assignment.LeaseId, Home: Home));
@@ -355,10 +381,24 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         }
     }
 
+    // The server can revoke a grant before the previous process sees its next pulse.
+    // A replacement may use another checkout, never this checkout while it is still busy.
+    private static FileStream LockWorktree(Card job)
+    {
+        var path = StepRunner.Worktree(job);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        try { return new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
+        catch (IOException error)
+        {
+            throw new IOException("Cannot lock the worktree. Check the previous runner before resuming.", error);
+        }
+    }
+
     private sealed record PlacedStep(StepAssignment Assignment, BoardRuntime Store, BoardDefinition Definition, Card Job)
     {
         private readonly Dictionary<string, string> _before = Assignment.SharesCardStore ? [] : RunnerFileTransfer.Fingerprints(Store.JobDirectory(Job.Id));
         public bool TransferFailed { get; private set; }
+        public bool MayHaveStaged { get; set; }
         public FinishedStep? Completed { get; set; }
         public string? SourceHead { get; set; }
 
@@ -379,19 +419,18 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         {
             using var response = await PostAsync("pulse", new(Assignment: assignment.Assignment, LeaseId: assignment.LeaseId), ct);
             if (response.StatusCode == HttpStatusCode.Conflict || await StopRequestedAsync(response, ct))
-                throw new OperationCanceledException("The runner lost authorization to publish.");
+                throw new OperationCanceledException("The runner lost authorization for this Git operation.");
         });
         var head = assignment.PreparedHead;
         var requiresPublication = assignment.PreparedPublication;
         if (head == null)
         {
             var report = placed.Completed?.Report ?? await ExecuteAsync(placed, branch, token);
-            // Keep at most one complete, unacknowledged result. The ordinary take loop
-            // must secure a new lease before the runner can use it again.
+            // The runner needs a new lease before reusing a complete, unacknowledged result.
             if (!assignment.SharesCardStore)
             {
                 placed.Completed = new(assignment, placed.Store, placed.Job, placed.SourceHead, report);
-                Interlocked.Exchange(ref _unreported, placed.Completed);
+                RememberResult(placed.Completed);
             }
             requiresPublication = report.RequiresPublication;
             head = report.PublishedHead;
@@ -418,7 +457,9 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         var (assignment, store, definition, job) = placed;
         var step = definition.Steps.TryGetValue(assignment.Step, out var found) ? found
             : throw new InvalidDataException($"Version {assignment.Version} has no step '{assignment.Step}'.");
-        var cli = assignment.Cli ?? job.Tool ?? AgentCli.Supported[0];
+        var cli = assignment.Cli ?? job.Tool ?? throw new InvalidDataException("The assignment has no runner tool.");
+        if (!(Clis ?? AgentCli.Supported).Contains(cli, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidDataException("The assignment requires an unsupported runner tool.");
         IAgentRunner agent;
         if (assignment.Optimization is { } optimization)
         {
@@ -443,10 +484,12 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         var allowUnfinishedWork = step.Agents.Any(member => !StepDelivery.IsReadOnly(member));
         var start = await branch.PrepareAsync(store.Root, job, token, allowUnfinishedWork, job.DiscardUnfinishedWork, assignment.Recovery?.BaseHead);
         placed.SourceHead = start;
-        job = start != null && job.DiscardUnfinishedWork ? store.Board.UpdateJob(job.Id, j => j.DiscardUnfinishedWork = false) : job;
+        if (job.DiscardUnfinishedWork)
+            job = await ConfirmDiscardAsync(placed, token);
         async Task<(List<MemberReport>, string?)> RunStep()
         {
             var results = await runner.RunTakenStepAsync(assignment.Board, definition, job, step, token);
+            placed.MayHaveStaged = start != null;
             var published = start == null ? null : await branch.StageAsync(store.Root, job, start, assignment.Assignment, token);
             return (results, published);
         }
@@ -454,6 +497,28 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         CardSummary.Update(store, store.Board.Find(job.Id) ?? job, head);
         return new(Results: [.. reports.Select(r => new MemberResult(r.Id, r.Outcome, r.Text))],
             State: store.Board.Find(job.Id), Files: placed.ChangedFiles(), PublishedHead: head, RequiresPublication: true);
+    }
+
+    // Do not start new work while the server could still order another reset.
+    private async Task<Card> ConfirmDiscardAsync(PlacedStep placed, CancellationToken token)
+    {
+        var (assignment, store, _, job) = placed;
+        var call = new RunnerCall(Assignment: assignment.Assignment, LeaseId: assignment.LeaseId) { Discarded = true };
+        using var response = await PostAsync("pulse", call, token);
+        if (response.StatusCode == HttpStatusCode.Conflict)
+            throw new OperationCanceledException("The lease ended while confirming the reset.");
+        response.EnsureSuccessStatusCode();
+        var answer = await response.Content.ReadFromJsonAsync<PulseAnswer>(BoardJson.Options, token);
+        if (answer is not { Stop: false }) throw new OperationCanceledException("The card stopped while confirming the reset.");
+        if (!answer.Discarded) throw new InvalidDataException("Update the server to confirm discarded work before retrying.");
+        if (assignment.SharesCardStore)
+            return store.Board.Find(job.Id) ?? throw new InvalidDataException("The card disappeared after the reset.");
+        return await store.Board.UpdateJobAsync(job.Id, card =>
+        {
+            card.DiscardUnfinishedWork = false;
+            card.Recovery = null;
+            card.RecoveryStatus = null;
+        }, token);
     }
 
     /// <summary>Send a pulse until the step ends. A lost lease or the owner's stop cancels the step.</summary>
@@ -475,7 +540,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     {
         try
         {
-            var state = assignment.SharesCardStore ? null : store.Board.Find(assignment.Card);
+            var state = assignment.SharesCardStore ? null : (await store.Board.ReadAsync(stop.Token)).Jobs.Find(card => card.Id == assignment.Card);
             using var answer = await PostAsync("pulse", new RunnerCall(Assignment: assignment.Assignment,
                 LeaseId: assignment.LeaseId, State: state?.Updated == sent ? null : state), stop.Token);
             var lost = answer.StatusCode == HttpStatusCode.Conflict;

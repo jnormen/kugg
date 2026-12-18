@@ -33,6 +33,7 @@
     <InternalsVisibleTo Include="Kugg.Tests" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1" />
     <PackageReference Include="Spectre.Console.Cli" Version="0.57.2" />
+    <PackageReference Include="Tomlyn" Version="2.11.2" />
   </ItemGroup>
 
 </Project>

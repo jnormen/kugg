@@ -1,7 +1,150 @@
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
 namespace Kugg.Browser.Tests;
 
 public sealed class BoardConfigurationTests(BrowserFixture browser)
 {
+    [Theory]
+    [InlineData("skill: harvest", "harvest", false)]
+    [InlineData("instructions: ./skills/harvest/SKILL.md", "harvest", false)]
+    [InlineData("skill: harvest", "fruit/harvest", false)]
+    [InlineData("skill: harvest", "harvest", true)]
+    public async Task MemberDefaultsMatchThePrimarySkill(string assignment, string skillId, bool competingName)
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        var folder = await workspace.TransferBoardAsync("orchard", "done", "Accept the harvest?");
+        void WriteSkill(string id, string access, string model)
+        {
+            var skill = Directory.CreateDirectory(Path.Combine(folder, "skills", id));
+            File.WriteAllText(Path.Combine(skill.FullName, "SKILL.md"), $"---\naccess: {access}\nmodel: {model}\n---\nGather fruit.\n");
+        }
+        WriteSkill(skillId, "read-only", "pear");
+        if (competingName) WriteSkill("fruit/harvest", "write", "plum");
+        var step = Path.Combine(folder, "steps", "act.yaml");
+        File.WriteAllText(step, File.ReadAllText(step).Replace("skill: code", assignment));
+        var board = (await workspace.BoardAsync("orchard")).Id;
+        var map = await workspace.MapAsync(("id", board));
+        var member = map["steps"]![0]!["agents"]![0]!;
+        Assert.Equal("read-only", member["access"]!.GetValue<string>());
+        Assert.Equal("pear", member["models"]![0]!.GetValue<string>());
+
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/?board=" + Uri.EscapeDataString(board) + "#view-editor");
+        await page.Locator("[data-sel='step:act']").ClickAsync();
+        var form = page.Locator("#be-form .be-card").First;
+        if (assignment == "skill: harvest")
+        {
+            var choice = form.Locator("select").First;
+            await Expect(choice).ToHaveValueAsync("harvest");
+            await Expect(choice.Locator("option:checked")).Not.ToContainTextAsync("not found");
+        }
+        await Expect(form.GetByLabel("Access").Locator("option:checked")).ToHaveTextAsync("default from skill (read-only)");
+        await Expect(form.GetByLabel("Models")).ToHaveAttributeAsync("placeholder", "skill's: pear");
+        await Expect(form.GetByLabel("Models")).ToHaveValueAsync("");
+        await form.GetByLabel("Name", new() { Exact = true }).FillAsync("Picker");
+        await Expect(page.Locator("#be-status")).ToContainTextAsync("ready to publish");
+        await page.Locator("[data-be=publish]").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(page.Locator("#be-status")).ToContainTextAsync("Published.");
+        var yaml = File.ReadAllText(step);
+        Assert.Contains("Picker", yaml);
+        Assert.Contains(assignment, yaml);
+        Assert.DoesNotContain("access:", yaml);
+        Assert.DoesNotContain("pear", yaml);
+    }
+
+    [Theory]
+    [InlineData("publish", "Edited", false)]
+    [InlineData("discard", "orchard", false)]
+    [InlineData("publish", "Edited", true)]
+    [InlineData("discard", "orchard", true)]
+    public async Task DraftCannotBeEditedWhileConfirmedActionIsInFlight(string action, string expected, bool navigate)
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        await workspace.TransferBoardAsync("orchard", "done", "Accept?");
+        var board = (await workspace.BoardAsync("orchard")).Id;
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/?board=" + Uri.EscapeDataString(board) + "#view-editor");
+        var name = page.Locator("#be-form").GetByLabel("Name", new() { Exact = true });
+        await name.FillAsync("Edited");
+        await Expect(page.Locator("#be-status")).ToContainTextAsync("ready to publish");
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await page.RouteAsync("**/api/board-editor/" + action, async route =>
+        {
+            var response = await route.FetchAsync();
+            pending.SetResult();
+            await release.Task;
+            await route.FulfillAsync(new() { Response = response });
+        });
+        try
+        {
+            await page.Locator($"[data-be={action}]").ClickAsync();
+            await LiveChecks.ConfirmDialogAsync(page);
+            await pending.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+            if (navigate)
+            {
+                await page.EvaluateAsync("location.hash = '#view-jobs'");
+                await Expect(page.Locator("#be-root")).ToHaveCountAsync(0);
+                await page.EvaluateAsync("location.hash = '#view-editor'");
+                await Expect(name).ToBeVisibleAsync();
+            }
+            await name.FocusAsync();
+            Assert.False(await name.EvaluateAsync<bool>("el => document.activeElement === el"));
+        }
+        finally { release.SetResult(); }
+        await Expect(page.Locator("[data-be=discard]")).ToBeHiddenAsync();
+        await Expect(name).ToHaveValueAsync(expected);
+        await name.FillAsync("New edit");
+        await Expect(page.Locator("#be-status")).ToContainTextAsync("ready to publish");
+    }
+
+    [Fact]
+    public async Task AnotherTabCannotPublishOrDiscardANewerDraft()
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        var folder = await workspace.TransferBoardAsync("orchard", "done", "Accept?");
+        var board = (await workspace.BoardAsync("orchard")).Id;
+        var url = workspace.Url + "/?board=" + Uri.EscapeDataString(board) + "#view-editor";
+        await using var context = await browser.NewContextAsync();
+        var first = await context.NewPageAsync();
+        var second = await context.NewPageAsync();
+        static ILocator Name(IPage page) => page.Locator("#be-form").GetByLabel("Name", new() { Exact = true });
+        await first.GotoAsync(url);
+        await Name(first).FillAsync("Approved");
+        await Expect(first.Locator("#be-status")).ToContainTextAsync("ready to publish");
+        await first.Locator("[data-be=publish]").ClickAsync();
+        await second.GotoAsync(url);
+        await Expect(Name(second)).ToHaveValueAsync("Approved");
+        await Name(second).FillAsync("Unreviewed");
+        await Expect(second.Locator("#be-status")).ToContainTextAsync("ready to publish");
+
+        await LiveChecks.ConfirmDialogAsync(first);
+        await Expect(first.Locator("#be-status")).ToContainTextAsync("Could not publish the draft");
+        await first.Locator("[data-be=discard]").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(first);
+        await Expect(first.Locator("#be-status")).ToContainTextAsync("Could not discard the draft");
+        await first.Locator("[data-view=yaml]").ClickAsync();
+        var yaml = first.Locator("#be-code-text");
+        var local = (await yaml.InputValueAsync()).Replace("Approved", "Local edit");
+        Assert.Contains("Local edit", local);
+        await yaml.FillAsync(local);
+        await yaml.BlurAsync();
+        await Expect(first.Locator("#be-status")).ToContainTextAsync("Could not save the draft");
+        await Expect(first.Locator("#be-check")).ToContainTextAsync("Copy your changes before reloading");
+        await Expect(yaml).ToHaveValueAsync(local);
+        await first.Locator("[data-view=board]").ClickAsync();
+        var response = await first.RunAndWaitForResponseAsync(() => Name(first).FillAsync("My changes"), "**/api/board-editor/save");
+        Assert.Equal(409, response.Status);
+        await Expect(Name(first)).ToHaveValueAsync("My changes");
+        await second.ReloadAsync();
+        await Expect(Name(second)).ToHaveValueAsync("Unreviewed");
+        Assert.Contains("name: orchard", File.ReadAllText(Path.Combine(folder, "board.yaml")));
+    }
+
     [Theory]
     [InlineData("--handbook")]
     [InlineData("--board-editor")]

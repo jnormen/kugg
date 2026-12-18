@@ -6,7 +6,30 @@ internal sealed partial class RemoteRunner
 {
     // Private to this process. A server-prepared publication takes precedence.
     private sealed record FinishedStep(StepAssignment Assignment, BoardRuntime Store, Card Job, string? SourceHead, RunnerCall Report);
-    private FinishedStep? _unreported;
+    // Retain at most one result per slot, even if a server never contacts this runner again.
+    private readonly List<FinishedStep> _unreported = [];
+
+    private void RememberResult(FinishedStep step)
+    {
+        lock (_unreported)
+        {
+            _unreported.RemoveAll(old => old.Assignment.Assignment == step.Assignment.Assignment);
+            _unreported.Add(step);
+            if (_unreported.Count > Math.Max(MaxConcurrentSteps, 1)) _unreported.RemoveAt(0);
+        }
+    }
+
+    private FinishedStep? TakeResult(string assignment)
+    {
+        lock (_unreported)
+        {
+            var index = _unreported.FindIndex(step => step.Assignment.Assignment == assignment);
+            if (index < 0) return null;
+            var saved = _unreported[index];
+            _unreported.RemoveAt(index);
+            return saved;
+        }
+    }
 
     // Prompt inputs also travel in the card itself. Ignore changing telemetry and lease metadata.
     private static bool SameCardInputs(Card before, Card now) =>
@@ -18,9 +41,8 @@ internal sealed partial class RemoteRunner
 
     private async Task<PlacedStep?> RecoverCompletedAsync(StepAssignment next, CancellationToken token)
     {
-        var saved = Volatile.Read(ref _unreported);
-        if (saved == null || next.Assignment != saved.Assignment.Assignment) return null;
-        if (!ReferenceEquals(Interlocked.CompareExchange(ref _unreported, null, saved), saved)) return null;
+        var saved = TakeResult(next.Assignment);
+        if (saved == null) return null;
         var (prior, store, job, start, report) = saved;
         // The server increments Attempt for every grant under this assignment ID.
         // A gap means another lease intervened, even if it is now free again.
@@ -53,7 +75,7 @@ internal sealed partial class RemoteRunner
             var tip = await git.RunAsync(store.Root, $"ls-remote --refs origin refs/heads/{source}", token);
             if (!tip.Succeeded || !tip.Output.StartsWith(start + "\t", StringComparison.Ordinal)) return null;
         }
-        var definition = BoardDefinition.Load(BoardVersions.Checked(store.Root, next.Board, next.Version));
+        var definition = BoardDefinition.Load(CheckedPrivateVersion(store, next));
         return new(next, store, definition, job) { Completed = saved, SourceHead = start };
     }
 }

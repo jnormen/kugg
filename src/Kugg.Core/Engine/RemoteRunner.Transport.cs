@@ -16,9 +16,10 @@ internal sealed partial class RemoteRunner
         _ => null,
     };
 
-    private async Task FinishReportAsync(StepAssignment assignment, RunnerCall report, FinishedStep? completed,
+    private async Task FinishReportAsync(StepAssignment assignment, RunnerCall report, PlacedStep? placed,
         Activity? activity, CancellationToken token)
     {
+        var completed = placed?.Completed;
         using var response = await HandInAsync(assignment, report, token);
         if (!response.IsSuccessStatusCode)
         {
@@ -35,9 +36,17 @@ internal sealed partial class RemoteRunner
                 return;
             }
         }
-        else if (report.Error == null) log.StepReported(assignment.Card, assignment.Step);
-        else if (completed != null) Refused(report.Error);
-        if (completed != null) Interlocked.CompareExchange(ref _unreported, null, completed);
+        else
+        {
+            if (report.Error == null) log.StepReported(assignment.Card, assignment.Step);
+            else if (completed != null) Refused(report.Error);
+            // An acknowledged error can include the partial files. Keep any result
+            // that failed transfer or whose preparation was rejected.
+            if (placed != null && (report.Error == null || report.Files != null))
+                RemoveDeliveredCopy(placed, completed?.Report ?? report);
+        }
+        if (completed != null)
+            lock (_unreported) _unreported.RemoveAll(step => ReferenceEquals(step, completed));
 
         void Refused(string reason)
         {
@@ -82,7 +91,8 @@ internal sealed partial class RemoteRunner
     }
 
     private Task<HttpResponseMessage> PostAsync(string action, RunnerCall call, CancellationToken token) =>
-        SendAsync(action, Encode(action, call), token);
+        SendAsync(action, Encode(action, call), token,
+            action is "take" or "cleanup" && call.Repositories != null ? call with { Home = Home } : null);
 
     private byte[] Encode(string action, RunnerCall call)
     {
@@ -94,7 +104,8 @@ internal sealed partial class RemoteRunner
             : bytes;
     }
 
-    private async Task<HttpResponseMessage> SendAsync(string action, byte[] bytes, CancellationToken token)
+    private async Task<HttpResponseMessage> SendAsync(string action, byte[] bytes, CancellationToken token,
+        RunnerCall? advertisement = null)
     {
         token.ThrowIfCancellationRequested();
         if (bytes.Length > RunnerLimits.RequestBytes(action))
@@ -108,6 +119,7 @@ internal sealed partial class RemoteRunner
         using var deadline = new CancellationTokenSource(timeout, Clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, deadline.Token);
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{server}api/runner/{action}");
+        if (advertisement != null) request.Options.Set(RunnerAdvertisement.Poll, advertisement);
         request.Content = action is "report" or "prepare" or "recovery"
             ? new RunnerUpload(bytes, deadline, timeout)
             : new ByteArrayContent(bytes);

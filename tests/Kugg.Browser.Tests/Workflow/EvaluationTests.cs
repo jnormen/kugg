@@ -39,7 +39,7 @@ public sealed class EvaluationTests(BrowserFixture browser)
     public async Task ResumedCustomBoardKeepsFailureHistorySeparateFromTheNewResult()
     {
         await using var ws = await WorkflowWorkspace.CreateAsync();
-        WorkflowBoards.Neighbor(await ws.AddBoardAsync("neighbor"));
+        WorkflowBoards.Neighbor(await ws.AddBoardAsync("neighbor", template: false));
         var repo = (await ws.BoardAsync("neighbor")).Id;
         var failed = await ws.RunAsync(repo, "Sequence", model: "inherited");
         Assert.Equal("failed", failed.Stage);
@@ -64,7 +64,7 @@ public sealed class EvaluationTests(BrowserFixture browser)
     public async Task TraceEvaluatesTheSelectedVisitOfARepeatedStep()
     {
         await using var ws = await WorkflowWorkspace.CreateAsync();
-        var folder = await ws.AddBoardAsync("guarded");
+        var folder = await ws.AddBoardAsync("guarded", template: false);
         WorkflowBoards.Guarded(folder);
         var config = Path.Combine(folder, "board.yaml");
         File.WriteAllText(config, File.ReadAllText(config).Replace("maxVisits: 3", "maxVisits: 4"));
@@ -108,7 +108,13 @@ public sealed class EvaluationTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync(390);
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-jobs");
-        await page.Locator(".job-row [data-evaluate]").ClickAsync();
+        var evaluateRow = page.Locator(".job-row [data-evaluate]");
+        await evaluateRow.FocusAsync();
+        await page.EvaluateAsync("""
+            () => renderMonitor(visible().map(entry => ({...entry, job: {...entry.job, title: 'Updated title'}})))
+            """);
+        await Expect(evaluateRow).ToBeFocusedAsync();
+        await evaluateRow.ClickAsync();
         await Expect(page.Locator("dialog.evaluation")).ToContainTextAsync("Report matched");
         await page.Locator("dialog.evaluation [data-dismiss]").ClickAsync();
         await page.Locator(".job-row .monitor-open-job").ClickAsync();
@@ -132,6 +138,13 @@ public sealed class EvaluationTests(BrowserFixture browser)
         await Expect(dialog.Locator("[role=status]")).ToContainTextAsync("Explain");
         await dialog.Locator("[name=reason]").FillAsync("The <request> did not match.");
         await dialog.Locator("[name=improvement]").FillAsync("Clarify the expected result.");
+        var scope = dialog.Locator("[name=visit]");
+        await scope.SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await Expect(dialog.Locator("[name=reason]")).ToHaveValueAsync("");
+        await scope.SelectOptionAsync("");
+        await Expect(dialog.Locator("[name=goal]")).ToHaveValueAsync("0");
+        await Expect(dialog.Locator("[name=reason]")).ToHaveValueAsync("The <request> did not match.");
+        await Expect(dialog.Locator("[name=improvement]")).ToHaveValueAsync("Clarify the expected result.");
         await dialog.Locator("[type=submit]").ClickAsync();
         await Expect(dialog.Locator("[role=status]")).ToContainTextAsync("saved");
         await Expect(dialog).ToContainTextAsync("The <request> did not match.");
@@ -149,6 +162,11 @@ public sealed class EvaluationTests(BrowserFixture browser)
         await Expect(dialog).ToContainTextAsync("Clarify the expected result.");
         await dialog.Locator("[name=history]").SelectOptionAsync("");
         await dialog.Locator("[name=visit]").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await dialog.Locator("[name=improvement]").FillAsync("Visit only");
+        await dialog.Locator("[name=history]").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await dialog.Locator("[name=history]").SelectOptionAsync("");
+        await Expect(scope).Not.ToHaveValueAsync("");
+        await Expect(dialog.Locator("[name=improvement]")).ToHaveValueAsync("Visit only");
         await dialog.Locator("[type=submit]").ClickAsync();
         await Expect(dialog.Locator("[role=status]")).ToContainTextAsync("saved");
         await dialog.Locator("[data-dismiss]").ClickAsync();

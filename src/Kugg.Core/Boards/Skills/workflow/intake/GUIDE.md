@@ -9,9 +9,11 @@ The original request, project scope, existing code and any verification instruct
 ## How it works
 
 ```text
-Read the request and compare it with scope
+Identify the result and distinguish a suggestion from a requirement
+Check whether the suggestion can fail to deliver that result
+Compare the need with scope
 ├─ Request explicitly excluded → REJECT and quote the rule
-├─ Wrong project or already exists → REJECT and explain why
+├─ Wrong project or need already met → REJECT and explain why
 ├─ Exclusion might apply → ASK the owner and quote the rule
 ├─ Essential rule missing → ASK one question with concrete options
 ├─ Small, reversible and fully specified → DIRECT_BUILD if offered
@@ -19,6 +21,8 @@ Read the request and compare it with scope
 ```
 
 ## Example
+
+A request to double a retry delay aims to prevent duplicate payments. A delayed retry can still charge twice. Record the need and the example, retain any required timing constraint and ask only about unresolved policy.
 
 Suppose the project excludes “sending invoices”. A request to send invoices gets a rejection quoting those words. A request to preview an invoice email could prompt this question for the owner: “Does ‘sending invoices’ also exclude a preview that sends nothing?”
 

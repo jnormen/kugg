@@ -8,7 +8,6 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
-using System.Net.Sockets;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -32,11 +31,7 @@ public sealed class SharedAccessTests
         var key = new RsaSecurityKey(rsa) { KeyId = "test" };
         var metadata = new OpenIdConnectConfiguration { Issuer = Issuer };
         metadata.SigningKeys.Add(key);
-        using var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-        var server = new DashboardServer(port, b.Repo)
+        DashboardServer Create(int port) => new(port, b.Repo)
         {
             AnyAddress = true, OwnRunner = false, IngressHost = Host, RegisteredRepositories = () => [],
             AllWorkspaces = () => [a.Workspace, b.Workspace],
@@ -52,7 +47,7 @@ public sealed class SharedAccessTests
         };
         var token = TestContext.Current.CancellationToken;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var serving = await server.StartAsync(stop.Token);
+        var (server, serving, port) = await DashboardTestHost.StartAsync(Create, stop.Token);
         using var http = new HttpClient { BaseAddress = new Uri($"http://localhost:{port}/") };
         string Sign(string role, params string[] workspaces)
         {
@@ -129,6 +124,11 @@ public sealed class SharedAccessTests
                     allowedWorkspaces = new[] { a.Workspace.Id }, protocolVersion = RunnerLimits.ProtocolVersion, waitSeconds = 0 };
                 var workerA = Sign("Kugg.Runner", a.Workspace.Id);
                 var workerB = Sign("Kugg.Runner", b.Workspace.Id);
+                // One unrelated auto-remembered checkout invalidates the entire advertisement.
+                // The worker must narrow its offer, while the server continues rejecting the raw one.
+                var unrelated = WorkspaceRepo.At(b.Repo).Identity;
+                await Send(workerA, "api/runner/take", take with { repositories = new[] { card.Repo, unrelated } }, HttpStatusCode.Forbidden);
+                await Send(workerA, "api/runner/cleanup", new { home = "pc", repositories = new[] { unrelated } }, HttpStatusCode.Forbidden);
                 await Send(workerB, "api/runner/take", take, HttpStatusCode.NoContent);
                 Assert.DoesNotContain("worker", await Send(reader, "api/runners"));
                 Assert.Contains("worker", await Send(writer, "api/runners"));

@@ -1,5 +1,7 @@
 """Black-box controls for the repository reviewer using a disposable committed tree."""
+from importlib.util import find_spec
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -28,7 +30,11 @@ class RepositoryHealth(unittest.TestCase):
         ids = {name: int(i) for i, name in inventory["files"].items()}
         self.source = ids["old.py"]
         self.review = dict(commit=inventory["commit"], production=str(self.source), tests=str(ids["test.flow"]),
-                           other="", summary="Reviewed the entire tree.", evidence="Read both files.", findings=[])
+                           other="", summary="Reviewed the entire tree.", evidence="Read both files.", findings=[],
+                           complexity="Direct reading of each entry point and its control flow.",
+                           cohesion="One production operation and one separate verification.",
+                           checks=[dict(file=self.source, line=1, anchor="run", challenge="Can a call be skipped?", evidence="Caller invokes run once."),
+                                   dict(file=ids["test.flow"], line=1, anchor="verify", challenge="Does verify ever run?", evidence="Fixture runs verify directly.")])
 
     def git(self, *args):
         subprocess.check_call(["git", *args], cwd=self.root)
@@ -41,7 +47,8 @@ class RepositoryHealth(unittest.TestCase):
         result = subprocess.run(self.command + ["--report", self.report, "--perfect", "OK", "--below", "REPAIR"],
                                 cwd=self.root, input=json.dumps(self.review).encode(), capture_output=True)
         if not valid:
-            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.returncode, 1)
+            self.assertTrue(result.stderr.startswith(b"Review incomplete:"), result.stderr)
             self.assertFalse(self.outcome.exists())
             return
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -61,6 +68,8 @@ class RepositoryHealth(unittest.TestCase):
         (self.root / "test.flow").write_text("test.skip('pending')\n" + block)
         self.commit()
         self.review["commit"] = self.git_head()
+        self.review["checks"][0].update(anchor="noqa", challenge="Which lint warning is silenced?", evidence="No rule is specified.")
+        self.review["checks"][1].update(anchor="test.skip", challenge="Is this test skipped?", evidence="Skip marker on line one.")
         (self.root / "old.py").write_text("uncommitted()")
         leads = self.scan("-S")
         self.assertIn("Repeated blocks · 1", leads)
@@ -70,6 +79,10 @@ class RepositoryHealth(unittest.TestCase):
         self.assertIn("Skipped or focused test markers · 1", leads)
         self.assertIn("2 commits", leads)
         self.assertNotIn("value_", leads)
+        data = json.loads(subprocess.check_output(self.command + ["--details"], cwd=self.root,
+                          input=json.dumps(self.review).encode()))
+        repeats = data["files"][self.review["tests"]]["repeats"]
+        self.assertEqual(repeats, [dict(line=2, original=self.source, originalLine=2)])
         self.assertIn("complexity unmeasured", leads)
         self.assertFalse(self.report.exists())
         self.assertFalse(self.outcome.exists())
@@ -91,7 +104,8 @@ class RepositoryHealth(unittest.TestCase):
         self.commit()
         self.review["commit"] = self.git_head()
         leads = self.scan()
-        if "Lizard unavailable" in leads:
+        if find_spec("lizard") is None:
+            self.assertIn("Lizard unavailable", leads)
             self.assertIn("complexity unmeasured", leads)
         else:
             self.assertIn("old.py:1", leads)
@@ -102,11 +116,145 @@ class RepositoryHealth(unittest.TestCase):
     def git_head(self):
         return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.root, text=True).strip()
 
+    def test_inventory_and_empty_findings_are_not_review_evidence(self):
+        original = self.review
+        one, two = original["checks"]
+        for change in (dict(checks=[]), dict(checks=[one]), dict(checks=[one, one, two]),
+                       dict(checks=[one, dict(two, line=2)]), dict(checks=[one, dict(two, evidence="")]),
+                       dict(checks=[one, dict(two, evidence=one["evidence"])]),
+                       dict(checks=[one, dict(two, anchor="run")]),
+                       dict(checks=[one, dict(two, challenge="")]),
+                       dict(checks=[one, dict(two, challenge=two["evidence"])]),
+                       dict(complexity=""), dict(cohesion=""), dict(other=original["tests"], tests="", reason="ignore")):
+            with self.subTest(change=change):
+                self.review = {**original, **change}
+                self.score(valid=False)
+
+    def test_bad_batch_arguments_invalidate_the_previous_outcome(self):
+        self.score()
+        result = subprocess.run(self.command + ["--report", self.report, "--perfect", "OK", "--below", "REPAIR",
+                                                "--batch"], cwd=self.root, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(self.outcome.exists())
+
+    def test_invalid_rerun_cannot_leave_an_old_perfect_outcome(self):
+        self.score()
+        self.review["commit"] = "stale"
+        self.score(valid=False)
+
+    def test_aggregate_evidence_cannot_hide_a_missing_batch_or_an_unresolved_file(self):
+        self.review["checks"][0]["unresolved"] = True
+        self.score(valid=False)
+        self.review.pop("checks")
+        self.score(valid=False)
+
+    def test_details_account_for_every_source_and_every_lead(self):
+        (self.root / "old.py").write_text("# noqa\n" * 7 + "def a(): pass\ndef b(): pass\n")
+        self.commit()
+        self.review["commit"] = self.git_head()
+        for flags in ([], ["-S"]):
+            data = json.loads(subprocess.check_output([sys.executable, "-I", "-B", *flags, SCRIPT, "--details"],
+                              cwd=self.root, input=json.dumps(self.review).encode()))
+            self.assertEqual(len(data["files"]), 2)
+            source = data["files"][str(self.source)]
+            self.assertEqual(source["suppressions"], list(range(1, 8)))
+            self.assertEqual(data["commit"], self.git_head())
+            if flags:
+                self.assertIsNone(source["functions"])
+                self.assertIsNone(source["cohesion"])
+            elif source["cohesion"] is not None:
+                self.assertEqual(source["cohesion"][0]["components"], 2)
+
+    def test_cohesion_distinguishes_shared_state_and_calls_from_unrelated_logic(self):
+        examples = {"cs": "class Box { int n; void A(){ n++; } void B(){ A(); } int C(){ return n; } void D(){} }",
+                    "js": "class Box { a(){ this.n++; } b(){ this.a(); } c(){ return this.n; } d(){} }",
+                    "py": "class Box:\n def a(self): self.n+=1\n def b(self): self.a()\n def c(self): return self.n\n def d(self): pass\n"}
+        for ext, code in examples.items():
+            (self.root / ("Box." + ext)).write_text(code)
+        self.commit()
+        data = dict(commit=self.git_head(), production="1-5", tests="", other="")
+        result = json.loads(subprocess.check_output(self.command + ["--details"], cwd=self.root,
+                            input=json.dumps(data).encode()))
+        by_path = {item["path"]: item["cohesion"] for item in result["files"].values()}
+        for ext, grammar in (("cs", "c_sharp"), ("js", "javascript"), ("py", "python")):
+            with self.subTest(ext=ext):
+                units = by_path["Box." + ext]
+                if find_spec("tree_sitter") and find_spec("tree_sitter_" + grammar):
+                    self.assertEqual(units, [dict(line=1, methods=4, components=2)])
+                else:
+                    self.assertIsNone(units)
+
+    def test_exported_javascript_declarations_participate_in_module_cohesion(self):
+        (self.root / "sample.mjs").write_text(
+            "export function first() {}\nexport const second = () => first();\nexport function third() {}\n")
+        (self.root / "links.js").write_text("export {first, third} from './sample.mjs';\n")
+        self.commit()
+        data = dict(commit=self.git_head(), production="1-4", tests="", other="")
+        result = json.loads(subprocess.check_output(self.command + ["--details"], cwd=self.root,
+                            input=json.dumps(data).encode()))
+        by_path = {item["path"]: item["cohesion"] for item in result["files"].values()}
+        available = find_spec("tree_sitter") and find_spec("tree_sitter_javascript")
+        self.assertEqual(by_path["links.js"], [] if available else None)
+        self.assertEqual(by_path["sample.mjs"], [dict(line=1, methods=3, components=2)] if available else None)
+
+    def test_syntax_error_and_no_eligible_group_are_distinguishable(self):
+        (self.root / "old.py").write_text("class Broken(\n")
+        (self.root / "simple.py").write_text("def one(): pass\n")
+        self.commit()
+        data = dict(commit=self.git_head(), production="1-3", tests="", other="")
+        result = json.loads(subprocess.check_output(self.command + ["--details"], cwd=self.root,
+                            input=json.dumps(data).encode()))
+        by_path = {item["path"]: item["cohesion"] for item in result["files"].values()}
+        self.assertIsNone(by_path["old.py"])
+        self.assertIsNone(by_path["test.flow"])
+        available = find_spec("tree_sitter") and find_spec("tree_sitter_python")
+        self.assertEqual(by_path["simple.py"], [] if available else None)
+
+    def test_exclusions_need_a_reason_for_each_file(self):
+        item = self.review["checks"].pop()
+        self.review.update(tests="", other=str(item["file"]), reason="No sources")
+        self.score(valid=False)
+        self.review["exclusions"] = [dict(file=item["file"], kind="generated", reason="Generated test data")]
+        self.assertIn("Generated test data", self.score()[0])
+        self.review["exclusions"][0]["kind"] = "untested"
+        self.score(valid=False)
+
+    def test_batches_merge_only_on_the_inventory_revision(self):
+        batch = self.root / "batch.json"
+        def send(commit):
+            batch.write_text(json.dumps(dict(commit=commit, checks=[check], findings=[self.risk("lost error", "minor")])))
+            return subprocess.run(self.command + ["--report", self.report, "--batch", batch,
+                                  "--perfect", "OK", "--below", "REPAIR"], cwd=self.root, capture_output=True,
+                                  input=json.dumps(self.review).encode())
+        check = self.review["checks"].pop()
+        result = send(self.review["commit"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.outcome.read_text(), "REPAIR")
+        self.assertIn(check["evidence"], self.report.read_text(encoding="utf-8"))
+        self.assertNotEqual(send("stale").returncode, 0)
+        self.assertFalse(self.outcome.exists())
+
+    def test_previous_revision_can_be_measured_but_not_approved(self):
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD~"], cwd=self.root, text=True).strip()
+        command = self.command + ["--revision", commit]
+        data = dict(commit=commit, production="1", tests="", other="")
+        result = json.loads(subprocess.check_output(command + ["--details"], cwd=self.root, input=json.dumps(data).encode()))
+        self.assertEqual(commit, result["commit"])
+        self.assertEqual(list(result["files"]), ["1"])
+        result = subprocess.run(command + ["--report", self.report, "--perfect", "OK", "--below", "REPAIR"],
+                                cwd=self.root, input=json.dumps(self.review).encode(), capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.outcome.exists())
+
     def test_complete_clean_tree_passes(self):
         report, outcome = self.score()
         self.assertEqual(outcome, "OK")
         self.assertTrue(report.startswith("## Summary\n"))
         self.assertIn("10.0/10", report)
+        for check in self.review["checks"]:
+            self.assertIn(check["evidence"], report)
+        self.assertIn(self.review["cohesion"], report)
+        self.assertIn(self.review["complexity"], report)
         self.assertIn("Reviewed commit: " + self.review["commit"], report)
 
     def test_unchanged_file_counts_once_for_overlap_and_again_for_independent_error(self):
@@ -138,4 +286,8 @@ class RepositoryHealth(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    # Run every Git command, including those in helpers, against the disposable checkout.
+    for key in list(os.environ):
+        if key.startswith("GIT_"):
+            del os.environ[key]
     unittest.main()

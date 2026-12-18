@@ -174,8 +174,8 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
     {
         tool = string.IsNullOrWhiteSpace(card.Tool) ? null : card.Tool.Trim();
         model = string.IsNullOrWhiteSpace(card.Model) ? null : card.Model.Trim();
-        if (tool != null && !AgentCli.Supported.Contains(tool))
-            return Text(StatusCodes.Status400BadRequest, $"Choose the agent CLI: {string.Join(", ", AgentCli.Supported)}.");
+        if (tool != null && !AgentCli.IsToolId(tool))
+            return Text(StatusCodes.Status400BadRequest, "Choose a valid runner tool identifier.");
         if (tool == null && model != null)
             return Text(StatusCodes.Status400BadRequest, "Choose an agent CLI before naming a starting model.");
         if (model != null && !BoardDefinition.ModelId(model))

@@ -11,24 +11,24 @@ Use the agreed specification, open findings, the card’s working copy and the p
 ## How it works
 
 ```text
-Read the agreement and earlier findings
-Hosted corrections → check scope, retain request IDs and verify each fix
-├─ Existing assertions prove the criterion → reuse the evidence from a fresh run
-└─ Missing failure case or required test → extend a check or add a focused case
-             ↓
-New test → include in Regression and verify applicable Smoke or Health selectors locally
-             ↓
-Compare the failure with the agreed behaviour
-├─ Product defect → fix the code and rerun the unchanged case
-├─ Proven test defect → correct it separately and show it still catches a fault
-└─ Unclear expectation → ask before changing it
-New cases overlap → simplify and rerun while preserving distinct risks
-Review the diff → clarify names and conditions, remove redundant new comments
-Agreed work finished → commit and report observations
-Contradictory requirement → ask for a decision
+Read the agreement and each requested correction from the returning visit
+Preserve hosted request IDs and check scope
+├─ Unclear or conflicting requirement → ask for a decision
+├─ Behaviour change → reuse or add a test and observe the intended failure
+├─ Proven test defect → correct separately and demonstrate both controls
+└─ Cleanup → establish passing coverage first
+Structural or recurring problem → compare repair, moving ownership and removal
+Two unsuccessful fixes → record contradiction and test another explanation before editing
+No safe option → ask for the missing decision
+Implement → pass the unchanged valid case → simplify and rerun
+Check Regression membership and applicable Smoke and Health selectors
+Build affected projects, run required tests and inspect results
+Review the diff, commit and report each correction with evidence
 ```
 
 ## Example
+
+One report requests a clearer name and another reports duplicate charges. Preserve both references. Run existing checks around the rename. First reproduce the duplicate, then fix it and rerun the unchanged case. If two delays fail, compare request identities across retries before trying another change. Build and report both results.
 
 Use `hasUnsavedChanges` for the condition that triggers a warning. A comment saying “check for unsaved changes” adds nothing. If a browser loses the last edit when the form closes, a short explanation of why the save must finish first can prevent a regression. Keep required documentation and directives. Put the work history and verification details in the report.
 

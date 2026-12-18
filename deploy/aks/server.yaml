@@ -55,6 +55,34 @@ spec:
               value: kugg
           ports:
             - containerPort: 5171
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+          # A storage outage takes the pod out of service without triggering a restart.
+          # The host header is restricted to this listener by the dashboard ingress gate.
+          startupProbe:
+            httpGet:
+              path: /alive
+              port: 5171
+              httpHeaders:
+                - name: Host
+                  value: localhost:5171
+            timeoutSeconds: 5
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            httpGet:
+              path: /alive
+              port: 5171
+              httpHeaders:
+                - name: Host
+                  value: localhost:5171
+            timeoutSeconds: 5
+            periodSeconds: 15
+            failureThreshold: 4
           readinessProbe:
             exec:
               command: [dotnet, Kugg.Server.dll, probe]

@@ -49,10 +49,12 @@ internal sealed class AgentsApi(DashboardContext context, AgentScheduler schedul
             var agents = await Workspaces.ExclusiveAsync(() => store.Ids().Select(id => Summary(store, id)).ToList(), token);
             var connected = setup ? WorkspaceRepos.Of(ws) : null;
             var runnerRepositories = connected?.Where(r => !RepoAddress.IsCheckoutPath(r.Identity)).Select(r => r.Identity).ToArray();
+            var personal = queue.PersonalMachines(ws.Id, owner, runnerRepositories);
             return Json(new
             {
-                agents, folder = store.Folder, local, clis = AgentCli.Supported,
-                personal = queue.PersonalMachines(ws.Id, owner, runnerRepositories), runnerRepositories,
+                agents, folder = store.Folder, local,
+                clis = AgentCli.Supported.Union(personal.SelectMany(machine => machine.Clis).Where(AgentCli.IsToolId)),
+                personal, runnerRepositories,
                 skillOpt = new { SkillOpt.Installed, version = SkillOpt.Supported, SkillOpt.Latest },
                 repositories = connected?.Where(r => Directory.Exists(r.Path)).Select(r => r.Path),
                 skills = setup ? SkillOpt.Skills(ws).Select(s => new { s.Id, s.Scope }) : null

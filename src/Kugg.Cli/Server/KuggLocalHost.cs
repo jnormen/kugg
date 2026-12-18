@@ -42,8 +42,7 @@ public static class KuggLocalHost
         var port = new Uri(serverUrl).Port;
         var dataDir = home is null ? KuggHome.Directory : KuggConfig.DirectoryFor(home);
         Directory.CreateDirectory(dataDir);
-        var lockPath = Path.Combine(dataDir, $"serve-{port.ToString(CultureInfo.InvariantCulture)}.lock");
-        await using var startLock = await AcquireLockFileAsync(lockPath, TimeSpan.FromMinutes(3), cancellationToken);
+        await using var startLock = await AcquireServerLockAsync(dataDir, port, cancellationToken);
         if (startLock is null)
             return new(false, false, serverUrl, Error: "Timed out waiting for another Kugg process to start the local server.");
 
@@ -191,6 +190,7 @@ public static class KuggLocalHost
     public static async Task<string?> FindGitRootAsync(string workingDirectory, CancellationToken cancellationToken = default)
     {
         var runner = new Kugg.Processes.ProcessRunner();
+        if (runner.Locate("git") == null) return null;
         var top = await runner.CaptureAsync("git", "rev-parse --show-toplevel", workingDirectory, cancellationToken);
         return top.Succeeded && !string.IsNullOrWhiteSpace(top.Output) ? Path.GetFullPath(top.Output.Trim()) : null;
     }
@@ -203,7 +203,7 @@ public static class KuggLocalHost
             var gitPath = Path.Combine(repoRoot, GitMarker);
             // An agent CLI working on a card starts Kugg inside the card's worktree: that is not a checkout.
             if ((Directory.Exists(gitPath) || File.Exists(gitPath)) && !Kugg.Boards.KuggHome.IsCardWorktree(repoRoot))
-                RepoRegistry.Remember(repoRoot);
+                RepoRegistry.TryRememberForRunner(repoRoot, RepoRegistry.FilePath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -225,7 +225,10 @@ public static class KuggLocalHost
         return (exe, []);
     }
 
-    private static async Task<FileStream?> AcquireLockFileAsync(string lockPath, TimeSpan timeout, CancellationToken cancellationToken)
+    internal static Task<FileStream?> AcquireServerLockAsync(string directory, int port, CancellationToken token) =>
+        AcquireLockFileAsync(Path.Combine(directory, $"serve-{port.ToString(CultureInfo.InvariantCulture)}.lock"), TimeSpan.FromMinutes(3), token);
+
+    internal static async Task<FileStream?> AcquireLockFileAsync(string lockPath, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var deadline = DateTimeOffset.UtcNow + timeout;
         while (DateTimeOffset.UtcNow < deadline)

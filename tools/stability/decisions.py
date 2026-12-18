@@ -10,7 +10,7 @@ from factory import ROOT, clean_env, git, repository, require
 BOARDS = ROOT / "src/Kugg.Core/Boards"
 
 
-def invoke(repo, label, instructions, fields, record):
+def invoke(repo, label, instructions, fields, record, *, model=None, format_hint=None):
     schema = {"type": "object", "additionalProperties": False, "required": fields,
               "properties": {name: {"type": "string"} for name in fields}}
     schema_path = repo.parent / "response.schema.json"
@@ -20,16 +20,17 @@ def invoke(repo, label, instructions, fields, record):
     if "CODEX_HOME" in os.environ:
         env["CODEX_HOME"] = os.environ["CODEX_HOME"]
     prompt = ("Read-only simulation. All evidence is inline. Do not use tools, write files or execute commands. "
-              "Report each decision as OUTCOME followed by a short reason or a concrete question. "
-              "Use English and at most 50 words per field.\n" + instructions)
+              + (format_hint or "Report each decision as OUTCOME followed by a short reason or a concrete question. ")
+              + "Use English and at most 50 words per field.\n" + instructions)
     record("codex-launch", case=label)
     result = subprocess.run(["codex", "exec", "--ephemeral", "--ignore-user-config", "--sandbox", "read-only",
+                             *(["--model", model] if model else []),
                              "--json", "--output-schema", str(schema_path), "--output-last-message", str(out), "-"],
-                            cwd=repo, input=prompt, env=env, text=True, capture_output=True, timeout=150)
+                            cwd=repo, input=prompt, env=env, encoding="utf-8", capture_output=True, timeout=150)
     events = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
     require(result.returncode == 0 and out.is_file() and any(e["type"] == "turn.completed" for e in events),
             ("Codex unavailable", result.returncode, [e["type"] for e in events[-4:]]))
-    answer = json.loads(out.read_text())
+    answer = json.loads(out.read_text(encoding="utf-8"))
     record("codex-result", case=label, answer=answer,
            usage=[e.get("usage") for e in events if e["type"] == "turn.completed"])
     require(set(answer) == set(fields), "Missing decisions")

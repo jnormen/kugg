@@ -34,7 +34,12 @@ if (args.Length >= 1 && string.Equals(args[0], "register", StringComparison.Ordi
         Console.Error.WriteLine($"Not a Git repository: {target}");
         return 1;
     }
-    var repo = RepoRegistry.Remember(top.Output.Trim());
+    var repo = RepoRegistry.TryRememberForRunner(top.Output.Trim(), RepoRegistry.FilePath);
+    if (repo == null)
+    {
+        Console.Error.WriteLine("Remove query parameters and fragments from the Git remote before sharing it.");
+        return 1;
+    }
     Console.WriteLine($"Registered {repo.Name} ({repo.Path}) for Kugg runner.");
     return 0;
 }

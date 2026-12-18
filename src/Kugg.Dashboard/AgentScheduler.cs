@@ -17,7 +17,8 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
         {
             while (!stopping.IsCancellationRequested)
             {
-                try { Tick(); }
+                try { await TickAsync(); }
+                catch (OperationCanceledException) when (stopping.IsCancellationRequested) { break; }
                 catch (Exception e) when (e is not OutOfMemoryException) { warn("Agent scheduler: " + e.Message); }
                 await Task.Delay(TimeSpan.FromSeconds(10), clock, stopping);
             }
@@ -28,10 +29,14 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
         await Task.WhenAll(running);
     }
 
-    internal void Tick()
+    internal async Task TickAsync()
     {
         if (!Directory.Exists(AgentStore.Root)) { _scheduled = false; return; }
-        using var hold = Workspaces.Exclusive();
+        _scheduled = await Workspaces.ExclusiveAsync(CheckSchedules, stopping);
+    }
+
+    private bool CheckSchedules()
+    {
         var scheduled = false;
         foreach (var ws in workspaces().Where(w => w.RepositoryError == null))
         {
@@ -39,7 +44,7 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
             foreach (var id in store.Ids())
                 scheduled |= CheckSchedule(ws, store, id);
         }
-        _scheduled = scheduled;
+        return scheduled;
     }
 
     private bool CheckSchedule(WorkspaceInfo ws, AgentStore store, string id)
@@ -78,14 +83,26 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
         if (state.Active != null) throw new InvalidOperationException("This agent is already running.");
         var remote = doc.Definition.Spec.Execution != "local";
         var run = new AgentRun(Guid.NewGuid().ToString("N"), clock.GetUtcNow(), trigger,
-            remote ? "queued" : "running", Owner: JobOwner.Current());
+            remote ? "queued" : "running", Owner: JobOwner.Current(), UsesRunLock: true);
         lock (_gate)
         {
             stopping.ThrowIfCancellationRequested();
-            store.Write(id, state with { Runs = [run, .. state.Runs.Take(9)] });
-            var cancel = CancellationTokenSource.CreateLinkedTokenSource(stopping);
-            cancel.CancelAfter(AgentExecution.Limit);
-            _live.Add(run.Id, (cancel, Task.Run(() => ExecuteAsync(ws, doc, run, cancel, target))));
+            var lease = store.LockRun(id);
+            try
+            {
+                store.Write(id, state with { Runs = [run, .. state.Runs.Take(9)] });
+                var cancel = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+                cancel.CancelAfter(AgentExecution.Limit);
+                _live.Add(run.Id, (cancel, Task.Run(async () =>
+                {
+                    using (lease) await ExecuteAsync(ws, doc, run, cancel, target);
+                })));
+            }
+            catch
+            {
+                lease.Dispose();
+                throw;
+            }
         }
     }
 
@@ -118,7 +135,7 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
                 report = clock.GetUtcNow() - run.Started >= AgentExecution.Limit ? "Reached the one-hour limit." : "Run cancelled.";
             }
             catch (Exception e) when (e is not OutOfMemoryException) { status = "failed"; report = e.Message; }
-            Update(run with { Status = status, Report = report.Length > 32000 ? report[..32000] + "…" : report,
+            await Update(run with { Status = status, Report = report.Length > 32000 ? report[..32000] + "…" : report,
                 Ended = clock.GetUtcNow(), Owner = null, Proposal = proposal, Input = input });
         }
         catch (Exception e) when (e is not OutOfMemoryException) { warn("Could not save agent result: " + e.Message); }
@@ -128,14 +145,14 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
             cancel.Dispose();
         }
 
-        void Update(AgentRun current)
+        Task Update(AgentRun current) => Workspaces.ExclusiveAsync(() =>
         {
-            using var hold = Workspaces.Exclusive();
             var store = new AgentStore(ws);
             var state = store.State(doc.Definition.Id);
-            if (state.Active?.Id != run.Id) return;
+            if (state.Active?.Id != run.Id) return false;
             state.Runs[0] = current;
             store.Write(doc.Definition.Id, state);
-        }
+            return true;
+        }, CancellationToken.None);
     }
 }

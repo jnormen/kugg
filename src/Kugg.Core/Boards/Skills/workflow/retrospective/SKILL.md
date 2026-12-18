@@ -18,6 +18,10 @@ Review successful, failed, interrupted and cancelled cards, rework loops, review
 
 ## Rules
 - Cite the cards behind each pattern. Distinguish an owner deciding a product question from an owner relaying a result the agent could obtain directly.
+- For a repeated fault trace the first wrong assumption and the earliest check or review that could
+  have exposed it. Compare what that check actually observed with what it needed to detect. Test a
+  rival explanation against a comparable success. Separate a recurring cause from newly discovered
+  older debt. Report an unknown cause when the evidence cannot distinguish them.
 - If an API, misleading code example or missing check explains a repeat, propose a change in the affected repository and a way to verify it. If the cause is an instruction or handoff, identify the relevant board file. Use memory for durable judgments that future agents need. Keep proposals advisory.
 - For each proposed change name a measurable outcome, baseline, counterexample and comparable held-out successful card. Propose replaying both on the current and candidate versions in isolation, then comparing later jobs for regressions in quality, time and cost. Never edit skills, publish or replay jobs from this analysis.
 - **Deduplicate:** compare every candidate against existing `memory/` notes; skip rules already captured, or propose tightening an existing note instead of adding a duplicate.

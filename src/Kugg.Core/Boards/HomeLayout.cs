@@ -14,5 +14,16 @@ internal static class HomeLayout
 
     public static string Workspaces => Path.Combine(KuggHome.Directory, "workspaces");
     public static string Cards => Path.Combine(KuggHome.Directory, "cards");
+    public static string RunnerCache => Path.Combine(KuggHome.Directory, "runner-cache");
+
+    // Both card stores and private runner copies keep self-contained versions, including
+    // staging folders while the version is being checked before publication.
+    internal static bool IsBoardVersion(string folder)
+    {
+        var parent = new DirectoryInfo(folder).Parent;
+        if (parent?.Name != "versions" || parent.Parent?.Parent is not { } root) return false;
+        return WorkspaceRepos.SamePath(root.FullName, Cards) || WorkspaceRepos.SamePath(root.FullName, RunnerCache);
+    }
+
     public static string Skills => Path.Combine(KuggHome.Directory, "skills");
 }

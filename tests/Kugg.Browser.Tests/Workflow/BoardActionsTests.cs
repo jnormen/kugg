@@ -26,6 +26,8 @@ public sealed class BoardActionsTests(BrowserFixture browser)
         await menu.Locator("input").FillAsync("timeline");
         await Expect(menu.Locator("#actions-list button:visible")).ToHaveCountAsync(1);
         await BrowserLayout.CheckAsync(page, "card actions");
+        await Expect(menu.GetByRole(AriaRole.Searchbox)).ToBeFocusedAsync();
+        await Expect(menu.GetByRole(AriaRole.Searchbox)).ToHaveValueAsync("timeline");
         await page.Keyboard.PressAsync("Escape");
         await Expect(menu).ToBeHiddenAsync();
         await Expect(card.Locator(".c-actions")).ToBeFocusedAsync();
@@ -42,6 +44,12 @@ public sealed class BoardActionsTests(BrowserFixture browser)
         await menu.GetByText("Focus on this card").ClickAsync();
         await Expect(card).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("lit"));
         await Expect(page.Locator(".card.dim").First).ToBeVisibleAsync();
+        await card.Locator(".c-actions").ClickAsync();
+        await menu.GetByRole(AriaRole.Searchbox).FillAsync("timeline");
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(menu).ToBeHiddenAsync();
+        await Expect(card.Locator(".c-actions")).ToBeFocusedAsync();
+        await Expect(card).ToHaveClassAsync(new System.Text.RegularExpressions.Regex("lit"));
         await page.Locator("#clear-focus").ClickAsync();
         await Expect(page.Locator(".card.dim")).ToHaveCountAsync(0);
     }

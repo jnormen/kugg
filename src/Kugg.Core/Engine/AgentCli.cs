@@ -84,6 +84,10 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
 {
     public static readonly IReadOnlyList<string> Supported = ["claude", "codex", "copilot"];
 
+    // Wire names describe runner capabilities. They are never executable paths.
+    public static bool IsToolId(string? value) => value is { Length: > 0 and <= 64 } &&
+        char.IsAsciiLetter(value[0]) && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
+
     /// <summary>How often a running step's progress is written to board.json.</summary>
     private static readonly TimeSpan FlushEvery = TimeSpan.FromSeconds(2);
 

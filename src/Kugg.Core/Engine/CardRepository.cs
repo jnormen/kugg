@@ -117,7 +117,7 @@ internal static class CardRepository
 
     internal static string SettingsFile(BoardRuntime store, string workspace, string snapshot)
     {
-        var live = Path.Combine(BoardFolders.DirectoryFor(store.Home, workspace), "config.md");
+        var live = Path.Combine(store.AssignedBoardFolder ?? BoardFolders.DirectoryFor(store.Home, workspace), "config.md");
         return File.Exists(live) ? live : Path.Combine(snapshot, "config.md");
     }
 }

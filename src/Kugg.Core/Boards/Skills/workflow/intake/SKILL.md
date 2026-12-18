@@ -13,6 +13,9 @@ Decide whether `{{job_dir}}/feature.md` belongs in this repository and is clear 
 
 ## Rules
 - Never modify repository files.
+- Identify who needs what observable result. Separate explicit constraints from a suggested fix.
+  If that fix can leave the need unmet, give a concrete example in the report. Keep a valid need
+  in scope even when the proposed mechanism already exists. ASK only if a material choice remains.
 - **Evidence firewall:** Separate verified codebase/config facts from assumptions. Never claim a file, endpoint, dependency, or contract behaviour exists unless you actually read it during this run; mark any inference or unknown explicitly.
 - Never guess missing business rules, external contracts, or security boundaries: choose `ASK` with a short question and concrete options.
 - Choose `REJECT` if the request does not belong in this repository, duplicates existing functionality, or is clearly out of scope.

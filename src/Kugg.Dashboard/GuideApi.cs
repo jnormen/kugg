@@ -78,7 +78,7 @@ internal sealed class GuideApi(DashboardContext context)
             ConfigFile = File.Exists(Path.Combine(folder, "config.md")) ? "./config.md" : null,
             PresentationFile = File.Exists(Path.Combine(folder, "presentation.md")) ? "./presentation.md" : null,
             Memory = BoardMemory.Notes(folder).Select(note => new { note.Id, note.Title, note.Step }),
-            CardTypes = CardTypeDefinition.LoadAll(definition).Values.Select(type => new
+            CardTypes = definition.CardTypes.Values.Select(type => new
             {
                 type.Id, type.Name,
                 Fields = type.Fields.Select(field => new { field.FillAt, field.Instructions })
@@ -217,45 +217,36 @@ internal sealed class GuideApi(DashboardContext context)
 
     private sealed record DocumentEdit(string Workspace, string Name, string Content, string? Original, bool Delete = false);
 
-    /// <summary>Save a board-local skill (<c>skills/&lt;id&gt;/SKILL.md</c>) or remembered decision
-    /// (<c>memory/&lt;id&gt;.md</c>). A decision is saved only when its header is valid, and can be deleted.</summary>
-    public async Task<(int, string, byte[])> SaveDocumentAsync(HttpRequest request, CancellationToken token, string kind)
+    /// <summary>Save or delete a remembered decision using the last content seen by the editor.</summary>
+    public async Task<(int, string, byte[])> SaveMemoryAsync(HttpRequest request, CancellationToken token)
     {
         if (!context.FromThisPage(request, "workspace")) return Text(403, "Same-origin workspace request required.");
-        if (BodyLength(request) is < 1 or > 2097152) return Text(413, $"The {kind} is too large to save.");
+        if (BodyLength(request) is < 1 or > 2097152) return Text(413, "The memory is too large to save.");
         try
         {
             var edit = await JsonSerializer.DeserializeAsync<DocumentEdit>(request.Body, BoardJson.Options, token);
-            var validId = edit != null && (kind == "skill" ? SkillCatalog.IsSkillId(edit.Name) : BoardDefinition.IsId(edit.Name));
-            if (edit == null || !validId || edit.Name.Length > 100 ||
+            if (edit == null || !BoardDefinition.IsId(edit.Name) || edit.Name.Length > 100 ||
                 System.Text.RegularExpressions.Regex.IsMatch(edit.Name, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ||
-                (string.IsNullOrWhiteSpace(edit.Content) && !edit.Delete)) return Text(400, $"Enter an ID and Markdown text for the {kind}.");
-            if (edit.Delete && kind != "memory") return Text(400, "Only a remembered decision can be deleted here.");
-            if (kind == "skill") SkillProfile.Parse(edit.Content);
-            if (kind == "memory" && !edit.Delete) MemoryNote.Parse(edit.Name, edit.Content);
-            return await Workspaces.ExclusiveAsync(() => SaveDocument(edit, kind), token);
+                (string.IsNullOrWhiteSpace(edit.Content) && !edit.Delete)) return Text(400, "Enter an ID and Markdown text for the memory.");
+            if (!edit.Delete) MemoryNote.Parse(edit.Name, edit.Content);
+            return await Workspaces.ExclusiveAsync(() => SaveMemory(edit), token);
         }
-        catch (JsonException) { return Text(400, $"Invalid {kind} request."); }
+        catch (JsonException) { return Text(400, "Invalid memory request."); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         { return Text(422, ex.Message); }
     }
 
-    private (int, string, byte[]) SaveDocument(DocumentEdit edit, string kind)
+    private (int, string, byte[]) SaveMemory(DocumentEdit edit)
     {
         var source = context.FindBoard(edit.Workspace);
         if (source == null || source.Id != edit.Workspace) return Text(404, "Board not found.");
         var folder = BoardFolders.DirectoryFor(source.Repo.Path, source.BoardKey);
-        var (directory, file) = kind switch
-        {
-            "memory" => (Path.Combine(folder, "memory"), edit.Name + ".md"),
-            _ => (Path.Combine(folder, "skills", edit.Name.Replace('/', Path.DirectorySeparatorChar)), "SKILL.md"),
-        };
-        var path = Path.Combine(directory, file);
+        var directory = Path.Combine(folder, "memory");
+        var path = Path.Combine(directory, edit.Name + ".md");
         BoardFolders.CheckTarget(source.Repo.Path, path);
-        if (kind == "skill") SkillPaths.CheckSkillSlot(Path.Combine(folder, "skills"), edit.Name, create: true);
         var exists = File.Exists(path);
         if (edit.Original == null ? exists : !exists || File.ReadAllText(path) != edit.Original)
-            return Text(409, $"The {kind} already exists or has changed. Keep your draft and reopen the latest version.");
+            return Text(409, "The memory already exists or has changed. Keep your draft and reopen the latest version.");
         if (edit.Delete)
         {
             File.Delete(path);

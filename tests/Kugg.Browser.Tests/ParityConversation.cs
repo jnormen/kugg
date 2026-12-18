@@ -12,8 +12,9 @@ internal sealed partial class ParityChecks
                 "Integration checks — not reached", "Mutation tests — not reached", "Acceptance — not reached" },
             await build.Locator(".visit.todo").EvaluateAllAsync<string[]>("nodes => nodes.map(n => n.title)"));
         var approval = page.Locator(".card[data-job='006-approve-preview'] .c-path");
-        await Assertions.Expect(approval.Locator("small")).ToHaveTextAsync("Approval · 2/5");
-        Assert.Equal(new[] { "Pull request — not reached", "Approval — running", "Refresh clean branch — not reached", "Update card branch — not reached", "Merge — not reached" },
+        await Assertions.Expect(approval.Locator("small")).ToHaveTextAsync("Approval · 2/6");
+        Assert.Equal(new[] { "Pull request — not reached", "Approval — running", "Refresh clean branch — not reached",
+                "Refreshed branch health — not reached", "Update card branch — not reached", "Merge — not reached" },
             await approval.Locator(".visit").EvaluateAllAsync<string[]>("nodes => nodes.map(n => n.title)"));
         var conversing = "!document.querySelector('#drawer').hidden && document.querySelector('.d-tab[data-tab=conversation]')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('#d-doc [data-reply-slot] #reply-form')";
         var question = "document.querySelector('#d-doc .cv-card.open > .md')";

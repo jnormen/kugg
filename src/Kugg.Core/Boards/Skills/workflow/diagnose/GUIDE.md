@@ -14,6 +14,11 @@ Bug → reproduce the smallest failing case
                        Identify a product, test or environment fault where evidence permits
 Issue → measure or inspect the affected path
                   ↓
+Check each explanation against known failures and successes
+Contradiction → discard the cause or identify and test the missing condition
+Compare predictions from rival causes against a distinguishing observation
+Refuted cause → record the contradiction and retain any demonstrated problem
+Unconfirmed problem → ask for the missing case
 Missing proof, prerequisite or expected result → ASK
 Confirmed problem → record baseline and guard
                   ├─ Low risk and within team authority → CONFIRMED
@@ -21,6 +26,10 @@ Confirmed problem → record baseline and guard
 ```
 
 ## Example
+
+An export returns two rows for two inputs and thirteen for fourteen. Losing one row every time contradicts the small export. A loss only after crossing a page boundary remains possible. Check the boundary and compare that prediction with a fixed maximum before changing the exporter.
+
+Two retries produced two invoices. Check the same request ID at the public entry and at storage. Different IDs at entry contradict a claim that storage duplicated one request. Repeating the same ID at entry tests that alternative. Record both predictions and the observed IDs.
 
 When a test fails at exactly the deadline, record the input, expected result and actual failure. Find the agreed rule for whether the deadline is inclusive. If the rule is missing, ask before recommending a code or test change.
 

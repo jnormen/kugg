@@ -107,6 +107,14 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
         await page.Locator("[data-runners]").ClickAsync();
         await Expect(page.Locator(".runner-list")).ToContainTextAsync(machine);
         await Expect(page.Locator(".runner-list")).ToContainTextAsync("Recovery on");
+        if (width == 390)
+        {
+            const string runners = "**/api/runners";
+            await page.RouteAsync(runners, route => route.FulfillAsync(new() { Status = 503 }));
+            await Expect(page.Locator(".runner-list")).ToContainTextAsync("Runner status unavailable", new() { Timeout = 12000 });
+            await page.UnrouteAsync(runners);
+            await Expect(page.Locator(".runner-list")).ToContainTextAsync(machine, new() { Timeout = 12000 });
+        }
         await BrowserLayout.CheckAsync(page, "runner status");
         await page.Keyboard.PressAsync("Escape");
         await page.Locator(".runner-detail[data-job='005-harvest']").ClickAsync();

@@ -9,6 +9,7 @@
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../PackagedServer.cs" />
     <PackageReference Include="Microsoft.Playwright" Version="1.66.0" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <Using Include="Xunit" />

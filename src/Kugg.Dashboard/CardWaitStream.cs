@@ -38,7 +38,7 @@ internal sealed class CardWaitStream(int? afterSteps = null, int? afterEvents = 
         if (!_initialized)
         {
             _initialized = true;
-            _lastEventCount = Math.Clamp(afterEvents ?? job.Events.Count, 0, job.Events.Count);
+            _lastEventCount = Math.Clamp(afterEvents ?? job.EventCount, 0, job.EventCount);
             skip = afterSteps ?? int.MaxValue;
             if (!isWorking && afterSteps == null && afterEvents == null) return updates;
         }
@@ -100,15 +100,17 @@ internal sealed class CardWaitStream(int? afterSteps = null, int? afterEvents = 
 
     private void EmitNewEvents(Card job, List<CardProgressUpdate> updates)
     {
-        if (job.Events.Count <= _lastEventCount) return;
-        for (var i = _lastEventCount; i < job.Events.Count; i++)
+        if (job.EventCount <= _lastEventCount) return;
+        if (_lastEventCount < job.EventOffset)
+            Add(updates, $"{job.EventOffset - _lastEventCount} earlier events are no longer available.", isMilestone: true);
+        for (var i = Math.Max(0, _lastEventCount - job.EventOffset); i < job.Events.Count; i++)
         {
             var entry = job.Events[i];
             if (string.IsNullOrWhiteSpace(entry.Text)) continue;
             var at = entry.At.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
             Add(updates, $"[{at}]   · {entry.Text.Trim()}", isMilestone: true);
         }
-        _lastEventCount = job.Events.Count;
+        _lastEventCount = job.EventCount;
     }
 
     private void EmitCompletedRuns(Card job, string jobFolder, List<CardProgressUpdate> updates, bool working, int skip)

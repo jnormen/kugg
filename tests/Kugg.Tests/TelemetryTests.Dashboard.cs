@@ -7,20 +7,10 @@ namespace Kugg.Tests;
 
 public sealed partial class TelemetryTests
 {
-    private static int FreePort()
-    {
-        var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        probe.Start();
-        var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-        return port;
-    }
-
     [Fact]
     public async Task Dashboard_KeepsServingWhileAPageAsks_AndExitsWhenNobodyDoes()
     {
-        var server = new DashboardServer(FreePort(), _root);
-        var running = await server.StartAsync(TestContext.Current.CancellationToken, idleExit: TimeSpan.FromSeconds(1));
+        var (server, running, _) = await DashboardTestHost.StartAsync(port => new(port, _root), TestContext.Current.CancellationToken, idleExit: TimeSpan.FromSeconds(1));
         using var http = new HttpClient();
 
         // A page polling for longer than the idle limit keeps it alive.
@@ -39,8 +29,7 @@ public sealed partial class TelemetryTests
     public async Task BackgroundDashboardStopsOnlyAfterItsLastTabCloses()
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var server = new DashboardServer(FreePort(), _root) { TabGrace = TimeSpan.FromMilliseconds(600) };
-        var running = await server.StartAsync(stop.Token, TimeSpan.FromMinutes(10));
+        var (server, running, _) = await DashboardTestHost.StartAsync(port => new(port, _root) { TabGrace = TimeSpan.FromMilliseconds(600) }, stop.Token, TimeSpan.FromMinutes(10));
         using var http = new HttpClient { BaseAddress = new Uri(server.Url) };
         using var board = new System.Net.WebSockets.ClientWebSocket();
         using var guide = new System.Net.WebSockets.ClientWebSocket();
@@ -70,9 +59,8 @@ public sealed partial class TelemetryTests
     [Fact]
     public async Task WorkspaceDashboard_ServesTheDemoWithTheTemplateLayout()
     {
-        var server = new DashboardServer(FreePort(), _root) { RegisteredRepositories = () => [] };
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var serving = await server.StartAsync(stop.Token);
+        var (server, serving, _) = await DashboardTestHost.StartAsync(port => new(port, _root) { RegisteredRepositories = () => [] }, stop.Token);
         try
         {
             using var http = new HttpClient { BaseAddress = new Uri(server.Url) };
@@ -100,9 +88,8 @@ public sealed partial class TelemetryTests
         column.Description = "Ask the neighbor";
         column.Icon = "🦆";
         File.WriteAllText(review, BoardYamlWriter.Column(column, column.Steps));
-        var server = new DashboardServer(FreePort(), _root) { RegisteredRepositories = () => [] };
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var running = await server.StartAsync(stop.Token);
+        var (server, running, _) = await DashboardTestHost.StartAsync(port => new(port, _root) { RegisteredRepositories = () => [] }, stop.Token);
         try
         {
             using var http = new HttpClient();
@@ -117,7 +104,7 @@ public sealed partial class TelemetryTests
             Assert.True(columns["Ask the owner"].GetProperty("highlight").GetBoolean());
             var steps = custom.GetProperty("steps").EnumerateArray()
                 .Select(step => step.GetString() ?? throw new InvalidDataException("Missing step ID."));
-            Assert.Equal(["Change review", "Systems review", "Review", "Documentation"],
+            Assert.Equal(["Change review", "Systems review", "Review", "Documentation", "Text change health"],
                 steps.Select(s => repo.GetProperty("stepDefinitions").GetProperty(s).GetProperty("name").GetString()));
         }
         finally
@@ -271,9 +258,8 @@ public sealed partial class TelemetryTests
         var first = Kugg.Engine.CardStore.Runtime(_root, "sample");
         var second = Kugg.Engine.CardStore.Runtime(another, "sample");
         RegisteredRepo[] registered = [];
-        var server = new DashboardServer(FreePort(), _root) { RegisteredRepositories = () => registered };
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var serving = await server.StartAsync(stop.Token);
+        var (server, serving, _) = await DashboardTestHost.StartAsync(port => new(port, _root) { RegisteredRepositories = () => registered }, stop.Token);
         try
         {
             AddJob(first, jobId);
@@ -308,9 +294,8 @@ public sealed partial class TelemetryTests
     public async Task Dashboard_RejectsWrongMethodsAndCrossOriginLiveConnections()
     {
         // Arrange
-        var sut = new DashboardServer(FreePort(), _root);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var serving = await sut.StartAsync(stop.Token);
+        var (sut, serving, _) = await DashboardTestHost.StartAsync(port => new(port, _root), stop.Token);
         using var http = new HttpClient { BaseAddress = new Uri(sut.Url) };
         try
         {
@@ -335,8 +320,7 @@ public sealed partial class TelemetryTests
     [Fact]
     public async Task Dashboard_StopsOnALocalStopRequest_ButNotOnOneWithoutTheHeader()
     {
-        var server = new DashboardServer(FreePort(), _root);
-        var running = await server.StartAsync(TestContext.Current.CancellationToken);
+        var (server, running, _) = await DashboardTestHost.StartAsync(port => new(port, _root), TestContext.Current.CancellationToken);
         using var http = new HttpClient();
 
         var refused = await http.PostAsync(server.Url + "api/stop", null, TestContext.Current.CancellationToken);
@@ -355,9 +339,8 @@ public sealed partial class TelemetryTests
     public async Task StartAsync_ForbidsFramingByOtherSitesAndTypeSniffing_When_AnyPathIsAsked(string path, string policy)
     {
         // Arrange
-        var sut = new DashboardServer(FreePort(), _root);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var serving = await sut.StartAsync(stop.Token);
+        var (sut, serving, _) = await DashboardTestHost.StartAsync(port => new(port, _root), stop.Token);
         using var http = new HttpClient();
         try
         {
@@ -405,9 +388,8 @@ public sealed partial class TelemetryTests
 
     private async Task ExpectBadRequestAsync(Func<string, HttpRequestMessage> createRequest)
     {
-        var sut = new DashboardServer(FreePort(), _root) { RegisteredRepositories = () => [] };
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var serving = await sut.StartAsync(stop.Token);
+        var (sut, serving, _) = await DashboardTestHost.StartAsync(port => new(port, _root) { RegisteredRepositories = () => [] }, stop.Token);
         try
         {
             using var http = new HttpClient();
@@ -429,13 +411,12 @@ public sealed partial class TelemetryTests
         // Even with an agent library present, scheduling must not read the checkout registry.
         Directory.CreateDirectory(AgentStore.Root);
         var reported = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        var sut = new DashboardServer(FreePort(), _root)
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var (sut, serving, _) = await DashboardTestHost.StartAsync(port => new(port, _root)
         {
             RegisteredRepositories = () => throw new NotSupportedException(@"C:\Users\someone\registry.json is broken"),
             ReportFailure = reported.Enqueue,
-        };
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var serving = await sut.StartAsync(stop.Token);
+        }, stop.Token);
         using var http = new HttpClient();
         try
         {
@@ -449,6 +430,33 @@ public sealed partial class TelemetryTests
             var failure = Assert.Single(reported);
             Assert.StartsWith("GET /api/boards failed: System.NotSupportedException", failure);
             Assert.Contains("registry.json is broken", failure);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await serving;
+        }
+    }
+
+    [Fact]
+    public async Task TestHostRetriesWhenTheFirstCandidateIsTakenBeforeBinding()
+    {
+        using var taken = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        taken.Start();
+        var occupied = ((System.Net.IPEndPoint)taken.LocalEndpoint).Port;
+        var first = true;
+        DashboardServer Create(int port)
+        {
+            var candidate = first ? occupied : port;
+            first = false;
+            return new DashboardServer(candidate, _root) { RegisteredRepositories = () => [] };
+        }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var (server, serving, bound) = await DashboardTestHost.StartAsync(Create, stop.Token);
+        try
+        {
+            Assert.NotEqual(occupied, bound);
+            Assert.Equal(bound, new Uri(server.Url).Port);
         }
         finally
         {

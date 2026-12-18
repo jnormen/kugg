@@ -7,6 +7,8 @@ import io
 import re
 import subprocess
 
+import cohesion
+
 try:
     import lizard
     LIZARD = version("lizard")
@@ -72,48 +74,66 @@ def functions(path, content):
         return None
 
 
-def inspect_sources(sources, files, groups, history):
+def inspect_sources(sources, files, groups, history, include_cohesion):
+    seen = {}
+    for number, content in sources:
+        path, group = files[number][0], groups[number]
+        repeats = [dict(line=end, original=first, originalLine=start)
+                   for first, start, _, end in repeated_blocks(content, number, seen)]
+        suppressions, skips = [], []
+        for line, raw in enumerate(io.BytesIO(content), 1):
+            if SUPPRESSION.search(raw):
+                suppressions.append(line)
+            if group == "tests" and SKIP.search(raw):
+                skips.append(line)
+        methods = functions(path, content)
+        metrics = None if methods is None else [
+            dict(line=m.start_line, ccn=m.cyclomatic_complexity, nloc=m.nloc, parameters=m.parameter_count)
+            for m in methods]
+        yield number, dict(path=path, group=group, lines=max(1, content.count(b"\n") + int(not content.endswith(b"\n"))),
+                           commits=history[path.encode()] if history is not None else None,
+                           suppressions=suppressions, skips=skips, repeats=repeats, functions=metrics,
+                           cohesion=cohesion.measure(path, content) if include_cohesion else None)
+
+
+def summarize(rows, files, groups, history_available):
     def location(number, line):
         path = files[number][0].replace("`", "%60").replace("\n", "%0A").replace("\r", "%0D")
         return f"`{path}:{line}` ({groups[number]})"
 
-    seen, lines = {}, {}
     samples, totals = {}, Counter()
-    complexity, touches = [], []
+    complexity, touches, lines = [], [], {}
 
     def record(label, example):
         totals[label] += 1
         if totals[label] <= LIMIT:
             samples.setdefault(label, []).append(example)
 
-    for number, content in sources:
-        path = files[number][0]
-        lines[number] = max(1, content.count(b"\n") + int(not content.endswith(b"\n")))
-        if history is not None:
-            touches.append((history[path.encode()], number))
-        for first, start, second, end in repeated_blocks(content, number, seen):
-            record("Repeated blocks", f"{location(first, start)} ↔ {location(second, end)}")
-        for line, raw in enumerate(io.BytesIO(content), 1):
-            if SUPPRESSION.search(raw):
-                record("Suppression markers", location(number, line))
-            if groups[number] == "tests" and SKIP.search(raw):
-                record("Skipped or focused test markers", location(number, line))
-        methods = functions(path, content)
-        if methods is None:
-            if lizard is not None:
-                record("No function analysis", location(number, 1))
+    for number, row in rows:
+        lines[number] = row["lines"]
+        if history_available:
+            touches.append((row["commits"], number))
+        for repeat in row["repeats"]:
+            origin = location(repeat["original"], repeat["originalLine"])
+            record("Repeated blocks", f"{origin} ↔ {location(number, repeat['line'])}")
+        for line in row["suppressions"]:
+            record("Suppression markers", location(number, line))
+        for line in row["skips"]:
+            record("Skipped or focused test markers", location(number, line))
+        if row["functions"] is None:
+            record("No function analysis", location(number, 1))
             continue
         totals["parsed"] += 1
-        for method in methods:
-            ccn = method.cyclomatic_complexity
+        for method in row["functions"]:
+            ccn = method["ccn"]
             totals["functions"] += 1
             totals["ccn"] += ccn
             if ccn >= HIGH_CCN:
                 totals["high"] += ccn
-            if ccn >= HIGH_CCN or method.nloc > 60 or method.parameter_count >= 7:
-                complexity.append((ccn, method.nloc, method.parameter_count, number, method.start_line))
+            if ccn >= HIGH_CCN or method["nloc"] > 60 or method["parameters"] >= 7:
+                complexity.append((ccn, method["nloc"], method["parameters"], number, method["line"]))
 
-    return lines, format_leads(location, totals, samples, complexity, touches if history is not None else None, len(groups))
+    return lines, format_leads(location, totals, samples, complexity, touches if history_available else None, len(groups))
 
 
 def format_leads(location, totals, samples, complexity, touches, file_count):

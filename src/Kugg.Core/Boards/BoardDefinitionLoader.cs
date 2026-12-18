@@ -82,6 +82,13 @@ internal sealed partial class BoardDefinition
         private readonly HashSet<string> _columnNames = [];
         private readonly HashSet<string> _declaredStates = [];
 
+        public BoardDefinition LoadWithCardTypes()
+        {
+            var definition = Load();
+            _ = definition.CardTypes;
+            return definition;
+        }
+
         public BoardDefinition Load()
         {
             var board = ReadBoard();
@@ -219,7 +226,7 @@ internal sealed partial class BoardDefinition
             Check(member.Skills.All(SkillCatalog.IsSkillId), $"Invalid skill on '{member.Id}' in {path}.");
             Check(member.Skills.Distinct(StringComparer.Ordinal).Count() == member.Skills.Count, $"Repeated skill on '{member.Id}' in {path}.");
             member.StepInstructions = step.Instructions;
-            if (member.Skill is { Length: > 0 } primary && resolveSkill != null)
+            if ((member.Skill ?? member.InstructionsSkill()) is { Length: > 0 } primary && resolveSkill != null)
             {
                 var entry = resolveSkill(primary) ?? throw new InvalidDataException($"{folder}: Unknown skill '{primary}' on '{member.Id}' in {path}.");
                 // A header that cannot be read declares nothing that is known: running the member with

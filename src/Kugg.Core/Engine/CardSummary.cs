@@ -35,13 +35,6 @@ internal static class CardSummary
         AtomicFile.Write(Path.Combine(folder, FileName), text.ToString());
     }
 
-    internal static string Description(string directory)
-    {
-        var files = new[] { "pr.md", FileName };
-        return string.Join("\n\n", files.Where(file => File.Exists(Path.Combine(directory, file)))
-            .Select(file => File.ReadAllText(Path.Combine(directory, file))));
-    }
-
     private static string Summary(string report)
     {
         var match = Regex.Match(report, @"(?ims)^##\s+Summary\s*\r?\n(.*?)(?=^#{1,2}\s|\z)");

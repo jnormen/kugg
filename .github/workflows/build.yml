@@ -25,7 +25,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 60
     permissions:
       contents: read
       actions: read
@@ -56,7 +56,7 @@ jobs:
 
       - name: Build Release including Aspire and test Kugg and dashboard
         env:
-          FULL_BROWSER_TESTS: ${{ inputs.full_browser_tests || startsWith(github.ref, 'refs/tags/v') }}
+          FULL_BROWSER_TESTS: ${{ inputs.full_browser_tests || startsWith(github.ref, 'refs/tags/v') || (github.repository == 'jnormen/kugg' && github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         run: |
           args=()
           if [[ "$FULL_BROWSER_TESTS" == true ]]; then
@@ -114,6 +114,20 @@ jobs:
           ARTIFACT_URL: ${{ steps.packages.outputs.artifact-url }}
         run: |
           echo "[Download test packages]($ARTIFACT_URL) · 30 days" >> "$GITHUB_STEP_SUMMARY"
+
+  storage:
+    name: File and PostgreSQL recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+      - name: Run the same storage tests against files and disposable PostgreSQL
+        run: pwsh -NoProfile -File tools/check-postgres.ps1 -Runtime docker
 
   webkit:
     name: WebKit on macOS
@@ -192,6 +206,7 @@ jobs:
           trap 'docker logs kugg; docker rm -fv kugg' EXIT
           curl -fsS --retry 10 --retry-delay 2 --retry-all-errors -o instance.json http://127.0.0.1:5171/api/instance
           jq -e --arg v "$KUGG_VERSION" '.version == $v and .container == true and .ownRunner == false' instance.json
+          curl -fsS -H 'Host: localhost:5171' http://127.0.0.1:5171/alive
           docker exec kugg dotnet Kugg.Server.dll probe
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         if: matrix.arch == 'amd64'
@@ -216,7 +231,7 @@ jobs:
 
   publish-server:
     if: github.repository == 'jnormen/kugg' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, server, webkit]
+    needs: [build, storage, server, webkit]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

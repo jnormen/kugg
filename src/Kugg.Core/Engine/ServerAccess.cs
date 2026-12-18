@@ -17,7 +17,12 @@ internal static class ServerAccess
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             if (path != null && request.RequestUri is { } destination && Trusted(destination))
-                request.Headers.Authorization = await ReadBearerAsync(path, token);
+            {
+                var bearer = await ReadBearerAsync(path, token);
+                request.Headers.Authorization = bearer;
+                if (request.Options.TryGetValue(RunnerAdvertisement.Poll, out var poll))
+                    RunnerAdvertisement.Narrow(request, poll, bearer.Parameter!);
+            }
             return await base.SendAsync(request, token);
         }
 

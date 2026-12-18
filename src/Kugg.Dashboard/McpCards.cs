@@ -60,7 +60,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     /// <summary>Optional guidance or worktree cleanup passed when resuming or taking over a card.</summary>
     public sealed record RetryOptions(string? Instructions = null, bool DiscardUnfinishedWork = false);
 
-    internal sealed record TakeOverRequest(LaunchOptions Launch, CardRepository.Origin? Source = null, RetryOptions? Retry = null);
+    internal sealed record TakeOverRequest(LaunchOptions Launch, CardRepository.Origin? Source = null, RetryOptions? Retry = null, string? QueuedAssignment = null);
 
     internal sealed record AnswerOptions(bool Rework = false, int? Visit = null, string? AnsweredBy = null);
 
@@ -129,11 +129,18 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         var starter = options.Starter(request.Source);
         var (repoId, baseBranch) = await ResolveTakeOverRepositoryAsync(card, request.Source, token);
         RequireSameRepository(card.Board.Workspace, card.Job, repoId);
-        card = await EnsureTakeOverStoppedAsync(boardId, cardId, card, token);
-        await ApplyTakeOverAsync(card, new(tool, options, starter, repoId, baseBranch), token);
-        card = Find(boardId, cardId);
-        if (card.Job.AwaitingRepositoryAt != null) return Turn(boardId, cardId);
-        await StartAsync(card, RetryRequest(card, request.Retry, tool));
+        card = await WithdrawQueuedAsync(card, request.QueuedAssignment, token);
+        var update = new TakeOverUpdate(tool, options, starter, repoId, baseBranch);
+        await StartAsync(card, RetryRequest(card, request.Retry, tool) with
+        {
+            AdmissionToken = token,
+            TakeOver = job =>
+            {
+                if (job.Updated != card.Job.Updated || job.Progress.Visit != card.Job.Progress.Visit || job.Owner?.IsAlive() == true)
+                    throw new InvalidOperationException("The card changed before takeover. Refresh its status.");
+                ApplyTakeOverFields(card.Board.Workspace, job, update);
+            },
+        });
         return await WaitAsync(boardId, cardId, FirstLook, token);
     }
 
@@ -149,7 +156,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
             throw new ModelContextProtocol.McpException("Invalid starting model.");
     }
 
-    private sealed record TakeOverUpdate(string Tool, LaunchOptions Options, string? Starter, string? RepoId, string? BaseBranch);
+    private sealed record TakeOverUpdate(string? Tool, LaunchOptions Options, string? Starter, string? RepoId, string? BaseBranch);
 
     private async Task<(string? RepoId, string? BaseBranch)> ResolveTakeOverRepositoryAsync(
         FoundCard card, CardRepository.Origin? source, CancellationToken token)
@@ -159,27 +166,26 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         return (origin?.Repo, origin?.Base);
     }
 
-    private async Task<FoundCard> EnsureTakeOverStoppedAsync(string boardId, string cardId, FoundCard card, CancellationToken token)
+    private async Task<FoundCard> WithdrawQueuedAsync(FoundCard card, string? expected, CancellationToken token)
     {
-        if (!IsRunning(card)) return card;
-        if (card.Job.Assignment is not { LeaseId: null })
-            throw new ModelContextProtocol.McpException($"Card '{cardId}' is already running on an agent. Call stop_card first if you want to take it over.");
-        await StopAsync(boardId, cardId, cancel: false, token);
+        if (expected == null)
+        {
+            if (!IsRunning(card)) return card;
+            throw new ModelContextProtocol.McpException("This card is live. Check get_card for queuedAssignment or explicitly stop an active run first.");
+        }
+        token.ThrowIfCancellationRequested();
+        if (CardHandoff.QueuedAssignment(card.Job) != expected || host.Steps is not RunnerQueue queue ||
+            !queue.TryWithdraw(expected))
+            throw new ModelContextProtocol.McpException("The queued assignment changed. Refresh get_card before taking over.");
         var deadline = DateTimeOffset.UtcNow.AddSeconds(StopWaitSeconds);
-        while (IsRunning(Find(boardId, cardId)) && DateTimeOffset.UtcNow < deadline)
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            var updated = Find(card.BoardId, card.Reference);
+            if (!IsRunning(updated) && updated.Job.StoppedByOwner && updated.Job.Progress.Visit == card.Job.Progress.Visit)
+                return updated;
             await Task.Delay(StopPollMilliseconds, token);
-        var updated = Find(boardId, cardId);
-        if (IsRunning(updated))
-            throw new ModelContextProtocol.McpException($"Card '{cardId}' is still stopping. Try take_over_card again in a moment.");
-        return updated;
-    }
-
-    private static async Task ApplyTakeOverAsync(FoundCard card, TakeOverUpdate update, CancellationToken token)
-    {
-        var found = CardStore.FindCard(card.Board.Repo.Path, card.Board.BoardKey, card.Reference)
-            ?? throw new ModelContextProtocol.McpException($"No card '{card.Job.Id}' on board '{card.BoardId}'. Ask list_cards for the IDs.");
-        var store = CardStore.Runtime(card.Board.Repo.Path, found.Home);
-        await store.Board.UpdateJobAsync(found.Job.Id, job => ApplyTakeOverFields(card.Board.Workspace, job, update), token);
+        }
+        throw new ModelContextProtocol.McpException("The queue changed during takeover. Refresh get_card.");
     }
 
     private static void RequireSameRepository(WorkspaceInfo workspace, Card job, string? repository)
@@ -221,7 +227,8 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     {
         var who = update.Starter is { Length: > 0 } ? $" by {update.Starter}" : "";
         var modelNote = update.Options.Model is { Length: > 0 } ? $" ({update.Options.Model})" : "";
-        return $"Taken over{who} with {update.Tool}{modelNote}";
+        var tool = update.Tool is { } cli ? $" with {cli}" : "";
+        return $"Taken over{who}{tool}{modelNote}";
     }
 
     private CardRequest RetryRequest(FoundCard card, RetryOptions? retry, string? tool = null) =>
@@ -236,18 +243,12 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     {
         if (IsInvalidRepositoryAddress(source.Repo))
             throw new ModelContextProtocol.McpException("Invalid repository address.");
-        if (source.Base.Length > 0 && IsInvalidBranchName(source.Base))
+        if (source.Base.Length > 0 && RunnerMatching.IsInvalidBranchName(source.Base))
             throw new ModelContextProtocol.McpException("Invalid base branch name.");
     }
 
     private static bool IsInvalidRepositoryAddress(string repo) =>
         string.IsNullOrWhiteSpace(repo) || repo.TrimStart().StartsWith('-') || repo.Any(char.IsControl);
-
-    private static bool IsInvalidBranchName(string branch) =>
-        branch.StartsWith('-') || branch.Contains("..", StringComparison.Ordinal) || branch.Any(IsInvalidBranchChar);
-
-    private static bool IsInvalidBranchChar(char ch) =>
-        char.IsWhiteSpace(ch) || char.IsControl(ch) || ch is '"' or '\'' or '~' or '^' or ':' or '?' or '*' or '[' or '\\';
 
     // A device change preserves the original card identity. In particular it must never
     // invoke takeover, which can rebind the owner, agent or repository.
@@ -346,7 +347,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
             }, runs.Output, runs.ReportFailure, runs.Token));
         if (refused != null) throw new ModelContextProtocol.McpException(refused);
         return new(card.BoardId, card.Reference, card.Job.Stage, "stopping",
-            "Stop requested. The card's runner stops within a few seconds; call resume_card later if you want to continue it.",
+            "Stop requested. An offline runner may still be working. Check get_card before resuming.",
             url, Note: card.Job.Note);
     }
 
@@ -406,25 +407,22 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     private FoundCard Find(string boardId, string cardId)
     {
         var board = BoardLayout(boardId);
-        if (CardStore.FindCard(board.Repo.Path, board.BoardKey, cardId) is { } found)
-            return new(board, found.Job, CardStore.Runtime(board.Repo.Path, found.Home).JobDirectory(found.Job.Id), boardId, cardId);
-        // A route sent the card to another board: the CLI that started it still names the board it started on.
-        var home = CardStore.Runtime(board.Repo.Path, board.BoardKey);
-        if (!cardId.Contains('~') && home.Board.Find(cardId) is { Workflow.CurrentWorkspace: { } now } moved
-            && index.Find(board.IdOf(now)) is { BoardKey: not null } there)
-            return new(there, moved, home.JobDirectory(moved.Id), there.Id, $"{moved.Id}~{board.BoardKey}");
+        if (CardStore.FindCard(board.Repo.Path, board.BoardKey, cardId, followMoves: true) is { } found)
+        {
+            var current = found.Job.Workflow?.CurrentWorkspace ?? found.Home;
+            var target = current == board.BoardKey ? board : BoardLayout(board.IdOf(current));
+            var folder = CardStore.Runtime(board.Repo.Path, found.Home).JobDirectory(found.Job.Id);
+            var reference = current == found.Home ? found.Job.Id : $"{found.Job.Id}~{found.Home}";
+            return new(target, found.Job, folder, target.Id, reference);
+        }
         throw new ModelContextProtocol.McpException($"No card '{cardId}' on board '{boardId}'. Ask list_cards for the IDs.");
     }
 
-    /// <summary>The agent CLI the card runs in: the one the session names, which is the one the
-    /// person works in, else the first one installed beside the dashboard.</summary>
-    private string AgentTool(string? cli)
+    private string? AgentTool(string? cli)
     {
-        if (cli != null && !AgentCli.Supported.Contains(cli))
-            throw new ModelContextProtocol.McpException($"cli is one of {string.Join(", ", AgentCli.Supported)}: the agent CLI this session runs in. Leave it out for the first one installed.");
-        if (host.Agents != null) return cli ?? host.Agents.Tool;
-        if (cli != null) return cli;
-        return host.ExternalRunnersOnly ? AgentCli.Supported[0] : AgentCli.Detect(new ProcessRunner()) ?? AgentCli.Supported[0];
+        if (cli != null && !AgentCli.IsToolId(cli))
+            throw new ModelContextProtocol.McpException("Name a runner tool or omit cli for automatic selection.");
+        return cli ?? host.Agents?.Tool;
     }
 
     /// <summary>True while a runner in this process works on the card: one this class started, or one

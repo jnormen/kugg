@@ -238,6 +238,11 @@ switch (role)
         Outcome("PASS");
         report = "| AC | Result | Evidence |\n| --- | --- | --- |\n| AC-1 | verified | greeting.txt contains Hello. |\n";
         break;
+    case "health" when enterprise && (title.StartsWith("Text", StringComparison.Ordinal) || title.StartsWith("Docs only", StringComparison.Ordinal)):
+        Require(prompt.Contains("CHANGES:") && prompt.Contains("PASS:"), "Missing health decision");
+        Outcome("PASS");
+        report = "## Summary\\nScripted whole-repository check.";
+        break;
     case "docs":
         // Real CLIs emit UTF-8 bytes even when their Windows parent has a legacy console code page.
         Console.OpenStandardOutput().Write("""{"type":"item.completed","item":{"type":"agent_message","text":"Läser sökvägen 東京 🚀"}}"""u8);
@@ -326,6 +331,14 @@ switch (role)
         Console.WriteLine("""{"type":"turn.completed","usage":{"input_tokens":88,"cached_input_tokens":50,"output_tokens":12}}""");
         report = "Mapped the greeting.";
         break;
+    case "placement-agent":
+        {
+            var common = await new ProcessRunner().CaptureAsync("git", "rev-parse --path-format=absolute --git-common-dir",
+                Environment.CurrentDirectory, cancellationToken: CancellationToken.None);
+            Require(common.Succeeded, common.Combined);
+            File.WriteAllText(Path.Combine(visit, "placement.json"), JsonSerializer.Serialize(new { job, git = common.Output.Trim() }));
+            goto case "handoff-agent";
+        }
     case "handoff-agent":
         report = $"Read card: {title}. Completed {Path.GetFileName(visit)}.";
         break;

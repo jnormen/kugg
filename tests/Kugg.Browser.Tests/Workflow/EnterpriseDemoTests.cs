@@ -203,7 +203,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
     [Theory]
     [InlineData("Text enterprise greeting", false)]
     [InlineData("Text and code enterprise greeting", true)]
-    public async Task ADecidedTextEditSkipsSpecificationChecksAndReview(string request, bool needsSpec)
+    public async Task ADecidedTextEditSkipsSpecificationButKeepsCodeHealth(string request, bool needsSpec)
     {
         await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
         var started = await ws.StartAsync(ws.Source.Id, request, auto: true);
@@ -229,14 +229,14 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
             return;
         }
         Assert.Equal("merged", card.Stage);
-        Assert.Contains(card.Events, e => e.StepId == "edit" && e.Outcome == "DONE" && e.Destination == "pr");
+        Assert.Contains(card.Events, e => e.StepId == "edit" && e.Outcome == "DONE" && e.Destination == "review-text");
         Assert.Contains(card.Events, e => e.StepId == "approve" && e.Outcome == "APPROVED");
-        Assert.Equal(["intake", "dispatcher", "editor", "pr-create", "approver", "merge"], card.Steps.Select(s => s.Step));
+        Assert.Equal(["intake", "dispatcher", "editor", "health", "pr-create", "approver", "merge"], card.Steps.Select(s => s.Step));
         Assert.Contains("Updated wording.", File.ReadAllText(Path.Combine(ws.Repo, "docs", "greeting.md")));
     }
 
     [Fact]
-    public async Task ABuiltChangeThatTouchesOnlyDocumentationSkipsAcceptanceAndReview()
+    public async Task DocumentationSkipsAcceptanceButKeepsCodeHealth()
     {
         await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
         var started = await ws.StartAsync(ws.Source.Id, "Docs only enterprise greeting", auto: true);
@@ -251,8 +251,8 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         }, "the documentation change to merge", seconds: 100, pollMilliseconds: 350);
 
         Assert.Contains(card.Events, e => e.StepId == "triage" && e.Outcome == "STORY");
-        Assert.Contains(card.Events, e => e.StepId == "gate" && e.Outcome == "DOCS_ONLY" && e.Destination == "pr");
-        Assert.Equal(["intake", "dispatcher", "spec-writer", "critic", "builder", "checks", "pr-create", "approver", "merge"], card.Steps.Select(s => s.Step));
+        Assert.Contains(card.Events, e => e.StepId == "gate" && e.Outcome == "DOCS_ONLY" && e.Destination == "review-text");
+        Assert.Equal(["intake", "dispatcher", "spec-writer", "critic", "builder", "checks", "health", "pr-create", "approver", "merge"], card.Steps.Select(s => s.Step));
     }
 
     [Fact]

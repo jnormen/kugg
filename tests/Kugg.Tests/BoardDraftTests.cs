@@ -28,6 +28,34 @@ public sealed class BoardDraftTests : IDisposable
     }
 
     [Fact]
+    public void StaleEditorsCannotReplacePublishOrDiscardAnotherEditorsDraft()
+    {
+        var first = Template();
+        var second = new BoardDraft(_repo, Key);
+        var initial = first.Open();
+        var competing = second.Open();
+        var saved = first.Save(initial.Base, initial.Model with { Name = "Approved" });
+        Assert.Throws<InvalidOperationException>(() => second.Save(competing.Base, competing.Model));
+        var reviewed = first.Open();
+        Assert.Equal(saved.Base, reviewed.Base);
+        Assert.Equal("Approved", reviewed.Model.Name);
+
+        var latest = second.Open();
+        var updated = second.Save(latest.Base, latest.Model with { Name = "Unreviewed" });
+        Assert.Throws<InvalidOperationException>(() => first.Publish(reviewed.Base));
+        Assert.Throws<InvalidOperationException>(() => first.Discard(reviewed.Base));
+        Assert.Throws<InvalidOperationException>(() => first.Save(reviewed.Base, reviewed.Model));
+        Assert.Throws<InvalidOperationException>(() => first.SaveText(reviewed.Base, reviewed.Model, "./board.yaml", "name: ["));
+        Assert.Equal(initial.Model.Name, BoardDefinition.Load(Folder).Board.Name);
+
+        var reopened = new BoardDraft(_repo, Key);
+        Assert.Equal("Unreviewed", reopened.Open().Model.Name);
+        reopened.Publish(updated.Base);
+        Assert.Equal("Unreviewed", BoardDefinition.Load(Folder).Board.Name);
+        Assert.Throws<InvalidOperationException>(() => second.Save(updated.Base, updated.Model));
+    }
+
+    [Fact]
     public void DeletingAnInstructionOnlyTakesEffectOnPublishAndRefusesSharedOrUnrelatedFiles()
     {
         using var hold = Workspaces.Exclusive();
@@ -41,15 +69,18 @@ public sealed class BoardDraftTests : IDisposable
         const string relative = "./instructions/work.md";
         var model = opened.Model with { RemovedInstructions = [relative] };
         model.Texts.Remove(relative);
-        Assert.NotNull(board.Save(opened.Base, model).Problem);
-        Assert.NotNull(board.Save(opened.Base, model with { RemovedInstructions = ["./config.md"] }).Problem);
+        var referenced = board.Save(opened.Base, model);
+        Assert.NotNull(referenced.Problem);
+        var reserved = board.Save(referenced.Base, model with { RemovedInstructions = ["./config.md"] });
+        Assert.NotNull(reserved.Problem);
         model.Columns[0].Instructions = null;
-        Assert.Null(board.Save(opened.Base, model).Problem);
+        var valid = board.Save(reserved.Base, model);
+        Assert.Null(valid.Problem);
         Assert.True(System.IO.File.Exists(file));
-        board.Discard();
+        board.Discard(valid.Base);
         Assert.True(System.IO.File.Exists(file));
-        board.Save(opened.Base, model);
-        board.Publish();
+        var saved = board.Save(opened.Base, model);
+        board.Publish(saved.Base);
         WorkspaceDocuments.LoadLocal(ws);
         Assert.False(System.IO.File.Exists(file));
     }
@@ -61,7 +92,7 @@ public sealed class BoardDraftTests : IDisposable
         var workspace = WorkspaceRepos.Join(_repo);
         WorkspaceDocuments.Export(workspace, Key);
         var opened = draft.Open();
-        draft.Save(opened.Base, opened.Model with { Name = "From the editor" });
+        var saved = draft.Save(opened.Base, opened.Model with { Name = "From the editor" });
         var yaml = Path.Combine(workspace.Folder, $"board-{Key}.yaml");
         var external = System.IO.File.ReadAllText(yaml).Replace("name: Dark Factory", "name: Edited on disk");
         Assert.Contains("name: Edited on disk", external);
@@ -70,10 +101,69 @@ public sealed class BoardDraftTests : IDisposable
         using var hold = Workspaces.Exclusive();
         System.IO.File.WriteAllText(yaml, external);
 
-        Assert.Throws<InvalidOperationException>(() => draft.Publish());
+        Assert.Throws<InvalidOperationException>(() => draft.Publish(saved.Base));
         Assert.Equal(external, System.IO.File.ReadAllText(yaml));
         Assert.Equal("Dark Factory", BoardDefinition.Load(Folder).Board.Name);
         Assert.True(draft.Open().Drafted);
+    }
+
+    [Theory]
+    [InlineData("./steps/work.yml")]
+    [InlineData("./custom/work.yaml")]
+    [InlineData("./steps/work.yaml")]
+    public void Publish_ProtectsEveryReferencedStepFile(string reference)
+    {
+        using var hold = Workspaces.Exclusive();
+        var folder = TestWorkspace.CreateEmptyBoard(_repo, WorkspaceRepos.Join(_repo), "fresh");
+        var column = Path.Combine(folder, "columns", "work.yaml");
+        const string originalReference = "./steps/work.yaml";
+        var path = Path.Combine(folder, reference[2..]);
+        if (reference != originalReference)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            System.IO.File.Move(Path.Combine(folder, originalReference[2..]), path);
+            System.IO.File.WriteAllText(column, System.IO.File.ReadAllText(column).Replace(originalReference, reference));
+        }
+        var draft = new BoardDraft(_repo, "fresh");
+        var opened = draft.Open();
+        Assert.Equal(reference, opened.StepFiles["work"]);
+        var saved = draft.Save(opened.Base, opened.Model with { Name = "Renamed" });
+        Assert.Null(saved.Problem);
+        Assert.Equal("./board.yaml", Assert.Single(saved.Changes).Path);
+
+        var original = System.IO.File.ReadAllText(path);
+        var edit = original.Replace("name: Work", "name: Edited externally");
+        System.IO.File.WriteAllText(path, edit);
+        Assert.Equal("Edited externally", BoardDefinition.Load(folder).Steps["work"].Name);
+        var reopened = new BoardDraft(_repo, "fresh");
+        Assert.Throws<InvalidOperationException>(() => reopened.Publish(saved.Base));
+        Assert.Equal(edit, System.IO.File.ReadAllText(path));
+        Assert.True(reopened.Open().Stale);
+        Assert.Equal(opened.Model.Name, BoardDefinition.Load(folder).Board.Name);
+
+        System.IO.File.WriteAllText(path, original);
+        reopened.Publish(saved.Base);
+        Assert.Equal("Renamed", BoardDefinition.Load(folder).Board.Name);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Publish_RejectsUnreadableChangesBeforeRendering(bool delete)
+    {
+        using var hold = Workspaces.Exclusive();
+        var folder = TestWorkspace.CreateEmptyBoard(_repo, WorkspaceRepos.Join(_repo), "fresh");
+        var draft = new BoardDraft(_repo, "fresh");
+        var opened = draft.Open();
+        var saved = draft.Save(opened.Base, opened.Model with { Name = "Renamed" });
+        var path = Path.Combine(folder, "steps", "work.yaml");
+        if (delete) System.IO.File.Delete(path);
+        else System.IO.File.WriteAllText(path, "name: [");
+
+        var conflict = Assert.Throws<InvalidOperationException>(() => draft.Publish(saved.Base));
+        Assert.Contains("files changed", conflict.Message);
+        if (delete) Assert.False(System.IO.File.Exists(path));
+        else Assert.Equal("name: [", System.IO.File.ReadAllText(path));
     }
 
     private static BoardModel WithStep(BoardModel model, string column, StepDefinition step)
@@ -118,11 +208,12 @@ public sealed class BoardDraftTests : IDisposable
         model.Columns.Single(c => c.Name == "Review").Steps.Remove("docs");
         model.Columns.Add(new() { File = "./columns/writing.yaml", Name = "Writing", Steps = ["docs"], Instructions = "./instructions/writing.md" });
         model.Texts["./instructions/writing.md"] = "Verify documentation against the change.";
-        Assert.Null(draft.Save(opened.Base, model).Problem);
-        var edited = draft.SaveText(opened.Base, model, "./columns/writing.yaml",
+        var saved = draft.Save(opened.Base, model);
+        Assert.Null(saved.Problem);
+        var edited = draft.SaveText(saved.Base, model, "./columns/writing.yaml",
             "name: Publishing\ninstructions: ./instructions/writing.md\nsteps: [./steps/docs.yaml]\n");
         Assert.Null(edited.Problem);
-        draft.Publish();
+        draft.Publish(edited.Base);
         Assert.Contains("file: ./columns/writing.yaml", System.IO.File.ReadAllText(File("board.yaml")));
         var board = BoardDefinition.Load(Folder);
         Assert.Equal("Publishing", board.Board.Columns.Last().Name);
@@ -141,11 +232,13 @@ public sealed class BoardDraftTests : IDisposable
         Assert.All(step.Agents, member => Assert.Null(member.Effort));
         step.Effort = "high";
         step.Agents[0].Effort = "medium";
-        Assert.Null(draft.Save(opened.Base, opened.Model).Problem);
-        draft.Publish();
+        var configured = draft.Save(opened.Base, opened.Model);
+        Assert.Null(configured.Problem);
+        draft.Publish(configured.Base);
         var reopened = draft.Open();
-        Assert.Null(draft.Save(reopened.Base, reopened.Model with { Name = "Renamed" }).Problem);
-        draft.Publish();
+        var renamed = draft.Save(reopened.Base, reopened.Model with { Name = "Renamed" });
+        Assert.Null(renamed.Problem);
+        draft.Publish(renamed.Base);
         var saved = BoardDefinition.Load(Folder).Steps;
         Assert.Equal("high", saved["build"].Effort);
         Assert.Equal("medium", saved["build"].Agents[0].Effort);
@@ -163,8 +256,9 @@ public sealed class BoardDraftTests : IDisposable
         Assert.False(opened.Model.Steps.Single(s => s.Step.Id == "build").Step.RetainBranch);
         publishing.RetainBranch = false;
         opened.Model.Steps.Single(s => s.Step.Id == "docs").Step.RetainBranch = true;
-        Assert.Null(draft.Save(opened.Base, opened.Model).Problem);
-        draft.Publish();
+        var saved = draft.Save(opened.Base, opened.Model);
+        Assert.Null(saved.Problem);
+        draft.Publish(saved.Base);
         var steps = BoardDefinition.Load(Folder).Steps;
         Assert.False(steps["pr"].RetainBranch);
         Assert.True(steps["docs"].RetainBranch);
@@ -183,11 +277,13 @@ public sealed class BoardDraftTests : IDisposable
         Assert.Contains("fix", types["bug"].Aliases);
         types["bug"].Aliases = ["repair"];
         types["story"].Aliases = ["REPAIR"];
-        Assert.Contains("alias", draft.Save(opened.Base, opened.Model).Problem);
+        var invalid = draft.Save(opened.Base, opened.Model);
+        Assert.Contains("alias", invalid.Problem);
         types["story"].Aliases = [];
-        Assert.Null(draft.Save(opened.Base, opened.Model).Problem);
+        var saved = draft.Save(invalid.Base, opened.Model);
+        Assert.Null(saved.Problem);
         Assert.Equal("repair", Assert.Single(draft.Open().Model.CardTypes!["bug"].Aliases));
-        draft.Publish();
+        draft.Publish(saved.Base);
         var published = BoardDefinition.Load(Folder);
         Assert.Null(JobType.Parse("fix", published));
         Assert.Null(JobType.Parse("feature", published));
@@ -206,15 +302,16 @@ public sealed class BoardDraftTests : IDisposable
         var field = bug.Fields.Single(f => f.Id == "reproduction");
         field.Description = "Record the smallest repeatable example.";
         field.Instructions = "./card-types/missing.md";
-        Assert.NotNull(draft.Save(opened.Base, opened.Model).Problem);
-        Assert.Throws<FileNotFoundException>(() => draft.Publish());
+        var invalid = draft.Save(opened.Base, opened.Model);
+        Assert.NotNull(invalid.Problem);
+        Assert.Throws<FileNotFoundException>(() => draft.Publish(invalid.Base));
         field.Instructions = null;
-        var saved = draft.Save(opened.Base, opened.Model);
+        var saved = draft.Save(invalid.Base, opened.Model);
         Assert.Null(saved.Problem);
         Assert.Equal("./card-types/bug.yaml", Assert.Single(saved.Changes).Path);
         Assert.Equal(field.Description, draft.Open().Model.CardTypes!["bug"].Fields.Single(f => f.Id == field.Id).Description);
         Assert.DoesNotContain(field.Description, original.Instructions("spec", "spec-writer", Folder));
-        draft.Publish();
+        draft.Publish(saved.Base);
         Assert.Contains(field.Description, BoardDefinition.Load(Folder).CardTypeFor("bug", "spec")!.Instructions("spec", "spec-writer", Folder));
         Assert.Empty(draft.Open().Changes);
     }
@@ -230,8 +327,8 @@ public sealed class BoardDraftTests : IDisposable
         Assert.Equal("User story", saved.Model.CardTypes!["story"].Name);
         System.IO.File.AppendAllText(File(path), "\n# Further edits\n");
         Assert.True(draft.Open().Stale);
-        Assert.Throws<InvalidOperationException>(() => draft.Publish());
-        draft.Discard();
+        Assert.Throws<InvalidOperationException>(() => draft.Publish(saved.Base));
+        draft.Discard(saved.Base);
         Assert.Equal("Story", draft.Open().Model.CardTypes!["story"].Name);
     }
 
@@ -261,10 +358,10 @@ public sealed class BoardDraftTests : IDisposable
         // Arrange
         var sut = Template();
         var opened = sut.Open();
-        sut.Save(opened.Base, WithStep(opened.Model, "Intake", Triage(to: "nowhere")));
+        var saved = sut.Save(opened.Base, WithStep(opened.Model, "Intake", Triage(to: "nowhere")));
 
         // Act
-        var act = () => sut.Publish();
+        var act = () => sut.Publish(saved.Base);
 
         // Assert
         Assert.Throws<InvalidDataException>(act);
@@ -279,10 +376,10 @@ public sealed class BoardDraftTests : IDisposable
         var sut = Template();
         var opened = sut.Open();
         var review = System.IO.File.ReadAllText(File("steps/review.yaml"));
-        sut.Save(opened.Base, WithStep(opened.Model, "Intake", Triage()));
+        var saved = sut.Save(opened.Base, WithStep(opened.Model, "Intake", Triage()));
 
         // Act
-        var published = sut.Publish();
+        var published = sut.Publish(saved.Base);
 
         // Assert
         Assert.Equal([new BoardChange("./columns/intake.yaml", "changed"), new BoardChange("./steps/triage.yaml", "added")], published);
@@ -303,10 +400,10 @@ public sealed class BoardDraftTests : IDisposable
         var approve = opened.Model.Steps.Single(s => s.Step.Id == "approve").Step;
         approve.Routes.Single(r => r.Outcome == "APPROVED").To = "merged";
         opened.Model.Columns.Single(c => c.Name == "Approve").Steps.Remove("merge");
-        sut.Save(opened.Base, opened.Model);
+        var saved = sut.Save(opened.Base, opened.Model);
 
         // Act
-        var published = sut.Publish();
+        var published = sut.Publish(saved.Base);
 
         // Assert
         Assert.Contains(new BoardChange("./steps/merge.yaml", "removed"), published);
@@ -321,11 +418,11 @@ public sealed class BoardDraftTests : IDisposable
         // Arrange
         var sut = Template();
         var opened = sut.Open();
-        sut.Save(opened.Base, WithStep(opened.Model, "Intake", Triage()));
+        var saved = sut.Save(opened.Base, WithStep(opened.Model, "Intake", Triage()));
         System.IO.File.AppendAllText(File("steps/review.yaml"), "# edited by hand\n");
 
         // Act
-        var act = () => sut.Publish();
+        var act = () => sut.Publish(saved.Base);
 
         // Assert
         Assert.Throws<InvalidOperationException>(act);
@@ -362,13 +459,14 @@ public sealed class BoardDraftTests : IDisposable
         const string shared = "Check every changed path.";
         step.Instructions = path;
         opened.Model.Texts[path] = shared;
-        Assert.Null(editor.Save(opened.Base, opened.Model).Problem);
+        var saved = editor.Save(opened.Base, opened.Model);
+        Assert.Null(saved.Problem);
 
         var draft = editor.DraftDefinition();
         Assert.NotEmpty(draft.Steps["review"].Agents);
         Assert.All(draft.Steps["review"].Agents, a => Assert.Contains(shared, StepPrompts.AgentInstructions(draft, a)));
         Assert.False(System.IO.File.Exists(File(path)));
-        editor.Publish();
+        editor.Publish(saved.Base);
         var reopened = editor.Open().Model;
         Assert.Equal(path, reopened.Steps.Single(s => s.Step.Id == "review").Step.Instructions);
         Assert.Equal(shared, reopened.Texts[path]);
@@ -383,10 +481,10 @@ public sealed class BoardDraftTests : IDisposable
         var triage = Triage();
         triage.Agents[0].Instructions = "./instructions/triage-task.md";
         var model = WithStep(opened.Model, "Intake", triage);
-        sut.Save(opened.Base, model with { Texts = new(model.Texts) { ["./instructions/triage-task.md"] = "Sort the request.\n" } });
+        var saved = sut.Save(opened.Base, model with { Texts = new(model.Texts) { ["./instructions/triage-task.md"] = "Sort the request.\n" } });
 
         // Act
-        sut.Publish();
+        sut.Publish(saved.Base);
 
         // Assert
         Assert.Equal("Sort the request.\n", System.IO.File.ReadAllText(File("instructions/triage-task.md")));
@@ -533,10 +631,10 @@ public sealed class BoardDraftTests : IDisposable
         // Arrange
         var sut = Template();
         var opened = sut.Open();
-        sut.Save(opened.Base, WithStep(opened.Model, "Intake", Triage()));
+        var saved = sut.Save(opened.Base, WithStep(opened.Model, "Intake", Triage()));
 
         // Act
-        sut.Discard();
+        sut.Discard(saved.Base);
 
         // Assert
         var state = sut.Open();
@@ -619,10 +717,10 @@ public sealed class BoardDraftTests : IDisposable
         var sut = Template();
         var opened = sut.Open();
         var model = opened.Model with { Instructions = "./instructions.md", Texts = new(opened.Model.Texts) { ["./instructions.md"] = "Bugs only.\n" } };
-        sut.Save(opened.Base, model);
+        var saved = sut.Save(opened.Base, model);
 
         // Act
-        var published = sut.Publish();
+        var published = sut.Publish(saved.Base);
 
         // Assert
         Assert.Equal([new BoardChange("./instructions.md", "changed")], published);

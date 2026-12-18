@@ -9,7 +9,7 @@ public sealed class ConsultationTests
     public async Task ReadOnlyAgentsCommitToolsAndRememberedConsultationsRespectVisitLimits()
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();
-        var folder = await workspace.AddBoardAsync("guarded");
+        var folder = await workspace.AddBoardAsync("guarded", template: false);
         WorkflowBoards.Guarded(folder);
         var boardId = (await workspace.BoardAsync("guarded")).Id;
         var job = await workspace.RunAsync(boardId, "Guarded card");
@@ -109,7 +109,7 @@ public sealed class ConsultationTests
         Assert.Contains("Approved.", prompt);
         var structure = await workspace.MapAsync(("id", boardId), ("view", "structure"));
         Assert.Equal(["decision-001-3"], structure["memory"]!.AsArray().Select(m => (string?)m!["id"]));
-        Assert.Equal(HttpStatusCode.BadRequest, (await workspace.StartAsync(boardId, "Invalid CLI", tool: "bogus")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await workspace.StartAsync(boardId, "Invalid CLI", tool: "../bogus")).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await workspace.StartAsync(boardId, "Model without CLI", tool: null, model: "gpt-5.5")).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await workspace.StartAsync(boardId, "Invalid model", tool: "codex", model: "bad model!")).Status);
         var next = await workspace.RunAsync(boardId, "From the dashboard");

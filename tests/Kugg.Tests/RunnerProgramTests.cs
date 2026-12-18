@@ -178,8 +178,8 @@ public sealed class RunnerProgramTests
     public async Task Card_RunsToItsEnd_When_TheRunnerIsAnotherProgramInItsOwnFolderWithItsOwnClone()
     {
         // Arrange: the server's repository and board; the runner's clone, Kugg folder and agent CLI.
-        using var sample = await SampleRepository.CreateAsync("handoff-agent", Remote, ("work", "check"), ("check", "done"));
-        var (_, home, start) = await RunnerSetupAsync(sample);
+        using var sample = await SampleRepository.CreateAsync("placement-agent", Remote, ("work", "check"), ("check", "done"));
+        var (clone, home, start) = await RunnerSetupAsync(sample);
         await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
         start.ArgumentList.Add("--server");
         start.ArgumentList.Add(dashboard.Server.Url);
@@ -194,14 +194,25 @@ public sealed class RunnerProgramTests
 
             // Assert: the server has the card's end and both steps' reports, and made no worktree itself.
             Assert.True(sut.Stage == "done", $"{sut.Stage}: {sut.Note}\nRunner:\n{transcript}\n{AgentLogs(home)}");
-            var reports = Directory.EnumerateFiles(sample.Store.JobDirectory(card), "handoff-agent.md", SearchOption.AllDirectories).Order().ToList();
+            var reports = Directory.EnumerateFiles(sample.Store.JobDirectory(card), "placement-agent.md", SearchOption.AllDirectories).Order().ToList();
             Assert.Equal(2, reports.Count);
             Assert.All(reports, report => Assert.Contains($"Read card: {request}.", File.ReadAllText(report)));
             Assert.Equal("codex", sut.Tool);
             Assert.Equal(2, sut.Steps.Count);
             Assert.False(Directory.Exists(sut.Worktree));
-            // The runner kept the card in its own folder and worked in its own clone.
-            Assert.True(Directory.Exists(Path.Combine(home, "cards")));
+            // Check where the agent actually ran, even if the worker has already removed its copy.
+            var expected = await new GitCli(new ProcessRunner()).RunAsync(clone, "rev-parse --path-format=absolute --git-common-dir", TestContext.Current.CancellationToken);
+            Assert.True(expected.Succeeded, expected.Combined);
+            var jobs = new HashSet<string>();
+            foreach (var report in reports)
+            {
+                var location = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(Path.GetDirectoryName(report)!, "placement.json")));
+                Assert.True(WorkspaceRepos.SamePath(expected.Output.Trim(), location.GetProperty("git").GetString()!));
+                var job = location.GetProperty("job").GetString()!;
+                Assert.StartsWith(Path.Combine(home, "runner-cache") + Path.DirectorySeparatorChar, job);
+                Assert.True(jobs.Add(job), "Each assignment needs its own private copy.");
+            }
+            Assert.False(Directory.Exists(Path.Combine(home, "cards")));
             Assert.True(Directory.Exists(Path.Combine(home, "workspaces", sample.Workspace.Id)));
         }
         finally

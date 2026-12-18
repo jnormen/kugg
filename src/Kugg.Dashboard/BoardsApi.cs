@@ -64,7 +64,14 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
         var repo = source.Repo;
         var definition = BoardIndex.Definition(source, out var definitionError);
         var configurationError = definitionError ?? readError;
-        var config = RepoConfig.Load(source.Open().ConfigPath);
+        RepoConfig config;
+        try { config = readError == null ? RepoConfig.Load(source.Open().ConfigPath) : RepoConfig.Parse(""); }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            configurationError ??= e.Message;
+            // Only the dashboard's stall indicators use defaults. Running the board still requires valid settings.
+            config = RepoConfig.Parse("");
+        }
         return new
         {
             source.Id,
@@ -112,6 +119,7 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
             if (job.Recovery is { } point) job.Recovery = point with { KeyId = "enabled" };
         }
         return new { Job = job, Live = live, Files = files, Actions = actions, PullRequests = PullRequestInsight.Read([job]),
+            CanTakeOver = CardHandoff.CanTakeOver(job, live), HandoffNote = CardHandoff.Note(job, live),
             Quality = QualityMetrics.Measure(job) };
     }
 

@@ -111,7 +111,7 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
         var label = consult.Member.Name ?? consult.Slug;
         await workspace.Board.UpdateJobAsync(consult.Job.Id, j =>
         {
-            j.Owner = JobOwner.Current();
+            j.Owner = JobOwner.Current() with { Navigator = stop.Navigator };
             j.Running[name] = DateTimeOffset.Now;
             StepDelivery.RecordStep(j, consult.Run.Snapshot());
             j.Log($"Asked {label} for advice");

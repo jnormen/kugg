@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Kugg.Boards;
 
 namespace Kugg.Engine;
@@ -23,37 +22,22 @@ internal sealed partial class RemoteRunner
             Directory.CreateDirectory(workspace.Folder);
             checkout = workspace.Folder;
         }
-        var store = CardStore.Runtime(checkout, assignment.HomeBoard);
-        var roots = new Dictionary<string, string>
-        {
-            [RunnerFile.Card] = store.JobDirectory(job.Id),
-            [RunnerFile.Version] = BoardVersions.FolderOf(checkout, assignment.Board, assignment.Version),
-            [RunnerFile.Board] = BoardFolders.DirectoryFor(checkout, assignment.Board),
-        };
-        if (!assignment.SharesCardStore)
-        {
-            var budget = new RunnerFileBudget();
-            foreach (var file in assignment.Files) budget.Validate(file, report: false);
-            if (!assignment.UsesRepository)
-                ReconcileWorkspace(roots[RunnerFile.Card], assignment.Files);
-            // Only receipts present on the server can prove delivery on a resumed lease.
-            var visit = $"visit-{assignment.Visit}";
-            var visitFolder = ConfinedFile.ResolveTarget(roots[RunnerFile.Card], visit) ?? throw new InvalidDataException("Invalid visit folder.");
-            if (Directory.Exists(visitFolder))
-            {
-                var files = assignment.Files.Where(f => f.Root == RunnerFile.Card).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-                foreach (var receipt in Directory.EnumerateFiles(visitFolder, "*" + StepRunner.ReceiptFile))
-                    if (!files.Contains($"{visit}/{Path.GetFileName(receipt)}")) File.Delete(receipt);
-            }
-            foreach (var file in assignment.Files) PlaceFile(roots, file);
-        }
+        if (job.Id != assignment.Card || string.IsNullOrWhiteSpace(job.Id) || job.Id is "." or ".." ||
+            job.Id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            throw new InvalidDataException("Invalid runner card identifier.");
+        var local = CardStore.Runtime(checkout, assignment.HomeBoard);
+        if (!BoardDefinition.IsId(assignment.Board) || assignment.Version is not { Length: 12 } ||
+            !assignment.Version.All(char.IsAsciiHexDigit))
+            throw new InvalidDataException("Invalid runner board or version.");
+        var store = assignment.SharesCardStore ? local : PlacePrivateCopy(local, assignment);
         Directory.CreateDirectory(store.JobDirectory(job.Id));
+        var resolveBase = assignment.UsesRepository && string.IsNullOrEmpty(job.Base);
         if (assignment.UsesRepository)
         {
             // A server without a checkout could not tell where the card starts from: this one can.
-            if (string.IsNullOrEmpty(job.Base)) job.Base = await CurrentBranchAsync(checkout, token);
+            if (resolveBase) job.Base = await CurrentBranchAsync(checkout, token);
             // The worktree is this machine's own: include the checkout path so two clones on one machine never collide.
-            job.Worktree = Path.Combine(KuggHome.Directory, "wt", KuggHome.ShortHash(checkout + "\0" + store.StateDirectory + job.Id));
+            job.Worktree = Path.Combine(KuggHome.Directory, "wt", KuggHome.ShortHash(checkout + "\0" + local.StateDirectory + job.Id));
         }
         else
         {
@@ -63,44 +47,93 @@ internal sealed partial class RemoteRunner
         if (assignment.SharesCardStore)
         {
             store.Board.WorkerLeaseId = assignment.LeaseId;
-            var live = store.Board.UpdateJob(job.Id, card =>
+            var live = await store.Board.UpdateJobAsync(job.Id, card =>
             {
                 if (assignment.UsesRepository)
                 {
                     card.Worktree = job.Worktree;
                     card.Base = job.Base;
                 }
-            });
+            }, token);
             if (live.Assignment?.LeaseId != assignment.LeaseId) throw new OperationCanceledException("The assignment ended before placement.");
         }
-        else store.Board.Update(board => KeepLocalCard(board.Jobs, job));
-        var definition = BoardDefinition.Load(BoardVersions.Checked(checkout, assignment.Board, assignment.Version));
+        else await store.Board.UpdateAsync(board => board.Jobs.Add(job), token);
+        var definition = BoardDefinition.Load(assignment.SharesCardStore
+            ? BoardVersions.Checked(checkout, assignment.Board, assignment.Version)
+            : CheckedPrivateVersion(store, assignment));
+        if (resolveBase) await ConfirmBaseAsync(assignment, job, token);
         return new(assignment, store, definition, store.Board.Find(job.Id) ?? throw new InvalidDataException("Placed card is missing."));
     }
 
-    private static void ReconcileWorkspace(string cardRoot, IReadOnlyList<RunnerFile> files)
+    // Even a short step can stage a ref before its first periodic pulse. Record the
+    // checkout's choice first, without resending the full history or dropping state.
+    private async Task ConfirmBaseAsync(StepAssignment assignment, Card job, CancellationToken token)
     {
-        var folder = ConfinedFile.ResolveTarget(cardRoot, "workspace")
-            ?? throw new InvalidDataException("Invalid card workspace.");
-        if (!Directory.Exists(folder)) return;
-        var expected = files.Where(f => f.Root == RunnerFile.Card).Select(f => f.Path)
-            .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
-        foreach (var file in Directory.EnumerateFiles(folder, "*", options))
+        var state = assignment.SharesCardStore ? null : new Card
         {
-            var relative = Path.GetRelativePath(cardRoot, file).Replace(Path.DirectorySeparatorChar, '/');
-            if (!expected.Contains(relative)) File.Delete(file);
-        }
-        foreach (var dir in Directory.EnumerateDirectories(folder, "*", options).OrderByDescending(path => path.Length))
-            if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+            Id = job.Id, Stage = job.Stage, Branch = job.Branch, Base = job.Base, Workflow = job.Workflow,
+            Title = job.Title, Type = job.Type, Running = job.Running,
+            CardFields = job.CardFields, CardFieldsVisit = job.CardFieldsVisit,
+        };
+        var call = new RunnerCall(Assignment: assignment.Assignment, LeaseId: assignment.LeaseId, State: state, Home: Home);
+        var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(call, BoardJson.Options);
+        if (bytes.Length > RunnerLimits.RequestBytes("pulse"))
+            throw new InvalidDataException("Card data exceeds the limit for confirming its base branch.");
+        using var response = await SendAsync("pulse", bytes, token);
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict || await StopRequestedAsync(response, token))
+            throw new OperationCanceledException("The assignment ended before confirming its base branch.");
     }
 
-    private static void KeepLocalCard(List<Card> jobs, Card job)
+    private static BoardRuntime PlacePrivateCopy(BoardRuntime local, StepAssignment assignment)
     {
-        var index = jobs.FindIndex(known => known.Id == job.Id);
-        if (index < 0) { jobs.Add(job); return; }
-        job.Owner = jobs[index].Owner;
-        jobs[index] = job;
+        var state = Path.Combine(HomeLayout.RunnerCache, Guid.NewGuid().ToString("N"));
+        var board = Path.Combine(state, "board");
+        var store = new BoardRuntime(local.Root, state, Path.Combine(board, RunnerLimits.BoardConfigFileName), local.Home)
+            { WorkspaceId = local.WorkspaceId, AssignedBoardFolder = board };
+        var roots = new Dictionary<string, string>
+        {
+            [RunnerFile.Card] = store.JobDirectory(assignment.Card),
+            [RunnerFile.Version] = Path.Combine(state, "versions", assignment.Version),
+            [RunnerFile.Board] = board,
+        };
+        var budget = new RunnerFileBudget();
+        foreach (var file in assignment.Files) budget.Validate(file, report: false);
+        foreach (var file in assignment.Files) PlaceFile(roots, file);
+        return store;
+    }
+
+    private static string CheckedPrivateVersion(BoardRuntime store, StepAssignment assignment) =>
+        BoardVersions.CheckedFolder(Path.Combine(store.StateDirectory, "versions", assignment.Version),
+            assignment.Board, assignment.Version);
+
+    private void RemoveDeliveredCopy(PlacedStep delivery, RunnerCall report)
+    {
+        if (delivery.Assignment.SharesCardStore) return;
+        var store = delivery.Store;
+        try
+        {
+            // Logs excluded by either transfer limit belong to this runner. Preserve them locally.
+            var card = store.JobDirectory(delivery.Job.Id);
+            var logs = ConfinedFile.ResolveTarget(card, "logs");
+            if (logs != null && Directory.Exists(logs))
+            {
+                var sent = (report.Files ?? []).Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+                var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+                foreach (var file in Directory.EnumerateFiles(logs, "*", options))
+                {
+                    var path = Path.GetRelativePath(card, file).Replace(Path.DirectorySeparatorChar, '/');
+                    if (sent.Contains(path)) continue;
+                    var retained = Path.Combine(KuggHome.Directory, "runner-logs", Path.GetFileName(store.StateDirectory), path);
+                    Directory.CreateDirectory(Path.GetDirectoryName(retained)!);
+                    File.Move(file, retained);
+                }
+            }
+            Directory.Delete(store.StateDirectory, recursive: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            log.CopyCleanupFailed(delivery.Job.Id, error);
+        }
     }
 
     private static void PlaceFile(Dictionary<string, string> roots, RunnerFile file)
@@ -151,43 +184,36 @@ internal sealed partial class RemoteRunner
     private Dictionary<string, string> Repositories()
     {
         var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var registered = RegistryPath is { Length: > 0 } path
-            ? RepoRegistry.All(path).Select(repo => WorkspaceRepo.At(repo.Path))
-            : [];
-        foreach (var repo in Checkouts.Select(WorkspaceRepo.At).Concat(Workspaces.All().SelectMany(WorkspaceRepos.Of)).Concat(registered))
-            if (repo.Identity is { Length: > 0 } identity && Directory.Exists(repo.Path)) known.TryAdd(identity, repo.Path);
+        var registered = RegistryPath is { Length: > 0 } path ? RepoRegistry.All(path).Select(repo => repo.Path) : [];
+        var listed = Workspaces.All().SelectMany(WorkspaceRepos.Of).Select(repo => repo.Path);
+        // The workspace can still list yesterday's identity after a remote change.
+        foreach (var checkout in Checkouts.Concat(listed).Concat(registered).Distinct(StringComparer.Ordinal))
+        {
+            if (!Directory.Exists(checkout)) continue;
+            var repo = RepoRegistry.Describe(checkout);
+            if (RepoRegistry.Shareable(repo.Address)) known.TryAdd(repo.Identity, repo.Path);
+        }
         return known;
     }
 
-    // Parallel takes discover owners while cleanup requests read this cache.
-    private readonly ConcurrentDictionary<string, string?> _names = new();
-
-    /// <summary>Whose runner this is: the names its checkouts commit under, which is how a card knows who started it.</summary>
-    private async Task<IReadOnlyList<string>> OwnersAsync(IEnumerable<string> checkouts, CancellationToken token)
+    // One identity snapshot per poll. A checkout can change owner without changing its path.
+    private async Task<Dictionary<string, string>> OwnersAsync(IEnumerable<string> checkouts, CancellationToken token)
     {
+        Dictionary<string, string> owners = new();
         var git = new GitCli(processes);
-        var list = checkouts.ToList();
-        if (Directory.Exists(KuggHome.Directory)) list.Add(KuggHome.Directory);
-        foreach (var checkout in list)
+        foreach (var checkout in checkouts.Append(KuggHome.Directory).Distinct(StringComparer.Ordinal))
         {
-            if (_names.ContainsKey(checkout)) continue;
-            await ReadOwnerAsync(git, checkout, token);
+            if (!Directory.Exists(checkout)) continue;
+            try
+            {
+                var name = await git.RunAsync(checkout, "config user.name", token);
+                if (name.Succeeded && !string.IsNullOrWhiteSpace(name.Output)) owners.Add(checkout, name.Output.Trim());
+            }
+            catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException)
+            {
+                log.OwnerLookupFailed(checkout, error.Message);
+            }
         }
-        return [.. _names.Values.OfType<string>().Distinct(StringComparer.Ordinal)];
+        return owners;
     }
-
-    private async Task ReadOwnerAsync(GitCli git, string checkout, CancellationToken token)
-    {
-        if (!Directory.Exists(checkout)) return;
-        try
-        {
-            var name = await git.RunAsync(checkout, "config user.name", token);
-            _names.TryAdd(checkout, name.Succeeded && !string.IsNullOrWhiteSpace(name.Output) ? name.Output.Trim() : null);
-        }
-        catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException)
-        {
-            log.OwnerLookupFailed(checkout, error.Message);
-        }
-    }
-
 }

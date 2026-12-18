@@ -64,6 +64,7 @@ internal sealed class RunnerApi(RunnerQueue queue)
     public Task<(int, string, byte[])> CleanupAsync(HttpRequest request, CancellationToken token) =>
         ReadAsync(request, "cleanup", async (q, call, cancellation) =>
         {
+            if (call.PollId != null) q.WakeIdlePoll(call);
             if (call.CompletedCleanup is { } id)
             {
                 await q.CompleteCleanupAsync(id, call.CheckoutResult, SharedIdentity.VerifiedHome(request.HttpContext, call));
@@ -74,7 +75,7 @@ internal sealed class RunnerApi(RunnerQueue queue)
 
     public Task<(int, string, byte[])> PulseAsync(HttpRequest request, CancellationToken token) =>
         ReadAsync(request, "pulse", async (q, call, cancellation) => call is { Assignment: { } id, LeaseId: { } lease }
-            ? Json(await q.PulseAsync(id, lease, call.State, call.Home, cancellation)) : Text(400, "Name the assignment and its lease."), token);
+            ? Json(await q.PulseAsync(id, lease, call.State, call.Home, cancellation, call.Discarded)) : Text(400, "Name the assignment and its lease."), token);
 
     public Task<(int, string, byte[])> RecoveryAsync(HttpRequest request, CancellationToken token) =>
         ReadAsync(request, "recovery", async (q, call, cancellation) =>
@@ -135,6 +136,13 @@ internal sealed class RunnerApi(RunnerQueue queue)
         catch (JsonException) { return Text(400, "Invalid request."); }
         reading.CancelAfter(Timeout.InfiniteTimeSpan);
         if (call == null) return Text(400, "Invalid request.");
+        // Binding a remote worker checks ownership against the queue. Wait for this saved
+        // grant only, before binding, without delaying unrelated cards or holding a lock.
+        if (call.Assignment is { } id)
+        {
+            try { await queue.RestoreCompleted(id).WaitAsync(TimeSpan.FromSeconds(10), reading.Token); }
+            catch (TimeoutException) { return Text(503, "The server is restoring this assignment. Retry the same request."); }
+        }
         if (!SharedIdentity.BindRunner(request.HttpContext, call, out var bound)) return Text(403, "Runner identity does not match this request.");
         // Check before recording presence or reserving work. Existing leases can still report.
         if (action == "take" && bound.ProtocolVersion != RunnerLimits.ProtocolVersion)

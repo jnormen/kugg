@@ -64,13 +64,20 @@ public sealed class ProcessRunner
                     KillTree(process);
             }
         }
-        process.OutputDataReceived += (_, e) => Deliver(e.Data);
-        process.ErrorDataReceived += (_, e) => Deliver(e.Data);
+        async Task ReadLinesAsync(StreamReader stream, CancellationToken token)
+        {
+            while (await stream.ReadLineAsync(token) is { } line)
+            {
+                token.ThrowIfCancellationRequested();
+                Deliver(line);
+            }
+        }
+
         process.Start();
         process.StandardInput.Close();
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-        await WaitOrKillAsync(process, cancellationToken);
+        using var drain = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var output = Task.WhenAll(ReadLinesAsync(process.StandardOutput, drain.Token), ReadLinesAsync(process.StandardError, drain.Token));
+        await WaitOrKillAsync(process, output, drain, cancellationToken);
         Volatile.Read(ref failure)?.Throw();
         return process.ExitCode;
     }
@@ -139,21 +146,32 @@ public sealed class ProcessRunner
         // warning corrupts the captured token / connection string / version.
         process.Start();
         process.StandardInput.Close();
-        var stdout = ReadOutputAsync(process.StandardOutput, maxCharsPerStream, cancellationToken);
-        var stderr = ReadOutputAsync(process.StandardError, maxCharsPerStream, cancellationToken);
-        await WaitOrKillAsync(process, cancellationToken);
+        using var drain = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var stdout = ReadOutputAsync(process.StandardOutput, maxCharsPerStream, drain.Token);
+        var stderr = ReadOutputAsync(process.StandardError, maxCharsPerStream, drain.Token);
+        await WaitOrKillAsync(process, Task.WhenAll(stdout, stderr), drain, cancellationToken);
         return new ProcessResult(process.ExitCode, await stdout, await stderr);
     }
 
-    private static async Task WaitOrKillAsync(Process process, CancellationToken cancellationToken)
+    private static async Task WaitOrKillAsync(Process process, Task output, CancellationTokenSource drain, CancellationToken cancellationToken)
     {
         try
         {
             await process.WaitForExitAsync(cancellationToken);
+            // A descendant can inherit the pipes and keep them open after the command exits.
+            // Never claim success with a truncated result, or wait for an unrelated process to exit.
+            drain.CancelAfter(TimeSpan.FromSeconds(3));
+            await output.WaitAsync(drain.Token);
+        }
+        catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested && drain.IsCancellationRequested)
+        {
+            throw new IOException("The command exited but its output streams did not close.", error);
         }
         catch (OperationCanceledException)
         {
             KillTree(process);
+            // Kill is asynchronous. Do not release the working directory while the command still owns it.
+            await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
             throw;
         }
     }

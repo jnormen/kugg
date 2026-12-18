@@ -60,6 +60,21 @@ def project_edges(files, projects):
     return edges
 
 
+def cyclic_projects(projects, outgoing):
+    cyclic = set()
+    for start in projects:
+        pending, visited = list(outgoing[start]), set()
+        while pending:
+            node = pending.pop()
+            if node == start:
+                cyclic.add(start)
+                break
+            if node not in visited:
+                visited.add(node)
+                pending.extend(outgoing[node] - visited)
+    return cyclic
+
+
 def architecture(files, rules, missing):
     projects = {p for p in files if posixpath.splitext(p)[1].lower() in PROJECT}
     try:
@@ -73,17 +88,7 @@ def architecture(files, rules, missing):
     for source, target in edges:
         outgoing[source].add(target)
         incoming[target].add(source)
-    cyclic = set()
-    for start in projects:
-        pending, visited = list(outgoing[start]), set()
-        while pending:
-            node = pending.pop()
-            if node == start:
-                cyclic.add(start)
-                break
-            if node not in visited:
-                visited.add(node)
-                pending.extend(outgoing[node] - visited)
+    cyclic = cyclic_projects(projects, outgoing)
     counts = dict(projects=len(projects), cycles=len(cyclic),
                   fanin=max(len(incoming[p]) for p in projects), fanout=max(len(outgoing[p]) for p in projects))
     findings = {"cycles": cyclic}
@@ -128,6 +133,14 @@ def measure(files, rules):
     return counts, findings, missing
 
 
+def new_repeat_locations(previous, current):
+    for key, locations in current.items():
+        old = previous.get(key, [])
+        if len(locations) > len(old):
+            known = set(old)
+            yield [entry for entry in locations if entry not in known]
+
+
 def compare(base, head):
     before, after = snapshot(base), snapshot(head)
     rules = json.loads(before.get(RULES, "[]"))
@@ -138,8 +151,7 @@ def compare(base, head):
     new, current, right = measure(after, rules)
     added = {k: sorted(v - prior[k]) for k, v in current.items() if k != "duplicates" and k in prior}
     if "duplicates" in prior and "duplicates" in current:
-        added["duplicates"] = [locations[:3] for key, locations in current["duplicates"].items()
-                               if len(locations) > len(prior["duplicates"].get(key, []))][:12]
+        added["duplicates"] = list(new_repeat_locations(prior["duplicates"], current["duplicates"]))
     print(json.dumps(dict(before=old, after=new, newFindings=added, missing=[left, right],
                           rulesChanged=before.get(RULES) != after.get(RULES)), indent=2))
     names = "lines comments duplicates projects cycles boundaries fanin fanout".split()

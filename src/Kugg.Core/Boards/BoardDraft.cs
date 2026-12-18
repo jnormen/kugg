@@ -25,6 +25,7 @@ internal sealed record BoardChange(string Path, string Kind);
 internal sealed record BoardFile(string Path, string Text, string Kind);
 
 /// <summary>What the editor opens: the draft if there is one, otherwise the board as it is.
+/// <see cref="Base"/> identifies this exact draft, or the live files before the first save.
 /// <see cref="Problem"/> is the first rule the board breaks. <see cref="Stale"/> says the board's files
 /// changed after the draft was started, so the draft cannot be published over them.</summary>
 internal sealed record BoardEditorState(string Base, bool Drafted, bool Stale, DateTimeOffset? SavedAt, BoardModel Model,
@@ -52,9 +53,18 @@ internal sealed class BoardDraft(string repo, string key)
     /// <summary>Where a new board, or one that gets its first instructions in the editor, keeps what it is for.</summary>
     public const string InstructionsFile = "./instructions.md";
     private const int MaxTaskText = 200_000;
-    private static readonly Lock Gate = new();
+    // Keep the live fingerprint across saves. Hash the actual draft text so existing drafts
+    // also have a stable revision after a restart, independent of timestamp resolution.
+    private sealed record Stored(string Base, DateTimeOffset SavedAt, BoardModel Model)
+    {
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string Revision { get; init; } = "";
 
-    private sealed record Stored(string Base, DateTimeOffset SavedAt, BoardModel Model);
+        public Stored WithRevision(string text) => this with
+        {
+            Revision = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))
+        };
+    }
 
     /// <summary>The board as it is in the folder. Each file is also rendered the way the editor would
     /// write it, so a file the draft leaves as it was is recognised and keeps its own text.</summary>
@@ -65,36 +75,52 @@ internal sealed class BoardDraft(string repo, string key)
 
     public BoardEditorState Open()
     {
+        using var hold = Workspaces.Exclusive();
         var live = ReadLive();
         var stored = ReadDraft();
-        var fingerprint = Fingerprint();
+        var fingerprint = Fingerprint(live);
         var model = stored?.Model ?? live.Model;
-        return State(stored?.Base ?? fingerprint, fingerprint, stored?.SavedAt,
+        return State(stored, fingerprint,
             model with { CardTypes = model.CardTypes ?? live.Model.CardTypes }, live);
     }
 
     /// <summary>Keep <paramref name="model"/> as the draft, whatever rules it breaks.</summary>
-    public BoardEditorState Save(string @base, BoardModel model)
-    {
-        using var hold = Workspaces.Exclusive();
-        var live = ReadLive();
-        var stored = new Stored(@base, DateTimeOffset.Now, model);
-        lock (Gate) WriteAtomically(DraftPath, JsonSerializer.Serialize(stored, Json));
-        return State(@base, Fingerprint(), stored.SavedAt, model, live);
-    }
+    public BoardEditorState Save(string @base, BoardModel model) => SaveEdit(@base, model, null);
 
     /// <summary>Take the text of one of the board's YAML files, as the code view edits it, into
     /// <paramref name="model"/> and keep the result as the draft. Text the engine's parser cannot read
     /// changes nothing: the answer names the file and the line, and the draft stays as it was.</summary>
-    public BoardEditorState SaveText(string @base, BoardModel model, string path, string text)
+    public BoardEditorState SaveText(string @base, BoardModel model, string path, string text) =>
+        SaveEdit(@base, model, (path, text));
+
+    private BoardEditorState SaveEdit(string revision, BoardModel model, (string Path, string Text)? edit)
     {
-        var live = ReadLive();
-        try { return Save(@base, WithText(model, path, text, live)); }
-        catch (InvalidDataException e)
+        using var hold = Workspaces.Exclusive();
+        var previous = ReadDraft();
+        var (live, fingerprint) = ReadForEdit();
+        RequireRevision(revision, previous?.Revision ?? fingerprint);
+        if (edit is { } file)
         {
-            var stored = ReadDraft();
-            return State(@base, stored == null ? @base : Fingerprint(), stored?.SavedAt, model, live) with { Problem = Plain(e) };
+            try { model = WithText(model, file.Path, file.Text, live); }
+            catch (InvalidDataException e) { return State(previous, fingerprint, model, live) with { Problem = Plain(e) }; }
         }
+        var stored = new Stored(previous?.Base ?? fingerprint, DateTimeOffset.Now, model);
+        var text = JsonSerializer.Serialize(stored, Json);
+        WriteAtomically(DraftPath, text);
+        return State(stored.WithRevision(text), fingerprint, model, live);
+    }
+
+    private static void RequireRevision(string expected, string? current)
+    {
+        if (current == null || current != expected)
+            throw new InvalidOperationException("The board or draft changed in another editor. Copy your changes before reloading.");
+    }
+
+    private Stored ReviewedDraft(string revision)
+    {
+        var stored = ReadDraft();
+        RequireRevision(revision, stored?.Revision);
+        return stored!;
     }
 
     /// <summary>The model with one file's text in place of what it says now: <c>board.yaml</c>, a column,
@@ -177,27 +203,26 @@ internal sealed class BoardDraft(string repo, string key)
 
     /// <summary>Write the draft into the board's folder and drop it. Refused while the draft breaks a
     /// rule, and when the board's files changed after the draft was started.</summary>
-    public IReadOnlyList<BoardChange> Publish()
+    public IReadOnlyList<BoardChange> Publish(string revision)
     {
         using var hold = Workspaces.Exclusive();
-        lock (Gate)
-        {
-            var stored = ReadDraft() ?? throw new InvalidOperationException("There is no draft to publish.");
-            if (stored.Base != Fingerprint())
-                throw new InvalidOperationException("The board's files changed after this draft was started. Discard the draft to edit the board as it is now.");
-            var live = ReadLive();
-            var changes = Render(stored.Model, live);
-            Validate(stored.Model, changes, live.Model.CardTypes!);
-            var published = Describe(changes);
-            WorkspaceDocuments.Export(WorkspaceRepos.Join(repo), key, changes);
-            File.Delete(DraftPath);
-            return published;
-        }
+        var stored = ReviewedDraft(revision);
+        var (live, fingerprint) = ReadForEdit();
+        if (stored.Base != fingerprint)
+            throw new InvalidOperationException("The board's files changed after this draft was started. Discard the draft to edit the board as it is now.");
+        var changes = Render(stored.Model, live);
+        Validate(changes);
+        var published = Describe(changes);
+        WorkspaceDocuments.Export(WorkspaceRepos.Join(repo), key, changes);
+        File.Delete(DraftPath);
+        return published;
     }
 
-    public void Discard()
+    public void Discard(string revision)
     {
-        lock (Gate) if (File.Exists(DraftPath)) File.Delete(DraftPath);
+        using var hold = Workspaces.Exclusive();
+        ReviewedDraft(revision);
+        File.Delete(DraftPath);
     }
 
     /// <summary>Create workspace <paramref name="key"/> with one step and its end states: the smallest board that loads.
@@ -256,7 +281,7 @@ internal sealed class BoardDraft(string repo, string key)
             model = model with { Instructions = path, Texts = new(model.Texts) { [path] = intent } };
         }
         var changes = draft.Render(model, live);
-        draft.Validate(model, changes, live.Model.CardTypes!);
+        draft.Validate(changes);
         WorkspaceDocuments.Export(WorkspaceRepos.Join(repo), key, changes);
         return true;
     }
@@ -274,7 +299,7 @@ internal sealed class BoardDraft(string repo, string key)
         return Directory.Exists(folder) ? throw new InvalidOperationException($"There is already a board named {key}.") : folder;
     }
 
-    private BoardEditorState State(string @base, string fingerprint, DateTimeOffset? savedAt, BoardModel model, Live live)
+    private BoardEditorState State(Stored? stored, string fingerprint, BoardModel model, Live live)
     {
         string? problem = null;
         Dictionary<string, string?> rendered = [];
@@ -283,7 +308,7 @@ internal sealed class BoardDraft(string repo, string key)
         {
             stepFiles = StepFiles(model, live);
             rendered = Render(model, live, stepFiles);
-            Validate(model, rendered, live.Model.CardTypes!);
+            Validate(rendered);
         }
         catch (Exception e) when (e is InvalidDataException or IOException)
         {
@@ -291,7 +316,8 @@ internal sealed class BoardDraft(string repo, string key)
         }
         var files = Files(live, rendered);
         var lines = model.Columns.Any(c => c.File == null) ? ColumnLines(files.Single(f => f.Path == "./board.yaml").Text) : [];
-        return new(@base, savedAt.HasValue, savedAt.HasValue && @base != fingerprint, savedAt, model, problem, Describe(rendered), files, stepFiles, lines);
+        return new(stored?.Revision ?? fingerprint, stored != null, stored != null && stored.Base != fingerprint,
+            stored?.SavedAt, model, problem, Describe(rendered), files, stepFiles, lines);
     }
 
     // Inline columns share board.yaml. Use the actual file shown, including any original comments.
@@ -306,39 +332,16 @@ internal sealed class BoardDraft(string repo, string key)
 
     private string Plain(Exception e) => e.Message.Replace(Folder + ": ", "").Replace(Folder, ".");
 
-    private void Validate(BoardModel model, Dictionary<string, string?> changes, Dictionary<string, CardTypeDefinition> liveTypes)
+    private void Validate(Dictionary<string, string?> changes)
     {
         var board = BoardDefinition.LoadChanged(Folder, changes);
+        if (board.Board.Id != key) throw new InvalidDataException($"Board ID must match '{key}'.");
         ConnectionStore? store = null;
         ConnectionStore Resources() => store ??= ConnectionStore.Read(WorkspaceRepos.WorkspaceOf(repo)
             ?? throw new InvalidDataException("A linked trigger needs a workspace."));
         ConnectionRule.ValidateReferences(board.Board.Columns, () => Resources().Items.Select(i => i.Definition));
         if (TriggerDefinition.References(board.Board.Columns).Any())
             Resources().ValidateBindings(key, board.Board.Columns);
-        foreach (var (id, original) in liveTypes)
-        {
-            var type = model.CardTypes?.GetValueOrDefault(id) ?? original;
-            ValidateCardType(id, type, board, changes);
-        }
-        CardTypeDefinition.ValidateAliases(liveTypes.Select(pair => model.CardTypes?.GetValueOrDefault(pair.Key) ?? pair.Value));
-    }
-
-    private void ValidateCardType(string id, CardTypeDefinition type, BoardDefinition board, Dictionary<string, string?> changes)
-    {
-        type.Validate(board, id);
-        foreach (var field in type.Fields)
-        {
-            if (field.FillAt is { } step && !board.Steps.ContainsKey(step))
-                throw new InvalidDataException($"{id}.{field.Id}: unknown step '{step}'.");
-        }
-        foreach (var field in type.Fields)
-        {
-            if (field.Instructions is not { } reference) continue;
-            if (!reference.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"{id}.{field.Id}: instructions must reference a Markdown file.");
-            if (!changes.TryGetValue(reference, out var text)) BoardDefinition.Resolve(Folder, reference);
-            else if (text == null) throw new InvalidDataException($"{reference} is removed but still used by {id}.{field.Id}.");
-        }
     }
 
     /// <summary>The board as the editor would write it, when the draft loads. Without a draft it is the board as it is.</summary>
@@ -529,23 +532,41 @@ internal sealed class BoardDraft(string repo, string key)
         if (!File.Exists(DraftPath)) return null;
         try
         {
-            return JsonSerializer.Deserialize<Stored>(File.ReadAllText(DraftPath), Json);
+            var text = File.ReadAllText(DraftPath);
+            return (JsonSerializer.Deserialize<Stored>(text, Json) ?? throw new JsonException()).WithRevision(text);
         }
         catch (JsonException e) { throw new InvalidDataException("The draft of this board cannot be read. Discard it to start again.", e); }
     }
 
+    // A previously opened board can become unreadable before we can even enumerate
+    // its references. Treat a deleted or malformed source as a conflict too.
+    private (Live Live, string Fingerprint) ReadForEdit()
+    {
+        try
+        {
+            var live = ReadLive();
+            return (live, Fingerprint(live));
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or InvalidDataException)
+        {
+            throw new InvalidOperationException("The board's files changed and can no longer be read. " + Plain(e), e);
+        }
+    }
+
     /// <summary>A hash of the files the editor writes, to tell whether they changed under a draft.</summary>
-    private string Fingerprint()
+    private string Fingerprint(Live live)
     {
         var folder = Folder;
         IEnumerable<string> Yamls(string sub, SearchOption depth) =>
             Directory.Exists(Path.Combine(folder, sub)) ? Directory.EnumerateFiles(Path.Combine(folder, sub), "*.yaml", depth) : [];
-        var files = Yamls("columns", SearchOption.TopDirectoryOnly).Concat(Yamls("steps", SearchOption.AllDirectories))
-            .Concat(CardTypeDefinition.Files(folder).Select(path => BoardDefinition.Resolve(folder, path)))
+        // Include exactly what the live board referenced, even a step outside steps/
+        // or with another extension. Also guard the destinations of newly added files.
+        var files = live.Originals.Keys.Select(path => BoardDefinition.Resolve(folder, path))
+            .Concat(Yamls("columns", SearchOption.TopDirectoryOnly)).Concat(Yamls("steps", SearchOption.AllDirectories))
             .Concat(Directory.EnumerateFiles(folder, "*.md").Where(path => IsBoardTextFile("./" + Path.GetFileName(path))))
             .Concat(new[] { "instructions", "agents" }.Select(sub => Path.Combine(folder, sub)).Where(Directory.Exists)
                 .SelectMany(directory => Directory.EnumerateFiles(directory, "*.md")))
-            .Prepend(Path.Combine(folder, "board.yaml")).Where(File.Exists).Order(StringComparer.Ordinal);
+            .Where(File.Exists).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var file in files)
         {

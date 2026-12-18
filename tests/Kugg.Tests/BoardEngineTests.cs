@@ -33,6 +33,19 @@ public sealed class BoardEngineTests : IDisposable
     }
 
     [Fact]
+    public void BrokenCleanupIsPreservedWithoutHidingOtherRequests()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_folder, "cleanups")).FullName;
+        var good = new BranchCleanup("orchard", "workspace/fruit", "main", "fruit", null);
+        new Kugg.Dashboard.BranchCleanupStore(folder, TimeProvider.System).Add(good);
+        var bad = Path.Combine(folder, "broken.json");
+        File.WriteAllText(bad, "{");
+        var queue = new Kugg.Dashboard.BranchCleanupStore(folder, TimeProvider.System);
+        Assert.Equal(good, Assert.Single(queue.TakeFor(new RunnerCall(Repositories: ["orchard"]))));
+        Assert.Equal("{", File.ReadAllText(bad));
+    }
+
+    [Fact]
     public void RestartKeepsBranchesFromLegacyCleanupRequestsButStillReleasesWorktrees()
     {
         var folder = Directory.CreateDirectory(Path.Combine(_folder, "cleanups")).FullName;
@@ -745,29 +758,56 @@ public sealed class BoardEngineTests : IDisposable
 
     private const string CardId = "001-card";
 
-    /// <summary>A repository with the sample board, and a card in its merge step. <paramref name="adjust"/>
-    /// edits the card's saved board, so the merge step can run a stand-in.</summary>
-    private async Task<(CardRunner Runner, BoardRuntime Store)> CardInMerge(Action<string> adjust, Dictionary<string, string>? activities = null)
+    /// <summary>A snapshot with one member whose receipt survived a restart.</summary>
+    private async Task<(CardRunner Runner, BoardRuntime Store)> InterruptedShipmentAsync(string terminal = "done", string? syncOn = null)
     {
         var repo = Directory.CreateDirectory(Path.Combine(_folder, "repo")).FullName;
         var git = new GitCli(new ProcessRunner());
         foreach (var arguments in new[] { "init -q -b main", "config user.email factory@example.com", "config user.name factory", "commit -q --allow-empty -m init" })
             Assert.True((await git.RunAsync(repo, arguments, TestContext.Current.CancellationToken)).Succeeded, arguments);
-        TestWorkspace.Join(repo);
-        BoardInstaller.Create(repo, "sample");
+        var workspace = TestWorkspace.Join(repo);
+        var folder = TestWorkspace.CreateEmptyBoard(repo, workspace, "sample");
+        if (syncOn != null)
+            File.WriteAllText(Path.Combine(folder, "config.md"), $"## Settings\n- syncCheckoutOn: {syncOn}\n");
+        File.WriteAllText(Path.Combine(folder, "board.yaml"), $$"""
+            id: sample
+            name: Parcels
+            start: shipment
+            columns:
+              - name: Parcels
+                steps: [./steps/shipment.yaml]
+              - name: Waiting
+                states: [needs-human, failed, stopped]
+              - name: Delivered
+                states: [{{terminal}}]
+            """);
+        File.WriteAllText(Path.Combine(folder, "steps", "shipment.yaml"), $$"""
+            id: shipment
+            name: Dispatch
+            agents:
+              - id: courier
+                instructions: ./instructions/work.md
+            routes:
+              - outcome: SENT
+                when: The parcel arrived.
+                measurement: { result: neutral, delivery: delivered }
+                to: {{terminal}}
+              - outcome: HOLD
+                when: Address unknown.
+                to: shipment
+                approval: { mode: always }
+            """);
         var store = new BoardRuntime(repo, Path.Combine(_folder, "state"), Path.Combine(_folder, "config.md"));
-        // The stand-in goes into the board before the card starts: a saved version is never edited.
-        adjust(BoardFolders.DirectoryFor(repo, "sample"));
         var version = BoardVersions.Save(repo, "sample");
         Directory.CreateDirectory(store.JobDirectory(CardId));
         var job = new Card
         {
             BoardVersions = { ["sample"] = version },
             Repo = repo, Id = CardId, Title = "Card", Branch = "workspace/sample/001-card", Base = "main", Worktree = Path.Combine(_folder, "wt"),
-            Stage = "merge", Workflow = new() { Workspace = "sample", Visit = 1, VisitLimit = 50, Activities = activities ?? [] },
+            Stage = "shipment", Workflow = new() { Workspace = "sample", Visit = 1, VisitLimit = 50, Activities = new() { ["courier"] = Verdict.Pending } },
         };
         store.Board.Update(board => board.Jobs.Add(job));
-        return (new CardRunner(store, new AgentCli("claude", new ProcessRunner()), new ProcessRunner(), _ => { }, TimeSpan.FromMinutes(1)), store);
+        return (new CardRunner(store, new NoAgent(), new ProcessRunner(), _ => { }, TimeSpan.FromMinutes(1)), store);
     }
 
     private static Task<Card> Run(CardRunner runner, string? answer = null) =>
@@ -804,10 +844,14 @@ public sealed class BoardEngineTests : IDisposable
         Assert.False(Directory.Exists(tree));
     }
 
-    [Fact]
-    public async Task RecoveredDeliveryReceiptUpdatesThePersonalTargetOnlyAfterConfirmedMerge()
+    [Theory]
+    [InlineData("merged", null, true)]
+    [InlineData("done", null, false)]
+    [InlineData("done", "done", true)]
+    public async Task RecoveredDeliveryReceiptSyncsPersonalTargetOnlyAtConfiguredTerminalState(
+        string terminal, string? syncOn, bool sync)
     {
-        var (runner, store) = await CardInMerge(_ => { }, new() { ["merge"] = Verdict.Pending });
+        var (runner, store) = await InterruptedShipmentAsync(terminal, syncOn);
         var token = TestContext.Current.CancellationToken;
         var git = new GitCli(new ProcessRunner());
         foreach (var command in new[] { "clone --bare . .git/origin.git", "remote add origin .git/origin.git",
@@ -820,32 +864,49 @@ public sealed class BoardEngineTests : IDisposable
             card.Repo = RepoAddress.Of(store.Root);
         });
         var visit = Directory.CreateDirectory(Path.Combine(store.JobDirectory(CardId), "visit-1")).FullName;
-        File.WriteAllText(Path.Combine(visit, "merge.receipt.json"), """{"Id":"merge","Outcome":"MERGED","Text":"Confirmed."}""");
+        File.WriteAllText(Path.Combine(visit, "courier.receipt.json"), """{"Id":"courier","Outcome":"SENT","Text":"Confirmed."}""");
         var target = (await git.RunAsync(store.Root, "rev-parse incoming", token)).Output;
-        Assert.NotEqual(target, (await git.RunAsync(store.Root, "rev-parse HEAD", token)).Output);
+        var original = (await git.RunAsync(store.Root, "rev-parse HEAD", token)).Output;
+        Assert.NotEqual(target, original);
 
         var finished = await Run(runner);
 
-        Assert.Equal("merged", finished.Stage);
+        Assert.Equal(terminal, finished.Stage);
         Assert.Null(finished.MergeCommit);
-        Assert.Contains(finished.Events, entry => entry.Text.Contains("Personal checkout updated"));
-        Assert.Equal(target, (await git.RunAsync(store.Root, "rev-parse HEAD", token)).Output);
+        Assert.Equal(sync, finished.Events.Any(entry => entry.Text.Contains("Personal checkout updated")));
+        Assert.Equal(sync ? target : original, (await git.RunAsync(store.Root, "rev-parse HEAD", token)).Output);
+    }
+
+    [Fact]
+    public async Task FailureIsSavedBeforeTheDiagnosticSinkCanThrow()
+    {
+        var (_, store) = await InterruptedShipmentAsync();
+        var runner = new CardRunner(store, new NoAgent(), new ProcessRunner(),
+            _ => throw new IOException("Log unavailable"), TimeSpan.FromMinutes(1));
+        var exception = await Assert.ThrowsAsync<IOException>(() => Run(runner));
+        Assert.Equal("Log unavailable", exception.Message);
+        var saved = store.Board.Find(CardId)!;
+        Assert.Equal(Stage.Failed, saved.Stage);
+        Assert.Equal("shipment", saved.FailedAt);
+        Assert.NotEmpty(saved.Note!);
+        Assert.DoesNotContain("Log unavailable", saved.Note);
+        Assert.Null(saved.Owner);
     }
 
     [Fact]
     public async Task FollowRoute_KeepsTheAgentsQuestion_When_AStepWithAnAgentWaits()
     {
         // Arrange
-        var (runner, store) = await CardInMerge(_ => { }, new() { ["merge"] = Verdict.Pending });
+        var (runner, store) = await InterruptedShipmentAsync();
         var visit = Directory.CreateDirectory(Path.Combine(store.JobDirectory(CardId), "visit-1")).FullName;
-        File.WriteAllText(Path.Combine(visit, "merge.receipt.json"), """{"Id":"merge","Outcome":"BLOCKED","Text":"The merger blocks it."}""");
+        File.WriteAllText(Path.Combine(visit, "courier.receipt.json"), """{"Id":"courier","Outcome":"HOLD","Text":"Where should I send it?"}""");
 
         // Act
         var sut = await Run(runner);
 
         // Assert
         Assert.True(sut.Stage == Stage.NeedsHuman, sut.Note);
-        Assert.Equal("The merger blocks it.", sut.Note);
+        Assert.Equal("Where should I send it?", sut.Note);
     }
 
     private StepDefinition ReviewWithModels(string? stepModels = null, string? securityModels = null)

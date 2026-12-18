@@ -31,7 +31,7 @@ internal sealed partial class MemoryTools(BoardIndex index)
         return [.. BoardMemory.Notes(folder).Select(n => new MemoryNoteSummary(n.Id, n.Title, n.Body, n.Card, n.Step, n.Date, n.Asked))];
     }
 
-    [McpServerTool(Name = "save_memory", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Name = "save_memory", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
     [Description("Create or update a standing memory note on a board so future cards follow it automatically. Call this only after the owner explicitly approves the rule text (for example after a board retrospective).")]
     public MemoryNoteSummary SaveMemory(
         [Description("The board's ID from list_boards.")] string board,

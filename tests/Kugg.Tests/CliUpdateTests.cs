@@ -7,6 +7,71 @@ namespace Kugg.Tests;
 
 public sealed class CliUpdateTests : CliTestHome
 {
+    [Theory]
+    [InlineData("Kugg.Cli", "github")]
+    [InlineData("Kugg.Runner", "github")]
+    [InlineData("Kugg.Cli", "offline")]
+    [InlineData("Kugg.Runner", "offline")]
+    [InlineData("Kugg.Cli", "https://feed.example/index.json")]
+    public async Task IndependentPinChecksOnlyTheExactPackageBeforeExposingAnInstallSource(string id, string source)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var bytes = Encoding.UTF8.GetBytes("payload");
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+        var name = $"{id}.1.2.3.nupkg";
+        if (source == "offline")
+        {
+            source = Home;
+            File.WriteAllBytes(Path.Combine(Home, name), bytes);
+            File.WriteAllBytes(Path.Combine(Home, $"{id}.1.2.4.nupkg"), [0]);
+        }
+        var updater = new KuggUpdater(feed: source, httpFactory: () => new HttpClient(new StubHttpHandler(request =>
+            request.RequestUri!.AbsoluteUri switch
+            {
+                GitHubRelease.Latest => JsonResponse($$"""{"version":"1.2.3","sha256":"{{hash}}"}"""),
+                "https://api.github.com/repos/jnormen/kugg/releases/tags/v1.2.3" =>
+                    JsonResponse($$"""{"assets":[{"name":"{{name}}","digest":"sha256:{{hash}}"}]}"""),
+                "https://feed.example/index.json" => FeedIndex(),
+                "https://packages.example/data/kugg.cli/index.json" => JsonResponse("""{"versions":["1.2.3"]}"""),
+                var url when url == $"https://github.com/jnormen/kugg/releases/download/v1.2.3/{name}"
+                    || url == "https://packages.example/data/kugg.cli/1.2.3/kugg.cli.1.2.3.nupkg" =>
+                    new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) },
+                _ => throw new InvalidOperationException("Unexpected source")
+            })));
+        if (source != Home) Assert.True((await updater.GetLatestStableAsync(ct)).Ok);
+        foreach (var invalid in new[] { "bad pin", new string('0', 64) })
+        {
+            var rejected = Directory.CreateDirectory(Path.Combine(Home, invalid)).FullName;
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                updater.PrepareSourceAsync(rejected, id, new Version(1, 2, 3), invalid, ct));
+            Assert.False(File.Exists(Path.Combine(rejected, "source.config")));
+        }
+        var folder = Directory.CreateDirectory(Path.Combine(Home, "source")).FullName;
+        var config = await updater.PrepareSourceAsync(folder, id, new Version(1, 2, 3), hash, ct);
+        Assert.Equal(bytes, File.ReadAllBytes(Assert.Single(Directory.GetFiles(folder, "*.nupkg"))));
+        Assert.Contains("source.config", config);
+        Assert.Contains("<clear />", File.ReadAllText(Path.Combine(folder, "source.config")));
+    }
+
+    [Fact]
+    public async Task InterruptedActivationRestoresStoreAndShimEvenAfterAPartialInstall()
+    {
+        var old = Directory.CreateDirectory(Path.Combine(Home, ".store", "kugg.cli", "0.1.2")).FullName;
+        var shim = Path.Combine(Home, "kugg.exe");
+        var dll = Path.Combine(old, "kugg.dll");
+        File.WriteAllText(shim, "old command");
+        File.WriteAllText(dll, "old tool");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            KuggLockedToolReplacer.ActivateAsync(Home, "0.1.2", () =>
+            {
+                Assert.False(File.Exists(shim));
+                File.WriteAllText(shim, "incomplete command");
+                throw new OperationCanceledException();
+            }));
+        Assert.Equal("old command", File.ReadAllText(shim));
+        Assert.Equal("old tool", File.ReadAllText(dll));
+    }
+
     [Fact]
     public void GlobalToolDetectionResolvesLinkedHomeAndExcludesOtherInstallations()
     {

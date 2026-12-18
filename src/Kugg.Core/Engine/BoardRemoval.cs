@@ -12,7 +12,8 @@ internal static class BoardRemoval
         if (!keys.Contains(key)) throw new InvalidOperationException("The board is no longer listed.");
         var folder = Workspaces.BoardFolder(workspace, key);
         BoardFolders.CheckTarget(workspace.Folder, folder);
-        if (BoardDefinition.Load(folder).Board.Name != name)
+        // BoardsApi shows the board key when its definition cannot be loaded.
+        if ((TryLoad(folder)?.Board.Name ?? key) != name)
             throw new InvalidOperationException("The board name does not match. Refresh and try again.");
         var state = Workspaces.StateFolderOf(folder);
         BoardFolders.CheckTarget(KuggHome.Directory, state);
@@ -36,8 +37,7 @@ internal static class BoardRemoval
             BoardFolders.CheckTarget(workspace.Folder, source);
             if (Workspaces.StateFolderOf(source) == state)
                 throw new InvalidOperationException($"This card store is shared with {other}. Resolve the duplicate board IDs first.");
-            if (BoardDefinition.Load(source).Steps.Values.SelectMany(step => step.Routes)
-                .Any(route => RouteDefinition.Handoff(route.To)?.Board == key))
+            if (RoutesTo(source, key))
                 throw new InvalidOperationException($"Remove the handoff from {other} to this board first.");
             var cards = new BoardStore(Workspaces.StateFolderOf(source)).Read().Jobs;
             if (cards.Any(card => card.Workflow?.CurrentWorkspace == key || card.Workflow?.PendingWorkspace == key))
@@ -65,5 +65,36 @@ internal static class BoardRemoval
             Directory.Delete(archive, true);
             throw;
         }
+    }
+
+    private static BoardDefinition? TryLoad(string folder)
+    {
+        try { return BoardDefinition.Load(folder); }
+        catch (Exception e) when (e is InvalidDataException or FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    private static bool RoutesTo(string folder, string key)
+    {
+        bool TargetsBoard(StepDefinition step) => step.Routes.Any(route =>
+            route?.To is { } destination && RouteDefinition.Handoff(destination)?.Board == key);
+        if (TryLoad(folder) is { } board) return board.Steps.Values.Any(TargetsBoard);
+
+        // A broken manifest can hide a valid incoming handoff. Inspect the remaining
+        // step documents without following links or ignoring file access failures.
+        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+        foreach (var file in Directory.EnumerateFiles(folder, "*.yaml", options))
+        {
+            var text = BoardDefinition.ReadText(file);
+            if (!text.Contains("routes", StringComparison.Ordinal)) continue;
+            try
+            {
+                if (TargetsBoard(BoardDefinition.Parse<StepDefinition>(folder, file, text))) return true;
+            }
+            catch (InvalidDataException) { /* Not a readable step. */ }
+        }
+        return false;
     }
 }

@@ -34,6 +34,31 @@ Record progress and remaining verification in that plan. The historical notes pr
    controls. Keep tool-specific arguments in adapters. Preserve explicit settings
    in existing user YAML when editing unrelated fields.
 
+## Challenge the solution
+
+- State the user-visible result, the independent source of the rule and what must stay
+  unchanged. Separate a requested outcome from a suggested implementation. Code and
+  tests can share the same mistaken assumption.
+- For a suspected defect, give a credible rival explanation and predict a result
+  that would rule out your preferred one. Run the smallest distinguishing check.
+  Record the observation even when it overturns your diagnosis.
+- For structural or recurring problems compare a local repair, moving responsibility
+  and removing the mechanism against the same constraints, including recovery,
+  compatibility, simplicity and verifiability.
+- After two unsuccessful corrections of the same fault, stop that approach. Across
+  attempts and visits retain the failed prediction, actual result and next
+  discriminating experiment. Run it before another edit. Continue independently
+  when evidence permits. Ask only for a missing decision, resource or authority.
+- For behaviour changes start with a failing check at the affected boundary. Show
+  that it catches a realistic fault and accepts correct behaviour. Preserve the
+  original trigger. A green suite alone cannot prove a particular claim.
+- Bound work to the request, its affected consumers and confirmed corrections.
+  Distinguish leads from findings. Explain any scope conflict before widening work.
+- Compare reviews at named revisions with the same scope and checks. Track introduced,
+  worsened, existing, resolved and reopened risks by responsibility and evidence.
+  Record disproved leads and unknown history separately. Discovery date alone cannot
+  establish when a fault began.
+
 ## Completion evidence
 
 When authoring a skill, keep the task, required inputs, decision criteria and result
@@ -66,7 +91,14 @@ When reviewing Kugg's code health, report production code and tests separately.
 Compare the same responsibilities before and after, including moved code. Call
 out file splits because a file-based score can improve from regrouping alone.
 Keep the tool's original score visible. Judge changes by confirmed maintenance
-risks, regressions and coverage. A perfect score is not a release requirement.
+risks, regressions and coverage. Use the packaged repository-health inventory and
+full `--details` results. Run `--plan` and read every included file at the current revision.
+Recheck prior findings and record the result of a concrete challenge for each file.
+Check per-file evidence and exclusions independently.
+The shipped factory's Review requires a complete repository assessment and
+10/10 to clear Code Health. Every confirmed risk, including existing debt, goes
+back for correction with evidence and a verification method. This gate belongs to
+the board. Local build and push checks are specified below.
 
 Check findings against their context. For example, a test with an injected HTTP
 handler can exercise the client without network access. A fixture spelling out

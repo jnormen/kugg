@@ -351,6 +351,8 @@ For development set `Storage__Postgres=true` before `aspire start`. Aspire runs 
 
 For a standalone server supply the Npgsql connection string in `ConnectionStrings__kugg` through the server's secret configuration. Set `KUGG_FACTORY_HOME` to a new persistent folder and run `Kugg.Server --runners --repo <that-folder>`. Use the [shared access settings](#shared-access) for network access. The database role must be able to create the `kugg` schema and its tables when initializing the database. Use a dedicated database. Kugg checks the schema version and binds the home through its `.postgres` file. A missing connection, a mismatched database or an existing file-backed card store stops startup. Never remove this marker to change storage.
 
+During initial setup PostgreSQL first commits a version-zero reservation. The home records the reservation and its own unique claim in a pending marker. Activation creates the card tables and records the winning claim in one transaction. Retry with the same home and database after a lost reply. Another empty database cannot adopt the claim. An older pending marker without a reservation can only be finalized against an already committed matching installation. If that proof is missing, check the original database and restore a matching backup before proceeding.
+
 - `kugg.entries` addresses each card and receipt by workspace, original board, entry kind and ID. Attempts and the current grant live in the card payload. A pulse checks the committed grant and updates one card. Board membership changes still load a snapshot.
 - Board-wide mutations exclude concurrent writers. Writers on distinct cards can proceed concurrently. Acceptance saves the card and receipt together after applying staged files. The next transaction consumes the pending outcome when the assignment changes. If a file write is interrupted, the original delivery journal remains available to recovery.
 - `kugg.changes` stores a pending dashboard refresh in the same transaction. The hub acknowledges a specific revision after sending. If a read, broadcast or acknowledgement fails, the server logs a warning and checks pending revisions again after five seconds. Multiple commits can share a refresh. A retry or restart may repeat a refresh. This is separate from delivery receipts and external notifications.
@@ -472,6 +474,8 @@ The CLI refreshes installed user-level `/factory` files from the active package.
 
 Set `KUGG_NUGET_FEED` to `off` to disable automatic checks, to an absolute directory for offline packages or to an HTTPS NuGet v3 index with anonymous read access and a package base address. A command-line `--source` overrides this setting. The official GitHub Pages index uses registration metadata pointing to versioned packages in Releases. Kugg uses the matching GitHub manifest for its own updates.
 
+The GitHub checksums come from the release itself. For independent verification, set `KUGG_CLI_SHA256` and, if installed, `KUGG_RUNNER_SHA256` to trusted SHA-256 values obtained separately. Each pin applies to its exact package, including from an offline directory or a custom feed. Kugg checks a private copy and rejects an invalid or mismatched pin before installing that package. Without a pin, you trust the chosen release or feed.
+
 ### Start scripts
 
 `./start.sh` and `./start.ps1` invoke `Kugg.Cli` from source. With no arguments they run `kugg start`. Use `dashboard` to open Workspaces and `down` to stop the local server. Run `aspire run` from the same directory for the AppHost and telemetry dashboard.
@@ -492,8 +496,11 @@ pod access to the ingress controller. Configure [shared access](#shared-access) 
    for runner report, prepare and recovery and allow time for 30-second long polls.
 3. Run `kubectl apply -k kugg-aks` in the intended namespace. Kustomize copies the rule's host
    to the TLS hosts and `KUGG_INGRESS_HOST`. The server uses this exact HTTPS origin for browser
-   requests and generated links. Forwarded headers cannot add trusted hosts. The internal health
-   probe still uses loopback. The remote stop endpoint is disabled.
+   requests and generated links. Forwarded headers cannot add trusted hosts. The readiness check runs
+   inside the pod against `/health`. Startup and liveness check `/alive` using the local Host header
+   so a storage outage alone does not force restarts. Allow kubelet access to those probes.
+   Size the example CPU and memory requests and memory limit for your workload.
+   The remote stop endpoint is disabled.
 4. Run `kugg dashboard https://kugg.example.internal` once on each client, using the actual address.
    Subsequent dashboard, CLI and standard MCP calls share this target. A failed dashboard switch
    leaves the previous target intact. `kugg dashboard local` restores local startup.
@@ -548,6 +555,12 @@ integrated personal runner and its MCP bridge. Changing those grants changes the
 routing ID. Finish active leases before migration. Review older pending cleanup files without
 a workspace ID manually. Scoped workers cannot claim them.
 
+Workers omit Git remotes containing a query or fragment. When a runner token
+exposes its repository and owner grants, the worker limits its advertised
+checkouts to their intersection with the current local registry. This client-side
+filter cannot extend permissions. The server checks every request independently.
+Opaque tokens require a registry that matches the server grants.
+
 To revoke access before tokens expire, set `Identity__RevocationsFile` to an absolute path
 outside the workspaces, writable only by the deployment administrator. Start with `[]`.
 Atomically replace the file with a JSON array of blocked subjects, for example
@@ -566,6 +579,8 @@ files accessible to the same OS user. Automatic token acquisition, directory-dri
 per-job isolation and testing against deployed identity providers remain pilot work.
 
 ### Runner selection and recovery
+
+When a worker has its own card store, the transferred board version, settings and memory live in a private assignment directory. The local checkout supplies Git operations. A board with a matching name on that machine keeps its own files. If the base branch was omitted, the runner confirms its checkout branch with a pulse before work starts. The queue uses that saved branch for exclusive scheduling and pending branch cleanup across restarts.
 
 External-runner dashboards read a reduced presence view from `GET /api/runners`. Scoped users see workers for their workspaces.
 Labels show a machine name and a short digest. Local paths, owner lists and repository addresses
@@ -622,7 +637,7 @@ sequenceDiagram
 
 **Storage and trust.** The server keeps an opaque packet under `recovery-points/<guid>.json` in its persistent home. The card stores a reference, timestamp, fingerprint, commit and step metadata. Each AES-256-GCM packet uses a random nonce. Authenticated data includes the server URL, workspace, home and current board, pinned version, card ID and creation instant, repository, branch, owner, step, source visit, source tree identifier and base SHA. A retry can have a new lease. Runners keep the key outside the factory home under `~/.kugg/recovery/` (user-only file mode on Unix). The user pairs devices out of band. Encryption covers the draft only. Reports, logs, prompts and other card files follow their existing rules. A fingerprint is a routing hint. Use a trusted pilot until user and device authorization are implemented.
 
-**Failure boundaries.** The runner tries to save after 30 seconds, then about every five minutes and on a step exception while connected. The server verifies the active writer before and after the file write. A per-lease sequence number prevents an older, delayed upload from replacing a newer save. A successful empty delta clears an older draft. A failed save keeps the previous pointer. An accepted handoff or an explicit discard clears the point. Unreferenced files may survive a crash or cancellation. Reads expire after seven days and runner polling triggers periodic cleanup. Preserve the server volume across upgrades.
+**Failure boundaries.** The runner tries to save after 30 seconds, then about every five minutes and on a step exception while connected. The server verifies the active writer before and after the file write. A per-lease sequence number prevents an older, delayed upload from replacing a newer save. A successful empty delta clears an older draft. A failed save keeps the previous pointer. An accepted handoff or a lease-checked reset confirmed by the assigned runner clears the point. See the [discard handshake](workspace.md) for restart and lost-reply behavior. Unreferenced files may survive a crash or cancellation. Reads expire after seven days and runner polling triggers periodic cleanup. Preserve the server volume across upgrades.
 
 ```mermaid
 flowchart TD
@@ -676,9 +691,10 @@ migration. For the previous native data, run `kugg serve --port 5181` and open
 Use this mode for features requiring host-local access, including credential tests and local skill scans.
 The local container session has no login. Keep its port on the trusted machine.
 
-**Worker lifetime.** The server receives a new session ID at launch. The worker checks it on
-poll responses and exits when the server disappears or changes. This guards against accidental
-port reuse. Shared installations still require authentication and authorization.
+**Worker lifetime.** The server receives a new session ID at launch. The personal worker sends the expected
+`X-Kugg-Session` on local take and cleanup requests. The server rejects a mismatch before
+assigning work. The worker also validates the response to a take. Workers that omit this
+optional header remain compatible and lack this precondition. Shared installations still require authentication and authorization.
 Select the header version to check the running server and whether it requires external runners.
 
 To build from source instead, run

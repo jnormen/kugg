@@ -9,6 +9,67 @@ namespace Kugg.Browser.Tests;
 
 public sealed class HandoffTests(BrowserFixture browser)
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SimulatorsSkipEachDisabledVisitAndPauseBeforeRepeatingWork(bool editor)
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        var folder = await workspace.TransferBoardAsync("reeds", "done", "Go?");
+        var file = Path.Combine(folder, "board.yaml");
+        File.WriteAllText(file, File.ReadAllText(file).Replace("./steps/act.yaml]", "./steps/act.yaml, ./steps/sing.yaml]"));
+        File.WriteAllText(Path.Combine(folder, "steps/act.yaml"), """
+            id: act
+            name: Act
+            disabled: true
+            whenDisabled: NEXT
+            agents:
+              - id: worker
+                skill: code
+            routes:
+              - outcome: BYPASS
+                when: No music needed.
+                to: done
+              - outcome: NEXT
+                when: Ready to sing.
+                to: sing
+            """);
+        File.WriteAllText(Path.Combine(folder, "steps/sing.yaml"), """
+            id: sing
+            name: Sing
+            askAfterVisits: 1
+            agents:
+              - id: artist
+                skill: code
+            routes:
+              - outcome: AGAIN
+                when: Another verse is needed.
+                to: act
+              - outcome: FINISH
+                when: Song is complete.
+                to: done
+            """);
+        var id = (await workspace.BoardAsync("reeds")).Id;
+        var map = await workspace.MapAsync(("id", id));
+        Assert.Equal(2, map["steps"]!.AsArray().Count);
+        var board = Uri.EscapeDataString(id);
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        page.PageError += (_, error) => TestContext.Current.TestOutputHelper?.WriteLine(error);
+        await page.GotoAsync(workspace.Url + (editor ? "/?board=" + board + "#view-editor" : "/guide?board=" + board));
+        if (editor) await Expect(page.Locator("[data-sel='step:sing']")).ToBeVisibleAsync();
+        await page.Locator(editor ? "[data-be=test]" : "#flow-test").ClickAsync();
+        var panel = page.Locator(editor ? "#be-test" : "#flow-details");
+        Task Choose(string label) => panel.GetByRole(AriaRole.Button, new() { Name = label, Exact = true }).ClickAsync();
+        await Expect(panel).ToContainTextAsync("AGAIN");
+        await Choose("AGAIN");
+        await Expect(panel).ToContainTextAsync("Sing reached its visit limit");
+        if (editor) await page.Locator("#be-answer").FillAsync("Once more");
+        await Choose(editor ? "Send answer" : "Continue");
+        await Choose("FINISH");
+        await Expect(panel).ToContainTextAsync(editor ? "Finished in done" : "finished at done");
+    }
+
     [Fact]
     public async Task EditorRoutesToTheSelectedStepOnAnotherBoard()
     {
@@ -61,6 +122,17 @@ public sealed class HandoffTests(BrowserFixture browser)
         await Expect(picker).ToHaveValueAsync("workspace/receiver/review");
         await BrowserLayout.CheckAsync(page, "route to another board's step", allSizes: true);
         await Expect(page.Locator("#be-status")).ToContainTextAsync("ready to publish");
+        const string publish = "**/api/board-editor/publish";
+        await page.RouteAsync(publish, route => route.FulfillAsync(new() { Status = 409, Body = "Try later" }));
+        await page.Locator("[data-be=publish]").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(page.Locator("#be-status")).ToContainTextAsync("Try later");
+        await receiverButton.ClickAsync();
+        await Expect(receiverButton).ToHaveAttributeAsync("aria-current", "true");
+        await senderButton.ClickAsync();
+        await page.Locator("[data-sel='step:act']").ClickAsync();
+        await Expect(picker).ToHaveValueAsync("workspace/receiver/review");
+        await page.UnrouteAsync(publish);
         await page.Locator("[data-be=publish]").ClickAsync();
         await LiveChecks.ConfirmDialogAsync(page);
         await Expect(page.Locator("#be-status")).ToContainTextAsync("Published.", new() { Timeout = 30_000 });

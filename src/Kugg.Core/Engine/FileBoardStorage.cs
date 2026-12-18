@@ -93,7 +93,10 @@ internal sealed partial class FileBoardStorage(string stateDirectory) : IBoardSt
     public async ValueTask<BoardState> UpdateAsync(Action<BoardState> change, CancellationToken token)
     {
         using var gate = await AcquireLockAsync(token);
-        return UpdateLocked(change);
+        var state = ReadOnce();
+        change(state);
+        await SaveAsync(state);
+        return state;
     }
 
     // Delivery holds the queue lock. Never sleep on a contended file while other leases need it.
@@ -113,11 +116,28 @@ internal sealed partial class FileBoardStorage(string stateDirectory) : IBoardSt
         return state;
     }
 
-    private void Save(BoardState state)
+    private static void Prepare(BoardState state)
     {
         state.ConsumeDeliveredResults();
         state.Generation = Guid.NewGuid();
+    }
+
+    private void Save(BoardState state)
+    {
+        Prepare(state);
         AtomicFile.Write(BoardPath, stream => JsonSerializer.Serialize(stream, state, BoardJson.Options), temp: BoardPath + ".tmp");
+        Published();
+    }
+
+    private async ValueTask SaveAsync(BoardState state)
+    {
+        Prepare(state);
+        await AtomicFile.ReplaceAsync(BoardPath, BoardPath + ".tmp", stream => JsonSerializer.Serialize(stream, state, BoardJson.Options));
+        Published();
+    }
+
+    private void Published()
+    {
         BoardStore.Changed();
         // The entire contact history is now folded into board.json. A crash or failed cleanup
         // here is harmless: an old contact must match the original grant, including timestamps.
@@ -206,7 +226,10 @@ internal sealed partial class FileBoardStorage(string stateDirectory) : IBoardSt
     public async ValueTask<Card> UpdateJobAsync(string jobId, Action<Card> change, CancellationToken token)
     {
         using var gate = await AcquireLockAsync(token);
-        return UpdateJobLocked(jobId, change);
+        var state = ReadOnce();
+        var job = ApplyChange(state, jobId, change, out var changed);
+        if (changed) await SaveAsync(state);
+        return job;
     }
 
     private async ValueTask<BoardLock> AcquireLockAsync(CancellationToken token)
@@ -222,12 +245,19 @@ internal sealed partial class FileBoardStorage(string stateDirectory) : IBoardSt
     private Card UpdateJobLocked(string jobId, Action<Card> change)
     {
         var state = ReadOnce();
+        var job = ApplyChange(state, jobId, change, out var changed);
+        if (changed) Save(state);
+        return job;
+    }
+
+    private Card ApplyChange(BoardState state, string jobId, Action<Card> change, out bool changed)
+    {
         var job = state.Jobs.Find(j => j.Id == jobId)
             ?? throw new InvalidOperationException($"Job '{jobId}' is not on the board.");
-        if (WorkerLeaseId != null && job.Assignment?.LeaseId != WorkerLeaseId) return job;
+        changed = WorkerLeaseId == null || job.Assignment?.LeaseId == WorkerLeaseId;
+        if (!changed) return job;
         change(job);
         job.Updated = DateTimeOffset.Now;
-        Save(state);
         return job;
     }
 

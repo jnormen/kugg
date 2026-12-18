@@ -78,25 +78,27 @@ public sealed class RepolessBoardTests : IDisposable
             var farm = new BoardDraft(ws.Folder, "farm");
             var initial = market.Open();
             initial.Model.Columns[0].Triggers.Add(new() { Source = ColumnTrigger.Reference, Settings = "delivery" });
-            Assert.Contains("Unknown workspace trigger", market.Save(initial.Base, initial.Model).Problem);
-            Assert.Throws<InvalidDataException>(() => market.Publish());
+            var marketDraft = market.Save(initial.Base, initial.Model);
+            Assert.Contains("Unknown workspace trigger", marketDraft.Problem);
+            Assert.Throws<InvalidDataException>(() => market.Publish(marketDraft.Base));
             ConnectionStore.Read(ws).Save(new("Connection", "farm", new("Harvest", "azure-devops", "Work", Organization: "farm")), null);
             ConnectionStore.Read(ws).SaveTrigger(new("Trigger", "delivery", new("Delivery", "polling", "farm", "5m")), null);
             Assert.Null(market.Open().Problem);
             var other = farm.Open();
             other.Model.Columns[0].Triggers.Add(new() { Source = ColumnTrigger.Reference, Settings = "delivery" });
-            Assert.Null(farm.Save(other.Base, other.Model).Problem);
-            market.Publish();
+            var farmDraft = farm.Save(other.Base, other.Model);
+            Assert.Null(farmDraft.Problem);
+            market.Publish(marketDraft.Base);
             Assert.Contains("receiving column", farm.Open().Problem);
-            Assert.Throws<InvalidDataException>(() => farm.Publish());
+            Assert.Throws<InvalidDataException>(() => farm.Publish(farmDraft.Base));
             var store = ConnectionStore.Read(ws);
             Assert.Throws<InvalidOperationException>(() => store.DeleteTrigger(Assert.Single(store.Triggers)));
             var linked = market.Open();
             linked.Model.Columns[0].Triggers.RemoveAll(t => t.Source == ColumnTrigger.Reference);
-            market.Save(linked.Base, linked.Model);
-            market.Publish();
+            var detached = market.Save(linked.Base, linked.Model);
+            market.Publish(detached.Base);
             Assert.Null(farm.Open().Problem);
-            farm.Publish();
+            farm.Publish(farmDraft.Base);
             WorkspaceDocuments.LoadLocal(ws);
             copy = WorkspaceSetup.Create("Copied " + Guid.NewGuid().ToString("N"), ws);
             var cloned = BoardDefinition.Load(Workspaces.BoardFolder(copy, "farm"));
@@ -125,11 +127,12 @@ public sealed class RepolessBoardTests : IDisposable
             var opened = editor.Open();
             var column = opened.Model.Columns[0];
             column.Triggers.Add(new() { Source = "azure-devops", Settings = "connection: farm\nstatus: Active" });
-            Assert.Contains("connection", editor.Save(opened.Base, opened.Model).Problem);
-            Assert.Throws<InvalidDataException>(() => editor.Publish());
+            var draft = editor.Save(opened.Base, opened.Model);
+            Assert.Contains("connection", draft.Problem);
+            Assert.Throws<InvalidDataException>(() => editor.Publish(draft.Base));
             ConnectionStore.Read(ws).Save(new("Connection", "farm", new("Harvest", "azure-devops", "Work", Organization: "farm")), null);
             Assert.Null(editor.Open().Problem);
-            editor.Publish();
+            editor.Publish(draft.Base);
             WorkspaceDocuments.LoadLocal(ws);
             Assert.Equal("pack", BoardDefinition.Load(dir).EntryStep("dashboard"));
             copy = WorkspaceSetup.Create("Copy " + Guid.NewGuid().ToString("N"), ws);
@@ -171,7 +174,7 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.Contains("repository", Assert.Throws<InvalidDataException>(() => BoardDefinition.Load(dir)).Message);
     }
 
-    private sealed class Regrant(StepAssignment original, string? change) : HttpMessageHandler
+    private sealed class Regrant(StepAssignment original, string? change, StepAssignment? other) : HttpMessageHandler
     {
         private int _takes;
         internal List<RunnerCall> Reports { get; } = [];
@@ -180,9 +183,12 @@ public sealed class RepolessBoardTests : IDisposable
         {
             if (request.RequestUri!.AbsolutePath.EndsWith("/take", StringComparison.Ordinal))
             {
+                if (_takes == 1 && other != null && Reports.Count == 1)
+                    return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(other, BoardJson.Options)) };
                 var step = original with { Attempt = ++_takes, LeaseId = $"lease-{_takes}" };
                 if (_takes == 2 && change == "reference") step.State!.Reference = "New owner input";
-                if (_takes == 2 && change == "file") step = step with { Files = [new RunnerFile(RunnerFile.Card, "feature.md", Convert.ToBase64String("Changed"u8))] };
+                if (_takes == 2 && change == "file") step = step with { Files = [.. step.Files.Where(f => f.Root != RunnerFile.Card || f.Path != "feature.md"),
+                    new RunnerFile(RunnerFile.Card, "feature.md", Convert.ToBase64String("Changed"u8))] };
                 return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(step, BoardJson.Options)) };
             }
             Assert.EndsWith("/report", request.RequestUri.AbsolutePath);
@@ -195,26 +201,43 @@ public sealed class RepolessBoardTests : IDisposable
     [InlineData(null, 1)]
     [InlineData("file", 2)]
     [InlineData("reference", 2)]
+    [InlineData("other-slot", 2)]
     public async Task FreshLease_ReusesCompleteReportOnlyWithIdenticalInputs(string? change, int expectedCalls)
     {
         var token = TestContext.Current.CancellationToken;
         var workspace = Workspaces.Create("New grant");
-        WriteCustomBoard(workspace, "garden", StepDefinition.RepositoryNone, ("pack", "done"));
+        var definition = BoardDefinition.Load(WriteCustomBoard(workspace, "garden", StepDefinition.RepositoryNone, ("pack", "done")));
         var id = await Cards.CreateAsync(new(workspace.Folder, "garden", "Pick fruit") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
-        var job = CardStore.Runtime(workspace.Folder, "garden").Board.Find(id)!;
+        var store = CardStore.Runtime(workspace.Folder, "garden");
+        var job = store.Board.Find(id)!;
+        var files = Dashboard.RunnerStepFiles.Bundle(new(definition, job, definition.Steps["pack"], store, "garden"), job.BoardVersions["garden"]);
         var assignment = new StepAssignment("same-work", workspace.Id, workspace.Name, "garden", "garden",
             job.BoardVersions["garden"], id, "pack", job.Progress.Visit, ["worker"], 1, "lease-1", 600, "claude", null)
-            { State = job, UsesRepository = false };
+            { State = job, UsesRepository = false, Files = files };
         var agent = new WorkspaceAgent((_, _) => Task.FromResult(("Basket", "completed")));
-        using var server = new Regrant(assignment, change);
+        StepAssignment? other = null;
+        if (change == "other-slot")
+        {
+            var second = await Cards.CreateAsync(new(workspace.Folder, "garden", "Pick apples") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
+            var card = store.Board.Find(second)!;
+            other = assignment with
+            {
+                Assignment = "another-work", Card = second, LeaseId = "other", State = card,
+                Files = Dashboard.RunnerStepFiles.Bundle(new(definition, card, definition.Steps["pack"], store, "garden"), card.BoardVersions["garden"]),
+            };
+        }
+        using var server = new Regrant(assignment, change, other);
         using var http = new HttpClient(server);
         var runner = new RemoteRunner(http, "http://localhost/", new ProcessRunner(), NullLogger.Instance)
         {
+            MaxConcurrentSteps = 2,
             Agents = _ => agent, Clis = ["claude"], Team = true, RegistryPath = null, PulseEvery = TimeSpan.FromMinutes(1),
         };
         Assert.True(await runner.RunOnceAsync(0, token));
         Assert.True(await runner.RunOnceAsync(0, token));
-        Assert.Equal(["lease-1", "lease-2"], server.Reports.Select(r => r.LeaseId));
+        if (other != null) Assert.True(await runner.RunOnceAsync(0, token));
+        string[] leases = other == null ? ["lease-1", "lease-2"] : ["lease-1", "other", "lease-2"];
+        Assert.Equal(leases, server.Reports.Select(r => r.LeaseId));
         Assert.All(server.Reports, report => Assert.Null(report.Error));
         Assert.Equal(expectedCalls, agent.WorkingDirectories.Count);
     }
@@ -586,7 +609,13 @@ public sealed class RepolessBoardTests : IDisposable
         foreach (var cmd in new[] { "init -q -b main", "config user.name Test", "config user.email test@example.com", "commit -q --allow-empty -m base" })
             Assert.True((await git.RunAsync(repo, cmd, token)).Succeeded, cmd);
 
-        var agent = new WorkspaceAgent((opts, _) => Task.FromResult(("Done in " + opts.WorkingDirectory, "completed")));
+        string? activeBranch = null;
+        var agent = new WorkspaceAgent(async (opts, ct) =>
+        {
+            if (File.Exists(Path.Combine(opts.WorkingDirectory, ".git")))
+                activeBranch = (await git.RunAsync(opts.WorkingDirectory, "branch --show-current", ct)).Output.Trim();
+            return ("Done in " + opts.WorkingDirectory, "completed");
+        });
         var id = await Cards.CreateAsync(new(workspace.Folder, "discovery", "Turn discovery into code") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
 
         var paused = await Cards.ExecuteAsync(new(workspace.Folder, "discovery", id) { Agents = agent }, TextWriter.Null, _ => { }, token);
@@ -595,6 +624,7 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.Equal(Stage.NeedsHuman, waiting.Stage);
         Assert.NotNull(waiting.AwaitingRepositoryAt);
         Assert.Equal("delivery", waiting.Workflow?.CurrentWorkspace);
+        Assert.Null(activeBranch);
 
         // Assign the repository and resume: card should now get a Git branch + worktree and finish.
         WorkspaceRepos.Add(workspace, repo);
@@ -609,13 +639,15 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.StartsWith("workspace/discovery/", completed.Branch);
         Assert.Equal("main", completed.Base);
         Assert.Equal(2, agent.WorkingDirectories.Count);
-        Assert.True(Directory.Exists(Path.Combine(agent.WorkingDirectories[1], ".git")) || File.Exists(Path.Combine(agent.WorkingDirectories[1], ".git")) || completed.Ended != null);
+        Assert.Equal(completed.Branch, activeBranch);
     }
 
     [Fact]
     public async Task ReadOnlyStepWithoutCommits_DoesNotPushRemoteBranch()
     {
-        using var sample = await SampleRepository.CreateAsync(("review", "done"));
+        using var sample = await SampleRepository.CreateAsync(("inspect", "done"));
+        var step = Path.Combine(Workspaces.BoardFolder(sample.Workspace, "sample"), "steps", "inspect.yaml");
+        File.WriteAllText(step, File.ReadAllText(step).Replace("    instructions:", "    access: read-only\n    instructions:"));
         var token = TestContext.Current.CancellationToken;
         var git = new GitCli(new ProcessRunner());
         var remote = Path.Combine(sample.Root, "origin.git");
@@ -639,6 +671,7 @@ public sealed class RepolessBoardTests : IDisposable
         var done = sample.Card(card);
         Assert.NotNull(done.Ended);
         Assert.Equal("done", done.Stage);
+        Assert.Equal("read-only", Assert.Single(done.Steps).Access);
         Assert.Null(done.PublishedHead);
         Assert.False((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{done.Branch}", token)).Succeeded);
     }

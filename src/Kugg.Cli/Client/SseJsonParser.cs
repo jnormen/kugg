@@ -73,7 +73,7 @@ internal static class SseJsonParser
         if (text.Length > 0) results.Add(text);
     }
 
-    private static string ToSingleLine(string json)
+    internal static string ToSingleLine(string json)
     {
         try
         {

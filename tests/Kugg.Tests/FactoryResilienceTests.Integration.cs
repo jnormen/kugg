@@ -55,7 +55,7 @@ public sealed partial class FactoryResilienceTests
             Assert.True(results.Count(o => o == "REFRESHED") <= 1);
             var i = results.IndexOf("REFRESHED");
             if (i >= 0)
-                Assert.Equal(["APPROVED", "MERGED"], results.Skip(i + 1));
+                Assert.Equal(["PASS", "APPROVED", "MERGED"], results.Skip(i + 1));
         }
         if (!conflicts) Assert.All(cards, c => Assert.Contains(c.Events, e => e.Outcome == "REFRESHED"));
         if (conflicts)
@@ -77,7 +77,7 @@ public sealed partial class FactoryResilienceTests
         {
             "intake" => "ACCEPT", "triage" => "TASK", "spec" => "READY_TO_BUILD", "prepare" => "PASS",
             "build" or "rebuild" or "pr" => "completed",
-            "gate" or "recheck" or "acceptance" or "review" => "PASS", "docs" => "UNCHANGED",
+            "gate" or "recheck" or "acceptance" or "review" or "review-refresh" => "PASS", "docs" => "UNCHANGED",
             "approve" => await git.Approve(grant.Card),
             "merge" => await git.Deliver(grant.Card),
             "refresh" => await git.Refresh(grant.Card),

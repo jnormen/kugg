@@ -22,6 +22,7 @@ internal sealed record CardRequest(string Root, string Workspace, string Job)
     public bool Stop { get; init; }
     public DateTimeOffset? ReleaseAt { get; init; }
     public CardGuard? Guard { get; init; }
+    internal Action<Card>? TakeOver { get; init; }
     internal CancellationToken AdmissionToken { get; init; }
 
     /// <summary>What runs the card's agents instead of an agent CLI started here: a test's own.
@@ -282,7 +283,7 @@ internal static class Cards
         var result = await runner.RunWorkflowAsync(new(target.Home, request.Workspace, target.Job.Id)
         {
             Answer = request.Answer, AnsweredBy = request.AnsweredBy, Rework = request.Rework, Instructions = request.Instructions,
-            AdmissionToken = request.AdmissionToken,
+            AdmissionToken = request.AdmissionToken, TakeOver = request.TakeOver,
             DiscardUnfinishedWork = request.DiscardUnfinishedWork, Guard = request.Guard, Accepted = accepted,
         }, token);
         var active = result.Workflow?.CurrentWorkspace ?? target.Home;
@@ -314,7 +315,9 @@ internal static class Cards
             return ExitSuccess;
         }
         if (request.ReleaseAt != null) throw new InvalidOperationException("This card can no longer be released.");
-        File.WriteAllText(Path.Combine(state.JobDirectory(job.Id), CardRunner.StopRequest.FileName), "");
+        var marker = CardRunner.StopRequest.PathFor(state.JobDirectory(job.Id), job.Owner!.Navigator);
+        try { using var signal = File.Open(marker, FileMode.CreateNew, FileAccess.Write, FileShare.Read); }
+        catch (IOException) when (File.Exists(marker)) { /* already requested */ }
         request.Accepted?.Invoke();
         output.WriteLine($"{request.Job}: stop requested. Its runner stops within a few seconds.");
         return ExitSuccess;
@@ -342,7 +345,7 @@ internal static class Cards
     private static IAgentRunner ResolveAgent(CardRequest request, Card job, ProcessRunner processes) =>
         // A card whose steps a runner runs needs no agent CLI where the navigator is (except local consultation).
         request.Agents ?? (request.Steps != null && request.Consult == null
-            ? new AgentsElsewhere(request.Tool ?? job.Tool ?? AgentCli.Supported[0])
+            ? new AgentsElsewhere(request.Tool ?? job.Tool ?? "")
             : new AgentCli(AgentTool(request.Tool ?? job.Tool, processes), processes));
 
     /// <summary>The agents of a card whose steps run on a runner: this process records the card's

@@ -1,10 +1,56 @@
 using Kugg.Engine;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Kugg.Tests;
 
 [Collection(typeof(StorageRegressionCollection))]
 public sealed class BoardStorageTests
 {
+    [Fact, Trait("Storage", "Regression")]
+    public async Task ReopeningAfterArchiveCommitFailureDoesNotExposeOldCards()
+    {
+        using var sample = await SampleRepository.CreateAsync(("map", "done"));
+        var store = sample.Store.Board;
+        store.Update(state => state.Jobs.Add(new() { Id = "fruit", Branch = "", Base = "", Title = "First" }));
+        var moved = false;
+        if (BoardStorage.Shared is PostgresStorage postgres)
+        {
+            using var db = postgres.Connect();
+            db.Database.ExecuteSqlRaw("""
+                CREATE FUNCTION kugg.reject_commit() RETURNS trigger LANGUAGE plpgsql
+                    AS $$ BEGIN RAISE EXCEPTION 'archive commit refused'; END $$;
+                CREATE CONSTRAINT TRIGGER refuse_archive AFTER INSERT OR UPDATE ON kugg.changes
+                    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION kugg.reject_commit();
+                """);
+            try
+            {
+                var error = Assert.Throws<PostgresException>(() => store.Archive(() => moved = true));
+                Assert.Contains("archive commit refused", error.Message);
+                var index = new BoardIndex(sample.Repo, () => [], () => [sample.Workspace]);
+                var errors = new Dictionary<string, string>();
+                var cards = await BoardIndex.CardsByBoardAsync(index.All(), errors, TestContext.Current.CancellationToken);
+                Assert.Empty(cards[sample.BoardId]);
+                Assert.Contains("archive", errors[sample.BoardId]);
+            }
+            finally { db.Database.ExecuteSqlRaw("DROP FUNCTION kugg.reject_commit() CASCADE"); }
+            // A handle acquired before deletion must not leak the rolled-back rows
+            // or accept a new card that the recovery pass would archive as well.
+            Assert.Throws<InvalidDataException>(() => store.Find("fruit"));
+            Assert.Throws<InvalidDataException>(() => store.Update(state => state.Jobs.Clear()));
+        }
+        else
+        {
+            var file = Path.Combine(sample.Store.StateDirectory, "board.json");
+            store.Archive(() => { File.Move(file, file + ".archived"); moved = true; });
+        }
+        Assert.True(moved);
+        var reopened = new BoardStore(sample.Store.StateDirectory);
+        Assert.Empty(reopened.Read().Jobs);
+        reopened.Update(state => state.Jobs.Add(new() { Id = "pear", Branch = "", Base = "", Title = "Second" }));
+        Assert.Equal("Second", Assert.Single(new BoardStore(sample.Store.StateDirectory).Read().Jobs).Title);
+    }
+
     [Fact, Trait("Storage", "Regression")]
     public async Task OfflineInspectionReadsTheMatchingStoreWithoutChangingTheCard()
     {

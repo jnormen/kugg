@@ -121,6 +121,7 @@ public sealed class McpCardTests : IDisposable
 
         /// <summary>What every run waits for before it writes its report.</summary>
         public Task Hold { get; set; } = Task.CompletedTask;
+        public Func<Task>? OnStopping { get; init; }
 
         /// <summary>Completes when the first run has started.</summary>
         public Task Started => _started.Task;
@@ -136,7 +137,12 @@ public sealed class McpCardTests : IDisposable
                 _ran.Add((options.Role, options.WorkingDirectory));
             }
             _started.TrySetResult();
-            await Hold.WaitAsync(cancellationToken);
+            try { await Hold.WaitAsync(cancellationToken); }
+            catch (OperationCanceledException) when (OnStopping != null)
+            {
+                await OnStopping();
+                throw;
+            }
             var file = options.ReportFile ?? throw new InvalidOperationException("No report file.");
             await File.WriteAllTextAsync(file, script[index].Report, cancellationToken);
             await File.WriteAllTextAsync(file + ".outcome", script[index].Outcome, cancellationToken);
@@ -327,18 +333,18 @@ public sealed class McpCardTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateCard_IsRefused_When_TheCliIsNotOneKuggStarts()
+    public async Task CreateCard_RejectsAnExecutablePathInsteadOfAToolIdentifier()
     {
         // Arrange
         await RepositoryAsync("  - outcome: completed\n    to: done\n");
         await using var dashboard = await McpDashboard.StartAsync(Repo);
 
         // Act
-        var created = await dashboard.Client.CallToolAsync("create_card", new Dictionary<string, object?> { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Write a greeting", ["cli"] = "cursor" }, cancellationToken: TestContext.Current.CancellationToken);
+        var created = await dashboard.Client.CallToolAsync("create_card", new Dictionary<string, object?> { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Write a greeting", ["cli"] = "../cursor" }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: no card is left on the board.
         Assert.True(created.IsError);
-        Assert.Contains("claude, codex, copilot", Assert.IsType<TextContentBlock>(Assert.Single(created.Content)).Text);
+        Assert.Contains("runner tool", Assert.IsType<TextContentBlock>(Assert.Single(created.Content)).Text);
         Assert.Empty(CardStore.Runtime(Repo, Key).Board.Read().Jobs);
     }
 
@@ -418,6 +424,17 @@ public sealed class McpCardTests : IDisposable
         Assert.Equal(($"{_workspace!.Id}/next", $"{card}~{Key}"), (moved.GetProperty("board").GetString(), moved.GetProperty("card").GetString()));
         var job = Assert.Single(CardStore.Runtime(Repo, Key).Board.Read().Jobs);
         Assert.Equal(("next", ColumnTrigger.Mcp), (job.Workflow!.CurrentWorkspace, job.Source));
+
+        // The card returns home before the client polls again with the last cursor.
+        var store = CardStore.Runtime(Repo, Key);
+        store.Board.UpdateJob(job.Id, j => j.Progress.CurrentWorkspace = Key);
+        var returned = await CallAsync(dashboard.Client, "wait_card", new()
+        {
+            ["board"] = moved.GetProperty("board").GetString(), ["card"] = moved.GetProperty("card").GetString(),
+            ["seconds"] = 1,
+        });
+        Assert.Equal(BoardId, returned.GetProperty("board").GetString());
+        Assert.Equal(job.Id, returned.GetProperty("card").GetString());
     }
 
     [Theory]
@@ -656,6 +673,97 @@ public sealed class McpCardTests : IDisposable
     }
 
     [Fact]
+    public async Task HostedRunnerKeepsCardBusyUntilAgentHasExited()
+    {
+        await RepositoryAsync("  - outcome: completed\n    to: done\n");
+        var exiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var agent = new TestAgent(Completed)
+        {
+            Hold = release.Task,
+            OnStopping = () => { exiting.SetResult(); return release.Task; }
+        };
+        await using var dashboard = await McpDashboard.StartAsync(Repo, agent);
+        var created = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Hold" });
+        var id = created.GetProperty("card").GetString()!;
+        var timeout = TimeSpan.FromSeconds(20);
+        var token = TestContext.Current.CancellationToken;
+        await agent.Started.WaitAsync(timeout, token);
+        try
+        {
+            await CallAsync(dashboard.Client, "stop_card", new() { ["board"] = BoardId, ["card"] = id });
+            await exiting.Task.WaitAsync(timeout, token);
+            var detail = await CallAsync(dashboard.Client, "get_card", new() { ["board"] = BoardId, ["card"] = id });
+            Assert.True(detail.GetProperty("live").GetBoolean());
+            Assert.False(detail.GetProperty("canTakeOver").GetBoolean());
+        }
+        finally { release.TrySetResult(); }
+        await SettledAsync(dashboard, id);
+        Assert.True(Stored(id).StoppedByOwner);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("fourth-tool")]
+    public async Task AnUnspecifiedOrExplicitToolIsSelectedByTheEligibleRunner(string? tool)
+    {
+        await RepositoryAsync("  - outcome: completed\n    to: done\n");
+        await using var dashboard = await McpDashboard.StartAsync(Repo, runnerLease: TimeSpan.FromMinutes(1));
+        var token = TestContext.Current.CancellationToken;
+        var created = await CallAsync(dashboard.Client, "create_card", new()
+        {
+            ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Use available tool", ["startedBy"] = "Test", ["cli"] = tool
+        });
+        var id = created.GetProperty("card").GetString()!;
+        var poll = new RunnerCall(Clis: ["fourth-tool"], Owners: ["Test"], Repositories: [Repo], CanPublish: true);
+        if (tool != null)
+            Assert.Null(await dashboard.Server.Queue.TakeAsync(poll with { Clis = ["other"] }, TimeSpan.Zero, token));
+        var grant = await dashboard.Server.Queue.TakeAsync(poll, TimeSpan.FromSeconds(2), token);
+        Assert.NotNull(grant);
+        Assert.Equal((id, "fourth-tool"), (grant.Card, grant.Cli));
+        Assert.Equal(grant.Cli, Stored(id).Tool);
+    }
+
+    [Fact]
+    public async Task TransferWhileChoosingARepositoryIsAcknowledgedWithoutStartingAnAgent()
+    {
+        await RepositoryAsync("  - outcome: completed\n    to: done\n");
+        var agent = new TestAgent(Completed);
+        await using var dashboard = await McpDashboard.StartAsync(Repo, agent);
+        var created = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["request"] = "Choose later" });
+        var id = created.GetProperty("card").GetString()!;
+        Assert.NotNull(Stored(id).AwaitingRepositoryAt);
+        await CallAsync(dashboard.Client, "take_over_card", new() { ["board"] = BoardId, ["card"] = id, ["startedBy"] = "Bo" });
+        Assert.Equal("Bo", Stored(id).StartedBy);
+        Assert.NotNull(Stored(id).AwaitingRepositoryAt);
+        Assert.Empty(agent.Ran);
+    }
+
+    [Fact, Trait("Storage", "Regression")]
+    public async Task RefusedTakeoverCannotChangeTheWinnerOrLeaveAnInteraction()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await RepositoryAsync("  - outcome: completed\n    to: done\n");
+        var id = await Cards.CreateAsync(new(Repo, Key, "Race")
+            { AwaitingTakeover = true, Source = ColumnTrigger.Mcp, Tool = "codex" }, token);
+        await using var dashboard = await McpDashboard.StartAsync(Repo, new TestAgent(Completed));
+        var before = Stored(id);
+        // The winning navigator holds the lease but hasn't recorded its owner yet.
+        using (CardStore.RunnerLease(CardStore.Runtime(Repo, Key).JobDirectory(id)))
+        {
+            var refused = await dashboard.Client.CallToolAsync("take_over_card",
+                new Dictionary<string, object?> { ["board"] = BoardId, ["card"] = id, ["startedBy"] = "Bob", ["cli"] = "copilot" },
+                cancellationToken: token);
+            Assert.True(refused.IsError);
+        }
+        var after = Stored(id);
+        Assert.Equal((before.StartedBy, before.Tool, true), (after.StartedBy, after.Tool, after.AwaitingTakeover));
+        Assert.Equal(before.Interactions, after.Interactions);
+        await CallAsync(dashboard.Client, "take_over_card", new() { ["board"] = BoardId, ["card"] = id, ["startedBy"] = "Test" });
+        Assert.Equal("Test", (await EndedAsync(id)).StartedBy);
+    }
+
+    [Fact]
     public async Task TakeoverAcceptsTheFirstRemoteOfTheSameCheckout()
     {
         var token = TestContext.Current.CancellationToken;
@@ -694,6 +802,9 @@ public sealed class McpCardTests : IDisposable
         await SettledAsync(dashboard, card);
         CardStore.Runtime(Repo, Key).Board.UpdateJob(card, j =>
         {
+            Assert.True(j.StoppedByOwner);
+            j.Log("Cleanup completed");
+            Assert.True(j.StoppedByOwner);
             j.Tool = "copilot";
             j.FailedAt = j.Stage;
             j.Stage = Stage.Failed;

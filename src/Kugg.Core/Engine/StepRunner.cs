@@ -49,7 +49,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     {
         var untouched = await _git.CleanHeadAsync(worktree, token);
         if (untouched == null)
-            workspace.Board.UpdateJob(jobId, j => j.Log($"{who}: the worktree has uncommitted changes, so what a read-only agent changes is not undone"));
+            await workspace.Board.UpdateJobAsync(jobId, j => j.Log($"{who}: the worktree has uncommitted changes, so what a read-only agent changes is not undone"), CancellationToken.None);
         T result;
         try { result = await work(); }
         catch
@@ -67,18 +67,18 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         try { await UndoReadOnlyChangesAsync(jobId, worktree, who, untouched); }
         catch (InvalidOperationException error)
         {
-            workspace.Board.UpdateJob(jobId, j => j.Log(Headline($"{who}: {error.Message}")));
+            await workspace.Board.UpdateJobAsync(jobId, j => j.Log(Headline($"{who}: {error.Message}")), CancellationToken.None);
         }
     }
 
     private async Task UndoReadOnlyChangesAsync(string jobId, string worktree, string who, string? untouched)
     {
         if (untouched == null) return;
-        var card = workspace.Board.Find(jobId);
+        var card = (await workspace.Board.ReadAsync(CancellationToken.None)).Jobs.Find(card => card.Id == jobId);
         if (card == null || !await _git.IsCardWorktreeAsync(workspace.Root, worktree, card.Branch, CancellationToken.None))
             throw new InvalidOperationException($"Cannot verify the card's worktree at '{worktree}'. Inspect it before resuming.");
         if (await _git.RestoreAsync(worktree, untouched, CancellationToken.None) is { } undone)
-            workspace.Board.UpdateJob(jobId, j => j.Log($"{who}: undid changes made by a read-only agent: {undone}"));
+            await workspace.Board.UpdateJobAsync(jobId, j => j.Log($"{who}: undid changes made by a read-only agent: {undone}"), CancellationToken.None);
     }
 
     /// <summary>What an agent is told about the answers and instructions the owner left for this step.</summary>
@@ -230,13 +230,13 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
                 return completed;
             if (action == AttemptAction.TryNextModel)
             {
-                modelIndex = AdvanceToNextModel(task, models, modelIndex, diagnostic);
+                modelIndex = await AdvanceToNextModelAsync(task, models, modelIndex, diagnostic);
                 continue;
             }
             mayRetry = false;
             if (attempt.Run.ConnectionFailure != null)
             {
-                workspace.Board.UpdateJob(task.Job.Id, j => j.Log($"{task.Member.Id}: {attempt.Run.ConnectionFailure}. Retrying once on the same model."));
+                await workspace.Board.UpdateJobAsync(task.Job.Id, j => j.Log($"{task.Member.Id}: {attempt.Run.ConnectionFailure}. Retrying once on the same model."), CancellationToken.None);
                 await Task.Delay(TimeSpan.FromSeconds(2), token);
                 continue;
             }
@@ -287,11 +287,11 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         }
     }
 
-    private int AdvanceToNextModel(MemberTask task, List<string?> models, int currentIndex, string? diagnostic)
+    private async Task<int> AdvanceToNextModelAsync(MemberTask task, List<string?> models, int currentIndex, string? diagnostic)
     {
         var next = currentIndex + 1 + settings.Missing.FirstToTry(agent.Tool, models[(currentIndex + 1)..]);
         var message = $"{task.Member.Id}: {agent.Tool} did not start on {StepDiagnostics.NamedModel(models[currentIndex])} ({diagnostic}). Trying {StepDiagnostics.NamedModel(models[next])}.";
-        workspace.Board.UpdateJob(task.Job.Id, j => j.Log(Headline(message)));
+        await workspace.Board.UpdateJobAsync(task.Job.Id, j => j.Log(Headline(message)), CancellationToken.None);
         return next;
     }
 
@@ -362,7 +362,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         run.Agent = member.Skill ?? member.Id;
         run.Access = StepDelivery.IsReadOnly(member) ? StepDelivery.ReadOnlyAccess : "write";
         run.PromptFiles = prompt.Sources;
-        run.DefinitionRoot = CardStore.DefinitionFolder(workspace.Home, job, job.Progress.Board);
+        run.DefinitionRoot = definition.Folder;
         run.Skills = [.. member.AssignedSkills()];
         var config = ReadConfig();
         run.Tool = agent.Tool;

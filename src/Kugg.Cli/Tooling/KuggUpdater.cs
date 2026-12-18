@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
 using System.Security;
+using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using Kugg.Cli.Server;
 using Kugg.Processes;
@@ -41,6 +42,7 @@ public sealed partial class KuggUpdater
     private readonly ProcessRunner _runner;
     private readonly string _feed;
     private GitHubRelease? _release;
+    private Uri? _packageBase;
     private readonly Func<HttpClient> _httpFactory;
 
     public KuggUpdater(
@@ -97,6 +99,7 @@ public sealed partial class KuggUpdater
             var address = index?.Resources?.FirstOrDefault(r => r.Type == "PackageBaseAddress/3.0.0")?.Address;
             if (!Uri.TryCreate(address, UriKind.Absolute, out var packages) || packages.Scheme != Uri.UriSchemeHttps)
                 return KuggLatestVersion.Failed(KuggFeedFailure.Unreachable);
+            _packageBase = packages;
             var url = $"{packages.AbsoluteUri.TrimEnd('/')}/{PackageId.ToLowerInvariant()}/index.json";
             var versions = await http.GetFromJsonAsync<FlatContainerIndex>(url, lookup.Token);
             return Latest(versions?.Versions);
@@ -153,25 +156,18 @@ public sealed partial class KuggUpdater
                 version = current;
             }
 
-            if (_feed == GitHubRelease.Latest)
-            {
-                if (_release is not { } release || version != release.Version)
-                    return new ProcessResult(1, "", "Check the GitHub release version before installing it.");
-
-                download = Directory.CreateTempSubdirectory("kugg-release-");
-                using var http = _httpFactory();
-                await release.DownloadAsync(http, download.FullName, cancellationToken);
-            }
-
-            var sources = download == null ? BuildIsolatedSourceArgument() : $" --source \"{download.FullName}\"";
+            download = Directory.CreateTempSubdirectory("kugg-release-");
+            var sources = await PrepareSourceAsync(download.FullName, PackageId, version,
+                Environment.GetEnvironmentVariable("KUGG_CLI_SHA256"), cancellationToken);
+            var cache = PrivateCache(download.FullName);
             var package = $"{PackageId} --version {version}";
             if (!OperatingSystem.IsWindows() || installed is null)
             {
-                var update = await _runner.CaptureAsync("dotnet", $"tool update -g {package}{sources}", cancellationToken: cancellationToken);
+                var update = await _runner.CaptureAsync("dotnet", $"tool update -g {package}{sources}", cancellationToken: cancellationToken, environment: cache);
                 return update.Succeeded ? await VerifyVersionAsync(shim, version, cancellationToken) : update;
             }
 
-            return await ReplaceLockedWindowsToolAsync(toolsRoot, installed, version, package, sources, executable, shim, cancellationToken);
+            return await ReplaceLockedWindowsToolAsync(toolsRoot, installed, version, package, sources, executable, shim, cache, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -217,12 +213,13 @@ public sealed partial class KuggUpdater
         string sources,
         string executable,
         string shim,
+        IReadOnlyDictionary<string, string> cache,
         CancellationToken ct)
     {
         var staging = Directory.CreateTempSubdirectory("kugg-update-");
         try
         {
-            var staged = await _runner.CaptureAsync("dotnet", $"tool install --tool-path \"{staging.FullName}\" {package}{sources}", cancellationToken: ct);
+            var staged = await _runner.CaptureAsync("dotnet", $"tool install --tool-path \"{staging.FullName}\" {package}{sources}", cancellationToken: ct, environment: cache);
             if (!staged.Succeeded) return staged;
 
             var nupkg = staging.EnumerateFiles($"kugg.cli.{version}.nupkg", SearchOption.AllDirectories).Single();
@@ -234,22 +231,15 @@ public sealed partial class KuggUpdater
 
             ct.ThrowIfCancellationRequested();
             KuggLockedToolReplacer.CleanUp(toolsRoot);
-            var moved = KuggLockedToolReplacer.MoveAside(toolsRoot, PackageId, installed, CommandName);
-            var activated = false;
-            try
+            return await KuggLockedToolReplacer.ActivateAsync(toolsRoot, installed, async () =>
             {
-                var install = await _runner.CaptureAsync("dotnet", $"tool install -g {package} --configfile \"{localConfig}\"", cancellationToken: ct);
+                var install = await _runner.CaptureAsync("dotnet", $"tool install -g {package} --configfile \"{localConfig}\"", cancellationToken: ct, environment: cache);
                 if (!install.Succeeded) return install;
 
                 var check = await VerifyVersionAsync(shim, version, ct);
-                activated = check.Succeeded;
-                if (!activated) await _runner.CaptureAsync("dotnet", $"tool uninstall -g {PackageId}", cancellationToken: ct);
+                if (!check.Succeeded) await _runner.CaptureAsync("dotnet", $"tool uninstall -g {PackageId}", cancellationToken: ct);
                 return check;
-            }
-            finally
-            {
-                if (!activated) KuggLockedToolReplacer.Restore(moved);
-            }
+            });
         }
         finally
         {
@@ -274,11 +264,53 @@ public sealed partial class KuggUpdater
         }
     }
 
-    private string BuildIsolatedSourceArgument()
+    private static Dictionary<string, string> PrivateCache(string folder) =>
+        new() { ["NUGET_PACKAGES"] = Path.Combine(folder, "cache") };
+
+    // A pin comes from the operator, independently of the release or NuGet feed.
+    // Only the verified copy is visible to the installer, even for an offline feed.
+    internal async Task<string> PrepareSourceAsync(string folder, string id, Version version, string? pin, CancellationToken token)
     {
-        var path = Path.Combine(KuggConfig.DirectoryFor(KuggConfig.DefaultHome), "nuget.kugg-only.config");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, ConfigForSource(_feed));
+        if (pin != null && (pin.Length != 64 || !pin.All(Uri.IsHexDigit)))
+            throw new InvalidDataException($"Invalid SHA-256 pin for {id}. Expected 64 hexadecimal digits.");
+        var source = _feed;
+        var name = $"{id}.{version}.nupkg";
+        var file = Path.Combine(folder, name);
+        if (_feed == GitHubRelease.Latest)
+        {
+            using var http = _httpFactory();
+            if (id == "Kugg.Runner")
+                await GitHubRelease.DownloadRunnerAsync(http, folder, version, token);
+            else if (_release is { } release && release.Version == version)
+                await release.DownloadAsync(http, folder, token);
+            else
+                throw new InvalidDataException("Check the GitHub release version before installing it.");
+            source = folder;
+        }
+        else if (pin != null)
+        {
+            if (Path.IsPathFullyQualified(_feed) && Directory.Exists(_feed))
+                File.Copy(Directory.EnumerateFiles(_feed, name, new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive }).Single(), file);
+            else if (_packageBase is { } packages)
+            {
+                using var http = _httpFactory();
+                var url = $"{packages.AbsoluteUri.TrimEnd('/')}/{id.ToLowerInvariant()}/{version}/{name.ToLowerInvariant()}";
+                await using var target = File.Create(file);
+                await using var payload = await http.GetStreamAsync(url, token);
+                await payload.CopyToAsync(target, token);
+            }
+            else throw new InvalidDataException($"No package source for {name}.");
+            source = folder;
+        }
+        if (pin != null)
+        {
+            await using var package = File.OpenRead(file);
+            var hash = Convert.ToHexString(await SHA256.HashDataAsync(package, token));
+            if (!hash.Equals(pin, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"SHA-256 pin mismatch for {name}. Installation blocked.");
+        }
+        var path = Path.Combine(folder, "source.config");
+        File.WriteAllText(path, ConfigForSource(source));
         return $" --configfile \"{path}\"";
     }
 

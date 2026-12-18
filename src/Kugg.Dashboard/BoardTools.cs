@@ -59,7 +59,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
             return new CardSummary(
                 Reference(source, c), c.Job.Title, c.Job.Type, c.Job.Stage, live,
                 c.Job.Stage == Stage.NeedsHuman ? c.Job.Note : null, c.Job.StartedBy, c.Job.Tool,
-                c.Job.AwaitingTakeover, CanTakeOver(c.Job, live), c.Job.Created, c.Job.Updated);
+                c.Job.AwaitingTakeover, CardHandoff.CanTakeOver(c.Job, live), c.Job.Created, c.Job.Updated);
         })];
     }
 
@@ -89,17 +89,13 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
             : [];
         return new CardDetail(
             card, job.Title, job.Type, job.Stage, job.Note, job.Branch, job.Base, job.Repo, job.Reference, job.StartedBy, job.Tool, live,
-            job.AwaitingTakeover, CanTakeOver(job, live),
+            job.AwaitingTakeover, CardHandoff.CanTakeOver(job, live),
             [.. CardAction.Available(job, live).Select(a => a.Id)],
             [.. job.Events.TakeLast(RecentEvents).Select(e => new CardEvent(e.At, e.Text))],
             files, job.Created, job.Updated, job.Ended, job.PublishedHead, job.Assignment?.RunnerName, job.Recovery?.SavedAt, job.RecoveryStatus,
-            [.. job.Steps.Select(step => step.TraceId).OfType<string>().Distinct()], InsightsTools.Learning(job, DateTimeOffset.UtcNow));
+            [.. job.Steps.Select(step => step.TraceId).OfType<string>().Distinct()], InsightsTools.Learning(job, DateTimeOffset.UtcNow),
+            job.Interactions.FirstOrDefault(item => item.Action == "created")?.Actor, CardHandoff.Note(job, live), live ? CardHandoff.QueuedAssignment(job) : null);
     }
-
-    private static bool CanTakeOver(Card job, bool live) =>
-        job.Ended == null && (job.AwaitingTakeover
-            || (!live && (job.Stage != Stage.NeedsHuman || job.AwaitingRepositoryAt != null))
-            || job.Assignment is { LeaseId: null });
 
     [McpServerTool(Name = "read_card_file", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description("Read one markdown report file (or agent log under logs/) of a card. Ask get_card for the card's file paths.")]
@@ -193,7 +189,8 @@ internal sealed record CardDetail(string Id, string Title, string? Type, string 
     string? Repo, string? Reference, string? StartedBy, string? Cli, bool Live, bool AwaitingTakeover, bool CanTakeOver,
     IReadOnlyList<string> Actions, IReadOnlyList<CardEvent> RecentEvents,
     IReadOnlyList<string> Files, DateTimeOffset Created, DateTimeOffset Updated, DateTimeOffset? Ended, string? PublishedHead, string? RunnerName,
-    DateTimeOffset? RecoverySavedAt, string? RecoveryStatus, IReadOnlyList<string> TraceIds, LearningReport Learning);
+    DateTimeOffset? RecoverySavedAt, string? RecoveryStatus, IReadOnlyList<string> TraceIds, LearningReport Learning,
+    string? CreatedBy, string? HandoffNote, string? QueuedAssignment);
 
 internal sealed record CardFileContent(string Board, string Card, string Path, string Content, bool Truncated);
 

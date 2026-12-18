@@ -118,6 +118,9 @@ public sealed partial class RunnerQueueTests
             clock.Advance(lease);
             Assert.Equal(HttpStatusCode.NoContent, (await TakeAsync(server, Claude, 0)).Status);
             Assert.Equal(taken.Assignment, sample.Card(card).Assignment?.Id);
+            Assert.Contains("saved delivery", Assert.Single(server.Server.Queue.Snapshot().QueuedSteps).WaitingFor);
+            Assert.Contains(sample.Card(card).Events, e => e.Text.Contains("delivery", StringComparison.OrdinalIgnoreCase)
+                && e.Text.Contains("storage", StringComparison.OrdinalIgnoreCase));
             CheckAndUnblockDelivery(log, taken.Assignment, blocked);
             clock.Advance(lease);
             Assert.Equal(HttpStatusCode.NoContent, (await TakeAsync(server, Claude, 0)).Status);
@@ -132,6 +135,59 @@ public sealed partial class RunnerQueueTests
         {
             if (server != null) await server.DisposeAsync();
         }
+    }
+
+    [Fact, Trait("Storage", "Regression")]
+    public async Task StoppingDuringDeliveryKeepsTheJournalForResume()
+    {
+        using var sample = await SampleRepository.CreateAsync(("map", "done"));
+        using var log = new RecordingLogger();
+        await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(2));
+        var card = await NewCardAsync(server, sample);
+        var step = await TakeStepAsync(server);
+        var (report, blocked) = await InterruptDeliveryAsync(server, step, log, sample.Store.JobDirectory(card));
+        var args = new Dictionary<string, object?> { ["board"] = sample.BoardId, ["card"] = card };
+        var token = TestContext.Current.CancellationToken;
+        var stopped = await server.Client.CallToolAsync("stop_card", args, cancellationToken: token);
+        Assert.False(stopped.IsError == true);
+        var saved = await UntilAsync(sample, card, job => job.Owner == null && job.StoppedByOwner);
+        Assert.Equal(step.Assignment, saved.Assignment?.Id);
+        Assert.Single(Directory.GetFiles(sample.Store.StateDirectory, "delivery-*.json"));
+        File.Delete(Path.Combine(blocked, "keep"));
+        Directory.Delete(blocked);
+        var resumed = await server.Client.CallToolAsync("resume_card", args, cancellationToken: token);
+        Assert.False(resumed.IsError == true);
+        Assert.Equal("done", (await UntilAsync(sample, card, job => job.Ended != null)).Stage);
+        Assert.Equal("2", File.ReadAllText(blocked));
+        Assert.Empty(Directory.GetFiles(sample.Store.StateDirectory, "delivery-*.json"));
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "report", report)).Status);
+    }
+
+    [Fact]
+    public async Task PublishedFilesCanBeReplayedFromTheJournalWithoutAnotherCopyOfThePreparation()
+    {
+        using var sample = await SampleRepository.CreateAsync(("map", "done"));
+        await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(2));
+        var card = await NewCardAsync(server, sample);
+        var step = await TakeStepAsync(server);
+        var token = TestContext.Current.CancellationToken;
+        var report = new RunnerCall(Assignment: step.Assignment, LeaseId: step.LeaseId, PublishedHead: new string('a', 40),
+            Results: [new("code", "completed", "Surveyed")], Files: [new(RunnerFile.Card, "result.md", "MQ==")]);
+        var queue = server.Server.Queue;
+        await queue.PrepareAsync(step.Assignment, step.LeaseId, report, token);
+        var path = Path.Combine(sample.Store.JobDirectory(card), "result.md");
+        Directory.CreateDirectory(path);
+        File.WriteAllText(Path.Combine(path, "keep"), "in use");
+        var confirmation = report with { Results = [], Files = null };
+        Task Confirm() => queue.ReportAsync(step.Assignment, step.LeaseId, confirmation, token);
+        await Assert.ThrowsAnyAsync<IOException>(Confirm);
+        File.Delete(Path.Combine(path, "keep"));
+        Directory.Delete(path);
+        File.Delete(Path.Combine(sample.Store.StateDirectory, $"publish-{step.Assignment}.json"));
+        await Confirm();
+        await Confirm();
+        Assert.Equal("1", File.ReadAllText(path));
+        Assert.Equal(report.PublishedHead, (await UntilAsync(sample, card, job => job.Ended != null)).PublishedHead);
     }
 
     private static async Task<(RunnerCall Report, string Blocked)> InterruptDeliveryAsync(McpDashboard server, StepAssignment taken,

@@ -6,21 +6,51 @@ namespace Kugg.Dashboard;
 internal sealed partial class RunnerQueue
 {
     // A restarted server accepts polls before all card navigators have rejoined the queue.
-    private readonly Dictionary<string, ((string Repo, string Branch) Target, DateTimeOffset Until)> _recoveringTargets = [];
+    private readonly Dictionary<string, (ExclusiveTarget Target, DateTimeOffset Until)> _recoveringTargets = [];
 
-    private static (string Repo, string Branch)? TargetOf(Card job) =>
-        job.Repo is { } repo ? (RepoAddress.Identity(repo), job.Base) : null;
+    private readonly record struct ExclusiveTarget(string Repo, string Branch)
+    {
+        // A checkout determines an omitted base. Until it is saved, the step
+        // could target any branch of this repository, in either polling order.
+        internal bool Conflicts(ExclusiveTarget? other) => other is { } target && Repo == target.Repo &&
+            (string.IsNullOrEmpty(Branch) || string.IsNullOrEmpty(target.Branch) || Branch == target.Branch);
+    }
+
+    private static ExclusiveTarget? TargetOf(Card job) =>
+        job.Repo is { } repo ? new(RepoAddress.Identity(repo), job.Base) : null;
+
+    private readonly Dictionary<string, TaskCompletionSource> _restoring = [];
+
+    internal Task RestoreCompleted(string id)
+    {
+        Task restored;
+        lock (_gate) restored = _restoring.TryGetValue(id, out var ready) ? ready.Task : Task.CompletedTask;
+        if (!restored.IsCompleted) Logger?.RunnerWaitingForRecovery("assignment recovery");
+        return restored;
+    }
+
+    internal void EndRestore(string id)
+    {
+        lock (_gate)
+            if (_restoring.Remove(id, out var ready)) ready.TrySetResult();
+    }
 
     internal void RestoreTarget(Card job)
     {
-        if (job.Assignment is { ExclusiveTarget: true, LeaseId: not null, Expires: { } until } lease
-            && until > _clock.GetUtcNow() && TargetOf(job) is { } target)
-            lock (_gate) _recoveringTargets[lease.Id] = (target, until);
+        if (job.Assignment is { LeaseId: not null } grant)
+            lock (_gate) _restoring.TryAdd(grant.Id, new(TaskCreationOptions.RunContinuationsAsynchronously));
+        if (job.Assignment is not { ExclusiveTarget: true, Attempt: > 0 } lease || TargetOf(job) is not { } target) return;
+        // An accepted delivery has surrendered its lease but still owns the
+        // route. Bound the reservation in case its navigator cannot restart.
+        var now = _clock.GetUtcNow();
+        var until = lease.LeaseId == null ? now + Lease : lease.Expires;
+        if (until > now)
+            lock (_gate) _recoveringTargets[lease.Id] = (target, until.Value);
     }
 
-    private readonly HashSet<(string Repo, string Branch)> _routingTargets = [];
+    private readonly HashSet<ExclusiveTarget> _routingTargets = [];
 
-    private void HoldForRouting((string Repo, string Branch) target, TargetTurn turn)
+    private void HoldForRouting(ExclusiveTarget target, TargetTurn turn)
     {
         _routingTargets.Add(target);
         turn.Release = () =>
@@ -36,8 +66,8 @@ internal sealed partial class RunnerQueue
     // Called under _gate. Include the reservation while its lease is being written outside the lock.
     private bool TargetBusy(Waiting candidate, DateTimeOffset now) =>
         candidate.Target is { } target &&
-        (_routingTargets.Contains(target) || _recoveringTargets.Values.Any(r => r.Target == target && r.Until > now)
-         || _waiting.Any(other => other != candidate && other.Target == target
+        (_routingTargets.Any(r => target.Conflicts(r)) || _recoveringTargets.Values.Any(r => target.Conflicts(r.Target) && r.Until > now)
+         || _waiting.Any(other => other != candidate && target.Conflicts(other.Target)
              && (other.Write != null || other.HasLease(now) || other.ApplyingFiles)));
 
     /// <summary>The step that waits longest among those this runner can run and nobody holds.</summary>
@@ -141,14 +171,18 @@ internal sealed partial class RunnerQueue
             _ => "file busy or unavailable",
         };
         var message = $"Step '{waiting.Work.Step.Name}' waits for a runner: the server cannot read the step input ({cause}). Retrying in 10 seconds.";
-        if (job.Events.LastOrDefault()?.Text == message) return;
+        if (job.Events.LastOrDefault()?.Text != message) RecordDelay(waiting, message);
+    }
+
+    private static void RecordDelay(Waiting waiting, string message)
+    {
         // A locked board must not turn a diagnostic into another queue blockage.
         try
         {
-            waiting.Work.Store.Board.TryUpdateJob(job.Id, current =>
+            waiting.Work.Store.Board.TryUpdateJob(waiting.Work.Job.Id, current =>
             {
                 CurrentGrant(waiting, current);
-                current.Log(message);
+                if (current.Events.LastOrDefault()?.Text != message) current.Log(message);
             }, 0);
         }
         catch (Exception writeError) when (writeError is IOException or UnauthorizedAccessException)
@@ -199,6 +233,8 @@ internal sealed partial class RunnerQueue
             throw new LeaseLostException("The assignment's workspace changed.");
         var preparedPath = RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id);
         var prepared = File.Exists(preparedPath) ? RunnerStepFiles.ReadPrepared(preparedPath) : null;
+        if (job.Assignment?.PublicationPending == true && prepared?.PublishedHead == null)
+            throw new InvalidDataException("The saved publication is missing. Inspect the remote branch before retrying.");
         var key = RecoveryKeyFor(waiting, runner);
         RecoveryPacket? recovery = null;
         if (prepared == null && !job.DiscardUnfinishedWork && job.Recovery is { } point)
@@ -222,6 +258,7 @@ internal sealed partial class RunnerQueue
         var grant = new StepLease(waiting.Id, waiting.Work.Step.Id, waiting.Work.Job.Progress.Visit, attempt, lease)
         {
             ExclusiveTarget = waiting.Target != null,
+            PublicationPending = input.Prepared != null,
             RunnerId = target.Id, RunnerName = target.Name, RecoveryKeyId = input.RecoveryKey,
             LastContact = now, Expires = now + Lease, CheckAfter = waiting.CheckAfter,
         };
@@ -232,10 +269,9 @@ internal sealed partial class RunnerQueue
             waiting.StopToken.ThrowIfCancellationRequested();
         }, retry);
         if (job == null) return null;
-        if (input.Prepared == null && input.Card.DiscardUnfinishedWork) _vault.Remove(input.Card.Recovery?.Id);
-        job.DiscardUnfinishedWork = input.Card.DiscardUnfinishedWork;
         lock (_gate)
         {
+            waiting.ObserveBase(job);
             waiting.Attempt = attempt;
             waiting.LeaseId = lease;
             waiting.Expires = now + Lease;
@@ -270,13 +306,11 @@ internal sealed partial class RunnerQueue
             current.Recovery != input.Card.Recovery || current.DiscardUnfinishedWork != input.Card.DiscardUnfinishedWork)
             throw new LeaseLostException("The assigned work changed before it could be handed out.");
         if (before.LeaseId != null) current.StopAttempts();
-        if (input.Prepared == null && current.DiscardUnfinishedWork)
-        {
-            current.Recovery = null;
-            current.RecoveryStatus = null;
-        }
-        if (!Shares(input.Runner.Home)) current.DiscardUnfinishedWork = false;
+        // A grant can be lost before reaching the worker. Keep the requested
+        // reset and its recovery point until the worker confirms the reset.
+        if (!waiting.Work.UsesRepository) current.DiscardUnfinishedWork = false;
         current.Progress.NotBefore = null;
+        current.Tool = RunnerMatching.SelectTool(input.Runner, current);
         current.Assignment = grant;
         current.Log($"A runner took step '{waiting.Work.Step.Name}'" + (grant.Attempt > 1 ? $" (attempt {grant.Attempt}: the runner before it stopped answering)" : ""));
     }

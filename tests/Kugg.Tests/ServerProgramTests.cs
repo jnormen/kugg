@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using Kugg.Dashboard;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.DependencyInjection;
@@ -93,12 +94,11 @@ public sealed class ServerProgramTests : IDisposable
     public async Task Probe_ExitsWithZero_When_TheServerIsHealthy_And_WithOne_When_NoServerAnswers()
     {
         // Arrange
-        var port = FreePort().ToString(CultureInfo.InvariantCulture);
-        using var server = Start("--port", port, "--repo", _home);
+        var started = await PackagedServer.StartAsync(StartInfo(null, null, "--repo", _home), TestContext.Current.CancellationToken);
+        using var server = started.Server;
+        var port = started.Address.Port.ToString(CultureInfo.InvariantCulture);
         try
         {
-            await AnswersAsync(server, port);
-
             // Act
             var healthy = await ProbeAsync(port);
             server.Kill(entireProcessTree: true);
@@ -135,7 +135,7 @@ public sealed class ServerProgramTests : IDisposable
     [InlineData("kugg.example.internal")]
     public async Task SharedListenerRejectsMissingIdentity(string? host)
     {
-        using var server = StartWithIngress(host, "--port", FreePort().ToString(CultureInfo.InvariantCulture), "--runners", "--any-address", "--repo", _home);
+        using var server = StartWithIngress(host, "--runners", "--any-address", "--repo", _home);
         try
         {
             await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
@@ -149,7 +149,6 @@ public sealed class ServerProgramTests : IDisposable
     {
         const string host = "kugg.example.internal";
         const string origin = "https://" + host;
-        var port = FreePort().ToString(CultureInfo.InvariantCulture);
         var token = TestContext.Current.CancellationToken;
         const string issuer = "https://issuer.example.internal";
         using var rsa = RSA.Create(2048);
@@ -161,11 +160,13 @@ public sealed class ServerProgramTests : IDisposable
                 new Claim("kugg_owner", "Alice"), new Claim("kugg_repository", "project"), new Claim("kugg_workspace", "sample")],
                 expires: DateTime.UtcNow.AddMinutes(minutes), signingCredentials: new SigningCredentials(key, SecurityAlgorithms.RsaSha256)));
 
-        var server = new DashboardServer(int.Parse(port, CultureInfo.InvariantCulture), _home)
+        DashboardServer Create(int candidate) => new(candidate, _home)
         {
             OwnRunner = false, AnyAddress = true, IngressHost = host, RegisteredRepositories = () => [],
+            ConfigureApp = app => app.MapHealthChecks("/alive"),
             ConfigureHost = builder =>
             {
+                builder.Services.AddHealthChecks();
                 builder.Configuration["Identity:Provider"] = "Keycloak";
                 builder.Configuration["Identity:Authority"] = issuer;
                 builder.Configuration["Identity:Audience"] = "kugg-api";
@@ -176,7 +177,7 @@ public sealed class ServerProgramTests : IDisposable
             },
         };
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var serving = await server.StartAsync(stop.Token);
+        var (server, serving, port) = await DashboardTestHost.StartAsync(Create, stop.Token);
         var operatorToken = Token("Kugg.Operator");
         var runnerToken = Token("Kugg.Runner");
         using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = new Uri($"http://localhost:{port}/") };
@@ -220,6 +221,8 @@ public sealed class ServerProgramTests : IDisposable
             Assert.Equal(HttpStatusCode.OK, await Send("api/instance", authority: host + ":443"));
             Assert.Equal(HttpStatusCode.BadRequest, await Send("api/boards", authority: "other.example"));
             Assert.Equal(HttpStatusCode.BadRequest, await Send("api/boards", authority: $"localhost:{port}"));
+            Assert.Equal(HttpStatusCode.OK, await Send("alive", authority: $"localhost:{port}", access: ""));
+            Assert.Equal(HttpStatusCode.BadRequest, await Send("alive", authority: "other.example", access: ""));
             Assert.Equal(HttpStatusCode.Forbidden, await Send("api/stop", body: "{}"));
             const string create = """{"name":"Ingress workspace","empty":true}""";
             Assert.Equal(HttpStatusCode.Forbidden, await Send("api/workspaces/create", "http://" + host, create));
@@ -253,15 +256,12 @@ public sealed class ServerProgramTests : IDisposable
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         limit.CancelAfter(TimeSpan.FromSeconds(35));
         await using var receiver = await OtlpReceiver.StartAsync(limit.Token);
-        var port = FreePort().ToString(CultureInfo.InvariantCulture);
-        using var server = StartConfigured(null, receiver.Endpoint, "--port", port, "--repo", _home);
         var console = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        server.OutputDataReceived += (_, line) => console.Enqueue(line.Data ?? "");
-        server.ErrorDataReceived += (_, line) => console.Enqueue(line.Data ?? "");
+        var started = await PackagedServer.StartAsync(StartInfo(null, receiver.Endpoint, "--repo", _home), limit.Token, console.Enqueue);
+        using var server = started.Server;
         try
         {
-            await AnswersAsync(server, port);
-            using var http = new HttpClient { BaseAddress = new Uri($"http://localhost:{port}/") };
+            using var http = new HttpClient { BaseAddress = started.Address };
             http.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
             http.DefaultRequestHeaders.UserAgent.ParseAdd("private_canary");
             foreach (var (method, name) in new[] { ("tools/call", "get_insights"), ("private_canary", ""),
@@ -298,9 +298,15 @@ public sealed class ServerProgramTests : IDisposable
         }
     }
 
-    private Process StartWithIngress(string? host, params string[] arguments) => StartConfigured(host, null, arguments);
+    private Process StartWithIngress(string? host, params string[] arguments)
+    {
+        var process = Process.Start(StartInfo(host, null, arguments)) ?? throw new InvalidOperationException("Kugg.Server did not start.");
+        if (arguments is not ["check-upgrade"]) process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        return process;
+    }
 
-    private Process StartConfigured(string? host, string? receiver, params string[] arguments)
+    private ProcessStartInfo StartInfo(string? host, string? receiver, params string[] arguments)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -311,10 +317,7 @@ public sealed class ServerProgramTests : IDisposable
         start.Environment["KUGG_FACTORY_HOME"] = _home;
         start.Environment["KUGG_INGRESS_HOST"] = host;
         OtlpReceiver.Configure(start, receiver);
-        var process = Process.Start(start) ?? throw new InvalidOperationException("Kugg.Server did not start.");
-        if (arguments is not ["check-upgrade"]) process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-        return process;
+        return start;
     }
 
     private async Task<int> ProbeAsync(string port)
@@ -324,30 +327,4 @@ public sealed class ServerProgramTests : IDisposable
         return probe.ExitCode;
     }
 
-    private static async Task AnswersAsync(Process server, string port)
-    {
-        using var http = new HttpClient();
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        limit.CancelAfter(TimeSpan.FromSeconds(30));
-        while (true)
-        {
-            Assert.False(server.HasExited, "Kugg.Server ended before it answered.");
-            try
-            {
-                using var answer = await http.GetAsync($"http://localhost:{port}/alive", limit.Token);
-                if (answer.IsSuccessStatusCode) return;
-            }
-            catch (HttpRequestException) { }
-            await Task.Delay(100, limit.Token);
-        }
-    }
-
-    private static int FreePort()
-    {
-        var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        probe.Start();
-        var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-        return port;
-    }
 }

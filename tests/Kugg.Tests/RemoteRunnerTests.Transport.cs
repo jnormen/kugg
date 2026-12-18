@@ -233,6 +233,52 @@ public sealed partial class RemoteRunnerTests
         Assert.Equal("done", (await UntilAsync(sample, card, c => c.Ended != null)).Stage);
     }
 
+    private sealed class RegisterAfterGrant(string path) : DelegatingHandler(new HttpClientHandler())
+    {
+        private readonly TaskCompletionSource _wake = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.RequestUri!.Segments.Last() == "cleanup") _wake.TrySetResult();
+            var response = await base.SendAsync(request, token);
+            if (request.RequestUri.Segments.Last() == "take" && response.StatusCode == HttpStatusCode.OK)
+            {
+                File.WriteAllText(path, "[]");
+                await _wake.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+            }
+            return response;
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PrivateCopyExpiresAfterDeliveryEvenWhenRegistryChangesDuringGrant(bool changeRegistry)
+    {
+        using var sample = await SampleRepository.CreateAsync(("fold", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var git = new GitCli(new ProcessRunner());
+        var remote = Path.Combine(sample.Root, "origin.git");
+        Assert.True((await git.RunAsync(sample.Repo, $"clone --bare . \"{remote}\"", token)).Succeeded);
+        Assert.True((await git.RunAsync(sample.Repo, $"remote add origin \"{remote}\"", token)).Succeeded);
+        WorkspaceRepos.Add(sample.Workspace, sample.Repo);
+        await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
+        var card = await NewCardAsync(server, sample);
+        var registry = Path.Combine(sample.Root, "registry.json");
+        using var http = new HttpClient(changeRegistry ? new RegisterAfterGrant(registry) : new HttpClientHandler());
+        var agent = new ScriptedAgent(("Finished", "completed"));
+        var runner = new RemoteRunner(http, server.Server.Url, new ProcessRunner(), NullLogger.Instance)
+        {
+            Clis = ["claude"], Agents = _ => agent, Home = "other:/home/Kugg", RegistryPath = changeRegistry ? registry : null,
+        };
+        Assert.True(await runner.RunOnceAsync(10, token));
+        Assert.Equal("done", (await UntilAsync(sample, card, c => c.Ended != null)).Stage);
+        Assert.NotNull(agent.ReportPath);
+        Assert.False(File.Exists(agent.ReportPath));
+        Assert.Contains(Directory.GetFiles(sample.Store.JobDirectory(card), "*", SearchOption.AllDirectories),
+            path => Path.GetFileName(path) == Path.GetFileName(agent.ReportPath));
+    }
+
     private sealed class CleanupWithWork() : DelegatingHandler(new HttpClientHandler())
     {
         internal List<string> Calls { get; } = [];
@@ -262,6 +308,33 @@ public sealed partial class RemoteRunnerTests
         Assert.True(await runner.RunOnceAsync(10, token));
         await runner.RunOnceAsync(0, token);
         Assert.Equal(["take", "report", "cleanup", "take"], handler.Calls.Take(4));
+    }
+
+    private sealed class UnexpectedReportFault(CancellationTokenSource stopPolling) : DelegatingHandler(new HttpClientHandler())
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.RequestUri?.AbsolutePath != "/api/runner/report") return base.SendAsync(request, token);
+            stopPolling.Cancel();
+            throw new InvalidOperationException("unexpected failure while reporting");
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentSlotRecordsUnexpectedFailureDuringShutdown()
+    {
+        using var sample = await SampleRepository.CreateAsync(("fold", "done"));
+        await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
+        var card = await NewCardAsync(server, sample);
+        using var stop = new CancellationTokenSource();
+        using var log = new RecordingLogger();
+        using var http = new HttpClient(new UnexpectedReportFault(stop));
+        var runner = Runner(server, new ScriptedAgent(("Finished", "completed")), http, log);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(15));
+        await runner.RunConcurrentLoopAsync(limit.Token, stop.Token);
+        Assert.Contains(log.Entries, entry => entry.Message.Contains(card) &&
+            entry.Error is InvalidOperationException { Message: "unexpected failure while reporting" });
     }
 
     private sealed class FirstReportFault(int status) : DelegatingHandler(new HttpClientHandler())

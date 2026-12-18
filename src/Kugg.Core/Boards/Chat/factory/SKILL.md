@@ -23,7 +23,7 @@ Use the Kugg MCP tools. The configured factory does the work. Stay in the conver
 
 ## Start once
 
-Pass the original request to `create_card` with the selected board, this session’s `cli` and the applicable repository details. Supply `reference` or `model` when requested. Use `team` only on explicit request. If an MCP call fails, distinguish a tool error from a disconnected server. Recheck status before repeating a read. Never blindly repeat a write. For an existing card, inspect `get_card` first. Use `take_over_card` for a requested takeover with the existing board and card IDs. Keep any existing repository. Do not create a replacement. If creation times out, check `list_cards` before retrying.
+Pass the original request to `create_card` with the selected board, this session’s `cli` and the applicable repository details. Supply `reference` or `model` when requested. Use `team` only on explicit request. If an MCP call fails, distinguish a tool error from a disconnected server. Recheck status before repeating a read. Never blindly repeat a write. For an existing card, inspect `get_card` first. Use `take_over_card` for a requested takeover with the existing board and card IDs. For a live queued card copy the exact `queuedAssignment` from `get_card`. If the assignment changed, report the current owner and stop. Never stop an active run to complete a takeover without an explicit request. Keep any existing repository. Do not create a replacement. If creation times out, check `list_cards` before retrying.
 
 ## Resume here
 

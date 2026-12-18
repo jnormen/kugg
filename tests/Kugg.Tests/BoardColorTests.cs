@@ -69,8 +69,8 @@ public sealed class BoardColorTests : IDisposable
         model.Columns.Single(c => c.Name == "Spec").Background = "var(--good)";
 
         // Act
-        sut.Save(opened.Base, model);
-        sut.Publish();
+        var saved = sut.Save(opened.Base, model);
+        sut.Publish(saved.Base);
 
         // Assert
         var board = BoardDefinition.Load(Folder).Board;

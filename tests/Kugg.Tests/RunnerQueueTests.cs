@@ -34,7 +34,7 @@ public sealed partial class RunnerQueueTests
         return (response.StatusCode, text.StartsWith('{') ? JsonSerializer.Deserialize<JsonElement>(text) : default, text);
     }
 
-    private static Task<(HttpStatusCode Status, JsonElement Body, string Text)> TakeAsync(McpDashboard dashboard, string[] clis, int waitSeconds = 20) =>
+    internal static Task<(HttpStatusCode Status, JsonElement Body, string Text)> TakeAsync(McpDashboard dashboard, string[] clis, int waitSeconds = 20) =>
         RunnerAsync(dashboard, "take", new { protocolVersion = RunnerLimits.ProtocolVersion, clis, waitSeconds, owners = Me });
 
     private static async Task<StepAssignment> TakeStepAsync(McpDashboard server)
@@ -60,14 +60,47 @@ public sealed partial class RunnerQueueTests
     private static object Lease(JsonElement assignment) =>
         new { assignment = assignment.GetProperty("assignment").GetString(), leaseId = assignment.GetProperty("leaseId").GetString() };
 
+    [Fact, Trait("Storage", "Regression")]
+    public async Task QueuedTakeoverOnlyWithdrawsTheAssignmentSeenByTheCaller()
+    {
+        using var sample = await SampleRepository.CreateAsync(("map", "done"));
+        await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(2));
+        var id = await NewCardAsync(server, sample);
+        var token = TestContext.Current.CancellationToken;
+        var args = new Dictionary<string, object?> { ["board"] = sample.BoardId, ["card"] = id };
+        var queued = await UntilAsync(sample, id, card => card.Assignment != null);
+        var detail = await server.Client.CallToolAsync("get_card", args, cancellationToken: token);
+        using var json = JsonDocument.Parse(((ModelContextProtocol.Protocol.TextContentBlock)detail.Content.Single()).Text);
+        var expected = json.RootElement.GetProperty("queuedAssignment").GetString();
+        Assert.Equal(queued.Assignment!.Id, expected);
+        args["cli"] = "fourth-cli";
+        args["startedBy"] = "Bob";
+        var missing = await server.Client.CallToolAsync("take_over_card", args, cancellationToken: token);
+        Assert.True(missing.IsError);
+        Assert.Equal(queued.Assignment, sample.Card(id).Assignment);
+        args["queuedAssignment"] = expected;
+        var accepted = await server.Client.CallToolAsync("take_over_card", args, cancellationToken: token);
+        Assert.False(accepted.IsError == true);
+        var winner = await UntilAsync(sample, id, c => c.Assignment != null && c.Assignment.Id != expected);
+        args["startedBy"] = "Carol";
+        var stale = await server.Client.CallToolAsync("take_over_card", args, cancellationToken: token);
+        Assert.True(stale.IsError);
+        Assert.Equal(winner.Assignment, sample.Card(id).Assignment);
+        Assert.Equal("Bob", sample.Card(id).StartedBy);
+        Assert.Equal(HttpStatusCode.NoContent, (await TakeAsync(server, Claude, 0)).Status);
+        var claim = new RunnerCall(ProtocolVersion: RunnerLimits.ProtocolVersion, Clis: ["fourth-cli"], Owners: ["Bob"], WaitSeconds: 0);
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "take", claim)).Status);
+    }
+
     internal static Task<string> NewCardAsync(McpDashboard dashboard, SampleRepository sample) =>
         CreateCardAsync(dashboard, sample, team: false);
 
-    private static async Task<string> CreateCardAsync(McpDashboard dashboard, SampleRepository sample, bool team, string? baseBranch = null)
+    internal static async Task<string> CreateCardAsync(McpDashboard dashboard, SampleRepository sample, bool team, string? baseBranch = null,
+        string? repository = null)
     {
         var arguments = new Dictionary<string, object?>
         {
-            ["board"] = sample.BoardId, ["repo"] = sample.Repo, ["request"] = "Write a greeting", ["cli"] = "claude"
+            ["board"] = sample.BoardId, ["repo"] = repository ?? sample.Repo, ["request"] = "Write a greeting", ["cli"] = "claude"
         };
         if (team) arguments["team"] = true;
         if (baseBranch != null) arguments["baseBranch"] = baseBranch;
@@ -120,22 +153,35 @@ public sealed partial class RunnerQueueTests
         Assert.Equal((waiting, "weave"), (other.Card, other.Step));
     }
 
-    [Fact, Trait("Storage", "Regression")]
-    public async Task ExclusiveTargetSurvivesRestartAndLeavesOtherBranchesFree()
+    [Theory, Trait("Storage", "Regression")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExclusiveTargetSurvivesRestartAndLeavesOtherBranchesFree(bool runnerChoosesBase)
     {
         using var sample = await SampleRepository.CreateAsync(("weave", "done"));
         var folder = BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key);
         File.AppendAllText(Path.Combine(folder, "steps", "weave.yaml"), "exclusiveTarget: true\n");
+        var repo = runnerChoosesBase ? WorkspaceRepos.AttachRunner(sample.Workspace, "example.org/team/weave").Identity : sample.Repo;
         string first, waiting;
         JsonElement grant;
         await using (var before = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(2)))
         {
-            first = await NewCardAsync(before, sample);
+            first = await CreateCardAsync(before, sample, false, repository: repo);
             grant = (await TakeAsync(before, Claude)).Body;
             Assert.Equal(first, ReadStep(grant).Card);
-            waiting = await NewCardAsync(before, sample);
+            if (runnerChoosesBase)
+            {
+                var assignment = ReadStep(grant);
+                var state = sample.Card(first);
+                Assert.Empty(state.Base);
+                state.Base = "main";
+                var pulse = new RunnerCall(Assignment: assignment.Assignment, LeaseId: assignment.LeaseId, State: state);
+                Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(before, "pulse", pulse)).Status);
+                Assert.Equal("main", sample.Card(first).Base);
+            }
+            waiting = await CreateCardAsync(before, sample, false, "main", repo);
             await UntilAsync(sample, waiting, c => c.Assignment != null);
-            var independent = await CreateCardAsync(before, sample, team: false, baseBranch: "maintenance");
+            var independent = await CreateCardAsync(before, sample, false, "maintenance", repo);
             var other = (await TakeAsync(before, Claude)).Body;
             Assert.Equal(independent, ReadStep(other).Card);
             Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(before, "report", Report(other))).Status);
@@ -456,6 +502,7 @@ public sealed partial class RunnerQueueTests
         var card = await NewCardAsync(dashboard, sample);
         var taken = await TakeAsync(dashboard, Claude);
         var before = await RunnerAsync(dashboard, "pulse", Lease(taken.Body));
+        var activeSnapshot = Assert.IsType<JobOwner>(sample.Card(card).Owner);
 
         // Act: the owner stops the run on the page.
         using (var http = new HttpClient())
@@ -476,6 +523,15 @@ public sealed partial class RunnerQueueTests
         Assert.True(after.Body.GetProperty("stop").GetBoolean());
         Assert.Equal(HttpStatusCode.Conflict, late.Status);
         Assert.Null(sample.Card(card).Ended);
+        await UntilAsync(sample, card, job => job.Owner == null);
+        // A dashboard response that read the previous revision must not suddenly expose
+        // Cancel for that old timestamp just because the navigator released normally.
+        Assert.True(activeSnapshot.IsAlive());
+        var grant = ReadStep(taken.Body);
+        var poll = new RunnerCall(Repositories: [grant.Repository!], AcceptCleanups: true);
+        Assert.DoesNotContain(dashboard.Server.Queue.TakeCleanups(poll), item => item.PendingAssignment != null);
+        Assert.Contains(dashboard.Server.Queue.TakeCleanups(poll with { AcceptPendingCleanup = true }),
+            item => item.PendingAssignment == Guid.Parse(grant.Assignment));
     }
 
     [Theory]

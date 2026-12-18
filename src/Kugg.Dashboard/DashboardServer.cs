@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Kugg.Boards;
+using RunnerLimits = Kugg.Engine.RunnerLimits;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -77,7 +78,8 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         ?? assembly.GetName().Version?.ToString() ?? "";
 
     internal bool CliManaged { get; init; }
-    private static Guid? LocalSession { get; } =
+    internal Guid? LocalSession { get; init; } = ConfiguredSession;
+    internal static Guid? ConfiguredSession =>
         Guid.TryParseExact(Environment.GetEnvironmentVariable("KUGG_LOCAL_SESSION"), "N", out var id) ? id : null;
     internal string Version { get; init; } = CurrentVersion;
 
@@ -190,7 +192,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
 
         _cardRuns = new CardRuns(cancellationToken, Output, CardFailed, CardRunCrashed);
         var stopping = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _scheduler = new(AllWorkspaces, new(Queue, Agents, OwnRunner), RunnerClock, stopping.Token, ReportFailure);
+        _scheduler = new(AllWorkspaces, new(Queue, Agents, OwnRunner, ReportFailure), RunnerClock, stopping.Token, ReportFailure);
         var app = Build(stopping, idleExit is not null);
         // A runner can retry a lost response as soon as the listener binds.
         RestoreReportReceipts();
@@ -240,11 +242,10 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         var processes = new ProcessRunner();
         string[] checkouts = Directory.Exists(Path.Combine(workspaceRepo, ".git")) || File.Exists(Path.Combine(workspaceRepo, ".git"))
             ? [workspaceRepo] : [];
-        // A test supplies its agent and checkouts. Watching the shared registry could cancel a take
-        // after the server assigned the step, leaving the test waiting for lease expiry.
+        // A test supplies its agent and checkouts independently of the shared registry.
         var runner = Agents is { } own
-            ? new Kugg.Engine.RemoteRunner(http, Url, processes, logger) { Agents = _ => own, Clis = [own.Tool], Checkouts = checkouts, RegistryPath = null, PulseEvery = TestRunnerPulse, MaxConcurrentSteps = OwnRunnerMaxConcurrentSteps }
-            : new Kugg.Engine.RemoteRunner(http, Url, processes, logger) { Checkouts = checkouts, PulseEvery = OwnRunnerPulse, MaxConcurrentSteps = OwnRunnerMaxConcurrentSteps };
+            ? new Kugg.Engine.RemoteRunner(http, Url, processes, logger) { Agents = _ => own, Clis = [own.Tool], Checkouts = checkouts, RegistryPath = null, PulseEvery = TestRunnerPulse, MaxConcurrentSteps = OwnRunnerMaxConcurrentSteps, TrackLocalExecution = Queue.TrackLocalExecution }
+            : new Kugg.Engine.RemoteRunner(http, Url, processes, logger) { Checkouts = checkouts, PulseEvery = OwnRunnerPulse, MaxConcurrentSteps = OwnRunnerMaxConcurrentSteps, TrackLocalExecution = Queue.TrackLocalExecution };
         await runner.RunAsync(token);
     }
 
@@ -286,6 +287,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     {
         // Only to the server's log: nothing has failed that the person at a terminal started.
         if (Listening is { } logger) logger.RecoverySkipped(board, reason);
+        else Console.Error.WriteLine($"Recovery skipped for {board}: {reason}");
     }
 
     private void OfferBoardInterruptedSteps(BoardSource board)
@@ -307,9 +309,24 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
             }
             if (job == null || !ShouldReofferCard(job)) continue;
             Queue.RestoreTarget(job);
-            _ = Runs.LaunchAsync(accepted => Kugg.Engine.Cards.ExecuteAsync(
-                new(board.Repo.Path, board.BoardKey, job.Id) { Accepted = accepted, Agents = Agents, Steps = Queue },
+            _ = RestoreRunAsync(board, job, BoardTools.Reference(board, card));
+        }
+    }
+
+    private async Task RestoreRunAsync(BoardSource board, Kugg.Engine.Card job, string reference)
+    {
+        try
+        {
+            var (refused, run) = await Runs.StartAsync(accepted => Kugg.Engine.Cards.ExecuteAsync(
+                new(board.Repo.Path, board.BoardKey, reference) { Accepted = accepted, Agents = Agents, Steps = Queue },
                 Runs.Output, Runs.ReportFailure, Runs.Token));
+            if (refused != null) RecoverySkipped(board.Id, $"{job.Id}: {refused}");
+            else await run.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing); // CardRuns reports crashes after acceptance.
+        }
+        catch (Exception error) when (error is not OutOfMemoryException) { RecoverySkipped(board.Id, error.Message); }
+        finally
+        {
+            if (job.Assignment != null) Queue.EndRestore(job.Assignment.Id);
         }
     }
 
@@ -472,7 +489,6 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     {
         var request = context.Request;
         var isRunnerPoll = request.Path.Equals(RunnerTakePath, StringComparison.OrdinalIgnoreCase);
-        if (IngressHost == null && isRunnerPoll && LocalSession is Guid session) context.Response.Headers["X-Kugg-Session"] = session.ToString("N");
         if (!isRunnerPoll) Interlocked.Increment(ref _requests);
         if (!AcceptsHost(request))
         {
@@ -495,7 +511,21 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         // The listener must bind before we claim work. An early report or pulse
         // cannot be judged against the queue until its leases have been restored.
         if (request.Path.StartsWithSegments("/api/runner"))
-            await _runnerReady.Task.WaitAsync(context.RequestAborted);
+        {
+            // A local personal runner binds its poll to one container. Check before
+            // granting work, reserving cleanup or recording an acknowledgement.
+            var session = IngressHost == null ? LocalSession?.ToString("N") : null;
+            if (session != null) context.Response.Headers[RunnerLimits.SessionHeader] = session;
+            if (request.Headers.TryGetValue(RunnerLimits.SessionHeader, out var expected) &&
+                (session == null || expected.Count != 1 || expected[0] != session))
+            {
+                context.Response.StatusCode = StatusCodes.Status409Conflict;
+                return;
+            }
+            var ready = _runnerReady.Task.WaitAsync(context.RequestAborted);
+            if (!ready.IsCompleted) Queue.Logger?.RunnerWaitingForRecovery("board discovery");
+            await ready;
+        }
         if (!isRunnerPoll) Interlocked.Increment(ref _activeRequests);
         try { await next(context); }
         finally

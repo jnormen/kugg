@@ -47,14 +47,11 @@ public sealed class CheckoutCommand : AsyncCommand<CheckoutSettings>
             return new(null, null, null, false);
         }
 
-        var repo = RepoRegistry.Describe(git.Root);
-        if (repo.Address?.IndexOfAny(['?', '#']) >= 0)
+        if (register && registry == null) throw new InvalidOperationException("Enable your personal runner for this server first.");
+        var repo = register ? RepoRegistry.TryRememberForRunner(git.Root, Path.Combine(registry!, "repos.json"))
+            : RepoRegistry.Describe(git.Root);
+        if (repo == null || !RepoRegistry.Shareable(repo.Address))
             throw new InvalidOperationException("Remove query parameters and fragments from the Git remote before sharing it.");
-        if (register)
-        {
-            if (registry == null) throw new InvalidOperationException("Enable your personal runner for this server first.");
-            RepoRegistry.Remember(git.Root, Path.Combine(registry, "repos.json"));
-        }
         return new(repo.Identity, git.Branch, git.UserName, registry != null);
     }
 }

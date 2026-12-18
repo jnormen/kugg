@@ -25,8 +25,8 @@ spec: |
   Leave target updates and conflict resolution to the target queue and publication to the pull request step. Do not merge, rebase or push here.
   After a branch update, verify both changes on the new revision. Use the original request when there is no specification. Run fresh checks, acceptance and review even for text edits. For integrated text changes, report PASS after successful checks.
   For an approved UX proposal, compare the implemented journey with the approved mockups at the agreed sizes. Exercise interaction, accessibility and error recovery. Include required service work and report deviations.
-  Work from the agreed specification and verification criteria. Address every review or approval finding.
-  Include existing Code Health findings. Verify each repair and preserve coverage. ASK about scope conflicts or unresolved repeated issues. Never weaken the checks.
+  Work from the agreed specification and verification criteria. Report the checks performed, their results and any criteria that remain unverified.
+  For behaviour changes the implementer starts with a failing test, implements the behaviour, then refactors with passing tests. Build the affected projects and verify the required suites. Each member performs only the work assigned to its role.
   For a correction originally verified by Bug Factory, preserve the original baseline and regression test.
   Recheck the trigger and the neighbouring case, or repeat the issue measurement under comparable conditions.
   Include this evidence in the checks and acceptance reports before returning to review.
@@ -75,4 +75,4 @@ spec:
     - outcome: DONE
       measurement: { result: neutral }
       when: The wording is changed and committed, and nothing else was touched.
-      to: pr
+      to: review-text

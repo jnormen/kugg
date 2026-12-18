@@ -29,7 +29,11 @@ internal static class StepPrompts
             var body = SkillInstructions(definition, primary, promptFiles: promptFiles).Trim();
             if (body.Length > 0) parts.Add(body);
         }
-        if (member.Instructions.Length > 0) parts.Add(Instructions(definition, member.Instructions, promptFiles: promptFiles).Trim());
+        if (member.Instructions.Length > 0)
+        {
+            var text = Instructions(definition, member.Instructions, promptFiles: promptFiles);
+            parts.Add((member.InstructionsSkill() == null ? text : SkillProfile.Instructions(text)).Trim());
+        }
         var instructions = string.Join("\n\n", parts.Where(p => p.Length > 0));
         return assigned + BoardInstructions(definition, promptFiles: promptFiles) + instructions + "\n\nWorkspace presentation guidelines:\n" + presentation;
     }

@@ -50,6 +50,8 @@ internal sealed partial class RunnerQueue
     private static StepLease ValidatePublication(Waiting waiting, RunnerCall report, Card job)
     {
         var grant = CurrentGrant(waiting, job);
+        if (job.DiscardUnfinishedWork && report.Error == null)
+            throw new InvalidDataException("Confirm the requested worktree reset before reporting success.");
         if (!waiting.Work.UsesRepository && report.PublishedHead != null)
             throw new InvalidDataException("A step without a repository cannot publish a commit.");
         if (waiting.Work.UsesRepository && report.Error == null &&
@@ -137,11 +139,12 @@ internal sealed partial class RunnerQueue
 
     // Before changing any remote file, journal the validated delta outside the card
     // folder. After a crash, finish the exact same writes under the original grant.
-    private sealed record FileDelivery(string Digest, RunnerCall Call);
+    // Keep the submitted confirmation for idempotent retries and the effective
+    // payload for replay. Older journals carry only the submitted call.
+    private sealed record FileDelivery(string Digest, RunnerCall Call, RunnerCall? Prepared = null, string? PreparedDigest = null);
 
     private static string DeliveryPath(Waiting waiting) =>
-        ConfinedFile.ResolveTarget(waiting.Work.Store.StateDirectory, $"delivery-{waiting.Id}.json")
-        ?? throw new InvalidDataException("Invalid delivery path.");
+        CardStore.DeliveryPath(waiting.Work.Store, waiting.Id);
 
     private PendingRoute ResumeFiles(Waiting waiting, string? digest = null)
     {
@@ -149,11 +152,13 @@ internal sealed partial class RunnerQueue
         using (var stream = File.OpenRead(DeliveryPath(waiting)))
             delivery = JsonSerializer.Deserialize<FileDelivery>(stream, BoardJson.Options)
                 ?? throw new InvalidDataException("Empty staged delivery.");
-        if (delivery.Call.Assignment != waiting.Id || delivery.Call.LeaseId != waiting.LeaseId || waiting.LeaseId == null)
+        var original = waiting.Work.Job.Assignment?.DeliveryLeaseId ?? waiting.LeaseId;
+        if (delivery.Call.Assignment != waiting.Id || delivery.Call.LeaseId != original || original == null)
             throw new LeaseLostException("The staged report belongs to a different grant.");
         if (digest != null && delivery.Digest != digest)
             throw new LeaseLostException("A different report is already being applied.");
-        if (ReportDigest(delivery.Call) != delivery.Digest)
+        if (ReportDigest(delivery.Call) != delivery.Digest ||
+            (delivery.Prepared == null ? delivery.PreparedDigest != null : ReportDigest(delivery.Prepared) != delivery.PreparedDigest))
             throw new InvalidDataException("Staged report content changed.");
         var accepted = Accept(waiting, delivery);
         Logger?.DeliveryRecovered(waiting.Id);
@@ -165,10 +170,10 @@ internal sealed partial class RunnerQueue
         var board = waiting.Work.Store.Board.Read();
         if (board.ReportReceipts?.GetValueOrDefault(waiting.Id)?.Pending is { } pending)
         {
-            RemoveDeliveryFiles(waiting);
+            RemoveDeliveryFiles(waiting, waiting.Work.Job, pending.Error != null || waiting.Attempt > 1);
             return pending;
         }
-        if (!File.Exists(DeliveryPath(waiting))) return null;
+        if (!File.Exists(DeliveryPath(waiting)) && waiting.Work.Job.Assignment?.DeliveryLeaseId == null) return null;
         waiting.ApplyingFiles = true;
         return TryResumeFiles(waiting);
     }
@@ -182,6 +187,7 @@ internal sealed partial class RunnerQueue
         {
             waiting.CheckAfter = _clock.GetUtcNow() + TimeSpan.FromSeconds(10);
             Logger?.DeliveryDeferred(waiting.Id, error.GetType().Name);
+            RecordDelay(waiting, "The server cannot finish the saved delivery. Check storage space, permissions and locked files. Retrying in 10 seconds.");
             return null;
         }
     }
@@ -189,21 +195,28 @@ internal sealed partial class RunnerQueue
     private PendingRoute Accept(Waiting waiting, FileDelivery delivery)
     {
         var work = waiting.Work;
-        var report = ConfirmedReport(waiting, delivery.Call);
+        var report = delivery.Prepared ?? ConfirmedReport(waiting, delivery.Call);
         ValidateReport(waiting, report);
         var remote = !Shares(report.Home);
         var pending = new PendingRoute(report.Results, report.Error);
         ReportReceipt? receipt = null;
+        Card? saved = null;
         Guid? recovery = null;
         work.Store.Board.UpdateDelivery(work.Job.Id, board =>
         {
             var job = board.Jobs.Find(card => card.Id == work.Job.Id)
                 ?? throw new LeaseLostException("The assigned card was removed.");
             var grant = ValidatePublication(waiting, report, job);
+            saved = job;
             if (remote)
             {
                 if (report.State != null) RunnerStepFiles.MergeState(job, report.State, work.UsesRepository);
-                if (report.Files is { Count: > 0 } files) ApplyFiles(waiting, delivery, files);
+                if (report.Files is { Count: > 0 } files)
+                {
+                    if (!waiting.ApplyingFiles && !ReferenceEquals(report, delivery.Call))
+                        delivery = delivery with { Prepared = report, PreparedDigest = ReportDigest(report) };
+                    ApplyFiles(waiting, delivery, files);
+                }
             }
             // A durable journal must finish under the original grant, even after expiry.
             if (!waiting.ApplyingFiles) CheckBeforeCommit(waiting);
@@ -227,10 +240,13 @@ internal sealed partial class RunnerQueue
                 receipts.Remove(id);
             receipts.Add(waiting.Id, receipt);
         });
+        lock (_gate) waiting.ObserveBase(saved!);
         waiting.Accepted = true;
         RememberReceipt(waiting.Id, receipt!);
         _vault.Remove(recovery);
-        RemoveDeliveryFiles(waiting);
+        // A failure before staging cannot leave a ref. Scheduling a pointless cleanup
+        // could consume the very next poll while the owner is resuming the card.
+        RemoveDeliveryFiles(waiting, saved!, pending.Error != null && report.RequiresPublication || waiting.Attempt > 1);
         return pending;
     }
 
@@ -250,14 +266,21 @@ internal sealed partial class RunnerQueue
     }
 
     // Housekeeping after acceptance must never prevent the navigator from routing.
-    private void RemoveDeliveryFiles(Waiting waiting)
+    private void RemoveDeliveryFiles(Waiting waiting, Card job, bool abandoned)
     {
         try
         {
+            if (abandoned && waiting.Attempt > 0 && waiting.Work.UsesRepository &&
+                job.Repo is { Length: > 0 } repo && repo == waiting.Work.Job.Repo &&
+                !string.IsNullOrWhiteSpace(job.Base) && Guid.TryParseExact(waiting.Id, "N", out var assignment))
+            {
+                RequestCleanup(new(repo, $"kugg-pending/{assignment:N}", job.Base, job.Id, null)
+                    { WorkspaceId = waiting.Work.Store.WorkspaceId, PendingAssignment = assignment });
+            }
             File.Delete(DeliveryPath(waiting));
             File.Delete(RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id));
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             Logger?.DeliveryCleanupFailed(waiting.Id, error.GetType().Name);
         }

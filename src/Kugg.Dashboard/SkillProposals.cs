@@ -150,7 +150,7 @@ internal sealed class SkillProposalTools(BoardIndex index, AgentHost host)
             if (!host.Local) throw new InvalidOperationException("SkillOpt needs a dashboard on the machine that holds the CLI sessions.");
             if (!SkillOpt.Installed) throw new InvalidOperationException("SkillOpt is not installed on the dashboard host. Run 'kugg skillopt install', or choose Install SkillOpt under Agents.");
             if (!confirmed) throw new InvalidOperationException(Consent);
-            source ??= cli is "claude" or "codex" ? cli
+            source ??= RunnerOptimization.SupportsSource(cli) ? cli
                 : throw new InvalidDataException("Say whose session history to read: source claude or codex.");
             var present = WorkspaceRepos.Of(ws).Where(r => Directory.Exists(r.Path)).ToList();
             var checkout = repository == null
@@ -200,10 +200,9 @@ internal sealed class SkillProposalTools(BoardIndex index, AgentHost host)
             var until = host.Clock.GetUtcNow() + TimeSpan.FromSeconds(Math.Clamp(seconds, 0, 50));
             while (true)
             {
-                AgentRun current;
-                using (Workspaces.Exclusive())
-                    current = new AgentStore(ws).State(agent).Runs.FirstOrDefault(r => r.Id == run)
-                        ?? throw new InvalidOperationException("This run is no longer in the agent's history.");
+                var current = await Workspaces.ExclusiveAsync(() =>
+                    new AgentStore(ws).State(agent).Runs.FirstOrDefault(r => r.Id == run)
+                        ?? throw new InvalidOperationException("This run is no longer in the agent's history."), token);
                 if (current.Ended != null || host.Clock.GetUtcNow() >= until) return Describe(ws, agent, current);
                 await Task.Delay(TimeSpan.FromSeconds(1), token);
             }

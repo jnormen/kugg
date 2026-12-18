@@ -36,7 +36,7 @@ internal sealed record AgentSpec(string Name, string Execution, string Cli, stri
     internal RunnerOptimization? Optimization()
     {
         if (Task != "skillopt") return null;
-        if (Execution == "remote" || Instructions != null || Source is not ("claude" or "codex"))
+        if (Execution == "remote" || Instructions != null || !RunnerOptimization.SupportsSource(Source))
             throw new InvalidDataException("SkillOpt needs a transcript source, repository and skill. Use personal, team or local execution.");
         if (string.IsNullOrWhiteSpace(Repository) || Skill == null || !SkillCatalog.IsSkillId(Skill))
             throw new InvalidDataException("SkillOpt needs a repository and skill.");
@@ -62,7 +62,8 @@ internal sealed record AgentDefinition(string Kind, string Id, AgentSpec Spec)
         if (string.IsNullOrWhiteSpace(Spec.Name) || Spec.Name.Length > 100 || Spec.Name.Any(char.IsControl))
             throw new InvalidDataException("Enter a short agent name.");
         // "remote" is the original team-only format. Keep existing documents usable.
-        if (Spec.Execution is not ("local" or "personal" or "team" or "remote") || !AgentCli.Supported.Contains(Spec.Cli))
+        if (Spec.Execution is not ("local" or "personal" or "team" or "remote") ||
+            !AgentCli.IsToolId(Spec.Cli) || Spec.Execution == "local" && !AgentCli.Supported.Contains(Spec.Cli))
             throw new InvalidDataException("Select personal, team or local execution and a supported CLI.");
         if (Spec.Runner is { } runner && (Spec.Execution != "personal" || !ValidRunnerId(runner)))
             throw new InvalidDataException("Choose a personal runner from the list.");

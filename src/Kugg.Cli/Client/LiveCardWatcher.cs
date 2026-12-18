@@ -293,13 +293,15 @@ public sealed class LiveCardWatcher(KuggServerClient client, IAnsiConsole consol
 
     private void RenderNewEvents(Card job, WatchState state)
     {
-        if (job.Events.Count <= state.LastEventCount) return;
-        for (var i = state.LastEventCount; i < job.Events.Count; i++)
+        if (job.EventCount <= state.LastEventCount) return;
+        if (state.LastEventCount < job.EventOffset)
+            console.MarkupLine($"[{KuggTheme.MutedHex}]{job.EventOffset - state.LastEventCount} earlier events are no longer available.[/]");
+        for (var i = Math.Max(0, state.LastEventCount - job.EventOffset); i < job.Events.Count; i++)
         {
             var entry = job.Events[i];
             console.MarkupLine($"[{KuggTheme.MutedHex}]{entry.At.ToLocalTime():HH:mm:ss}  · {Markup.Escape(entry.Text)}[/]");
         }
-        state.LastEventCount = job.Events.Count;
+        state.LastEventCount = job.EventCount;
     }
 
     private void RenderLatestAction(StepRun? activeRun, WatchState state, string now)
@@ -544,7 +546,7 @@ public sealed class LiveCardWatcher(KuggServerClient client, IAnsiConsole consol
             foreach (var run in job.Steps.Where(step => step.Ended is not null))
                 reported.Add(RunKey(run));
             var parts = job.Id.Split('~', 2);
-            return new WatchState(board.TeamId, parts.Length == 2 ? parts[1] : board.WorkspaceId, parts[0], job.Id, Math.Max(0, job.Events.Count - 1), reported);
+            return new WatchState(board.TeamId, parts.Length == 2 ? parts[1] : board.WorkspaceId, parts[0], job.Id, Math.Max(0, job.EventCount - 1), reported);
         }
     }
 

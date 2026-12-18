@@ -41,6 +41,7 @@ public sealed partial class DashboardServer
         ["/dashboard-quality.js"] = ("dashboard-quality.js", "text/javascript"),
         ["/dashboard-context.js"] = ("dashboard-context.js", "text/javascript"),
         ["/dashboard-signals.js"] = ("dashboard-signals.js", "text/javascript"),
+        ["/route-simulation.js"] = ("route-simulation.js", "text/javascript"),
         ["/board-editor.js"] = ("board-editor.js", "text/javascript"),
         ["/dashboard-tab.js"] = ("dashboard-tab.js", "text/javascript"),
     };
@@ -153,8 +154,7 @@ public sealed partial class DashboardServer
         workspace.MapPost("/run", async (HttpRequest request) => Result(await CardsApi.StartCardAsync(request, token)));
         workspace.MapPost("/answer", async (HttpRequest request) => Result(await CardsApi.AnswerAsync(request, token)));
         workspace.MapPost("/delete-card", async (HttpRequest request) => Result(await CardsApi.DeleteAsync(request, token)));
-        foreach (var kind in new[] { "skill", "memory" })
-            workspace.MapPost("/" + kind, async (HttpRequest request) => Result(await GuideApi.SaveDocumentAsync(request, token, kind)));
+        workspace.MapPost("/memory", async (HttpRequest request) => Result(await GuideApi.SaveMemoryAsync(request, token)));
 
         var skills = api.MapGroup("/skills");
         skills.MapGet("", (string? workspace, string? board) => Result(SkillsApi.List(workspace, board)));

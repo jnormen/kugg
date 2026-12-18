@@ -111,6 +111,8 @@ internal sealed partial class LiveChecks
             var position = await canvas.EvaluateAsync<float[]>("(el, label) => {const p = signalFilePoints[label]; return [p.x, p.y]}", label);
             await canvas.ClickAsync(new() { Position = new() { X = position[0], Y = position[1] } });
             await Expect(Find("#signal-selected-name")).ToHaveTextAsync(label);
+            await Find("#signal-selected-name").ClickAsync();
+            await Expect(Find("#drawer")).ToBeHiddenAsync();
             await Wait("[...document.querySelectorAll('.signal-refs')].some(row => row.ariaLabel === arg.source && row.textContent.endsWith('→ ' + arg.label))",
                 label + " identifies its source", new { source, label });
             // The open details panel can cover the next node, depending on the repository's layout.

@@ -5,6 +5,27 @@ namespace Kugg.Browser.Tests;
 
 public sealed class StandaloneAgentsTests(BrowserFixture browser)
 {
+    [Fact]
+    public void EveryProviderIsShadowedBeforeTheOperatorsPath()
+    {
+        var root = Directory.CreateTempSubdirectory("kugg-shims-");
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo();
+            start.Environment["PATH"] = "installed";
+            BrowserFixture.UseTestTools(start, root.FullName);
+            var path = start.Environment["PATH"]!.Split(Path.PathSeparator);
+            Assert.Equal("installed", path[1]);
+            foreach (var cli in Kugg.Engine.AgentCli.Supported)
+            {
+                var file = Path.Combine(path[0], cli + (OperatingSystem.IsWindows() ? ".cmd" : ""));
+                Assert.Contains("KUGG_TEST_AGENT_DLL", File.ReadAllText(file));
+                if (!OperatingSystem.IsWindows()) Assert.True(File.GetUnixFileMode(file).HasFlag(UnixFileMode.UserExecute));
+            }
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
     [Theory]
     [InlineData(1440)]
     [InlineData(390)]
@@ -77,6 +98,11 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await Expect(row).ToContainTextAsync("Paused");
         await Expect(row).ToContainTextAsync("No runs yet");
         await Expect(row).ToContainTextAsync("Personal runner");
+        await page.Locator("[data-monitor=insights]").ClickAsync();
+        await page.Locator("[data-optimize]").ClickAsync();
+        await page.Locator(".ag-dialog a[href='#view-agents']").ClickAsync();
+        await Expect(row).ToBeVisibleAsync();
+        await Expect(page.Locator("#review")).ToBeHiddenAsync();
         var settings = JsonNode.Parse(await ws.GetTextAsync("/api/agents", ("workspace", "demo-workspace"), ("setup", "false")))!;
         var agent = settings["agents"]!.AsArray().Single(a => a?["id"]?.GetValue<string>() == "optimization-review")!;
         var denied = await ws.PostAsync("/api/agents/run", new { workspace = "demo-workspace", id = "optimization-review",
@@ -182,6 +208,7 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await BrowserLayout.CheckAsync(page, "empty agents");
         await VisibleAction(page, "new").ClickAsync();
         await form.Locator("[name=name]").FillAsync("Weekly digest");
+        await form.Locator("[name=cli]").SelectOptionAsync("codex");
         await form.Locator("[name=markdown]").FillAsync("Report your findings.");
         await form.Locator("[name=scheduled]").CheckAsync();
         await VisibleAction(page, "night").ClickAsync();
@@ -266,6 +293,7 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         var form = page.Locator(".ag-form");
         await VisibleAction(page, "new").ClickAsync();
         await form.Locator("[name=name]").FillAsync("Heron tuner");
+        await form.Locator("[name=cli]").SelectOptionAsync("codex");
         await form.Locator("[name=markdown]").FillAsync("Report your findings.");
         await VisibleAction(page, "save").ClickAsync();
         var row = page.Locator("[data-agent-id=heron-tuner]");

@@ -13,23 +13,43 @@ With Git and Python 3.9+, run [score.py](score.py) from the repository root usin
 - The most edited paths reflect up to 100 available non-merge commits. Shallow history and renames can hide activity.
 - Optionally provision `lizard` (tested with 1.26.1) in the runner’s Python environment before a job. Isolated Python ignores user-site packages. For supported files the report shows the share of total cyclomatic complexity in functions scoring at least 15. It highlights functions reaching that threshold, exceeding 60 code lines or taking at least seven parameters.
 
-Each list shows up to five examples. Read all first-party source, including unsupported files. Reuse checks from the same commit within their actual scope. Document manual substitutes for unavailable tools. The reviewer still uses model tokens.
+The short scan shows five examples per category. Pass the same input to `--details` to obtain a JSON object keyed by inventory ID under `files`. It contains **all** repeated-block leads (adjacent matches are combined into one lead at the first matching window) and markers, change counts, per-function CCN, executable lines and parameter counts, and per-unit cohesion. Use `--revision SHA` on inventory and details to compare an earlier revision with the same tools. Only HEAD can receive a report.
 
-## Decision and result
+Before a job the runner owner can provision a dedicated virtual environment and run `python -m pip install -r requirements.txt` from this skill directory. Use that environment's interpreter for every command, including isolated Python. See [tested versions](requirements.txt). Never install from the target repository during review.
+
+[Cohesion](cohesion.py) uses Tree-sitter on C#, JavaScript and Python. It counts connected components among at least two direct methods of a class fragment or named functions in a module. A call to a local method or a reference to shared state connects two methods. Overloads, shadowing, partial classes, indirect calls and module globals need inspection. Check disconnected groups for independent reasons to change. Static helpers and independent test cases often need no connection. Null means missing or unsupported analysis or a parse failure. An empty list means no eligible unit was found. Report both separately. Lizard and Tree-sitter are independent. Cover all first-party source, including unsupported files. Native tool results must match the current commit and scope. Document manual substitutes for unavailable tools. The reviewer still uses model tokens.
+
+## What carries over between reviews?
+
+Supply the commit, classification and external rules in `context` to `--plan`. The [planner](review_plan.py) returns every included ID and its [measurements](health_signals.py), a token for the current inputs and the previous findings. Inspect every file afresh. For each file give the line and a short literal `anchor` without secrets, a specific `challenge` and the observed result in `evidence`. Blank files use line 1. The scorer matches the anchor against committed bytes and omits the fragment from reports and history. This verifies a location. A reviewer must independently verify the claim.
+
+Send the same inputs and plan token with the report. Resolve every missing or moved prior finding with proof in `resolutions`. Keep open risks. Replan if the baseline changed.
+
+Only the revision, open findings and their paths persist. Worktrees sharing a Git common directory share this history. A new clone starts without history. Set `KUGG_REVIEW_CACHE` to an absolute private directory outside the checkout or `off` to disable storage. The default is `~/.cache/kugg/review`. Delete old cache files to remove stored evidence. A checksum detects accidental damage. Never share across mutually untrusted jobs.
 
 ```text
-Pin HEAD, classify tracked files, scan and verify against source
+Read every included file at the selected revision
+Check global results, dependencies and evidence for every ID
 ├─ Missing evidence, incomplete coverage or changed revision → unmeasured, request help
-└─ All source inspected → calculate the line-weighted score
+└─ All source covered → challenge each lead against callers and alternative explanations
+   Compare matching responsibilities over time, including moves
+   Record refuted leads and verified closures separately, mark missing history unknown
+   Calculate the line-weighted score for the current tree
    ├─ Confirmed risks → report every repair and choose the assigned below-target outcome
    └─ None → 10/10 and the assigned perfect outcome
 ```
 
-The [scorer](score.py) checks that the reviewer classifies every regular Git file exactly once. It checks revision and source locations. The reviewer is responsible for actual reading and correct classification. Links and external submodule contents are outside the tree. Empty source or more than 64 MiB of unique source blobs requires help.
+The [scorer](score.py) checks that the reviewer classifies every regular Git file exactly once. Each included file needs an individual source location and evidence. Each exclusion needs a kind and a reason. The scorer rejects missing, duplicate or explicitly unresolved checks, copied notes across different source content, incomplete metric evidence and batches from another revision. It removes an old outcome before a report attempt. These checks enforce the record structure. The reviewer remains responsible for the truth of each note, correct classification and full reading. Links and external submodule contents are outside the tree. Empty source or more than 64 MiB of unique source blobs requires help.
 
 Each file starts at 10. Minor findings deduct 0.5, severe 1.5 and critical 3. Overlapping method metrics share the highest deduction. Each kind costs at most 4 per file. The floor is 1. The overall and group scores use committed physical lines, with at least one per file. A deduction that would round away caps that score at 9.9. Only a complete review without confirmed findings earns 10.
 
 ## Example
+
+If a duration converter changes, inspect its unchanged timer and the timer test. Try one minute against the timer’s expected unit. Record the observed delay. A previously confirmed timer failure still needs its rejection check before it can be closed.
+
+Two batches cover IDs 1–8 and 9–12. Supply both using `--batch first.json --batch second.json` along with the remaining report input shown in [the instructions](SKILL.md). Omitting the second batch leaves the review incomplete even if all 12 IDs are classified. Complete the missing checks and keep the original commit. A finding in either batch prevents a perfect outcome.
+
+A newly discovered name hides that a duration is in seconds. A caller passes minutes. If both were present in the base, record existing debt with a units check. A rename alone cannot establish closure. Repeat that check on the new revision. Without a base, report unknown origin and still request a correction.
 
 A repeated block in two independent tests may need no repair. Two copies of a pricing rule that already disagree warrant a finding with both locations and a regression check.
 

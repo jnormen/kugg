@@ -8,7 +8,7 @@ internal sealed class RegistryWatcher(CancellationTokenSource cts, FileSystemWat
 
     public CancellationToken Token => cts.Token;
 
-    public bool Changed => Volatile.Read(ref _tripped) != 0;
+    public bool Watching => watcher != null;
 
     public static RegistryWatcher Start(string? registryPath, int waitSeconds, CancellationToken outer)
     {

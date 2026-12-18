@@ -8,7 +8,7 @@
 #   docker run -d --name kugg --env KUGG_LOCAL_SESSION="$(tr -d '-' < /proc/sys/kernel/random/uuid)" -p 127.0.0.1:5171:5171 -v kugg-data:/data kugg-server
 # For a private ingress supply identity settings as described in docs/architecture.md.
 
-FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:2a660309f71c98a08ed4f643fa97af262918c1ceb692121c05b08ad9b5e36e01 AS build
 ARG VERSION=0.1.2
 WORKDIR /src
 COPY global.json ./
@@ -18,7 +18,7 @@ COPY docs docs
 COPY src src
 RUN dotnet publish src/Kugg.Server/Kugg.Server.csproj -c Release -o /out -p:Version=${VERSION}
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.1@sha256:5cc5fe85eb117efd296c76547c44d24ff2aea1e90000a881f0a1c15748efda60 AS final
 # Boards, cards and versions live here: mount a volume, or the cards go with the container.
 ENV KUGG_FACTORY_HOME=/data
 RUN mkdir /data && chown $APP_UID /data

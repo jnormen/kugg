@@ -202,4 +202,8 @@ class Observation(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    # Run every Git command, including those in helpers, against the disposable checkout.
+    for key in list(os.environ):
+        if key.startswith("GIT_"):
+            del os.environ[key]
     unittest.main()

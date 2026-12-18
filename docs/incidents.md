@@ -4,6 +4,194 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## The dashboard tests still expected the old review paths
+
+Adding whole-repository checks to text edits and refreshed branches changed
+the steps shown on cards. Verify the step names and positions in the board API,
+the running card and the PR waiting state whenever a template changes.
+
+## A runner advertised a previous Git owner
+
+The checkout path stayed the same after a Git identity change. Read one identity
+snapshot per poll and use it for the accompanying cleanup. Assert that both
+requests were made before checking their contents.
+
+## A diagnostic error prevented a failure from being recorded
+
+The output callback could throw while the card still looked active. Save the
+failed stage and its original cause before invoking the callback.
+
+## An accepted takeover could stop the winner
+
+A second request could treat the new owner's queued work as the original assignment.
+The old runner could also take the job while the stop file was pending. Match the
+observed assignment and withdraw it under the same queue lock as runner claims.
+Address stop signals to one navigator. A stale signal must never stop its successor.
+
+## A saved delivery vanished after a manual stop
+
+The first file had reached disk when the second write failed. Stopping removed the
+journal. Revoke the writer and keep the original grant identity for replay only.
+Keep unacknowledged results separate for concurrent slots. Restore transferred
+cards by origin and revalidate the saved board when returning to it.
+
+## A perfect report needed no inspection
+
+Numbered placeholders passed the old scorer. Review every file, match its cited
+source and record the attempted counterexample and observation separately.
+Retain previous findings only. Independently challenge the conclusions before
+approval, including text changes and updates to a newer target.
+
+## An agent browser test launched an installed CLI
+
+The test assumed that the first option selected a specific test adapter. Changing that
+default exposed a real launcher in the user's home. Select the intended test adapter
+explicitly and put a test shim for every supported launcher ahead of installed programs.
+Unknown test invocations must fail inside the fixture.
+
+## A rejected takeover could change the runner owner
+
+Two concurrent MCP calls wrote their owner and tool before acquiring the navigation lease.
+The losing caller could receive the job. Validate and apply the transfer inside the same
+guarded write that admits the navigator. Test the stored owner and actual grant after refusal.
+
+## A stopped card could still have a writer
+
+The server exposed Resume before its own agent had exited. External runners can also
+miss a stop while offline. Wait for hosted execution, lock the physical worktree, and
+keep an explicit stop independent of later log entries. Preserve prepared publication
+across stop so that a replacement confirms the exact commit instead of running the agent twice.
+
+## An omitted tool selected a CLI on the wrong machine
+
+A server with external runners chose the first built-in adapter even when only another
+tool was advertised. Bind an automatic choice to the eligible runner at grant time.
+Exercise the protocol with an unfamiliar tool and with an incompatible explicit request.
+
+## Two development links failed in the offline handbook
+
+The handbook browser test found unresolved links from the workspace manual to a section in a skill guide and a source-only benchmark. Link directly to the shipped guide so the handbook can resolve it. Keep development commands and their links in the development skill.
+
+## Reused evidence could contradict a new finding
+
+A control submitted a finding against a file still carrying an older clean check. The planner rejected contradictions in its random sample but accepted them outside it. Require a fresh assessment for either case and remove stale outcomes before validation.
+
+## The first cohesion scan missed JavaScript exports
+
+The syntax tree wraps exported functions and arrow declarations in export statements. Scanning only direct functions made real modules look empty. Inspect local declarations under exports and keep re-exports separate. Verify a module with two connected functions and an independent one.
+
+## Reviewer controls missed conflicting responses and new copies
+
+The decision probe checked the second token against other cases' winning answers. It accepted conflicting decisions such as ACCEPT REJECT. Test both conflicting and unrelated terms against each case's own alternatives. The change scanner could also report only old copies when another file repeated a block. Compare all locations on both revisions and include a fourth-copy control.
+
+## A temporary Git test could write to the caller's index
+
+With an external GIT_INDEX_FILE, all three helper suites wrote outside their temporary checkout while reporting success. Git environment variables override the working directory. Clear them in the standalone test processes before starting Git or a child helper. Check the external index as well as the test result.
+
+## Code Health could pass an unread repository
+
+All file numbers and an empty findings array produced a perfect result even with “Not reviewed.” as evidence. A failed rerun could also leave the previous PASS in place. Invalidate the result first. Require commit-bound checks for every source file, justified exclusions and explicit complexity and cohesion evidence. Challenge the evidence independently. A completed form alone cannot prove a review.
+
+## A retry could succeed with discarded work
+
+A delivered member receipt survived a rejected dirty worktree. A retry reused it after discarding the edits. A restart or lost grant could also clear the discard request before the worker received it. Give the retry a fresh visit and keep the request until the assigned worker acknowledges the reset. Test both lost replies and a server restart.
+
+## An unrelated checkout could stop all polling
+
+Auto-registration and origin changes bypassed the explicit checkout checks. An unrelated repository could invalidate every poll or send private URL parameters. Check the current remote before advertising it and narrow the advertised set to the available grants. Keep the server checks independent.
+
+## Setup of one client could change another
+
+An invalid TOML file triggered automatic registration of every MCP client. Preserve existing clients and surface the error in the broken one. Only explicit setup can switch a configured client.
+
+## Draft protection ended too early
+
+The editor accepted more edits while a confirmed action was replacing the model. The disk fingerprint also missed step files outside the expected path pattern. Protect the model until reload completes, including when navigation replaces the editor DOM. Invalidate a hidden draft after success. Include the actual referenced files in the fingerprint.
+
+## A frozen skill hid a skill from a different scope
+
+Combining scopes into a single directory made a group look like companion files of a flat skill. Keep colliding trees separate. Test both directions with a companion whose name matches a real inherited skill.
+
+## A config edit deleted part of a TOML string
+
+An example command inside a multiline setting matched the same line pattern as an actual transport key. Reading the destination correctly did not protect other fields. Use parsed key and value spans when changing transport, and check the resulting target before writing.
+
+## Discard raced its own autosave
+
+The editor could ask for confirmation while its own save was replacing the draft revision. Require a settled revision for both publish and discard. Test with the save response held back and with a second editor changing the draft.
+
+## Runner tests relied on local server files
+
+A simulated grant omitted the saved board and a separate process test inferred its checkout from a directory's existence. Both assumptions broke with isolated placement. Bundle the actual input for a regrant and record the Git common directory and job path from inside the running agent.
+
+## Saved identities crossed ownership boundaries
+
+A short skill name resolved against live global skills after the card started. Remote placement overwrote local board files. MCP registration could keep authentication settings when changing servers. Resolve saved work from its snapshot, isolate transferred files and check the destination before carrying connection settings forward.
+
+## A pending installation could bind two databases
+
+A lost commit reply and a different empty database looked identical. The initial test required reuse of an identifier with no proof of which database owned it. Persist a database reservation before writing the home claim. Exercise rollback, lost acknowledgement and competing claims.
+
+## A later choice of branch was missing from the queue
+
+The queue retained the initial empty branch after a pulse supplied the checkout branch. This allowed concurrent exclusive work and produced unreadable cleanup entries after restart. Reserve the repository while unresolved and use the persisted target through delivery, cleanup and recovery. Reject stale session requests before leasing.
+
+## Publication used a different draft from the preview
+
+Two tabs could overwrite one shared draft because only published files had a fingerprint. Check the previewed revision on every draft mutation. Compare editor defaults with the loaded member and validate workspace references across both board formats.
+
+## Checks passed on the wrong boundary
+
+Multiline events passed a parser test but produced invalid stdio. The architecture check missed actual template steps and flagged ordinary directories. Test physical output and both kinds of decision with real template names. Apply the same rule to upgrades by exercising a real lock with no version file.
+
+## Custom test boards inherited unrelated template fields
+
+Four browser tests replaced the template steps but left card types pointing to a removed step. Loading them failed as soon as the loader checked the field references. Create a minimal board before installing custom steps and exercise both loading and execution. Keep the validation in the loader.
+
+## A stopped revision looked actionable too soon
+
+A browser saw an interrupted card and then received a conflict when cancelling that revision. The first liveness fix changed the interpretation of previously read snapshots when ordinary navigation ended. Mark only an owner whose final release actually failed. Keep the stale-revision check and verify that the next valid owner action succeeds.
+
+## Handbook layout depended on the host's default font
+
+In a minimal Linux environment both generic font families resolved to Liberation Mono. Short handbook chapters overflowed two screens and a quality selector protruded from its panel. Prefer an explicit proportional font, constrain controls and render a chapter's overview diagram on entry. The old handbook URL redirects to a chapter without its original fragment.
+
+## An unnecessary cleanup took the first poll after resume
+
+The PostgreSQL run exposed a race after an agent timeout. A queued cleanup took the next poll before the resumed assignment was visible. The stored attempt count stayed at zero. Only queue abandoned publication cleanup after a possible push or a lost grant. Check the absence of cleanup before resuming both paired and unpaired workers.
+
+## The first report after a restart could arrive ahead of its grant
+
+The listener was ready while a saved assignment still waited for its card lock. Returning 503 during every such wait broke the first-report test. Wait for that assignment before checking ownership, bound the wait and let unrelated work through. Exercise a real report while holding the board lock.
+
+## Checkout discovery interrupted a granted step
+
+Updating the local registry cancelled the HTTP request even if the server had already issued a lease. Only wake an idle poll. A delayed response with a valid grant must reach the worker exactly once.
+
+## Progress stopped advancing at the history limit
+
+The number of retained events stopped at 200. Track the number evicted as well. Test a persisted card, a repeated pulse and a reader that missed more than one window.
+
+## A saved draft or an invalid sibling blocked management
+
+Publishing a draft and saving it were treated as one action. Deleting a board required loading every sibling. Preserve the draft on a rejected publish, verify the displayed name on removal and keep active work and incoming links protected. Test invalid YAML and a stale confirmation.
+
+## Updates discarded unfinished input
+
+A new revision was treated as a new form. Keep a draft with its card, visit and question or evaluation target. Recheck the latest revision when submitting. On a direct editor link, wait for the board list before selecting a fallback.
+
+## A lost tool response could cause a second creation
+
+Reconnecting the MCP bridge retried the previous tool call without knowing whether it had taken effect. Retry safe discovery requests only. Test a lost response and count the attempted writes.
+
+## Extra handbook text delayed the board diagram
+
+Adding the handoff explanation above the default routes table pushed the first diagram beyond the offline renderer's loading margin in Chrome. The route check saw only Mermaid source. Keep the introduction short and put detailed handoff guidance after the diagram. Verify the default routes on opening the section.
+
+## Escape cleared the action search and left the menu open
+
+Chrome consumed Escape in a populated search input on both narrow and wide boards. All actions reappeared and the dialog stayed open. Handle Escape in the action search before the native clear operation and keep it from clearing board focus. Exercise a filtered menu, verify focus returns to its launcher and preserve the focused card.
+
 ## Resume, advice and cancellation could fail during handoff
 
 The manual stability probe held runner.lock after a card had become idle. Resume, Get advice and Cancel returned HTTP 409 even though the previous owner was gone. Wait briefly for a guarded action, check the board and visit again under the lock and reject a changed interruption. A consultation leaves the question open, so check the observed revision before starting another paid request. Exercise the handoff with the real lock held for each action.

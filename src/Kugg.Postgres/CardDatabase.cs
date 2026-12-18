@@ -30,7 +30,7 @@ internal sealed class CardDatabase(DbContextOptions<CardDatabase> options) : DbC
     {
         Directory.CreateDirectory(Kugg.Boards.KuggHome.Directory);
         using var tx = Database.BeginTransaction();
-        Database.ExecuteSqlRaw("SELECT pg_advisory_xact_lock(1535421410, 0)");
+        LockInstallation();
         Database.ExecuteSqlRaw("""
             CREATE SCHEMA IF NOT EXISTS kugg;
             CREATE TABLE IF NOT EXISTS kugg.installation (
@@ -39,38 +39,63 @@ internal sealed class CardDatabase(DbContextOptions<CardDatabase> options) : DbC
             )
             """);
         var binding = ReadBinding();
-        var marker = BoardStorage.Marker;
-        if (File.Exists(marker))
+        if (binding is { Version: 1 })
         {
-            CheckHome(binding);
+            PostgresHome.Confirm(BoardStorage.Marker, binding.Home);
+            tx.Commit();
+            return;
         }
-        else
+        if (binding == null)
         {
-            if (binding != null || Directory.Exists(Kugg.Boards.HomeLayout.Cards) &&
-                Directory.EnumerateFileSystemEntries(Kugg.Boards.HomeLayout.Cards).Any())
-                throw new InvalidOperationException("Use an empty database and a new factory home. Existing cards require a verified migration.");
-            CreateTables();
-            var id = Guid.NewGuid();
-            Database.ExecuteSql($"INSERT INTO kugg.installation VALUES (true, 1, {id})");
-            Kugg.Boards.AtomicFile.Write(marker, id.ToString(), overwrite: false);
+            if (File.Exists(BoardStorage.Marker)) throw PostgresHome.Mismatch();
+            CheckEmptyHome();
+            Database.ExecuteSql($"INSERT INTO kugg.installation VALUES (true, 0, {Guid.NewGuid()})");
         }
         tx.Commit();
+        Activate();
     }
 
-    internal void VerifyInstallation() => CheckHome(ReadBinding());
+    // Version zero contains only a reservation. Re-read under the lock in case another
+    // opener finished activation while the reservation committed.
+    private void Activate()
+    {
+        using var tx = Database.BeginTransaction();
+        LockInstallation();
+        var binding = ReadBinding() ?? throw PostgresHome.Mismatch();
+        var installed = binding.Home;
+        if (binding.Version == 0)
+        {
+            CheckEmptyHome();
+            installed = PostgresHome.Claim(BoardStorage.Marker, binding.Home);
+            CreateTables();
+            Database.ExecuteSql($"UPDATE kugg.installation SET version = 1, home = {installed} WHERE singleton");
+        }
+        tx.Commit();
+        PostgresHome.Confirm(BoardStorage.Marker, installed);
+    }
+
+    private void LockInstallation() => Database.ExecuteSqlRaw("SELECT pg_advisory_xact_lock(1535421410, 0)");
+
+    private static void CheckEmptyHome()
+    {
+        var cards = Kugg.Boards.HomeLayout.Cards;
+        if (Directory.Exists(cards) && Directory.EnumerateFileSystemEntries(cards).Any())
+            throw new InvalidOperationException("Use an empty database and a new factory home. Existing cards require a verified migration.");
+    }
+
+    internal void VerifyInstallation()
+    {
+        if (ReadBinding() is not { Version: 1 } binding ||
+            !Guid.TryParse(File.ReadAllText(BoardStorage.Marker), out var id) || binding.Home != id)
+            throw PostgresHome.Mismatch();
+    }
 
     private Binding? ReadBinding()
     {
         var binding = Database.SqlQueryRaw<Binding>("SELECT version AS \"Version\", home AS \"Home\" FROM kugg.installation").SingleOrDefault();
-        if (binding is { Version: not 1 })
+        if (binding is { Version: not (0 or 1) })
             throw new InvalidOperationException("Unsupported Kugg database schema. Check the server version.");
         return binding;
-    }
-
-    private static void CheckHome(Binding? binding)
-    {
-        if (binding == null || !Guid.TryParse(File.ReadAllText(BoardStorage.Marker), out var id) || binding.Home != id)
-            throw new InvalidOperationException("The selected database does not match this factory home. Restore the matching pair.");
     }
 
     private sealed record Binding(int Version, Guid Home);

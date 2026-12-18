@@ -1,0 +1,25 @@
+kind: Step
+board: dark-factory
+id: review-refresh
+spec:
+  id: review-refresh
+  name: Refreshed branch health
+  marker: { label: review, icon: review }
+  retainBranch: false
+  exclusiveTarget: true
+  agents:
+    - id: health
+      skill: review/repository-health
+      name: Code Health
+      instructions: ./instructions/review-health.md
+      models: [sonnet, claude-sonnet-5.5, automatic]
+      access: read-only
+  routes:
+    - outcome: CHANGES
+      measurement: { result: failed, rework: true }
+      when: A confirmed issue anywhere in the repository needs correction.
+      to: build
+    - outcome: PASS
+      measurement: { result: passed }
+      when: Complete Code Health is 10/10 on this revision.
+      to: approve

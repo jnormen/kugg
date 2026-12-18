@@ -78,12 +78,29 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await remove.ClickAsync();
         await page.GetByRole(AriaRole.Alertdialog).GetByText("Keep file").ClickAsync();
         await Expect(file).ToHaveValueAsync("./instructions/board-instructions.md");
-        await remove.ClickAsync();
-        await LiveChecks.ConfirmDialogAsync(page);
-        await Expect(file).ToHaveValueAsync("");
-        await Expect(remove).ToHaveCountAsync(0);
-        await Expect(page.Locator("[data-be=discard]")).ToBeVisibleAsync();
-        await page.Locator("[data-be=discard]").ClickAsync();
+        await Expect(page.Locator("#be-status")).ToContainTextAsync("Draft saved");
+        var discard = page.Locator("[data-be=discard]");
+        var saving = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await page.RouteAsync("**/api/board-editor/save", async route =>
+        {
+            var response = await route.FetchAsync();
+            saving.SetResult();
+            await release.Task;
+            await route.FulfillAsync(new() { Response = response });
+        });
+        try
+        {
+            await remove.ClickAsync();
+            await LiveChecks.ConfirmDialogAsync(page);
+            await Expect(file).ToHaveValueAsync("");
+            await Expect(remove).ToHaveCountAsync(0);
+            await saving.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+            await Expect(discard).ToBeVisibleAsync();
+            await Expect(discard).ToBeDisabledAsync();
+        }
+        finally { release.SetResult(); }
+        await discard.ClickAsync();
         await LiveChecks.ConfirmDialogAsync(page);
         await Expect(file).ToHaveValueAsync("./instructions.md");
     }
@@ -180,6 +197,41 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
     }
 
     [Fact]
+    public async Task WorkspaceCanRemoveABrokenBoardByItsDisplayedKey()
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        const string id = "demo-workspace/orchard";
+        const string name = "Spring harvest";
+        var creation = await workspace.PostAsync("/api/board-editor/create", new
+        {
+            repository = workspace.Source.RepositoryId, id = "orchard", name, template = false
+        });
+        Assert.Equal(HttpStatusCode.OK, creation.Status);
+        var folder = workspace.Folder("orchard");
+        File.WriteAllText(Path.Combine(folder, "board.yaml"), "[");
+        Assert.Equal(HttpStatusCode.Conflict, (await workspace.PostAsync("/api/board-editor/delete", new { id, name })).Status);
+        await using var context = await browser.NewContextAsync(width: 390);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-workspaces");
+        var remove = page.GetByRole(AriaRole.Button, new() { Name = "Delete board orchard", Exact = true });
+        await remove.ClickAsync();
+        var dialog = page.GetByRole(AriaRole.Alertdialog);
+        await dialog.GetByText("Keep board").ClickAsync();
+        Assert.True(Directory.Exists(folder));
+        await remove.ClickAsync();
+        var input = dialog.GetByRole(AriaRole.Textbox);
+        var confirm = dialog.GetByRole(AriaRole.Button, new() { Name = "Delete board" });
+        await input.FillAsync(name);
+        await Expect(confirm).ToBeDisabledAsync();
+        await input.FillAsync("orchard");
+        await confirm.ClickAsync();
+        await Expect(dialog).ToHaveCountAsync(0);
+        await Expect(page.Locator("[data-edit-board]")).ToHaveCountAsync(1);
+        await Expect(page.Locator("[data-edit-board]")).ToHaveAttributeAsync("data-edit-board", workspace.Source.Id);
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
     public async Task WorkspaceListRequiresTheCurrentExactNameBeforeDeletingOnlyThatWorkspace()
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();
@@ -247,6 +299,13 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(page.Locator(".ws-summary")).ToHaveCountAsync(2);
         await Expect(page.Locator("[data-workspace=review-team] .ws-counts")).ToContainTextAsync("1 needs you");
         await BrowserLayout.CheckAsync(page, "workspace index", allSizes: true);
+        await page.RouteAsync("**/api/workspaces/move", route => route.FulfillAsync(new() { Status = 409, Body = "Order changed" }));
+        var first = page.Locator(".ws-summary").First;
+        var workspaceId = await first.GetAttributeAsync("data-workspace");
+        await first.Locator(".ws-open").PressAsync("Alt+ArrowDown");
+        await Expect(first.Locator("[role=status]")).ToContainTextAsync("Order changed");
+        Assert.Equal(workspaceId, await first.GetAttributeAsync("data-workspace"));
+        await Expect(first.Locator(".ws-open")).ToBeFocusedAsync();
         await page.Locator("[data-workspace=review-team] .ws-open").ClickAsync();
         await Expect(page).ToHaveURLAsync(new Regex(@"\?workspace=review-team#view-jobs$"));
         await Expect(page.Locator("#repo")).ToHaveCountAsync(0);

@@ -198,8 +198,25 @@ internal static class WorkspaceResources
         return body.Success ? Regex.Replace(body.Groups["body"].Value, "(?m)^  ", "") : Writer.Serialize(spec);
     }
 
-    private static Identity ReadIdentity(string document) =>
-        IdentityReader.Deserialize<Identity>(document) ?? throw new YamlDotNet.Core.YamlException("Missing workspace resource.");
+    private static Identity ReadIdentity(string document)
+    {
+        try { return IdentityReader.Deserialize<Identity>(document) ?? throw new YamlException("Missing workspace resource."); }
+        catch (YamlException)
+        {
+            // Generated resources put the entire spec last, indented. A broken body
+            // must still fail Parse and lint, but need not hide a clear owner during
+            // removal. Never guess from a filename or accept another top-level key.
+            const string spec = "\nspec:";
+            var split = document.IndexOf(spec, StringComparison.Ordinal);
+            if (split < 0 || document[(split + spec.Length)..].Split('\n').Skip(1).Any(line => line.Trim().Length != 0 && !line.StartsWith(' ')))
+                throw;
+            var header = Reader.Deserialize<Header>(document[..split]);
+            if (header?.Kind is not ("Board" or "Column" or "Step" or "CardType" or "File")
+                || header.Board == null || !BoardDefinition.IsId(header.Board) || string.IsNullOrEmpty(header.Id))
+                throw;
+            return header;
+        }
+    }
 
     internal static string? BoardIdOf(string document)
     {

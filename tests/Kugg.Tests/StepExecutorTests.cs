@@ -18,14 +18,6 @@ public sealed class StepExecutorTests
         }
     }
 
-    private sealed class NoAgent : IAgentRunner
-    {
-        public string Tool => "claude";
-
-        public Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("The navigator ran an agent itself.");
-    }
-
     [Fact]
     public async Task Navigator_FollowsTheRoutes_When_TheStepsRunElsewhere()
     {

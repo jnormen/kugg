@@ -20,28 +20,37 @@ internal static class RunnerMatching
         var owner = job.StartedBy is { } starter ? $"{starter}'s own" : "anyone's";
         if (job.TeamRuns) owner = "the team's";
         return owner + (job.Tool is { } cli ? $", with {cli}" : "")
+            + (usesRepository && job.DiscardUnfinishedWork ? ", with support for confirming discarded work (update the runner)" : "")
             + (usesRepository && job.Repo is { } repository ? $" and {repository}" : "");
     }
 
     internal static bool IsValidCommitId(string head) =>
         head.Length is Sha1HexLength or Sha256HexLength && head.All(char.IsAsciiHexDigit);
 
+    internal static bool IsInvalidBranchName(string branch) =>
+        branch.StartsWith('-') || branch.Contains("..", StringComparison.Ordinal) || branch.Any(IsInvalidBranchChar);
+
+    private static bool IsInvalidBranchChar(char ch) =>
+        char.IsWhiteSpace(ch) || char.IsControl(ch) || ch is '"' or '\'' or '~' or '^' or ':' or '?' or '*' or '[' or '\\';
+
     /// <summary>The rule for who runs a card, asked every time its step is handed out, also after a
     /// pause or a lost lease: the runner has the card's agent CLI and repository, and it is the
     /// team's runner for a card handed to the team, else a runner of the person who started the card.</summary>
     internal static bool MayTake(RunnerCall runner, Card job, bool usesRepository = true)
     {
-        if (!HasMatchingTool(runner, job)) return false;
+        if (SelectTool(runner, job) == null) return false;
         if (usesRepository && !HasMatchingRepository(runner, job)) return false;
         return MatchesOwner(runner, job);
     }
 
-    private static bool HasMatchingTool(RunnerCall runner, Card job) =>
-        job.Tool is not { } cli || (runner.Clis ?? []).Contains(cli, StringComparer.OrdinalIgnoreCase);
+    internal static string? SelectTool(RunnerCall runner, Card job) =>
+        runner.Clis?.FirstOrDefault(tool => AgentCli.IsToolId(tool) &&
+            (job.Tool == null || string.Equals(tool, job.Tool, StringComparison.OrdinalIgnoreCase)));
 
     private static bool HasMatchingRepository(RunnerCall runner, Card job) =>
-        runner.Repositories == null || job.Repo is not { } repository
-        || runner.Repositories.Contains(repository, StringComparer.OrdinalIgnoreCase);
+        (!job.DiscardUnfinishedWork || runner.AcceptDiscard) &&
+        (runner.Repositories == null || job.Repo is not { } repository
+        || runner.Repositories.Contains(repository, StringComparer.OrdinalIgnoreCase));
 
     private static bool MatchesOwner(RunnerCall runner, Card job)
     {

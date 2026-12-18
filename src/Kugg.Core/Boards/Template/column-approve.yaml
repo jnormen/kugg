@@ -8,4 +8,4 @@ spec:
   icon: approve
   color: var(--good)
   emptyText: No items
-  steps: [pr, approve, refresh, resolve, merge]
+  steps: [pr, approve, refresh, review-refresh, resolve, merge]

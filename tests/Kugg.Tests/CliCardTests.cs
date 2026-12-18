@@ -15,6 +15,27 @@ namespace Kugg.Tests;
 public sealed class CliCardTests : CliTestHome
 {
     [Fact]
+    public async Task CardSelectionRejectsAmbiguousPrefixesAndDuplicateIdsAcrossBoards()
+    {
+        var console = AnsiConsole.Create(new AnsiConsoleSettings { Interactive = InteractionSupport.No, Out = new AnsiConsoleOutput(new StringWriter()) });
+        BoardSnapshot Board(string key, params string[] ids) => new($"team/{key}", "", key, key, "team", "Team", key,
+            null, null, null, ids.Select(id => new CardSnapshot(new Card { Id = id, Title = id, Branch = "", Base = "" }, false, [], [])).ToList());
+        var snapshot = new BoardsSnapshot(DateTimeOffset.Now, [Board("a", "001", "001x"), Board("b", "001", "001xy")], true, true);
+        using var http = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(snapshot, BoardJson.Options), Encoding.UTF8, "application/json")
+        }));
+        var client = new KuggServerClient(http, "https://example.test");
+        Task<(BoardSnapshot? Board, CardSnapshot? Card)> Select(string? id) =>
+            CommandHelpers.ResolveCardAsync(client, console, new(id), TestContext.Current.CancellationToken);
+        Assert.Null((await Select("0")).Card);
+        Assert.Null((await Select("001")).Card);
+        Assert.Null((await Select(null)).Card);
+        Assert.Equal("team/b", (await Select("team/b:001")).Board?.Id);
+        Assert.Equal("001x", (await Select("001x")).Card?.Job.Id);
+    }
+
+    [Fact]
     public async Task CheckoutUsesGitRootWithoutOriginAndRegistersOnlyForTheApprovedRunner()
     {
         var token = TestContext.Current.CancellationToken;

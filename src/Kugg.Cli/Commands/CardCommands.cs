@@ -124,7 +124,7 @@ public sealed class RunCommand : AsyncCommand<RunSettings>
 public sealed class WatchSettings : CommandSettings
 {
     [CommandArgument(0, "[CARD]")]
-    [Description("Card ID (or prefix). Picks active card automatically when omitted.")]
+    [Description("Card ID, unique prefix or board-id:card-id.")]
     public string? Card { get; init; }
 
     [CommandOption("--no-interactive")]
@@ -247,7 +247,7 @@ public sealed class CardsCommand : AsyncCommand<CardsSettings>
 public sealed class AnswerSettings : CommandSettings
 {
     [CommandArgument(0, "[CARD]")]
-    [Description("Card ID (or prefix). Picks waiting card automatically when omitted.")]
+    [Description("Card ID, unique prefix or board-id:card-id.")]
     public string? Card { get; init; }
 
     [CommandArgument(1, "[ANSWER]")]
@@ -331,7 +331,7 @@ public sealed class AnswerCommand : AsyncCommand<AnswerSettings>
 public sealed class ResumeSettings : CommandSettings
 {
     [CommandArgument(0, "[CARD]")]
-    [Description("Card ID (or prefix). Picks a failed/stopped card automatically when omitted.")]
+    [Description("Card ID, unique prefix or board-id:card-id.")]
     public string? Card { get; init; }
 
     [CommandOption("--watch")]
@@ -372,7 +372,7 @@ public sealed class ResumeCommand : AsyncCommand<ResumeSettings>
 public sealed class StopSettings : CommandSettings
 {
     [CommandArgument(0, "[CARD]")]
-    [Description("Card ID (or prefix).")]
+    [Description("Card ID, unique prefix or board-id:card-id.")]
     public string? Card { get; init; }
 
     [CommandOption("--cancel")]

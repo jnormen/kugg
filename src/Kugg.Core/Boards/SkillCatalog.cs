@@ -39,6 +39,7 @@ internal static class SkillCatalog
     public const string ExpertsFolder = "experts";
     public const string ConsultSkill = "workflow/consult";
 
+    private const string InheritedFolder = ".inherited";
     public const int MaxSkillIdLength = 140;
 
     private static readonly Lock SeedGate = new();
@@ -133,6 +134,13 @@ internal static class SkillCatalog
     /// <summary>All skills visible to a board (board overrides workspace, which overrides global).</summary>
     public static IReadOnlyDictionary<string, SkillEntry> VisibleForBoard(string boardFolder, string? workspaceFolder = null, bool includeGlobal = true)
     {
+        if (HomeLayout.IsBoardVersion(boardFolder))
+        {
+            var root = Path.Combine(boardFolder, "skills");
+            var inherited = Path.Combine(root, InheritedFolder);
+            return Merge(ReadRoot(Path.Combine(inherited, GlobalScope), BoardScope),
+                ReadRoot(Path.Combine(inherited, WorkspaceScope), BoardScope), ReadRoot(root, BoardScope));
+        }
         if (includeGlobal) EnsureGlobalSkills();
         var ws = workspaceFolder ?? WorkspaceFolderForBoard(boardFolder);
         return Merge(
@@ -186,6 +194,10 @@ internal static class SkillCatalog
     /// experts, and <see cref="ConsultSkill"/>) into <c>&lt;snapshotFolder&gt;/skills/</c>.</summary>
     public static void MaterializeSnapshotSkills(BoardDefinition definition, string snapshotFolder)
     {
+        var skills = Path.Combine(snapshotFolder, "skills");
+        var inherited = Path.Combine(skills, InheritedFolder);
+        if (Directory.Exists(inherited))
+            throw new InvalidDataException($"The skills/{InheritedFolder} directory is reserved for saved board versions.");
         var all = VisibleForBoard(definition.Folder);
         var needed = new HashSet<string>(StringComparer.Ordinal);
         var queue = new Queue<SkillEntry>();
@@ -199,8 +211,14 @@ internal static class SkillCatalog
         while (queue.TryDequeue(out var entry))
         {
             foreach (var dependency in entry.Profile.Skills) Enqueue(dependency);
-            var targetDir = Path.Combine([snapshotFolder, "skills", .. entry.Id.Split('/')]);
-            if (!Directory.Exists(targetDir)) CopyDirectory(entry.Directory, targetDir);
+            if (entry.Scope == BoardScope) continue; // BoardFolders.Snapshot copied the whole local tree.
+            // A flat skill owns every file below its directory, even companion SKILL.md
+            // files. Never fold an inherited group into that directory, or vice versa.
+            var path = Path.Combine(entry.Id.Split('/'));
+            var conflict = Directory.Exists(Path.Combine(skills, path)) ||
+                entry.Folder != null && File.Exists(Path.Combine(skills, entry.Folder, "SKILL.md"));
+            var root = conflict ? Path.Combine(inherited, entry.Scope) : skills;
+            CopyDirectory(entry.Directory, Path.Combine(root, path));
         }
     }
 

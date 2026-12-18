@@ -10,7 +10,7 @@ namespace Kugg.Dashboard;
 internal static class RunnerStepFiles
 {
     public static string PreparedPath(StepWork work, string assignmentId) =>
-        Path.Combine(work.Store.StateDirectory, $"publish-{assignmentId}.json");
+        CardStore.PreparedPath(work.Store, assignmentId);
 
     public static RunnerCall ReadPrepared(string path)
     {
@@ -28,6 +28,8 @@ internal static class RunnerStepFiles
         if (state is not { Title: not null, Base: not null, Running: { }, Workflow.Activities: { }, Workflow.Icons: { } } ||
             !ValidRuns(state.Steps) || !ValidEvents(state.Events))
             throw new InvalidDataException("Invalid runner progress.");
+        if (string.IsNullOrEmpty(current.Base) && RunnerMatching.IsInvalidBranchName(state.Base))
+            throw new InvalidDataException("Invalid base branch name.");
     }
 
     private static bool ValidRuns(IEnumerable<StepRun?>? runs) =>
@@ -126,7 +128,7 @@ internal static class RunnerStepFiles
         var board = work.Job.Progress.Board;
         // The card's logs stay here: a runner writes its own and hands them in.
         AddFiles(RunnerFile.Card, work.Store.JobDirectory(work.Job.Id),
-            file => !file.StartsWith("logs/", StringComparison.Ordinal) && file is not (RunnerLimits.LockFileName or CardRunner.StopRequest.FileName or RunnerAuthorization.FileName));
+            file => !file.StartsWith("logs/", StringComparison.Ordinal) && !ConfinedFile.IsControlName(file));
         AddFiles(RunnerFile.Version, BoardVersions.FolderOf(work.Store.Home, board, version), _ => true);
         AddFiles(RunnerFile.Board, BoardFolders.DirectoryFor(work.Store.Home, board),
             file => file == RunnerLimits.BoardConfigFileName || file.StartsWith("memory/", StringComparison.Ordinal));

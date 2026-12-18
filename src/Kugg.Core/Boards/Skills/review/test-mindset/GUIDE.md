@@ -15,7 +15,8 @@ Match a promise to an actual assertion
 ├─ Failure hidden or proof missing → request changes
 └─ Expected behaviour unclear → ask for clarification
              ↓
-Imagine restoring the old fault
+Follow a wrong value from the real writer to the assertion
+Compare a faulty control and a valid case, distinguishing predictions from runs
 ├─ Test would still pass → report the missing check
 └─ Test would fail → identify what it demonstrates
              ↓
@@ -32,6 +33,8 @@ Check the runner's actual selections
 ```
 
 ## Example
+
+A test injects a saved selection into the reader. If the real writer omits the selection, that test still passes. Ask for a save and reload that fails with the omission and passes with a real write.
 
 A deadline includes second 60. Moving the test input to second 61 can conceal a bug even though the assertion is unchanged. Request changes. If the original test expected rejection at second 60, check the inclusive rule and evidence that the corrected assertion catches an exclusive comparison but passes with the inclusive one.
 

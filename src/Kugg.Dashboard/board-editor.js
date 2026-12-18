@@ -26,10 +26,9 @@ const EXTRA_THEME_COLORS = {
 const SAVE_DELAY_MS = 700
 const CODE_DELAY_MS = 600
 const PANEL_WIDTH = 400
-const TEST_QUESTION = 'A demo agent asks: which evidence should I use to continue?'
 // A link from the guide's flow map names the board to open.
 const editor = {board: new URLSearchParams(location.search).get('board') || '', state: null, choices: null, model: null, selection: {kind: 'board'}, view: 'board', test: null, file: '',
-  cardType: '', cardField: null, timer: null, codeTimer: null, saving: null, edits: 0, error: ''}
+  cardType: '', cardField: null, timer: null, codeTimer: null, saving: null, applying: null, edits: 0, error: ''}
 // Setters and actions of the form on screen, by number: an input or button names its own in data-f or data-a.
 let formFields = [], formActions = []
 
@@ -51,6 +50,8 @@ const memberId = member => member.id || (member.skill ? member.skill.split('/').
 const ready = () => editor.model && !editor.state?.problem
 
 function renderBoardEditor() {
+  // Before the first snapshot an empty list would discard the board named by a guide link.
+  if (!loaded) return
   const host = $('monitor-body')
   if (host.querySelector('#be-root')) return refreshBoardChoice()
   setHtml(host, `<div id="be-root" class="be${monitorView === 'cards' ? ' be-types' : ''}">
@@ -85,6 +86,7 @@ function renderBoardEditor() {
       <aside class="be-inspector" id="be-inspector" aria-label="Edit the selected part"><div id="be-check"></div><div id="be-form"></div></aside>
     </div></div>`)
   const root = host.querySelector('#be-root')
+  root.inert = !!editor.applying
   root.addEventListener('click', onEditorClick)
   dragAndDrop($('be-canvas'))
   root.addEventListener('input', onEditorInput)
@@ -130,7 +132,7 @@ function resizablePanel(root) {
 // Another view replaces the editor's markup, so a return draws the board, draft and view kept in memory.
 function refreshBoardChoice({rebuilt = false} = {}) {
   const boards = editableBoards(), select = $('be-board')
-  if (editor.requested && loaded && monitorView === 'editor') {
+  if (editor.requested && monitorView === 'editor') {
     const requested = editor.requested
     editor.requested = ''
     if (!boards.some(b => b.id === requested)) {
@@ -228,7 +230,7 @@ async function switchEditorBoard(id) {
 }
 
 async function openEditorBoard(id) {
-  Object.assign(editor, {board: id, state: {boardId: id}, model: null, selection: {kind: 'board'}, cardField: null, test: null, file: './board.yaml', edits: 0, timer: null})
+  Object.assign(editor, {board: id, state: {boardId: id}, model: null, selection: {kind: 'board'}, cardField: null, test: null, file: './board.yaml', edits: 0, timer: null, actionError: ''})
   if ($('be-board-list')) {
     drawBoardList(editableBoards(),id)
     if (id && activeWorkspace && location.hash.includes('?board=')) {
@@ -299,6 +301,7 @@ function changed({inspector = false} = {}) {
 
 async function saveDraft() {
   if (editor.saving) { editor.timer = setTimeout(saveDraft, SAVE_DELAY_MS); return }
+  editor.actionError = ''
   const id = editor.board, edits = editor.edits
   editor.saving = (async () => {
     try {
@@ -321,20 +324,24 @@ async function saveDraft() {
 
 const pendingEdits = () => editor.timer && editor.edits !== (editor.state?.savedEdits ?? 0) || !!editor.saving
 
+const savingDraft = () => !!(pendingEdits() || editor.codeTimer || editor.codeSaving)
+
 function showEditorStatus() {
   const root = $('be-root')
   if (!root) return
   $('be-form').inert = !!editor.codeSaving || !!editor.codeTimer
   const status = $('be-status'), state = editor.state || {}, files = state.changes?.length || 0
   const publish = root.querySelector('[data-be=publish]'), discard = root.querySelector('[data-be=discard]'), test = root.querySelector('[data-be=test]')
-  status.className = 'be-status' + (editor.error || state.problem || state.stale ? ' bad' : '')
+  status.className = 'be-status' + (editor.error || editor.actionError || state.problem || state.stale ? ' bad' : '')
   status.textContent = !editor.model ? '' : editor.error ? 'Could not save the draft: ' + editor.error
     : pendingEdits() || editor.codeTimer ? 'Saving the draft…'
+    : editor.actionError ? editor.actionError
     : (state.drafted ? `Draft saved ${state.savedAt ? clock(state.savedAt) : ''} · ${files ? files + (files === 1 ? ' file changes' : ' files change') : 'no file changes'}` : 'No changes')
       + ' · ' + (state.problem ? 'not ready: ' + state.problem : state.stale ? 'the files changed meanwhile' : state.drafted && files ? 'ready to publish' : 'no problems')
   status.title = status.textContent
   discard.hidden = !state.drafted
-  publish.disabled = !editor.model || !state.drafted || !!state.problem || !!state.stale || !files || pendingEdits() || !!editor.codeTimer || !!editor.codeSaving || !!editor.error
+  discard.disabled = savingDraft()
+  publish.disabled = !editor.model || !state.drafted || !!state.problem || !!state.stale || !files || savingDraft() || !!editor.error
   publish.title = state.stale ? 'The files changed after this draft was started.' : state.problem ? 'Fix the problem first.' : !files ? 'Nothing to publish.' : 'Write the draft into the board\'s files.'
   test.disabled = !ready()
   test.title = ready() ? 'Move a demo card through the draft\'s routes. Nothing runs and nothing is saved.' : 'Fix the problem first.'
@@ -348,6 +355,8 @@ function showEditorStatus() {
 function drawCheck() {
   const host = $('be-check'), state = editor.state || {}
   if (!host) return
+  if (editor.error || editor.actionError)
+    return setHtml(host, `<div class="be-alert" role="alert">${esc(editor.error || editor.actionError)}</div>`)
   const at = state.problem && problemStep(state.problem), here = editor.selection.kind === 'step' && editor.selection.id === at
   setHtml(host, state.stale
     ? '<div class="be-alert" role="alert"><b>The board\'s files changed after this draft was started.</b><p>Publishing is off so nothing is overwritten. Discard the draft to continue from the files as they are.</p></div>'
@@ -481,7 +490,8 @@ function drawCode() {
   text.setAttribute('aria-label', 'YAML of ' + (shown?.path.replace('./', '') || 'the board'))
   text.readOnly = removed || !shown
   if (document.activeElement !== text || text.dataset.path !== editor.file) {
-    text.value = removed ? '' : shown?.text || ''
+    const unsaved = editor.error && editor.pendingCode?.id === editor.board && editor.pendingCode.path === editor.file
+    text.value = unsaved ? editor.pendingCode.value : removed ? '' : shown?.text || ''
     text.dataset.path = editor.file
   }
   paintCode()
@@ -507,6 +517,7 @@ function flushCode() {
 }
 
 async function saveCode({id, path, value}) {
+  editor.actionError = ''
   editor.codeSaving = true
   await editor.saving
   // The model goes along whole, so a form change that waited to be saved is in it too.
@@ -520,6 +531,7 @@ async function saveCode({id, path, value}) {
       if (editor.board !== id) return
       editor.model = saved.model
       editor.state = {...saved, model: undefined, boardId: id, savedEdits: editor.edits}
+      if (editor.pendingCode?.value === value && editor.pendingCode.path === path) editor.pendingCode = null
       editor.error = ''
     } catch (error) { editor.error = error.message }
   })()
@@ -658,7 +670,7 @@ function stepCard(id, column, bad) {
 }
 
 // The route a card follows through a step that is off: the one the step names, or its only one.
-const skipRoute = step => step.routes.find(route => route.outcome === step.whenDisabled) || (step.routes.length === 1 ? step.routes[0] : null)
+const skipRoute = RouteSimulation.skipRoute
 
 // The step's own icon when it names one, else the icon its members share, else its column's.
 const stepIconOf = (step, column) => step.marker?.icon || inheritedStepIcon(step, column).fallback
@@ -672,8 +684,8 @@ function memberLabel(member) {
   const id = memberId(member)
   return member.skill && member.skill !== id ? `${id} · ${member.skill}` : id
 }
-const skillDetail = id => (editor.choices?.skillDetails || []).find(s => s.id === id)
-const memberIcon = member => member.icon || skillDetail(member.skill)?.icon || 'reviewer'
+const skillDetail = member => (editor.choices?.skillDetails || []).find(s => member.skill ? s.id === member.skill || s.alias === member.skill : member.instructions?.replaceAll('\\', '/') === `./skills/${s.id}/SKILL.md`)
+const memberIcon = member => member.icon || skillDetail(member)?.icon || 'reviewer'
 function destinationName(to) {
   if (!to) return 'nowhere yet'
   if (findStep(to)) return editor.model.name + ' / ' + stepName(to)
@@ -693,8 +705,8 @@ function routeBoard(board) {
 
 // ---- Test a card: a demo card moved through the draft's routes, drawn as a real card -------------
 function startTest() {
-  editor.test = {stage: null, pending: null, visits: [], started: Date.now(), automatic: false}
-  enterStep(editor.model.start)
+  editor.test = {stage: null, pending: null, visits: [], started: Date.now(), automatic: false, routes: RouteSimulation.create()}
+  enterStep(RouteSimulation.entry(editor.model))
 }
 
 // A test on a step that a change removed starts again.
@@ -704,14 +716,11 @@ function keepTestOnBoard() {
 }
 
 function chooseOutcome(route) {
-  const test = editor.test, approval = route.approval
+  const test = editor.test, step = findStep(test.stage).step
   test.visits.at(-1).outcome = route.outcome
   const next = findStep(route.to)?.step
-  if (route.to === 'needs-human' || (approval && (approval.mode === 'always' || !test.automatic)))
-    test.pending = {from: test.stage, to: route.to === 'needs-human' ? test.stage : route.to, rework: approval?.onRework, question: approval?.question || TEST_QUESTION}
-  else if (next?.askAfterVisits && !next.disabled && test.visits.filter(v => !v.skipped && v.stepId === next.id).length >= next.askAfterVisits)
-    test.pending = {from: test.stage, to: next.id, question: next.name + ' reached its visit limit. How should it proceed?'}
-  else enterStep(route.to)
+  test.pending = test.routes.decide(editor.board, step, route, next, test.automatic)
+  if (!test.pending) enterStep(route.to)
 }
 
 function enterStep(id) {
@@ -719,18 +728,15 @@ function enterStep(id) {
   test.stage = id
   test.pending = null
   const step = findStep(id)?.step
-  if (!step) return
-  test.visits.push({stepId: id, outcome: null})
-  // A step that is off runs nothing: the card follows the route the step names for it. A draft whose
-  // steps that are off lead only to each other stops at the one it comes back to.
-  const route = step.disabled && skipRoute(step), skipped = test.visits.filter(v => v.skipped && v.stepId === id).length
-  if (!route || skipped) return
-  test.visits.at(-1).skipped = true
-  chooseOutcome(route)
+  const {skip, problem} = test.routes.enter(editor.board, step)
+  test.problem = problem
+  if (!step || problem) return
+  test.visits.push({stepId: id, outcome: null, skipped: !!skip})
+  if (skip) chooseOutcome(skip)
 }
 
 const testFinished = () => !editor.test.pending && !findStep(editor.test.stage)
-const testLive = () => !testFinished() && !editor.test.pending
+const testLive = () => !testFinished() && !editor.test.pending && !editor.test.problem
 function testColumn() {
   const test = editor.test, columns = editor.model.columns
   if (!test.pending) return columns.findIndex(c => c.steps.includes(test.stage) || c.states.includes(test.stage))
@@ -751,7 +757,7 @@ function testRepo() {
 // The card the engine would record: one run per member and visit, and the outcome each visit ended with.
 function testJob() {
   const test = editor.test, at = i => new Date(test.started + i * 60000).toISOString()
-  const finished = testFinished(), running = !finished && !test.pending
+  const finished = testFinished(), running = testLive()
   const steps = [], events = []
   test.visits.forEach((visit, i) => {
     const step = findStep(visit.stepId)?.step
@@ -780,6 +786,7 @@ function drawTestBar() {
   let html = '<b>Test card</b> '
   if (test.pending) html += `<span>waits for you in <b>${esc(editor.model.columns[testColumn()]?.name || stepName(test.pending.from))}</b>: ${esc(test.pending.question)}</span><label class="sr" for="be-answer">Demo answer</label><input id="be-answer" placeholder="A demo answer">
     ${choice('Send answer', 'Continue to ' + destinationName(test.pending.to), 'primary')}${test.pending.rework ? choice('Request changes', 'Back to ' + destinationName(test.pending.rework)) : ''}`
+  else if (test.problem) html += `<span>${esc(test.problem)}</span>`
   else if (step) html += `<span>in <b>${esc(step.name)}</b>: choose the outcome its members return</span>
     ${step.routes.map(route => choice(route.outcome, route.when || '', 'primary')).join('')}
     ${step.agents.length && !step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? choice('ASK', 'Pause for an answer, then follow the configured resume step.') : ''}`
@@ -1145,8 +1152,9 @@ function memberForm(step, member, index) {
   const head = `<div class="be-card-head"><span class="member">${configuredIcon(memberIcon(member))}</span><b>${esc(memberLabel(member))}</b><span class="be-order">${order}</span></div>`
   const details = editor.choices?.skillDetails || []
   const skillOptions = [['', 'choose a skill (optional)'], ...details.map(s => [s.id, `${s.id} (${s.scope})`])]
-  if (member.skill && !details.some(s => s.id === member.skill)) skillOptions.push([member.skill, member.skill + ' (not found)'])
-  const profile = skillDetail(member.skill)
+  const profile = skillDetail(member)
+  if (member.skill && member.skill !== profile?.id)
+    skillOptions.push([member.skill, `${member.skill} (${profile?.id || 'not found'})`])
   const accessDefault = profile?.access ? `default from skill (${profile.access})` : 'default (write)'
   const modelHint = profile?.models?.length ? `skill's: ${profile.models.join(', ')}` : inheritedModels(step)
   return `<div class="be-card">${head}
@@ -1457,27 +1465,53 @@ async function onEditorClick(event) {
 }
 
 async function publishDraft() {
-  if (editor.timer) { clearTimeout(editor.timer); editor.timer = null; await saveDraft() }
+  if (savingDraft() || editor.error) return showEditorStatus()
   const state = editor.state
   if (state.problem || state.stale || !state.changes?.length) return showEditorStatus()
   const changes = state.changes.map(c => `<li><code>${esc(c.path.replace('./', ''))}</code> ${esc(c.kind)}</li>`).join('')
   if (!await confirmAction({title: 'Publish this board?', icon: 'save', yes: 'Yes, publish', no: 'Not yet', tone: 'primary',
     html: `<p>These files of the board change:</p><ul>${changes}</ul>
       <p>Cards that already started keep the version they started with. New cards use this one.</p>`})) return
-  const response = await editorPost('publish', {id: editor.board, base: null, model: null})
-  if (!response.ok) { editor.error = await response.text(); return showEditorStatus() }
-  await openEditorBoard(editor.board)
-  $('be-status').textContent = 'Published. New cards on this board use it.'
+  await applyDraft('publish', state)
 }
 
 async function discardDraft() {
+  if (savingDraft()) return showEditorStatus()
+  const state = editor.state
   if (!await confirmAction({title: 'Discard the draft?', icon: 'trash', yes: 'Yes, discard it', no: 'No, keep it',
     html: '<p>Every change since the last publish is dropped. The board\'s files stay as they are.</p>'})) return
-  clearTimeout(editor.timer); editor.timer = null
-  await editor.saving
-  const response = await editorPost('discard', {id: editor.board, base: null, model: null})
-  if (!response.ok) { editor.error = await response.text(); return showEditorStatus() }
-  await openEditorBoard(editor.board)
+  await applyDraft('discard', state)
+}
+
+// Switching boards must wait for unsaved edits. A failed operation on a saved draft
+// leaves that draft available for retry, including after switching away and back.
+async function applyDraft(action, state) {
+  const id = state.boardId
+  const root = $('be-root')
+  if (!root || editor.applying || editor.state !== state || savingDraft()) return
+  // Navigation rebuilds the editor DOM, but the operation still owns this model.
+  editor.applying = state
+  root.inert = true
+  try {
+    const response = await editorPost(action, {id, base: state.base, model: null})
+    if (!response.ok) throw Error(await response.text())
+    if (editor.state !== state) return
+    // Also invalidate a hidden editor. Its next visit must fetch the new revision.
+    editor.model = null
+    editor.state = null
+    if (!$('be-root')) return
+    await openEditorBoard(id)
+    if (action === 'publish' && editor.board === id && editor.model && $('be-status'))
+      $('be-status').textContent = 'Published. New cards on this board use it.'
+  } catch (error) {
+    if (editor.state !== state) return
+    editor.actionError = 'Could not ' + action + ' the draft: ' + error.message
+    showEditorStatus()
+  } finally {
+    editor.applying = null
+    const current = $('be-root')
+    if (current) current.inert = false
+  }
 }
 
 // A new board: empty or copied from a standalone template.

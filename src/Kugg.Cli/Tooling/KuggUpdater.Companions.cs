@@ -57,12 +57,14 @@ public sealed partial class KuggUpdater
             }
             else if (!checkOnly)
             {
-                var refresh = await _runner.CaptureAsync(Path.Combine(root, CommandName + suffix), "init --refresh-skills", cancellationToken: token);
+                var executable = Path.Combine(root, CommandName + suffix);
+                var refresh = await _runner.CaptureAsync(executable, "init --refresh-skills", cancellationToken: token);
                 if (!refresh.Succeeded)
                 {
                     KuggTheme.Warn(console, Markup.Escape(refresh.Combined));
                     ok = false;
                 }
+                await PersonalRunner.RefreshActiveRemoteAsync(executable, target, token);
             }
 
             // The CLI's personal runner ships inside the CLI. Only update a separately installed tool.
@@ -75,16 +77,11 @@ public sealed partial class KuggUpdater
             KuggTheme.Warn(console, $"Kugg.Runner v{current} differs from CLI v{target}.");
             if (checkOnly || current > target) return false;
 
-            string sources;
-            if (_feed == GitHubRelease.Latest)
-            {
-                download = Directory.CreateTempSubdirectory("kugg-runner-release-");
-                using var http = _httpFactory();
-                await GitHubRelease.DownloadRunnerAsync(http, download.FullName, target, token);
-                sources = $" --source \"{download.FullName}\"";
-            }
-            else sources = BuildIsolatedSourceArgument();
-            var update = await _runner.CaptureAsync("dotnet", $"tool update -g {id} --version {target}{sources}", cancellationToken: token);
+            download = Directory.CreateTempSubdirectory("kugg-runner-release-");
+            var sources = await PrepareSourceAsync(download.FullName, id, target,
+                Environment.GetEnvironmentVariable("KUGG_RUNNER_SHA256"), token);
+            var update = await _runner.CaptureAsync("dotnet", $"tool update -g {id} --version {target}{sources}",
+                cancellationToken: token, environment: PrivateCache(download.FullName));
             if (!update.Succeeded || await FindInstalledVersionAsync(token, id) != target.ToString())
                 throw new InvalidOperationException($"Stop the standalone runner and retry kugg update. {update.Combined}");
             KuggTheme.Success(console, $"Updated Kugg.Runner to v{target}. Restart any running standalone runner.");

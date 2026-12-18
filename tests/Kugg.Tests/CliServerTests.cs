@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text;
+using System.Text.Json;
 using Kugg.Boards;
 using Kugg.Cli.Commands;
 using Kugg.Cli.Server;
@@ -10,6 +12,130 @@ namespace Kugg.Tests;
 
 public sealed class CliServerTests : CliTestHome
 {
+    [Fact]
+    public async Task LegacyLockAllowsRepeatedConnectionsAndOnlyOneSuccessorAfterRelease()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var url = $"https://{Guid.NewGuid():N}.example";
+        var folder = Directory.CreateDirectory(PersonalRunner.RemoteHome(url));
+        var path = Path.Combine(folder.FullName, "personal-runner.lock");
+        using (File.Open(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+        {
+            await PersonalRunner.EnsureAsync(url, null, token);
+            await PersonalRunner.EnsureAsync(url, null, token);
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                PersonalRunner.EnsureAsync(url, null, token, ("kugg", new Version(100, 0))));
+            Assert.Contains("kugg", error.Message);
+            Assert.False(File.Exists(path + ".version"));
+        }
+
+        var starts = 0;
+        FileStream? owner = null;
+        async Task StartAsync()
+        {
+            starts++;
+            await Task.Yield();
+            owner = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            new PersonalRunner.RunnerVersion(path, new Version(100, 0)).Publish();
+        }
+        Task ConnectAsync() => PersonalRunner.EnsureStartedAsync(path, null, StartAsync, token);
+        try
+        {
+            await Task.WhenAll(ConnectAsync(), ConnectAsync());
+            Assert.Equal(1, starts);
+        }
+        finally { owner?.Dispose(); }
+    }
+
+    [Fact]
+    public async Task StaleLocalSessionCannotReserveWorkOrCleanupOnAReplacementServer()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var session = Guid.NewGuid();
+        using var sample = await SampleRepository.CreateAsync(("fold", "done"));
+        await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(10), localSession: session);
+        var card = await RunnerQueueTests.NewCardAsync(server, sample);
+        var cleanup = new BranchCleanup("repo", "workspace/work", "main", "one", null);
+        server.Server.Queue.RequestCleanup(cleanup);
+        using var stale = new HttpClient(new PersonalRunner.SessionHandler(Guid.NewGuid(), () => true));
+        using var current = new HttpClient(new PersonalRunner.SessionHandler(session, () => true));
+        async Task<string> PollAsync(HttpClient client, string action, object call)
+        {
+            using var content = new StringContent(JsonSerializer.Serialize(call), Encoding.UTF8, "application/json");
+            using var response = await client.PostAsync($"{server.Server.Url}api/runner/{action}", content, token);
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadAsStringAsync(token);
+        }
+        var take = new { protocolVersion = RunnerLimits.ProtocolVersion, clis = new[] { "claude" }, owners = new[] { "Test" }, waitSeconds = 10 };
+        var clean = new { repositories = new[] { "repo" }, owners = new[] { "Test" }, acceptCleanups = true };
+        await Assert.ThrowsAsync<HttpRequestException>(() => PollAsync(stale, "take", take));
+        Assert.Null(sample.Card(card).Assignment?.LeaseId);
+        await Assert.ThrowsAsync<HttpRequestException>(() => PollAsync(stale, "cleanup", clean));
+        using var work = JsonDocument.Parse(await PollAsync(current, "take", take));
+        Assert.Equal(sample.Card(card).Assignment!.LeaseId, work.RootElement.GetProperty("leaseId").GetString());
+        using var cleanups = JsonDocument.Parse(await PollAsync(current, "cleanup", clean));
+        Assert.Equal(cleanup.Id, Assert.Single(cleanups.RootElement.EnumerateArray()).GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task UnresponsiveLocalServerIsStoppedOnlyByItsUniqueLabelledContainerId()
+    {
+        var tool = new LocalContainer("docker", 5171, null);
+        var id = new string('a', 64);
+        var calls = new List<string>();
+        Task<bool> Attempt(string reply) => tool.StopUnresponsiveAsync((command, _) =>
+        {
+            calls.Add(command);
+            return Task.FromResult(reply);
+        }, TestContext.Current.CancellationToken);
+        Assert.False(await Attempt(""));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Attempt("partial"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Attempt(id + "\n" + id));
+        Assert.True(await Attempt(id));
+        Assert.Equal($"stop {id}", calls[^1]);
+        Assert.All(calls.SkipLast(1), command =>
+        {
+            Assert.Contains("--filter label=io.kugg.local=kugg-", command);
+            Assert.Contains("-5171 ", command);
+            Assert.Contains("--filter label=io.kugg.session", command);
+            Assert.StartsWith("ps --no-trunc", command);
+        });
+    }
+
+    [Fact]
+    public void TwoMissedProbesAndARecoveryKeepThePersonalRunnerAliveButReplacementStopsIt()
+    {
+        var session = Guid.NewGuid();
+        using var output = new StringWriter();
+        var monitor = new PersonalRunner.SessionMonitor(session, output);
+        Assert.True(monitor.Continue(null, TimeSpan.Zero));
+        Assert.False(monitor.ShouldCheckContainer(TimeSpan.Zero));
+        Assert.True(monitor.Continue(null, TimeSpan.FromSeconds(4)));
+        Assert.True(monitor.ShouldCheckContainer(TimeSpan.FromSeconds(4)));
+        Assert.False(monitor.ShouldCheckContainer(TimeSpan.FromSeconds(5)));
+        Assert.Contains("unreachable", output.ToString());
+        Assert.True(monitor.Continue(new("1", false, Session: session), TimeSpan.FromSeconds(5)));
+        Assert.True(monitor.Continue(null, TimeSpan.FromMinutes(2)));
+        Assert.False(monitor.ShouldCheckContainer(TimeSpan.FromMinutes(2)));
+        Assert.False(monitor.Continue(new("1", false, Session: Guid.NewGuid()), TimeSpan.FromMinutes(2)));
+    }
+
+    [Fact]
+    public void OnlyANewerCliCanRequestAnActivePersonalRunnerToGiveUpAcquisition()
+    {
+        var file = Path.Combine(Home, "runner.lock");
+        var old = new PersonalRunner.RunnerVersion(file, new Version(1, 0, 0));
+        var next = new PersonalRunner.RunnerVersion(file, new Version(1, 0, 1));
+        old.Publish();
+        Assert.False(old.RequestUpgrade());
+        Assert.False(old.Superseded());
+        Assert.True(next.RequestUpgrade());
+        Assert.True(old.Superseded());
+        next.Publish();
+        Assert.False(old.RequestUpgrade());
+        Assert.False(next.Superseded());
+    }
+
     [Fact]
     public async Task CredentialsFollowRotationButNeverFollowAnUntrustedServerAddress()
     {
@@ -80,6 +206,7 @@ public sealed class CliServerTests : CliTestHome
         var calls = new List<string>();
         var handler = new PersonalRunner.SessionHandler(null, () => selected, new StubHttpHandler(request =>
         {
+            Assert.False(request.Headers.Contains("X-Kugg-Session"));
             calls.Add(request.RequestUri!.AbsolutePath);
             selected = false;
             return new(HttpStatusCode.OK);

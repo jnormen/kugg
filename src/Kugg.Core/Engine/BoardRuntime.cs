@@ -36,6 +36,9 @@ public sealed partial class BoardRuntime
     public BoardStore Board { get; }
 
     public string ConfigPath { get; }
+    // A transferred step owns one board's live files, even when the checkout also
+    // belongs to a local board with the same ID.
+    internal string? AssignedBoardFolder { get; init; }
     public string JobsDirectory => Path.Combine(StateDirectory, "jobs");
 
     public string JobDirectory(string jobId) => Path.Combine(JobsDirectory, jobId);

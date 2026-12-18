@@ -34,6 +34,9 @@ public sealed class McpToolsTests : IDisposable
         await SetupCustomBoardAsync();
         await using var dashboard = await McpDashboard.StartAsync(Repo, ownRunner: false);
         var tools = await dashboard.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        foreach (var name in new[] { "stop_card", "resume_card", "take_over_card", "save_memory", "detach_repository" })
+            Assert.True(Assert.Single(tools, tool => tool.Name == name).ProtocolTool.Annotations?.DestructiveHint);
+        Assert.False(Assert.Single(tools, tool => tool.Name == "create_card").ProtocolTool.Annotations?.DestructiveHint);
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root != null && !File.Exists(Path.Combine(root.FullName, "Kugg.slnx"))) root = root.Parent;
         Assert.NotNull(root);
@@ -78,6 +81,21 @@ public sealed class McpToolsTests : IDisposable
         var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
         Assert.True(result.IsError != true, text);
         return JsonDocument.Parse(text).RootElement;
+    }
+
+    [Fact]
+    public async Task DetachRejectsAmbiguousRepositoryNamesWithoutRemovingEitherLink()
+    {
+        await SetupCustomBoardAsync();
+        WorkspaceRepos.AttachRunner(_workspace!, "example.org/other/main-app");
+        await using var dashboard = await McpDashboard.StartAsync(Repo);
+        var denied = await dashboard.Client.CallToolAsync("detach_repository",
+            new Dictionary<string, object?> { ["workspace"] = _workspace!.Id, ["repository"] = "main-app" },
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(denied.IsError);
+        Assert.Equal(2, WorkspaceRepos.Of(_workspace).Count);
+        await CallAsync(dashboard.Client, "detach_repository", new() { ["workspace"] = _workspace.Id, ["repository"] = "example.org/other/main-app" });
+        Assert.Equal("example.org/team/main-app", Assert.Single(WorkspaceRepos.Of(_workspace)).Identity);
     }
 
     [Fact]
@@ -578,6 +596,7 @@ public sealed class McpToolsTests : IDisposable
         Assert.Equal("done", after.GetProperty("stage").GetString());
         Assert.Equal("copilot", after.GetProperty("cli").GetString());
         Assert.Equal("Test", after.GetProperty("startedBy").GetString());
+        Assert.Equal("Robin", after.GetProperty("createdBy").GetString());
         var actions = CardStore.Runtime(Repo, "custom").Board.Find(cardId)!.Interactions;
         Assert.Equal(["created", "takeover"], actions.Select(a => a.Action));
         Assert.Equal(["Robin", "Test"], actions.Select(a => a.Actor));

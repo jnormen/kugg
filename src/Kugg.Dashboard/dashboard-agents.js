@@ -361,7 +361,7 @@ const FactoryAgents = (() => {
       const n=++counter
       if(q('schedule').hidden || yaml) return
       q('next').textContent='Checking schedule…'
-      const spec={name:'Preview',execution:'local',task:'prompt',instructions:'./AGENT.md',cli:'codex',model:'automatic',schedule:{cron:value('cron'),timeZone:value('zone'),enabled:true}}
+      const spec={name:'Preview',execution:value('execution'),task:'prompt',instructions:'./AGENT.md',cli:value('cli'),model:'automatic',schedule:{cron:value('cron'),timeZone:value('zone'),enabled:true}}
       previewTimer=setTimeout(async()=>{
         try {
           const result=await post('preview',{definition:{kind:'Agent',id:'preview',spec},markdown:'Preview'})
@@ -378,7 +378,7 @@ const FactoryAgents = (() => {
       sync()
     }
     if(item) fill(item.definition)
-    else { field('cli').value='codex'; repositories(); machines() }
+    else { repositories(); machines() }
     mode(false)
     f.oninput=e=>{
       changed=true

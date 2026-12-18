@@ -180,6 +180,12 @@ internal static class WorkspaceDocuments
         var connections = ConnectionDefinition.ValidateAll(resources[true]);
         var remaining = resources[false].ToLookup(d => d.Read(IsTrigger));
         var triggers = TriggerDefinition.ValidateAll(remaining[true], connections);
+        var assigned = new HashSet<string>(StringComparer.Ordinal);
+        void ValidateBindings(BoardDefinition definition)
+        {
+            ConnectionRule.ValidateReferences(definition.Board.Columns, () => connections);
+            TriggerDefinition.ValidateBindings(definition.Board.Columns, triggers, assigned);
+        }
         foreach (var group in remaining[false].Select(d => (Source: d, Resource: d.Read(Parse))).GroupBy(d => d.Resource.Board))
         {
             var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -195,16 +201,26 @@ internal static class WorkspaceDocuments
         }
         if (!publish)
             foreach (var key in Workspaces.ListedBoards(workspace.Folder))
-                if (!boards.ContainsKey(key) && !File.Exists(Path.Combine(Workspaces.BoardFolder(workspace, key), "board.yaml")))
+            {
+                if (boards.ContainsKey(key)) continue;
+                var folder = Workspaces.BoardFolder(workspace, key);
+                BoardFolders.CheckTarget(workspace.Folder, folder);
+                if (!File.Exists(Path.Combine(folder, "board.yaml")))
                     throw new InvalidDataException($"Missing Board document for '{key}' listed in boards.");
-        InstallBoards(workspace, boards, preserveAssets: true, connections, triggers, publish, origins);
+                try { ValidateBindings(BoardDefinition.Load(folder)); }
+                catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    throw new InvalidDataException($"Board '{key}': {e.Message}", e);
+                }
+            }
+        InstallBoards(workspace, boards, preserveAssets: true, ValidateBindings, publish, origins);
     }
 
     internal static void Install(WorkspaceInfo workspace, string key, Dictionary<string, string> files) =>
         InstallBoards(workspace, new() { [key] = files }, preserveAssets: false);
 
     private static void InstallBoards(WorkspaceInfo workspace, Dictionary<string, Dictionary<string, string>> boards,
-        bool preserveAssets, ConnectionDefinition[]? connections = null, HashSet<string>? triggers = null,
+        bool preserveAssets, Action<BoardDefinition>? validateBindings = null,
         bool publish = true, Dictionary<(string Board, string Path), Source>? origins = null)
     {
         if (boards.Count == 0) return; // Legacy workspaces have only board folders.
@@ -212,7 +228,6 @@ internal static class WorkspaceDocuments
         try
         {
             var paths = new List<string>();
-            var assigned = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (key, files) in boards)
             {
                 var live = Workspaces.BoardFolder(workspace, key);
@@ -226,9 +241,7 @@ internal static class WorkspaceDocuments
                     var definition = BoardDefinition.LoadFiles(staged, path => BoardDefinition.Resolve(staged, path),
                         SkillCatalog.Resolver(staged, workspace.Folder));
                     if (definition.Board.Id != key) throw new InvalidDataException($"Board ID must match '{key}'.");
-                    if (connections != null) ConnectionRule.ValidateReferences(definition.Board.Columns, () => connections);
-                    if (triggers != null) TriggerDefinition.ValidateBindings(definition.Board.Columns, triggers, assigned);
-                    CardTypeDefinition.LoadAll(definition);
+                    validateBindings?.Invoke(definition);
                 }
                 catch (Exception error) when (origins != null && error is InvalidDataException or FileNotFoundException or DirectoryNotFoundException)
                 {

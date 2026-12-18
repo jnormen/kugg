@@ -101,6 +101,8 @@ The global `kugg` command checks [GitHub Releases](https://github.com/jnormen/ku
 
 Use `kugg update --check` to check manually or `kugg update` to install now. Set `KUGG_NUGET_FEED=off` to disable automatic checks. See [update sources](docs/architecture.md#update-sources) for other options.
 
+To require a checksum obtained independently of the release or feed, set `KUGG_CLI_SHA256` for the CLI and `KUGG_RUNNER_SHA256` for a separately installed runner. Use each exact package's 64 hexadecimal digits. A mismatch blocks installation of that package. Change the pins before installing another version.
+
 ## GitHub Actions
 
 [Build Kugg](https://github.com/jnormen/kugg/actions/workflows/build.yml) builds and tests the solution, including Aspire. Each successful push at the tip of `main` publishes both tools to [GitHub Releases](https://github.com/jnormen/kugg/releases) and updates the [NuGet index](https://jnormen.github.io/kugg/index.json). The version is `0.2.<run number>`.
@@ -144,6 +146,8 @@ Use **Jobs → Runners** to see connected computers. For a stopped or failed per
 choose **Resume in CLI** to [continue on another computer](docs/workspace.md#continue-on-another-computer). For manual selection use **Resume… → Advanced options → Resume on**.
 To resume unfinished code, pair your personal runners with `kugg recovery` before starting work. [How it works](docs/workspace.md#how-it-works) shows where code lives and what survives a lost laptop. Only the last saved draft can travel.
 
+When changing the MCP target with `kugg init`, review the result for each client. Kugg leaves a Codex or Copilot entry with server-specific credentials unchanged if the destination changes. Configure credentials separately for the new target. If an older personal runner has no version marker, ordinary commands still work. To replace it, disable the personal runner with `kugg server`, let active steps finish and enable it again.
+
 ### Packaged skills
 
 Open **Guide → Handbook** in Kugg. Start with **Set up a board** or compare **Enterprise** and **Dark Factory**. Each topic has a shareable HTML address under `/guide/wiki/`. **Reference** holds the field definitions and YAML examples.
@@ -170,7 +174,7 @@ The [developer guide](docs/workspace.md#build-a-board-that-asks-for-help) builds
 
 ## Run the tests
 
-Install the .NET SDK, PowerShell 7, Git and Python 3.9+ (available as `python3`). The test fixture chooses one browser for your computer.
+Install a stable .NET 11.0 SDK (11.0.100 or later), PowerShell 7, Git and Python 3.9+ (available as `python3`). The test fixture chooses one browser for your computer.
 
 | System | Browser | Setup |
 | --- | --- | --- |
@@ -198,7 +202,9 @@ You can also run the full solution locally with
 
 Use `-BrowserOnly` for the full browser project or `-BrowserSmoke` for five focused tests covering session recovery, live reconnect, board editing, skill uploads and diagram rendering.
 
-GitHub Actions runs the standard Chrome selection on Ubuntu. Publishing from `main` also requires the five WebKit tests on macOS. Version tags and manual full runs exercise both complete browser suites. Local runs use only the platform browser.
+GitHub Actions runs the standard Chrome selection on Ubuntu for pull requests. Publishing from `main` requires the full Chrome suite and the five WebKit smoke tests on macOS. Version tags and manual full runs exercise both complete browser suites. Local runs use only the platform browser.
+
+CI also runs the storage regression tests against both files and a disposable PostgreSQL container before publishing. To exercise both stores locally with Docker, run `pwsh -NoProfile -File tools/check-postgres.ps1 -Runtime docker`.
 
 Kugg's own test suite exercises Enterprise, Dark Factory and a custom board with scripted workers on local servers. It checks recovery, duplicate and late reports, step routing and recorded costs. No agent CLI, provider or real pull request is involved. The default schedule uses seed 20261214. To explore ten consecutive seeds after a Release build, run
 

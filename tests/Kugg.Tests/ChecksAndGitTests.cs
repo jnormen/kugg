@@ -33,6 +33,7 @@ public sealed class ChecksAndGitTests : IDisposable
 
         // Act
         var sut = RepoProfile.Inspect(_root);
+        Assert.Equal(sut.HasFrontend, RepoProfile.ContainsFrontend(_root));
 
         // Assert
         Assert.Equal(["Service.slnx"], sut.Solutions);
@@ -57,6 +58,7 @@ public sealed class ChecksAndGitTests : IDisposable
 
         // Act
         var sut = RepoProfile.Inspect(_root);
+        Assert.Equal(sut.HasFrontend, RepoProfile.ContainsFrontend(_root));
 
         // Assert
         Assert.Equal(kind, Assert.Single(sut.Frontends).Kind);
@@ -89,6 +91,7 @@ public sealed class ChecksAndGitTests : IDisposable
 
         // Act
         var sut = RepoProfile.Inspect(_root);
+        Assert.Equal(sut.HasFrontend, RepoProfile.ContainsFrontend(_root));
 
         // Assert
         Assert.True(sut.HasBlazor);
@@ -126,6 +129,15 @@ public sealed class ChecksAndGitTests : IDisposable
     public void JobOwner_IsAliveForThisProcess_AndDeadForAnExitedOne()
     {
         Assert.True(JobOwner.Current().IsAlive());
+        var navigator = JobOwner.Current() with { Navigator = Guid.NewGuid() };
+        var snapshot = System.Text.Json.JsonSerializer.Deserialize<JobOwner>(
+            System.Text.Json.JsonSerializer.Serialize(navigator))!;
+        var other = navigator with { Navigator = Guid.NewGuid() };
+        Assert.True(snapshot.IsAlive());
+        navigator.ReleaseFailed();
+        Assert.False(snapshot.IsAlive());
+        Assert.True(other.IsAlive());
+        navigator.Replaced();
         Assert.False(new JobOwner(int.MaxValue, DateTime.UtcNow, Environment.MachineName).IsAlive());
         Assert.True(new JobOwner(int.MaxValue, DateTime.UtcNow, "some-other-machine").IsAlive());
     }

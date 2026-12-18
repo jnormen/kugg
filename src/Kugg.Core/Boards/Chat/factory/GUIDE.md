@@ -1,6 +1,6 @@
 # Start or follow a card
 
-Read `list_workspaces`. With one visible workspace, use it. With several, ask for a choice by name and ID unless the user already selected one. With none, stop. Then choose an eligible board in that workspace. A card already created in Jobs keeps its ID. Use takeover for that card. For a new request, use creation.
+Read `list_workspaces`. With one visible workspace, use it. With several, ask for a choice by name and ID unless the user already selected one. With none, stop. Then choose an eligible board in that workspace. A card already created in Jobs keeps its ID. Inspect `get_card` before takeover. For a live queued card send its `queuedAssignment` unchanged. If a runner or another person won the race, report the current state and ask before any new action. For a new request, use creation.
 
 | Starting point | What to send |
 | --- | --- |

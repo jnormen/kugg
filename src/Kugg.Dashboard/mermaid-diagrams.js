@@ -1,4 +1,4 @@
-// Documentation keeps Mermaid source. Load the offline renderer only when a diagram is visible.
+// Render the chapter overview on entry. Defer diagrams in later sections until they approach the viewport.
 (() => {
   const theme = 'dark';
   const runtimeUrl = new URL('mermaid.min.js', document.currentScript.src).href;
@@ -66,6 +66,8 @@
     original.replaceWith(host);
     host.append(original);
     entries.set(host, entry);
-    observer.observe(host);
+    // A linked section can begin with a table taller than the viewport.
+    if (heading?.matches('h1') || (heading?.id && location.hash === '#' + heading.id)) draw(entry);
+    else observer.observe(host);
   }
 })();

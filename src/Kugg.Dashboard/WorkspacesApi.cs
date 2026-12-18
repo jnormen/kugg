@@ -82,7 +82,8 @@ internal sealed class WorkspacesApi(DashboardContext context, RunnerQueue? queue
                 root = await new GitCli(processes).MainCheckoutAsync(folder, token);
                 if (root == null || !Directory.Exists(Path.Combine(root, ".git")))
                     return Text(422, "Choose a Git repository with a main checkout.");
-                if (create.OpenExisting) return Json(RepositoryWorkspace.Open(root, folder));
+                if (create.OpenExisting)
+                    return Json(await Workspaces.ExclusiveAsync(() => RepositoryWorkspace.Open(root, folder), token));
                 if (!WorkspaceRepos.SamePath(folder, root)) return Text(422, $"Select the root of the main Git checkout ({root}).");
             }
             var legacy = create.Mode == Workspaces.FollowTemplateMode;
@@ -189,13 +190,16 @@ internal sealed class WorkspacesApi(DashboardContext context, RunnerQueue? queue
         if (workspace.RepositoryRoot != null) return Text(409, "This workspace is locked to its repository.");
         if (!string.IsNullOrWhiteSpace(edit.RunnerRepository))
         {
-            if (edit.Remove)
+            try
             {
-                WorkspaceRepos.DetachRunner(workspace, edit.RunnerRepository);
-                return Text(200, "Removed.");
+                return await Workspaces.ExclusiveAsync(() =>
+                {
+                    if (!edit.Remove)
+                        return queue == null ? Text(409, "No runner queue available.") : Json(queue.AttachRepository(workspace, edit.RunnerRepository));
+                    WorkspaceRepos.DetachRunner(workspace, edit.RunnerRepository);
+                    return Text(200, "Removed.");
+                }, token);
             }
-            if (queue == null) return Text(409, "No runner queue available.");
-            try { return Json(queue.AttachRepository(workspace, edit.RunnerRepository)); }
             catch (InvalidOperationException e) { return Text(409, e.Message); }
         }
         if (string.IsNullOrWhiteSpace(edit.Path)) return Text(400, "Enter a checkout folder.");

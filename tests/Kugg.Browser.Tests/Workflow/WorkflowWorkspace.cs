@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
-using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -68,7 +67,8 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         }
         await CreateRepositoryAsync();
         var start = ServerStartInfo(runners, alreadyLinked);
-        await LaunchAsync(start, firstPort);
+        var output = TestContext.Current.TestOutputHelper;
+        (_server, _http.BaseAddress) = await PackagedServer.StartAsync(start, Cancellation, line => output?.WriteLine(line), firstPort);
         _http.DefaultRequestHeaders.Add("Origin", Url);
         _http.DefaultRequestHeaders.Add("X-Kugg-Dashboard", "workspace");
         _source = await LoadSourceAsync(freshDemo, alreadyLinked);
@@ -87,26 +87,8 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         await GitAsync("commit", "-qm", "base");
     }
 
-    private string InstallToolShims()
-    {
-        var bin = Directory.CreateDirectory(Path.Combine(_root, "bin")).FullName;
-        foreach (var name in new[] { "codex", "trivy", "gitleaks" })
-        {
-            var shim = Path.Combine(bin, name);
-            if (OperatingSystem.IsWindows())
-                File.WriteAllText(shim + ".cmd", $"@echo off\r\ndotnet \"%KUGG_TEST_AGENT_DLL%\" {name} %*\r\n");
-            else
-            {
-                File.WriteAllText(shim, $"#!/bin/sh\nexec dotnet \"$KUGG_TEST_AGENT_DLL\" {name} \"$@\"\n");
-                File.SetUnixFileMode(shim, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            }
-        }
-        return bin;
-    }
-
     private ProcessStartInfo ServerStartInfo(bool runners, bool alreadyLinked)
     {
-        var bin = InstallToolShims();
         var start = StartInfo("dotnet", BrowserFixture.ServerDll, "--parent", Environment.ProcessId.ToString());
         if (alreadyLinked)
         {
@@ -121,9 +103,8 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         // Never run an operator's installed scanner from a browser fixture.
         start.Environment["KUGG_SKILLSPECTOR"] = runners ? "" : ScannerPath;
         start.Environment["ANTHROPIC_API_KEY"] = "server-only";
-        start.Environment["KUGG_TEST_AGENT_DLL"] = BrowserFixture.AgentDll;
+        BrowserFixture.UseTestTools(start, _root);
         start.Environment["AI_AGENT"] = "codex";
-        start.Environment["PATH"] = bin + Path.PathSeparator + start.Environment["PATH"];
         return start;
     }
 
@@ -145,66 +126,6 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         }
         Assert.Single(source.Repositories);
         return source;
-    }
-
-    private static int AvailablePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
-
-    private async Task LaunchAsync(ProcessStartInfo start, int? firstPort)
-    {
-        // Another fixture may bind between the port probe and Kestrel. Only our own
-        // process can confirm readiness. An HTTP response might be from that other server.
-        start.RedirectStandardOutput = start.RedirectStandardError = true;
-        start.ArgumentList.Add("--port");
-        for (var attempt = 0; ; attempt++)
-        {
-            var port = attempt == 0 && firstPort.HasValue ? firstPort.Value : AvailablePort();
-            var address = new Uri($"http://localhost:{port}/");
-            start.ArgumentList.Add(port.ToString());
-            _server = Process.Start(start) ?? throw new InvalidOperationException("Could not start packaged Kugg.");
-            if (await WaitForListenerAsync(_server, address))
-            {
-                _http.BaseAddress = address;
-                return;
-            }
-            if (attempt >= 2)
-                throw new InvalidOperationException($"Packaged Kugg could not bind after three attempts. Last address was {address}.");
-            _server.Dispose();
-            _server = null;
-            start.ArgumentList.RemoveAt(start.ArgumentList.Count - 1);
-        }
-    }
-
-    private static async Task<bool> WaitForListenerAsync(Process server, Uri address)
-    {
-        var output = TestContext.Current.TestOutputHelper;
-        var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var bindFailed = false;
-        server.OutputDataReceived += (_, entry) =>
-        {
-            if (entry.Data == null) { ready.TrySetResult(false); return; }
-            output?.WriteLine(entry.Data);
-            if (entry.Data.StartsWith($"Kugg on {address}", StringComparison.Ordinal)) ready.TrySetResult(true);
-        };
-        server.ErrorDataReceived += (_, entry) =>
-        {
-            if (entry.Data == null) return;
-            output?.WriteLine(entry.Data);
-            if (entry.Data.StartsWith($"Could not listen on {address}", StringComparison.Ordinal)) bindFailed = true;
-        };
-        server.BeginOutputReadLine();
-        server.BeginErrorReadLine();
-        if (await ready.Task.WaitAsync(TimeSpan.FromSeconds(30), Cancellation)) return true;
-
-        // Drain stderr before deciding whether a different port can help.
-        await server.WaitForExitAsync(Cancellation);
-        if (!bindFailed)
-            throw new InvalidOperationException($"Packaged Kugg exited with code {server.ExitCode} before listening on {address}.");
-        return false;
     }
 
     private ProcessStartInfo StartInfo(string executable, params string[] arguments)

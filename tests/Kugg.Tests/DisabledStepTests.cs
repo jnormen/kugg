@@ -18,14 +18,6 @@ public sealed class DisabledStepTests
         }
     }
 
-    private sealed class NoAgent : IAgentRunner
-    {
-        public string Tool => "claude";
-
-        public Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("The navigator ran an agent itself.");
-    }
-
     private static string StepFile(SampleRepository sample, string step) =>
         Path.Combine(Workspaces.BoardFolder(sample.Workspace, SampleRepository.Key), "steps", $"{step}.yaml");
 
@@ -192,7 +184,12 @@ public sealed class DisabledStepTests
     [InlineData("approve", "UPDATE_REQUIRED", "refresh")]
     [InlineData("refresh", "CONFLICT", "resolve")]
     [InlineData("refresh", "RECHECK", "recheck")]
-    [InlineData("refresh", "REFRESHED", "approve")]
+    [InlineData("gate", "DOCS_ONLY", "review-text")]
+    [InlineData("review-text", "PASS", "pr")]
+    [InlineData("review-text", "CHANGES", "build")]
+    [InlineData("refresh", "REFRESHED", "review-refresh")]
+    [InlineData("review-refresh", "PASS", "approve")]
+    [InlineData("review-refresh", "CHANGES", "build")]
     [InlineData("refresh", "ASK", Stage.NeedsHuman)]
     [InlineData("resolve", "RESOLVED", "rebuild")]
     [InlineData("rebuild", "completed", "recheck")]
@@ -207,7 +204,7 @@ public sealed class DisabledStepTests
         var card = new Card { Id = "001", Title = "Check", Base = "main", Branch = "topic", Stage = from, Workflow = new() };
         Assert.False(step.Disabled);
         var result = Workflow.Decide(step, step.Agents.Select(member => new MemberReport(member.Id,
-            member.Id == "health" ? "PASS" : outcome, "Observation")).ToList());
+            step.Agents.Count > 1 && member.Id == "health" ? "PASS" : outcome, "Observation")).ToList());
         Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), step, result);
         Assert.Equal(destination, card.Stage);
         Assert.Equal(outcome == "WAITING", card.Progress.NotBefore.HasValue);
@@ -223,6 +220,28 @@ public sealed class DisabledStepTests
     }
 
     [Fact]
+    public async Task RepeatedBypassCountsOnlyDecisionsAtTheDestinationAndAllowsRecovery()
+    {
+        using var sample = await SampleRepository.CreateAsync(("detour", "weave"), ("weave", "detour"));
+        Rewrite(sample, "detour", $"disabled: true\naskAfterVisits: 1\n{OneMember}routes:\n  - outcome: completed\n    to: weave\n");
+        Rewrite(sample, "weave", $"askAfterVisits: 2\n{OneMember}routes:\n  - outcome: completed\n    to: detour\n");
+        var card = await NewCardAsync(sample);
+        var steps = new Elsewhere();
+
+        Assert.Equal(2, await RunAsync(sample, card, steps));
+        Assert.Equal(["weave", "weave"], steps.Ran);
+        var waiting = sample.Card(card);
+        Assert.Equal(Stage.NeedsHuman, waiting.Stage);
+        Assert.Equal("weave", waiting.Progress.Destination);
+        Assert.Equal("detour", waiting.Progress.PausedAt);
+
+        var resumed = new Elsewhere();
+        Assert.Equal(2, await RunAsync(sample, card, resumed, "One more pass"));
+        Assert.Equal(["weave"], resumed.Ran);
+        Assert.Equal("weave", sample.Card(card).Progress.Destination);
+    }
+
+    [Fact]
     public void CleanUpdatesNeverConsumeTheConflictLimit()
     {
         var board = BoardDefinition.Default.Value;
@@ -234,6 +253,8 @@ public sealed class DisabledStepTests
             Workflow.FollowRoute(card, scope, board.Steps["approve"], new("UPDATE_REQUIRED", "new base"));
             Assert.Equal("refresh", card.Stage);
             Workflow.FollowRoute(card, scope, board.Steps["refresh"], new("REFRESHED", "same change"));
+            Assert.Equal("review-refresh", card.Stage);
+            Workflow.FollowRoute(card, scope, board.Steps["review-refresh"], new("PASS", "verified"));
             Assert.Equal("approve", card.Stage);
         }
         foreach (var from in new[] { "approve", "refresh" })

@@ -27,7 +27,10 @@ public sealed class RecoveryTests(BrowserFixture browser)
             Assert.False(entry.Live);
             var before = entry.Job;
             var answer = action == "instructions" ? "Use the revised scope" : "";
-            Task<HttpStatusCode> Submit() => workspace.SubmitAsync(id, before, answer: answer, cancel: action == "cancel", interruptedAt: before.Updated);
+            Task<HttpStatusCode> Submit(DateTimeOffset? revision = null) =>
+                workspace.SubmitAsync(id, before, answer: answer, cancel: action == "cancel", interruptedAt: revision ?? before.Updated);
+            // Same card, visit, stage and available action. Only the revision is stale.
+            Assert.Equal(HttpStatusCode.Conflict, await Submit(before.Updated.AddSeconds(-1)));
             if (action == "instructions") await workspace.CheckUiAsync(browser, "--interrupted", before.Id);
             else Assert.Equal(HttpStatusCode.Accepted, await Submit());
 
@@ -39,6 +42,13 @@ public sealed class RecoveryTests(BrowserFixture browser)
                 return current.Live || current.Job.Stage == "act" ? null : current.Job;
             }, $"interrupted card to process {action}");
             Assert.Equal(HttpStatusCode.Conflict, await Submit());
+            Assert.NotEqual(before.Updated, after.Updated);
+            if (action != "cancel")
+            {
+                Assert.Equal("needs-human", after.Stage);
+                Assert.Equal("act", after.Workflow!.PausedAt);
+                Assert.StartsWith("Finish?", after.Note);
+            }
             Assert.Equal(before.Steps.Count + (action == "instructions" ? 1 : 0), after.Steps.Count);
             if (action == "instructions")
             {
@@ -130,6 +140,23 @@ public sealed class RecoveryTests(BrowserFixture browser)
         await Expect(page.Locator("#reply-text")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("diagnose why it took so long"));
 
         await BrowserLayout.CheckAsync(page, $"failed card conversation (system preference {(dark ? "dark" : "light")})", allSizes: true);
+
+        // A metadata refresh replaces the concurrency token, but the reply still addresses this attempt.
+        await page.Locator("#reply-text").FillAsync("Keep these instructions");
+        await page.EvaluateAsync("""
+            () => {
+                const {repo, job} = findOpen()
+                setUpReply(repo, {...job, updated: new Date(Date.parse(job.updated) + 1000).toISOString()})
+            }
+            """);
+        await Expect(page.Locator("#reply-text")).ToHaveValueAsync("Keep these instructions");
+        await page.EvaluateAsync("""
+            () => {
+                const {repo, job} = findOpen()
+                setUpReply(repo, {...job, workflow: {...job.workflow, visit: job.workflow.visit + 1}})
+            }
+            """);
+        await Expect(page.Locator("#reply-text")).ToHaveValueAsync("");
 
         // Signals highlights the failed card in red (--stop) with a clickable alert button that opens Conversation.
         await page.Locator("#drawer button[data-close]").ClickAsync();

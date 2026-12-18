@@ -172,6 +172,8 @@ public sealed class StepMember
     internal void Apply(SkillEntry entry)
     {
         var profile = entry.Profile;
+        if (Access == null && profile.Access == null && profile.AllowedTools.Count > 0)
+            throw new InvalidDataException($"Skill '{entry.Id}' on '{Id}' declares tools with unknown access. Set access: read-only or access: write on the skill or member.");
         PrimarySkillFile = entry.SkillFile;
         Observer = profile.Observer;
         Name ??= profile.Name;
@@ -399,7 +401,7 @@ internal sealed partial class BoardDefinition
     }
 
     internal static BoardDefinition LoadFiles(string folder, Action<string> checkInstructions, Func<string, SkillEntry?>? resolveSkill = null) =>
-        new Loader(folder, path => ReadText(Resolve(folder, path)), checkInstructions, resolveSkill).Load();
+        new Loader(folder, path => ReadText(Resolve(folder, path)), checkInstructions, resolveSkill).LoadWithCardTypes();
 
     /// <summary>Load the board in <paramref name="folder"/> as it would be with <paramref name="changes"/>
     /// applied: board-relative paths with their new text, or null for a file that is removed.</summary>
@@ -411,7 +413,7 @@ internal sealed partial class BoardDefinition
             CheckReference(path);
             return text ?? throw new InvalidDataException($"{folder}: {path} is removed but still used.");
         }
-        return new Loader(folder, Read, path => Read(path), SkillCatalog.Resolver(folder)).Load();
+        return new Loader(folder, Read, path => Read(path), SkillCatalog.Resolver(folder)).LoadWithCardTypes();
     }
 
 

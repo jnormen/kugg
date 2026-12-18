@@ -6,6 +6,156 @@ namespace Kugg.Tests;
 public sealed class CliSetupTests : CliTestHome
 {
     [Fact]
+    public async Task RepeatedFirstRunReportsInvalidTomlWithoutRetargetingOtherClients()
+    {
+        var json = Path.Combine(Directory.CreateDirectory(Path.Combine(Home, ".copilot")).FullName, "mcp-config.json");
+        var toml = Path.Combine(Directory.CreateDirectory(Path.Combine(Home, ".codex")).FullName, "config.toml");
+        const string existing = """{"mcpServers":{"kugg":{"type":"http","url":"https://a.example/mcp"}}}""";
+        const string broken = "[mcp_servers.kugg]\nurl = 'https://a.example/mcp'\n[other]\nkey = [";
+        File.WriteAllText(json, existing);
+        File.WriteAllText(toml, broken);
+        FactoryLauncher.Apply(Home, LauncherMode.Install);
+        var calls = new List<string>();
+        Task<(int, string)> Claude(string[] args, CancellationToken token)
+        {
+            calls.Add(string.Join(" ", args));
+            return Task.FromResult((0, ""));
+        }
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            Assert.True(KuggMcpSetup.IsSetupNeeded(Home));
+            var report = await KuggMcpSetup.RegisterClientsAsync(Home, null, TestContext.Current.CancellationToken,
+                preserveEdits: true, claude: Claude);
+            Assert.Contains("config.toml", Assert.Single(report, result => !result.Ok).Detail);
+            Assert.Equal(existing, File.ReadAllText(json));
+            Assert.Equal(broken, File.ReadAllText(toml));
+        }
+        Assert.Equal(["mcp get kugg", "mcp get kugg"], calls);
+        File.Delete(json);
+        File.WriteAllText(toml, "[mcp_servers.kugg]\nurl = 'https://a.example/mcp'\n");
+        await KuggMcpSetup.RegisterClientsAsync(Home, null, TestContext.Current.CancellationToken,
+            preserveEdits: true, claude: Claude);
+        Assert.Contains("https://a.example/mcp", File.ReadAllText(toml));
+        Assert.Contains("command", File.ReadAllText(json));
+    }
+
+    [Theory]
+    [InlineData(true, "[mcp_servers.kugg]\nurl = \"https://a.example/mcp\"\nbearer_token_env_var = \"DUMMY_A\"\n")]
+    [InlineData(true, "[mcp_servers.kugg]\nurl = 'https://a.example/mcp'\n[other]\nkey = 1\n[mcp_servers.'kugg'.env_http_headers]\nAuthorization = 'DUMMY_A'\n")]
+    [InlineData(true, "[mcp_servers.kugg]\nurl = 'https://a.example/mcp'\ncustom_oauth_client_secret = 'DUMMY_A'\n")]
+    [InlineData(false, """{"mcpServers":{"kugg":{"type":"http","url":"https://a.example/mcp","headers":{"Authorization":"DUMMY_A"}}}}""")]
+    [InlineData(false, """{"mcpServers":{"kugg":{"type":"http","url":"https://a.example/mcp","customApiKey":"DUMMY_A"}}}""")]
+    public void RegistrationDoesNotMoveCredentialsToAnotherEndpointOrThroughStdio(bool codex, string existing)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Home, codex ? ".codex" : ".copilot"));
+        var path = Path.Combine(folder.FullName, codex ? "config.toml" : "mcp-config.json");
+        File.WriteAllText(path, existing);
+        SetupEntryResult Register(string? url) => codex
+            ? KuggMcpSetup.RegisterCodex(Home, url)
+            : KuggMcpSetup.RegisterCopilot(Home, url);
+
+        Assert.True(Register("https://a.example/").Ok);
+        var settings = File.ReadAllText(path);
+        Assert.Contains("DUMMY_A", settings);
+        Assert.Contains("https://a.example/mcp", settings);
+        foreach (var target in new string?[] { "https://b.example", null, "https://a.example/other" })
+        {
+            var result = Register(target);
+            Assert.False(result.Ok);
+            Assert.Contains("kugg", result.Detail);
+            Assert.DoesNotContain("DUMMY_A", result.Detail);
+            Assert.Equal(settings, File.ReadAllText(path));
+        }
+    }
+
+    [Fact]
+    public void SwitchingEndpointsKeepsClientPreferencesOfDifferentTypes()
+    {
+        var toml = Path.Combine(Directory.CreateDirectory(Path.Combine(Home, ".codex")).FullName, "config.toml");
+        File.WriteAllText(toml, "[mcp_servers.kugg]\nurl = 'https://a.example/mcp'\nlabel = 'local'\nenabled = false\n[mcp_servers.kugg.display]\ncolor = 'blue'\n");
+        var json = Path.Combine(Directory.CreateDirectory(Path.Combine(Home, ".copilot")).FullName, "mcp-config.json");
+        File.WriteAllText(json, """{"mcpServers":{"kugg":{"type":"http","url":"https://a.example/mcp","label":"local","enabled":false,"display":{"color":"blue"}}}}""");
+        Assert.True(KuggMcpSetup.RegisterCodex(Home, "https://b.example").Ok);
+        Assert.True(KuggMcpSetup.RegisterCopilot(Home, "https://b.example").Ok);
+        var text = File.ReadAllText(toml);
+        Assert.Contains("https://b.example/mcp", text);
+        Assert.Contains("label = 'local'\nenabled = false\n[mcp_servers.kugg.display]\ncolor = 'blue'", text);
+        using var config = JsonDocument.Parse(File.ReadAllText(json));
+        var server = config.RootElement.GetProperty("mcpServers").GetProperty("kugg");
+        Assert.Equal("https://b.example/mcp", server.GetProperty("url").GetString());
+        Assert.Equal("local", server.GetProperty("label").GetString());
+        Assert.False(server.GetProperty("enabled").GetBoolean());
+        Assert.Equal("blue", server.GetProperty("display").GetProperty("color").GetString());
+    }
+
+    [Fact]
+    public void StdioCannotActivateCredentialsInASeparateCodexTableByAddingAUrl()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Home, ".codex"));
+        var path = Path.Combine(folder.FullName, "config.toml");
+        const string existing = "[mcp_servers.kugg]\ncommand = \"kugg\"\nargs = [\"mcp\"]\n[mcp_servers.kugg.http_headers]\nAuthorization = 'DUMMY_A'\n";
+        File.WriteAllText(path, existing);
+        Assert.False(KuggMcpSetup.RegisterCodex(Home, "https://b.example").Ok);
+        Assert.Equal(existing, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task RegistrationTimeoutIsDistinctFromCancellingTheEntireSetup()
+    {
+        string[] args = ["-NoProfile", "-NonInteractive", "-Command", "Start-Sleep -Seconds 30"];
+        var ct = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<TimeoutException>(() =>
+            KuggMcpSetup.RunCliAsync("pwsh", args, ct, TimeSpan.FromMilliseconds(100)));
+        using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            KuggMcpSetup.RunCliAsync("pwsh", args, cancelled.Token));
+    }
+
+    [Fact]
+    public void TransportKeysInMultilineNotesAreData()
+    {
+        var path = Path.Combine(Directory.CreateDirectory(Path.Combine(Home, ".codex")).FullName, "config.toml");
+        const string notes = "notes = \"\"\"\ncommand = 'documented example'\nurl = 'example'\n\"\"\"\n";
+        File.WriteAllText(path, "[mcp_servers.kugg]\ncommand = 'kugg'\nargs = ['mcp']\n" + notes);
+        Assert.True(KuggMcpSetup.RegisterCodex(Home, "https://example.test").Ok);
+        var result = File.ReadAllText(path);
+        Assert.Contains(notes, result);
+        Assert.Contains("https://example.test/mcp", result);
+        Assert.DoesNotContain("command = 'kugg'", result);
+    }
+
+    [Fact]
+    public void UnsupportedMultilineTransportLeavesOriginalCodexConfigurationUntouched()
+    {
+        var path = Path.Combine(Directory.CreateDirectory(Path.Combine(Home, ".codex")).FullName, "config.toml");
+        const string existing = "[mcp_servers.kugg]\ncommand = \"kugg\"\nargs = [\n  \"mcp\"\n]\nenabled = false\n";
+        File.WriteAllText(path, existing);
+        Assert.False(KuggMcpSetup.RegisterCodex(Home, "https://example.test").Ok);
+        Assert.Equal(existing, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void RegistrationPreservesCustomKeysAndNarrowToolAccessWithinKugg()
+    {
+        var toml = Path.Combine(Directory.CreateDirectory(Path.Combine(Home, ".codex")).FullName, "config.toml");
+        File.WriteAllText(toml, "[mcp_servers.kugg]\ncommand = \"kugg\"\nargs = [\"mcp\"]\nenabled = false\n# custom\nstartup_timeout_sec = 41\n");
+        var json = Path.Combine(Directory.CreateDirectory(Path.Combine(Home, ".copilot")).FullName, "mcp-config.json");
+        File.WriteAllText(json, """{"mcpServers":{"kugg":{"type":"local","command":"kugg","tools":["list_boards"],"custom":47}}}""");
+        Assert.True(KuggMcpSetup.RegisterCodex(Home, "https://example.test").Ok);
+        Assert.True(KuggMcpSetup.RegisterCopilot(Home, "https://example.test").Ok);
+        var settings = File.ReadAllText(toml);
+        Assert.Contains("enabled = false", settings);
+        Assert.Contains("startup_timeout_sec = 41", settings);
+        Assert.DoesNotContain("command =", settings);
+        using var config = JsonDocument.Parse(File.ReadAllText(json));
+        var entry = config.RootElement.GetProperty("mcpServers").GetProperty("kugg");
+        Assert.Equal(47, entry.GetProperty("custom").GetInt32());
+        Assert.Equal("list_boards", Assert.Single(entry.GetProperty("tools").EnumerateArray()).GetString());
+        Assert.False(entry.TryGetProperty("command", out _));
+    }
+
+    [Fact]
     public void FirstRunInstallsMissingLaunchersWithoutReplacingUnrecognizedInstructions()
     {
         var existing = Directory.CreateDirectory(Path.Combine(Home, ".agents", "skills", "factory"));

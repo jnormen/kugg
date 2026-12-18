@@ -49,6 +49,16 @@ public sealed record RepoProfile(
 
     public bool HasFrontend => HasBlazor || Frontends.Count > 0;
 
+    // Board installation only needs one bit. Stop at the first positive match.
+    internal static bool ContainsFrontend(string root) => Walk(root, maxDepth: 6).Any(path =>
+        path.EndsWith(".razor", StringComparison.OrdinalIgnoreCase) ||
+        path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) && UsesBlazor(File.ReadAllText(path)) ||
+        Path.GetFileName(path).Equals("package.json", StringComparison.OrdinalIgnoreCase) && ReadFrontend(root, path) != null);
+
+    private static bool UsesBlazor(string text) =>
+        text.Contains("Microsoft.NET.Sdk.BlazorWebAssembly", StringComparison.OrdinalIgnoreCase) ||
+        text.Contains("Microsoft.AspNetCore.Components", StringComparison.OrdinalIgnoreCase);
+
     public static RepoProfile Inspect(string root)
     {
         var files = Walk(root, maxDepth: 6).ToList();
@@ -73,8 +83,7 @@ public sealed record RepoProfile(
 
             hasAspire |= text.Contains("Aspire.AppHost.Sdk", StringComparison.OrdinalIgnoreCase)
                 || text.Contains("Aspire.Hosting.AppHost", StringComparison.OrdinalIgnoreCase);
-            hasBlazor |= text.Contains("Microsoft.NET.Sdk.BlazorWebAssembly", StringComparison.OrdinalIgnoreCase)
-                || text.Contains("Microsoft.AspNetCore.Components", StringComparison.OrdinalIgnoreCase);
+            hasBlazor |= UsesBlazor(text);
 
             var found = TestFrameworksIn(text);
             if (found.Count > 0 || text.Contains("<IsTestProject>true</IsTestProject>", StringComparison.OrdinalIgnoreCase))

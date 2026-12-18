@@ -18,7 +18,7 @@ internal static class CardStore
     }
     // A moved card stays in its original store. Its qualified reference is unique even
     // when two workspaces allocated the same job number and slug independently.
-    internal static (string Home, Card Job)? FindCard(string repo, string current, string reference)
+    internal static (string Home, Card Job)? FindCard(string repo, string current, string reference, bool followMoves = false)
     {
         var separator = reference.LastIndexOf('~');
         var id = separator < 0 ? reference : reference[..separator];
@@ -28,7 +28,9 @@ internal static class CardStore
         {
             if (!BoardDefinition.IsId(home)) continue;
             var job = Runtime(repo, home).Board.Find(id);
-            if (job == null || (job.Workflow?.CurrentWorkspace ?? home) != current) continue;
+            if (job == null) continue;
+            if (followMoves && (separator >= 0 || home == current)) return (home, job);
+            if ((job.Workflow?.CurrentWorkspace ?? home) != current) continue;
             if (separator < 0 && home == current) return (home, job);
             if (found != null)
                 throw new InvalidOperationException($"Several cards match '{id}'. Use {id}~<origin-workspace> from the dashboard.");
@@ -95,11 +97,31 @@ internal static class CardStore
                     return;
                 }
                 current.StopRuns();
-                current.Assignment = null;
-                current.Log($"{Card.StoppedByOwnerText} in {current.Stage} (previous runner unavailable)");
+                current.Assignment = StoppedAssignment(store, current.Assignment);
+                current.RecordOwnerStop(" (previous runner unavailable)");
             });
             return true;
         }
+    }
+
+    internal static string DeliveryPath(BoardRuntime store, string id) =>
+        ConfinedFile.ResolveTarget(store.StateDirectory, $"delivery-{id}.json")
+        ?? throw new InvalidDataException("Invalid delivery path.");
+
+    internal static string PreparedPath(BoardRuntime store, string id) =>
+        ConfinedFile.ResolveTarget(store.StateDirectory, $"publish-{id}.json")
+        ?? throw new InvalidDataException("Invalid publication path.");
+
+    internal static StepLease? StoppedAssignment(BoardRuntime store, StepLease? grant)
+    {
+        if (grant == null) return null;
+        var journal = grant.DeliveryLeaseId ?? (File.Exists(DeliveryPath(store, grant.Id)) ? grant.LeaseId : null);
+        if (journal == null && !grant.PublicationPending && !File.Exists(PreparedPath(store, grant.Id))) return null;
+        return grant with
+        {
+            LeaseId = null, Expires = null, RunnerId = null, RunnerName = null, CheckAfter = null,
+            PublicationPending = true, DeliveryLeaseId = journal,
+        };
     }
 
     private static bool IsLocal(string folder)
@@ -128,16 +150,12 @@ internal static class CardStore
     internal static (BoardDefinition Definition, string Version) Destination(string repo, Card job, string target)
     {
         if (job.BoardVersions.TryGetValue(target, out var known))
-            return (BoardDefinition.Load(BoardVersions.FolderOf(repo, target, known)), known);
+            return (BoardDefinition.Load(BoardVersions.Checked(repo, target, known)), known);
         if (!BoardFolders.List(repo).Contains(target, StringComparer.Ordinal))
             throw new InvalidDataException($"Destination board '{target}' has no board.yaml in this workspace. Restore it and resume the card.");
         var version = BoardVersions.Save(repo, target);
         return (BoardDefinition.Load(BoardVersions.FolderOf(repo, target, version)), version);
     }
-    /// <summary>The <c>config.md</c> a running card reads: the one in the workspace folder in the checkout, so a
-    /// corrected test command or time limit reaches a resumed card. The process itself (board, steps,
-    /// agents, skills) stays as the card's snapshot has it. A workspace that is gone falls back to the snapshot.</summary>
-
     /// <summary>Move the card to the board a route sent it to. It starts there with that board's
     /// definition as it is now, that board's settings and a fresh allowance.</summary>
     internal static (Card Job, BoardDefinition Definition) Transfer(BoardRuntime workspace, Card job, string from, string target)

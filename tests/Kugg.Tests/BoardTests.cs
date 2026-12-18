@@ -66,6 +66,40 @@ public sealed class BoardTests : IDisposable
     }
 
     [Fact]
+    public void ReturnedBuildCanLocateBothIndependentCorrectionsFromTheSameVisit()
+    {
+        BoardInstaller.Create(_repo, "sample");
+        var board = BoardDefinition.Load(BoardFolders.DirectoryFor(_repo, "sample"));
+        var store = CardStore.Runtime(_repo, "sample");
+        var review = board.Steps["review-change"];
+        var job = new Card
+        {
+            Id = "001", Title = "Totals", Worktree = _repo, Base = "main", Branch = "totals",
+            Stage = review.Id, Workflow = new() { Workspace = "sample", Visit = 4 }
+        };
+        var previous = Directory.CreateDirectory(Path.Combine(store.JobDirectory(job.Id), "visit-4")).FullName;
+        var reports = review.Agents.Select(member => new MemberReport(member.Id, "CHANGES",
+            member.Skill == "review/repository-health" ? "H7: Clarify units." : "T3: Reproduce rounding.")).ToList();
+        foreach (var report in reports)
+        {
+            File.WriteAllText(Path.Combine(previous, report.Id + ".md"), report.Text);
+            StepDelivery.SaveReceipt(Path.Combine(previous, report.Id + StepDelivery.ReceiptFile), report);
+        }
+
+        Workflow.FollowRoute(job, new(board, "sample", new HashSet<string>()), review, Workflow.Decide(review, reports));
+        Assert.Equal("build", job.Stage);
+        var build = board.Steps[job.Stage];
+        var visit = Directory.CreateDirectory(Path.Combine(store.JobDirectory(job.Id), $"visit-{job.Progress.Visit}")).FullName;
+        var builder = new StepPromptBuilder(store, new(TimeSpan.FromMinutes(1), () => store.ConfigPath, MissingModels.Default), []);
+        var assignment = builder.WritePrompt(new(board, job, build, Assert.Single(build.Agents), visit), null);
+        var history = Assert.Single(File.ReadLines(assignment.File), line => line.Contains(previous.Replace('\\', '/')));
+        Assert.Contains("general", history);
+        Assert.Contains("health", history);
+        Assert.DoesNotContain("./instructions/review-health.md", assignment.Sources);
+        Assert.Contains("./skills/workflow/build/SKILL.md", assignment.Sources);
+    }
+
+    [Fact]
     public void CardTitleLimitCountsVisibleCharactersInTheReport()
     {
         var type = new CardTypeDefinition { Fields = [new() { Id = "title", Label = "عنوان", FillAt = "work", Writer = "agent" }] };

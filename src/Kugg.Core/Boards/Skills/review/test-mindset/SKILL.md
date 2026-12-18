@@ -8,6 +8,10 @@ tools: Read, Grep, Glob
 # Test review
 
 Pair every acceptance criterion with an observable result and the assertion that checks it. Mentally restore the old behaviour. If the test would still pass, identify the missing assertion.
+Trace one realistic wrong value from the production writer through the public entry to the
+assertion. Identify which assertion rejects it and which correct case passes. Check the evidence
+for both outcomes. A fixture that supplies data the real writer omits can hide the defect.
+Describe a discriminating control when evidence is missing. Label a predicted result as a prediction.
 Check whether the fixture bypasses the relevant code or shares state across cases. For timing-sensitive work prefer a signal of completion over elapsed time. Include a realistic cancellation, empty result or failed write where the change makes it relevant. Distinguish tests you inspected from tests that ran.
 
 For bug fixes compare the original failing case, the diff and the agreed contract. Request changes if the test was made to fit faulty output, including snapshot refreshes, relaxed tolerances, changed inputs or mocks, retries and exclusions. Require the unchanged valid case to pass after the product fix. Accept a test correction only with an independent reason the test was wrong and evidence it still rejects faulty behaviour while accepting correct behaviour. Cite the lost check or missing evidence. Ask for clarification if the contract is ambiguous.

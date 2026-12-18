@@ -46,8 +46,7 @@ public sealed partial class CardRunner(BoardRuntime workspace, IAgentRunner agen
 
     private Card Fail(Card job, string reason)
     {
-        reportFailure($"{job.Id} failed: {reason}. Logs: {Path.Combine(workspace.JobDirectory(job.Id), StepDelivery.LogsFolder)}");
-        return workspace.Board.UpdateJob(job.Id, j =>
+        var failed = workspace.Board.UpdateJob(job.Id, j =>
         {
             if (j.Stage != Stage.Failed)
                 j.FailedAt = j.Stage;
@@ -56,5 +55,7 @@ public sealed partial class CardRunner(BoardRuntime workspace, IAgentRunner agen
             j.Note = reason;
             j.Log($"Failed in {j.FailedAt}: {reason}");
         });
+        reportFailure($"{job.Id} failed: {reason}. Logs: {Path.Combine(workspace.JobDirectory(job.Id), StepDelivery.LogsFolder)}");
+        return failed;
     }
 }

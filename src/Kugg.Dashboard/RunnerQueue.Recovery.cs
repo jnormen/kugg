@@ -62,6 +62,8 @@ internal sealed partial class RunnerQueue
         // Even under one lease, a timed-out upload can arrive after a later save.
         var current = CurrentGrant(waiting, job);
         CheckBeforeCommit(waiting);
+        if (job.DiscardUnfinishedWork)
+            throw new LeaseLostException("Confirm the requested worktree reset before saving new work.");
         if (current.RecoverySequence >= call.RecoverySequence)
             throw new LeaseLostException("Recovery upload superseded.");
         job.Assignment = current with { RecoverySequence = call.RecoverySequence };

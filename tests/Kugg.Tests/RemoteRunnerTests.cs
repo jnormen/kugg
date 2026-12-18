@@ -21,6 +21,7 @@ public sealed partial class RemoteRunnerTests
     {
         private readonly List<string> _worktrees = [];
 
+        public string? ReportPath { get; private set; }
         public string Tool => "claude";
         public Func<string, CancellationToken, Task>? OnWorktree { get; init; }
         public IReadOnlyList<string> Worktrees { get { lock (_worktrees) return [.. _worktrees]; } }
@@ -35,6 +36,7 @@ public sealed partial class RemoteRunnerTests
             }
             if (OnWorktree != null) await OnWorktree(options.WorkingDirectory, cancellationToken);
             var file = options.ReportFile ?? throw new InvalidOperationException("No report file.");
+            ReportPath = file;
             await File.WriteAllTextAsync(file, script[index].Report, cancellationToken);
             await File.WriteAllTextAsync(file + ".outcome", script[index].Outcome, cancellationToken);
             return 0;
@@ -76,6 +78,33 @@ public sealed partial class RemoteRunnerTests
     }
 
     [Fact]
+    public void FileDeltaPrioritizesDeliverablesOverLogsAndExcludesControlAliases()
+    {
+        var folder = Directory.CreateTempSubdirectory("runner-delta-");
+        try
+        {
+            foreach (var alias in new[] { "Stop.Request", "RUNNER.LOCK", ".Runner-Authorization.json" })
+            {
+                var path = Path.Combine(folder.FullName, alias);
+                File.WriteAllText(path, "control");
+                Assert.True(ConfinedFile.IsReservedCardFile(folder.FullName, path));
+            }
+            var workspace = folder.CreateSubdirectory("workspace");
+            File.WriteAllText(Path.Combine(workspace.FullName, "RUNNER.LOCK"), "ordinary user file");
+            var logs = folder.CreateSubdirectory("logs");
+            for (var i = 0; i < 6; i++)
+                using (var stream = File.Create(Path.Combine(logs.FullName, $"{i}.log"))) stream.SetLength(RunnerLimits.MaxFileBytes);
+            File.WriteAllText(Path.Combine(folder.FullName, "result.md"), "delivered");
+            var delta = RunnerFileTransfer.Changed(folder.FullName, []);
+            Assert.Equal(6, delta.Count);
+            Assert.Contains(delta, f => f.Path == "workspace/RUNNER.LOCK");
+            Assert.Contains(delta, f => f.Path == "result.md");
+            Assert.All(delta.Where(f => f.Path is not ("result.md" or "workspace/RUNNER.LOCK")), f => Assert.StartsWith("logs/", f.Path));
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
     public async Task FileDeltaCarriesRenamesAndRejectsOversizedDeliverables()
     {
         using var sample = await SampleRepository.CreateAsync(("draft", "done"));
@@ -87,6 +116,43 @@ public sealed partial class RemoteRunnerTests
         Assert.Contains(delta, f => !f.Deleted && f.Path == "new.md");
         using (var stream = File.Create(Path.Combine(folder, "artifact.bin"))) stream.SetLength(RunnerLimits.MaxFileBytes + 1);
         Assert.Contains("artifact.bin", Assert.Throws<InvalidDataException>(() => RunnerFileTransfer.Changed(folder, [])).Message);
+    }
+
+    [Fact]
+    public async Task StoppedExternalRunnerCannotShareItsWorktreeWithAReplacement()
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var token = TestContext.Current.CancellationToken;
+        await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
+        using var http = new HttpClient();
+        var card = await NewCardAsync(server, sample);
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slow = new ScriptedAgent(("Old", "completed"))
+        {
+            OnWorktree = (_, _) => { running.SetResult(); return release.Task; }
+        };
+        var first = Runner(server, slow, http).RunOnceAsync(15, token);
+        try
+        {
+            await running.Task.WaitAsync(TimeSpan.FromSeconds(15), token);
+            var args = new Dictionary<string, object?> { ["board"] = sample.BoardId, ["card"] = card };
+            var stopped = await server.Client.CallToolAsync("stop_card", args, cancellationToken: token);
+            Assert.False(stopped.IsError == true);
+            await UntilAsync(sample, card, job => job.Owner == null && job.StoppedByOwner);
+            var resumed = await server.Client.CallToolAsync("resume_card", args, cancellationToken: token);
+            Assert.False(resumed.IsError == true);
+            var replacement = new ScriptedAgent(("New", "completed"));
+            Assert.True(await Runner(server, replacement, http).RunOnceAsync(15, token));
+            Assert.Empty(replacement.Worktrees);
+            var failed = await UntilAsync(sample, card, job => job.Stage == Stage.Failed);
+            Assert.Contains("worktree", failed.Note, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await first;
+        }
     }
 
     [Fact]
@@ -132,8 +198,20 @@ public sealed partial class RemoteRunnerTests
         Assert.Equal(await Run(sample.Repo, "rev-parse HEAD"), await Run(Path.Combine(sample.Root, "origin.git"), $"rev-parse refs/heads/{card.Branch}"));
         File.WriteAllText(Path.Combine(card.Worktree, "change.txt"), "second worker");
         await Run(card.Worktree, "commit -am second");
-        var secondHead = Assert.IsType<string>(await sync.StageAsync(second, card, head, "step2", token));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => sync.PublishAsync(second, card, "step2", secondHead, token));
+        var abandoned = Guid.NewGuid();
+        var secondHead = Assert.IsType<string>(await sync.StageAsync(second, card, head, abandoned.ToString("N"), token));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sync.PublishAsync(second, card, abandoned.ToString("N"), secondHead, token));
+        var pending = $"refs/heads/kugg-pending/{abandoned:N}";
+        Assert.StartsWith(secondHead, await Run(second, $"ls-remote origin {pending}/{secondHead}"));
+        // A mismatched tip in the same assignment and a different assignment are both protected.
+        await Run(second, $"push origin {head}:{pending}/{start} {secondHead}:refs/heads/kugg-pending/other/{secondHead}");
+        await Assert.ThrowsAsync<InvalidDataException>(() => sync.RemoveAbandonedAsync(second, abandoned, "", token));
+        await sync.RemoveAbandonedAsync(second, abandoned, $"kugg-pending/{abandoned:N}/{secondHead}", token);
+        Assert.StartsWith(secondHead, await Run(second, $"ls-remote origin {pending}/{secondHead}"));
+        await sync.RemoveAbandonedAsync(second, abandoned, card.Base, token);
+        Assert.Empty(await Run(second, $"ls-remote origin {pending}/{secondHead}"));
+        Assert.StartsWith(head, await Run(second, $"ls-remote origin {pending}/{start}"));
+        Assert.StartsWith(secondHead, await Run(second, $"ls-remote origin refs/heads/kugg-pending/other/{secondHead}"));
         Assert.StartsWith(await Run(sample.Repo, "rev-parse HEAD"), await Run(second, $"ls-remote origin refs/heads/{card.Branch}"));
     }
 
@@ -212,9 +290,11 @@ public sealed partial class RemoteRunnerTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ReplacementConfirmsPublishedStepWithoutRunningTheAgentAgain(bool beforePush)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task ReplacementConfirmsPublishedStepWithoutRunningTheAgentAgain(bool beforePush, bool stop)
     {
         using var sample = await SampleRepository.CreateAsync(("work", "check"), ("check", "done"));
         var token = TestContext.Current.CancellationToken;
@@ -239,6 +319,20 @@ public sealed partial class RemoteRunnerTests
         if (beforePush) Assert.True(await first.RunOnceAsync(20, token));
         else await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first.RunOnceAsync(20, token));
         Assert.Null(sample.Card(card).PublishedHead);
+        if (stop)
+        {
+            var original = Assert.IsType<StepLease>(sample.Card(card).Assignment);
+            var args = new Dictionary<string, object?> { ["board"] = sample.BoardId, ["card"] = card };
+            var stopped = await dashboard.Client.CallToolAsync("stop_card", args, cancellationToken: token);
+            Assert.False(stopped.IsError == true);
+            var paused = await UntilAsync(sample, card, job => job.Owner == null && job.StoppedByOwner);
+            Assert.NotNull(paused.Assignment);
+            Assert.Equal(original.Id, paused.Assignment.Id);
+            Assert.Null(paused.Assignment.LeaseId);
+            args["cli"] = "claude";
+            var resumed = await dashboard.Client.CallToolAsync("take_over_card", args, cancellationToken: token);
+            Assert.False(resumed.IsError == true);
+        }
         using var http = new HttpClient();
         Assert.True(await Runner(dashboard, agent, http).RunOnceAsync(20, token));
         var job = await UntilAsync(sample, card, job => job.Stage == "check" && job.PublishedHead != null);
@@ -670,7 +764,7 @@ public sealed partial class RemoteRunnerTests
         SkillCatalog.SeedWorkspaceSkills(sample.Workspace.Folder);
         var step = Path.Combine(BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key), "steps", "work.yaml");
         File.WriteAllText(step, File.ReadAllText(step).Replace("    instructions: ./instructions/work.md",
-            "    instructions: ./instructions/work.md\n    skills: [guidelines/project-stack, workflow/test-checks, workflow/pr-feedback, workflow/pr-approve]"));
+            "    instructions: ./instructions/work.md\n    skills: [guidelines/project-stack, workflow/test-checks, workflow/pr-feedback, workflow/pr-approve, review/repository-health]"));
         await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
         var card = await NewCardAsync(dashboard, sample);
 
@@ -688,7 +782,10 @@ public sealed partial class RemoteRunnerTests
         foreach (var path in new[] { "guidelines/project-stack/detect.py", "guidelines/python/SKILL.md",
                      "guidelines/dotnet/SKILL.md", "guidelines/csharp-15/SKILL.md", "workflow/test-checks/results.py",
                      "workflow/test-checks/revision.py",
-                     "workflow/pr-feedback/review_snapshot.py", "workflow/pr-approve/evidence.py", "review/code-health/measure.py" })
+                     "workflow/pr-feedback/review_snapshot.py", "workflow/pr-approve/evidence.py", "review/code-health/measure.py",
+                     "review/repository-health/score.py", "review/repository-health/review_plan.py", "review/repository-health/health_signals.py",
+                     "review/repository-health/cohesion.py", "review/repository-health/checks.md",
+                     "review/repository-health/requirements.txt" })
         {
             var content = Convert.FromBase64String(version["skills/" + path].Content);
             Assert.Equal(File.ReadAllBytes(Path.Combine(sample.Workspace.Folder, "skills", path)), content);
@@ -1017,6 +1114,8 @@ public sealed partial class RemoteRunnerTests
         Assert.True(await sut.RunOnceAsync(20, token));
         var failed = await UntilAsync(sample, card, j => j.Stage == Stage.Failed);
         Assert.Equal(paired, failed.Recovery != null);
+        Assert.False(dashboard.Server.Queue.HasCleanupFor(new(Repositories: [failed.Repo!],
+            AcceptCleanups: true, AcceptPendingCleanup: true)));
         Assert.Contains("after 60 min", failed.Note);
         Assert.Contains("💬 Simulated timeout while checking the draft", failed.Note);
         Assert.Contains("▶ powershell: Check the draft", failed.Note);
@@ -1166,9 +1265,10 @@ public sealed partial class RemoteRunnerTests
             }
         };
         // Restart the queue with its original URL, as on a stable ingress.
-        var port = McpDashboard.FreePort();
-        await using (var before = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(10), runnerClock: clock, port: port))
+        int port;
+        await using (var before = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(10), runnerClock: clock))
         {
+            port = new Uri(before.Server.Url).Port;
             card = await NewCardAsync(before, sample, "A travelling draft");
             using var unplug = CancellationTokenSource.CreateLinkedTokenSource(token);
             var task = Worker(before, sample.Repo, firstAgent, key).RunOnceAsync(10, unplug.Token);

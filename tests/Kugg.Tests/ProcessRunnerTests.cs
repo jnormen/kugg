@@ -6,6 +6,24 @@ namespace Kugg.Tests;
 
 public sealed class ProcessRunnerTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExitedParentCannotMakeRunnerWaitIndefinitelyForInheritedPipes(bool tail)
+    {
+        var runner = new ProcessRunner();
+        var python = OperatingSystem.IsWindows() ? "python" : "python3";
+        const string args = """-c "import subprocess,sys; subprocess.Popen([sys.executable,'-c','import time; time.sleep(10)']); print('parent finished')" """;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        stop.CancelAfter(TimeSpan.FromSeconds(7));
+        var failure = await Assert.ThrowsAsync<IOException>(async () =>
+        {
+            if (tail) await runner.RunTailedAsync(python, args, null, _ => { }, stop.Token);
+            else await runner.CaptureAsync(python, args, cancellationToken: stop.Token);
+        });
+        Assert.Contains("output", failure.Message);
+    }
+
     [Fact]
     public async Task CaptureAsync_ReturnsThePrefixOfBothStreams_WhenTheChildWritesPastTheLimit()
     {

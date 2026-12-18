@@ -22,6 +22,54 @@ public sealed class BoardRemovalTests : IDisposable
         return folder;
     }
 
+    [Theory]
+    [InlineData("orchard", "orchard")]
+    [InlineData("garden", "Sample")]
+    public void ArchiveUsesTheDisplayedNameEvenWhenABoardDoesNotLoad(string broken, string displayed)
+    {
+        using var hold = Workspaces.Exclusive();
+        var orchard = Create("orchard");
+        var garden = Create("garden");
+        File.WriteAllText(Path.Combine(Workspaces.BoardFolder(Workspace, broken), "board.yaml"), "[");
+        Assert.Throws<InvalidOperationException>(() => BoardRemoval.Archive(Workspace, "orchard", displayed.ToUpperInvariant()));
+        Assert.True(Directory.Exists(orchard));
+        BoardRemoval.Archive(Workspace, "orchard", displayed);
+        Assert.False(Directory.Exists(orchard));
+        Assert.True(Directory.Exists(garden));
+    }
+
+    [Fact]
+    public void ArchiveIdentifiesPortableBoardsEvenWhenASpecIsMalformed()
+    {
+        using var hold = Workspaces.Exclusive();
+        Create("orchard");
+        Create("garden");
+        var target = Path.Combine(Workspace.Folder, "board-orchard.yaml");
+        var sibling = Path.Combine(Workspace.Folder, "board-garden.yaml");
+        File.AppendAllText(target, "---\nkind: Step\nboard: orchard\nid: a\nspec:\n  name: [\n");
+        File.AppendAllText(sibling, "---\nkind: Step\nboard: garden\nid: b\nspec:\n  name: [\n");
+        var original = File.ReadAllText(sibling);
+        Assert.ThrowsAny<YamlDotNet.Core.YamlException>(() => WorkspaceDocuments.Lint(Workspace));
+        BoardRemoval.Archive(Workspace, "orchard", "Sample");
+        Assert.False(File.Exists(target));
+        Assert.Equal(original, File.ReadAllText(sibling));
+        Assert.Equal(["garden"], Workspaces.Boards(Workspace));
+    }
+
+    [Fact]
+    public void BrokenManifestCannotHideAnIncomingRoute()
+    {
+        using var hold = Workspaces.Exclusive();
+        var orchard = Create("orchard");
+        var garden = Create("garden");
+        File.WriteAllText(Path.Combine(garden, "board.yaml"), "[");
+        File.WriteAllText(Path.Combine(garden, "steps", "work.yaml"),
+            "id: work\nname: Work\nroutes:\n  - outcome: completed\n    to: workspace/orchard\n");
+        var error = Assert.Throws<InvalidOperationException>(() => BoardRemoval.Archive(Workspace, "orchard", "Sample"));
+        Assert.Contains("handoff", error.Message);
+        Assert.True(Directory.Exists(orchard));
+    }
+
     [Fact]
     public void ArchiveKeepsSharedDocumentsAndSeparatesOldCardsAndDraftsFromAReusedId()
     {

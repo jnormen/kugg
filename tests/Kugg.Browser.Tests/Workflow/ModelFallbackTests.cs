@@ -10,7 +10,7 @@ public sealed class ModelFallbackTests
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();
         var existing = await workspace.RunAsync(workspace.Source.Id, "Reject duplicate");
-        var folder = await workspace.AddBoardAsync("neighbor");
+        var folder = await workspace.AddBoardAsync("neighbor", template: false);
         WorkflowBoards.Neighbor(folder);
         var boardId = (await workspace.BoardAsync("neighbor")).Id;
         var failed = await workspace.RunAsync(boardId, "Sequence", model: "inherited");

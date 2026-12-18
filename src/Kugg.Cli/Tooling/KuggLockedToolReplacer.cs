@@ -1,3 +1,5 @@
+using Kugg.Processes;
+
 namespace Kugg.Cli.Tooling;
 
 /// <summary>
@@ -17,6 +19,30 @@ public static class KuggLockedToolReplacer
             ".dotnet", "tools");
 
     public sealed record MovedTool(IReadOnlyList<(string From, string To)> Moves);
+
+    internal static async Task<ProcessResult> ActivateAsync(string toolsRoot, string installed, Func<Task<ProcessResult>> install)
+    {
+        // The default Ctrl+C action terminates the process without running finally.
+        // Let the installer exit or report an interruption, then finish the swap or roll back.
+        static void DeferExit(object? _, ConsoleCancelEventArgs signal) => signal.Cancel = true;
+        Console.CancelKeyPress += DeferExit;
+        try
+        {
+            var moved = MoveAside(toolsRoot, KuggUpdater.PackageId, installed, KuggUpdater.CommandName);
+            var activated = false;
+            try
+            {
+                var result = await install();
+                activated = result.Succeeded;
+                return result;
+            }
+            finally
+            {
+                if (!activated) Restore(moved);
+            }
+        }
+        finally { Console.CancelKeyPress -= DeferExit; }
+    }
 
     public static MovedTool MoveAside(string toolsRoot, string packageId, string version, string command, string staleFolder = StaleFolderName)
     {

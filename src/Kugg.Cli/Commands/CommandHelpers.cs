@@ -66,8 +66,10 @@ internal static class CommandHelpers
             return (null, null);
         }
 
-        if (candidates.Count == 1 || !console.Profile.Capabilities.Interactive || Console.IsInputRedirected)
+        if (candidates.Count == 1)
             return candidates[0];
+        if (!console.Profile.Capabilities.Interactive || Console.IsInputRedirected)
+            return Ambiguous(candidates, console);
 
         return console.Prompt(
             new SelectionPrompt<(BoardSnapshot Board, CardSnapshot Card)>()
@@ -132,11 +134,24 @@ internal static class CommandHelpers
         string cardId,
         IAnsiConsole console)
     {
-        var match = all.FirstOrDefault(entry =>
-            string.Equals(entry.Card.Job.Id, cardId, StringComparison.OrdinalIgnoreCase)
-            || entry.Card.Job.Id.StartsWith(cardId, StringComparison.OrdinalIgnoreCase));
-        if (match.Card is null)
-            KuggTheme.Error(console, $"Card [{KuggTheme.SkyHex}]{Markup.Escape(cardId)}[/] not found.");
-        return match;
+        var parts = cardId.Split(':', 2);
+        var prefix = parts[^1];
+        var matches = all.Where(entry => prefix.Length > 0
+            && (parts.Length == 1 || string.Equals(entry.Board.Id, parts[0], StringComparison.OrdinalIgnoreCase))
+            && entry.Card.Job.Id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList();
+        var exact = matches.Where(entry => entry.Card.Job.Id.Length == prefix.Length).ToList();
+        if (exact.Count > 0) matches = exact;
+        if (matches.Count == 1) return matches[0];
+        if (matches.Count > 1) return Ambiguous(matches, console);
+        KuggTheme.Error(console, $"Card [{KuggTheme.SkyHex}]{Markup.Escape(cardId)}[/] not found.");
+        return (null, null);
+    }
+
+    private static (BoardSnapshot? Board, CardSnapshot? Card) Ambiguous(
+        List<(BoardSnapshot Board, CardSnapshot Card)> matches, IAnsiConsole console)
+    {
+        var examples = string.Join(", ", matches.Take(3).Select(m => $"{m.Board.Id}:{m.Card.Job.Id}"));
+        KuggTheme.Error(console, $"Multiple cards match. Specify board-id:card-id, for example {Markup.Escape(examples)}.");
+        return (null, null);
     }
 }

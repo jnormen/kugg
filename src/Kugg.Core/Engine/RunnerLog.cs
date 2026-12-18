@@ -5,6 +5,9 @@ namespace Kugg.Engine;
 /// <summary>What a runner says while it works. Each entry's text is the line its console shows.</summary>
 internal static partial class RunnerLog
 {
+    [LoggerMessage(EventId = 19, Level = LogLevel.Warning, Message = "{Card}: could not remove the delivered runner copy.")]
+    public static partial void CopyCleanupFailed(this ILogger logger, string card, Exception exception);
+
     [LoggerMessage(EventId = 18, Level = LogLevel.Warning, Message = "{Card}: could not remove the local lease authorization file ({Reason}).")]
     public static partial void AuthorizationCleanupFailed(this ILogger logger, string card, string reason);
 

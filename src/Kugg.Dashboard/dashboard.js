@@ -1133,10 +1133,12 @@ async function refreshDrawer() {
   const people = participants(job)
   setHtml($('d-people'), `<h4>On this card</h4>
     <p>Status <strong>${esc(status)}</strong></p><p>Step <strong>${esc(job.workflow?.stepName || job.stage)}</strong></p>
+    ${job.assignment?.runnerName ? `<p>Runner <strong>${esc(job.assignment.runnerName)}</strong></p>` : ''}
+    ${entry.handoffNote ? `<p>${esc(entry.handoffNote)}</p>` : ''}
     ${people.length ? '<h4>People</h4>' : ''}${people.map(([name, role]) => `<div class="d-person">${personMark(name)}<div>${esc(name)}<small>${role}</small></div></div>`).join('')}
     <button class="report-link" id="d-history">View timeline</button>`)
   const stageCls = job.stage === 'needs-human' || stopped || waitingCli || prNeedsHuman(job) ? 'warn' : job.stage === 'failed' ? 'stop' : completedCard(job) ? 'done' : ''
-  const canCopyTakeover = !job.ended && (waitingCli || waitingForRunner(job) || (!live && job.stage !== 'needs-human'))
+  const canCopyTakeover = entry.canTakeOver ?? (!job.ended && !job.recovery && (waitingCli || waitingForRunner(job) || (!live && job.stage !== 'needs-human')))
   $('d-meta').innerHTML = [`<span class="pill ${stageCls}">${esc(job.stage === 'needs-human' ? status : prNeedsHuman(job) ? `${job.stage} · needs you` : waitingCli ? `${job.stage} · waiting for CLI` : stopped ? `${job.stage} · stopped` : job.stage)}</span>`,
     referencePill(job), peopleButton(job), job.branch ? `<span class="pill code">${esc(job.branch)}${job.base ? ` → ${esc(job.base)}` : ''}</span>` : '', agentOf(job) ? `<span class="pill">${agentOf(job)}</span>` : '',
     `<span class="pill">${ago(job.created, job.ended)}</span>`,
@@ -2098,7 +2100,7 @@ function runsTable(job, width, files = [], repo = null) {
   const rows = steps.map((s) => `<tr${stoppedByOwner(job, s) ? ' class="by-owner"' : ''}><td><span class="st ${esc(s.status)}"></span>${esc(s.step)}${
       stoppedByOwner(job, s) ? `<span class="run-stopped" title="You stopped this run">${icon('stopped')}Stopped manually</span>` : ''}${
       s.log ? `<button type="button" class="log-link" data-log="${esc(s.log)}" data-title="${esc(s.step)}">log</button>` : ''}</td>
-    <td>${esc((s.models || []).join(', ') || (s.tool === 'codex' ? 'codex default' : isToolRun(s) ? 'tool' : '—'))}</td>
+    <td>${esc((s.models || []).join(', ') || (isToolRun(s) ? 'tool' : s.tool ? s.tool + ' default' : '—'))}</td>
     ${s.tokensReported ? `<td>${n(s.inputTokens)}</td><td>${n(s.outputTokens)}</td><td>${n(s.cacheReadTokens)} / ${n(s.cacheWriteTokens)}</td><td>${n(s.thinkingTokens)}</td><td>${esc(s.turns ?? '—')}</td>` : na(s)}
     <td>${cost(s)}</td><td>${time(s)}</td></tr>`).join('')
   const reported = steps.filter((s) => s.tokensReported)
@@ -2146,7 +2148,7 @@ const replyForm = $('reply-home').content.firstElementChild
 const R = id => replyForm.querySelector('#' + id)
 const replyShown = () => !!replyTarget && replyForm.isConnected
 // What the server is told about the question: the form keeps the card's title and actions for itself.
-const replyRequest = ({title, actions, ...target}) => target
+const replyRequest = ({title, actions, interruption, ...target}) => target
 // How each answer action looks and what it tells the owner. Advice has its own part of the form.
 const REPLY_ACTIONS = {
   answer: {icon: 'send', tone: ' primary', hint: 'Sends your answer. The card continues.'},
@@ -2235,7 +2237,12 @@ function setUpReply(repo, job) {
   const interrupted = job.stage !== 'needs-human'
   const target = {workspace:repo.id, job:job.id, visit:job.workflow.visit}
   if (interrupted) target.interruptedAt = job.updated
-  const same = replyTarget && JSON.stringify({...replyTarget, title: undefined, actions: undefined}) === JSON.stringify(target)
+  // interruptedAt guards the write on the server. An update to the same failed attempt
+  // changes that token without changing what the owner is writing instructions for.
+  const interruption = interrupted && JSON.stringify([job.stage, job.failedAt, job.note, job.steps?.length, job.steps?.at(-1)?.started])
+  const same = replyTarget && replyTarget.workspace === repo.id && replyTarget.job === job.id
+    && replyTarget.visit === target.visit && replyTarget.interruption === interruption
+  if (same && interrupted) replyTarget.interruptedAt = job.updated
   const repositoryQuestion = !!job.awaitingRepositoryAt && !interrupted
   const repositories = repositoryQuestion ? repo.repositories || [] : null
   // Label the two choices on a visual approval explicitly. Ordinary questions still take an answer.
@@ -2266,7 +2273,7 @@ function setUpReply(repo, job) {
     replySending = replyAsking = false
     R('reply-advice').innerHTML = ''
     loadConsultants(repo.id, job.actions.some(a => a.id === 'consult'))
-    replyTarget = {...target, title: job.title, actions}
+    replyTarget = {...target, title: job.title, actions, interruption}
     FactoryRunners.offer(repo, job, replyTarget)
   } else replyTarget.actions = actions
   const picker = R('reply-repo'), previous = same ? picker.value : ''
@@ -2441,7 +2448,7 @@ replyForm.onsubmit = async (event) => {
     field.focus()
     return
   }
-  const target = replyTarget
+  const target = replyTarget, interruptedAt = target.interruptedAt
   if (runner && (!await confirmAction({title: 'Resume on this runner?', icon: 'resume', tone: 'primary',
     yes: 'Resume', no: 'Cancel', html: '<p><b>' + esc(R('runner-choice').selectedOptions[0].textContent) + '</b></p><p>'
       + esc(R('runner-note').textContent) + '</p><p>If this runner goes offline before starting, stop the run to choose again.</p>'}) || target !== replyTarget)) return
@@ -2453,6 +2460,7 @@ replyForm.onsubmit = async (event) => {
     html: `<p><b>#${esc(target.job.split('-')[0])} · ${esc(target.title)}</b></p>
       <ul><li>Uncommitted changes and untracked files in the runner worktree are removed. A saved recovery point will also be deleted.</li><li>Already committed work on the card branch stays intact, and the step starts clean.</li>${
       answer ? '<li>Your instructions will be sent with the retry.</li>' : ''}</ul>`})) return
+  if (target !== replyTarget || target.interruptedAt !== interruptedAt) return
   replySending = true
   lockReply()
   try {
@@ -2623,7 +2631,7 @@ async function conversationHtml(repo, job, files, live) {
     const what = askedAgain ? 'asked' : waitingCli ? 'waits for a CLI' : job.stage === 'failed' ? 'failed' : 'stopped'
     const body = askedAgain ? asked('again', job.note, false)
       : waitingCli
-        ? `<p>Paste this command into your CLI (Claude Code, Copilot CLI or Codex) to start the card. Use a matching checkout to supply a missing repository, or choose one when asked.</p><pre class="cli-cmd"><code>${esc(takeoverCommand(repo.id, job.id))}</code></pre><div class="cli-cmd-actions">${copyCliButton(repo.id, job.id, true)}</div>`
+        ? `<p>Paste this command into your MCP client to start the card. Use a matching checkout to supply a missing repository, or choose one when asked.</p><pre class="cli-cmd"><code>${esc(takeoverCommand(repo.id, job.id))}</code></pre><div class="cli-cmd-actions">${copyCliButton(repo.id, job.id, true)}</div>`
       : interruptedNoteHtml(job, interruptedRunFor(job, visit))
     const tone = askedAgain ? 'ask' : waitingCli ? '' : job.stage === 'failed' ? 'stop' : 'halt'
     posts.push({at: when, html: visitHtml(tone, `${who(visit, step.name)}${what} · visit ${visit} · ${cvTime(when)}</small>`,
@@ -2785,7 +2793,7 @@ document.addEventListener('click', async (e) => {
   const log = e.target.closest('[data-log]')
   if (log && open) return openRunLog(log, open.repo, open.job, log.dataset.log, log.dataset.title)
   if (e.target.closest('[data-review-close]')) return closeReview()
-  const review = e.target.closest('[data-review]')
+  const review = e.target.closest('[data-review][data-repo][data-job]')
   if (review) { e.stopPropagation(); return openReview(review.dataset.repo, review.dataset.job, review) }
   const jump = e.target.closest('[data-jump]')
   if (jump) { const target = document.getElementById(jump.dataset.jump); if (target) { target.open = true; target.scrollIntoView({ block: 'start' }) } return }
@@ -2806,7 +2814,7 @@ document.addEventListener('click', async (e) => {
     const card = shortcut.closest('article.card')
     if (card) return openDrawer(card.dataset.repo, card.dataset.job, shortcut, null, shortcut.dataset.cardTab)
   }
-  const opener = e.target.closest('.alert, .a-item[data-job], .card')
+  const opener = e.target.closest(':is(.alert, .a-item, .card)[data-repo][data-job]')
   if (opener?.matches('.card') && opener.closest('#board, #unplaced')) { boardFocus = { repo: opener.dataset.repo, job: opener.dataset.job }; render() }
   if (opener && !opener.closest('.drawer')) {
     const button = opener.querySelector('.open-btn') || opener

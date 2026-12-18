@@ -10,6 +10,56 @@ namespace Kugg.Tests;
 public sealed class CliBridgeTests : CliTestHome
 {
     [Fact]
+    public async Task ToolCallsAreNeverReplayedAfterAnUncertainDelivery()
+    {
+        var calls = 0;
+        using var http = new HttpClient(new StubHttpHandler(_ =>
+        {
+            calls++;
+            throw new HttpRequestException("lost acknowledgement");
+        }));
+        var bridge = new McpStdioBridge(() => "http://127.0.0.1:5171/", (_, _) => Task.FromResult(true), http);
+        var response = await bridge.ForwardMessageAsync("""{"id":7,"method":"tools/call","params":{"name":"create_card"}}""",
+            TextWriter.Null, TestContext.Current.CancellationToken);
+        Assert.Single(response);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task BridgeContinuesAfterTimeoutAndForwardsPingAndCancellationDuringAToolCall()
+    {
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var http = new HttpClient(new StubHttpHandler(async (request, token) =>
+        {
+            var body = await request.Content!.ReadAsStringAsync(token);
+            if (body.Contains("tools/list")) throw new TaskCanceledException("timeout");
+            if (body.Contains("notifications/cancelled"))
+            {
+                cancelled.SetResult();
+                return new HttpResponseMessage(HttpStatusCode.Accepted);
+            }
+            if (body.Contains("ping")) ping.SetResult();
+            if (body.Contains("tools/call"))
+                await Task.WhenAll(ping.Task, cancelled.Task).WaitAsync(TimeSpan.FromSeconds(4), token);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
+        }));
+        var bridge = new McpStdioBridge(() => "https://example.test/", (_, _) => Task.FromResult(true), http);
+        using var output = new StringWriter();
+        await bridge.RunAsync(new StringReader("""
+            {"id":1,"method":"tools/list"}
+            {"id":2,"method":"tools/call","params":{"name":"wait_card"}}
+            {"id":3,"method":"ping"}
+            {"method":"notifications/cancelled","params":{"requestId":2}}
+            """), output, TextWriter.Null, TestContext.Current.CancellationToken);
+        var messages = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => JsonDocument.Parse(line).RootElement).ToDictionary(m => m.GetProperty("id").GetInt32());
+        Assert.True(messages[1].TryGetProperty("error", out _));
+        Assert.Equal("tools/call", messages[2].GetProperty("method").GetString());
+        Assert.Equal("ping", messages[3].GetProperty("method").GetString());
+    }
+
+    [Fact]
     public async Task Mcp_stdio_bridge_autostarts_local_server_parses_sse_and_retries_on_disconnect()
     {
         var startCalls = 0;
@@ -124,14 +174,33 @@ public sealed class CliBridgeTests : CliTestHome
         Assert.Contains("kugg connect local", doc.RootElement.GetProperty("error").GetProperty("message").GetString());
     }
 
+    private const string MultiLineSse = "event: message\ndata: {\"jsonrpc\":\"2.0\",\ndata: \"id\":9,\"result\":{\"ok\":true}}\n\n";
+
     [Fact]
     public void EventStreamJoinsMultilineJson()
     {
-        var multiLineSse = "event: message\ndata: {\"jsonrpc\":\"2.0\",\ndata: \"id\":9,\"result\":{\"ok\":true}}\n\n";
-        var extracted = SseJsonParser.ExtractJsonLines(multiLineSse);
+        var extracted = SseJsonParser.ExtractJsonLines(MultiLineSse);
         Assert.Single(extracted);
         using var doc = JsonDocument.Parse(extracted[0]);
         Assert.Equal(9, doc.RootElement.GetProperty("id").GetInt32());
+    }
+
+    [Fact]
+    public async Task OneMultilineEventWritesOneCompleteJsonResponseToStdout()
+    {
+        using var http = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(MultiLineSse, Encoding.UTF8, "text/event-stream")
+        }));
+        var bridge = new McpStdioBridge(() => "https://example.test", (_, _) => Task.FromResult(true), http);
+        using var output = new StringWriter();
+        await bridge.RunAsync(new StringReader("""{"id":9,"method":"tools/call"}"""), output,
+            TextWriter.Null, TestContext.Current.CancellationToken);
+        using var lines = new StringReader(output.ToString());
+        using var json = JsonDocument.Parse(lines.ReadLine()!);
+        Assert.Equal(9, json.RootElement.GetProperty("id").GetInt32());
+        Assert.True(json.RootElement.GetProperty("result").GetProperty("ok").GetBoolean());
+        Assert.Null(lines.ReadLine());
     }
 
     [Fact]

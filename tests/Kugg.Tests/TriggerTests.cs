@@ -19,6 +19,35 @@ public sealed class TriggerTests : IDisposable
     private string Folder => BoardFolders.DirectoryFor(_repo, Key);
     private string Column(string id) => Path.Combine(Folder, "columns", id + ".yaml");
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void LintChecksBindingsAcrossBoardFormats(bool exportFirst, bool exportSecond)
+    {
+        using var hold = Workspaces.Exclusive();
+        var ws = WorkspaceRepos.Join(_repo);
+        using var errors = new StringWriter();
+        int Lint() => Cli.Commands.LintCommand.Check(ws.Folder, TextWriter.Null, errors);
+        void Link(string key, bool export)
+        {
+            var folder = TestWorkspace.CreateEmptyBoard(_repo, ws, key);
+            File.AppendAllText(Path.Combine(folder, "columns", "work.yaml"), "\ntriggers: [{trigger: delivery}]\n");
+            if (export) WorkspaceDocuments.Export(ws, key);
+        }
+
+        Link(Key, exportFirst);
+        Assert.Equal(1, Lint());
+        Assert.Contains("Unknown workspace trigger 'delivery'", errors.ToString());
+        ConnectionStore.Read(ws).Save(new("Connection", "farm", new("Harvest", "azure-devops", "Work", Organization: "farm")), null);
+        ConnectionStore.Read(ws).SaveTrigger(new("Trigger", "delivery", new("Delivery", "polling", "farm", "5m")), null);
+        Assert.Equal(0, Lint());
+        Link("orchard", exportSecond);
+        Assert.Equal(1, Lint());
+        Assert.Contains("already has a receiving column", errors.ToString());
+    }
+
     private string Board()
     {
         BoardInstaller.Create(_repo, Key);
@@ -167,8 +196,8 @@ public sealed class TriggerTests : IDisposable
         intake.Triggers = [];
 
         // Act
-        sut.Save(opened.Base, model);
-        sut.Publish();
+        var saved = sut.Save(opened.Base, model);
+        sut.Publish(saved.Base);
 
         // Assert
         Assert.EndsWith("triggers: [mcp, dashboard]\n", File.ReadAllText(Column("spec")));

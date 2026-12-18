@@ -8,6 +8,9 @@ internal sealed class PostgresStorage : ISharedStorage, IDisposable
 {
     private readonly NpgsqlDataSource _pool;
     private readonly PooledDbContextFactory<CardDatabase> _contexts;
+    // The database releases its advisory lock at commit. Keep a second opener
+    // from racing the removal of the local receipt immediately afterwards.
+    internal Lock ArchiveGate { get; } = new();
 
     private PostgresStorage(string connection)
     {
@@ -40,12 +43,21 @@ internal sealed class PostgresStorage : ISharedStorage, IDisposable
         using var db = storage.Connect();
         db.VerifyInstallation();
         foreach (var key in db.Entries.Where(e => !e.Receipt).Select(e => new { e.Workspace, e.Board }).Distinct().ToList())
-            foreach (var job in storage.Open(key.Workspace, key.Board).Read().Jobs)
+            foreach (var job in new PostgresBoard(storage, key.Workspace, key.Board).Read().Jobs)
                 yield return (key.Workspace, key.Board, job);
     }
 
     internal CardDatabase Connect() => _contexts.CreateDbContext();
-    public IBoardStorage Open(string workspace, string board) => new PostgresBoard(this, workspace, board);
+    public IBoardStorage Open(string workspace, string board)
+    {
+        var store = new PostgresBoard(this, workspace, board);
+        try { store.ResumeArchive(); }
+        catch (NpgsqlException error)
+        {
+            throw new InvalidDataException($"Cannot finish the archive for {workspace}/{board}. Check PostgreSQL and reopen the board.", error);
+        }
+        return store;
+    }
 
     // One pending invalidation per board. A second commit changes the token, so the
     // acknowledgement of a prior send cannot swallow the newer state.

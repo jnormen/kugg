@@ -17,6 +17,7 @@ internal sealed record CardAction(string Id, string Label)
         if (job.Ended != null || job.Workflow == null) return [];
         // A consultation leaves the card waiting: it keeps what it offers, and the consultation can be stopped.
         if (live && !Consulting(job)) return [Stop];
+        if (job.Assignment?.PublicationPending == true) return [Resume];
         if (job.AwaitingTakeover) return [Cancel];
         if (job.Stage == Stage.NeedsHuman)
         {

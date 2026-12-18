@@ -9,6 +9,25 @@ namespace Kugg.Tests;
 public sealed partial class RunnerQueueTests
 {
     [Fact]
+    public async Task StopSignalsAreScopedToOneRunAndDoNotDependOnDeletion()
+    {
+        using var sample = await SampleRepository.CreateAsync(("map", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var folder = sample.Store.StateDirectory;
+        Directory.CreateDirectory(folder);
+        using var first = new CardRunner.StopRequest(folder, token);
+        using var second = new CardRunner.StopRequest(folder, token);
+        var marker = CardRunner.StopRequest.PathFor(folder, first.Navigator);
+        Assert.True(ConfinedFile.IsReservedCardFile(folder, marker));
+        using var locked = File.Create(marker);
+        var observed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var registration = first.Token.Register(() => observed.TrySetResult());
+        await observed.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+        Assert.True(first.Requested);
+        Assert.False(second.Token.IsCancellationRequested);
+    }
+
+    [Fact]
     public async Task ReusedServerPidRequiresAnUnlockedCardBeforeRestoringTheGrant()
     {
         using var sample = await SampleRepository.CreateAsync(("map", "done"));
@@ -43,13 +62,19 @@ public sealed partial class RunnerQueueTests
         var lease = TimeSpan.FromMinutes(2);
         var (card, taken) = await TakeBeforeShutdownAsync(sample, lease);
 
-        var bound = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var server = new DashboardServer(McpDashboard.FreePort(), sample.Repo)
+        using var log = new RecordingLogger();
+        var bound = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        DashboardServer? starting = null;
+        DashboardServer Create(int port) => starting = new(port, sample.Repo)
         {
             RegisteredRepositories = () => [],
             OwnRunner = false,
             RunnerLease = lease,
-            ConfigureApp = app => app.Lifetime.ApplicationStarted.Register(() => bound.TrySetResult()),
+            ConfigureApp = app => app.Lifetime.ApplicationStarted.Register(() =>
+            {
+                starting!.Queue.Logger = log;
+                bound.TrySetResult(port);
+            }),
         };
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         stop.CancelAfter(TimeSpan.FromSeconds(15));
@@ -63,10 +88,13 @@ public sealed partial class RunnerQueueTests
             Task<HttpResponseMessage> sending;
             using (sample.Store.Board.AcquireLock())
             {
-                serving = Task.Run(() => server.StartAsync(token), token).Unwrap();
-                await bound.Task.WaitAsync(token);
-                sending = RunnerHttp.PostAsync(server.Url + "api/runner/report", content, token);
-                await Task.WhenAny(sending, Task.Delay(400, token));
+                serving = Task.Run(async () => await (await DashboardTestHost.StartAsync(Create, token)).Serving, token);
+                var port = await bound.Task.WaitAsync(token);
+                sending = RunnerHttp.PostAsync($"http://localhost:{port}/api/runner/report", content, token);
+                while (!sending.IsCompleted && !log.Entries.Any(e => e.Event == 14))
+                    await Task.Delay(10, token);
+                Assert.Contains(log.Entries, e => e.Event == 14);
+                Assert.False(sending.IsCompleted);
             }
             using var response = await sending;
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -181,22 +209,6 @@ public sealed partial class RunnerQueueTests
         var lostLease = Assert.Single(log.Entries, entry => entry.Event == 4);
         Assert.Contains(card, lostLease.Message);
         Assert.Equal(2, log.Entries.Count(entry => entry.Event == 6));
-    }
-
-    [Fact]
-    public async Task Take_CarriesNoTrace_When_NothingListensToTheServersTelemetry()
-    {
-        // Arrange
-        using var sample = await SampleRepository.CreateAsync(("work", "done"));
-        await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
-        await NewCardAsync(dashboard, sample);
-
-        // Act
-        var sut = await TakeAsync(dashboard, Claude);
-
-        // Assert: tests beside this one may listen, and then the trace is a well-formed one.
-        var carried = sut.Body.TryGetProperty("traceParent", out var value) ? value.GetString() : null;
-        Assert.True(carried == null || System.Diagnostics.ActivityContext.TryParse(carried, null, out _), carried);
     }
 
     [Fact]

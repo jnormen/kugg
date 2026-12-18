@@ -45,9 +45,12 @@ internal sealed record SkillProfile(
             : throw new InvalidDataException($"Invalid effort '{value}'. Use {string.Join(", ", Efforts)}.");
     }
 
-    private static readonly HashSet<string> MutatingTools = new(
+    // Preserve the defaults of legacy subagents. A new tool name says nothing about
+    // access: ask for a declaration when the skill is assigned to a member.
+    private static readonly HashSet<string> LegacyWriteTools = new(
         ["Edit", "Write", "Bash", "NotebookEdit", "MultiEdit", "Shell", "Terminal"],
         StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> LegacyReadTools = new(["Read", "Grep", "Glob"], StringComparer.OrdinalIgnoreCase);
 
     private static readonly Regex ToolName = new(@"\A[A-Za-z][A-Za-z0-9_:*()\-]*\z");
 
@@ -104,7 +107,7 @@ internal sealed record SkillProfile(
             throw new InvalidDataException("Invalid or repeated skill in the skill header.");
 
         var allowedTools = ParseToolList(header.Tools ?? header.AllowedTools);
-        var access = header.Access ?? (allowedTools.Count > 0 ? (allowedTools.Any(IsMutatingTool) ? Write : ReadOnly) : null);
+        var access = header.Access ?? LegacyAccess(allowedTools);
 
         return new(
             string.IsNullOrWhiteSpace(header.Name) ? null : header.Name.Trim(),
@@ -121,10 +124,12 @@ internal sealed record SkillProfile(
     /// <summary>The Markdown body without its YAML header: what goes into a prompt.</summary>
     public static string Instructions(string text) => FrontMatter.Split(text).Body;
 
-    private static bool IsMutatingTool(string tool)
+    private static string? LegacyAccess(IReadOnlyList<string> tools)
     {
-        var name = tool.Split('(')[0].Trim();
-        return MutatingTools.Contains(name);
+        if (tools.Count == 0) return null;
+        var names = tools.Select(tool => tool.Split('(')[0]);
+        if (names.Any(LegacyWriteTools.Contains)) return Write;
+        return names.All(LegacyReadTools.Contains) ? ReadOnly : null;
     }
 
     private static IReadOnlyList<string> ParseToolList(object? raw)

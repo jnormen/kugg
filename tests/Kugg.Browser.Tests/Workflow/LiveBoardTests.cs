@@ -102,10 +102,10 @@ public sealed class LiveBoardTests(BrowserFixture browser)
               }
             }
             """);
-        var reads = 0;
+        long lastRead = 0;
         void Count(object? sender, IRequest request)
         {
-            if (new Uri(request.Url).AbsolutePath == "/api/boards") Interlocked.Increment(ref reads);
+            if (new Uri(request.Url).AbsolutePath == "/api/boards") Interlocked.Exchange(ref lastRead, Environment.TickCount64);
         }
         a.Request += Count;
         b.Request += Count;
@@ -121,11 +121,12 @@ public sealed class LiveBoardTests(BrowserFixture browser)
         await StartAsync("Shared live card");
         await Task.WhenAll(Expect(Card(a, "Shared live card")).ToBeVisibleAsync(),
             Expect(Card(b, "Shared live card")).ToBeVisibleAsync());
-        // Allow the write burst to settle, then observe more than the old two-second poll interval.
-        await Task.Delay(1000, TestContext.Current.CancellationToken);
-        var idle = Volatile.Read(ref reads);
-        await Task.Delay(2500, TestContext.Current.CancellationToken);
-        Assert.Equal(idle, Volatile.Read(ref reads));
+        // Late change notifications restart the observation. A two-second polling loop can
+        // never supply a contiguous 2.5 seconds of quiet before the deadline.
+        Interlocked.Exchange(ref lastRead, Environment.TickCount64);
+        await WorkflowWorkspace.WaitForAsync(() => Task.FromResult(
+            Environment.TickCount64 - Volatile.Read(ref lastRead) >= 2500 ? "quiet" : null),
+            "both dashboards to stop reading the unchanged board", seconds: 12);
 
         // Act and assert: one tab misses a change and reads current state after reconnecting.
         await b.RouteAsync("**/live/boards/negotiate*", route => route.AbortAsync());

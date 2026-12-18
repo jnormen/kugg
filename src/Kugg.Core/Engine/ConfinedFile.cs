@@ -30,6 +30,11 @@ internal static class ConfinedFile
     }
 
     internal static bool IsReservedCardFile(string root, string fullPath) =>
-        Path.GetRelativePath(root, fullPath).Replace('\\', '/') is
-            RunnerLimits.LockFileName or CardRunner.StopRequest.FileName or RunnerAuthorization.FileName;
+        IsControlName(Path.GetRelativePath(root, fullPath));
+
+    internal static bool IsControlName(string name) =>
+        name.Equals(RunnerLimits.LockFileName, StringComparison.OrdinalIgnoreCase) ||
+        name.Equals(CardRunner.StopRequest.FileName, StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith(CardRunner.StopRequest.FileName + ".", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals(RunnerAuthorization.FileName, StringComparison.OrdinalIgnoreCase);
 }

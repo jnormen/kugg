@@ -4,6 +4,7 @@ using Kugg.Engine;
 namespace Kugg.Tests;
 
 /// <summary>A workspace owns boards, and a board holds cards of each repository the workspace works in.</summary>
+[Collection<ProcessStateCollection>]
 public sealed class SharedBoardTests : IDisposable
 {
     private const string Key = "sample";
@@ -468,6 +469,9 @@ public sealed class SharedBoardTests : IDisposable
 
         // Act
         var refused = Record.Exception(() => BoardVersions.Checked(repo, Key, version));
+        var returning = new Card { Id = "001", Title = "Return", Base = "main", Branch = "topic", Stage = "prepare" };
+        returning.BoardVersions[Key] = version;
+        Assert.Throws<InvalidDataException>(() => CardStore.Destination(repo, returning, Key));
         var again = BoardVersions.Save(repo, Key);
 
         // Assert

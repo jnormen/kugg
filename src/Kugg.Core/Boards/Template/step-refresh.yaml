@@ -22,4 +22,4 @@ spec:
     - outcome: REFRESHED
       measurement: { result: neutral }
       when: Verified unchanged low-risk wording alone with fresh local checks. Require a new approval and current CI.
-      to: approve
+      to: review-refresh

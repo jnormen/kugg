@@ -93,6 +93,12 @@ const BoardControls = (() => {
   window.visualViewport?.addEventListener('resize', positionMenu)
   const list = document.getElementById('actions-list')
   const query = document.getElementById('actions-search')
+  query.onkeydown = event => {
+    if (event.key !== 'Escape' || event.isComposing) return
+    event.preventDefault()
+    event.stopPropagation()
+    dialog.close()
+  }
   query.oninput = () => {
     const text = query.value.trim().toLowerCase()
     for (const button of list.querySelectorAll('button')) button.hidden = !button.textContent.toLowerCase().includes(text)

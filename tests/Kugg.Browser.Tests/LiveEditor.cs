@@ -233,6 +233,8 @@ internal sealed partial class LiveChecks
         await Act("UPDATE_REQUIRED");
         await Expect(Find("#be-test")).ToContainTextAsync("in Refresh clean branch");
         await Act("REFRESHED");
+        await Expect(Find("#be-test")).ToContainTextAsync("in Refreshed branch health");
+        await Act("PASS");
         await Expect(Find("#be-test")).ToContainTextAsync("in Approval");
         await Act("APPROVED");
         await Click("[data-sel='step:merge']");
@@ -240,6 +242,8 @@ internal sealed partial class LiveChecks
         await Act("UPDATE_REQUIRED");
         await Expect(Find("#be-test")).ToContainTextAsync("in Refresh clean branch");
         await Act("REFRESHED");
+        await Expect(Find("#be-test")).ToContainTextAsync("in Refreshed branch health");
+        await Act("PASS");
         await Expect(Find("#be-test")).ToContainTextAsync("in Approval");
         await Act("APPROVED");
         await Act("CONFLICT");

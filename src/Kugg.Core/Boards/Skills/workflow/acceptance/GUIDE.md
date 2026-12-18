@@ -10,6 +10,8 @@ The specification or original request, changed files, results for named tests an
 
 ```text
 Pin HEAD → derive a fresh counterexample from the contract before reading proposed tests
+Predict correct and faulty results → choose an input that separates them
+Both would pass → replace the check or report missing proof
 Can the results be traced to the delivered version?
 ├─ Version missing or different → CHANGES, criteria unverified
 └─ Yes → check risk and evidence for each promise
@@ -24,11 +26,13 @@ Use a narrower assessment only when the offered conditions hold for the entire c
 
 ## Example
 
+A counter may show the number stored instead of the total received. Both agree before the first eviction. Predict both values after one eviction, then compare the public counter with the promised total.
+
 If a regression used to restart a worker with multiple items, a passing single-item replacement leaves the original failure unverified. Repeat the original trigger. For a claimed test defect, verify the independent rule and evidence that the corrected test still catches a faulty implementation.
 
 For recovery of batches of 1–20 items, exercise a representative multi-item batch at the boundary, a neighbouring time and a paused control. Expand to additional sizes when the implementation branches on size, a discrepancy needs investigation or the contract explicitly requires exhaustive testing.
 
-If users must retain a saved address after reopening the app, a test showing only a “Saved” message leaves a gap. Generate a fresh address after the build, save it and reopen the app. A control using a different expected address must fail the comparison. Record the input, expected and observed result, command and evidence. Disclose the scenario after verification. Try a new case as well as replaying the old one after a fix.
+If users must retain a saved address after reopening the app, a test showing only a “Saved” message leaves a gap. Generate a fresh address after the build, save it and reopen the app. A control using a different expected address must fail the comparison. Record the input, correct and faulty predictions, observed result, command and evidence. Disclose the scenario after verification. Try a new case as well as replaying the old one after a fix.
 
 ## Technical detail
 

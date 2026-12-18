@@ -25,6 +25,11 @@ Include:
 3. **Acceptance criteria** (`AC-1`, `AC-2`, …) — each testable, stating how to verify it (unit test, integration test, command, or inspection).
 4. **Decisions** (`D-1`, …) — only real architecture or contract decisions; omit if none.
 
+Derive criteria from the agreed need, independent of the current code and suggested solution.
+Name the property that must survive a change of implementation. Include a realistic case that
+would defeat a superficially successful solution and a neighbouring case that must still work.
+Preserve explicitly required interfaces and constraints.
+
 For a behaviour change, identify the first user or caller action that demonstrates the goal. Name the public interface and the expected observation from the request or an existing contract. Look for an existing test, command or inspection in this repository that can distinguish success from a plausible failure. If two outcomes are both plausible and the choice changes what gets built, surface that choice for the owner.
 
 ## Choose outcome

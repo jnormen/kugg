@@ -11,6 +11,7 @@ internal sealed class LocalContainer(string engine, int port, string? sourceRoot
     private readonly ProcessRunner _process = new();
     private readonly string _name = $"kugg-{KuggHome.ShortHash(KuggHome.Directory)}-{port}";
     private static string EngineFile(int port) => Path.Combine(KuggHome.Directory, $"serve-{port}.engine");
+    internal static bool HasSavedEngine(int port) => File.Exists(EngineFile(port));
     private const string Owner = "io.kugg.local";
     private const string Session = "io.kugg.session";
     internal string Image => sourceRoot is null ? $"ghcr.io/jnormen/kugg-server:{KuggBanner.Version}"
@@ -73,13 +74,28 @@ internal sealed class LocalContainer(string engine, int port, string? sourceRoot
     internal async Task<string?> OwnedIdAsync(Guid session, CancellationToken token)
     {
         var id = await RunAsync($"ps --no-trunc -q --filter label={Owner}={_name} --filter label={Session}={session:N}", token);
-        return id.Length == 64 && id.All(char.IsAsciiHexDigit) ? id : null;
+        return ContainerId(id);
     }
+
+    private string? ContainerId(string id) =>
+        id.Length == 0 ? null : id.Length == 64 && id.All(char.IsAsciiHexDigit) ? id
+            : throw new InvalidOperationException($"Could not identify one CLI-owned container on port {port}.");
 
     internal async Task<bool> IsCurrentAsync(string id, CancellationToken token) =>
         await RunAsync($"container inspect --format {{{{.Config.Image}}}} {id}", token) == Image;
 
     internal Task StopAsync(string id, CancellationToken token) => RunAsync($"stop {id}", token);
+
+    // When the HTTP endpoint is down, require both CLI labels and an exact name.
+    // Never issue a stop by name. A replacement could take that name between calls.
+    internal async Task<bool> StopUnresponsiveAsync(Func<string, CancellationToken, Task<string>>? run, CancellationToken token)
+    {
+        run ??= RunAsync;
+        var id = ContainerId(await run($"ps --no-trunc -q --filter label={Owner}={_name} --filter label={Session} --filter name=^/?{_name}$", token));
+        if (id == null) return false;
+        await run($"stop {id}", token);
+        return true;
+    }
 
     internal async Task StartAsync(Guid session, CancellationToken token)
     {
@@ -92,7 +108,7 @@ internal sealed class LocalContainer(string engine, int port, string? sourceRoot
             export +
             $"--health-cmd \"dotnet Kugg.Server.dll probe --port {port}\" " +
             $"{Image} --runners --any-address --port {port} --repo /data", token);
-        File.WriteAllText(EngineFile(port), engine);
+        AtomicFile.Write(EngineFile(port), engine);
     }
 
     internal string Description => $"{engine} · server {KuggBanner.Version} · volume {_name}-data";

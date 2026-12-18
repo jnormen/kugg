@@ -91,10 +91,10 @@ public sealed class KuggInteractiveShell(Func<CommandApp> appFactory)
             "First run: installing /factory skill and connecting kugg MCP...",
             () => KuggMcpSetup.InstallAsync(ct: CancellationToken.None, preserveEdits: true));
 
-        foreach (var skill in report.Skills.Where(s => !s.Ok))
-            KuggTheme.Warn(console, Markup.Escape(skill.Detail));
+        foreach (var failure in report.Skills.Concat(report.McpClients).Where(s => !s.Ok))
+            KuggTheme.Warn(console, Markup.Escape($"{failure.Target} — {failure.Detail}"));
         var okMcp = report.McpClients.Count(r => r.Ok);
-        if (report.Skills.All(skill => skill.Ok) && okMcp > 0)
+        if (report.Skills.All(skill => skill.Ok) && okMcp == report.McpClients.Count)
             KuggTheme.Success(console, $"Installed /factory skill and connected kugg MCP ({okMcp} agent CLI(s) ready).");
         else
             KuggTheme.Warn(console, "Setup incomplete. Run 'kugg status' for details or 'kugg init --no-start' to retry offline.");

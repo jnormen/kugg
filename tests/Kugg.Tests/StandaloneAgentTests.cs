@@ -69,11 +69,11 @@ public sealed partial class StandaloneAgentTests
         var writer = new Writer();
         await using var server = await McpDashboard.StartAsync(ws.Folder, writer);
         var execution = new AgentExecution(server.Server.Queue, writer, true);
-        Assert.Equal("Pear harvest", (await execution.RunAsync(ws, Document(), "first", _ => { }, token)).Report);
+        Assert.Equal("Pear harvest", (await execution.RunAsync(ws, Document(), "first", _ => Task.CompletedTask, token)).Report);
         Assert.Contains("Count pears.", writer.Prompt);
         Assert.Equal("my-model", Assert.Single(writer.Inputs).Model);
         Assert.NotEqual(ws.Folder, writer.Inputs[0].WorkingDirectory);
-        var remote = execution.RunAsync(ws, Document("remote"), "second", _ => { }, token);
+        var remote = execution.RunAsync(ws, Document("remote"), "second", _ => Task.CompletedTask, token);
         using var http = new HttpClient();
         var external = new RemoteRunner(http, server.Server.Url, new ProcessRunner(), NullLogger.Instance)
         {
@@ -183,16 +183,16 @@ public sealed partial class StandaloneAgentTests
         var runtime = CardStore.Runtime(ws.Folder, "orchestrator");
         await CardStore.Runtime(other.Folder, "dark-factory").Board.UpdateAsync(b => b.Jobs.Add(MetricsJob("005-other", now)), token);
         await runtime.Board.UpdateAsync(b => b.Jobs.AddRange([MetricsJob("002-open", null), MetricsJob("003-old", now.AddDays(-31))]), token);
-        Assert.Contains("No model call", (await execution.RunAsync(ws, doc, "empty", _ => { }, token)).Report);
+        Assert.Contains("No model call", (await execution.RunAsync(ws, doc, "empty", _ => Task.CompletedTask, token)).Report);
         Assert.Empty(writer.Inputs);
 
         await AddMeasuredCardAsync(runtime, now, token);
-        await execution.RunAsync(ws, doc, "measured", _ => { }, token);
+        await execution.RunAsync(ws, doc, "measured", _ => Task.CompletedTask, token);
         Assert.False(Assert.Single(writer.Inputs).UsesRepository);
         var card = CheckCardMetrics(writer.Input);
 
         var team = WithExecution(example, "team");
-        var remote = execution.RunAsync(ws, team, "remote", _ => { }, token);
+        var remote = execution.RunAsync(ws, team, "remote", _ => Task.CompletedTask, token);
         using var http = new HttpClient();
         var external = new RemoteRunner(http, server.Server.Url, new ProcessRunner(), NullLogger.Instance)
         {
@@ -259,7 +259,7 @@ public sealed partial class StandaloneAgentTests
         var execution = new AgentExecution(queue, null, false);
         var transitions = System.Threading.Channels.Channel.CreateUnbounded<bool>();
         Task<bool> NextStatus() => transitions.Reader.ReadAsync(token).AsTask().WaitAsync(TimeSpan.FromSeconds(5), token);
-        var run = execution.RunAsync(ws, doc, "pick", leased => transitions.Writer.TryWrite(leased), token, target);
+        var run = execution.RunAsync(ws, doc, "pick", leased => Task.FromResult(transitions.Writer.TryWrite(leased)), token, target);
         await WaitForQueuedAgentAsync(queue, token);
         Assert.Null(await Take(desk with { Team = true }));
         Assert.Null(await Take(desk with { Owners = ["Taylor"] }));
@@ -290,7 +290,7 @@ public sealed partial class StandaloneAgentTests
         await cancelled.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            execution.RunAsync(ws, Document(), runId, _ => { }, cancelled.Token));
+            execution.RunAsync(ws, Document(), runId, _ => Task.CompletedTask, cancelled.Token));
 
         Assert.Empty(writer.Inputs);
         if (Directory.Exists(HomeLayout.Cards))
@@ -303,13 +303,22 @@ public sealed partial class StandaloneAgentTests
         var ws = Workspaces.Create("Queued report");
         var token = TestContext.Current.CancellationToken;
         var queue = new RunnerQueue(token);
-        var execution = new AgentExecution(queue, null, false);
-        var run = execution.RunAsync(ws, Document("remote"), "leased", _ => throw new IOException("status unavailable"), token);
+        var warnings = new List<string>();
+        var execution = new AgentExecution(queue, null, false, warnings.Add);
+        var doc = Document("remote");
+        var folder = CardStore.Runtime(ws.Folder, "agent-" + doc.Revision[..20]).JobDirectory("leased");
+        var run = execution.RunAsync(ws, doc, "leased", _ =>
+        {
+            // Simulate external cleanup before the server reaches its own finally block.
+            Directory.Delete(folder, recursive: true);
+            throw new IOException("status unavailable");
+        }, token);
         Assert.Null(await queue.TakeAsync(new RunnerCall(Clis: ["claude"]), TimeSpan.Zero, token));
         var lease = await queue.TakeAsync(new RunnerCall(Clis: ["claude"], Team: true), TimeSpan.FromSeconds(1), token);
         Assert.NotNull(lease);
         var error = await Assert.ThrowsAsync<IOException>(() => run.WaitAsync(TimeSpan.FromSeconds(5), token));
         Assert.Equal("status unavailable", error.Message);
+        Assert.Contains("Could not clean up agent run leased", Assert.Single(warnings));
         Assert.True((await queue.PulseAsync(lease.Assignment, lease.LeaseId, token: token)).Stop);
     }
 
@@ -333,9 +342,9 @@ public sealed partial class StandaloneAgentTests
         var scheduler = new AgentScheduler(() => [ws], new(new(), writer, true), clock, token, Assert.Fail);
         SaveSchedule(store, doc, clock.Now);
         clock.Now = clock.Now.AddMinutes(1);
-        scheduler.Tick();
+        await scheduler.TickAsync();
         await writer.Ready.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
-        new AgentScheduler(() => [ws], new(new(), writer, true), clock, token, Assert.Fail).Tick();
+        await new AgentScheduler(() => [ws], new(new(), writer, true), clock, token, Assert.Fail).TickAsync();
         using (Workspaces.Exclusive())
         {
             Assert.Throws<InvalidOperationException>(() => scheduler.Start(ws, doc, "manual"));
@@ -348,14 +357,33 @@ public sealed partial class StandaloneAgentTests
         for (var i = 0; i < 100 && store.State("orchard").Active != null; i++) await Task.Delay(50, token);
         Assert.Equal("stopped", store.State("orchard").Runs[0].Status);
         clock.Now = clock.Now.AddDays(1).AddHours(1);
-        scheduler.Tick();
+        await scheduler.TickAsync();
         Assert.Single(writer.Inputs);
         Assert.Equal(clock.Now.AddHours(23), store.State("orchard").Next);
         File.WriteAllText(Path.Combine(store.Folder, "orchard", "AGENT.md"), "Edited elsewhere.");
         clock.Now = clock.Now.AddHours(23);
-        scheduler.Tick();
+        await scheduler.TickAsync();
         Assert.Single(store.State("orchard").Runs);
         Assert.False(scheduler.KeepAlive);
+    }
+
+    [Fact]
+    public void AReplacedHostReleasesOnlyAnAbandonedAgentRun()
+    {
+        var store = new AgentStore(Workspaces.Create("Replaced host"));
+        using var hold = Workspaces.Exclusive();
+        var now = DateTimeOffset.UtcNow;
+        store.Save(Document(), null, now);
+        var run = new AgentRun("replacement", now, "manual", "running",
+            Owner: JobOwner.Current() with { Machine = "previous-container" }, UsesRunLock: true);
+        using (store.LockRun("orchard"))
+        {
+            store.Write("orchard", store.State("orchard") with { Runs = [run] });
+            Assert.Equal(run, store.State("orchard").Active);
+        }
+        var state = store.State("orchard");
+        Assert.Null(state.Active);
+        Assert.Equal("interrupted", Assert.Single(state.Runs).Status);
     }
 
     [Fact]

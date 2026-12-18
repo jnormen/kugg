@@ -119,31 +119,38 @@ public sealed class DownCommand : AsyncCommand<DownSettings>
         var console = AnsiConsole.Console;
         var config = KuggConfig.Load();
         var url = KuggConfig.LocalUrl(settings.Port ?? config.Port);
+        var port = new Uri(url).Port;
+        Directory.CreateDirectory(KuggHome.Directory);
+        await using var serverLock = await KuggLocalHost.AcquireServerLockAsync(KuggHome.Directory, port, ct);
+        if (serverLock == null)
+        {
+            KuggTheme.Error(console, "Timed out waiting for another local server operation.");
+            return 1;
+        }
 
         using var http = CommandHelpers.CreateHttpClient();
         var instance = await KuggLocalHost.ReadInstanceAsync(http, url, ct);
-        if (instance is null)
-        {
-            KuggTheme.Info(console, $"No local Kugg server is running on {Markup.Escape(KuggConfig.DisplayUrl(url))}.");
-            return 0;
-        }
-
         bool stopped;
-        if (instance.Session is Guid session)
+        if (instance == null || instance.Session.HasValue)
         {
             try
             {
-                var runtime = await LocalContainer.FindAsync(new Uri(url).Port, ct);
-                var id = await runtime.OwnedIdAsync(session, ct);
-                if (id == null)
+                var runtime = instance != null || LocalContainer.HasSavedEngine(port)
+                    ? await LocalContainer.FindAsync(port, ct) : null;
+                if (instance?.Session is Guid session)
                 {
-                    KuggTheme.Error(console, "This container belongs to a different Kugg installation.");
-                    return 1;
+                    var id = await runtime!.OwnedIdAsync(session, ct)
+                        ?? throw new InvalidOperationException("This container belongs to a different Kugg installation.");
+                    await runtime.StopAsync(id, ct);
                 }
-                await runtime.StopAsync(id, ct);
+                else if (runtime == null || !await runtime.StopUnresponsiveAsync(null, ct))
+                {
+                    KuggTheme.Info(console, $"No local Kugg server is running on {Markup.Escape(KuggConfig.DisplayUrl(url))}.");
+                    return 0;
+                }
                 stopped = true;
             }
-            catch (InvalidOperationException error)
+            catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or Win32Exception)
             {
                 KuggTheme.Error(console, Markup.Escape(error.Message));
                 return 1;

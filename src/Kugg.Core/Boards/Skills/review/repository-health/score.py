@@ -1,6 +1,7 @@
 """Score reviewed Git blobs and write a Markdown report for a Kugg member (Python 3.9+)."""
 import argparse
 from collections import Counter, defaultdict
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -9,9 +10,12 @@ import sys
 # Isolated Python omits the packaged script directory. Never import from the target checkout.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import health_signals
+import review_plan
 
 
-def git(*args, data=None):
+def git(*args, data=None, allow_failure=False):
+    if allow_failure:
+        return subprocess.run(["git", "--no-replace-objects", *args], capture_output=True).returncode
     return subprocess.check_output(["git", "--no-replace-objects", *args], input=data)
 
 
@@ -27,7 +31,7 @@ def inventory(commit):
         meta, path = item.split(b"\t", 1)
         mode, _, oid, size = meta.split()
         if mode.startswith(b"100"):
-            entries[len(entries) + 1] = (path.decode(), oid, int(size))
+            entries[len(entries) + 1] = (path.decode(), oid, int(size), mode)
     return entries
 
 
@@ -109,7 +113,55 @@ def average(numbers, grades, lines):
     return 10 if earned == 20 * weight else min(9.9, round(earned / (2 * weight), 1))
 
 
+def verified_check(item, content):
+    number, line = item["file"], item["line"]
+    if item.get("unresolved", False) is not False:
+        raise ValueError(f"Invalid or unresolved check for file {number}")
+    # Locate the observation in this Git blob. Keep source fragments out of reports and history.
+    row = next((raw for i, raw in enumerate(io.BytesIO(content), 1) if i == line), b"")
+    anchor = text(item["anchor"]) if content.strip() else ""
+    if anchor.encode() not in row:
+        raise ValueError(f"Source fragment does not match file {number} at line {line}")
+    question, note = text(item["challenge"]), text(item["evidence"])
+    if question.casefold() == note.casefold():
+        raise ValueError(f"Explain the observed result separately for file {number}")
+    return line, question, note
+
+
+def coverage(files, review, lines):
+    checks = review["checks"]
+    if not isinstance(checks, list):
+        raise ValueError("Expected per-file checks")
+    by_file = {item["file"]: item for item in checks if type(item["file"]) is int}
+    if len(checks) != len(by_file) or lines.keys() != by_file.keys():
+        raise ValueError(f"Expected one check per included file. Missing IDs {sorted(lines.keys() - by_file.keys())[:10]}")
+    seen, notes = {}, {}
+    for number, content in source_blobs(files, lines):
+        item = by_file[number]
+        if type(item["line"]) is not int or not 1 <= item["line"] <= lines[number]:
+            raise ValueError(f"Check outside reviewed source in file {number}")
+        line, question, note = verified_check(item, content)
+        key = " ".join(note.casefold().split())
+        if notes.setdefault(key, files[number][1]) != files[number][1]:
+            raise ValueError(f"Repeated evidence for different source in file {number}")
+        seen[number] = (line, question, note)
+    return seen
+
+
+def exclusions(files, review, groups):
+    missing = files.keys() - groups.keys()
+    for item in review.get("exclusions", []):
+        number, kind = item["file"], item["kind"]
+        if type(number) is not int or number not in missing or kind not in {"non-code", "generated", "vendored", "binary"}:
+            raise ValueError(f"Invalid exclusion: {number}")
+        missing.remove(number)
+        yield f"- {number} · {kind} · {text(files[number][0])} · {text(item['reason'])}"
+    if missing:
+        raise ValueError(f"Missing exclusion reasons for file IDs {sorted(missing)[:10]}")
+
+
 def report(commit, files, review, groups, lines, signals):
+    checks = coverage(files, review, lines)
     risks = findings(review["findings"], lines)
     grades = scores(lines, risks)
     score = average(groups, grades, lines)
@@ -124,46 +176,109 @@ def report(commit, files, review, groups, lines, signals):
         label = "—" if rating is None else f"{rating:.1f}/10"
         parts.append(f"- {group.title()} · {label} · {len(numbers)} files")
     parts += ["", f"Reviewed commit: {commit}", "", "## Coverage", text(review["evidence"])]
-    if review["other"].strip():
-        parts.append(f"Excluded {len(files) - len(groups)} entries ({review['other']}): {text(review['reason'])}")
-    parts += [""] + signals
+    parts.extend(exclusions(files, review, groups))
+    parts += ["", "Complexity · " + text(review["complexity"]), "Cohesion · " + text(review["cohesion"]), ""] + signals
     if risks:
         parts += ["", "## Findings"]
     for (number, line, _), (_, item) in sorted(risks.items(), key=lambda pair: -pair[1][0]):
         path = text(files[number][0]).replace("`", "%60")
         parts += ["", f"### {item['severity']} · {item['kind']} · `{path}:{line}`",
                   item["impact"], "", "- Fix · " + item["fix"], "- Verify · " + item["verify"]]
+    parts += ["", "## File checks"]
+    for number, (line, question, note) in sorted(checks.items()):
+        path = text(files[number][0]).replace("`", "%60")
+        parts.append(f"- {number} · {groups[number]} · `{path}:{line}` · {question} · {note}")
     return "\n".join(parts) + "\n", not risks
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def merge_batches(review, paths):
+    for path in paths:
+        batch = json.loads(path.read_bytes())
+        if batch["commit"] != review["commit"]:
+            raise ValueError(f"Batch does not match review: {path}")
+        for key in ("checks", "findings"):
+            if not isinstance(batch[key], list):
+                raise ValueError(f"Expected {key} array in {path}")
+            review[key].extend(batch[key])
+
+
+def arguments():
+    # Once the output is identified, even a malformed --batch must invalidate a prior PASS.
+    target = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    target.add_argument("--report", type=Path)
+    request, _ = target.parse_known_args()
+    if request.report:
+        Path(str(request.report) + ".outcome").unlink(missing_ok=True)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--report", type=Path)
+    mode.add_argument("--plan", action="store_true", help="Plan fresh reading and revalidate prior evidence")
+    mode.add_argument("--details", action="store_true", help="All file signals and method metrics as JSON")
     mode.add_argument("--scan", action="store_true", help="Read inventory classification on stdin and show local review leads")
+    parser.add_argument("--batch", action="append", type=Path, default=[], help="Merge checks and findings into a report")
+    parser.add_argument("--revision", help="Inventory or scan a committed baseline without switching HEAD")
     parser.add_argument("--perfect")
     parser.add_argument("--below")
     args = parser.parse_args()
-    commit = head()
+    if args.plan and args.revision:
+        parser.error("--plan requires HEAD")
+    if args.report:
+        if args.revision is not None or not args.perfect or not args.below or args.perfect == args.below:
+            parser.error("Reports require HEAD and distinct --perfect and --below outcomes")
+    elif args.batch:
+        parser.error("--batch requires --report")
+    return args
+
+
+def ensure_head(tip):
+    if head() != tip:
+        raise ValueError("HEAD moved during review")
+
+
+def write_report(args, review, files, groups, lines, signals):
+    tip = review["commit"]
+    plan = review_plan.Plan(git, review, groups)
+    planned = "plan" in review or bool(plan.old)
+    body, perfect = report(tip, files, review, groups, lines, signals)
+    if planned:
+        body += plan.verify(review, files, text)
+    ensure_head(tip)
+    args.report.write_text(body, encoding="utf-8")
+    ensure_head(tip)
+    if planned:
+        plan.publish()
+        ensure_head(tip)
+    Path(str(args.report) + ".outcome").write_text(args.perfect if perfect else args.below, encoding="utf-8")
+
+
+def main():
+    args = arguments()
+    tip = head()
+    commit = git("rev-parse", "--verify", "--end-of-options", args.revision + "^{commit}").decode().strip() if args.revision else tip
     files = inventory(commit)
-    if not args.report and not args.scan:
+    if not (args.report or args.scan or args.details or args.plan):
         print(json.dumps({"commit": commit, "files": {i: entry[0] for i, entry in files.items()}}))
         return
-    if args.report and (not args.perfect or not args.below or args.perfect == args.below):
-        parser.error("Choose distinct outcomes for --perfect and --below")
     review = json.load(sys.stdin.buffer)
     if review["commit"] != commit:
-        raise ValueError("Review does not match HEAD")
+        raise ValueError("Review does not match the selected commit")
+    merge_batches(review, args.batch)
     groups = classify(review, files)
-    lines, signals = health_signals.inspect_sources(source_blobs(files, groups), files, groups, health_signals.changes(git, commit))
-    if head() != commit:
-        raise ValueError("HEAD moved during review")
-    if args.scan:
-        sys.stdout.buffer.write(("\n".join(signals) + "\n").encode())
+    history = health_signals.changes(git, commit)
+    rows = health_signals.inspect_sources(source_blobs(files, groups), files, groups, history, not args.scan)
+    if args.plan or args.details:
+        details = dict(rows)
+        result = (review_plan.Plan(git, review, groups).describe(details) if args.plan
+                  else dict(commit=commit, files=details))
+        ensure_head(tip)
+        print(json.dumps(result, separators=(",", ":")))
         return
-    body, perfect = report(commit, files, review, groups, lines, signals)
-    args.report.write_text(body, encoding="utf-8")
-    Path(str(args.report) + ".outcome").write_text(args.perfect if perfect else args.below, encoding="utf-8")
+    lines, signals = health_signals.summarize(rows, files, groups, history is not None)
+    if args.scan:
+        ensure_head(tip)
+        sys.stdout.buffer.write(("\n".join(signals) + "\n").encode())
+    else:
+        write_report(args, review, files, groups, lines, signals)
 
 
 if __name__ == "__main__":

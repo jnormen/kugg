@@ -20,6 +20,8 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly object _gate = new();
     private readonly List<Waiting> _waiting = [];
+    private readonly Dictionary<(string? Home, Guid? Id), TaskCompletionSource> _idlePolls = [];
+
     private readonly Dictionary<string, ReportReceipt> _reported = [];
     /// <summary>The steps whose card was stopped, and when: the runner that has one hears it in its next pulse.</summary>
     private readonly Dictionary<string, DateTimeOffset> _stopped = [];
@@ -49,8 +51,14 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     private sealed class Waiting(StepWork work)
     {
         public StepWork Work => work;
-        public (string Repo, string Branch)? Target { get; } =
+        public ExclusiveTarget? Target { get; private set; } =
             work.Step.ExclusiveTarget && work.UsesRepository ? TargetOf(work.Job) : null;
+        // Only a committed card can narrow a repository reservation.
+        public void ObserveBase(Card saved)
+        {
+            if (Target is { Branch: "" } target && !string.IsNullOrEmpty(saved.Base))
+                Target = target with { Branch = saved.Base };
+        }
         public AgentDispatch? Agent { get; set; }
         public string Id { get; init; } = Guid.NewGuid().ToString("N");
         public int Attempt { get; set; }
@@ -75,6 +83,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         public bool HasLease(DateTimeOffset now) => Leased && LeaseId != null && Expires > now;
 
         public CancellationToken StopToken { get; set; }
+        public Task LocalExit { get; set; } = Task.CompletedTask;
         public LeaseWrite? Write { get; set; }
         public bool Accepted { get; set; }
         public bool ApplyingFiles { get; set; }
@@ -89,6 +98,19 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     }
 
     public Task<List<MemberReport>> RunAsync(StepWork work, CancellationToken token) => EnqueueAsync(work, null, token);
+
+    // Compete with a runner take under the very same queue lock. Never withdraw a later visit.
+    internal bool TryWithdraw(string assignment)
+    {
+        lock (_gate)
+        {
+            var item = _waiting.Find(candidate => candidate.Id == assignment);
+            if (item == null || item.LeaseId != null || item.Write != null || item.ApplyingFiles ||
+                item.Stopped || item.Done.Task.IsCompleted) return false;
+            item.Stopped = true;
+            return item.Done.TrySetCanceled();
+        }
+    }
 
     internal bool HasActiveLease(StepWork work)
     {
@@ -113,7 +135,13 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         // The navigator still owns this card exclusively. Publish it only after recovery.
         if (work.Job.Assignment?.Id == waiting.Id && RestoreDelivery(waiting) is { } delivery)
         {
-            lock (_gate) _recoveringTargets.Remove(waiting.Id);
+            lock (_gate)
+            {
+                _recoveringTargets.Remove(waiting.Id);
+                if (delivery.Error == null && waiting.Target is { } held && work.Turn is { } turn)
+                    HoldForRouting(held, turn);
+                EndRestore(waiting.Id);
+            }
             return Results(delivery);
         }
         if (!waiting.ApplyingFiles)
@@ -121,10 +149,12 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         lock (_gate)
         {
             _recoveringTargets.Remove(waiting.Id);
+            EndRestore(waiting.Id);
+            _stopped.Remove(waiting.Id);
             // Return to the front of this target's queue. An unavailable runner must
             // still leave the target free for other eligible work.
-            var before = work.Turn?.Release != null && waiting.Target != null
-                ? _waiting.FindIndex(item => item.Target == waiting.Target) : -1;
+            var before = work.Turn?.Release != null && waiting.Target is { } next
+                ? _waiting.FindIndex(item => next.Conflicts(item.Target)) : -1;
             work.Turn?.Dispose();
             if (before < 0) _waiting.Add(waiting);
             else _waiting.Insert(before, waiting);
@@ -155,8 +185,22 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         return new(work) { Offered = now, TraceParent = traceParent };
     }
 
+    internal CancellationToken TrackLocalExecution(StepAssignment step, Task exited)
+    {
+        lock (_gate)
+        {
+            var waiting = _waiting.Find(item => item.Id == step.Assignment && item.LeaseId == step.LeaseId);
+            if (waiting == null || !waiting.HasLease(_clock.GetUtcNow())) return new(canceled: true);
+            waiting.LocalExit = exited;
+            return waiting.StopToken;
+        }
+    }
+
     private async ValueTask CompleteAsync(Waiting waiting)
     {
+        Task exited;
+        lock (_gate) exited = waiting.LocalExit;
+        await exited;
         lock (_gate)
         {
             if (waiting.Stopped) _stopped[waiting.Id] = _clock.GetUtcNow();
@@ -173,10 +217,20 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         if (stopping.IsCancellationRequested || waiting.Accepted) return;
         var saved = await waiting.Work.Store.Board.UpdateJobAsync(waiting.Work.Job.Id, job =>
         {
-            if (MatchesGrant(waiting, job)) job.Assignment = null;
+            if (!MatchesGrant(waiting, job)) return;
+            // The push may already have succeeded. Revoke the writer but keep the exact
+            // assignment so its replacement can confirm the saved report without rerunning.
+            job.Assignment = waiting.Stopped ? CardStore.StoppedAssignment(waiting.Work.Store, job.Assignment) : null;
+            if (waiting.Stopped) job.OwnerStopped = true;
         }, CancellationToken.None);
         // A replacement may still need the same assignment's prepared publication.
-        if (saved.Assignment?.Id != waiting.Id) RemoveDeliveryFiles(waiting);
+        if (saved.Assignment?.Id != waiting.Id) RemoveDeliveryFiles(waiting, saved, abandoned: true);
+    }
+
+    internal void WakeIdlePoll(RunnerCall runner)
+    {
+        lock (_gate)
+            if (_idlePolls.TryGetValue((runner.Home, runner.PollId), out var wake)) wake.TrySetResult();
     }
 
     public void RequestCleanup(BranchCleanup cleanup)
@@ -223,6 +277,9 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     {
         _vault.Prune(_clock.GetUtcNow());
         var seen = NoteRunnerEnter(runner);
+        var key = (runner.Home, runner.PollId);
+        var wake = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var registered = false;
         try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -233,6 +290,8 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
                 LeaseWrite? reservation;
                 lock (_gate)
                 {
+                    if (wake.Task.IsCompleted) return null;
+                    if (!registered && runner.PollId != null) registered = _idlePolls.TryAdd(key, wake);
                     seen.LastSeen = _clock.GetUtcNow();
                     reservation = Reserve(runner);
                     offered = _offered.Task;
@@ -252,10 +311,14 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
                 token.ThrowIfCancellationRequested();
                 if (limit.IsCancellationRequested) return null;
                 // A lease that runs out offers its step again without anything being added: look again in a while.
-                await Task.WhenAny(offered, Task.Delay(Recheck, _clock, limit.Token));
+                await Task.WhenAny(offered, wake.Task, Task.Delay(Recheck, _clock, limit.Token));
             }
         }
-        finally { NoteRunnerLeave(seen); }
+        finally
+        {
+            if (registered) lock (_gate) _idlePolls.Remove(key);
+            NoteRunnerLeave(seen);
+        }
     }
 
     private RunnerPresence.SeenRunner NoteRunnerEnter(RunnerCall runner)
@@ -303,17 +366,19 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         var usesRepo = waiting.Work.UsesRepository;
         var leased = waiting.HasLease(now);
         var matching = onlineCalls.Count(call => CanRunAssignment(call, waiting, job));
+        var reason = waiting.ApplyingFiles ? "Finishing a saved delivery. Check server storage, permissions and locked files if this persists."
+            : !leased && TargetBusy(waiting, now) ? "Waiting for another step on this repository and target branch"
+            : RunnerMatching.WhichRunner(job, usesRepo);
         return new(
             waiting.Id, job.Progress.Board, job.Id, waiting.Work.Step.Id, waiting.Work.Step.Name,
-            leased, waiting.Attempt, !leased && TargetBusy(waiting, now)
-                ? "Waiting for another step on this repository and target branch" : RunnerMatching.WhichRunner(job, usesRepo), waiting.Offered,
+            leased, waiting.Attempt, reason, waiting.Offered,
             leased ? waiting.Expires : null, matching);
     }
 
     /// <summary>Keep the lease for another <see cref="Lease"/>, and hear whether the card was stopped.</summary>
     /// <remarks>The dashboard shows the latest accepted <paramref name="state"/> while the step runs.</remarks>
     public async ValueTask<PulseAnswer> PulseAsync(string assignment, string leaseId, Card? state = null,
-        string? home = null, CancellationToken token = default)
+        string? home = null, CancellationToken token = default, bool discarded = false)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -321,19 +386,39 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
             {
                 if (write == null) return new(true);
                 var waiting = write.Item;
+                Card? saved = null;
+                Guid? discardedPoint = null;
                 Action<Card>? progress = state != null && !Shares(home)
                     ? job => RunnerStepFiles.MergeState(job, state, waiting.Work.UsesRepository) : null;
+                if (discarded)
+                {
+                    if (state != null || !waiting.Work.UsesRepository || home == null || Target(home).Id != waiting.RunnerId)
+                        throw new LeaseLostException("The discard confirmation does not match the assigned runner.");
+                    progress = job =>
+                    {
+                        // A replay must never erase a new recovery point.
+                        if (!job.DiscardUnfinishedWork) return;
+                        discardedPoint = job.Recovery?.Id;
+                        job.Recovery = null;
+                        job.RecoveryStatus = null;
+                        job.DiscardUnfinishedWork = false;
+                    };
+                }
                 var now = _clock.GetUtcNow();
                 if (await waiting.Work.Store.Board.TryPulseAsync(waiting.Work.Job.Id, now, Lease,
                     job =>
                     {
                         CheckBeforeCommit(waiting);
+                        saved = job;
                         return CurrentGrant(waiting, job);
                     }, progress, attempt, token))
                 {
+                    _vault.Remove(discardedPoint);
                     // A rejected pulse must not extend the in-memory lease either.
                     lock (_gate)
                     {
+                        waiting.ObserveBase(saved!);
+                        if (discarded) waiting.MatchHint = saved;
                         waiting.Expires = now + Lease;
                         waiting.LastContact = now;
                         if (waiting.Runner is { } seen) seen.LastSeen = now;
@@ -341,7 +426,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
                         if (waiting.Expires <= _clock.GetUtcNow())
                             throw new LeaseLostException("The renewal expired while saving the pulse.");
                     }
-                    return new(false);
+                    return new(false) { Discarded = discarded };
                 }
             }
             await Task.Delay(50, token);
@@ -373,6 +458,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
                 ExclusiveTarget = waiting.Target != null,
                 CheckAfter = waiting.CheckAfter, Expires = waiting.Expires, RunnerId = waiting.RunnerId, RecoveryKeyId = waiting.RecoveryKeyId,
                 RecoverySequence = job.Assignment?.LeaseId == waiting.LeaseId ? job.Assignment?.RecoverySequence ?? 0 : 0,
+                PublicationPending = job.Assignment?.PublicationPending == true,
                 RunnerName = waiting.RunnerName, LastContact = waiting.LastContact,
             };
             if (says != null) job.Log(says);

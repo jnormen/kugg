@@ -23,6 +23,7 @@ internal static class RunnerLimits
 
     // A routing hint only. The runner must still match the card at grant time.
     internal const string RunnerHeader = "X-Kugg-Runner";
+    internal const string SessionHeader = "X-Kugg-Session";
     internal static string RoutingId(string key) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
 

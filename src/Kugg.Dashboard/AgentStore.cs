@@ -5,7 +5,7 @@ namespace Kugg.Dashboard;
 
 internal sealed record AgentRun(string Id, DateTimeOffset Started, string Trigger, string Status,
     DateTimeOffset? Ended = null, string? Report = null, JobOwner? Owner = null, SkillProposal? Proposal = null,
-    string? Input = null);
+    string? Input = null, bool UsesRunLock = false);
 internal sealed record PersonalTarget(string Id, string? Owner);
 internal sealed record AgentState(string? Revision, DateTimeOffset? Next, List<AgentRun> Runs, PersonalTarget? ScheduledRunner = null)
 {
@@ -40,6 +40,22 @@ internal sealed class AgentStore(WorkspaceInfo workspace)
         return doc;
     }
 
+    internal FileStream LockRun(string id) =>
+        new(FileOf(id, "execution.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+    private bool Interrupted(string id, AgentRun run)
+    {
+        if (!run.UsesRunLock) return run.Owner?.Inspect() == false;
+        // A container can restart with a new hostname or reuse the same PID.
+        // Only a successful exclusive open proves that no scheduler still holds this run.
+        try
+        {
+            using var lease = LockRun(id);
+            return true;
+        }
+        catch (IOException) { return false; }
+    }
+
     // Callers hold Workspaces.Exclusive across each read-modify-write, including competing servers.
     internal AgentState State(string id)
     {
@@ -47,7 +63,7 @@ internal sealed class AgentStore(WorkspaceInfo workspace)
         if (!File.Exists(path)) return new(null, null, []);
         var state = JsonSerializer.Deserialize<AgentState>(File.ReadAllText(path), BoardJson.Options);
         if (state?.Runs == null) throw new InvalidDataException("Invalid agent run history.");
-        if (state.Active is { } active && active.Owner?.Inspect() == false)
+        if (state.Active is { } active && Interrupted(id, active))
         {
             state.Runs[0] = active with { Ended = DateTimeOffset.UtcNow, Status = "interrupted", Owner = null };
             Write(id, state);
@@ -90,7 +106,7 @@ internal sealed class AgentStore(WorkspaceInfo workspace)
     {
         Check(id, revision);
         var path = FileOf(id, "");
-        if (Directory.EnumerateFileSystemEntries(path).Any(p => Path.GetFileName(p) is not ("agent.yaml" or "AGENT.md" or "state.json")))
+        if (Directory.EnumerateFileSystemEntries(path).Any(p => Path.GetFileName(p) is not ("agent.yaml" or "AGENT.md" or "state.json" or "execution.lock")))
             throw new InvalidOperationException("Move extra files out of the agent folder before deleting it.");
         Directory.Move(path, Path.Combine(Folder, $".removed-{id}.{Guid.NewGuid():N}"));
     }

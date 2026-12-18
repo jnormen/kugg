@@ -1,4 +1,4 @@
-namespace Kugg.Engine;
+namespace Kugg.Dashboard;
 
 /// <summary>
 /// How the dashboard colours a report in a card's file list: by a result on its first line. The
@@ -6,7 +6,7 @@ namespace Kugg.Engine;
 /// a review skill or the approver may begin its report with its verdict. A report without such a
 /// line gets no colour.
 /// </summary>
-public static class ReportTone
+internal static class ReportTone
 {
     private static readonly (string Line, string Tone)[] Lines =
     [

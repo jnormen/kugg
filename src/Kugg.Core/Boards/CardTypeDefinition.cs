@@ -42,8 +42,7 @@ internal sealed class CardTypeDefinition
         foreach (var path in Files(board.Folder))
         {
             var id = Path.GetFileNameWithoutExtension(path);
-            var type = BoardDefinition.Parse<CardTypeDefinition>(board.Folder, path,
-                BoardDefinition.ReadText(BoardDefinition.Resolve(board.Folder, path)));
+            var type = BoardDefinition.Parse<CardTypeDefinition>(board.Folder, path, board.ReadSource(path));
             type.Validate(board, id);
             result.Add(id, type);
         }
@@ -93,9 +92,20 @@ internal sealed class CardTypeDefinition
             throw new InvalidDataException($"Invalid field definition in {path}.");
         foreach (var field in Fields)
         {
+            if (field.Instructions is { } reference)
+            {
+                if (!reference.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"{path}: {field.Id} instructions must reference a Markdown file.");
+                try { _ = board.ReadSource(reference); }
+                catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    throw new FileNotFoundException($"{path}: missing instructions '{reference}' for {field.Id}.", reference, e);
+                }
+            }
             if (field.FillAt == null && field.Writer == null) continue;
-            if (!BoardDefinition.IsId(field.FillAt!) || !BoardDefinition.IsId(field.Writer!)
-                || board.Steps.TryGetValue(field.FillAt!, out var owner) && !owner.Agents.Any(m => m.Id == field.Writer))
+            if (field.FillAt == null || !board.Steps.TryGetValue(field.FillAt, out var owner))
+                throw new InvalidDataException($"{path}: {Id}.{field.Id}: unknown step '{field.FillAt}'.");
+            if (!BoardDefinition.IsId(field.Writer!) || !owner.Agents.Any(m => m.Id == field.Writer))
                 throw new InvalidDataException($"Choose an agent in step '{field.FillAt}' for {Id}.{field.Id}.");
         }
     }

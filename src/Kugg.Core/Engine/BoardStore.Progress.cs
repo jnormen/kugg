@@ -87,16 +87,10 @@ internal sealed partial class FileBoardStorage
 
     // Pollers retry a busy board asynchronously. Silent contacts remain invisible
     // to the watcher until the displayed time needs refreshing (warning at 30 s).
-    public ValueTask<bool> TryPulseAsync(string id, DateTimeOffset now, TimeSpan lease, Func<Card, StepLease> validate,
+    public async ValueTask<bool> TryPulseAsync(string id, DateTimeOffset now, TimeSpan lease, Func<Card, StepLease> validate,
         Action<Card>? progress, int attempt, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        return ValueTask.FromResult(TryPulse(id, now, lease, validate, progress, attempt));
-    }
-
-    internal bool TryPulse(string id, DateTimeOffset now, TimeSpan lease, Func<Card, StepLease> validate,
-        Action<Card>? progress, int attempt)
-    {
         using var gate = TryLock(attempt);
         if (gate == null) return false;
         var (raw, generation) = ReadPulseCard(id);
@@ -115,18 +109,20 @@ internal sealed partial class FileBoardStorage
             return true;
         }
 
+        var previousBase = job.Base;
+        var discardPending = job.DiscardUnfinishedWork;
         var terminal = progress == null ? null : TerminalFacts(job).ToArray();
         progress?.Invoke(job);
         job.Assignment = grant with { LastContact = now, Expires = now + lease };
-        if (generation == Guid.Empty || terminal != null && !terminal.SequenceEqual(TerminalFacts(job)))
+        if (generation == Guid.Empty || previousBase != job.Base || discardPending != job.DiscardUnfinishedWork ||
+            terminal != null && !terminal.SequenceEqual(TerminalFacts(job)))
         {
             // A remote worker can finish one attempt while the others are still
             // running. Do not leave a terminal outcome or cost in the write cache.
-            UpdateLocked(state =>
-            {
-                job.Updated = DateTimeOffset.Now;
-                state.Jobs[state.Jobs.FindIndex(item => item.Id == id)] = job;
-            });
+            var state = ReadOnce();
+            job.Updated = DateTimeOffset.Now;
+            state.Jobs[state.Jobs.FindIndex(item => item.Id == id)] = job;
+            await SaveAsync(state);
         }
         else Publish(saved, basis, job);
         if (contacts.Count == 1 && contacts.ContainsKey(id)) RemoveFolded(ContactsPath);

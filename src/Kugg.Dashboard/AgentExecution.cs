@@ -6,12 +6,12 @@ internal sealed record AgentResult(string Report, SkillProposal? Proposal = null
 
 /// <summary>Compile a Markdown agent into a single repository-free step. Local and queued runs use
 /// identical instructions, delivery checks and model selection. No board is added to the workspace.</summary>
-internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner, bool local)
+internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner, bool local, Action<string>? warn = null)
 {
     internal static readonly TimeSpan Limit = TimeSpan.FromMinutes(60);
 
     public async Task<AgentResult> RunAsync(WorkspaceInfo workspace, AgentDocument document, string runId,
-        Action<bool> setRunning, CancellationToken token, PersonalTarget? target = null)
+        Func<bool, Task> setRunning, CancellationToken token, PersonalTarget? target = null)
     {
         var spec = document.Definition.Spec;
         if (!local && spec.Execution == "local")
@@ -45,9 +45,16 @@ internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner
         }
         finally
         {
-            if (registered)
-                await work.Store.Board.UpdateAsync(board => board.Jobs.RemoveAll(card => card.Id == runId), CancellationToken.None);
-            Directory.Delete(directory, recursive: true);
+            try
+            {
+                if (registered)
+                    await work.Store.Board.UpdateAsync(board => board.Jobs.RemoveAll(card => card.Id == runId), CancellationToken.None);
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                (warn ?? Console.Error.WriteLine)($"Could not clean up agent run {runId}: {error.Message}");
+            }
         }
     }
 
@@ -79,7 +86,7 @@ internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner
         return new CardRunner(store, testRunner ?? new AgentCli(cli, processes), processes, _ => { }, Limit);
     }
 
-    private async Task<string> RunRemoteAsync(StepWork work, AgentDispatch dispatch, Action<bool> setRunning, CancellationToken token)
+    private async Task<string> RunRemoteAsync(StepWork work, AgentDispatch dispatch, Func<bool, Task> setRunning, CancellationToken token)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         var result = queue.RunAgentAsync(work, dispatch, lifetime.Token);
@@ -90,7 +97,7 @@ internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner
             while (!result.IsCompleted && !token.IsCancellationRequested)
             {
                 var leased = queue.HasActiveLease(work);
-                if (running != leased) setRunning(leased);
+                if (running != leased) await setRunning(leased);
                 running = leased;
                 await Task.WhenAny(result, Task.Delay(500, token));
             }

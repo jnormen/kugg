@@ -19,12 +19,12 @@ internal static class BoardInstaller
         BoardFolders.CheckTarget(workspace.Folder, folder);
         // In a workspace's own folder there is no repository: no chat skill, and the settings stay with the board.
         var withoutRepository = WorkspaceRepos.IsWorkspaceFolder(WorkspaceRepo.At(repo).Path) != null;
-        var profile = RepoProfile.Inspect(repo);
+        var hasFrontend = RepoProfile.ContainsFrontend(repo);
         var staging = Path.Combine(Path.GetDirectoryName(folder)!, $".creating-{Guid.NewGuid():N}");
         Directory.CreateDirectory(staging);
         try
         {
-            StageTemplate(staging, key, template, profile.HasFrontend);
+            StageTemplate(staging, key, template, hasFrontend);
             File.WriteAllText(Path.Combine(staging, "config.md"), RepoConfig.BoardDefaults);
             var board = BoardDefinition.Load(staging);
             File.WriteAllText(Path.Combine(staging, "README.md"), BoardReadme.Render(board, FlowMap(repo, key)));

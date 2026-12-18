@@ -9,7 +9,8 @@ Card reports, repeated findings or questions, available rework and cost informat
 ## How it works
 
 ```text
-Trace repeated problems to actual cards
+Trace the first wrong assumption and the missed check on actual cards
+Compare a rival cause with a comparable success, set aside unsupported explanations
 ├─ Misleading code or missing check → propose repository fix
 ├─ Instructions or handoff caused it → propose board change
 ├─ Durable human judgment → propose a memory note
@@ -17,6 +18,8 @@ Trace repeated problems to actual cards
 ```
 
 ## Example
+
+Two retries passed review with one-item fixtures. A comparable success used two items and observed both after restart. Check whether the originally reviewed revision was the one deployed before blaming the fixtures. Propose a two-item check only if the evidence supports it.
 
 If several cards ask an owner to paste the same error, the proposal might expose the error to the agent. If owners repeatedly decide between two valid policies, a memory note may be more appropriate.
 

@@ -44,9 +44,13 @@ internal static class BoardVersions
     /// <summary>The folder of a version a card runs on, once its files still are that version. Every card
     /// on a version reads the same files, so one changed on disk must stop the card, not steer it.</summary>
     public static string Checked(string repo, string key, string version)
+        => CheckedFolder(FolderOf(repo, key, version), key, version);
+
+    internal static string CheckedFolder(string folder, string key, string version)
     {
-        var folder = FolderOf(repo, key, version);
-        if (Directory.Exists(folder) && Hash(folder) != version)
+        if (!Directory.Exists(folder))
+            throw new DirectoryNotFoundException($"Saved version {version} of board '{key}' is missing.");
+        if (Hash(folder) != version)
             throw new InvalidDataException($"Version {version} of board '{key}' was changed on disk ({folder}). Cancel the card and start a new one.");
         return folder;
     }

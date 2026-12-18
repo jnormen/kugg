@@ -48,6 +48,7 @@
     <EmbeddedResource Include="agents.css" LogicalName="Kugg.Dashboard.agents.css" />
     <EmbeddedResource Include="library.css" LogicalName="Kugg.Dashboard.library.css" />
     <EmbeddedResource Include="dashboard-signals.js" LogicalName="Kugg.Dashboard.dashboard-signals.js" />
+    <EmbeddedResource Include="route-simulation.js" LogicalName="Kugg.Dashboard.route-simulation.js" />
     <EmbeddedResource Include="board-editor.js" LogicalName="Kugg.Dashboard.board-editor.js" />
     <EmbeddedResource Include="dashboard-tab.js" LogicalName="Kugg.Dashboard.dashboard-tab.js" />
     <EmbeddedResource Include="icons.html" LogicalName="Kugg.Dashboard.icons.html" />

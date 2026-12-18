@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Kugg.Boards;
+using Kugg.Cli.Ui;
 using Kugg.Engine;
 using Kugg.Processes;
 
@@ -43,6 +44,31 @@ internal static class PersonalRunner
     private static string LockPath(string home, Guid? session) =>
         Path.Combine(home, session.HasValue ? $"runner-{session:N}.lock" : "personal-runner.lock");
 
+    // The old worker releases acquisition but continues reporting its existing leases.
+    // A long-lived MCP client from an older installation cannot downgrade its successor.
+    internal sealed class RunnerVersion(string file, Version current)
+    {
+        private readonly string _path = file + ".version";
+        public void Publish() => AtomicFile.Write(_path, current.ToString());
+        private Version? Read() => File.Exists(_path) && Version.TryParse(AtomicFile.Retry(() => File.ReadAllText(_path)), out var found)
+            ? found : null;
+        public bool Superseded() => Read() > current;
+        public bool RequestUpgrade(bool explicitUpgrade = true)
+        {
+            var running = Read();
+            if (running == null)
+            {
+                // Older runners cannot see an upgrade request. Keep the current owner until it exits.
+                if (!explicitUpgrade) return false;
+                throw new InvalidOperationException("The active runner does not publish a version. " +
+                    "In 'kugg server', disable the personal runner, let active steps finish, then enable it again.");
+            }
+            if (running >= current) return false;
+            Publish();
+            return true;
+        }
+    }
+
     internal static async Task EnsureRemoteAsync(string url, string? repoRoot, CancellationToken token)
     {
         if (!KuggConfig.Load().AllowsRunner(url)) return;
@@ -50,18 +76,56 @@ internal static class PersonalRunner
         Directory.CreateDirectory(home);
         if (!string.IsNullOrEmpty(repoRoot) && !KuggHome.IsCardWorktree(repoRoot)
             && !Path.GetFullPath(repoRoot).StartsWith(Path.Combine(home, "wt") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            RepoRegistry.Remember(repoRoot, Path.Combine(home, "repos.json"));
+            RepoRegistry.TryRememberForRunner(repoRoot, Path.Combine(home, "repos.json"));
         await EnsureAsync(url, null, token);
     }
 
-    internal static async Task EnsureAsync(string url, Guid? session, CancellationToken token)
+    internal static Task RefreshActiveRemoteAsync(string executable, Version target, CancellationToken token)
+    {
+        var config = KuggConfig.Load();
+        if (config.Server is not { } url || !config.AllowsRunner(url) || !File.Exists(LockPath(RemoteHome(url), null)))
+            return Task.CompletedTask;
+        return EnsureAsync(url, null, token, (executable, target));
+    }
+
+    internal static Task EnsureAsync(string url, Guid? session, CancellationToken token,
+        (string Executable, Version Version)? upgrade = null)
     {
         var home = session.HasValue ? KuggHome.Directory : RemoteHome(url);
         var file = LockPath(home, session);
-        using (var probe = TryLock(file))
-            if (probe is null) return;
+        return EnsureStartedAsync(file, upgrade?.Version,
+            () => StartAsync(url, session, home, file, upgrade?.Executable, token), token);
+    }
 
-        var (executable, prefix) = KuggLocalHost.SelfInvocation();
+    internal static async Task EnsureStartedAsync(string file, Version? upgrade, Func<Task> start, CancellationToken token)
+    {
+        await using var starting = await KuggLocalHost.AcquireLockFileAsync(file + ".start", TimeSpan.FromSeconds(25), token)
+            ?? throw new InvalidOperationException("Another process is still starting the personal runner.");
+        using (var probe = TryLock(file))
+        {
+            if (probe != null && upgrade != null) return; // Updating never starts an idle runner.
+            if (probe is null)
+            {
+                var version = new RunnerVersion(file, upgrade ?? Version.Parse(KuggBanner.Version));
+                if (!version.RequestUpgrade(explicitUpgrade: upgrade != null)) return;
+                var waiting = Stopwatch.StartNew();
+                while (true)
+                {
+                    await Task.Delay(100, token);
+                    using var released = TryLock(file);
+                    if (released != null) break;
+                    if (waiting.Elapsed > TimeSpan.FromSeconds(10))
+                        throw new InvalidOperationException("The previous personal runner did not release its lock.");
+                }
+            }
+        }
+
+        await start();
+    }
+
+    private static async Task StartAsync(string url, Guid? session, string home, string file, string? target, CancellationToken token)
+    {
+        var (executable, prefix) = KuggLocalHost.SelfInvocation(target);
         var info = new ProcessStartInfo(executable)
         {
             WorkingDirectory = home, UseShellExecute = false, CreateNoWindow = true,
@@ -111,26 +175,30 @@ internal static class PersonalRunner
         };
         if (session.HasValue && (await KuggLocalHost.ReadInstanceAsync(http, url, stop.Token))?.Session != session) return 1;
         var file = LockPath(KuggHome.Directory, session);
-        var lease = TryLock(file);
+        var version = new RunnerVersion(file, Version.Parse(KuggBanner.Version));
+        using var owner = TryLock(file);
+        var lease = owner;
         if (lease == null) return 0;
-        using var telemetry = RunnerTelemetry.Start(Environment.GetEnvironmentVariable, TextWriter.Null, "personal");
+        version.Publish();
+        using var output = new PersonalLog(Path.Combine(KuggHome.Directory, "personal-runner.log"));
+        using var telemetry = RunnerTelemetry.Start(Environment.GetEnvironmentVariable, output, "personal");
         var runner = new RemoteRunner(http, url, new ProcessRunner(), telemetry.Logger) { MaxConcurrentSteps = 8 };
         var work = runner.RunConcurrentLoopAsync(stop.Token, polling.Token);
         try
         {
-            var missed = 0;
+            var monitor = session is Guid id ? new SessionMonitor(id, output) : null;
+            var lifetime = Stopwatch.StartNew();
             var probe = Stopwatch.StartNew();
             while (!work.IsCompleted)
             {
                 await Task.Delay(500);
                 await CheckSelectionAsync();
 
-                if (!session.HasValue || probe.ElapsedMilliseconds < 1500) continue;
+                if (monitor == null || probe.ElapsedMilliseconds < 1500) continue;
                 probe.Restart();
                 var instance = await KuggLocalHost.ReadInstanceAsync(http, url, stop.Token);
-                if (instance == null && ++missed < 2) continue;
-                if (instance?.Session != session) break;
-                missed = 0;
+                if (!monitor.Continue(instance, lifetime.Elapsed)) break;
+                if (monitor.ShouldCheckContainer(lifetime.Elapsed) && await monitor.ContainerStoppedAsync(url, stop.Token)) break;
             }
         }
         finally
@@ -143,11 +211,93 @@ internal static class PersonalRunner
 
         async Task CheckSelectionAsync()
         {
-            if (lease == null || Selected()) return;
+            if (lease == null) return;
+            bool upgrade;
+            try { upgrade = version.Superseded(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                output.WriteLine($"Unable to read runner version: {error.Message}");
+                upgrade = false;
+            }
+            if (!upgrade && Selected()) return;
             lease.Dispose();
             // A fast switch back may have found our lock just before we released it.
-            lease = Selected() ? TryLock(file) : null;
+            lease = !upgrade && Selected() ? TryLock(file) : null;
             if (lease == null) await polling.CancelAsync();
+        }
+    }
+
+    internal sealed class SessionMonitor(Guid session, TextWriter output)
+    {
+        private TimeSpan? _unreachable;
+        private TimeSpan? _lastInspection;
+
+        public bool ShouldCheckContainer(TimeSpan elapsed)
+        {
+            if (!_unreachable.HasValue || elapsed - _unreachable < TimeSpan.FromSeconds(1)
+                || elapsed - _lastInspection < TimeSpan.FromSeconds(30)) return false;
+            _lastInspection = elapsed;
+            return true;
+        }
+
+        public async Task<bool> ContainerStoppedAsync(string url, CancellationToken token)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            try
+            {
+                var runtime = await LocalContainer.FindAsync(new Uri(url).Port, timeout.Token);
+                if (await runtime.OwnedIdAsync(session, timeout.Token) != null) return false;
+                output.WriteLine("Local container stopped. Stopping personal runner.");
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+                or System.ComponentModel.Win32Exception || (ex is OperationCanceledException && !token.IsCancellationRequested))
+            {
+                output.WriteLine($"Cannot confirm container shutdown. Retrying. {ex.Message}");
+                return false;
+            }
+        }
+
+        public bool Continue(KuggLocalHost.Instance? instance, TimeSpan elapsed)
+        {
+            if (instance == null)
+            {
+                if (_unreachable == null) output.WriteLine("Local instance probe unreachable. Retrying.");
+                _unreachable ??= elapsed;
+                // A failed probe is not a revocation. Allow an entire lease for recovery.
+                if (elapsed - _unreachable.Value < RunnerLimits.ClientTimeout) return true;
+                output.WriteLine("Local instance did not recover. Stopping personal runner.");
+                return false;
+            }
+            if (instance.Session != session)
+            {
+                output.WriteLine("Local server session changed. Stopping personal runner.");
+                return false;
+            }
+            if (_unreachable != null) output.WriteLine("Local instance recovered.");
+            _unreachable = null;
+            _lastInspection = null;
+            return true;
+        }
+    }
+
+    private sealed class PersonalLog(string path) : TextWriter
+    {
+        private readonly Lock _gate = new();
+        public override Encoding Encoding => Encoding.UTF8;
+        public override void WriteLine(string? value)
+        {
+            lock (_gate)
+            {
+                try
+                {
+                    if (File.Exists(path) && new FileInfo(path).Length >= 1024 * 1024)
+                        File.Move(path, path + ".old", overwrite: true);
+                    File.AppendAllText(path, $"{DateTimeOffset.UtcNow:O} {value}{Environment.NewLine}");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
         }
     }
 
@@ -158,16 +308,20 @@ internal static class PersonalRunner
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
-            var acquiring = request.RequestUri?.AbsolutePath is "/api/runner/take" or "/api/runner/cleanup";
+            var path = request.RequestUri?.AbsolutePath;
+            var acquiring = path is "/api/runner/take" or "/api/runner/cleanup";
             if (acquiring && !selected()) throw new HttpRequestException("Runner disconnected.");
+            var expected = acquiring ? session?.ToString("N") : null;
+            if (expected != null) request.Headers.Add(RunnerLimits.SessionHeader, expected);
             var response = await base.SendAsync(request, token);
             if (acquiring && !selected())
             {
                 response.Dispose();
                 throw new HttpRequestException("Runner disconnected during a poll.");
             }
-            if (session.HasValue && request.RequestUri?.AbsolutePath == "/api/runner/take" &&
-                (!response.Headers.TryGetValues("X-Kugg-Session", out var ids) || !ids.Contains(session.Value.ToString("N"))))
+            // Earlier servers only echo the session on take.
+            if (expected != null && (response.Headers.TryGetValues(RunnerLimits.SessionHeader, out var ids)
+                    ? !ids.SequenceEqual([expected]) : path == "/api/runner/take"))
             {
                 response.Dispose();
                 throw new HttpRequestException("The local server changed during a runner poll.");

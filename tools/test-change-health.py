@@ -1,5 +1,6 @@
 """Exercise the shipped scanner against committed revisions in a disposable repository."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -40,6 +41,7 @@ class ChangeHealth(unittest.TestCase):
         return json.loads(data), line
 
     def test_detects_new_cycle_forbidden_edge_and_copy_even_if_head_removes_rule(self):
+        self.project("UsesCycle", "App")
         policy = self.root / ".kugg-boundaries.json"
         policy.write_text('[["Core.csproj","App.csproj"]]')
         base = self.commit()
@@ -55,6 +57,17 @@ class ChangeHealth(unittest.TestCase):
         self.assertIn("duplicates=0/1", line)
         self.assertIn("lines=6/12", line)
 
+    def test_repeat_growth_names_the_added_copy_even_after_three_existing_copies(self):
+        block = (self.root / "Flow.cs").read_bytes()
+        for path in ("A.cs", "B.cs"):
+            (self.root / path).write_bytes(block)
+        base = self.commit()
+        (self.root / "Z.cs").write_bytes(block)
+        self.commit()
+        result, line = self.scan(base)
+        self.assertIn("duplicates=2/3", line)
+        self.assertEqual([["Z.cs", 1]], result["newFindings"]["duplicates"][0])
+
     def test_missing_rules_and_unresolved_references_are_not_zero(self):
         base = self.commit()
         self.project("App", "$(Project)")
@@ -66,4 +79,8 @@ class ChangeHealth(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    # Run every Git command, including those in helpers, against the disposable checkout.
+    for key in list(os.environ):
+        if key.startswith("GIT_"):
+            del os.environ[key]
     unittest.main()

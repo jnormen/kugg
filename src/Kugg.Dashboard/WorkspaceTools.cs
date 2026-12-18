@@ -46,7 +46,7 @@ internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
             throw new McpException("Specify either path on this server or runnerRepository from runner_status.");
         if (runnerRepository != null)
         {
-            var link = queue.AttachRepository(workspace, runnerRepository);
+            var link = await Workspaces.ExclusiveAsync(() => queue.AttachRepository(workspace, runnerRepository), token);
             return new(workspace.Id, link.Identity, link.Name, link.Path);
         }
         if (string.IsNullOrWhiteSpace(path))
@@ -65,23 +65,23 @@ internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
         var root = await new GitCli(processes).MainCheckoutAsync(folder, token);
         if (root == null)
             throw new McpException($"{folder} is not inside a Git repository with a checkout.");
-        WorkspaceRepo repo;
-        using (Workspaces.Exclusive())
+        var repo = await Workspaces.ExclusiveAsync(() =>
         {
             if (WorkspaceRepos.WorkspaceOf(root) is { } owner && owner.Id != workspace.Id)
                 throw new McpException($"This checkout already belongs to {owner.Name}. Disconnect it there first.");
-            repo = WorkspaceRepos.Add(workspace, root);
-        }
+            return WorkspaceRepos.Add(workspace, root);
+        }, token);
         RepoRegistry.Remember(root);
         return new(workspace.Id, repo.Identity, repo.Name, repo.Path);
     }
 
-    [McpServerTool(Name = "detach_repository", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Name = "detach_repository", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
     [Description("Detach a repository from a global workspace by its path, identity or name from list_workspaces. For a repo workspace use Disconnect in the dashboard.")]
-    public DetachedRepository DetachRepository(
+    public Task<DetachedRepository> DetachRepository(
         [Description("The workspace's ID from list_workspaces.")] string workspace,
-        [Description("The repository's path, remote identity or name from list_workspaces.")] string repository) =>
-        McpErrors.Explained(() => Detach(workspace, repository));
+        [Description("The repository's path, remote identity or unique name from list_workspaces.")] string repository,
+        CancellationToken cancellationToken = default) =>
+        McpErrors.ExplainedAsync(() => Workspaces.ExclusiveAsync(() => Detach(workspace, repository), cancellationToken));
 
     private DetachedRepository Detach(string workspaceId, string repository)
     {
@@ -91,13 +91,18 @@ internal sealed class WorkspaceTools(BoardIndex index, RunnerQueue queue)
         if (string.IsNullOrWhiteSpace(wanted))
             throw new McpException("Specify the repository path, identity or name to detach.");
         var normalized = RepoAddress.Normalize(wanted);
-        var found = WorkspaceRepos.Of(workspace).FirstOrDefault(r =>
+        var repos = WorkspaceRepos.Of(workspace);
+        var matches = repos.Where(r =>
             string.Equals(r.Path, wanted, StringComparison.OrdinalIgnoreCase)
             || string.Equals(r.Identity, wanted, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(r.Identity, normalized, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(r.Name, wanted, StringComparison.OrdinalIgnoreCase));
-        if (found == null)
+            || string.Equals(r.Identity, normalized, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (matches.Count == 0)
+            matches = repos.Where(r => string.Equals(r.Name, wanted, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (matches.Count > 1)
+            throw new McpException($"Multiple repositories match '{wanted}'. Specify a unique path or identity from list_workspaces.");
+        if (matches.Count == 0)
             throw new McpException($"No repository '{wanted}' attached to workspace '{workspace.Id}'. Ask list_workspaces for attached repositories.");
+        var found = matches[0];
         if (found.RunnerOnly) WorkspaceRepos.DetachRunner(workspace, found.Identity);
         else WorkspaceRepos.Remove(workspace, found.Path);
         return new(workspace.Id, found.Identity, found.Name, found.Path);

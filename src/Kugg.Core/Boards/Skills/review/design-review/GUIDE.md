@@ -11,6 +11,8 @@ The change, a real caller, a comparable implementation and the affected saved da
 ## How it works
 
 ```text
+Identify the required property and try to make owners disagree
+Compare local repair, one owner and removing redundant state
 Trace the old and new contract
              ↓
 Follow a normal call and an interrupted retry
@@ -19,6 +21,8 @@ Report a concrete incompatibility or the limits of the evidence
 ```
 
 ## Example
+
+A counter cached in two places can diverge after a lost reply. Trace the retry and consider deriving it from the committed record. If each read already uses that record, drop the stale-cache claim.
 
 If a caller retries a payment after losing its response, the review asks whether the saved state lets it recognize the original payment.
 

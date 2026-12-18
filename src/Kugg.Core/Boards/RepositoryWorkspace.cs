@@ -53,11 +53,11 @@ internal static class RepositoryWorkspace
         {
             BoardFolders.Snapshot(created.Folder, staging);
             File.WriteAllText(Path.Combine(staging, ".gitignore"), "/.boards/\n/.display-order\n/.staging-*\n/.editing-*\n");
-            Directory.Move(staging, target);
+            BoardFolders.MoveDirectory(staging, target);
         }
         finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
         var previous = Path.Combine(Workspaces.Root, ".created-" + Guid.NewGuid().ToString("N"));
-        Directory.Move(created.Folder, previous);
+        BoardFolders.MoveDirectory(created.Folder, previous);
         try { Register(created.Folder, root); }
         finally { Directory.Delete(previous, true); }
         return created with { Folder = target, RepositoryRoot = root };
@@ -70,7 +70,7 @@ internal static class RepositoryWorkspace
         try
         {
             AtomicFile.Write(Path.Combine(staging, Link), root);
-            Directory.Move(staging, registration);
+            BoardFolders.MoveDirectory(staging, registration);
         }
         finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
     }

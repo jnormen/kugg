@@ -197,7 +197,7 @@ public sealed partial class StandaloneAgentTests
         Task<StepAssignment?> Take(RunnerCall runner) => queue.TakeAsync(runner, TimeSpan.Zero, token);
         Assert.Null(await Take(machine));
         var target = queue.BindPersonal(ws.Id, spec, null);
-        var run = new AgentExecution(queue, null, false).RunAsync(ws, doc, "optimize", _ => { }, token, target);
+        var run = new AgentExecution(queue, null, false).RunAsync(ws, doc, "optimize", _ => Task.CompletedTask, token, target);
         await WaitForQueuedAgentAsync(queue, token);
         Assert.Null(await Take(machine with { SkillOpt = false }));
         Assert.Null(await Take(machine with { Repositories = ["github.com/acme/other"] }));

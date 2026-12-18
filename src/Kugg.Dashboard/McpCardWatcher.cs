@@ -80,7 +80,7 @@ internal static class McpCardWatcher
     private static CardWaitTurn BuildWaitTurn(CardSnapshot snapshot, List<string> milestones, int completedSteps)
     {
         var turn = snapshot.Turn;
-        var eventCount = snapshot.Job.Events.Count;
+        var eventCount = snapshot.Job.EventCount;
         var activeAction = turn.Status == WorkingStatus ? CardWaitStream.DescribeActiveAction(snapshot.Job) : null;
         var next = turn.Status == WorkingStatus
             ? $"Show only the new progress lines (or activeAction if still on the same step) briefly to the user, then call wait_card(board: \"{turn.Board}\", card: \"{turn.Card}\", afterSteps: {completedSteps}, afterEvents: {eventCount}) to keep streaming live updates until the card asks or ends."

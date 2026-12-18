@@ -134,7 +134,9 @@ The oldest eligible card starts first. Its next eligible step keeps priority on 
 same target when both steps opt in and the route is immediate. A delay, a question,
 a board transfer or other work releases the turn. An unavailable runner cannot block
 other eligible cards. Waiting consumes no runner slot or model tokens.
-An active lease retains its place across restart. Other branches, steps without a
+An active lease retains its place across restart. When the base is unknown, the queue
+reserves that repository until the runner confirms the checkout branch. After confirmation,
+other branches, steps without a
 repository and steps without this setting can run concurrently. External writers
 and independent servers remain subject to the repository's own protections.
 
@@ -148,11 +150,50 @@ Check for external work before cleaning up those branches manually.
 
 If Codex reports a terminal workspace routing lookup failure before it performs work, Kugg can use the step's remaining retry once on the same model. A failed connection after a tool call requires manual recovery. Check connectivity and sign-in, inspect the unfinished files and select **Resume** on the same card. An optional MCP startup warning alone does not trigger a retry.
 
+### Hand off a card before a pull request
+
+The local dashboard and a shared server both dispatch work to runners. Starting a card
+over MCP does not require the chat to stay open. Omit `cli` to let the first eligible
+runner supply its first advertised tool. An explicit tool stays required. The server
+checks the runner owner, team and repository independently of that choice.
+Check Runners for the current queue, matching machines and last contact.
+
+Use `get_card` to check `createdBy` (original requester), `startedBy` (current runner
+owner), `runnerName`, `publishedHead`, `handoffNote` and `canTakeOver`. Answer a pending
+question with `answer_card`. To transfer responsibility use `take_over_card` on an
+eligible card. For live work waiting for a runner, copy the exact `queuedAssignment`
+from `get_card` to `take_over_card`. If it changed, check who claimed it. The server
+will not stop an active runner to satisfy an older request.
+
+A hosted runner finishes stopping its agent before the card becomes available.
+An external runner may be offline and still have a running process. Kugg rejects
+results from a revoked lease and excludes simultaneous agents from the same runner
+worktree. Inspect the old checkout for unreported edits. Preserve them for comparison
+before choosing to discard anything. A personal recovery point requires the paired key.
+
+A completed write can be shared through the card branch on origin before a pull
+request exists. Resume a prepared publication to verify the remote commit and
+finish the saved report. If the server stopped partway through saving files,
+resume to finish that delivery. New instructions and discard are unavailable during this
+check. If there is no shared copy, wait for the original computer or repeat the
+unpublished work from an agreed base. A local commit alone cannot move between machines.
+
 An interrupted step can be resumed on a specific eligible personal runner. The choice narrows
 the first grant of the retry. It cannot change the card owner, board version, step, route or
 repository. The server requires runner protocol version 1 on every request for work.
 A missing or incompatible version returns HTTP 409 before a lease or attempt is used.
 A valid lease excludes other workers. Later grants use normal matching.
+
+Discarding unfinished work starts a fresh visit, even with no new instructions. A Git step with a pending discard requires a worker advertising `acceptDiscard`. If the card is waiting for that capability, update the runner. The worker checks its lease before resetting local changes on the card branch. Existing commits remain. The worker sends `discarded: true` on a pulse. Only the assigned worker can confirm this operation. The server then clears the request and previous recovery point durably. The runner must receive `discarded: true` in the reply before starting new work. A lost grant keeps the request pending. A lost confirmation reply stops the attempt without scheduling another reset of an acknowledged discard.
+
+A runner can send an optional `pollId` when asking for work. If the checkout list changes, a cleanup call with the same ID and runner identity wakes the idle poll. A granted step still arrives on the original request. During startup the server waits for the saved assignment before checking ownership. A temporary HTTP 503 calls for retrying the same report.
+
+A saved board resolves its skills from the saved version, including work on another runner. A flat skill owns all its companion files. If an inherited skill needs the same directory name, Kugg keeps it separately under `skills/.inherited` in the version. Keep this directory free in live boards. Older incomplete snapshots may need a new card after checking outstanding work. Kugg will not use a live skill to fill in missing permissions.
+
+A worker with a separate card store uses a private copy under `runner-cache` in Kugg home. Successful delivery releases the copy. Logs above the file or transfer limit stay under `runner-logs`. Check interrupted work before removing any remaining copies. A pending Git reference can be needed to finish a prepared publication on a different machine. After the assignment ends the server can ask a runner advertising `acceptPendingCleanup` to remove abandoned refs whose assignment and commit still match.
+
+The event history retains the latest 200 entries. Use the returned `eventCount` as `afterEvents` for the next `wait_card` request. It includes earlier entries that have left the window. A gap in the stream is reported explicitly.
+
 A saved personal draft also requires a paired runner. Recovery restores file changes at the verified Git base and never chooses an outcome or grants approval.
 
 A workspace owns its Connection and Trigger documents. A custom issue trigger references a
@@ -314,9 +355,9 @@ Use **Jobs** with **All boards** selected, or start a card from an agent CLI. On
 | `task: Expose an MCP tool or REST endpoint for export` | Dark Factory → Spec | Check inputs, permissions, responses and failure cases. |
 | `Improve export` | Orchestrator → Needs you | Ask which interface and what outcome the owner wants before choosing a board. |
 | `task: Update the export library` | Dark Factory → Spec | Specify the technical change and how to verify it. |
-| `Add today's date under the README heading` | Dark Factory → Text edit | Nothing is specified or tested. The approval step still reads the diff before the merge. |
+| `Add today's date under the README heading` | Dark Factory → Text edit | Code Health reviews the repository after editing. The approval step still reads the diff before the merge. |
 
-**Triage** sends a card straight to **Text edit** when it only changes wording in documentation or other text files and what to write is already decided. That card skips specification, checks, acceptance, review and the documentation step, and goes from the edit to the pull request, approval and merge. The editor returns the card to **Spec** when the change turns out to need code, configuration or a decision. Approval asks you before merging when such a card changed anything but text. To change what counts as a text edit, edit the `TEXT_EDIT` route's condition on the Orchestrator's triage step, or remove the route to send every card through the full path.
+**Triage** sends a card straight to **Text edit** when it only changes wording in documentation or other text files and what to write is already decided. That card skips specification, Tests & scans, acceptance and documentation. It needs complete Code Health before the pull request, approval and merge. The editor returns the card to **Spec** when the change turns out to need code, configuration or a decision. Approval asks you before merging when such a card changed anything but text. To change what counts as a text edit, edit the `TEXT_EDIT` route's condition on the Orchestrator's triage step, or remove the route to send every card through the full path.
 
 **Bug Factory** asks for missing evidence before changing code. Elevated risk requires owner approval even with auto checkpoints enabled. Failed checks or verification send the card back to **Fix**. A verified correction enters **Dark Factory › Review** with its original worktree, specification, evidence and answers. It skips story planning. Verify selects the same review scope as Acceptance on Dark Factory.
 
@@ -334,7 +375,7 @@ flowchart TD
     Diagnose --> Fix --> Verify --> Review["Dark Factory review"]
     Triage -->|STORY or TASK| Spec["Dark Factory Spec"] --> Prepare --> Build --> Review
     Triage -->|ASK| Clarify["Owner clarifies scope"] --> Triage
-    Triage -->|TEXT_EDIT| Edit["Agreed text edit"] --> PR
+    Triage -->|TEXT_EDIT| Edit["Agreed text edit"] --> TextHealth["Text change health"] --> PR
     Triage -->|UX| Brief["Design brief and project rules"] --> Refine["Revise mockups and notes"]
     Refine --> Inspect["Visual and interaction critique"]
     Inspect -->|CHANGES| Refine
@@ -352,11 +393,15 @@ These boards perform real work when run with an agent. To explore the routes wit
 
 ## Default board routes
 
-In the standalone Dark Factory template, a new card enters **Intake**. Intake sends a small, reversible change straight to **Implementation** when the card already specifies the expected behavior and how to verify it. Intake records those criteria in the card’s `spec.md`. A card that needs specification visits **Specification** and **Prepare** first. An independent critic checks [readiness](../src/Kugg.Core/Boards/Skills/review/readiness/GUIDE.md) against the repository. A gap returns to the author, who updates `spec.md` and the matching criteria for Build and verification. A missing owner decision pauses the card. Both paths use the same checks, review rules and merge steps. **Tests & scans** sends a change that touches only documentation, text or images straight to the pull request: mutation tests, acceptance, review and the documentation step verify code and are skipped. The Enterprise template's Dark Factory does the same.
+In the standalone Dark Factory template, a new card enters **Intake**. Intake sends a small, reversible change straight to **Implementation** when the card already specifies the expected behavior and how to verify it. Intake records those criteria in the card’s `spec.md`. A card that needs specification visits **Specification** and **Prepare** first. An independent critic checks [readiness](../src/Kugg.Core/Boards/Skills/review/readiness/GUIDE.md) against the repository. A gap returns to the author, who updates `spec.md` and the matching criteria for Build and verification. A missing owner decision pauses the card. Both paths use the same checks, review rules and merge steps. **Tests & scans** sends a change that touches only documentation, text or images to **Text change health** before the pull request. This skips mutation tests, acceptance, specialist review and documentation. Full repository Code Health still requires 10/10. The Enterprise template's Dark Factory does the same.
 
 Acceptance and Bug Factory's Verify choose a review scope for the entire change **after** verifying the requirements on the tested commit. Previous evidence sets a minimum risk. Missing mandatory proof sends work back for correction.
 
 Every scope includes an independent **Code Health** reviewer alongside the change reviewers below. It checks all committed production and test code, including older debt. See [the review guide](../src/Kugg.Core/Boards/Skills/review/repository-health/GUIDE.md). The reviewer uses Python 3.9+ to calculate the score and create a Markdown report. Below 10/10 the card returns to Implementation and Tests & scans. Incomplete evidence requires an owner decision. An exact 10 clears only this reviewer.
+
+The runner owner can provision a dedicated Python environment with the [analyzer requirements](../src/Kugg.Core/Boards/Skills/review/repository-health/requirements.txt) before starting a job. Make its interpreter available as <code>python3</code> on the runner path. Check availability with isolated Python. Use `--details` for all measurements, including complexity and cohesion. Read unsupported formats directly. For local verification run `python3 -I -B tools/test-repository-health.py` and `python3 -I -B tools/test-review-reuse.py` from the Kugg root. Each review needs evidence per source file and a reason per exclusion. The scorer validates the records. Independent inspection is still needed to check the conclusions.
+
+Review uses `--plan` to measure the whole tree locally. Every included file requires fresh evidence on the reviewed commit. Earlier findings remain visible for verification. See [review history and storage](../src/Kugg.Core/Boards/Skills/review/repository-health/GUIDE.md).
 
 | Outcome | When it applies | Change reviewers |
 | --- | --- | --- |
@@ -379,7 +424,9 @@ flowchart TD
     Owner -->|Request changes| Spec
     Build --> Checks["Tests & scans"]
     Checks -->|FAIL| Build
-    Checks -->|DOCS_ONLY| PR
+    Checks -->|DOCS_ONLY| TextHealth["Text change health"]
+    TextHealth -->|PASS| PR
+    TextHealth -->|CHANGES| Build
     Checks -->|PASS| Acceptance
     Checks -->|HIGH_RISK| Mutation["Mutation tests"]
     Mutation -->|FAIL| Build
@@ -402,7 +449,9 @@ flowchart TD
     Approval -->|WAITING · 15 min| Approval
     Approval -->|APPROVED| Merge["Merge · one per target"]
     Approval -->|UPDATE_REQUIRED| Refresh["Refresh clean branch"]
-    Refresh -->|REFRESHED| Approval
+    Refresh -->|REFRESHED| UpdatedHealth["Refreshed branch health"]
+    UpdatedHealth -->|PASS| Approval
+    UpdatedHealth -->|CHANGES| Build
     Refresh -->|RECHECK| Recheck["Integration checks"]
     Refresh -->|CONFLICT| Update["Update card branch"]
     Approval -->|CONFLICT| Update
@@ -422,6 +471,10 @@ flowchart TD
 ```
 
 Diamonds show owner decisions on routes. An agent can also ask a question during a step. The **needs you** badge marks a question. The card moves to **Needs you** and resumes when the owner answers.
+
+**When Review returns work**, each reviewer describes the location, consequence, expected correction and verification in their report. Code Health follows the same responsibilities across revisions and distinguishes existing, introduced, worsened and reopened risks. A finding first seen today can be older. Unknown history does not excuse a confirmed risk.
+
+The [builder](../src/Kugg.Core/Boards/Skills/workflow/build/GUIDE.md) reads all the reports from the returning visit. For a behaviour change, the builder runs a failing test first, implements the change and simplifies with the test passing. A rename or other cleanup starts with passing coverage. Each correction is linked to its verification. After two failed corrections of the same fault, the implementer tests a different explanation before editing again. Tests & scans verifies the build and results. [Acceptance](../src/Kugg.Core/Boards/Skills/workflow/acceptance/GUIDE.md) independently chooses a case that distinguishes correct and faulty behaviour.
 
 Open **Edit board → Routes** for the current draft or **Guide → Flow map → Workflow routes** for the saved board. Select **Intake** to see its outgoing arrows and their conditions. Select **DIRECT_BUILD → Implementation** to follow the shortcut. **Download README** exports the selected board’s configured steps and routes as Mermaid.
 
@@ -627,6 +680,8 @@ Select a board, column or step in **Board**, then choose **YAML** to open its fi
 Choose **Routes** to see the draft's flow map with every branch and return. **Test a card** moves a demo card through the draft without running agents.
 
 Each change is saved as a draft, apart from the board's files, and checked by the same rules the engine uses when it loads the board. The first rule the draft breaks is shown at the top of the panel, with a button that selects the step it is about, and in short in the status line. Half-done work can stay as a draft for as long as you like: the board's files do not change.
+
+Each save, publication and discard checks the revision of the draft you saw. If another tab changed it, copy any unsaved edits before reloading. Review the latest draft and reapply only the changes you still want.
 
 **Publish** writes the draft into the board's YAML when it breaks no rule. Only the files that change are rewritten. A step file you did not touch keeps its own text and comments. A rewritten file loses its comments. Publishing is refused when someone changed the board's files after the draft was started: discard the draft and edit the board as it is now. A card that already started keeps the version of the board it started with. New cards use the published board.
 
@@ -1218,7 +1273,11 @@ Each member runs an agent with a primary skill, instructions, or both. A skill c
 | `models` | Ordered list of model IDs, default inherited | First choice followed by fallbacks. An empty list inherits the step's preferences. |
 | `icon` | Icon name or emoji, optional | Symbol for this member's status. An entry without one uses the dashboard's default symbol. |
 
-On a Git-backed board, the runner restores the worktree after a step whose members are all read-only. Their reports stay in the card directory. Put read-only reviewers in their own step if you want that guarantee. An assignment can set `access` explicitly or inherit it from its primary skill.
+On a Git-backed board, the runner restores the worktree after a step whose members are all read-only. Their reports stay in the card directory. Put read-only reviewers in their own step if you want that guarantee. An assignment can set `access` explicitly or inherit it from its primary skill. With no separate primary skill, `instructions: ./skills/<id>/SKILL.md` loads the same access, tools and models as that board-local skill.
+
+A saved board version resolves skills only from the files frozen with it. Adding a global skill with the same short name cannot change the permissions of a card in progress. The editor shows inherited access and models without writing them into the member when you edit a different field.
+
+Declare `access: read-only` or `access: write` on the member or skill when the tools have no known default, for example `tools: Read, apply_patch`. Legacy skills that only use Read, Grep and Glob keep read-only access. Existing declarations of known write tools retain write access.
 
 ### Expert skills for consultations
 
@@ -1730,7 +1789,7 @@ Use `workflow/retrospective` to compare recurring problems against similar succe
 
 The delivery templates build cards and open PRs in parallel. **Approval**, **Refresh clean branch** and **Merge** share one turn for a repository and target branch while the card can continue immediately. **Runners** shows when a target is busy. A changed target needs a new decision against the combined result. A hosted merge requires protection for the approved source and tested target. A queued provider request remains unconfirmed until the provider reports completion.
 
-A verified conflict releases the queue. **Update card branch** can combine independent changes on the card branch. The builder verifies the resolution. **Integration checks** has no documentation shortcut. Passing changes continue through acceptance, review, the same PR and approval again. A clean branch update goes to **Refresh clean branch**. Code, shared paths, changed inputs or incomplete evidence require fresh verification starting at **Integration checks**. Only an unchanged, independent, low-risk wording edit with new local checks may return directly to **Approval**. The approver still checks the exact published head, target, required CI and reviews. Competing requirements go to **Needs you**. After two conflict resolution visits, the owner must decide before another attempt. Clean updates do not count against this limit. A failed check or policy block alone never authorizes conflict resolution.
+A verified conflict releases the queue. **Update card branch** can combine independent changes on the card branch. The builder verifies the resolution. **Integration checks** has no documentation shortcut. Passing changes continue through acceptance, review, the same PR and approval again. A clean branch update goes to **Refresh clean branch**. Code, shared paths, changed inputs or incomplete evidence require fresh verification starting at **Integration checks**. Only an unchanged, independent, low-risk wording edit with new local checks may use **Refreshed branch health** before **Approval**. It keeps its place in the target queue and requires complete Code Health on the new revision. The approver still checks the exact published head, target, required CI and reviews. Competing requirements go to **Needs you**. After two conflict resolution visits, the owner must decide before another attempt. Clean updates do not count against this limit. A failed check or policy block alone never authorizes conflict resolution.
 
 ### Change what approve means
 

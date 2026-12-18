@@ -15,6 +15,15 @@ public sealed record ToolSignal(long Sequence, DateTimeOffset At, string Tool, s
 /// <summary>The process running a job, so <c>resume</c> can tell a live job from an orphaned one.</summary>
 public sealed record JobOwner(int Pid, DateTime StartedUtc, string Machine)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Guid Navigator { get; init; }
+
+    // A previously read snapshot must not turn into an interrupted card just because
+    // normal navigation finished while the dashboard was building its response.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> FailedReleases = new();
+    internal void ReleaseFailed() => FailedReleases.TryAdd(Navigator, 0);
+    internal void Replaced() => FailedReleases.TryRemove(Navigator, out _);
+
     public static JobOwner Current()
     {
         using var self = Process.GetCurrentProcess();
@@ -29,6 +38,8 @@ public sealed record JobOwner(int Pid, DateTime StartedUtc, string Machine)
     {
         if (!Machine.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
             return null;
+        // The dashboard can outlive a navigator whose final board write failed.
+        if (Pid == Environment.ProcessId && Navigator != Guid.Empty && FailedReleases.ContainsKey(Navigator)) return false;
         try
         {
             using var process = Process.GetProcessById(Pid);
@@ -158,6 +169,9 @@ public sealed class Card
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool MilestonesTruncated { get; set; }
     public List<JobEvent> Events { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int EventOffset { get; set; }
+    internal int EventCount => EventOffset + Events.Count;
     /// <summary>Server-recorded measurements outside the rolling event log. Null on legacy cards.</summary>
     public List<QualityEvent>? QualityEvents { get; set; }
     public DateTimeOffset Created { get; set; } = DateTimeOffset.Now;
@@ -172,7 +186,17 @@ public sealed class Card
 
     /// <summary>True when the owner stopped the card's run and nothing has run on it since: the card
     /// stays where it is until someone asks for it to go on.</summary>
-    internal bool StoppedByOwner => Events.LastOrDefault()?.Text.StartsWith(StoppedByOwnerText, StringComparison.Ordinal) == true;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? OwnerStopped { get; set; }
+
+    internal bool StoppedByOwner => OwnerStopped ??
+        Events.LastOrDefault()?.Text.StartsWith(StoppedByOwnerText, StringComparison.Ordinal) == true;
+
+    internal void RecordOwnerStop(string detail)
+    {
+        OwnerStopped = true;
+        Log($"{StoppedByOwnerText} in {Stage}{detail}");
+    }
 
     /// <summary>True when the card was created without an agent CLI and waits to be claimed from a CLI.</summary>
     public bool AwaitingTakeover { get; set; }
@@ -203,15 +227,21 @@ public sealed class Card
     public void Log(string text, string? workspace = null, string? stepId = null) =>
         Log(new JobEvent(DateTimeOffset.Now, text, Workspace: workspace, StepId: stepId));
 
-    internal void MergeEvents(IEnumerable<JobEvent> events)
+    internal void MergeEvents(List<JobEvent> events)
     {
-        Events = [.. Events.Union(events).TakeLast(MaxEvents)];
+        // A pulse may still include a prefix evicted by the server's own events.
+        var known = Events.ToHashSet();
+        var lastShared = events.FindLastIndex(known.Contains);
+        for (var index = lastShared + 1; index < events.Count; index++) Log(events[index]);
     }
 
     public void Log(JobEvent entry)
     {
         Events.Add(entry);
         if (Events.Count > MaxEvents)
+        {
+            EventOffset += Events.Count - MaxEvents;
             Events.RemoveRange(0, Events.Count - MaxEvents);
+        }
     }
 }

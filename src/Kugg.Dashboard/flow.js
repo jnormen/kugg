@@ -363,17 +363,35 @@
   }
 
   // A card made on the dashboard enters the column whose triggers list it: there the test card starts too.
-  const entryStep=board=>board.columns.find(c=>c.triggers?.some(t=>t.source==='dashboard'))?.steps[0]||board.start
 
   function startTest() {
-    simulation={origin:boardId,step:entryStep(model.board),visited:new Set([boardId]),trail:[],auto:false}
+    simulation={origin:boardId,step:RouteSimulation.entry(model.board),visited:new Set([boardId]),trail:[],auto:false,routes:RouteSimulation.create()}
     testButton.textContent='Exit test'
     get('flow-source').hidden=get('flow-view').hidden=true
-    routes();showTest()
+    routes();enterTest()
   }
   testButton.onclick=()=>{if(simulation) chooseBoard(simulation.origin);else startTest()}
 
   const questionColumn = step => step.questionColumn || model.board.columns.find(c=>c.steps.includes(step.id))?.name
+
+  function enterTest() {
+    const step=steps.get(simulation.step)
+    const {skip,problem}=simulation.routes.enter(boardId,step)
+    simulation.problem=problem
+    if(skip) takeRoute(step,skip)
+    else showTest()
+  }
+
+  function takeRoute(step,route) {
+    const test=simulation
+    test.trail.push(model.board.name+' / '+step.name+(step.disabled?' (skipped)':'')+' · '+route.outcome+' → '+route.to)
+    const repeated=route.to.startsWith('workspace/') && test.visited.has(handoffBoardId(route.to))
+    test.pending=test.routes.decide(boardId,step,route,steps.get(route.to),test.auto,repeated)
+    if(test.pending) {
+      test.pending.column=questionColumn(step)
+      showTest()
+    } else moveTest(route.to,route.outcome)
+  }
 
   function showTest() {
     const test=simulation, step=steps.get(test.step)
@@ -404,27 +422,17 @@
       }
       add('Continue',()=>answer(pending.to,'Continue'))
       if(pending.rework) add('Request changes',()=>answer(pending.rework,'Request changes'))
-    } else if(step) {
+    } else if(test.problem) details.append(element('strong',test.problem))
+    else if(step) {
       details.append(element('strong','Choose the step outcome'))
       for(const route of step.routes) {
-        add(route.outcome,()=>{
-          test.trail.push(model.board.name+' / '+step.name+' · '+route.outcome+' → '+route.to)
-          const target=route.to.startsWith('workspace/') && handoffBoardId(route.to)
-          const repeated=target && test.visited.has(target)
-          if(route.to==='needs-human' || repeated || (route.approval && (route.approval.mode==='always' || !test.auto))) {
-            test.pending={to:route.to==='needs-human'?step.id:route.to,rework:route.approval?.onRework,
-              column:questionColumn(step),
-              question:route.approval?.question || (repeated?'Continue to a previously visited board?':'This outcome requests a human response.')}
-            showTest()
-          } else moveTest(route.to,route.outcome)
-        })
+        add(route.outcome,()=>takeRoute(step,route))
         if(route.when) details.append(element('small',route.when))
       }
       if(step.agents.length && !step.routes.some(r=>r.outcome.toUpperCase()==='ASK')) {
         add('ASK',()=>{
-          test.trail.push(model.board.name+' / '+step.name+' · ASK → '+questionColumn(step))
-          test.pending={to:step.resumeStep || step.id,column:questionColumn(step),question:'An agent is waiting for an answer in '+questionColumn(step)+'.'}
-          showTest()
+          takeRoute(step,{outcome:'ASK',to:step.resumeStep || step.id,
+            approval:{mode:'always',question:'An agent is waiting for an answer in '+questionColumn(step)+'.'}})
         })
         details.append(element('small','An answer continues at '+title(step.resumeStep || step.id)+'.'))
       }
@@ -454,7 +462,7 @@
     details.querySelectorAll('button').forEach(b=>b.disabled=true)
     follow(to,outcome,()=>{
       if(test!==simulation) return
-      test.step=to;showTest()
+      test.step=to;enterTest()
     })
   }
 
@@ -811,7 +819,7 @@
       get('flow-view').hidden=!!simulation
       if (simulation || jobReference || stepId) {
         routes()
-        if (simulation) showTest()
+        if (simulation) enterTest()
         else inspect(steps.has(stepId) ? stepId : model.board.start,true)
       } else if (draftOf) routes()
       else overview()

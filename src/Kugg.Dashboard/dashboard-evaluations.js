@@ -82,6 +82,7 @@ const Evaluations = (() => {
     const content = dialog.querySelector('[data-content]'), status = dialog.querySelector('[role=status]')
     dialog.showModal()
     let state, busy = false
+    const drafts = new Map()
     const draw = (selected, visit = '') => {
       const {history, checks} = state
       const saved = history.find(e => e.id === selected)
@@ -98,17 +99,24 @@ const Evaluations = (() => {
           '<button class="btn primary" type="submit">'+buttonLabel('save','Save evaluation')+'</button>'}</footer>
         </fieldset></form>`
       const form = content.querySelector('form')
+      const draft = drafts.get(visit)
+      if (!saved && draft) {
+        for (const key of [...Object.keys(criteria), 'reason', 'improvement'])
+          form.elements.namedItem(key).value = draft.get(key)
+      }
       form.onchange = event => {
         if (event.target.name === 'history' || event.target.name === 'visit') {
+          if (!saved) drafts.set(visit, new FormData(form))
           status.textContent = ''
-          draw(form.elements.history.value,form.elements.visit?.value)
+          draw(form.elements.history.value, form.elements.visit?.value ?? visit)
+          content.querySelector('form').elements.namedItem(event.target.name)?.focus({preventScroll:true})
         }
       }
       form.querySelector('[data-cancel]').onclick = () => dialog.close()
       form.querySelector('[data-delete-eval]')?.addEventListener('click', () => {
         const footer = form.querySelector('footer')
         footer.innerHTML = '<p>Delete this evaluation and its ratings permanently? The job and its reports will be kept.</p><button type="button" class="btn quiet" data-cancel>'+buttonLabel('close','Cancel')+'</button><button type="submit" class="btn ws-remove">'+buttonLabel('trash','Confirm delete')+'</button>'
-        footer.querySelector('button').onclick = () => draw(selected)
+        footer.querySelector('button').onclick = () => draw(selected, visit)
         footer.querySelector('button').focus()
       })
       form.onsubmit = async event => {
@@ -131,7 +139,8 @@ const Evaluations = (() => {
             {visit:visit ? Number(visit) : null, ratings:scores, reason:values.get('reason'), improvement:values.get('improvement')})})
           invalidate()
           if (monitorView === 'insights') renderMonitor(visible())
-          draw(saved ? '' : state.history[0].id)
+          if (!saved) drafts.delete(visit)
+          draw(saved ? '' : state.history[0].id, visit)
           status.textContent = saved ? 'Evaluation deleted.' : 'Evaluation saved.'
           content.before(status)
           dialog.scrollTop = 0

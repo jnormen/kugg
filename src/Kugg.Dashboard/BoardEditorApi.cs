@@ -11,7 +11,7 @@ namespace Kugg.Dashboard;
 /// <summary>The board editor's requests: <c>/api/board-editor</c>.</summary>
 internal sealed class BoardEditorApi(DashboardContext context)
 {
-    private sealed record BoardEditorRequest(string Id, string? Base, BoardModel? Model);
+    private sealed record BoardEditorRequest(string Id, string Base, BoardModel? Model);
     /// <param name="Repository">The board's owner: a workspace's checkout here, or its folder. Unused with <paramref name="NewWorkspace"/>.</param>
     /// <param name="NewWorkspace">The name of a workspace to make for the board, instead of an existing owner.</param>
     private sealed record NewBoardRequest(string Repository, string Id, string Name, bool Template, string? Instructions = null, string? NewWorkspace = null, string? TemplateId = null);
@@ -37,10 +37,12 @@ internal sealed class BoardEditorApi(DashboardContext context)
     {
         SkillCatalog.EnsureGlobalSkills();
         var folder = BoardFolders.DirectoryFor(repo, key);
-        var visibleSkills = SkillCatalog.VisibleForBoard(folder).Values.OrderBy(s => s.Id, StringComparer.Ordinal).ToList();
+        var catalog = SkillCatalog.VisibleForBoard(folder);
+        var visibleSkills = catalog.Values.OrderBy(s => s.Id, StringComparer.Ordinal).ToList();
         var skillDetails = visibleSkills.Select(s => new
         {
             s.Id, s.Folder, s.Name, Title = s.Profile.Name, s.Profile.Description, s.Profile.Icon,
+            Alias = s.Folder != null && SkillCatalog.ResolveInMap(s.Name, catalog) == s ? s.Name : null,
             s.Profile.Access, s.Profile.Models, s.Profile.Effort, Tools = s.Profile.AllowedTools, s.Profile.Skills, s.Scope,
         });
         var taskTexts = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -84,14 +86,14 @@ internal sealed class BoardEditorApi(DashboardContext context)
         ReadAsync<BoardTextRequest>(request, SaveText, token);
 
     public Task<(int, string, byte[])> SaveAsync(HttpRequest request, CancellationToken token) =>
-        EditAsync(request, (draft, edit) => edit is { Base: { } basis, Model: { } model }
-            ? EditorJson(draft.Save(basis, model)) : Text(400, "Unknown board editor request."), token);
+        EditAsync(request, (draft, edit) => edit.Model is { } model
+            ? EditorJson(draft.Save(edit.Base, model)) : Text(400, "Unknown board editor request."), token);
 
     public Task<(int, string, byte[])> PublishAsync(HttpRequest request, CancellationToken token) =>
-        EditAsync(request, (draft, _) => EditorJson(new { Published = draft.Publish() }), token);
+        EditAsync(request, (draft, edit) => EditorJson(new { Published = draft.Publish(edit.Base) }), token);
 
     public Task<(int, string, byte[])> DiscardAsync(HttpRequest request, CancellationToken token) =>
-        EditAsync(request, (draft, _) => Discarded(draft), token);
+        EditAsync(request, (draft, edit) => Discarded(draft, edit.Base), token);
 
     private Task<(int, string, byte[])> EditAsync(HttpRequest request,
         Func<BoardDraft, BoardEditorRequest, (int, string, byte[])> apply, CancellationToken token) =>
@@ -120,9 +122,9 @@ internal sealed class BoardEditorApi(DashboardContext context)
 
     private static (int, string, byte[]) EditorJson(object value) => (200, "application/json", JsonSerializer.SerializeToUtf8Bytes(value, BoardDraft.Json));
 
-    private static (int, string, byte[]) Discarded(BoardDraft draft)
+    private static (int, string, byte[]) Discarded(BoardDraft draft, string revision)
     {
-        draft.Discard();
+        draft.Discard(revision);
         return Text(200, "Discarded.");
     }
 

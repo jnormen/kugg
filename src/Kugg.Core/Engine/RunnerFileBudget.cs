@@ -6,6 +6,8 @@ internal sealed class RunnerFileBudget
     private int _files;
     private long _remaining = RunnerLimits.MaxBundleBytes;
 
+    internal bool Fits(long length) => _files < RunnerLimits.MaxFiles && length <= _remaining;
+
     internal void Charge(long length)
     {
         if (++_files > RunnerLimits.MaxFiles || length > _remaining)

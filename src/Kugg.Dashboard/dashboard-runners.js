@@ -28,7 +28,7 @@ const FactoryRunners = (() => {
             + '<small>' + r.active + ' active · Last seen ' + since(r.lastSeen) + ' ago</small></section>'
         }).join('') || '<p>No recent runners. Open Kugg on the machine with your checkout and use <b>server</b> to check its connection.</p>')
         tick()
-      } catch (error) { list.textContent = error.message }
+      } catch (error) { setHtml(list, esc(error.message)) }
       if (dialog.open) timer = setTimeout(refresh, 5000)
     }
     dialog.onclose = () => { clearTimeout(timer); dialog.remove() }

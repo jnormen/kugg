@@ -51,11 +51,20 @@ public static class RepoRegistry
     /// <summary>Record a local checkout for runners on this machine without creating or joining a local workspace.</summary>
     public static RegisteredRepo Remember(string repoRoot) => Remember(repoRoot, RegistryPath);
 
-    internal static RegisteredRepo Remember(string repoRoot, string registryPath)
+    internal static bool Shareable(string? address) => address == null || address.IndexOfAny(['?', '#']) < 0;
+
+    internal static RegisteredRepo? TryRememberForRunner(string repoRoot, string registryPath)
     {
-        if (KuggHome.IsCardWorktree(repoRoot))
-            throw new InvalidOperationException($"'{repoRoot}' is a card's worktree, not a checkout. Register the repository it was made from.");
         var repo = Describe(repoRoot);
+        return Shareable(repo.Address) ? Remember(repo, registryPath) : null;
+    }
+
+    internal static RegisteredRepo Remember(string repoRoot, string registryPath) => Remember(Describe(repoRoot), registryPath);
+
+    private static RegisteredRepo Remember(RegisteredRepo repo, string registryPath)
+    {
+        if (KuggHome.IsCardWorktree(repo.Path))
+            throw new InvalidOperationException($"'{repo.Path}' is a card's worktree, not a checkout. Register the repository it was made from.");
         using var mutex = new Mutex(false, "Kugg.RepoRegistry." + KuggHome.ShortHash(registryPath));
         try { mutex.WaitOne(); }
         catch (AbandonedMutexException) { /* The previous writer exited before releasing the mutex. */ }
@@ -73,7 +82,11 @@ public static class RepoRegistry
             }
             var existing = All(registryPath);
             if (existing.Contains(repo)) return repo;
-            var repos = existing.Where(r => r.Id != repo.Id).Append(repo).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase);
+            // A previously registered path may have acquired a private URL. Keep the
+            // path for rediscovery but never write that URL back with another entry.
+            var repos = existing.Where(r => r.Id != repo.Id).Append(repo)
+                .Select(r => Shareable(r.Address) ? r : r with { Address = null })
+                .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase);
             if (Path.GetDirectoryName(registryPath) is { Length: > 0 } dir) System.IO.Directory.CreateDirectory(dir);
             AtomicFile.Write(registryPath, JsonSerializer.Serialize(repos, BoardJson.Options));
             return repo;
