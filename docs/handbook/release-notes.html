@@ -1,7 +1,30 @@
 <p class="lead">What changed in Kugg, grouped by publication date (UTC).</p>
 <div class="releases">
 <details open>
-<summary><time datetime="2026-12-18">18 December 2026</time> <span>v0.2.80 – v0.2.79</span></summary>
+<summary><time datetime="2026-12-18">18 December 2026</time> <span>v0.2.81 – v0.2.79</span></summary>
+<h2>v0.2.81</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
+<ul><li>Taking over live queued work requires queuedAssignment from get_card. Refresh the factory launcher when updating older clients.</li>
+<li>MCP cards without a requested tool use an eligible runner’s advertised tool.</li>
+<li>Code Health rechecks every file and tracks previous findings. Text changes and clean branch refreshes also need 10/10 in the shipped delivery templates.</li>
+<li>Code Health now checks evidence for each file and can export all complexity and cohesion measurements for review.</li>
+<li>Factory reviewers now hand off specific corrections, and builders test a different explanation after two unsuccessful fixes for the same fault.</li>
+<li>Verify updates with your own package checksums and troubleshoot personal runners with a local log.</li></ul>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
+<ul><li>A refused card takeover leaves the original owner, runner tool and history unchanged.</li>
+<li>A runner advertises changed Git owners on its next poll. Concurrent work keeps separate unacknowledged results.</li>
+<li>Stopping a hosted card waits for the agent to exit and preserves prepared Git deliveries for resume.</li>
+<li>Discarding unfinished Git work requires confirmation from an updated runner before retry. The new attempt cannot reuse reports for discarded edits.</li>
+<li>Automatic setup keeps existing MCP registrations. Runner polling excludes private Git URLs and filters checkouts by available token grants.</li>
+<li>Published drafts match the reviewed revision. The editor shows inherited skill settings and lint checks references across board formats.</li>
+<li>Saved cards retain their original skill permissions. Runners keep transferred files separate and confirm the target branch before work.</li>
+<li>Server changes preserve authentication boundaries. PostgreSQL setup verifies the database before recovering an interrupted installation.</li>
+<li>Escape closes a filtered card actions menu in Chrome and returns focus to the card.</li>
+<li>Runners keep granted steps during checkout changes and recover saved deliveries when storage becomes available.</li>
+<li>Long-running cards continue to report progress after 200 events.</li>
+<li>Invalid boards no longer hide their neighbours, and the editor checks IDs and skill permissions before publication.</li>
+<li>Card instructions and evaluation drafts survive dashboard updates. Both route simulators now follow the same skip and pause rules.</li>
+<li>The CLI refuses ambiguous card and repository names. MCP can cancel a running request without replaying a card creation.</li></ul>
 <h2>v0.2.80</h2>
 <h3><i data-icon="bug"></i>Bug fixes</h3>
 <ul><li>Board views immediately reflect changes to linked repositories on the same server.</li>
