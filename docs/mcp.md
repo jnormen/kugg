@@ -35,10 +35,14 @@ The following tools read factory state:
 | `runner_status` | Online runners, capabilities, queued steps, active leases and pending cleanups |
 | `get_card_diff` | The changes made on a card's branch |
 | `read_card_file` | One file from the card's artifact directory |
-| `get_insights` | Cost, tokens, timing, rework and how often a step sends a card back or waits for its owner. Pass `board` for one board and optionally `days`. Omitting `board` aggregates all boards on the server. |
+| `get_insights` | Cost, tokens, timing, rework and how often a step sends a card back or waits for its owner. Pass `board` for one board and optionally `days`. Omitting `board` aggregates all boards visible to the caller. |
 | `list_memory` | The standing decisions for a board |
 | `get_skill_optimization` | Follows an optimizer run: status, report and its suggestion when it made one |
 | `list_skill_proposals` | What optimizer runs suggest for skills in a workspace: scores, proposed edits, the full proposed instructions and whether each is applied |
+
+After a handoff, use the receiving board and the complete card reference from `list_cards`, such as `001-update~orchard`. The suffix names the board that stores the card. If that store cannot be read, check the reported board and retry before starting another job.
+
+`list_cards` and `get_insights` need every possible source board in the selected workspace to include incoming cards. They return a read error if the result would be incomplete. A single-card lookup can still read cards from other healthy stores. Insights reads each source once so a handoff during the request counts the card and its costs once.
 
 ### Choose the destination
 

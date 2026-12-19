@@ -506,7 +506,10 @@ Run `kugg checkout` in the same folder as your chat. A project with no remote us
 | `list_boards` | Every board: its ID (`<workspace-id>/<board-id>`), repository, name, start step, columns with their steps and triggers, and how many cards are in each stage. |
 | `list_cards` | The cards on one board, newest first, with the question a card waits on. |
 | `get_card` | One card: request, stage, note, branch, the actions it allows, its latest events and its report files. |
+| `get_insights` | Costs, tokens and flow for one board or all visible boards. A card moving between boards counts once. |
 | `get_step` | One step, including disabled status and the outcome followed while disabled: its agents with their models, skills, and where each outcome routes the card. |
+
+If `list_cards` or `get_insights` reports a read error, check the named board even when viewing a different board in that workspace. Incoming cards stay in their original store. Retry once it is readable.
 
 With `create_card`, `take_over_card`, `wait_card`, `answer_card`, `resume_card` and `stop_card`, the CLI starts, follows and answers cards directly over MCP: `/factory` creates the card and a worker runs its steps just as it would for a card started from Jobs. The session can be closed at any time and the card keeps running. While open, `/factory` calls `wait_card`, which streams live progress via MCP `notifications/progress` and returns step summaries, questions and the final result right in chat — no `curl` command and no separate terminal needed; you can also answer on the dashboard. See [Kugg over MCP](mcp.md). With another `--port`, use that port in the URL. Only this machine can connect, and a web page from another site is refused.
 

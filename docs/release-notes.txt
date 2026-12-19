@@ -1,0 +1,2 @@
+[fixed] MCP counts each card and its costs once when it moves between boards during an Insights request.
+[fixed] Card lookups, lists and Insights now identify unreadable source boards so you can retry safely.

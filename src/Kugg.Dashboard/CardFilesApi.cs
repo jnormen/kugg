@@ -20,8 +20,7 @@ internal sealed partial class CardFilesApi(DashboardContext context)
     {
         var board = context.FindBoard(repoId);
         if (board == null || string.IsNullOrWhiteSpace(jobId)) return Text(404, "Unknown board or card.");
-        var card = context.Index.CardsOn(board, out var error).FirstOrDefault(c =>
-            BoardTools.Reference(board, c) == jobId);
+        var card = context.Index.CardOn(board, jobId, out var error);
         if (error != null) return Text(500, error);
         return card == null ? Text(404, "Unknown card.") : Json(InsightsTools.Learning(card.Job, DateTimeOffset.UtcNow));
     }
@@ -34,7 +33,7 @@ internal sealed partial class CardFilesApi(DashboardContext context)
         var board = context.FindBoard(repoId);
         if (board == null || string.IsNullOrEmpty(jobId) || file == null || !PreviewName().IsMatch(file))
             return Text(404, "Unknown preview.");
-        var card = context.Index.CardsOn(board, out var error).FirstOrDefault(c => BoardTools.Reference(board, c) == jobId);
+        var card = context.Index.CardOn(board, jobId, out var error);
         if (error != null) return Text(500, error);
         if (card == null) return Text(404, "Unknown card.");
         var path = ConfinedFile.Resolve(card.Store.JobsDirectory, $"{card.Job.Id}/previews/{file}");
@@ -54,15 +53,17 @@ internal sealed partial class CardFilesApi(DashboardContext context)
         if (repo is null || string.IsNullOrWhiteSpace(relativePath))
             return Text(404, "not found");
 
-        var storage = repo.Open();
+        BoardRuntime storage;
         var parts = relativePath.Split('/', 2);
         if (parts[0].Contains('~'))
         {
-            var card = CardStore.FindCard(repo.Repo.Path, repo.BoardKey, parts[0]);
+            var card = context.Index.CardOn(repo, parts[0], out var error);
+            if (error != null) return Text(500, error);
             if (card == null || parts.Length != 2) return Text(404, "Unknown card.");
-            storage = CardStore.Runtime(repo.Repo.Path, card.Value.Home);
-            relativePath = card.Value.Job.Id + "/" + parts[1];
+            storage = card.Store;
+            relativePath = card.Job.Id + "/" + parts[1];
         }
+        else storage = repo.Open();
         var full = ConfinedFile.Resolve(storage.JobsDirectory, relativePath);
         if (full == null) return Text(404, "not found");
         // A run's readable log sits in the job's logs folder. Nothing else there is served.
@@ -95,21 +96,17 @@ internal sealed partial class CardFilesApi(DashboardContext context)
         var repo = context.FindBoard(repoId);
         if (repo is null || string.IsNullOrWhiteSpace(jobId))
             return Text(404, "not found");
-        Card? job;
-        try { job = jobId.Contains('~')
-                ? CardStore.FindCard(repo.Repo.Path, repo.BoardKey, jobId)?.Job : repo.Open().Board.Find(jobId); }
-        catch (Exception e) when (e is JsonException or IOException) { job = null; }
-        if (job != null)
+        var card = context.Index.CardOn(repo, jobId, out var error);
+        if (error != null) return Text(500, error);
+        if (card == null) return Text(404, "Unknown card.");
+        var job = card.Job;
+        var saved = Path.Combine(card.Store.JobDirectory(job.Id), CardChanges.FileName);
+        if (File.Exists(saved))
         {
-            var home = jobId.Contains('~') ? CardStore.FindCard(repo.Repo.Path, repo.BoardKey, jobId)?.Home : repo.BoardKey;
-            var saved = Path.Combine(CardStore.Runtime(repo.Repo.Path, home ?? repo.BoardKey).JobDirectory(job.Id), CardChanges.FileName);
-            if (File.Exists(saved))
-            {
-                var changes = JsonSerializer.Deserialize<CardChanges>(await File.ReadAllTextAsync(saved, token), BoardJson.Options);
-                if (changes != null) return Json(changes with { Url = job.PullRequest?.Url ?? changes.Url });
-            }
+            var changes = JsonSerializer.Deserialize<CardChanges>(await File.ReadAllTextAsync(saved, token), BoardJson.Options);
+            if (changes != null) return Json(changes with { Url = job.PullRequest?.Url ?? changes.Url });
         }
-        if (job is null || DiffRange(job) is not { } range)
+        if (DiffRange(job) is not { } range)
             return Text(404, "nothing to show: the job has no branch to compare");
 
         var processes = new ProcessRunner();

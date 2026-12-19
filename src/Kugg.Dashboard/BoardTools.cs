@@ -50,9 +50,9 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
 
     private IReadOnlyList<CardSummary> Cards(string board)
     {
-        var source = index.Find(board) ?? throw new McpException($"No board '{board}'. Ask list_boards for the IDs.");
-        var cards = index.CardsOn(source, out var error);
-        if (error != null) throw new McpException(error);
+        var boards = index.All();
+        var source = boards.FirstOrDefault(b => b.Id == board) ?? throw new McpException($"No board '{board}'. Ask list_boards for the IDs.");
+        var cards = BoardIndex.ReadAllCards(boards, source)[source.Id];
         return [.. cards.OrderByDescending(c => c.Job.Created).Select(c =>
         {
             var live = c.Job.Owner?.IsAlive() == true;
@@ -73,11 +73,9 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
     private CardDetail Card(string board, string card)
     {
         var source = index.Find(board) ?? throw new McpException($"No board '{board}'. Ask list_boards for the IDs.");
-        var cards = index.CardsOn(source, out var error);
-        // Cards that could not be read are not cards that are not there: say so, or the caller starts the card again.
+        var found = index.CardOn(source, card, out var error);
         if (error != null) throw new McpException(error);
-        var found = cards.FirstOrDefault(c => Reference(source, c) == card)
-            ?? throw new McpException($"No card '{card}' on board '{board}'. Ask list_cards for the IDs.");
+        if (found == null) throw new McpException($"No card '{card}' on board '{board}'. Ask list_cards for the IDs.");
         var job = found.Job;
         var live = job.Owner?.IsAlive() == true;
         var folder = found.Store.JobDirectory(job.Id);
@@ -116,6 +114,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
         if (string.IsNullOrWhiteSpace(clean))
             throw new McpException("Provide a relative file path from get_card's files list.");
         var (status, _, body) = filesApi.ReadJobFile(board, $"{card}/{clean}");
+        if (status == 500) throw new McpException(Encoding.UTF8.GetString(body));
         if (status != 200)
             throw new McpException($"File '{clean}' was not found on card '{card}' of board '{board}'. Ask get_card for the available files.");
         var text = Encoding.UTF8.GetString(body);

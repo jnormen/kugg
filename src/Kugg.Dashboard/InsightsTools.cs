@@ -26,13 +26,16 @@ internal sealed partial class InsightsTools(BoardIndex index)
     {
         if (days is <= 0)
             throw new McpException("days must be a positive integer (e.g. 7 or 30), or omitted for all time.");
-        var sources = boardId is { Length: > 0 }
-            ? [index.Find(boardId) ?? throw new McpException($"No board '{boardId}'. Ask list_boards for the IDs.")]
-            : index.All();
+        var boards = index.All();
+        var selected = boardId is { Length: > 0 }
+            ? boards.FirstOrDefault(b => b.Id == boardId) ?? throw new McpException($"No board '{boardId}'. Ask list_boards for the IDs.")
+            : null;
+        var cards = BoardIndex.ReadAllCards(boards, selected);
+        var sources = selected == null ? boards : [selected];
         var now = DateTimeOffset.UtcNow;
         var cutoff = days is { } d ? now - TimeSpan.FromDays(d) : (DateTimeOffset?)null;
 
-        var rows = sources.SelectMany(source => index.CardsOn(source, out _)
+        var rows = sources.SelectMany(source => cards[source.Id]
             .Where(card => cutoff == null || card.Job.Created >= cutoff.Value)
             .Select(card => MeasureCard(source, card, now))).ToList();
         var runs = rows.SelectMany(row => row.Job.Steps).ToList();

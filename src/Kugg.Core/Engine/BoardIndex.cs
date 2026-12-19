@@ -68,6 +68,51 @@ internal sealed class BoardIndex(string homeRepo, Func<IReadOnlyList<RegisteredR
     /// <summary>The board with this ID, or null.</summary>
     public BoardSource? Find(string? id) => All().FirstOrDefault(b => b.Id == id);
 
+    // A card stays in its original store after a handoff. A list or total needs every
+    // possible origin in scope, even when only one destination is shown.
+    public static ILookup<string, StoredCard> ReadAllCards(IEnumerable<BoardSource> boards, BoardSource? destination)
+    {
+        var errors = new Dictionary<string, string>();
+        var sources = destination == null ? boards : boards.Where(b => b.Workspace.Id == destination.Workspace.Id);
+        var cards = CardsByBoard(sources, errors);
+        if (errors.Count != 0)
+            throw new InvalidDataException(ReadError(string.Join(", ", errors.Keys)));
+        return cards;
+    }
+
+    private static string ReadError(string boards) => $"Could not read cards from {boards}. Check the board storage and retry.";
+
+    // The suffix identifies a visible origin in this workspace. The saved card
+    // still has to be on the requested board when we read it.
+    public StoredCard? CardOn(BoardSource board, string reference, out string? error)
+    {
+        error = null;
+        var separator = reference.LastIndexOf('~');
+        var origin = board;
+        if (separator >= 0)
+        {
+            var key = reference[(separator + 1)..];
+            if (key == board.BoardKey || Find(board.IdOf(key)) is not { } source) return null;
+            origin = source;
+        }
+        var id = separator < 0 ? reference : reference[..separator];
+        try
+        {
+            var store = origin.Open();
+            var job = store.Board.Find(id);
+            if (job == null || (job.Workflow?.CurrentWorkspace ?? origin.BoardKey) != board.BoardKey) return null;
+            return new(origin, store, job);
+        }
+        catch (Exception e) when (IsReadError(e))
+        {
+            error = ReadError(origin.Id);
+            return null;
+        }
+    }
+
+    private static bool IsReadError(Exception error) =>
+        error is JsonException or IOException or InvalidDataException or UnauthorizedAccessException;
+
     /// <summary>Every card under the ID of the board it is on now, which is not always the board
     /// whose store holds it. A store that cannot be read is noted in <paramref name="errors"/>.</summary>
     public static ILookup<string, StoredCard> CardsByBoard(IEnumerable<BoardSource> boards, IDictionary<string, string> errors) =>
@@ -82,7 +127,7 @@ internal sealed class BoardIndex(string homeRepo, Func<IReadOnlyList<RegisteredR
                     return (BoardId: boardId, Card: new StoredCard(source, store, job));
                 });
             }
-            catch (Exception e) when (e is JsonException or IOException or InvalidDataException or UnauthorizedAccessException)
+            catch (Exception e) when (IsReadError(e))
             {
                 errors[source.Id] = $"Could not read the board: {e.Message}";
                 return [];
@@ -102,7 +147,7 @@ internal sealed class BoardIndex(string homeRepo, Func<IReadOnlyList<RegisteredR
                 var state = await store.Board.ReadAsync(token);
                 cards.AddRange(state.Jobs.Select(job => new StoredCard(source, store, job)));
             }
-            catch (Exception e) when (e is JsonException or IOException or InvalidDataException or UnauthorizedAccessException)
+            catch (Exception e) when (IsReadError(e))
             {
                 errors[source.Id] = $"Could not read the board: {e.Message}";
             }

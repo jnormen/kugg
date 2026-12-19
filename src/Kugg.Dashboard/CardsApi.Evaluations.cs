@@ -69,7 +69,7 @@ internal sealed partial class CardsApi
         try
         {
             if (context.FindBoard(repo) is not { } board || string.IsNullOrWhiteSpace(job)) return Text(404, "Unknown board or card.");
-            var card = context.Index.CardsOn(board, out var error).SingleOrDefault(c => BoardTools.Reference(board, c) == job);
+            var card = context.Index.CardOn(board, job, out var error);
             if (error != null) return Text(409, "Could not read the board.");
             if (card == null) return Text(404, "Unknown card.");
             var current = card.Job;

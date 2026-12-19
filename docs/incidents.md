@@ -4,6 +4,14 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Handoffs changed totals and hid read failures
+
+Insights reread all stores for each destination. A move between reads could count
+one card twice or omit it. A failed read could also look like zero activity or a
+missing card because the destination had no error. Read each visible source once
+per report, reject incomplete totals and lists, and check a qualified reference
+against its actual origin and current destination.
+
 ## A private draft blocked an explicit restart from shared code
 
 A paired key protected the draft, but losing the key also prevented another
