@@ -171,6 +171,14 @@ results from a revoked lease and excludes simultaneous agents from the same runn
 worktree. Inspect the old checkout for unreported edits. Preserve them for comparison
 before choosing to discard anything. A personal recovery point requires the paired key.
 
+If that key is unavailable, a stopped or failed card may offer `restartWithoutDraft`
+in `get_card` even though ordinary takeover is disabled. Read the shared commit in
+`handoffNote`. With explicit permission, pass the exact value to `take_over_card`
+with the new owner's Git name or `team: true`. This starts a fresh attempt of
+the same step. The card loses access to the private draft. The original checkout
+is untouched. A changed draft needs fresh consent. A pending delivery or publication
+must finish before a restart. No pull request is required.
+
 A completed write can be shared through the card branch on origin before a pull
 request exists. Resume a prepared publication to verify the remote commit and
 finish the saved report. If the server stopped partway through saving files,

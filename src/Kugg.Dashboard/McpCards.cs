@@ -60,7 +60,8 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     /// <summary>Optional guidance or worktree cleanup passed when resuming or taking over a card.</summary>
     public sealed record RetryOptions(string? Instructions = null, bool DiscardUnfinishedWork = false);
 
-    internal sealed record TakeOverRequest(LaunchOptions Launch, CardRepository.Origin? Source = null, RetryOptions? Retry = null, string? QueuedAssignment = null);
+    internal sealed record TakeOverRequest(LaunchOptions Launch, CardRepository.Origin? Source = null,
+        RetryOptions? Retry = null, string? QueuedAssignment = null, string? RestartWithoutDraft = null);
 
     internal sealed record AnswerOptions(bool Rework = false, int? Visit = null, string? AnsweredBy = null);
 
@@ -124,13 +125,13 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     {
         var options = request.Launch;
         var card = Find(boardId, cardId);
-        ValidateTakeOverEligible(cardId, card.Job, options);
+        ValidateTakeOverEligible(cardId, card.Job, request);
         var tool = AgentTool(options.Cli);
         var starter = options.Starter(request.Source);
         var (repoId, baseBranch) = await ResolveTakeOverRepositoryAsync(card, request.Source, token);
         RequireSameRepository(card.Board.Workspace, card.Job, repoId);
         card = await WithdrawQueuedAsync(card, request.QueuedAssignment, token);
-        var update = new TakeOverUpdate(tool, options, starter, repoId, baseBranch);
+        var update = new TakeOverUpdate(tool, request, starter, repoId, baseBranch);
         await StartAsync(card, RetryRequest(card, request.Retry, tool) with
         {
             AdmissionToken = token,
@@ -144,9 +145,17 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         return await WaitAsync(boardId, cardId, FirstLook, token);
     }
 
-    private static void ValidateTakeOverEligible(string cardId, Card job, LaunchOptions options)
+    private static void ValidateTakeOverEligible(string cardId, Card job, TakeOverRequest request)
     {
-        if (job.Recovery != null)
+        var options = request.Launch;
+        if (request.RestartWithoutDraft != null)
+        {
+            if (request.RestartWithoutDraft != CardHandoff.RestartWithoutDraft(job, job.Owner?.IsAlive() == true) ||
+                request.QueuedAssignment != null || request.Retry is { DiscardUnfinishedWork: true } or { Instructions: not null } ||
+                (!options.Team && string.IsNullOrWhiteSpace(options.Starter(request.Source))))
+                throw new ModelContextProtocol.McpException("Refresh get_card. Restart requires the current private draft and a named owner or team, without discard or instructions.");
+        }
+        else if (job.Recovery != null)
             throw new ModelContextProtocol.McpException("A recovery point is bound to this personal card. Use Resume in CLI or resume_card.");
         if (job.Ended != null)
             throw new ModelContextProtocol.McpException($"Card '{cardId}' has left the line: it is in {job.Stage}.");
@@ -156,7 +165,10 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
             throw new ModelContextProtocol.McpException("Invalid starting model.");
     }
 
-    private sealed record TakeOverUpdate(string? Tool, LaunchOptions Options, string? Starter, string? RepoId, string? BaseBranch);
+    private sealed record TakeOverUpdate(string? Tool, TakeOverRequest Request, string? Starter, string? RepoId, string? BaseBranch)
+    {
+        internal LaunchOptions Options => Request.Launch;
+    }
 
     private async Task<(string? RepoId, string? BaseBranch)> ResolveTakeOverRepositoryAsync(
         FoundCard card, CardRepository.Origin? source, CancellationToken token)
@@ -201,7 +213,16 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     private static void ApplyTakeOverFields(WorkspaceInfo workspace, Card job, TakeOverUpdate update)
     {
         // A recovery point can arrive while a takeover waits for the old runner to stop.
-        ValidateTakeOverEligible(job.Id, job, update.Options);
+        ValidateTakeOverEligible(job.Id, job, update.Request);
+        if (update.Request.RestartWithoutDraft != null)
+        {
+            job.CleanStartHead = job.Recovery!.BaseHead;
+            job.Recovery = null;
+            job.RecoveryStatus = null;
+            job.Progress.Visit++;
+            job.Progress.Activities.Clear();
+            job.Log($"Restart requested from {job.CleanStartHead} without the private draft. Original local edits were left in place.");
+        }
         job.Tool = update.Tool;
         job.AwaitingTakeover = false;
         job.TeamRuns = update.Options.Team;

@@ -216,10 +216,13 @@ def arguments():
     mode.add_argument("--details", action="store_true", help="All file signals and method metrics as JSON")
     mode.add_argument("--scan", action="store_true", help="Read inventory classification on stdin and show local review leads")
     parser.add_argument("--batch", action="append", type=Path, default=[], help="Merge checks and findings into a report")
+    parser.add_argument("--card-dir", type=Path, help="Carry prior findings in the assigned card directory")
     parser.add_argument("--revision", help="Inventory or scan a committed baseline without switching HEAD")
     parser.add_argument("--perfect")
     parser.add_argument("--below")
     args = parser.parse_args()
+    if args.card_dir and not (args.plan or args.report):
+        parser.error("--card-dir requires --plan or --report")
     if args.plan and args.revision:
         parser.error("--plan requires HEAD")
     if args.report:
@@ -237,8 +240,8 @@ def ensure_head(tip):
 
 def write_report(args, review, files, groups, lines, signals):
     tip = review["commit"]
-    plan = review_plan.Plan(git, review, groups)
-    planned = "plan" in review or bool(plan.old)
+    plan = review_plan.Plan(git, review, groups, args.card_dir)
+    planned = plan.on_card or "plan" in review or bool(plan.old)
     body, perfect = report(tip, files, review, groups, lines, signals)
     if planned:
         body += plan.verify(review, files, text)
@@ -268,7 +271,7 @@ def main():
     rows = health_signals.inspect_sources(source_blobs(files, groups), files, groups, history, not args.scan)
     if args.plan or args.details:
         details = dict(rows)
-        result = (review_plan.Plan(git, review, groups).describe(details) if args.plan
+        result = (review_plan.Plan(git, review, groups, args.card_dir).describe(details) if args.plan
                   else dict(commit=commit, files=details))
         ensure_head(tip)
         print(json.dumps(result, separators=(",", ":")))

@@ -211,6 +211,14 @@ CLI and, for Git boards, an explicit matching checkout and publication capabilit
 are checked by the remote during actual operations. A rejected selection leaves the card unchanged.
 If the chosen runner disconnects after confirmation, stop the queued run before choosing again.
 
+For an [explicit restart without a private draft](workspace.md#continue-on-another-computer),
+the server keeps the exact source commit on the card across restarts. Only a publishing
+runner advertising the repository and `acceptCleanStart: true` on protocol 1 can take it.
+Before the first publication the saved base must still belong to the origin base branch's
+history. After publication the card branch must match the saved commit exactly. A dirty
+worktree or unexpected local commit stops the attempt. Use a clean clone of the same
+repository. A local-only checkout cannot support this transfer.
+
 ## Automatic personal checkout updates
 
 After a hosted merge, look in the card events for **Checkout sync requested**. The card is already complete. On its next idle poll your personal runner tries to update the registered checkout. An updated, already current or skipped result appears in the events and the runner log. A direct local run without a server checks its own checkout.

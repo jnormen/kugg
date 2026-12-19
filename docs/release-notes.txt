@@ -1,0 +1,4 @@
+[new] A colleague can explicitly restart a stopped or failed step from its shared commit without the private recovery key, leaving the original checkout intact.
+[improved] Factory chat lets an eligible runner choose its tool unless you specify one.
+[improved] Code Health carries open findings with the card across runner changes and checks every file again.
+[improved] The pull request step verifies the published commit and no longer pushes the branch a second time.

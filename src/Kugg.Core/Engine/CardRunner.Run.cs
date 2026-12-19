@@ -133,6 +133,8 @@ public sealed partial class CardRunner
         if (request.Guard?.Matches(job) == false)
             throw new InvalidOperationException("This card has already moved. Refresh the board.");
         request.TakeOver?.Invoke(job);
+        if (job.CleanStartHead != null && request.DiscardUnfinishedWork)
+            throw new InvalidOperationException("Restart on a clean checkout. The previous runner's local work cannot be discarded during handoff.");
         if (job.Assignment?.PublicationPending == true && (request.Instructions != null || request.DiscardUnfinishedWork))
             throw new InvalidOperationException("Resume to finish the saved delivery before changing this step.");
         if (request.Instructions != null && !CanAcceptInstructions(request.Instructions, job))

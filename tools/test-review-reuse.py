@@ -22,6 +22,7 @@ class ReviewReuse(unittest.TestCase):
         self.outcome = home / "report.md.outcome"
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         self.env["KUGG_REVIEW_CACHE"] = str(self.cache)
+        self.scope = []
         self.git("init", "-q")
         self.git("config", "user.email", "test@example.invalid")
         self.git("config", "user.name", "Test")
@@ -41,7 +42,7 @@ class ReviewReuse(unittest.TestCase):
         self.data["commit"] = self.git("rev-parse", "HEAD")
 
     def invoke(self, data, *args, fail=False):
-        result = subprocess.run([sys.executable, "-I", "-B", SCRIPT, *args], cwd=self.root,
+        result = subprocess.run([sys.executable, "-I", "-B", SCRIPT, *args, *self.scope], cwd=self.root,
                                 input=json.dumps(data).encode(), capture_output=True, env=self.env)
         if fail:
             self.assertNotEqual(result.returncode, 0)
@@ -138,6 +139,25 @@ class ReviewReuse(unittest.TestCase):
         self.assertEqual(len(self.plan()["read"]), 12)
         self.git("clone", "-q", str(original), "../other")
         self.root = original.parent / "other"
+        self.assertFalse(self.plan()["prior"])
+
+    def test_card_carries_open_findings_but_no_approvals_to_another_clone(self):
+        card = self.root.parent / "card"
+        card.mkdir()
+        self.scope = ["--card-dir", card]
+        self.finish(self.plan(), findings=[self.risk(4)])
+        self.assertFalse(self.cache.exists())
+        self.git("clone", "-q", ".", "../other")
+        self.root = self.root.parent / "other"
+        plan = self.plan()
+        self.assertEqual(plan["prior"]["1"]["file"], 4)
+        self.assertEqual(len(plan["read"]), 12)
+        self.assertIn("prior", self.finish(plan, fail=True))
+        (card / "review-history.json").write_bytes(b"broken")
+        self.assertIn("history", self.invoke(self.data, "--plan", fail=True))
+        self.scope = ["--card-dir", self.root]
+        self.assertIn("outside", self.invoke(self.data, "--plan", fail=True))
+        self.scope = []
         self.assertFalse(self.plan()["prior"])
 
     def test_cache_off_never_writes_or_reuses(self):

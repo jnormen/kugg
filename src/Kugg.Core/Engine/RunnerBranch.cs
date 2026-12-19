@@ -8,12 +8,14 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         var remotes = await RunAsync(repo, "remote", token);
         if (!remotes.Split('\n', StringSplitOptions.TrimEntries).Contains("origin"))
         {
-            if (card.PublishedHead != null) throw new IOException("This card needs its published origin.");
+            if (card.PublishedHead != null || card.CleanStartHead != null) throw new IOException("This card needs its published origin.");
             if (discardUnfinishedWork)
                 await AttachWorktreeAsync(repo, card, card.Base, discardUnfinishedWork, token);
             return null;
         }
         await ValidateBranchesAsync(repo, card, token);
+        if (card.CleanStartHead != null)
+            return await AttachPublishedAsync(repo, card, false, false, card.CleanStartHead, token);
         return await AttachPublishedAsync(repo, card, allowUnfinishedWork, discardUnfinishedWork, recoveryBase, token);
     }
 

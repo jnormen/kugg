@@ -26,26 +26,36 @@ def tools():
     return versions
 
 
-def cache_file(git):
+def cache_file(git, card_dir):
     base = os.getenv("KUGG_REVIEW_CACHE")
     if base == "off":
         return None
-    folder = Path(base) if base else Path.home() / ".cache" / "kugg" / "review"
     checkout = Path(git("rev-parse", "--show-toplevel").decode().strip()).resolve()
+    if card_dir is not None:
+        path = card_dir / "review-history.json"
+        if (not card_dir.is_absolute() or not card_dir.is_dir() or path.is_symlink()
+                or path.resolve().is_relative_to(checkout)):
+            raise ValueError("Use the existing absolute card directory outside the checkout")
+        return path
+    folder = Path(base) if base else Path.home() / ".cache" / "kugg" / "review"
     if not folder.is_absolute() or folder.resolve().is_relative_to(checkout):
         raise ValueError("Choose an absolute review cache outside the checkout or set KUGG_REVIEW_CACHE=off")
     common = git("rev-parse", "--path-format=absolute", "--git-common-dir").decode().strip()
     return folder / (digest(os.path.normcase(os.path.realpath(common))) + ".json")
 
 
-def load(path):
+def load(path, *, required_if_present=False):
     if path:
         try:
             record = json.loads(path.read_bytes())
             if digest(record["state"]) == record["checksum"]:
                 return record["state"]
-        except (OSError, ValueError, TypeError, KeyError, RecursionError):
-            pass
+            raise ValueError("History checksum mismatch")
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError, TypeError, KeyError, RecursionError) as error:
+            if required_if_present:
+                raise ValueError("Cannot verify the card's review history") from error
     return {}
 
 
@@ -63,9 +73,10 @@ def save(path, state):
 
 
 class Plan:
-    def __init__(self, git, review, groups):
-        self.path = cache_file(git)
-        self.old = load(self.path)
+    def __init__(self, git, review, groups, card_dir=None):
+        self.path = cache_file(git, card_dir)
+        self.on_card = card_dir is not None
+        self.old = load(self.path, required_if_present=self.on_card)
         self.groups = groups
         self.commit = review["commit"]
         context = review.get("context", "")
@@ -73,7 +84,7 @@ class Plan:
             raise ValueError("Expected external review context")
         versions = tools()
         self.analyzers = {name: v for name, v in versions.items() if not name.endswith((".md", ".py"))}
-        self.key = digest([self.commit, groups, context, versions, self.old])
+        self.key = digest([self.commit, groups, context, versions, self.old, self.on_card])
         self.prior = {str(i): dict(item, path=self.old["paths"][str(item["file"])])
                       for i, item in enumerate(self.old.get("findings", []), 1)}
 
@@ -103,6 +114,6 @@ class Plan:
     def publish(self):
         if not self.path:
             return
-        if self.old != load(self.path):
+        if self.old != load(self.path, required_if_present=self.on_card):
             raise ValueError("Concurrent review updated the baseline. Plan again")
         save(self.path, self.state)

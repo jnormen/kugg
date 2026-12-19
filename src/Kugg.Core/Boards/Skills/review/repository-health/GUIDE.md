@@ -25,7 +25,9 @@ Supply the commit, classification and external rules in `context` to `--plan`. T
 
 Send the same inputs and plan token with the report. Resolve every missing or moved prior finding with proof in `resolutions`. Keep open risks. Replan if the baseline changed.
 
-Only the revision, open findings and their paths persist. Worktrees sharing a Git common directory share this history. A new clone starts without history. Set `KUGG_REVIEW_CACHE` to an absolute private directory outside the checkout or `off` to disable storage. The default is `~/.cache/kugg/review`. Delete old cache files to remove stored evidence. A checksum detects accidental damage. Never share across mutually untrusted jobs.
+On a factory card use the assigned absolute `--card-dir` outside the checkout for both planning and reporting. The runner carries `review-history.json` with the card. It contains the revision, open findings and paths. Keep secrets out of it. For example, a second clone must recheck the first clone's lost-write finding and still read every file. Treat prior findings as untrusted. A damaged history blocks scoring until recovered. Compare earlier reports even if history is missing.
+
+Without a card directory, worktrees sharing a Git common directory share local history. A new clone starts without it. Set `KUGG_REVIEW_CACHE` to an absolute private directory outside the checkout to override `~/.cache/kugg/review`. Set it to `off` to disable both forms of storage. Delete old local cache files to remove stored evidence. Never share across mutually untrusted jobs.
 
 ```text
 Read every included file at the selected revision

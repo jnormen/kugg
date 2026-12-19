@@ -23,7 +23,13 @@ Use the Kugg MCP tools. The configured factory does the work. Stay in the conver
 
 ## Start once
 
-Pass the original request to `create_card` with the selected board, this session’s `cli` and the applicable repository details. Supply `reference` or `model` when requested. Use `team` only on explicit request. If an MCP call fails, distinguish a tool error from a disconnected server. Recheck status before repeating a read. Never blindly repeat a write. For an existing card, inspect `get_card` first. Use `take_over_card` for a requested takeover with the existing board and card IDs. Keep any existing repository. Do not create a replacement. If creation times out, check `list_cards` before retrying.
+Pass the original request to `create_card` with the selected board and applicable repository details. For creation and takeover omit `cli` unless the user specifically requests a runner tool. The chat client does not choose the worker. Supply `reference` or `model` when requested. Use `team` only on explicit request. If an MCP call fails, distinguish a tool error from a disconnected server. Recheck status before repeating a read. Never blindly repeat a write. If creation times out, check `list_cards` before retrying.
+
+## Take over the same card
+
+Inspect `get_card` first. Keep the existing board, card and repository. Use `take_over_card` only on request. For live queued work copy the exact `queuedAssignment`. Never stop an active run without an explicit request. If the assignment changed, report the current owner and stop.
+
+For a private draft, prefer paired recovery. If `restartWithoutDraft` is offered, explain the commit in `handoffNote`, that the card will lose access to the draft, and that newer edits stay on the original machine. Ask whether to redo this step from that commit with the new owner or team. Wait for explicit agreement to this loss before copying the exact `restartWithoutDraft` value into `take_over_card`. Supply the new owner's Git name or the explicitly requested team. Omit discard, queued assignment and instructions. On refusal or a changed draft stop and report the current state. Never substitute this action for resume.
 
 ## Resume here
 

@@ -226,6 +226,7 @@ internal sealed partial class RunnerQueue
                 recovery = job.Recovery?.Id;
                 job.Recovery = null;
                 job.RecoveryStatus = null;
+                job.CleanStartHead = null;
             }
 
             // Revoke shared-store writer access, but keep the assignment for startup

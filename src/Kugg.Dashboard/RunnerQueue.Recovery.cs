@@ -72,11 +72,12 @@ internal sealed partial class RunnerQueue
             job.RecoveryStatus = call.RecoveryStatus;
             return null;
         }
-        if (packet.Visit != job.Progress.Visit ||
-            (job.PublishedHead != null && packet.BaseHead != job.PublishedHead))
+        var expectedBase = job.PublishedHead ?? job.CleanStartHead;
+        if (packet.Visit != job.Progress.Visit || (expectedBase != null && packet.BaseHead != expectedBase))
             throw new InvalidDataException("Recovery point has a different base or visit.");
         var remove = job.Recovery?.Id;
         var saving = packet.Ciphertext.Length > 0;
+        if (saving) job.CleanStartHead = null;
         job.Recovery = saving ? new(id, waiting.RecoveryKeyId!, packet.BaseHead, job.Progress.Board,
             waiting.Work.Step.Id, _clock.GetUtcNow()) : null;
         job.RecoveryStatus = saving ? "saved" : "clean";

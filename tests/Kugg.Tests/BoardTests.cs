@@ -66,6 +66,33 @@ public sealed class BoardTests : IDisposable
     }
 
     [Fact]
+    public void HealthCommandsUseTheSameCardDirectoryAcrossReviewSteps()
+    {
+        BoardInstaller.Create(_repo, "sample");
+        var board = BoardDefinition.Load(BoardFolders.DirectoryFor(_repo, "sample"));
+        var store = CardStore.Runtime(_repo, "sample");
+        var builder = new StepPromptBuilder(store, new(TimeSpan.FromMinutes(1), () => store.ConfigPath, MissingModels.Default), []);
+        var job = new Card
+        {
+            Id = "001", Title = "Totals", Worktree = _repo, Base = "main", Branch = "totals",
+            Workflow = new() { Workspace = "sample" }
+        };
+        var folder = store.JobDirectory(job.Id);
+        var reviews = board.Steps.Values.Where(s => s.Agents.Any(a => a.Skill == "review/repository-health")).ToList();
+        Assert.NotEmpty(reviews);
+        foreach (var step in reviews)
+        {
+            job.Stage = step.Id;
+            var visit = Directory.CreateDirectory(Path.Combine(folder, $"visit-{++job.Progress.Visit}")).FullName;
+            var health = Assert.Single(step.Agents, a => a.Skill == "review/repository-health");
+            var prompt = builder.WritePrompt(new(board, job, step, health, visit), null);
+            var commands = File.ReadLines(prompt.File).Where(line => line.StartsWith("python3 -I -B", StringComparison.Ordinal));
+            foreach (var mode in new[] { "--plan", "--report" })
+                Assert.Contains($"--card-dir \"{folder.Replace('\\', '/')}\"", Assert.Single(commands, line => line.Contains(mode)));
+        }
+    }
+
+    [Fact]
     public void ReturnedBuildCanLocateBothIndependentCorrectionsFromTheSameVisit()
     {
         BoardInstaller.Create(_repo, "sample");

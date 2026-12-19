@@ -47,12 +47,13 @@ internal sealed class CardTools(McpCards cards, IHttpContextAccessor http)
         [Description("Optional instructions for the agent to follow when continuing an interrupted or failed step.")] string? instructions = null,
         [Description("True to discard uncommitted files in the card's runner worktree and retry the step from a clean branch. Only when the owner asks to discard unfinished work.")] bool discardUnfinishedWork = false,
         [Description("For a live card waiting for a runner, copy queuedAssignment from get_card. A stale assignment cannot be claimed.")] string? queuedAssignment = null,
+        [Description("Only after explicit consent to lose access to the private draft and redo the step from the shared commit, copy restartWithoutDraft from get_card. Local files are preserved.")] string? restartWithoutDraft = null,
         CancellationToken cancellationToken = default) =>
         McpErrors.ExplainedAsync(() =>
         {
             var verified = SharedIdentity.Starter(http.HttpContext);
             return cards.TakeOverAsync(board, card,
-                new(new(cli, model, null, team, startedBy, verified), BuildOrigin(repo, baseBranch, verified ?? startedBy), new(instructions, discardUnfinishedWork), queuedAssignment),
+                new(new(cli, model, null, team, startedBy, verified), BuildOrigin(repo, baseBranch, verified ?? startedBy), new(instructions, discardUnfinishedWork), queuedAssignment, restartWithoutDraft),
                 cancellationToken);
         });
 

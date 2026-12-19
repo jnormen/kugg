@@ -180,7 +180,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         var owners = Team ? null : await OwnersAsync(repositories.Values, token);
         var cleanup = CleanupCall(repositories, owners);
         var call = cleanup with { ProtocolVersion = RunnerLimits.ProtocolVersion,
-            CanPublish = true, AcceptDiscard = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps,
+            CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps,
             SkillOpt = RunnerOptimization.Enabled, PollId = wake.Watching ? Guid.NewGuid() : null,
             Owners = owners?.Values.Distinct(StringComparer.Ordinal).ToArray(), RecoveryKeyId = Team ? null : ReadRecoveryKey()?.Id };
         var take = PostAsync("take", call, token);

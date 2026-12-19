@@ -20,6 +20,7 @@ internal static class RunnerMatching
         var owner = job.StartedBy is { } starter ? $"{starter}'s own" : "anyone's";
         if (job.TeamRuns) owner = "the team's";
         return owner + (job.Tool is { } cli ? $", with {cli}" : "")
+            + (job.CleanStartHead != null ? ", with support for restarting from a shared commit (update the runner)" : "")
             + (usesRepository && job.DiscardUnfinishedWork ? ", with support for confirming discarded work (update the runner)" : "")
             + (usesRepository && job.Repo is { } repository ? $" and {repository}" : "");
     }
@@ -48,6 +49,7 @@ internal static class RunnerMatching
             (job.Tool == null || string.Equals(tool, job.Tool, StringComparison.OrdinalIgnoreCase)));
 
     private static bool HasMatchingRepository(RunnerCall runner, Card job) =>
+        (job.CleanStartHead == null || (runner.AcceptCleanStart && runner.CanPublish && runner.Repositories != null)) &&
         (!job.DiscardUnfinishedWork || runner.AcceptDiscard) &&
         (runner.Repositories == null || job.Repo is not { } repository
         || runner.Repositories.Contains(repository, StringComparer.OrdinalIgnoreCase));

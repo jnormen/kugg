@@ -72,6 +72,8 @@ public sealed class Card
 
     public RecoveryPoint? Recovery { get; set; }
     public string? RecoveryStatus { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CleanStartHead { get; set; }
 
     public string? PublishedHead { get; set; }
 

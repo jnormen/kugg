@@ -4,6 +4,14 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A private draft blocked an explicit restart from shared code
+
+A paired key protected the draft, but losing the key also prevented another
+runner from repeating the interrupted step from Git. Keep normal recovery private.
+Require explicit confirmation for the current snapshot before starting a new visit
+on a verified shared commit. Never reuse the previous visit's receipts or erase
+the original checkout. Exercise takeover before and after the first publication.
+
 ## The dashboard tests still expected the old review paths
 
 Adding whole-repository checks to text edits and refreshed branches changed

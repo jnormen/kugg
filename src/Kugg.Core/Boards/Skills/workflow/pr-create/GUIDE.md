@@ -12,9 +12,9 @@ The request or specification, branch commits and diff, relevant reports, target 
 Summarize the change and evidence
              ↓
 Write the pull request description
-├─ Prior publication → verify the open PR and update the same branch
+├─ Prior publication → verify the same open PR and exact head, then update its description
 ├─ Changed identity, lost remote or uncertain result → ASK
-├─ First hosted publication → check branch pair, push and confirm PR
+├─ First hosted publication → verify the published head and branch pair before creating the PR
 └─ No remote → record branch ready for local merge
 ```
 
@@ -24,7 +24,7 @@ After a correction to PR 42, update PR 42 and carry forward the review request I
 
 ## Technical detail
 
-When assigning this skill, set `retainBranch: true` on the step that publishes the branch. This keeps the remote branch available even if work stops before a report is saved. Check the hosting provider before removing a retained branch.
+The runner publishes code before this skill runs. Compare the remote branch tip with the local commit. Ask if it is missing or different. Never push or accept a provider prompt to push. Set `retainBranch: true` on the step that creates the PR. This keeps the remote branch available even if work stops before a report is saved. Check the hosting provider before removing a retained branch.
 
 Writes `pr.md` and reports the verified repository, PR identity, branches, full commit and pending review obligations. Uses the hosting provider for GitHub or Azure DevOps when configured. Missing checks or review are disclosed.
 

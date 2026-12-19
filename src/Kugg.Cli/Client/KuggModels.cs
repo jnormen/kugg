@@ -131,7 +131,8 @@ public sealed record TakeOverCardRequest(
     string? StartedBy = null,
     string? BaseBranch = null,
     bool Team = false,
-    string? QueuedAssignment = null);
+    string? QueuedAssignment = null,
+    string? RestartWithoutDraft = null);
 
 public sealed record CardTurnResult(
     string Board,
@@ -158,7 +159,8 @@ public sealed record CardDetailResult(
     string? Tool,
     bool Live,
     List<string>? Files,
-    string? QueuedAssignment = null);
+    string? QueuedAssignment = null,
+    string? RestartWithoutDraft = null);
 
 public sealed record McpBoardSummary(
     string Id,

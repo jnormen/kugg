@@ -119,6 +119,7 @@ public sealed class KuggServerClient(HttpClient http, string serverUrl)
         AddIfPresent(args, "startedBy", request.StartedBy);
         AddIfPresent(args, "baseBranch", request.BaseBranch);
         AddIfPresent(args, "queuedAssignment", request.QueuedAssignment);
+        AddIfPresent(args, "restartWithoutDraft", request.RestartWithoutDraft);
         return CallToolAsync<CardTurnResult>("take_over_card", args, cancellationToken);
     }
 

@@ -13,6 +13,18 @@ internal static class CardHandoff
         job.Assignment is { LeaseId: null, DeliveryLeaseId: null, PublicationPending: false } grant &&
         grant.Attempt == 0 ? grant.Id : null;
 
+    // Consent is for this exact snapshot. A newer upload invalidates it.
+    internal static string? RestartWithoutDraft(Card job, bool live)
+    {
+        if (live || job.Ended != null || job.Assignment != null || job.Recovery is not { } point ||
+            job.DiscardUnfinishedWork || string.IsNullOrWhiteSpace(job.Repo) ||
+            !(job.Stage == Stage.Failed || job.StoppedByOwner) || job.Stage == Stage.NeedsHuman ||
+            point.Board != job.Workflow?.Board || point.Step != (job.Stage == Stage.Failed ? job.FailedAt : job.Stage) ||
+            !RunnerMatching.IsValidCommitId(point.BaseHead) ||
+            (job.PublishedHead != null && job.PublishedHead != point.BaseHead)) return null;
+        return point.Id.ToString("N");
+    }
+
     internal static string? Note(Card job, bool live)
     {
         if (job.Ended != null || live) return null;
@@ -22,6 +34,8 @@ internal static class CardHandoff
             return "Resume to finish applying the saved files. Check server storage if delivery remains blocked.";
         if (job.Assignment?.PublicationPending == true)
             return "Resume to verify the prepared commit on the remote branch before starting new work.";
+        if (RestartWithoutDraft(job, live) != null)
+            return $"Resume with the paired recovery key or explicitly take over from {job.Recovery!.BaseHead} with restartWithoutDraft. The card loses access to the private draft. Local files stay on the original machine.";
         if (job.Recovery != null)
             return "Resume with the paired recovery key. Newer edits may still be on the original machine.";
         if (job.AwaitingTakeover || job.Repo == null) return null;

@@ -1,5 +1,9 @@
 # Start or follow a card
 
+When starting or claiming a card, let the runner select its tool unless the user chose one explicitly. A chat in one client can launch work on a runner using another.
+
+When a stopped or failed card has a private draft, explain paired recovery first. If the owner wants a colleague to start over, read the commit and the warning in `handoffNote`. Ask for explicit consent to lose the card's access to that draft and redo the step from this commit. With consent, send the offered `restartWithoutDraft` value and the new Git name or explicitly requested team. Preserve the original checkout. Never combine this with discard, new instructions or a queued claim. A stale value requires a fresh decision.
+
 Read `list_workspaces`. With one visible workspace, use it. With several, ask for a choice by name and ID unless the user already selected one. With none, stop. Then choose an eligible board in that workspace. A card already created in Jobs keeps its ID. Inspect `get_card` before takeover. For a live queued card send its `queuedAssignment` unchanged. If a runner or another person won the race, report the current state and ask before any new action. For a new request, use creation.
 
 | Starting point | What to send |
