@@ -1,2 +1,0 @@
-[improved] Built-in experts use the card’s starting model unless you configure an override.
-[improved] Packaged Git and pull request helpers limit the environment settings passed to each command.
