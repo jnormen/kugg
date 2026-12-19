@@ -23,6 +23,8 @@ Check boundaries, simplicity and testability
 
 ## Technical detail
 
+Use the specification in the current card directory. Point each finding to a section or acceptance criterion in that same document.
+
 Links findings to the specific section or criterion. Settled decisions are reopened only when evidence shows a contradiction or concrete failure. Leaves files untouched.
 
 With a readiness assignment, check the dependencies, observable results and evidence in the agreement. Return correctable gaps to its author. Ask the owner only when a missing decision or prerequisite blocks the assessment.

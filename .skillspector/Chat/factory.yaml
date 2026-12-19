@@ -1,0 +1,8 @@
+version: 2
+scanner_version: 2.13.0
+rules: []
+fingerprints:
+- hash: sha256:3c91c83a4dc627995db561447156bc301c8ae32a5ecd3b019f8e7292fe6b9302
+  rule_id: TR2
+  file: SKILL.md
+  reason: "The word run describes explicit Kugg board requests. The launcher registers /factory and declares no /run command."

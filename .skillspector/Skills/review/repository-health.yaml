@@ -1,0 +1,20 @@
+version: 2
+scanner_version: 2.13.0
+rules: []
+fingerprints:
+- hash: sha256:305b607c16d67e158c35d2dc29d607d142ebcf24e002be4a6744d6fd867e9728
+  rule_id: AST4
+  file: score.py
+  reason: "The scorer runs fixed Git queries on resolved revisions and object IDs using an argument list. Reviewed files are read as blobs."
+- hash: sha256:009df91312a376778e9e0a67d8e583cbd3c6e71168a1ea0dccacf4210f41f8f7
+  rule_id: AST4
+  file: score.py
+  reason: "The scorer runs fixed Git queries on resolved revisions and object IDs using an argument list. Reviewed files are read as blobs."
+- hash: sha256:708bd70ed59b7aea3a45719a74488abdd7f78961c525483c641ac4c90f9db2ba
+  rule_id: LP3
+  file: SKILL.md
+  reason: "The skill declares access read-only in Kugg frontmatter. Kugg loads it into the member and protects the checkout."
+- hash: sha256:d78f185f7d6c68516d66fe678591cc73b0bf58b45d050c39676dd9a130417c95
+  rule_id: RA2
+  file: GUIDE.md
+  reason: "The guide describes review evidence stored outside the checkout. The cache holds prior findings, runs no code and supports KUGG_REVIEW_CACHE=off."

@@ -13,7 +13,7 @@ The card is waiting for its owner's decision. Give concise, grounded advice — 
 {{question}}
 
 ## Rules
-- Inspect the card (`{{job_dir}}/feature.md`, `spec.md`, recent reports) and relevant repository code.
+- Inspect the card (`{{job_dir}}/feature.md`, `{{job_dir}}/spec.md`, recent reports) and relevant repository code.
 - Never modify repository files.
 - Separate verified facts from assumptions; never claim you inspected a file or system you did not read.
 - Lead with a clear recommendation and why, state what it costs and rules out, and provide a draft answer the owner can copy or edit.

@@ -2,7 +2,6 @@
 name: Expert panel
 description: "Weighs a hard question across Architect, Security, Product & scope, and UX/Testing lenses, surfacing disagreements instead of smoothing them over."
 icon: reviewer
-model: opus
 tools: Read, Grep, Glob
 access: read-only
 ---

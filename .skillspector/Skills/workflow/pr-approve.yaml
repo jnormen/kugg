@@ -1,0 +1,16 @@
+version: 2
+scanner_version: 2.13.0
+rules: []
+fingerprints:
+- hash: sha256:3d2b48ddc9f67ccfe8d8d41751567cf417e6a70c8ee14312d1625bef9cd1b6a6
+  rule_id: AST4
+  file: evidence.py
+  reason: "The only command reads HEAD with constant Git arguments. Receipt text never enters the command."
+- hash: sha256:24dc8d9a4ad098b566dd4ec549b00a3f7e51100613076c96d660e183dfc25aef
+  rule_id: AST4
+  file: review_snapshot.py
+  reason: "The observer checks the configured repository scope and numeric PR ID before a fixed GitHub query or Azure GET. It passes separate arguments."
+- hash: sha256:00af0abecae5b851acc8b1cabb2f05f0c719a1feb4b202194bd2565ff79cbf8f
+  rule_id: LP3
+  file: SKILL.md
+  reason: "The skill declares access read-only in Kugg frontmatter. Kugg loads it into the member and protects the checkout."

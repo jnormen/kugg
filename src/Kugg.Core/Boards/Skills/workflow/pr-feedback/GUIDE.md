@@ -22,6 +22,8 @@ A required reviewer asks for a failed-save case. The report describes the failur
 
 ## Technical detail
 
+The snapshot helper passes GitHub tokens and GitHub CLI settings only to `gh`. It uses the signed-in Azure CLI profile for `az`. After an update, review the new script and replace the operator copy before enabling scheduled observations again.
+
 Review the complete provider history. Ignore dismissed, obsolete, resolved, self-authored and duplicate requests. A detached fix request must name the current commit. An Azure vote needs proof it applies to the latest iteration. Ask the owner for a specific missing prerequisite or scope decision. The report includes the PR, revision, authors, decisions, outstanding blockers, links and verification criteria. The board controls any subsequent check.
 
 Report confirmed review requirements, actionable changes and any verified closure without merge. Unknown dates remain missing. Use the canonical hosted PR URL. Local runs emit no PR metrics.

@@ -1,0 +1,16 @@
+version: 2
+scanner_version: 2.13.0
+rules: []
+fingerprints:
+- hash: sha256:99283d0e5d0ba392fb74c46102e9d2a3f088ea21ec875bbaf7271ff9d8d4097b
+  rule_id: AST4
+  file: measure.py
+  reason: "Git reads committed snapshots using resolved revisions and a fixed cat-file batch command. Object IDs travel on stdin."
+- hash: sha256:1878c17af5de3d8dce6ad60745c0449922e91284032c6ab679b496561113abbc
+  rule_id: LP3
+  file: SKILL.md
+  reason: "The skill declares access read-only in Kugg frontmatter. Kugg loads it into the member and protects the checkout."
+- hash: sha256:a716d88d0d64c1e3bcf47ef59784ab4965e218cac7dc1c1b236e52e7cb3d24b5
+  rule_id: EA2
+  file: measure.py
+  reason: "The comparison reads committed Git blobs and prints measurements. It makes no approval or publication decision."

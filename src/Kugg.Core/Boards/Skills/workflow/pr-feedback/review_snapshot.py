@@ -28,8 +28,20 @@ query($owner:String!, $repo:String!, $number:Int!) {
 
 
 def read(command):
+    common = ("PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "XDG_CONFIG_HOME",
+              "APPDATA", "LOCALAPPDATA", "LANG", "LC_ALL", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy",
+              "SSL_CERT_FILE", "SSL_CERT_DIR")
+    if command[0] == "gh":
+        keys = common + ("GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR")
+        env = {"GH_PROMPT_DISABLED": "1"}
+    elif command[0] == "az":
+        keys = common + ("AZURE_CONFIG_DIR", "REQUESTS_CA_BUNDLE")
+        env = {"AZURE_CORE_ONLY_SHOW_ERRORS": "true"}
+    else:
+        raise ValueError()
+    env.update({key: os.environ[key] for key in keys if key in os.environ})
     raw = subprocess.check_output(command, timeout=15, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
-                                  env=dict(os.environ, GH_PROMPT_DISABLED="1", AZURE_CORE_ONLY_SHOW_ERRORS="true"))
+                                  env=env)
     if len(raw) > 4 * 1024**2:
         raise ValueError()
     return json.loads(raw)

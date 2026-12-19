@@ -22,4 +22,6 @@ For a customer export, a usable download for one account may test demand before 
 
 ## Technical detail
 
+Consultations use the card’s starting model by default. An explicit model in your expert’s settings takes precedence.
+
 Advice identifies non-goals and a testable “done when” condition, using product-requirement guidance. Technical implementation details remain open unless the product requires them.

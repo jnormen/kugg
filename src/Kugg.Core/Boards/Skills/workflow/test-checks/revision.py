@@ -7,9 +7,12 @@ import sys
 
 
 def git(*args):
+    keys = ("PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "XDG_CONFIG_HOME")
+    env = {key: os.environ[key] for key in keys if key in os.environ}
+    env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1")
     return subprocess.check_output(
         ["git", "--no-replace-objects", "--no-optional-locks", "-c", "core.fsmonitor=false", *args],
-        cwd=os.environ["KUGG_WORKTREE"], env=dict(os.environ, GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0"),
+        cwd=os.environ["KUGG_WORKTREE"], env=env,
         stderr=subprocess.DEVNULL, timeout=30)
 
 

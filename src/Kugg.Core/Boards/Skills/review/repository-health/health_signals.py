@@ -16,6 +16,7 @@ except ImportError:
     lizard = None
     LIZARD = "unavailable"
 
+COMMENT_PREFIXES = (b"-- ", b"//", b"#", b"/*", b"* ")
 WINDOW = 6
 LIMIT = 5
 HIGH_CCN = 15
@@ -34,7 +35,7 @@ def repeated_blocks(content, number, seen):
     ordinal = 0
     for line, raw in enumerate(io.BytesIO(content), 1):
         value = raw.strip()
-        if len(value) < 5 or value.startswith((b"//", b"#", b"/*", b"* ", b"-- ")) or IMPORT.fullmatch(value):
+        if len(value) < 5 or value.startswith(COMMENT_PREFIXES) or IMPORT.fullmatch(value):
             continue
         ordinal += 1
         window.append((line, value))

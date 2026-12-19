@@ -2,7 +2,6 @@
 name: Security expert
 description: "Advises on authentication, authorization, secrets, threat modeling, and safe defaults."
 icon: security
-model: sonnet
 tools: Read, Grep, Glob
 access: read-only
 skills: [review/security-review]

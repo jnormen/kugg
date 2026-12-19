@@ -4,7 +4,7 @@ Consultation prepares an answer for the person who owns an open question. The ow
 
 ## What it uses
 
-The exact question, the card and its recent evidence, plus relevant code or project decisions.
+Read the question, feature description, specification and recent reports from the active card, along with relevant code or project decisions. Consultations use the card’s starting model unless the selected expert specifies a model.
 
 ## How it works
 

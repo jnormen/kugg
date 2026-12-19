@@ -24,6 +24,7 @@ public sealed class FactoryArchitectureTests
     [InlineData("test-review-reuse.py")]
     [InlineData("test-repository-health.py")]
     [InlineData("test-skill-scripts.py")]
+    [InlineData("test-skill-scan.py")]
     public async Task PackagedHelpersPassTheirOfflineControls(string suite)
     {
         var runner = new Kugg.Processes.ProcessRunner();

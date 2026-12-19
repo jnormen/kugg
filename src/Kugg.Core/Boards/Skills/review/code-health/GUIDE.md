@@ -22,6 +22,8 @@ A component can grow by 30 lines while removing a dependency cycle. Show both ch
 
 ## Technical detail
 
+Local Git checks in the Python helper inherit only system and user directory settings. They disable terminal prompts and lazy fetching. If required objects are missing, obtain a complete checkout before retrying.
+
 The scanner counts physical lines and full-line comment prefixes in supported source files, including tests. It counts extra occurrences of matching six-line windows after dropping comment lines and lines shorter than five trimmed characters. It ignores indentation. For a window that grows in frequency, newFindings lists every location absent from the previous location set. Moving lines can change these locations. Compare the surrounding code before concluding which copy is new. This heuristic can miss equivalent logic and count overlapping windows. Use project analyzers for method cohesion, cyclomatic complexity, component sizes and semantic duplication. When available, use the repository reviewer’s full per-file details on each SHA to compare function and cohesion measurements. Confirm equal parser versions and separate unsupported files from eligible units with no violations.
 
 For .NET it counts projects, projects on cycles and maximum incoming and outgoing static project references. It reads literal project references including conditional ones and cannot evaluate MSBuild imports. Unknown references leave the graph unmeasured. To check forbidden edges, the baseline may contain `.kugg-boundaries.json` with pairs of case-sensitive repository-relative glob patterns, for example `[["src/Core/*.csproj","src/Web/*.csproj"]]`. A change to this policy needs separate review. Missing rules leave the boundary count unknown.

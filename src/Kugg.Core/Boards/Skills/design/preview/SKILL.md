@@ -16,9 +16,9 @@ Return CHANGES for stale, missing or inconsistent evidence. ASK if access or a d
 Return READY only when the reviewed proposal is complete and the current images can be displayed.
 Write {{output}} with the revision, changes since feedback, remaining tradeoffs, design decisions and
 a concise summary of ux-proposal.md. Show the current PNGs on separate Markdown lines. Identify
-references and mockups accurately. Use real relative filenames, for example:
-
-![Proposed search at phone width](previews/search-v2-390.png)
+references and mockups accurately. Use Markdown image syntax with a descriptive caption and the actual
+card-relative PNG path. For example, pair “Proposed search at phone width” with
+`{{job_dir}}/previews/search-v2-390.png` and omit the job directory prefix in the report.
 
 Use captions up to 140 characters. Each PNG must be under 8 MiB. Start filenames with a letter
 or digit and use at most 121 letters, digits, dots, underscores or hyphens before .png.

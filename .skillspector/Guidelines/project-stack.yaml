@@ -1,0 +1,12 @@
+version: 2
+scanner_version: 2.13.0
+rules: []
+fingerprints:
+- hash: sha256:f51359847af35ae9a7eedf93c41bc9b9cf2fc6448773bb9fc4f1d7cbb2795b7d
+  rule_id: AST4
+  file: detect.py
+  reason: "Fixed local Git reads use HEAD and tree object IDs. Repository paths only prioritize results in Python."
+- hash: sha256:bd7baae3185544fe8b076bd20f259c33ac41bc71eaefdb78951337c20ddda9a5
+  rule_id: LP3
+  file: SKILL.md
+  reason: "The skill declares access read-only in Kugg frontmatter. Kugg loads it into the member and protects the checkout."

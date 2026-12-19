@@ -1,8 +1,10 @@
 """Offline regression and counterexamples for the packaged helpers. No CLI login or external provider."""
+from contextlib import ExitStack
 import importlib.util
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -16,6 +18,67 @@ CHECKS = ROOT / "Skills/workflow/test-checks/results.py"
 REVISION = ROOT / "Skills/workflow/test-checks/revision.py"
 CLAIMS = ROOT / "Skills/workflow/pr-approve/evidence.py"
 WATCH = ROOT / "Skills/workflow/pr-approve/review_snapshot.py"
+
+
+class ChildEnvironment(unittest.TestCase):
+    def setUp(self):
+        env = dict(PATH="tools", HOME="user", KUGG_WORKTREE="checkout", UNRELATED_SECRET="private",
+                   KUGG_OBSERVE_KEY="card", GH_TOKEN="github", GITHUB_TOKEN="backup", GH_CONFIG_DIR="gh",
+                   AZURE_CONFIG_DIR="azure", GIT_DIR="unrelated", SYSTEMROOT="windows",
+                   GIT_CONFIG_COUNT="1", HTTPS_PROXY="proxy")
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch.dict(os.environ, env, clear=True))
+        self.output = stack.enter_context(patch.object(subprocess, "check_output", return_value=b"{}"))
+        self.run_child = stack.enter_context(patch.object(subprocess, "run"))
+
+    def child_env(self, call):
+        options = call.call_args.kwargs
+        self.assertFalse(options.get("shell"))
+        env = options.get("env", os.environ)
+        self.assertEqual(env["PATH"], "tools")
+        self.assertEqual(env["SYSTEMROOT"], "windows")
+        for key in ("UNRELATED_SECRET", "KUGG_OBSERVE_KEY", "KUGG_WORKTREE", "GIT_DIR", "GIT_CONFIG_COUNT"):
+            self.assertNotIn(key, env)
+        return env
+
+    def test_local_git_never_needs_provider_credentials(self):
+        for script in (DETECT, REVISION, CLAIMS, ROOT / "Skills/review/code-health/measure.py",
+                       ROOT / "Skills/review/repository-health/score.py"):
+            with self.subTest(script=script.name):
+                helper = runpy.run_path(str(script))
+                if script == CLAIMS:
+                    helper["head"]()
+                else:
+                    helper["git"]("rev-parse", "HEAD")
+                env = self.child_env(self.output)
+                self.assertTrue({"GH_TOKEN", "GITHUB_TOKEN", "AZURE_CONFIG_DIR", "HTTPS_PROXY"}.isdisjoint(env))
+                self.assertEqual(env["GIT_TERMINAL_PROMPT"], "0")
+                self.assertEqual(env["GIT_NO_LAZY_FETCH"], "1")
+                if script.name == "score.py":
+                    helper["git"]("status", allow_failure=True)
+                    self.assertEqual(env, self.child_env(self.run_child))
+                if script.name == "measure.py":
+                    self.output.return_value = b""
+                    helper["snapshot"]("HEAD")
+                    self.assertEqual(env, self.child_env(self.output))
+                    self.output.return_value = b"{}"
+
+    def test_observer_passes_only_the_selected_provider_settings(self):
+        read = runpy.run_path(str(WATCH))["read"]
+        read(["gh", "api"])
+        github = self.child_env(self.output)
+        self.assertEqual(github["GH_TOKEN"], "github")
+        self.assertEqual(github["GITHUB_TOKEN"], "backup")
+        self.assertEqual(github["GH_CONFIG_DIR"], "gh")
+        self.assertNotIn("AZURE_CONFIG_DIR", github)
+        read(["az", "rest"])
+        azure = self.child_env(self.output)
+        self.assertEqual(azure["AZURE_CONFIG_DIR"], "azure")
+        self.assertTrue({"GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR"}.isdisjoint(azure))
+        for env in (github, azure):
+            self.assertEqual(env["HTTPS_PROXY"], "proxy")
+            self.assertEqual(env["HOME"], "user")
 
 
 class Project(unittest.TestCase):

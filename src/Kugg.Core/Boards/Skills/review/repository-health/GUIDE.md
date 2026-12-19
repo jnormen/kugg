@@ -6,7 +6,20 @@ To reuse this reviewer, copy the report command from Dark Factory’s Code Healt
 
 ## Local checks
 
-With Git and Python 3.9+, run [score.py](score.py) from the repository root using `python3 -I -B`. Classify every numbered file. Pass the same commit and groups to `--scan` on standard input, for example `{"commit":"<full SHA>","production":"1-3","tests":"4","other":"5"}`. The [scanner](health_signals.py) reads Git blobs without executing project code or calling a model. The report repeats the scan automatically.
+Local Git checks in the Python helper inherit only system and user directory settings. They disable terminal prompts and lazy fetching. If required objects are missing, obtain a complete checkout before retrying.
+
+With Git and Python 3.9+, run [score.py](score.py) from the repository root using `python3 -I -B`. Classify every numbered file. Pass JSON to `--scan` on standard input. Replace the example commit with the full inventory SHA and use the groups from your classification.
+
+```json
+{
+  "commit": "0123456789abcdef0123456789abcdef01234567",
+  "production": "1-3",
+  "tests": "4",
+  "other": "5"
+}
+```
+
+The [scanner](health_signals.py) reads Git blobs without executing project code or calling a model. The report repeats the scan automatically.
 
 - Repeated blocks match six consecutive retained lines after trimming. Short lines, common comment prefixes and common import statements are filtered. Renamed code may escape detection.
 - Warning suppressions and skipped or focused tests are text matches. Verify what actually runs.

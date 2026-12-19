@@ -16,6 +16,8 @@ and regression tests apply to every orchestration change.
 
 Agent CLI calls, SkillOpt, SkillSpector and scheduled observers use the same filter for inherited provider credentials, Kugg token and session settings, identity client secrets, connection strings and OTLP exporter settings. The filter also runs for the installer and version probes of these two Python tools. An approved observer still receives its observation key. Tools retain access to other host settings, signed-in accounts, files and network resources. Use trusted runners.
 
+The packaged Python helpers apply a second filter when launching local Git queries and review tools. Local Git receives directory settings with prompts and lazy fetching disabled. Each remote query receives only the selected CLI’s authentication settings and shared platform, proxy and certificate settings. This limits inherited variables. A process can still read files available to its operating system account.
+
 ### Scheduled observations (built)
 
 A primary skill can declare an optional [observer](workspace.md#scheduled-observations).

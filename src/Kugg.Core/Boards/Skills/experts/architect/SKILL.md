@@ -2,7 +2,6 @@
 name: Architect
 description: "Advises on system boundaries, contracts, dependencies, and ADRs when a card waits for a design decision."
 icon: spec
-model: opus
 tools: Read, Grep, Glob
 access: read-only
 skills: [review/design-review, docs/to-adr]

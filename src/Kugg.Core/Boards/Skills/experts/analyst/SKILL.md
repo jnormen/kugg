@@ -2,7 +2,6 @@
 name: Business analyst
 description: "Challenges assumptions, separates verified facts from guesses, and tests whether a problem or option holds up."
 icon: decision
-model: sonnet
 tools: Read, Grep, Glob
 access: read-only
 ---

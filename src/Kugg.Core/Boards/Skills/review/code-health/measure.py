@@ -4,6 +4,7 @@ from collections import defaultdict
 from fnmatch import fnmatchcase
 import hashlib
 import json
+import os
 import posixpath
 import subprocess
 import xml.etree.ElementTree as ET
@@ -14,8 +15,11 @@ PROJECT = {".csproj", ".fsproj", ".vbproj"}
 RULES = ".kugg-boundaries.json"
 
 
-def git(*args):
-    return subprocess.check_output(["git", "--no-replace-objects", *args])
+def git(*args, data=None):
+    keys = ("PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "XDG_CONFIG_HOME")
+    env = {key: os.environ[key] for key in keys if key in os.environ}
+    env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1")
+    return subprocess.check_output(["git", "--no-replace-objects", *args], env=env, input=data)
 
 
 def snapshot(revision):
@@ -32,8 +36,7 @@ def snapshot(revision):
             sizes[oid] = int(size)
     if sum(sizes.values()) > 64 * 1024**2 or len(files) > 20000:
         raise ValueError("Source scan budget exceeded")
-    data = subprocess.check_output(
-        ["git", "--no-replace-objects", "cat-file", "--batch"], input=b"".join(k+b"\n" for k in sizes))
+    data = git("cat-file", "--batch", data=b"".join(k+b"\n" for k in sizes))
     contents, offset = {}, 0
     for oid, size in sizes.items():
         end = data.index(b"\n", offset)

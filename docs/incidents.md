@@ -4,6 +4,13 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Local Git and review commands inherited unrelated settings
+
+A test value reached every local Git helper and both review commands. They
+inherited the caller’s environment, either implicitly or by copying it.
+Select settings per command, keep GitHub credentials away from Azure and
+local Git, and test that each tool still receives its own configuration.
+
 ## Handoffs changed totals and hid read failures
 
 Insights reread all stores for each destination. A move between reads could count

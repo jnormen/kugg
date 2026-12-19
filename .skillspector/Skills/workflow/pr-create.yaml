@@ -1,0 +1,8 @@
+version: 2
+scanner_version: 2.13.0
+rules: []
+fingerprints:
+- hash: sha256:7c5fb42d167224847dc6667c7ad566e422cde9b04e6196d31aeb29acfef9c320
+  rule_id: RA1
+  file: SKILL.md
+  reason: "Write access is for the card description and hosted pull request. The instructions do not update the skill itself."

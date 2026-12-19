@@ -46,6 +46,10 @@ Trusted project guidelines can raise risk or require a person for additional ope
 
 ## Technical detail
 
+Local Git checks in the Python helper inherit only system and user directory settings. They disable terminal prompts and lazy fetching. If required objects are missing, obtain a complete checkout before retrying.
+
+The snapshot helper passes GitHub tokens and GitHub CLI settings only to `gh`. It uses the signed-in Azure CLI profile for `az`. After an update, review the new script and replace the operator copy before enabling scheduled observations again.
+
 For example, one job can remove an API while another adds a caller in a different file. Both jobs may pass alone. When the target has moved ahead, verify the combined revision or the provider queue that will check it. Record both commit IDs so the merger can detect a later change.
 
 Compare the published head and local revision against the latest required checks, applicable mutation results, acceptance and each assigned review. List the IDs, results and any missing evidence or permitted omissions. High and critical risk also require an executed independent scenario and negative control. Owner approval cannot waive mandatory failures. The owner gets the risk, the reason and the exact revision to review. For a hosted pull request, the report includes its link.

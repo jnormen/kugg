@@ -2,7 +2,6 @@
 name: Product & scope
 description: "Clarifies user value, non-goals, scope boundaries, and smallest useful slices when a card faces a product or priority call."
 icon: story
-model: sonnet
 tools: Read, Grep, Glob
 access: read-only
 skills: [docs/to-prd]

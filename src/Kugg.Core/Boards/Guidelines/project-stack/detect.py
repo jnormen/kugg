@@ -26,8 +26,11 @@ TOOLS = {"build", "check", "test", "test:unit", "test:integration", "lint", "typ
 
 
 def git(*args):
+    keys = ("PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "XDG_CONFIG_HOME")
+    env = {key: os.environ[key] for key in keys if key in os.environ}
+    env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1")
     return subprocess.check_output(["git", "--no-replace-objects", *args], stderr=subprocess.DEVNULL,
-                                   timeout=30, env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1"))
+                                   timeout=30, env=env)
 
 
 def package(blob):

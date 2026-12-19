@@ -136,12 +136,19 @@ public sealed class SkillCatalogTests : IDisposable
         var wsOther = Path.Combine(workspace.Folder, "skills", "guidelines", "java-style");
         Directory.CreateDirectory(wsExpert);
         Directory.CreateDirectory(wsOther);
-        File.WriteAllText(Path.Combine(wsExpert, "SKILL.md"), "---\nname: Java Architect\ndescription: Advises on JVM services.\n---\nGive JVM advice.\n");
+        File.WriteAllText(Path.Combine(wsExpert, "SKILL.md"), "---\nname: Java Architect\nmodel: local-advisor\ndescription: Advises on JVM services.\n---\nGive JVM advice.\n");
         File.WriteAllText(Path.Combine(wsOther, "SKILL.md"), "---\nname: Java Style\n---\nJava formatting.\n");
 
         var experts = SkillCatalog.ExpertsForBoard(boardFolder);
 
         Assert.NotEmpty(experts);
+        foreach (var expert in experts)
+        {
+            var member = new StepMember { Id = "advisor" };
+            member.Apply(expert);
+            if (expert.Id == "experts/java-architect") Assert.Equal(["local-advisor"], member.Models);
+            else Assert.Empty(member.Models);
+        }
         Assert.All(experts, e => Assert.Equal(SkillCatalog.ExpertsFolder, e.Folder));
         Assert.Contains(experts, e => e.Id == "experts/architect");
         Assert.Contains(experts, e => e.Id == "experts/analyst" && e.Profile.Access == SkillProfile.ReadOnly);

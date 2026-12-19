@@ -2,7 +2,6 @@
 name: Testing expert
 description: "Advises on test strategy, reproduction, flaky tests, and verification levels."
 icon: test
-model: sonnet
 tools: Read, Grep, Glob
 access: read-only
 skills: [review/test-mindset]

@@ -12,8 +12,11 @@ ID = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]*")
 
 
 def head():
+    keys = ("PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "XDG_CONFIG_HOME")
+    env = {key: os.environ[key] for key in keys if key in os.environ}
+    env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1")
     return subprocess.check_output(["git", "--no-replace-objects", "rev-parse", "--verify", "HEAD^{commit}"],
-                                   stderr=subprocess.DEVNULL, timeout=15).decode().strip()
+                                   env=env, stderr=subprocess.DEVNULL, timeout=15).decode().strip()
 
 
 def inspect(folder, ref, expected):

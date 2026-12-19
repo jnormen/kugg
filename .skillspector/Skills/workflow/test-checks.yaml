@@ -1,0 +1,16 @@
+version: 2
+scanner_version: 2.13.0
+rules: []
+fingerprints:
+- hash: sha256:17ce257afba6488a3be30395794a5dd6fa18b1c909c8ecd64f85e968627e9c91
+  rule_id: AST4
+  file: revision.py
+  reason: "Local Git operations use argument lists. The supplied base follows --end-of-options and resolves to a checked commit ID."
+- hash: sha256:293498f9f0aa2f8d59d936f9619f5e5a8f8364e4250c962bbf5c719cfb225817
+  rule_id: TT2
+  file: revision.py
+  reason: "KUGG_BASE is resolved after --end-of-options as a commit. Later Git calls receive checked object IDs and no shell command."
+- hash: sha256:1e26a038e5ea013be1d69fe2a8a7354f93047ff607c0ff9e4c648bd519520e17
+  rule_id: LP3
+  file: SKILL.md
+  reason: "The skill declares access read-only in Kugg frontmatter. Kugg loads it into the member and protects the checkout."

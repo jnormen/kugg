@@ -2,7 +2,6 @@
 name: UX expert
 description: "Advises on user flows, copy, accessibility, and UI consistency."
 icon: ux
-model: sonnet
 tools: Read, Grep, Glob
 access: read-only
 skills: [review/ux-review, review/ui-review]

@@ -3,6 +3,7 @@ import argparse
 from collections import Counter, defaultdict
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -14,9 +15,12 @@ import review_plan
 
 
 def git(*args, data=None, allow_failure=False):
+    keys = ("PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "XDG_CONFIG_HOME")
+    env = {key: os.environ[key] for key in keys if key in os.environ}
+    env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1")
     if allow_failure:
-        return subprocess.run(["git", "--no-replace-objects", *args], capture_output=True).returncode
-    return subprocess.check_output(["git", "--no-replace-objects", *args], input=data)
+        return subprocess.run(["git", "--no-replace-objects", *args], env=env, capture_output=True).returncode
+    return subprocess.check_output(["git", "--no-replace-objects", *args], env=env, input=data)
 
 
 def head():

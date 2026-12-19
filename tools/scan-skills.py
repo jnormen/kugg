@@ -30,21 +30,39 @@ def scan(folder):
             if (run.returncode not in (0, 1) or not data["execution_successful"]
                     or data["metadata"]["llm_requested"] or data["metadata"]["skillspector_version"] != "2.13.0"):
                 raise ValueError("unexpected scanner status")
-            return name, len(data["issues"]), data["analysis_completeness"]["is_complete"], data.get("suppressed_count", 0)
+            findings = [f"{issue['severity']} {issue['id']}" for issue in data["issues"]]
+            reviewed = data["suppressed_count"]
+            complete = data["analysis_completeness"]["is_complete"]
+            if type(reviewed) is not int or reviewed < 0 or type(complete) is not bool:
+                raise ValueError("invalid scanner counts or status")
+            return name, "Complete" if complete else "Partial", findings, reviewed
         except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
-            return name, None, False, 0
+            return name, "Failed", [], 0
 
 
-rows = ["## SkillSpector · static checks", "", "| Skill | Status | Findings | Suppressed |", "| --- | --- | ---: | ---: |"]
+rows = ["| Skill | Status | New | Reviewed |", "| --- | --- | ---: | ---: |"]
+new = reviewed = partial = failed = 0
 with ThreadPoolExecutor(max_workers=4) as pool:
-    for name, count, complete, suppressed in pool.map(scan, skills):
-        status = "Failed" if count is None else "Complete" if complete else "Partial"
-        if not complete or count:
-            print(f"::warning::Skill scan · {name} · {status} · {count if count is not None else 'unknown'} findings")
-        rows.append(f"| {name} | {status} | {count if count is not None else '—'} | {suppressed} |")
-summary = "\n".join(rows) + "\n"
+    for name, status, findings, accepted in pool.map(scan, skills):
+        new += len(findings)
+        reviewed += accepted
+        partial += status == "Partial"
+        failed += status == "Failed"
+        if status != "Complete" or findings:
+            details = ", ".join(sorted(set(findings)))
+            message = f"Skill scan · {name} · {status}"
+            if findings:
+                message += f" · {len(findings)} new ({details})"
+            print("::warning::" + message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))
+        counts = "— | —" if status == "Failed" else f"{len(findings)} | {accepted}"
+        rows.append(f"| {name} | {status} | {counts} |")
+
+totals = f"{len(skills)} skills · {new} new · {reviewed} reviewed · {partial} partial · {failed} failed"
+summary = "\n".join(["## SkillSpector · static checks", "", totals, "",
+                     "New findings are outside the reviewed baseline. Partial and failed scans leave gaps.", "",
+                     *rows]) + "\n"
 (output / "summary.md").write_text(summary, encoding="utf-8")
 if "GITHUB_STEP_SUMMARY" in os.environ:
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as destination:
         destination.write(summary)
-print(f"Processed {len(skills)} skills. See {output / 'summary.md'}")
+print(f"{totals}. See {output / 'summary.md'}")
