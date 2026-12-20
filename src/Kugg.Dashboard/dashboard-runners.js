@@ -10,8 +10,8 @@ const FactoryRunners = (() => {
   const recovery = r => r.team || r.recoveryEnabled==null ? '' : ' · Recovery '+(r.recoveryEnabled?'on':'off')
   const tools = r => r.clis.join(' · ') || (r.active?'Awaiting runner details':'No agent CLI')
 
-  function support(r) {
-    return r.clis.map(id => {
+  function support(r, clis=r.clis) {
+    return clis.map(id => {
       const flags = r.measurements?.[id]
       if (!flags) return ''
       const names = ['tokens','model','cost','tools','turns','modelBreakdown','usageUpdates','toolOutput'].filter(key => flags[key])
@@ -238,26 +238,79 @@ const FactoryRunners = (() => {
       <p class="ag-caption">${capacity(runners)} across online runners · Availability also depends on CLI, repository and access. Work in this workspace · Refreshes every 5 seconds. A runner stays online for two minutes after last contact and disappears after ten minutes.</p>`
   }
 
-  function render() {
+  function health({runners,waiting=[]},message) {
+    const boards=repoSources(), jobs=allJobs(boards)
+    const problems=boards.filter(b=>b.configurationError)
+    const blocked=jobs.filter(inInbox).sort(byUrgency)
+    const runs=jobs.flatMap(e=>e.job.steps||[]).filter(s=>!isToolRun(s) && s.tool)
+    const first=new Set()
+    for(const {job} of jobs) {
+      const seen=new Set()
+      for(const run of job.steps||[]) {
+        if(seen.has(run.tool)) continue
+        seen.add(run.tool)
+        first.add(run)
+      }
+    }
+    function startup(records) {
+      const timed=records.filter(r=>Number.isFinite(r.firstActivityMs) && r.firstActivityMs>=0)
+      if(!timed.length) return ''
+      const sample=rows=>rows.length?Math.round(median(rows.map(r=>r.firstActivityMs).sort((a,b)=>a-b)))+' ms ('+rows.length+')':'Unknown'
+      return '<small>Median to first activity · First attempt per job '+sample(timed.filter(r=>first.has(r)))+
+        ' · Later attempts '+sample(timed.filter(r=>!first.has(r)))+'</small>'
+    }
+    const tools=new Set([...runners.flatMap(r=>r.clis),...runs.map(s=>s.tool)])
+    const group=(title,link,label,body)=>'<section><div class="jobs-head"><h2>'+title+'</h2><a href="#view-'+link+'">'+label+'</a></div>'+body+'</section>'
+    const harnesses=[...tools].sort().map(id=>{
+      const machines=runners.filter(r=>r.clis.includes(id)), online=machines.filter(r=>r.online)
+      const records=runs.filter(s=>s.tool===id)
+      const choices=[...new Set(records.map(s=>[s.models?.join(', ') || 'Unknown model',s.modelSource,s.requestedModel].filter(Boolean).join(' · ')))]
+      return '<article><strong>'+esc(id)+' · '+(online.length?'Online':machines.length?'Offline':'Previously observed')+'</strong>'+
+        machines.map(r=>'<p>'+esc(r.name)+' · '+(r.online?'Online':'Offline')+support(r,[id])+'</p>').join('')+
+        '<small>Observed choices · '+esc(choices.join(' / ') || 'None yet')+'</small>'+startup(records)+'</article>'
+    }).join('')
+    const readiness=problems.map(b=>'<p>'+esc(b.workspaceName)+' · '+esc(b.configurationError)+'</p>').join('') ||
+      (boards.length?'<p>'+boards.length+(boards.length===1?' board':' boards')+' · No configuration errors reported</p>':'<p>Create a board to define the work.</p>')
+    return '<div class="factory-health">'+group('Readiness','workspaces','Manage boards',readiness+
+      '<p><a href="#view-connections">Check connections</a> · Link a repository only if the work needs one.</p><div data-projects></div>')+
+      group('Execution','runners','Runners','<p>'+esc(message || capacity(runners)+' · '+waiting.length+' queued')+'</p>'+
+        (waiting.some(w=>w.matching===0)?'<p>No matching runner online for some requests.</p>':'')+
+        (!message&&!runners.some(r=>r.online)?'<p>Run <code>kugg start</code> on the machine with your agent CLI.</p>':''))+
+      group('Needs you','inbox','Inbox',blocked.map(e=>'<p>'+jobLink(e)+' · '+esc(nextAction(e))+'</p>').join('')||'<p>No blocked jobs reported.</p>')+
+      group('Agent harnesses','agents','Agents','<p>Runner availability and observed models. Sign-in and billing are unknown unless reported. Check CLI access on the runner.</p><p>Model preference follows the owner, member, step, card, then CLI default. Fallback can change the model used.</p>'+
+        (harnesses||'<p>No agent tools reported.</p>')+'<a href="#view-editor">Inspect model settings on the board</a>')+'</div>'
+  }
+
+  function render(diagnostics=false) {
     $('monitor-scope').textContent='Workspace execution'
     if ($('rn-list')) return
     $('monitor-controls').replaceChildren()
     const host=$('monitor-body')
-    if(DEMO_MODE) { host.innerHTML='<p class="lane-empty">Connect to a Kugg server to see live runners.</p>';return }
+    if(DEMO_MODE) { host.innerHTML=diagnostics?health({runners:[]},'Demo · no live runners'):'<p class="lane-empty">Connect to a Kugg server to see live runners.</p>';return }
     host.innerHTML='<div id="rn-list">Checking runners…</div>'
     const list=$('rn-list'), ticket=++generation
+    let integrations=''
+    function showProjects() {
+      const target=list.querySelector('[data-projects]')
+      if(target && ticket===generation && list.isConnected) setHtml(target,integrations)
+    }
+    if(diagnostics) FactoryConnections.post('list').then(({connections})=>{
+      integrations=connections.map(({definition:{spec}})=>'<p>'+esc(spec.name)+' · '+esc(FactoryConnections.providerName(spec.provider))+' · Configured, access unverified</p>').join('') || '<p>No project integrations configured.</p>'
+    }).catch(()=>{integrations='<p>Project settings unavailable.</p>'}).finally(showProjects)
     async function refresh() {
       if(ticket!==generation || !list.isConnected) return
       if(!document.hidden) {
         try {
           const status=await get('?workspace='+encodeURIComponent(activeWorkspace))
           if(ticket!==generation || !list.isConnected) return
-          setHtml(list,machines(status))
+          setHtml(list,diagnostics?health(status):machines(status))
           tick()
         } catch(error) {
           if(ticket!==generation || !list.isConnected) return
-          list.textContent=error.message
+          if(diagnostics) setHtml(list,health({runners:[]},error.message))
+          else list.textContent=error.message
         }
+        if(diagnostics) showProjects()
       }
       timer=setTimeout(refresh,5000)
     }

@@ -57,7 +57,7 @@ internal static class BoardTemplate
             if (key != Default && key != "ux-factory") continue;
             // Enterprise uses the same short delivery flow with provider-neutral PR and merge skills.
             foreach (var (path, text) in key == Default ? github : editions[key])
-                if (path is not ("columns/intake.yaml" or "steps/intake.yaml" or "instructions/intake.md" or "columns/approved.yaml"))
+                if (path is not ("steps/watch.yaml" or "columns/intake.yaml" or "steps/intake.yaml" or "instructions/intake.md" or "columns/approved.yaml"))
                     files.TryAdd(path, text);
         }
         // Enterprise also receives verified fixes straight at PR. Its publication carries the proof.

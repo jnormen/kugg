@@ -118,6 +118,7 @@ internal sealed class AgentsApi(DashboardContext context, AgentScheduler schedul
             case "delete":
                 if (input.Name != saved.Definition.Spec.Name) return Text(409, "Confirm the current agent name.");
                 store.Delete(id, input.Revision);
+                WorkspaceActivity.Record(ws, "Agent removed", id);
                 break;
             case "run":
                 return Run(ws, saved, input, owner);
@@ -183,6 +184,7 @@ internal sealed class AgentsApi(DashboardContext context, AgentScheduler schedul
         if (scheduled && spec is { Task: "skillopt", Execution: "local" } && !SkillOpt.Installed)
             return Text(400, "Install SkillOpt before scheduling.");
         new AgentStore(ws).Save(doc, input.Revision, clock.GetUtcNow(), scheduled ? ConfirmedTarget(ws, spec, owner, input) : null);
+        WorkspaceActivity.Record(ws, "Agent saved", doc.Definition.Id);
         if (scheduled) scheduler.KeepScheduled();
         return Json(new { doc.Revision });
     }

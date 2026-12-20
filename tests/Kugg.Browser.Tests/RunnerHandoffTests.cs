@@ -53,6 +53,19 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
         finished = true;
         await Expect(list).Not.ToContainTextAsync("Weekly digest", new() { Timeout = 12000 });
         await Expect(list).Not.ToContainTextAsync("AI Optimization Review");
+        await page.RouteAsync("**/api/connections/list", r => r.FulfillAsync(new() { Json = new {
+            connections = new[] { new { definition = new { spec = new { name = "Orders", provider = "jira" } } } }
+        } }));
+        await page.Locator("#factory-rail [data-monitor=health]").ClickAsync(new() { Timeout = 1500 });
+        var health = page.Locator("#monitor-body");
+        await Expect(health).ToContainTextAsync("8 free slots");
+        await Expect(health).ToContainTextAsync("codex can report tokens, turns");
+        await Expect(health).ToContainTextAsync("copilot · Offline");
+        await Expect(health).ToContainTextAsync("Orders · Jira Cloud", new() { Timeout = 1500 });
+        await BrowserLayout.CheckAsync(page, "Health and harnesses");
+        await page.RouteAsync("**/api/runners?workspace=*", r => r.FulfillAsync(new() { Status = 403 }));
+        await page.ReloadAsync();
+        await Expect(health).ToContainTextAsync("Runner status unavailable");
     }
 
     [Theory]

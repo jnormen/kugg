@@ -73,6 +73,7 @@
     <a href="#view-jobs" data-monitor="jobs" title="Jobs">Jobs</a>
     <a href="#view-boards" data-monitor="boards" title="Boards">Boards</a>
     <span class="rail-divider" aria-hidden="true"></span>
+    <a href="#view-health" data-monitor="health" title="Health">Health</a>
     <a href="#view-insights" data-monitor="insights" title="Insights">Insights</a>
     <span class="rail-divider" aria-hidden="true"></span>
     <a href="#view-agents" data-monitor="agents" title="Agents">Agents</a>
@@ -133,12 +134,13 @@
     </nav>
     <div class="monitor-heading"><div><small id="monitor-scope"></small><h1 id="monitor-title" tabindex="-1"></h1></div><div id="monitor-controls"></div></div>
     <form class="composer" id="composer" aria-label="New job" hidden>
-      <div class="request-label"><label for="job-request">New card</label><small>After creation, you or a teammate can start the job in an agent CLI.</small></div>
+      <div class="request-label"><label for="job-request">New card</label><small>Choose a personal CLI to request a start, or create a card for later.</small></div>
       <textarea id="job-request" name="request" rows="2" required aria-label="What should be done?" placeholder="Describe what should be done. Ctrl+Enter creates the card."></textarea>
       <div id="job-destination" hidden></div>
       <div class="composer-bar">
         <select name="board" required aria-label="Board"></select>
         <select name="repository" aria-label="Repository the card works in" title="Repository the card works in"></select>
+        <select name="tool" aria-label="Start with a personal CLI" hidden><option value="">Start later in CLI</option></select>
         <button id="job-options" class="btn quiet" type="button" aria-expanded="false" aria-controls="job-reference job-auto auto-note"><i data-action-icon="tune"></i>Options</button>
         <label id="job-reference" class="job-reference">Reference <input name="reference" aria-label="Reference" placeholder="SD-42 or issue link" maxlength="200" pattern="[A-Za-z0-9._:\/#@+~=?,\-]*" title="Optional: the ticket this comes from, as a key or a link without spaces. Tools read it as KUGG_REF."></label>
         <label id="job-auto" class="check"><input type="checkbox" name="auto" aria-describedby="auto-note"> Auto checkpoints</label>
@@ -244,7 +246,7 @@
       window.HTMLDialogElement && typeof HTMLDialogElement.prototype.showModal === 'function' &&
       typeof Element.prototype.replaceChildren === 'function' && window.CSS && typeof CSS.escape === 'function') {
     document.body.replaceChild(shell.content, statusMessage)
-    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-board.js', '/dashboard-evaluations.js', '/dashboard-quality.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
+    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-diff.js', '/dashboard-board.js', '/dashboard-evaluations.js', '/dashboard-quality.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
       '/route-simulation.js', '/board-editor.js', '/dashboard-agents.js', '/dashboard-context.js', '/signalr.min.js', '/dashboard.js']
     scripts.forEach(function (src) {
       var script = document.createElement('script')

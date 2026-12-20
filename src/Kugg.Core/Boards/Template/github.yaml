@@ -48,7 +48,7 @@ spec:
   description: Merge the reviewed revision and verify the result.
   icon: merge
   color: var(--good)
-  steps: [merge]
+  steps: [merge, watch]
 ---
 kind: Step
 board: github-factory
@@ -110,6 +110,7 @@ id: pr
 spec:
   id: pr
   name: Open PR & check CI
+  askAfterVisits: 12
   repository: required
   publication: origin
   retainBranch: true
@@ -202,8 +203,48 @@ spec:
       format: object
   routes:
     - outcome: completed
+      measurement: { result: passed }
+      to: watch
+---
+kind: Step
+board: github-factory
+id: watch
+spec:
+  id: watch
+  name: Check merged revision
+  repository: none
+  retainBranch: true
+  askAfterVisits: 12
+  inputs: ["result:Verified merge"]
+  agents:
+    - id: observe
+      action: github-checks
+      output: Merged CI
+      format: object
+  routes:
+    - outcome: PASSED
+      when: All required checks passed on the merge commit.
       measurement: { result: passed, delivery: delivered }
       to: merged
+    - outcome: PENDING
+      when: Results for the merge commit are missing or in progress.
+      delaySeconds: 300
+      measurement: { result: neutral }
+      to: watch
+    - outcome: FAILED
+      when: A required check failed on the merge commit.
+      measurement: { result: failed }
+      to: watch
+      approval:
+        mode: always
+        question: CI failed after merge. Compare with the prior target before attributing a regression. Recheck the merged commit?
+    - outcome: UNKNOWN
+      when: Required checks cannot be verified on the merge commit.
+      measurement: { result: neutral }
+      to: watch
+      approval:
+        mode: always
+        question: The change is merged but CI is unverified. Check permissions and branch rules. Retry verification?
 ---
 kind: File
 board: github-factory

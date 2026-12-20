@@ -81,6 +81,7 @@ public sealed class StepRun
 
     /// <summary>The last few things the agent did ("Bash: dotnet test", a line of text).</summary>
     public List<string> Recent { get; set; } = [];
+    public List<string> Phases { get; set; } = [];
     internal string? DefinitionRoot { get; set; }
     public PromptUsage? PromptUsage { get; set; }
     public string[]? PromptFiles { get; set; }
@@ -102,6 +103,7 @@ public sealed class StepRun
         var copy = (StepRun)MemberwiseClone();
         copy.Models = [.. Models];
         copy.Recent = [.. Recent];
+        copy.Phases = [.. Phases];
         copy.Signals = [.. Signals];
         copy.Skills = [.. Skills];
         return copy;

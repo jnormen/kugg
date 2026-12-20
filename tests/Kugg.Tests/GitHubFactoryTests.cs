@@ -8,10 +8,11 @@ public sealed class GitHubFactoryTests : IDisposable
     private readonly string _repo = TestWorkspace.NewCheckout("github-board-");
     public void Dispose() => TestWorkspace.DeleteCheckout(_repo);
 
-    internal static void Delivery(BoardDefinition board)
+    internal static void Delivery(BoardDefinition board, bool watch = false)
     {
         var steps = board.Steps;
-        Assert.Equal(["spec", "build", "pr", "review", "merge"], steps.Keys);
+        string[] flow = ["spec", "build", "pr", "review", "merge"];
+        Assert.Equal(watch ? [.. flow, "watch"] : flow, steps.Keys);
         Assert.Equal(4, board.Board.Columns.Count(c => c.Steps.Count > 0));
         Assert.All(steps.Values, step => Assert.Single(step.Agents));
         Assert.Equal("always", steps["spec"].Routes.Single(r => r.Outcome == "OWNER_APPROVAL_REQUIRED").Approval!.Mode);
@@ -43,7 +44,7 @@ public sealed class GitHubFactoryTests : IDisposable
         File.WriteAllText(Path.Combine(_repo, "package.json"), """{ "dependencies": { "react": "19.0.0" } }""");
         BoardInstaller.Create(_repo, "orchard", "github-factory");
         var board = BoardDefinition.Load(BoardFolders.DirectoryFor(_repo, "orchard"));
-        Delivery(board);
+        Delivery(board, watch: true);
         var steps = board.Steps;
         Assert.Equal("origin", steps["build"].Publication);
         Assert.Equal("github-open-checked-change", steps["pr"].Agents.Single().Action);
@@ -84,6 +85,19 @@ public sealed class GitHubFactoryTests : IDisposable
             Follow("review", verdict);
         }
         Follow("merge", "completed");
+        Assert.Equal("github-checks", steps["watch"].Agents.Single().Action);
+        Assert.Equal(["result:Verified merge"], steps["watch"].Inputs);
+        Follow("watch", "PENDING");
+        Assert.True(card.Progress.NotBefore > DateTimeOffset.UtcNow);
+        foreach (var outcome in new[] { "FAILED", "UNKNOWN" })
+        {
+            Follow("watch", outcome);
+            Assert.Equal(Stage.NeedsHuman, card.Stage);
+            Assert.Contains("Evidence", card.Note);
+            Assert.Equal("watch", card.Progress.Destination);
+            Workflow.Enter(card, board, board.Board.Id, card.Progress.Destination!);
+        }
+        Follow("watch", "PASSED");
         Assert.Equal("merged", card.Stage);
         Assert.Equal(7, calls);
     }

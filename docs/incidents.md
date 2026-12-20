@@ -4,6 +4,14 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Enterprise inherited a check without its input
+
+Adding a post-merge action to GitHub Factory broke loading of the Enterprise demo. The two boards shared a delivery column but only the GitHub merge action produces the required receipt. Keep provider-specific actions with their producer in the same edition. Load both installed editions and exercise the demo after changing shared template content.
+
+## Mixed-model attempts could charge the first model for the entire attempt
+
+The model table grouped every run by its first observed model. Count a multi-model attempt once in a separate group when individual charges are unavailable. Exclude unsupported cache detail from measured totals.
+
 ## Inbox was hidden and Activity repeated full card identifiers
 
 Workspace navigation only exposed Inbox through search. Activity repeated the board, slug and full request on every event, pushing the time out of view. Keep Home and Inbox visible in navigation, group consecutive events by card and reserve space for time. When searching for Boards, distinguish the board view from Settings / Boards. Verify the destination after pressing Enter on desktop and mobile. The expanded form also pushed the first workspace shortcuts below the viewport at 390 px. Keep optional fields behind Options on Home.

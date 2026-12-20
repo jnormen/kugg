@@ -108,6 +108,87 @@ public sealed class RepolessBoardTests : IDisposable
         finally { TestWorkspace.DeleteWorkspace(ws); }
     }
 
+    [Theory]
+    [InlineData("github", "/repos/org/repo/issues/42/comments")]
+    [InlineData("azure-devops", "/farm/Work/_apis/wit/workItems/42/comments")]
+    [InlineData("jira", "/rest/api/3/issue/WORK-42/comment")]
+    public async Task FeedbackIsBoundToIntakeAndNeverBlindlyRepeated(string provider, string suffix)
+    {
+        var ws = Workspaces.Create("Receipts " + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var dir = WriteCustomBoard(ws, "farm", "none", ("count", "pack"), ("pack", "done"));
+            var input = new ReceiveSettings { Workspace = ws.Id, Board = "farm", Accept = true };
+            if (provider == "github") input.GitHub = "org/repo";
+            else
+            {
+                var spec = provider == "jira" ? new ConnectionSpec("Work", provider, "WORK", Guid.NewGuid().ToString())
+                    : new ConnectionSpec("Work", provider, "Work", Organization: "farm");
+                ConnectionStore.Read(ws).Save(new("Connection", "farm", spec), null);
+                ConnectionStore.Read(ws).SaveTrigger(new("Trigger", "delivery", new("Delivery", "polling", "farm", "5m")), null);
+                var file = Path.Combine(dir, "board.yaml");
+                File.WriteAllText(file, File.ReadAllText(file).Replace("./steps/count.yaml, ./steps/pack.yaml", "./steps/count.yaml")
+                    .Replace("  - name: Done", "  - name: Other\n    steps: [./steps/pack.yaml]\n    triggers: [{trigger: delivery}]\n  - name: Done"));
+                input.Trigger = "delivery";
+            }
+            var providerApi = new IssueApi(suffix);
+            using var client = new HttpClient(providerApi);
+            var reader = new Kugg.Dashboard.ConnectionPreview(client);
+            Task<string[]> Run() => ReceiveCommand.ReadAsync(input, "fake-secret", reader, DateTimeOffset.UtcNow, TestContext.Current.CancellationToken);
+            await Run();
+            var card = Assert.Single(CardStore.Runtime(ws.Folder, "farm").Board.Read().Jobs);
+            input.Accept = false;
+            input.Feedback = card.Id;
+            Assert.Contains("preview", Assert.Single(await Run()));
+            Assert.Equal(0, providerApi.Writes);
+            input.Send = true;
+            providerApi.Wrong = true;
+            await Assert.ThrowsAsync<InvalidDataException>(Run);
+            Assert.Equal(0, providerApi.Writes);
+            providerApi.Wrong = false;
+            if (provider == "github")
+            {
+                input.GitHub = "org/other";
+                await Assert.ThrowsAsync<InvalidDataException>(Run);
+                input.GitHub = "org/repo";
+                providerApi.LoseReply = true;
+                await Assert.ThrowsAsync<HttpRequestException>(Run);
+                await Assert.ThrowsAsync<InvalidDataException>(Run);
+            }
+            else
+            {
+                Assert.Contains("sent", Assert.Single(await Run()));
+                Assert.Contains("sent", Assert.Single(await Run()));
+            }
+            Assert.Equal(1, providerApi.Writes);
+        }
+        finally { TestWorkspace.DeleteWorkspace(ws); }
+    }
+
+    private sealed class IssueApi(string suffix) : HttpMessageHandler
+    {
+        public int Writes;
+        public bool Wrong, LoseReply;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            Assert.Equal("fake-secret", request.Headers.Authorization?.Parameter);
+            var result = """{"key":"WORK-42","fields":{"project":{"key":"WORK"},"System.TeamProject":"Work"},"id":42,"html_url":"https://github.com/org/repo/issues/42"}""";
+            if (path.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                Assert.Equal(HttpMethod.Post, request.Method);
+                Assert.Contains("Kugg", await request.Content!.ReadAsStringAsync(token));
+                Writes++;
+                if (LoseReply) throw new HttpRequestException();
+            }
+            else if (path.EndsWith("/issues", StringComparison.Ordinal)) result = """[{"number":42}]""";
+            else if (path.EndsWith("/wiql", StringComparison.Ordinal)) result = """{"workItems":[{"id":42}]}""";
+            else if (path.EndsWith("/jql", StringComparison.Ordinal)) result = """{"issues":[{"key":"WORK-42"}]}""";
+            else if (Wrong) result = result.Replace("42", "99").Replace("Work", "Elsewhere");
+            return new(HttpStatusCode.OK) { Content = new StringContent(result) };
+        }
+    }
+
     private sealed class ReceivedItems : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>

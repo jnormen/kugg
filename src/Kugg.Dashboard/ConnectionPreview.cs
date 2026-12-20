@@ -7,7 +7,7 @@ using Kugg.Boards;
 
 namespace Kugg.Dashboard;
 
-/// <summary>One user-initiated read. Fixed hosts, no redirects, no saved credentials or provider response bodies.</summary>
+/// <summary>Provider access for interactive previews and explicit local receipts. Fixed hosts, no redirects, no saved credentials or provider response bodies.</summary>
 internal sealed class ConnectionPreview(HttpClient http)
 {
     internal static readonly ConnectionPreview Local = new(new HttpClient(new SocketsHttpHandler
@@ -32,9 +32,45 @@ internal sealed class ConnectionPreview(HttpClient http)
     {
         definition.Validate();
         rule.Validate(definition);
+        var spec = definition.Spec;
+        var authorization = await CredentialsAsync(spec, method, clientId, secret, token);
+        if (spec.Provider == "jira")
+        {
+            var query = $"project = {spec.Project}";
+            if (rule.Status != null) query += $" AND status = \"{rule.Status}\"";
+            if (rule.IssueType != null) query += $" AND issuetype = \"{rule.IssueType}\"";
+            if (rule.Label != null) query += $" AND labels = \"{rule.Label}\"";
+            using var request = new HttpRequestMessage(HttpMethod.Post,
+                $"https://api.atlassian.com/ex/jira/{Guid.Parse(spec.CloudId!)}/rest/api/3/search/jql")
+            {
+                Content = JsonContent.Create(new { jql = query + " ORDER BY updated DESC", maxResults = 10, fields = new[] { "key" } })
+            };
+            request.Headers.Authorization = authorization;
+            using var response = await SendAsync(request, token);
+            return response.RootElement.GetProperty("issues").EnumerateArray().Take(10)
+                .Select(i => i.GetProperty("key").GetString() ?? throw new JsonException()).ToArray();
+        }
+
+        var wiql = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project";
+        if (rule.Status != null) wiql += $" AND [System.State] = '{rule.Status}'";
+        if (rule.IssueType != null) wiql += $" AND [System.WorkItemType] = '{rule.IssueType}'";
+        if (rule.Label != null) wiql += $" AND [System.Tags] CONTAINS '{rule.Label}'";
+        using var search = new HttpRequestMessage(HttpMethod.Post,
+            $"https://dev.azure.com/{spec.Organization}/{Uri.EscapeDataString(spec.Project)}/_apis/wit/wiql?$top=10&api-version=7.1")
+        {
+            Content = JsonContent.Create(new { query = wiql + " ORDER BY [System.ChangedDate] DESC" })
+        };
+        search.Headers.Authorization = authorization;
+        using var result = await SendAsync(search, token);
+        return result.RootElement.GetProperty("workItems").EnumerateArray().Take(10)
+            .Select(i => "#" + i.GetProperty("id").GetInt32()).ToArray();
+    }
+
+    private async Task<AuthenticationHeaderValue> CredentialsAsync(ConnectionSpec spec, string method,
+        string? clientId, string secret, CancellationToken token)
+    {
         if (string.IsNullOrWhiteSpace(secret) || secret.Length > 16384 || secret.Any(char.IsControl))
             throw new InvalidDataException("Enter a credential for this request.");
-        var spec = definition.Spec;
         if (spec.Provider == "jira")
         {
             if (method == "service-account" && !string.IsNullOrWhiteSpace(clientId))
@@ -50,45 +86,25 @@ internal sealed class ConnectionPreview(HttpClient http)
                 secret = grant.RootElement.GetProperty("access_token").GetString() ?? throw new JsonException();
             }
             else if (method != "bearer") throw new InvalidDataException("Enter the Jira service account client ID and secret or an OAuth access token.");
-            var query = $"project = {spec.Project}";
-            if (rule.Status != null) query += $" AND status = \"{rule.Status}\"";
-            if (rule.IssueType != null) query += $" AND issuetype = \"{rule.IssueType}\"";
-            if (rule.Label != null) query += $" AND labels = \"{rule.Label}\"";
-            using var request = new HttpRequestMessage(HttpMethod.Post,
-                $"https://api.atlassian.com/ex/jira/{Guid.Parse(spec.CloudId!)}/rest/api/3/search/jql")
-            {
-                Content = JsonContent.Create(new { jql = query + " ORDER BY updated DESC", maxResults = 10, fields = new[] { "key" } })
-            };
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
-            using var response = await SendAsync(request, token);
-            return response.RootElement.GetProperty("issues").EnumerateArray().Take(10)
-                .Select(i => i.GetProperty("key").GetString() ?? throw new JsonException()).ToArray();
+            return new("Bearer", secret);
         }
-
-        var wiql = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project";
-        if (rule.Status != null) wiql += $" AND [System.State] = '{rule.Status}'";
-        if (rule.IssueType != null) wiql += $" AND [System.WorkItemType] = '{rule.IssueType}'";
-        if (rule.Label != null) wiql += $" AND [System.Tags] CONTAINS '{rule.Label}'";
-        using var search = new HttpRequestMessage(HttpMethod.Post,
-            $"https://dev.azure.com/{spec.Organization}/{Uri.EscapeDataString(spec.Project)}/_apis/wit/wiql?$top=10&api-version=7.1")
-        {
-            Content = JsonContent.Create(new { query = wiql + " ORDER BY [System.ChangedDate] DESC" })
-        };
-        search.Headers.Authorization = method switch
+        return method switch
         {
             "pat" => new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(":" + secret))),
             "bearer" => new("Bearer", secret),
             _ => throw new InvalidDataException("Choose a PAT or Microsoft Entra access token.")
         };
-        using var result = await SendAsync(search, token);
-        return result.RootElement.GetProperty("workItems").EnumerateArray().Take(10)
-            .Select(i => "#" + i.GetProperty("id").GetInt32()).ToArray();
+    }
+
+    internal static void ValidateRepository(string repository)
+    {
+        if (!Regex.IsMatch(repository, @"\A[a-zA-Z0-9_-]+/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\z") || repository.Length > 150)
+            throw new InvalidDataException("Choose a GitHub owner/repository.");
     }
 
     internal async Task<string[]> IssuesAsync(string repository, string secret, CancellationToken token)
     {
-        if (!Regex.IsMatch(repository, @"\A[a-zA-Z0-9_-]+/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\z") || repository.Length > 150)
-            throw new InvalidDataException("Choose a GitHub owner/repository.");
+        ValidateRepository(repository);
         using var request = new HttpRequestMessage(HttpMethod.Get,
             $"https://api.github.com/repos/{repository}/issues?state=open&sort=updated&per_page=10");
         request.Headers.UserAgent.ParseAdd("Kugg/1.0");
@@ -97,6 +113,62 @@ internal sealed class ConnectionPreview(HttpClient http)
         return result.RootElement.EnumerateArray().Take(10).Where(i => !i.TryGetProperty("pull_request", out _))
             .Select(i => i.GetProperty("number").GetInt64()).Where(n => n > 0)
             .Select(n => $"https://github.com/{repository}/issues/{n}").ToArray();
+    }
+
+    internal async Task CommentAsync(ConnectionSpec? spec, string? repository, string reference, string message,
+        string method, string? clientId, string secret, Action reserve, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(secret) || secret.Length > 16384 || secret.Any(char.IsControl))
+            throw new InvalidDataException("A provider credential is required.");
+        string url, comments;
+        object payload;
+        Func<JsonElement, bool> matches;
+        if (repository != null)
+        {
+            ValidateRepository(repository);
+            var prefix = $"https://github.com/{repository}/issues/";
+            if (!reference.StartsWith(prefix, StringComparison.Ordinal) || !Regex.IsMatch(reference[prefix.Length..], @"\A[1-9][0-9]*\z"))
+                throw new InvalidDataException("Choose the original GitHub repository.");
+            url = $"https://api.github.com/repos/{repository}/issues/{reference[prefix.Length..]}";
+            comments = url + "/comments";
+            payload = new { body = message };
+            matches = item => !item.TryGetProperty("pull_request", out _) && item.GetProperty("html_url").GetString() == reference;
+        }
+        else if (spec?.Provider == "jira" && Regex.IsMatch(reference, @"\A[A-Za-z][A-Za-z0-9_]*-[1-9][0-9]*\z"))
+        {
+            var issue = $"https://api.atlassian.com/ex/jira/{Guid.Parse(spec.CloudId!)}/rest/api/3/issue/{reference}";
+            url = issue + "?fields=project";
+            comments = issue + "/comment";
+            var paragraph = new { type = "paragraph", content = new[] { new { type = "text", text = message } } };
+            payload = new { body = new { type = "doc", version = 1, content = new[] { paragraph } } };
+            matches = item => item.GetProperty("key").GetString() == reference &&
+                string.Equals(item.GetProperty("fields").GetProperty("project").GetProperty("key").GetString(), spec.Project, StringComparison.OrdinalIgnoreCase);
+        }
+        else if (spec?.Provider == "azure-devops" && Regex.IsMatch(reference, @"\A#[1-9][0-9]*\z"))
+        {
+            var issue = $"https://dev.azure.com/{spec.Organization}/{Uri.EscapeDataString(spec.Project)}/_apis/wit/workItems/{reference[1..]}";
+            url = issue + "?fields=System.TeamProject&api-version=7.1";
+            comments = issue + "/comments?api-version=7.1-preview.4";
+            payload = new { text = message };
+            matches = item => "#" + item.GetProperty("id").GetInt32() == reference &&
+                item.GetProperty("fields").GetProperty("System.TeamProject").GetString() == spec.Project;
+        }
+        else throw new InvalidDataException("Unknown source reference.");
+        var auth = spec == null ? new AuthenticationHeaderValue("Bearer", secret)
+            : await CredentialsAsync(spec, method, clientId, secret, token);
+        using var check = new HttpRequestMessage(HttpMethod.Get, url);
+        check.Headers.Authorization = auth;
+        check.Headers.UserAgent.ParseAdd("Kugg/1.0");
+        using var source = await SendAsync(check, token);
+        if (!matches(source.RootElement)) throw new InvalidDataException("The issue changed project or identity.");
+        using var post = new HttpRequestMessage(HttpMethod.Post, comments) { Content = JsonContent.Create(payload) };
+        post.Headers.Authorization = auth;
+        post.Headers.UserAgent.ParseAdd("Kugg/1.0");
+        token.ThrowIfCancellationRequested();
+        reserve();
+        using var reply = await http.SendAsync(post, token);
+        if (!reply.IsSuccessStatusCode)
+            throw new InvalidDataException($"Comment returned HTTP {(int)reply.StatusCode}. Check issue access and delivery before retrying.");
     }
 
     private async Task<JsonDocument> SendAsync(HttpRequestMessage message, CancellationToken token)

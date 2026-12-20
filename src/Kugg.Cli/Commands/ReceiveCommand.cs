@@ -26,6 +26,10 @@ public sealed class ReceiveSettings : CommandSettings
     public string? Request { get; set; }
     [CommandOption("--accept"), Description("Queue references for manual takeover. Default is preview.")]
     public bool Accept { get; set; }
+    [CommandOption("--feedback <CARD>"), Description("Preview a status comment on the originating issue.")]
+    public string? Feedback { get; set; }
+    [CommandOption("--send"), Description("Send the previewed status once for this card and status.")]
+    public bool Send { get; set; }
 }
 
 // The local operator owns destination and credentials. Only provider-issued IDs cross into cards.
@@ -35,7 +39,7 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
     {
         try
         {
-            var secret = Console.IsInputRedirected && (settings.Trigger != null || settings.GitHub != null)
+            var secret = Console.IsInputRedirected && (settings.Feedback == null || settings.Send) && (settings.Trigger != null || settings.GitHub != null)
                 ? await Console.In.ReadLineAsync(token) ?? "" : "";
             foreach (var receipt in await ReadAsync(settings, secret, ConnectionPreview.Local, DateTimeOffset.UtcNow, token))
                 Console.WriteLine(receipt);
@@ -43,7 +47,8 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
-            Console.Error.WriteLine(ex is InvalidDataException ? ex.Message : "Could not receive work. Check local access, source and published binding. Retry with the same IDs.");
+            Console.Error.WriteLine(ex is InvalidDataException ? ex.Message : settings.Feedback != null ? "Feedback not confirmed. Inspect the original issue before retrying." :
+                "Could not receive work. Check local access, source and published binding. Retry with the same IDs.");
             return 1;
         }
     }
@@ -53,6 +58,9 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
     {
         if (new[] { input.Trigger, input.GitHub, input.Schedule, input.Event }.Count(x => x != null) != 1)
             throw new InvalidDataException("Choose one of --trigger, --github, --schedule or --event.");
+        if (input.Send && input.Feedback == null || input.Feedback != null &&
+            (input.Accept || input.Request != null || input.Trigger == null && input.GitHub == null))
+            throw new InvalidDataException("Use --feedback CARD with --trigger or --github. Only --send posts a status.");
         var ws = Workspaces.Find(input.Workspace) ?? throw new InvalidDataException("Choose a local workspace ID.");
         var root = ws.RepositoryRoot ?? ws.Folder;
         var board = input.Board;
@@ -79,6 +87,11 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
             if (receivers.Count(id => id == input.Trigger) != 1) throw new InvalidDataException("Choose one receiving column.");
         }
         Recheck();
+        if (input.Feedback != null)
+        {
+            var runtime = CardStore.Runtime(root, board);
+            return [await FeedbackAsync(input, secret, reader, runtime, connection?.Definition.Spec, Recheck, token)];
+        }
         string[] references;
         string scope;
         if (trigger != null)
@@ -126,5 +139,48 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
             receipts.Add(JsonSerializer.Serialize(new { workspace = ws.Id, board, reference, id, stage }));
         }
         return receipts.ToArray();
+    }
+
+    private static async Task<string> FeedbackAsync(ReceiveSettings input, string secret, ConnectionPreview reader,
+        BoardRuntime runtime, ConnectionSpec? spec, Action recheck, CancellationToken token)
+    {
+        var repository = input.GitHub?.ToLowerInvariant();
+        if (repository != null) ConnectionPreview.ValidateRepository(repository);
+        var scope = spec == null ? "github" : JsonSerializer.Serialize(new[] { spec.Provider, spec.Organization, spec.CloudId, spec.Project });
+        var card = runtime.Board.Read().Jobs.SingleOrDefault(j => j.Id == input.Feedback);
+        if (card?.Reference is not { } reference || card.Intake?.Key != JsonSerializer.Serialize(new[] { scope, reference }) ||
+            repository != null && !reference.StartsWith($"https://github.com/{repository}/issues/", StringComparison.Ordinal))
+            throw new InvalidDataException("Choose a card received from this source in this workspace and board.");
+
+        static string Status(Card current) => current.Stage switch
+        {
+            Stage.Rejected => "closed", Stage.Failed => "failed", Stage.NeedsHuman => "needs a decision",
+            StepStatus.Stopped => "stopped", _ => current.Ended != null ? "finished" : current.AwaitingTakeover ? "queued" : "in progress"
+        };
+        var state = Status(card);
+        var message = $"Kugg job {card.Id.Split('-')[0]} is {state}.";
+        string Report(string status) => JsonSerializer.Serialize(new { reference, message, status });
+        if (!input.Send) return Report("preview");
+
+        // A crash between POST and acknowledgement must never cause a second comment.
+        var key = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            JsonSerializer.Serialize(new { card.Id, card.Created, card.Intake.Key, state })));
+        var receipt = Path.Combine(runtime.StateDirectory, ".feedback-" + Convert.ToHexString(key));
+        if (File.Exists(receipt))
+        {
+            if (File.ReadAllText(receipt) == "sent") return Report("sent");
+            throw new InvalidDataException("Delivery is uncertain. Check the original issue. No duplicate comment was sent.");
+        }
+        void Reserve()
+        {
+            recheck();
+            if (runtime.Board.Find(card.Id) is not { } live || live.Intake != card.Intake ||
+                live.Reference != reference || live.Created != card.Created || Status(live) != state)
+                throw new InvalidDataException("Card or source changed. Preview the current status again.");
+            AtomicFile.Write(receipt, "pending", overwrite: false);
+        }
+        await reader.CommentAsync(spec, repository, reference, message, input.Method, input.ClientId, secret, Reserve, token);
+        AtomicFile.Write(receipt, "sent");
+        return Report("sent");
     }
 }

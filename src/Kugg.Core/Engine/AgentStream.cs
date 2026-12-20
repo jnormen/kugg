@@ -92,6 +92,20 @@ public abstract class AgentStream
 
     protected abstract string? Read(JsonElement element, StepRun run);
 
+    // Optional assistant status only. A tool result or a phase never chooses a route.
+    protected static string Message(StepRun run, string? text)
+    {
+        const string prefix = "Phase: ";
+        if (text != null && text.StartsWith(prefix, StringComparison.Ordinal) && text.Length <= prefix.Length + 80 &&
+            !text.Any(char.IsControl) && text[prefix.Length..].Trim() is { Length: > 0 } phase &&
+            run.Phases.LastOrDefault() != phase)
+        {
+            if (run.Phases.Count == 20) run.Phases.RemoveAt(0);
+            run.Phases.Add(phase);
+        }
+        return $"💬 {Short(text)}";
+    }
+
     protected static void Remember(StepRun run, string line)
     {
         run.Recent.Add(line);
@@ -287,7 +301,7 @@ public sealed class ClaudeStream : AgentStream
             line = Str(block, "type") switch
             {
                 "tool_use" => ToolLine(run, Str(block, "name") ?? "tool", Obj(block, "input"), Str(block, "id")),
-                "text" when !string.IsNullOrWhiteSpace(Str(block, "text")) => $"💬 {Short(Str(block, "text"))}",
+                "text" when !string.IsNullOrWhiteSpace(Str(block, "text")) => Message(run, Str(block, "text")),
                 _ => line,
             };
         }
@@ -401,7 +415,7 @@ public sealed class CodexStream : AgentStream
                 TextLength(Obj(item, "aggregated_output")) ?? TextLength(Obj(Obj(item, "result"), "content")));
             return type switch
             {
-                "agent_message" => $"💬 {Short(Str(item, "text"))}",
+                "agent_message" => Message(run, Str(item, "text")),
                 "file_change" => $"✎ {Short(FileChanges(item, run, failed))}",
                 _ => null
             };
@@ -493,7 +507,7 @@ public sealed class CopilotStream(string usageFile) : AgentStream
                 return null;
             case "assistant.message":
                 AddModel(run, Str(data, "model"));
-                return string.IsNullOrWhiteSpace(Str(data, "content")) ? null : $"💬 {Short(Str(data, "content"))}";
+                return string.IsNullOrWhiteSpace(Str(data, "content")) ? null : Message(run, Str(data, "content"));
             case "tool.execution_start":
                 return ToolLine(run, Str(data, "toolName") ?? "tool", Obj(data, "arguments"), Str(data, "toolCallId"));
             case "tool.execution_complete":

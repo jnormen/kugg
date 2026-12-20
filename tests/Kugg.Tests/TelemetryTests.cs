@@ -590,6 +590,24 @@ public sealed partial class TelemetryTests : IDisposable
     }
 
     [Fact]
+    public void PhasesStayWithOneAttemptAfterRecentLinesRollOver()
+    {
+        var run = new StepRun { Step = "farm" };
+        var stream = new ClaudeStream();
+        void Send(string value) => stream.Accept($$$"""{"type":"assistant","message":{"content":[{"type":"text","text":"{{{value}}}"}]}}""", run);
+        Send("Example Phase: not a phase");
+        Send("Phase: Count pears");
+        Send("Phase: Count pears");
+        var first = run.Snapshot();
+        Send("Phase: Sort");
+        for (var i = 0; i < 20; i++) Send("Continuing");
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(run);
+        Assert.True(json.TryGetProperty("Phases", out var phases));
+        Assert.Equal(["Count pears", "Sort"], phases.EnumerateArray().Select(p => p.GetString()));
+        Assert.Equal(1, System.Text.Json.JsonSerializer.SerializeToElement(first).GetProperty("Phases").GetArrayLength());
+    }
+
+    [Fact]
     public void Recent_KeepsOnlyTheLastFewLines()
     {
         var run = new StepRun { Step = "builder" };

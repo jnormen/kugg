@@ -80,6 +80,16 @@ spec:
       measurement: { result: neutral }
       to: review
 ---
+kind: Column
+board: dark-factory
+id: deliver
+spec:
+  name: Deliver
+  description: Merge the reviewed revision and verify the result.
+  icon: merge
+  color: var(--good)
+  steps: [merge]
+---
 kind: Step
 board: dark-factory
 id: merge

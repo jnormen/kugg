@@ -1,1 +1,4 @@
 [improved] Home brings the card form and waiting jobs together. Open Inbox from the sidebar and search grouped results with a separate time for each event.
+[new] Review changes by folder, track viewed files and write private line notes. Health shows runner capacity, tools and observed models.
+[improved] Choose a personal CLI on Home, inspect activity and costs, and follow required checks after a GitHub Factory merge.
+[new] Preview and explicitly send a card status to the original GitHub, Jira or Azure DevOps issue with kugg receive.

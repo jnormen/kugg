@@ -402,6 +402,8 @@ function sessionUnavailable(response) {
   if (sessionEnded) return true
   if (response.status !== 401 && response.status !== 403) return false
   sessionEnded = true
+  fileNotes.clear()
+  try { sessionStorage.removeItem(draftStore) } catch { /* No tab storage available. */ }
   clearTimeout(readRetry)
   clearTimeout(pollTimer)
   const expired = response.status === 401, dialog = $('session-ended')
@@ -840,6 +842,32 @@ function runnerWaitText(job) {
 }
 
 // The state word on a card, and the tone its dot and border take.
+const contactLost = job => working(job) && now() >= FactoryRunners.contactDeadline(job.assignment)
+function nextAction({job,repo,live}) {
+  if(job.stage==='failed') return 'Check the failure before resuming'
+  if(job.ended) return 'Finished'
+  if(job.awaitingRepositoryAt) return 'Choose a repository'
+  if(job.stage==='needs-human') return 'Review the request and respond'
+  if(prIsWaiting(job)) return prNeedsHuman(job)?'Open the pull request':'Wait for the next check'
+  if(awaitingCli(job)) return 'Start in your CLI'
+  if(contactLost(job)) return 'Runner contact lost. Check the runner before retrying'
+  if(!live || job.stage==='stopped') return 'Check saved work before resuming'
+  if(waitingForRunner(job)) return 'Waiting for an eligible runner'
+  if(nowState(job,repo,live)?.hung) return 'Check the inactive agent'
+  return 'Waiting for the step result'
+}
+function jobState(entry) {
+  const {job,repo,live}=entry, current=nowState(job,repo,live)
+  const last=job.events?.at(-1), contact=job.assignment?.lastContact
+  const lines=[
+    ['Status',cardStatus(job,live)[0]],
+    [job.ended?'Result':'Latest',current?.question || current?.what || last?.text || job.note || 'Unknown'],
+    ['Reported phases',job.steps?.at(-1)?.phases?.join(' → ')],
+    ['Last contact',contact && ago(contact)+' ago'],
+    ['Next',nextAction(entry)]
+  ]
+  return '<dl data-job-state>'+lines.filter(([,v])=>v).map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>'
+}
 function cardStatus(job, live) {
   if (job.stage === 'failed') return ['failed', 'stop']
   if (job.stage === 'rejected') return [job.decision === 'cancelled' ? 'cancelled' : 'rejected', 'quiet']
@@ -1185,7 +1213,7 @@ async function refreshDrawer() {
     const selection = open
     const details = await cardDetailsHtml(repo, job, files)
     if (open !== selection || open.tab !== 'details' || findOpen()?.job.id !== job.id) return
-    showTab('details', details ? '<section class="card-fields">' + details + '</section>' : '<p class="note">No details recorded for this card.</p>')
+    showTab('details', jobState(entry) + (details ? '<section class="card-fields">' + details + '</section>' : '<p class="note">No details recorded for this card.</p>'))
     return
   }
 
@@ -1442,122 +1470,13 @@ function jobDiff(repoId, job) {
       .then(async (res) => {
         if (!res.ok) return { files: [], error: await res.text() }
         const body = await res.json()
-        return { files: parseDiff(body.patch || ''), truncated: body.truncated, url: body.url }
+        return { files: parseDiff(body.patch || ''), truncated: body.truncated, url: body.url, range: body.range }
       })
       .catch(() => ({ files: [], error: 'Could not reach the dashboard.' })))
     const pending = diffs.get(key)
     pending.then((diff) => { if (diff.error) setTimeout(() => { if (diffs.get(key) === pending) diffs.delete(key) }, DIFF_RETRY_MS) })
   }
   return diffs.get(key)
-}
-
-// git's unified diff into files and hunks, each line with its old and new line number.
-function parseDiff(patch) {
-  const files = []
-  let file = null, hunk = null, oldNo = 0, newNo = 0
-  for (const line of patch.replace(/\r/g, '').split('\n')) {
-    if (line.startsWith('diff --git ')) {
-      const m = /^diff --git a\/(.*) b\/(.*)$/.exec(line)
-      file = { from: m?.[1] ?? line.slice(11), to: m?.[2] ?? line.slice(11), status: 'M', add: 0, del: 0, hunks: [], binary: false }
-      files.push(file); hunk = null
-      continue
-    }
-    if (!file) continue
-    const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line)
-    if (h) { hunk = { head: line, lines: [] }; file.hunks.push(hunk); oldNo = Number(h[1]); newNo = Number(h[2]); continue }
-    if (!hunk) {
-      if (line.startsWith('new file mode')) file.status = 'A'
-      else if (line.startsWith('deleted file mode')) file.status = 'D'
-      else if (line.startsWith('rename from ')) { file.status = 'R'; file.from = line.slice(12) }
-      else if (line.startsWith('rename to ')) file.to = line.slice(10)
-      else if (line.startsWith('Binary files')) file.binary = true
-      continue
-    }
-    if (line[0] === '+') { hunk.lines.push({ k: 'add', n: newNo++, t: line.slice(1) }); file.add++ }
-    else if (line[0] === '-') { hunk.lines.push({ k: 'del', o: oldNo++, t: line.slice(1) }); file.del++ }
-    else if (line[0] === ' ') hunk.lines.push({ k: 'ctx', o: oldNo++, n: newNo++, t: line.slice(1) })
-  }
-  return files
-}
-
-const FILE_STATUS = { A: 'added', M: 'modified', D: 'deleted', R: 'renamed' }
-const LARGE_FILE = 600   // changed lines past which a file's diff starts folded
-const filePath = (f) => f.status === 'D' ? f.from : f.to
-function pathHtml(f) {
-  const show = (p) => { const cut = p.lastIndexOf('/') + 1; return `${esc(p.slice(0, cut))}<b>${esc(p.slice(cut))}</b>` }
-  return `<span class="fpath" title="${esc(f.status === 'R' ? `${f.from} → ${f.to}` : filePath(f))}">${f.status === 'R' ? `${show(f.from)} → ${show(f.to)}` : show(filePath(f))}</span>`
-}
-// Five blocks, green for added lines and red for removed, as git's --stat draws them.
-function spark(f) {
-  const total = f.add + f.del, add = total ? Math.round((f.add / total) * 5) : 0, del = total ? Math.min(5 - add, Math.round((f.del / total) * 5)) : 0
-  return `<span class="spark" aria-hidden="true">${'<i class="a"></i>'.repeat(add)}${'<i class="d"></i>'.repeat(del)}${'<i></i>'.repeat(5 - add - del)}</span>`
-}
-const counts = (f) => `<span class="fnum">+${f.add} −${f.del}</span>`
-const SIGN = { add: '+', del: '-', ctx: ' ' }
-const numCell = (l, n, side) => `<td class="ln ${l.k}">${n==null?'':`<button type="button" data-review-line="${side} line ${n}" aria-label="Note on ${side} line ${n}">${n}</button>`}</td>`
-document.addEventListener('click',event=>{
-  const line = event.target.closest('[data-review-line]')
-  if (!line) return
-  const note = line.closest('.dfile').querySelector('[data-review-note]')
-  note.value = (note.value + (note.value?' · ':'') + line.dataset.reviewLine + ' ').slice(0,note.maxLength)
-  note.dispatchEvent(new Event('input',{bubbles:true}))
-  note.focus()
-})
-function unifiedRows(h) {
-  return `<tr class="hunk"><td colspan="3">${esc(h.head)}</td></tr>` + h.lines.map((l) =>
-    `<tr>${numCell(l, l.o,'Old')}${numCell(l, l.n,'New')}<td class="c ${l.k}">${SIGN[l.k]}${esc(l.t)}</td></tr>`).join('')
-}
-// Side by side: each run of removed lines faces the run of added lines that replaces it.
-function splitRows(h) {
-  const side = (l, n, face='New') => l ? `${numCell(l, n, face)}<td class="c ${l.k}">${esc(l.t)}</td>` : '<td class="ln empty"></td><td class="c empty"></td>'
-  let rows = `<tr class="hunk"><td colspan="4">${esc(h.head)}</td></tr>`
-  for (let i = 0; i < h.lines.length;) {
-    const l = h.lines[i]
-    if (l.k === 'ctx') { rows += `<tr>${side(l, l.o,'Old')}${side(l, l.n)}</tr>`; i++; continue }
-    const removed = [], added = []
-    while (i < h.lines.length && h.lines[i].k === 'del') removed.push(h.lines[i++])
-    while (i < h.lines.length && h.lines[i].k === 'add') added.push(h.lines[i++])
-    for (let j = 0; j < Math.max(removed.length, added.length); j++) rows += `<tr>${side(removed[j], removed[j]?.o,'Old')}${side(added[j], added[j]?.n)}</tr>`
-  }
-  return rows
-}
-// The file list with each file's size of change, then every file's diff. scope keeps the ids of
-// the drawer's copy and the review's copy apart.
-// Notes stay in this tab, scoped to the job and revision. They never enter a report or approval.
-const fileNotes = new Map()
-const reviewKey = (repo,job) => JSON.stringify([repo.id,job.id,job.publishedHead,job.mergeCommit,job.workflow?.visit])
-document.addEventListener('input',event=>{
-  const row = event.target.closest('[data-review-file]')
-  if (!row) return
-  const key = row.dataset.reviewFile
-  const note = row.querySelector('[data-review-note]').value
-  const viewed = row.querySelector('[data-viewed]').checked
-  if (note || viewed) fileNotes.set(key,{note,viewed})
-  else fileNotes.delete(key)
-})
-function changesHtml(diff, scope, revision) {
-  if (diff.error) return `<p class="note">${esc(diff.error)}</p>`
-  if (!diff.files.length) return '<p class="note">This job changes no file.</p>'
-  const add = diff.files.reduce((t, f) => t + f.add, 0), del = diff.files.reduce((t, f) => t + f.del, 0)
-  const bar = `<div class="chg-bar"><span class="sum"><b>${diff.files.length}</b> ${diff.files.length === 1 ? 'file' : 'files'} changed · <b>+${add}</b> <b>−${del}</b></span>
-    <span class="seg" role="group" aria-label="Diff layout">${[['unified', 'Unified'], ['split', 'Side by side']].map(([mode, label]) =>
-      `<button data-diff-mode="${mode}" aria-pressed="${diffMode === mode}">${label}</button>`).join('')}</span></div>`
-  const list = `<ul class="chg-files">${diff.files.map((f, i) => `<li><button data-jump="${scope}-f${i}"><span class="fst ${f.status}" title="${FILE_STATUS[f.status]}">${f.status}</span>${
-    pathHtml(f)}${counts(f)}${spark(f)}</button></li>`).join('')}</ul>`
-  const rows = diffMode === 'split' ? splitRows : unifiedRows
-  const blocks = diff.files.map((f, i) => {
-    const body = f.binary ? '<div class="dnote">Binary file: not shown.</div>'
-      : !f.hunks.length ? `<div class="dnote">${f.status === 'R' ? 'Renamed, content unchanged.' : 'No change to the content.'}</div>`
-      : `<div class="dwrap"><table class="diff ${diffMode}">${f.hunks.map(rows).join('')}</table></div>`
-    const key = JSON.stringify([revision,filePath(f)])
-    const saved = fileNotes.get(key)
-    const notes = `<div class="file-review" data-review-file="${esc(key)}">
-      <label><input type="checkbox" data-viewed ${saved?.viewed?'checked':''}> Viewed</label>
-      <input type="text" data-review-note maxlength="1000" aria-label="Private note for ${esc(filePath(f))}" placeholder="Private note · this tab only" value="${esc(saved?.note || '')}"></div>`
-    return `<details class="dfile" id="${scope}-f${i}" ${f.add + f.del > LARGE_FILE ? '' : 'open'}><summary><span class="fst ${f.status}" title="${FILE_STATUS[f.status]}">${f.status}</span>${
-      pathHtml(f)}${counts(f)}</summary>${notes}${body}</details>`
-  }).join('')
-  return pullRequestLink(diff.url) + bar + list + blocks + (diff.truncated ? '<p class="note">The diff is longer than the dashboard shows; the rest is in the branch.</p>' : '')
 }
 
 // ---- Review: what a human approves, in one window ------------------------------------------
@@ -1723,6 +1642,7 @@ function closeReview() {
   $('review').hidden = true; $('rv-scrim').hidden = true
   document.body.classList.remove('reviewing')
   back?.focus?.()
+  if(open?.tab==='changes') { openText=null; refreshDrawer() }
 }
 // Drawn once per state of the job, so a poll never moves what someone is reading.
 async function renderReview() {
@@ -2190,7 +2110,7 @@ function runsTable(job, width, files = [], repo = null) {
   const rows = steps.map((s) => `<tr${stoppedByOwner(job, s) ? ' class="by-owner"' : ''}><td><span class="st ${esc(s.status)}"></span>${esc(s.step)}${
       stoppedByOwner(job, s) ? `<span class="run-stopped" title="You stopped this run">${icon('stopped')}Stopped manually</span>` : ''}${
       s.log ? `<button type="button" class="log-link" data-log="${esc(s.log)}" data-title="${esc(s.step)}">log</button>` : ''}</td>
-    <td>${esc((s.models || []).join(', ') || (isToolRun(s) ? 'tool' : modelOf(s)))}${!isToolRun(s) && s.modelSource ? '<br><small>'+esc([s.tool,s.modelSource,s.requestedModel].filter(Boolean).join(' · '))+'</small>' : ''}</td>
+    <td>${s.phases?.length?'<small>'+esc(s.phases.join(' → '))+'</small><br>':''}${esc((s.models || []).join(', ') || (isToolRun(s) ? 'tool' : modelOf(s)))}${!isToolRun(s) && s.modelSource ? '<br><small>'+esc([s.tool,s.modelSource,s.requestedModel].filter(Boolean).join(' · '))+'</small>' : ''}</td>
     ${s.tokensReported ? `<td>${n(s.inputTokens)}</td><td>${n(s.outputTokens)}</td><td>${detail(s,'cacheRead','cacheReadTokens')} / ${detail(s,'cacheWrite','cacheWriteTokens')}</td><td>${detail(s,'reasoning','thinkingTokens')}</td><td>${esc(s.turns ?? '—')}</td>` : na(s)}
     <td>${cost(s)}</td><td>${time(s)}</td></tr>`).join('')
   const reported = steps.filter((s) => s.tokensReported)
@@ -2343,9 +2263,11 @@ function setUpReply(repo, job) {
   const copy = R('reply-notes')
   const revision = reviewKey(repo,job)
   const comments = []
-  for (const [key,{note}] of fileNotes) {
+  for (const [key,{note,lines}] of fileNotes) {
     const [scope,path] = JSON.parse(key)
-    if (scope===revision && note.trim()) comments.push(path+' — '+note.trim())
+    if (scope!==revision) continue
+    if (note.trim()) comments.push(path+' — '+note.trim())
+    for(const [line,text] of Object.entries(lines)) if(text.trim()) comments.push(path+' · '+line+' — '+text.trim())
   }
   copy.hidden = !comments.length || !!repositories || !job.actions.some(a=>a.id in MISSING_TEXT)
   copy.onclick = ()=>{
@@ -2901,11 +2823,12 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-review-close]')) return closeReview()
   const review = e.target.closest('[data-review][data-repo][data-job]')
   if (review) { e.stopPropagation(); return openReview(review.dataset.repo, review.dataset.job, review) }
-  const jump = e.target.closest('[data-jump]')
-  if (jump) { const target = document.getElementById(jump.dataset.jump); if (target) { target.open = true; target.scrollIntoView({ block: 'start' }) } return }
   const mode = e.target.closest('[data-diff-mode]')
-  if (mode) {
-    diffMode = mode.dataset.diffMode; localStorage.setItem('factory.diff', diffMode)
+  if (mode || e.target.closest('[data-reload-diff]')) {
+    if(mode) {
+      diffMode = mode.dataset.diffMode
+      localStorage.setItem('factory.diff',diffMode)
+    } else diffs.clear()
     if (reviewing) { reviewing.drawn = null; renderReview() }
     if (open?.tab === 'changes') { openText = null; refreshDrawer() }
     return
@@ -2964,6 +2887,7 @@ $('d-doc').addEventListener('toggle', (e) => {
 document.addEventListener('keydown', (e) => {
   // A confirmation opened from the drawer answers Escape itself; the drawer stays.
   if (document.querySelector('dialog[open]')) return
+  if (reviewShortcut(e)) return
   if (e.key === 'Escape' && reviewing) return closeReview()
   if (e.key === 'Escape' && open) return closeDrawer()
   if (e.key === 'Escape' && boardFocus && monitorView === 'boards') return clearBoardFilter()

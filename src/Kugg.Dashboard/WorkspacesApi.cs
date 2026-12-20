@@ -44,6 +44,7 @@ internal sealed class WorkspacesApi(DashboardContext context, RunnerQueue? queue
         return new
         {
             workspace.Id, workspace.Name, settings.Mode, settings.Templates, AvailableTemplates = BoardTemplate.Ids,
+            Activity = WorkspaceActivity.Recent(workspace),
             TemplateSets = BoardTemplate.Sets, InheritedBoards = inherited,
             LoadError = problem, Boards = Workspaces.Boards(workspace),
             workspace.RepositoryRoot, WorkspaceFolder = workspace.RepositoryRoot == null ? null : workspace.Folder,

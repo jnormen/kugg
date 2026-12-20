@@ -109,11 +109,12 @@ internal sealed class ConnectionsApi(DashboardContext context, bool local)
             case "trigger-format":
             case "trigger-check":
             case "trigger-save":
-                return EditTrigger(store, input, action);
+                return EditTrigger(ws, store, input, action);
             case "trigger-delete":
                 var trigger = store.GetTrigger(input.Id ?? "", input.Revision);
                 if (input.Name != trigger.Definition.Spec.Name) return Text(409, "Confirm the current trigger name.");
                 store.DeleteTrigger(trigger);
+                WorkspaceActivity.Record(ws, "Trigger removed", trigger.Definition.Id);
                 return Json(new { deleted = true });
             case "format":
                 var parsed = input.Yaml != null ? ConnectionDefinition.ParseDraft(input.Yaml) : input.Definition
@@ -123,6 +124,7 @@ internal sealed class ConnectionsApi(DashboardContext context, bool local)
                 var definition = Definition(input);
                 if (input.Revision != null && definition.Id != input.Id) return Text(400, "The connection ID cannot change.");
                 store.Save(definition, input.Revision);
+                WorkspaceActivity.Record(ws, "Connection saved", definition.Id);
                 return Json(new { definition.Id });
             case "decode":
                 return Json(new { rule = input.Trigger == null ? null : ConnectionRule.Read(input.Trigger) });
@@ -130,7 +132,7 @@ internal sealed class ConnectionsApi(DashboardContext context, bool local)
         return EditSaved(ws, store, input, action);
     }
 
-    private static (int, string, byte[]) EditTrigger(ConnectionStore store, Request input, string action)
+    private static (int, string, byte[]) EditTrigger(WorkspaceInfo ws, ConnectionStore store, Request input, string action)
     {
         var resource = input.Yaml != null ? TriggerDefinition.Parse(input.Yaml, action == "trigger-format")
             : input.Resource ?? throw new InvalidDataException("Missing trigger.");
@@ -146,6 +148,7 @@ internal sealed class ConnectionsApi(DashboardContext context, bool local)
             return Json(new { rule = resource.Spec.PreviewRule() });
         }
         store.SaveTrigger(resource, input.Revision);
+        WorkspaceActivity.Record(ws, "Trigger saved", resource.Id);
         return Json(new { resource.Id });
     }
 
@@ -158,6 +161,7 @@ internal sealed class ConnectionsApi(DashboardContext context, bool local)
             if (Usages(ws).Any(u => u.Rule?.Connection == input.Id))
                 return Text(409, "Remove this connection’s triggers from published boards and drafts first.");
             store.Disconnect(item);
+            WorkspaceActivity.Record(ws, "Connection disconnected", item.Definition.Id);
             return Json(new { disconnected = true });
         }
         if (action == "encode" && input.Rule != null)

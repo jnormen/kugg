@@ -49,6 +49,9 @@ const MENU_ICON = {
     <circle cx="12" cy="2.5" r="2" fill="#bbfaff"/>
     <rect x="5" y="9" width="14" height="8" rx="3.5" fill="#12396a"/>
     <path d="M9 12v2m6-2v2" stroke="#9afffc" stroke-width="2" stroke-linecap="round"/>`,
+  health: menuGradient('health','#96f1ca','#31c6ad','#127fa5') + `
+    <path fill="url(#rail-health)" d="M12 22 3 13C-4 5 6-2 12 5 18-2 28 5 21 13Z"/>
+    <path fill="none" stroke="#103b4c" stroke-width="1.8" stroke-linejoin="round" d="M3 11h5l2-4 3 9 2-5h6"/>`,
   runners: menuGradient('runners', '#99f3df', '#1ac6ae', '#087681') + `
     <g fill="url(#rail-runners)"><rect x="1" y="2" width="22" height="9" rx="3"/>
     <rect x="1" y="13" width="22" height="9" rx="3"/></g>
@@ -203,6 +206,13 @@ function confirmRemoval({noun, name, detail, effect, path, body, disconnect = fa
 
 function initMonitor() {
   initQuickAccess()
+  $('monitor-body').addEventListener('change',e=>{
+    if(!e.target.matches('[data-history-window]')) return
+    localStorage.setItem(historyKey(),e.target.value)
+    finishedLimit=50
+    renderMonitor(visible())
+    document.querySelector('[data-history-window]')?.focus()
+  })
   const rail = $('factory-rail'), slider = $('rail-slide')
   const views = [...document.querySelectorAll('[data-monitor]')].map(link => link.dataset.monitor)
   const settings = [...document.querySelectorAll('[data-setting]')].map(link => link.dataset.monitor)
@@ -270,7 +280,7 @@ function initMonitor() {
     // Each view draws the page body from scratch: what one view left there is never taken for another's.
     if (monitorView !== previous) {
       if(previous==='agents') FactoryAgents.leave()
-      if(previous==='runners') FactoryRunners.leave()
+      if(previous==='runners'||previous==='health') FactoryRunners.leave()
       if(previous==='insights') FactorySignals.closeGlobal()
       shown.delete($('monitor-body')); $('monitor-body').replaceChildren(); entering = true
     }
@@ -365,12 +375,21 @@ function initMonitor() {
 }
 
 const dailyView = () => monitorView==='overview' || monitorView==='inbox'
-const inInbox = entry => needsYou(entry) || awaitingCli(entry.job)
+function attentionRank({job,live,repo}) {
+  if(job.stage==='needs-human' || prNeedsHuman(job)) return 0
+  if(job.stage==='failed') return 1
+  if(job.ended) return Infinity
+  if(job.stage==='stopped' || needsYou({job,live}) || contactLost(job) ||
+     (live && repo && nowState(job,repo,live)?.hung)) return 2
+  return awaitingCli(job)?3:Infinity
+}
+const inInbox = entry => Number.isFinite(attentionRank(entry))
+const byUrgency = (a,b) => attentionRank(a)-attentionRank(b) || ms(a.job.updated)-ms(b.job.updated)
 
 function dailyPage(jobs) {
   if(!loaded) return '<ul class="job-list" aria-busy="true">'+skeletonRows()+'</ul>'
   const sorted = jobs.slice().sort((a,b)=>ms(b.job.updated)-ms(a.job.updated))
-  const waiting = sorted.filter(inInbox)
+  const waiting = sorted.filter(inInbox).sort(byUrgency)
   const section = (name,items,empty,href,limit=4) =>
     '<section class="daily-section"><div class="jobs-head"><h2>'+name+'</h2>'+
     (items.length>limit?'<a href="#view-'+href+'">View all '+items.length+'</a>':'')+'</div>'+
@@ -400,6 +419,7 @@ function renderMonitor(jobs) {
     ? (boards.size===1?[...boards][0]:boards.size+' boards')
     : [repos.size===1?[...repos][0]:repos.size+' workspaces', boards.size===1?[...boards][0]:boards.size+' boards'].join(' / ')
   if(monitorView==='connections' || monitorView==='triggers') { FactoryConnections.render(monitorView);return }
+  if(monitorView==='health') { FactoryRunners.render(true);return }
   if(monitorView==='agents') { FactoryAgents.render();return }
   if(monitorView==='runners') { FactoryRunners.render();return }
   if(monitorView==='skills' || monitorView==='memory') {
@@ -531,27 +551,40 @@ function spendingDetail(entries,runs) {
     if (!groups.has(name)) groups.set(name,[])
     for (const run of job.steps||[]) if (!isToolRun(run)) groups.get(name).push(run)
   }
-  const rows = [...groups].map(([name,group])=>'<p><b>'+esc(name)+'</b> · '+esc(spendBreakdown(group)||'No agent runs')+'</p>')
+  const interruptions=runs.filter(r=>FAILED_RUN.includes(r.status) || r.status==='stopped')
+  const breakdown = source => [...source].map(([name,group])=>'<p><b>'+esc(name)+'</b> · '+esc(spendBreakdown(group)||'No agent runs')+'</p>')
   return '<section class="panel"><div class="panel-head"><h2>Usage by board and repository</h2>'+simulate+'</div><div class="usage-details">'+
     '<p>'+runs.length+' agent attempts · '+count('reported turns',r=>r.turns)+' · '+count('observed tool calls',r=>r.context?.activity?.calls)+'</p>'+
-    rows.join('')+'<p class="note">Estimates are excluded from known cost. Usage alone does not establish a subscription price or infrastructure charge.</p></div></section>'
+    '<p>'+count('tokens',tokensOf)+' · '+count('cache read tokens',r=>r.tokensReported && detailKnown(r,'cacheRead')?r.cacheReadTokens:null)+'</p>'+
+    breakdown(groups).join('')+(interruptions.length?'<p>Interrupted attempts (included above) · '+esc(spendBreakdown(interruptions))+'</p>':'')+'<p class="note">Estimates are excluded from known cost. Usage alone does not establish a subscription price or infrastructure charge.</p></div></section>'
 }
 
+const historyKey=()=> 'factory.history.'+(activeWorkspace || 'demo')
+function archived(job,days) {
+  return days>0 && job.ended && job.stage!=='failed' && ms(job.ended)<now()-days*86400000
+}
 function jobsPage(jobs) {
+  const days=Number(localStorage.getItem(historyKey()))||0
+  const hidden=jobs.filter(e=>archived(e.job,days)).length
+  const windowPicker='<label class="history-window">Finished jobs <select data-history-window>'+
+    [0,30,90,365].map(n=>'<option value="'+n+'"'+(days===n?' selected':'')+'>'+(n?'Last '+n+' days':'All dates')+'</option>').join('')+
+    '</select>'+(hidden?' · '+hidden+' archived in this view. Insights includes all dates.':'')+'</label>'
   // Put requests for attention first and keep each group newest first.
   const priority = row => Number(jobKind(row.status) === 'needs')
   const created=({entry:{job}})=>Date.parse(job.created)||0
   const rows=jobs.map(entry=>({entry,status:cardStatus(entry.job,entry.live)})).sort((a,b)=>priority(b)-priority(a)||created(b)-created(a)||(a.entry.job.id<b.entry.job.id?1:-1))
   const of=key=>rows.filter(row=>jobKind(row.status)===key)
   const finished=rows.filter(row=>jobsShown.has(jobKind(row.status)) && ['done','quiet'].includes(row.status[1]))
-  const older=new Set(finished.slice(finishedLimit))
+  const older=new Set(finished.filter(r=>archived(r.entry.job,days)))
+  const recent=finished.filter(r=>!older.has(r))
+  for(const row of recent.slice(finishedLimit)) older.add(row)
   const shown=rows.filter(row=>jobsShown.has(jobKind(row.status))&&!older.has(row))
   if(!loaded) return '<div class="jobs-head"><h2>Recent jobs</h2></div><ul class="job-list" aria-busy="true" aria-label="Loading jobs">'+skeletonRows()+'</ul>'
   if(!rows.length) return '<p class="lane-empty">Create your first card above.</p>'
   return '<div class="jobs-head"><h2>Recent jobs</h2>'+filterChips('jobs',jobsShown,key=>of(key).length,'Jobs to show')+'</div>'
-    +(shown.length?'<ul class="job-list'+(jobsEnter?' enter':'')+'">'+shown.map(jobRow).join('')+'</ul>'
+    +windowPicker+(shown.length?'<ul class="job-list'+(jobsEnter?' enter':'')+'">'+shown.map(jobRow).join('')+'</ul>'
       :'<p class="lane-empty">'+'No job matches these filters.'+'</p>')
-    +(finished.length>finishedLimit?'<button type="button" class="btn monitor-more">Show older jobs</button>':'')
+    +(recent.length>finishedLimit?'<button type="button" class="btn monitor-more">Show older jobs</button>':'')
 }
 
 // A job's status as a round badge at the head of its row, as build pipelines show a run (Azure DevOps,
@@ -582,7 +615,7 @@ function jobAction({job,repo,live},tone) {
     return actionButton(job,repo,live,true,'Resume…') + FactoryRunners.cliButton(repo,job)
   if (data.runners && live && job.assignment?.runnerName)
     return '<button class="btn runner-detail" data-job-detail data-repo="'+esc(repo.id)+'" data-job="'+esc(job.id)+'" title="Runner status">'+esc(job.assignment.runnerName)+'</button>'
-  if (tone !== 'warn') return ''
+  if (tone !== 'warn' && tone !== 'stop') return ''
   if (awaitingCli(job)) return copyCliButton(repo.id,job.id,true)
   if (prNeedsHuman(job)) return pullRequestLink(job.pullRequest.url)
   if (job.actions?.some(a => a.id === 'answer'))
@@ -594,9 +627,10 @@ function jobRow({entry,status:[state,tone]},index=0) {
   const {job,repo,live}=entry, finished=tone==='done'||tone==='quiet'
   const where=job.ended?'':job.workflow?.stepName||job.failedAt||''
   // When it finished (or started) and how long it took, as build pipelines show a run: the exact time is the tooltip.
-  const at=job.ended||job.created, exact=new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
+  const attention=dailyView() && inInbox(entry) && job.updated
+  const at=attention||job.ended||job.created, exact=new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
   const duration=job.ended?'<span title="Time from start to finish">'+TIME_ICON.took+span(Date.parse(job.ended)-Date.parse(job.created))+'</span>':''
-  const times='<div class="jr-time"><span class="jr-when" title="'+(job.ended?'Finished ':'Started ')+esc(exact)+'">'+TIME_ICON.when+(job.ended?'':'started ')+since(at)+' ago</span>'
+  const times='<div class="jr-time"><span class="jr-when" title="'+(attention?'Updated ':job.ended?'Finished ':'Started ')+esc(exact)+'">'+TIME_ICON.when+(attention?'updated ':job.ended?'':'started ')+since(at)+' ago</span>'
     +duration+'</div>'
   const current=finished?null:nowState(job,repo,live), running=!!current?.last && live
   const [,kind,filterTone]=JOB_KINDS.find(([key])=>key===jobKind([state,tone]))
@@ -604,13 +638,14 @@ function jobRow({entry,status:[state,tone]},index=0) {
   const chip='<span class="job-chip c-state tone-'+filterTone+'"><i aria-hidden="true"></i>'+esc(label)+'</span>'
   const [number,...rest]=job.id.split('-'), slug=rest.join('-')
   const action = jobAction(entry,tone) || Evaluations.button(entry)
+  const why=dailyView() && inInbox(entry) && (contactLost(job)||current?.hung) ? '<span class="jr-issue">'+esc(nextAction(entry))+'</span>' : ''
   // Active: an agent works on it, or it waits for the owner's answer to a question or an approval. A
   // stopped or failed job waits for nothing: it has no frame.
   const asks=!running&&tone==='warn'&&state!=='stopped'&&state!=='waiting for CLI'
   return '<li class="job-row tone-'+tone+(job.stage==='rejected'?' struck':'')+(running?' running':'')+(asks?' asks':'')+'" style="--i:'+Math.min(index,8)+';--tc:'+(Object.hasOwn(TYPES,job.type)?'var(--t-'+job.type+')':'var(--muted)')+';--run:'+(Object.hasOwn(TYPES,job.type)?'var(--t-'+job.type+')':'var(--accent)')+'">'+statusBadge(tone,running,state)
     +'<div class="jr-main"><div class="jr-id"><span class="jr-type" title="'+esc(typeName(job.type))+'">'+typeIcon(job.type)+'</span><b>#'+esc(number)+'</b>'+(slug?' '+esc(slug):'')+' · '+esc(cardPlace(repo,job))+'</div>'
     +jobLink(entry,job.title)
-    +'<div class="jr-status">'+chip+startedBy(job)+(where?'<span class="jr-where">'+esc(where)+'</span>':'')+rowNow(current)+'</div></div>'
+    +'<div class="jr-status">'+chip+startedBy(job)+(where?'<span class="jr-where">'+esc(where)+'</span>':'')+rowNow(current)+why+'</div></div>'
     +'<div class="jr-side">'+action+'</div>'+times+'</li>'
 }
 
@@ -979,9 +1014,10 @@ function spendChart(runs,days) {
 // One row per Adapter and model: who made it, how often it ran, what it read and wrote, what it cost and its
 // share of the spend. The place to see whether a cheaper model would do.
 function modelsTable(runs) {
+  const name=run=>run.models?.length>1?'Multiple models':modelOf(run)
   const models=new Map()
   for(const run of runs) {
-    const key=(run.tool||'')+'\n'+(modelOf(run))
+    const key=(run.tool||'')+'\n'+name(run)
     ;(models.get(key)||models.set(key,[]).get(key)).push(run)
   }
   if(!models.size) return ''
@@ -991,11 +1027,11 @@ function modelsTable(runs) {
     return {run:list[0],list,reported:list.filter(r=>r.tokensReported),cost,unpriced:list.length-priced.length,perRun:cost===null?null:cost/priced.length,time:times.length?median(times):null}
   }).sort((a,b)=>(b.cost||0)-(a.cost||0) || b.list.length-a.list.length)
   return panel('Models','Spend by adapter and model','<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Adapter and model</th><th class="num">Runs</th><th class="num">Tokens in</th><th class="num">Tokens out</th><th class="num">Cache reads</th><th class="num">Cost</th><th class="num">Per run</th><th class="num">Median time</th><th class="num">Share of spend</th></tr></thead><tbody>'
-    +rows.map(row=>'<tr><td><div class="who">'+ownerMark(ownerOf(row.run))+'<code>'+esc(modelOf(row.run))+'</code><small>'+esc(row.run.tool||'Adapter unknown')+'</small></div></td><td class="num">'+row.list.length+'</td><td class="num">'
+    +rows.map(row=>'<tr><td><div class="who">'+ownerMark(row.run.models?.length>1?'other':ownerOf(row.run))+'<code>'+esc(name(row.run))+'</code><small>'+esc(row.run.tool||'Adapter unknown')+'</small><small>'+esc(spendBreakdown(row.list))+'</small></div></td><td class="num">'+row.list.length+'</td><td class="num">'
       +tokens(row.reported,'inputTokens')+'</td><td class="num">'+tokens(row.reported,'outputTokens')+'</td><td class="num">'+tokens(row.reported,'cacheReadTokens')+'</td><td class="num">'
       +(row.cost===null?notReported:usd(row.cost)+(row.unpriced?'+<small>'+row.unpriced+' unreported</small>':''))+'</td><td class="num">'+usd(row.perRun)+'</td><td class="num">'+(row.time===null?'—':span(row.time))+'</td><td class="num">'
       +(row.cost===null||!all?'—':'<span class="share"><i><b style="width:'+100*row.cost/all+'%"></b></i>'+Math.round(100*row.cost/all)+'%</span>')+'</td></tr>').join('')
-    +'</tbody></table></div>','A run counts under the first model it started with. Token counts include reporting runs only. Requested models are unconfirmed.')
+    +'</tbody></table></div>','A run with multiple models counts once. Its spend stays together. Token counts include reporting runs only. Requested models are unconfirmed.')
 }
 
 function stepReturns(job) {
@@ -1142,7 +1178,7 @@ async function renderWorkspaces(force=false) {
   if(home) {
     offerBoards()
     $('composer').hidden = !$('composer').elements.board.options.length
-    const waiting=allJobs().filter(inInbox).sort((a,b)=>ms(b.job.updated)-ms(a.job.updated))
+    const waiting=allJobs().filter(inInbox).sort(byUrgency)
     const preview=waiting.slice(0,3).map(({repo,job,live})=>
       '<button class="home-task" type="button" data-job-detail data-repo="'+esc(repo.id)+'" data-job="'+esc(job.id)+'">'+
       '<strong>'+esc(job.title || job.id)+'</strong><span>'+esc(boardTitle(repo))+' · '+esc(cardStatus(job,live)[0])+'</span></button>').join('')
@@ -1381,7 +1417,7 @@ function openNewWorkspaceDialog(trigger,list) {
     form.querySelector('.ws-template').hidden=open || from.value.startsWith('#')
     form.querySelector('[data-preset]').textContent=({
       enterprise:'One intake for defects, designs and delivery. Dark Factory plans, builds and tests, opens the PR, reviews and merges.',
-      'github-factory':'Five steps from plan to merge. Requires strict branch protection and a personal runner with gh, KUGG_GITHUB_PR_REPOSITORY and KUGG_GITHUB_MERGE_REPOSITORY.',
+      'github-factory':'Checks CI before review and after merge. Requires strict branch protection and a personal runner with gh, KUGG_GITHUB_PR_REPOSITORY and KUGG_GITHUB_MERGE_REPOSITORY.',
       'bug-factory':'Reproduce the problem, fix the cause and verify the original case before delivery.',
       'ux-factory':'Compare design proposals, request changes and approve a brief for implementation.'
     })[from.value] ?? 'Advanced flow with separate preparation, checks and specialist reviews.'
@@ -1538,9 +1574,7 @@ function openRepositoryDialog(trigger,onAdded) {
   document.body.append(dialog);dialog.showModal();form.elements.path.focus()
 }
 
-// New jobs are described at the top of the jobs list. A card created from the dashboard enters the
-// board's trigger column without guessing a CLI; the owner copies the command and takes it over from
-// their own CLI (or, once cloud runners exist, picks an online runner).
+// A personal CLI is opt-in. The default card waits for takeover.
 // A new workspace starts with the form. When jobs exist, leave room for their questions.
 let composing = false
 function showComposer(hasJobs) {
@@ -1570,7 +1604,7 @@ function initComposer() {
   options.onclick=()=>options.setAttribute('aria-expanded',String(options.getAttribute('aria-expanded')!=='true'))
   board.addEventListener('change',offerRepositories)
   form.querySelector('.request-label').insertAdjacentHTML('beforeend',handbookHelp('startCard'))
-  start.innerHTML=buttonLabel('plus','Create card')
+  updateStartLabel()
   form.oninput=()=>{composing=true}
   request.oninput=()=>{request.setCustomValidity('');status.textContent=''}
   request.onkeydown=e=>{ if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) {e.preventDefault();form.requestSubmit()} }
@@ -1578,12 +1612,13 @@ function initComposer() {
     event.preventDefault()
     if(!request.value.trim()){request.setCustomValidity('Write what should be done.');request.reportValidity();return}
     composing=true
+    const tool=form.elements.tool.value
     await once(start,async()=>{
       status.textContent='Creating…'
       try {
         const boardId=board.value
         const result=await fetch('/api/workspace/run',{method:'POST',headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},
-          body:JSON.stringify({workspace:boardId,request:request.value,auto:auto.checked,reference:reference.value.trim()||null,repository:repository.hidden?null:(repository.value||null)})})
+          body:JSON.stringify({workspace:boardId,tool:tool||undefined,request:request.value,auto:auto.checked,reference:reference.value.trim()||null,repository:repository.hidden?null:(repository.value||null)})})
         if(!result.ok) {
           const message = (await result.text()).trim()
           if(result.status >= 500) throw Error()
@@ -1592,7 +1627,10 @@ function initComposer() {
         }
         const cardId=(await result.text()).trim()
         request.value='';reference.value='';auto.checked=false
-        status.innerHTML='<span>Created. Run this command in your agent CLI to start.</span> '+copyCliButton(boardId,cardId,true)
+        form.elements.tool.value=''
+        updateStartLabel()
+        if(tool) status.textContent='Start requested with '+tool+'. Check Jobs for progress or a required repository.'
+        else status.innerHTML='<span>Created. Run this command in your agent CLI to start.</span> '+copyCliButton(boardId,cardId,true)
         for(const key of ['needs','running','failed']) jobsShown.add(key)
         pollLoop()
       } catch {
@@ -1633,11 +1671,35 @@ function offerBoards() {
 
 // A card on a workspace's board works in one of the workspace's repositories: chosen here when there are several,
 // or deferred until a step requires one. Hide the picker if all steps run without Git.
+function updateStartLabel() {
+  const form=$('composer'), cli=form.elements.tool
+  form.querySelector('[type=submit]').innerHTML=cli.value?buttonLabel('plus','Create & start'):buttonLabel('plus','Create card')
+}
+
+async function startChoices(board) {
+  const cli=$('composer').elements.tool
+  cli.replaceChildren(new Option('Start later in CLI',''))
+  cli.hidden=true
+  cli.onchange=updateStartLabel
+  updateStartLabel()
+  const key=cli.dataset.board=board?.id || ''
+  if(!board?.teamId || DEMO_MODE) return
+  try {
+    const response=await fetch('/api/agents?workspace='+encodeURIComponent(board.teamId)+'&setup=false',{cache:'no-store'})
+    if(!response.ok) return
+    const {personal}=await response.json()
+    if(cli.dataset.board!==key) return
+    for(const id of new Set(personal.flatMap(machine=>machine.clis))) cli.add(new Option('Start with '+id,id))
+    cli.hidden=cli.options.length===1
+  } catch { /* The unclaimed path still works without runner discovery. */ }
+}
+
 function offerRepositories() {
   const composer = $('composer')
   if (composer.dataset.destination !== composer.elements.board.value) {
     composer.elements.auto.checked = false
     composer.dataset.destination = composer.elements.board.value
+    startChoices(data.repos.find(r=>r.id===composer.dataset.destination))
   }
   const {board,repository}=$('composer').elements
   const selected=data.repos.find(r=>r.id===board.value)
@@ -1666,12 +1728,18 @@ function offerRepositories() {
 // A card added from a board is written where every job starts, with that board chosen.
 function newCardFrom(board) {
   composing=true
-  addEventListener('hashchange',()=>{
+  const prepare=()=>{
     const form=$('composer')
     if([...form.elements.board.options].some(o=>o.value===board)) form.elements.board.value=board
     offerRepositories()
     form.elements.request.focus()
-  },{once:true})
+  }
+  if(monitorView==='jobs') {
+    showComposer(visible().length>0)
+    prepare()
+    return
+  }
+  addEventListener('hashchange',prepare,{once:true})
   location.hash='#view-jobs'
 }
 
@@ -1708,7 +1776,22 @@ function initQuickAccess() {
     input.setAttribute('aria-activedescendant',option.id)
     option.scrollIntoView({block:'nearest'})
   }
-  let capacity = ''
+  let capacity = '', changes=[]
+  async function loadChanges(ticket) {
+    try {
+      const teams=await workspaceList()
+      if(ticket!==generation || mode!=='Activity' || !dialog.open) return
+      changes=teams.filter(ws=>!activeWorkspace || ws.id===activeWorkspace).flatMap(ws=>
+        (ws.activity||[]).filter(event=>event?.at && event.action).map(event=>({
+          ...action(event.action,event.target+' · '+ws.name,()=>{
+            const page=event.action.split(' ')[0]
+            const view={Agent:'agents',Connection:'connections',Trigger:'triggers'}[page] || 'workspaces'
+            location.href='/?workspace='+encodeURIComponent(ws.id)+'#view-'+view
+          },'settings'), at:event.at, group:'Configuration', keywords:'configuration'
+        })))
+      draw()
+    } catch { /* Job events remain accessible if settings are unavailable. */ }
+  }
   async function checkCapacity(ticket) {
     try {
       const status = await FactoryRunners.get('?workspace='+encodeURIComponent(activeWorkspace))
@@ -1723,6 +1806,10 @@ function initQuickAccess() {
   }
   function show(view) {
     mode = view
+    if(view==='Activity' && !DEMO_MODE) {
+      changes=[]
+      loadChanges(generation)
+    }
     if (view==='Health' && !DEMO_MODE) {
       capacity = 'Checking runners…'
       checkCapacity(generation)
@@ -1749,17 +1836,21 @@ function initQuickAccess() {
       entries=jobs.flatMap(entry=>(entry.job.events || []).map(event=>({
         ...action(event.text,'',target(entry),eventIcon(event.text,entry.repo)), at:event.at,
         group:[jobNumber(entry.job),entry.job.title,place(entry.repo)].filter(Boolean).join(' · '),
-        job:entry.job, keywords:entry.job.id
-      }))).sort((a,b)=>ms(b.at)-ms(a.at))
+        job:entry.job, keywords:entry.job.id+' '+(/^(Human |Stopped by the owner|Resumed with instructions)/.test(event.text)?'decision':'execution')
+      }))).concat(sources.filter(r=>r.configuredAt).map(r=>({
+        ...action('Board configuration',place(r),()=>{location.href='/?workspace='+encodeURIComponent(r.teamId)+'#view-editor?board='+encodeURIComponent(r.workspaceId)},'board'),
+        at:r.configuredAt, group:'Latest board files', keywords:'configuration'
+      }))).concat(changes).sort((a,b)=>ms(b.at)-ms(a.at))
     } else if(mode==='Health') {
       entries=[
+        action('Factory health','Harnesses, models and setup',visit('health'),'health'),
         action('Runners and agent tools',capacity || 'Demo · no live runners',visit('runners'),'health'),
         action('Connections','Project access and integrations',visit('connections'),'repo'),
         openInbox,
         ...sources.filter(r=>r.configurationError).map(r=>action(place(r),r.configurationError,visit('workspaces'),'issue'))
       ]
     } else {
-      const items=(mode==='Inbox'?inbox:jobs).sort((a,b)=>ms(b.job.updated)-ms(a.job.updated)).map(entry=>{
+      const items=(mode==='Inbox'?inbox:jobs).sort(mode==='Inbox'?byUrgency:(a,b)=>ms(b.job.updated)-ms(a.job.updated)).map(entry=>{
         const {repo,job,live}=entry
         const state=cardStatus(job,live)[0]
         const detail=[place(repo),jobNumber(job),job.reference,state,mode && job.note].filter(Boolean).join(' · ')
@@ -1792,12 +1883,16 @@ function initQuickAccess() {
       }
     }
     const score = row => row.label.toLowerCase()===query?0:row.label.toLowerCase().startsWith(query)?1:2
-    rows = query ? entries.filter(r=>[r.label,r.detail,r.keywords,r.group].join(' ').toLowerCase().includes(query)) : entries
+    const terms=query.split(/\s+/)
+    rows = query ? entries.filter(r=>{
+      const haystack=[r.label,r.detail,r.keywords,r.group].join(' ').toLowerCase()
+      return terms.every(t=>haystack.includes(t))
+    }) : entries
     if (mode==='Activity') rows = rows.slice(0,100)
     else if(query) rows.sort((a,b)=>score(a)-score(b))
     input.removeAttribute('aria-activedescendant')
     list.innerHTML = rows.map((r,i)=>{
-      const group = mode==='Activity' ? r.job!==rows[i-1]?.job : !query && r.group!==rows[i-1]?.group
+      const group = mode==='Activity' ? !i || r.job!==rows[i-1]?.job || r.group!==rows[i-1]?.group : !query && r.group!==rows[i-1]?.group
       const heading = group && r.group ? '<div class="quick-group" role="presentation">'+esc(r.group)+'</div>' : ''
       const time = r.at?'<time datetime="'+esc(r.at)+'" title="'+esc(new Date(r.at).toLocaleString())+'">'+ago(r.at)+' ago</time>':''
       const detail = [query && !mode && r.group,r.detail].filter(Boolean).join(' · ')

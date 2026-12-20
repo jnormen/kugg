@@ -190,6 +190,13 @@ On macOS, Playwright caches its own WebKit build. Your installed Safari stays un
     dotnet build Kugg.slnx -c Release
     pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install webkit
 
+For a focused development check, choose the test that exercises the affected boundary. For example, run one of these commands from the solution root.
+
+    dotnet test --project tests/Kugg.Tests -c Release --minimum-expected-tests 1 --filter-query '/Kugg.Tests/*/GitHubFactoryTests/*'
+    dotnet test --project tests/Kugg.Browser.Tests -c Release --minimum-expected-tests 1 --filter-query '/Kugg.Browser.Tests/*/WorkspaceNavigationTests/DiffSupportsReviewNavigation'
+
+The first checks the installed template and its routes. The second runs the diff interaction in the platform browser. Both use local fixtures. Use a provider double for integration work. Live acceptance runs and actual provider writes require separate authorization.
+
 Run `pwsh -NoProfile -File tools/check-ci.ps1` for the standard selection in your platform browser.
 In GitHub Actions, open the `build` job and compare **Build Release including Aspire** with **Test Kugg and dashboard**.
 The test step reuses the build. Its log lists the slowest tests, and the run summary shows timings.

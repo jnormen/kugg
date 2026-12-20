@@ -195,7 +195,12 @@ public sealed class ContextViewTests(BrowserFixture browser)
         await Expect(plan).ToContainTextAsync("separate pull request");
         await Expect(plan).ToContainTextAsync(new string('a', 40));
         await BrowserLayout.CheckAsync(page, "delivery follow-up", allSizes: true);
-        await dialog.Locator("[data-dismiss]").ClickAsync();
+        var prepare = plan.Locator("[data-prepare-revert]");
+        await Expect(prepare).ToBeVisibleAsync(new() { Timeout = 1200 });
+        await prepare.ClickAsync();
+        await Expect(page.Locator("#job-request")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("Issue 45"));
+        await Expect(page.Locator("#job-auto input")).Not.ToBeCheckedAsync();
+        await page.Locator("#factory-rail [data-monitor=insights]").ClickAsync();
         await Expect(page.Locator("[data-delivery-follow-up]")).ToContainTextAsync("1 confirmed");
         await page.Locator("[data-eval-filter=metric]").SelectOptionAsync("topOne");
         await Expect(page.Locator(".eval-bar b").First).ToHaveTextAsync("100%");

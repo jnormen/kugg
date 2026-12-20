@@ -37,6 +37,7 @@ public sealed partial class DashboardServer
         ["/dashboard-icons.js"] = ("dashboard-icons.js", "text/javascript"),
         ["/dashboard-board.js"] = ("dashboard-board.js", "text/javascript"),
         ["/dashboard-monitor.js"] = ("dashboard-monitor.js", "text/javascript"),
+        ["/dashboard-diff.js"] = ("dashboard-diff.js", "text/javascript"),
         ["/dashboard-evaluations.js"] = ("dashboard-evaluations.js", "text/javascript"),
         ["/dashboard-quality.js"] = ("dashboard-quality.js", "text/javascript"),
         ["/dashboard-context.js"] = ("dashboard-context.js", "text/javascript"),

@@ -100,7 +100,8 @@ const Evaluations = (() => {
       'Run the regression check and required suites. Request independent review and explicit owner approval. Do not merge automatically.'
     ].filter(Boolean).join('\n')
     return '<details data-revert-plan><summary>Prepare a revert PR request</summary>'+
-      '<p class="eval-note">'+esc(request)+'</p><button class="btn" type="button" data-copy-plan>Copy request</button></details>'
+      '<p class="eval-note">'+esc(request)+'</p><button class="btn" type="button" data-copy-plan>Copy request</button> '+
+      '<button class="btn" type="button" data-prepare-revert>Draft a new card</button></details>'
   }
   function followUp(state, saved, visit) {
     const delivery = saved ? saved.delivery : state.delivery
@@ -157,6 +158,21 @@ const Evaluations = (() => {
       const form = content.querySelector('form')
       const plan = form.querySelector('[data-copy-plan]')
       if (plan) plan.onclick = ()=>once(plan,()=>copyToClipboard(form.querySelector('[data-revert-plan] p').textContent,plan))
+      const prepare = form.querySelector('[data-prepare-revert]')
+      if (prepare) prepare.onclick = () => {
+        const draft = $('composer').elements
+        if(draft.request.value.trim() || draft.reference.value.trim()) {
+          status.textContent='Finish your current draft in Jobs first.'
+          return
+        }
+        draft.request.value=form.querySelector('[data-revert-plan] p').textContent
+        draft.auto.checked=false
+        draft.tool.value=''
+        updateStartLabel()
+        dialog.close()
+        if(open) closeDrawer()
+        newCardFrom(repo)
+      }
       const copy = form.querySelector('[data-copy-control]')
       if (copy) copy.onclick = () => once(copy, () => copyToClipboard(
         [entry.job.title, saved.delivery.pullRequest, saved.delivery.commit, saved.followUp.evidence, saved.followUp.control]

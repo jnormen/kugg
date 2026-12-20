@@ -80,6 +80,7 @@ internal sealed class BoardEditorApi(DashboardContext context)
             if (edit.RepositoryRoot != board.Workspace.RepositoryRoot) return Text(409, "The workspace changed. Refresh and try again.");
             try { BoardRemoval.Archive(board.Workspace, board.BoardKey, edit.Name); }
             catch (JsonException) { return Text(409, "The card store could not be read. Repair it before deleting this board."); }
+            WorkspaceActivity.Record(board.Workspace, "Board removed", board.BoardKey);
             return Text(200, "Board deleted.");
         }, token);
 
@@ -91,7 +92,14 @@ internal sealed class BoardEditorApi(DashboardContext context)
             ? EditorJson(draft.Save(edit.Base, model)) : Text(400, "Unknown board editor request."), token);
 
     public Task<(int, string, byte[])> PublishAsync(HttpRequest request, CancellationToken token) =>
-        EditAsync(request, (draft, edit) => EditorJson(new { Published = draft.Publish(edit.Base) }), token);
+        ReadAsync<BoardEditorRequest>(request, edit =>
+        {
+            if (edit == null || context.FindBoard(edit.Id) is not { } board || board.Id != edit.Id)
+                return Text(404, "Workspace not found.");
+            var published = new BoardDraft(board.Repo.Path, board.BoardKey).Publish(edit.Base);
+            WorkspaceActivity.Record(board.Workspace, "Board published", board.BoardKey);
+            return EditorJson(new { Published = published });
+        }, token);
 
     public Task<(int, string, byte[])> DiscardAsync(HttpRequest request, CancellationToken token) =>
         EditAsync(request, (draft, edit) => Discarded(draft, edit.Base), token);
@@ -145,6 +153,7 @@ internal sealed class BoardEditorApi(DashboardContext context)
         try
         {
             InstallBoard(request, repo, workspace);
+            WorkspaceActivity.Record(workspace, "Board created", request.Id);
             return Json(new { Id = new BoardSource(repo, request.Id, workspace).Id });
         }
         catch

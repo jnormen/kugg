@@ -53,6 +53,13 @@ public sealed class BoardEditorCreationTests : IDisposable
         collision.Delete();
         Assert.Equal(200, await CreateAsync(template: false));
         Assert.Equal([Key], Workspaces.Boards(_workspace));
+        var index = new BoardIndex(_workspace.Folder, () => [], () => [_workspace]);
+        var context = new DashboardContext("http://localhost/", _workspace.Folder, index);
+        var (_, _, bytes) = await new WorkspacesApi(context).ListAsync(TestContext.Current.CancellationToken);
+        var activity = JsonElement.Parse(bytes)[0].GetProperty("activity");
+        var entry = Assert.Single(activity.EnumerateArray());
+        Assert.Equal("Board created", entry.GetProperty("action").GetString());
+        Assert.Equal(Key, entry.GetProperty("target").GetString());
     }
 
     [Fact]
