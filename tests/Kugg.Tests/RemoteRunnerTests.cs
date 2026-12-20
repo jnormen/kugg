@@ -140,10 +140,18 @@ public sealed partial class RemoteRunnerTests
             var stopped = await server.Client.CallToolAsync("stop_card", args, cancellationToken: token);
             Assert.False(stopped.IsError == true);
             await UntilAsync(sample, card, job => job.Owner == null && job.StoppedByOwner);
+            var replacement = new ScriptedAgent(("New", "completed"));
+            var worker = Runner(server, replacement, http);
+            // The abandoned assignment can fill a poll with cleanup alone before resume queues the step.
+            var queue = server.Server.Queue;
+            Assert.Empty(queue.Snapshot().QueuedSteps);
+            Assert.True(await worker.RunOnceAsync(0, token));
+            Assert.Empty(replacement.Worktrees);
+
             var resumed = await server.Client.CallToolAsync("resume_card", args, cancellationToken: token);
             Assert.False(resumed.IsError == true);
-            var replacement = new ScriptedAgent(("New", "completed"));
-            Assert.True(await Runner(server, replacement, http).RunOnceAsync(15, token));
+            await UntilAsync(sample, card, _ => queue.Snapshot().QueuedSteps.Any(step => step.Card == card));
+            Assert.True(await worker.RunOnceAsync(15, token));
             Assert.Empty(replacement.Worktrees);
             var failed = await UntilAsync(sample, card, job => job.Stage == Stage.Failed);
             Assert.Contains("worktree", failed.Note, StringComparison.OrdinalIgnoreCase);

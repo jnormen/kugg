@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A cleanup poll looked like a replacement step
+
+Pre-push timed out waiting for a worktree lock failure. After a stop, a runner poll returned true even with an empty step queue because it handled pending branch cleanup. Exercise that poll separately and wait for the resumed step to appear before testing the lock. Keep the original runner inside its worktree until the replacement reports the failure.
+
 ## Mobile guides reached the layout limits
 
 Full WebKit checks at 390px found long linked test names widening the plan to 564px and the Steps page growing past two screens. Linux Chrome also measured Evaluate jobs at exactly 1600px in an 800px viewport after a new topic was added, despite a pass in WebKit. Allow room for font differences, let long links wrap, keep examples expandable and check the whole handbook journey at phone width.
