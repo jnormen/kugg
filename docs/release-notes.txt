@@ -1,4 +1,0 @@
-[new] Search jobs and commands, inspect runner capacity, draft cards from issue previews and try approval routes before automation.
-[new] Preview issue imports and queue them once for manual takeover with kugg receive.
-[improved] Compare agent and runner prices, inspect activity across workspaces and prepare a revert request for a confirmed regression.
-[improved] Show model selection, price coverage and revision-specific evidence, and check required GitHub CI results without an agent.
