@@ -23,7 +23,7 @@ No safe option → ask for the missing decision
 Implement → pass the unchanged valid case → simplify and rerun
 Check Regression membership and applicable Smoke and Health selectors
 Build affected projects, run required tests and inspect results
-Review the diff, commit and report each correction with evidence
+Review the diff, commit only when requested and report each correction with evidence
 ```
 
 ## Example
@@ -40,7 +40,7 @@ Saving a filter writes data. A new test belongs in Regression and might also qua
 
 ## Technical detail
 
-Works on the card branch. Reuse a failing regression test when it covers the bug. Simplification applies only to additions on this card. Preserve existing coverage and the original failure. For a corrected test record the independent requirement, minimal change and both control results. The report links each `AC` to an observed result and records commands, findings handled and any gaps.
+The step supplies the agreement and decides whether to record architecture decisions, commit or publish. Without a commit assignment, leave the changes for the next operation. Reuse a failing regression test when it covers the bug. Simplification applies only to additions on this card. Preserve existing coverage and the original failure. For a corrected test record the independent requirement, minimal change and both control results. The report links each `AC` to an observed result and records commands, findings handled and any gaps.
 
 Report suite memberships, runner selectors, actual targets and results. Use isolated test data. Selecting a suite grants no permission to contact a live environment.
 

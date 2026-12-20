@@ -1486,6 +1486,10 @@ body.be-resizing iframe {pointer-events:none}
 .be-handoff small {flex:0 0 52px;font-size:12px;color:var(--muted)}
 .be-handoff > span {min-width:0;overflow-wrap:anywhere}
 .be-connected .ico {flex:none}
+[data-step-overview] {display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 16px;padding:12px 14px;margin:0 0 16px;background:var(--sunken);border-left:3px solid var(--accent);border-radius:5px;font-size:13px;line-height:1.55}
+[data-step-overview] dt {color:var(--muted)}
+[data-step-overview] dd {margin:0;overflow-wrap:anywhere}
+[data-step-overview] b {font-weight:600}
 .be-agent-options {margin:14px 0}
 .be-agent-options summary {cursor:pointer;font-weight:600;font-size:13px;padding:8px 0}
 .be-agent-options[open] summary {margin-bottom:8px}
@@ -1732,3 +1736,26 @@ body.settings-open > header > :is(.repo-select,#new-card) {display:none}
 #runner-note {margin:4px 0}
 .jr-side .runner-detail {display:block;max-width:min(210px,22vw);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px}
 @media (max-width:720px) { .jr-side .runner-detail {max-width:100%} }
+
+#quick-access {width:min(580px,94vw);max-height:85dvh;margin:9dvh auto auto;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);box-shadow:0 20px 70px #0005}
+#quick-access::backdrop {background:#080c1580;backdrop-filter:blur(4px)}
+.quick-head {display:flex;align-items:center;justify-content:space-between;padding:12px 16px 4px;font-weight:600}
+#quick-query {display:block;width:100%;padding:12px 16px 16px;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;font:inherit;font-size:17px;outline-offset:-3px}
+#quick-list {max-height:50dvh;overflow:auto;padding:7px;overscroll-behavior:contain}
+#quick-list [role=option] {padding:10px 12px;border-radius:9px;cursor:pointer;overflow-wrap:anywhere}
+#quick-list [role=option]:hover {background:var(--sunken)}
+#quick-list [aria-selected=true] {background:var(--accent-soft);box-shadow:inset 3px 0 var(--accent)}
+#quick-list small {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:3px;color:var(--muted);font-size:13px}
+#quick-access footer {border-top:1px solid var(--line);padding:11px 16px;color:var(--muted);font-size:12px}
+#quick-open .rail-tile svg {fill:none}
+.file-review {display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--panel);font-size:13px;flex-wrap:wrap}
+.file-review input[type=text] {min-width:0;flex:1 1 190px;background:var(--sunken);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px}
+.file-review label {display:flex;align-items:center;gap:6px}
+.usage-details {padding:0 16px 12px;overflow-wrap:anywhere}
+.diff [data-review-line] {font:inherit;color:inherit;background:none;border:0;padding:0 2px;cursor:pointer}
+.diff [data-review-line]:hover {text-decoration:underline;color:var(--accent)}
+.price-scenario {width:min(420px,94vw);background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:20px}
+.price-scenario::backdrop {background:#0007}
+.price-scenario label {display:flex;align-items:center;justify-content:space-between;margin:9px 0;gap:8px}
+.price-scenario :is(input,select) {max-width:52%;background:var(--sunken);color:inherit;border:1px solid var(--line);border-radius:6px;padding:7px}
+.price-scenario output {display:block;margin:16px 0}

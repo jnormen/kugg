@@ -27,6 +27,8 @@ public sealed class ModelFallbackTests
         Assert.Equal(HttpStatusCode.Accepted, await workspace.SubmitAsync(boardId, failed, answer: "", interruptedAt: failed.Updated));
         var completed = await workspace.SettledAsync(boardId, failed.Id);
         Assert.Equal("done", completed.Stage);
-        Assert.Single(completed.Steps, step => step.Step == "first");
+        var first = Assert.Single(completed.Steps, step => step.Step == "first");
+        Assert.Equal("card", first.ModelSource);
+        Assert.Contains(completed.Steps, step => step.Step == "second" && step.ModelSource == "member fallback");
     }
 }

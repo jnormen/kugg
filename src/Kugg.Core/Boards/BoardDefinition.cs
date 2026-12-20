@@ -352,8 +352,9 @@ internal sealed partial class BoardDefinition
 
     /// <summary>The step a new card from <paramref name="source"/> enters: the first step of the column
     /// whose triggers list it. There is no default: a board takes cards only from the sources it names.</summary>
-    public string EntryStep(string source) =>
-        Board.Columns.FirstOrDefault(c => c.Triggers.Any(t => t.Source == source))?.Steps[0]
+    public string EntryStep(string source, string? triggerId = null) =>
+        Board.Columns.FirstOrDefault(c => c.Triggers.Any(t => t.Source == source &&
+            (source != ColumnTrigger.Reference || t.Settings == triggerId)))?.Steps[0]
         ?? throw new InvalidDataException($"Board '{Board.Name}' has no column that receives cards from {source}. "
             + $"Add \"triggers: [{source}]\" to the column that should.");
 

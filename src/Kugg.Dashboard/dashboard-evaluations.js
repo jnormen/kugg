@@ -88,6 +88,20 @@ const Evaluations = (() => {
 
   const followLabels = {regression:'Regression', reopened:'Reopened issue', correction:'Corrective PR',
     incident:'Incident', revert:'Revert', request:'New request', clean:'No confirmed miss'}
+  function revertPlan(state,saved) {
+    const delivery = state.delivery, follow = saved?.followUp
+    if (!delivery || follow?.kind!=='regression' || !follow.control || saved.ended!==state.ended ||
+        saved.delivery.commit!==delivery.commit || saved.delivery.pullRequest!==delivery.pullRequest) return ''
+    const request = [
+      'Investigate the confirmed regression following '+delivery.commit+'.',
+      delivery.pullRequest, 'Evidence — '+follow.evidence, 'Regression check — '+follow.control,
+      'Reproduce on the current target and compare with the exact pre-merge revision. Stop if attribution or the correct parent is uncertain.',
+      'Preserve subsequent work. If safe, propose a minimal revert on a fresh branch in a separate pull request.',
+      'Run the regression check and required suites. Request independent review and explicit owner approval. Do not merge automatically.'
+    ].filter(Boolean).join('\n')
+    return '<details data-revert-plan><summary>Prepare a revert PR request</summary>'+
+      '<p class="eval-note">'+esc(request)+'</p><button class="btn" type="button" data-copy-plan>Copy request</button></details>'
+  }
   function followUp(state, saved, visit) {
     const delivery = saved ? saved.delivery : state.delivery
     if (!delivery || (!saved && visit)) return ''
@@ -96,7 +110,7 @@ const Evaluations = (() => {
     if (f) return '<h3>Delivery follow-up · '+esc(followLabels[f.kind])+'</h3>'+revision+
       '<p class="eval-note">'+esc(f.evidence)+(f.occurred?' · '+esc(when(f.occurred)):'')+'</p>'+
       (f.control?'<h4>Regression check</h4><p class="eval-note">'+esc(f.control)+'</p>'+
-        '<button type="button" class="btn" data-copy-control data-label="Copy regression check">'+buttonLabel('copy','Copy regression check')+'</button>':'')
+        '<button type="button" class="btn" data-copy-control data-label="Copy regression check">'+buttonLabel('copy','Copy regression check')+'</button>':'')+revertPlan(state,saved)
     const choices = Object.entries(followLabels).filter(([id])=>id!=='clean'||state.windowClosed)
       .map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')
     return `<details data-follow-up><summary>Delivery follow-up · optional</summary>${revision}
@@ -141,6 +155,8 @@ const Evaluations = (() => {
           '<button class="btn primary" type="submit">'+buttonLabel('save','Save evaluation')+'</button>'}</footer>
         </fieldset></form>`
       const form = content.querySelector('form')
+      const plan = form.querySelector('[data-copy-plan]')
+      if (plan) plan.onclick = ()=>once(plan,()=>copyToClipboard(form.querySelector('[data-revert-plan] p').textContent,plan))
       const copy = form.querySelector('[data-copy-control]')
       if (copy) copy.onclick = () => once(copy, () => copyToClipboard(
         [entry.job.title, saved.delivery.pullRequest, saved.delivery.commit, saved.followUp.evidence, saved.followUp.control]

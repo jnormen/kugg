@@ -500,6 +500,18 @@ const usdOf = s => s.knownCostUsd ?? s.costUsd ?? null
 const modelOf = s => s.models?.[0] || (s.requestedModel ? s.requestedModel+' (requested)' : 'Unknown')
 const tokensOf = s => s.tokensReported ? s.usage?.tokens ?? ['inputTokens','cacheReadTokens','cacheWriteTokens','outputTokens'].reduce((sum,k)=>sum+Number(s[k]||0),0) : null
 const detailKnown = (s,key) => (s.reportedDetails ?? s.tokenDetails)?.[key] !== false
+function spendBreakdown(runs) {
+  const values = new Map()
+  const add = (name,value) => values.set(name,(values.get(name) || 0)+value)
+  for (const run of runs.filter(r=>!isToolRun(r))) {
+    const usd = usdOf(run)
+    if (usd != null) add(run.costUsd==null && run.credits!=null?'calculated':'reported',usd)
+    else if (run.estimatedCostUsd!=null) add('estimated',run.estimatedCostUsd)
+    else if (tokensOf(run)!=null) add('unpriced tokens',tokensOf(run))
+    else add('unmetered',1)
+  }
+  return [...values].map(([key,n])=>(['unmetered','unpriced tokens'].includes(key)?n.toLocaleString():'$'+n.toFixed(4))+' '+key).join(' · ')
+}
 function money(steps) {
   const usd = steps.map(usdOf).filter((v) => v !== null)
   return usd.length ? usd.reduce((sum, v) => sum + v, 0) : null
@@ -635,7 +647,7 @@ function render() {
   setHtml($('kpis'), `<div class="kpi">${icon('observability')}<b>${running}</b><span>running</span></div>
     <div class="kpi ${waiting.length ? 'hot' : ''}">${icon('human')}<b>${waiting.length}</b><span>need you</span></div>
     <div class="kpi">${icon('done')}<b>${completed}</b><span>${completion}</span></div>
-    ${cost === null ? '' : `<div class="kpi" title="Known spend for these jobs. Open Insights for price coverage."><b>$${cost.toFixed(2)}</b><span>spent</span></div>`}`)
+    ${cost === null ? '' : `<div class="kpi" title="Known spend for these jobs. Open Insights for price coverage."><b>$${cost.toFixed(2)}</b><span>known cost</span></div>`}`)
   const totalWaiting = all.filter(needsYou).length
   document.title = (totalWaiting ? `(${totalWaiting}) ` : '') + 'Kugg'
 
@@ -1180,8 +1192,11 @@ async function refreshDrawer() {
 
   if (open.tab === 'changes') {
     const diff = await jobDiff(repo.id, job)
-    if (open?.tab !== 'changes' || open.job !== job.id) return
-    showTab(open.tab, changesHtml(diff, 'dw') + (diff.files?.length ? '' : pullRequestLink(diff.url)))
+    if (open?.tab !== 'changes' || open.job !== job.id || open.repo !== repo.id) return
+    if (open.diff === diff && openText?.startsWith('changes\n') && open.layout === diffMode) return
+    open.diff = diff
+    open.layout = diffMode
+    showTab(open.tab, changesHtml(diff, 'dw', reviewKey(repo,job)) + (diff.files?.length ? '' : pullRequestLink(diff.url)))
     return
   }
   if (open.tab === 'context') {
@@ -1201,9 +1216,7 @@ async function refreshDrawer() {
   const selection = open
   const texts = Object.fromEntries(await Promise.all(files.map(async (f) => [f.path, await reportText(selection.repo, selection.job, f)])))
   if (open !== selection || open.tab !== 'reports' || findOpen()?.job.id !== job.id) return
-  // A board card's spec shows each criterion as the acceptance step found it: green when met, red when not.
-  const acceptance = latestAcceptance(paths)
-  const coverage = acceptance && acceptanceCoverage(texts[acceptance])
+  const coverage = reportCoverage(job, texts)
   if (coverage) job = { ...job, coverage }
   // The report asked for (from the timeline, or a link) unfolds; otherwise the one most worth reading now.
   if (!open.unfolded) {
@@ -1481,28 +1494,48 @@ function spark(f) {
 }
 const counts = (f) => `<span class="fnum">+${f.add} −${f.del}</span>`
 const SIGN = { add: '+', del: '-', ctx: ' ' }
-const numCell = (l, n) => `<td class="ln ${l.k}">${n ?? ''}</td>`
+const numCell = (l, n, side) => `<td class="ln ${l.k}">${n==null?'':`<button type="button" data-review-line="${side} line ${n}" aria-label="Note on ${side} line ${n}">${n}</button>`}</td>`
+document.addEventListener('click',event=>{
+  const line = event.target.closest('[data-review-line]')
+  if (!line) return
+  const note = line.closest('.dfile').querySelector('[data-review-note]')
+  note.value = (note.value + (note.value?' · ':'') + line.dataset.reviewLine + ' ').slice(0,note.maxLength)
+  note.dispatchEvent(new Event('input',{bubbles:true}))
+  note.focus()
+})
 function unifiedRows(h) {
   return `<tr class="hunk"><td colspan="3">${esc(h.head)}</td></tr>` + h.lines.map((l) =>
-    `<tr>${numCell(l, l.o)}${numCell(l, l.n)}<td class="c ${l.k}">${SIGN[l.k]}${esc(l.t)}</td></tr>`).join('')
+    `<tr>${numCell(l, l.o,'Old')}${numCell(l, l.n,'New')}<td class="c ${l.k}">${SIGN[l.k]}${esc(l.t)}</td></tr>`).join('')
 }
 // Side by side: each run of removed lines faces the run of added lines that replaces it.
 function splitRows(h) {
-  const side = (l, n) => l ? `${numCell(l, n)}<td class="c ${l.k}">${esc(l.t)}</td>` : '<td class="ln empty"></td><td class="c empty"></td>'
+  const side = (l, n, face='New') => l ? `${numCell(l, n, face)}<td class="c ${l.k}">${esc(l.t)}</td>` : '<td class="ln empty"></td><td class="c empty"></td>'
   let rows = `<tr class="hunk"><td colspan="4">${esc(h.head)}</td></tr>`
   for (let i = 0; i < h.lines.length;) {
     const l = h.lines[i]
-    if (l.k === 'ctx') { rows += `<tr>${side(l, l.o)}${side(l, l.n)}</tr>`; i++; continue }
+    if (l.k === 'ctx') { rows += `<tr>${side(l, l.o,'Old')}${side(l, l.n)}</tr>`; i++; continue }
     const removed = [], added = []
     while (i < h.lines.length && h.lines[i].k === 'del') removed.push(h.lines[i++])
     while (i < h.lines.length && h.lines[i].k === 'add') added.push(h.lines[i++])
-    for (let j = 0; j < Math.max(removed.length, added.length); j++) rows += `<tr>${side(removed[j], removed[j]?.o)}${side(added[j], added[j]?.n)}</tr>`
+    for (let j = 0; j < Math.max(removed.length, added.length); j++) rows += `<tr>${side(removed[j], removed[j]?.o,'Old')}${side(added[j], added[j]?.n)}</tr>`
   }
   return rows
 }
 // The file list with each file's size of change, then every file's diff. scope keeps the ids of
 // the drawer's copy and the review's copy apart.
-function changesHtml(diff, scope) {
+// Notes stay in this tab, scoped to the job and revision. They never enter a report or approval.
+const fileNotes = new Map()
+const reviewKey = (repo,job) => JSON.stringify([repo.id,job.id,job.publishedHead,job.mergeCommit,job.workflow?.visit])
+document.addEventListener('input',event=>{
+  const row = event.target.closest('[data-review-file]')
+  if (!row) return
+  const key = row.dataset.reviewFile
+  const note = row.querySelector('[data-review-note]').value
+  const viewed = row.querySelector('[data-viewed]').checked
+  if (note || viewed) fileNotes.set(key,{note,viewed})
+  else fileNotes.delete(key)
+})
+function changesHtml(diff, scope, revision) {
   if (diff.error) return `<p class="note">${esc(diff.error)}</p>`
   if (!diff.files.length) return '<p class="note">This job changes no file.</p>'
   const add = diff.files.reduce((t, f) => t + f.add, 0), del = diff.files.reduce((t, f) => t + f.del, 0)
@@ -1516,8 +1549,13 @@ function changesHtml(diff, scope) {
     const body = f.binary ? '<div class="dnote">Binary file: not shown.</div>'
       : !f.hunks.length ? `<div class="dnote">${f.status === 'R' ? 'Renamed, content unchanged.' : 'No change to the content.'}</div>`
       : `<div class="dwrap"><table class="diff ${diffMode}">${f.hunks.map(rows).join('')}</table></div>`
+    const key = JSON.stringify([revision,filePath(f)])
+    const saved = fileNotes.get(key)
+    const notes = `<div class="file-review" data-review-file="${esc(key)}">
+      <label><input type="checkbox" data-viewed ${saved?.viewed?'checked':''}> Viewed</label>
+      <input type="text" data-review-note maxlength="1000" aria-label="Private note for ${esc(filePath(f))}" placeholder="Private note · this tab only" value="${esc(saved?.note || '')}"></div>`
     return `<details class="dfile" id="${scope}-f${i}" ${f.add + f.del > LARGE_FILE ? '' : 'open'}><summary><span class="fst ${f.status}" title="${FILE_STATUS[f.status]}">${f.status}</span>${
-      pathHtml(f)}${counts(f)}</summary>${body}</details>`
+      pathHtml(f)}${counts(f)}</summary>${notes}${body}</details>`
   }).join('')
   return pullRequestLink(diff.url) + bar + list + blocks + (diff.truncated ? '<p class="note">The diff is longer than the dashboard shows; the rest is in the branch.</p>' : '')
 }
@@ -1562,7 +1600,11 @@ function acceptanceCoverage(text) {
     const item = !id && line.match(/^\s*[-*]?\s*\*\*(AC-\d+)\s*·\s*(Verified|Not covered)\*\*\s*[—-]\s*(.*)$/i)
     const found = id && cells.length > 1 ? [id[1], cells[resultAt] || '', cells.filter((_, i) => i > 0 && i !== resultAt && cells[i]).join(' — ')]
       : item ? [item[1], item[2], item[3]] : null
-    if (found) criteria[found[0].toUpperCase()] = { covered: /^\**(verified|pass(ed)?|met|yes)\b/i.test(found[1].trim()), evidence: found[2].trim() }
+    if (found) {
+      const key = found[0].toUpperCase()
+      criteria[key] = criteria[key] ? {covered:false,evidence:'Duplicate result'} :
+        {covered:!!found[2].trim() && /^\**(verified|pass(ed)?|met|yes)\**$/i.test(found[1].trim()), evidence:found[2].trim()}
+    }
   }
   const items = Object.values(criteria)
   return items.length ? { criteria, complete: items.every(c => c.covered) } : null
@@ -1570,7 +1612,54 @@ function acceptanceCoverage(text) {
 function latestAcceptance(paths) {
   return paths.filter(p => /^visit-\d+\/acceptance\.md$/.test(p)).sort((a, b) => Number(a.split('/')[0].slice(6)) - Number(b.split('/')[0].slice(6))).at(-1) || null
 }
+function namedReports(job) {
+  const members = new Map(), latest = new Map()
+  for (const run of job.steps || []) {
+    const place = run.workspaceRun
+    if (!place?.resultName || isToolRun(run)) continue
+    const name = JSON.stringify([place.workspace,place.resultName])
+    members.set('visit-'+place.visit+'/'+run.step+'.md',name)
+    latest.set(name,Math.max(latest.get(name)||0,place.visit))
+  }
+  return {members,latest}
+}
+function reportCoverage(job, texts) {
+  const {members,latest} = namedReports(job)
+  const visit = p => Number(p.split('/')[0].slice(6))
+  const paths = Object.keys(texts).filter(p => /^visit-\d+\/[^/]+\.md$/.test(p)).sort((a,b) => visit(a)-visit(b))
+  let build, review
+  for (const path of paths) {
+    const header = /^## (Build|Review) evidence ([0-9a-f]{40})\s*$/m.exec(texts[path])
+    if (!header) continue
+    const values = acceptanceCoverage(texts[path].slice(header.index).split(/\n## /)[0])?.criteria || {}
+    const next = latest.get(members.get(path))
+    const entry = {visit:next || visit(path), sha:header[2], values:next > visit(path) ? {} : values}
+    if (header[1] === 'Build') { build = entry; review = null }
+    else review = entry
+  }
+  if (!build && !review) {
+    const legacy = latestAcceptance(paths)
+    const old = legacy && acceptanceCoverage(texts[legacy])
+    return old && {...old,visit:visit(legacy)}
+  }
+  const agreed = (job.cardFields || []).flatMap(f => (f.scenarios || []).map(ac => ({id:ac.id,visit:f.visit ?? job.cardFieldsVisit ?? 0})))
+  const ids = agreed.length ? agreed : [...new Set([...Object.keys(build?.values || {}),...Object.keys(review?.values || {})])].map(id=>({id,visit:0}))
+  const sha = job.publishedHead || build?.sha || review?.sha
+  const current = (entry,ac) => entry?.sha === sha && entry.visit > ac.visit ? entry.values[ac.id] : null
+  if (review && build && review.visit <= build.visit) review = null
+  const criteria = {}, builds = {}
+  for (const ac of ids) {
+    builds[ac.id] = current(build, ac)
+    criteria[ac.id] = current(review, ac)
+  }
+  return {criteria, builds, visit:review?.visit || 0, sha, complete:ids.length > 0 && ids.every(ac=>criteria[ac.id]?.covered)}
+}
+function evidenceLines(coverage,id) {
+  const line = (role,item) => '<p><b>'+role+'</b> '+(!item?'Unverified':(item.covered?'Pass':'Gap')+' · '+esc(item.evidence))+'</p>'
+  return line('Build',coverage.builds[id])+line('Review',coverage.criteria[id])
+}
 function coverageSummary(coverage) {
+  if (coverage.builds) return Object.values(coverage.criteria).filter(i=>i?.covered).length + ' of ' + Object.keys(coverage.criteria).length + ' verified by Review · ' + coverage.sha.slice(0,8)
   const items = Object.values(coverage.criteria)
   return `${items.filter(i => i.covered).length} of ${items.length} verified by the acceptance step`
 }
@@ -1599,12 +1688,13 @@ async function reviewSummary(repo, { job, files }) {
   if (job.stage === 'needs-human' || prNeedsHuman(job))
     html += `<div class="actions"><h4>Why it waits for you</h4>${job.note ? md(job.note) : ''}</div>`
   html += `<h4 class="rv-h">Checks</h4>${checkChips(job, repo)}`
+  if (job.cardFields?.some(f=>f.scenarios)) html += await cardDetailsHtml(repo,job,files)
   if (text['pr.md']) return html + `<h4 class="rv-h">The change</h4>${md(text['pr.md'])}`
   const asked = section(text['spec.md'], 'Summary'), stories = section(text['spec.md'], 'User stories'),
     acceptance = section(text['spec.md'], 'Acceptance criteria')
   if (asked) html += `<h4 class="rv-h">What was asked</h4>${md(asked)}`
   if (stories) html += `<h4 class="rv-h">User stories</h4>${md(stories, false, job)}`
-  if (acceptance) html += `<h4 class="rv-h">Acceptance criteria</h4>${md(acceptance, true, job)}`
+  if (acceptance && !job.cardFields?.some(f=>f.scenarios)) html += `<h4 class="rv-h">Acceptance criteria</h4>${md(acceptance, true, job)}`
   return html
 }
 function reviewFooter(job, repo, live) {
@@ -1651,12 +1741,12 @@ async function renderReview() {
     costOf(job) ? `<span class="pill">${esc(costOf(job))}</span>` : '', `<span class="pill">${ago(job.created, job.ended)}</span>`].join(''))
   setHtml($('rv-foot'), reviewFooter(job, repo, live))
   // What the two columns are drawn from. job.updated is not part of it: it moves with every agent event.
-  const state = JSON.stringify([repo.id, job.id, job.stage, job.decision, job.note, job.mergeCommit, job.workflow?.visit, entry.files])
+  const state = JSON.stringify([repo.id, job.id, job.stage, job.decision, job.note, job.publishedHead, job.mergeCommit, job.workflow?.visit, entry.files])
   if (reviewing.drawn === state) return
   reviewing.drawn = state
   const [summary, diff] = await Promise.all([reviewSummary(repo, entry), jobDiff(repo.id, job)])
   if (reviewing?.drawn !== state) return
-  const changes = changesHtml(diff, 'rv')
+  const changes = changesHtml(diff, 'rv',reviewKey(repo,job))
   if (reviewing.sum !== summary) { reviewing.sum = summary; $('rv-sum').innerHTML = summary }
   if (reviewing.chg !== changes) { reviewing.chg = changes; $('rv-chg').innerHTML = changes }
 }
@@ -2100,7 +2190,7 @@ function runsTable(job, width, files = [], repo = null) {
   const rows = steps.map((s) => `<tr${stoppedByOwner(job, s) ? ' class="by-owner"' : ''}><td><span class="st ${esc(s.status)}"></span>${esc(s.step)}${
       stoppedByOwner(job, s) ? `<span class="run-stopped" title="You stopped this run">${icon('stopped')}Stopped manually</span>` : ''}${
       s.log ? `<button type="button" class="log-link" data-log="${esc(s.log)}" data-title="${esc(s.step)}">log</button>` : ''}</td>
-    <td>${esc((s.models || []).join(', ') || (isToolRun(s) ? 'tool' : modelOf(s)))}</td>
+    <td>${esc((s.models || []).join(', ') || (isToolRun(s) ? 'tool' : modelOf(s)))}${!isToolRun(s) && s.modelSource ? '<br><small>'+esc([s.tool,s.modelSource,s.requestedModel].filter(Boolean).join(' · '))+'</small>' : ''}</td>
     ${s.tokensReported ? `<td>${n(s.inputTokens)}</td><td>${n(s.outputTokens)}</td><td>${detail(s,'cacheRead','cacheReadTokens')} / ${detail(s,'cacheWrite','cacheWriteTokens')}</td><td>${detail(s,'reasoning','thinkingTokens')}</td><td>${esc(s.turns ?? '—')}</td>` : na(s)}
     <td>${cost(s)}</td><td>${time(s)}</td></tr>`).join('')
   const reported = steps.filter((s) => s.tokensReported)
@@ -2115,6 +2205,7 @@ function runsTable(job, width, files = [], repo = null) {
   const live = steps.filter((s) => s.status === 'running' && (s.recent || []).length)
   return `${waitBanner}${tiles(job, points)}${journeyHtml(job, points, width, files, repo)}<h4 class="runs-h">Every agent and tool run ${handbookHelp('metrics')}</h4><table class="runs"><thead><tr><th>Step</th><th>Model</th><th>In</th><th>Out</th><th>Cache read / write</th><th>Thinking</th><th>Turns</th><th>Cost</th><th>Time</th></tr></thead>
     <tbody>${rows}${total}</tbody></table>
+    <p class="runs-note" data-spend>${esc(spendBreakdown(agents))}</p>
     <p class="runs-note">Tokens reported for ${reported.length} of ${agents.length} agent runs · Prices known for ${agents.filter(s=>usdOf(s)!=null).length} of ${agents.length}. Totals include available values only. Reasoning is included in output. Estimates are excluded. Open Context → Optimize for sources and tool coverage.</p>
     ${live.map((s) => `<div class="now-box"><h4>${esc(s.step)} — now</h4><ol>${s.recent.map((r) => `<li>${esc(r)}</li>`).join('')}</ol></div>`).join('')}`
 }
@@ -2249,6 +2340,21 @@ function setUpReply(repo, job) {
   const previewDecision = !interrupted && !repositoryQuestion && job.actions.some(a => a.id === 'rework')
     && !!job.note?.match(previewImage)
   const actions = JSON.stringify([job.actions, repositories, previewDecision])
+  const copy = R('reply-notes')
+  const revision = reviewKey(repo,job)
+  const comments = []
+  for (const [key,{note}] of fileNotes) {
+    const [scope,path] = JSON.parse(key)
+    if (scope===revision && note.trim()) comments.push(path+' — '+note.trim())
+  }
+  copy.hidden = !comments.length || !!repositories || !job.actions.some(a=>a.id in MISSING_TEXT)
+  copy.onclick = ()=>{
+    const field = R('reply-text')
+    const next = [field.value,...comments].filter(Boolean).join('\n')
+    if (next.length>field.maxLength) { R('reply-error').textContent = 'Shorten your answer or notes first.'; return }
+    field.value = next
+    field.focus()
+  }
   if (same && replyTarget.actions === actions) return
   if (!same) {
     const textField = R('reply-text'), fieldLabel = replyForm.querySelector('label[for="reply-text"]')
@@ -2527,11 +2633,11 @@ async function cardDetailsHtml(repo, job, files) {
     const text = request && await reportText(repo.id, job.id, request)
     return text ? '<h4 class="rv-h">Request</h4><div class="md">' + markdown(text, true) + '</div>' : ''
   }
-  const path = latestAcceptance(files.map(f => f.path))
-  const report = files.find(f => f.path === path)
-  const visit = report ? Number(path.split('/')[0].slice(6)) : 0
-  const coverage = report
-    ? acceptanceCoverage(await reportText(repo.id, job.id, report)) : null
+  const {members} = namedReports(job)
+  const reports = files.filter(f => members.has(f.path) || /^visit-\d+\/acceptance\.md$/.test(f.path))
+  const coverage = job.cardFields.some(f=>f.scenarios) && reportCoverage(job,
+    Object.fromEntries(await Promise.all(reports.map(async f=>[f.path,await reportText(repo.id,job.id,f)]))))
+  const visit = coverage?.visit || 0
   return job.cardFields.map(field => {
     const heading = '<h4 class="rv-h">' + configuredIcon(field.icon) + ' ' + esc(field.label) + '</h4>'
     if (!field.scenarios) return heading + '<div class="md">' + markdown(field.text || '', true) + '</div>'
@@ -2541,7 +2647,7 @@ async function cardDetailsHtml(repo, job, files) {
       const tone = !finding ? '' : finding.covered ? 'good' : 'warn'
       return `<div class="cv-card"><b>${esc(ac.id)}</b> <span class="pill ${tone}">${status}</span>
         <p><b>Given</b> ${esc(ac.given)}<br><b>When</b> ${esc(ac.when)}<br><b>Then</b> ${esc(ac.then)}</p>
-        <p><b>Verify</b> ${esc(ac.verify)}</p>${finding?.evidence ? '<p>' + esc(finding.evidence) + '</p>' : ''}</div>`
+        <p><b>Verify</b> ${esc(ac.verify)}</p>${coverage?.builds ? evidenceLines(coverage, ac.id) : finding?.evidence ? '<p>' + esc(finding.evidence) + '</p>' : ''}</div>`
     }).join('')
   }).join('')
 }
@@ -2913,7 +3019,7 @@ function criterionHtml(text, inCriteria, job) {
   }
   const result = id && job?.coverage?.criteria?.[id[1].toUpperCase()]
   if (!first && result) { title = body; paragraphs = '' }
-  return criterionPanel({ id: id?.[1], title, paragraphs, result, pending: !!job?.coverage })
+  return criterionPanel({ id: id?.[1], title, paragraphs:paragraphs+(id && job?.coverage?.builds ? evidenceLines(job.coverage,id[1].toUpperCase()) : ''), result, pending: !!job?.coverage })
 }
 function tone(first) {
   if (/^(VERDICT:\s*PASS|GATE:\s*PASS|APPROVE|HEALTH:\s*OK)\b/i.test(first)) return 'good'

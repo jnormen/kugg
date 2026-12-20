@@ -40,6 +40,23 @@ public sealed class CardReadTests : IDisposable
         }));
 
     [Fact]
+    public void FinishedAverageRequiresAPriceForEveryAgentAttempt()
+    {
+        Add(_origin, _origin);
+        var store = _origin.Open().Board;
+        store.UpdateJob("001", card =>
+        {
+            card.Ended = DateTimeOffset.UtcNow;
+            card.Stage = "done";
+            card.Steps.Add(new StepRun { Step = "verify", Agent = "checker", Tool = "codex", Status = StepStatus.Done });
+        });
+        var insights = new InsightsTools(_index);
+        Assert.Null(insights.GetInsights().Cost.CostPerFinishedCardUsd);
+        store.UpdateJob("001", card => card.Steps.Last().CostUsd = 0);
+        Assert.Equal(0.25m, insights.GetInsights().Cost.CostPerFinishedCardUsd);
+    }
+
+    [Fact]
     public void TransferredCardReportsUnreadableOriginAndStillDistinguishesTheLocalCard()
     {
         Add(_origin, _destination);

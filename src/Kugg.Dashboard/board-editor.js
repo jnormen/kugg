@@ -664,7 +664,7 @@ function stepCard(id, column, bad) {
   const start = id === editor.model.start
   // The badge is neutral: on the board its colour says what kind of card it is.
   const membersRun = step.agents.length > 1 ? (step.execution === 'sequential' ? 'in turn' : 'together') : ''
-  const routeLine = route => `<li><b>${esc(route.outcome || '?')}</b> → ${esc(destinationName(route.to, true))}${route.delaySeconds ? ' · wait ' + esc(route.delaySeconds) + 's' : ''}${route.approval ? ' · asks you' : ''}${step.disabled && route === skipRoute(step) ? ' · followed while off' : ''}</li>`
+  const routeLine = route => `<li><b>${esc(route.outcome || '?')}</b> → ${esc(destinationName(route.to, true))}${route.delaySeconds ? ' · wait ' + esc(route.delaySeconds) + 's' : ''}${route.approval?.mode === 'trial' ? ' · Trial' : route.approval ? ' · asks you' : ''}${step.disabled && route === skipRoute(step) ? ' · followed while off' : ''}</li>`
   return `<button type="button" class="card be-step${bad ? ' tone-stop' : ''}${now ? ' be-now' : ''}${step.disabled ? ' be-off' : ''}" style="--tc:${start ? 'var(--accent)' : 'var(--muted)'}" data-sel="step:${esc(id)}" draggable="true">
     <span class="c-head"><span class="c-type">${configuredIcon(stepIconOf(step, column))}${start ? 'Start' : 'Step'}</span><span class="c-id">${esc(id)}</span>
       <span class="c-state">${step.disabled ? 'off' : membersRun}</span></span>
@@ -1120,7 +1120,12 @@ function workChoice(step) {
   const action = actionFor(step)
   if (action) return `<h3 class="be-h">Runner action</h3><div class="be-card-head be-result"><b>${esc(action.name)}</b>${act('Remove action', async () => {
     if (!await confirmAction({title: 'Remove action?', icon: 'trash', yes: 'Remove action', no: 'Cancel',
-      html: '<p>The step keeps its inputs and route and returns to the card folder. Choose new work before publishing.</p>'})) return
+      html: action.outcomes ? '<p>Remove the action and its outcome routes? Inputs stay linked. The step returns to one route with the success destination. Check it before publishing.</p>' : '<p>The step keeps its inputs and route and returns to the card folder. Choose new work before publishing.</p>'})) return
+    if (action.outcomes) {
+      const first = step.routes.find(r => r.outcome === action.outcomes[0].id)
+      step.routes = [{...first, outcome:'completed', when:null}]
+      step.whenDisabled = null
+    }
     step.agents = []
     step.exclusiveTarget = false
     step.repository = 'none'
@@ -1146,6 +1151,13 @@ function workChoice(step) {
     const names = stepsOf(editor.model).flatMap(s => s.agents.map(m => m.output))
     const output = uniqueId(a.defaultOutput, names)
     step.agents = [{id: 'result', action: a.id, output, format: a.format, skills: [], models: [], instructions: ''}]
+    if (a.outcomes) {
+      const route = step.routes[0]
+      step.routes = a.outcomes.map(o => ({...route, outcome:o.id, when:o.description,
+        ...(o.repeatSeconds ? {to:step.id, delaySeconds:o.repeatSeconds, approval:null, measurement:null} : {}),
+        ...(o.ask ? {approval:{mode:'always', onRework:step.id}, measurement:null} : {})}))
+      step.whenDisabled = null
+    }
     step.repository = a.repository
     step.publication = a.publication
     step.exclusiveTarget = !!a.exclusiveTarget
@@ -1185,7 +1197,8 @@ function resultInputs(step, action) {
     return [...named, {key: source.id, name: source.name || source.id, source,
       label: 'All reports · ' + source.name + ' (' + source.id + ')'}]
   })
-  const free = choices.filter(c => !c.source.disabled && !inputs.includes(c.key) &&
+  const free = choices.filter(c => (!action?.inputActions || (!inputs.length && c.key !== c.source.id &&
+    action.inputActions.includes(actionFor(c.source)?.id))) && !c.source.disabled && !inputs.includes(c.key) &&
     !inputs.includes(c.source.id) && (c.key !== c.source.id || !c.source.agents.some(m => m.output && inputs.includes(resultKey(m.output)))))
   if (!inputs.length && !free.length && !action?.requiresInputs) return ''
   const selected = inputs.map((key, i) => {
@@ -1201,6 +1214,7 @@ function resultInputs(step, action) {
       ${act('Remove', remove, {tone: 'quiet', title: 'Remove input ' + name})}</div>`
   }).join('')
   const hint = inputs.length ? 'Uses the latest results. A missing result stops this step.'
+    : action?.inputActions ? 'Select one named result from a compatible action. Run that action first.'
     : action?.requiresInputs ? 'Select at least one result. Run its step first.'
     : action ? 'Optional. Require a saved result before running this action.'
     : 'Optional. Selected results replace the usual summary and recent reports.'
@@ -1266,10 +1280,24 @@ function agentSettings(step, simple) {
   return `${step.agents.length > 1 ? field('Members run', step.execution, v => { step.execution = v }, {options: [['parallel', 'together'], ['sequential', 'one after another, in the order below']]}) : ''}
     ${field('Default models for this step', step.models.join(', '), v => { step.models = csv(v) }, {mono: true, placeholder: 'Use the card’s starting model', hint: 'Agents inherit this list unless they set their own. First model, then fallbacks in order.'})}
     ${step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? '<p class="metric-note">The explicit ASK route handles questions for this step.</p>' : resumeField(step)}
-    ${taskField(step, 'Shared step instructions', step.id + '-shared', 'Read by every member in this step.')}
+
     <h3 class="be-h">Members <small>skills and subagents that do the work</small></h3>
     ${step.agents.map((member, i) => memberForm(step, member, i, simple)).join('') || '<p class="metric-note">Add a member to work from a skill or instructions.</p>'}
     <div class="be-actions">${act('Member', () => addMember(step), {symbol: 'plus'})}</div>`
+}
+
+function stepOverview(step, action) {
+  if (!step.agents.length) return ''
+  const inputs = (step.inputs || []).map(k => k.startsWith('result:') ? k.slice(7) : stepName(k))
+  const row = (label, text) => '<dt>'+label+'</dt><dd>'+esc(text)+'</dd>'
+  const routes = step.disabled ? step.routes.filter(r => r === skipRoute(step)) : step.routes
+  return `<dl data-step-overview aria-label="Step overview">
+    ${row('Work',step.disabled ? 'Off' : action ? 'Runner action · no agent' : step.agents.map(memberLabel).join(', '))}
+    ${row('Uses',inputs.join(', ') || (action ? (action.requiresInputs ? 'Choose an input' : 'Card') : 'Card and recent work'))}
+    ${row('Returns',step.agents.map(m=>m.output || 'Report').join(', '))}
+    <dt>Next</dt><dd>${routes.map(r => '<div><b>'+esc(r.outcome || '?')+'</b> → '+
+      esc(r.to ? destinationName(r.to,true) : 'Choose a destination')+
+      (r.approval?.mode === 'trial' ? ' · Trial' : r.approval ? ' · asks you' : r.delaySeconds ? ' · '+esc(r.delaySeconds)+'s' : '')+'</div>').join('')}</dd></dl>`
 }
 
 function stepForm(step) {
@@ -1278,18 +1306,17 @@ function stepForm(step) {
   const stepColumns = model.columns.map((c, i) => [i, c]).filter(([, c]) => !c.states.length)
   const move = by => () => { column.steps.splice(position + by, 0, ...column.steps.splice(position, 1)); changed({inspector: true}) }
   return `<div class="be-title"><h2>${esc(step.name || step.id)} <small>step</small></h2><span class="be-order">${position > 0 ? act('', move(-1), {symbol: 'up', title: 'Move up in its column'}) : ''}${position < column.steps.length - 1 ? act('', move(1), {symbol: 'down', title: 'Move down in its column'}) : ''}${act('', () => deleteStep(step), {symbol: 'trash', tone: 'quiet', title: 'Delete step'})}</span></div>
+    ${stepOverview(step, action)}
     <div class="be-row">${field('Name', step.name, v => { step.name = v })}
       ${field('ID', step.id, (v, input) => renameStep(step, v, input), {mono: true, commit: true, hint: 'For routes and inputs.'})}</div>
     ${workChoice(step)}
-    ${task}
+    ${task || (!action && step.agents.length ? taskField(step, 'Shared step instructions', step.id + '-shared', 'What should this step achieve? Every member reads this.') : '')}
     ${step.agents.length === 1 ? resultField(step.agents[0], action) : ''}
     ${step.agents.length ? resultInputs(step, action) : ''}
     ${field('Run this step', !step.disabled, on => { step.disabled = !on; changed({inspector: true}) }, {type: 'checkbox', hint: 'When off, the card follows a route without running this step.'})}
     ${action || !step.agents.length ? '' : repositoryField(step)}
     ${step.disabled && step.routes.length > 1 ? field('While off, cards follow', step.whenDisabled || '', v => { step.whenDisabled = orNull(v); changed() }, {options: [...(step.routes.some(r => r.outcome === step.whenDisabled) ? [] : [['', 'choose an outcome']]), ...step.routes.filter(r => r.outcome).map(r => [r.outcome, `${r.outcome} → ${destinationName(r.to)}`])], hint: 'The card moves on as if the step had returned this outcome.'}) : ''}
-    ${action || canChooseWork(step) ? '' : task
-      ? `<details class="be-agent-options"><summary>Skill, model and agent settings</summary>${agentSettings(step, true)}</details>`
-      : agentSettings(step, false)}
+    ${action || canChooseWork(step) ? '' : `<details class="be-agent-options"${!step.agents.length ? ' open' : ''}><summary>Skill, model and agent settings</summary>${task ? taskField(step, 'Shared step instructions', step.id + '-shared', 'Read by every member in this step.') : ''}${agentSettings(step, !!task)}</details>`}
     <h3 class="be-h">Routes <small>where each outcome sends the card</small> ${handbookHelp('routes')}</h3>
     ${action || !step.agents.length || step.routes.length === 1 && step.routes[0].outcome === 'completed' ? '' : `<p class="metric-note">A member picks one outcome by its description. The first route in the list wins when members disagree. Any member can also ask you (ASK) without a route. A single route named <code>completed</code> needs no choice.</p>`}
     ${step.routes.map((route, i) => routeForm(step, route, i)).join('')}
@@ -1434,10 +1461,11 @@ function routeForm(step, route, index) {
       <span class="be-order">${index > 0 ? act('', move(-1), {symbol: 'up', title: 'Earlier: wins over the routes below'}) : ''}${index < step.routes.length - 1 ? act('', move(1), {symbol: 'down', title: 'Later'}) : ''}${actionFor(step) ? '' : act('', remove, {symbol: 'trash', tone: 'quiet', title: 'Remove route'})}</span></div>
     ${actionFor(step) ? '' : field('Outcome', route.outcome, rename, {mono: true, placeholder: 'PASS, CHANGES, …'})}
     ${field('Leads to', route.to, v => { route.to = v }, {options: targets})}
-    ${route.outcome === 'completed' ? '' : field('When', route.when, v => { route.when = orNull(v) }, {rows: 2, hint: 'What the agent reads to choose this outcome.'})}
+    ${route.outcome === 'completed' ? '' : actionFor(step) ? `<p class="metric-note">${esc(route.when)}</p>` : field('When', route.when, v => { route.when = orNull(v) }, {rows: 2, hint: 'What the agent reads to choose this outcome.'})}
     ${field('Ask me before it moves on', !!approval, on => { route.approval = on ? {mode: 'always', question: null, onRework: null} : null; changed({inspector: true}) }, {type: 'checkbox'})}
-    ${approval ? `<div class="be-row">${field('When to ask', approval.mode, v => { approval.mode = v }, {options: [['always', 'always'], ['unless-auto', 'only on a manual run']]})}
+    ${approval ? `<div class="be-row">${field('When to ask', approval.mode, v => { approval.mode = v }, {options: [['always', 'always'], ['unless-auto', 'only on a manual run'], ['trial', 'Trial · show recommendation and wait']]})}
       ${field('On “request changes”, go to', approval.onRework || '', v => { approval.onRework = orNull(v) }, {options: [['', 'no change requests'], ...stepsOf(model).map(s => [s.id, s.name || s.id])]})}</div>
+      ${approval.mode === 'trial' ? '<p class="metric-note">The current step runs. You see the proposed move and decide before the next step starts, even on automatic runs.</p>' : ''}
       ${field('Question', approval.question, v => { approval.question = orNull(v) }, {placeholder: 'empty: show the reports behind the outcome'})}` : ''}
     ${field('Delay before next step (seconds)', route.delaySeconds ?? '', v => { route.delaySeconds = v === '' ? null : Number(v) }, {type:'number', hint:'Optional, 1–86400 for a step on this board. No agent runs during the delay.'})}
     <details class="be-measure"><summary>Quality measurements</summary>

@@ -56,6 +56,67 @@ public sealed class RepolessBoardTests : IDisposable
         return boardDir;
     }
 
+    [Fact]
+    public async Task ReceiveRechecksTheBindingAndDeduplicatesOnDiskBeforeTakeover()
+    {
+        var ws = Workspaces.Create("Orchard " + Guid.NewGuid().ToString("N"));
+        var token = TestContext.Current.CancellationToken;
+        try
+        {
+            var root = WriteCustomBoard(ws, "farm", "none", ("count", "pack"), ("pack", "done"));
+            ConnectionStore.Read(ws).Save(new("Connection", "farm", new("Harvest", "azure-devops", "Work", Organization: "farm")), null);
+            ConnectionStore.Read(ws).SaveTrigger(new("Trigger", "delivery", new("Delivery", "polling", "farm", "5m")), null);
+            var file = Path.Combine(root, "board.yaml");
+            var before = File.ReadAllText(file);
+            File.WriteAllText(file, before.Replace("./steps/count.yaml, ./steps/pack.yaml", "./steps/count.yaml")
+                .Replace("  - name: Done", "  - name: Other\n    steps: [./steps/pack.yaml]\n    triggers: [{trigger: delivery}]\n  - name: Done"));
+            var input = new ReceiveSettings { Workspace = ws.Id, Board = "farm", Trigger = "delivery", Method = "pat" };
+            var read = new Kugg.Dashboard.ConnectionPreview(new HttpClient(new ReceivedItems()));
+            Task<string[]> Run() => ReceiveCommand.ReadAsync(input, "fake-secret", read, DateTimeOffset.UtcNow, token);
+            var state = CardStore.Runtime(ws.Folder, "farm").Board;
+            Assert.Single(await Run());
+            Assert.Empty(state.Read().Jobs);
+            input.Accept = true;
+            await Task.WhenAll(Run(), Run());
+            await Run();
+            var job = Assert.Single(state.Read().Jobs);
+            Assert.Equal("pack", job.Stage);
+            Assert.True(job.AwaitingTakeover);
+            Assert.Equal("#42", job.Reference);
+            Assert.DoesNotContain("fake-secret", JsonSerializer.Serialize(job));
+            File.WriteAllText(file, before);
+            await Assert.ThrowsAsync<InvalidDataException>(Run);
+            Assert.Single(state.Read().Jobs);
+
+            input = new ReceiveSettings { Workspace = ws.Id, Board = "farm", Schedule = "fruit", Request = "Count pears", Accept = true };
+            var today = DateTimeOffset.UtcNow;
+            foreach (var date in new[] { today, today, today.AddDays(1) })
+                await ReceiveCommand.ReadAsync(input, "", read, date, token);
+            Assert.Equal(3, state.Read().Jobs.Count);
+            input = new ReceiveSettings { Workspace = ws.Id, Board = "farm", Event = "evt-442", Request = "Read labels", Accept = true };
+            Assert.Equal(await Run(), await Run());
+            input.Request = "Different instructions";
+            await Assert.ThrowsAsync<InvalidDataException>(Run);
+            Assert.Equal(4, state.Read().Jobs.Count);
+            input.Board = "../elsewhere";
+            await Assert.ThrowsAsync<InvalidDataException>(Run);
+            input = new ReceiveSettings { Workspace = ws.Id, Board = "farm", GitHub = "org/repo", Accept = true };
+            await Run();
+            await Run();
+            Assert.Equal("https://github.com/org/repo/issues/42", Assert.Single(state.Read().Jobs, j => j.Reference?.StartsWith("https") == true).Reference);
+        }
+        finally { TestWorkspace.DeleteWorkspace(ws); }
+    }
+
+    private sealed class ReceivedItems : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) {
+                Content = new StringContent(request.RequestUri!.Host == "api.github.com"
+                    ? """[{"number":42},{"number":11,"pull_request":{}}]""" : """{"workItems":[{"id":42},{"id":42}]}""")
+            });
+    }
+
     private static void WriteDisposableBoard(WorkspaceInfo workspace, string key, string repositoryMode, params (string Step, string To)[] steps)
     {
         var folder = WriteCustomBoard(workspace, key, repositoryMode, steps);
@@ -513,13 +574,34 @@ public sealed class RepolessBoardTests : IDisposable
     }
 
     [Fact]
+    public void TrialPausesBeforeTheRecommendedDestinationEvenOnAutomaticRuns()
+    {
+        var workspace = Workspaces.Create("Studio");
+        var dir = WriteCustomBoard(workspace, "canvas", "none", ("draw", "share"), ("share", "done"));
+        File.AppendAllText(Path.Combine(dir, "steps", "draw.yaml"), "    approval: {mode: trial, onRework: draw, question: Confirm?}\n");
+        var board = BoardDefinition.Load(dir);
+        var job = new Card { Id = "123", Title = "Sketch", Branch = "", Base = "", Stage = "draw", AutoBuild = true, Workflow = new() { Workspace = "canvas" } };
+        Workflow.FollowRoute(job, new(board, "canvas", new HashSet<string>()), board.Steps["draw"], new("completed", "Sketch attached"));
+        Assert.Equal(Stage.NeedsHuman, job.Stage);
+        Assert.Contains("Trial", job.Note);
+        Assert.Contains("share", job.Note);
+        Assert.Contains("Confirm?", job.Note);
+        Assert.Contains("Sketch attached", job.Note);
+        var saved = JsonSerializer.Deserialize<Card>(JsonSerializer.Serialize(job, BoardJson.Options), BoardJson.Options)!;
+        Assert.Equal("draw", saved.Progress.Rework);
+        Assert.Equal("share", saved.Progress.Destination);
+        Workflow.Enter(saved, board, "canvas", saved.Progress.Destination!);
+        Assert.Equal("share", saved.Stage);
+    }
+
+    [Fact]
     public async Task NamedResults_CollectWithoutAnAgentAndResumeOnlyTheConsumer()
     {
         var token = TestContext.Current.CancellationToken;
         var workspace = Workspaces.Create("Field notes");
         var dir = WriteCustomBoard(workspace, "garden", "none", ("gather-and-sort", "bundle"), ("bundle", "label"), ("label", "done"));
         var bundle = Path.Combine(dir, "steps", "bundle.yaml");
-        File.WriteAllText(bundle, File.ReadAllText(bundle).Replace("skill: worker", "id: binder\n    action: collect-reports") + "inputs: [gather-and-sort]\n");
+        File.WriteAllText(bundle, File.ReadAllText(bundle).Replace("skill: worker", "id: binder\n    action: collect-reports\n    output: Findings") + "inputs: [gather-and-sort]\n");
         File.AppendAllText(Path.Combine(dir, "steps", "label.yaml"), "inputs: [bundle]\n");
         var id = await Cards.CreateAsync(new(workspace.Folder, "garden", "Label plants") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
         var store = CardStore.Runtime(workspace.Folder, "garden");
@@ -535,6 +617,7 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.Equal(0, await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token));
         Assert.Equal("done", store.Board.Find(id)!.Stage);
         Assert.Equal(4, prompts.Count);
+        Assert.Equal("Findings", Assert.Single(store.Board.Find(id)!.Steps, s => s.Step == "binder").WorkspaceRun!.ResultName);
         Assert.All(prompts.Skip(1), prompt =>
         {
             Assert.Contains("bundle", prompt);

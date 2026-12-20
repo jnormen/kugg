@@ -172,12 +172,19 @@ const FactoryTriggers = (() => {
     }
     const {id,spec} = selected.definition, connection = project(selected.definition)
     const linked = usedBy(id)
+    const published = linked.find(row=>!row.draft)
+    const method = connection.definition.spec.provider==='azure-devops' ? 'pat' : 'bearer'
     const fields = [['Connection',connectionName(connection.definition)],['Polling interval',spec.interval + ' · Not running'],
       ['Issue or work item type',spec.filter?.issueType || 'Any'],['Status or state',spec.filter?.status || 'Any'],
       ['Label or tag',spec.filter?.label || 'Any']]
     panel.innerHTML = `<small>${esc(providerName(connection.definition.spec.provider))} · ${state(id)}</small>
         <h2>${esc(spec.name)}</h2>
         <p class="ag-caption">Preview matches manually. Kugg does not poll or create jobs automatically.</p>
+        ${published && catalog.canTest ? `<details><summary>Receive from a local terminal</summary>
+          <p>Pipe a ${method==='pat'?'personal access token':'bearer token'} on standard input. This command only previews matching IDs.</p>
+          <code class="lib-path" data-receive>kugg receive ${esc(activeWorkspace)} ${esc(published.board)} --trigger ${esc(id)} --method ${method}</code>
+          <p>Append <code>--accept</code> to queue matches once for manual takeover. Use your own scheduler to repeat.</p></details>` : ''}
+
         <div class="ag-actions">
           ${catalog.canTest ? '<button class="btn primary" data-preview>Preview matches</button>' : '<small>Preview on a local Kugg server.</small>'}
           <button class="btn" data-edit>Edit</button><button class="btn" data-yaml>YAML</button>
@@ -188,7 +195,7 @@ const FactoryTriggers = (() => {
         <h3>Workspace file</h3><small>ID · ${esc(id)}</small><code class="lib-path">${esc(selected.path)}</code>
     `
     if (!linked.length) find('[data-link-column]').onclick = () => chooseReceiver(selected.definition)
-    if (catalog.canTest) find('[data-preview]').onclick = () => test(connection,{connection:spec.connection,...spec.filter})
+    if (catalog.canTest) find('[data-preview]').onclick = () => test(connection,{connection:spec.connection,...spec.filter},true)
     find('[data-edit]').onclick = () => editTrigger(catalog,selected,refresh)
     find('[data-yaml]').onclick = () => editTrigger(catalog,selected,refresh,{code:true})
     find('[data-delete-trigger]').onclick = e => once(e.currentTarget, async () => {

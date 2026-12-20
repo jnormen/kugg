@@ -241,6 +241,7 @@ internal sealed partial class BoardDefinition
                     Check(producer is { Disabled: false } && producer != step && inputs.Add(source!),
                         $"Invalid input '{source}' on '{step.Id}'. Choose a result from another enabled step once.");
                 }
+                Actions.StepActions.ValidateInputs(step, outputs);
             }
             return outputs;
         }
@@ -305,7 +306,7 @@ internal sealed partial class BoardDefinition
                 Check(route.Outcome == Completed ? step.Routes.Count == 1 && route.When == null : !string.IsNullOrWhiteSpace(route.When), $"Invalid outcome description in {path}.");
                 Check(route.DelaySeconds == null || route.DelaySeconds is >= 1 and <= 86400,
                     $"delaySeconds requires 1 to 86400 seconds in {path}.");
-                Check(route.Approval?.Mode is null or "always" or "unless-auto", $"Invalid approval mode in {path}.");
+                Check(route.Approval?.Mode is null or "always" or "trial" or "unless-auto", $"Invalid approval mode in {path}.");
                 if (route.Measurement is { } measurement)
                 {
                     Check(measurement.Result is null or "passed" or "failed" or "neutral" or "unknown",

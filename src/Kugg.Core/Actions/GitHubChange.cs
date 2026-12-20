@@ -15,15 +15,48 @@ internal static class GitHubChange
     internal static Task<string> DeliverAsync(StepDelivery.MemberTask task, List<StepDelivery.Input> inputs,
         ProcessRunner processes, Func<CancellationToken, Task>? authorize, CancellationToken token)
     {
-        if (!task.Step.ExclusiveTarget || inputs is not [var change, var decision] ||
+        if (!task.Step.ExclusiveTarget || inputs is not [var change, var decision, ..] || inputs.Count > 3 ||
             change.Name == null || decision.Name == null || decision.Visit <= change.Visit ||
-            task.Definition.Steps[change.Step].Agents.Single().Action != "github-open-change" ||
+            task.Definition.Steps[change.Step].Agents.Single().Action is not ("github-open-change" or "github-open-checked-change") ||
+            (task.Definition.Steps[change.Step].Agents.Single().Action == "github-open-checked-change" && change.Report.Outcome != "PASSED") ||
             task.Definition.Steps[decision.Step] is not { Agents: [var reviewer] } ||
             reviewer.Action != null || !StepDelivery.IsReadOnly(reviewer) ||
             !task.Definition.Steps[decision.Step].Inputs.Contains("result:" + change.Name) ||
             decision.Report.Outcome != "PASS")
             throw new InvalidOperationException("Require exclusive target, the PR result and a later independent PASS on that result.");
+        // The third input opts into evidence on both sides of the review. Older two-input boards keep their contract.
+        if (inputs is [_, _, var build])
+        {
+            var ids = task.Job.CardFields?.SelectMany(f => f.Scenarios ?? []).Select(s => s.Id).ToArray() ?? [];
+            if (build.Name == null || build.Report.Outcome != "PASS" || build.Visit >= change.Visit ||
+                !task.Definition.Steps[decision.Step].Inputs.Contains("result:" + build.Name) ||
+                task.Job.PublishedHead is not { } sha ||
+                !Proves(build.Report.Text, "Build", sha, ids) || !Proves(decision.Report.Text, "Review", sha, ids))
+                throw new InvalidOperationException("Require passing Build and Review evidence for every agreed criterion on the published revision.");
+        }
         return RunAsync(task.Job, processes, authorize, token, (change.Report.Text, decision.Report.Text));
+    }
+
+    internal static bool Proves(string text, string role, string sha, string[] ids)
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        var reading = false;
+        var seen = false;
+        foreach (var line in text.Split('\n', StringSplitOptions.TrimEntries))
+        {
+            if (line.StartsWith("## ", StringComparison.Ordinal))
+            {
+                if (line.StartsWith($"## {role} evidence ", StringComparison.Ordinal) && seen) return false;
+                reading = line == $"## {role} evidence {sha}";
+                seen |= reading;
+            }
+            if (!reading || !line.StartsWith('|')) continue;
+            var cells = line.Trim('|').Split('|', 3, StringSplitOptions.TrimEntries);
+            if (!cells[0].StartsWith("AC-", StringComparison.OrdinalIgnoreCase)) continue;
+            if (cells.Length != 3 || !found.Add(cells[0]) || !cells[1].Equals("pass", StringComparison.OrdinalIgnoreCase)
+                || !cells[2].Any(c => c != '|' && !char.IsWhiteSpace(c))) return false;
+        }
+        return ids.Length > 0 && found.SetEquals(ids);
     }
 
     private static async Task<string> RunAsync(Card card, ProcessRunner processes, Func<CancellationToken, Task>? authorize,
@@ -49,6 +82,22 @@ internal static class GitHubChange
             throw new InvalidOperationException("Expected a clean checkout of this card's published branch and origin.");
         var target = await Read($"rev-parse refs/remotes/origin/{card.Base}");
 
+        var Api = Client(processes, token);
+        var source = new Source(card.Repo, card.Branch, card.Base, card.PublishedHead, target);
+        if (approval is { } proof)
+            return await MergeAsync(source, proof.Receipt, proof.Decision, Api, () => authorize(token));
+        var refs = (await Read($"ls-remote --refs origin refs/heads/{card.Branch} refs/heads/{card.Base}")).Split('\n', StringSplitOptions.TrimEntries);
+        if (!refs.Contains($"{card.PublishedHead}\trefs/heads/{card.Branch}") || !refs.Contains($"{target}\trefs/heads/{card.Base}"))
+            throw new InvalidOperationException("Source or target changed. Refresh the checkout and verify again.");
+        var receipt = await ReconcileAsync(source, Api, () => authorize(token));
+        var evidence = await GitHubChecks.ObserveAsync(source.Repository["github.com/".Length..], source.Base, source.Head, Api, token);
+        var result = System.Text.Json.Nodes.JsonNode.Parse(receipt)!;
+        result["ci"] = JsonSerializer.SerializeToNode(evidence, JsonSerializerOptions.Web);
+        return result.ToJsonString();
+    }
+
+    internal static Func<string, Task<string>> Client(ProcessRunner processes, CancellationToken token)
+    {
         async Task<string> Api(string args)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -58,13 +107,7 @@ internal static class GitHubChange
             return response.Succeeded ? response.Output :
                 throw new IOException("GitHub request failed. Check gh access and the branch, then resume to check for an existing change.");
         }
-        var source = new Source(card.Repo, card.Branch, card.Base, card.PublishedHead, target);
-        if (approval is { } proof)
-            return await MergeAsync(source, proof.Receipt, proof.Decision, Api, () => authorize(token));
-        var refs = (await Read($"ls-remote --refs origin refs/heads/{card.Branch} refs/heads/{card.Base}")).Split('\n', StringSplitOptions.TrimEntries);
-        if (!refs.Contains($"{card.PublishedHead}\trefs/heads/{card.Branch}") || !refs.Contains($"{target}\trefs/heads/{card.Base}"))
-            throw new InvalidOperationException("Source or target changed. Refresh the checkout and verify again.");
-        return await ReconcileAsync(source, Api, () => authorize(token));
+        return Api;
     }
 
     internal static async Task<string> MergeAsync(Source source, string receipt, string decision,
@@ -105,9 +148,13 @@ internal static class GitHubChange
                 throw new InvalidOperationException("The PR is blocked or changed. Check policy and review the current revisions.");
 
             // GitHub conditions the write on the head only. Require the host to reject stale branches.
-            var checks = JsonElement.Parse(await api($"repos/{name}/branches/{Uri.EscapeDataString(source.Base)}/protection/required_status_checks"));
+            var checks = JsonElement.Parse(await api(GitHubChecks.Protection(name, source.Base)));
             if (checks.GetProperty("strict").ValueKind != JsonValueKind.True)
                 throw new InvalidOperationException("Require up-to-date branches before automatic merge.");
+            var evidence = await GitHubChecks.ReadAsync(name, source.Head, checks, api);
+            if (evidence.Outcome != "PASSED")
+                throw new InvalidOperationException($"Required GitHub checks for {source.Head} are {evidence.Outcome}. " +
+                    (evidence.Reason ?? string.Join(", ", evidence.Checks.Where(c => c.State != "success").Select(c => c.Name))));
             await authorize();
             await api($"{endpoint}/merge --method PUT -f sha={source.Head} -f merge_method=merge");
             current = await ReadAsync();
@@ -121,14 +168,14 @@ internal static class GitHubChange
         var parents = commit.GetProperty("parents").EnumerateArray().Select(p => p.GetProperty("sha").GetString());
         if (commit.GetProperty("sha").GetString() != sha || !parents.SequenceEqual([target, source.Head]))
             throw new InvalidOperationException("The merge commit does not match the reviewed pair.");
-        return JsonSerializer.Serialize(new { number, url = opened.GetProperty("url"), merged = sha });
+        return JsonSerializer.Serialize(new { number, url = opened.GetProperty("url"), source.Repository, source.Base, merged = sha, previous = target });
     }
 
     private static bool Matches(JsonElement side, string name, string branch, string? sha) =>
         string.Equals(side.GetProperty("repo").GetProperty("full_name").GetString(), name, StringComparison.OrdinalIgnoreCase) &&
         side.GetProperty("ref").GetString() == branch && (sha == null || side.GetProperty("sha").GetString() == sha);
 
-    private static bool SafeName(string name) => name.Length > 0 && !name.StartsWith('-') &&
+    internal static bool SafeName(string name) => name.Length > 0 && !name.StartsWith('-') &&
         !name.Contains("..", StringComparison.Ordinal) && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '/');
 
     internal static async Task<string> ReconcileAsync(Source source, Func<string, Task<string>> api, Func<Task> authorize)

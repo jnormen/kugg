@@ -92,6 +92,7 @@ spec:
   agents:
     - id: builder
       skill: workflow/build
+      output: Build evidence
       skills: [workflow/test-checks, workflow/mutation-check, workflow/git-commit, workflow/refresh-branch, workflow/resolve-merge-conflict, docs/documentation-workflow, docs/suggest-doc-modules, guidelines/ai-native-code, guidelines/add-feature, guidelines/add-endpoint, guidelines/add-mcp-tool, guidelines/add-test, guidelines/snapshot-testing, guidelines/project-stack, review/ui-review, review/ux-review, review/observability-review, docs/to-adr]
   routes:
     - outcome: FAIL
@@ -108,19 +109,41 @@ board: github-factory
 id: pr
 spec:
   id: pr
-  name: Open or reuse PR
+  name: Open PR & check CI
   repository: required
   publication: origin
   retainBranch: true
   agents:
     - id: publish
-      action: github-open-change
+      action: github-open-checked-change
       output: Pull request
       format: object
   routes:
-    - outcome: completed
-      measurement: { result: neutral }
+    - outcome: PASSED
+      when: All required checks passed on the published revision.
+      measurement: { result: passed }
       to: review
+    - outcome: PENDING
+      when: Required checks are queued, missing or running.
+      measurement: { result: neutral }
+      delaySeconds: 300
+      to: pr
+    - outcome: FAILED
+      when: A required check failed.
+      measurement: { result: failed }
+      to: pr
+      approval:
+        mode: always
+        question: CI failed. Check again after a repair outside this branch or request changes from the builder?
+        onRework: build
+    - outcome: UNKNOWN
+      when: The required check profile or its results could not be verified.
+      measurement: { result: neutral }
+      to: pr
+      approval:
+        mode: always
+        question: Required checks could not be verified. Check again after confirming branch protection and access?
+        onRework: build
 ---
 kind: Step
 board: github-factory
@@ -130,7 +153,7 @@ spec:
   name: Independent review
   retainBranch: true
   exclusiveTarget: true
-  inputs: ["result:Pull request"]
+  inputs: ["result:Pull request", "result:Build evidence"]
   instructions: ./instructions/decision.md
   agents:
     - id: reviewer
@@ -171,10 +194,12 @@ spec:
   repository: required
   publication: origin
   retainBranch: true
-  inputs: ["result:Pull request", "result:Decision"]
+  inputs: ["result:Pull request", "result:Decision", "result:Build evidence"]
   agents:
     - id: merge
       action: github-merge-change
+      output: Verified merge
+      format: object
   routes:
     - outcome: completed
       measurement: { result: passed, delivery: delivered }
@@ -193,21 +218,24 @@ kind: File
 board: github-factory
 id: instructions/implement.md
 spec: |
-  Use the same branch for all revisions. For behaviour changes observe a failing test first, implement, then simplify with green tests.
+  Implement the agreement in {{job_dir}}/spec.md on the same branch through rework. Use test-first development for behaviour changes.
   For wording or documentation, verify the requested text, links and examples directly. Update the affected documentation before final checks.
   On corrections preserve the original baseline and regression test. Apply branch updates only when required, on the card branch. Use the assigned conflict guidance and ASK before guessing.
   Follow the test-checks procedure including protected paths, required suites, secrets and revision checks. Include targeted mutation checks for elevated risk. Keep supporting procedures within this assignment.
   For approved UX compare the actual journey, layouts, accessibility and errors against the approved design.
-  Record the final full commit ID, commands, results, red and green evidence, any gaps and an evidence table for every criterion. Report FAIL for a failed check and PASS only with complete evidence. ASK for external blockers. Never push or merge the target here.
+  Record applicable architecture decisions as ADRs. Commit with workflow/git-commit and leave a clean checkout. Never push or merge the target here.
+  Include the full final commit and verification for each criterion in your report. ASK for external blockers.
+  Use the heading "## Build evidence <full source SHA>" and a table with columns | AC | Result | Evidence |. Include exactly one row per agreed ID, for example | AC-1 | pass | observed result |. Use pass, fail or unverified. Only PASS with complete proof.
 ---
 kind: File
 board: github-factory
 id: instructions/decision.md
 spec: |
-  Verify the PR receipt against live state. For local delivery require the recorded branch and both revisions.
-  After deriving independent checks, verify the supplied test evidence. If the receipt contains only PR metadata, read the latest build report under {{job_dir}}/visit-*/builder.md. Require PASS and proof for the exact revision.
+  Use {{job_dir}}/spec.md and the agreed criteria. Verify the Pull request result against live state. For local delivery require the recorded branch and both revisions.
+  After deriving independent checks, inspect Build evidence when supplied separately, otherwise the verification in Pull request. Require successful checks for the exact revision. Treat the ci snapshot as a dated observation. Verify required checks on the live revision before approval. Keep reported claims separate from machine results. Reuse matching results only where project policy permits. Never replace independent checks with a prior verdict.
   Apply the assigned repository-health procedure to the full repository. Require an exact 10/10 including existing debt. Use a separate report alongside your decision and include its evidence. Missing or misleading documentation needs CHANGES.
   Apply the hosted decision rules in {{skill:workflow/pr-approve}}/hosted.md to hosted changes. Only read provider data. Use ASK when a human request or reply must be sent.
   Require human approval for critical risk, payment changes, migrations, schema, external contracts, CI/CD, infrastructure, new dependencies, weakened tests, risky mutation gaps or over 400 non-test and non-doc lines. Owner answers cannot replace required PR reviews.
-  Choose CHANGES for corrections or stale revisions requiring revalidation. Use WAITING only for confirmed pending requirements. Use OWNER_APPROVAL_REQUIRED for missing risk approval. ASK about uncertain evidence.
+  ASK about uncertain evidence.
+  Include "## Review evidence <full source SHA>" and a table with columns | AC | Result | Evidence |. Give exactly one row per agreed ID, for example | AC-1 | pass | independent observation |. Use pass, fail or unverified. Only PASS with complete proof.
   Only on PASS begin your report with exactly "Approved: <source SHA> <target SHA>" using both full lowercase commit IDs, followed by the supporting evidence.

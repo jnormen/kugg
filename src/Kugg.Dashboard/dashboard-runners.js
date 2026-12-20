@@ -210,6 +210,14 @@ const FactoryRunners = (() => {
       ${waiting?`<small>${match} · Queued ${since(task.offered)} ago</small>`:''}</div>`
   }
 
+  function capacity(runners) {
+    const online = runners.filter(r=>r.online)
+    if (!online.length) return 'No runners online'
+    if (online.some(r=>!Number.isFinite(r.capacity))) return 'Capacity unknown'
+    const free = online.reduce((sum,r)=>sum+Math.max(0,r.capacity-r.active),0)
+    return free+' free slot'+(free===1?'':'s')
+  }
+
   function machines({runners,waiting=[]}) {
     const online=runners.filter(r=>r.online).length
     const active=runners.reduce((n,r)=>n+r.active,0)
@@ -221,13 +229,13 @@ const FactoryRunners = (() => {
         const state=!r.online?'Offline':r.active?'Running':'Online'
         return `<article><div><strong>${esc(r.name)}</strong>
           <small>${role(r)}</small>
-          <small>${esc(tools(r))}${r.skillOpt?' · SkillOpt':''}</small></div>
+          <small>${esc(tools(r))}${r.skillOpt?' · SkillOpt':''}</small>${support(r)}</div>
           <div><span class="ag-status ${!r.online?'stopped':r.active?'running':'completed'}">${state}</span>
             <small>${r.polling?'Polling for work':'Last seen '+since(r.lastSeen)+' ago'}</small>
             <small>${r.capacity?r.active+' / '+r.capacity+' slots in use':r.active+' active'}${recovery(r)}</small></div>
           <div>${r.tasks?.map(t=>runLine(t,false)).join('') || '<small>No active work</small>'}</div></article>`
       }).join('') || '<div class="ag-empty"><h2>No recent runners</h2><p>Open Kugg on the machine with your CLI or connect a team runner.</p></div>'}</section>
-      <p class="ag-caption">Work in this workspace · Refreshes every 5 seconds. A runner stays online for two minutes after last contact and disappears after ten minutes.</p>`
+      <p class="ag-caption">${capacity(runners)} across online runners · Availability also depends on CLI, repository and access. Work in this workspace · Refreshes every 5 seconds. A runner stays online for two minutes after last contact and disappears after ten minutes.</p>`
   }
 
   function render() {
@@ -256,5 +264,5 @@ const FactoryRunners = (() => {
     refresh()
   }
 
-  return {control, updateCard, contactDeadline, offer, cliButton, showCommand, render, leave}
+  return {get, capacity, control, updateCard, contactDeadline, offer, cliButton, showCommand, render, leave}
 })()

@@ -42,7 +42,7 @@ const FactoryConnections = (() => {
     return {d, find, run}
   }
 
-  function test(item, rule) {
+  function test(item, rule, offerDraft = false) {
     const spec = item.definition.spec, jira = spec.provider === 'jira'
     const methods = jira ? [['service-account','OAuth 2.0 · Service account'],['bearer','OAuth access token']]
       : [['pat','Personal access token (PAT)'],['bearer','Microsoft Entra access token']]
@@ -72,6 +72,27 @@ const FactoryConnections = (() => {
       secret.value = ''
       const {matches} = await pending
       result.textContent = matches.length ? 'Read succeeded · ' + matches.join(' · ') : 'Read succeeded. No visible items match.'
+      if (offerDraft && !signal.aborted) {
+        for (const id of new Set(matches)) {
+          if (!/^[a-z0-9._:/#@+~-]{1,200}$/i.test(id)) continue
+          const draft = document.createElement('button')
+          draft.type = 'button'
+          draft.className = 'btn'
+          draft.textContent = 'Draft card for '+id
+          draft.onclick = () => {
+            const form = $('composer')
+            if (form.elements.request.value.trim() || form.elements.reference.value.trim()) {
+              find('[role=alert]').textContent = 'Finish your current draft in Jobs first.'
+              return
+            }
+            d.close()
+            form.elements.reference.value = id
+            form.elements.auto.checked = false
+            newCardFrom()
+          }
+          result.append(document.createElement('br'),draft)
+        }
+      }
       find('[data-cancel]').innerHTML = buttonLabel('close','Close')
     }
   }

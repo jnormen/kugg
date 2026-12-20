@@ -78,6 +78,10 @@ For **GitHub Factory**, separately authorize automatic merge by setting `KUGG_GI
 
 The merge action checks the read-only reviewer's PASS for the same PR result and both commit IDs. GitHub conditions the merge on the head SHA. Strict protection must keep the branch current. The action reads the resulting commit and verifies both parents, including on retry.
 
+**Check GitHub CI** reads the target branch's required contexts and the check runs and commit statuses for the exact recorded revision. It uses the repository permission of the selected PR or merge action. Missing results wait. Unreadable protection, duplicate results, changed providers, incomplete pages or an unrecognised state cannot pass. GitHub Factory selects **GitHub PR with required checks** to do this before Review without adding a separate step. The reader accepts up to 100 check runs and 100 statuses. A failed post-merge check compares the same named check and identified provider on the prior target when available. A newly failing check is a reason to investigate. The comparison never authorizes a revert.
+
+On the **Runners** page, available slots count online machines with reported capacity. An idle slot may be ineligible for a particular assignment. The oldest eligible assignment gets the slot. The card's Runs tab shows the requested model source when recorded. An owner choice comes first, then the member list, the step list or the card's starting model. The adapter can report the actual model separately.
+
 Choose **GitHub Factory** for the complete flow. On your own board choose **Add step → Open or reuse GitHub PR** after checks. Connect the incoming route. On the reviewer choose **Use result from → Pull request** and connect the route from the action. The action requires a clean checkout and a matching published branch on origin. It cannot grant permissions or bypass required checks. A push can happen before the PR step. Review and merge are separate decisions. See [GitHub Factory](workspace.md#github-factory).
 
 ## Encrypted worktree recovery

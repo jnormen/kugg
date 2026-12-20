@@ -4,7 +4,7 @@ An independent reviewer checks the actual result against the request, each accep
 
 ## What it uses
 
-The request, specification, owner decisions, published change or local branch, current source and target commits, and required evidence.
+Use the supplied agreement regardless of its file name. The inputs include the request, criteria, owner decisions, published change or local branch, current source and target commits, and required evidence.
 
 ## How it works
 

@@ -7,6 +7,166 @@ namespace Kugg.Browser.Tests;
 public sealed class WorkspaceNavigationTests(BrowserFixture browser)
 {
     [Theory]
+    [InlineData(390)]
+    [InlineData(1360)]
+    public async Task QuickAccessOpensInboxHealthAndDestinations(int width)
+    {
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-jobs");
+        await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
+        Assert.Equal(1, await page.Locator("#quick-open").CountAsync());
+        await page.Locator("#quick-open").ClickAsync();
+        var search = page.Locator("#quick-query");
+        await Expect(search).ToBeFocusedAsync();
+        await search.FillAsync("no match xyzzy");
+        await Expect(page.Locator("#quick-access")).ToContainTextAsync("No matches");
+        await search.FillAsync("activity");
+        await search.PressAsync("Enter");
+        await Expect(page.Locator("#quick-title")).ToHaveTextAsync("Activity");
+        await page.Keyboard.PressAsync("Escape");
+        await page.Keyboard.PressAsync("Control+k");
+        await search.FillAsync("inbox");
+        await search.PressAsync("Enter");
+        await Expect(page.Locator("#quick-access")).ToContainTextAsync("Inbox");
+        await page.Keyboard.PressAsync("Escape");
+        await page.Keyboard.PressAsync("Control+k");
+        await search.FillAsync("health");
+        await search.PressAsync("Enter");
+        await Expect(page.Locator("#quick-access")).ToContainTextAsync("Health");
+        Assert.True(await page.Locator("#quick-access").EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth"));
+        await page.Keyboard.PressAsync("Escape");
+        await page.Keyboard.PressAsync("Meta+k");
+        await search.FillAsync("boards");
+        await search.PressAsync("Enter");
+        await Expect(page).ToHaveURLAsync(new Regex("#view-boards$"));
+        await Expect(page.Locator("#quick-access")).ToBeHiddenAsync();
+    }
+
+    [Fact]
+    public async Task FileReviewNotesArePrivateAndBoundToTheDisplayedDiff()
+    {
+        await using var context = await browser.NewContextAsync(390);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-jobs");
+        await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
+        await page.EvaluateAsync("""
+            () => {
+              const host = document.createElement('div')
+              document.body.prepend(host)
+              host.id='sample'
+              window.drawSample = key => host.innerHTML = changesHtml({files:parseDiff(demo.patch)}, 'test', key)
+              drawSample('job-A')
+            }
+            """);
+        var viewed = page.Locator("#sample [data-viewed]").First;
+        var note = page.Locator("#sample [data-review-note]").First;
+        Assert.True(await viewed.CountAsync() > 0);
+        await viewed.EvaluateAsync("el=>el.click()");
+        var lines = page.Locator("#sample [data-review-line]");
+        Assert.True(await lines.CountAsync() > 0);
+        await lines.First.EvaluateAsync("el=>el.click()");
+        await Expect(note).ToHaveValueAsync(new Regex(@"^(Old|New) line \d+"));
+        await note.FillAsync("Check <b>condition</b>");
+        await page.EvaluateAsync("drawSample('job-A')");
+        await Expect(viewed).ToBeCheckedAsync();
+        await Expect(note).ToHaveValueAsync("Check <b>condition</b>");
+        await page.EvaluateAsync("drawSample('other-revision')");
+        await Expect(viewed).Not.ToBeCheckedAsync();
+        await Expect(note).ToHaveValueAsync("");
+    }
+
+    [Fact]
+    public async Task MixedSpendKeepsZeroCreditsEstimatesAndUnknownSeparate()
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-jobs");
+        await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
+        var text = await page.EvaluateAsync<string>("""
+            () => spendBreakdown([{costUsd:0},{credits:30,knownCostUsd:0.3},{estimatedCostUsd:1.75},
+              {tokensReported:true,inputTokens:77},{},{tool:'tool',costUsd:0}])
+            """);
+        Assert.Contains("$0.0000 reported", text);
+        Assert.Contains("$0.3000 calculated", text);
+        Assert.Contains("$1.7500 estimated", text);
+        Assert.Contains("77 unpriced tokens", text);
+        Assert.Contains("1 unmetered", text);
+    }
+
+    [Fact]
+    public async Task WorkspaceHomeOffersSharedInboxAndActivity()
+    {
+        await using var context = await browser.NewContextAsync(390);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/");
+        await Expect(page.Locator(".ws-shortcuts").First).ToBeVisibleAsync();
+        await page.Locator("[data-home-inbox]").ClickAsync(new() { Timeout = 2500 });
+        await Expect(page.Locator("#quick-title")).ToHaveTextAsync("Inbox");
+        await page.Keyboard.PressAsync("Escape");
+        await page.Keyboard.PressAsync("Meta+k");
+        await Expect(page.Locator("#quick-list")).ToContainTextAsync("Activity");
+    }
+
+    [Fact]
+    public async Task TimeToFirstAgentOmitsReversedClocksAndDoesNotCountToolSteps()
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-jobs");
+        await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
+        var metric = await page.EvaluateAsync<string>("""
+            () => {
+              const row = allJobs().find(r=>r.job.ended)
+              const sample = seconds => ({...row,job:{...row.job,created:'2026-01-01T00:00:10Z',
+                steps:[{tool:'tool',started:'2026-01-01T00:00:11Z'},
+                  {tool:'one',started:'2026-01-01T00:00:'+seconds+'Z'}]}})
+              const el=document.createElement('div')
+              el.innerHTML = Quality.page([sample('41'),sample('04')])
+              return [...el.querySelectorAll('.metric')].find(t=>t.textContent.includes('Time to first agent'))?.textContent || ''
+            }
+            """);
+        Assert.Contains("31s", metric);
+    }
+
+    [Fact]
+    public async Task PriceSimulationOnlyUsesCompleteUnpricedSingleModelAttempts()
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-jobs");
+        await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
+        var text = await page.EvaluateAsync<string>("""
+            () => {
+              const run = {tool:'one',models:['x'],tokensReported:true,inputTokens:1000000,outputTokens:500000,
+                cacheReadTokens:200000,cacheWriteTokens:100000,durationMs:1800000}
+              const runs = [run,...[{tool:'two'},{models:['x','y']},{costUsd:0},{tokensReported:false},{estimatedCostUsd:5}]
+                .map(p=>({...run,...p}))]
+              return priceScenario(runs,'one','x',[2,10,1,3],4)
+            }
+            """);
+        Assert.Contains("$7.5000", text);
+        Assert.Contains("1 of 4", text);
+        Assert.Contains("$8.0000", text);
+        await page.EvaluateAsync("""
+            () => document.body.insertAdjacentHTML('beforeend',spendingDetail([],[
+              {tool:'one',models:['x'],tokensReported:true,inputTokens:1000000,outputTokens:500000,
+               cacheReadTokens:200000,cacheWriteTokens:100000,durationMs:1800000}]))
+            """);
+        await page.Locator("[data-scenario]").Last.ClickAsync();
+        var dialog = page.Locator("dialog.price-scenario");
+        var fields = await dialog.Locator("input").AllAsync();
+        int n = 0;
+        foreach (var value in new[] { "2", "10", "1", "3", "4" }) await fields[n++].FillAsync(value);
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Estimate" }).ClickAsync();
+        await Expect(dialog.Locator("output")).ToContainTextAsync("$7.5000");
+        await fields[0].FillAsync("0");
+        await Expect(dialog.Locator("output")).ToBeEmptyAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(dialog).ToHaveCountAsync(0);
+    }
+
+    [Theory]
     [InlineData(390, "Jobs")]
     [InlineData(1440, "Boards")]
     public async Task WorkspaceShortcutsUseTheLabelColourAndOpenTheirDestination(int width, string destination)

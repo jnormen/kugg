@@ -26,10 +26,10 @@ const RouteSimulation = (() => {
       const key = board + '/' + step.id
       if (!step.disabled) decisions.set(key, (decisions.get(key) || 0) + 1)
       const {to, approval} = route
-      if (to === 'needs-human' || repeated || (approval && (approval.mode === 'always' || !automatic))) {
+      if (to === 'needs-human' || repeated || (approval && (approval.mode !== 'unless-auto' || !automatic))) {
         skipping.clear()
         return {from:step.id, to:to === 'needs-human' ? step.id : to, rework:approval?.onRework,
-          question:approval?.question || (repeated ? 'Continue to a previously visited board?' : 'A demo agent asks: which evidence should I use to continue?')}
+          question:approval?.mode === 'trial' ? `Trial · ${step.name} returned ${route.outcome}. Continue to ${to}? ${approval.question || ''}` : approval?.question || (repeated ? 'Continue to a previously visited board?' : 'A demo agent asks: which evidence should I use to continue?')}
       }
       if (next?.askAfterVisits && !next.disabled && decisions.get(board + '/' + next.id) >= next.askAfterVisits) {
         skipping.clear()

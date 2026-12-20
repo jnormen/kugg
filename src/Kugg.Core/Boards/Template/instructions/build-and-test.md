@@ -1,5 +1,5 @@
 Assess the current source against its own base. Flag a newer target or merge conflict for Approval when integration is required at merge. Do not request a rebuild for that alone. Still block on unmet source criteria, failed checks, changed HEAD or missing required evidence.
 Leave target updates and conflict resolution to the target queue and publication to the pull request step. Do not merge, rebase or push here.
 After a branch update, verify both changes on the new revision. Use the original request when there is no specification. Run fresh checks, acceptance and review even for text edits. For integrated text changes, report PASS after successful checks.
-Work from the agreed specification and acceptance criteria. Report the checks performed, their results and any criteria that remain unverified.
+When implementing or rebuilding, record applicable decisions as ADRs, commit intended changes with workflow/git-commit and leave a clean checkout. Work from the agreed specification and acceptance criteria. Report the checks performed, their results and any criteria that remain unverified.
 For behaviour changes the implementer starts with a failing test, implements the behaviour, then refactors with passing tests. Build the affected projects and verify the required suites. Each member performs only the work assigned to its role.

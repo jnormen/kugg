@@ -65,6 +65,9 @@ static CommandApp BuildApp()
         cfg.AddCommand<CheckoutCommand>("checkout")
             .WithDescription("Show the current checkout for /factory as JSON, optionally registering it for the personal runner.");
 
+        cfg.AddCommand<ReceiveCommand>("receive")
+            .WithDescription("Preview external references or queue them locally for manual takeover with --accept.");
+
         cfg.AddCommand<LintCommand>("lint")
             .WithDescription("Check a workspace, a repository with .kugg/workspaces or a standalone agent locally.")
             .WithExample("lint", "./.kugg/workspaces/support");

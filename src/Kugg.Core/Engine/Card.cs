@@ -3,13 +3,17 @@ using System.Text.Json.Serialization;
 
 namespace Kugg.Engine;
 
+/// <summary>Durable deduplication within the originating board, independent of subsequent edits.</summary>
+public sealed record IntakeReceipt(string Key, string RequestHash);
+
 /// <summary>One line of the job's timeline.</summary>
 public sealed record JobEvent(DateTimeOffset At, string Text,
     string? Workspace = null, string? StepId = null, string? Outcome = null, string? Destination = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Comparison = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Delayed = false);
 public sealed record CardInteraction(DateTimeOffset At, string Action, string? Actor, int? Visit = null);
-public sealed record StepVisit(int Visit, string StepId, string StepName, string? Icon, bool Parallel, string? Workspace = null);
+public sealed record StepVisit(int Visit, string StepId, string StepName, string? Icon, bool Parallel, string? Workspace = null,
+    string? ResultName = null);
 public sealed record ToolSignal(long Sequence, DateTimeOffset At, string Tool, string? Path, bool BoardFile = false);
 
 /// <summary>The process running a job, so <c>resume</c> can tell a live job from an orphaned one.</summary>
@@ -129,8 +133,9 @@ public sealed class Card
     /// <summary>Set while the card waits for its repository: the step it starts at once one is chosen.</summary>
     public string? AwaitingRepositoryAt { get; set; }
 
-    /// <summary>The trigger the card came in by: <c>mcp</c>, <c>cli</c> or <c>dashboard</c>.</summary>
+    /// <summary>The entry source, including a published trigger for local imports.</summary>
     public string? Source { get; set; }
+    public IntakeReceipt? Intake { get; init; }
 
     /// <summary>The CLI reported at creation, independent of later runner or owner changes.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

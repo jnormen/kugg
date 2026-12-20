@@ -67,6 +67,7 @@
 </dialog>
 <nav class="factory-rail" id="factory-rail" aria-label="Factory navigation">
   <div id="factory-links">
+    <button id="quick-open" type="button" aria-label="Search and commands" title="Search and commands (⌘ K / Ctrl K)" aria-haspopup="dialog"><span class="rail-tile"><i data-action-icon="search"></i></span><span class="rail-name">Search</span></button>
     <a href="#view-jobs" data-monitor="jobs" title="Jobs">Jobs</a>
     <a href="#view-boards" data-monitor="boards" title="Boards">Boards</a>
     <a href="#view-insights" data-monitor="insights" title="Insights">Insights</a>
@@ -85,6 +86,12 @@
     <button type="button" id="rail-slide" aria-controls="factory-links"><span class="rail-tile"></span><span class="rail-name"></span></button>
   </div>
 </nav>
+<dialog id="quick-access" aria-labelledby="quick-title">
+  <div class="quick-head"><label id="quick-title" for="quick-query">Search</label><button class="btn quiet" type="button" aria-label="Close search">Esc</button></div>
+  <input id="quick-query" type="search" autocomplete="off" placeholder="Jobs, boards, skills or commands" aria-controls="quick-list" role="combobox" aria-expanded="true" autofocus>
+  <div id="quick-list" role="listbox" aria-label="Results"></div>
+  <footer>↑ ↓ Navigate · Enter Open · Esc Close</footer>
+</dialog>
 <div class="board-strip">
   <div class="board-tools">
     <label class="board-search"><i data-action-icon="search"></i><span class="sr">Search cards</span>
@@ -150,6 +157,7 @@
       <label id="reply-repo-label" class="repo-select" hidden><span>Repository</span><select id="reply-repo"></select></label>
       <label for="reply-text">Your answer</label>
       <div class="reply-suggestions" id="reply-suggestions" hidden></div>
+      <button type="button" class="btn" hidden id="reply-notes">Include private review notes in this answer</button>
       <textarea id="reply-text" maxlength="12000" aria-describedby="reply-error"></textarea>
       <div id="reply-runner" hidden>
         <p id="runner-availability" class="note" role="status"></p>

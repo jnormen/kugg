@@ -89,7 +89,8 @@ internal sealed partial class InsightsTools(BoardIndex index)
         var credits = runs.Sum(s => s.Credits ?? 0m);
         var priced = agents.Count(s => s.KnownCostUsd != null);
         var premium = runs.Sum(r => r.PremiumRequests ?? 0m);
-        var closedCost = SumUsd(closed.SelectMany(row => row.Job.Steps));
+        var closedRuns = closed.SelectMany(row => row.Job.Steps).ToList();
+        var closedCost = closedRuns.Any(s => !IsToolRun(s) && s.KnownCostUsd == null) ? null : SumUsd(closedRuns);
         decimal? perFinished = closedCost != null && finished > 0 ? Math.Round(closedCost.Value / finished, 4) : null;
         return new(SumUsd(runs), credits > 0 ? credits : null, perFinished, priced, agents.Count - priced, premium > 0 ? premium : null);
     }

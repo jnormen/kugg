@@ -131,7 +131,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     /// <summary>Where a member of a step runs: the card's visit, the step and the board it is on.</summary>
     private static StepVisit MemberRun(Card job, StepDefinition step, StepMember member) =>
-        new(job.Progress.Visit, step.Id, step.Name, member.Icon, step.Execution == "parallel" && step.Agents.Count > 1, job.Progress.Board);
+        new(job.Progress.Visit, step.Id, step.Name, member.Icon, step.Execution == "parallel" && step.Agents.Count > 1, job.Progress.Board, member.Output);
 
     private static void MarkDelivered(Card job, string member, string outcome) => job.Progress.Activities[member] = outcome;
 
@@ -157,7 +157,10 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             var started = DateTimeOffset.UtcNow;
             var output = ConfinedFile.ResolveTarget(visit, member.Id + ".md")
                 ?? throw new InvalidOperationException($"Unsafe output path for '{action}'.");
-            AtomicFile.Write(output, await Actions.StepActions.ExecuteAsync(task, runner, AuthorizeAction, token));
+            var result = await Actions.StepActions.ExecuteAsync(task, runner, AuthorizeAction, token);
+            if (Chosen(step, result.Outcome) != result.Outcome)
+                throw new InvalidOperationException($"Unexpected action outcome for '{action}'.");
+            AtomicFile.Write(output, result.Text);
             var run = new StepRun
             {
                 AttemptId = Guid.NewGuid(), Step = member.Id, WorkspaceRun = MemberRun(job, step, member),
@@ -165,7 +168,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
                 Agent = action, Access = ReadOnlyAccess, DurationSource = "measured"
             };
             run.DurationMs = (long)(run.Ended.Value - started).TotalMilliseconds;
-            return await FinalizeAgentRunAsync(task, receipt, new(run, BoardDefinition.Completed, null, null), null);
+            return await FinalizeAgentRunAsync(task, receipt, new(run, result.Outcome, null, null), null);
         }
         var typeDefinition = ResolveFieldType(definition, job, step, member);
         var unfinishedWork = await UnfinishedWorkNoteAsync(task);
@@ -247,7 +250,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         {
             PrepareAttemptFiles(task.Output, keepReport);
             keepReport = false;
-            var (attempt, fields, deliveryError) = await AttemptAsync(task, prompt, models[modelIndex], type, mayRetry, token);
+            var (attempt, fields, deliveryError) = await AttemptAsync(task, prompt, models[modelIndex], modelIndex > 0, type, mayRetry, token);
             var diagnostic = RecordStartupDiagnostic(attempt, task.Output, models[modelIndex]);
             var action = DecideAttempt(attempt, new(deliveryError, diagnostic, modelIndex + 1 < models.Count, mayRetry));
             if (await TryCompleteAttemptAsync(action, task, new(models, modelIndex, attempt, fields, diagnostic)) is { } completed)
@@ -383,7 +386,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     /// <summary>Run the agent once on <paramref name="model"/>, and read what it left behind.</summary>
     private async Task<(AgentAttempt Attempt, List<CardFieldValue>? Fields, string? DeliveryError)> AttemptAsync(
-        MemberTask task, PreparedPrompt prompt, string? model, CardTypeDefinition? type, bool mayRetry, CancellationToken token)
+        MemberTask task, PreparedPrompt prompt, string? model, bool fallback, CardTypeDefinition? type, bool mayRetry, CancellationToken token)
     {
         var (definition, job, step, member, visit) = task;
         var output = task.Output;
@@ -400,6 +403,9 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         var config = ReadConfig();
         run.Tool = agent.Tool;
         run.RequestedModel = model;
+        var source = model == null ? "CLI default" : model == job.Progress.ChosenModel ? "owner" :
+            member.Models.Count > 0 ? "member" : step.Models.Count > 0 ? "step" : "card";
+        run.ModelSource = fallback ? source + " fallback" : source;
         await workspace.Board.UpdateJobAsync(job.Id, j =>
         {
             j.Running.TryAdd(member.Id, run.Started);

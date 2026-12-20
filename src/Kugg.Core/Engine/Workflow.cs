@@ -84,7 +84,7 @@ internal static class Workflow
     private static bool RequiresHumanResponse(Card job, RouteDefinition route, bool repeated)
     {
         var approval = route.Approval;
-        var needsAnswer = approval != null && (approval.Mode == "always" || !job.AutoBuild);
+        var needsAnswer = approval != null && (approval.Mode != "unless-auto" || !job.AutoBuild);
         return needsAnswer || repeated || route.To == Stage.NeedsHuman;
     }
 
@@ -107,7 +107,7 @@ internal static class Workflow
         if (scope.ToolStepQuestion != null && !repeated && destination == step.Id)
             question = scope.ToolStepQuestion(question, approval?.OnRework);
         Pause(job, new(step.Id, destination, approval?.OnRework, question, step.WaitingColumn(scope.Definition.Board)),
-            route.Measurement?.Question ?? (approval != null && (approval.Mode == "always" || !job.AutoBuild) ? "approval" : "unknown"));
+            route.Measurement?.Question ?? (approval != null && (approval.Mode != "unless-auto" || !job.AutoBuild) ? "approval" : "unknown"));
     }
 
     /// <summary>Put the card in <paramref name="next"/>: a step, or a state that ends it. A card bound
@@ -191,6 +191,9 @@ internal static class Workflow
     private static string WaitingQuestion(RoutePause pause, string destination)
     {
         var approvalQuestion = pause.Route.Approval?.Question;
+        if (pause.Route.Approval?.Mode == "trial")
+            approvalQuestion = ($"Trial · {pause.Step.Name} returned {pause.Decided.Outcome}. Continue to {destination}?" +
+                (approvalQuestion == null ? "" : "\n" + approvalQuestion));
         if (approvalQuestion != null)
             return string.IsNullOrWhiteSpace(pause.Decided.Message) ? approvalQuestion : approvalQuestion + "\n\n" + pause.Decided.Message;
         if (pause.Repeated) return $"This run already visited {destination}. Continue there again?";

@@ -188,6 +188,12 @@ public sealed class ContextViewTests(BrowserFixture browser)
         await Expect(dialog).ToContainTextAsync("Issue 45");
         await Expect(dialog.Locator("[data-copy-control]")).ToBeVisibleAsync();
         await Expect(dialog).ToContainTextAsync(new string('a', 40));
+        var plan = dialog.Locator("[data-revert-plan]");
+        Assert.Equal(1, await plan.CountAsync());
+        await plan.Locator("summary").ClickAsync();
+        await Expect(plan).ToContainTextAsync("Add a ninth item and expect nine.");
+        await Expect(plan).ToContainTextAsync("separate pull request");
+        await Expect(plan).ToContainTextAsync(new string('a', 40));
         await BrowserLayout.CheckAsync(page, "delivery follow-up", allSizes: true);
         await dialog.Locator("[data-dismiss]").ClickAsync();
         await Expect(page.Locator("[data-delivery-follow-up]")).ToContainTextAsync("1 confirmed");

@@ -18,6 +18,70 @@ public sealed class GitHubChangeTests
         });
 
     [Fact]
+    public void RequiredEvidenceRejectsMissingDuplicateOrStaleCriteria()
+    {
+        var report = $"## Review evidence {Head}\n| AC-1 | pass | observed |\n| AC-2 | pass | checked |";
+        bool Valid(string text) => GitHubChange.Proves(text, "Review", Head, ["AC-1", "AC-2"]);
+        Assert.True(Valid(report));
+        Assert.False(Valid(report.Replace(Head, Target)));
+        Assert.False(Valid(report.Replace("AC-2", "AC-3")));
+        Assert.False(Valid(report.Replace("checked", " ")));
+        Assert.False(Valid(report + "\n| AC-2 | fail | conflict |"));
+        Assert.False(Valid(report.Replace("pass", "fail")));
+        Assert.False(Valid(report + "\n" + report.Replace("pass", "fail")));
+        Assert.False(Valid(report.Replace("checked", " || ")));
+    }
+
+    [Fact]
+    public async Task OnlyAttributeNewFailuresWithAPassingBaselineFromTheSameProvider()
+    {
+        var api = (string path) => Task.FromResult(path.Contains("/protection/")
+            ? """{"checks":[{"context":"build","app_id":7}]}"""
+            : path.Contains("/check-runs")
+                ? JsonSerializer.Serialize(new { total_count = 1, check_runs = new[] {
+                    new { head_sha = Target, app = new { id = 7 }, name = "build", status = "completed", conclusion = "success" }
+                }})
+                : JsonSerializer.Serialize(new { sha = Target, total_count = 0, statuses = Array.Empty<string>() }));
+        var failed = new GitHubChecks.Evidence(Head, "FAILED", [new("build", 7, "failure")]);
+        var prior = await GitHubChecks.ObserveAsync("acme/demo", "main", Target, api, TestContext.Current.CancellationToken);
+        Assert.Contains("new failure", GitHubChecks.Compare(failed, prior));
+        Assert.Contains("unknown", GitHubChecks.Compare(
+            failed with { Checks = [new("build", null, "failure")] }, prior with { Checks = [new("build", null, "success")] }));
+        Assert.Contains("already failing", GitHubChecks.Compare(failed, failed with { Revision = Target }));
+        Assert.Contains("unknown", GitHubChecks.Compare(failed, prior with { Checks = [new("build", 9, "success")] }));
+        Assert.Equal("UNKNOWN", (await GitHubChecks.ObserveAsync("acme/demo", "main", Head, api, TestContext.Current.CancellationToken)).Outcome);
+    }
+
+    [Fact]
+    public async Task RequiredChecksNeverCreditMissingTruncatedOrForeignResults()
+    {
+        var profile = JsonElement.Parse("""{"contexts":["build"],"checks":[{"context":"build","app_id":7}]}""");
+        async Task<string> Verdict(int provider, string status, int count = 1)
+        {
+            var result = await GitHubChecks.ReadAsync("acme/demo", Head, profile, path =>
+                Task.FromResult(path.Contains("/check-runs")
+                    ? JsonSerializer.Serialize(new { total_count = count, check_runs = new[] {
+                        new { head_sha = Head, app = new { id = provider }, name = "build", status, conclusion = "success" }
+                    }})
+                    : JsonSerializer.Serialize(new { sha = Head, total_count = 0, statuses = Array.Empty<string>() })));
+            return result.Outcome;
+        }
+        Assert.Equal("PASSED", await Verdict(7, "completed"));
+        Assert.Equal("UNKNOWN", await Verdict(7, "completed", 2));
+        Assert.Equal("UNKNOWN", await Verdict(5, "completed"));
+        Assert.Equal("PENDING", await Verdict(7, "in_progress"));
+        Assert.Equal("UNKNOWN", await Verdict(7, "unrecognized"));
+        var duplicate = await GitHubChecks.ReadAsync("acme/demo", Head, profile, path =>
+        {
+            var entry = new { head_sha = Head, app = new { id = 7 }, name = "build", status = "completed", conclusion = "success" };
+            return Task.FromResult(path.Contains("/check-runs")
+                ? JsonSerializer.Serialize(new { total_count = 2, check_runs = new[] { entry, entry } })
+                : JsonSerializer.Serialize(new { sha = Head, total_count = 0, statuses = Array.Empty<string>() }));
+        });
+        Assert.Equal("UNKNOWN", duplicate.Outcome);
+    }
+
+    [Fact]
     public async Task MergeRequiresCurrentReviewAndReconcilesALostReply()
     {
         var opened = await GitHubChange.ReconcileAsync(Source, _ => Task.FromResult($"[{Response()}]"), () => Task.CompletedTask);
@@ -28,6 +92,7 @@ public sealed class GitHubChangeTests
         var leases = 0;
         var target = Target;
         var strict = false;
+        var ci = "failure";
         var parent = Target;
         Task<string> Api(string args)
         {
@@ -38,7 +103,12 @@ public sealed class GitHubChangeTests
                 writes++;
                 throw new IOException("lost reply");
             }
-            if (args.Contains("/protection/")) return Task.FromResult(JsonSerializer.Serialize(new { strict }));
+            if (args.Contains("/protection/")) return Task.FromResult(JsonSerializer.Serialize(new { strict, checks = new[] { new { context = "build", app_id = 7 } } }));
+            if (args.Contains("/check-runs"))
+                return Task.FromResult(JsonSerializer.Serialize(new { total_count = 1, check_runs = new[] {
+                    new { head_sha = Head, app = new { id = 7 }, name = "build", status = "completed", conclusion = ci }
+                }}));
+            if (args.Contains("/status?")) return Task.FromResult(JsonSerializer.Serialize(new { sha = Head, total_count = 0, statuses = Array.Empty<string>() }));
             if (args.Contains("/commits/"))
                 return Task.FromResult(JsonSerializer.Serialize(new { sha = merged, parents = new[] { new { sha = parent }, new { sha = Head } } }));
             var pr = Response(target: target, status: writes > 0 ? "closed" : "open");
@@ -56,6 +126,8 @@ public sealed class GitHubChangeTests
         state = "clean";
         await Assert.ThrowsAsync<InvalidOperationException>(() => Merge(decision));
         strict = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Merge(decision));
+        ci = "success";
         await Assert.ThrowsAsync<InvalidOperationException>(() => Merge(decision, Head));
         Assert.Equal(0, leases);
         Assert.Equal(0, writes);

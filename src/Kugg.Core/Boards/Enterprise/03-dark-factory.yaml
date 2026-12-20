@@ -38,6 +38,7 @@ spec:
   agents:
     - id: builder
       skill: workflow/build
+      output: Build evidence
       skills: [workflow/test-checks, workflow/mutation-check, workflow/git-commit, workflow/refresh-branch, workflow/resolve-merge-conflict, docs/documentation-workflow, docs/suggest-doc-modules, guidelines/ai-native-code, guidelines/add-feature, guidelines/add-endpoint, guidelines/add-mcp-tool, guidelines/add-test, guidelines/snapshot-testing, guidelines/project-stack, review/ui-review, review/ux-review, review/observability-review, docs/to-adr]
   routes:
     - outcome: FAIL
@@ -121,4 +122,4 @@ kind: File
 board: dark-factory
 id: instructions/identity.md
 spec: |
-  Record the exact source and target commits, base and branch, repository and PR identity or local equivalent. Carry verification results for the current revision, including bug fixes, into the report. Require the same change on rework.
+  Record the exact source and target commits, base and branch, repository and PR identity or local equivalent. Include the checks, outcomes, gaps and evidence for each criterion from the latest successful verification of this exact revision, including handoffs from Bug Factory. Identify its report. ASK for missing or stale proof. Require the same change on rework.

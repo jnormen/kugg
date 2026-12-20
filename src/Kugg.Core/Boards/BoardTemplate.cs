@@ -60,6 +60,13 @@ internal static class BoardTemplate
                 if (path is not ("columns/intake.yaml" or "steps/intake.yaml" or "instructions/intake.md" or "columns/approved.yaml"))
                     files.TryAdd(path, text);
         }
+        // Enterprise also receives verified fixes straight at PR. Its publication carries the proof.
+        var dark = Linked[Default];
+        const string reviewPath = "steps/review.yaml";
+        var review = BoardDefinition.Parse<StepDefinition>(Default, reviewPath, dark[reviewPath]);
+        review.Inputs.Remove("result:Build evidence");
+        dark[reviewPath] = BoardYamlWriter.Step(review);
+
         // Standalone specialists classify at their own intake. In Enterprise the same
         // fields are supplied by Orchestrator before the card crosses boards.
         foreach (var key in new[] { "bug-factory", "ux-factory" })

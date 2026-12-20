@@ -23,6 +23,7 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
                 {
                     new { name = "studio · c23df0", online = true, team = false, polling = true, recoveryEnabled = true,
                         clis = new[] { "codex", "claude" }, checkouts = 3, capacity = 8, active = finished ? 0 : 1, lastSeen = now,
+                        measurements = new { codex = new { tokens = true, turns = true } },
                         tasks = finished ? Array.Empty<object>() : [new { agent = "AI Optimization Review", cli = "codex" }] },
                     new { name = "worker-east · b7f832", online = true, team = true, polling = false, clis = new[] { "claude" },
                         active = 1, checkouts = 2, capacity = 1, lastSeen = now, tasks = new[] { new { card = "042-order-history",
@@ -41,6 +42,13 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
         await Expect(list).ToContainTextAsync("Weekly digest");
         await Expect(list).ToContainTextAsync("1 / 8 slots");
         await Expect(list).ToContainTextAsync("No matching runner online");
+        await Expect(list).ToContainTextAsync("codex can report tokens, turns");
+        await Expect(list).ToContainTextAsync("7 free slots");
+        await page.Keyboard.PressAsync("Control+k");
+        await page.Locator("#quick-query").FillAsync("health");
+        await page.Keyboard.PressAsync("Enter");
+        await Expect(page.Locator("#quick-access")).ToContainTextAsync("7 free slots", new() { Timeout = 2500 });
+        await page.Keyboard.PressAsync("Escape");
         await BrowserLayout.CheckAsync(page, "Runner overview");
         finished = true;
         await Expect(list).Not.ToContainTextAsync("Weekly digest", new() { Timeout = 12000 });

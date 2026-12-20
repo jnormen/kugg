@@ -84,12 +84,25 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await dialog.GetByText("Cancel").ClickAsync();
         await removeAction.ClickAsync();
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Remove action" }).ClickAsync();
+        await form.GetByRole(AriaRole.Button, new() { Name = "GitHub PR with required checks" }).ClickAsync();
+        await Assertions.Expect(resultName).ToHaveValueAsync("Pull request");
+        await Assertions.Expect(form.GetByLabel("Leads to")).ToHaveCountAsync(4);
+        await Assertions.Expect(form.Locator("[data-step-overview]")).ToContainTextAsync("PENDING");
+        await removeAction.ClickAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Remove action" }).ClickAsync();
         await form.GetByRole(AriaRole.Button, new() { Name = "Merge reviewed GitHub PR" }).ClickAsync();
         await Assertions.Expect(form).ToContainTextAsync("KUGG_GITHUB_MERGE_REPOSITORY");
         await Assertions.Expect(form.GetByLabel("Queue by target branch")).ToBeCheckedAsync();
         await removeAction.ClickAsync();
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Remove action" }).ClickAsync();
+        await form.GetByRole(AriaRole.Button, new() { Name = "Check GitHub CI" }).ClickAsync();
+        await Assertions.Expect(form.GetByLabel("Leads to")).ToHaveCountAsync(4);
+        await Assertions.Expect(form).ToContainTextAsync("Verified merge");
+        await Assertions.Expect(form.Locator("[data-step-overview]")).ToContainTextAsync("PENDING");
+        await removeAction.ClickAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Remove action" }).ClickAsync();
         await form.GetByRole(AriaRole.Button, new() { Name = "Combine reports" }).ClickAsync();
+        await Assertions.Expect(form.GetByLabel("Leads to")).ToHaveCountAsync(1);
         await form.GetByLabel("Name", new() { Exact = true }).FillAsync("Summary");
         await Assertions.Expect(form).ToContainTextAsync("Select at least one result");
         await Assertions.Expect(form.GetByRole(AriaRole.Heading, new() { Name = "Inputs" })).ToBeVisibleAsync();
@@ -114,6 +127,9 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         var approval = form.GetByLabel("Ask me before it moves on");
         await approval.CheckAsync();
         await Assertions.Expect(form.GetByLabel("When to ask")).ToHaveValueAsync("always");
+        await form.GetByLabel("When to ask").SelectOptionAsync("trial");
+        await Assertions.Expect(form.Locator("[data-step-overview]")).ToContainTextAsync("Trial");
+        await BrowserLayout.CheckAsync(page, "trial route", allSizes: true);
         await approval.UncheckAsync();
         await page.Locator("[data-add-step='0']").ClickAsync();
         var chooseAgent = form.GetByRole(AriaRole.Button, new() { Name = "Agent", Exact = true });
@@ -171,6 +187,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(discoveryOption).ToHaveAttributeAsync("value", discoveryId);
         await boardSelect.SelectOptionAsync(discoveryId);
         await Assertions.Expect(repoSelect).ToBeHiddenAsync();
+        await Assertions.Expect(composer.Locator("#job-destination")).ToContainTextAsync("No repository needed");
 
         await BrowserLayout.CheckAsync(page, "jobs composer (repo-less)", allSizes: true);
 

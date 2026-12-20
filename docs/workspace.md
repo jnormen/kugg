@@ -221,8 +221,8 @@ A saved personal draft also requires a paired runner. Recovery restores file cha
 A workspace owns its Connection and Trigger documents. A custom issue trigger references a
 connection and can exist before any board. Repository selection belongs to the job. A column owns its link to the trigger.
 Only one published column in the workspace can link a given trigger ID. The
-built-in dashboard and MCP sources remain per board. External definitions are
-preview only and grant no permission to create cards.
+built-in dashboard and MCP sources remain per board. Publishing a definition grants no permission to create cards.
+A local operator can explicitly [receive work](#receive-external-work) from a published link.
 
 The engine executes this configuration and protects the protocol: leases, confined
 paths, atomic persistence and verified source publication. It does not impose PR,
@@ -287,6 +287,14 @@ Open **Workspaces** and choose a name to see its **Jobs**, or choose **Boards** 
 
 On large screens the menu starts expanded. Use the control at the bottom to remember a different desktop preference. On a phone, choose **Menu** to see the labels. **Jobs**, **Boards**, **Insights**, **Agents**, **Skills**, **Memory**, **Connections** and **Triggers** share the selected workspace. **Guide** and **Settings** stay at the bottom. The guide lists this workspace’s boards and opens the flow map for the selected board when the choice is unambiguous.
 
+Use **Search** in the sidebar or press **⌘ K** on macOS and **Ctrl K** elsewhere. Search by card title, reference, board, skill or page. The arrows select a result, Enter opens it and Escape closes the list. Choose **New card** for the Jobs form. **Inbox** lists work that needs you across the current workspace. From the workspace list, open **Inbox** or use the shortcut for a combined view of accessible workspaces. **Activity** searches retained job events and shows up to 100 matches. Open a row to inspect that card on its own board. Open a card to answer using its current controls. **Health** shows runner availability and queue size. Select **Runners** for CLI capabilities, active assignments and waiting reasons. Free slots can belong to runners that lack access to your repository.
+
+In the diff, mark files **Viewed** or add private notes for this browser tab. Select a line number to add its old or new location. Notes clear on reload and are separate for each revision and visit. In an answer, choose **Include private review notes** to append them. Check the draft before sending it. Nothing is posted to the PR.
+
+In **Insights → Spending**, use **Estimate cost** with your own USD rates for a CLI and model. The token scenario covers attempts that report a single model, complete usage and no price. Runner time counts timed attempts separately, including overlapping work. This estimates a charge per attempt hour. It cannot measure actual machine uptime. The dialog discards rates on close and changes no budgets. **Quality → Time to first agent** measures the median from card creation, including owner waits and earlier actions.
+
+Under **Evaluations**, save a confirmed regression with its evidence and regression check. **Prepare a revert PR request** offers text to copy for the current delivery. Verify attribution before opening a PR. No branch or PR changes automatically.
+
 In **Boards**, search by title, card number or reference. Right-click the card to open **Actions** at the pointer, or select **…** beside its status. Press Escape to close the menu. Search the menu to see what you can do next. **Copy card link** opens the same card for anyone with access to this workspace.
 
 [![Actions for a card waiting for an answer](screenshots/card-actions.png)](screenshots/card-actions.png)
@@ -300,8 +308,8 @@ In this example, **Needs you** brings five jobs to the top. Choose **Respond** o
 | Jobs | Choose **New card** to [create a job](#start-a-card-from-jobs). The form is open when the list is empty. **Recent jobs** puts **Needs you** first, newest first within each group. Choose **Respond** to answer in place or select the title to locate the card on its board. On phones, **More filters** reveals the remaining states. |
 | Boards | Choose **All boards** to scroll vertically through the workspace. Each board grows to fit its busiest column. Select the board name to collapse or expand it. Its heading keeps the card counts visible, including work that needs you. Kugg remembers collapsed boards in this browser. Choose one board in the header to give it the full view. The repository filter appears when cards use different repositories. Choose **Edit board** to configure it. Switch between **Compact**, **Standard** and **Detailed** for different levels of card detail. **Show all** clears the focus on a single card. On a phone, **Jump to column** navigates a single board. **Activity** follows the cards in view and starts collapsed when empty unless you saved another preference. |
 | Insights | Use the arrow keys to move between **Overview**, **Signals**, **Spending**, **Agents**, **Quality**, **Code health**, **Pull requests**, **Evaluations** and **Cards**. The last tab is remembered. **Cards created** limits the reports outside **Signals** to cards created in the last 7, 14 or 30 days, or all of them. Overview shows the key figures, with a sparkline of the days when there is one, **Cards by type**, a stacked chart of the cards open each day in their type colours (a card counts on every day it was open; all time starts on the day of the first card), and the step chart, which sums each run's duration to show where the time goes. Median time to close includes all closed cards, including rejections. **Delivered** is the share of closed cards that finished done. Recorded active time combines agent intervals, counting overlaps once per card. Reported cost shows how many runs supplied pricing; a `+` means some runs reported none. **Tokens** adds up input, cache and output tokens the CLIs reported, with the share read from cache. |
-| Spending in Insights | **Spend per day** has one bar per day of the period (the last 30 days for all time), days without spend included. **Models** has one row per CLI and model, marked with the model's maker: runs, tokens in and out, cache reads, cost, cost per run, median time and its share of the spend. Use it to see whether a cheaper model would do. |
-| Figures in Insights | **Cost per finished card** divides the cost of every closed card, cancelled and rejected ones included, by the cards that finished. **Median wait for you** is the time from a question to your answer. **Finished without a return** is the share of finished cards that never went back to an earlier step. |
+| Spending in Insights | **Usage by board and repository** separates agent attempts, reported turns and observed tool calls. Reported prices and credit conversions contribute to known cost. Estimates, unpriced tokens and attempts without measurements are separate. A missing price is not zero. **Spend per day** has one bar per day of the period (the last 30 days for all time), days without spend included. **Models** has one row per CLI and model, marked with the model's maker: runs, tokens in and out, cache reads, cost, cost per run, median time and its share of the spend. Use it to see whether a cheaper model would do. |
+| Figures in Insights | **Cost per finished card** divides the cost of every closed card, cancelled and rejected ones included, by the cards that finished. The average stays blank if any closed card has an unpriced agent attempt. **Median wait for you** is the time from a question to your answer. **Finished without a return** is the share of finished cards that never went back to an earlier step. |
 | Agents in Insights | The **Agents** tab: one row per agent across the cards in view, with the makers of the models it ran: runs, cost, median time, the outcomes it returned and how often it was stopped or failed, with the skills its runs were given. Use it to see which agent or skill set earns its cost. |
 | Pull requests in Insights | See how many PRs the selected cards created, how many required human review and the median time to finish by review mode. Each row links to the PR and the cards behind it. [Read the counting rules](#pull-request-metrics). |
 | Quality | Compare recorded failures, **Needs you**, rework and cost by day, week, board or board version. [How counts work](#quality-measurements). |
@@ -413,7 +421,7 @@ These boards perform real work when run with an agent. To explore the routes wit
 
 ## Default board routes
 
-In the standalone Dark Factory template, a new card enters **Intake**. Intake sends a small, reversible change straight to **Implementation** when the card already specifies the expected behavior and how to verify it. Intake records those criteria in the card’s `spec.md`. A card that needs specification visits **Specification** and **Prepare** first. An independent critic checks [readiness](../src/Kugg.Core/Boards/Skills/review/readiness/GUIDE.md) against the repository. A gap returns to the author, who updates `spec.md` and the matching criteria for Build and verification. A missing owner decision pauses the card. Both paths use the same checks, review rules and merge steps. **Tests & scans** sends a change that touches only documentation, text or images to **Text change health** before the pull request. This skips mutation tests, acceptance, specialist review and documentation. Full repository Code Health still requires 10/10. The Enterprise template's Dark Factory does the same.
+In the standalone Dark Factory template, a new card enters **Intake**. Intake sends a small, reversible change straight to **Implementation** when the card already specifies the expected behavior and how to verify it. Intake records those criteria in the card’s `spec.md`. A card that needs specification visits **Specification** and **Prepare** first. An independent critic checks [readiness](../src/Kugg.Core/Boards/Skills/review/readiness/GUIDE.md) against the repository. A gap returns to the author, who updates `spec.md` and the matching criteria for Build and verification. A missing owner decision pauses the card. Both paths use the same checks, review rules and merge steps. **Tests & scans** sends a change that touches only documentation, text or images to **Text change health** before the pull request. This skips mutation tests, acceptance, specialist review and documentation. Full repository Code Health still requires 10/10. Enterprise sends text changes through **Build & test**, **Pull request** and **Independent review** with the same acceptance criteria as other changes.
 
 Acceptance and Bug Factory's Verify choose a review scope for the entire change **after** verifying the requirements on the tested commit. Previous evidence sets a minimum risk. Missing mandatory proof sends work back for correction.
 
@@ -625,9 +633,15 @@ Choose this board for one trusted GitHub repository. Connect the repository, [co
 
 1. **Confirm requirements** records supplied criteria or fills in the missing specification. Risky work waits for an owner decision.
 2. **Build & test** writes a failing test before changing behaviour. It implements, updates examples and documentation, runs required checks and verifies each criterion. Text uses the same step. Include mutation checks for elevated risk.
-3. **Open or reuse PR** publishes the result of the existing branch as a named PR receipt. The runner can push commits before this step.
+3. **Open PR & check CI** uses the published branch and returns the PR and CI evidence. The board selects `github-open-checked-change`. Pending checks return here after five minutes without a model call. Failed or unknown results require a decision to check again or request changes. Only PASSED reaches Review. The original `github-open-change` remains available for boards that choose their own timing.
 4. **Independent review** checks the live PR and each criterion, including repository Code Health at 10/10, unresolved feedback and required approvals. Corrections go back to Build on the same branch. The next review must cover the new revisions.
-5. **Merge** uses the receipt and decision, checks branch protection and verifies the merge commit. The two GitHub actions use no model. A failed operation leaves the card stopped for inspection. After a lost response, resume to reconcile the same PR. Changed revisions require fresh verification.
+5. **Merge** checks the receipt, the independent decision and the named Build evidence against the agreed criteria. It rechecks required CI results and strict branch protection, then verifies both parents of the merge commit. The two GitHub actions use no model. A failed operation leaves the card stopped for inspection. After a lost response, resume to reconcile the same PR. Changed revisions require fresh verification.
+
+**Inspect the evidence.** The supplied Build and Review assignments each write one table headed `## Build evidence <source SHA>` or `## Review evidence <source SHA>`, using the full commit ID. Include one row per scenario with columns `AC`, `Result` and `Evidence`. Use `pass`, `fail` or `unverified` and a concrete observation. The reviewer starts a passing decision with `Approved: <source SHA> <target SHA>`. The GitHub merge action with three inputs requires unique passing rows and nonempty evidence in both reports for every scenario on the card. A human or independent reviewer still has to judge the evidence. Two-input custom actions retain the PR receipt and decision contract. Enterprise can receive fixes directly at publication and carries their verification through the PR skill.
+
+**Try a decision safely.** Set **When to ask** to **Trial** on the route leading into the operation you want to check. The current step runs. The card shows the proposed destination and waits even with Auto checkpoints. To try the merge decision, put Trial on the incoming route to Merge. Setting it on the outgoing route would pause after the merge.
+
+**Wait for CI without a model.** Add **Check GitHub CI** and select the PR action's named result. Route the preceding step to it and choose where each outcome leads. Use a delayed self-route for PENDING, inspect FAILED and UNKNOWN, and continue only on PASSED. For a check after delivery use the named Verified merge result. This optional action uses the [runner permissions](runners.md#enable-the-github-pull-request-action) of its input. It never reverts code.
 
 The standalone **Dark Factory** remains an advanced alternative with separate checks, specialist reviewers and provider-neutral PR preparation.
 
@@ -906,7 +920,7 @@ A **trigger** describes what can start a job. Open **Triggers** to see the avail
 | --- | --- | --- |
 | Someone creates a card in Jobs | Check **Dashboard** on the column. | Built-in |
 | Someone uses `kugg run` or MCP | Check **CLI / MCP** on the column. | Built-in |
-| An issue matches a filter | Save a connection and define a trigger. | Manual preview only |
+| An issue matches a filter | Save a connection and define a trigger. | Manual preview and card draft |
 | A webhook arrives | An incoming endpoint will be needed. | Planned |
 | A schedule fires | A job schedule will be needed. | Planned |
 
@@ -924,9 +938,29 @@ A **trigger** describes what can start a job. Open **Triggers** to see the avail
 
 [![Link POS bugs with Orchestrator as the board, Intake as the receiving column and Show in draft as the next action](screenshots/link-trigger.png)](screenshots/link-trigger.png)
 
-**Preview only.** Kugg stores the interval for future polling. Saving or publishing does not start a listener or create a card. Manual previews require authentication for each read.
+**Draft from a match.** Select a saved trigger and choose **Preview matches**. Choose **Draft card** for one ID. Jobs opens with that reference, leaving the request for you to write. Check the destination and existing jobs before creating the card. The normal Dashboard entry rule applies. A preview credential is used for one read. No ticket content or credentials are copied to the request.
+
+**Preview in the dashboard.** Saving or publishing does not start a listener or create a card. Manual previews require authentication for each read. A local operator can opt into [receiving work](#receive-external-work) outside the dashboard.
 
 **Where do I choose a repository?** Choose it for the job when needed. A trigger only describes the source. A board that performs analysis can work without a repository.
+
+### Receive external work
+
+Use `kugg receive` on the machine that owns the local workspace. This uses the local workspace store even when the interactive CLI is connected to another server. Use the workspace and board IDs. The default is a read-only preview. Under **Triggers**, select a published trigger and open **Receive from a local terminal** to see its command. Supply a credential on standard input from a trusted secret manager. Keep it out of arguments, board files and card instructions.
+
+```sh
+kugg receive retail support --trigger pos-bugs --method bearer
+kugg receive retail support --trigger store-defects --method pat
+kugg receive retail support --github example/shop
+kugg receive retail support --schedule daily --request "Review yesterday's delivery report"
+kugg receive retail support --event notification-752 --request "Check the verified notification"
+```
+
+- **Jira and Azure DevOps** use a published trigger link and its receiving column. Use bearer tokens, an Azure PAT or Jira `--method service-account --client-id ID` with its secret on standard input. The command checks the connection and trigger revisions again when accepting new work.
+- **GitHub** reads up to ten recently updated open items, skipping PRs. Supply a bearer token on standard input for a private repository. Jira and Azure also return at most ten IDs. This is a bounded selection. An active project may need a narrower filter or a dedicated intake service to cover its backlog.
+- **Schedule and event** take the trusted request supplied by the operator. Run from an existing scheduler or authenticated webhook receiver. Verify incoming events there. Keep the workspace, board and request fixed and pass a stable delivery ID. The daily key changes at midnight UTC. For issue polling, schedule the same trigger command at your chosen interval. A verified webhook may invoke it early. The interval field alone starts no process.
+- GitHub, schedule and event imports require the board's Dashboard entry. Append `--accept` to queue cards for manual CLI takeover. No agent starts on import. The issue request contains only the reference and a prompt to assess it. A person still needs to confirm scope and access.
+- Standard output reports one JSON receipt per distinct reference with workspace, board, reference, card ID and current stage. Preview has null ID and stage. Repeating an accepted import returns the existing card within its original board while the record is retained, even after a handoff. Reusing an event ID with a changed request fails. Retry partial batches with the same IDs. A manual draft has no such key. Use receipts for local tracking. Kugg sends no updates to the issue provider.
 
 ### Trigger YAML
 
@@ -1094,11 +1128,11 @@ See the [Dark Factory column files](../src/Kugg.Core/Boards/Template/). The flow
 | `instructions` | Markdown file, optional | Every agent in this column reads it after the board instructions. Set it in **Column instructions**. |
 | `highlight` | Boolean, default `false` | Set to `true` to emphasize the heading and card outlines. Cards needing attention strengthen the highlight. |
 | `compact` | Boolean, default `false` | Set on a working column to hide the progress line on its cards. The steps still execute. |
-| `triggers` | List of sources, optional | Use `mcp` or `dashboard` to receive new cards. Use `trigger: pos-bugs` to link a workspace preview. A new card enters the column's first step. A column without triggers gets cards only by a route. See [Where new cards come in](#where-new-cards-come-in). |
+| `triggers` | List of sources, optional | Use `mcp` or `dashboard` to receive new cards. Use `trigger: pos-bugs` to link a saved source for preview or explicit local receipt. A new card enters the column's first step. A column without triggers gets cards only by a route. See [Where new cards come in](#where-new-cards-come-in). |
 
 ### Where new cards come in
 
-A workspace determines which boards are available on the page. A board’s `triggers` determine the entry column for each source. Each active source may appear on several boards in one workspace, but only once within each board. External previews can have multiple distinct rules. A card enters the column’s first step and follows the configured routes. The two active sources are `dashboard` and `mcp`.
+A workspace determines which boards are available on the page. A board’s `triggers` determine the entry column for each source. Each active source may appear on several boards in one workspace, but only once within each board. External previews can have multiple distinct rules. A card enters the column’s first step and follows the configured routes. The two built-in sources are `dashboard` and `mcp`. Local intake also accepts a named trigger linked to one published column.
 
 ```yaml
 # Column intake, inside spec
@@ -1136,8 +1170,9 @@ flowchart TD
 | --- | --- | --- | --- |
 | `dashboard` | **Create** under **Jobs**, including requests opened with **New card** | `POST /api/workspace/run` sends the full board ID in `workspace`, the request and any repository, reference and checkpoint choice. The page receives the card ID. | The card waits for CLI takeover when created without a CLI. The worker that leases the step runs the agent. |
 | `mcp` | `create_card` from `/factory` or `kugg run` | MCP's Streamable HTTP transport at `/mcp`: JSON-RPC 2.0 `tools/call` requests over HTTP POST, stateless. The [MCP guide](mcp.md) describes the initial response and subsequent waits. | The worker that leases the step starts the requested CLI. |
+| `trigger: ID` | [Local issue intake](#receive-external-work) | `kugg receive` with a published trigger and explicit `--accept` | Manual CLI takeover. |
 
-External sources are inactive. Kugg can preview Jira Cloud and Azure DevOps Services filters on request. No poller or webhook receiver starts a card. Existing settings such as `- jira: { project: UNI }` are preserved. The names `github`, `webhook` and `agent` remain reserved.
+No built-in poller or webhook listener starts automatically. Existing settings such as `- jira: { project: UNI }` are preserved. The names `github`, `webhook` and `agent` remain reserved.
 
 ### States available to a column
 
@@ -1621,7 +1656,7 @@ Routes describe work outcomes: what the step found or produced, and where the ca
 | `measurement.question` | Optional | Reason if this route pauses for a person. Choose `approval`, `clarification`, `missing-input`, `quality`, `technical` or `unknown`. Active approval checkpoints default to `approval`. |
 | `measurement.delivery` | Optional | Mark the outcome `delivered` or `declined` if it ends the job. |
 | `approval` | Object, optional | Requests a human checkpoint on this route. Without it the runner proceeds unless the destination is `needs-human`, the card has reached a board limit, or the route returns to a workspace the run already visited. |
-| `approval.mode` | `always` or `unless-auto`, required inside `approval` | `always` pauses every time this route is selected. `unless-auto` pauses on ordinary runs and proceeds when the job was started with **Auto checkpoints** enabled. |
+| `approval.mode` | `always`, `trial` or `unless-auto`, required inside `approval` | `trial` shows the proposed destination and waits. `always` pauses every time this route is selected. `unless-auto` pauses on ordinary runs and proceeds when the job was started with **Auto checkpoints** enabled. |
 | `approval.question` | Text, optional | Fixed prompt to show. Omit it to show the reports of the members that chose the outcome. When they wrote nothing, the runner asks whether to continue. |
 | `approval.onRework` | Step ID, optional | Enables **Request changes** and sends the feedback to this step. Without it the person can still answer the question. |
 

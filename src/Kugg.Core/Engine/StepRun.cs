@@ -8,6 +8,7 @@ public sealed class StepRun
     public Guid? AttemptId { get; init; }
     /// <summary>The model requested at launch. Models below are reported by the adapter.</summary>
     public string? RequestedModel { get; set; }
+    public string? ModelSource { get; set; }
     /// <summary>Kept under its name from before the rename: <c>board.json</c> and the page read it.</summary>
     public StepVisit? WorkspaceRun { get; set; }
     public string? Tool { get; set; }

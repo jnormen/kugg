@@ -85,6 +85,20 @@ internal sealed class ConnectionPreview(HttpClient http)
             .Select(i => "#" + i.GetProperty("id").GetInt32()).ToArray();
     }
 
+    internal async Task<string[]> IssuesAsync(string repository, string secret, CancellationToken token)
+    {
+        if (!Regex.IsMatch(repository, @"\A[a-zA-Z0-9_-]+/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\z") || repository.Length > 150)
+            throw new InvalidDataException("Choose a GitHub owner/repository.");
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            $"https://api.github.com/repos/{repository}/issues?state=open&sort=updated&per_page=10");
+        request.Headers.UserAgent.ParseAdd("Kugg/1.0");
+        if (secret.Length > 0) request.Headers.Authorization = new("Bearer", secret);
+        using var result = await SendAsync(request, token);
+        return result.RootElement.EnumerateArray().Take(10).Where(i => !i.TryGetProperty("pull_request", out _))
+            .Select(i => i.GetProperty("number").GetInt64()).Where(n => n > 0)
+            .Select(n => $"https://github.com/{repository}/issues/{n}").ToArray();
+    }
+
     private async Task<JsonDocument> SendAsync(HttpRequestMessage message, CancellationToken token)
     {
         message.Headers.Accept.Add(new("application/json"));

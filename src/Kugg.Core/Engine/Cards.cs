@@ -48,6 +48,9 @@ internal sealed record NewCard(string Root, string Workspace, string Request)
     /// column that lists it receives the card. Set by the caller, never by what a client sends.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string Source { get; init; } = "";
+    internal string? TriggerId { get; init; }
+    internal IntakeReceipt? Intake { get; init; }
+    internal Action? RecheckIntake { get; init; }
 
     /// <summary>Authenticated by the server, independently of CLI hints and the host checkout's Git identity.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -117,6 +120,7 @@ internal static class Cards
         {
             if (BoardFolders.DirectoryFor(card.Root, card.Workspace) != live.Folder || !File.Exists(Path.Combine(live.Folder, "board.yaml")))
                 throw new InvalidOperationException("The board moved or was removed. Refresh and try again.");
+            card.RecheckIntake?.Invoke();
             var state = CardStore.Runtime(card.Root, card.Workspace);
             var setup = new CardSetup(state, definition, version, type, title, source, origin);
             return SaveNewCard(card, setup);
@@ -137,9 +141,12 @@ internal static class Cards
     private static BoardDefinition ValidateNewCard(NewCard card)
     {
         var live = BoardDefinition.Load(BoardFolders.DirectoryFor(card.Root, card.Workspace));
-        if (!ColumnTrigger.Active.Contains(card.Source))
+        if (card.Intake != null && (!card.AwaitingTakeover || card.RecheckIntake == null))
+            throw new InvalidOperationException("Imported work must be checked and await takeover.");
+        if (!ColumnTrigger.Active.Contains(card.Source) &&
+            !(card.Source == ColumnTrigger.Reference && card.Intake != null && TriggerDefinition.ValidId(card.TriggerId)))
             throw new InvalidOperationException($"A new card needs its source: {string.Join(", ", ColumnTrigger.Active)}.");
-        live.EntryStep(card.Source);
+        live.EntryStep(card.Source, card.TriggerId);
         // Includes and skill references are resolved when a prompt is put together: a broken one
         // must refuse the card here, not fail it at the step that uses it.
         foreach (var member in live.Steps.Values.SelectMany(step => step.Agents))
@@ -168,6 +175,11 @@ internal static class Cards
         var id = "";
         setup.State.Board.UpdateNow(board =>
         {
+            if (card.Intake != null && board.Jobs.FirstOrDefault(j => j.Intake?.Key == card.Intake.Key) is { } existing)
+            {
+                id = existing.Id;
+                return;
+            }
             id = setup.State.NextJobId(setup.Title);
             var jobDir = setup.State.JobDirectory(id);
             Directory.CreateDirectory(jobDir);
@@ -181,7 +193,7 @@ internal static class Cards
 
     private static Card BuildNewCard(string id, string jobDir, NewCard card, CardSetup setup)
     {
-        var entry = setup.Definition.EntryStep(card.Source);
+        var entry = setup.Definition.EntryStep(card.Source, card.TriggerId);
         var first = setup.Definition.Steps[entry];
         var usesRepository = setup.Origin != null && !first.Disabled && first.UsesRepository(setup.Origin.Repo);
         var worktree = usesRepository
@@ -190,7 +202,7 @@ internal static class Cards
         if (!usesRepository) Directory.CreateDirectory(worktree);
         return new Card
         {
-            Id = id, Title = setup.Title, Type = setup.Type, QualityEvents = [],
+            Id = id, Title = setup.Title, Type = setup.Type, Intake = card.Intake, QualityEvents = [],
             AllowBranchDeletion = !setup.Definition.Steps[entry].RetainBranch,
             Base = setup.Origin?.Base ?? "", Branch = usesRepository ? $"workspace/{card.Workspace}/{id}" : "",
             Worktree = worktree, Stage = entry, Source = card.Source, SourceCli = card.SourceCli,

@@ -6,6 +6,40 @@ namespace Kugg.Browser.Tests;
 public sealed class AcceptanceReportTests(BrowserFixture browser)
 {
     [Fact]
+    public async Task CurrentReviewUsesDeclaredEvidenceAndNeverCarriesGreenAcrossRework()
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-boards");
+        await Expect(page.Locator(".card[data-job]").First).ToBeVisibleAsync();
+        var states = await page.EvaluateAsync<string[]>("""
+            () => {
+              const sha = 'a'.repeat(40)
+              const job = { publishedHead:sha, cardFields:[{visit:1,scenarios:[{id:'AC-1'},{id:'AC-2'}]}] }
+              const files = {'visit-2/paint.md':'## Build evidence '+sha+'\n| AC-1 | pass | seen |',
+                'visit-3/check.md':'## Review evidence '+sha+'\n| AC-1 | pass | checked |'}
+              const summary = () => coverageSummary(reportCoverage(job, files))
+              const partial = summary()
+              files['visit-3/check.md'] += '\n| AC-2 | pass | sound |'
+              const complete = summary()
+              job.steps = [{step:'paint',workspaceRun:{visit:2,resultName:'Build notes'}},
+                {step:'check',workspaceRun:{visit:3,resultName:'Check notes'}},
+                {step:'check',workspaceRun:{visit:4,resultName:'Check notes'}}]
+              const interrupted = summary()
+              files['visit-4/paint.md'] = files['visit-2/paint.md']
+              const rework = summary()
+              job.publishedHead = 'b'.repeat(40)
+              return [partial,complete,rework,summary(),interrupted]
+            }
+            """);
+        Assert.StartsWith("1 of 2", states[0]);
+        Assert.StartsWith("2 of 2", states[1]);
+        Assert.StartsWith("0 of 2", states[2]);
+        Assert.StartsWith("0 of 2", states[3]);
+        Assert.StartsWith("0 of 2", states[4]);
+    }
+
+    [Fact]
     public async Task CriteriaAreReadFromTheResultColumnWhereverTheReportPutsIt()
     {
         await using var context = await browser.NewContextAsync();

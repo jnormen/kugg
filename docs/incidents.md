@@ -4,6 +4,22 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Reused delivery IDs hid changed instructions
+
+A retry with a different request returned the first receipt as if the new instructions had been accepted. Persist a fingerprint of the original request with the board's intake key and reject conflicts even after a concurrent import.
+
+## Ambiguous CI results could authorize delivery
+
+Two green checks with the same required name were folded into one pass. A comparison also called a failure new when both provider IDs were missing. Require a single result per required name. Compare failures only with the same identified provider on the prior revision. Keep incomplete evidence unknown.
+
+## An interrupted repeat review could leave the previous result green
+
+A dashboard test started a new visit for the same named result before its report existed. The old review still showed two of two verified. Compare the latest attempt for each named result with the report visit and the current source revision. Keep missing evidence unverified.
+
+## A finished-card average hid missing prices
+
+With a priced build and an unpriced verification, the MCP report showed the build price as the whole average. Check every closed agent attempt before computing the average in both clients. A reported zero remains a price.
+
 ## Partial prices looked like a complete cost per verified delivery
 
 A dashboard regression test with two jobs and one known price showed $5 per verified delivery. Filtering out the unpriced job hid the gap. Show the coverage count and leave the ratio unknown when the group lacks required data.
