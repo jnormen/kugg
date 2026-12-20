@@ -1,0 +1,1 @@
+[improved] Home brings the card form and waiting jobs together. Open Inbox from the sidebar and search grouped results with a separate time for each event.

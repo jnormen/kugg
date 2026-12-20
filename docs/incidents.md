@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Inbox was hidden and Activity repeated full card identifiers
+
+Workspace navigation only exposed Inbox through search. Activity repeated the board, slug and full request on every event, pushing the time out of view. Keep Home and Inbox visible in navigation, group consecutive events by card and reserve space for time. When searching for Boards, distinguish the board view from Settings / Boards. Verify the destination after pressing Enter on desktop and mobile. The expanded form also pushed the first workspace shortcuts below the viewport at 390 px. Keep optional fields behind Options on Home.
+
 ## Editor checks tried to edit hidden member fields
 
 Seven browser cases waited for controls inside the closed agent settings panel after the editor started showing a step overview first. Open the panel through its visible summary before editing a member, changing its icon or following a skill link. Keep the checks for model inheritance, persistence and icon reset.

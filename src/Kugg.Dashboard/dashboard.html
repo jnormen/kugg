@@ -67,9 +67,12 @@
 </dialog>
 <nav class="factory-rail" id="factory-rail" aria-label="Factory navigation">
   <div id="factory-links">
-    <button id="quick-open" type="button" aria-label="Search and commands" title="Search and commands (⌘ K / Ctrl K)" aria-haspopup="dialog"><span class="rail-tile"><i data-action-icon="search"></i></span><span class="rail-name">Search</span></button>
+    <button id="quick-open" type="button" aria-label="Search and commands" title="Search and commands (⌘ K / Ctrl K)" aria-haspopup="dialog"><span class="rail-tile"><i data-action-icon="search"></i></span><span class="rail-name">Search</span><kbd aria-hidden="true">Ctrl K</kbd></button>
+    <a href="#view-overview" data-monitor="overview" title="Home">Home</a>
+    <a id="inbox-link" href="#view-inbox" data-monitor="inbox" title="Inbox">Inbox</a>
     <a href="#view-jobs" data-monitor="jobs" title="Jobs">Jobs</a>
     <a href="#view-boards" data-monitor="boards" title="Boards">Boards</a>
+    <span class="rail-divider" aria-hidden="true"></span>
     <a href="#view-insights" data-monitor="insights" title="Insights">Insights</a>
     <span class="rail-divider" aria-hidden="true"></span>
     <a href="#view-agents" data-monitor="agents" title="Agents">Agents</a>
@@ -87,10 +90,16 @@
   </div>
 </nav>
 <dialog id="quick-access" aria-labelledby="quick-title">
-  <div class="quick-head"><label id="quick-title" for="quick-query">Search</label><button class="btn quiet" type="button" aria-label="Close search">Esc</button></div>
-  <input id="quick-query" type="search" autocomplete="off" placeholder="Jobs, boards, skills or commands" aria-controls="quick-list" role="combobox" aria-expanded="true" autofocus>
+  <div class="quick-head">
+    <button id="quick-back" type="button" class="icon-btn" aria-label="Back to search" hidden><i data-action-icon="right"></i></button>
+    <label id="quick-title" for="quick-query">Search</label>
+    <button id="quick-close" class="icon-btn" type="button" aria-label="Close search"><i data-action-icon="close"></i></button>
+  </div>
+  <div class="quick-field"><i data-action-icon="search"></i>
+    <input id="quick-query" type="search" autocomplete="off" placeholder="Jobs, boards, skills or commands" aria-controls="quick-list" role="combobox" aria-expanded="true" autofocus>
+  </div>
   <div id="quick-list" role="listbox" aria-label="Results"></div>
-  <footer>↑ ↓ Navigate · Enter Open · Esc Close</footer>
+  <footer><span><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span><span><kbd>Enter</kbd> Open</span><span><kbd>Esc</kbd> Close</span></footer>
 </dialog>
 <div class="board-strip">
   <div class="board-tools">
@@ -130,8 +139,9 @@
       <div class="composer-bar">
         <select name="board" required aria-label="Board"></select>
         <select name="repository" aria-label="Repository the card works in" title="Repository the card works in"></select>
-        <label class="job-reference">Reference <input name="reference" aria-label="Reference" placeholder="SD-42 or issue link" maxlength="200" pattern="[A-Za-z0-9._:\/#@+~=?,\-]*" title="Optional: the ticket this comes from, as a key or a link without spaces. Tools read it as KUGG_REF."></label>
-        <label class="check"><input type="checkbox" name="auto" aria-describedby="auto-note"> Auto checkpoints</label>
+        <button id="job-options" class="btn quiet" type="button" aria-expanded="false" aria-controls="job-reference job-auto auto-note"><i data-action-icon="tune"></i>Options</button>
+        <label id="job-reference" class="job-reference">Reference <input name="reference" aria-label="Reference" placeholder="SD-42 or issue link" maxlength="200" pattern="[A-Za-z0-9._:\/#@+~=?,\-]*" title="Optional: the ticket this comes from, as a key or a link without spaces. Tools read it as KUGG_REF."></label>
+        <label id="job-auto" class="check"><input type="checkbox" name="auto" aria-describedby="auto-note"> Auto checkpoints</label>
         <span id="auto-note">Skip optional approvals for this job. Required approvals still pause.</span>
         <span role="status"></span>
         <button type="submit" class="btn primary"></button>

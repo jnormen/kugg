@@ -63,7 +63,10 @@ public sealed class StartupTests(BrowserFixture browser)
                   return svg.getBBox().width > 0 && paints.size >= 2
                 })
                 """));
-            Assert.True(await current.EvaluateAsync<bool>("link => getComputedStyle(link, '::before').content !== 'none'"));
+            Assert.True(await current.EvaluateAsync<bool>("""
+                link => getComputedStyle(link).backgroundColor !== getComputedStyle(link.parentElement).backgroundColor
+                  && getComputedStyle(link, '::before').content === 'none'
+                """));
         }
     }
 

@@ -20,6 +20,12 @@ const menuGradient = (name, start, middle, end) => `<defs>
     <stop stop-color="${start}"/><stop offset=".6" stop-color="${middle}"/><stop offset="1" stop-color="${end}"/>
   </linearGradient></defs>`
 const MENU_ICON = {
+  overview: menuGradient('home','#83deff','#4796f6','#5269dd') + `
+    <path d="M4 10 12 3l8 7v9q0 2-2 2h-4v-7h-4v7H6q-2 0-2-2Z" fill="url(#rail-home)"/>
+    <path d="m2 11 10-9 10 9" fill="none" stroke="#abdfff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>`,
+  inbox: menuGradient('inbox','#ffcc7b','#f98e3b','#d75431') + `
+    <path d="M2 12 5 4h14l3 8v7H2Z" fill="#fcce92"/>
+    <path d="M2 12h6a4 4 0 0 0 8 0h6v6q0 3-3 3H5q-3 0-3-3Z" fill="url(#rail-inbox)"/>`,
   jobs: menuGradient('jobs', '#86ddff', '#2673ff', '#2743cc') + `
     <rect x="3" y="3" width="18" height="19" rx="4" fill="url(#rail-jobs)"/>
     <rect x="8" y="1" width="8" height="5" rx="2" fill="#b9eaff"/>
@@ -248,7 +254,7 @@ function initMonitor() {
       monitorView = 'home'
       document.body.classList.add('workspace-home','monitor-open')
       $('monitor-page').hidden = false
-      $('monitor-title').textContent = 'Workspaces'
+      $('monitor-title').textContent = 'Home'
       if (loaded) renderWorkspaces(true)
       return
     }
@@ -282,8 +288,9 @@ function initMonitor() {
     BoardControls.navigate(monitorView === 'boards', params)
     $('settings-tabs').hidden = !inSettings
     $('monitor-page').hidden = monitorView === 'boards'
-    $('composer').hidden = monitorView !== 'jobs'
-    $('new-card').hidden = DEMO_MODE || monitorView === 'jobs' || !visibleSources().some(r => r.workspaceId && takesDashboardCards(r))
+    document.body.classList.toggle('daily-view',dailyView())
+    $('composer').hidden = monitorView !== 'jobs' && monitorView !== 'overview'
+    $('new-card').hidden = DEMO_MODE || monitorView === 'jobs' || dailyView() || !visibleSources().some(r => r.workspaceId && takesDashboardCards(r))
     const current = document.querySelector('[data-monitor][aria-current=page]')
     $('monitor-title').textContent = current.textContent
     if (monitorView === 'insights') $('monitor-title').insertAdjacentHTML('beforeend',handbookHelp('metrics'))
@@ -292,7 +299,11 @@ function initMonitor() {
     $('monitor-controls').innerHTML = monitorView === 'insights' ? periodControl() + (DEMO_MODE ? '' : '<button type="button" class="btn" data-optimize>'+buttonLabel('optimize','Optimize')+'</button>') : ''
     renderMonitor(visible())
     playEntrance()
-    if (focus && monitorView!=='boards') (inSettings ? current : $('monitor-title')).focus()
+    if (focus && monitorView!=='boards') {
+      const title=$('monitor-title')
+      title.classList.toggle('keyboard-focus',document.activeElement?.matches(':focus-visible'))
+      ;(inSettings ? current : title).focus()
+    }
   }
   window.addEventListener('hashchange',()=>navigate(true))
   // The menu entry of the view a job's page was opened from leads back to that view.
@@ -353,11 +364,37 @@ function initMonitor() {
   navigate(false)
 }
 
+const dailyView = () => monitorView==='overview' || monitorView==='inbox'
+const inInbox = entry => needsYou(entry) || awaitingCli(entry.job)
+
+function dailyPage(jobs) {
+  if(!loaded) return '<ul class="job-list" aria-busy="true">'+skeletonRows()+'</ul>'
+  const sorted = jobs.slice().sort((a,b)=>ms(b.job.updated)-ms(a.job.updated))
+  const waiting = sorted.filter(inInbox)
+  const section = (name,items,empty,href,limit=4) =>
+    '<section class="daily-section"><div class="jobs-head"><h2>'+name+'</h2>'+
+    (items.length>limit?'<a href="#view-'+href+'">View all '+items.length+'</a>':'')+'</div>'+
+    (items.length?'<ul class="job-list">'+items.slice(0,limit).map(entry=>({entry,status:cardStatus(entry.job,entry.live)})).map(jobRow).join('')+'</ul>'
+      :'<p class="note">'+empty+'</p>')+'</section>'
+  if(monitorView==='inbox') return section('Needs you',waiting,'No unanswered questions, failed jobs or pending handoffs.','inbox',Infinity)
+  const active = sorted.filter(e=>!inInbox(e) && !e.job.ended)
+  const finished = sorted.filter(e=>!inInbox(e) && e.job.ended)
+  return section('Needs you',waiting,'Nothing needs your attention.','inbox')+
+    section('In progress',active,'No jobs in progress.','jobs')+
+    (finished.length?section('Recently finished',finished,'','jobs'):'')
+}
+
 function renderMonitor(jobs) {
   if(monitorView!=='insights' || insightsTab!=='evaluations') Evaluations.invalidate()
-  if(monitorView==='boards') return
   if(monitorView==='home') return
-  const sources=document.body.matches('.settings-open,.library-open') ? data.repos : visibleSources()
+  const scope=repoSources()
+  const waiting=scope.reduce((count,repo)=>count+repo.jobs.filter(inInbox).length,0)
+  const inboxLink=$('inbox-link')
+  inboxLink.dataset.waiting=waiting || ''
+  inboxLink.title=waiting?'Inbox ('+waiting+')':'Inbox'
+  if(monitorView==='boards') return
+  const sources=document.body.matches('.settings-open,.library-open') ? data.repos : dailyView()?scope:visibleSources()
+  if(dailyView()) jobs=allJobs(scope)
   const repos=new Set(sources.map(ownerName)), boards=new Set(sources.map(r=>r.workspaceName).filter(Boolean))
   $('monitor-scope').textContent=!loaded?'Loading…':activeWorkspace
     ? (boards.size===1?[...boards][0]:boards.size+' boards')
@@ -387,7 +424,8 @@ function renderMonitor(jobs) {
     showComposer(jobs.length > 0)
   }
   const since=insightsPeriod==='all'?-Infinity:now()-Number(insightsPeriod)*86400000
-  const html=monitorView==='jobs'?jobsPage(jobs):insightsPage(jobs.filter(e=>Date.parse(e.job.created)>=since),jobs)
+  if(monitorView==='overview') offerBoards()
+  const html=dailyView()?dailyPage(jobs):monitorView==='jobs'?jobsPage(jobs):insightsPage(jobs.filter(e=>Date.parse(e.job.created)>=since),jobs)
   const host=$('monitor-body')
   if(shown.get(host)===html) return
   const focused=host.contains(document.activeElement)?document.activeElement:null
@@ -1102,14 +1140,21 @@ async function renderWorkspaces(force=false) {
   }
   if(request!==workspaceRequest) return
   if(home) {
+    offerBoards()
+    $('composer').hidden = !$('composer').elements.board.options.length
+    const waiting=allJobs().filter(inInbox).sort((a,b)=>ms(b.job.updated)-ms(a.job.updated))
+    const preview=waiting.slice(0,3).map(({repo,job,live})=>
+      '<button class="home-task" type="button" data-job-detail data-repo="'+esc(repo.id)+'" data-job="'+esc(job.id)+'">'+
+      '<strong>'+esc(job.title || job.id)+'</strong><span>'+esc(boardTitle(repo))+' · '+esc(cardStatus(job,live)[0])+'</span></button>').join('')
     const requested=location.hash.slice(6).split('?')[0]
     const view=[...document.querySelectorAll('[data-monitor]')].some(a=>a.dataset.monitor===requested)?requested:'jobs'
     const missing=new URLSearchParams(location.search).has('missing')
     const html=(missing?'<p role="alert">Workspace unavailable. Choose another workspace.</p>':'')
-      +list.map(ws=>workspaceRow(ws,view)).join('')+(list.length?'':'<p class="lane-empty">No workspace yet.</p>')
+      +(waiting.length?'<section class="daily-section"><h2>Needs you ('+waiting.length+')</h2>'+preview+'</section>':'')
+      +'<h2>Workspaces</h2>'+list.map(ws=>workspaceRow(ws,view)).join('')+(list.length?'':'<p class="lane-empty">No workspace yet.</p>')
     if(html===workspacesShown && !force) return
     workspacesShown=html
-    setHtml($('monitor-controls'),'<button type="button" class="btn" data-home-inbox>'+buttonLabel('search','Inbox')+'</button><button type="button" class="btn" data-ws-new>'+buttonLabel('plus','New workspace')+'</button>')
+    setHtml($('monitor-controls'),'<button type="button" class="btn" data-home-inbox>'+icon('intake')+' Inbox ('+waiting.length+')'+'</button><button type="button" class="btn" data-ws-new>'+buttonLabel('plus','New workspace')+'</button>')
     $('monitor-controls').querySelector('[data-ws-new]').onclick=event=>openNewWorkspaceDialog(event.currentTarget,list)
     setHtml(host,html)
     for(const row of host.querySelectorAll('[data-workspace]')) {
@@ -1521,6 +1566,8 @@ function showComposer(hasJobs) {
 
 function initComposer() {
   const form=$('composer'), {request,board,reference,auto,repository}=form.elements, status=form.querySelector('[role=status]'), start=form.querySelector('[type=submit]')
+  const options=$('job-options')
+  options.onclick=()=>options.setAttribute('aria-expanded',String(options.getAttribute('aria-expanded')!=='true'))
   board.addEventListener('change',offerRepositories)
   form.querySelector('.request-label').insertAdjacentHTML('beforeend',handbookHelp('startCard'))
   start.innerHTML=buttonLabel('plus','Create card')
@@ -1568,13 +1615,15 @@ function canChooseRepository(board) {
 // Show the workspace boards that accept cards from the dashboard.
 function offerBoards() {
   const form=$('composer'), {board}=form.elements, start=form.querySelector('[type=submit]')
-  const shown=visibleSources().filter(r=>(r.workspaceId || (DEMO_MODE && r.boardId)) && !r.configurationError), boards=shown.filter(r=>DEMO_MODE || takesDashboardCards(r))
+  if(form.elements.auto.checked || form.elements.reference.value) $('job-options').setAttribute('aria-expanded','true')
+  const sources=monitorView==='home'?data.repos:monitorView==='overview'?repoSources():visibleSources()
+  const shown=sources.filter(r=>(r.workspaceId || (DEMO_MODE && r.boardId)) && !r.configurationError), boards=shown.filter(r=>DEMO_MODE || takesDashboardCards(r))
   const key=JSON.stringify([shown.length,...boards.map(r=>[r.id,r.teamName,r.workspaceName,canChooseRepository(r),r.repositoryLocked,r.repositories,r.columns?.find(c=>c.triggers?.some(t=>t.source==='dashboard'))?.name])])
   if(form.dataset.boards===key) return
   form.dataset.boards=key
   const kept=board.value
   board.replaceChildren(...boards.map(source=>new Option(activeWorkspace?source.workspaceName:boardTitle(source),source.id)))
-  if(activeWorkspace && boards.length>1) board.prepend(new Option('Choose board','',true,true))
+  if(!DEMO_MODE && (boards.length>1 || (kept && boards.length && !boards.some(r=>r.id===kept)))) board.prepend(new Option('Choose board','',true,true))
   if(boards.some(r=>r.id===kept)) board.value=kept
   offerRepositories()
   start.disabled=DEMO_MODE || !boards.length
@@ -1596,7 +1645,7 @@ function offerRepositories() {
   const setup = !canChooseRepository(selected) ? 'No repository needed' :
     selected?.repositories?.length ? 'Repository available' : 'Choose a repository later if needed'
   const column=selected?.columns?.find(c=>c.triggers?.some(t=>t.source==='dashboard'))
-  destination.hidden=!column || !activeWorkspace
+  destination.hidden=!column || DEMO_MODE
   if(!destination.hidden) setHtml(destination,
     `<span>${actionIcon('workspace')}${esc(ownerName(selected))}</span><span>→ ${icon('board')}${esc(selected.workspaceName)}</span><span>→ ${icon('trigger')}${esc(column.name)}</span><span>${setup}</span>`)
   repository.hidden=!canChooseRepository(selected)
@@ -1646,15 +1695,18 @@ async function openRunLog(trigger,repo,job,log,title) {
 // A shortcut into existing views. No state-changing action runs from a search result.
 function initQuickAccess() {
   const button = $('quick-open'), dialog = $('quick-access'), input = $('quick-query'), list = $('quick-list')
+  if(/Mac|iPhone|iPad/.test(navigator.platform)) button.querySelector('kbd').textContent='⌘ K'
   let rows = [], index = 0, mode = '', skills = [], generation = 0
   const visit = view => () => { location.hash = '#view-'+view }
-  const action = (label, detail, run, stay=false) => ({label,detail,run,stay})
+  const action = (label, detail, run, symbol='right', stay=false) => ({label,detail,run,symbol,stay})
   const choose = next => {
     if (!rows.length) return
+    list.querySelector('[aria-selected=true]')?.setAttribute('aria-selected','false')
     index = (next+rows.length)%rows.length
-    for (const [i,row] of [...list.children].entries()) row.setAttribute('aria-selected',String(index===i))
-    input.setAttribute('aria-activedescendant',list.children[index].id)
-    list.children[index].scrollIntoView({block:'nearest'})
+    const option = $('quick-'+index)
+    option.setAttribute('aria-selected','true')
+    input.setAttribute('aria-activedescendant',option.id)
+    option.scrollIntoView({block:'nearest'})
   }
   let capacity = ''
   async function checkCapacity(ticket) {
@@ -1676,8 +1728,9 @@ function initQuickAccess() {
       checkCapacity(generation)
     }
     input.value = ''
+    $('quick-back').hidden = !view
     $('quick-title').textContent = view || 'Search'
-    input.placeholder = view ? 'Filter '+view : 'Jobs, boards, skills or commands'
+    input.placeholder = view ? 'Filter '+view.toLowerCase() : home()?'Search across workspaces':'Find jobs, boards, skills or commands'
     draw()
     input.focus()
   }
@@ -1685,55 +1738,75 @@ function initQuickAccess() {
   function draw() {
     const query = input.value.toLowerCase().trim()
     const sources = home() ? data.repos : repoSources()
-    const jobs = sources.flatMap(repo=>repo.jobs.map(e=>({...e,repo})))
-    const inbox = jobs.filter(e=>needsYou(e) || awaitingCli(e.job) || prNeedsHuman(e.job))
+    const jobs = allJobs(sources)
+    const inbox = jobs.filter(inInbox)
     const target = ({repo,job})=>()=>openDrawer(repo.id,job.id,home()?document.querySelector('[data-home-inbox]'):button)
-    const place = repo=>[home() && ownerName(repo),repo.workspaceName || repo.name].filter(Boolean).join(' / ')
-    const activity = mode==='Activity' ? jobs.flatMap(entry=>(entry.job.events || []).map(event=>({entry,event})))
-      .sort((a,b)=>ms(b.event.at)-ms(a.event.at)).map(({entry,event})=>
-        action(event.text,[place(entry.repo),'#'+entry.job.id,entry.job.title,new Date(event.at).toLocaleString()].join(' · '),target(entry))) : []
-    const items = (mode==='Inbox'?inbox:jobs).sort((a,b)=>Date.parse(b.job.updated)-Date.parse(a.job.updated))
-      .map(({repo,job,live})=>{
-        const state = cardStatus(job,live)[0]
-        const latest = job.steps?.at(-1)?.lastEventAt || job.updated
-        const note = mode ? ' · '+(job.note || state) : ''
-        return action(job.title || job.id,[place(repo),'#'+job.id,job.reference,state,latest && ago(latest)+' ago'].filter(Boolean).join(' · ')+note,
-          target({repo,job}))
+    const place = repo=>home()?boardTitle(repo):repo.workspaceName || repo.name
+    const jobNumber = job=>'#'+job.id.split('-')[0]
+    const openInbox = action('Inbox',inbox.length===1?'1 job needs you':inbox.length+' jobs need you',()=>show('Inbox'),'intake',true)
+    let entries
+    if(mode==='Activity') {
+      entries=jobs.flatMap(entry=>(entry.job.events || []).map(event=>({
+        ...action(event.text,'',target(entry),eventIcon(event.text,entry.repo)), at:event.at,
+        group:[jobNumber(entry.job),entry.job.title,place(entry.repo)].filter(Boolean).join(' · '),
+        job:entry.job, keywords:entry.job.id
+      }))).sort((a,b)=>ms(b.at)-ms(a.at))
+    } else if(mode==='Health') {
+      entries=[
+        action('Runners and agent tools',capacity || 'Demo · no live runners',visit('runners'),'health'),
+        action('Connections','Project access and integrations',visit('connections'),'repo'),
+        openInbox,
+        ...sources.filter(r=>r.configurationError).map(r=>action(place(r),r.configurationError,visit('workspaces'),'issue'))
+      ]
+    } else {
+      const items=(mode==='Inbox'?inbox:jobs).sort((a,b)=>ms(b.job.updated)-ms(a.job.updated)).map(entry=>{
+        const {repo,job,live}=entry
+        const state=cardStatus(job,live)[0]
+        const detail=[place(repo),jobNumber(job),job.reference,state,mode && job.note].filter(Boolean).join(' · ')
+        return {...action(job.title || job.id,detail,target(entry),'job'),keywords:job.id,
+          at:job.steps?.at(-1)?.lastEventAt || job.updated, group:mode?'':'Jobs'}
       })
-    const pages = [...document.querySelectorAll('#factory-rail a[data-monitor],#factory-rail a[data-settings]')]
-      .map(link=>action(link.title,'Go to',()=>link.click()))
-    const create = !DEMO_MODE && visibleSources().some(takesDashboardCards)
-      ? [action('New card','Choose a board and describe the job',()=>{
-        if (monitorView!=='jobs') return newCardFrom()
-        composing = true
-        showComposer(visible().length>0)
-        $('job-request').focus()
-      })] : []
-    const boards = sources.filter(r=>r.workspaceId).map(r=>action(r.workspaceName || r.name,'Board · '+ownerName(r),()=>{
-      selectedWorkspace = r.workspaceId
-      selectedCardRepo = ''
-      $('board-search').value = ''
-      boardFocus = null
-      location.hash = '#view-boards'
-      render()
-    }))
-    const health = [
-      action('Runners and agent tools',capacity || 'Demo · no live runners',visit('runners')),
-      action('Connections','Check project access and integration status',visit('connections')),
-      action('Inbox',inbox.length+' jobs need attention',()=>show('Inbox'),true),
-      ...sources.filter(r=>r.configurationError).map(r=>action(r.workspaceName || r.name,r.configurationError,visit('workspaces')))
-    ]
-    const history = action('Activity','Job events · newest first',()=>show('Activity'),true)
-    const entries = mode==='Activity'?activity:mode==='Health'?health:mode==='Inbox'?items:home()
-      ? [health[2],history,...items] : [
-      ...create,health[2],history,action('Health','Runners, queue and connections',()=>show('Health'),true),
-      ...items.slice(0,query?items.length:5),...pages,...boards,...(query?skills:[])]
+      if(mode==='Inbox') entries=items
+      else {
+        const commands=[openInbox,action('Activity','Recent job events',()=>show('Activity'),'observability',true)]
+        if(!home()) commands.push(action('Health','Runners, queue and connections',()=>show('Health'),'health',true))
+        if(!DEMO_MODE && (monitorView==='overview' || home() ? sources : visibleSources()).some(takesDashboardCards)) commands.unshift(action('New card','Choose a board and describe the job',()=>{
+          if($('composer').hidden && monitorView!=='jobs') return newCardFrom()
+          if(monitorView==='jobs') {composing=true; showComposer(visible().length>0)}
+          $('job-request').focus()
+        },'plus'))
+        entries=[...commands.map(row=>({...row,group:'Shortcuts'})),...items.slice(0,query?items.length:5)]
+        if(!home()) {
+          for(const link of document.querySelectorAll('#factory-rail a[data-monitor]:not([data-monitor=inbox]),#factory-rail a[data-settings],#settings-tabs [data-monitor]'))
+            entries.push({...action(link.hasAttribute('data-setting')?'Settings / '+link.textContent:link.getAttribute('aria-label'),'',()=>link.click()),group:'Pages'})
+          for(const r of sources.filter(r=>r.workspaceId)) entries.push({...action(place(r),ownerName(r),()=>{
+            selectedWorkspace=r.workspaceId
+            selectedCardRepo=''
+            $('board-search').value=''
+            boardFocus=null
+            location.hash='#view-boards'
+            render()
+          },'board'),group:'Boards'})
+          if(query) entries.push(...skills)
+        }
+      }
+    }
     const score = row => row.label.toLowerCase()===query?0:row.label.toLowerCase().startsWith(query)?1:2
-    rows = query ? entries.filter(r=>(r.label+' '+r.detail).toLowerCase().includes(query)).sort((a,b)=>score(a)-score(b)) : entries
+    rows = query ? entries.filter(r=>[r.label,r.detail,r.keywords,r.group].join(' ').toLowerCase().includes(query)) : entries
     if (mode==='Activity') rows = rows.slice(0,100)
+    else if(query) rows.sort((a,b)=>score(a)-score(b))
     input.removeAttribute('aria-activedescendant')
-    list.innerHTML = rows.map((r,i)=>'<div id="quick-'+i+'" role="option" data-at="'+i+'"><strong>'+esc(r.label)+'</strong><small>'+esc(r.detail)+'</small></div>').join('')
-      || '<p class="note">'+(query?'No matches':'Nothing needs your attention')+'</p>'
+    list.innerHTML = rows.map((r,i)=>{
+      const group = mode==='Activity' ? r.job!==rows[i-1]?.job : !query && r.group!==rows[i-1]?.group
+      const heading = group && r.group ? '<div class="quick-group" role="presentation">'+esc(r.group)+'</div>' : ''
+      const time = r.at?'<time datetime="'+esc(r.at)+'" title="'+esc(new Date(r.at).toLocaleString())+'">'+ago(r.at)+' ago</time>':''
+      const detail = [query && !mode && r.group,r.detail].filter(Boolean).join(' · ')
+      const symbol = Object.hasOwn(ACTION_ICON,r.symbol)?actionIcon(r.symbol):icon(r.symbol)
+      return heading+'<div id="quick-'+i+'" role="option" aria-selected="false" data-at="'+i+'">'+symbol+
+        '<div><strong>'+(r.job?'<span class="sr">'+esc(r.group)+' </span>':'')+esc(r.label)+'</strong>'+
+        (detail?'<small>'+esc(detail)+'</small>':'')+'</div>'+time+'</div>'
+    }).join('') || '<p class="note">'+(query?'No matches. Try a shorter search.':mode==='Activity'?'No job activity yet.':'Nothing needs your attention.')+'</p>'
+    list.scrollTop=0
     choose(0)
   }
   function run(i) {
@@ -1765,7 +1838,7 @@ function initQuickAccess() {
         seen.add(skill.id)
         const dest = new URLSearchParams({skill:skill.id})
         if (board) dest.set('board',board.workspaceId)
-        skills.push(action(skill.name || skill.id,'Skill · '+skill.id,visit('skills?'+dest)))
+        skills.push({...action(skill.name || skill.id,skill.id,visit('skills?'+dest),'details'),group:'Skills'})
       }
       if (!mode && input.value) draw()
     } catch { /* Navigation and local job search remain usable offline. */ }
@@ -1781,7 +1854,8 @@ function initQuickAccess() {
     const option = e.target.closest('[data-at]')
     if (option) run(Number(option.dataset.at))
   }
-  dialog.querySelector('button').onclick = () => dialog.close()
+  $('quick-back').onclick = () => show('')
+  $('quick-close').onclick = () => dialog.close()
   dialog.oncancel = () => { input.value = '' }
   document.addEventListener('keydown',e=>{
     if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase()!=='k' || e.altKey || e.shiftKey ||

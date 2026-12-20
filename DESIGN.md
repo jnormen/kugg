@@ -14,7 +14,7 @@ Follow [dashboard.css](src/Kugg.Dashboard/dashboard.css). Use the system type st
 
 ## Layout
 
-- Use the two-tone icons only for destinations in the main menu. Mark the current page with a tinted row and a vertical bar. Keep the expand button, shortcuts and other controls monochrome.
+- Use the two-tone icons only for destinations in the main menu. Mark the current page with a tinted row and a stronger label. Keep the focus outline for keyboard navigation. Keep the expand button, shortcuts and other controls monochrome.
 - At desktop widths, show navigation labels when space permits and honor the saved preference. Never cover controls after resizing.
 - Keep the selected object visible when a long inspector scrolls. A narrow editor uses a board selector above the work area.
 - On phones, give long job titles and questions up to two lines. Keep the primary action and one time visible. Keep selected filters discoverable when secondary options are collapsed.

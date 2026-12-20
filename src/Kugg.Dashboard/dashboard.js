@@ -470,7 +470,7 @@ async function poll(revision) {
     if (open) refreshDrawer()
     if (reviewing) renderReview()
     refreshAdvice()
-    $('new-card').hidden = DEMO_MODE || monitorView === 'jobs' || !visibleSources().some(r => r.workspaceId && takesDashboardCards(r))
+    $('new-card').hidden = DEMO_MODE || monitorView === 'jobs' || dailyView() || !visibleSources().some(r => r.workspaceId && takesDashboardCards(r))
     tick()
     snapshotReady()
     return true
@@ -526,7 +526,7 @@ function span(millis) {
   return d ? `${d}d ${h % 24}h` : h ? `${h}h ${String(m % 60).padStart(2, '0')}m` : m ? `${m}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`
 }
 const compact = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(1)}K` : Number(n).toLocaleString()
-const allJobs = () => data.repos.flatMap((r) => r.jobs.map((j) => ({ ...j, repo: r })))
+const allJobs = (sources=data.repos) => sources.flatMap((r) => r.jobs.map((j) => ({ ...j, repo: r })))
 const repositoryId = r => r.repositoryId || r.id
 // The first picker chooses whose boards to show: a workspace's.
 const ownerId = r => r.teamId ? 'team:' + r.teamId : repositoryId(r)
