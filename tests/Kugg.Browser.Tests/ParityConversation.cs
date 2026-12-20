@@ -7,14 +7,11 @@ internal sealed partial class ParityChecks
     private async Task CheckConversationAsync()
     {
         var build = page.Locator(".card[data-job='004-given-when-then'] .c-path");
-        await Assertions.Expect(build.Locator(".visit")).ToHaveCountAsync(6);
-        Assert.Equal(new[] { "Tests & scans — not reached", "Verify conflict resolution — not reached",
-                "Integration checks — not reached", "Mutation tests — not reached", "Acceptance — not reached" },
+        await Assertions.Expect(build.Locator(".visit")).ToHaveCountAsync(2);
+        Assert.Equal(new[] { "Pull request — not reached" },
             await build.Locator(".visit.todo").EvaluateAllAsync<string[]>("nodes => nodes.map(n => n.title)"));
         var approval = page.Locator(".card[data-job='006-approve-preview'] .c-path");
-        await Assertions.Expect(approval.Locator("small")).ToHaveTextAsync("Approval · 2/6");
-        Assert.Equal(new[] { "Pull request — not reached", "Approval — running", "Refresh clean branch — not reached",
-                "Refreshed branch health — not reached", "Update card branch — not reached", "Merge — not reached" },
+        Assert.Equal(new[] { "Merge — running" },
             await approval.Locator(".visit").EvaluateAllAsync<string[]>("nodes => nodes.map(n => n.title)"));
         var conversing = "!document.querySelector('#drawer').hidden && document.querySelector('.d-tab[data-tab=conversation]')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('#d-doc [data-reply-slot] #reply-form')";
         var question = "document.querySelector('#d-doc .cv-card.open > .md')";
@@ -45,7 +42,7 @@ internal sealed partial class ParityChecks
         await WaitAsync(closed, "card closed");
         await page.Locator(""".card[data-job="001-dashboard-status"] [data-reply]""").First.ClickAsync();
         await WaitAsync($$$"""{{{conversing}}} && /No advice from Architect: .*ran out of time/.test(document.querySelector('#reply-advice .ask-failed')?.textContent) && [...document.querySelectorAll('#reply-actions button')].every(b => !b.disabled)""", "a failed consultation in the conversation, with the answers open");
-        await WaitAsync("[...document.querySelectorAll('#d-doc .cv-post')].some(p => /You.*resumed Implementation with instructions/.test(p.querySelector('.cv-who').textContent) && p.textContent.includes('Fix the two unit tests'))", "instructions the owner gave earlier, in the conversation");
+        await WaitAsync("[...document.querySelectorAll('#d-doc .cv-post')].some(p => /You.*resumed Build & test with instructions/.test(p.querySelector('.cv-who').textContent) && p.textContent.includes('Fix the two unit tests'))", "instructions the owner gave earlier, in the conversation");
         await page.Locator("#drawer [data-close]").First.ClickAsync();
         await WaitAsync(closed, "card closed");
         var card = page.Locator(""".card[data-job="008-acceptance-coverage"]""").First;
@@ -71,10 +68,10 @@ internal sealed partial class ParityChecks
             waiting: posts.at(-1).querySelector('.cv-meta.ask')?.textContent, open: !!posts.at(-1).querySelector('.cv-card.open'), form: !!document.querySelector('#d-doc #reply-form')}
         })()
         """, "the history of a card that asked twice");
-        Assert.Matches(@"^Specification\s*(· )?asked · visit 2.* answered$", Text(history, "asked"));
+        Assert.Matches(@"^Confirm requirements\s*(· )?asked · visit 2.* answered$", Text(history, "asked"));
         Assert.StartsWith("May the builder implement this specification?", Text(history, "question"));
         Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(new object[][] { [true, "Advice · architect", true], [false, "Samira Ek", true] }), history.GetProperty("replies")), "advice, then owner answer");
-        Assert.Contains("Moved to Implementation", Text(history, "moved"));
+        Assert.Contains("Moved to Build & test", Text(history, "moved"));
         Assert.Equal("waits for you", Text(history, "waiting"));
         Assert.True(Flag(history, "open"));
         Assert.False(Flag(history, "form"));

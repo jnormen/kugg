@@ -1,0 +1,2 @@
+[fixed] Resuming a card immediately after an owner stop now waits for the previous run to close.
+[improved] GitHub Factory and Enterprise now share five delivery steps, with text changes, tests and documentation handled during Build.

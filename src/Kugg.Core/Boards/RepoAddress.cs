@@ -11,13 +11,17 @@ public static partial class RepoAddress
 {
     /// <summary>The address of the repository at <paramref name="root"/>: its <c>origin</c>, else its
     /// first remote. Null for a repository without a remote, or a folder that is not one.</summary>
-    public static string? Of(string root)
+    public static string? Of(string root) => ConfigFile(root) is { } config ? ReadConfig(config) : null;
+
+    internal static string? ReadConfig(string config)
     {
-        var config = ConfigFile(root);
-        if (config == null) return null;
         string? first = null, origin = null, section = null;
         // A dashboard poll can coincide with Git opening or replacing its config on Windows.
-        using var stream = AtomicFile.Retry(() => File.Open(config, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        FileStream stream;
+        try { stream = AtomicFile.Retry(() => File.Open(config, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)); }
+        // A checkout can disappear between discovery and the read.
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
         using var reader = new StreamReader(stream);
         while (reader.ReadLine() is { } raw)
         {

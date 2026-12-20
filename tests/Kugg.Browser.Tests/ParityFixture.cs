@@ -23,7 +23,17 @@ internal sealed class ParityFixture(IPage page, bool reduced)
             const board = page.eval('data'), repo = {...board.repos[0]}
             board.repos = [repo]
             const entry = repo.jobs.find(e => e.job.stage === 'review')
+            // Exercise a custom parallel panel using the archived five-member review.
+            const archived = repo.jobs.find(e => e.job.id === '008-acceptance-coverage').job
+            entry.job.steps = structuredClone(archived.steps)
+            entry.job.workflow = {...archived.workflow, pausedAt:null, activities:{acceptance:'PASS',security:'PASS',code:'pending',test:'PASS',observability:'PASS'}}
+            entry.job.running = {code:entry.job.updated}
+            for (const run of entry.job.steps.filter(s => s.workspaceRun.stepId === 'review')) {
+              const running = run.step === 'code'
+              Object.assign(run, {status:running?'running':'done', outcome:running?null:'PASS', ended:running?null:run.ended})
+            }
             const fresh = JSON.parse(JSON.stringify(entry)), building = JSON.parse(JSON.stringify(repo.jobs.find(e => e.job.stage === 'build')))
+            building.job.workflow.activities.commit = 'pending'
             repo.jobs = [entry]
             const job = entry.job, flow = job.workflow
             job.running = {code:job.updated}
@@ -254,7 +264,7 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         """);
         await DefineAsync("const toolRow = [...toolRuns.querySelectorAll('tbody tr')].find(tr => tr.cells[0].textContent.startsWith('commit'))");
         await CheckAsync("[toolRow.cells[1].textContent, toolRow.cells[2].textContent, toolRow.cells[2].colSpan, toolRow.cells[3].textContent]", new object?[] { "tool", "a tool: runs without a model", 5, "—" }, "a tool run reads as a tool");
-        await CheckAsync("page.journey(building.job).filter(p => p.steps).slice(0, 4).map(p => p.label)", new object?[] { "Intake", "Specification", "Implementation · builder", "Implementation · commit" }, "members of a sequential step are told apart");
+        await CheckAsync("page.journey(building.job).filter(p => p.steps).slice(0, 4).map(p => p.label)", new object?[] { "Intake", "Confirm requirements", "Implementation · builder", "Implementation · commit" }, "members of a sequential step are told apart");
         await CheckAsync("/undefined|NaN/.test(toolRuns.textContent + page.timelineHtml(building.job, building.files, repo))", false, "nothing unset is printed in the runs and the timeline");
         await DefineAsync("""
         const placed = (id, stage, created, updated) => {

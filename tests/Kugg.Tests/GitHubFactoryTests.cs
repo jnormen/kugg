@@ -8,136 +8,68 @@ public sealed class GitHubFactoryTests : IDisposable
     private readonly string _repo = TestWorkspace.NewCheckout("github-board-");
     public void Dispose() => TestWorkspace.DeleteCheckout(_repo);
 
-    private BoardDefinition Install(string id, string template)
+    internal static void Delivery(BoardDefinition board)
     {
-        BoardInstaller.Create(_repo, id, template);
-        return BoardDefinition.Load(BoardFolders.DirectoryFor(_repo, id));
+        var steps = board.Steps;
+        Assert.Equal(["spec", "build", "pr", "review", "merge"], steps.Keys);
+        Assert.Equal(4, board.Board.Columns.Count(c => c.Steps.Count > 0));
+        Assert.All(steps.Values, step => Assert.Single(step.Agents));
+        Assert.Equal("always", steps["spec"].Routes.Single(r => r.Outcome == "OWNER_APPROVAL_REQUIRED").Approval!.Mode);
+        Assert.Equal("pr", steps["build"].Routes.Single(r => r.Outcome == "PASS").To);
+        Assert.Equal("build", steps["build"].Routes.Single(r => r.Outcome == "FAIL").To);
+        Assert.Equal("always", steps["review"].Routes.Single(r => r.Outcome == "OWNER_APPROVAL_REQUIRED").Approval!.Mode);
+        Assert.Equal("review", Assert.Single(steps["pr"].Routes).To);
+        var review = steps["review"];
+        Assert.Equal("build", review.Routes.Single(r => r.Outcome == "CHANGES").To);
+        Assert.Equal("merge", review.Routes.Single(r => r.Outcome == "PASS").To);
+        Assert.Equal("read-only", review.Agents.Single().Access);
+        Assert.Contains("result:Pull request", review.Inputs);
+        Assert.Contains("10/10", StepPrompts.AgentInstructions(board, review.Agents.Single()));
+        var builder = steps["build"].Agents.Single();
+        Assert.Contains("docs/documentation-workflow", builder.Skills);
+        Assert.Contains("workflow/test-checks", builder.Skills);
+        Assert.True(steps["merge"].ExclusiveTarget);
     }
 
-    private static string Next(StepDefinition step, string outcome) =>
-        Assert.Single(step.Routes, r => r.Outcome == outcome).To;
-
     [Fact]
-    public void PublishedChangeReturnsThroughChecksAndIndependentReviewOnTheSameBoard()
+    public void OneBuilderAndOneIndependentReviewPerRevisionEvenWithFrontendAndRework()
     {
-        var board = Install("orchard", "github-factory");
+        File.WriteAllText(Path.Combine(_repo, "package.json"), """{ "dependencies": { "react": "19.0.0" } }""");
+        BoardInstaller.Create(_repo, "orchard", "github-factory");
+        var board = BoardDefinition.Load(BoardFolders.DirectoryFor(_repo, "orchard"));
+        Delivery(board);
         var steps = board.Steps;
-        Assert.Equal("build", Next(steps["intake"], "DIRECT_BUILD"));
-        Assert.Equal("spec", Next(steps["intake"], "ACCEPT"));
-        Assert.Equal("always", steps["spec"].Routes.Single(r => r.Outcome == "OWNER_APPROVAL_REQUIRED").Approval!.Mode);
-        Assert.Equal("build", Next(steps["gate"], "FAIL"));
-        Assert.Equal("build", Next(steps["mutation"], "FAIL"));
-        Assert.Equal("build", Next(steps["acceptance"], "CHANGES"));
-        Assert.Equal("review", Next(steps["review-change"], "BROADEN"));
-        Assert.Equal("review", Next(steps["review-systems"], "BROADEN"));
-
+        Assert.Equal("origin", steps["build"].Publication);
+        Assert.Equal("github-open-change", steps["pr"].Agents.Single().Action);
+        Assert.Equal("github-merge-change", steps["merge"].Agents.Single().Action);
+        Assert.Equal(["result:Pull request", "result:Decision"], steps["merge"].Inputs);
         var card = new Card { Id = "001", Title = "Summary", Base = "main", Branch = "topic",
-            Workflow = new() { Workspace = board.Board.Id }, Stage = board.EntryStep("mcp") };
+            Workflow = new() { Workspace = board.Board.Id }, Stage = board.EntryStep("mcp"), AutoBuild = true };
         var calls = 0;
-        var publications = 0;
-        void Follow(string id, string outcome, string? dissent = null)
+        void Follow(string id, string outcome)
         {
             Assert.Equal(id, card.Stage);
             var step = steps[id];
             Assert.False(step.Disabled);
-            foreach (var member in step.Agents)
-                if (member.Action == null) calls++;
-                else publications++;
-            var reports = step.Agents.Select(a => new MemberReport(a.Id,
-                dissent == null || a.Id == dissent ? outcome : "PASS", a.Id)).ToList();
-            var decision = Workflow.Decide(step, reports);
-            Assert.Equal(outcome, decision.Outcome);
+            var member = step.Agents.Single();
+            if (member.Action == null) calls++;
+            var decision = Workflow.Decide(step, [new MemberReport(member.Id, outcome, "Evidence")]);
             Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), step, decision);
         }
-
-        // Hold the four reviews from PR #7 fixed. Move the follow-up into the third review.
-        Follow("intake", "ACCEPT");
         Follow("spec", "READY_TO_BUILD");
-        Follow("prepare", "PASS");
-        void Verify(string scope)
-        {
-            Follow("build", "completed");
-            Follow("gate", "PASS");
-            Follow("pr", "completed");
-            Follow("acceptance", scope);
-        }
-        Verify("PASS");
-        Follow("review", "CHANGES", "test");
-        Verify("ROUTINE");
-        Follow("review-change", "CHANGES", "health");
+        Follow("build", "FAIL");
         Follow("build", "ASK");
         Assert.Equal(Stage.NeedsHuman, card.Stage);
         Assert.Equal("build", card.Progress.Destination);
         Workflow.Enter(card, board, board.Board.Id, card.Progress.Destination!);
-        Verify("ROUTINE");
-        Follow("review-change", "CHANGES", "general");
-        Verify("PASS");
-        Follow("review", "PASS");
-        Follow("approve", "APPROVED");
-        Follow("merge", "MERGED");
-        Assert.Equal("merged", card.Stage);
-        Assert.Equal(32, calls);
-        Assert.Equal(4, publications);
-        Assert.DoesNotContain("docs", steps.Keys);
-        Assert.Equal("origin", steps["pr"].Publication);
-        var action = Assert.Single(steps["pr"].Agents);
-        Assert.Equal("github-open-change", action.Action);
-        Assert.Equal("Pull request", action.Output);
-        Assert.Equal("workflow/acceptance", Assert.Single(steps["acceptance"].Agents).Skill);
-        Assert.True(steps["approve"].ExclusiveTarget && steps["merge"].ExclusiveTarget);
-        Assert.Equal("approve", Next(steps["merge"], "REVIEW_REQUIRED"));
-        Assert.Equal("approve", Next(steps["approve"], "WAITING"));
-    }
-
-    [Fact]
-    public void TextShortcutCannotBypassReverificationAfterConflictOrMutation()
-    {
-        var steps = Install("shipping", "github-factory").Steps;
-        Assert.Equal("text-pr", Next(steps["gate"], "DOCS_ONLY"));
-        Assert.Equal("github-open-change", Assert.Single(steps["text-pr"].Agents).Action);
-        Assert.Equal("review-text", Next(steps["text-pr"], "completed"));
-        Assert.Equal("resolve", Next(steps["merge"], "CONFLICT"));
-        Assert.Equal("rebuild", Next(steps["resolve"], "RESOLVED"));
-        Assert.Equal("recheck", Next(steps["rebuild"], "completed"));
-        Assert.Equal("recheck", Next(steps["refresh"], "RECHECK"));
-        Assert.DoesNotContain(steps["recheck"].Routes, r => r.Outcome == "DOCS_ONLY");
-        Assert.Equal("pr", Next(steps["recheck"], "PASS"));
-        foreach (var check in new[] { "gate", "recheck" })
-            Assert.Equal("mutation", Next(steps[check], "HIGH_RISK"));
-        foreach (var outcome in new[] { "PASS", "UNMEASURED" })
-            Assert.Equal("pr", Next(steps["mutation"], outcome));
-    }
-
-    [Fact]
-    public void ReassignsDocumentationButPreservesTheIndependentReviewersAndTheirProof()
-    {
-        File.WriteAllText(Path.Combine(_repo, "package.json"), """{ "dependencies": { "react": "19.0.0" } }""");
-        var original = Install("original", "dark-factory");
-        var board = Install("shipping", "github-factory");
-        Assert.Equal("docs", Next(original.Steps["review"], "PASS"));
-        Assert.Equal("workflow/pr-create", Assert.Single(original.Steps["pr"].Agents).Skill);
-        Assert.Contains(board.Steps["review"].Agents, a => a.Skill == "review/ui-review");
-        Assert.Contains(board.Steps["review"].Agents, a => a.Skill == "review/ux-review");
-        var approval = StepPrompts.AgentInstructions(board, Assert.Single(board.Steps["approve"].Agents));
-        Assert.Contains("10/10", approval);
-        Assert.Contains("CHANGES for missing or misleading documentation", approval);
-        var builder = Assert.Single(board.Steps["build"].Agents);
-        Assert.Contains("docs/documentation-workflow", builder.Skills);
-        Assert.Contains("Update the affected documentation", StepPrompts.AgentInstructions(board, builder));
-        foreach (var id in new[] { "review", "review-change", "review-systems", "review-text" })
+        foreach (var verdict in new[] { "CHANGES", "PASS" })
         {
-            var step = board.Steps[id];
-            Assert.Equal("approve", Next(step, "PASS"));
-            Assert.Equal("build", Next(step, "CHANGES"));
-            var source = id == "review-text" ? "text-pr" : "pr";
-            Assert.Contains("result:" + Assert.Single(board.Steps[source].Agents).Output, step.Inputs);
-            Assert.Equal(original.Steps[id].Agents.Select(a => a.Skill), step.Agents.Select(a => a.Skill));
-            Assert.All(step.Agents, member => Assert.Equal("read-only", member.Access));
-            var health = Assert.Single(step.Agents, a => a.Skill == "review/repository-health");
-            var instructions = StepPrompts.AgentInstructions(board, health);
-            Assert.Contains("10/10", instructions);
-            Assert.Contains("Missing or misleading documentation needs CHANGES", instructions);
-            Assert.Contains("GitHub", instructions);
+            Follow("build", "PASS");
+            Follow("pr", "completed");
+            Follow("review", verdict);
         }
+        Follow("merge", "completed");
+        Assert.Equal("merged", card.Stage);
+        Assert.Equal(7, calls);
     }
 }

@@ -572,21 +572,35 @@ public sealed partial class RemoteRunnerTests
     [Fact]
     public async Task Runner_WarnsThatTheServerIsAway_And_GoesOnAsking_When_NoServerAnswers()
     {
-        // Reserve the port without listening. No parallel test can claim it between retries.
-        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-        socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        var server = $"http://127.0.0.1:{((IPEndPoint)socket.LocalEndPoint!).Port}/";
-        using var http = new HttpClient(new HttpClientHandler { UseProxy = false });
+        // Refuse the connection before opening a socket. A bound port with no listener
+        // can take several seconds to time out on macOS on every attempt.
+        const string server = "http://unavailable.invalid/";
+        var attempts = 0;
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        using var http = new HttpClient(new SocketsHttpHandler
+        {
+            UseProxy = false,
+            ConnectCallback = (_, _) =>
+            {
+                Interlocked.Increment(ref attempts);
+                return ValueTask.FromException<Stream>(new SocketException((int)SocketError.ConnectionRefused));
+            }
+        });
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         stop.CancelAfter(TimeSpan.FromSeconds(30));
         using var log = new RecordingLogger();
-        var sut = new RemoteRunner(http, server, new ProcessRunner(), log) { Clis = ["claude"], Team = true };
+        var sut = new RemoteRunner(http, server, new ProcessRunner(), log) { Clis = ["claude"], Team = true, Clock = clock };
 
         var running = sut.RunAsync(stop.Token);
         try
         {
-            while (log.Entries.Count < 2 && !running.IsCompleted) await Task.Delay(50, stop.Token);
+            while (log.Entries.Count < 2 && !running.IsCompleted)
+            {
+                clock.Advance(TimeSpan.FromSeconds(3));
+                await Task.Delay(1, stop.Token);
+            }
             Assert.False(running.IsCompleted);
+            Assert.True(Volatile.Read(ref attempts) >= 2);
             Assert.All(log.Entries, away =>
             {
                 Assert.Equal(LogLevel.Warning, away.Level);

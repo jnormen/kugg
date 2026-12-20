@@ -1274,11 +1274,11 @@ function openNewWorkspaceDialog(trigger,list) {
     copyFrom.closest('label').hidden=open || from.value!=='#copy'
     form.querySelector('.ws-template').hidden=open || from.value.startsWith('#')
     form.querySelector('[data-preset]').textContent=({
-      enterprise:'Orchestrator routes defects to Bug Factory, design proposals to UX Factory then Dark Factory and service work to Dark Factory.',
-      'github-factory':'Open a PR after checks, review it and merge approved changes. Requires a personal runner with gh and KUGG_GITHUB_PR_REPOSITORY set for this repository.',
+      enterprise:'One intake for defects, designs and delivery. Dark Factory plans, builds and tests, opens the PR, reviews and merges.',
+      'github-factory':'Five steps from plan to merge. Requires strict branch protection and a personal runner with gh, KUGG_GITHUB_PR_REPOSITORY and KUGG_GITHUB_MERGE_REPOSITORY.',
       'bug-factory':'Reproduce the problem, fix the cause and verify the original case before delivery.',
       'ux-factory':'Compare design proposals, request changes and approve a brief for implementation.'
-    })[from.value] ?? 'One board handles intake, specification, preparation, implementation, review and delivery.'
+    })[from.value] ?? 'Advanced flow with separate preparation, checks and specialist reviews.'
     updateInheritanceHint(form,repo)
     save.innerHTML=open?buttonLabel('folder','Open workspace'):buttonLabel('plus','Create workspace')
     status.textContent=''

@@ -5,11 +5,22 @@ namespace Kugg.Tests;
 
 public sealed class BoardAgentTests : IDisposable
 {
-    private readonly string _repo = TestWorkspace.NewCheckout("workspace-agent-tests-");
-    public void Dispose() => TestWorkspace.DeleteCheckout(_repo);
+    private string? _repo;
+    public void Dispose()
+    {
+        if (_repo != null) TestWorkspace.DeleteCheckout(_repo);
+    }
 
     private string Workspace()
     {
+        _repo = Directory.CreateTempSubdirectory("board-definition-").FullName;
+        TestWorkspace.WriteTemplate(_repo, "sample");
+        return _repo;
+    }
+
+    private string InstalledBoard()
+    {
+        _repo = TestWorkspace.NewCheckout("workspace-agent-tests-");
         BoardInstaller.Create(_repo, "sample");
         return BoardFolders.DirectoryFor(_repo, "sample");
     }
@@ -317,7 +328,7 @@ public sealed class BoardAgentTests : IDisposable
     public void Create_ShipsStepsAndSkillsWithoutToolsOrAgentFiles_When_WorkspaceIsAdded()
     {
         // Arrange
-        var folder = Workspace();
+        var folder = InstalledBoard();
 
         // Act
         var sut = BoardDefinition.Load(folder);
@@ -343,7 +354,7 @@ public sealed class BoardAgentTests : IDisposable
     public void Create_TellsTheSpecWriterHowCriteriaAreVerified_When_WorkspaceIsAdded()
     {
         // Arrange
-        var definition = BoardDefinition.Load(Workspace());
+        var definition = BoardDefinition.Load(InstalledBoard());
 
         // Act
         var sut = StepPrompts.AgentInstructions(definition, definition.Steps["spec"].Agents.Single());

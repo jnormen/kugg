@@ -80,6 +80,26 @@ internal static class TestWorkspace
         }
     }
 
+    // Loader and editor tests need fresh, editable YAML. The installer and checkout
+    // tests separately exercise seeding, registration and repository side effects.
+    public static void WriteTemplate(string folder, string key)
+    {
+        var skills = Path.Combine(SkillCatalog.WorkspaceFolderForBoard(folder) ?? folder, "skills");
+        foreach (var file in KuggSkills.WorkspaceFiles())
+        {
+            var path = Path.Combine(skills, file.RelativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, file.Content);
+        }
+        foreach (var (relative, text) in BoardTemplate.Files(installedId: key == BoardTemplate.Default ? null : key))
+        {
+            var path = Path.Combine(folder, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+        }
+        File.WriteAllText(Path.Combine(folder, "config.md"), RepoConfig.BoardDefaults);
+    }
+
     // Workflow fixtures supply their own steps. Only template tests need the packaged agents and skills.
     public static string CreateEmptyBoard(string root, WorkspaceInfo workspace, string key)
     {

@@ -664,7 +664,7 @@ function stepCard(id, column, bad) {
   const start = id === editor.model.start
   // The badge is neutral: on the board its colour says what kind of card it is.
   const membersRun = step.agents.length > 1 ? (step.execution === 'sequential' ? 'in turn' : 'together') : ''
-  const routeLine = route => `<li><b>${esc(route.outcome || '?')}</b> → ${esc(destinationName(route.to))}${route.delaySeconds ? ' · wait ' + esc(route.delaySeconds) + 's' : ''}${route.approval ? ' · asks you' : ''}${step.disabled && route === skipRoute(step) ? ' · followed while off' : ''}</li>`
+  const routeLine = route => `<li><b>${esc(route.outcome || '?')}</b> → ${esc(destinationName(route.to, true))}${route.delaySeconds ? ' · wait ' + esc(route.delaySeconds) + 's' : ''}${route.approval ? ' · asks you' : ''}${step.disabled && route === skipRoute(step) ? ' · followed while off' : ''}</li>`
   return `<button type="button" class="card be-step${bad ? ' tone-stop' : ''}${now ? ' be-now' : ''}${step.disabled ? ' be-off' : ''}" style="--tc:${start ? 'var(--accent)' : 'var(--muted)'}" data-sel="step:${esc(id)}" draggable="true">
     <span class="c-head"><span class="c-type">${configuredIcon(stepIconOf(step, column))}${start ? 'Start' : 'Step'}</span><span class="c-id">${esc(id)}</span>
       <span class="c-state">${step.disabled ? 'off' : membersRun}</span></span>
@@ -691,9 +691,9 @@ function memberLabel(member) {
 }
 const skillDetail = member => (editor.choices?.skillDetails || []).find(s => member.skill ? s.id === member.skill || s.alias === member.skill : member.instructions?.replaceAll('\\', '/') === `./skills/${s.id}/SKILL.md`)
 const memberIcon = member => member.icon || (member.action ? 'trigger' : skillDetail(member)?.icon) || 'reviewer'
-function destinationName(to) {
+function destinationName(to, compact = false) {
   if (!to) return 'nowhere yet'
-  if (findStep(to)) return editor.model.name + ' / ' + stepName(to)
+  if (findStep(to)) return compact ? stepName(to) : editor.model.name + ' / ' + stepName(to)
   if (!to.startsWith('workspace/')) return to
   const [, board, step] = to.split('/')
   const target = routeBoard(board)
@@ -1122,10 +1122,12 @@ function workChoice(step) {
     if (!await confirmAction({title: 'Remove action?', icon: 'trash', yes: 'Remove action', no: 'Cancel',
       html: '<p>The step keeps its inputs and route and returns to the card folder. Choose new work before publishing.</p>'})) return
     step.agents = []
+    step.exclusiveTarget = false
     step.repository = 'none'
     step.publication = null
     changed({inspector: true})
-  }, {tone: 'quiet'})}</div><p class="metric-note">${esc(action.description)}</p>`
+  }, {tone: 'quiet'})}</div><p class="metric-note">${esc(action.description)}</p>
+    ${action.exclusiveTarget ? '<label class="check"><input type="checkbox" checked disabled> Queue by target branch</label>' : ''}`
   if (step.agents.length) return ''
   if (!canChooseWork(step))
     return '<p class="metric-note">Runner actions need one completed route and no agent instructions or models.</p>'
@@ -1146,6 +1148,7 @@ function workChoice(step) {
     step.agents = [{id: 'result', action: a.id, output, format: a.format, skills: [], models: [], instructions: ''}]
     step.repository = a.repository
     step.publication = a.publication
+    step.exclusiveTarget = !!a.exclusiveTarget
     step.retainBranch = true
     changed({inspector: true})
   })).join('')
@@ -1699,8 +1702,8 @@ async function openNewBoard(trigger) {
     <label><span>ID <small>the board’s folder in the workspace and how commands name the board</small></span><input name="id" required maxlength="60" pattern="[A-Za-z][A-Za-z0-9_\\-]*" class="mono"></label>
     <fieldset class="be-set"><legend>Start from</legend>
       <label class="check"><input type="radio" name="from" value="empty" checked> One step and its end states, to build up yourself</label>
-      <label class="check"><input type="radio" name="from" value="template"> Dark Factory · Specify, prepare, build and deliver</label>
-      <label class="check"><input type="radio" name="from" value="github-factory"> GitHub Factory · Open a PR after checks, review and merge. Requires a personal runner with GitHub access.</label>
+      <label class="check"><input type="radio" name="from" value="template"> Dark Factory · Advanced flow with separate checks and specialist reviews</label>
+      <label class="check"><input type="radio" name="from" value="github-factory"> GitHub Factory · Five steps from plan to merge. Requires a personal runner with GitHub access and strict branch protection.</label>
       <label class="check"><input type="radio" name="from" value="bug-factory"> Bug Factory · Diagnose, fix and verify</label>
       <label class="check"><input type="radio" name="from" value="ux-factory"> UX Factory · Design proposals and agree on a handoff</label></fieldset>
     <label><span>What this board is for <small>optional · ${esc(INTENT_HINT)}</small></span><textarea name="instructions" class="prose" rows="5" maxlength="20000" placeholder="${esc(INTENT_PLACEHOLDER)}"></textarea></label>

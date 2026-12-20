@@ -58,13 +58,13 @@ Start Docker Desktop or Podman first. In local mode the dashboard command starts
 kugg dashboard
 ```
 
-**Demo Workspace** uses the **Enterprise** template with four linked boards. An untouched demo from a previous installation upgrades automatically. To switch a customized demo, choose **Settings → Overview → Edit workspace → Inherit template updates → Enterprise**, confirm the replacement and save. **Orchestrator** routes bugs and issues to **Bug Factory** and planned screens to **UX Factory**. Service work, including MCP tools and REST APIs, goes to **Dark Factory**. Triage asks when the scope is unclear. After UX approval, the same card goes to Dark Factory for specification, implementation and [risk-based review](docs/workspace.md#default-board-routes). Choose **Jobs** to start a card or **Boards** to see the workflow. Open **Settings → Overview** to manage repositories and edit boards.
+**Demo Workspace** uses the **Enterprise** template with four linked boards. An untouched demo from a previous installation upgrades automatically. To switch a customized demo, choose **Settings → Overview → Edit workspace → Inherit template updates → Enterprise**, confirm the replacement and save. **Orchestrator** routes bugs and issues to **Bug Factory** and planned screens to **UX Factory**. Service work, including MCP tools and REST APIs, goes to **Dark Factory**. Intake asks when the scope is unclear. After UX approval, the same card goes to Dark Factory for planning, build and test, publication, independent review and merge. Clear low-risk work can go straight to Build. Choose **Jobs** to start a card or **Boards** to see the workflow. Open **Settings → Overview** to manage repositories and edit boards.
 
 Choose **New workspace → Start with → Enterprise template · 4 boards** for an independent copy of the demo workflow. Check **Inherit template updates** if you want Kugg to replace inherited board definitions when the template changes. You can turn updates off for individual boards in **Edit workspace**. See the [enterprise demo guide](docs/workspace.md#enterprise-demo) for example requests and handoffs.
 
 To [build your own board](docs/workspace.md#build-your-first-board-without-git), choose **Settings → Boards → New board**. Start with one step and its end states. Leave **Repository** at **None** for a report or design proposal. Name a result, select it as an input on the next step and connect the route. Preview with **Test a card**, then **Publish**.
 
-**GitHub Factory** is an optional single board for a trusted GitHub repository. It opens or reuses a pull request after local checks, reviews the published revision and can merge approved work. [Configure your personal runner](docs/runners.md#enable-the-github-pull-request-action) first.
+**GitHub Factory** is an optional single board for a trusted GitHub repository. Its five steps use three agent assignments and two GitHub actions. Automatic merge requires separate authorization and strict branch protection. [Configure your personal runner](docs/runners.md#enable-the-github-pull-request-action) first.
 
 **Dark Factory**, **Bug Factory** and **UX Factory** also work as standalone templates. Prepare checks a specification before implementation. UX Factory drafts mockups using project rules. Request revisions or approve the design, even with automatic checkpoints. Standalone UX ends with the approved brief and images.
 
@@ -192,11 +192,17 @@ On macOS, Playwright caches its own WebKit build. Your installed Safari stays un
 
 Run `pwsh -NoProfile -File tools/check-ci.ps1` for the standard selection in your platform browser.
 
+GitHub also runs the three file sharing checks on Windows. The separate job fails on skips or fewer than three tests. On Windows, run it directly with
+
+    dotnet test --project tests/Kugg.Tests/Kugg.Tests.csproj -c Release --filter-trait Platform=Windows --minimum-expected-tests 3 --fail-skips on
+
 The .NET test project also runs two offline Python suites for change health and the packaged skill helpers. They verify the tools shipped with Kugg. A factory uses the test commands of the repository on its card.
 
 Kugg’s pre-push hook and GitHub Actions set `KUGG_REQUIRE_PYTHON_TESTS=1`. Both Python suites must run at least one test and pass without skips before packaging. A missing interpreter fails the check. For a regular local .NET run without this flag, missing Python produces an explicit skip. To repeat the release check for these suites after a Release build, run
 
     KUGG_REQUIRE_PYTHON_TESTS=1 dotnet test --solution Kugg.slnx -c Release --no-build -- --filter-method Kugg.Tests.FactoryArchitectureTests.PackagedHelpersPassTheirOfflineControls
+
+On macOS the script resolves Apple's Git launcher once for the test process. On Macs with at least 16 logical processors it uses eight test threads. The two test projects still run in sequence.
 
 For a single CI run that includes the full browser suite, run `pwsh -NoProfile -File tools/check-ci.ps1 -FullBrowserTests`.
 
@@ -220,7 +226,7 @@ The [manual stability campaign](tools/stability/README.md) runs only on request.
 
 The [manual factory evaluation](tools/Kugg.Evaluation/README.md) exercises Acceptance, Verify, Test Review, Code Review and a complete local card on synthetic Git repositories. It supports generated counterexamples, offline replay and paired skill comparisons. Use `--compare-skill` to compare matching saved runs or `--blind-skill` to read paired reports without the assignment labels. Run `dotnet run --project tools/Kugg.Evaluation -c Release -- --cases all --template all` for offline controls. Model calls require an explicit live run and a call limit.
 
-Run `./tools/pre-push` to check the committed HEAD in a temporary directory. It runs the Release build, full platform browser and core suites, installs both local packages and checks the NuGet index generation. The test factory starts with an empty agent library already present.
+Run `./tools/pre-push` to check the committed HEAD in a temporary directory. It invokes `tools/check-ci.ps1 -FullBrowserTests` and then installs both local packages and checks NuGet index generation. With the current hook installed, pushing a clean commit runs this full check once. Use focused tests during editing and let the hook run the full suite when you push that commit. The test factory starts with an empty agent library already present.
 
 To run this automatically for each outgoing commit tip in a clone with the default Git hooks directory and no existing pre-push hook, run `install -m 755 tools/pre-push "$(git rev-parse --git-path hooks/pre-push)"` from a POSIX shell. Repeat after changing the script. If you already have a hook, integrate the checks there and preserve Git's standard input.
 

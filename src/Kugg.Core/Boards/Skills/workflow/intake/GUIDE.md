@@ -19,7 +19,7 @@ Compare the need with scope
 ├─ Exclusion might apply → ASK the owner and quote the rule
 ├─ Essential rule missing → ASK one question with concrete options
 ├─ Small, reversible and fully specified → DIRECT_BUILD if offered
-└─ Other in-scope work clear enough to specify → ACCEPT
+└─ Other in-scope work → matching type or ACCEPT when offered
 ```
 
 ## Example
@@ -29,5 +29,7 @@ A request to double a retry delay aims to prevent duplicate payments. A delayed 
 Suppose the project excludes “sending invoices”. A request to send invoices gets a rejection quoting those words. A request to preview an invoice email could prompt this question for the owner: “Does ‘sending invoices’ also exclude a preview that sends nothing?”
 
 ## Technical detail
+
+For example, the Enterprise dispatcher routes a defect through BUG and a planned task through TASK. A standalone intake can accept work with ACCEPT. The board supplies the available choices.
 
 For direct build, the team must have authority to make the change and a way to verify every requirement. A bug also needs a trigger and an observed failure. Intake copies that information to `spec.md`. Security, persistent data contracts, external APIs, changes across systems and unresolved design choices need specification.

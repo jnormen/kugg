@@ -7,6 +7,7 @@ foreach ($key in 'PATH', 'CHROME_BIN', 'PARITY_ONLY', 'PARITY_MOTION', 'PW_CHANN
     $previous[$key] = [Environment]::GetEnvironmentVariable($key)
 }
 $pythonHome = $null
+$gitBin = $null
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
     $env:CHROME_BIN = $env:PARITY_ONLY = $env:PARITY_MOTION = $null
@@ -43,7 +44,7 @@ try {
         }
     }
 
-    $filters = @()
+    $filters = @('--minimum-expected-tests', '11')
     if (!$FullBrowserTests) {
         $filters = @(
             '--minimum-expected-tests', '22', '--filter-query'
@@ -55,6 +56,18 @@ try {
             '/Kugg.Browser.Tests/*/SkillQualityViewTests'
             '/Kugg.Browser.Tests/*/RepolessBoardUiTests'
         )
+    }
+    if ($IsMacOS) {
+        # Resolve Apple's dispatcher once. Keep custom Git installations and all other PATH entries intact.
+        if ((Get-Command git -CommandType Application -TotalCount 1).Source -eq '/usr/bin/git') {
+            $git = xcrun --find git
+            if ($LASTEXITCODE -eq 0 -and $git -and $git -ne '/usr/bin/git') {
+                $gitBin = [IO.Directory]::CreateTempSubdirectory('kugg-test-git-')
+                $null = [IO.File]::CreateSymbolicLink((Join-Path $gitBin.FullName 'git'), $git)
+                $env:PATH = "$($gitBin.FullName):$env:PATH"
+            }
+        }
+        if ([Environment]::ProcessorCount -ge 16) { $filters = @('--max-threads', '8') + $filters }
     }
     # Keep failing test names visible even after hundreds of lines of simulated runner output.
     $failures = [Collections.Generic.List[string]]::new()
@@ -84,6 +97,7 @@ finally {
     foreach ($key in $previous.Keys) {
         [Environment]::SetEnvironmentVariable($key, $previous[$key])
     }
+    if ($gitBin) { $gitBin.Delete($true) }
     if ($pythonHome) { $pythonHome.Delete($true) }
     Pop-Location
 }

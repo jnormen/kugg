@@ -42,9 +42,12 @@ public sealed partial class FactoryResilienceTests
             return [new("sample", "weave", "completed"), new("sample", "pack", "completed")];
         if (template == "enterprise")
         {
-            path.AddRange([new(intake, "intake", "ACCEPT"), new(intake, "triage", "BUG"),
+            path.AddRange([new(intake, "intake", "BUG"),
                 new(bug, "diagnose", "CONFIRMED"), new(bug, "fix", "completed"),
-                new(bug, "checks", "HIGH_RISK"), new(bug, "mutation", "PASS"), new(bug, "verify", verdict)]);
+                new(bug, "checks", "HIGH_RISK"), new(bug, "mutation", "PASS"), new(bug, "verify", verdict),
+                new(dark, "pr", "completed"), new(dark, "review", "CHANGES"), new(dark, "build", "PASS"),
+                new(dark, "pr", "completed"), new(dark, "review", "PASS"), new(dark, "merge", "MERGED")]);
+            return path;
         }
         else
         {
@@ -182,7 +185,7 @@ public sealed partial class FactoryResilienceTests
         var results = grant.Members.Select(member => new MemberResult(member,
             grant.Step switch
             {
-                "review" when member != "test" => "PASS",
+                "review" when grant.Members.Count() > 1 && member != "test" => "PASS",
                 "review-systems" when member != "testing" => "PASS",
                 _ => outcome
             }, $"Observation on visit {grant.Visit}")).ToArray();

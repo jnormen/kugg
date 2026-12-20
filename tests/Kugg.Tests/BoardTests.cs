@@ -15,8 +15,8 @@ public sealed class BoardTests : IDisposable
     [InlineData("task", "Objective")]
     public void ConfiguredWriterReadsOnlyItsAssignedFieldsFromItsReport(string id, string label)
     {
-        BoardInstaller.Create(_repo, "dark-factory");
-        var board = BoardDefinition.Load(BoardFolders.DirectoryFor(_repo, "dark-factory"));
+        TestWorkspace.WriteTemplate(_repo, BoardTemplate.Default);
+        var board = BoardDefinition.Load(_repo);
         var job = new Kugg.Engine.Card { Id = "123", Title = "Greeting", Branch = "work", Base = "main", Type = id };
         var type = Assert.IsType<CardTypeDefinition>(board.CardTypeFor(id, "spec"));
         Assert.True(type.WritesFields("spec", "spec-writer"));
@@ -49,10 +49,11 @@ public sealed class BoardTests : IDisposable
         File.WriteAllText(stepPath, File.ReadAllText(stepPath).ReplaceLineEndings("\n")
             .Replace("execution: parallel\n", "instructions: ./instructions/review-step.md\nexecution: parallel\n"));
         var board = BoardDefinition.Load(folder);
+        var skills = SkillCatalog.VisibleForBoard(folder);
         foreach (var reviewer in board.Steps["review"].Agents)
         {
             var prompt = StepPrompts.AgentInstructions(board, reviewer);
-            var skillBody = SkillProfile.Instructions(File.ReadAllText(SkillCatalog.Resolve(reviewer.Skill!, folder)!.SkillFile)).Trim();
+            var skillBody = SkillProfile.Instructions(File.ReadAllText(skills[reviewer.Skill!].SkillFile)).Trim();
             var firstSkillLine = skillBody.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries)[0];
             var markers = new[] { "When you need a decision", "Column marker.", "Step marker.", firstSkillLine };
             var position = -1;
@@ -158,7 +159,7 @@ public sealed class BoardTests : IDisposable
         Assert.Equal("Ready to ship.", Assert.Single(type.ReadFields("approve", "owner", report)).Text);
     }
 
-    [Fact]
+    [Fact, Trait("Platform", "Windows")]
     public async Task MoveDirectory_Moves_When_AFileInsideIsHeldOpenForAMoment()
     {
         // Arrange: a new folder whose file another process holds, as a virus scanner does on Windows.
@@ -213,7 +214,7 @@ public sealed class BoardTests : IDisposable
         Assert.Equal(bundled, File.ReadAllText(agents));
     }
 
-    [Fact]
+    [Fact, Trait("Platform", "Windows")]
     public void Load_ReadsTheBoard_While_AnEditorHoldsAFileOpenToSaveIt()
     {
         // Arrange: an editor in the middle of saving a step, its file open for writing.

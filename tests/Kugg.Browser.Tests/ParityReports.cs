@@ -16,15 +16,15 @@ internal sealed partial class ParityChecks
           const heads = [...document.querySelectorAll('#d-doc .rp-visit > h4')].map(h => h.firstChild.textContent.trim())
           const review = [...document.querySelectorAll('#d-doc .rp-visit')].find(s => s.querySelector('h4').textContent.includes('visit 5'))
           const working = document.querySelector('#d-doc .rp-row')
-          return heads.includes('Review') && working ? {first: heads[0], order: heads.filter(h => ['Intake', 'Specification', 'Tests & scans', 'Review'].includes(h)),
+          return heads.includes('Review') && working ? {first: heads[0], order: heads.filter(h => ['Intake', 'Confirm requirements', 'Tests & scans', 'Review'].includes(h)),
             reviewTone: review.className, back: review.querySelector('.rp-back')?.textContent.trim(), headline: review.querySelector('.rp-entry[data-file="visit-5/acceptance.md"] summary p')?.textContent,
             working: working.textContent.replace(/\s+/g, ' ').trim(), workingIn: working.closest('.rp-visit').querySelector('h4').textContent.includes('visit 6')} : null
         })()
         """, "the reports of a card sent back by its review");
         Assert.Equal("You asked", Text(story, "first"));
-        Assert.Equal(["Intake", "Specification", "Tests & scans", "Review"], Strings(story.GetProperty("order")));
+        Assert.Equal(["Intake", "Confirm requirements", "Tests & scans", "Review"], Strings(story.GetProperty("order")));
         Assert.Contains("warn", Text(story, "reviewTone"));
-        Assert.Contains("acceptance, code sent the card back to Implementation", Text(story, "back"));
+        Assert.Contains("acceptance, code sent the card back to Build & test", Text(story, "back"));
         Assert.Equal("4 of 5 verified.", Text(story, "headline"));
         Assert.True(Flag(story, "workingIn"));
         Assert.Contains("builder", Text(story, "working"));
@@ -69,7 +69,7 @@ internal sealed partial class ParityChecks
           return {head: visit.querySelector('h4').textContent, parts: [...visit.querySelectorAll('.rp-entry, .rp-row, .cv-reply')].map(e => e.dataset.file || (e.classList.contains('cv-reply') ? 'answer: ' + e.querySelector('.md').textContent.trim().slice(0, 18) : 'row'))}
         })()
         """, "the advice unfolded and focused in the reports");
-        Assert.Contains("Specification", Text(answered, "head"));
+        Assert.Contains("Confirm requirements", Text(answered, "head"));
         Assert.Contains("visit 2", Text(answered, "head"));
         Assert.Equal(["question-2.md", "consult-2-architect.md", "answer: Yes, implement it."], Strings(answered.GetProperty("parts")));
         await page.EvaluateAsync("closeDrawer()");
@@ -180,11 +180,11 @@ internal sealed partial class ParityChecks
           const entry = visible().find(e => !e.job.ended && e.job.stage === 'build')
           const job = entry.job
           window.__waitBackup = { stage: job.stage, assignment: job.assignment, steps: job.steps, events: job.events, note: job.note }
-          job.stage = 'intake'
-          job.assignment = { id: 'wait-test', step: 'intake', visit: 1, attempt: 0 }
+          job.stage = 'spec'
+          job.assignment = { id: 'wait-test', step: 'spec', visit: 1, attempt: 0 }
           job.steps = []
           job.note = ''
-          job.events = [...(job.events || []), { at: new Date().toISOString(), text: "Step 'Intake' waits for a runner: Owner's own, with copilot and dev.azure.com/unsquared/commerce%20platform/_git/customer-notifications" }]
+          job.events = [...(job.events || []), { at: new Date().toISOString(), text: "Step 'Confirm requirements' waits for a runner: Owner's own, with copilot and dev.azure.com/unsquared/commerce%20platform/_git/customer-notifications" }]
           window.__waitJobId = job.id
           window.__waitRepoId = entry.repo.id
           setActivity(true)

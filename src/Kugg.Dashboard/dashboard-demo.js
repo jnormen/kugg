@@ -141,9 +141,9 @@ The specification is ready. AC-3 is checked by inspection only: decide whether t
 export function demoBoards() {
   const now = new Date()
   const ago = (minutes) => new Date(now.getTime() - minutes * 60000).toISOString()
-  const names = { intake: 'Intake', spec: 'Specification', build: 'Implementation', gate: 'Tests & scans', review: 'Review', approve: 'Approval', merge: 'Merge' }
+  const names = { intake: 'Intake', spec: 'Specification', build: 'Implementation', gate: 'Tests & scans', ...Object.fromEntries(Object.entries(layout.stepDefinitions).map(([id, step]) => [id, step.name])) }
   const icons = (stepId) => layout.stepDefinitions?.[stepId]?.icons || {}
-  const visit = (stepId, n, member) => ({ visit: n, stepId, stepName: names[stepId], icon: icons(stepId)[member] ?? null, parallel: stepId === 'review', workspace: 'dark-factory' })
+  const visit = (stepId, n, member) => ({ visit: n, stepId, stepName: stepId === 'review' && member !== 'reviewer' ? 'Review' : stepId === 'build' && n === 3 ? 'Implementation' : names[stepId], icon: icons(stepId)[member] ?? null, parallel: stepId === 'review' && member !== 'reviewer', workspace: 'dark-factory' })
   // One agent's run in a step visit, with what its CLI reported.
   const run = (stepId, n, member, status, minutes, extra = {}) => ({
     step: member, status,
@@ -193,6 +193,28 @@ export function demoBoards() {
     { path: 'visit-5/checks.md', tone: 'stop' },
     { path: 'visit-7/checks.md', tone: 'stop' },
   ]
+  // Earlier visits keep their original report files and members, as they do after a template update.
+  const delivery = [
+    ['spec', 'spec-writer', 'READY_TO_BUILD'],
+    ['build', 'builder', 'PASS'],
+    ['pr', 'pr-create', 'completed'],
+    ['review', 'reviewer', 'PASS'],
+    ['merge', 'merge', 'MERGED']
+  ]
+  function progress(stage, minutes) {
+    const steps = [], events = []
+    for (const [i, [id, member, outcomeId]] of delivery.entries()) {
+      const t = minutes + (delivery.length - i - 1) * 5
+      events.push(entered(t + 3, id))
+      if (stage === id) {
+        steps.push(run(id, i + 1, member, 'running', minutes))
+        return {stage, steps, events, workflow: flow(id, i + 1, {[member]: 'pending'}), running: {[member]: ago(minutes)}}
+      }
+      steps.push(run(id, i + 1, member, 'done', t, {outcome: outcomeId}))
+      events.push(outcome(t, id, outcomeId, delivery[i + 1]?.[0] || 'merged'))
+    }
+    return {stage, steps, events, workflow: flow('merge', 5, {}, {stepName: null}), running: {}}
+  }
   const jobs = [
     {
       job: { ...base, source: 'dashboard', sourceCli: null, id: '008-acceptance-coverage', startedBy: 'Linnea Berg',
@@ -233,29 +255,23 @@ export function demoBoards() {
     },
     {
       job: { ...base, id: '002-update-package-versions', title: 'Update NuGet package versions',
-        type: 'task', stage: 'gate',
-        workflow: flow('gate', 4, { checks: 'pending' }),
-        steps: [run('intake', 1, 'intake', 'done', 40, { outcome: 'ACCEPT' }), run('spec', 2, 'spec-writer', 'done', 34, { outcome: 'READY_TO_BUILD' }), ...built(3, 22),
-          toolRun('gate', 4, 'checks', 'running', 18)],
-        running: { checks: ago(19).toString() },
-        events: [outcome(38, 'intake', 'ACCEPT', 'spec'), entered(38, 'spec'), outcome(30, 'spec', 'READY_TO_BUILD', 'build'), entered(30, 'build'),
-          outcome(20, 'build', 'completed', 'gate'), entered(20, 'gate')],
+        type: 'task', ...progress('pr', 18),
       }, live: false, files: [{ path: 'spec.md', tone: 'good' }],
     },
     {
       job: { ...base, id: '003-review-accessibility', title: 'Present factory progress clearly',
         type: 'story', stage: 'needs-human',
         note: 'May the builder implement this specification?',
-        workflow: flow('spec', 2, { 'spec-writer': 'OWNER_APPROVAL_REQUIRED' }, { pausedAt: 'spec', destination: 'prepare', rework: 'spec' }),
+        workflow: flow('spec', 2, { 'spec-writer': 'OWNER_APPROVAL_REQUIRED' }, { pausedAt: 'spec', destination: 'build', rework: 'spec' }),
         steps: [run('intake', 1, 'intake', 'done', 70, { outcome: 'ACCEPT' }), run('spec', 2, 'spec-writer', 'done', 65, { outcome: 'OWNER_APPROVAL_REQUIRED' })], running: {},
-        events: [outcome(68, 'intake', 'ACCEPT', 'spec'), entered(68, 'spec'), outcome(62, 'spec', 'OWNER_APPROVAL_REQUIRED', 'prepare'),
+        events: [outcome(68, 'intake', 'ACCEPT', 'spec'), entered(68, 'spec'), outcome(62, 'spec', 'OWNER_APPROVAL_REQUIRED', 'build'),
           { at: ago(62), text: 'Waiting for a response: May the builder implement this specification?' }],
       }, live: false, files: [{ path: 'spec.md', tone: 'good' }],
     },
     {
       job: { ...base, sourceCli: 'codex', id: '004-given-when-then', title: 'Make acceptance criteria readable',
         type: 'story', stage: 'build',
-        workflow: flow('build', 6, { builder: 'pending', commit: 'pending' }),
+        workflow: flow('build', 6, { builder: 'pending' }),
         steps: [...specified(50), ...built(3, 40), toolRun('gate', 4, 'checks', 'done', 36, 'PASS'),
           ...reviewed(5, 14, { ...passed, acceptance: 'CHANGES', code: 'CHANGES' }),
           run('build', 6, 'builder', 'running', 8, { recent: ['Add the assertion missing for AC-2'] })],
@@ -265,36 +281,19 @@ export function demoBoards() {
     },
     {
       job: { ...base, sourceCli: 'claude', id: '005-review-copy', title: 'Improve review summary and report hierarchy',
-        type: 'issue', stage: 'review',
-        workflow: flow('review', 5, { acceptance: 'PASS', security: 'PASS', code: 'pending', test: 'PASS', observability: 'PASS' }),
-        steps: [...specified(30), ...built(3, 22), toolRun('gate', 4, 'checks', 'done', 20, 'PASS'),
-          run('review', 5, 'acceptance', 'done', 17, { outcome: 'PASS' }), run('review', 5, 'security', 'done', 16, { outcome: 'PASS' }),
-          run('review', 5, 'code', 'running', 7, { recent: ['Checking report hierarchy and findings'] }),
-          run('review', 5, 'test', 'done', 15, { outcome: 'PASS' }), run('review', 5, 'observability', 'done', 12, { outcome: 'PASS' })],
-        running: { code: ago(7).toString() },
-        events: [...specifiedEvents(30), ...moved(22, 'build', 'completed', 'gate'), ...moved(20, 'gate', 'PASS', 'review')],
-      }, live: true, files: [{ path: 'spec.md', tone: 'good' }, { path: 'visit-5/security.md', tone: 'good' }],
+        type: 'issue', ...progress('review', 7),
+      }, live: true, files: [{ path: 'spec.md', tone: 'good' }],
     },
     {
       job: { ...base, id: '006-approve-preview', title: 'Ship the factory dashboard preview',
-        type: 'task', stage: 'approve',
-        workflow: flow('approve', 6, { approver: 'pending' }),
-        steps: [...specified(35), ...built(3, 25), toolRun('gate', 4, 'checks', 'done', 22, 'PASS'), ...reviewed(5, 9, passed),
-          run('approve', 6, 'approver', 'running', 3, { recent: ['Checking scope, evidence and merge danger'] })],
-        running: { approver: ago(3).toString() },
-        events: [...specifiedEvents(35), ...moved(25, 'build', 'completed', 'gate'), ...moved(22, 'gate', 'PASS', 'review'), ...moved(9, 'review', 'PASS', 'approve')],
+        type: 'task', ...progress('merge', 3),
       }, live: true, files: [{ path: 'spec.md', tone: 'good' }],
     },
     {
       job: { ...base, source: 'dashboard', sourceCli: null, id: '007-factory-merged', title: 'Make failed gates impossible to approve',
         type: 'bug', stage: 'merged', mergeCommit: 'd0637b33d8a',
         ended: ago(20), updated: ago(20),
-        workflow: flow('merge', 8, {}, { stepName: null }),
-        steps: [...specified(66), ...built(3, 60), toolRun('gate', 4, 'checks', 'done', 56, 'PASS'), ...reviewed(5, 40, passed),
-          run('approve', 6, 'approver', 'done', 23, { outcome: 'APPROVED' }), toolRun('merge', 7, 'merge', 'done', 20, 'MERGED')],
-        running: {},
-        events: [...specifiedEvents(66), ...moved(60, 'build', 'completed', 'gate'), ...moved(56, 'gate', 'PASS', 'review'), ...moved(38, 'review', 'PASS', 'approve'),
-          ...moved(22, 'approve', 'APPROVED', 'merge'), outcome(20, 'merge', 'MERGED', 'merged'), entered(20, 'merged')],
+        ...progress('merged', 20),
       }, live: false, files: [{ path: 'spec.md', tone: 'good' }, { path: 'pr.md', tone: 'good' }],
     },
     {
@@ -302,10 +301,10 @@ export function demoBoards() {
       job: { ...base, id: '009-consult-running', title: 'Show the question while an agent advises',
         type: 'bug', stage: 'needs-human',
         note: 'May the builder implement this specification?\n\nThe specification is ready. AC-3 is checked by inspection only: decide whether that is enough.',
-        workflow: flow('spec', 2, { 'spec-writer': 'OWNER_APPROVAL_REQUIRED' }, { pausedAt: 'spec', destination: 'prepare', rework: 'spec' }),
+        workflow: flow('spec', 2, { 'spec-writer': 'OWNER_APPROVAL_REQUIRED' }, { pausedAt: 'spec', destination: 'build', rework: 'spec' }),
         steps: [run('intake', 1, 'intake', 'done', 20, { outcome: 'ACCEPT' }), run('spec', 2, 'spec-writer', 'done', 12, { outcome: 'OWNER_APPROVAL_REQUIRED' })],
         running: { 'consult-architect': ago(2) },
-        events: [...moved(20, 'intake', 'ACCEPT', 'spec'), outcome(10, 'spec', 'OWNER_APPROVAL_REQUIRED', 'prepare'),
+        events: [...moved(20, 'intake', 'ACCEPT', 'spec'), outcome(10, 'spec', 'OWNER_APPROVAL_REQUIRED', 'build'),
           { at: ago(10), text: 'Waiting for a response: May the builder implement this specification?' }, { at: ago(2), text: 'Asked Architect for advice' }],
         actions: [{ id: 'answer', label: 'Send answer' }, { id: 'rework', label: 'Request changes' }, { id: 'consult', label: 'Get advice' },
           { id: 'cancel', label: 'Cancel card' }, { id: 'stop', label: 'Stop run' }],

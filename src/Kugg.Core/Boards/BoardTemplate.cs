@@ -30,8 +30,10 @@ internal static class BoardTemplate
 
         foreach (var (path, text) in delivery)
         {
-            // The GitHub edition supplies its own delivery steps and handles docs during implementation.
-            if (path != "steps/docs.yaml") github.TryAdd(path, text);
+            // Share the card contracts and state columns, leaving specialist steps in their own edition.
+            if (path.StartsWith("card-types/", StringComparison.Ordinal) ||
+                path is "presentation.md" or "instructions.md" or "step-reference.yaml" or "columns/needs-you.yaml" or "columns/done.yaml")
+                github.TryAdd(path, text);
             // Design cards share type names and titles, without the delivery board's
             // specification fields, instructions or implementation steps.
             if (path == "presentation.md") editions["ux-factory"].Add(path, text);
@@ -53,7 +55,8 @@ internal static class BoardTemplate
             if (key != "ux-factory") files.TryAdd("columns/needs-you.yaml", delivery["columns/needs-you.yaml"]);
             // Enterprise has one intake. The diagnostic board already defines its own handoffs.
             if (key != Default && key != "ux-factory") continue;
-            foreach (var (path, text) in editions[key])
+            // Enterprise uses the same short delivery flow with provider-neutral PR and merge skills.
+            foreach (var (path, text) in key == Default ? github : editions[key])
                 if (path is not ("columns/intake.yaml" or "steps/intake.yaml" or "instructions/intake.md" or "columns/approved.yaml"))
                     files.TryAdd(path, text);
         }
@@ -108,8 +111,7 @@ internal static class BoardTemplate
 
     public static IEnumerable<(string Path, string Text)> Files(string board = Default, string? displayName = null, bool frontend = false, string? installedId = null)
     {
-        var memberSource = board == "github-factory" ? Default : board;
-        var additions = frontend ? Read("FrontendMembers/").Where(f => f.Board == memberSource).ToDictionary(f => f.Path, f => f.Text) : null;
+        var additions = frontend ? Read("FrontendMembers/").Where(f => f.Board == board).ToDictionary(f => f.Path, f => f.Text) : null;
         if (!Standalone.TryGetValue(board, out var files)) yield break;
         foreach (var file in files)
         {

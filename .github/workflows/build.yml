@@ -115,6 +115,20 @@ jobs:
         run: |
           echo "[Download test packages]($ARTIFACT_URL) · 30 days" >> "$GITHUB_STEP_SUMMARY"
 
+  windows-files:
+    name: Windows file sharing
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+      - name: Check file sharing and replacement on Windows
+        run: dotnet test --project tests/Kugg.Tests/Kugg.Tests.csproj -c Release --filter-trait Platform=Windows --minimum-expected-tests 3 --fail-skips on
+
   storage:
     name: File and PostgreSQL recovery
     runs-on: ubuntu-24.04
@@ -234,7 +248,7 @@ jobs:
 
   publish-server:
     if: github.repository == 'jnormen/kugg' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, storage, server, webkit]
+    needs: [build, storage, server, webkit, windows-files]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

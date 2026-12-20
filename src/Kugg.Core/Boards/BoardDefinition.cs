@@ -430,10 +430,12 @@ internal sealed partial class BoardDefinition
 
 
     // The shipped template as a board definition, read from the packaged YAML.
-    internal static readonly Lazy<BoardDefinition> Default = new(() =>
+    internal static readonly Lazy<BoardDefinition> Default = new(() => Embedded(BoardTemplate.Files()));
+
+    internal static BoardDefinition Embedded(IEnumerable<(string Path, string Text)> documents)
     {
-        var files = BoardTemplate.Files().ToDictionary(file => "./" + file.Path, file => file.Text);
-        return new Loader("Dark Factory template", path => files[path], _ => { }, null).Load();
-    });
+        var files = documents.ToDictionary(file => "./" + file.Path, file => file.Text);
+        return new Loader("Packaged template", path => files[path], _ => { }, null).Load();
+    }
 
 }

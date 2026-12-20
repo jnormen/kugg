@@ -77,6 +77,20 @@ public sealed class RepoAddressTests : IDisposable
     }
 
     [Fact]
+    public void CheckoutDisappearsAfterConfigDiscovery()
+    {
+        var git = Directory.CreateDirectory(Path.Combine(_root, ".git"));
+        var file = Path.Combine(git.FullName, "config");
+        File.WriteAllText(file, "[remote \"origin\"]\nurl = https://example.test/team/service.git");
+        Assert.Equal("example.test/team/service", RepoAddress.Of(_root));
+
+        File.Delete(file);
+        Assert.Null(RepoAddress.ReadConfig(file));
+        git.Delete();
+        Assert.Null(RepoAddress.ReadConfig(file));
+    }
+
+    [Fact]
     public async Task Of_ReadsTheOrigin_WhileAnotherHandleHasWriteAccess()
     {
         var repo = await CloneAsync("shared", "https://github.com/Org/Repo.git");

@@ -53,40 +53,28 @@ string report;
 switch (role)
 {
     case "intake" when enterprise:
-        Require(prompt.Contains("## Card type:") && !prompt.Contains("DIRECT_BUILD:"), "Missing intake types or unexpected shortcut");
-        if (prompt.Contains("Choose the card type"))
-            File.WriteAllText(output + ".type", title.StartsWith("Fast REST", StringComparison.Ordinal) ? "task" : title.StartsWith("Fast", StringComparison.Ordinal) || title.StartsWith("Docs only", StringComparison.Ordinal) ? "story" : title.StartsWith("Text", StringComparison.Ordinal) ? "task" : "bug");
-        Outcome(title.StartsWith("Reject", StringComparison.Ordinal) ? "REJECT" : "ACCEPT");
-        report = $"## Title\n{title}\n";
-        break;
-    case "dispatcher":
+        Require(prompt.Contains("## Card type:"), "Missing intake types");
         var type = Regex.Match(prompt, @"## Card type: \w+ \((\w+)\)").Groups[1].Value;
-        Require(type.Length > 0 && PreviousOutcome("intake") == "ACCEPT", "Triage lacks the intake decision or card type");
-        Require(prompt.Contains("TEXT_EDIT"), "Triage is not offered the text edit route");
-        if (title.StartsWith("Fast UX", StringComparison.Ordinal))
+        if (prompt.Contains("Choose the card type"))
         {
-            Require(prompt.Contains("UX:"), "Missing interface route");
+            type = title.StartsWith("Fast REST", StringComparison.Ordinal) || title.StartsWith("Text", StringComparison.Ordinal)
+                ? "task" : title.StartsWith("Fast", StringComparison.Ordinal) || title.StartsWith("Docs only", StringComparison.Ordinal) ? "story" : "bug";
+            File.WriteAllText(output + ".type", type);
+        }
+        report = $"## Title\n{title}\n\n## Classification\n{type} based on the request.\n";
+        if (title.StartsWith("Reject", StringComparison.Ordinal)) Outcome("REJECT");
+        else if (!prompt.Contains("DIRECT_BUILD:")) Outcome("ACCEPT");
+        else if (title.StartsWith("Fast UX", StringComparison.Ordinal))
+        {
             Outcome(OwnerSays("Add a greeting screen.") ? "UX" : "ASK");
-            report = OwnerSays("Add a greeting screen.") ? "## Classification\nA story with a visible screen."
-                : "Does the greeting need a visible screen or only a service?";
-            break;
+            if (!OwnerSays("Add a greeting screen.")) report = "Does the greeting need a visible screen or only a service?";
         }
-        Outcome(title.StartsWith("Text", StringComparison.Ordinal) ? "TEXT_EDIT" : type.ToUpperInvariant());
-        report = $"## Classification\n{type} based on the request.\n";
-        break;
-    case "editor":
-        Require(!File.Exists(Path.Combine(job, "spec.md")) && prompt.Contains("NEEDS_SPEC"), "The text edit expects no specification and a way back to one");
-        if (title.StartsWith("Text and code", StringComparison.Ordinal))
+        else if (title == "Text enterprise greeting")
         {
-            Outcome("NEEDS_SPEC");
-            report = "The greeting itself changes too.";
-            break;
+            File.WriteAllText(Path.Combine(job, "spec.md"), criteria.Replace("greeting.txt", "docs/greeting.md").Replace("Hello.", "Updated wording."));
+            Outcome("DIRECT_BUILD");
         }
-        Directory.CreateDirectory("docs");
-        File.WriteAllText("docs/greeting.md", "# Greeting\n\nUpdated wording.\n");
-        await CommitChangesAsync(job);
-        Outcome("DONE");
-        report = "## Summary\n- The greeting page reads better.\n";
+        else Outcome(type.ToUpperInvariant());
         break;
     case "investigator":
         if (title.StartsWith("Unclear", StringComparison.Ordinal) && !prompt.Contains("The owner has answered."))
@@ -96,7 +84,7 @@ switch (role)
             break;
         }
         var problem = prompt.Contains("## Card type: Issue") ? "Problem and impact" : "Reproduction and expected behaviour";
-        Require((title == "Standalone enterprise greeting" ? PreviousOutcome("intake") == "ACCEPT" : PreviousOutcome("dispatcher") != null)
+        Require((title == "Standalone enterprise greeting" ? PreviousOutcome("intake") == "ACCEPT" : PreviousOutcome("intake") is "BUG" or "ISSUE")
             && prompt.Contains("## " + problem), "Missing issue or bug fields");
         report = $"## {problem}\nNo greeting on a new checkout.\n\n" + criteria;
         File.WriteAllText(Path.Combine(job, "spec.md"), report);
@@ -139,7 +127,7 @@ switch (role)
                 && File.Exists(Path.Combine(job, "ux-brief.md")), "Missing approved design after handoff");
             spec = spec.Replace("Write a greeting.", "Use the approved mockup revised.png.");
         }
-        if (title == "Fast enterprise greeting" && PreviousOutcome("critic") == "CHANGES")
+        if (title == "Fast enterprise greeting")
             spec = spec.Replace("I see Hello.", "I see Hello and the final character must be a period.");
         File.WriteAllText(Path.Combine(job, "spec.md"), spec);
         Outcome(title.StartsWith("Fast", StringComparison.Ordinal) || title.StartsWith("Docs only", StringComparison.Ordinal) ? "READY_TO_BUILD" : "OWNER_APPROVAL_REQUIRED");
@@ -181,24 +169,31 @@ switch (role)
     case "builder":
         if (title == "Fast enterprise greeting") RequireCorrectedSpec();
         Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("Verify: inspection"), "Builder lacks the acceptance criterion");
-        if (title == "Fast UX enterprise greeting")
+        if (title == "Text enterprise greeting" || title.StartsWith("Docs only", StringComparison.Ordinal))
+        {
+            Directory.CreateDirectory("docs");
+            File.WriteAllText("docs/greeting.md", "# Greeting\n\nUpdated wording.\n");
+        }
+        else if (title == "Fast UX enterprise greeting")
         {
             Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("revised.png"), "Lost approved mockup");
             File.WriteAllText("greeting.txt", "Hello.\n");
         }
-        else if (title == "Fast enterprise greeting" && PreviousOutcome("acceptance") == "CHANGES")
+        else if (title == "Fast enterprise greeting" && PreviousOutcome("reviewer") == "CHANGES")
             File.WriteAllText("greeting.txt", "Hello.\n");
         else if (stagedReview && PreviousOutcome("approver") == "CHANGES")
             File.WriteAllText("greeting.txt", "Hello revised greeting.\n");
         else if (stagedReview && PreviousOutcome("health") == "CHANGES")
             File.WriteAllText("greeting.txt", "Hello reviewed greeting.\n");
-        else if (enterprise && PreviousOutcome("code") == "CHANGES")
+        else if (enterprise && PreviousOutcome("reviewer") == "CHANGES")
         {
             Require(prompt.Contains("original baseline and regression test"), "Rework lost the original acceptance rules");
+            Directory.CreateDirectory("docs");
             File.WriteAllText("docs/review.md", "Keep the original greeting test.\n");
         }
         else File.WriteAllText("greeting.txt", $"Hello {title}\n");
         await CommitChangesAsync(job);
+        if (prompt.Contains("\nPASS: ") && prompt.Contains("\nFAIL: ")) Outcome("PASS");
         report = "Implemented AC-1.";
         break;
     case "commit":
@@ -235,6 +230,14 @@ switch (role)
                 : "Merged.";
             break;
         }
+    case "reviewer" when enterprise:
+        Require(prompt.Contains("reviewer.inputs.json") && prompt.Contains("10/10"), "Missing PR input or Code Health");
+        Require(File.ReadAllText(Path.Combine(visit, "reviewer.inputs.json")).Contains("Pull request ready."), "Missing latest PR");
+        var needsFix = title == "Fast enterprise greeting" && File.ReadAllText("greeting.txt") != "Hello.\n"
+            || title == "Missing enterprise greeting" && !File.Exists("docs/review.md");
+        Outcome(needsFix ? "CHANGES" : "PASS");
+        report = needsFix ? "AC-1 failed. Correct the greeting and its evidence." : "Reviewed AC-1 and Code Health.";
+        break;
     case "acceptance":
         if (title == "Fast enterprise greeting")
         {

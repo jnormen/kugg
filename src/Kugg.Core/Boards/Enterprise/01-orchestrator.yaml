@@ -7,30 +7,19 @@ spec:
   color: "#08261d"
   start: intake
   instructions: ./instructions.md
-  columns: [intake, triage, needs-you, rejected]
+  columns: [intake, needs-you, rejected]
 ---
 kind: Column
 board: orchestrator
 id: intake
 spec:
   name: Intake
-  description: Check scope, duplicates and missing decisions.
+  description: Check scope and route to delivery, diagnosis or design.
   icon: intake
   color: var(--good)
   emptyText: Ready for new cards
   steps: [intake]
   triggers: [mcp, dashboard]
----
-kind: Column
-board: orchestrator
-id: triage
-spec:
-  name: Triage
-  description: Defects → Bug · Interface changes → UX · Services and tools → Dark
-  icon: trigger
-  color: var(--t-task)
-  emptyText: No cards to route
-  steps: [triage]
 ---
 kind: Column
 board: orchestrator
@@ -59,26 +48,10 @@ spec:
       measurement: { result: neutral, delivery: declined }
       when: The request is a duplicate, outside this repository or explicitly out of scope.
       to: rejected
-    - outcome: ACCEPT
+    - outcome: DIRECT_BUILD
       measurement: { result: neutral }
-      when: The request belongs here and the work can be classified.
-      to: triage
----
-kind: Step
-board: orchestrator
-id: triage
-spec:
-  id: triage
-  retainBranch: false
-  name: Route by card type
-  agents:
-    - id: dispatcher
-      skill: workflow/triage
-  routes:
-    - outcome: TEXT_EDIT
-      measurement: { result: neutral }
-      when: Whatever the type, the card only changes wording in documentation or other text files, what to write is already decided, and no code, configuration, build or behaviour changes.
-      to: workspace/dark-factory/edit
+      when: A reversible low-risk non-visual task or story already specifies every criterion and check. Record them in spec.md. This includes decided wording changes.
+      to: workspace/dark-factory/build
     - outcome: BUG
       measurement: { result: neutral }
       when: A bug breaks behaviour that should already work.
@@ -104,5 +77,5 @@ kind: File
 board: orchestrator
 id: instructions.md
 spec: |
-  Intake checks scope and identifies the type. Route defects to Bug Factory. For planned work use UX Factory only for a requested human-facing interface change. Service contracts and machine clients belong in Dark Factory.
+  Check scope, classify the card and choose one route in the same visit. Use the offered routes for accepted work. Route defects to Bug Factory. For planned work use UX Factory only for a requested human-facing interface change. Service contracts and machine clients belong in Dark Factory.
   Respect a type supplied by the owner. If scope or type is uncertain, use ASK with one concrete question before proceeding.

@@ -358,47 +358,43 @@ If live updates disconnect, the header shows the last successful refresh. Wait f
 
 A fresh **Demo Workspace** inherits the **Enterprise** template. Open **Boards › All boards** to see its four boards. To make your own copy, choose **New workspace › Start with › Enterprise template · 4 boards**. Leave **Inherit template updates** unchecked to keep your changes through upgrades.
 
-[![All four Enterprise boards with example cards](screenshots/enterprise.png)](screenshots/enterprise.png)
-
-Choose **Dark Factory**, **GitHub Factory**, **Bug Factory** or **UX Factory** for one board with its own intake. Standalone UX ends with an approved proposal. To send it to an existing delivery board, change the READY destination on Preview and feedback and keep the approval enabled. A standalone Bug Factory keeps diagnosis, repair, regression verification and PR review on the same board. Enterprise reuses the same delivery steps and skills, with intake on Orchestrator and additional entry points for verified fixes and text edits. Removing a linked board requires redirecting its handoffs and preserving an entry trigger.
+Choose **Dark Factory**, **GitHub Factory**, **Bug Factory** or **UX Factory** for one board with its own intake. Standalone UX ends with an approved proposal. To send it to an existing delivery board, change the READY destination on Preview and feedback and keep the approval enabled. A standalone Bug Factory keeps diagnosis, repair, regression verification and PR review on the same board. Enterprise uses a shorter five-step delivery board with a single intake on Orchestrator. Removing a linked board requires redirecting its handoffs and preserving an entry trigger.
 
 Open **Insights → Signals** and choose **All boards** in the header. Follow the dashed arrows from **Orchestrator** to the three receiving boards. Select a single board in the header to inspect its steps.
 
-[![Signals showing Orchestrator, Bug Factory, Dark Factory and UX Factory connected by dashed handoff arrows](screenshots/signals.png)](screenshots/signals.png)
-
-Use **Jobs** with **All boards** selected, or start a card from an agent CLI. Only **Orchestrator** accepts new cards. Its **Intake** checks scope, rejects duplicates and records the type. Supply a prefix such as `bug:` to set the type yourself. **Triage** checks the evidence and chooses an outcome. The Step document maps that outcome to a board and step.
+Use **Jobs** with **All boards** selected, or start a card from an agent CLI. Only **Orchestrator** accepts new cards. Its **Intake** checks scope, rejects duplicates and records the type. Supply a prefix such as `bug:` to set the type yourself. That same intake chooses the route. An unclear request pauses for an answer.
 
 | Request | Where it goes | What the receiving team verifies |
 | --- | --- | --- |
 | `bug: The export truncates the last row` | Bug Factory → Diagnose | Reproduce the failure, show a failing regression test and verify the original trigger and a neighbouring case after the fix. |
 | `issue: Export now uses twice the memory` | Bug Factory → Diagnose | Establish a baseline and repeat the measurement under the same conditions against an agreed target. |
-| `story: Let API clients export selected rows` | Dark Factory → Spec | Define the user outcome and test each acceptance criterion. |
+| `story: Let API clients export selected rows` | Dark Factory → Plan | Define the user outcome and test each acceptance criterion. |
 | `story: Add a screen to choose rows and a matching endpoint` | UX Factory → Design brief | Agree on a mockup, then send the same card to Dark Factory for the screen and endpoint. |
-| `task: Expose an MCP tool or REST endpoint for export` | Dark Factory → Spec | Check inputs, permissions, responses and failure cases. |
+| `task: Expose an MCP tool or REST endpoint for export` | Dark Factory → Plan | Check inputs, permissions, responses and failure cases. |
 | `Improve export` | Orchestrator → Needs you | Ask which interface and what outcome the owner wants before choosing a board. |
-| `task: Update the export library` | Dark Factory → Spec | Specify the technical change and how to verify it. |
-| `Add today's date under the README heading` | Dark Factory → Text edit | Code Health reviews the repository after editing. The approval step still reads the diff before the merge. |
+| `task: Update the export library` | Dark Factory → Plan | Specify the technical change and how to verify it. |
+| `Add today's date under the README heading` | Dark Factory → Build & test | Check the agreed wording and examples. Independent review checks the same criteria on the published change. |
 
-**Triage** sends a card straight to **Text edit** when it only changes wording in documentation or other text files and what to write is already decided. That card skips specification, Tests & scans, acceptance and documentation. It needs complete Code Health before the pull request, approval and merge. The editor returns the card to **Spec** when the change turns out to need code, configuration or a decision. Approval asks you before merging when such a card changed anything but text. To change what counts as a text edit, edit the `TEXT_EDIT` route's condition on the Orchestrator's triage step, or remove the route to send every card through the full path.
+**Intake** can send a small, reversible task or story straight to **Build & test** with `DIRECT_BUILD`. It records the supplied acceptance criteria and verification method in `spec.md`. This includes decided wording changes. Unclear or risky work needs planning. The risk decision can require explicit owner approval even with automatic checkpoints.
 
-**Bug Factory** asks for missing evidence before changing code. Elevated risk requires owner approval even with auto checkpoints enabled. Failed checks or verification send the card back to **Fix**. A verified correction enters **Dark Factory › Review** with its original worktree, specification, evidence and answers. It skips story planning. Verify selects the same review scope as Acceptance on Dark Factory.
+**Bug Factory** asks for missing evidence before changing code. Elevated risk requires owner approval even with auto checkpoints enabled. Failed checks or verification send the card back to **Fix**. A verified correction enters **Dark Factory › Pull request** with its original worktree, specification, evidence and answers. The independent reviewer checks the trigger again against the published revision.
 
 **UX Factory** develops a proposal for a planned interaction. A frontend in the repository alone does not trigger visual work. Existing defects still go through diagnosis. The [brief](../src/Kugg.Core/Boards/Skills/design/brief/GUIDE.md) records the relevant project rules, journey, states, sizes and constraints in `ux-brief.md`. The designer draws mockups with sample data, records the latest decisions in `ux-proposal.md` and keeps each revision’s images in `previews/`. Reviewers critique layout and behaviour before the [preview](../src/Kugg.Core/Boards/Skills/design/preview/GUIDE.md). The product stays unchanged.
 
 A question can show a card-local PNG on a separate Markdown line such as `![Before at phone width](previews/before-390.png)`. Save the file in the card’s `previews` directory. Use a unique filename for each revision. The dashboard resolves the current card and accepts only local PNGs up to 8 MiB.
 
-Open the card under **Approve → Conversation**. Select an image for full size. Use **Request changes** to explain what to revise. The designer updates the proposal and returns it for another decision. Auto cannot skip approval. Write your feedback and choose **Approve** to accept the displayed version. Enterprise passes the same card, images, feedback and notes to **Dark Factory → Spec**. The writer turns the approved design into acceptance criteria. **Prepare** checks the specification before **Build & test** implements and checks the screen and any supporting endpoint. Standalone UX shows the result under **Approved**.
+Open the card under **Approve → Conversation**. Select an image for full size. Use **Request changes** to explain what to revise. The designer updates the proposal and returns it for another decision. Auto cannot skip approval. Write your feedback and choose **Approve** to accept the displayed version. Enterprise passes the same card, images, feedback and notes to **Dark Factory → Plan**. The writer turns the approved design into acceptance criteria. **Build & test** implements and checks the screen and any supporting endpoint. Standalone UX shows the result under **Approved**.
 
 [![Comparison in the decision on a UX card](screenshots/ux-preview.png)](screenshots/ux-preview.png)
 
 ```mermaid
 flowchart TD
-    Triage -->|BUG or ISSUE| Diagnose
-    Diagnose --> Fix --> Verify --> Review["Dark Factory review"]
-    Triage -->|STORY or TASK| Spec["Dark Factory Spec"] --> Prepare --> Build --> Review
-    Triage -->|ASK| Clarify["Owner clarifies scope"] --> Triage
-    Triage -->|TEXT_EDIT| Edit["Agreed text edit"] --> TextHealth["Text change health"] --> PR
-    Triage -->|UX| Brief["Design brief and project rules"] --> Refine["Revise mockups and notes"]
+    Intake -->|BUG or ISSUE| Diagnose
+    Diagnose --> Fix --> Verify --> PR
+    Intake -->|STORY or TASK| Spec["Dark Factory Plan"] --> Build["Build & test"]
+    Intake -->|ASK| Clarify["Owner clarifies scope"] --> Intake
+    Intake -->|DIRECT_BUILD| Build
+    Intake -->|UX| Brief["Design brief and project rules"] --> Refine["Revise mockups and notes"]
     Refine --> Inspect["Visual and interaction critique"]
     Inspect -->|CHANGES| Refine
     Inspect -->|PASS| Preview["Independent preview check"]
@@ -406,10 +402,12 @@ flowchart TD
     Preview -->|READY| Decision{"Owner reviews mockups"}
     Decision -->|Request changes| Refine
     Decision -->|Approve| Spec
-    Review --> Docs --> PR
+    Build --> PR --> Review
+    Review -->|CHANGES| Build
+    Review -->|PASS| Merge
 ```
 
-**Dark Factory** handles review, documentation, PR creation, approval and merge for approved designs, service work and verified repairs. Review or approval findings go through **Build & test** on this board, including the original regression check or measurement, before another review. The card appears once, on its current board. Find questions and stopped work under **Needs you** there. Manual PR decisions also appear in **Needs you**. Automatic checks stay in **Approve**. **Jobs** gives you one list across boards.
+**Dark Factory** has four work columns and five steps. **Plan** confirms the criteria. **Build & test** starts behaviour changes with a failing test, implements the change, updates documentation and verifies the result. **Pull request** opens or updates the same PR. **Independent review** checks every criterion, the actual diff, required tests, full repository Code Health at 10/10 and approval policy. **Merge** verifies the exact revisions. For local Git the PR report identifies the branches without opening a hosted PR. The PR and merge skills also support Azure DevOps. A change request goes back through Build, publication and review. Use **Needs you** for unanswered questions.
 
 These boards perform real work when run with an agent. To explore the routes without changing a repository, open **Guide › Flow map** or use a demo card in the board editor.
 
@@ -623,14 +621,15 @@ When you are ready for real work, choose **Jobs → Create card** on **Discovery
 
 ### GitHub Factory
 
-Choose **GitHub Factory** for a single trusted GitHub repository. Use a personal runner with an authenticated `gh`, a publishing `origin` and `KUGG_GITHUB_PR_REPOSITORY` set to the exact identity, for example `github.com/acme/demo`. Connect the repository to the workspace. The runner can publish committed work before a PR exists. This template can merge an approved change automatically when repository policy allows it.
+Choose this board for one trusted GitHub repository. Connect the repository, [configure your personal runner](runners.md#enable-the-github-pull-request-action) with gh and enable strict branch protection. The runner needs separate permission for PR creation and merge.
 
-- Intake can send a small, reversible request with complete criteria and a known check straight to Build. Other accepted requests go through Spec and Prepare.
-- Build updates code, tests and documentation together. After local checks and any required mutation testing, the action opens or finds the PR. A correction updates the same branch and repeats verification.
-- Review receives the PR object and independent acceptance evidence. Review and Approval must send missing or misleading documentation back to Build. A wording-only change has its own PR route with the checks report. Conflict resolution always goes through integration checks and acceptance. Every review path requires full repository Code Health at 10/10.
-- Approval checks the current source, target, required checks and human decisions before merge. The action creates a basic PR title. Add a separate assignment if you need a written PR description or an independent customer decision.
+1. **Confirm requirements** records supplied criteria or fills in the missing specification. Risky work waits for an owner decision.
+2. **Build & test** writes a failing test before changing behaviour. It implements, updates examples and documentation, runs required checks and verifies each criterion. Text uses the same step. Include mutation checks for elevated risk.
+3. **Open or reuse PR** publishes the result of the existing branch as a named PR receipt. The runner can push commits before this step.
+4. **Independent review** checks the live PR and each criterion, including repository Code Health at 10/10, unresolved feedback and required approvals. Corrections go back to Build on the same branch. The next review must cover the new revisions.
+5. **Merge** uses the receipt and decision, checks branch protection and verifies the merge commit. The two GitHub actions use no model. A failed operation leaves the card stopped for inspection. After a lost response, resume to reconcile the same PR. Changed revisions require fresh verification.
 
-Choose **Dark Factory** to keep a separate documentation assignment and agent-led PR preparation, including local delivery without a remote.
+The standalone **Dark Factory** remains an advanced alternative with separate checks, specialist reviewers and provider-neutral PR preparation.
 
 ### Workspaces own the boards
 
@@ -1343,6 +1342,8 @@ agents:
 # On the reviewer
 inputs: ['result:Pull request']
 ```
+
+**For automatic GitHub merge**, use a read-only reviewer with the PR result as input. Name the review result **Decision**. A PASS report must start with `Approved: <source SHA> <target SHA>` using full commit IDs. Choose **Merge reviewed GitHub PR** and select **Pull request** then **Decision** under **Use result from**. Enable **Queue by target branch**. This action needs a trusted board and the separate merge permission in the [runner setup](runners.md#enable-the-github-pull-request-action).
 
 For an older step with ID `share`, `inputs: [share]` still links all its receipts. A receipt records an observation. Verify both revisions again before delivery and route changes back through review. No action approves or merges. Existing boards such as Enterprise keep their own delivery instructions.
 

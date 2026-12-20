@@ -4,6 +4,18 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Removing a checkout interrupted an unrelated poll
+
+During parallel verification one workspace removed its checkout after another poll found the Git configuration. Opening the missing file stopped recovery of a published step in another repository. Treat a vanished config or parent directory as absent at open time. Keep reporting other read errors.
+
+## Compact route labels reached the destination picker
+
+Shortening the labels on editor cards also hid the local board name in the destination picker. Two boards can offer identically named steps. Keep the board name on all step choices and shorten only same-board routes on the canvas.
+
+## Resume could acknowledge a stop without restarting the card
+
+A parallel test timed out after stopping a delivery and immediately resuming it. The owner stop can be visible while the previous run is still closing. MCP treated that run as active and returned without starting recovery. Wait for release after an owner stop just as after a failure. Exercise both states with a live owner and verify the saved delivery separately.
+
 ## A cleanup poll looked like a replacement step
 
 Pre-push timed out waiting for a worktree lock failure. After a stop, a runner poll returned true even with an empty step queue because it handled pending branch cleanup. Exercise that poll separately and wait for the resumed step to appear before testing the lock. Keep the original runner inside its worktree until the replacement reports the failure.

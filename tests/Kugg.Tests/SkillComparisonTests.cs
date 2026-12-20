@@ -154,7 +154,7 @@ public sealed class SkillComparisonTests : IDisposable
 
     [Theory]
     [InlineData("dark", "dark-factory", "dark-factory", "acceptance")]
-    [InlineData("enterprise", "enterprise", "dark-factory", "acceptance")]
+    [InlineData("enterprise", "enterprise", "dark-factory", "review")]
     [InlineData("bug", "enterprise", "bug-factory", "verify")]
     public async Task EvaluatorChecksEveryHealthyRouteAndItsRevision(string key, string template, string board, string id)
     {
@@ -164,12 +164,13 @@ public sealed class SkillComparisonTests : IDisposable
         Assert.DoesNotContain("ROUTINE", expected.Keys);
         Assert.True(LocalFlow.NeedsRevision("acceptance", "ROUTINE"));
         Assert.True(LocalFlow.NeedsRevision("review-change", "PASS"));
-        foreach (var choice in new[] { "PASS", "SYSTEMS" })
+        Assert.Equal(key == "enterprise" ? ["PASS"] : new[] { "PASS", "SYSTEMS" }, expected.Keys);
+        foreach (var choice in expected.Keys)
         {
             Assert.Equal(expected[choice], definition.Steps[id].Routes.Single(route => route.Outcome == choice).To);
             Assert.DoesNotContain(choice, RunPlan.ExpectedRoutes(key, "restart").Keys);
             Assert.True(LocalFlow.NeedsRevision("acceptance", choice));
-            var panel = expected[choice].Split('/')[^1];
+            var panel = key == "dark" ? expected[choice] : "review";
             Assert.True(LocalFlow.NeedsRevision(panel, "PASS"));
             Assert.Throws<InvalidDataException>(() => LocalFlow.RequireRevision(panel, [new("reader", "PASS", "Reviewed commit: old")], "head"));
         }

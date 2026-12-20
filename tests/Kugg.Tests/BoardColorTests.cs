@@ -29,7 +29,7 @@ public sealed class BoardColorTests : IDisposable
     public void Load_ReadsTheBoardColourAndAColumnsOwnBackground()
     {
         // Arrange
-        BoardInstaller.Create(_repo, Key);
+        TestWorkspace.WriteTemplate(Folder, Key);
         Rewrite("columns/spec.yaml", "name: Spec\n", "name: Spec\nbackground: \"#6fae8f\"\n");
 
         // Act
@@ -48,7 +48,7 @@ public sealed class BoardColorTests : IDisposable
     public void Load_Refuses_When_AColourIsNotHexOrAThemeColour(string file, string old, string replacement, string expected)
     {
         // Arrange
-        BoardInstaller.Create(_repo, Key);
+        TestWorkspace.WriteTemplate(Folder, Key);
         Rewrite(file, old, replacement);
 
         // Act
@@ -62,7 +62,7 @@ public sealed class BoardColorTests : IDisposable
     public void Editor_WritesTheColours_When_TheyChange()
     {
         // Arrange
-        BoardInstaller.Create(_repo, Key);
+        TestWorkspace.WriteTemplate(Folder, Key);
         var sut = new BoardDraft(_repo, Key);
         var opened = sut.Open();
         var model = opened.Model with { Color = "#c2a85a" };

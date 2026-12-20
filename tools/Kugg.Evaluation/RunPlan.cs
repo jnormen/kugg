@@ -17,15 +17,16 @@ internal sealed record RunPlan(string Mode, string? Model, TimeSpan Timeout, Tri
     internal static Dictionary<string, string> ExpectedRoutes(string template, string scenario)
     {
         var healthy = Healthy(scenario);
-        if (Reviewer(scenario) != null)
+        if (Reviewer(scenario) != null && template != "enterprise")
             return new() { [healthy ? "PASS" : "CHANGES"] = "isolated-review" };
         if (!healthy) return new() { ["CHANGES"] = template == "bug" ? "fix" : "build" };
-        var prefix = template == "bug" ? "workspace/dark-factory/" : "";
+        if (template == "enterprise") return new() { ["PASS"] = "merge" };
+        if (template == "bug") return new() { ["PASS"] = "workspace/dark-factory/pr", ["SYSTEMS"] = "workspace/dark-factory/pr" };
         return new()
         {
-            ["PASS"] = prefix + "review",
+            ["PASS"] = "review",
             // The checks receipt on every recovery fixture already records elevated risk.
-            ["SYSTEMS"] = prefix + "review-systems",
+            ["SYSTEMS"] = "review-systems",
         };
     }
 

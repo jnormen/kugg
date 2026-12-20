@@ -23,7 +23,9 @@ public sealed class BoardDraftTests : IDisposable
 
     private BoardDraft Template()
     {
-        BoardInstaller.Create(_repo, Key);
+        var workspace = WorkspaceRepos.Join(_repo);
+        TestWorkspace.WriteTemplate(Folder, Key);
+        Workspaces.AddBoard(workspace, Key);
         return new BoardDraft(_repo, Key);
     }
 
@@ -333,7 +335,7 @@ public sealed class BoardDraftTests : IDisposable
     }
 
     [Fact]
-    public void Save_KeepsTheDraftAndLeavesTheFiles_When_TheDraftBreaksARule()
+    public void InvalidRouteStaysInTheDraftAndBlocksPreviewAndPublication()
     {
         // Arrange
         var sut = Template();
@@ -350,27 +352,15 @@ public sealed class BoardDraftTests : IDisposable
         var reopened = sut.Open();
         Assert.True(reopened.Drafted);
         Assert.Contains(reopened.Model.Steps, s => s.Step.Id == "triage");
-    }
 
-    [Fact]
-    public void Publish_Refuses_When_TheDraftBreaksARule()
-    {
-        // Arrange
-        var sut = Template();
-        var opened = sut.Open();
-        var saved = sut.Save(opened.Base, WithStep(opened.Model, "Intake", Triage(to: "nowhere")));
-
-        // Act
-        var act = () => sut.Publish(saved.Base);
-
-        // Assert
-        Assert.Throws<InvalidDataException>(act);
+        Assert.Throws<InvalidDataException>(() => sut.DraftDefinition());
+        Assert.Throws<InvalidDataException>(() => sut.Publish(saved.Base));
         Assert.False(System.IO.File.Exists(File("steps/triage.yaml")));
         Assert.True(sut.Open().Drafted);
     }
 
     [Fact]
-    public void Publish_WritesOnlyTheFilesThatChange_When_AStepIsAdded()
+    public void AddingAStepPreviewsAndPublishesOnlyTheChangedFiles()
     {
         // Arrange
         var sut = Template();
@@ -378,7 +368,16 @@ public sealed class BoardDraftTests : IDisposable
         var review = System.IO.File.ReadAllText(File("steps/review.yaml"));
         var saved = sut.Save(opened.Base, WithStep(opened.Model, "Intake", Triage()));
 
-        // Act
+        Assert.Equal("changed", saved.Files.Single(f => f.Path == "./columns/intake.yaml").Kind);
+        Assert.Equal("unchanged", saved.Files.Single(f => f.Path == "./board.yaml").Kind);
+        Assert.Equal("./steps/triage.yaml", saved.StepFiles["triage"]);
+        Assert.Equal("./steps/review.yaml", saved.StepFiles["review"]);
+        Assert.Contains("id: triage", saved.Files.Single(f => f is { Path: "./steps/triage.yaml", Kind: "added" }).Text);
+        Assert.Equal(new BoardFile("./steps/review.yaml", review, "unchanged"), saved.Files.Single(f => f.Path == "./steps/review.yaml"));
+        Assert.Contains(saved.Files, f => f is { Path: "./columns/spec.yaml", Kind: "unchanged" });
+        Assert.Contains("triage", sut.DraftDefinition().Steps.Keys);
+        Assert.DoesNotContain("triage", BoardDefinition.Load(Folder).Steps.Keys);
+
         var published = sut.Publish(saved.Base);
 
         // Assert
@@ -492,27 +491,6 @@ public sealed class BoardDraftTests : IDisposable
     }
 
     [Fact]
-    public void Save_ListsEveryFileAsPublishingWouldLeaveIt_When_AStepIsAdded()
-    {
-        // Arrange
-        var sut = Template();
-        var opened = sut.Open();
-        var review = System.IO.File.ReadAllText(File("steps/review.yaml"));
-
-        // Act
-        var saved = sut.Save(opened.Base, WithStep(opened.Model, "Intake", Triage()));
-
-        // Assert
-        Assert.Equal("changed", saved.Files.Single(f => f.Path == "./columns/intake.yaml").Kind);
-        Assert.Equal("unchanged", saved.Files.Single(f => f.Path == "./board.yaml").Kind);
-        Assert.Equal("./steps/triage.yaml", saved.StepFiles["triage"]);
-        Assert.Equal("./steps/review.yaml", saved.StepFiles["review"]);
-        Assert.Contains("id: triage", saved.Files.Single(f => f is { Path: "./steps/triage.yaml", Kind: "added" }).Text);
-        Assert.Equal(new BoardFile("./steps/review.yaml", review, "unchanged"), saved.Files.Single(f => f.Path == "./steps/review.yaml"));
-        Assert.Contains(saved.Files, f => f is { Path: "./columns/spec.yaml", Kind: "unchanged" });
-    }
-
-    [Fact]
     public void DraftKeepsTheResolvedStepPathWhenTheDefaultNameIsTaken()
     {
         var draft = Template();
@@ -525,37 +503,6 @@ public sealed class BoardDraftTests : IDisposable
         var reopened = draft.Open();
         Assert.Equal(saved.StepFiles["triage"], reopened.StepFiles["triage"]);
         Assert.Contains("id: triage", reopened.Files.Single(f => f.Path == reopened.StepFiles["triage"]).Text);
-    }
-
-    [Fact]
-    public void DraftDefinition_LoadsTheDraft_When_ItBreaksNoRule()
-    {
-        // Arrange
-        var sut = Template();
-        var opened = sut.Open();
-        sut.Save(opened.Base, WithStep(opened.Model, "Intake", Triage()));
-
-        // Act
-        var definition = sut.DraftDefinition();
-
-        // Assert
-        Assert.Contains("triage", definition.Steps.Keys);
-        Assert.DoesNotContain("triage", BoardDefinition.Load(Folder).Steps.Keys);
-    }
-
-    [Fact]
-    public void DraftDefinition_Throws_When_TheDraftBreaksARule()
-    {
-        // Arrange
-        var sut = Template();
-        var opened = sut.Open();
-        sut.Save(opened.Base, WithStep(opened.Model, "Intake", Triage(to: "nowhere")));
-
-        // Act
-        var act = () => sut.DraftDefinition();
-
-        // Assert
-        Assert.Throws<InvalidDataException>(act);
     }
 
     [Fact]

@@ -301,7 +301,7 @@ public sealed class ChecksAndGitTests : IDisposable
         Assert.Equal(1, attempts);
     }
 
-    [Fact]
+    [Fact, Trait("Platform", "Windows")]
     public async Task DurableWriteSurvivesBriefWindowsSharingViolation()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows prevents replacing an open file without delete sharing.");

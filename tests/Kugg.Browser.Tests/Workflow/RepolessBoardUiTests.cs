@@ -84,6 +84,11 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await dialog.GetByText("Cancel").ClickAsync();
         await removeAction.ClickAsync();
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Remove action" }).ClickAsync();
+        await form.GetByRole(AriaRole.Button, new() { Name = "Merge reviewed GitHub PR" }).ClickAsync();
+        await Assertions.Expect(form).ToContainTextAsync("KUGG_GITHUB_MERGE_REPOSITORY");
+        await Assertions.Expect(form.GetByLabel("Queue by target branch")).ToBeCheckedAsync();
+        await removeAction.ClickAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Remove action" }).ClickAsync();
         await form.GetByRole(AriaRole.Button, new() { Name = "Combine reports" }).ClickAsync();
         await form.GetByLabel("Name", new() { Exact = true }).FillAsync("Summary");
         await Assertions.Expect(form).ToContainTextAsync("Select at least one result");

@@ -9,9 +9,27 @@ internal static class GitHubChange
 {
     internal sealed record Source(string Repository, string Branch, string Base, string Head, string Target);
 
-    internal static async Task<string> OpenAsync(Card card, ProcessRunner processes, Func<CancellationToken, Task>? authorize, CancellationToken token)
+    internal static Task<string> OpenAsync(Card card, ProcessRunner processes, Func<CancellationToken, Task>? authorize, CancellationToken token) =>
+        RunAsync(card, processes, authorize, token, null);
+
+    internal static Task<string> DeliverAsync(StepDelivery.MemberTask task, List<StepDelivery.Input> inputs,
+        ProcessRunner processes, Func<CancellationToken, Task>? authorize, CancellationToken token)
     {
-        const string setting = "KUGG_GITHUB_PR_REPOSITORY";
+        if (!task.Step.ExclusiveTarget || inputs is not [var change, var decision] ||
+            change.Name == null || decision.Name == null || decision.Visit <= change.Visit ||
+            task.Definition.Steps[change.Step].Agents.Single().Action != "github-open-change" ||
+            task.Definition.Steps[decision.Step] is not { Agents: [var reviewer] } ||
+            reviewer.Action != null || !StepDelivery.IsReadOnly(reviewer) ||
+            !task.Definition.Steps[decision.Step].Inputs.Contains("result:" + change.Name) ||
+            decision.Report.Outcome != "PASS")
+            throw new InvalidOperationException("Require exclusive target, the PR result and a later independent PASS on that result.");
+        return RunAsync(task.Job, processes, authorize, token, (change.Report.Text, decision.Report.Text));
+    }
+
+    private static async Task<string> RunAsync(Card card, ProcessRunner processes, Func<CancellationToken, Task>? authorize,
+        CancellationToken token, (string Receipt, string Decision)? approval)
+    {
+        var setting = approval == null ? "KUGG_GITHUB_PR_REPOSITORY" : "KUGG_GITHUB_MERGE_REPOSITORY";
         if (authorize == null || card.Repo == null || !card.Repo.Equals(Environment.GetEnvironmentVariable(setting), StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"Use a personal runner with {setting} set to the exact github.com/owner/repository.");
         if (card.PublishedHead == null)
@@ -30,9 +48,7 @@ internal static class GitHubChange
             await Read("rev-parse HEAD") != card.PublishedHead || await Read("status --porcelain") != "")
             throw new InvalidOperationException("Expected a clean checkout of this card's published branch and origin.");
         var target = await Read($"rev-parse refs/remotes/origin/{card.Base}");
-        var refs = (await Read($"ls-remote --refs origin refs/heads/{card.Branch} refs/heads/{card.Base}")).Split('\n', StringSplitOptions.TrimEntries);
-        if (!refs.Contains($"{card.PublishedHead}\trefs/heads/{card.Branch}") || !refs.Contains($"{target}\trefs/heads/{card.Base}"))
-            throw new InvalidOperationException("Source or target changed. Refresh the checkout and verify again.");
+
         async Task<string> Api(string args)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -42,8 +58,75 @@ internal static class GitHubChange
             return response.Succeeded ? response.Output :
                 throw new IOException("GitHub request failed. Check gh access and the branch, then resume to check for an existing change.");
         }
-        return await ReconcileAsync(new(card.Repo, card.Branch, card.Base, card.PublishedHead, target), Api, () => authorize(token));
+        var source = new Source(card.Repo, card.Branch, card.Base, card.PublishedHead, target);
+        if (approval is { } proof)
+            return await MergeAsync(source, proof.Receipt, proof.Decision, Api, () => authorize(token));
+        var refs = (await Read($"ls-remote --refs origin refs/heads/{card.Branch} refs/heads/{card.Base}")).Split('\n', StringSplitOptions.TrimEntries);
+        if (!refs.Contains($"{card.PublishedHead}\trefs/heads/{card.Branch}") || !refs.Contains($"{target}\trefs/heads/{card.Base}"))
+            throw new InvalidOperationException("Source or target changed. Refresh the checkout and verify again.");
+        return await ReconcileAsync(source, Api, () => authorize(token));
     }
+
+    internal static async Task<string> MergeAsync(Source source, string receipt, string decision,
+        Func<string, Task<string>> api, Func<Task> authorize)
+    {
+        var opened = JsonElement.Parse(receipt);
+        var number = opened.GetProperty("number").GetInt32();
+        var target = opened.GetProperty("Target").GetString();
+        if (source.Repository.Split('/') is not ["github.com", var owner, var repo] ||
+            !SafeName(owner) || !SafeName(repo) || !SafeName(source.Base) || !SafeName(source.Branch) ||
+            owner == "." || repo == "." || number <= 0 || target is not { Length: 40 } || !target.All(char.IsAsciiHexDigit) ||
+            source.Head.Length != 40 || !source.Head.All(char.IsAsciiHexDigit) ||
+            opened.GetProperty("Repository").GetString() != source.Repository || opened.GetProperty("Branch").GetString() != source.Branch ||
+            opened.GetProperty("Base").GetString() != source.Base || opened.GetProperty("Head").GetString() != source.Head ||
+            decision.Split('\n')[0].TrimEnd() != $"Approved: {source.Head} {target}")
+            throw new InvalidOperationException("The decision must approve the exact published source and target.");
+
+        var name = $"{owner}/{repo}";
+        var endpoint = $"repos/{name}/pulls/{number}";
+        async Task<JsonElement> ReadAsync()
+        {
+            var pr = JsonElement.Parse(await api(endpoint));
+            if (pr.GetProperty("number").GetInt32() != number ||
+                pr.GetProperty("html_url").GetString() != opened.GetProperty("url").GetString() ||
+                !Matches(pr.GetProperty("head"), name, source.Branch, source.Head) ||
+                !Matches(pr.GetProperty("base"), name, source.Base, null))
+                throw new InvalidOperationException("The pull request identity or source revision changed.");
+            return pr;
+        }
+
+        var current = await ReadAsync();
+        if (!current.GetProperty("merged").GetBoolean())
+        {
+            if (source.Target != target || current.GetProperty("state").GetString() != "open" || current.GetProperty("draft").GetBoolean() ||
+                current.GetProperty("mergeable").ValueKind != JsonValueKind.True ||
+                current.GetProperty("mergeable_state").GetString() != "clean" ||
+                current.GetProperty("base").GetProperty("sha").GetString() != target)
+                throw new InvalidOperationException("The PR is blocked or changed. Check policy and review the current revisions.");
+
+            // GitHub conditions the write on the head only. Require the host to reject stale branches.
+            var checks = JsonElement.Parse(await api($"repos/{name}/branches/{Uri.EscapeDataString(source.Base)}/protection/required_status_checks"));
+            if (checks.GetProperty("strict").ValueKind != JsonValueKind.True)
+                throw new InvalidOperationException("Require up-to-date branches before automatic merge.");
+            await authorize();
+            await api($"{endpoint}/merge --method PUT -f sha={source.Head} -f merge_method=merge");
+            current = await ReadAsync();
+        }
+
+        // A retry after a lost response must also prove the originally approved pair.
+        var sha = current.GetProperty("merge_commit_sha").GetString();
+        if (!current.GetProperty("merged").GetBoolean() || sha is not { Length: 40 } || !sha.All(char.IsAsciiHexDigit))
+            throw new InvalidOperationException("GitHub did not confirm the merge.");
+        var commit = JsonElement.Parse(await api($"repos/{name}/commits/{sha}"));
+        var parents = commit.GetProperty("parents").EnumerateArray().Select(p => p.GetProperty("sha").GetString());
+        if (commit.GetProperty("sha").GetString() != sha || !parents.SequenceEqual([target, source.Head]))
+            throw new InvalidOperationException("The merge commit does not match the reviewed pair.");
+        return JsonSerializer.Serialize(new { number, url = opened.GetProperty("url"), merged = sha });
+    }
+
+    private static bool Matches(JsonElement side, string name, string branch, string? sha) =>
+        string.Equals(side.GetProperty("repo").GetProperty("full_name").GetString(), name, StringComparison.OrdinalIgnoreCase) &&
+        side.GetProperty("ref").GetString() == branch && (sha == null || side.GetProperty("sha").GetString() == sha);
 
     private static bool SafeName(string name) => name.Length > 0 && !name.StartsWith('-') &&
         !name.Contains("..", StringComparison.Ordinal) && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '/');
@@ -67,16 +150,12 @@ internal static class GitHubChange
         else if (matches is [var existing]) change = existing;
         else throw new InvalidOperationException("Multiple changes found for this branch. Resolve them before resuming.");
 
-        bool Matches(JsonElement side, string branch, string sha) =>
-            string.Equals(side.GetProperty("repo").GetProperty("full_name").GetString(), name, StringComparison.OrdinalIgnoreCase) &&
-            side.GetProperty("ref").GetString() == branch && side.GetProperty("sha").GetString() == sha;
-
         var number = change.GetProperty("number").GetInt32();
         var url = $"https://github.com/{name}/pull/{number}";
         if (number <= 0 || !url.Equals(change.GetProperty("html_url").GetString(), StringComparison.OrdinalIgnoreCase) ||
             change.GetProperty("state").GetString() != "open" ||
-            !Matches(change.GetProperty("head"), source.Branch, source.Head) ||
-            !Matches(change.GetProperty("base"), source.Base, source.Target))
+            !Matches(change.GetProperty("head"), name, source.Branch, source.Head) ||
+            !Matches(change.GetProperty("base"), name, source.Base, source.Target))
             throw new InvalidOperationException("The change is closed or no longer matches the repository, branches and revisions. Verify again.");
         return JsonSerializer.Serialize(new { number, url, state = "open", source.Repository, source.Branch, source.Head, source.Base, source.Target });
     }

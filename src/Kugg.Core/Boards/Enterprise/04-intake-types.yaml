@@ -15,8 +15,8 @@ spec:
     - id: classification
       label: Classification
       type: markdown
-      fillAt: triage
-      writer: dispatcher
+      fillAt: intake
+      writer: intake
       description: An existing behaviour fails. Identify the trigger and the expected result. Give one reason for the route.
 ---
 kind: CardType
@@ -36,8 +36,8 @@ spec:
     - id: classification
       label: Classification
       type: markdown
-      fillAt: triage
-      writer: dispatcher
+      fillAt: intake
+      writer: intake
       description: A current technical problem has observable impact or risk. Name the evidence. Give one reason for the route.
 ---
 kind: CardType
@@ -57,8 +57,8 @@ spec:
     - id: classification
       label: Classification
       type: markdown
-      fillAt: triage
-      writer: dispatcher
+      fillAt: intake
+      writer: intake
       description: A user gains a new or changed capability. State the intended benefit. Give one reason for the route.
 ---
 kind: CardType
@@ -78,6 +78,6 @@ spec:
     - id: classification
       label: Classification
       type: markdown
-      fillAt: triage
-      writer: dispatcher
+      fillAt: intake
+      writer: intake
       description: Planned technical work changes tooling, configuration, structure or documentation. Give one reason for the route.

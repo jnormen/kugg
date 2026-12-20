@@ -101,7 +101,10 @@ for dashboard changes. Obtain any outstanding deep-test approval first. Smoke te
 alone are insufficient. Before declaring push readiness verify the exact outgoing
 committed tree with [tools/pre-push](tools/pre-push). Use the hook or run it manually
 if absent. It tests a clean copy of each outgoing tip and verifies both packages.
-Report separately from CI. Never bypass a failed check.
+When pushing a clean final commit, the current hook runs the full check-ci.ps1
+on that exact tree. Count this as the standalone build for that tree and report
+the package checks separately. Keep the standalone check for uncommitted changes
+or a hook that does not run full CI. Never bypass a failed check.
 
 Keep all build inputs, Docker context and Aspire working directory under the solution
 root. Shared embedded content lives in `src/Kugg.Core/Boards` under `Skills`,

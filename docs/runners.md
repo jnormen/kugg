@@ -74,6 +74,10 @@ export KUGG_GITHUB_PR_REPOSITORY=github.com/acme/demo
 
 In PowerShell use `$env:KUGG_GITHUB_PR_REPOSITORY = 'github.com/acme/demo'`. Restart an existing personal runner with that environment after active work finishes. A setting in another terminal does not affect a running process.
 
+For **GitHub Factory**, separately authorize automatic merge by setting `KUGG_GITHUB_MERGE_REPOSITORY=github.com/acme/demo` for the same personal runner. Leave it unset for PR creation alone. Use a trusted board and an account without branch protection bypass. Require up-to-date branches, readable classic required status checks and merge commits. A ruleset alone, squash-only repositories or a required merge queue need a different delivery step. A missing permission or unverifiable policy stops delivery.
+
+The merge action checks the read-only reviewer's PASS for the same PR result and both commit IDs. GitHub conditions the merge on the head SHA. Strict protection must keep the branch current. The action reads the resulting commit and verifies both parents, including on retry.
+
 Choose **GitHub Factory** for the complete flow. On your own board choose **Add step → Open or reuse GitHub PR** after checks. Connect the incoming route. On the reviewer choose **Use result from → Pull request** and connect the route from the action. The action requires a clean checkout and a matching published branch on origin. It cannot grant permissions or bypass required checks. A push can happen before the PR step. Review and merge are separate decisions. See [GitHub Factory](workspace.md#github-factory).
 
 ## Encrypted worktree recovery

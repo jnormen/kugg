@@ -59,7 +59,7 @@ internal sealed class BoardChanges(IHubContext<BoardHub> hub, ILogger<BoardChang
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         var exits = ObserveExitsAsync(lifetime.Token);
-        var database = BoardStorage.Shared is { } storage ? ObserveDatabaseAsync(storage, lifetime.Token) : Task.CompletedTask;
+        var database = BoardStorage.Shared is { } storage ? ObserveDatabaseAsync(storage, TimeProvider.System, lifetime.Token) : Task.CompletedTask;
         try { await ObserveFilesAsync(stoppingToken); }
         finally
         {
@@ -71,9 +71,9 @@ internal sealed class BoardChanges(IHubContext<BoardHub> hub, ILogger<BoardChang
 
     // A committed change remains pending across restart until the hub has sent a refresh.
     // The revision token also protects a newer commit made during the send.
-    internal async Task ObserveDatabaseAsync(ISharedStorage storage, CancellationToken token)
+    internal async Task ObserveDatabaseAsync(ISharedStorage storage, TimeProvider clock, CancellationToken token)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500), clock);
         while (await timer.WaitForNextTickAsync(token))
         {
             try
@@ -88,7 +88,7 @@ internal sealed class BoardChanges(IHubContext<BoardHub> hub, ILogger<BoardChang
                 // EF can wrap provider failures. Re-read pending revisions after any
                 // failed poll, send or acknowledgement, including a transport timeout.
                 logger.BoardChangesInterrupted(error.GetBaseException().GetType().Name);
-                await Task.Delay(TimeSpan.FromSeconds(5), token);
+                await Task.Delay(TimeSpan.FromSeconds(5), clock, token);
             }
         }
     }

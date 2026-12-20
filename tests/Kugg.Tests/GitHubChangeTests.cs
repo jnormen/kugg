@@ -18,6 +18,57 @@ public sealed class GitHubChangeTests
         });
 
     [Fact]
+    public async Task MergeRequiresCurrentReviewAndReconcilesALostReply()
+    {
+        var opened = await GitHubChange.ReconcileAsync(Source, _ => Task.FromResult($"[{Response()}]"), () => Task.CompletedTask);
+        var decision = $"Approved: {Head} {Target}";
+        var merged = new string('c', 40);
+        var state = "clean";
+        var writes = 0;
+        var leases = 0;
+        var target = Target;
+        var strict = false;
+        var parent = Target;
+        Task<string> Api(string args)
+        {
+            if (args.Contains("PUT"))
+            {
+                Assert.Contains("pulls/4/merge", args);
+                Assert.Contains($"sha={Head}", args);
+                writes++;
+                throw new IOException("lost reply");
+            }
+            if (args.Contains("/protection/")) return Task.FromResult(JsonSerializer.Serialize(new { strict }));
+            if (args.Contains("/commits/"))
+                return Task.FromResult(JsonSerializer.Serialize(new { sha = merged, parents = new[] { new { sha = parent }, new { sha = Head } } }));
+            var pr = Response(target: target, status: writes > 0 ? "closed" : "open");
+            return Task.FromResult(pr[..^1] + ",\"merged\":" + (writes > 0 ? "true" : "false") +
+                $",\"merge_commit_sha\":\"{merged}\",\"draft\":false,\"mergeable\":true,\"mergeable_state\":\"{state}\"}}");
+        }
+        Task Merge(string proof, string? checkout = null) => GitHubChange.MergeAsync(Source with { Target = checkout ?? Target }, opened, proof, Api, () => { leases++; return Task.CompletedTask; });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Merge("PASS"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Merge($"Approved: {Target} {Head}"));
+        target = Head;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Merge(decision));
+        target = Target;
+        state = "blocked";
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Merge(decision));
+        state = "clean";
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Merge(decision));
+        strict = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Merge(decision, Head));
+        Assert.Equal(0, leases);
+        Assert.Equal(0, writes);
+        await Assert.ThrowsAsync<IOException>(() => Merge(decision));
+        parent = Head;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Merge(decision, merged));
+        parent = Target;
+        await Merge(decision, merged);
+        Assert.Equal(1, writes);
+        Assert.Equal(1, leases);
+    }
+
+    [Fact]
     public async Task Reconcile_AfterLostReplyReusesTheExactOpenChange()
     {
         var calls = new List<string>();

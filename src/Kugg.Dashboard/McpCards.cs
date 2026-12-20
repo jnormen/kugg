@@ -291,26 +291,25 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         return Turn(boardId, cardId);
     }
 
-    private async Task<FoundCard> WaitForReleaseAsync(FoundCard failed, CancellationToken token)
+    private async Task<FoundCard> WaitForReleaseAsync(FoundCard card, CancellationToken token)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(StopWaitSeconds);
-        do
+        // A stop or failure is visible before the old run finishes closing. Returning
+        // a working turn in this window would acknowledge a resume that never started.
+        while ((card.Job.Stage == Stage.Failed || card.Job.StoppedByOwner) && IsRunning(card))
         {
+            if (DateTimeOffset.UtcNow >= deadline)
+                throw new ModelContextProtocol.McpException("The previous run is still closing. Retry resume_card once it stops.");
             await Task.Delay(StopPollMilliseconds, token);
-            var current = Find(failed.BoardId, failed.Reference);
-            if (current.Job.Stage != Stage.Failed || !IsRunning(current)) return current;
-        } while (DateTimeOffset.UtcNow < deadline);
-        throw new ModelContextProtocol.McpException("The failed run is still closing. Retry resume_card once it stops.");
+            card = Find(card.BoardId, card.Reference);
+        }
+        return card;
     }
 
     /// <summary>Run a card again that failed, that its owner stopped or whose run was interrupted.</summary>
     public async Task<CardTurn> ResumeAsync(string boardId, string cardId, CancellationToken token, RetryOptions? retry = null)
     {
-        var card = Find(boardId, cardId);
-        // Failure is visible before the navigator releases ownership. Returning a
-        // working turn in that window would acknowledge a retry that never started.
-        if (card.Job.Stage == Stage.Failed && IsRunning(card))
-            card = await WaitForReleaseAsync(card, token);
+        var card = await WaitForReleaseAsync(Find(boardId, cardId), token);
         if (card.Job.Ended != null)
             throw new ModelContextProtocol.McpException($"Card '{cardId}' has left the line: it is in {card.Job.Stage}.");
         if (card.Job.AwaitingTakeover)

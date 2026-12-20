@@ -7,7 +7,7 @@ spec:
   color: "#34527e"
   start: spec
   instructions: ./instructions.md
-  columns: [spec, prepare, build-and-test, review, approve, needs-you, done]
+  columns: [spec, build-and-test, review, deliver, needs-you, done]
 ---
 kind: File
 board: dark-factory
@@ -17,31 +17,37 @@ spec: |
   Specify and build stories and tasks. Review, document and deliver every change, including verified fixes from Bug Factory.
   Use ASK with a concrete question when a decision is missing. Respect the owner's answers.
 ---
-kind: File
-board: dark-factory
-id: instructions/build-and-test.md
-spec: |
-  Assess the current source against its own base. Flag a newer target or merge conflict for Approval when integration is required at merge. Do not request a rebuild for that alone. Still block on unmet source criteria, failed checks, changed HEAD or missing required evidence.
-  Leave target updates and conflict resolution to the target queue and publication to the pull request step. Do not merge, rebase or push here.
-  After a branch update, verify both changes on the new revision. Use the original request when there is no specification. Run fresh checks, acceptance and review even for text edits. For integrated text changes, report PASS after successful checks.
-  For an approved UX proposal, compare the implemented journey with the approved mockups at the agreed sizes. Exercise interaction, accessibility and error recovery. Include required service work and report deviations.
-  Work from the agreed specification and verification criteria. Report the checks performed, their results and any criteria that remain unverified.
-  For behaviour changes the implementer starts with a failing test, implements the behaviour, then refactors with passing tests. Build the affected projects and verify the required suites. Each member performs only the work assigned to its role.
-  For a correction originally verified by Bug Factory, preserve the original baseline and regression test.
-  Recheck the trigger and the neighbouring case, or repeat the issue measurement under comparable conditions.
-  Include this evidence in the checks and acceptance reports before returning to review.
----
 kind: Column
 board: dark-factory
-id: build-and-test
+id: spec
 spec:
+  name: Plan
+  description: Confirm scope and acceptance criteria.
+  icon: spec
+  color: var(--t-story)
+  steps: [spec]
+---
+kind: Step
+board: dark-factory
+id: build
+spec:
+  id: build
   name: Build & test
-  instructions: ./instructions/build-and-test.md
-  description: Build it, run the checks, verify each acceptance criterion.
-  icon: build
-  color: var(--accent)
-  emptyText: No items
-  steps: [edit, build, gate, rebuild, recheck, mutation, acceptance]
+  retainBranch: false
+  instructions: ./instructions/implement.md
+  agents:
+    - id: builder
+      skill: workflow/build
+      skills: [workflow/test-checks, workflow/mutation-check, workflow/git-commit, workflow/refresh-branch, workflow/resolve-merge-conflict, docs/documentation-workflow, docs/suggest-doc-modules, guidelines/ai-native-code, guidelines/add-feature, guidelines/add-endpoint, guidelines/add-mcp-tool, guidelines/add-test, guidelines/snapshot-testing, guidelines/project-stack, review/ui-review, review/ux-review, review/observability-review, docs/to-adr]
+  routes:
+    - outcome: FAIL
+      measurement: { result: failed, rework: true }
+      when: A mandatory check failed, a fault survived or verification needs correction. Preserve the evidence.
+      to: build
+    - outcome: PASS
+      measurement: { result: passed }
+      when: All required checks passed on the final revision and every criterion has evidence.
+      to: pr
 ---
 kind: Column
 board: dark-factory
@@ -57,22 +63,62 @@ spec:
 ---
 kind: Step
 board: dark-factory
-id: edit
+id: pr
 spec:
-  id: edit
-  retainBranch: false
-  name: Text edit
-  marker: { label: build, icon: docs }
+  id: pr
+  name: Pull request
+  retainBranch: true
+  marker: { label: pr, icon: approve }
   agents:
-    - id: editor
-      skill: workflow/text-edit
-      skills: [workflow/git-commit]
+    - id: pr-create
+      skill: workflow/pr-create
+      output: Pull request
+      instructions: ./instructions/identity.md
   routes:
-    - outcome: NEEDS_SPEC
+    - outcome: completed
       measurement: { result: neutral }
-      when: The change needs code, configuration, tests or a decision nobody has made.
-      to: spec
-    - outcome: DONE
+      to: review
+---
+kind: Step
+board: dark-factory
+id: merge
+spec:
+  id: merge
+  name: Merge
+  marker: { label: merge, icon: merge }
+  retainBranch: true
+  exclusiveTarget: true
+  inputs: ["result:Pull request", "result:Decision"]
+  agents:
+    - id: merge
+      skill: workflow/pr-merge
+  routes:
+    - outcome: CONFLICT
+      measurement: { result: neutral, rework: true }
+      when: The current source and target have a verified Git conflict.
+      to: build
+    - outcome: UPDATE_REQUIRED
+      measurement: { result: neutral, rework: true }
+      when: The approved pair still matches and the only blocker is a verified clean branch behind a required target.
+      to: build
+    - outcome: REVIEW_REQUIRED
       measurement: { result: neutral }
-      when: The wording is changed and committed, and nothing else was touched.
-      to: review-text
+      when: The approved source needs a new review because of feedback or a missing or changed target revision.
+      to: pr
+    - outcome: BLOCKED
+      measurement: { result: unknown, question: unknown }
+      when: Checks fail, policy blocks delivery or completion cannot be confirmed.
+      to: merge
+      approval:
+        mode: always
+        onRework: build
+    - outcome: MERGED
+      measurement: { result: neutral, delivery: delivered }
+      when: The branch is merged.
+      to: merged
+---
+kind: File
+board: dark-factory
+id: instructions/identity.md
+spec: |
+  Record the exact source and target commits, base and branch, repository and PR identity or local equivalent. Carry verification results for the current revision, including bug fixes, into the report. Require the same change on rework.

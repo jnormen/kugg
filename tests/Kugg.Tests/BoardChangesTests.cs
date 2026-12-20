@@ -21,10 +21,17 @@ public sealed class BoardChangesTests
         var storage = new InterruptedStorage(duringAcknowledgement);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         stop.CancelAfter(TimeSpan.FromSeconds(20));
-        var loop = changes.ObserveDatabaseAsync(storage, stop.Token);
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var loop = changes.ObserveDatabaseAsync(storage, clock, stop.Token);
         try
         {
-            var completed = await Task.WhenAny(loop, storage.Acknowledged.Task);
+            var outcome = Task.WhenAny(loop, storage.Acknowledged.Task);
+            while (!outcome.IsCompleted)
+            {
+                clock.Advance(TimeSpan.FromMilliseconds(500));
+                await Task.Delay(1, stop.Token);
+            }
+            var completed = await outcome;
             await completed;
             Assert.Same(storage.Acknowledged.Task, completed);
             Assert.Equal(storage.Revision, await storage.Acknowledged.Task);

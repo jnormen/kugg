@@ -154,21 +154,21 @@ spec:
     - outcome: ROUTINE
       measurement: { result: passed }
       when: All required proof holds on the tested revision. The whole change is contained, reversible, ordinary risk and needs no specialist. No earlier elevated risk applies.
-      to: workspace/dark-factory/review-change
+      to: workspace/dark-factory/pr
     - outcome: SYSTEMS
       measurement: { result: passed }
       when: All required proof holds including an executed challenge and control. Elevated risk is confined to storage, concurrency, retries, recovery or a compatible API change in one subsystem. No security, financial, migration, other specialist or uncertain impact.
-      to: workspace/dark-factory/review-systems
+      to: workspace/dark-factory/pr
     - outcome: PASS
       measurement: { result: passed }
       when: All required proof holds and the change needs full review, including sensitive, broad or hard-to-classify impact. Use this when neither narrower scope is justified.
-      to: workspace/dark-factory/review
+      to: workspace/dark-factory/pr
 ---
 kind: File
 board: bug-factory
 id: instructions.md
 spec: |
-  Establish the problem, fix its cause and verify the evidence before handing the same card to Dark Factory for review.
+  Establish the problem, fix its cause and verify the evidence before handing the same card to Dark Factory for publication and review.
   Use ASK with a concrete question when a decision or missing prerequisite blocks the work. Respect the owner's answers.
 ---
 kind: File

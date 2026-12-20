@@ -582,7 +582,8 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
 
     private static string DemoScript()
     {
-        var template = Kugg.Boards.BoardDefinition.Default.Value;
+        var delivery = Kugg.Boards.BoardTemplate.Materialize("enterprise", demo: true).Single(b => b.Board == "dark-factory");
+        var template = Kugg.Boards.BoardDefinition.Embedded(delivery.Files.Select(f => (f.Key, f.Value)));
         var layout = JsonSerializer.Serialize(new { template.Board.Columns, StepDefinitions = Kugg.Dashboard.BoardsApi.DescribeSteps(template), template.Board.Start, SignalMap = new { template.Board, Steps = Kugg.Dashboard.GuideApi.StructureSteps(template, embedded: true) } }, BoardJson.Options);
         return DashboardHtml("dashboard-demo.js").Replace("/* template-layout */{}", layout);
     }

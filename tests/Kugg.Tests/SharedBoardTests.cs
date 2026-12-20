@@ -218,10 +218,13 @@ public sealed class SharedBoardTests : IDisposable
                 if (RouteDefinition.Handoff(route.To) is { } target)
                     Assert.Contains(target.Step ?? boards[target.Board].Board.Start, boards[target.Board].Steps.Keys);
         }
+        GitHubFactoryTests.Delivery(boards["dark-factory"]);
         var intake = boards["orchestrator"];
         Assert.Equal(["bug", "issue", "story", "task"], intake.TypesToClassify(intake.Steps["intake"]).Select(t => t.Id));
-        var routes = intake.Steps["triage"].Routes.ToDictionary(r => r.Outcome, r => r.To);
+        Assert.Single(intake.Steps);
+        var routes = intake.Steps["intake"].Routes.ToDictionary(r => r.Outcome, r => r.To);
         Assert.Equal("workspace/bug-factory/diagnose", routes["BUG"]);
+        Assert.Equal("workspace/dark-factory/build", routes["DIRECT_BUILD"]);
         Assert.Equal(routes["BUG"], routes["ISSUE"]);
         Assert.Equal("workspace/dark-factory/spec", routes["STORY"]);
         Assert.Equal(routes["STORY"], routes["TASK"]);
@@ -233,13 +236,14 @@ public sealed class SharedBoardTests : IDisposable
         Assert.Equal("fix", fixes.Steps["mutation"].Routes.Single(r => r.Outcome == "FAIL").To);
         Assert.Equal("verify", fixes.Steps["mutation"].Routes.Single(r => r.Outcome == "UNMEASURED").To);
         Assert.Equal("fix", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "CHANGES").To);
-        Assert.Equal("workspace/dark-factory/review-change", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "ROUTINE").To);
-        Assert.Equal("workspace/dark-factory/review-systems", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "SYSTEMS").To);
-        Assert.Equal("workspace/dark-factory/review", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "PASS").To);
+        Assert.Equal("workspace/dark-factory/pr", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "ROUTINE").To);
+        Assert.Equal("workspace/dark-factory/pr", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "SYSTEMS").To);
+        Assert.Equal("workspace/dark-factory/pr", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "PASS").To);
         Assert.Equal("always", fixes.Steps["diagnose"].Routes.Single(r => r.Outcome == "OWNER_APPROVAL_REQUIRED").Approval?.Mode);
-        var approval = boards["dark-factory"].Steps["approve"];
-        Assert.Equal("workflow/pr-approve", approval.Agents.Single().Skill);
-        Assert.Equal(900, approval.Routes.Single(r => r.Outcome == "WAITING").DelaySeconds);
+        var delivery = boards["dark-factory"].Steps;
+        Assert.Equal("workflow/pr-create", delivery["pr"].Agents.Single().Skill);
+        Assert.Equal("workflow/pr-merge", delivery["merge"].Agents.Single().Skill);
+        Assert.Equal(900, delivery["review"].Routes.Single(r => r.Outcome == "WAITING").DelaySeconds);
         Assert.DoesNotContain("intake", boards["dark-factory"].Steps.Keys);
         Assert.Equal("build", boards["dark-factory"].Steps["review"].Routes.Single(r => r.Outcome == "CHANGES").To);
     }

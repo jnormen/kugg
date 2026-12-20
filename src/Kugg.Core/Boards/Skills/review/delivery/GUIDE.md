@@ -1,0 +1,19 @@
+# Can we deliver this change?
+
+An independent reviewer checks the actual result against the request, each acceptance criterion and the applicable repository rules.
+
+## What it uses
+
+The request, specification, owner decisions, published change or local branch, current source and target commits, and required evidence.
+
+## How it works
+
+Choose counterexamples before reading earlier conclusions. Check the diff, run independent checks, inspect risk and verify approvals against the same revisions.
+
+## Example
+
+A counter correctly shows eight items today. Add a ninth item in an isolated check. A hard-coded eight fails even though the original example passes.
+
+## Technical detail
+
+The report records both revisions and evidence for each criterion. The board defines the decision format, outcomes, destination and required specialist checks. A local branch can supply the same evidence without a hosted PR.

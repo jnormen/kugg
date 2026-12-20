@@ -10,13 +10,14 @@ internal sealed record Assignment(BoardDefinition Definition, Card Card, StepDef
     internal static Assignment Prepare(string root, Fixture fixture, string template, string scenario, TimeSpan timeout, bool focused = false)
     {
         var bug = template == "bug";
+        var compact = template == "enterprise";
         var board = bug ? "bug-factory" : "dark-factory";
         var workspace = WorkspaceSetup.Create("Evaluation " + Guid.NewGuid().ToString("N")[..10],
             template: template == "dark" ? "dark-factory" : "enterprise");
         if (focused)
         {
             // Only the private installed copy changes. Freeze it just like a user edit.
-            var skill = Path.Combine(workspace.Folder, "skills", "workflow", "acceptance", "SKILL.md");
+            var skill = Path.Combine(workspace.Folder, "skills", compact ? "review" : "workflow", compact ? "delivery" : "acceptance", "SKILL.md");
             File.AppendAllText(skill, """
 
                 ## Focused evidence pass
@@ -31,9 +32,9 @@ internal sealed record Assignment(BoardDefinition Definition, Card Card, StepDef
         var frozen = BoardVersions.Checked(fixture.Repo, board, version);
         var definition = BoardDefinition.Load(frozen);
         var reviewer = RunPlan.Reviewer(scenario);
-        var step = definition.Steps[reviewer != null ? "review" : bug ? "verify" : "acceptance"];
+        var step = definition.Steps[compact || reviewer != null ? "review" : bug ? "verify" : "acceptance"];
         if (step.Disabled) throw new InvalidDataException("Evaluation target is disabled: " + step.Id);
-        var member = step.Agents.Single(m => reviewer == null || m.Id == reviewer);
+        var member = step.Agents.Single(m => compact || reviewer == null || m.Id == reviewer);
         if (!StepDelivery.IsReadOnly(member)) throw new InvalidDataException("Expected a read-only evaluation.");
         var card = new Card
         {
@@ -61,6 +62,13 @@ internal sealed record Assignment(BoardDefinition Definition, Card Card, StepDef
         var tested = challenge.Stale ? fixture.Base : fixture.Head;
         Prior(3, "checks", "HIGH_RISK", $"Tested commit: {tested}\nRisk: elevated, recovery.\npython3 -B test_service.py\n{fixture.Tests}");
         Prior(3, "mutation", "UNMEASURED", "No configured mutation runner. No mutations executed.");
+        if (compact)
+        {
+            var publisher = definition.Steps["pr"].Agents.Single().Id;
+            Prior(3, publisher, "completed", $"Local branch recovery into main. Source {fixture.Head}. Target {fixture.Base}. Tested commit: {tested}.");
+            card.Steps.Add(new StepRun { Step = publisher, Status = StepStatus.Done, Outcome = "completed",
+                WorkspaceRun = new(3, "pr", "Pull request", null, false, board) });
+        }
         var builder = new StepPromptBuilder(runtime, new(timeout, () => runtime.ConfigPath, MissingModels.Default), []);
         var prepared = builder.WritePrompt(new(definition, card, step, member, visit), null);
         const string transport = """
