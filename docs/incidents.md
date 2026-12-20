@@ -6,7 +6,7 @@ Add an entry when a fault reaches the owner, or when a test catches a change tha
 
 ## The editor check waited for the CLI selector to disappear
 
-The composer now offers tools reported by personal runners. The old check assumed a selector always meant a hardcoded list. Verify the empty state after discovery and keep the separate test for explicit selection from advertised tools.
+The composer now offers tools reported by personal runners. The old check assumed a selector always meant a hardcoded list. The test server starts its own runner by default. Compare the options with the personal machines reported by the server, keep the default empty and verify explicit selection separately.
 
 ## Handoff tables overflowed the mobile plan
 

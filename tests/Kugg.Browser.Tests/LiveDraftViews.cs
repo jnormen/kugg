@@ -183,15 +183,21 @@ internal sealed partial class LiveChecks
         await Expect(page).ToHaveURLAsync(new Regex("#view-jobs$"));
         await Expect(Find("#composer [name=request]")).ToBeFocusedAsync();
         await Wait("!!document.querySelector('#composer').elements.board.value", "The composer selects a board");
-        // This fixture has no personal runner. Wait for discovery so a hardcoded list
-        // added after the initial render cannot pass the check.
-        Assert.True(await page.EvaluateAsync<bool>("""
+        var advertised = await page.EvaluateAsync<string[]>("""
             async () => {
-                const {board,tool,model} = document.querySelector('#composer').elements;
-                await startChoices(data.repos.find(r => r.id === board.value));
-                return !model && tool.hidden && tool.value === '' && tool.options.length === 1;
+                const id = document.querySelector('#composer').elements.board.value;
+                const {teamId} = data.repos.find(r => r.id === id);
+                const response = await fetch('/api/agents?workspace=' + encodeURIComponent(teamId) + '&setup=false');
+                const {personal} = await response.json();
+                return [...new Set(personal.flatMap(machine => machine.clis))].sort();
             }
-            """), "Without a personal runner the only choice is manual takeover");
+            """);
+        var tools = Find("#composer [name=tool]");
+        await Expect(tools.Locator("option")).ToHaveCountAsync(advertised.Length + 1);
+        Assert.Equal(advertised, await tools.EvaluateAsync<string[]>("e => [...e.options].slice(1).map(o => o.value).sort()"));
+        Assert.Equal(advertised.Length == 0, await tools.EvaluateAsync<bool>("e => e.hidden"));
+        await Expect(tools).ToHaveValueAsync("");
+        await Expect(Find("#composer [name=model]")).ToHaveCountAsync(0);
         var eligibility = await page.EvaluateAsync<JsonElement>("""
             () => {
                 const form = document.querySelector('#composer'), options = () => form.elements.board.options.length;
