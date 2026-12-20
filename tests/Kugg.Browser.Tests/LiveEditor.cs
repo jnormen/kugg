@@ -219,6 +219,7 @@ internal sealed partial class LiveChecks
         await Act("Send answer");
         await Expect(testCardLane).ToHaveAttributeAsync("aria-label", "Intake");
         await Click("[data-sel='step:intake']");
+        await Click("#be-form .be-agent-options > summary");
         await Expect(Find("#be-form")).ToContainTextAsync("Questions wait in Needs you");
         await EditorField("Resume after a question").SelectOptionAsync("approve");
         await Act("ASK");
