@@ -54,7 +54,10 @@ jobs:
           created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
           python3 tools/release_notes.py "$KUGG_VERSION" "${created:0:10}"
 
-      - name: Build Release including Aspire and test Kugg and dashboard
+      - name: Build Release including Aspire
+        run: dotnet build Kugg.slnx -c Release -p:Version="$KUGG_VERSION"
+
+      - name: Test Kugg and dashboard
         env:
           FULL_BROWSER_TESTS: ${{ inputs.full_browser_tests || startsWith(github.ref, 'refs/tags/v') || (github.repository == 'jnormen/kugg' && github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         run: |
@@ -62,7 +65,7 @@ jobs:
           if [[ "$FULL_BROWSER_TESTS" == true ]]; then
             args+=(-FullBrowserTests)
           fi
-          pwsh -NoProfile -File tools/check-ci.ps1 -Version "$KUGG_VERSION" "${args[@]}"
+          pwsh -NoProfile -File tools/check-ci.ps1 -NoBuild "${args[@]}"
 
       - name: Pack both tools
         run: |
@@ -126,8 +129,10 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '11.0.x'
-      - name: Check file sharing and replacement on Windows
-        run: dotnet test --project tests/Kugg.Tests/Kugg.Tests.csproj -c Release --filter-trait Platform=Windows --minimum-expected-tests 3 --fail-skips on
+      - name: Build Windows tests
+        run: dotnet build tests/Kugg.Tests/Kugg.Tests.csproj -c Release
+      - name: Test Windows file sharing and replacement
+        run: dotnet test --project tests/Kugg.Tests/Kugg.Tests.csproj -c Release --no-build --show-slowest-tests 3 --filter-trait Platform=Windows --minimum-expected-tests 3 --fail-skips on
 
   storage:
     name: File and PostgreSQL recovery
@@ -140,8 +145,10 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '11.0.x'
-      - name: Run the same storage tests against files and disposable PostgreSQL
-        run: pwsh -NoProfile -File tools/check-postgres.ps1 -Runtime docker
+      - name: Build storage tests
+        run: dotnet build tests/Kugg.Tests/Kugg.Tests.csproj -c Release
+      - name: Test recovery with files and disposable PostgreSQL
+        run: pwsh -NoProfile -File tools/check-postgres.ps1 -NoBuild -Runtime docker
 
   webkit:
     name: WebKit on macOS
@@ -155,13 +162,17 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '11.0.x'
-      - name: Check WebKit before publishing
+      - name: Build dashboard tests
+        run: dotnet build tests/Kugg.Browser.Tests/Kugg.Browser.Tests.csproj -c Release
+      - name: Install WebKit
+        run: pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install webkit
+      - name: Test dashboard in WebKit
         env:
           FULL_BROWSER_TESTS: ${{ inputs.full_browser_tests || startsWith(github.ref, 'refs/tags/v') }}
         run: |
           mode=-BrowserSmoke
           if [[ "$FULL_BROWSER_TESTS" == true ]]; then mode=-BrowserOnly; fi
-          pwsh -NoProfile -File tools/check-kugg.ps1 "$mode"
+          pwsh -NoProfile -File tools/check-kugg.ps1 -NoBuild "$mode"
 
   skill-scan:
     name: Skill security (advisory)

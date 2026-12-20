@@ -3,8 +3,24 @@ using static Microsoft.Playwright.Assertions;
 
 namespace Kugg.Browser.Tests;
 
-public sealed class BoardConfigurationTests(BrowserFixture browser)
+// Editor-only cases run serially in this class. Each owns a board and browser context.
+// Whole-workspace and live-run checks below still get their own server.
+public sealed class BoardConfigurationTests(BrowserFixture browser, BoardConfigurationTests.EditorServer server)
+    : IClassFixture<BoardConfigurationTests.EditorServer>
 {
+    public sealed class EditorServer : IAsyncDisposable
+    {
+        private readonly Lazy<Task<WorkflowWorkspace>> _workspace = new(() => WorkflowWorkspace.CreateAsync());
+        internal Task<WorkflowWorkspace> Workspace => _workspace.Value;
+        public async ValueTask DisposeAsync()
+        {
+            if (_workspace.IsValueCreated && _workspace.Value.IsCompletedSuccessfully)
+                await (await _workspace.Value).DisposeAsync();
+        }
+    }
+
+    private static string NewBoard() => "orchard-" + Guid.NewGuid().ToString("N")[..8];
+
     [Theory]
     [InlineData("skill: harvest", "harvest", false)]
     [InlineData("instructions: ./skills/harvest/SKILL.md", "harvest", false)]
@@ -12,8 +28,9 @@ public sealed class BoardConfigurationTests(BrowserFixture browser)
     [InlineData("skill: harvest", "harvest", true)]
     public async Task MemberDefaultsMatchThePrimarySkill(string assignment, string skillId, bool competingName)
     {
-        await using var workspace = await WorkflowWorkspace.CreateAsync();
-        var folder = await workspace.TransferBoardAsync("orchard", "done", "Accept the harvest?");
+        var workspace = await server.Workspace;
+        var key = NewBoard();
+        var folder = await workspace.TransferBoardAsync(key, "done", "Accept the harvest?");
         void WriteSkill(string id, string access, string model)
         {
             var skill = Directory.CreateDirectory(Path.Combine(folder, "skills", id));
@@ -23,7 +40,7 @@ public sealed class BoardConfigurationTests(BrowserFixture browser)
         if (competingName) WriteSkill("fruit/harvest", "write", "plum");
         var step = Path.Combine(folder, "steps", "act.yaml");
         File.WriteAllText(step, File.ReadAllText(step).Replace("skill: code", assignment));
-        var board = (await workspace.BoardAsync("orchard")).Id;
+        var board = (await workspace.BoardAsync(key)).Id;
         var map = await workspace.MapAsync(("id", board));
         var member = map["steps"]![0]!["agents"]![0]!;
         Assert.Equal("read-only", member["access"]!.GetValue<string>());
@@ -57,15 +74,16 @@ public sealed class BoardConfigurationTests(BrowserFixture browser)
     }
 
     [Theory]
-    [InlineData("publish", "Edited", false)]
-    [InlineData("discard", "orchard", false)]
-    [InlineData("publish", "Edited", true)]
-    [InlineData("discard", "orchard", true)]
-    public async Task DraftCannotBeEditedWhileConfirmedActionIsInFlight(string action, string expected, bool navigate)
+    [InlineData("publish", false)]
+    [InlineData("discard", false)]
+    [InlineData("publish", true)]
+    [InlineData("discard", true)]
+    public async Task DraftCannotBeEditedWhileConfirmedActionIsInFlight(string action, bool navigate)
     {
-        await using var workspace = await WorkflowWorkspace.CreateAsync();
-        await workspace.TransferBoardAsync("orchard", "done", "Accept?");
-        var board = (await workspace.BoardAsync("orchard")).Id;
+        var workspace = await server.Workspace;
+        var key = NewBoard();
+        await workspace.TransferBoardAsync(key, "done", "Accept?");
+        var board = (await workspace.BoardAsync(key)).Id;
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
         await page.GotoAsync(workspace.Url + "/?board=" + Uri.EscapeDataString(board) + "#view-editor");
@@ -98,7 +116,7 @@ public sealed class BoardConfigurationTests(BrowserFixture browser)
         }
         finally { release.SetResult(); }
         await Expect(page.Locator("[data-be=discard]")).ToBeHiddenAsync();
-        await Expect(name).ToHaveValueAsync(expected);
+        await Expect(name).ToHaveValueAsync(action == "discard" ? key : "Edited");
         await name.FillAsync("New edit");
         await Expect(page.Locator("#be-status")).ToContainTextAsync("ready to publish");
     }
@@ -106,9 +124,10 @@ public sealed class BoardConfigurationTests(BrowserFixture browser)
     [Fact]
     public async Task AnotherTabCannotPublishOrDiscardANewerDraft()
     {
-        await using var workspace = await WorkflowWorkspace.CreateAsync();
-        var folder = await workspace.TransferBoardAsync("orchard", "done", "Accept?");
-        var board = (await workspace.BoardAsync("orchard")).Id;
+        var workspace = await server.Workspace;
+        var key = NewBoard();
+        var folder = await workspace.TransferBoardAsync(key, "done", "Accept?");
+        var board = (await workspace.BoardAsync(key)).Id;
         var url = workspace.Url + "/?board=" + Uri.EscapeDataString(board) + "#view-editor";
         await using var context = await browser.NewContextAsync();
         var first = await context.NewPageAsync();
@@ -143,7 +162,7 @@ public sealed class BoardConfigurationTests(BrowserFixture browser)
         await Expect(Name(first)).ToHaveValueAsync("My changes");
         await second.ReloadAsync();
         await Expect(Name(second)).ToHaveValueAsync("Unreviewed");
-        Assert.Contains("name: orchard", File.ReadAllText(Path.Combine(folder, "board.yaml")));
+        Assert.Contains($"name: {key}", File.ReadAllText(Path.Combine(folder, "board.yaml")));
     }
 
     [Theory]

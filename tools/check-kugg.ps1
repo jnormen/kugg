@@ -1,6 +1,7 @@
 # Default to the full local suite. The release job can request just the browser project.
 [CmdletBinding(DefaultParameterSetName='Solution')]
 param(
+    [switch]$NoBuild,
     [Parameter(ParameterSetName='Smoke')][switch]$BrowserSmoke,
     [Parameter(ParameterSetName='Browser')][switch]$BrowserOnly
 )
@@ -14,12 +15,13 @@ Push-Location (Join-Path $PSScriptRoot '..')
 try {
     # Use the same platform default as the fixture and the clean pre-push check.
     $env:CHROME_BIN = $env:PARITY_ONLY = $env:PARITY_MOTION = $env:PW_CHANNEL = $null
-    dotnet build Kugg.slnx -c Release
-    if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-    if ($IsMacOS -and $env:GITHUB_ACTIONS -eq 'true') {
-        pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install webkit
+    if (!$NoBuild) {
+        dotnet build Kugg.slnx -c Release
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        if ($IsMacOS -and $env:GITHUB_ACTIONS -eq 'true') {
+            pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install webkit
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        }
     }
 
     $target = @('--solution', 'Kugg.slnx')
@@ -35,7 +37,7 @@ try {
             '/Kugg.Browser.Tests/*/MermaidDiagramTests/HandbookRendersOfflineOnDemandAndRedrawsWhenTheThemeChanges'
         )
     }
-    dotnet test @target -c Release --no-build @selection
+    dotnet test @target -c Release --no-build --show-slowest-tests 10 @selection
     exit $LASTEXITCODE
 }
 finally {

@@ -1,5 +1,5 @@
 # Local checks and Ubuntu CI use the same selection in the platform browser.
-param([string]$Version = '0.2.0', [switch]$FullBrowserTests)
+param([string]$Version = '0.2.0', [switch]$FullBrowserTests, [switch]$NoBuild)
 
 $ErrorActionPreference = 'Stop'
 $previous = @{}
@@ -28,8 +28,10 @@ try {
     }
     python3 --version
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    dotnet build Kugg.slnx -c Release "-p:Version=$Version"
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if (!$NoBuild) {
+        dotnet build Kugg.slnx -c Release "-p:Version=$Version"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
     if ($IsLinux) {
         # Ubuntu can expose the same Chrome through both /usr/bin and /bin.
         $stable = Get-Command google-chrome-stable -CommandType Application -TotalCount 1 -ErrorAction SilentlyContinue
@@ -72,10 +74,18 @@ try {
     # Keep failing test names visible even after hundreds of lines of simulated runner output.
     $failures = [Collections.Generic.List[string]]::new()
     $remaining = 0
+    $timings = [Collections.Generic.List[string]]::new()
     # Both projects spawn real servers and workers. Keep parallelism within each project
     # so a burst of worker launches cannot starve the browser fixtures at startup.
-    dotnet test --solution Kugg.slnx -c Release --no-build --max-parallel-test-modules 1 @filters 2>&1 | ForEach-Object {
+    dotnet test --solution Kugg.slnx -c Release --no-build --max-parallel-test-modules 1 --show-slowest-tests 10 @filters 2>&1 | ForEach-Object {
         $line = "$_" -replace '\x1b\[[0-9;]*m', ''
+        if ($env:GITHUB_STEP_SUMMARY) {
+            if ($line -match '(Kugg\.(Browser\.)?Tests\.dll .*(?:passed|failed) \[.*)$') {
+                $timings.Add($Matches[1])
+            } elseif ($line -match '^\s*(\d[^\r\n]*?\s+Kugg\.(Browser\.)?Tests\.[\w.]+)') {
+                $timings.Add($Matches[1])
+            }
+        }
         if ($line -match '^\s*failed Kugg\.') { $remaining = 4 }
         if ($remaining -gt 0) {
             $failures.Add($line)
@@ -84,6 +94,11 @@ try {
         $_
     }
     $result = $LASTEXITCODE
+    if ($timings.Count) {
+        @('### Test durations and slowest cases', '', 'Times overlap within each test project.', '') +
+            @($timings | Select-Object -Unique | ForEach-Object { "    $_" }) |
+            Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -ErrorAction Continue
+    }
     if ($result -ne 0 -and $failures.Count) {
         $failures
         if ($env:GITHUB_ACTIONS -eq 'true') {

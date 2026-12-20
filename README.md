@@ -191,6 +191,8 @@ On macOS, Playwright caches its own WebKit build. Your installed Safari stays un
     pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install webkit
 
 Run `pwsh -NoProfile -File tools/check-ci.ps1` for the standard selection in your platform browser.
+In GitHub Actions, open the `build` job and compare **Build Release including Aspire** with **Test Kugg and dashboard**.
+The test step reuses the build. Its log lists the slowest tests, and the run summary shows timings.
 
 GitHub also runs the three file sharing checks on Windows. The separate job fails on skips or fewer than three tests. On Windows, run it directly with
 

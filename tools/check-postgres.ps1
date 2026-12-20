@@ -1,5 +1,5 @@
 # Exercise the same recovery and storage contract against files and a disposable database.
-param([ValidateSet("podman", "docker")] [string]$Runtime = "podman")
+param([ValidateSet("podman", "docker")] [string]$Runtime = "podman", [switch]$NoBuild)
 
 $ErrorActionPreference = 'Stop'
 $previousConnection = $env:KUGG_TEST_POSTGRES
@@ -9,10 +9,12 @@ $container = $null
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
     $env:KUGG_TEST_POSTGRES = $null
-    dotnet build Kugg.slnx -c Release
-    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    if (!$NoBuild) {
+        dotnet build Kugg.slnx -c Release
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    }
     $selection = @('run', '--project', 'tests/Kugg.Tests', '-c', 'Release', '--no-build',
-        '--', '--filter-trait', 'Storage=Regression', '--minimum-expected-tests', '27')
+        '--', '--show-slowest-tests', '5', '--filter-trait', 'Storage=Regression', '--minimum-expected-tests', '27')
     dotnet @selection
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
