@@ -35,6 +35,8 @@ On a hosted project, approving a PR or enabling auto-complete is still short of 
 
 ## Technical detail
 
+A confirmed hosted merge records the full provider commit ID on a `Merge commit: <full commit ID>` line immediately before the PR milestones. This lets a later evaluation identify the delivered revision. An unknown ID stays unknown.
+
 Hosted merge requires an expected target, strict up-to-date rule or verified provider queue to protect the tested combination from outside changes. Completion must be confirmed by the provider. The skill needs no personal checkout. The board can request an automatic update on the starter’s personal runner after the card ends. Check the card events for the separate sync result. Losing a remote after publication blocks local fallback. Local-only delivery verifies the branch tip, target and clean checkout, merges the immutable approved commit and verifies the result. Retries check whether the PR already merged.
 
 Report the actual hosted completion time where available. A prior human review takes precedence even if the final merge was automatic. Missing review history leaves the mode unknown. Use the canonical hosted PR URL. Local runs emit no PR metrics.

@@ -36,6 +36,23 @@ public sealed class FactoryEvaluationTests
     }
 
     [Fact]
+    public void BenchmarksKeepBlockedAttemptsAndRejectChangesToTheControls()
+    {
+        var a = new Comparison.Row("live", "pinned", "enterprise", "healthy", 1, "v1", "base", "head",
+            "passed", "PASS", true, null, 2, 10, "mac", "read", "PASS", "end", "contract");
+        var b = a with { Version = "v2" };
+        foreach (var other in new[] { b with { Environment = "linux" }, b with { Assignment = "write" },
+            b with { Destination = "retry" }, b with { Contract = "changed" }, b with { Expected = "FAIL" } })
+            Assert.Throws<InvalidDataException>(() => Comparison.Validate([a], [other]));
+        var blocked = a with { Attempt = 2, Status = "blocked", CostUsd = null, ElapsedMs = 30, DecisionCorrect = null, Outcome = null };
+        var summary = JsonSerializer.SerializeToElement(Comparison.Summary([a, blocked]), CodexProbe.Json);
+        Assert.Equal(1, summary.GetProperty("pricedAttempts").GetInt32());
+        Assert.Equal(20, summary.GetProperty("medianMs").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, summary.GetProperty("costUsd").ValueKind);
+        Assert.Equal(1, summary.GetProperty("blocked").GetInt32());
+    }
+
+    [Fact]
     public void StandaloneReviewsNeedTheActualCounterexample()
     {
         var fixture = new Fixture("repo", "base", "head", "", "", "");

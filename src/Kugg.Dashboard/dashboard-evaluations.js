@@ -86,6 +86,28 @@ const Evaluations = (() => {
        <label>Suggested improvement<textarea name="improvement" maxlength="2000" rows="2"></textarea></label>`}`
   }
 
+  const followLabels = {regression:'Regression', reopened:'Reopened issue', correction:'Corrective PR',
+    incident:'Incident', revert:'Revert', request:'New request', clean:'No confirmed miss'}
+  function followUp(state, saved, visit) {
+    const delivery = saved ? saved.delivery : state.delivery
+    if (!delivery || (!saved && visit)) return ''
+    const revision = '<p class="eval-note">'+esc(delivery.pullRequest || 'Local delivery')+'<br>'+esc(delivery.commit)+'</p>'
+    const f = saved?.followUp
+    if (f) return '<h3>Delivery follow-up · '+esc(followLabels[f.kind])+'</h3>'+revision+
+      '<p class="eval-note">'+esc(f.evidence)+(f.occurred?' · '+esc(when(f.occurred)):'')+'</p>'+
+      (f.control?'<h4>Regression check</h4><p class="eval-note">'+esc(f.control)+'</p>'+
+        '<button type="button" class="btn" data-copy-control data-label="Copy regression check">'+buttonLabel('copy','Copy regression check')+'</button>':'')
+    const choices = Object.entries(followLabels).filter(([id])=>id!=='clean'||state.windowClosed)
+      .map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')
+    return `<details data-follow-up><summary>Delivery follow-up · optional</summary>${revision}
+      <p>First ${state.windowDays} days after completion on ${esc(when(state.ended))}. Only record confirmed links. A new request does not count as a defect.</p>
+      <label>Outcome<select name="kind"><option value="">Unknown</option>${choices}</select></label>
+      <label>Observed at · local time, blank for now<input name="occurred" type="datetime-local"></label>
+      <label>Evidence or issue link<textarea name="followEvidence" maxlength="1000" rows="2"></textarea></label>
+      <label>Regression check for a confirmed miss<textarea name="control" maxlength="2000" rows="2" placeholder="How to reproduce it and what should happen"></textarea></label>
+      </details>`
+  }
+
   async function show(entry, id, initialVisit) {
     const repo = entry.repo.id, job = entry.job.id
     const dialog = document.createElement('dialog')
@@ -111,6 +133,7 @@ const Evaluations = (() => {
         ${saved ? `<h3>${esc(scope(saved))} · v${saved.version}</h3>` :
           `<label>Evaluate<select name="visit">${options([['','Whole job'], ...visits],visit)}</select></label>`}
         ${findings(saved?.checks || checks.filter(c => !visit || c.visit === Number(visit)), entry.job, saved && checks)}
+        ${followUp(state, saved, visit)}
         ${discovery(saved)}
         ${ratings(saved)}
         <footer><button type="button" class="btn quiet" data-cancel>${buttonLabel('close',saved?'Close':'Cancel')}</button>
@@ -118,10 +141,14 @@ const Evaluations = (() => {
           '<button class="btn primary" type="submit">'+buttonLabel('save','Save evaluation')+'</button>'}</footer>
         </fieldset></form>`
       const form = content.querySelector('form')
+      const copy = form.querySelector('[data-copy-control]')
+      if (copy) copy.onclick = () => once(copy, () => copyToClipboard(
+        [entry.job.title, saved.delivery.pullRequest, saved.delivery.commit, saved.followUp.evidence, saved.followUp.control]
+          .filter(Boolean).join('\n'), copy))
       const draft = drafts.get(visit)
       if (!saved && draft) {
-        for (const key of [...Object.keys(criteria), 'reason', 'improvement', 'expected', 'excluded', 'candidates'])
-          form.elements.namedItem(key).value = draft.get(key)
+        for (const key of [...Object.keys(criteria), 'reason', 'improvement', 'expected', 'excluded', 'candidates', 'kind', 'occurred', 'followEvidence', 'control'])
+          if (form.elements.namedItem(key)) form.elements.namedItem(key).value = draft.get(key)
       }
       form.onchange = event => {
         if (event.target.name === 'history' || event.target.name === 'visit') {
@@ -148,6 +175,13 @@ const Evaluations = (() => {
           form.elements.reason.focus()
           return
         }
+        const kind = values.get('kind')
+        const followUp = kind ? {kind, evidence:values.get('followEvidence').trim(), control:values.get('control').trim(),
+          occurred:kind==='clean'?null:new Date(values.get('occurred') || Date.now()).toISOString()} : null
+        if (followUp && (!followUp.evidence || (!['clean','request'].includes(kind) && !followUp.control))) {
+          status.textContent = 'Cite evidence and include a regression check for any confirmed miss.'
+          return
+        }
         const submit = form.querySelector('[type=submit]')
         try {
           submit.setAttribute('aria-busy', 'true')
@@ -155,7 +189,7 @@ const Evaluations = (() => {
           form.querySelector('fieldset').disabled = true
           status.textContent = saved ? 'Deleting…' : 'Saving…'
           state = await request('/api/evaluation', {repo, job, revision:state.revision, ...(saved ? {delete:saved.id} :
-            {visit:visit ? Number(visit) : null, ratings:scores, expected:values.get('expected'), excluded:values.get('excluded'), candidates:values.get('candidates'), reason:values.get('reason'), improvement:values.get('improvement')})})
+            {visit:visit ? Number(visit) : null, followUp, ratings:scores, expected:values.get('expected'), excluded:values.get('excluded'), candidates:values.get('candidates'), reason:values.get('reason'), improvement:values.get('improvement')})})
           invalidate()
           if (monitorView === 'insights') renderMonitor(visible())
           if (!saved) drafts.delete(visit)
@@ -266,14 +300,25 @@ const Evaluations = (() => {
     if (!finished.length) return '<p class="lane-empty">No jobs in this selection are ready to evaluate. Evaluate job becomes available here and on the card once the job finishes, fails or stops.</p>'
     const key = (repo,job) => JSON.stringify([repo,job])
     const cards = new Map(finished.map(entry => [key(entry.repo.id,entry.job.id),entry]))
-    const history = [], latest = new Map()
+    const history = [], latest = new Map(), outcomes = new Map()
+    const deliveryKey = (entry,sha) => JSON.stringify([entry.repo.workspaceId,entry.job.repo || entry.repo.id,sha.toLowerCase()])
+    for (const entry of finished) {
+      const sha = entry.job.mergeCommit || entry.job.pullRequest?.mergeCommit
+      if (sha && entry.job.ended) outcomes.set(deliveryKey(entry,sha),'unknown')
+    }
     for (const {repo,job,evaluation:e} of cache.rows) {
       const entry = cards.get(key(repo,job))
       if (!entry || (e.visit != null) !== visits) continue
       const row = {e,entry}
       history.push(row)
       const identity = JSON.stringify([repo,job,e.visit])
-      if (e.version === 1 && e.ended === (entry.job.ended || entry.job.updated) && !latest.has(identity)) latest.set(identity,row)
+      if (e.followUpKind && e.ended === entry.job.ended && e.commit && e.currentDelivery) {
+        const id = deliveryKey(entry,e.commit)
+        if (e.confirmedMiss) outcomes.set(id,'miss')
+        else if (e.followUpKind==='clean' && outcomes.get(id)!=='miss') outcomes.set(id,'clean')
+        else if (!outcomes.has(id)) outcomes.set(id,'unknown')
+      }
+      if (!e.followUpOnly && e.version === 1 && e.ended === (entry.job.ended || entry.job.updated) && !latest.has(identity)) latest.set(identity,row)
     }
     const rows = [...latest.values()].sort((a,b) => Date.parse(a.e.ended)-Date.parse(b.e.ended))
     const known = rows.map(r => score(r.e)).filter(n => n != null)
@@ -290,12 +335,15 @@ const Evaluations = (() => {
       ${panel('Comparison',select('dimension','Group by',breakdown,dimension),bars(rows,dimensionLabel))}` :
       '<p class="lane-empty">No evaluations for this scope yet. Choose a finished job below to start.</p>'
     const list = history.sort((a,b)=>Date.parse(b.e.saved)-Date.parse(a.e.saved)).map(({entry,e}) =>
-      `<tr><td>${jobLink(entry)}</td><td>${esc(when(e.saved))}</td><td>${e.visit == null?'Job':'Visit '+e.visit} · v${e.version}</td>
+      `<tr><td>${jobLink(entry)}</td><td>${esc(when(e.saved))}</td><td>${e.visit == null?'Job':'Visit '+e.visit} · v${e.version}${e.followUpKind?' · '+esc(followLabels[e.followUpKind])+(e.currentDelivery?'':' (earlier delivery)'):''}</td>
       <td>${percent(score(e))}</td><td>${button(entry,'View',e.id)}</td></tr>`).join('')
     const saved = list ? panel('Evaluation history',history.length+' saved',`<div class="monitor-scroll"><table class="monitor-table"><thead><tr>
       <th>Job</th><th>Saved</th><th>Scope</th><th>${metrics[metric]}</th><th>Details</th></tr></thead><tbody>${list}</tbody></table></div>`) : ''
     const jobs = finished.map(entry => `<tr><td>${jobLink(entry)}</td><td>${esc(entry.job.stage)}</td><td>${button(entry)}</td></tr>`).join('')
-    return controls + charts + saved + panel('Finished jobs',finished.length+' jobs',jobs ?
+    const results = [...outcomes.values()]
+    const count = type => results.filter(value=>value===type).length
+    const follow = !visits && results.length ? `<p data-delivery-follow-up>Delivery follow-up · ${count('miss')} confirmed with a miss · ${count('clean')} checked without a miss · ${count('unknown')} unknown. Each identified revision counts once.</p>` : ''
+    return controls + follow + charts + saved + panel('Finished jobs',finished.length+' jobs',jobs ?
       `<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Job</th><th>Stage</th><th>Action</th></tr></thead><tbody>${jobs}</tbody></table></div>` : '<p>No finished jobs.</p>')
   }
   document.addEventListener('click', event => {

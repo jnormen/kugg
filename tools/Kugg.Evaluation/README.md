@@ -78,7 +78,7 @@ dotnet run --project tools/Kugg.Evaluation -c Release -- --template enterprise -
 dotnet run --project tools/Kugg.Evaluation -c Release -- --compare BEFORE_RESULTS_JSON AFTER_RESULTS_JSON
 ```
 
-The comparison accepts two distinct versions with matching templates, requested models, cases, attempts and Git revisions. It excludes blocked cases from quality denominators and includes all reported usage. Missing prices or token totals stay null. Repeat and alternate order before drawing conclusions about cost or quality. The focused variant supports Acceptance on Enterprise and Dark Factory.
+This offline comparison pairs each scenario and attempt across two distinct versions. Template, explicit requested model, revisions, recorded environment, assignment, expected decision, destination and fixture contract must match. Older pairs can lack controls. Check `controlsRecorded` before interpreting them. The recorded environment does not describe every installed tool. Inspect regressions, recoveries, time range, median and coverage counts. A correct decision in a saved case cannot establish delivery quality in production. It excludes blocked cases from quality denominators and includes all reported usage. Missing prices or token totals stay null. Repeat and alternate order before drawing conclusions about cost or quality. The focused variant supports Acceptance on Enterprise and Dark Factory.
 
 ## Read the evidence
 

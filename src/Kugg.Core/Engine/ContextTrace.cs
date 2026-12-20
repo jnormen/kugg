@@ -7,7 +7,9 @@ namespace Kugg.Engine;
 public sealed record ContextUsage(int Events, int Searches, int Reads, int Writes, int OpaqueShell,
     long? FirstProjectWriteMs, bool Truncated, bool Saved, ToolActivity? Activity = null,
     ScriptUsage[]? Scripts = null, SkillRead[]? SkillReads = null, bool GroupsLimited = false,
-    ResultSize[]? Output = null);
+    ResultSize[]? Output = null, ReadEvidence? ReadEvidence = null, int? PossibleScripts = null);
+
+public sealed record ReadEvidence(int Reported, int Inferred, int Failed, int Unknown);
 
 public sealed record ScriptUsage(string Source, string Path, int Calls, int Results, int Failures, int Timed,
     long ElapsedMs, int? Repeats, int Sized, long? OutputChars, string? Version = null);
@@ -27,6 +29,7 @@ internal sealed record ContextEvent(DateTimeOffset At, string Operation, string 
 /// <summary>One agent attempt. Keep the event history next to the readable log, never tool payloads.</summary>
 public sealed class ContextTrace(string workingDirectory, string? definitionRoot, string? jobRoot = null, bool usesRepository = true)
 {
+    internal int PossibleScripts { get; set; }
     internal bool Replay { get; init; }
     internal const int MaxLogBytes = 500_000;
     private readonly List<ContextEvent> _events = [];
@@ -131,11 +134,16 @@ public sealed class ContextTrace(string workingDirectory, string? definitionRoot
         var sizes = ordered.Where(e => e.OutputChars.HasValue)
             .GroupBy(e => e.Operation == "read" ? e.Source : e.Operation)
             .Select(g => new ResultSize(g.Key, g.Count(), g.Sum(e => e.OutputChars!.Value))).ToArray();
+        var reads = ordered.Where(e => e.Operation == "read").ToArray();
+        var evidence = _reads == 0 ? null : new ReadEvidence(
+            reads.Count(e => e.Returned && !e.Failed && !e.Inferred),
+            reads.Count(e => e.Returned && !e.Failed && e.Inferred),
+            reads.Count(e => e.Failed), _reads - reads.Count(e => e.Returned));
         var saved = logBase != null && SaveEvents(logBase);
         return new(_count, _searches, _reads, _writes, _opaque,
             logBase == null || first == null ? null : Math.Max(0, (long)(first.At - started).TotalMilliseconds),
             _count > _events.Count, saved, activity, scripts, skills.Take(24).ToArray(),
-            scripts.Sum(s => s.Calls) < _scripts || skills.Length > 24 || ordered.Count < _count, sizes);
+            scripts.Sum(s => s.Calls) < _scripts || skills.Length > 24 || ordered.Count < _count, sizes, evidence, _opaque > 0 ? PossibleScripts : null);
     }
 
     private bool SaveEvents(string logBase)
@@ -153,7 +161,7 @@ public sealed class ContextTrace(string workingDirectory, string? definitionRoot
                 AtomicFile.Write(logBase + ".context.log", stream => stream.Write(bytes));
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return false; }
     }
 
     private ToolActivity Summary(List<ContextEvent> events, ContextEvent? first)

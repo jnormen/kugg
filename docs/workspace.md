@@ -1871,6 +1871,8 @@ Open **Context** and choose all agent attempts or a single attempt. **Timeline**
 
 Use **Files** to filter by path or source. Project files, card files, skills and board instructions have separate origins. **Assigned skills** lists the skills offered to the agent. Prompt sources contributed text at launch. A read request shows an attempt to open a path. None proves the agent followed the guidance. Check **Changes** for the actual Git diff.
 
+Open **Optimize → Measurements by attempt** and look under **At start**. Check the card request, working folder, owner replies, summary and references offered to each member. Named inputs select earlier results. Without them the prompt may refer to recent visits. Sequential members also see references to earlier members in that visit. Older attempts can lack this record. Selecting inputs does not restrict file access. For independent review, verify the criteria against the change and record your own evidence before consulting earlier conclusions.
+
 Use **Optimize** to inspect repeated reads and discovery before the first project write. Compare agents before changing guidance. Reading another range, checking a fix or performing an independent review may justify another read. Input tokens cover the whole attempt. Exact tokens per file or discovery phase are unavailable.
 
 Kugg saves a bounded activity log alongside each CLI log when the attempt ends. It records relative paths and timing without command text or file contents. Up to 2,048 observations fit within 500,000 bytes. Live, older, truncated or unavailable traces can have limited history. Simple shell reads and searches are inferred. Opaque commands may touch more files. Missing observations cannot demonstrate zero activity.
@@ -1881,6 +1883,8 @@ sum the timed calls, including any overlap. Script rows show observed paths,
 repetitions, failures and time. Only simple invocations of recognized interpreters
 are inferred. Scripts may do more work internally. An opaque command, missing
 result or missing trace cannot establish that no work occurred.
+
+**Read evidence** distinguishes successful read tools, inferred shell reads, failures and calls with unknown results. Simple Python commands can include interpreter flags and output redirection. A possible script in a compound command may never have started. File activity alone cannot establish what the model saw.
 
 The optional `guidelines/ai-native-code` skill covers eight principles for finding, changing and verifying a behaviour. The shipped template assigns it for specification, implementation and design review. In an existing customized board, assign the workspace guideline as a supporting skill where applicable. Compare similar cards before and after the change.
 
@@ -1920,13 +1924,17 @@ Trends group closed jobs by creation date in UTC or by board or version. Each me
 
 Rework starts with the next visit and includes the next passing check on the same board and step. Owner requests run through the next decision at that step. Overlapping intervals count once per job. Time measures active runs. Cost uses reported prices for those attempts. Unresolved intervals and missing prices leave the corresponding totals unknown. These figures describe work in the interval, which can include unrelated work.
 
-**Verified delivery** uses a classified delivery with a passing last non-neutral check and no unresolved rework. It depends on what the board checks. Tokens and cost per verified delivery divide the totals for eligible closed jobs, including unsuccessful ones, by verified deliveries in the same sample. Missing token or price data excludes a job from that measure. Tokens include cache once. Rework tokens use the same visits as rework time.
+**Verified delivery** uses a classified delivery with a passing last non-neutral check and no unresolved rework. It depends on what the board checks. Tokens and cost per verified delivery divide the totals for eligible closed jobs, including unsuccessful ones, by verified deliveries in the same sample. Incomplete token or price data leaves the corresponding group ratio unknown. Check the coverage count. Compare agent starts per job and median time from creation to verified delivery across board versions. Tokens include cache once. Rework tokens use the same visits as rework time.
 
 Compare by repository, card type or model set as well as board version. The model set labels requested fallbacks when a CLI reports no model. Observed read requests and searches include inferred commands and can include failed attempts. Compare opaque shell coverage alongside these counts. Time to first project write runs from the first agent start to the first observed project write without a reported failure, including intervening waits.
 
 ### Learning from card history
 
 On a card, open **Timeline → Trace** and choose **Eval** beside a run to start with that step visit selected. The visit includes all its members and attempts. If the step ran again later, choose the row for the visit you want.
+
+**Evaluate job → Whole job → Delivery follow-up** is optional. It appears when the saved delivery identifies one merge revision. Check the commit and any linked PR. Choose an outcome and give evidence or an issue link. Enter the local observation time within the first 14 days after job completion, or leave it blank for now. A confirmed miss also needs a regression check describing how to reproduce it and what should happen. Open the saved evaluation to copy the check.
+
+A new request does not count as a defect. Confirm a clean delivery only after the 14 days have elapsed. **Insights → Evaluations** counts each identified revision once. Missing follow-up stays unknown. Saving only a follow-up preserves earlier ratings. Kugg relies on your confirmation and does not poll issue trackers.
 
 **Evaluate job** opens a local preview for a completed, failed or stopped job. Choose the whole job or a numbered visit. Expand the request, member reports and attempt logs to check the evidence. **Attempts completed** counts attempts with status done, including retries in the denominator. **Report match** compares the member, outcome and exact report text with the stored delivery receipt. Missing or unreadable evidence stays unknown. Matching a receipt says nothing about whether the conclusion was right.
 

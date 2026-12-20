@@ -19,6 +19,11 @@ internal static class CliActivity
         {
             (op, path) = ShellHint(command);
             inferred = op != "shell";
+            // One shell result says nothing about which conditional branches ran.
+            if (!inferred && command is { Length: > 0 and <= 2048 } &&
+                command.Split([';', '|', '&', '\n'], StringSplitOptions.RemoveEmptyEntries)
+                    .Any(part => ShellHint(part).Item1 == "script"))
+                trace.PossibleScripts++;
         }
         trace.Record(run.LastEventAt ?? DateTimeOffset.Now, op, path, id, inferred,
             mcp || tool.StartsWith("mcp__", StringComparison.OrdinalIgnoreCase),
@@ -30,16 +35,23 @@ internal static class CliActivity
     {
         if (command is not { Length: > 0 and <= 2048 }) return ("shell", null);
         var text = UnwrapShell(command.Trim());
+        // A single literal stdout destination still leaves one command and one exit status.
+        var redirect = text.LastIndexOf(" > ", StringComparison.Ordinal);
+        if (redirect > 0 && text.Length > redirect + 3 && text[(redirect + 3)..].All(Literal))
+            text = text[..redirect];
         if (text.IndexOfAny([';', '|', '&', '>', '<', '\n', '\r', '`', '$']) >= 0) return ("shell", null);
         var parts = text.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 2 && parts[0] is "python" or "python3" or "node" or "bash" or "sh" or "pwsh")
         {
-            var script = parts[1].Split(' ')[0];
-            if (script.All(c => char.IsLetterOrDigit(c) || "._-/".Contains(c)) &&
+            var args = parts[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var first = parts[0] is "python" or "python3"
+                ? args.FirstOrDefault(a => a is not ("-I" or "-B" or "-u")) : args.FirstOrDefault();
+            var script = Unquote(first ?? "");
+            if (!script.StartsWith('-') && script.All(Literal) &&
                 Path.GetExtension(script) is ".py" or ".js" or ".mjs" or ".ps1" or ".sh")
                 return ("script", script);
         }
-        if (parts.Length != 2) return ("shell", null);
+        if (parts.Length != 2 || redirect > 0) return ("shell", null);
         if (parts[0] is "rg" or "grep" or "git-grep") return ("search", null);
         if (parts[0].ToLowerInvariant() is not ("cat" or "get-content")) return ("shell", null);
 
@@ -50,6 +62,8 @@ internal static class CliActivity
         if (file.Length == 0 || file.StartsWith('-') || (file == argument && file.Contains(' '))) return ("shell", null);
         return file.All(c => char.IsLetterOrDigit(c) || "._-/:\\ ".Contains(c)) ? ("read", file) : ("shell", null);
     }
+
+    private static bool Literal(char c) => char.IsLetterOrDigit(c) || "._-/".Contains(c);
 
     private static string UnwrapShell(string text)
     {

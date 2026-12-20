@@ -12,7 +12,7 @@ Choose counterexamples before reading earlier conclusions. Check the diff, run i
 
 ## Example
 
-A counter correctly shows eight items today. Add a ninth item in an isolated check. A hard-coded eight fails even though the original example passes.
+A counter correctly shows eight items today. Add a ninth item in an isolated check. A hard-coded eight fails even though the original example passes. Record the eight-item example as supplied evidence and the nine-item check as your own only if you actually ran it. Record any missing proof.
 
 ## Technical detail
 

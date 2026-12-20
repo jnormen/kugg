@@ -13,6 +13,37 @@ public sealed class QualityMetricsTests
         Workflow = new() { Workspace = "library", VisitLimit = 100 }, QualityEvents = []
     };
 
+    [Fact]
+    public void FollowUpNeedsOneDeliveredRevisionAndACompleteObservationWindow()
+    {
+        var job = NewJob();
+        var end = DateTimeOffset.UnixEpoch;
+        var sha = new string('a', 40);
+        job.Ended = end;
+        Assert.Null(DeliveryEvidence.For(job, []));
+        job.MergeCommit = sha;
+        var delivery = Assert.IsType<DeliveryEvidence>(DeliveryEvidence.For(job, []));
+        var clean = new FollowUp("clean", "Reviewed the issue log", null, null);
+        Assert.False(clean.Valid(end, end.AddDays(13)));
+        Assert.True(clean.Valid(end, end.AddDays(14)));
+        var miss = new FollowUp("regression", "Issue 45", "Retry at expiry", end.AddDays(1));
+        Assert.False(miss.Valid(end, end));
+        Assert.True(miss.Valid(end, end.AddDays(15)));
+        Assert.False((miss with { Occurred = end.AddDays(15) }).Valid(end, end.AddDays(16)));
+        Assert.False((miss with { Control = " " }).Valid(end, end.AddDays(2)));
+        job.PullRequest = new(7, "https://example.test/team/service/pull/7", sha, "merged", new string('b', 40));
+        Assert.Null(DeliveryEvidence.For(job, []));
+        job.MergeCommit = null;
+        job.PullRequest = null;
+        var receipt = JsonSerializer.Serialize(new { merged = sha, url = "https://github.com/team/service/pull/7" });
+        Assert.Equal(delivery.Commit, DeliveryEvidence.FromAction(receipt)?.Commit);
+        Assert.Null(DeliveryEvidence.FromAction("not a receipt"));
+        var proof = $"Merge commit: {sha}\nMilestone: pr.merged https://example.test/team/service/pull/7 ?";
+        Assert.Equal(sha, DeliveryEvidence.FromReport(proof)?.Commit);
+        Assert.Null(DeliveryEvidence.FromReport($"Merge commit: {sha}"));
+        Assert.Null(DeliveryEvidence.FromReport(proof + $"\nMerge commit: {new string('b', 40)}"));
+    }
+
     private static StepRun Run(int visit, string member, decimal? cost, int start, int end) => new()
     {
         Step = member, WorkspaceRun = new(visit, "translate", "Translate", null, false, "library"),

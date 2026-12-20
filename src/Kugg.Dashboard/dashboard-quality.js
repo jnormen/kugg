@@ -16,6 +16,11 @@ const Quality = (() => {
   const perJob = key => rows => rows.flatMap(attempts).reduce((total,run)=>total+run.context[key],0)/rows.length
   const firstWrite = r => Math.min(...attempts(r).filter(run=>run.context?.firstProjectWriteMs!=null)
     .map(run=>Date.parse(run.started)+run.context.firstProjectWriteMs)) - Math.min(...attempts(r).map(run=>Date.parse(run.started)))
+  function median(values) {
+    values.sort((a,b)=>a-b)
+    const mid = Math.floor(values.length/2)
+    return values.length%2 ? values[mid] : (values[mid-1]+values[mid])/2
+  }
   // Each measure declares its own denominator. Missing prices never count as zero.
   const metrics = {
     failures: ['Failures per job', checked, rows => sum(rows,'failed')/rows.length, average],
@@ -40,6 +45,9 @@ const Quality = (() => {
     verifiedCost: ['Cost per verified delivery',r=>known('verifiedDelivery')(r) && known('totalUsd')(r),
       rows => sum(rows,'verifiedDelivery') ? sum(rows,'totalUsd')/sum(rows,'verifiedDelivery') : null,usd],
     retries: ['Retries per job',known('retries'),rows => sum(rows,'retries')/rows.length,average],
+    starts: ['Agent starts per job',r=>attempts(r).length>0,rows=>rows.flatMap(attempts).length/rows.length,average],
+    lead: ['Median time to verified delivery',r=>r.quality?.verifiedDelivery && ms(r.job.ended)>=ms(r.job.created),
+      rows=>median(rows.map(r=>ms(r.job.ended)-ms(r.job.created))),n=>span(n)],
     technical: ['Technical failures per job',known('technicalFailures'),rows => sum(rows,'technicalFailures')/rows.length,average]
   }
   const overviewMetrics = Object.keys(metrics)
@@ -86,7 +94,8 @@ const Quality = (() => {
   function measure(rows,id) {
     const [label,include,calculate,format] = metrics[id]
     const sample = rows.filter(include)
-    const value = sample.length ? calculate(sample) : null
+    const complete = !['delivery','verifiedCost','verifiedTokens'].includes(id) || sample.length === rows.length
+    const value = sample.length && complete ? calculate(sample) : null
     return {label,value,text:value == null ? '—' : format(value),count:sample.length,total:rows.length}
   }
   const versions = job => Object.entries(job.boardVersions || {}).sort(([a],[b])=>a.localeCompare(b))
@@ -422,7 +431,7 @@ const Quality = (() => {
     }).join('')
     const gap = checkedJobs.length < closed.length ? '<p class="metric-note">Job rates need classified outcomes. Set Quality measurements on each route in the board editor. Existing cards keep their original definitions.</p>' : ''
     return `<div data-quality>${panel('Recorded events','All selected jobs',`<div class="metric-grid">${head}</div>`+gap)}
-      <p class="metric-note">Verified delivery requires a classified delivery, a final non-neutral check that passed and no unresolved rework. Totals include unsuccessful classified jobs with complete usage. Tokens include cache.</p>
+      <p class="metric-note">Verified delivery requires a classified delivery, a final non-neutral check that passed and no unresolved rework. Delivery ratios include unsuccessful jobs. Missing prices, usage or decisions leave the corresponding ratio unknown. Tokens include cache.</p>
       ${closed.length?`<div class="metric-grid">${cards}</div>${trends(closed)}`:'<p class="lane-empty">Trends will appear when jobs close.</p>'}
       ${coverage(entries)}${comparisons(entries)}${optimization(entries)}${breakdown(entries)}${jobs(entries)}${historical(entries)}</div>`
   }

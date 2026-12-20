@@ -6,8 +6,11 @@ namespace Kugg.Engine;
 // Sizes in UTF-16 code units. Template components precede card placeholder expansion.
 // Fingerprint the actual skill source, so changing a checkout later cannot change a past measurement.
 public sealed record IncludedSkill(string Id, string Version, int Chars);
+// References actually offered to this member. Never include report text or absolute paths.
+public sealed record PromptReference(int Visit, string Member, string? Result = null);
+public sealed record PromptHandoff(bool Repository, bool Summary, int OwnerNotes, List<PromptReference> References);
 public sealed record PromptUsage(int Chars, int Bytes, int Instructions, int Memory, int CardType, int Brief,
-    IncludedSkill[] Included)
+    IncludedSkill[] Included, PromptHandoff? Handoff = null)
 {
     internal sealed class Builder
     {

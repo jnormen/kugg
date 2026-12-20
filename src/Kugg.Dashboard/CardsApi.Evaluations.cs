@@ -11,7 +11,7 @@ internal sealed partial class CardsApi
 {
     private sealed record EvaluationEdit(string Repo, string Job, string? Revision, int? Visit,
         EvaluationRatings? Ratings, string? Reason, string? Improvement, Guid? Delete,
-        string? Expected, string? Excluded, string? Candidates);
+        string? Expected, string? Excluded, string? Candidates, FollowUp? FollowUp);
 
     // Keep assessments outside the job folder sent to workers. The original store follows handoffs.
     private static string EvaluationPath(StoredCard card)
@@ -32,7 +32,7 @@ internal sealed partial class CardsApi
     internal static object[] OptimizationFeedback(StoredCard card, string skill)
     {
         var visits = card.Job.Steps.Where(r => r.Skills.Contains(skill)).Select(r => r.WorkspaceRun?.Visit).ToHashSet();
-        return History(EvaluationPath(card)).Where(e => e.Ended == card.Job.Ended &&
+        return History(EvaluationPath(card)).Where(e => !e.FollowUpOnly && e.Ended == card.Job.Ended &&
             (e.Visit == null || visits.Contains(e.Visit))).Take(3)
             .Select(e => (object)new { e.Saved, e.Visit, e.Ratings, e.Improvement }).ToArray();
     }
@@ -60,12 +60,21 @@ internal sealed partial class CardsApi
             var cards = BoardIndex.CardsByBoard(boards, errors);
             if (errors.Count != 0) return Text(409, "Could not read all boards. Refresh and try again.");
             return Json(boards.SelectMany(board => cards[board.Id].Where(c => Completion(c.Job) != null)
-                .SelectMany(c => History(EvaluationPath(c)).Select(e => new
-                {
-                    Repo = board.Id, Job = BoardTools.Reference(board, c), Evaluation = e.Summary()
-                }))));
+                .SelectMany(c => Summaries(board, c))));
         }
         catch (Exception e) when (EvaluationError(e)) { return Text(409, "Could not read evaluation history."); }
+    }
+
+    private static IEnumerable<object> Summaries(BoardSource board, StoredCard card)
+    {
+        var history = History(EvaluationPath(card));
+        var delivery = history.Any(e => e.Delivery != null)
+            ? DeliveryEvidence.For(card.Job, JobEvaluation.Inspect(card.Job, card.Store.JobsDirectory)) : null;
+        return history.Select(e => new
+        {
+            Repo = board.Id, Job = BoardTools.Reference(board, card),
+            Evaluation = e.Summary(delivery != null && delivery == e.Delivery && e.Ended == card.Job.Ended)
+        });
     }
 
     // Resumable failures have no final end time. A later completion supersedes this snapshot.
@@ -99,6 +108,8 @@ internal sealed partial class CardsApi
             var history = History(path);
             var checks = JobEvaluation.Inspect(current, card.Store.JobsDirectory);
             var revision = JobEvaluation.Revision(current, checks);
+            var delivery = DeliveryEvidence.For(current, checks);
+            var now = DateTimeOffset.UtcNow;
             if (edit != null)
             {
                 if (revision != edit.Revision) return Text(409, "The job or evidence changed. Reopen the evaluation.");
@@ -108,6 +119,8 @@ internal sealed partial class CardsApi
                 }
                 else
                 {
+                    if (edit.FollowUp is { } follow && (delivery == null || edit.Visit != null || !follow.Valid(ended, now)))
+                        return Text(400, "Use a whole delivered job, cite evidence and give a control for a confirmed miss. Check the observation period.");
                     var selected = edit.Visit == null ? checks : checks.Where(c => c.Visit == edit.Visit).ToArray();
                     if (edit.Visit != null && selected.Length == 0) return Text(400, "Unknown step visit.");
                     if (!DiscoveryKey.TryCreate(edit.Expected, edit.Excluded, edit.Candidates, out var key))
@@ -115,12 +128,14 @@ internal sealed partial class CardsApi
                     var results = key == null ? null : selected.Select(c => Discovery.Measure(key,
                         card.Store.JobsDirectory, current.Id, current.Steps[c.Number - 1], c.Number)).ToArray();
                     history.Insert(0, new(Guid.NewGuid(), DateTimeOffset.UtcNow, ended, JobEvaluation.CurrentVersion,
-                        edit.Visit, selected, edit.Ratings, edit.Reason?.Trim(), edit.Improvement?.Trim(), key, results));
+                        edit.Visit, selected, edit.Ratings, edit.Reason?.Trim(), edit.Improvement?.Trim(), key, results,
+                        edit.FollowUp == null ? null : delivery, edit.FollowUp));
                 }
                 if (history.Count == 0) File.Delete(path);
                 else AtomicFile.Write(path, JsonSerializer.Serialize(history, BoardJson.Options));
             }
-            return Json(new { revision, checks, history });
+            return Json(new { revision, checks, history, delivery, ended,
+                windowDays = FollowUp.Days, windowClosed = now - ended >= TimeSpan.FromDays(FollowUp.Days) });
         }
         catch (Exception e) when (EvaluationError(e)) { return Text(409, "Could not access evaluation history. Refresh and try again."); }
     }

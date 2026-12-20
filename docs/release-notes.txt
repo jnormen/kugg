@@ -1,0 +1,4 @@
+[improved] Inspect the starting references and read evidence for each agent attempt in Context.
+[fixed] Incomplete price or token data leaves the corresponding delivery ratio unknown.
+[improved] Compare agent starts and median delivery times, and check matched decision runs for regressions offline.
+[new] Record confirmed issues and reusable regression checks on delivered revisions in Evaluate job.

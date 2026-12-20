@@ -46,6 +46,13 @@ public sealed class StepPromptBuilderTests : IDisposable
         Assert.True(prepared.Usage?.Brief > 0);
         Assert.Empty(prepared.Usage!.Included);
 
+        var usage = System.Text.Json.JsonSerializer.SerializeToElement(prepared.Usage, BoardJson.Options);
+        var handoff = usage.GetProperty("handoff");
+        Assert.True(handoff.GetProperty("summary").GetBoolean());
+        Assert.Contains("packer", handoff.GetRawText());
+        Assert.Equal(includeTeammate, handoff.GetRawText().Contains("counter"));
+        Assert.DoesNotContain("OVERSIZE", handoff.GetRawText());
+
         Assert.Contains(instruction, prompt);
         Assert.Contains("90 s for this attempt", prompt);
         Assert.Contains("summary.md", prompt);
@@ -58,6 +65,20 @@ public sealed class StepPromptBuilderTests : IDisposable
         Assert.DoesNotContain("Too many items.", prompt);
         Assert.DoesNotContain("read it first", prompt, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("read them first", prompt, StringComparison.OrdinalIgnoreCase);
+
+        var packer = new StepMember { Id = "packer", Output = "Weight" };
+        var pack = new StepDefinition { Id = "pack", Name = "Pack", Agents = [packer] };
+        board.Steps.Add("pack", pack);
+        board.Outputs.Add("result:Weight", (pack, packer));
+        job.Steps.Add(new() { Step = "packer", Status = StepStatus.Done, Outcome = "OVERSIZE",
+            WorkspaceRun = new(1, "pack", "Pack", null, false, job.Progress.Board) });
+        step.Inputs.Add("result:Weight");
+        var selected = builder.WritePrompt(new(board, job, step, member, visit), null);
+        var inputs = System.Text.Json.JsonSerializer.SerializeToElement(selected.Usage, BoardJson.Options).GetProperty("handoff");
+        Assert.False(inputs.GetProperty("summary").GetBoolean());
+        Assert.Contains("Weight", inputs.GetRawText());
+        Assert.DoesNotContain("Exceeds", inputs.GetRawText());
+        Assert.DoesNotContain("summary.md", File.ReadAllText(selected.File));
     }
 
     [Theory]

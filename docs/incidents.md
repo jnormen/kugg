@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Partial prices looked like a complete cost per verified delivery
+
+A dashboard regression test with two jobs and one known price showed $5 per verified delivery. Filtering out the unpriced job hid the gap. Show the coverage count and leave the ratio unknown when the group lacks required data.
+
 ## Takeover rejected a stopped card while its previous run was closing
 
 A publication recovery test stopped a card and immediately requested takeover. The stop was saved while the previous task still counted as running. The same timing failed deterministically for takeover and passed for resume. Wait for the same release before validating takeover. Keep rejecting active work and stale queue assignments.

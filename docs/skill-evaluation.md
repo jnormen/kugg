@@ -14,6 +14,8 @@ Reader v1 reports coverage, known totals and observations per attempt. It reads 
 
 ## Compare board versions
 
+For two saved decision runs from Kugg.Evaluation, use `--compare BEFORE_RESULTS_JSON AFTER_RESULTS_JSON` offline. Check `controlsRecorded`, regressions and recoveries before comparing median times and costs. See the [evaluation tool](../tools/Kugg.Evaluation/README.md) for matching rules. For board snapshots, use the command below.
+
 ```sh
 dotnet run --project tools/Kugg.Evaluation -c Release -- --compare-versions fold weaver rev-a rev-b trial-a/board.json trial-b/board.json
 ```

@@ -89,6 +89,32 @@ public sealed partial class TelemetryTests : IDisposable
     }
 
     [Fact]
+    public void TraceSeparatesReturnedReadsFromShellHintsFailuresAndSilence()
+    {
+        var trace = new ContextTrace(_root, null);
+        var run = new StepRun { Step = "index" };
+        trace.Observe(run, "Read", "book.md", "ok");
+        trace.Observe(run, "Read", "missing.md", "failed");
+        trace.Observe(run, "Read", "pending.md", "pending");
+        trace.Observe(run, "shell", null, "hint", "cat index.md");
+        trace.Observe(run, "shell", null, "script", """python3 -I -B "tools/check.py" --private secret > report.txt""");
+        trace.Observe(run, "shell", null, "maybe", "false && python3 tools/check.py");
+        trace.Observe(run, "shell", null, "redirect", "cat unseen.txt > copy.txt");
+        foreach (var id in new[] { "ok", "hint", "failed", "script", "maybe" })
+            trace.Complete(id, run.Started.AddSeconds(1), id == "failed");
+        var summary = trace.Observations();
+        Assert.Equal("tools/check.py", Assert.Single(summary.Scripts!).Path);
+        Assert.Equal(2, summary.OpaqueShell);
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(summary, BoardJson.Options);
+        Assert.DoesNotContain("secret", json.GetRawText());
+        Assert.Equal(1, json.GetProperty("possibleScripts").GetInt32());
+        var reads = json.GetProperty("readEvidence");
+        foreach (var field in new[] { "reported", "inferred", "failed", "unknown" })
+            Assert.Equal(1, reads.GetProperty(field).GetInt32());
+        Assert.False(trace.Save(Path.Combine(_root, "bad\0path"), run.Started).Saved);
+    }
+
+    [Fact]
     public void DiscoveryNeedsCompleteEvidenceAndAnExplicitExclusion()
     {
         var start = DateTimeOffset.UtcNow;

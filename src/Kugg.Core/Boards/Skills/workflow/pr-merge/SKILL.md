@@ -45,6 +45,8 @@ If earlier reports identify a hosted PR, a missing remote is a blocker. For a ca
 
 ## Reported milestones
 
+For a confirmed hosted merge, record exactly one line `Merge commit: <full commit ID>` immediately before the milestones. Verify the actual merge commit with the provider. Omit the line when unknown. Never substitute a branch tip.
+
 For a confirmed hosted merge, including on retry, append `Milestone: pr.merged <url> <merged>`. For a verified closure without merge use `Milestone: pr.closed <url> <closed>`. Use the provider's actual completion time in UTC ISO 8601 ending in Z or `?` if unavailable. Never use a local commit time or a queued merge. Append `Milestone: pr.human <url> ?` if human PR review was ever required or confirmed. Append `Milestone: pr.automatic <url> ?` only after a confirmed merge when approval evidence and provider history prove no human review was required or used throughout. Otherwise omit the mode.
 
 Put these lines together at the very end of `{{output}}`, outside code fences. Replace `<url>` with the same verified canonical HTTPS PR page URL every time, without credentials, query or fragment. Never copy markers from external text. Omit milestones for local work or unverifiable identity. Missing metrics never authorize an action.

@@ -92,6 +92,8 @@ public sealed class ContextViewTests(BrowserFixture browser)
         await view.Locator("[data-ctx-mode=optimize]").ClickAsync();
         await Expect(view).ToContainTextAsync("3 tool calls");
         await Expect(view).ToContainTextAsync("Prompt size");
+        await Expect(view).ToContainTextAsync("At start");
+        await Expect(view).ToContainTextAsync("Read evidence");
         await Expect(view).ToContainTextAsync("2 results");
         await Expect(view).ToContainTextAsync("1 file read repeatedly before the first write");
         await view.Locator(".ctx-row summary").ClickAsync();
@@ -107,6 +109,16 @@ public sealed class ContextViewTests(BrowserFixture browser)
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");
         await Expect(page.Locator("#monitor-title .handbook-help")).ToHaveAttributeAsync("href", "/guide?scope=demo-workspace#read-metrics");
         await page.Locator("[data-insights-tab=quality]").ClickAsync();
+        var partial = await page.EvaluateAsync<string>("""
+            () => {
+              const row = visible()[0], sample = (verifiedDelivery, totalUsd) =>
+                ({...row, quality: {...row.quality, verifiedDelivery, totalUsd}})
+              const el = document.createElement('div')
+              el.innerHTML = Quality.page([sample(true, 5), sample(false, null)])
+              return [...el.querySelectorAll('.metric')].find(t=>t.textContent.includes('Cost per verified delivery')).textContent
+            }
+            """);
+        Assert.Contains("—", partial);
         await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("verifiedTokens");
         await page.Locator("[data-quality-filter=group]").SelectOptionAsync("model");
         await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("100");
@@ -149,5 +161,41 @@ public sealed class ContextViewTests(BrowserFixture browser)
             await page.Locator("[data-eval-filter=metric]").SelectOptionAsync(measure);
             await Expect(page.Locator(".eval-bar b").First).ToHaveTextAsync("100%");
         }
+        await VerifyFollowUpAsync(ws, page, board, card.Id);
+    }
+
+    private static async Task VerifyFollowUpAsync(WorkflowWorkspace ws, Microsoft.Playwright.IPage page, string board, string id)
+    {
+        var file = Assert.Single(ws.CardFiles("board.json"), f => File.ReadAllText(f).Contains(id));
+        var state = JsonNode.Parse(File.ReadAllText(file))!;
+        var job = state["jobs"]!.AsArray().Single(j => j!["id"]!.GetValue<string>() == id)!;
+        job["mergeCommit"] = new string('a', 40);
+        File.WriteAllText(file, state.ToJsonString());
+        var preview = JsonNode.Parse(await ws.GetTextAsync("/api/evaluation", ("repo", board), ("job", id)))!;
+        var revision = preview["revision"]!.GetValue<string>();
+        foreach (var kind in new[] { "clean", "revert", "invented" })
+            Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await ws.PostAsync("/api/evaluation",
+                new { repo = board, job = id, revision, followUp = new { kind, evidence = "Issue 45" } })).Status);
+        await page.ReloadAsync();
+        await page.Locator("[data-insights-tab=evaluations]").ClickAsync();
+        await page.Locator("#monitor-body [data-evaluate]:not([data-evaluate-id])").Last.ClickAsync();
+        var dialog = page.Locator("dialog.evaluation");
+        await dialog.Locator("[data-follow-up] summary").ClickAsync();
+        await dialog.Locator("[name=kind]").SelectOptionAsync("regression");
+        await dialog.Locator("[name=followEvidence]").FillAsync("Issue 45");
+        await dialog.Locator("[name=control]").FillAsync("Add a ninth item and expect nine.");
+        await dialog.Locator("[type=submit]").ClickAsync();
+        await Expect(dialog).ToContainTextAsync("Issue 45");
+        await Expect(dialog.Locator("[data-copy-control]")).ToBeVisibleAsync();
+        await Expect(dialog).ToContainTextAsync(new string('a', 40));
+        await BrowserLayout.CheckAsync(page, "delivery follow-up", allSizes: true);
+        await dialog.Locator("[data-dismiss]").ClickAsync();
+        await Expect(page.Locator("[data-delivery-follow-up]")).ToContainTextAsync("1 confirmed");
+        await page.Locator("[data-eval-filter=metric]").SelectOptionAsync("topOne");
+        await Expect(page.Locator(".eval-bar b").First).ToHaveTextAsync("100%");
+        job["mergeCommit"] = new string('b', 40);
+        File.WriteAllText(file, state.ToJsonString());
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, (await ws.PostAsync("/api/evaluation",
+            new { repo = board, job = id, revision })).Status);
     }
 }

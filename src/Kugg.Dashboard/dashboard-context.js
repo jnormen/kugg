@@ -87,6 +87,18 @@ const CardContext = (() => {
   function sizes(run) {
     const p = run.promptUsage, parts = []
     const size = n => n+' chars (~'+Math.ceil(n/4)+' tokens)'
+    const h = p?.handoff
+    if (h) {
+      parts.push('At start · Card request · '+(h.repository?'Repository':'Card folder')+
+        (h.summary?' · Card summary':'')+' · '+quantity(h.ownerNotes,'owner note'))
+      for (const ref of h.references) parts.push('Visit '+ref.visit+' · '+ref.member+(ref.result?' → '+ref.result:' · Report'))
+    } else if (run.tool !== 'tool') parts.push('At start · References unknown')
+    const reads = run.context?.readEvidence
+    if (reads) parts.push('Read evidence · '+reads.reported+' reported · '+reads.inferred+' inferred · '+
+      reads.failed+' failed · '+reads.unknown+' without a result')
+    if (run.context?.opaqueShell) parts.push(quantity(run.context.opaqueShell,'unclassified shell command'))
+    if (run.context?.possibleScripts) parts.push(quantity(run.context.possibleScripts,'command')+
+      ' mentioning a possible script · execution unknown')
     if (p) {
       parts.push('Prompt size · '+size(p.chars)+' · '+p.bytes+' UTF-8 bytes',
         'Template · instructions '+p.instructions+' · memory '+p.memory+' · card type '+p.cardType+' · brief '+p.brief+' chars')
@@ -102,7 +114,7 @@ const CardContext = (() => {
     for (const m of run.modelUsage||[]) parts.push(m.model+' · '+(m.tokens??'—')+' tokens · uncached input '+(m.input??'—')+
       ' · cache read/write '+(m.cacheRead??'—')+'/'+(m.cacheWrite??'—')+' · output '+(m.output??'—')+
       (m.contextWindow?' · window '+m.contextWindow:'')+(m.costUsd!=null?' · $'+m.costUsd:''))
-    if (run.contextWindow!=null) parts.push('Context window · '+run.contextWindow+' tokens')
+    if (run.contextWindow!=null) parts.push('Context window · '+run.contextWindow+' tokens · current occupancy unknown')
     if (run.compactions!=null) parts.push(quantity(run.compactions,'reported compaction'))
     if (run.context?.groupsLimited) parts.push('Limited script or skill breakdown')
     return parts.map(s=>'<br>'+esc(s)).join('')
@@ -122,7 +134,7 @@ const CardContext = (() => {
       const discovery = a?.filesBeforeWrite!=null ? quantity(a.filesBeforeWrite,'file')+' read · '+quantity(a.searchesBeforeWrite,'search','searches')+' before the first write' : ''
       return `<p><b>${esc(label(r,filter ? Number(filter) : i))}</b> · ${esc(r.tool||'Unknown adapter')}<br>${esc(source.join(' · '))}<br>${esc(calls)}
         ${sizes(r)}${kinds?'<br>'+esc(kinds):''}${discovery?'<br>'+esc(discovery):''}${repeated!=null?'<br>'+esc(quantity(repeated,'file'))+' read repeatedly before the first write':''}</p>`
-    }).join('')+'<p>Failure counts cover returned results. Shell and MCP calls can also be reads, searches or scripts. Durations add overlapping calls. Template sizes precede substitutions. Rough estimates use four characters per token. Output sizes cover reported text only.</p>'
+    }).join('')+'<p>Start references show what the runner offered. A returned read shows tool activity only. Failure counts cover returned results. Shell and MCP calls can also be reads, searches or scripts. Durations add overlapping calls. Template sizes precede substitutions. Rough estimates use four characters per token. Output sizes cover reported text only.</p>'
   }
 
   function render(state, entry, runs) {
