@@ -1,30 +1,30 @@
-<p class="lead"><strong>Eval</strong> checks saved evidence locally without running a model or changing the workflow.</p>
-<p>Use <strong>Jobs → Evaluate job</strong> for a finished run or <strong>Timeline → Trace → Eval</strong> for one step. Demo cards are excluded.</p>
+<p class="lead"><strong>Eval</strong> checks saved evidence locally. No model runs or workflow changes.</p>
+<p>Open <strong>Jobs → Evaluate job</strong> after a run or <strong>Timeline → Trace → Eval</strong> for one step. Demo cards are excluded.</p>
 <figure><a href="/guide/screenshots/evaluate-action.png"><img alt="A rejected job with Evaluate job on the right, next to the timestamps" src="/guide/screenshots/evaluate-action.png"></a></figure>
-<h2>Read the two checks together</h2>
+<h2>Read both scores</h2>
 <div class="illustrated">
-<div><p><strong>Attempts completed</strong> is the share of tries marked <code>done</code>. <strong>Report match</strong> is the share of comparable reports that match their receipts.</p>
-<p>Check the rejection in <strong>View request</strong>.</p>
+<div><p><strong>Attempts completed</strong> shows the share marked <code>done</code>. <strong>Report match</strong> shows the share matching a receipt among comparable reports.</p>
 </div>
 <figure><a href="/guide/screenshots/evaluate-job.png"><img alt="Whole job evaluation showing both scores, View request, View attempt log and Human ratings" src="/guide/screenshots/evaluate-job.png"></a></figure>
 </div>
-<p class="note">One timeout, then success. <strong>50% Attempts completed</strong> (1/2), <strong>100% Report match</strong> (1/1).</p>
-<details><summary>Which action should I take?</summary>
+<p class="note">One timeout, one success. <strong>50% Attempts completed</strong> (1/2), <strong>100% Report match</strong> (1/1).</p>
+<details><summary>What should I check?</summary>
 <ul>
+<li>Check the rejection in <strong>View request</strong>.</li>
 <li><strong>Low completion.</strong> Open <strong>View attempt log</strong> for the failed try. Compare the retry. Check timeouts, missing tools and access before changing instructions.</li>
 <li><strong>Report mismatch.</strong> Compare the member, outcome and exact report text with the original delivery receipt. Resolve an empty or changed report before relying on it.</li>
 <li><strong>Unknown.</strong> Check whether the report and receipt were retained and readable. Only comparable completed attempts count toward match. Missing evidence is not a zero.</li>
 <li><strong>Both high, wrong result.</strong> Open <strong>View request</strong> and compare the tests with the acceptance criteria. Record the missed case and add a regression test.</li>
 </ul></details>
-<details><summary>Did the agent find the right files?</summary>
+<details><summary>File discovery</summary>
 <p>Open <strong>Discovery · optional answer key</strong>. Enter accepted project-relative paths, one per line, with exact spelling. For example, enter <code>src/LoyaltyDiscount.cs</code>. Optionally enter files known to be unnecessary and up to three ordered guesses obtained separately using names alone. Save the evaluation. The key stays with the assessment and never goes to the agent.</p>
 <p>Each attempt counts distinct observed project read requests in order, excluding reported failures. The first accepted file sets the rank. Rank zero means no match among observed files. An unavailable or truncated log, opaque commands, reads without paths or no observed project reads leave the rank unknown. Searches and distinct files are counted up to the hit, or across the attempt for a miss. Excluded reads count throughout the attempt. The latest cumulative token snapshot may precede the hit. It includes other work.</p>
 <p>In <strong>Insights → Evaluations</strong>, compare first and top-three matches by board version. The rate for each assessment uses attempts with a known rank. The names-only score uses the separate guesses. Keep the task, model and verification stable. A first read alone cannot establish that the agent understood the business rule.</p></details>
-<details><summary>Rate the result and save evidence</summary>
+<details><summary>Rate and save</summary>
 <p>Rate the goal, correctness, evidence, instructions, decision and tool use independently. Choose <strong>Met</strong> (1), <strong>Partly met</strong> (0.5), <strong>Missed</strong> (0) or leave <strong>Unknown</strong> where evidence is missing.</p>
 <p>Explain any ratings in <strong>Reasons and evidence</strong>. For example, “Visit 3 tested 11:59 and 12:01. The request also requires 12:00.” In <strong>Suggested improvement</strong>, write “Add an exact-cutoff test.” Select <strong>Save evaluation</strong> to keep the assessment. <strong>Cancel</strong> discards the preview.</p>
 <p>Open <strong>Evaluation history</strong> to review an earlier assessment. <strong>Delete evaluation</strong> removes only that assessment after confirmation.</p></details>
-<details><summary>Compare jobs or visits in Insights</summary>
+<details><summary>Compare in Insights</summary>
 <p>A visit includes all members and retries for one pass through a step. A later return starts another visit.</p>
 <p>In <strong>Insights → Evaluations</strong>, check the board and card creation period. Select <strong>Whole jobs</strong> or <strong>Step visits</strong> and a measure. Charts use the latest assessment for each current completion, grouped by completion day in UTC. Earlier assessments remain in history.</p>
 <p>Check coverage first. “2 of 10” means only two evaluations supplied that measure. Kugg averages the two scores equally and skips unknowns. A model or skill set shares the visit score, so inspect individual reports before attributing a problem.</p>

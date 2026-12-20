@@ -4,9 +4,9 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
-## Two guides outgrew the mobile layout
+## Mobile guides reached the layout limits
 
-Full WebKit checks at 390px found long linked test names widening the plan to 564px and the Steps page growing past two screens. Let long links wrap, keep examples expandable and check the whole handbook journey at phone width.
+Full WebKit checks at 390px found long linked test names widening the plan to 564px and the Steps page growing past two screens. Linux Chrome also measured Evaluate jobs at exactly 1600px in an 800px viewport after a new topic was added, despite a pass in WebKit. Allow room for font differences, let long links wrap, keep examples expandable and check the whole handbook journey at phone width.
 
 ## A risk label looked like a documentation check
 
