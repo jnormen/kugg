@@ -47,6 +47,8 @@ public sealed class IconPickerTests(BrowserFixture browser)
         await marker.ClickAsync();
         await reset.ClickAsync();
         await Expect(marker).ToContainTextAsync("spec (from members)");
+        await Expect(agent).ToBeHiddenAsync();
+        await page.Locator("#be-form .be-agent-options > summary").ClickAsync();
         await Expect(agent).ToContainTextAsync("spec (from skill)");
         await agent.ClickAsync();
         await search.FillAsync("no match");

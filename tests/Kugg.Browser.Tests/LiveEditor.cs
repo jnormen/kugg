@@ -132,6 +132,7 @@ internal sealed partial class LiveChecks
         await Click("[data-sel='step:review']");
         await Expect(canvas).ToHaveCSSAsync("outline-style", "none");
         await Expect(Find("#be-canvas .be-step.be-sel")).ToHaveAttributeAsync("data-sel", "step:review");
+        await Click("#be-form .be-agent-options > summary");
         const string member = "#be-form .be-card";
         await Expect(EditorField("Skill", member)).ToHaveValueAsync("review/security-review");
         await Expect(EditorField("Name", member)).ToHaveValueAsync("Security reviewer");

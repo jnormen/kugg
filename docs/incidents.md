@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Editor checks tried to edit hidden member fields
+
+Seven browser cases waited for controls inside the closed agent settings panel after the editor started showing a step overview first. Open the panel through its visible summary before editing a member, changing its icon or following a skill link. Keep the checks for model inheritance, persistence and icon reset.
+
 ## Reused delivery IDs hid changed instructions
 
 A retry with a different request returned the first receipt as if the new instructions had been accepted. Persist a fingerprint of the original request with the board's intake key and reject conflicts even after a concurrent import.

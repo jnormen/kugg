@@ -33,6 +33,7 @@ public sealed class BoardConfigurationTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync(workspace.Url + "/?board=" + Uri.EscapeDataString(board) + "#view-editor");
         await page.Locator("[data-sel='step:act']").ClickAsync();
+        await page.Locator("#be-form .be-agent-options > summary").ClickAsync();
         var form = page.Locator("#be-form .be-card").First;
         if (assignment == "skill: harvest")
         {

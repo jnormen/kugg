@@ -280,6 +280,7 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         await page.SetViewportSizeAsync(1440, 900);
         await page.GotoAsync(workspace.Url + "/#view-editor");
         await page.Locator("[data-sel='step:review']").ClickAsync();
+        await page.Locator("#be-form .be-agent-options > summary").ClickAsync();
         await page.Locator($".be-skill-link[aria-label='Open skill {id}']").ClickAsync();
         await Expect(page.Locator(".lib-title")).ToContainTextAsync("Board observer");
         await Expect(page.Locator(".lib-content .md")).ToContainTextAsync("Board instructions");
