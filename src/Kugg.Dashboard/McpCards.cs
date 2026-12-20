@@ -124,7 +124,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     public async Task<CardTurn> TakeOverAsync(string boardId, string cardId, TakeOverRequest request, CancellationToken token)
     {
         var options = request.Launch;
-        var card = Find(boardId, cardId);
+        var card = await WaitForReleaseAsync(Find(boardId, cardId), token);
         ValidateTakeOverEligible(cardId, card.Job, request);
         var tool = AgentTool(options.Cli);
         var starter = options.Starter(request.Source);
@@ -299,7 +299,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         while ((card.Job.Stage == Stage.Failed || card.Job.StoppedByOwner) && IsRunning(card))
         {
             if (DateTimeOffset.UtcNow >= deadline)
-                throw new ModelContextProtocol.McpException("The previous run is still closing. Retry resume_card once it stops.");
+                throw new ModelContextProtocol.McpException("The previous run is still closing. Retry once it stops.");
             await Task.Delay(StopPollMilliseconds, token);
             card = Find(card.BoardId, card.Reference);
         }

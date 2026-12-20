@@ -614,9 +614,10 @@ public sealed class McpCardTests : IDisposable
     }
 
     [Theory, Trait("Storage", "Regression")]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ResumeWaitsForTheClosingNavigatorToReleaseTheCard(bool stoppedByOwner)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ResumeWaitsForTheClosingNavigatorToReleaseTheCard(bool stoppedByOwner, bool takeOver)
     {
         await RepositoryAsync("  - outcome: completed\n    to: done\n");
         var token = TestContext.Current.CancellationToken;
@@ -634,16 +635,20 @@ public sealed class McpCardTests : IDisposable
         });
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         var runs = new CardRuns(lifetime.Token, TextWriter.Null, _ => { }, _ => { });
-        var cards = new McpCards(new BoardIndex(Repo, () => []), runs, "http://localhost/", new(null, new RunnerQueue()));
+        var cards = new McpCards(new BoardIndex(Repo, () => []), runs, "http://localhost/", new(null, new RunnerQueue())) { FirstLook = 0 };
         try
         {
-            var resume = cards.ResumeAsync(BoardId, id, token);
+            var resume = takeOver
+                ? cards.TakeOverAsync(BoardId, id, new(new("claude", null, null, false)), token)
+                : cards.ResumeAsync(BoardId, id, token);
+            if (resume.IsFaulted) await resume;
             Assert.False(resume.IsCompleted);
             board.UpdateJob(id, job => job.StopRuns());
             await resume.WaitAsync(TimeSpan.FromSeconds(10), token);
             Assert.Equal("work", Stored(id).Stage);
             Assert.NotNull(Stored(id).Owner);
             Assert.False(Stored(id).StoppedByOwner);
+            if (takeOver) Assert.Contains(Stored(id).Interactions, i => i.Action == "takeover");
         }
         finally
         {

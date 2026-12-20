@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Takeover rejected a stopped card while its previous run was closing
+
+A publication recovery test stopped a card and immediately requested takeover. The stop was saved while the previous task still counted as running. The same timing failed deterministically for takeover and passed for resume. Wait for the same release before validating takeover. Keep rejecting active work and stale queue assignments.
+
 ## Removing a checkout interrupted an unrelated poll
 
 During parallel verification one workspace removed its checkout after another poll found the Git configuration. Opening the missing file stopped recovery of a published step in another repository. Treat a vanished config or parent directory as absent at open time. Keep reporting other read errors.
