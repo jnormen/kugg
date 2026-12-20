@@ -182,12 +182,16 @@ internal sealed partial class LiveChecks
         await Click("#new-card:not([hidden])");
         await Expect(page).ToHaveURLAsync(new Regex("#view-jobs$"));
         await Expect(Find("#composer [name=request]")).ToBeFocusedAsync();
-        await Wait("""
-            (() => {
-                const f = document.querySelector('#composer');
-                return !f.elements.tool && !f.elements.model && !!f.elements.board.value;
-            })()
-            """, "The dashboard composer has no hardcoded CLI or model lists and selects a board");
+        await Wait("!!document.querySelector('#composer').elements.board.value", "The composer selects a board");
+        // This fixture has no personal runner. Wait for discovery so a hardcoded list
+        // added after the initial render cannot pass the check.
+        Assert.True(await page.EvaluateAsync<bool>("""
+            async () => {
+                const {board,tool,model} = document.querySelector('#composer').elements;
+                await startChoices(data.repos.find(r => r.id === board.value));
+                return !model && tool.hidden && tool.value === '' && tool.options.length === 1;
+            }
+            """), "Without a personal runner the only choice is manual takeover");
         var eligibility = await page.EvaluateAsync<JsonElement>("""
             () => {
                 const form = document.querySelector('#composer'), options = () => form.elements.board.options.length;

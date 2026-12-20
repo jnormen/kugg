@@ -4,6 +4,14 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## The editor check waited for the CLI selector to disappear
+
+The composer now offers tools reported by personal runners. The old check assumed a selector always meant a hardcoded list. Verify the empty state after discovery and keep the separate test for explicit selection from advertised tools.
+
+## Handoff tables overflowed the mobile plan
+
+The offline plan check caught a table extending beyond its panel at 390 px. Both handoff tables lacked the scroll container used by the rest of the plan. Wrap wide tables in the existing scroll container to keep the surrounding page readable.
+
 ## Enterprise inherited a check without its input
 
 Adding a post-merge action to GitHub Factory broke loading of the Enterprise demo. The two boards shared a delivery column but only the GitHub merge action produces the required receipt. Keep provider-specific actions with their producer in the same edition. Load both installed editions and exercise the demo after changing shared template content.
