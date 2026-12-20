@@ -20,7 +20,9 @@
   const svgNS = 'http://www.w3.org/2000/svg'
   // Who does the work (the skill and what it may touch) and what the step asks of it.
   function describeAgent(agent) {
-    return [agent.skill && 'Skill: '+agent.skill+(agent.access?' ('+agent.access+')':''), agent.instructions && 'Instructions: '+agent.instructions,
+    const output = agent.output && 'Result · ' + agent.output + ' (' + (agent.format || 'text') + ')'
+    if (agent.action) return ['Runner action · ' + agent.action, output].filter(Boolean).join(' · ')
+    return [output, agent.skill && 'Skill: '+agent.skill+(agent.access?' ('+agent.access+')':''), agent.instructions && 'Instructions: '+agent.instructions,
       agent.allowedTools?.length && 'Tools: '+agent.allowedTools.join(', ')].filter(Boolean).join(' · ')
   }
   function element(tag, label = '') {
@@ -265,13 +267,17 @@
     }
     if (!step) { details.append(element('p','Card state · '+id)); return }
     details.append(element('p', [id, step.models?.length && step.models.join(' → ')].filter(Boolean).join(' · ')))
+    if (step.publication) details.append(element('p','Branch publication · ' + step.publication))
+    if (step.inputs?.length) details.append(element('p','Inputs · ' + step.inputs.map(id => id.startsWith('result:') ? id.slice(7) : title(id)).join(', ')))
     if (step.instructions) details.append(element('p','Shared step instructions: '+step.instructions))
     if (model.purpose) {
       const purpose = element('details',''), body = element('pre', model.purpose)
       purpose.append(element('summary','What this board is for · '+model.board.instructions), body)
       details.append(purpose)
     }
-    if (step.agents.length) {
+    if (step.agents[0]?.action) {
+      details.append(element('p', describeAgent(step.agents[0])), element('p','Repository · ' + step.repository))
+    } else if (step.agents.length) {
       const drillButton=element('button','Explore members ')
       drillButton.insertAdjacentHTML('beforeend',actionIcon('right'))
       drillButton.className='drill'; drillButton.onclick=()=>openAgents(step); details.append(drillButton)
@@ -311,7 +317,7 @@
         route.approval.onRework && 'Rework → '+title(route.approval.onRework)].filter(Boolean).join(' · ')))
       list.append(item)
     }
-    if (step.agents.length && !step.routes.some(r=>r.outcome.toUpperCase()==='ASK')) {
+    if (step.agents.some(a => !a.action) && !step.routes.some(r=>r.outcome.toUpperCase()==='ASK')) {
       list.append(element('li','ASK → wait in '+questionColumn(step)+'. The answer continues at '+title(step.resumeStep || step.id)+'.'))
     }
     details.insertBefore(list,before)
@@ -429,7 +435,7 @@
         add(route.outcome,()=>takeRoute(step,route))
         if(route.when) details.append(element('small',route.when))
       }
-      if(step.agents.length && !step.routes.some(r=>r.outcome.toUpperCase()==='ASK')) {
+      if(step.agents.some(a => !a.action) && !step.routes.some(r=>r.outcome.toUpperCase()==='ASK')) {
         add('ASK',()=>{
           takeRoute(step,{outcome:'ASK',to:step.resumeStep || step.id,
             approval:{mode:'always',question:'An agent is waiting for an answer in '+questionColumn(step)+'.'}})
@@ -691,6 +697,13 @@
         if(id===map.board.start) links.push({from:root,to:sid,label:'Start'})
         actions.set(sid,()=>openStep(id))
         for(const [i,agent] of step.agents.entries()) {
+          if (agent.action) {
+            const node=key(board,id,agent.id,null)
+            items.push({id:node,name:agent.action,note:'Runner action',kind:'agent'})
+            links.push({from:sid,to:node,label:''})
+            actions.set(node,()=>openStep(id))
+            continue
+          }
           const assigned = [...new Set([...(agent.skill?[agent.skill]:[]), ...(agent.skills||[])])]
           for(const skill of assigned.length && assigned.length<=3?assigned:[null]) {
             const node=key(board,id,agent.id,skill), path=skill?'./skills/'+skill+'/SKILL.md':agent.instructions||step.instructions||col.instructions

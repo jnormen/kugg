@@ -1,0 +1,75 @@
+kind: Workspace
+name: North Depot
+mode: local
+boards: [shelves]
+---
+kind: Board
+board: shelves
+id: shelves
+spec:
+  id: shelves
+  name: Shelf labels
+  start: sort-and-count
+  columns: [labels, arrivals, shelf]
+---
+kind: Column
+board: shelves
+id: labels
+spec:
+  name: Check bins
+  steps: [seal]
+---
+kind: Column
+board: shelves
+id: arrivals
+spec:
+  name: Arrivals
+  steps: [sort-and-count]
+  triggers: [dashboard]
+---
+kind: Column
+board: shelves
+id: shelf
+spec:
+  name: Filed
+  states: [done, failed, stopped]
+---
+kind: Step
+board: shelves
+id: seal
+spec:
+  id: seal
+  name: Reconcile bins
+  repository: none
+  agents:
+    - id: clerk
+      skill: reconcile
+      instructions: ./label.md
+  routes:
+    - outcome: RECOUNT
+      when: A bin differs from the original entries.
+      to: sort-and-count
+    - outcome: BALANCED
+      when: Every bin matches the original entries.
+      to: done
+---
+kind: Step
+board: shelves
+id: sort-and-count
+spec:
+  id: sort-and-count
+  name: Sort and count
+  repository: none
+  agents:
+    - id: sorter
+      skill: inventory
+  routes:
+    - outcome: COUNTED
+      when: Counts are ready.
+      to: seal
+---
+kind: File
+board: shelves
+id: label.md
+spec: |
+  Print bins alphabetically, one BIN=UNITS per line. Repository inputs [{{repo_root}}|{{branch}}|{{base}}].

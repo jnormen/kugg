@@ -16,6 +16,8 @@ if (args.Contains("--help"))
         --replay-flow PATH                                    Rebuild a live card from saved answers
         --compare BEFORE AFTER                                Compare two live results.json archives
         --compare-skill ID STEP MEMBER BOARD_JSON...          Pair saved cards with and without a skill
+        --compare-versions STEP MEMBER BEFORE AFTER BOARD_JSON...    Pair attempts across board versions
+        --history BOARD_JSON...                              Analyze saved logs locally without running an agent
         --blind-skill ID STEP MEMBER BOARD_JSON...            Print paired report text without skill labels
         --replay PATH                                         Re-score a live results.json without Codex
         --timeout 30..600                                     Seconds per live case (default 180)
@@ -25,6 +27,9 @@ if (args.Contains("--help"))
 RunPlan plan;
 try
 {
+    if (args is ["--compare-versions", var stepId, var memberId, var oldVersion, var newVersion, .. var versions])
+        return SkillComparison.PrintVersions(stepId, memberId, oldVersion, newVersion, versions);
+    if (args is ["--history", .. var snapshots]) return HistoryReport.Print(snapshots);
     if (args is ["--compare", var before, var after])
     {
         Comparison.Print(before, after);

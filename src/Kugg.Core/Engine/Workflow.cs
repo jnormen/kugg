@@ -133,7 +133,13 @@ internal static class Workflow
         progress.Icons.Clear();
         progress.StepName = entering?.Name;
         job.Stage = next;
-        if (entering == null) job.Ended = DateTimeOffset.Now;
+        if (entering == null)
+        {
+            job.Ended = DateTimeOffset.Now;
+            job.Successful = definition.Board.SuccessfulStates.Contains(next) || BoardDefinition.Succeeded(next);
+            job.SyncCheckoutOn = definition.Board.SyncCheckoutOn;
+            job.CleanupPending = !string.IsNullOrEmpty(job.Branch);
+        }
         job.Log(new JobEvent(DateTimeOffset.Now, $"Entered {next}", Workspace: board, StepId: next, Delayed: progress.NotBefore != null));
         if (progress.NotBefore is { } start)
             job.Log($"Scheduled {next} for {start:u}", workspace: board, stepId: next);

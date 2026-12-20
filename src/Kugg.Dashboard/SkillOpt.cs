@@ -62,11 +62,6 @@ internal static class SkillOpt
         }
     }
 
-    internal static IEnumerable<SkillEntry> Skills(WorkspaceInfo ws) =>
-        SkillCatalog.ReadRoot(Workspaces.SkillsFolder(ws), SkillCatalog.WorkspaceScope)
-            .Concat(SkillCatalog.ReadRoot(HomeLayout.Skills, SkillCatalog.GlobalScope))
-            .DistinctBy(s => s.Id).Where(s => s.HeaderError == null);
-
     internal static SkillEntry Target(WorkspaceInfo ws, AgentSpec spec)
     {
         var repositories = WorkspaceRepos.Of(ws);
@@ -80,7 +75,7 @@ internal static class SkillOpt
         else if (spec.Repository == null || RepoAddress.IsCheckoutPath(spec.Repository) ||
             !repositories.Any(r => r.Identity == spec.Repository))
             throw new InvalidDataException("Choose a connected Git repository identity for the runner.");
-        return Skills(ws).FirstOrDefault(s => s.Id == spec.Skill)
+        return FactoryOptimizer.Skills(ws).FirstOrDefault(s => s.Id == spec.Skill)
             ?? throw new InvalidDataException("Choose an existing workspace or global skill.");
     }
 

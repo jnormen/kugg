@@ -75,7 +75,11 @@ public sealed partial class CardRunner
             return waiting;
         }
         using var stop = new StopRequest(directory, token);
-        if (job.Ended != null) return job;
+        if (job.Ended != null)
+        {
+            request.Accepted?.Invoke();
+            return job.CleanupPending ? await _worktrees.ReleaseAsync(job, Executor != null, Executor) : job;
+        }
         var definition = BoardDefinition.Load(BoardVersions.Checked(workspace.Home, board, job.BoardVersions.GetValueOrDefault(board) ?? throw new InvalidDataException($"Card {job.Id} has no version of board '{board}'.")));
         UseConfigOf(board, definition.Folder);
         if (job.Stage == Stage.NeedsHuman)
@@ -292,6 +296,14 @@ public sealed partial class CardRunner
     internal async Task<List<MemberReport>> VisitStepAsync(BoardDefinition definition, Card job, StepDefinition step, CancellationToken token)
     {
         var usesRepository = step.UsesRepository(job.Repo);
+        if (usesRepository && !ManagesPublication && step.Publication != null)
+        {
+            if (step.Publication == "origin")
+                throw new InvalidOperationException("Branch publication needs a publishing runner. Run this card through the runner queue.");
+            var remotes = await new GitCli(runner).RunAsync(workspace.Root, "remote", token);
+            if (!remotes.Succeeded || remotes.Output.Split('\n', StringSplitOptions.TrimEntries).Contains("origin") || job.PublishedHead != null)
+                throw new InvalidOperationException("Local publication needs an unpublished branch and a checkout without an origin.");
+        }
         var (worktree, updated) = await PrepareStepWorkspaceAsync(definition, job, token);
         job = updated;
         var visitFolder = Path.Combine(workspace.JobDirectory(job.Id), $"visit-{job.Progress.Visit}");
@@ -361,6 +373,7 @@ public sealed partial class CardRunner
             j.Decision = "cancelled";
             j.Note = "Cancelled by user.";
             j.Ended = DateTimeOffset.Now;
+            j.CleanupPending = !string.IsNullOrEmpty(j.Branch);
             j.StopRuns();
             progress.PausedAt = progress.Rework = progress.Destination = progress.PendingWorkspace = progress.PendingStep = progress.QuestionColumn = null;
             progress.Activities.Clear();

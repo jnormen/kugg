@@ -3,12 +3,12 @@ using System.Text;
 using System.Text.Json;
 using Kugg.Boards;
 
-namespace Kugg.Dashboard;
+namespace Kugg.Engine;
 
 internal sealed record ScanFinding(string Severity, string Finding, string? File, int? Line, string? Recommendation, string? Rule, string? Explanation);
 internal sealed record ScanReport(string State, string Fingerprint, DateTimeOffset Scanned, int Total, List<ScanFinding> Findings);
 
-/// <summary>Only the server selects the executable. Skill files are input data in a disposable copy.</summary>
+/// <summary>Only the execution host selects the executable. Skill files are input data in a disposable copy.</summary>
 internal static class SkillScanner
 {
     internal const string Version = "2.13.0";
@@ -36,7 +36,7 @@ internal static class SkillScanner
     }
 
     // Include filenames and lengths as well as bytes. A new companion file invalidates the report.
-    internal static string Snapshot(string directory, string? copy, string version, CancellationToken token)
+    internal static string Snapshot(string directory, string? copy, string version, CancellationToken token, Dictionary<string, byte[]>? files = null)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(Encoding.UTF8.GetBytes(version + "\0"));
@@ -58,6 +58,8 @@ internal static class SkillScanner
                 if ((bytes += ((FileInfo)item).Length) > 16 * 1024 * 1024)
                     throw new InvalidDataException("Scan limit exceeded (16 MiB per skill).");
                 var content = File.ReadAllBytes(path);
+                relative = relative.Replace(Path.DirectorySeparatorChar, '/');
+                files?.Add(relative, content);
                 hash.AppendData(Encoding.UTF8.GetBytes(relative + "\0"));
                 hash.AppendData(BitConverter.GetBytes(content.Length));
                 hash.AppendData(content);
@@ -71,10 +73,11 @@ internal static class SkillScanner
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    internal static async Task<ScanReport> InspectAsync(string command, string directory, bool run, CancellationToken token)
+    internal static async Task<ScanReport> InspectAsync(string command, string directory, bool run, CancellationToken token,
+        string? machine = null, Func<string, Task<string>>? send = null, bool transient = false)
     {
-        var version = $"{Revision}|{command}|{File.GetLastWriteTimeUtc(command).Ticks}";
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(directory)));
+        var version = machine != null || transient ? Revision : $"{Revision}|{command}|{File.GetLastWriteTimeUtc(command).Ticks}";
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(machine == null ? directory : machine + "\0" + directory)));
         var cache = Path.Combine(KuggHome.Directory, "quality", "scans");
         var path = Path.Combine(cache, key + ".json");
         if (!run)
@@ -88,6 +91,21 @@ internal static class SkillScanner
         await Slots.WaitAsync(token);
         try
         {
+            if (send != null)
+            {
+                Dictionary<string, byte[]> bundle = [];
+                var expected = Snapshot(directory, null, version, token, bundle);
+                var input = JsonSerializer.SerializeToUtf8Bytes(bundle);
+                if (input.Length > RunnerLimits.MaxFileBytes) throw new InvalidDataException("Skill exceeds the 8 MiB runner transfer limit after encoding.");
+                var result = JsonSerializer.Deserialize<ScanReport>(await send(Encoding.UTF8.GetString(input)), BoardJson.Options);
+                if (result is not { State: "complete" or "partial", Findings.Count: <= 100 } ||
+                    result.Total < result.Findings.Count || result.Fingerprint != expected)
+                    throw new InvalidDataException("Runner report does not match the requested scan.");
+                if (expected != Snapshot(directory, null, version, token)) return new("stale", "", default, 0, []);
+                Directory.CreateDirectory(cache);
+                AtomicFile.Write(path, JsonSerializer.Serialize(result, BoardJson.Options));
+                return result;
+            }
             var temp = Directory.CreateTempSubdirectory("kugg-scan-");
             try
             {
@@ -104,6 +122,7 @@ internal static class SkillScanner
                 var scan = Parse(File.ReadAllText(report.FullName), fingerprint);
                 if (fingerprint != Snapshot(directory, null, version, token))
                     return new("stale", "", default, 0, []);
+                if (transient) return scan;
                 Directory.CreateDirectory(cache);
                 AtomicFile.Write(path, JsonSerializer.Serialize(scan, BoardJson.Options));
                 return scan;

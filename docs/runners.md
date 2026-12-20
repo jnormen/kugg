@@ -29,6 +29,8 @@ Open **Runners** for online machines, their roles and CLIs, current agent names 
 
 [Standalone agents](workspace.md#standalone-agents) use **Run on** to select Personal or Team. A personal schedule keeps the chosen machine across reconnects and lease retries. Team tasks go to a compatible team worker. Direct local agents bypass the queue.
 
+A personal runner with SkillSpector can advertise `skillScan: true` on take. After the owner selects the runner and confirms sending the folder, a repository-free lease with `skillScan: true` carries a bounded JSON map of relative filenames to base64 bytes. The fixed scanner runs without an agent or model call. The server verifies the returned fingerprint. Team runners and workers without this capability cannot take a scan.
+
 A runner can report optional `capacity` and `skillOpt` fields on take. Older workers show only active counts and cannot take SkillOpt work. An opted-in runner receives an `optimization` assignment with a Git identity, session source and skill ID. It resolves the identity against its own registered checkout before evaluating the supplied instructions. See [SkillOpt setup and data access](workspace.md#optimize-a-skill).
 
 ## Choose where your personal runner works
@@ -61,6 +63,18 @@ Use `kugg status` to see the setting and the MCP tool `runner_status` to check l
 
 A manually started `kugg runner` uses the address selected at startup. Manual and team runners
 keep their original targets when the menu selection changes.
+
+## Enable the GitHub pull request action
+
+Use a **personal runner** with a trusted board and repository. Connect the repository in **Settings → Overview → Repositories**. From the checkout, confirm the identity with `kugg checkout` and check `gh auth status`. Set the variable in the environment of the runner process before it starts. Replace the example with your exact GitHub repository.
+
+```sh
+export KUGG_GITHUB_PR_REPOSITORY=github.com/acme/demo
+```
+
+In PowerShell use `$env:KUGG_GITHUB_PR_REPOSITORY = 'github.com/acme/demo'`. Restart an existing personal runner with that environment after active work finishes. A setting in another terminal does not affect a running process.
+
+Choose **GitHub Factory** for the complete flow. On your own board choose **Add step → Open or reuse GitHub PR** after checks. Connect the incoming route. On the reviewer choose **Use result from → Pull request** and connect the route from the action. The action requires a clean checkout and a matching published branch on origin. It cannot grant permissions or bypass required checks. A push can happen before the PR step. Review and merge are separate decisions. See [GitHub Factory](workspace.md#github-factory).
 
 ## Encrypted worktree recovery
 
@@ -223,7 +237,7 @@ repository. A local-only checkout cannot support this transfer.
 
 After a hosted merge, look in the card events for **Checkout sync requested**. The card is already complete. On its next idle poll your personal runner tries to update the registered checkout. An updated, already current or skipped result appears in the events and the runner log. A direct local run without a server checks its own checkout.
 
-1. The board requests this when a card ends in the state selected by `syncCheckoutOn` under `## Settings` in its `config.md`. The default is `merged`. Set `- syncCheckoutOn: none` for a fully remote board. An owner reply that reaches this state can trigger the update, as can a final step without Git. The card must have a repository, base, branch and personal owner. Only choose a state reached after confirmed delivery.
+1. The board requests this when a card ends in the state selected by `syncCheckoutOn` in its Board YAML or, when omitted, under `## Settings` in `config.md`. Use `none` to disable it. The default is `merged`. Set `- syncCheckoutOn: none` for a fully remote board. An owner reply that reaches this state can trigger the update, as can a final step without Git. The card must have a repository, base, branch and personal owner. Only choose a state reached after confirmed delivery.
 2. The server saves a separate request across restarts. A personal runner must advertise the card’s repository and the starter’s `git config user.name` for that checkout. The first matching runner takes it. Git names are a routing hint and can match on several computers. Team runners, older runners and other users can still clean up branches. They cannot take personal updates. A card without a starter skips the update.
 3. The runner verifies the owner, origin, checked-out target branch and upstream. For example, `main` must track `origin/main`. It skips tracked changes and ongoing Git operations. Unrelated untracked files can stay. Git refuses a pull that would overwrite a non-ignored untracked file. To opt out on one computer, run `git config --local kugg.syncCheckout false` in that checkout. Undo with `git config --local --unset kugg.syncCheckout`.
 4. The runner runs `git pull --rebase --ff-only --no-autostash --no-recurse-submodules`. A fast-forward updates files without rewriting local commits. Diverged branches require your decision. The runner verifies that the local branch contains the fetched upstream tip. The target may already include newer work.
@@ -279,3 +293,79 @@ Historical visit reports and the current summary travel with the next assignment
 - A log file over 8 MB stays on the runner's machine.
 - Automatic revocation from the identity provider and one container per card are in the
   [shared-server spec](spec-delad-server.html).
+
+## Runner measurements
+
+The optional `measurements` map in a runner poll describes the counters each
+adapter can supply. Open **Runners** for advertised capabilities or call
+`runner_status`. Missing entries mean unknown support. Matching ignores them.
+The per-attempt report is authoritative for what actually arrived.
+
+An adapter can fill `StepRun` directly. Keep the requested model separate from
+reported models. Set `TokensReported` only with complete input and output.
+Split input into uncached, cache reads and cache writes. Reasoning is a subset
+of output. Use `TokenDetails` to distinguish optional counters from measured
+zeros. For older data only a positive optional counter proves its presence.
+Use `CostUsd` for reported prices and `EstimatedCostUsd` for estimates, which
+do not enter known spend or budget decisions. `DurationSource` distinguishes
+elapsed time from reported API time.
+
+For tool activity call `ContextTrace.Record` once per request with a stable
+call ID and a normalized operation (`read`, `write`, `search`, `web`, `script`,
+`shell` or `other`). Supply only explicit file paths. Match results with
+`Complete`. For a completed patch reported without a start use `Patch` once
+with all paths. Save the summary to `StepRun.Context`. A worker can also
+supply this summary without a file log. Keep commands, raw tool arguments
+and file contents out of these measurements. Protect raw diagnostic logs
+separately. Truncation limits path details and matching results.
+
+`get_insights` includes coverage and observed counts. The learning report
+retains source, adapter, token totals and tool summaries by attempt. Older
+cards remain readable without these optional measurements.
+
+### Saved attempts
+
+`GET /api/history-metrics?repo=BOARD&job=ID` reads one job in the selected board. A recorded activity summary takes precedence. For older jobs the server can apply a registered reader to saved events. The built-in readers understand Claude, Codex and Copilot streams. Other adapters can report the same normalized fields directly. No live process, model request or external usage file is needed for replay.
+
+Reader v1 limits input to 8 MiB per file, 128 MiB per analysis and 4,096 lines per attempt. It reads a prompt size only for a unique member in a visit. Missing, truncated or unsupported evidence can leave fields empty. A complete stream can supply missing usage and price. Original values take precedence. Optional `UnavailableTools`, `ModelRejected` and `ConnectionFailed` diagnostics describe observed events. Never include a raw error message in these fields.
+
+The offline tool reads a stable copy of `board.json` with its sibling `jobs/`
+directory. From the solution root, use `dotnet run --project tools/Kugg.Evaluation -c Release -- --history board.json`.
+To compare two recorded board versions, replace `--history board.json` with
+`--compare-versions STEP MEMBER BEFORE AFTER board.json`. Include additional
+non-overlapping snapshots after the first path when needed. Compare the number
+of matched pairs for each metric and check first pass, delivery and rework
+alongside cost, time and tool activity. The full method is in `docs/skill-evaluation.md`.
+
+### Local measurement coverage
+
+Kugg measures the generated prompt before starting the adapter. `PromptUsage`
+records final UTF-8 bytes and UTF-16 units. Included skill bodies, instructions,
+memory and type templates precede card substitutions. The brief is measured
+separately, including any instructions appended for that retry. Included versions use the first 16 hex digits of the source text's
+SHA-256 digest. The UI estimate divides character count by four. Keep estimates
+out of token totals. A support skill referenced by path may have no included body.
+
+| Signal | Local adapters | Availability |
+| --- | --- | --- |
+| First readable activity | All three | Includes process startup and any prior wait |
+| Usage updates | Claude and Codex | Distinct reported messages or turns, respectively |
+| Model breakdown | Claude and Copilot | When their final usage data contains per-model counts |
+| Compaction and context limit | Claude | Explicit boundary events and reported model limits |
+| Tool text sizes | All three | Only matching results with recognized text payloads |
+| Process CPU and memory | Local processes Kugg launches | Start and half-second samples where OS counters are available |
+
+Adapters can supply `ModelUsage`, `Resources` and `FirstActivityMs` directly.
+For a cumulative usage observation set `ContextTrace.ReportedTokens` before the
+next request. Leave it unavailable when the stream loses coverage. Pass a text
+length to `Complete` for a known result. Script repetition uses a transient
+digest of the exact invocation within one attempt. Equal text cannot establish
+equal file inputs. A verified local observer supplies a version from the bytes
+already checked before launch. The runner never opens a script named in shell
+output to compute a version. Child processes inside an agent need separate
+instrumentation.
+
+Summaries keep up to 24 script groups and 24 skill groups with relative paths
+up to 256 characters. Consult `GroupsLimited` and `Truncated` for gaps.
+Discovery compares saved observations locally against an optional answer key.
+Neither an observed request nor its position proves semantic correctness.

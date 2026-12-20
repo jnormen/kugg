@@ -31,6 +31,14 @@ public sealed class ContextViewTests(BrowserFixture browser)
         var job = state["jobs"]!.AsArray().Single(n => n!["id"]!.GetValue<string>() == card.Id)!;
         var step = job["steps"]!.AsArray().First(s => s!["tool"]?.GetValue<string>() != "tool")!;
         step.AsObject().Remove("context");
+        step["tool"] = "codex";
+        step["log"] = "logs/past.log";
+        var logs = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(feature)!, "logs"));
+        File.WriteAllText(Path.Combine(logs.FullName, "past.jsonl"), """
+            {"type":"item.started","item":{"type":"command_execution","id":"a","command":"python3 tools/check.py hiddenArgument"}}
+            {"type":"item.completed","item":{"type":"command_execution","id":"a","exit_code":0}}
+            {"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":4}}
+            """);
         string[] paths = ["notes.md", "/home/private/a", @"C:\private\b", "../private/c", @"\\host\private\d"];
         step["signals"] = JsonSerializer.SerializeToNode(paths.Select((path, i) =>
             new { sequence = i + 1, at = card.Created, tool = "read", path }));
@@ -45,6 +53,15 @@ public sealed class ContextViewTests(BrowserFixture browser)
         await Expect(view).ToContainTextAsync("notes.md");
         await Expect(view).Not.ToContainTextAsync("private/");
         await Expect(view).ToContainTextAsync("4 paths withheld");
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");
+        await page.Locator("[data-insights-tab=quality]").ClickAsync();
+        await page.Locator("[data-history-read]").ClickAsync();
+        var report = page.Locator("[data-history-report]");
+        await Expect(report).ToContainTextAsync("Replayed 1");
+        await Expect(report).ToContainTextAsync("tools/check.py");
+        await Expect(report).Not.ToContainTextAsync("hiddenArgument");
+        await Expect(page.Locator("[data-history-report]")).Not.ToContainTextAsync("private/");
+        await BrowserLayout.CheckAsync(page, "history evidence", allSizes: true);
     }
 
     [Fact]
@@ -73,6 +90,10 @@ public sealed class ContextViewTests(BrowserFixture browser)
         await view.Locator("[data-ctx=query]").FillAsync("feature");
         await Expect(view.Locator(".ctx-row")).ToHaveCountAsync(1);
         await view.Locator("[data-ctx-mode=optimize]").ClickAsync();
+        await Expect(view).ToContainTextAsync("3 tool calls");
+        await Expect(view).ToContainTextAsync("Prompt size");
+        await Expect(view).ToContainTextAsync("2 results");
+        await Expect(view).ToContainTextAsync("1 file read repeatedly before the first write");
         await view.Locator(".ctx-row summary").ClickAsync();
         await Expect(view.Locator(".ctx-row")).ToContainTextAsync("map-reader");
         await BrowserLayout.CheckAsync(page, "context optimization", allSizes: true);
@@ -91,5 +112,42 @@ public sealed class ContextViewTests(BrowserFixture browser)
         await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("100");
         await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("reads");
         await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("2.00");
+        await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("attemptTokens");
+        await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("100");
+        await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("attemptCost");
+        await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("—");
+        await Expect(page.Locator(".eval-bar small")).ToHaveTextAsync("0 of 1");
+        await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("failures");
+        await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("0.00");
+        await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("tool.failures");
+        await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("0.00");
+        await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("tool.calls");
+        await page.Locator("[data-quality-filter=group]").SelectOptionAsync("skills");
+        await Expect(page.Locator(".eval-bar")).ToContainTextAsync("code");
+        await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("3.00");
+        await Expect(page.Locator("[data-coverage]")).ToContainTextAsync("1 of 1");
+        await Expect(page.Locator("[data-attempts]")).ToContainTextAsync("map-reader");
+        await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("failureRate");
+        await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("0%");
+        await Expect(page.Locator("[data-skill-usage]")).ToContainTextAsync("code");
+        await Expect(page.Locator("[data-flow-usage]")).ToContainTextAsync("act");
+        await BrowserLayout.CheckAsync(page, "attempt metrics", allSizes: true);
+        await page.Locator("[data-insights-tab=evaluations]").ClickAsync();
+        await page.Locator("#monitor-body [data-evaluate]").First.ClickAsync();
+        var evaluation = page.Locator("dialog.evaluation");
+        await evaluation.GetByText("Discovery · optional answer key").ClickAsync();
+        await evaluation.Locator("[name=expected]").FillAsync("feature.md");
+        await evaluation.Locator("[name=candidates]").FillAsync("docs/README.md\nfeature.md");
+        await evaluation.Locator("button[type=submit]").ClickAsync();
+        await Expect(evaluation).ToContainTextAsync("First matching read at rank 1");
+        await Expect(evaluation).ToContainTextAsync("Names-only rank 2");
+        await BrowserLayout.CheckAsync(page, "discovery assessment", allSizes: true);
+        await evaluation.Locator("[data-cancel]").ClickAsync();
+        await page.Locator("[data-eval-filter=dimension]").SelectOptionAsync("version");
+        foreach (var measure in new[] { "topOne", "topThree", "names" })
+        {
+            await page.Locator("[data-eval-filter=metric]").SelectOptionAsync(measure);
+            await Expect(page.Locator(".eval-bar b").First).ToHaveTextAsync("100%");
+        }
     }
 }

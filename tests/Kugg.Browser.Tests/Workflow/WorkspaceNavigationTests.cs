@@ -142,6 +142,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
     [InlineData(null)]
     [InlineData("bug-factory")]
     [InlineData("ux-factory")]
+    [InlineData("github-factory")]
     public async Task BoardDeletionRequiresThePublishedNameAndPreservesTheNeighbour(string? templateId)
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();
@@ -164,10 +165,22 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
             var form = page.Locator("dialog[open]");
             await form.Locator("[name=name]").FillAsync(name);
             await form.Locator("[name=id]").FillAsync("orchard");
+            if (templateId == "github-factory")
+            {
+                await page.SetViewportSizeAsync(390, 844);
+                Assert.Contains("GitHub Factory", await form.InnerTextAsync());
+                Assert.Contains("personal runner", await form.InnerTextAsync());
+                Assert.True(await form.EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth"));
+            }
             await form.Locator($"[name=from][value='{templateId}']").CheckAsync();
             await form.Locator("[type=submit]").ClickAsync();
             await Expect(page.Locator("#be-form h2")).ToContainTextAsync(name);
-            var expected = templateId == "bug-factory" ? "diagnose" : "present";
+            var expected = templateId switch
+            {
+                "bug-factory" => "diagnose",
+                "github-factory" => "pr",
+                _ => "present"
+            };
             await Expect(page.Locator($"#be-canvas [data-sel='step:{expected}']").First).ToBeAttachedAsync();
         }
         var folder = workspace.Folder("orchard");

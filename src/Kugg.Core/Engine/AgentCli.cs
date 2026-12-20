@@ -76,13 +76,36 @@ public interface IAgentRunner
     /// <summary>What runs the agents, as a card and its runs record it: <c>claude</c>, <c>codex</c>, <c>copilot</c> or <c>mcp</c>.</summary>
     string Tool { get; }
 
+    /// <summary>OpenTelemetry provider for this adapter. Defaults preserve existing runner labels.</summary>
+    string Provider => AgentCli.Provider(Tool);
+
     /// <summary>Run the agent until it ends; returns its exit code (0 when it finished).</summary>
     Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken cancellationToken);
 }
 
+public sealed record MeasurementSupport(bool Tokens, bool Model, bool Cost, bool Tools, bool Turns,
+    bool? ModelBreakdown = null, bool? UsageUpdates = null, bool? ToolOutput = null);
+
 public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
 {
     public static readonly IReadOnlyList<string> Supported = ["claude", "codex", "copilot"];
+
+    /// <summary>Whose models an agent CLI runs, as the GenAI conventions name the provider.</summary>
+    internal static string Provider(string cli) => cli switch
+    {
+        "claude" => "anthropic",
+        "codex" => "openai",
+        "copilot" => "github.copilot",
+        _ => cli,
+    };
+
+    internal static MeasurementSupport? Measurements(string adapter) => adapter switch
+    {
+        "codex" => new(true, false, false, true, true, false, true, true),
+        "claude" => new(true, true, true, true, true, true, true, true),
+        "copilot" => new(true, true, true, true, true, true, false, true),
+        _ => null
+    };
 
     // Wire names describe runner capabilities. They are never executable paths.
     public static bool IsToolId(string? value) => value is { Length: > 0 and <= 64 } &&
@@ -113,7 +136,7 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
     // Filter at the first child process. Python helpers can start agent CLIs of their own.
     // Configuration keys are case insensitive even on hosts with case-sensitive environments.
     internal static string[] PrivateVariables() =>
-        [.. ApiKeyVariables, "KUGG_TOKEN_FILE", "KUGG_LOCAL_SESSION", "Identity__ClientSecret", .. Environment.GetEnvironmentVariables().Keys.Cast<string>()
+        [.. ApiKeyVariables, "KUGG_TOKEN_FILE", "KUGG_LOCAL_SESSION", "KUGG_LOCAL_KEY", "Identity__ClientSecret", .. Environment.GetEnvironmentVariables().Keys.Cast<string>()
             .Where(name => name.StartsWith("OTEL_EXPORTER_OTLP_", StringComparison.OrdinalIgnoreCase)
                 || name.StartsWith("ConnectionStrings__", StringComparison.OrdinalIgnoreCase)
                 || name.StartsWith("ConnectionStrings:", StringComparison.OrdinalIgnoreCase)
@@ -167,7 +190,8 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
             output.Note($"$ {Tool} {arguments}");
             if (restricted && toolArguments.Length == 0)
                 output.Note($"[factory] Warning: {Tool} does not support this skill's tool list. Using the CLI's usual tools.");
-            exit = await runner.RunTailedAsync(Tool, arguments, options.WorkingDirectory, output.Accept, timer.Token, ChildEnvironment(options), PrivateVariables(), Encoding.UTF8);
+            exit = await runner.RunTailedAsync(Tool, arguments, options.WorkingDirectory, output.Accept, timer.Token, ChildEnvironment(options), PrivateVariables(), Encoding.UTF8,
+                measured: usage => run.Resources = usage);
             if (exit == 0 && stream.ResultFailed)
             {
                 output.Note($"[factory] {Tool} reported an error in its final result despite exit code 0.");
@@ -264,6 +288,7 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
                 _stream.Finish(_run);
                 _run.Context = _stream.Trace?.Save(_options.LogBase, _run.Started);
                 _run.Ended = DateTimeOffset.Now;
+                if (_run.DurationMs == null) _run.DurationSource = "measured";
                 _run.DurationMs ??= (long)(_run.Ended.Value - _run.Started).TotalMilliseconds;
             }
             TryFlush(_run.Snapshot(), final: true);

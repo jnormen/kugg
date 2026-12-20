@@ -105,7 +105,7 @@ internal sealed class CardTypeDefinition
             if (field.FillAt == null && field.Writer == null) continue;
             if (field.FillAt == null || !board.Steps.TryGetValue(field.FillAt, out var owner))
                 throw new InvalidDataException($"{path}: {Id}.{field.Id}: unknown step '{field.FillAt}'.");
-            if (!BoardDefinition.IsId(field.Writer!) || !owner.Agents.Any(m => m.Id == field.Writer))
+            if (!BoardDefinition.IsId(field.Writer!) || !owner.Agents.Any(m => m.Id == field.Writer && m.Action == null))
                 throw new InvalidDataException($"Choose an agent in step '{field.FillAt}' for {Id}.{field.Id}.");
         }
     }

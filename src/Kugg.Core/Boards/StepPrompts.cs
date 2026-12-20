@@ -9,7 +9,8 @@ internal static class StepPrompts
     /// <summary><c>{{skill:name}}</c> or <c>{{skill:folder/name}}</c> in a board file: a prompt gets that skill's folder in its place.</summary>
     public static readonly Regex SkillPlaceholder = new(@"\{\{skill:([\w-]+(?:/[\w-]+)?)\}\}");
 
-    public static string AgentInstructions(BoardDefinition definition, StepMember member, ISet<string>? promptFiles = null)
+    public static string AgentInstructions(BoardDefinition definition, StepMember member, ISet<string>? promptFiles = null,
+        Action<string, string, string>? measure = null)
     {
         var supporting = member.SupportingSkills()
             .Select(id => ResolveSkillFile(definition, id).Replace('\\', '/'))
@@ -22,17 +23,27 @@ internal static class StepPrompts
             : "Lead a human decision with the question, choices and recommendation, followed by evidence.";
         if (hasPresentation) promptFiles?.Add("./presentation.md");
         var parts = new List<string>();
+        if (member.AllowedTools.Count > 0)
+            parts.Add($"Limit your work to the declared capabilities ({string.Join(", ", member.AllowedTools)}). " +
+                "Use the report channel for requested outputs. If a necessary check is unavailable, state what evidence is missing.");
         if (member.ColumnInstructions is { } column) parts.Add(Instructions(definition, column, promptFiles: promptFiles).Trim());
         if (member.StepInstructions is { } shared) parts.Add(Instructions(definition, shared, promptFiles: promptFiles).Trim());
         if (member.Skill is { Length: > 0 } primary)
         {
-            var body = SkillInstructions(definition, primary, promptFiles: promptFiles).Trim();
+            var body = SkillInstructions(definition, primary, promptFiles: promptFiles, measure: measure).Trim();
             if (body.Length > 0) parts.Add(body);
         }
         if (member.Instructions.Length > 0)
         {
-            var text = Instructions(definition, member.Instructions, promptFiles: promptFiles);
-            parts.Add((member.InstructionsSkill() == null ? text : SkillProfile.Instructions(text)).Trim());
+            var raw = definition.ReadSource(member.Instructions);
+            promptFiles?.Add(member.Instructions);
+            var text = ExpandSkillPlaceholders(definition, raw, null);
+            if (member.InstructionsSkill() is { } inline)
+            {
+                text = SkillProfile.Instructions(text);
+                measure?.Invoke(inline, raw, text.Trim());
+            }
+            parts.Add(text.Trim());
         }
         var instructions = string.Join("\n\n", parts.Where(p => p.Length > 0));
         return assigned + BoardInstructions(definition, promptFiles: promptFiles) + instructions + "\n\nWorkspace presentation guidelines:\n" + presentation;
@@ -57,13 +68,16 @@ internal static class StepPrompts
     }
 
     /// <summary>The body of a primary skill, with its <c>{{skill:...}}</c> placeholders expanded.</summary>
-    public static string SkillInstructions(BoardDefinition definition, string skillId, ISet<string>? referencedSkills = null, ISet<string>? promptFiles = null)
+    public static string SkillInstructions(BoardDefinition definition, string skillId, ISet<string>? referencedSkills = null, ISet<string>? promptFiles = null,
+        Action<string, string, string>? measure = null)
     {
         var entry = definition.ResolveSkill(skillId)
             ?? throw new InvalidDataException($"{definition.Folder}: Unknown skill '{skillId}'.");
         promptFiles?.Add($"./skills/{skillId}/SKILL.md");
-        var text = SkillProfile.Instructions(BoardDefinition.ReadText(entry.SkillFile));
-        return ExpandSkillPlaceholders(definition, text, referencedSkills);
+        var raw = BoardDefinition.ReadText(entry.SkillFile);
+        var text = ExpandSkillPlaceholders(definition, SkillProfile.Instructions(raw), referencedSkills);
+        measure?.Invoke(skillId, raw, text.Trim());
+        return text;
     }
 
     private static string ExpandSkillPlaceholders(BoardDefinition definition, string text, ISet<string>? referencedSkills) =>

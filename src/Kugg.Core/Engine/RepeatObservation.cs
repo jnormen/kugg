@@ -13,7 +13,9 @@ internal static partial class RepeatObservation
     [GeneratedRegex(@"\AObservation: ([a-zA-Z0-9._:/-]{1,400}) ([0-9a-f]{64})\z")]
     private static partial Regex FirstLine();
 
-    internal static async Task<MemberReport?> TryAsync(MemberTask task, ProcessRunner runner,
+    internal sealed record Observation(MemberReport Report, ScriptUsage Script, Processes.ProcessUsage? Resources);
+
+    internal static async Task<Observation?> TryAsync(MemberTask task, ProcessRunner runner,
         string? directory, CancellationToken token)
     {
         if (string.IsNullOrEmpty(directory) || !Path.IsPathFullyQualified(directory)
@@ -25,15 +27,20 @@ internal static partial class RepeatObservation
         {
             var first = ObservationLine(task, last);
             if (first == null || FirstLine().Match(first) is not { Success: true } match) return null;
-            if (ObserverPython(runner, directory, file, Path.GetDirectoryName(skill)!, task.Job.Worktree)
+            if (ObserverPython(runner, directory, file, Path.GetDirectoryName(skill)!, task.Job.Worktree, out var version)
                 is not { } python) return null;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(40));
+            Processes.ProcessUsage? resources = null;
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var result = await runner.CaptureAsync(python, "-I -B " + file, directory, timeout.Token,
-                new Dictionary<string, string> { ["KUGG_OBSERVE_KEY"] = match.Groups[1].Value }, maxCharsPerStream: 128, unset: AgentCli.PrivateVariables());
+                new Dictionary<string, string> { ["KUGG_OBSERVE_KEY"] = match.Groups[1].Value }, maxCharsPerStream: 128,
+                unset: AgentCli.PrivateVariables(), measured: value => resources = value);
+            var elapsed = (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             if (!result.Succeeded || result.Error.Length != 0 || result.Output.TrimEnd('\r', '\n') != match.Groups[2].Value)
                 return null;
-            return new(task.Member.Id, last.Outcome!, first + "\nUnchanged observation. Repeating the scheduled wait.");
+            return new(new(task.Member.Id, last.Outcome!, first + "\nUnchanged observation. Repeating the scheduled wait."),
+                new("observer", file, 1, 1, 0, 1, elapsed, null, 1, result.Output.Length, version), resources);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
@@ -77,10 +84,11 @@ internal static partial class RepeatObservation
         return reader.ReadLine() is { Length: <= 490 } line ? line : null;
     }
 
-    private static string? ObserverPython(ProcessRunner runner, string directory, string file, string skill, string? worktree)
+    private static string? ObserverPython(ProcessRunner runner, string directory, string file, string skill, string? worktree, out string? version)
     {
+        version = null;
         if (Inside(directory, worktree) || Inside(directory, skill)
-            || !Identical(Path.Combine(directory, file), Path.Combine(skill, file))) return null;
+            || !Identical(Path.Combine(directory, file), Path.Combine(skill, file), out version)) return null;
         var python = runner.Locate("python3");
         if (python == null || !Path.IsPathFullyQualified(python) || Inside(python, worktree)
             || OperatingSystem.IsWindows() && !python.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return null;
@@ -95,12 +103,16 @@ internal static partial class RepeatObservation
             && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 
-    private static bool Identical(string approved, string supplied)
+    private static bool Identical(string approved, string supplied, out string? version)
     {
+        version = null;
         var file = new FileInfo(approved);
         var source = new FileInfo(supplied);
-        return file.Exists && file.Directory?.LinkTarget == null && file.LinkTarget == null && file.Length is > 0 and <= 65536
-            && source.Exists && source.LinkTarget == null && source.Length == file.Length
-            && File.ReadAllBytes(approved).AsSpan().SequenceEqual(File.ReadAllBytes(supplied));
+        if (!(file.Exists && file.Directory?.LinkTarget == null && file.LinkTarget == null && file.Length is > 0 and <= 65536
+            && source.Exists && source.LinkTarget == null && source.Length == file.Length)) return false;
+        var bytes = File.ReadAllBytes(approved);
+        if (!bytes.AsSpan().SequenceEqual(File.ReadAllBytes(supplied))) return false;
+        version = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))[..16];
+        return true;
     }
 }

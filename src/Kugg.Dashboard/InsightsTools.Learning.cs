@@ -31,7 +31,8 @@ internal sealed partial class InsightsTools
             runs.Count(r => StoppedStatuses.Contains(r.Status)), job.Events.Count >= Card.MaxEvents, job.MilestonesTruncated,
             PullRequestInsight.Read([job]), outcomes,
             [.. runs.Select(r => new LearningRun(r.WorkspaceRun?.Visit, r.WorkspaceRun?.Workspace, r.WorkspaceRun?.StepId,
-                r.Step, r.Status, r.Outcome, r.Models, r.Skills, r.KnownCostUsd, r.DurationMs))],
+                r.Step, r.Status, r.Outcome, r.Models, r.Skills, r.KnownCostUsd, r.DurationMs, r.Usage, r.Context, r.Tool, r.RequestedModel, r.ReportedDetails, r.Turns,
+                r.PromptUsage, r.UsageSamples, r.ContextWindow, r.Compactions, r.FirstActivityMs, r.Resources, r.ModelUsage))],
             QualityMetrics.Measure(job), job.QualityEvents);
     }
 
@@ -56,4 +57,7 @@ internal sealed record LearningReport(string Card, string? Type, string Stage, s
 internal sealed record LearningDecision(DateTimeOffset At, string? Board, string? Step, string Outcome, string? Destination,
     string? Comparison);
 internal sealed record LearningRun(int? Visit, string? Board, string? Step, string Member, string Status, string? Outcome,
-    IReadOnlyList<string> Models, IReadOnlyList<string> Skills, decimal? CostUsd, long? DurationMs);
+    IReadOnlyList<string> Models, IReadOnlyList<string> Skills, decimal? CostUsd, long? DurationMs,
+    AttemptUsage Usage, ContextUsage? Context, string? Adapter, string? RequestedModel, TokenDetails? TokenDetails, int? Turns,
+    PromptUsage? PromptUsage, int? UsageSamples, long? ContextWindow, int? Compactions, long? FirstActivityMs, Kugg.Processes.ProcessUsage? Resources,
+    ModelUsage[]? ModelUsage);

@@ -3,19 +3,19 @@
 <p>Enterprise’s <strong>Agents → AI Optimization Review</strong> starts paused on <strong>Personal runner</strong>. In <strong>Edit → Run on</strong>, choose Personal or Team and check the CLI. Check availability in <strong>Runners</strong>. Choose <strong>Run now</strong> and read <strong>History</strong>.</p>
 <details><summary>What does the review measure?</summary><p>The model sees a summary of up to 20 closed cards from the last 30 days. It can propose experiments for code, skills, workflow and context. Check whether repeated reads came before a change or verified it. Compare similar jobs after one change. Look for lower tokens per verified delivery with stable first pass yield and rework. <a href="/guide/wiki/review-workspace-card-metrics">Input, cost and schedule</a></p></details>
 <h2>Optimize one skill</h2>
-<p>Open <strong>Insights → Optimize</strong> or <strong>Agents → Optimize</strong>. Choose the <a href="/guide/wiki/optimize-a-skill">runner with your sessions</a>. Review edits in <strong>History</strong>.</p>
+<p>Open <strong>Insights → Optimize</strong> or <strong>Agents → Optimize</strong>. Choose the <a href="/guide/wiki/optimize-a-skill">runner for the analysis</a>. Review edits in <strong>History</strong>.</p>
 <figure class="control"><a href="/guide/screenshots/insights-tools.png"><img alt="Insights toolbar with Optimize immediately after the period controls" src="/guide/screenshots/insights-tools.png"></a></figure>
 <details><summary>Save an agent or run it now</summary>
 <p>Choose <strong>Save agent</strong> to keep the settings. <strong>Save &amp; run</strong> also starts a run after confirmation. Leave <strong>Set a schedule</strong> unchecked for a one-time run. While saving, both buttons are disabled.</p>
 <figure><a href="/guide/screenshots/agent-save.png"><img alt="Optimize a skill with Save agent and Save &amp; run together and Cancel at the other end of the row" src="/guide/screenshots/agent-save.png"></a></figure></details>
 <details><summary>Use a local dashboard and CLI</summary>
 <ol class="steps">
-<li>Open <strong>Optimize</strong> where the checkout and sessions live. Install SkillOpt if prompted.</li>
+<li>Open <strong>Optimize</strong> and choose a skill. Kugg uses up to 20 matching closed cards from the last 30 days. The provider can receive instructions, metrics, ratings and suggested improvements. Review the diff before applying.</li>
 <li>Choose a skill and, if asked, a repository. Select <strong>Copy prompt</strong> and paste it into your agent CLI. Review data and cost before confirming.</li>
 <li>Read the reply or open <strong>Agents → History</strong>.</li>
 </ol>
 <figure><a href="/guide/screenshots/optimize.png"><img alt="Optimize a skill with workflow/spec selected and Copy prompt below the generated prompt" src="/guide/screenshots/optimize.png"></a></figure></details>
-<p class="note">SkillOpt samples up to five sessions from the last 72 hours and up to four tasks. The provider may receive excerpts, project context and instructions. Charges can exceed board limits.</p>
+<p class="note">For optional CLI analysis, install SkillOpt on the execution host. SkillOpt samples up to five sessions from the last 72 hours and up to four tasks. The provider may receive excerpts, project context and instructions. Charges can exceed board limits.</p>
 <h2>What did the run find?</h2>
 <p><code>Score 0.620 → 0.780</code> shows a gain on this sample. Check new jobs before drawing conclusions.</p>
 <details><summary>Review the proposed edits</summary>
@@ -26,7 +26,7 @@
 <p><strong>No validated improvement</strong> means the candidate did not pass the comparison. Read the reason and keep the original. Repeating the run can charge for the same sessions.</p></details>
 <details><summary>Apply, verify or undo</summary>
 <p><strong>Apply to this workspace</strong> updates the workspace copy. Its permissions header, global skill and other workspaces stay intact. Check any template warning before applying.</p>
-<p>Try a new job with the missed case and another that previously passed. <a href="/guide/wiki/evaluate-jobs">Evaluate both</a> and compare rework and cost. Use <strong>Undo</strong> in History if quality falls. Kugg blocks an overwrite if the instructions changed. Review those edits and rerun before applying a fresh proposal.</p></details>
+<p>Try a new job with the missed case and another that previously passed. <a href="/guide/wiki/evaluate-jobs">Evaluate both</a> and compare rework and cost. Use <strong>Undo</strong> in History or <strong>Agents → Skill versions</strong> if quality falls. Versions survive agent deletion. Kugg blocks an overwrite if the instructions changed. Review those edits and rerun before applying a fresh proposal.</p></details>
 <details><summary>Start from Skills or schedule runs</summary>
-<p><strong>Skills → Quality → Optimize</strong> opens an agent form for the selected skill. Select the workspace copy if it overrides a global skill. Board copies are ineligible. Choose the repository, session source, CLI and model. <strong>Save &amp; run</strong> asks for confirmation. <strong>Save agent</strong> stores the settings. Scheduled runs also leave proposals for review.</p></details>
+<p><strong>Skills → Quality → Optimize</strong> opens an agent form for the selected skill. Select the workspace copy if it overrides a global skill. Board copies are ineligible. Choose evidence, CLI and model. Only SkillOpt needs the repository and session source. <strong>Save &amp; run</strong> asks for confirmation. <strong>Save agent</strong> stores the settings. Scheduled runs also leave proposals for review.</p></details>
 <p class="more"><a href="/guide/wiki/optimize-a-skill">Installation, scope and template updates</a></p>

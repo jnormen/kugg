@@ -87,7 +87,9 @@ internal sealed partial class BoardReadme
         if (step.Disabled) _doc.AppendLine($"Switched off: nothing runs here, and a card follows {Text(step.SkipOutcome)}.").AppendLine();
         if (!step.Disabled) _doc.AppendLine($"Repository · {step.Repository}").AppendLine();
         if (step.Instructions is { } shared) _doc.AppendLine($"Shared instructions: {Text(shared)}").AppendLine();
-        if (step.Agents.Count > 0) _doc.AppendLine($"Agents ({step.Execution})").AppendLine();
+        if (step.Publication != null) _doc.AppendLine($"Branch publication · {step.Publication}").AppendLine();
+        if (step.Inputs.Count > 0) _doc.AppendLine($"Inputs · {Text(string.Join(", ", step.Inputs))}").AppendLine();
+        if (step.Agents.Count > 0) _doc.AppendLine(step.Agents[0].Action == null ? $"Agents ({step.Execution})" : "Runner action").AppendLine();
         foreach (var agent in step.Agents) _doc.AppendLine(AgentLine(step, agent));
         _doc.AppendLine().AppendLine("Routes").AppendLine();
         foreach (var route in step.Routes) _doc.AppendLine(RouteLine(route));
@@ -97,6 +99,8 @@ internal sealed partial class BoardReadme
     /// <summary>One agent: its ID, primary skill/instructions, models and supporting skills.</summary>
     private static string AgentLine(StepDefinition step, StepMember agent)
     {
+        var output = agent.Output == null ? "" : $" · result {Text(agent.Output)} ({agent.Format ?? "text"})";
+        if (agent.Action is { } action) return $"- {Text(agent.Id)} · {Text(action)}{output}";
         var who = string.Join(" · ", new[]
         {
             agent.Skill is { } skill ? $"skill {skill}{(agent.Access is { } access ? $" ({access})" : "")}" : null,
@@ -105,7 +109,7 @@ internal sealed partial class BoardReadme
         var models = agent.Models.Count > 0 ? agent.Models : step.Models;
         var model = $" · model: {(models.Count > 0 ? Text(string.Join(" → ", models)) : "inherited from the job")}";
         var skills = agent.SupportingSkills().ToList();
-        return $"- {Text(agent.Id)}{(who.Length > 0 ? $" · {who}" : "")}{model}" + (skills.Count > 0 ? $" · skills: {Text(string.Join(", ", skills))}" : "");
+        return $"- {Text(agent.Id)}{(who.Length > 0 ? $" · {who}" : "")}{model}{output}" + (skills.Count > 0 ? $" · skills: {Text(string.Join(", ", skills))}" : "");
     }
 
     /// <summary>One route: its outcome and destination, its condition and its approval.</summary>

@@ -167,26 +167,17 @@ public static class KuggTelemetry
     /// <summary>The span of one agent of a step, over every attempt it takes to deliver. The agent's
     /// CLI is a program of its own that calls its provider, so this is a client span, named and
     /// tagged as OpenTelemetry's GenAI conventions name an agent invocation.</summary>
-    internal static Activity? StartAgent(string step, string agent, string cli)
+    internal static Activity? StartAgent(string step, string agent, string cli, string provider)
     {
         var activity = Source.StartActivity($"invoke_agent {agent}", ActivityKind.Client);
         activity?.SetTag("gen_ai.operation.name", "invoke_agent");
-        activity?.SetTag("gen_ai.provider.name", Provider(cli));
+        activity?.SetTag("gen_ai.provider.name", Label(provider));
         activity?.SetTag("gen_ai.agent.name", agent);
         activity?.SetTag("kugg.step", step);
         activity?.SetTag("kugg.agent", agent);
         activity?.SetTag("kugg.agent.cli", cli);
         return activity;
     }
-
-    /// <summary>Whose models an agent CLI runs, as the GenAI conventions name the provider.</summary>
-    internal static string Provider(string cli) => cli switch
-    {
-        "claude" => "anthropic",
-        "codex" => "openai",
-        "copilot" => "github.copilot",
-        _ => cli,
-    };
 
     /// <summary>Count one attempt of an agent when it ends, however it ends: its time, tokens and
     /// cost were spent also when it failed, ran out of time or gave way to another model. The
@@ -218,6 +209,13 @@ public static class KuggTelemetry
         {
             attempt["gen_ai.usage.input_tokens"] = run.PromptTokens;
             attempt["gen_ai.usage.output_tokens"] = run.OutputTokens;
+        }
+        if (run.Context?.Activity is { } tools)
+        {
+            attempt["kugg.tool.calls"] = tools.Calls;
+            attempt["kugg.tool.results"] = tools.Results;
+            attempt["kugg.tool.failures"] = tools.Failures;
+            attempt["kugg.tool.scripts"] = tools.Scripts;
         }
         activity.AddEvent(new("kugg.agent.attempt", tags: attempt));
     }

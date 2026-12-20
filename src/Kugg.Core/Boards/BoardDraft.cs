@@ -12,7 +12,7 @@ namespace Kugg.Boards;
 internal sealed record BoardModel(string Id, string Name, string Start, int MaxVisits, decimal? MaxCostUsd,
     List<BoardColumn> Columns, List<BoardStep> Steps, Dictionary<string, string> Texts, string? Instructions = null,
     Dictionary<string, CardTypeDefinition>? CardTypes = null, string? ResumeAfterQuestion = null, string? QuestionColumn = null, string? Color = null,
-    List<string>? RemovedInstructions = null);
+    List<string>? RemovedInstructions = null, List<string>? SuccessfulStates = null, string? SyncCheckoutOn = null);
 
 /// <summary>A step and the board-relative file it lives in. A new step has no file yet.</summary>
 internal sealed record BoardStep(string? File, StepDefinition Step);
@@ -167,7 +167,7 @@ internal sealed class BoardDraft(string repo, string key)
         var columns = BoardDefinition.ReadColumns(manifest, path => model.Columns.FirstOrDefault(c => c.File == path)
             ?? throw new InvalidDataException($"Unknown column file '{path}'. Add the column in the Board view."));
         foreach (var column in columns.Where(c => c.File == null)) ColumnStepIds(column, files);
-        return model with { Id = manifest.Id, Name = manifest.Name, Start = manifest.Start, MaxVisits = manifest.MaxVisits, MaxCostUsd = manifest.MaxCostUsd, Instructions = manifest.Instructions, ResumeAfterQuestion = manifest.ResumeAfterQuestion, QuestionColumn = manifest.QuestionColumn, Color = manifest.Color, Columns = columns };
+        return model with { Id = manifest.Id, Name = manifest.Name, Start = manifest.Start, MaxVisits = manifest.MaxVisits, MaxCostUsd = manifest.MaxCostUsd, Instructions = manifest.Instructions, ResumeAfterQuestion = manifest.ResumeAfterQuestion, QuestionColumn = manifest.QuestionColumn, Color = manifest.Color, SuccessfulStates = manifest.SuccessfulStates, SyncCheckoutOn = manifest.SyncCheckoutOn, Columns = columns };
     }
 
     private static void ColumnStepIds(BoardColumn column, Dictionary<string, string> files)
@@ -180,6 +180,16 @@ internal sealed class BoardDraft(string repo, string key)
     private static BoardModel WithStep(BoardModel model, string id, StepDefinition step)
     {
         var steps = model.Steps.Select(entry => entry.Step.Id == id ? entry with { Step = step } : entry).ToList();
+        var previous = model.Steps.Single(entry => entry.Step.Id == id).Step;
+        var renamed = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var member in step.Agents.Where(m => m?.Output != null))
+        {
+            var old = previous.Agents.Find(m => m.Id == member.Id && (m.Id != "" || m.Skill == member.Skill));
+            if (old?.Output is { } name && name != member.Output) renamed["result:" + name] = "result:" + member.Output;
+        }
+        if (renamed.Count > 0)
+            foreach (var entry in steps.Where(e => e.Step != step))
+                entry.Step.Inputs = [.. entry.Step.Inputs.Select(key => renamed.GetValueOrDefault(key, key))];
         if (step.Id == id) return model with { Steps = steps };
         RenameStep(model, steps, id, step.Id);
         if (model.ResumeAfterQuestion == id) model = model with { ResumeAfterQuestion = step.Id };
@@ -198,6 +208,7 @@ internal sealed class BoardDraft(string repo, string key)
         }
         foreach (var type in model.CardTypes?.Values.AsEnumerable() ?? [])
             foreach (var field in type.Fields.Where(f => f.FillAt == from)) field.FillAt = to;
+        foreach (var entry in steps) entry.Step.Inputs = [.. entry.Step.Inputs.Select(id => id == from ? to : id)];
         foreach (var entry in steps.Where(e => e.Step.ResumeAfterQuestion == from)) entry.Step.ResumeAfterQuestion = to;
     }
 
@@ -236,7 +247,7 @@ internal sealed class BoardDraft(string repo, string key)
         {
             var work = new StepDefinition
             {
-                Id = "work", Name = "Work", Agents = [new StepMember { Id = "worker", Instructions = "./instructions/work-task.md" }],
+                Id = "work", Name = "Work", Repository = StepDefinition.RepositoryNone, Agents = [new StepMember { Id = "worker", Instructions = "./instructions/work-task.md" }],
                 Routes = [new RouteDefinition { Outcome = BoardDefinition.Completed, To = "done" }],
             };
             List<BoardColumn> columns =
@@ -504,7 +515,7 @@ internal sealed class BoardDraft(string repo, string key)
         var types = CardTypeDefinition.Files(folder).ToDictionary(path => Path.GetFileNameWithoutExtension(path),
             path => BoardDefinition.Parse<CardTypeDefinition>(folder, path, Text(path)), StringComparer.Ordinal);
         var model = new BoardModel(manifest.Id, manifest.Name, manifest.Start, manifest.MaxVisits, manifest.MaxCostUsd, columns, steps,
-            TaskTexts(folder, steps, columns, manifest.Instructions), manifest.Instructions, types, manifest.ResumeAfterQuestion, manifest.QuestionColumn, manifest.Color);
+            TaskTexts(folder, steps, columns, manifest.Instructions), manifest.Instructions, types, manifest.ResumeAfterQuestion, manifest.QuestionColumn, manifest.Color, SuccessfulStates: manifest.SuccessfulStates, SyncCheckoutOn: manifest.SyncCheckoutOn);
         var paths = steps.DistinctBy(s => s.Step.Id).ToDictionary(s => s.Step.Id, s => s.File ?? "", StringComparer.Ordinal);
         return new(model, BoardYamlWriter.Board(model, column => column.Steps.Select(id => paths[id])), columnYaml, stepYaml, originals);
     }

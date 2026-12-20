@@ -1,7 +1,7 @@
-<p class="lead">Members use skills and report outcomes that determine the next step.</p>
+<p class="lead">Agents follow instructions or skills. Actions run fixed tasks. Routes choose the next step.</p>
 <ol class="journey" aria-label="Flow">
   <li><i data-icon="story"></i><strong>Card</strong><span>Request and evidence</span></li>
-  <li><i data-icon="bot"></i><strong>Member</strong><span>Agent and skill</span></li>
+  <li><i data-icon="bot"></i><strong>Member</strong><span>Agent or action</span></li>
   <li><i data-icon="gate"></i><strong>Outcome</strong><span>Report a result</span></li>
   <li><i data-icon="decision"></i><strong>Route</strong><span>Pick the next step</span></li>
 </ol>
@@ -20,11 +20,14 @@
 <p>Start <code>/factory</code> in a matching checkout to carry its repository and branch across steps and boards. Run <code>kugg checkout</code> from your project to check the selection. A local repository without a remote uses its Git root. If your personal runner lacks that checkout, run <code>kugg checkout --register</code> there. Outside Git, the first enabled step requiring a repository asks you to choose one. On the card, choose an attached repository or use <strong>Add repository</strong> if none are listed. Send the answer to resume. <a href="/guide/wiki/yaml">See the Step YAML</a>.</p></details>
 <details><summary>What if Codex loses its connection?</summary>
 <p>A routing failure before work starts can retry once on the same model. If the card fails, check your network and sign-in, review any unfinished files and choose <strong>Resume</strong> on the same card. Keep the existing work unless you intend to discard it.</p></details>
-<h2>Create a review step</h2>
+<details><summary>Pass a result to the next step</summary>
+<p>Give the source a <strong>Result name</strong>. In the next step, select it under <strong>Use result from</strong>. Connect the route separately. Choose <strong>Combine reports</strong> to gather results without a model call. To pause for a person, check <strong>Ask me before it moves on</strong> on the route.</p>
+<p><a href="/guide/wiki/build-your-first-board-without-git">Build a report without Git</a> · <a href="/guide/wiki/github-factory">Open or reuse a GitHub PR</a></p></details>
+<details><summary>Create a review step</summary>
 <ol class="steps">
-<li>In Review, select <strong>Add step</strong>. Set its ID and name.</li>
-<li>Add a member and choose a model and skill, such as <a href="/guide/wiki/skill/review/code-health">Change health</a>.</li>
+<li>In Review, select <strong>Add step</strong>. Choose <strong>Agent</strong> and set its ID and name.</li>
+<li>Choose a model and skill for the member, such as <a href="/guide/wiki/skill/review/code-health">Change health</a>.</li>
 <li>Choose parallel or sequential work and set <a href="/guide/wiki/routes">routes</a> for outcomes and disagreements.</li>
 <li>Try outcomes with <strong>Test a card</strong>.</li>
-</ol>
+</ol></details>
 <p class="more"><a href="/guide/wiki/one-entry-under-agents">Member fields</a> · <a href="/guide/wiki/choose-models-and-control-execution-order">Models and order</a> · <a href="/guide/wiki/assign-skills-and-edit-their-source">Edit a skill</a></p>

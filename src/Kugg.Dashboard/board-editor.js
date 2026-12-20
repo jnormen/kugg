@@ -424,7 +424,7 @@ function cardTypeForm() {
 function cardFieldForm(type, f) {
   const shell = f.id === 'title', index = type.fields.indexOf(f)
   const selected = f.fillAt || '', writer = f.writer || ''
-  const agentsOf = step => step?.agents || []
+  const agentsOf = step => step?.agents.filter(m => !m.action) || []
   const agents = agentsOf(findStep(selected)?.step)
   const assign = (step, agent) => {
     f.fillAt = step || null
@@ -657,6 +657,10 @@ function stepCard(id, column, bad) {
   if (!step) return `<div class="card tone-stop">Missing step ${esc(id)}</div>`
   const now = editor.test && !editor.test.pending && editor.test.stage === id
   const members = step.agents.map(member => `<span class="member" title="${esc(memberLabel(member))}">${configuredIcon(memberIcon(member))}</span>`).join('')
+  const outputs = step.agents.map(m => m.output).filter(Boolean)
+  const inputs = (step.inputs || []).map(k => k.startsWith('result:') ? k.slice(7) : findStep(k)?.step.name || k)
+  const summary = (label, names) => names.length
+    ? `<span class="be-handoff"><small>${label}</small><span>${esc(names.join(', '))}</span></span>` : ''
   const start = id === editor.model.start
   // The badge is neutral: on the board its colour says what kind of card it is.
   const membersRun = step.agents.length > 1 ? (step.execution === 'sequential' ? 'in turn' : 'together') : ''
@@ -665,7 +669,8 @@ function stepCard(id, column, bad) {
     <span class="c-head"><span class="c-type">${configuredIcon(stepIconOf(step, column))}${start ? 'Start' : 'Step'}</span><span class="c-id">${esc(id)}</span>
       <span class="c-state">${step.disabled ? 'off' : membersRun}</span></span>
     <span class="c-title">${esc(step.name || id)}</span>
-    <span class="c-crew"><small>${step.agents.length === 1 ? '1 member' : step.agents.length + ' members'}</small>${members || '<i>add a member</i>'}</span>
+    <span class="c-crew"><small>${!step.agents.length ? '' : actionFor(step) ? esc(actionFor(step).name) : step.agents.length === 1 ? '1 member' : step.agents.length + ' members'}</small>${actionFor(step) ? '' : members || '<i>choose work</i>'}</span>
+    ${summary('Uses', inputs)}${summary('Returns', outputs)}
     <ul class="be-routes">${step.routes.map(routeLine).join('') || '<li><i>no routes yet</i></li>'}</ul></button>`
 }
 
@@ -685,7 +690,7 @@ function memberLabel(member) {
   return member.skill && member.skill !== id ? `${id} · ${member.skill}` : id
 }
 const skillDetail = member => (editor.choices?.skillDetails || []).find(s => member.skill ? s.id === member.skill || s.alias === member.skill : member.instructions?.replaceAll('\\', '/') === `./skills/${s.id}/SKILL.md`)
-const memberIcon = member => member.icon || skillDetail(member)?.icon || 'reviewer'
+const memberIcon = member => member.icon || (member.action ? 'trigger' : skillDetail(member)?.icon) || 'reviewer'
 function destinationName(to) {
   if (!to) return 'nowhere yet'
   if (findStep(to)) return editor.model.name + ' / ' + stepName(to)
@@ -789,7 +794,7 @@ function drawTestBar() {
   else if (test.problem) html += `<span>${esc(test.problem)}</span>`
   else if (step) html += `<span>in <b>${esc(step.name)}</b>: choose the outcome its members return</span>
     ${step.routes.map(route => choice(route.outcome, route.when || '', 'primary')).join('')}
-    ${step.agents.length && !step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? choice('ASK', 'Pause for an answer, then follow the configured resume step.') : ''}`
+    ${step.agents.some(a => !a.action) && !step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? choice('ASK', 'Pause for an answer, then follow the configured resume step.') : ''}`
   else html += `<span>${test.stage.startsWith('workspace/') ? 'Handed over to ' + esc(destinationName(test.stage)) : 'Finished in <b>' + esc(test.stage) + '</b>'}.</span>`
   const auto = stepsOf(editor.model).some(s => s.routes.some(r => r.approval?.mode === 'unless-auto'))
   html += `<span class="be-test-end">${auto ? `<label class="be-check"><input type="checkbox" data-test-auto ${test.automatic ? 'checked' : ''}> Run as with --auto</label>` : ''}
@@ -948,11 +953,13 @@ function drawInspector() {
   }
   const {kind, id} = editor.selection
   const step = kind === 'step' && findStep(id)?.step, column = kind === 'column' && editor.model.columns[id]
+  const expanded = aside.dataset.shown === shown && host.querySelector('.be-agent-options[open]')
   const html = column ? columnForm(id) : step ? stepForm(step) : boardForm()
   const crumbs = [`<button type="button" data-sel="board">${esc(editor.model.name)}</button>`]
   if (step) crumbs.push(`<span>${esc(editor.model.columns.find(c => c.steps.includes(step.id))?.name || '')}</span>`)
   host.innerHTML = (kind === 'board' ? '' : `<nav class="be-crumbs" aria-label="Where you are">${crumbs.join('<i>›</i>')}</nav>`)
     + html.replace('<h2>', '<h2 tabindex="-1">')
+  if (expanded) host.querySelector('.be-agent-options')?.setAttribute('open', '')
   const heading = host.querySelector('.be-title')
   if (heading) {
     const sticky = document.createElement('div')
@@ -983,6 +990,11 @@ function boardForm() {
     <div class="be-row">${field('Ask you after (step visits)', model.maxVisits, v => { model.maxVisits = Number(v) || 0 }, {type: 'number', hint: 'Stops a card that goes round.'})}
       ${field('Enable cost limit', model.maxCostUsd != null, on => { model.maxCostUsd = on ? 0 : null }, {type: 'checkbox', hint: 'Pause before the next step if spending reaches the limit or a cost is unknown.'})}</div>
     ${model.maxCostUsd == null ? '' : field('Cost limit (USD)', model.maxCostUsd || '', v => { model.maxCostUsd = Number(v) }, {type: 'number', placeholder: 'Enter a positive amount'})}
+    ${field('Additional successful states', (model.successfulStates || []).join(', '), v => {
+      model.successfulStates = v.split(',').map(s=>s.trim()).filter(Boolean)
+    }, {hint:'Comma-separated IDs. Assign each to a state column, then route to it. Remove the ID and its column entry to stop using it.'})}
+    ${field('Sync personal checkout', model.syncCheckoutOn || '', v => { model.syncCheckoutOn = orNull(v) },
+      {options:[['','Use repository setting'],['none','Never'],...declaredStates().filter(s=>!['needs-human','rejected','stopped','failed','none'].includes(s)).map(s=>[s,'On '+s])]})}
     <h3 class="be-h">How a change reaches cards</h3>
     <ul class="be-notes"><li>Select a column or a step on the board to edit it. Every change is kept as a draft and checked by the rules the engine uses.</li>
       <li>Click the space between columns for board settings. <b>YAML</b> opens the selected board, column or step.</li>
@@ -1038,7 +1050,7 @@ async function openSelectionYaml() {
 
 function columnForm(index) {
   const columns = editor.model.columns, column = columns[index]
-  const states = pickList('States', 'State', editor.choices.states, column.states, list => { column.states = list })
+  const states = pickList('States', 'State', [...new Set([...editor.choices.states,...(editor.model.successfulStates||[])])], column.states, list => { column.states = list })
   const move = by => () => { columns.splice(index + by, 0, ...columns.splice(index, 1)); editor.selection = {kind: 'column', id: index + by}; changed({inspector: true}) }
   return `<div class="be-title"><h2>${esc(column.name || 'Column')} <small>column</small></h2><span class="be-order">${index > 0 ? act('', move(-1), {symbol: 'left', title: 'Move column left'}) : ''}${index < columns.length - 1 ? act('', move(1), {symbol: 'right', title: 'Move column right'}) : ''}${act('', () => deleteColumn(index), {symbol: 'trash', tone: 'quiet', title: 'Delete column'})}</span></div>
     ${column.file ? act(column.file.slice(2), openSelectionYaml, {tone: 'quiet', title: 'Edit this column’s YAML'}) : ''}
@@ -1099,40 +1111,197 @@ async function deleteColumn(index) {
   changed({inspector: true})
 }
 
+const actionFor = step => step.agents[0]?.action && editor.choices?.actions?.find(a => a.id === step.agents[0].action)
+
+const canChooseWork = step => !step.agents.length && step.routes.length === 1 &&
+  step.routes[0].outcome === 'completed' && !step.instructions && !step.models.length && !step.effort
+
+function workChoice(step) {
+  const action = actionFor(step)
+  if (action) return `<h3 class="be-h">Runner action</h3><div class="be-card-head be-result"><b>${esc(action.name)}</b>${act('Remove action', async () => {
+    if (!await confirmAction({title: 'Remove action?', icon: 'trash', yes: 'Remove action', no: 'Cancel',
+      html: '<p>The step keeps its inputs and route and returns to the card folder. Choose new work before publishing.</p>'})) return
+    step.agents = []
+    step.repository = 'none'
+    step.publication = null
+    changed({inspector: true})
+  }, {tone: 'quiet'})}</div><p class="metric-note">${esc(action.description)}</p>`
+  if (step.agents.length) return ''
+  if (!canChooseWork(step))
+    return '<p class="metric-note">Runner actions need one completed route and no agent instructions or models.</p>'
+  function choice(name, description, icon, select) {
+    const n = formActions.push(select) - 1
+    return `<button type="button" class="be-work-pick" data-a="${n}" aria-label="${esc(name)}">
+      ${configuredIcon(icon)}<span><b>${esc(name)}</b><small>${esc(description)}</small></span>${actionIcon('right')}</button>`
+  }
+  const agent = choice('Agent', 'Write a task or choose a skill. The agent can make decisions.', 'bot', () => {
+    const path = uniqueTaskFile(step.id)
+    editor.model.texts[path] = ''
+    step.agents.push({id: 'worker', instructions: path, skills: [], models: []})
+    changed({inspector: true})
+  })
+  const actions = editor.choices.actions.map(a => choice(a.name, a.summary, 'trigger', () => {
+    const names = stepsOf(editor.model).flatMap(s => s.agents.map(m => m.output))
+    const output = uniqueId(a.defaultOutput, names)
+    step.agents = [{id: 'result', action: a.id, output, format: a.format, skills: [], models: [], instructions: ''}]
+    step.repository = a.repository
+    step.publication = a.publication
+    step.retainBranch = true
+    changed({inspector: true})
+  })).join('')
+  return `<h3 class="be-h">What should this step do?</h3><div class="be-work-list">${agent}${actions}</div>
+    <p class="metric-note">For a human decision, choose “Ask me before it moves on” on the route that needs approval.</p>`
+}
+
+const resultKey = name => 'result:' + name
+
+function resultField(member, action) {
+  function rename(value) {
+    const old = member.output, next = orNull(value.trim())
+    if (old && next && old !== next) {
+      for (const step of stepsOf(editor.model))
+        step.inputs = (step.inputs || []).map(k => k === resultKey(old) ? resultKey(next) : k)
+    }
+    member.output = next
+    if (!next) member.format = null
+    if (next && action) member.format = action.format
+  }
+  const format = member.output && !action ? field('Result format', member.format || 'text',
+    v => { member.format = v }, {options: [['text','Report'], ['object','JSON object']]}) : ''
+  return `<div class="be-row">${field('Result name', member.output || '', rename, {commit: true,
+    placeholder: 'Optional', hint: 'Use this name in later steps.'})}${format}</div>`
+}
+
+function resultInputs(step, action) {
+  const inputs = step.inputs || []
+  const sources = stepsOf(editor.model).filter(s => s !== step)
+  const choices = sources.flatMap(source => {
+    const named = source.agents.filter(m => m.output).map(m => ({
+      key: resultKey(m.output), name: m.output, source, label: m.output + ' · ' + source.name
+    }))
+    return [...named, {key: source.id, name: source.name || source.id, source,
+      label: 'All reports · ' + source.name + ' (' + source.id + ')'}]
+  })
+  const free = choices.filter(c => !c.source.disabled && !inputs.includes(c.key) &&
+    !inputs.includes(c.source.id) && (c.key !== c.source.id || !c.source.agents.some(m => m.output && inputs.includes(resultKey(m.output)))))
+  if (!inputs.length && !free.length && !action?.requiresInputs) return ''
+  const selected = inputs.map((key, i) => {
+    const item = choices.find(c => c.key === key)
+    const name = item?.name || key
+    const remove = async () => {
+      if (!await confirmAction({title: 'Remove this input?', icon: 'trash', yes: 'Remove input', no: 'Cancel',
+        html: `<p>This step will no longer require <b>${esc(name)}</b>. Saved reports stay on the card.</p>`})) return
+      inputs.splice(i, 1)
+      changed({inspector: true})
+    }
+    return `<div class="be-card-head be-result"><b>${esc(name)}</b><span class="metric-note">${!item || item.source.disabled ? 'Unavailable' : esc(item.source.id === key ? 'All reports' : item.source.name)}</span>
+      ${act('Remove', remove, {tone: 'quiet', title: 'Remove input ' + name})}</div>`
+  }).join('')
+  const hint = inputs.length ? 'Uses the latest results. A missing result stops this step.'
+    : action?.requiresInputs ? 'Select at least one result. Run its step first.'
+    : action ? 'Optional. Require a saved result before running this action.'
+    : 'Optional. Selected results replace the usual summary and recent reports.'
+  const picker = free.length ? field('Use result from', '', key => { if (key) step.inputs = [...inputs, key] },
+    {options: [['', 'Choose a result'], ...free.map(c => [c.key, c.label])], hint})
+    : `<p class="metric-note">${esc(hint)}</p>`
+  return '<h3 class="be-h">Inputs</h3>' + selected + picker + connection(step, choices)
+}
+
+// Binding a result alone never reroutes a card. Offer a shortcut only for a simple end of a path.
+function connection(step, choices) {
+  const sources = [...new Set(choices.filter(c => step.inputs?.includes(c.key)).map(c => c.source))]
+  if (sources.length !== 1 || sources[0].disabled) return ''
+  const from = sources[0], route = from.routes[0]
+  if (from.routes.some(r => r.to === step.id)) {
+    const canEnd = from.routes.length === 1 && route.outcome === 'completed' && !route.approval &&
+      !route.measurement && !route.delaySeconds && declaredStates().includes('done')
+    const disconnect = async () => {
+      if (!await confirmAction({title: 'Disconnect this route?', icon: 'trash', yes: 'Disconnect', no: 'Cancel',
+        html: `<p>After <b>${esc(from.name)}</b> the job will end in Done. Both steps and their inputs stay in the draft.</p>`})) return
+      route.to = 'done'
+      changed({inspector:true})
+    }
+    return `<div class="be-connected">${configuredIcon('done')}<span>Connected from ${esc(from.name)}</span>
+      ${canEnd ? act('Disconnect', disconnect, {title:'Disconnect from ' + from.name, tone:'quiet'}) : ''}</div>`
+  }
+  if (from.routes.length !== 1 || route.outcome !== 'completed' || route.to !== 'done' ||
+      route.approval || route.measurement || route.delaySeconds || step.id === editor.model.start ||
+      stepsOf(editor.model).some(other => other.routes.some(r => r.to === step.id))) return ''
+  return `<div class="be-connect">
+    <p>${esc(from.name)} currently ends the job. Continue here instead?</p>
+    ${act('Connect from ' + from.name, () => { route.to = step.id; changed({inspector:true}) }, {symbol:'right'})}
+  </div>`
+}
+
+function repositoryField(step) {
+  return `${field('Repository', step.repository, v => { step.repository = v; if (v === 'none') step.publication = null }, {
+    options: [['none', 'None · card folder'], ['optional', 'Optional · use Git when attached'], ['required', 'Required · ask if missing']],
+    hint: step.repository === 'none' ? 'Work in the card folder. Files stay with the card.'
+      : step.repository === 'required' ? 'Ask for a repository when none is attached.' : 'Work in the card folder if no repository is attached.'})}
+    ${step.repository === 'none' ? '' : `
+    ${field('Branch publication', step.publication || '', v => { step.publication = orNull(v) }, {
+      options: [['', 'Follow the runner'], ['local', 'Keep local'], ['origin', 'Publish commits to origin']],
+      hint: step.publication === 'local' ? 'Requires a checkout without an origin. Stops before work if origin is configured.'
+        : step.publication === 'origin' ? 'Requires a publishing runner and an origin. Only committed changes are published.'
+        : 'A queued runner publishes commits when origin is configured. Direct execution stays local.'})}
+    ${field('Queue by target branch', !!step.exclusiveTarget, on => { step.exclusiveTarget = on }, {type: 'checkbox', hint: 'One turn per repository and base branch across boards. Consecutive queued steps keep priority until a delay, a question or a handoff.'})}
+    ${field('Keep published branch', step.retainBranch !== false, on => { step.retainBranch = on }, {type: 'checkbox', hint: 'On by default. Once a step keeps the remote branch, later steps cannot allow deletion. Turn off only for disposable branches.'})}
+    `}`
+}
+
+function taskEditor(step) {
+  if (step.agents.length !== 1 || step.instructions) return ''
+  const member = step.agents[0], path = member.instructions
+  if (member.action || member.skill || !path?.startsWith('./instructions/')) return ''
+  const texts = editor.model.texts, content = texts[path] ?? editor.choices.taskTexts[path]
+  if (content === undefined) return ''
+  return field('Task instructions', content, v => { texts[path] = v }, {
+    rows: 4, placeholder: 'What should the agent do and deliver?'})
+}
+
+function agentSettings(step, simple) {
+  return `${step.agents.length > 1 ? field('Members run', step.execution, v => { step.execution = v }, {options: [['parallel', 'together'], ['sequential', 'one after another, in the order below']]}) : ''}
+    ${field('Default models for this step', step.models.join(', '), v => { step.models = csv(v) }, {mono: true, placeholder: 'Use the card’s starting model', hint: 'Agents inherit this list unless they set their own. First model, then fallbacks in order.'})}
+    ${step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? '<p class="metric-note">The explicit ASK route handles questions for this step.</p>' : resumeField(step)}
+    ${taskField(step, 'Shared step instructions', step.id + '-shared', 'Read by every member in this step.')}
+    <h3 class="be-h">Members <small>skills and subagents that do the work</small></h3>
+    ${step.agents.map((member, i) => memberForm(step, member, i, simple)).join('') || '<p class="metric-note">Add a member to work from a skill or instructions.</p>'}
+    <div class="be-actions">${act('Member', () => addMember(step), {symbol: 'plus'})}</div>`
+}
+
 function stepForm(step) {
+  const action = actionFor(step), task = taskEditor(step)
   const model = editor.model, column = model.columns.find(c => c.steps.includes(step.id)) || model.columns[0], position = column.steps.indexOf(step.id)
   const stepColumns = model.columns.map((c, i) => [i, c]).filter(([, c]) => !c.states.length)
   const move = by => () => { column.steps.splice(position + by, 0, ...column.steps.splice(position, 1)); changed({inspector: true}) }
   return `<div class="be-title"><h2>${esc(step.name || step.id)} <small>step</small></h2><span class="be-order">${position > 0 ? act('', move(-1), {symbol: 'up', title: 'Move up in its column'}) : ''}${position < column.steps.length - 1 ? act('', move(1), {symbol: 'down', title: 'Move down in its column'}) : ''}${act('', () => deleteStep(step), {symbol: 'trash', tone: 'quiet', title: 'Delete step'})}</span></div>
     <div class="be-row">${field('Name', step.name, v => { step.name = v })}
-      ${field('ID', step.id, (v, input) => renameStep(step, v, input), {mono: true, commit: true, hint: 'Routes lead to this ID.'})}</div>
-    ${field('Members run', step.execution, v => { step.execution = v }, {options: [['parallel', 'together'], ['sequential', 'one after another, in the order below']]})}
-    ${field('Run this step', !step.disabled, on => { step.disabled = !on; changed({inspector: true}) }, {type: 'checkbox', hint: 'Uncheck to switch the step off. Its members then run nothing, and a card that reaches it moves straight on by one of its routes.'})}
-    ${field('Repository', step.repository, v => { step.repository = v }, {options: [['none', 'None'], ['optional', 'Optional'], ['required', 'Required']], hint: 'None uses the card folder. Optional uses Git if the card already has a repository. Required pauses to ask when one is missing.'})}
-    ${field('Queue by target branch', !!step.exclusiveTarget, on => { step.exclusiveTarget = on }, {type: 'checkbox', hint: 'One turn per repository and base branch across boards. Consecutive queued steps keep priority until a delay, a question or a handoff.'})}
-    ${field('Ask before repeating after this many visits', step.askAfterVisits ?? '', v => { step.askAfterVisits = v ? Number(v) : null }, {type: 'number', hint: 'Leave blank for the board limits alone. Counts visits to this step on this card.'})}
-    ${field('Keep published branch', step.retainBranch !== false, on => { step.retainBranch = on }, {type: 'checkbox', hint: 'On by default. Once a step keeps the remote branch, later steps cannot allow deletion. Turn off only for disposable branches.'})}
+      ${field('ID', step.id, (v, input) => renameStep(step, v, input), {mono: true, commit: true, hint: 'For routes and inputs.'})}</div>
+    ${workChoice(step)}
+    ${task}
+    ${step.agents.length === 1 ? resultField(step.agents[0], action) : ''}
+    ${step.agents.length ? resultInputs(step, action) : ''}
+    ${field('Run this step', !step.disabled, on => { step.disabled = !on; changed({inspector: true}) }, {type: 'checkbox', hint: 'When off, the card follows a route without running this step.'})}
+    ${action || !step.agents.length ? '' : repositoryField(step)}
     ${step.disabled && step.routes.length > 1 ? field('While off, cards follow', step.whenDisabled || '', v => { step.whenDisabled = orNull(v); changed() }, {options: [...(step.routes.some(r => r.outcome === step.whenDisabled) ? [] : [['', 'choose an outcome']]), ...step.routes.filter(r => r.outcome).map(r => [r.outcome, `${r.outcome} → ${destinationName(r.to)}`])], hint: 'The card moves on as if the step had returned this outcome.'}) : ''}
+    ${action || canChooseWork(step) ? '' : task
+      ? `<details class="be-agent-options"><summary>Skill, model and agent settings</summary>${agentSettings(step, true)}</details>`
+      : agentSettings(step, false)}
+    <h3 class="be-h">Routes <small>where each outcome sends the card</small> ${handbookHelp('routes')}</h3>
+    ${action || !step.agents.length || step.routes.length === 1 && step.routes[0].outcome === 'completed' ? '' : `<p class="metric-note">A member picks one outcome by its description. The first route in the list wins when members disagree. Any member can also ask you (ASK) without a route. A single route named <code>completed</code> needs no choice.</p>`}
+    ${step.routes.map((route, i) => routeForm(step, route, i)).join('')}
+    ${action ? '' : `<div class="be-actions">${act('Route', () => { step.routes.push({outcome: step.routes.length ? '' : 'completed', when: null, to: '', approval: null}); changed({inspector: true}) }, {symbol: 'plus'})}</div>`}
+    <h3 class="be-h">Step settings</h3>
+    ${field('Ask before repeating after this many visits', step.askAfterVisits ?? '', v => { step.askAfterVisits = v ? Number(v) : null }, {type: 'number', hint: 'Leave blank for the board limits alone. Counts visits to this step on this card.'})}
     ${iconField(step.marker?.icon, v => { const icon = orNull(v), label = step.marker?.label ?? null
       // A marker needs a label: one made here for its icon is labelled with the step's ID, and goes when it has neither.
       step.marker = icon || label ? {label: label ?? step.id, icon} : null }, {
         ...inheritedStepIcon(step, column),
         hint: 'Drawn on the step’s card and on its outcomes.'})}
-    ${field('Default models for this step', step.models.join(', '), v => { step.models = csv(v) }, {mono: true, placeholder: 'Use the card’s starting model', hint: 'Agents inherit this list unless they set their own. First model, then fallbacks in order.'})}
-    ${step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? '<p class="metric-note">The explicit ASK route handles questions for this step.</p>' : resumeField(step)}
-    ${taskField(step, 'Shared step instructions', step.id + '-shared', 'Read by every member in this step.')}
-    <h3 class="be-h">Members <small>skills and subagents that do the work</small></h3>
-    ${step.agents.map((member, i) => memberForm(step, member, i)).join('') || '<p class="metric-note">No member yet: add a member and assign its skill.</p>'}
-    <div class="be-actions">${act('Member', () => addMember(step), {symbol: 'plus'})}</div>
-    <h3 class="be-h">Routes <small>where each outcome sends the card</small> ${handbookHelp('routes')}</h3>
-    <p class="metric-note">A member picks one outcome by its description. The first route in the list wins when members disagree. Any member can also ask you (ASK) without a route. A single route named <code>completed</code> needs no choice.</p>
-    ${step.routes.map((route, i) => routeForm(step, route, i)).join('')}
-    <div class="be-actions">${act('Route', () => { step.routes.push({outcome: step.routes.length ? '' : 'completed', when: null, to: '', approval: null}); changed({inspector: true}) }, {symbol: 'plus'})}</div>
-    <h3 class="be-h">Place</h3>
     ${field('Column', model.columns.indexOf(column), v => moveStep(step, column, model.columns[Number(v)]), {options: stepColumns.map(([i, c]) => [i, c.name])})}`
 }
 
-function memberForm(step, member, index) {
+function memberForm(step, member, index, simple) {
   function updateWriter(oldId, newId) {
     if (oldId === newId) return
     for (const type of Object.values(editor.model.cardTypes || {}))
@@ -1158,6 +1327,7 @@ function memberForm(step, member, index) {
   const accessDefault = profile?.access ? `default from skill (${profile.access})` : 'default (write)'
   const modelHint = profile?.models?.length ? `skill's: ${profile.models.join(', ')}` : inheritedModels(step)
   return `<div class="be-card">${head}
+    ${step.agents.length > 1 ? resultField(member, null) : ''}
     <div class="be-row">${field('Skill', member.skill || '', v => setId('skill', orNull(v)), {options: skillOptions, hint: profile?.description || 'Primary skill or subagent defining how this member works.'})}
       ${field('Member ID', member.id || '', v => setId('id', v), {mono: true, commit: true, placeholder: member.skill ? member.skill.split('/').pop() : 'needed without a skill'})}</div>
     ${member.skill ? skillLink(member.skill, step.id) : ''}
@@ -1165,7 +1335,7 @@ function memberForm(step, member, index) {
     ${field('Description', member.description || '', v => { member.description = orNull(v) }, {rows: 2, placeholder: profile?.description || ''})}
     ${field('Access', member.access || '', v => { member.access = orNull(v) }, {options: [['', accessDefault], ['read-only','read-only'], ['write','write']]})}
     ${field('Models', member.models.join(', '), v => { member.models = csv(v) }, {mono: true, placeholder: modelHint, hint: 'First choice, followed by fallbacks in order.'})}
-    ${taskField(member, 'Extra instructions', step.id + '-' + memberId(member), 'Optional local instructions read alongside the skill.')}
+    ${taskField(member, 'Extra instructions', step.id + '-' + memberId(member), 'Optional local instructions read alongside the skill.', simple)}
     ${pickList('Supporting skills', 'Skill', editor.choices.skills, member.skills, list => { member.skills = list }, step.id)}
     ${iconField(member.icon, v => { member.icon = orNull(v) }, {fallback: profile?.icon || 'reviewer', source: profile?.icon ? 'from skill' : 'default'})}</div>`
 }
@@ -1174,7 +1344,7 @@ function memberForm(step, member, index) {
 const inheritedModels = step => step.models.length ? `step's: ${step.models.join(', ')}` : 'the card\'s model'
 
 // Optional task instructions in instructions/, written here, or none when the skill's own text is enough.
-function taskField(target, label, base, hint) {
+function taskField(target, label, base, hint, inline = false) {
   const model = editor.model, texts = model.texts
   const files = [...new Set([...Object.keys(editor.choices.taskTexts), ...Object.keys(texts)])]
     .filter(file => !model.removedInstructions?.includes(file)).sort()
@@ -1191,7 +1361,7 @@ function taskField(target, label, base, hint) {
   if (!current) return select
   const content = texts[current] ?? editor.choices.taskTexts[current]
   if (content !== undefined) {
-    const text = field('Text of ' + current.replace('./instructions/', ''), content, v => { texts[current] = v }, {rows: 7})
+    const text = inline ? '' : field('Text of ' + current.replace('./instructions/', ''), content, v => { texts[current] = v }, {rows: 7})
     if (!current.startsWith('./instructions/') && !board) return select + text
     const remove = async () => {
       if (!await confirmAction({title:'Delete instruction file?', icon:'trash', yes:'Delete file', no:'Keep file',
@@ -1258,21 +1428,21 @@ function routeForm(step, route, index) {
   }
   const back = stepIndex(route.to) >= 0 && stepIndex(route.to) < stepIndex(step.id)
   return `<div class="be-card"><div class="be-card-head"><b>${esc(route.outcome || 'New outcome')}</b><span class="metric-note">→ ${esc(destinationName(route.to))}${back ? ' · sends the card back' : ''}</span>
-      <span class="be-order">${index > 0 ? act('', move(-1), {symbol: 'up', title: 'Earlier: wins over the routes below'}) : ''}${index < step.routes.length - 1 ? act('', move(1), {symbol: 'down', title: 'Later'}) : ''}${act('', remove, {symbol: 'trash', tone: 'quiet', title: 'Remove route'})}</span></div>
-    ${field('Outcome', route.outcome, rename, {mono: true, placeholder: 'PASS, CHANGES, …'})}
+      <span class="be-order">${index > 0 ? act('', move(-1), {symbol: 'up', title: 'Earlier: wins over the routes below'}) : ''}${index < step.routes.length - 1 ? act('', move(1), {symbol: 'down', title: 'Later'}) : ''}${actionFor(step) ? '' : act('', remove, {symbol: 'trash', tone: 'quiet', title: 'Remove route'})}</span></div>
+    ${actionFor(step) ? '' : field('Outcome', route.outcome, rename, {mono: true, placeholder: 'PASS, CHANGES, …'})}
     ${field('Leads to', route.to, v => { route.to = v }, {options: targets})}
     ${route.outcome === 'completed' ? '' : field('When', route.when, v => { route.when = orNull(v) }, {rows: 2, hint: 'What the agent reads to choose this outcome.'})}
+    ${field('Ask me before it moves on', !!approval, on => { route.approval = on ? {mode: 'always', question: null, onRework: null} : null; changed({inspector: true}) }, {type: 'checkbox'})}
+    ${approval ? `<div class="be-row">${field('When to ask', approval.mode, v => { approval.mode = v }, {options: [['always', 'always'], ['unless-auto', 'only on a manual run']]})}
+      ${field('On “request changes”, go to', approval.onRework || '', v => { approval.onRework = orNull(v) }, {options: [['', 'no change requests'], ...stepsOf(model).map(s => [s.id, s.name || s.id])]})}</div>
+      ${field('Question', approval.question, v => { approval.question = orNull(v) }, {placeholder: 'empty: show the reports behind the outcome'})}` : ''}
     ${field('Delay before next step (seconds)', route.delaySeconds ?? '', v => { route.delaySeconds = v === '' ? null : Number(v) }, {type:'number', hint:'Optional, 1–86400 for a step on this board. No agent runs during the delay.'})}
     <details class="be-measure"><summary>Quality measurements</summary>
       ${field('Quality result',route.measurement?.result || '',measure('result'),{options:[['','Unclassified'],['neutral','Neutral · no check'],['passed','Passed'],['failed','Failed'],['unknown','Unknown · check inconclusive']],hint:'For Insights only. Classify decisions on every route for comparable job rates.'})}
       ${field('Starts rework',route.measurement?.rework,measure('rework'),{type:'checkbox',hint:'Count subsequent work through the next pass of this step.'})}
       ${field('Reason if paused',route.measurement?.question || '',measure('question'),{options:[['','Automatic'],['approval','Planned approval'],['clarification','Clarification'],['missing-input','Missing input'],['quality','Quality issue'],['technical','Technical issue'],['unknown','Unknown']]})}
       ${field('Delivery if this ends the job',route.measurement?.delivery || '',measure('delivery'),{options:[['','Unclassified'],['delivered','Delivered'],['declined','Declined']]})}
-    </details>
-    ${field('Ask me before it moves on', !!approval, on => { route.approval = on ? {mode: 'always', question: null, onRework: null} : null; changed({inspector: true}) }, {type: 'checkbox'})}
-    ${approval ? `<div class="be-row">${field('When to ask', approval.mode, v => { approval.mode = v }, {options: [['always', 'always'], ['unless-auto', 'only on a manual run']]})}
-      ${field('On “request changes”, go to', approval.onRework || '', v => { approval.onRework = orNull(v) }, {options: [['', 'no change requests'], ...stepsOf(model).map(s => [s.id, s.name || s.id])]})}</div>
-      ${field('Question', approval.question, v => { approval.question = orNull(v) }, {placeholder: 'empty: show the reports behind the outcome'})}` : ''}</div>`
+    </details></div>`
 }
 
 const stepIndex = id => editor.model.columns.flatMap(c => c.steps).indexOf(id)
@@ -1287,6 +1457,8 @@ function idRefused(input, id, taken) {
 }
 
 function updateStepReferences(old, id) {
+  // A deleted source stays visible as unavailable. Never silently restore the whole history.
+  if (id) for (const step of stepsOf(editor.model)) step.inputs = (step.inputs || []).map(s => s === old ? id : s)
   for (const type of Object.values(editor.model.cardTypes || {})) {
     for (const field of type.fields.filter(f => f.fillAt === old)) {
       field.fillAt = id
@@ -1340,11 +1512,12 @@ function addStep(columnIndex) {
   const id = uniqueId('step', stepsOf(model).map(s => s.id))
   const all = model.columns.flatMap(c => c.steps), after = column.steps.at(-1) ?? all.filter(s => stepIndex(s) < columnIndex).at(-1)
   const next = all[all.indexOf(after) + 1]
-  model.steps.push({file: null, step: {id, instructions: null, name: 'New step', repository: 'required', marker: null, execution: 'parallel', disabled: false, whenDisabled: null, agents: [], models: [],
+  model.steps.push({file: null, step: {id, instructions: null, name: 'New step', inputs: [], repository: 'none', marker: null, execution: 'parallel', disabled: false, whenDisabled: null, agents: [], models: [],
     routes: [{outcome: 'completed', when: null, to: next || declaredStates().find(s => s === 'done') || '', approval: null}]}})
   column.steps.push(id)
   editor.selection = {kind: 'step', id}
   changed({inspector: true})
+  if (innerWidth <= 1100) $('be-inspector').scrollIntoView({block:'start'})
 }
 
 function addMember(step) {
@@ -1527,6 +1700,7 @@ async function openNewBoard(trigger) {
     <fieldset class="be-set"><legend>Start from</legend>
       <label class="check"><input type="radio" name="from" value="empty" checked> One step and its end states, to build up yourself</label>
       <label class="check"><input type="radio" name="from" value="template"> Dark Factory · Specify, prepare, build and deliver</label>
+      <label class="check"><input type="radio" name="from" value="github-factory"> GitHub Factory · Open a PR after checks, review and merge. Requires a personal runner with GitHub access.</label>
       <label class="check"><input type="radio" name="from" value="bug-factory"> Bug Factory · Diagnose, fix and verify</label>
       <label class="check"><input type="radio" name="from" value="ux-factory"> UX Factory · Design proposals and agree on a handoff</label></fieldset>
     <label><span>What this board is for <small>optional · ${esc(INTENT_HINT)}</small></span><textarea name="instructions" class="prose" rows="5" maxlength="20000" placeholder="${esc(INTENT_PLACEHOLDER)}"></textarea></label>

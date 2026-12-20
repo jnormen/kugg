@@ -13,6 +13,8 @@ internal sealed record BoardLayout(string Id, string Name, string Start, IReadOn
 {
     /// <summary>The board's own colour: what its row is tinted with when several boards are shown together.</summary>
     public string? Color { get; init; }
+    public List<string> SuccessfulStates { get; init; } = [];
+    public string? SyncCheckoutOn { get; init; }
 }
 
 public sealed class BoardColumn
@@ -115,6 +117,9 @@ public sealed class StepDefinition
     /// <summary>Only a required step waits for the owner when the card lacks a repository.</summary>
     public string Repository { get; set; } = RepositoryRequired;
 
+    /// <summary>Optional requirement on how a Git step hands off commits. Null keeps the existing runner behaviour.</summary>
+    public string? Publication { get; set; }
+
     internal bool UsesRepository(string? repository) =>
         Repository == RepositoryRequired || (Repository == RepositoryOptional && !string.IsNullOrEmpty(repository));
 
@@ -138,6 +143,7 @@ public sealed class StepDefinition
 
     /// <summary>The outcome whose route a card follows instead of running this step while it is off.</summary>
     internal string SkipOutcome => WhenDisabled ?? Routes[0].Outcome;
+    public List<string> Inputs { get; set; } = [];
     public List<StepMember> Agents { get; set; } = [];
     public List<string> Models { get; set; } = [];
     public string? Effort { get; set; }
@@ -147,6 +153,9 @@ public sealed class StepDefinition
 /// <summary>One member of a step: a subagent driven by a skill and/or Markdown instructions.</summary>
 public sealed class StepMember
 {
+    public string? Action { get; set; }
+    public string? Output { get; set; }
+    public string? Format { get; set; }
     public string Id { get; set; } = "";
 
     /// <summary>Primary skill or Markdown subagent ID (e.g. <c>workflow/build</c>, <c>review/security-review</c>).</summary>
@@ -285,6 +294,8 @@ internal sealed partial class BoardDefinition
     /// <summary><c>board.yaml</c> as it is written: its columns name the files of their steps.</summary>
     internal sealed class Manifest
     {
+        public List<string> SuccessfulStates { get; set; } = [];
+        public string? SyncCheckoutOn { get; set; }
         public string? QuestionColumn { get; set; }
         public string? ResumeAfterQuestion { get; set; }
         public string Id { get; set; } = "";
@@ -331,6 +342,7 @@ internal sealed partial class BoardDefinition
 
     public required BoardLayout Board { get; init; }
     public required Dictionary<string, StepDefinition> Steps { get; init; }
+    internal Dictionary<string, (StepDefinition Step, StepMember Member)> Outputs { get; init; } = [];
     public required string Folder { get; init; }
     internal required Func<string, string> ReadSource { get; init; }
 

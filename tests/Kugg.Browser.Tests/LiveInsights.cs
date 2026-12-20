@@ -48,7 +48,7 @@ internal sealed partial class LiveChecks
         await Expect(page.GetByText("Median wait for you", new() { Exact = true }).And(Find(".metric span"))).ToBeVisibleAsync();
         await Layout("insights overview");
         await Click("[data-insights-tab=spending]");
-        await Expect(page.GetByRole(AriaRole.Columnheader, new() { Name = "CLI and model" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Columnheader, new() { Name = "Adapter and model" })).ToBeVisibleAsync();
         await Expect(Find(".monitor-table .who .owner[data-owner]").First).ToBeVisibleAsync();
         await Expect(page.GetByText("Spend per day", new() { Exact = true }).And(Find(".panel-head h2"))).ToBeVisibleAsync();
         await Layout("insights spending");

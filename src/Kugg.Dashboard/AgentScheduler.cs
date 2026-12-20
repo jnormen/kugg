@@ -8,6 +8,7 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
     private readonly Dictionary<string, (CancellationTokenSource Cancel, Task Work)> _live = [];
     private readonly Lock _gate = new();
     private volatile bool _scheduled;
+    internal bool Running { get { lock (_gate) return _live.Count > 0; } }
     internal bool KeepAlive { get { lock (_gate) return _scheduled || _live.Count > 0; } }
     internal void KeepScheduled() => _scheduled = true;
 
@@ -90,7 +91,7 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
             var lease = store.LockRun(id);
             try
             {
-                store.Write(id, state with { Runs = [run, .. state.Runs.Take(9)] });
+                store.Write(id, state with { Runs = [run, .. state.Runs.Where((previous, index) => index < 9 || previous.Proposal != null)] });
                 var cancel = CancellationTokenSource.CreateLinkedTokenSource(stopping);
                 cancel.CancelAfter(AgentExecution.Limit);
                 _live.Add(run.Id, (cancel, Task.Run(async () =>

@@ -128,6 +128,33 @@ public sealed class BoardAgentTests : IDisposable
         Assert.Equal(["opus", "claude-opus-5.5", "automatic"], security.Models);
     }
 
+    [Theory]
+    [InlineData("intake")]
+    [InlineData("gate")]
+    public void FreshAssignmentsStartWithTheCardModelAndKeepExplicitOverrides(string id)
+    {
+        var definition = BoardDefinition.Load(Workspace());
+        var step = definition.Steps[id];
+        var member = Assert.Single(step.Agents);
+        Assert.Equal(["custom-model"], StepRunner.ModelsFor(step, member, "custom-model"));
+        member.Models = ["specific", "backup"];
+        Assert.Equal(["specific", "backup"], StepRunner.ModelsFor(step, member, "custom-model"));
+    }
+
+    [Fact]
+    public void ToolRestrictedAssignmentsExplainAvailableEvidenceWithoutGrantingTools()
+    {
+        var definition = BoardDefinition.Load(Workspace());
+        var member = definition.Steps["review-systems"].Agents.Single(m => m.Id == "testing");
+        var before = member.AllowedTools.ToArray();
+        Assert.DoesNotContain("Bash", before);
+        var prompt = StepPrompts.AgentInstructions(definition, member);
+        Assert.Contains("declared capabilities (" + string.Join(", ", before) + ")", prompt);
+        Assert.Contains("state what evidence is missing", prompt);
+        Assert.Equal(before, member.AllowedTools);
+        Assert.DoesNotContain("declared capabilities (", StepPrompts.AgentInstructions(definition, new() { Id = "invented" }));
+    }
+
     [Fact]
     public void Load_ReadsSkillMembers_When_StepListsSkills()
     {

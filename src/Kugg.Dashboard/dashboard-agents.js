@@ -22,6 +22,7 @@ const FactoryAgents = (() => {
   }
   const get = setup=>request('/api/agents?workspace='+encodeURIComponent(activeWorkspace)+'&setup='+setup)
   const metricsNotice = 'The model provider may receive metrics for up to 20 closed cards from this workspace in the last 30 days, including card numbers, board, step, model and skill IDs. The summary excludes titles, file paths and file contents.'
+  const optimizationNotice = 'The runner and model provider may receive the skill instructions, metrics, ratings and suggested improvements for up to 20 matching closed cards from the last 30 days. Model calls may incur charges. Review suggestions before applying.'
   const executionName=s=>s.execution==='local'?'Local server':s.execution==='personal'?'Personal runner':'Team runner'
   const matching = (data,cli,repository)=>(data.personal||[]).filter(m=>m.clis.includes(cli) &&
     (repository==null || (m.skillOpt && m.repositories.includes(repository))))
@@ -34,7 +35,7 @@ const FactoryAgents = (() => {
   }
   const risk = (s,machine)=>`<p>${executionName(s)}${machine?' · '+esc(machine.name):''} · ${esc(s.cli)} · ${esc(s.model)}</p>`+(s.task==='skillopt'
     ? `SkillOpt can send excerpts from up to five recent ${esc(s.source)} sessions for <strong>${esc(s.repository)}</strong>, project context and ${esc(s.skill)} instructions to the provider. Model calls may incur charges. Suggestions only. No automatic edits.`
-    : `${s.input==='card-metrics'?'<p>'+metricsNotice+'</p>':''}${s.execution!=='local'?'The runner receives the instructions and input.':'The CLI runs on this server.'} The agent uses ${esc(s.cli)} and its configured tools without interactive approvals. Model calls may incur charges.`)
+    : s.task==='optimize' ? optimizationNotice : `${s.input==='card-metrics'?'<p>'+metricsNotice+'</p>':''}${s.execution!=='local'?'The runner receives the instructions and input.':'The CLI runs on this server.'} The agent uses ${esc(s.cli)} and its configured tools without interactive approvals. Model calls may incur charges.`)
 
   function modal(title,html,topic = 'agents') {
     const d=document.createElement('dialog')
@@ -101,10 +102,11 @@ const FactoryAgents = (() => {
       <section class="ag-list">${agents.length?agents.map(row).join(''):`<div class="ag-empty">${icon('bot')}
         <h2>Run a task on its own</h2><p>Write instructions in AGENT.md, choose a model and run manually or on a schedule.</p>
         ${button('new','Create your first agent','primary')}</div>`}</section>
-      ${local?`<section class="ag-tool"><div><strong>SkillOpt Sleep</strong> <small>${tool}</small>
-        <p>Review suggested improvements from recent coding sessions. Nothing changes until you apply a suggestion.</p></div>
-        <div class="ag-actions">${skillOpt.installed?button('check','Check version'):button('install','Install SkillOpt')}${button('optimize','Optimize','primary')}</div></section>`
-        :`<section class="ag-tool"><div><strong>SkillOpt Sleep</strong><p>Use a runner with SkillOpt enabled and a connected repository.</p></div>${button('optimize','Optimize')}</section>`}
+      <section class="ag-tool"><div><strong>Optimize skills</strong>
+        <p>Use completed cards and evaluations. SkillOpt is optional for CLI sessions.</p></div>
+        <div class="ag-actions">${button('versions','Skill versions')+button('optimize','Optimize','primary')}</div></section>
+      ${local?`<section class="ag-tool"><div>SkillOpt <small>${tool}</small></div>
+        ${skillOpt.installed?button('check','Check version'):button('install','Install SkillOpt')}</section>`:''}
       <p class="ag-caption">Schedules keep Kugg running when tabs close. Missed runs are skipped while the server is offline. Times are shown in your browser’s time zone.</p>
       <small class="ag-caption">Local agent files · ${esc(folder)}</small>`
   }
@@ -115,7 +117,7 @@ const FactoryAgents = (() => {
       <small>${executionName(s)} · ${esc(s.cli)} · ${esc(s.model)}</small>
       ${s.execution==='personal'?`<small>${a.scheduledRunner?'Schedule · ':''}${esc(machineLabel(a.scheduledRunner || s.runner))}</small>`:''}
       ${s.input==='card-metrics'?'<small>Card metrics · Last 30 days</small>':''}
-      ${s.skill?'<small>SkillOpt · '+esc(s.skill)+'</small>':''}</div>
+      ${s.skill?'<small>'+(s.task==='skillopt'?'SkillOpt':'Kugg')+' · '+esc(s.skill)+'</small>':''}</div>
       <div><span class="ag-status ${esc(status)}">${esc(status)}</span><small>${last?time(last.started):'No runs yet'}</small>
       ${a.runs.some(r=>r.proposal==='pending')?'<small class="ag-waiting">Suggestion to review</small>':''}</div>
       <div>${a.stale?'<span class="ag-error">Review changes to resume</span>':a.next?'Next · '+time(a.next):s.schedule?'Paused':'Manual'}
@@ -126,6 +128,30 @@ const FactoryAgents = (() => {
     return id ? snapshot.personal?.find(m=>m.id===id)?.name || 'Saved machine · '+id.slice(0,6) : 'Automatic selection'
   }
   // What an optimizer run proposes for a skill, with the one action that fits its state.
+  function diff(p) {
+    const lines=text=>(text||'').replace(/\r\n/g,'\n').split('\n')
+    const a=lines(p.base), b=lines(p.body)
+    let i=0, j=a.length, k=b.length
+    while(i<Math.min(j,k) && a[i]===b[i]) i++
+    while(i<j && i<k && a[j-1]===b[k-1]) {j--; k--}
+    return [...a.slice(0,i).map(l=>'  '+l), ...a.slice(i,j).map(l=>'- '+l),
+            ...b.slice(i,k).map(l=>'+ '+l), ...a.slice(j).map(l=>'  '+l)].join('\n')
+  }
+  async function versions() {
+    const rows=await post('versions')
+    const d=modal('Skill versions',rows.map(v=>`<details><summary>${esc(v.skill)} · ${time(v.saved)}${v.undone?' · Undone':''}</summary>
+      <pre>${esc(diff(v))}</pre>${v.undone?'':`<button class="btn" data-version="${esc(v.id)}">Undo</button>`}</details>`).join('') || '<p>No applied versions yet.</p>')
+    d.insertAdjacentHTML('beforeend','<form method="dialog"><button class="btn">Close</button></form>')
+    d.onclick=e=>{
+      const b=e.target.closest('[data-version]')
+      if(b) once(b,async()=>{
+        if(!await confirmAction({title:'Restore previous instructions?',html:'Kugg restores this workspace copy only if it still matches the applied version.',yes:'Undo',no:'Cancel',icon:'cancel'})) return
+        await post('undo-version',{run:b.dataset.version,confirm:true})
+        d.close()
+        await versions()
+      }).catch(showError)
+    }
+  }
   function suggestion(r) {
     if(r.input==='card-metrics' && r.report && !$('new-card').hidden)
       return `<div class="ag-actions" data-run="${esc(r.id)}">${button('draft','Draft improvement card')}</div>`
@@ -134,7 +160,7 @@ const FactoryAgents = (() => {
     const applied=p.status==='applied'
     return `<section class="ag-proposal" data-run="${esc(r.id)}"><div><strong>Suggestion for ${esc(p.skill)}</strong>
       <span class="ag-status ${applied?'completed':'ready'}">${applied?'Applied':'Not applied'}</span></div>
-      <details><summary>Proposed instructions</summary><pre>${esc(p.body)}</pre></details>
+      <details><summary>Proposed instructions</summary><pre>${esc(diff(p))}</pre></details>
       <div class="ag-actions">${applied?button('revert','Undo'):button('apply','Apply to this workspace','primary')}</div></section>`
   }
   async function decide(cmd,body,run,dialog,warning) {
@@ -164,6 +190,7 @@ const FactoryAgents = (() => {
   async function action(cmd,id) {
     $('agents-error').textContent=''
     if(cmd==='new') return edit()
+    if(cmd==='versions') return versions()
     if(cmd==='optimize') return optimize()
     if(cmd==='install') return install()
     if(cmd==='check') {
@@ -221,20 +248,18 @@ const FactoryAgents = (() => {
     try {
       const data=await get(true)
       if(!data.local) return await edit(null,true,data)
-      const repos=data.repositories||[]
-      const name=path=>path.split(/[\\/]/).filter(Boolean).pop()
       const review=data.agents.find(a=>a.spec?.input==='card-metrics')
       const d=modal('Optimize a skill',`${review?`<p>Looking for patterns across cards? Open <a href="#view-agents" data-review>Agents → ${esc(review.spec.name)}</a>.</p>`:''}
         <p>Paste this into your agent CLI. It starts one optimizer run over MCP with that CLI, shows what it suggests and asks before it changes the skill.</p>
         <div class="skill-row"><label>Target skill<select name="skill">${options(data.skills.map(v=>[v.id,v.id+' · '+v.scope]))}</select></label>
-        ${repos.length>1?`<label>Repository<select name="repository">${options(repos.map(v=>[name(v),v]))}</select></label>`:''}</div>
+        </div>
         <label>Prompt<textarea name="prompt" readonly rows="3" class="ag-prompt"></textarea></label>
-        <p class="ag-note">The run reads up to five sessions started in the repository in the last 72 hours. The provider may receive excerpts, project context and skill instructions. Each run can incur charges.</p>
+        <p class="ag-note">${optimizationNotice} Choose Run or schedule to use optional SkillOpt sessions instead.</p>
         ${data.skillOpt.installed?'':'<p class="ag-note">SkillOpt is not installed on this server yet.</p>'}
-        <footer><button type="button" class="btn primary" data-agent-action="copy" data-label="Copy prompt">${buttonLabel('copy','Copy prompt')}</button>${data.skillOpt.installed?'':button('install','Install SkillOpt')}${button('schedule','Run on a schedule…')+button('close','Close')}</footer>`, 'optimize')
+        <footer><button type="button" class="btn primary" data-agent-action="copy" data-label="Copy prompt">${buttonLabel('copy','Copy prompt')}</button>${data.skillOpt.installed?'':button('install','Install SkillOpt')}${button('schedule','Run or schedule…')+button('close','Close')}</footer>`, 'optimize')
       d.querySelector('[data-review]')?.addEventListener('click',()=>d.close())
       const q=key=>d.querySelector('[name='+key+']')
-      const write=()=>{q('prompt').value=`/factory optimize the skill ${q('skill').value} in workspace ${activeWorkspace}`+(q('repository')?` for repository ${q('repository').value}`:'')}
+      const write=()=>{q('prompt').value=`/factory optimize the skill ${q('skill').value} in workspace ${activeWorkspace}`}
       d.onchange=write
       write()
       d.onclick=e=>{
@@ -245,7 +270,7 @@ const FactoryAgents = (() => {
           if(cmd==='copy') return copyToClipboard(q('prompt').value,b)
           if(cmd==='install') { if(await install()) { d.close(); await optimize() } return }
           d.close()
-          if(cmd==='schedule') await edit(null,true,data)
+          if(cmd==='schedule') await edit(null,true,data,data.skills.find(v=>v.id===q('skill').value))
         }).catch(showError)
       }
     } catch(e) { showError(e) }
@@ -259,16 +284,16 @@ const FactoryAgents = (() => {
       const data = await get(true)
 
       data.skills = data.skills.filter(s => s.id === item.id && s.scope === item.scope)
-      if (!data.skills.length) throw Error('This skill version is unavailable to SkillOpt. Refresh Skills first.')
+      if (!data.skills.length) throw Error('This skill version is unavailable for optimization. Refresh Skills first.')
       if (monitorView === 'skills') await edit(null,true,data,item)
     } catch (error) { showError(error) }
   }
   async function edit(item=null,optimizer=false,data=null,target=null) {
     data ||= await get(false)
-    const s=item?.definition.spec, skill=s?s.task==='skillopt':optimizer
+    const s=item?.definition.spec, skill=s?s.task!=='prompt':optimizer
     if(skill && !data.skills) data=await get(true)
     const used=new Set(data.agents.map(a=>a.id))
-    const prefix=target ? ('optimize-'+target.id.toLowerCase().replace(/[^a-z0-9]+/g,'-')).slice(0,55) : 'skillopt'
+    const prefix=target ? ('optimize-'+target.id.toLowerCase().replace(/[^a-z0-9]+/g,'-')).slice(0,55) : 'kugg-optimize'
     let defaultId=prefix
     for(let i=2;used.has(defaultId);i++) defaultId=prefix+'-'+i
     const input=(key,label,value,extra='')=>`<label>${label}<input name="${key}" value="${esc(value)}" ${extra}></label>`
@@ -280,15 +305,16 @@ const FactoryAgents = (() => {
     const d=modal(title,`<form class="ag-form">
       <div class="ag-switch">${button('form','Settings')+button('yaml','YAML')}</div>
       <div data-settings>
-        <div class="skill-row">${input('name','Name',s?.name??(target?('Optimize '+target.id).slice(0,100):skill?'SkillOpt Sleep':''),'required maxlength="100"')+input('id','Agent ID',item?.definition.id??(skill?defaultId:''),item?'readonly':'required maxlength="63"')}</div>
+        <div class="skill-row">${input('name','Name',s?.name??(target?('Optimize '+target.id).slice(0,100):skill?'Optimize skill':''),'required maxlength="100"')+input('id','Agent ID',item?.definition.id??(skill?defaultId:''),item?'readonly':'required maxlength="63"')}</div>
         <div class="ag-grid">${select('execution','Run on',choices)+select('cli','CLI',data.clis.map(c=>[c,c]))+input('model','Model',s?.model||'automatic','required')}</div>
         <label data-machine hidden>Machine<select name="runner"></select></label>
         <small data-location></small>
         ${skill?'':`<label class="check"><input type="checkbox" name="metrics"> Include workspace card metrics in feature.md</label>
           <small data-metrics hidden>${metricsNotice} No model call when there are no eligible cards.</small>`}
-        ${skill?`${select('repository','Repository',data.repositories.map(p=>[p,p]))}
-          <div class="skill-row">${select('skill','Target skill',data.skills.map(v=>[v.id,v.id+' · '+v.scope]))+select('source','Session history',[['codex','Codex · archived sessions'],['claude','Claude Code']])}</div>
-          <div class="ag-notice">${!data.skills.length?'Add a skill in Skills first. ':''}Uses up to five sessions started in this repository in the last 72 hours on the execution host. The provider may receive excerpts, project context and skill instructions. Each run can incur charges. Review proposals in History.</div>`:''}
+        ${skill?`<div class="skill-row">${select('method','Evidence',[['optimize','Kugg · factory cards'],['skillopt','SkillOpt · CLI sessions']])+select('skill','Target skill',data.skills.map(v=>[v.id,v.id+' · '+v.scope]))}</div>
+          <div class="ag-notice" data-native>${optimizationNotice}</div>
+          <div data-transcripts hidden>${select('repository','Repository',data.repositories.map(p=>[p,p]))+select('source','Session history',[['codex','Codex · archived sessions'],['claude','Claude Code']])}
+          <div class="ag-notice">Uses up to five sessions started in this repository in the last 72 hours on the execution host. The provider may receive excerpts, project context and skill instructions. Each run can incur charges.</div></div>`:''}
         <label class="check"><input type="checkbox" name="scheduled" ${s?.schedule?'checked':''}> Set a schedule</label>
         <div data-schedule hidden>
           <div class="skill-row">${input('cron','Cron · minute hour day month weekday',s?.schedule?.cron||'0 8 * * 1-5')+input('zone','Time zone',s?.schedule?.timeZone||zone)}</div>
@@ -308,7 +334,7 @@ const FactoryAgents = (() => {
     const value=k=>field(k)?.value.trim()
     let yaml=false, generated=item?.yaml, changed=false, previewTimer, counter=0
     function machines(chosen) {
-      const match=matching(data,value('cli'),skill?value('repository'):null)
+      const match=matching(data,value('cli'),skill && value('method')==='skillopt'?value('repository'):null)
       const names=match.map(m=>[m.id,m.name])
       if(chosen && !match.some(m=>m.id===chosen)) names.push([chosen,'Unavailable · '+chosen.slice(0,6)])
       field('runner').innerHTML=options([['',match.length===1?'Automatic · '+match[0].name:match.length?'Choose a matching machine':'No matching machine online'],...names])
@@ -328,9 +354,10 @@ const FactoryAgents = (() => {
     }
     function fill(def) {
       const t=def.spec
-      if((t.task==='skillopt')!==skill || (item && def.id!==item.definition.id)) throw Error('Keep the same task type and existing agent ID.')
+      if((t.task!=='prompt')!==skill || (item && def.id!==item.definition.id)) throw Error('Keep the same task type and existing agent ID.')
       for(const [key,val] of Object.entries({id:def.id,name:t.name,execution:t.execution==='remote'?'team':t.execution,model:t.model,cli:t.cli,skill:t.skill,source:t.source,cron:t.schedule?.cron,zone:t.schedule?.timeZone}))
         if(val!=null && field(key)) field(key).value=val
+      if(skill) field('method').value=t.task
       repositories(t.repository)
       machines(t.runner)
       if(!skill) field('metrics').checked=t.input==='card-metrics'
@@ -338,9 +365,12 @@ const FactoryAgents = (() => {
       field('enabled').checked=!!t.schedule?.enabled
     }
     function payload() {
-      const spec={name:value('name'),execution:value('execution'),cli:value('cli'),model:value('model'),task:skill?'skillopt':'prompt'}
+      const spec={name:value('name'),execution:value('execution'),cli:value('cli'),model:value('model'),task:skill?value('method'):'prompt'}
       if(spec.execution==='personal' && value('runner')) spec.runner=value('runner')
-      if(skill) Object.assign(spec,{repository:value('repository'),skill:value('skill'),source:value('source')})
+      if(skill) {
+        spec.skill=value('skill')
+        if(spec.task==='skillopt') Object.assign(spec,{repository:value('repository'),source:value('source')})
+      }
       else {
         spec.instructions='./AGENT.md'
         if(field('metrics').checked) spec.input='card-metrics'
@@ -350,11 +380,13 @@ const FactoryAgents = (() => {
     }
     function sync() {
       const place=value('execution')
+      const sessions=skill && value('method')==='skillopt'
+      if(skill){ q('native').hidden=sessions; q('transcripts').hidden=!sessions }
       q('machine').hidden=place!=='personal'
-      if(q('local-install')) q('local-install').hidden=place!=='local'
+      if(q('local-install')) q('local-install').hidden=place!=='local'||!sessions
       q('location').textContent=(place==='team'?'Waits for a team runner with this CLI.':place==='personal'
         ?'Automatic requires one matching machine. Schedules keep the machine selected when enabled.'
-        :'The CLI runs on this server.')+(skill && place!=='local'?' Connect a Git repository and enable SkillOpt on the runner with KUGG_RUNNER_SKILLOPT=1.':'')
+        :'The CLI runs on this server.')+(sessions && place!=='local'?' Connect a Git repository and enable SkillOpt on the runner with KUGG_RUNNER_SKILLOPT=1.':'')
       if(!skill) q('metrics').hidden=!field('metrics').checked
       q('schedule').hidden=!field('scheduled').checked
       clearTimeout(previewTimer)
@@ -387,8 +419,8 @@ const FactoryAgents = (() => {
         field('id').value=value('name').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$|^[0-9]+/g,'').slice(0,63)
       if(e.target===field('id')) field('id').dataset.custom='1'
       if(skill && e.target.name==='execution') repositories(value('repository'),true)
-      if(['cli','execution','repository'].includes(e.target.name)) machines(value('runner'))
-      if(e.target.closest('[data-schedule]') || ['scheduled','execution','metrics','cli'].includes(e.target.name)) sync()
+      if(['cli','execution','repository','method'].includes(e.target.name)) machines(value('runner'))
+      if(e.target.closest('[data-schedule]') || ['scheduled','execution','metrics','cli','method'].includes(e.target.name)) sync()
     }
     d.addEventListener('close',()=>clearTimeout(previewTimer))
     d.oncancel=e=>{
@@ -418,14 +450,14 @@ const FactoryAgents = (() => {
       if(cmd===(yaml?'yaml':'form')) return
       const body=payload(), result=await post('preview',body)
       const {id,spec}=result.definition
-      if((spec.task==='skillopt')!==skill || (item && id!==item.definition.id)) throw Error('Keep the same task type and existing agent ID.')
+      if((spec.task!=='prompt')!==skill || (item && id!==item.definition.id)) throw Error('Keep the same task type and existing agent ID.')
       if(target && spec.skill!==target.id) throw Error('Keep the selected skill or open Agents to choose another.')
       if(cmd==='form') {fill(result.definition);generated=result.yaml;mode(false);return}
       if(cmd==='yaml') {field('yaml').value=result.yaml;mode(true);return}
       const start=cmd==='start', enabled=spec.schedule?.enabled
       const machine=enabled||start?confirmMachine(data,spec):null
-      if((start || enabled) && skill && spec.execution==='local' && !data.skillOpt.installed) throw Error('Install SkillOpt before running or scheduling.')
-      if((enabled||start) && !await confirmAction({title:enabled?'Enable unattended runs?':'Run SkillOpt now?',
+      if((start || enabled) && spec.task==='skillopt' && spec.execution==='local' && !data.skillOpt.installed) throw Error('Install SkillOpt before running or scheduling.')
+      if((enabled||start) && !await confirmAction({title:enabled?'Enable unattended runs?':spec.task==='skillopt'?'Run SkillOpt now?':'Optimize from cards?',
           html:risk(spec,machine)+(enabled?' <p>Next · '+time(result.next)+' (your time) · '+esc(spec.schedule.timeZone)+' schedule'+(start?' plus one run now':'')+'.</p>':''),
           yes:start?'Save & run':'Enable schedule',no:'Cancel',icon:'save',tone:'primary'})) return
       const confirmed={id,confirm:true,skillScope:target?.scope,expectedRunner:machine?.id}

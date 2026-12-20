@@ -59,7 +59,8 @@ A manual or scheduled run has one process owner and a separate run ID. An interr
 remains in history and a later occurrence starts fresh.
 
 For prompt tasks the dashboard materializes one immutable, repository-free step. Local runs use
-the existing step runner. Remote runs use the team queue and its lease protocol. SkillOpt Sleep
+the existing step runner. Personal and team runs use the queue and lease protocol. Kugg builds skill proposals from matching closed cards and evaluations.
+Only a manual apply changes the workspace copy. SkillOpt Sleep
 is a separate, optional local tool with a fixed invocation and a disposable copy of a skill body.
 It returns a report for manual review. Neither execution path adds a board to the workspace.
 
@@ -669,10 +670,7 @@ without root, hands every step to a worker, and keeps its data in `/data`.
 
 The release workflow builds and starts the server on Linux AMD64 and ARM64, checks the
 version, runner mode and health, then publishes those images under one version tag on GHCR.
-Use the exact tag from the release. For a release that includes a matching image, use the local launcher or run this Linux command.
-The anonymous local session requires a fresh 32-digit hexadecimal GUID. Keep its container network private.
-
-    docker run -d --name kugg --env KUGG_LOCAL_SESSION="$(tr -d '-' < /proc/sys/kernel/random/uuid)" -p 127.0.0.1:5171:5171 -v kugg-data:/data "ghcr.io/jnormen/kugg-server:$(kugg --version)"
+Use the exact tag from the release. Use `kugg dashboard` to start a local session and sign in. The CLI creates a dedicated container network and a private `serve-<port>.key` in the factory home. It supplies the server with a fresh `KUGG_LOCAL_SESSION` and `KUGG_LOCAL_KEY`. The CLI signs individual requests and the browser exchanges a one-use ticket for an HTTP-only session cookie. Keep the port on loopback and protect the host account and container engine. Health probes remain public.
 
 The package owner must check [GHCR visibility](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
 after first publication. Test an anonymous pull before offering public installs.
@@ -686,12 +684,11 @@ loopback tunnel. Selecting a remote server never starts a local container.
 
 **Storage.** A named volume per factory home and port holds `/data`. The CLI prints its name.
 `kugg down` stops the managed container, its runner exits and the volume remains. On a version
-change the CLI prepares the new image before stopping the previous managed server.
+change the CLI prepares the new image, rejects downgrades and requests an idle handover. If work is active, wait for it to finish. For older servers without the handover endpoint, stop the idle instance with `kugg down` before upgrading.
 Existing native workspaces and manually created volumes stay separate. There is no automatic
 migration. For the previous native data, run `kugg serve --port 5181` and open
 `kugg dashboard --server http://127.0.0.1:5181`. Stop that foreground process with Ctrl+C.
-Use this mode for features requiring host-local access, including credential tests and local skill scans.
-The local container session has no login. Keep its port on the trusted machine.
+Use this mode for features requiring host-local access, including credential tests.
 
 **Worker lifetime.** The server receives a new session ID at launch. The personal worker sends the expected
 `X-Kugg-Session` on local take and cleanup requests. The server rejects a mismatch before
@@ -702,7 +699,6 @@ Select the header version to check the running server and whether it requires ex
 To build from source instead, run
 
     docker build -t kugg-server .
-    docker run -d --name kugg --env KUGG_LOCAL_SESSION="$(tr -d '-' < /proc/sys/kernel/random/uuid)" -p 127.0.0.1:5171:5171 -v kugg-data:/data kugg-server
 
 `podman` takes the same arguments. The image has a health check, which Docker keeps. Podman builds
 an image without one unless it is told `--format docker`; give its container the check instead:

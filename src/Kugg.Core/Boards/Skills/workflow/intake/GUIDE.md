@@ -6,6 +6,8 @@ Intake gives the owner an early answer about whether the request fits the projec
 
 The original request, project scope, existing code and any verification instructions supplied by the owner.
 
+The assignment uses the card’s starting model unless the board specifies a model. With no selection the runner uses its default.
+
 ## How it works
 
 ```text

@@ -186,6 +186,8 @@ switch (role)
             Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("revised.png"), "Lost approved mockup");
             File.WriteAllText("greeting.txt", "Hello.\n");
         }
+        else if (title == "Fast enterprise greeting" && PreviousOutcome("acceptance") == "CHANGES")
+            File.WriteAllText("greeting.txt", "Hello.\n");
         else if (stagedReview && PreviousOutcome("approver") == "CHANGES")
             File.WriteAllText("greeting.txt", "Hello revised greeting.\n");
         else if (stagedReview && PreviousOutcome("health") == "CHANGES")
@@ -234,7 +236,16 @@ switch (role)
             break;
         }
     case "acceptance":
-        if (title == "Fast enterprise greeting") RequireCorrectedSpec();
+        if (title == "Fast enterprise greeting")
+        {
+            RequireCorrectedSpec();
+            if (File.ReadAllText("greeting.txt") != "Hello.\n")
+            {
+                Outcome("CHANGES");
+                report = "AC-1 failed. The greeting must read Hello. including the final period.";
+                break;
+            }
+        }
         Outcome("PASS");
         report = "| AC | Result | Evidence |\n| --- | --- | --- |\n| AC-1 | verified | greeting.txt contains Hello. |\n";
         break;

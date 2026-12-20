@@ -89,10 +89,22 @@ internal sealed partial class BoardDefinition
             return definition;
         }
 
+        private readonly HashSet<string> _success = [];
+
         public BoardDefinition Load()
         {
             var board = ReadBoard();
+            foreach (var state in board.SuccessfulStates)
+                Check(IsId(state) && (!States.Contains(state) || Succeeded(state)) && _success.Add(state),
+                    $"Invalid or duplicate successful state '{state}'.");
             foreach (var column in board.Columns) ReadColumn(column);
+            var outputs = CheckResults();
+            foreach (var state in _success)
+                Check(_declaredStates.Contains(state) && !_steps.ContainsKey(state),
+                    $"Successful state '{state}' must be in a state column and cannot also be a step.");
+            if (board.SyncCheckoutOn is { } sync && sync != "none")
+                Check(_declaredStates.Contains(sync) && (_success.Contains(sync) || Succeeded(sync)),
+                    $"Unknown successful state '{sync}' for syncCheckoutOn.");
             CheckTriggers(board);
             Check(_steps.ContainsKey(board.Start), $"Unknown start '{board.Start}'.");
             foreach (var target in _steps.Values.Select(s => s.ResumeAfterQuestion).Append(board.ResumeAfterQuestion))
@@ -101,7 +113,7 @@ internal sealed partial class BoardDefinition
                 Check(board.Columns.Any(c => c.Name == column), $"Unknown column '{column}' for questionColumn.");
             CheckDestinations();
             CheckDisabledSteps();
-            return new BoardDefinition { Folder = folder, Board = board, Steps = _steps, ReadSource = read, _resolveSkill = resolveSkill };
+            return new BoardDefinition { Folder = folder, Board = board, Steps = _steps, Outputs = outputs, ReadSource = read, _resolveSkill = resolveSkill };
         }
 
         private BoardLayout ReadBoard()
@@ -117,7 +129,7 @@ internal sealed partial class BoardDefinition
             }
             var columns = ReadColumns(board, file => ColumnDefinition(folder, file, read(file)));
             Check(board.Color == null || ColorValue.IsMatch(board.Color), "Invalid color on the board. Use a hex color or var(--theme-color).");
-            return new(board.Id, board.Name, board.Start, columns, board.MaxVisits, board.MaxCostUsd, board.Instructions, board.ResumeAfterQuestion, board.QuestionColumn) { Color = board.Color };
+            return new(board.Id, board.Name, board.Start, columns, board.MaxVisits, board.MaxCostUsd, board.Instructions, board.ResumeAfterQuestion, board.QuestionColumn) { Color = board.Color, SuccessfulStates = board.SuccessfulStates, SyncCheckoutOn = board.SyncCheckoutOn };
         }
 
         private void ReadColumn(BoardColumn column)
@@ -132,7 +144,7 @@ internal sealed partial class BoardDefinition
             Check((column.Steps.Count > 0) != (column.States.Count > 0), $"{column.Name} requires steps or states.");
             foreach (var state in column.States)
             {
-                Check(States.Contains(state), $"Invalid state '{state}'.");
+                Check(States.Contains(state) || _success.Contains(state), $"Invalid state '{state}'.");
                 Check(_declaredStates.Add(state), $"Duplicate state '{state}'.");
             }
             if (column.Instructions is { } shared)
@@ -184,6 +196,8 @@ internal sealed partial class BoardDefinition
             step.Repository = step.Repository.Trim().ToLowerInvariant();
             Check(step.Repository is StepDefinition.RepositoryRequired or StepDefinition.RepositoryOptional or StepDefinition.RepositoryNone,
                 $"Invalid repository mode '{step.Repository}' in {path}. Use required, optional or none.");
+            Check(step.Publication == null || (step.Repository != StepDefinition.RepositoryNone && step.Publication is "local" or "origin"),
+                $"Invalid publication on '{step.Id}'. Choose local or origin on a Git step.");
             Check(IsId(step.Id) && !States.Contains(step.Id) && !string.IsNullOrWhiteSpace(step.Name), $"Invalid step '{step.Id}'.");
             Check(_steps.TryAdd(step.Id, step), $"Duplicate step '{step.Id}'.");
             if (step.Instructions is { } instructions)
@@ -203,6 +217,34 @@ internal sealed partial class BoardDefinition
             return step;
         }
 
+        private Dictionary<string, (StepDefinition Step, StepMember Member)> CheckResults()
+        {
+            var outputs = new Dictionary<string, (StepDefinition Step, StepMember Member)>(StringComparer.Ordinal);
+            foreach (var step in _steps.Values)
+            foreach (var member in step.Agents)
+            {
+                Check(member.Format is null or "text" or "object" && (member.Format == null || member.Output != null),
+                    $"Name the result on '{step.Id}' and choose text or object.");
+                if (member.Output is not { } name) continue;
+                Check(name.Length is > 0 and <= 80 && name == name.Trim() &&
+                      name.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_') &&
+                      outputs.TryAdd("result:" + name, (step, member)),
+                    $"Invalid or repeated result name '{name}' on '{step.Id}'. Use a unique name with letters, digits, spaces, - or _.");
+            }
+            foreach (var step in _steps.Values)
+            {
+                HashSet<string> inputs = [];
+                foreach (var source in step.Inputs ?? throw new InvalidDataException($"Missing inputs on '{step.Id}'."))
+                {
+                    var producer = source == null ? null : outputs.TryGetValue(source, out var result)
+                        ? result.Step : _steps.GetValueOrDefault(source);
+                    Check(producer is { Disabled: false } && producer != step && inputs.Add(source!),
+                        $"Invalid input '{source}' on '{step.Id}'. Choose a result from another enabled step once.");
+                }
+            }
+            return outputs;
+        }
+
         private void CheckMembers(StepDefinition step, string path, string? columnInstructions)
         {
             HashSet<string> ids = [];
@@ -216,6 +258,12 @@ internal sealed partial class BoardDefinition
                 Check(ids.Add(member.Id), $"Repeated member '{member.Id}' in {path}.");
                 Check(member.Models.All(ModelId), $"Invalid model on '{member.Id}' in {path}.");
                 member.Effort = SkillProfile.NormalizeEffort(member.Effort);
+                if (member.Action != null)
+                {
+                    Actions.StepActions.Validate(step, member);
+                    member.Access = SkillProfile.ReadOnly;
+                    continue;
+                }
                 member.ColumnInstructions = columnInstructions;
                 CheckAgentMember(step, member, path);
             }

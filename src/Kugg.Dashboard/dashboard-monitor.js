@@ -572,7 +572,7 @@ function ownerOf(run) {
   if(/claude|opus|sonnet|haiku/.test(model)) return 'anthropic'
   if(/gpt|codex|^o\d/.test(model)) return 'openai'
   if(/gemini/.test(model)) return 'google'
-  return model ? 'other' : ({claude:'anthropic',codex:'openai',gemini:'google'})[run.tool] || 'other'
+  return 'other'
 }
 const ownerMark=owner=>'<span class="owner" data-owner="'+owner+'" role="img" title="'+OWNERS[owner][0]+'" aria-label="'+OWNERS[owner][0]+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+OWNERS[owner][1]+'</svg></span>'
 const usd=value=>value===null?'—':'$'+value.toFixed(2)
@@ -626,7 +626,7 @@ function insightsPage(entries,all=entries) {
   const delivered=rows.filter(r=>Number.isFinite(r.ended) && cardStatus(r.entry.job,r.entry.live)[0]==='done').length
   const reported=runs.filter(s=>s.tokensReported), count=key=>reported.reduce((sum,s)=>sum+Number(s[key]||0),0)
   const read=count('cacheReadTokens'), prompt=count('inputTokens')+read+count('cacheWriteTokens'), tokens=prompt+count('outputTokens')
-  const runTokens=s=>s.tokensReported?['inputTokens','cacheReadTokens','cacheWriteTokens','outputTokens'].reduce((sum,key)=>sum+Number(s[key]||0),0):0
+  const cache = prompt && reported.every(s=>detailKnown(s,'cacheRead')) ? Math.round(100*read/prompt)+'% from cache' : 'cache unknown'
   // What a finished card really costs: the cards that were cancelled or rejected on the way are paid for too.
   const finished=rows.filter(r=>Number.isFinite(r.ended) && r.entry.job.stage!=='rejected')
   const waits=entries.flatMap(humanWaits).sort((a,b)=>a-b), clean=finished.filter(r=>r.returns===0)
@@ -634,7 +634,7 @@ function insightsPage(entries,all=entries) {
   const unpriced=agentRuns.filter(s=>usdOf(s)===null).length
   const spend=tile('Reported cost',cost===null?'—':'$'+cost.toFixed(2)+(unpriced?'+':''),(agentRuns.length-unpriced)+' of '+agentRuns.length+' agent runs priced',perDay(runs,days,usdOf))
     +tile('Cost per finished card',closedCost===null||!finished.length?'—':'$'+(closedCost/finished.length).toFixed(2),finished.length+' finished · includes cancelled and rejected cards')
-    +tile('Tokens',reported.length?compact(tokens):'—',reported.length?compact(prompt)+' in · '+compact(count('outputTokens'))+' out · '+(prompt?Math.round(100*read/prompt):0)+'% from cache':'No CLI reported tokens for these runs',perDay(reported,days,runTokens))
+    +tile('Tokens',reported.length?compact(tokens):'—',reported.length+' of '+agentRuns.length+' agent runs · '+(reported.length?compact(prompt)+' in · '+compact(count('outputTokens'))+' out · '+cache:'no token data'),perDay(reported,days,tokensOf))
   if(insightsTab==='spending') return tabs+'<div class="metric-grid">'+spend+'</div>'+spendChart(agentRuns,days)+modelsTable(agentRuns)
   if(insightsTab==='agents') return tabs+(membersTable(runs)||'<p class="lane-empty">No agent has run on these cards yet.</p>')
   if(insightsTab==='prs') return tabs+pullRequestsTable(entries)
@@ -863,7 +863,7 @@ function membersTable(runs) {
 // What the CLIs reported per day over the chart's days, the days without any spend included.
 function spendChart(runs,days) {
   const priced=runs.filter(r=>usdOf(r)!==null)
-  if(!priced.length) return panel('Spend per day','','<p class="lane-empty">No CLI reported a cost for these runs.</p>')
+  if(!priced.length) return panel('Spend per day','','<p class="lane-empty">No prices reported for these runs.</p>')
   const values=perDay(priced,days,usdOf), total=values.reduce((sum,v)=>sum+v,0), highest=Math.max(...values)
   // The axis ends at a round amount above the highest day: 1, 2 or 5 times a power of ten.
   const power=highest>0?10**Math.floor(Math.log10(highest)):1, top=[1,2,5,10].map(m=>m*power).find(v=>v>=highest)
@@ -874,29 +874,29 @@ function spendChart(runs,days) {
     '<div class="bars" role="img" aria-label="'+esc('Spend per day over the last '+days.length+' days, '+usd(total)+' in total')+'"><div class="bars-axis" aria-hidden="true"><span style="top:0">'+axis(top)+'</span><span style="top:50%">'+axis(top/2)+'</span><span style="top:100%">$0</span></div>'
     +'<div class="bars-plot">'+values.map((v,i)=>'<div class="bar" title="'+esc(date(days[i])+' · '+usd(v))+'">'+(v?'<i style="height:'+100*v/top+'%"></i>':'')+'</div>').join('')+'</div>'
     +'<div class="bars-days" aria-hidden="true">'+days.map((day,i)=>'<span>'+((days.length-1-i)%every?'':esc(date(day)))+'</span>').join('')+'</div></div>',
-    'By the day each run started. Runs whose CLI reported no cost are left out; Codex reports none.')
+    'By the day each run started. Excludes runs without prices.')
 }
 
-// One row per CLI and model: who made it, how often it ran, what it read and wrote, what it cost and its
+// One row per Adapter and model: who made it, how often it ran, what it read and wrote, what it cost and its
 // share of the spend. The place to see whether a cheaper model would do.
 function modelsTable(runs) {
   const models=new Map()
   for(const run of runs) {
-    const key=(run.tool||'')+'\n'+(run.models?.[0]||'')
+    const key=(run.tool||'')+'\n'+(modelOf(run))
     ;(models.get(key)||models.set(key,[]).get(key)).push(run)
   }
   if(!models.size) return ''
-  const tokens=(list,key)=>list.length?compact(list.reduce((sum,run)=>sum+Number(run[key]||0),0)):'—', all=money(runs)
+  const tokens=(list,key)=>list.length && (key!=='cacheReadTokens' || list.every(s=>detailKnown(s,'cacheRead')))?compact(list.reduce((sum,run)=>sum+Number(run[key]||0),0)):'—', all=money(runs)
   const rows=[...models.values()].map(list=>{
     const times=list.map(r=>r.durationMs).filter(Number.isFinite).sort((a,b)=>a-b), priced=list.filter(r=>usdOf(r)!==null), cost=money(list)
     return {run:list[0],list,reported:list.filter(r=>r.tokensReported),cost,unpriced:list.length-priced.length,perRun:cost===null?null:cost/priced.length,time:times.length?median(times):null}
   }).sort((a,b)=>(b.cost||0)-(a.cost||0) || b.list.length-a.list.length)
-  return panel('Models','Spend by CLI and model','<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>CLI and model</th><th class="num">Runs</th><th class="num">Tokens in</th><th class="num">Tokens out</th><th class="num">Cache reads</th><th class="num">Cost</th><th class="num">Per run</th><th class="num">Median time</th><th class="num">Share of spend</th></tr></thead><tbody>'
-    +rows.map(row=>'<tr><td><div class="who">'+ownerMark(ownerOf(row.run))+'<code>'+esc(row.run.models?.[0]||'CLI default')+'</code><small>'+esc(row.run.tool||'CLI not recorded')+'</small></div></td><td class="num">'+row.list.length+'</td><td class="num">'
+  return panel('Models','Spend by adapter and model','<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Adapter and model</th><th class="num">Runs</th><th class="num">Tokens in</th><th class="num">Tokens out</th><th class="num">Cache reads</th><th class="num">Cost</th><th class="num">Per run</th><th class="num">Median time</th><th class="num">Share of spend</th></tr></thead><tbody>'
+    +rows.map(row=>'<tr><td><div class="who">'+ownerMark(ownerOf(row.run))+'<code>'+esc(modelOf(row.run))+'</code><small>'+esc(row.run.tool||'Adapter unknown')+'</small></div></td><td class="num">'+row.list.length+'</td><td class="num">'
       +tokens(row.reported,'inputTokens')+'</td><td class="num">'+tokens(row.reported,'outputTokens')+'</td><td class="num">'+tokens(row.reported,'cacheReadTokens')+'</td><td class="num">'
       +(row.cost===null?notReported:usd(row.cost)+(row.unpriced?'+<small>'+row.unpriced+' unreported</small>':''))+'</td><td class="num">'+usd(row.perRun)+'</td><td class="num">'+(row.time===null?'—':span(row.time))+'</td><td class="num">'
       +(row.cost===null||!all?'—':'<span class="share"><i><b style="width:'+100*row.cost/all+'%"></b></i>'+Math.round(100*row.cost/all)+'%</span>')+'</td></tr>').join('')
-    +'</tbody></table></div>','A run counts under the first model it started with. Tokens and cost are what each CLI reported.')
+    +'</tbody></table></div>','A run counts under the first model it started with. Token counts include reporting runs only. Requested models are unconfirmed.')
 }
 
 function stepReturns(job) {
@@ -1218,6 +1218,7 @@ function bindOrderedRows(rows,handle,save,focusTarget) {
 }
 
 function workspaceTemplateName(id) {
+  if (id==='github-factory') return 'GitHub Factory'
   return id.split('-').map(word=>word==='ux'?'UX':word.charAt(0).toUpperCase()+word.slice(1)).join(' ')
 }
 
@@ -1228,7 +1229,7 @@ function workspaceUpdateLabel(ws) {
 
 function workspaceTemplateOptions(ws,creation=false) {
   const sets=ws?.templateSets??{enterprise:['orchestrator','bug-factory','dark-factory','ux-factory']}
-  return [...Object.keys(sets),...(ws?.availableTemplates??['dark-factory','bug-factory','ux-factory'])].map(id=>{
+  return [...Object.keys(sets),...(ws?.availableTemplates??['dark-factory','github-factory','bug-factory','ux-factory'])].map(id=>{
     const count=sets[id]?.length||1
     return '<option value="'+esc(id)+'">'+esc(workspaceTemplateName(id))+(creation?' template':'')+' · '+count+(count===1?' board':' boards')+'</option>'
   }).join('')
@@ -1274,6 +1275,7 @@ function openNewWorkspaceDialog(trigger,list) {
     form.querySelector('.ws-template').hidden=open || from.value.startsWith('#')
     form.querySelector('[data-preset]').textContent=({
       enterprise:'Orchestrator routes defects to Bug Factory, design proposals to UX Factory then Dark Factory and service work to Dark Factory.',
+      'github-factory':'Open a PR after checks, review it and merge approved changes. Requires a personal runner with gh and KUGG_GITHUB_PR_REPOSITORY set for this repository.',
       'bug-factory':'Reproduce the problem, fix the cause and verify the original case before delivery.',
       'ux-factory':'Compare design proposals, request changes and approve a brief for implementation.'
     })[from.value] ?? 'One board handles intake, specification, preparation, implementation, review and delivery.'

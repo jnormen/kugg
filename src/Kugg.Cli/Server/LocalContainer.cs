@@ -2,6 +2,7 @@ using Kugg.Boards;
 using Kugg.Cli.Ui;
 using Kugg.Dashboard;
 using Kugg.Processes;
+using Kugg.Engine;
 
 namespace Kugg.Cli.Server;
 
@@ -51,9 +52,9 @@ internal sealed class LocalContainer(string engine, int port, string? sourceRoot
         throw new InvalidOperationException("No running Docker or Podman engine. Start Docker Desktop or run 'podman machine start', then retry.");
     }
 
-    private async Task<string> RunAsync(string arguments, CancellationToken token)
+    private async Task<string> RunAsync(string arguments, CancellationToken token, IReadOnlyDictionary<string, string>? environment = null)
     {
-        var result = await _process.CaptureAsync(engine, arguments, sourceRoot, token);
+        var result = await _process.CaptureAsync(engine, arguments, sourceRoot, token, environment);
         if (!result.Succeeded)
             throw new InvalidOperationException($"{engine} {arguments.Split(' ')[0]} failed. {result.Combined}");
         return result.Output.Trim();
@@ -90,7 +91,7 @@ internal sealed class LocalContainer(string engine, int port, string? sourceRoot
     // Never issue a stop by name. A replacement could take that name between calls.
     internal async Task<bool> StopUnresponsiveAsync(Func<string, CancellationToken, Task<string>>? run, CancellationToken token)
     {
-        run ??= RunAsync;
+        run ??= (arguments, ct) => RunAsync(arguments, ct);
         var id = ContainerId(await run($"ps --no-trunc -q --filter label={Owner}={_name} --filter label={Session} --filter name=^/?{_name}$", token));
         if (id == null) return false;
         await run($"stop {id}", token);
@@ -103,11 +104,15 @@ internal sealed class LocalContainer(string engine, int port, string? sourceRoot
         var export = string.Equals(Environment.GetEnvironmentVariable("KUGG_CONTAINER_OTLP"), "true", StringComparison.OrdinalIgnoreCase)
             ? "--env OTEL_EXPORTER_OTLP_ENDPOINT --env OTEL_EXPORTER_OTLP_PROTOCOL --env OTEL_SDK_DISABLED "
             : "";
-        await RunAsync($"run -d --rm --name {_name} --label {Owner}={_name} --label {Session}={session:N} " +
+        var network = _name + "-private";
+        if (!(await _process.CaptureAsync(engine, $"network inspect {network}", cancellationToken: token)).Succeeded)
+            await RunAsync($"network create {network}", token);
+        var key = LocalAccess.Rotate(port);
+        await RunAsync($"run -d --rm --network {network} --env KUGG_LOCAL_KEY --name {_name} --label {Owner}={_name} --label {Session}={session:N} " +
             $"--env KUGG_LOCAL_SESSION={session:N} -p 127.0.0.1:{port}:{port} -v {_name}-data:/data " +
             export +
             $"--health-cmd \"dotnet Kugg.Server.dll probe --port {port}\" " +
-            $"{Image} --runners --any-address --port {port} --repo /data", token);
+            $"{Image} --runners --any-address --port {port} --repo /data", token, new Dictionary<string, string> { ["KUGG_LOCAL_KEY"] = key });
         AtomicFile.Write(EngineFile(port), engine);
     }
 

@@ -15,6 +15,7 @@ Use the **?** beside an editor heading to open the relevant instructions in a ne
 | Find my code | [How it works](#how-it-works) · [Recover unfinished code](#recover-unfinished-code) |
 | Follow a card | [Find a job](#explore-your-own-flow) · [Create a card](#start-a-card-from-jobs) · [See the boards in Signals](#enterprise-demo) · [Answer a question](#ask-an-agent-before-you-answer) |
 | Set up a team workspace | [Choose storage](#workspaces-own-the-boards) · [Connect a repository](#connect-a-repository) · [Control template updates](#templates-and-updates) |
+| Build your own factory | [Two steps without Git](#build-your-first-board-without-git) · [GitHub Factory](#github-factory) |
 | Try a workflow safely | [Create a board](#create-or-copy-a-board) · [Edit a column or step](#edit-a-board-in-the-dashboard) · [Test a route](#test-a-route-on-your-board) |
 | Choose where new cards enter | [Manage triggers across boards](#manage-workspace-triggers) · [Check source rules](#where-new-cards-come-in) |
 | Read an external project | [Set up Jira Cloud or Azure DevOps](#connections-and-external-trigger-previews) · [Test access](#test-access-to-a-project) · [Preview a filter](#preview-external-triggers) |
@@ -117,11 +118,24 @@ instructions, triggers, outcomes and routes define its strategy.
 Optional route measurements describe the chosen outcome for Insights. They never
 affect routing. Kugg infers no quality result from an ID, column or destination.
 
+Runner measurement capabilities are optional diagnostics. A worker can report
+normalized usage, prices and tool observations for any adapter. These fields
+do not select a runner, change a route or authorize work. The server still
+owns the visit, lease, decisions and waits. The prompt lists declared tool restrictions
+when present. The adapter enforces them. An attempt can include diagnostic flags for
+model rejection, connection failure and unavailable tools. See [runner measurements](runners.md#runner-measurements).
+
 The board defines its own card types. Use the exact CardType ID in the request
 prefix or the agent's `.type` file. The card keeps the definition from its saved
 board version when work resumes.
 
-Both `done` and `merged` are successful terminal states. The name alone proves
+Add successful terminal states in the Board spec with `successfulStates: [published]`.
+Include each in a column's `states` and route to it like any other terminal state.
+In the board editor use **Additional successful states** and then select the state in its column.
+Set `syncCheckoutOn: published` to request a personal checkout update on that result,
+or `syncCheckoutOn: none` to disable it. The saved Board setting takes precedence over
+`config.md`. Existing boards keep the previous default of `merged`.
+Both `done` and `merged` remain successful terminal states. The name alone proves
 nothing about Git. For a local checkout without a remote, Kugg records a merge
 for the diff only when the base tip is a two-parent merge whose second parent
 matches the card branch tip. The separate `syncCheckoutOn` setting controls
@@ -346,7 +360,7 @@ A fresh **Demo Workspace** inherits the **Enterprise** template. Open **Boards �
 
 [![All four Enterprise boards with example cards](screenshots/enterprise.png)](screenshots/enterprise.png)
 
-Choose **Dark Factory**, **Bug Factory** or **UX Factory** for one board with its own intake. Standalone UX ends with an approved proposal. To send it to an existing delivery board, change the READY destination on Preview and feedback and keep the approval enabled. A standalone Bug Factory keeps diagnosis, repair, regression verification and PR review on the same board. Enterprise reuses the same delivery steps and skills, with intake on Orchestrator and additional entry points for verified fixes and text edits. Removing a linked board requires redirecting its handoffs and preserving an entry trigger.
+Choose **Dark Factory**, **GitHub Factory**, **Bug Factory** or **UX Factory** for one board with its own intake. Standalone UX ends with an approved proposal. To send it to an existing delivery board, change the READY destination on Preview and feedback and keep the approval enabled. A standalone Bug Factory keeps diagnosis, repair, regression verification and PR review on the same board. Enterprise reuses the same delivery steps and skills, with intake on Orchestrator and additional entry points for verified fixes and text edits. Removing a linked board requires redirecting its handoffs and preserving an entry trigger.
 
 Open **Insights → Signals** and choose **All boards** in the header. Follow the dashed arrows from **Orchestrator** to the three receiving boards. Select a single board in the header to inspect its steps.
 
@@ -586,9 +600,37 @@ Open `http://localhost:5171/` unless you chose another port. Each workspace owns
 
 ## Create or copy a board
 
-Select a workspace on the start page, then choose **Settings › Overview › New board**. Start empty or choose Dark Factory, Bug Factory or UX Factory. Give the board an ID unique to that workspace.
+Select a workspace on the start page, then choose **Settings › Overview › New board**. Start empty or choose Dark Factory, GitHub Factory, Bug Factory or UX Factory. Give the board an ID unique to that workspace.
 
 A containerized server stores the board on its volume. Creating a board in the dashboard does not require access to your checkout. Use `/factory` from a connected agent CLI or start a card from **Jobs**.
+
+[Build your first board without Git](#build-your-first-board-without-git) or [set up GitHub Factory](#github-factory).
+
+### Build your first board without Git
+
+Make a **Discovery** board that turns customer notes into a recommendation. You need a workspace and two steps. Both can stay in one column. No repository, GitHub account or YAML is needed.
+
+1. Choose **New workspace → Global → Empty workspace**, or open a workspace you can edit. Go to **Settings → Boards → New board**. Name it **Discovery**, keep the suggested ID and select **One step and its end states**. Choose **Create board**.
+2. Select the **Work** step. Leave **Repository** at **None · card folder**. Replace **Task instructions** with “Read the notes on the card. List the problems customers reported and quote the evidence for each. Flag anything that needs clarification.” Set **Result name** to **Research notes** and keep the text format.
+3. In the same column choose **Add step → Agent**. Name it **Recommend**. Set **Repository** to **None**. In **Task instructions**, write “Read Research notes. Recommend one change, explain which evidence supports it and name the biggest uncertainty.” To reuse your own method, [assign a skill](#assign-skills-and-edit-their-source) under **Members**.
+4. In **Recommend → Inputs → Use result from**, choose **Research notes**. Select **Connect from Work**. The input selects the evidence. The route makes the card move. If the shortcut is missing, open **Work → Routes** and set the destination of `completed` to **Recommend**. Check that **Recommend** leads to **Done**.
+5. For a human decision, check **Ask me before it moves on** on the final route. Choose **Always** and send change requests back to **Recommend**. The decision belongs to this route. You can use the same skill elsewhere without the pause.
+6. Select the **Work column** and enable **Dashboard** under **Triggers**. Confirm that **Work** is the start step. Choose **Test a card** to trace both approval and rework. This previews routing without calling an agent or opening a PR. Choose **Publish → Yes, publish**. Existing cards keep their original board version.
+
+When you are ready for real work, choose **Jobs → Create card** on **Discovery** and include the notes in the request. A connected runner and a working agent CLI are needed for agent steps. Open the card’s **Files** to read the reports. If the board is missing from Jobs, check the Dashboard trigger and publish the draft.
+
+**Other uses.** For a UX proposal, have Work produce a brief and Recommend compare two designs. For an analysis report, use **Combine reports** to collect selected results without another agent call. A runner action needs all selected results on every route that reaches it. For a code change, see [GitHub Factory](#github-factory).
+
+### GitHub Factory
+
+Choose **GitHub Factory** for a single trusted GitHub repository. Use a personal runner with an authenticated `gh`, a publishing `origin` and `KUGG_GITHUB_PR_REPOSITORY` set to the exact identity, for example `github.com/acme/demo`. Connect the repository to the workspace. The runner can publish committed work before a PR exists. This template can merge an approved change automatically when repository policy allows it.
+
+- Intake can send a small, reversible request with complete criteria and a known check straight to Build. Other accepted requests go through Spec and Prepare.
+- Build updates code, tests and documentation together. After local checks and any required mutation testing, the action opens or finds the PR. A correction updates the same branch and repeats verification.
+- Review receives the PR object and independent acceptance evidence. Review and Approval must send missing or misleading documentation back to Build. A wording-only change has its own PR route with the checks report. Conflict resolution always goes through integration checks and acceptance. Every review path requires full repository Code Health at 10/10.
+- Approval checks the current source, target, required checks and human decisions before merge. The action creates a basic PR title. Add a separate assignment if you need a written PR description or an independent customer decision.
+
+Choose **Dark Factory** to keep a separate documentation assignment and agent-led PR preparation, including local delivery without a remote.
 
 ### Workspaces own the boards
 
@@ -624,7 +666,7 @@ Kugg has no undo button for archived items. **Delete instruction file** in the b
 
 ### Templates and updates
 
-Under **New workspace › Start with**, choose **Enterprise** for the four-board workflow used by the demo or **Dark Factory**, **Bug Factory** or **UX Factory** for a single board. To start without a template, choose **Empty workspace** or **Copy an existing workspace**. A copy of another workspace is always independent.
+Under **New workspace › Start with**, choose **Enterprise** for the four-board workflow used by the demo or **Dark Factory**, **GitHub Factory**, **Bug Factory** or **UX Factory** for a single board. To start without a template, choose **Empty workspace** or **Copy an existing workspace**. A copy of another workspace is always independent.
 
 | Inherit template updates | What happens when Kugg starts |
 | --- | --- |
@@ -672,7 +714,7 @@ The board editor and the [field reference](#board-and-column-fields) show the co
 
 ### Edit a board in the dashboard
 
-In your workspace, choose **Settings › Overview › New board**. Give the board an ID unique to that workspace. Start with one step and its end states or copy Dark Factory, Bug Factory or UX Factory. Kugg writes the new definitions to `board-<id>.yaml` in the workspace folder.
+In your workspace, choose **Settings › Overview › New board**. Give the board an ID unique to that workspace. Start with one step and its end states or copy Dark Factory, GitHub Factory, Bug Factory or UX Factory. Kugg writes the new definitions to `board-<id>.yaml` in the workspace folder.
 
 The editor shows each step as a card listing its members and where each outcome leads. Select a column or a step to edit it in the panel. To return to board settings, click the space between or around the columns, or choose the board's name at the top of the panel. Drag the panel's edge to make it wider, or move the edge with the arrow keys.
 
@@ -1194,7 +1236,7 @@ Enabling a schedule keeps a local background dashboard running after tabs close.
 
 Enterprise includes **AI Optimization Review** under **Agents**. New copies use **Personal runner** by default. Existing configurations stay unchanged. Its Monday 08:00 UTC schedule starts paused. Choose **Edit** to inspect the instructions, CLI and model. Choose **Run now** and confirm to try one report without enabling the schedule. Read **History**. To repeat it, select **Edit → Enable unattended runs**, save and confirm. **Delete** removes the agent and its history from the list. Template refreshes preserve your edits and deletion on this host.
 
-Any prompt agent can select **Include workspace card metrics** (`input: card-metrics`). Kugg puts a JSON summary in `feature.md` in the run folder. It selects up to 20 cards closed in the past 30 days with recorded attempts, newest first. Each card includes totals and up to six recent attempts. The input lists eligible and included counts because a size limit can shorten the sample. No eligible cards means no model call. A new run can cover the same cards again.
+Any prompt agent can select **Include workspace card metrics** (`input: card-metrics`). Kugg puts a JSON summary in `feature.md` in the run folder. It selects up to 20 cards closed in the past 30 days with recorded attempts, newest first. Each card includes totals, evidence counts across attempts and up to six recent attempts. The reader can reconstruct older activity from saved events. Recovered observations stay separate from the original job totals. The input lists eligible and included counts because a size limit can shorten the sample. No eligible cards means no model call. A new run can cover the same cards again.
 
 The selected CLI, model provider and the selected runner can receive card numbers, dates, types, board, version, step, member, model and assigned skill IDs, repository group numbers, quality, cost, token and tool counts. The summary omits titles, file paths, file contents, prompts and transcripts. Missing measurements are unknown. A missing trace can leave file counts unavailable even when tokens are known. Check truncated traces and opaque shell calls on the card. Model calls can incur charges.
 
@@ -1216,10 +1258,10 @@ kugg skillspector check
 Installation needs Git and either uv or Python 3.10+ with venv and pip. Kugg downloads a private scanner environment under its tools directory, using uv to obtain Python 3.13 when needed. Run `kugg skillspector remove` to remove that version's environment. External installations, skill files and saved reports stay in place.
 
 - **Scan** checks the selected skill folder. **Scan all** checks the entire selected source, including rows hidden by search. The default source scans one active copy per ID for the chosen board.
-- **Upload files** and **Upload file** start a scan of each affected skill when a scanner is available. The scan is advisory. You can cancel it. Leaving Skills stops the batch. Files already saved remain on disk. Use Scan to retry.
+- **Upload files** and **Upload file** start a scan of each affected skill when a server scanner is available. The scan is advisory. You can cancel it. Leaving Skills stops the batch. Files already saved remain on disk. Use Scan to retry.
 - The scanner reads a disposable copy with `--no-llm`. Scans use no model tokens. The dependency check can send package names and versions to OSV.dev. Restrict outbound access for offline deployments and expect reduced dependency coverage.
 - The server keeps summaries and up to 100 findings per folder under `quality/scans` in the Kugg home. Treat findings as potentially sensitive. Changing a file, its name or the scanner invalidates the displayed result. Linked files, more than 1,000 entries or more than 16 MiB per skill prevent scanning. An incomplete report leaves some content unchecked. A completed scan can still miss problems.
-- On a server listening on all addresses or using external runners only, the administrator must explicitly set `KUGG_SKILLSPECTOR` to an absolute path to the pinned scanner executable on the dashboard host. Keep it outside writable workspace data. This setting also overrides local discovery. The stock container has no scanner. Clients and runners need no scanner installation. Keep access restricted until the shared server supports workspace authorization.
+- On an external-runner server the administrator can set `KUGG_SKILLSPECTOR` to an absolute path outside writable workspace data. The stock container has no scanner. If the server has none, install the scanner on your personal runner host and reopen **Skills → Quality**. Select the machine and confirm **Scan** or **Scan all** to send the entire selected folders, including companion files. Uploads do not trigger this transfer. The runner receives a maximum of 8 MiB per encoded folder. It uses its own pinned executable. A report must match the requested folder fingerprint. Runner results are cached separately by machine and scanner revision.
 
 Kugg’s GitHub Actions workflow scans the packaged skills in a separate advisory job. The **skill-scan** artifact contains a summary and JSON reports. **New** counts findings without an exact reviewed match, including findings reopened by an edit. **Reviewed** counts matches against the CI baseline. Partial and failed scans remain visible even if there are no new findings. Dashboard scans still show the raw findings.
 
@@ -1227,15 +1269,19 @@ To review a recurring false positive, inspect the referenced code and its caller
 
 ### Optimize a skill
 
-From **Skills → Quality → Optimize**, Kugg opens an agent form for the selected version. Choose the repository, session source, CLI and model. **Save & run** asks for confirmation before reading sessions. **Save agent** saves the configuration for later. Review reports and proposed text in **Agents → History**. Board copies and global copies overridden by the workspace cannot be targeted here. Opening the form, checking files and viewing estimates never start an optimization.
+Open **Skills → Quality → Optimize** for the selected skill or choose **Agents → Optimize**. On a local dashboard choose **Run or schedule…** to use the form. The default **Kugg · factory cards** uses `task: optimize` and `skill`. Choose a runner, CLI and model. No transcript access, checkout or Python installation is required. The MCP tool `optimize_skill` defaults to this source. With external runners it uses a matching personal runner.
 
-To start from an agent CLI on a local dashboard, open **Insights → Optimize** or **Agents → Optimize**. Install Microsoft SkillOpt Sleep on the dashboard host using **Install SkillOpt** or `kugg skillopt install`. This creates an isolated Python environment under Kugg's tools directory and downloads a tested release and dependencies from PyPI. Python 3.10+ with venv is needed only for this feature. No separate daemon is needed. Interactive `kugg` checks PyPI at most daily after installation. `kugg update` and `kugg skillopt check` request a fresh check. Use `kugg skillopt update` to install the version supported by this Kugg build. A newer upstream release waits for a compatible Kugg version.
+**Save & run** asks before sharing the current instructions and measurements from up to 20 matching closed workspace cards from the last 30 days. This includes ratings and **Suggested improvement** text, which can contain sensitive information. The runner and model provider may receive this data. Card totals include work by other skills. Missing measurements stay unknown. A run with no eligible attempts skips the model call. Scheduled runs require separate approval. Board copies and global copies overridden by the workspace cannot be targeted here.
+
+Review the reasoning and the removed and added lines in **Agents → History**. The proposal can replace the entire instruction body. Approve only changes supported by the evidence. **Agents → Skill versions** keeps the previous instructions separately, even after deleting the agent. Undo requires the applied file to be unchanged. Compare equivalent work using [paired board versions](skill-evaluation.md#compare-board-versions) and check quality as well as tokens, time and cost. A proposal alone establishes no savings.
+
+**Optional CLI sessions.** Select **SkillOpt · CLI sessions** to analyze transcripts. Install Microsoft SkillOpt Sleep on the dashboard host using **Install SkillOpt** or `kugg skillopt install`. This creates an isolated Python environment under Kugg's tools directory and downloads a tested release and dependencies from PyPI. Python 3.10+ with venv is needed only for this feature. No separate daemon is needed. Interactive `kugg` checks PyPI at most daily after installation. `kugg update` and `kugg skillopt check` request a fresh check. Use `kugg skillopt update` to install the version supported by this Kugg build. A newer upstream release waits for a compatible Kugg version.
 
 Choose the skill. Kugg words a request for your agent CLI, for example `/factory optimize the skill workflow/spec in workspace demo-workspace`. Copy it into Claude Code, Codex or Copilot CLI. `/factory` tells you what the run reads and may cost, starts one run over MCP with the CLI your session uses, shows what it suggests and asks before it changes the skill. The board knows nothing about CLIs: the one that asks is the one that evaluates.
 
-To configure an optimizer in **Agents**, use **Optimize** and, on a local dashboard, **Run on a schedule…**. You can leave the schedule off. The agent uses `task: skillopt`, `repository`, `skill` (for example `workflow/spec`) and `source` (`codex` or `claude`) in place of `instructions`. A workspace copy of a skill takes precedence over a global one.
+To configure an optimizer in **Agents**, use **Optimize** and, on a local dashboard, **Run or schedule…**. You can leave the schedule off. For CLI sessions the agent uses `task: skillopt`, `repository`, `skill` (for example `workflow/spec`) and `source` (`codex` or `claude`) in place of `instructions`. A workspace copy of a skill takes precedence over a global one.
 
-For **Personal** or **Team**, run `kugg skillopt install` on the intended runner host and start the updated runner with `KUGG_RUNNER_SKILLOPT=1`. Connect the repository there. Select the Git identity in the agent editor. Kugg matches a runner advertising that identity, SkillOpt and the CLI. Use **Personal** for sessions on a specific machine. **Team** reads sessions on whichever eligible worker takes the job. Local execution uses the absolute checkout path on the dashboard host. The direct MCP command runs locally and appears under **Agents** as `optimize-<skill>`. A manual MCP request cannot replace a scheduled agent or an agent assigned to a runner. If the ID is taken, open the existing agent in **Agents**.
+For **Personal** or **Team**, run `kugg skillopt install` on the intended runner host and start the updated runner with `KUGG_RUNNER_SKILLOPT=1`. Connect the repository there. Select the Git identity in the agent editor. Kugg matches a runner advertising that identity, SkillOpt and the CLI. Use **Personal** for sessions on a specific machine. **Team** reads sessions on whichever eligible worker takes the job. Local execution uses the absolute checkout path on the dashboard host. The explicit MCP transcript command runs locally and appears under **Agents** as `optimize-<skill>`. A manual MCP request cannot replace a scheduled agent or an agent assigned to a runner. If the ID is taken, open the existing agent in **Agents**.
 
 **Review the data and cost before enabling runs.** SkillOpt 0.2.0 reads archived Codex sessions or Claude Code project history on the execution host. Kugg selects the exact project directory, up to five recent sessions over 72 hours and up to four tasks per run. Sessions may include other work mentioned in the same conversation. Session excerpts, the skill body and project context such as `CLAUDE.md` may go to the model provider. These are CLI sessions, separate from Kugg's card metrics. Runs can incur multiple model calls, outside board cost limits. Repeated runs can analyze the same sessions.
 
@@ -1247,7 +1293,58 @@ Applying a suggestion makes that skill file a local edit. Template updates keep 
 
 ## Step and agent fields
 
-Every file referenced by a column's `steps` list has the same structure. Pick a name for the work, give it at least one member and declare where its results go. The name has no effect on what happens: a step named `review` can write a summary. The members' instructions and skills determine the work.
+Every file referenced by a column's `steps` list has the same structure. Pick a name for the work, give it at least one member and declare where its results go. The name has no effect on what happens: a step named `review` can write a summary. Choose agents for judgement or a runner action for a fixed operation.
+
+### Connect steps in the editor
+
+1. Select **Add step** and name the work. Choose **Agent** to write a task or assign a skill, **Combine reports** for a Markdown report, or **Open or reuse GitHub PR** for a published change. An empty board starts with an agent in the card folder. New agent steps start there too. Existing boards keep their repository settings.
+2. Give the source a **Result name**, such as **Research notes**. In the next step choose it under **Use result from**. **All reports** includes every member of that step. A named result selects one member. On a step with multiple members, name results on the individual members.
+3. Check how the card gets there. If the source simply ends the job, choose **Connect from** to continue to the new step. **Disconnect** can return that route to Done. Changing the route keeps the input. For branching flows use **Routes → Leads to**. Selecting an input alone never schedules work.
+4. Use **Ask me before it moves on** on the route that needs a decision. To approve an external write before it happens, choose the route leading into that action.
+5. Check the draft, then publish. Change the step ID in the editor to update links. Removing or disabling a source leaves its input invalid until you replace or remove the link. Removing the last input restores the usual history for an agent.
+
+For a UX proposal, use the card folder for sketches and return alternatives in the member reports. For an inventory of an existing system, give the reader a read-only skill and an independently restricted data source. For outcome analysis, ask the source to report the period, coverage and gaps. Inputs provide references. They grant no credentials and impose no file access boundary. Access to a running system still depends on the configured tool and its account.
+
+**Branch publication** appears for Git steps. **Follow the runner** keeps existing behaviour. A queued runner publishes commits to an available origin. Direct execution stays local. **Keep local** requires a checkout without an origin. **Publish commits to origin** requires a publishing runner with an origin. A mismatch stops the step before agent execution. Neither option creates commits, restricts the network tools of an agent or creates a PR. Use a separate local checkout for unpublished work. This setting does not defer a push on a connected checkout. With an optional repository these checks apply only when the job uses Git.
+
+**Result format** defaults to a report. Select **JSON object** for structured data. Give the agent the required fields in its task. Kugg checks for one object with unique keys, without imposing a business schema. An owner question remains text. Named results are reconstructed from the latest saved receipts and the pinned board definition for each visit. The receiving agent gets a path to `<member>.inputs.json`, keyed by the exact result names. An agent can read `"Design brief"` there without knowing the source step, agent or report path. All-reports inputs keep their original receipt links. The original task, owner feedback, shared instructions and step settings still apply.
+
+The following step combines reports from two steps on this board, then asks the owner to accept them.
+
+```yaml
+id: options
+name: Proposal
+repository: none
+inputs: [research, sketch]
+agents:
+  - id: result
+    action: collect-reports
+    output: Proposal
+routes:
+  - outcome: completed
+    to: done
+    approval:
+      mode: always
+```
+
+An action runs as the only member with a single `completed` route. Keep branch retention on. Omit agent settings, skills and step instructions. The runner records the report without starting a model. Normal runner selection, card ownership, retry and cost limits still apply. The action does not evaluate the quality of the source reports.
+
+**For GitHub**, route a successful build and verification to a step with `repository: required` and `action: github-open-change`. Use a personal runner with authenticated `gh` and set `KUGG_GITHUB_PR_REPOSITORY` on that runner to one exact address such as `github.com/acme/demo`. Enable this only for a trusted board and repository. With an origin, the runner already publishes committed card work on Git steps. The action requires that published branch, a clean matching checkout and the current base revision. It uses github.com, accepts ordinary branch names using ASCII letters, digits, dots, underscores, slashes and hyphens, and checks for existing PRs before creating one. A closed, ambiguous or mismatched result stops the step. The provider can change during a request. A failed check after creation may leave an open PR. Resume checks the branch again when there is no saved receipt.
+
+The editor names the result **Pull request** by default. Choose this result on the reviewer and ask it to check the PR and diff against the recorded source and target. The selected object has keys `number`, `url`, `state`, `Repository`, `Branch`, `Head`, `Base` and `Target`. The two relevant parts of the step files look like this.
+
+```yaml
+# On the publishing step, with a completed route to the reviewer
+agents:
+  - id: result
+    action: github-open-change
+    output: Pull request
+---
+# On the reviewer
+inputs: ['result:Pull request']
+```
+
+For an older step with ID `share`, `inputs: [share]` still links all its receipts. A receipt records an observation. Verify both revisions again before delivery and route changes back through review. No action approves or merges. Existing boards such as Enterprise keep their own delivery instructions.
 
 ### Top level of a step file
 
@@ -1261,6 +1358,8 @@ Every file referenced by a column's `steps` list has the same structure. Pick a 
 | `marker` | Object, optional | Customizes the symbol for this step. |
 | `marker.label` | Text, required inside `marker` | Short marker label. The board card displays the step name and counts each enabled step separately. |
 | `marker.icon` | Icon name or emoji, optional | Overrides the progress symbol. The fallback is the shared member icon, then the column icon. |
+| `inputs` | Ordered list, optional | Use `'result:Name'` for one named value or a step ID for all member receipts. Each reference must be unique and point to another enabled step on this board. Only the latest prior visit counts. Missing, incomplete or mismatched results stop the step. Selected inputs replace the summary and recent reports. Earlier members of a sequential step still apply. |
+| `publication` | `local` or `origin`, optional | Require a local checkout without origin or a publishing runner with origin. Omit for existing behaviour. Only available on Git steps. |
 | `agents` | List of members, required | The members to run on each visit to the step. A step needs at least one. |
 | `execution` | `parallel` or `sequential`, default `parallel` | Parallel starts the members together and waits for all of them. Sequential runs them in YAML order, in the listed order. The prompt of a later agent names the reports of the members that ran before it in the step and tells it to read them first. |
 | `models` | Ordered list of model IDs, default inherited | Model preferences shared by agents in this step. Applies to agents only. |
@@ -1281,6 +1380,9 @@ Each member runs an agent with a primary skill, instructions, or both. A skill c
 | `skill` | Primary skill ID, optional | Loads role instructions and defaults from the library, e.g. `workflow/spec`. |
 | `name`, `description`, `access` | Optional | Display name, purpose and worktree access (`read-only` or `write`). |
 | `instructions` | Board-relative Markdown file | This agent's own instructions. Reuse the same path from another step. Shared step instructions also reach this member. |
+| `output` | Result name, optional | A unique name on the board, up to 80 letters, digits, spaces, hyphens or underscores. Keep it stable when replacing the implementation. |
+| `format` | `text` or `object`, optional | A named agent result defaults to text. Each runner action defines its format. |
+| `action` | Registered runner action, optional | Choose one [runner action](#connect-steps-in-the-editor) instead of an agent. The result uses the member ID. |
 | `id` | ID, required unless `skill` is set | Member name for status and reports, e.g. `accessibility`. Defaults to the primary skill name. Must be unique within this step. |
 | `skills` | Optional list of skill IDs | Assign skills to this entry, for example `skills: [review/design-review, review/performance-review]`. Resolution checks board, workspace and global skills in that order. |
 | `models` | Ordered list of model IDs, default inherited | First choice followed by fallbacks. An empty list inherits the step's preferences. |
@@ -1772,9 +1874,42 @@ Use **Optimize** to inspect repeated reads and discovery before the first projec
 
 Kugg saves a bounded activity log alongside each CLI log when the attempt ends. It records relative paths and timing without command text or file contents. Up to 2,048 observations fit within 500,000 bytes. Live, older, truncated or unavailable traces can have limited history. Simple shell reads and searches are inferred. Opaque commands may touch more files. Missing observations cannot demonstrate zero activity.
 
+**Optimize → Measurements by attempt** separates observed tool calls, results,
+reported failures and timed calls. One patch can write several files. Durations
+sum the timed calls, including any overlap. Script rows show observed paths,
+repetitions, failures and time. Only simple invocations of recognized interpreters
+are inferred. Scripts may do more work internally. An opaque command, missing
+result or missing trace cannot establish that no work occurred.
+
 The optional `guidelines/ai-native-code` skill covers eight principles for finding, changing and verifying a behaviour. The shipped template assigns it for specification, implementation and design review. In an existing customized board, assign the workspace guideline as a supporting skill where applicable. Compare similar cards before and after the change.
 
 ### Quality measurements
+
+Use **Insights → Quality → Quality by job → Analyze saved logs** for an older job.
+Check the recorded, replayed, partial and unavailable counts before comparing
+attempts. Close the analysis to return to the original totals. For offline
+analysis, see [saved attempts](runners.md#saved-attempts).
+
+**Insights → Quality → Measurement coverage** counts agent attempts with each
+measurement, including open work. **Work by step and skill set** separates
+members, adapters and models, with sample sizes for tokens, spend, elapsed
+time and calls. Compare the same repository and type of work across board
+versions. A set of skills describes the assignment. Its totals cannot be
+attributed independently to each skill.
+
+**Skill assignments and outcomes** compares included skill versions and
+observed file requests. **Script activity** groups measured runs and flags
+repeated commands within one attempt. **Routes and repeated work** compares
+time, overlap and classified rework for each route. **Evaluate job** accepts
+an optional answer key for discovery. The key and any separate names-only
+guesses stay in evaluation history outside the runner assignment.
+
+In **Quality trends**, choose an observed tool measure and compare by member,
+step, adapter or skill set. Job measures group the whole job. Attempt measures
+group individual assignments on closed jobs and show the number of eligible
+attempts. Discovery measures omit attempts without an observed write.
+Failure rate uses returned results. Inspect return rate, opaque calls and
+the number of included jobs alongside it.
 
 Open a step in the board editor and expand **Quality measurements** on each route. For example, a failed test run or a review that requires fixes can use `measurement: { result: failed, rework: true }`. Classify the successful check as `passed`. Each visit contributes one chosen decision regardless of the number of reviewers or individual assertions. Skipped steps contribute none.
 

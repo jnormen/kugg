@@ -2,7 +2,6 @@
 name: Tests & checks
 description: "Run build, test suites, protected-path, secret, and code-health checks and verify zero failures."
 icon: gate
-models: [sonnet, claude-sonnet-5.5, automatic]
 access: read-only
 skills: [review/code-health]
 ---
@@ -25,7 +24,7 @@ Use the project's CI, instructions, scripts, runner and inherited settings. Appl
 
 - Run all required commands. Require exit 0 and zero failures. Reuse matching CI evidence. Inspect original summaries, warnings, skips, named results and assertions. Optionally index fresh UTF-8 JUnit/TRX with `python3 -I -B "{{skill:workflow/test-checks}}/results.py" <file>`. Totals and discovery prove no individual outcome.
 - For bugs require the same valid regression failing before and passing after. Compare original failure to final diff. Reject expectations, snapshots, tolerances, mocks, fixtures or filters masking defects. Test corrections need an independent contract, the original test error and passing and failing controls.
-- For running apps exercise the public action and assert resulting state through the existing harness. Link the instance to this commit by isolated launch or reported build ID.
+- For running apps exercise the public action and assert resulting state through the existing harness. Link the instance to this commit by isolated launch or reported build ID. Use the harness shutdown operation for the instance you started. Check cleanup separately and preserve both the test and cleanup results. Avoid signalling a launcher or an entire process group to stop one server.
 - For code or build inputs including rework apply review/code-health and configured architecture, cycle and duplication checks.
 
 ## Decide and report in `{{output}}`

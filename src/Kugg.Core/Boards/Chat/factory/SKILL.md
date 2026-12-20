@@ -47,9 +47,11 @@ Share the card ID and URL. Follow the board and card returned by each turn, incl
 
 ## Optimize a skill
 
-For a request to optimize a skill, choose the workspace as above. Before starting, tell the user that SkillOpt reads up to five of their recent CLI sessions in the repository from the last 72 hours, may send excerpts, project context and the skill's instructions to the model provider, and makes several model calls that can cost money. Wait for an explicit yes.
+Choose the workspace and skill. Use Kugg card analysis by default. Explain that the runner and model provider receive the skill instructions, measurements from matching cards, ratings and suggested improvements. A model call may cost money. Wait for explicit consent to this input.
 
-Then call `optimize_skill` with the workspace, the skill, this session's `cli` and `confirmed: true`. Pass `repository` when the request names one or the workspace has several. Relay a refusal as it is, for example that SkillOpt is not installed. Follow the run with `get_skill_optimization` until it has ended, then show its report.
+Call `optimize_skill` with the workspace, skill, selected `cli`, `source: cards` and `confirmed: true`. Omit repository. If the person explicitly chooses SkillOpt instead, obtain separate consent to analyze up to five recent Claude or Codex sessions from the last 72 hours and send excerpts, project context and skill instructions to the provider for several paid calls. Only then specify the transcript source and repository. Use Agents to choose an external SkillOpt runner.
+
+Follow `get_skill_optimization` until it ends. Show the evidence, changed instructions and how to verify the result against comparable tasks. No matching cards means no model call. Never substitute transcripts without consent.
 
 When the run made a suggestion, show the proposed edits and any warning and ask whether to apply it. Call `apply_skill_proposal` only after an explicit yes. Use `revert_skill_proposal` when asked to undo one. Without a suggestion, say what the report says and stop.
 

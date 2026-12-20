@@ -10,7 +10,17 @@ from factory import ROOT, clean_env, git, repository, require
 BOARDS = ROOT / "src/Kugg.Core/Boards"
 
 
-def invoke(repo, label, instructions, fields, record, *, model=None, format_hint=None):
+def invoke(repo, label, instructions, fields, record, *, model=None, format_hint=None, no_repo=False):
+    prompt = ("Read-only simulation. All evidence is inline. Do not use tools, write files or execute commands. "
+              + (format_hint or "Report each decision as OUTCOME followed by a short reason or a concrete question. ")
+              + "Use English and at most 50 words per field.\n" + instructions)
+    answer, events = codex(repo, label, prompt, fields, record, model=model, no_repo=no_repo)
+    require(not any(e.get("item", {}).get("type") in ("command_execution", "mcp_tool_call")
+                    for e in events), "Unexpected tool use")
+    return answer
+
+
+def codex(repo, label, prompt, fields, record, *, model, no_repo=False):
     schema = {"type": "object", "additionalProperties": False, "required": fields,
               "properties": {name: {"type": "string"} for name in fields}}
     schema_path = repo.parent / "response.schema.json"
@@ -19,11 +29,10 @@ def invoke(repo, label, instructions, fields, record, *, model=None, format_hint
     env = clean_env()
     if "CODEX_HOME" in os.environ:
         env["CODEX_HOME"] = os.environ["CODEX_HOME"]
-    prompt = ("Read-only simulation. All evidence is inline. Do not use tools, write files or execute commands. "
-              + (format_hint or "Report each decision as OUTCOME followed by a short reason or a concrete question. ")
-              + "Use English and at most 50 words per field.\n" + instructions)
+    env["GIT_OPTIONAL_LOCKS"] = "0"
     record("codex-launch", case=label)
     result = subprocess.run(["codex", "exec", "--ephemeral", "--ignore-user-config", "--sandbox", "read-only",
+                             *(["--skip-git-repo-check"] if no_repo else []),
                              *(["--model", model] if model else []),
                              "--json", "--output-schema", str(schema_path), "--output-last-message", str(out), "-"],
                             cwd=repo, input=prompt, env=env, encoding="utf-8", capture_output=True, timeout=150)
@@ -34,9 +43,7 @@ def invoke(repo, label, instructions, fields, record, *, model=None, format_hint
     record("codex-result", case=label, answer=answer,
            usage=[e.get("usage") for e in events if e["type"] == "turn.completed"])
     require(set(answer) == set(fields), "Missing decisions")
-    require(not any(e.get("item", {}).get("type") in ("command_execution", "mcp_tool_call")
-                    for e in events), "Unexpected tool use")
-    return answer
+    return answer, events
 
 
 def skill(name):

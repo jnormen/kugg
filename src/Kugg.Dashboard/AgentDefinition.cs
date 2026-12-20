@@ -76,6 +76,12 @@ internal sealed record AgentDefinition(string Kind, string Id, AgentSpec Spec)
             if (Spec is not { Instructions: "./AGENT.md", Skill: null, Source: null, Repository: null })
                 throw new InvalidDataException("Prompt agents use instructions from ./AGENT.md.");
         }
+        else if (Spec.Task == "optimize")
+        {
+            if (Spec.Skill == null || !SkillCatalog.IsSkillId(Spec.Skill) || Spec.Repository != null ||
+                Spec.Instructions != null || Spec.Source != null || Spec.Execution == "remote")
+                throw new InvalidDataException("Choose a skill for Kugg optimization. Session settings belong to SkillOpt.");
+        }
         else if (Spec.Optimization() == null) throw new InvalidDataException("Unknown agent task.");
         Spec.Schedule?.Next(DateTimeOffset.UtcNow);
     }

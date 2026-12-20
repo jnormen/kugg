@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import socket
@@ -24,6 +25,18 @@ ENTRY = SPACE + "/orchestrator"
 def require(condition, detail):
     if not condition:
         raise AssertionError(str(detail))
+
+
+def run_agent(assign):
+    prompt = Path(re.search(r"Read the file '(.+?)' and follow", " ".join(sys.argv)).group(1))
+    role = prompt.name.removesuffix(".prompt.txt")
+    root = Path(__file__).resolve().parent.parent
+    require((root / "state") in prompt.resolve().parents and root in Path.cwd().resolve().parents,
+            "Outside disposable factory")
+    outcome, report = assign(role, prompt.parent, root)
+    (prompt.parent / (role + ".md")).write_text(report)
+    if outcome:
+        (prompt.parent / (role + ".md.outcome")).write_text(outcome)
 
 
 def clean_env():
@@ -61,14 +74,15 @@ def parallel(items, action):
 
 
 class Factory:
-    def __init__(self, root, log):
+    def __init__(self, root, log, *, require_git=True):
         self.root, self.log = root, log
         self.home = root / "state"
         tools = root / "bin"
         tools.mkdir(exist_ok=True)
         # Do not let a missing fixture fall through to a real provider.
-        for tool in ("git", "dotnet"):
-            require(shutil.which(tool), f"Missing {tool}")
+        require(shutil.which("dotnet"), "Missing dotnet")
+        if require_git:
+            require(shutil.which("git"), "Missing git")
         for name in ("codex", "trivy", "gitleaks"):
             if os.name == "nt":
                 (tools / (name + ".cmd")).write_text(f'@echo off\ndotnet "%KUGG_TEST_AGENT_DLL%" {name} %*\n')
@@ -82,15 +96,20 @@ class Factory:
         require(SERVER.is_file() and AGENT.is_file(), "Build Release first")
         require(Path(shutil.which("codex", path=self.env["PATH"])).parent == tools, "Unsafe agent path")
 
-    def use_adapter(self):
+    def use_adapter(self, script="delivery_agent.py"):
         tools = self.root / "bin"
-        for name in ("factory.py", "delivery_agent.py"):
+        require(script in ("delivery_agent.py", "bug_agent.py", "planned_agent.py", "integration_agent.py", "depot_agent.py"),
+                "Unknown test agent")
+        files = {"factory.py", script}
+        if script != "depot_agent.py":
+            files.update(("delivery_agent.py", "bug_agent.py", "planned_agent.py"))
+        for name in files:
             shutil.copyfile(Path(__file__).with_name(name), tools / name)
         self.env["KUGG_FIXTURE_PYTHON"] = sys.executable
         if os.name == "nt":
-            (tools / "codex.cmd").write_text('@echo off\n"%KUGG_FIXTURE_PYTHON%" -B "%~dp0delivery_agent.py" %*\n')
+            (tools / "codex.cmd").write_text(f'@echo off\n"%KUGG_FIXTURE_PYTHON%" -B "%~dp0{script}" %*\n')
         else:
-            (tools / "codex").write_text('#!/bin/sh\nexec "$KUGG_FIXTURE_PYTHON" -B "$(dirname "$0")/delivery_agent.py" "$@"\n')
+            (tools / "codex").write_text(f'#!/bin/sh\nexec "$KUGG_FIXTURE_PYTHON" -B "$(dirname "$0")/{script}" "$@"\n')
 
     @contextmanager
     def server(self):
@@ -162,10 +181,10 @@ class Factory:
         return self.request("workspace/run", dict(workspace=ENTRY, request=title, repository=identity,
                                                   tool="codex", auto=True), (202,))[1]
 
-    def answer(self, job, answer, **options):
-        workspace = SPACE + "/" + board_of(job)
+    def answer(self, job, answer, *, space=SPACE, allowed=(202, 409), **options):
+        workspace = space + "/" + board_of(job)
         return self.request("workspace/answer", dict(workspace=workspace, job=job["id"],
-                            visit=job["workflow"]["visit"], answer=answer, **options), (202, 409))
+                            visit=job["workflow"]["visit"], answer=answer, **options), allowed)
 
     def paused(self, expected, step, previous=None):
         deadline = time.monotonic() + 150

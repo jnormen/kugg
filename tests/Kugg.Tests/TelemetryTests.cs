@@ -12,6 +12,52 @@ public sealed partial class TelemetryTests : IDisposable
     public void Dispose() => TestWorkspace.DeleteCheckout(_root);
 
     [Fact]
+    public void HostedRunKeepsCoverageWhenReopenedWithoutCliOrLog()
+    {
+        var card = new Card { Id = "001", Title = "Map", Branch = "", Base = "" };
+        var run = new StepRun { Step = "map", Tool = "cloud-x", TokensReported = true,
+            InputTokens = 7, CacheReadTokens = 3, OutputTokens = 4, ThinkingTokens = 2,
+            Skills = ["navigation"], CostUsd = 0 };
+        card.Steps.Add(run);
+        card.Steps.Add(new() { Step = "check", Tool = "cloud-y" });
+        var reopened = System.Text.Json.JsonSerializer.Deserialize<Card>(
+            System.Text.Json.JsonSerializer.Serialize(card, BoardJson.Options), BoardJson.Options)!;
+        var report = System.Text.Json.JsonSerializer.SerializeToElement(
+            InsightsTools.Learning(reopened, DateTimeOffset.UtcNow), BoardJson.Options);
+        var runs = report.GetProperty("runs");
+        Assert.Equal(14, runs[0].GetProperty("usage").GetProperty("tokens").GetInt64());
+        Assert.Equal("reported", runs[0].GetProperty("usage").GetProperty("costSource").GetString());
+        Assert.Equal("unavailable", runs[1].GetProperty("usage").GetProperty("costSource").GetString());
+        Assert.Null(QualityMetrics.Measure(reopened).TotalTokens);
+        Assert.Equal(14, Kugg.Cli.Client.CardInspection.StepTokens(run));
+        run.Ended = DateTimeOffset.UtcNow;
+        run.Status = StepStatus.Done;
+        Assert.Contains(new CardWaitStream(0, 0).CollectDelta(card, _root, false), line => line.Contains("14 tok"));
+    }
+
+    [Fact]
+    public void ToolOutcomesCountCallsOnceEvenWhenAChangeTouchesTwoFiles()
+    {
+        var run = new StepRun { Step = "map" };
+        var stream = new CodexStream { Trace = new ContextTrace(_root, null) };
+        stream.Accept("""{"type":"item.started","item":{"type":"command_execution","id":"a","command":"rg secret"}}""", run);
+        stream.Accept("""{"type":"item.completed","item":{"type":"command_execution","id":"a","exit_code":2}}""", run);
+        stream.Accept("""{"type":"item.started","item":{"type":"mcp_tool_call","id":"b","tool":"read","arguments":{"path":"a.cs"}}}""", run);
+        stream.Accept("""{"type":"item.completed","item":{"type":"file_change","changes":[{"path":"b.cs"},{"path":"c.cs"}]}}""", run);
+        var summary = stream.Trace.Save(Path.Combine(_root, "map"), run.Started);
+        Assert.Equal(2, summary.Writes);
+        var data = System.Text.Json.JsonSerializer.SerializeToElement(summary, BoardJson.Options);
+        var activity = data.GetProperty("activity");
+        Assert.Equal(3, activity.GetProperty("calls").GetInt32());
+        Assert.Equal(2, activity.GetProperty("results").GetInt32());
+        Assert.Equal(1, activity.GetProperty("failures").GetInt32());
+        Assert.Equal(1, activity.GetProperty("mcp").GetInt32());
+        Assert.Equal(1, activity.GetProperty("inferred").GetInt32());
+        Assert.Equal(1, activity.GetProperty("filesBeforeWrite").GetInt32());
+        Assert.DoesNotContain("secret", data.ToString());
+    }
+
+    [Fact]
     public void ContextSurvivesSignalRotationWithoutCommandsOrOutsidePaths()
     {
         var run = new StepRun { Step = "custom" };
@@ -22,6 +68,7 @@ public sealed partial class TelemetryTests : IDisposable
         Assert.True(summary.Saved);
         Assert.False(summary.Truncated);
         Assert.Equal(80, summary.Searches);
+        Assert.Equal("custom", Assert.Single(summary.SkillReads!).Id);
         Assert.Equal(1, summary.OpaqueShell);
         Assert.NotNull(summary.FirstProjectWriteMs);
         Assert.Equal(64, run.Signals.Count);
@@ -39,6 +86,79 @@ public sealed partial class TelemetryTests : IDisposable
         var windows = new ContextTrace(_root, null);
         windows.Observe(run, "shell", null, command: """ "C:\Program Files\PowerShell\7\pwsh.exe" -Command "Get-Content -LiteralPath 'docs/my notes.md'" """);
         Assert.Equal(1, windows.Save(Path.Combine(_root, "powershell"), run.Started).Reads);
+    }
+
+    [Fact]
+    public void DiscoveryNeedsCompleteEvidenceAndAnExplicitExclusion()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var trace = new ContextTrace(_root, null);
+        trace.Record(start, "search");
+        trace.Record(start.AddSeconds(1), "read", "a.cs");
+        trace.Record(start.AddSeconds(2), "read", "a.cs");
+        trace.ReportedTokens = 55;
+        trace.Record(start.AddSeconds(3), "read", "b.cs");
+        var key = new DiscoveryKey(["b.cs"], ["a.cs"], []);
+        var run = new StepRun { Step = "custom", Started = start, Log = "logs/run.log" };
+        Directory.CreateDirectory(Path.Combine(_root, "card", "logs"));
+        run.Context = trace.Save(Path.Combine(_root, "card", "logs", "run"), start);
+        var hit = Discovery.Measure(key, _root, "card", run, 1);
+        Assert.Equal(2, hit.Rank);
+        Assert.Equal(1, hit.Searches);
+        Assert.Equal(2, hit.ExcludedReads);
+        Assert.Equal(3000, hit.ElapsedMs);
+        Assert.Equal(55, hit.ReportedTokens);
+        Assert.Null(Discovery.Measure(key with { Excluded = [] }, _root, "card", run, 1).ExcludedReads);
+        Assert.False(DiscoveryKey.TryCreate("../private", null, null, out _));
+        run.Context = run.Context with { Truncated = true };
+        Assert.Null(Discovery.Measure(key, _root, "card", run, 1).Rank);
+    }
+
+    [Fact]
+    public void ScriptGroupsCountReportedTextAndIdenticalInvocationsWithoutRetainingInputs()
+    {
+        var run = new StepRun { Step = "custom" };
+        var stream = new CodexStream { Trace = new ContextTrace(_root, null) };
+        foreach (var id in new[] { "one", "two", "three" })
+        {
+            var argument = id == "two" ? "private" : "secret";
+            stream.Accept($$$"""{"type":"item.started","item":{"type":"command_execution","id":"{{{id}}}","command":"python3 tools/check.py {{{argument}}}"}}""", run);
+            stream.Accept($$$"""{"type":"item.completed","item":{"type":"command_execution","id":"{{{id}}}","exit_code":0,"aggregated_output":"output secret"}}""", run);
+        }
+        stream.Trace.Observe(run, "shell", null, "other", "python3 tools/check.py secret && cat other.cs");
+        var path = Path.Combine(_root, "batch");
+        var data = System.Text.Json.JsonSerializer.SerializeToElement(stream.Trace.Save(path, run.Started), BoardJson.Options);
+        Assert.Equal(3, data.GetProperty("activity").GetProperty("scriptResults").GetInt32());
+        Assert.Equal(1, data.GetProperty("opaqueShell").GetInt32());
+        var group = data.GetProperty("scripts")[0];
+        Assert.Equal("tools/check.py", group.GetProperty("path").GetString());
+        Assert.Equal(1, group.GetProperty("repeats").GetInt32());
+        Assert.Equal(39, group.GetProperty("outputChars").GetInt64());
+        var log = data.ToString() + File.ReadAllText(path + ".context.log");
+        Assert.DoesNotContain("private", log);
+        Assert.DoesNotContain("secret", log);
+    }
+
+    [Fact]
+    public void ScriptTimingIgnoresArgumentsDuplicateResultsAndUnknownTokenDetails()
+    {
+        var trace = new ContextTrace(_root, null);
+        var run = new StepRun { Step = "custom", TokensReported = true };
+        Assert.False(run.ReportedDetails!.Reasoning);
+        run.TokenDetails = new(true, true, true);
+        Assert.True(run.ReportedDetails!.Reasoning);
+        run.LastEventAt = run.Started;
+        trace.Observe(run, "shell", null, "one", "python3 tools/check.py --private secret");
+        trace.Complete("one", run.Started.AddMilliseconds(120), true);
+        trace.Complete("one", run.Started.AddMilliseconds(200), false);
+        var path = Path.Combine(_root, "script");
+        var activity = Assert.IsType<ToolActivity>(trace.Save(path, run.Started).Activity);
+        Assert.Equal((1, 1, 1, 120L), (activity.Scripts, activity.Results, activity.Failures, activity.ElapsedMs));
+        Assert.Equal((1, 1, 1, 120L), (activity.ScriptResults, activity.ScriptFailures, activity.TimedScripts, activity.ScriptMs));
+        var log = File.ReadAllText(path + ".context.log");
+        Assert.Contains("tools/check.py", log);
+        Assert.DoesNotContain("private", log);
+        Assert.DoesNotContain("secret", log);
     }
 
     private static void RecordToolActivity(ContextTrace trace, StepRun run)
@@ -83,6 +203,25 @@ public sealed partial class TelemetryTests : IDisposable
         stream.Accept(zero, run);
         Assert.Equal(3, run.Turns);
         Assert.Null(QualityMetrics.Measure(job).TotalTokens);
+    }
+
+    [Fact]
+    public void SeparateModelsKeepCacheAndUsageSamplesWithoutDuplicatingTheSession()
+    {
+        var run = new StepRun { Step = "map" };
+        var stream = new ClaudeStream();
+        const string message = """{"type":"assistant","message":{"id":"m","usage":{"input_tokens":5,"output_tokens":1}}}""";
+        stream.Accept(message, run);
+        stream.Accept(message, run);
+        stream.Accept("""{"type":"system","subtype":"compact_boundary"}""", run);
+        stream.Accept("""{"type":"result","modelUsage":{"east":{"inputTokens":5,"cacheReadInputTokens":8,"outputTokens":1,"contextWindow":4096},"west":{"inputTokens":4,"outputTokens":2,"contextWindow":8192}}}""", run);
+        Assert.Equal(20, run.CountedTokens());
+        Assert.Null(run.ContextWindow);
+        Assert.Equal(1, run.Compactions);
+        Assert.Equal(1, run.UsageSamples);
+        var persisted = System.Text.Json.JsonSerializer.SerializeToElement(run, BoardJson.Options);
+        Assert.Equal(14, persisted.GetProperty("modelUsage")[0].GetProperty("tokens").GetInt64());
+        Assert.Equal(8192, persisted.GetProperty("modelUsage")[1].GetProperty("contextWindow").GetInt64());
     }
 
     [Fact]
@@ -172,6 +311,19 @@ public sealed partial class TelemetryTests : IDisposable
         var signal = Assert.Single(run.Signals);
         Assert.Equal(expected, signal.Path);
         Assert.Equal(boardFile, signal.BoardFile);
+    }
+
+    [Fact]
+    public void LongRunStaysActiveWhileCommandsStillStart()
+    {
+        var limit = TimeSpan.FromMinutes(20);
+        var run = new StepRun { Step = "weave", Started = DateTimeOffset.UtcNow.AddMinutes(-38) };
+        run.LastEventAt = run.Started.AddMinutes(19);
+        var stream = new CodexStream();
+        stream.Accept("""{"type":"item.started","item":{"type":"command_execution","id":"next","command":"dotnet test"}}""", run);
+
+        Assert.False(AgentCli.IsStalled(run, limit, run.Started.AddMinutes(45)));
+        Assert.True(AgentCli.IsStalled(run, limit, run.Started.AddMinutes(59)));
     }
 
     [Fact]
@@ -276,6 +428,9 @@ public sealed partial class TelemetryTests : IDisposable
 
         Assert.Equal(-1, exit);
         Assert.Equal("stalled", run.Status);
+        Assert.True(run.FirstActivityMs >= 0);
+        var persisted = System.Text.Json.JsonSerializer.SerializeToElement(run.Snapshot(), BoardJson.Options);
+        Assert.True(persisted.GetProperty("resources").GetProperty("samples").GetInt32() > 0);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"took {clock.Elapsed}");
         Assert.Contains("did nothing for", File.ReadAllText(logBase + ".log"));
     }

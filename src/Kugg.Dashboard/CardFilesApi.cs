@@ -100,6 +100,7 @@ internal sealed partial class CardFilesApi(DashboardContext context)
         if (error != null) return Text(500, error);
         if (card == null) return Text(404, "Unknown card.");
         var job = card.Job;
+        if (job.DiffUnavailable) return Text(404, "Diff unavailable for the latest visit.");
         var saved = Path.Combine(card.Store.JobDirectory(job.Id), CardChanges.FileName);
         if (File.Exists(saved))
         {

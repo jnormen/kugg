@@ -9,7 +9,7 @@ tools: Read
 
 # Triage
 
-Read the request in `{{card}}`, the intake report and any owner answers. Use the assigned card type shown below.
+Read the request in `{{card}}`, the intake report and any owner answers. Use the assigned card type shown below. Start with the latest applicable intake report. Open earlier reports only to resolve a conflict or missing evidence. Reuse verified scope and avoid repeating repository discovery when these sources settle the classification.
 A bug violates existing behaviour. An issue is a current technical problem with evidence of impact.
 A story requests a new user outcome. A task is planned technical work.
 

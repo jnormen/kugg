@@ -47,10 +47,10 @@ public sealed partial class RemoteRunnerTests
     private static RemoteRunner Runner(McpDashboard dashboard, IAgentRunner agent, HttpClient http, ILogger? log = null) =>
         new(http, dashboard.Server.Url, new ProcessRunner(), log ?? NullLogger.Instance) { Agents = _ => agent, Clis = ["claude"], RegistryPath = null, PulseEvery = TimeSpan.FromMilliseconds(100) };
 
-    private static async Task<string> NewCardAsync(McpDashboard dashboard, SampleRepository sample, string request = "Write a greeting")
+    private static async Task<string> NewCardAsync(McpDashboard dashboard, SampleRepository sample, string request = "Write a greeting", string cli = "claude")
     {
         var result = await dashboard.Client.CallToolAsync("create_card",
-            new Dictionary<string, object?> { ["board"] = sample.BoardId, ["repo"] = sample.Repo, ["request"] = request, ["cli"] = "claude" },
+            new Dictionary<string, object?> { ["board"] = sample.BoardId, ["repo"] = sample.Repo, ["request"] = request, ["cli"] = cli },
             cancellationToken: TestContext.Current.CancellationToken);
         var text = ((ModelContextProtocol.Protocol.TextContentBlock)result.Content.Single()).Text;
         Assert.True(result.IsError != true, text);
@@ -268,6 +268,73 @@ public sealed partial class RemoteRunnerTests
         Assert.Single(agent.Worktrees);
         Assert.Equal(attempt, Assert.Single(sample.Card(id).Steps).AttemptId);
         Assert.Equal(saved.Updated, sample.Card(id).Updated);
+    }
+
+    private sealed class HostedAdapter : IAgentRunner
+    {
+        public string Tool => "cloud-x";
+        public int Runs { get; private set; }
+
+        public async Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken token)
+        {
+            Runs++;
+            var trace = new ContextTrace(options.WorkingDirectory, null);
+            trace.Record(run.Started, "search", id: "find");
+            trace.Complete("find", run.Started.AddMilliseconds(10), false);
+            trace.Record(run.Started.AddMilliseconds(20), "script", "tools/sample.py", "try");
+            trace.Complete("try", run.Started.AddMilliseconds(50), true);
+            run.Context = trace.Save(options.LogBase, run.Started);
+            run.InputTokens = 15;
+            run.OutputTokens = 5;
+            run.TokensReported = true;
+            run.EstimatedCostUsd = 3;
+            flush(run.Snapshot());
+            await File.WriteAllTextAsync(options.ReportFile!, "Mapped", token);
+            await File.WriteAllTextAsync(options.ReportFile! + ".outcome", "completed", token);
+            return 0;
+        }
+    }
+
+    [Fact]
+    public async Task HostedMeasurementsSurviveLostReportAndRestartWithoutCli()
+    {
+        using var sample = await SampleRepository.CreateAsync(("cartography", "done"));
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(30));
+        using var handler = new LostReply();
+        using var http = new HttpClient(handler);
+        var adapter = new HostedAdapter();
+        var lease = TimeSpan.FromMinutes(1);
+        int port;
+        string id;
+        Task<bool> running;
+        await using (var first = await McpDashboard.StartAsync(sample.Repo, runnerLease: lease))
+        {
+            port = new Uri(first.Server.Url).Port;
+            id = await NewCardAsync(first, sample, "Map the islands", adapter.Tool);
+            var worker = new RemoteRunner(http, first.Server.Url, new(), NullLogger.Instance)
+            {
+                Agents = _ => adapter, Clis = [adapter.Tool], RegistryPath = null,
+                Measurements = _ => new(true, false, false, true, false)
+            };
+            running = worker.RunOnceAsync(10, limit.Token);
+            await handler.Accepted.Task.WaitAsync(limit.Token);
+            await UntilAsync(sample, id, card => card.Ended != null && card.Owner == null);
+        }
+        await using var second = await McpDashboard.StartAsync(sample.Repo, runnerLease: lease, port: port);
+        handler.Restarted.SetResult();
+        Assert.True(await running);
+        Assert.Equal(1, adapter.Runs);
+        var run = Assert.Single(sample.Card(id).Steps);
+        Assert.Equal("cloud-x", run.Tool);
+        Assert.Equal(20, run.Usage.Tokens);
+        Assert.Null(run.KnownCostUsd);
+        Assert.Equal("estimated", run.Usage.CostSource);
+        Assert.True(run.PromptUsage?.Bytes > 0);
+        Assert.Single(run.Context!.Scripts!);
+        var activity = Assert.IsType<ToolActivity>(run.Context?.Activity);
+        Assert.Equal((2, 2, 1, 1, 40L), (activity.Calls, activity.Results, activity.Failures, activity.Scripts, activity.ElapsedMs));
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK], handler.Replies);
     }
 
     private sealed class InterruptedPublication : DelegatingHandler
@@ -713,6 +780,13 @@ public sealed partial class RemoteRunnerTests
         Assert.True(result.Stage == "done", result.Note);
         Assert.Equal(2, agent.Worktrees.Count);
         Assert.Equal(enabled ? 3 : 0, result.Steps.Count(s => s.Tool == "tool" && s.Outcome == "TRANSIT"));
+        Assert.All(result.Steps.Where(s => s.Tool == "tool"), s =>
+        {
+            var script = Assert.Single(s.Context?.Scripts ?? []);
+            Assert.Equal(16, script.Version?.Length);
+            Assert.Equal(1, script.Results);
+            Assert.InRange(script.OutputChars ?? 0, 64L, 66L);
+        });
     }
 
     [Theory]

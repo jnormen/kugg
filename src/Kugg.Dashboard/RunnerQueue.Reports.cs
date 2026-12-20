@@ -38,6 +38,10 @@ internal sealed partial class RunnerQueue
                 throw new InvalidDataException($"Invalid outcome for member '{result.Member}'.");
             if (string.IsNullOrWhiteSpace(result.Report))
                 throw new InvalidDataException($"Missing report for member '{result.Member}'.");
+            var member = step.Agents.Single(a => a.Id == result.Member);
+            if (member.Action != null && result.Outcome != BoardDefinition.Completed)
+                throw new InvalidDataException($"Invalid action outcome for '{result.Member}'.");
+            if (result.Outcome != BoardDefinition.Ask) StepDelivery.ResultValue(member, result.Report);
         }
         // A sequential step stops at an implicit ASK. Every other delivery must be complete.
         var paused = step.Execution != "parallel" && !Workflow.DeclaresAsk(step) &&

@@ -115,6 +115,13 @@ public sealed partial class DashboardServer
 
     private void MapCoreApi(RouteGroupBuilder api, CancellationTokenSource stopping, CancellationToken token)
     {
+        api.MapPost("/local-drain", (HttpContext context) =>
+        {
+            if (IngressHost != null || LocalSession == null || LocalKey == null ||
+                !context.Request.Headers.ContainsKey(Kugg.Engine.LocalAccess.Header)) return Results.NotFound();
+            return _runnerReady.Task.IsCompletedSuccessfully && !(_scheduler?.Running ?? false) && Queue.TryDrain()
+                ? Results.NoContent() : Results.Conflict();
+        });
         api.MapPost("/stop", (HttpContext context) =>
         {
             if (IngressHost != null || !context.Request.Headers.ContainsKey(StopHeader)) return Results.StatusCode(StatusCodes.Status403Forbidden);
@@ -132,6 +139,8 @@ public sealed partial class DashboardServer
             Result(await boards.SnapshotAsync(revision, changes, aborted)));
         api.MapGet("/card/wait", (HttpContext context) => CardWaitEndpoint.ServeWaitAsync(context, AgentCards, token));
         api.MapGet("/learning", (string? repo, string? job) => Result(FilesApi.Learning(repo, job)));
+        api.MapGet("/history-metrics", (string? repo, string? job, CancellationToken aborted) =>
+            Result(CardsApi.HistoryMetrics(repo, job, aborted)));
         api.MapGet("/evaluations", () => Result(CardsApi.EvaluationSummaries()));
         api.MapGet("/evaluation", (string? repo, string? job) => Result(CardsApi.PreviewEvaluation(repo, job)));
         api.MapPost("/evaluation", async (HttpRequest request) => Result(await CardsApi.EditEvaluationAsync(request, token)));

@@ -6,7 +6,7 @@ export KUGG_FACTORY_HOME
 KUGG_FACTORY_HOME=$(mktemp -d)
 port=59716
 url="http://127.0.0.1:$port"
-instance() { curl -fsS "$url/api/instance"; }
+instance() { env -u KUGG_LOCAL_KEY python3 -I "$(dirname "$0")/local-instance.py" "$port"; }
 session() { instance | jq -er '.localSession | gsub("-"; "")'; }
 runner_pid() { pgrep -f "local-runner $url/ $1$"; }
 "$cli" dashboard --server local --port "$port" --no-open

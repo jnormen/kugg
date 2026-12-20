@@ -4,9 +4,9 @@ using Kugg.Engine;
 namespace Kugg.Dashboard;
 
 internal sealed record RunnerTarget(string Id, string Name);
-internal sealed record AgentDispatch(string Name, PersonalTarget? Personal, RunnerOptimization? Optimization);
+internal sealed record AgentDispatch(string Name, PersonalTarget? Personal, RunnerOptimization? Optimization, bool SkillScan = false);
 internal sealed record AgentMachine(string Id, string Name, IReadOnlyList<string> Clis, bool SkillOpt,
-    IReadOnlyList<string> Repositories);
+    IReadOnlyList<string> Repositories, bool SkillScan = false);
 
 internal sealed partial class RunnerQueue
 {
@@ -42,7 +42,7 @@ internal sealed partial class RunnerQueue
                     // Shared servers bind ownership to the verified identity.
                     (owner == null ? call.AllowedWorkspaces == null : call.Owners?.Contains(owner, StringComparer.Ordinal) == true))
                 .Select(call => new AgentMachine(Target(call).Id, Target(call).Name, call.Clis ?? [], call.SkillOpt,
-                    call.SkillOpt && connected != null ? [.. connected.Intersect(call.Repositories ?? [], StringComparer.OrdinalIgnoreCase)] : []))
+                    call.SkillOpt && connected != null ? [.. connected.Intersect(call.Repositories ?? [], StringComparer.OrdinalIgnoreCase)] : [], call.SkillScan))
                 .OrderBy(m => m.Name)];
     }
 
@@ -94,7 +94,7 @@ internal sealed partial class RunnerQueue
                     Name = info != null ? Target(info.Runner).Name : latest?.RunnerName ?? "Runner",
                     key.Team, Online = info?.Online ?? RunnerPresence.Recent(now, seen),
                     Polling = info?.Polling ?? false, LastSeen = seen, Clis = info?.Clis ?? [],
-                    RecoveryEnabled = info?.RecoveryEnabled, Capacity = info?.Capacity, SkillOpt = info?.SkillOpt,
+                    Measurements = info?.Measurements, RecoveryEnabled = info?.RecoveryEnabled, Capacity = info?.Capacity, SkillOpt = info?.SkillOpt,
                     Checkouts = scope == null ? info?.Repositories.Count : null,
                     Active = tasks.Count, Tasks = tasks.Select(item => Describe(item, 0)).ToList()
                 };

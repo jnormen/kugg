@@ -78,6 +78,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         ?? assembly.GetName().Version?.ToString() ?? "";
 
     internal bool CliManaged { get; init; }
+    internal string? LocalKey { get; init; } = Environment.GetEnvironmentVariable("KUGG_LOCAL_KEY");
     internal Guid? LocalSession { get; init; } = ConfiguredSession;
     internal static Guid? ConfiguredSession =>
         Guid.TryParseExact(Environment.GetEnvironmentVariable("KUGG_LOCAL_SESSION"), "N", out var id) ? id : null;
@@ -166,7 +167,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     private CardFilesApi FilesApi => _files ??= new(Context);
     private GuideApi GuideApi => _guide ??= new(Context);
     private BoardEditorApi EditorApi => _editor ??= new(Context);
-    private SkillsApi SkillsApi => _skills ??= new(Context, AnyAddress || !OwnRunner);
+    private SkillsApi SkillsApi => _skills ??= new(Context, AnyAddress || !OwnRunner, Queue, () => SharedIdentity.Starter(_caller.HttpContext));
 
     /// <summary>The host's log (Aspire shows it); null until the server is built.</summary>
     private ILogger? _logger;
@@ -332,7 +333,8 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
 
     private static bool ShouldReofferCard(Kugg.Engine.Card job)
     {
-        if (job.Ended != null || (job.Assignment == null && job.Workflow?.NotBefore == null)) return false;
+        if (job.Ended != null) return job.CleanupPending;
+        if (job.Assignment == null && job.Workflow?.NotBefore == null) return false;
         if (job.Owner?.IsAlive() == true || job.StoppedByOwner) return false;
         return job.Stage is not (Kugg.Engine.Stage.NeedsHuman or Kugg.Engine.Stage.Failed);
     }
@@ -387,6 +389,9 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         builder.Services.AddLogging().AddRoutingCore();
         ConfigureMcpServices(builder);
         ConfigureHost?.Invoke(builder);
+        if (AnyAddress && IngressHost == null && LocalSession.HasValue &&
+            (LocalKey is not { Length: 64 } || !LocalKey.All(char.IsAsciiHexDigit)))
+            throw new InvalidOperationException("A local container requires a private KUGG_LOCAL_KEY. Start it with kugg dashboard.");
         SharedIdentity.Configure(builder, AnyAddress, IngressHost, !OwnRunner && LocalSession.HasValue);
         if (!OwnRunner) return;
         builder.Logging.AddProvider(new Kugg.Engine.RunnerOutputProvider(Output));
@@ -400,7 +405,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         builder.Services.AddSingleton(RequestIndex);
         builder.Services.AddSingleton(FilesApi);
         builder.Services.AddSingleton(Queue);
-        builder.Services.AddSingleton(new AgentHost(() => _scheduler ?? throw new InvalidOperationException("The dashboard is still starting."), OwnRunner, RunnerClock));
+        builder.Services.AddSingleton(new AgentHost(() => _scheduler ?? throw new InvalidOperationException("The dashboard is still starting."), OwnRunner, RunnerClock, Queue, () => SharedIdentity.Starter(_caller.HttpContext)));
         builder.Services.AddSingleton(AgentCards = new McpCards(RequestIndex, Runs, Url, new(Agents, Queue, !OwnRunner)) { FirstLook = FirstLookSeconds });
         builder.Services.AddMcpServer(options => options.ServerInfo = new() { Name = "kugg", Version = Version })
             .WithHttpTransport(options => options.Stateless = true)
@@ -495,6 +500,8 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
         }
+        if (IngressHost == null && LocalSession.HasValue && LocalKey != null && !await LocalAuthorizedAsync(context, LocalKey))
+            return;
         if (IngressHost != null) request.Scheme = "https";
         // An agent CLI sends no Origin; a browser does, and only this dashboard's own page may use MCP.
         if (request.Path.StartsWithSegments(McpPath) && request.Headers.Origin is { Count: > 0 } && !Context.SameOrigin(request))

@@ -50,6 +50,55 @@ public sealed class ModelChoiceTests
     private static Task RunAsync(SampleRepository sample, string card, IAgentRunner agent, string? answer = null) =>
         Cards.ExecuteAsync(new(sample.Repo, SampleRepository.Key, card) { Agents = agent, Answer = answer }, TextWriter.Null, _ => { }, TestContext.Current.CancellationToken);
 
+    private sealed class DelayedReport : IAgentRunner
+    {
+        public string Tool => "example";
+        public List<int> Sizes { get; } = [];
+
+        public async Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken token)
+        {
+            Sizes.Add(File.ReadAllText(options.PromptFile).Length);
+            if (Sizes.Count > 1) await File.WriteAllTextAsync(options.ReportFile!, "Delivered", token);
+            return 0;
+        }
+    }
+
+    [Fact]
+    public async Task RetryMeasuresTheActualAmendedPromptWithoutChangingTheFirstAttempt()
+    {
+        var (sample, card) = await CardAsync("local");
+        using var _ = sample;
+        var agent = new DelayedReport();
+        await RunAsync(sample, card, agent);
+        Assert.Equal(2, agent.Sizes.Count);
+        Assert.True(agent.Sizes[1] > agent.Sizes[0]);
+        Assert.Equal(agent.Sizes, sample.Card(card).Steps.Select(r => r.PromptUsage!.Chars));
+    }
+
+    [Theory]
+    [InlineData("intake", "opus", "claude-opus-5.5")]
+    [InlineData("test-checks", "sonnet", "claude-sonnet-5.5")]
+    public async Task CompareColdStartsWithTheSameAvailableModelAndDelivery(string skill, string rejected, string alternative)
+    {
+        using var sample = await SampleRepository.CreateAsync(("parcel", "done"));
+        var step = Path.Combine(BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key), "steps", "parcel.yaml");
+        var template = File.ReadAllText(step).Replace("instructions: ./instructions/work.md", $"skill: workflow/{skill}");
+        foreach (var legacy in new[] { true, false })
+        {
+            File.WriteAllText(step, legacy ? template.Replace("    skill:", $"    models: [{rejected}, {alternative}, automatic]\n    skill:") : template);
+            var id = await Cards.CreateAsync(new(sample.Repo, SampleRepository.Key, "Write a greeting")
+                { Tool = "codex", Model = "automatic", Source = ColumnTrigger.Mcp }, TestContext.Current.CancellationToken);
+            var agent = new PickyAgent("Unavailable in this fixture", "automatic");
+            await RunAsync(sample, id, agent);
+            var card = sample.Card(id);
+            Assert.Equal("done", card.Stage);
+            Assert.Equal(legacy ? 3 : 1, agent.Tried.Count);
+            Assert.Equal(legacy ? 2 : 0, card.Steps.Count(s => s.Status == StepStatus.Error));
+            Assert.Equal("completed", card.Steps.Last().Outcome);
+            Assert.Equal("automatic", agent.Tried.Last());
+        }
+    }
+
     [Fact]
     public async Task BrokenStreamDoesNotRepeatAnUncertainRequestOrPublishPrivateDetails()
     {

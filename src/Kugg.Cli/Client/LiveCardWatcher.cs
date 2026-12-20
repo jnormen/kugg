@@ -340,7 +340,7 @@ public sealed class LiveCardWatcher(KuggServerClient client, IAnsiConsole consol
         var tokens = CardInspection.StepTokens(run);
         if (tokens > 0) meta.Add($"{KuggTheme.FormatTokens(tokens)} tok");
 
-        var cost = KuggTheme.FormatCost(run.CostUsd ?? 0m);
+        var cost = KuggTheme.FormatCost(run.KnownCostUsd ?? 0m);
         if (!string.IsNullOrEmpty(cost)) meta.Add(cost);
         else if (run.Credits is > 0) meta.Add($"{run.Credits.Value:0.##} cr");
 
@@ -509,7 +509,7 @@ public sealed class LiveCardWatcher(KuggServerClient client, IAnsiConsole consol
     {
         try
         {
-            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            Process.Start(new ProcessStartInfo { FileName = Kugg.Engine.LocalAccess.BrowserUrl(url), UseShellExecute = true });
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or PlatformNotSupportedException)
         {

@@ -104,5 +104,5 @@ kind: File
 board: orchestrator
 id: instructions.md
 spec: |
-  Intake checks scope and identifies the type. Route defects to Bug Factory. For planned work use UX Factory only for a requested human-facing interface change. Service contracts and machine clients belong in Dark Factory. A decided wording change in documentation skips specification, checks and review.
+  Intake checks scope and identifies the type. Route defects to Bug Factory. For planned work use UX Factory only for a requested human-facing interface change. Service contracts and machine clients belong in Dark Factory.
   Respect a type supplied by the owner. If scope or type is uncertain, use ASK with one concrete question before proceeding.

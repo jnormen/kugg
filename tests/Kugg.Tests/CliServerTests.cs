@@ -13,6 +13,42 @@ namespace Kugg.Tests;
 public sealed class CliServerTests : CliTestHome
 {
     [Fact]
+    public async Task LocalContainerRequiresOwnerAuthenticationAndOneTimeBrowserLogin()
+    {
+        using var sample = await SampleRepository.CreateAsync(("parcel", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var key = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var (server, serving, _) = await DashboardTestHost.StartAsync(port => new DashboardServer(port, sample.Repo)
+        { OwnRunner = false, RegisteredRepositories = () => [], LocalSession = Guid.NewGuid(), LocalKey = key }, stop.Token);
+        try
+        {
+            using var http = new HttpClient { BaseAddress = new Uri(server.Url) };
+            Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/api/boards", token)).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await http.PostAsync("/mcp", null, token)).StatusCode);
+            var login = LocalAccess.Proof(key, "browser");
+            async Task<HttpStatusCode> Redeem()
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, "/local-login");
+                request.Headers.Add(LocalAccess.Header, login);
+                return (await http.SendAsync(request, token)).StatusCode;
+            }
+            Assert.Equal(HttpStatusCode.NoContent, await Redeem());
+            Assert.Equal(HttpStatusCode.Unauthorized, await Redeem());
+            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/api/boards", token)).StatusCode);
+            using var cli = new HttpClient { BaseAddress = http.BaseAddress };
+            cli.DefaultRequestHeaders.Add(LocalAccess.Header, LocalAccess.Proof(key, "GET /api/instance"));
+            Assert.Equal(HttpStatusCode.OK, (await cli.GetAsync("/api/instance", token)).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await cli.GetAsync("/api/instance", token)).StatusCode);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await serving;
+        }
+    }
+
+    [Fact]
     public async Task LegacyLockAllowsRepeatedConnectionsAndOnlyOneSuccessorAfterRelease()
     {
         var token = TestContext.Current.CancellationToken;
@@ -263,6 +299,8 @@ public sealed class CliServerTests : CliTestHome
         var instance = new KuggLocalHost.Instance(KuggBanner.Version, false, Container: true, OwnRunner: false);
         Assert.True(instance.MatchesImage);
         Assert.False((instance with { Version = "99.0.0" }).MatchesImage);
+        Assert.True((instance with { Version = "99.0.0" }).NewerContainer);
+        Assert.False(instance.NewerContainer);
         Assert.False((instance with { OwnRunner = true }).MatchesImage);
         Assert.False((instance with { Container = false }).MatchesImage);
         File.WriteAllText(Path.Combine(Home, "Dockerfile"), "");

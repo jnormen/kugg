@@ -274,6 +274,9 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await Expect(page.Locator(".ag-dialog")).ToHaveCountAsync(0);
         await page.Locator("[data-optimize]").ClickAsync();
         await VisibleAction(page, "schedule").ClickAsync();
+        await Expect(form.Locator("[name=method]")).ToHaveValueAsync("optimize");
+        await Expect(form.Locator("[name=repository]")).ToBeHiddenAsync();
+        await form.Locator("[name=method]").SelectOptionAsync("skillopt");
         await Expect(form.Locator("[name=source]")).ToHaveValueAsync("codex");
         Assert.Equal(Path.GetFileName(ws.Repo), Path.GetFileName(await form.Locator("[name=repository]").InputValueAsync()));
         await Expect(VisibleAction(page, "install")).ToBeVisibleAsync();
@@ -313,6 +316,7 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Not applied");
         await suggestion.Locator("summary").ClickAsync();
         await Expect(suggestion.Locator("pre")).ToContainTextAsync("Count the herons before asking.");
+        await Expect(suggestion.Locator("pre")).ToContainTextAsync("+ - Count the herons before asking.");
         await BrowserLayout.CheckAsync(page, "suggestion to review");
 
         // Cancelling changes nothing.
@@ -347,6 +351,12 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Not applied");
         Assert.Equal(original, File.ReadAllText(copy));
         await Expect(VisibleAction(page, "apply")).ToBeVisibleAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await VisibleAction(page, "versions").ClickAsync();
+        await Expect(page.Locator(".ag-dialog summary")).ToContainTextAsync("Undone");
+        await page.Locator(".ag-dialog summary").ClickAsync();
+        await Expect(page.Locator(".ag-dialog pre")).ToContainTextAsync("+ - Count the herons");
+        await BrowserLayout.CheckAsync(page, "retained skill versions");
     }
 
     private static (string Copy, string Shared, string Original) RecordSuggestion(WorkflowWorkspace ws)

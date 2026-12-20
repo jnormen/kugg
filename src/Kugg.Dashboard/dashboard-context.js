@@ -4,7 +4,7 @@
 const CardContext = (() => {
   const sources = {project:'Project',skill:'Skills',board:'Instructions & memory',card:'Card files',unknown:'Unclassified'}
   const modes = {timeline:'Timeline',files:'Files',optimize:'Optimize'}
-  const operations = {prompt:'In prompt',read:'Read',write:'Write',search:'Search',other:'Other'}
+  const operations = {prompt:'In prompt',read:'Read',write:'Write',search:'Search',script:'Script',web:'Web',shell:'Shell',other:'Other'}
   const label = (r,i) => `${i+1} · ${r.workspaceRun?.stepName || r.step} / ${r.step}`
   const elapsed = ms => ms < 1000 ? Math.round(ms)+' ms' : span(ms)
   const clean = p => p.replaceAll('\\','/').replace(/^\.\//,'')
@@ -50,7 +50,7 @@ const CardContext = (() => {
       for (const data of [...prompt,...(trace || recent(run))]) {
         const at = Date.parse(data.at)
         if (!Number.isFinite(at)) continue
-        const event = {...data,at,end:Date.parse(data.end),agent}
+        const event = {...data,at,end:Date.parse(data.end),agent,member:run.step,visit:run.workspaceRun?.visit}
         events.push(event)
         if (!data.path) { if (data.source==='external') hidden++; continue }
         const path = clean(data.path)
@@ -70,6 +70,61 @@ const CardContext = (() => {
     return {rows:[...rows.values()],events,assigned,partial,opaque,hidden,attempts}
   }
 
+  function scripts(rows) {
+    const groups = rows.filter(r=>r.events.some(e=>e.operation==='script'))
+    if(!groups.length) return ''
+    return '<h4>Observed scripts</h4>'+groups.map(row=>{
+      const calls = row.events.filter(e=>e.operation==='script')
+      const timed = calls.filter(e=>e.end>=e.at)
+      const time = timed.length ? elapsed(timed.reduce((sum,e)=>sum+e.end-e.at,0))+' over '+quantity(timed.length,'timed call') : 'No timing'
+      const sized = calls.filter(e=>e.outputChars!=null)
+      const details = [sized.length ? sized.reduce((n,e)=>n+e.outputChars,0)+' chars from '+sized.length+' results' : '',
+        calls.every(e=>e.repeated!=null) ? quantity(calls.filter(e=>e.repeated).length,'repeat invocation') : ''].filter(Boolean)
+      return '<p><b>'+esc(row.path)+'</b> · '+quantity(calls.length,'call')+' · '+quantity(calls.filter(e=>e.failed).length,'reported failure')+' · '+[time,...details].join(' · ')+'</p>'
+    }).join('')
+  }
+
+  function sizes(run) {
+    const p = run.promptUsage, parts = []
+    const size = n => n+' chars (~'+Math.ceil(n/4)+' tokens)'
+    if (p) {
+      parts.push('Prompt size · '+size(p.chars)+' · '+p.bytes+' UTF-8 bytes',
+        'Template · instructions '+p.instructions+' · memory '+p.memory+' · card type '+p.cardType+' · brief '+p.brief+' chars')
+      for (const skill of p.included) parts.push(skill.id+' @ '+skill.version+' · '+size(skill.chars))
+    }
+    for (const item of run.context?.output || [])
+      parts.push(item.source+' output · '+size(item.chars)+' across '+quantity(item.results,'sized result'))
+    if (run.firstActivityMs!=null) parts.push('First readable activity · '+elapsed(run.firstActivityMs))
+    const os = run.resources
+    if (os) parts.push('Direct process · '+os.samples+' samples · CPU '+(os.sampledCpuMs==null?'—':os.sampledCpuMs+' ms')+
+      ' · max sampled memory '+(os.maxSampledBytes==null?'—':(os.maxSampledBytes/1048576).toFixed(1)+' MiB'))
+    if (run.usageSamples!=null) parts.push(quantity(run.usageSamples,'usage update'))
+    for (const m of run.modelUsage||[]) parts.push(m.model+' · '+(m.tokens??'—')+' tokens · uncached input '+(m.input??'—')+
+      ' · cache read/write '+(m.cacheRead??'—')+'/'+(m.cacheWrite??'—')+' · output '+(m.output??'—')+
+      (m.contextWindow?' · window '+m.contextWindow:'')+(m.costUsd!=null?' · $'+m.costUsd:''))
+    if (run.contextWindow!=null) parts.push('Context window · '+run.contextWindow+' tokens')
+    if (run.compactions!=null) parts.push(quantity(run.compactions,'reported compaction'))
+    if (run.context?.groupsLimited) parts.push('Limited script or skill breakdown')
+    return parts.map(s=>'<br>'+esc(s)).join('')
+  }
+
+  function evidence(runs,filter) {
+    return '<h4>Measurements by attempt</h4>'+runs.map((r,i)=>{
+      const a = r.context?.activity, u = r.usage
+      const source = ['Tokens '+(u?.tokenSource || (r.tokensReported?'reported':'unavailable')),
+        'cost '+(r.estimatedCostUsd!=null && usdOf(r)==null?'estimated':u?.costSource || (usdOf(r)!=null?'known':'unavailable')),
+        'time '+(u?.durationSource || 'unknown'), 'context '+(u?.contextSource || (r.context?'observed':'unavailable'))]
+      const calls = a ? [quantity(a.calls,'tool call'),quantity(a.results,'result'),quantity(a.failures,'reported failure'),
+        a.timed ? elapsed(a.elapsedMs)+' over '+quantity(a.timed,'timed call') : 'No timed calls'].join(' · ') : 'Tool counts unavailable'
+      const kinds = a ? [quantity(a.shell,'shell call'),quantity(a.mcp,'MCP call'),quantity(a.web,'web search','web searches'),
+        quantity(a.scripts,'script'),quantity(a.other,'other call'),quantity(a.inferred,'inferred operation')].join(' · ') : ''
+      const repeated = a?.repeatedBeforeWrite
+      const discovery = a?.filesBeforeWrite!=null ? quantity(a.filesBeforeWrite,'file')+' read · '+quantity(a.searchesBeforeWrite,'search','searches')+' before the first write' : ''
+      return `<p><b>${esc(label(r,filter ? Number(filter) : i))}</b> · ${esc(r.tool||'Unknown adapter')}<br>${esc(source.join(' · '))}<br>${esc(calls)}
+        ${sizes(r)}${kinds?'<br>'+esc(kinds):''}${discovery?'<br>'+esc(discovery):''}${repeated!=null?'<br>'+esc(quantity(repeated,'file'))+' read repeatedly before the first write':''}</p>`
+    }).join('')+'<p>Failure counts cover returned results. Shell and MCP calls can also be reads, searches or scripts. Durations add overlapping calls. Template sizes precede substitutions. Rough estimates use four characters per token. Output sizes cover reported text only.</p>'
+  }
+
   function render(state, entry, runs) {
     const {mode,source,query,filter,logs} = state
     const {rows,assigned,partial,opaque,hidden,events,attempts} = collect(runs,logs,filter)
@@ -85,7 +140,8 @@ const CardContext = (() => {
     }
     const rowHtml = row => {
       const {events,path,source,reads,writes} = row
-      const info = [reads && quantity(reads,'read'),writes && quantity(writes,'write'),count(events,'prompt') && 'In prompt',
+      const scripts = count(events,'script')
+      const info = [scripts && quantity(scripts,'script call'),reads && quantity(reads,'read'),writes && quantity(writes,'write'),count(events,'prompt') && 'In prompt',
         count(events,'search') && 'Search',events.some(e=>e.failed) && 'Failed',events.some(e=>e.inferred) && 'Inferred'].filter(Boolean).join(' · ')
       return `<details class="ctx-row"><summary><span><b>${esc(path)}</b><small>${sources[source]} · ${info || 'Other'}</small></span>
         ${mode==='timeline'?`<span class="ctx-track">${events.map(dot).join('')}</span>`:`<span>${quantity(events.length,'event')} · +${elapsed(events[0].at-start)}</span>`}</summary>
@@ -97,6 +153,8 @@ const CardContext = (() => {
     const measured = n => partial && !n ? '—' : n
     const input = attempts.every(r=>r.tokensReported) ? attempts.reduce((n,r)=>n+Number(r.inputTokens||0),0) : null
     const directories = new Set(project.filter(r=>r.reads).map(r=>r.path.split('/').slice(0,-1).join('/')))
+    const shared = field => project.filter(row=>new Set(row.events.filter(e=>e.operation==='read' && !e.failed)
+      .map(e=>e[field]).filter(v=>v!=null)).size>1).length
     const skills = [...assigned].map(([id,agents])=>{
       const file = rows.filter(r=>r.source==='skill' && r.path==='skills/'+id+'/SKILL.md')
       const status = [file.some(r=>count(r.events,'prompt')) && 'In prompt',file.some(r=>r.reads) && 'Read observed'].filter(Boolean)
@@ -104,11 +162,11 @@ const CardContext = (() => {
     }).join('')
     let body
     if (mode==='optimize') {
-      body = `<h4>Repeated reads · ${quantity(repeats.length,'file')}</h4>
+      body = evidence(attempts,filter)+scripts(visible)+`<h4>Repeated reads · ${quantity(repeats.length,'file')}</h4>
         <p>Expand a file to compare agents and timing. Check for duplicate discovery within one attempt. Rechecking an edit or reading a different range can be useful.</p>
         ${repeats.map(rowHtml).join('') || '<p>No repeated reads in this selection.</p>'}
         <h4>Before the first project write</h4><p>${firstWrite?elapsed(firstWrite.at-start)+' from start · '+quantity(events.filter(e=>e.at<firstWrite.at && e.operation==='search').length,'search','searches')+' · '+quantity(project.filter(r=>r.events.some(e=>e.at<firstWrite.at && e.operation==='read' && !e.failed)).length,'project file')+' read.':'No project write observed.'} ${filter?'':'Select one attempt to isolate its discovery work.'}</p>
-        <h4>Context across selected attempts</h4><p>${quantity(measured(directories.size),'project directory','project directories')} read · ${quantity(measured(project.filter(r=>r.reads && !r.writes).length),'file')} read without a write · ${input==null?'—':compact(input)} uncached input tokens across all activities.</p>
+        <h4>Context across selected attempts</h4><p>${measured(shared('agent'))} files read across attempts · ${measured(shared('member'))} across members · ${measured(shared('visit'))} across visits<br>${quantity(measured(directories.size),'project directory','project directories')} read · ${quantity(measured(project.filter(r=>r.reads && !r.writes).length),'file')} read without a write · ${input==null?'—':compact(input)} uncached input tokens across all activities.</p>
         <h4>Rework across this job</h4><p>${entry.quality?.reworkTokens==null?'Token coverage unavailable':compact(entry.quality.reworkTokens)+' tokens including verification'} · Compare similar jobs in Insights → Quality.</p>`
     } else {
       visible.sort(mode==='timeline'?(a,b)=>a.events[0].at-b.events[0].at:(a,b)=>a.source.localeCompare(b.source)||a.path.localeCompare(b.path))

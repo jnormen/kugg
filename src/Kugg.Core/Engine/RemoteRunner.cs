@@ -23,6 +23,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     internal Func<string, IAgentRunner> Agents { get; init; } = tool => new AgentCli(tool, processes);
 
     /// <summary>The agent CLIs this runner offers. A test names them; otherwise those installed here.</summary>
+    internal Func<string, MeasurementSupport?> Measurements { get; init; } = AgentCli.Measurements;
     internal IReadOnlyList<string>? Clis { get; init; }
 
     // The host can wait for its own agent to exit when revoking a lease.
@@ -181,6 +182,9 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         var cleanup = CleanupCall(repositories, owners);
         var call = cleanup with { ProtocolVersion = RunnerLimits.ProtocolVersion,
             CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps,
+            Measurements = clis.Distinct().Select(id => (id, support: Measurements(id)))
+                .Where(m => m.support != null).ToDictionary(m => m.id, m => m.support!),
+            SkillScan = !Team && SkillScanner.Command(false) != null,
             SkillOpt = RunnerOptimization.Enabled, PollId = wake.Watching ? Guid.NewGuid() : null,
             Owners = owners?.Values.Distinct(StringComparer.Ordinal).ToArray(), RecoveryKeyId = Team ? null : ReadRecoveryKey()?.Id };
         var take = PostAsync("take", call, token);
@@ -415,17 +419,18 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     private async Task<RunnerCall> RunOrRecoverAsync(PlacedStep placed, CancellationToken token)
     {
         var assignment = placed.Assignment;
-        var branch = new RunnerBranch(new GitCli(processes), async ct =>
+        async Task Authorize(CancellationToken ct)
         {
             using var response = await PostAsync("pulse", new(Assignment: assignment.Assignment, LeaseId: assignment.LeaseId), ct);
             if (response.StatusCode == HttpStatusCode.Conflict || await StopRequestedAsync(response, ct))
                 throw new OperationCanceledException("The runner lost authorization for this Git operation.");
-        });
+        }
+        var branch = new RunnerBranch(new GitCli(processes), Authorize);
         var head = assignment.PreparedHead;
         var requiresPublication = assignment.PreparedPublication;
         if (head == null)
         {
-            var report = placed.Completed?.Report ?? await ExecuteAsync(placed, branch, token);
+            var report = placed.Completed?.Report ?? await ExecuteAsync(placed, branch, Authorize, token);
             // The runner needs a new lease before reusing a complete, unacknowledged result.
             if (!assignment.SharesCardStore)
             {
@@ -452,7 +457,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         return new(Results: [], PublishedHead: head);
     }
 
-    private async Task<RunnerCall> ExecuteAsync(PlacedStep placed, RunnerBranch branch, CancellationToken token)
+    private async Task<RunnerCall> ExecuteAsync(PlacedStep placed, RunnerBranch branch, Func<CancellationToken, Task> authorize, CancellationToken token)
     {
         var (assignment, store, definition, job) = placed;
         var step = definition.Steps.TryGetValue(assignment.Step, out var found) ? found
@@ -461,7 +466,13 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         if (!(Clis ?? AgentCli.Supported).Contains(cli, StringComparer.OrdinalIgnoreCase))
             throw new InvalidDataException("The assignment requires an unsupported runner tool.");
         IAgentRunner agent;
-        if (assignment.Optimization is { } optimization)
+        if (assignment.SkillScan)
+        {
+            if (Team || assignment.UsesRepository || assignment.Optimization != null || step.Agents.Count != 1 || step.Routes.Count != 1)
+                throw new InvalidOperationException("Expected a standalone personal scan.");
+            agent = new ScanRunner(cli, step.Routes.Single().Outcome);
+        }
+        else if (assignment.Optimization is { } optimization)
         {
             if (!RunnerOptimization.Enabled || assignment.UsesRepository || step.Agents.Count != 1 || step.Routes.Count != 1 ||
                 RepoAddress.IsCheckoutPath(optimization.Repository) || !Repositories().TryGetValue(optimization.Repository, out var checkout) ||
@@ -472,6 +483,8 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         else agent = Agents(cli);
         var runner = new CardRunner(store, agent, processes, _ => { }, StepTimeout)
         {
+            ManagesPublication = true,
+            AuthorizeAction = Team ? null : authorize,
             ObserverDirectory = ObserverDirectory,
             AssignedMemory = assignment.SharesCardStore ? null : BoardMemory.FromAssignment(assignment.Files),
         };
@@ -482,7 +495,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
                 State: store.Board.Find(job.Id), Files: placed.ChangedFiles(), PublishedHead: null, RequiresPublication: false);
         }
         var allowUnfinishedWork = step.Agents.Any(member => !StepDelivery.IsReadOnly(member));
-        var start = await branch.PrepareAsync(store.Root, job, token, allowUnfinishedWork, job.DiscardUnfinishedWork, assignment.Recovery?.BaseHead);
+        var start = await branch.PrepareAsync(store.Root, job, token, allowUnfinishedWork, job.DiscardUnfinishedWork, assignment.Recovery?.BaseHead, step.Publication);
         placed.SourceHead = start;
         if (job.DiscardUnfinishedWork)
             job = await ConfirmDiscardAsync(placed, token);

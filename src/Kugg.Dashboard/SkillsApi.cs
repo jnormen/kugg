@@ -10,7 +10,7 @@ namespace Kugg.Dashboard;
 /// <summary>Board, workspace and global skill library API (<c>/api/skills</c>): browse global and workspace skills
 /// grouped by folder, read/edit <c>SKILL.md</c> and companion files, and upload files into folders
 /// or skills. All writes are same-origin protected and confined to their skill root.</summary>
-internal sealed class SkillsApi(DashboardContext context, bool shared = false)
+internal sealed class SkillsApi(DashboardContext context, bool shared = false, RunnerQueue? queue = null, Func<string?>? owner = null)
 {
     private const long MaxRequestBytes = 2 * 1024 * 1024;
     private const int MaxScanBytes = 4 * 1024;
@@ -35,6 +35,8 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
         var visible = SkillCatalog.Merge(globalSkills, workspaceSkills, boardSkills);
         var folders = visible.Values.Select(entry => entry.Folder).OfType<string>().Union(DefaultFolders, StringComparer.Ordinal);
         var checkout = wsInfo?.RepositoryRoot;
+        var installed = SkillScanner.Command(shared) != null;
+        var scanners = installed ? [] : Scanners(wsInfo);
 
         return Json(new
         {
@@ -51,7 +53,8 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
             WorkspaceTemplateFiles = wsInfo != null && SkillProposals.InheritsSkills(wsInfo)
                 ? KuggSkills.GlobalFiles().Concat(KuggSkills.WorkspaceFiles()).Select(f => f.RelativePath).ToArray() : [],
             Folders = folders.Order(StringComparer.Ordinal).ToArray(),
-            Scanner = SkillScanner.Command(shared) != null,
+            Scanner = installed || scanners.Length > 0,
+            ScanRunners = scanners.Select(m => new { m.Id, m.Name }),
             Shared = shared,
             ScannerVersion = SkillScanner.Version,
             Global = globalSkills.Select(s => Describe(s, visible)),
@@ -87,7 +90,10 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
         { return Text(400, e.Message); }
     }
 
-    private sealed record ScanRequest(string Scope, string? Workspace, string? Board, string Id, bool Run);
+    private AgentMachine[] Scanners(WorkspaceInfo? ws) => ws == null || queue == null ? []
+        : [.. queue.PersonalMachines(ws.Id, owner?.Invoke()).Where(m => m.SkillScan && m.Clis.Any(AgentCli.IsToolId))];
+
+    private sealed record ScanRequest(string Scope, string? Workspace, string? Board, string Id, bool Run, string? Runner = null);
 
     internal async Task<(int, string, byte[])> ScanAsync(HttpRequest request, CancellationToken token)
     {
@@ -102,9 +108,17 @@ internal sealed class SkillsApi(DashboardContext context, bool shared = false)
         try
         {
             if (ConfinedFile.Resolve(root, input.Id + "/SKILL.md") is not { } main) return Text(404, "Skill not found.");
-            if (SkillScanner.Command(shared) is not { } command) return Json(new { state = "unavailable" });
             using var cancel = CancellationTokenSource.CreateLinkedTokenSource(request.HttpContext.RequestAborted, token);
-            return Json(await SkillScanner.InspectAsync(command, Path.GetDirectoryName(main)!, input.Run, cancel.Token));
+            var directory = Path.GetDirectoryName(main)!;
+            if (input.Runner == null && SkillScanner.Command(shared) is { } command)
+                return Json(await SkillScanner.InspectAsync(command, directory, input.Run, cancel.Token));
+            var (ws, _) = ResolveContext(input.Workspace, input.Board);
+            if (ws == null || queue == null || Scanners(ws).FirstOrDefault(m => m.Id == input.Runner) is not { } machine)
+                return Json(new { state = "unavailable" });
+            cancel.CancelAfter(TimeSpan.FromMinutes(3));
+            var execution = new AgentExecution(queue, null, false);
+            return Json(await SkillScanner.InspectAsync("", directory, input.Run, cancel.Token, machine.Id,
+                bundle => execution.ScanAsync(ws, machine, owner?.Invoke(), bundle, cancel.Token)));
         }
         catch (OperationCanceledException) { return Text(408, "Scan cancelled or timed out."); }
         catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException) { return Text(422, ex.Message); }

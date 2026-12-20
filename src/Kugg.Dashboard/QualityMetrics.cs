@@ -51,7 +51,7 @@ internal sealed record QualityMetrics(int? Questions, int? Changes, int Passed, 
 
     private static long? Tokens(IEnumerable<StepRun> attempts) =>
         attempts.All(r => r.Tool == "tool" || r.TokensReported)
-            ? attempts.Sum(r => r.PromptTokens + r.OutputTokens) : null;
+            ? attempts.Sum(r => r.CountedTokens()) : null;
 
     // Include the retry and the check that resolves it, never the triggering visit.
     // Overlapping corrections can cover the same visit, but charge its attempts only once.

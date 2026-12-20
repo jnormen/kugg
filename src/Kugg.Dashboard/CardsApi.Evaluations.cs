@@ -10,7 +10,8 @@ namespace Kugg.Dashboard;
 internal sealed partial class CardsApi
 {
     private sealed record EvaluationEdit(string Repo, string Job, string? Revision, int? Visit,
-        EvaluationRatings? Ratings, string? Reason, string? Improvement, Guid? Delete);
+        EvaluationRatings? Ratings, string? Reason, string? Improvement, Guid? Delete,
+        string? Expected, string? Excluded, string? Candidates);
 
     // Keep assessments outside the job folder sent to workers. The original store follows handoffs.
     private static string EvaluationPath(StoredCard card)
@@ -28,8 +29,27 @@ internal sealed partial class CardsApi
             ?? throw new InvalidDataException("Unreadable evaluation history.")
         : [];
 
+    internal static object[] OptimizationFeedback(StoredCard card, string skill)
+    {
+        var visits = card.Job.Steps.Where(r => r.Skills.Contains(skill)).Select(r => r.WorkspaceRun?.Visit).ToHashSet();
+        return History(EvaluationPath(card)).Where(e => e.Ended == card.Job.Ended &&
+            (e.Visit == null || visits.Contains(e.Visit))).Take(3)
+            .Select(e => (object)new { e.Saved, e.Visit, e.Ratings, e.Improvement }).ToArray();
+    }
+
     private static bool EvaluationError(Exception e) =>
         e is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException or JsonException;
+
+    internal (int, string, byte[]) HistoryMetrics(string? repo, string? job, CancellationToken token)
+    {
+        if (context.FindBoard(repo) is not { } board || string.IsNullOrWhiteSpace(job)) return Text(404, "Unknown board or card.");
+        var card = context.Index.CardOn(board, job, out var error);
+        if (error != null) return Text(409, "Could not read the board.");
+        if (card == null) return Text(404, "Unknown card.");
+        var reader = new HistoricalMetrics();
+        var rows = reader.Read(card.Job, card.Store.JobsDirectory, token);
+        return Json(new { version = HistoricalMetrics.Version, card.Job.Created, card.Job.Updated, reader.Duplicates, rows });
+    }
 
     internal (int, string, byte[]) EvaluationSummaries()
     {
@@ -90,8 +110,12 @@ internal sealed partial class CardsApi
                 {
                     var selected = edit.Visit == null ? checks : checks.Where(c => c.Visit == edit.Visit).ToArray();
                     if (edit.Visit != null && selected.Length == 0) return Text(400, "Unknown step visit.");
+                    if (!DiscoveryKey.TryCreate(edit.Expected, edit.Excluded, edit.Candidates, out var key))
+                        return Text(400, "Provide expected relative files, separate exclusions and up to three candidates. Use up to 64 paths in total.");
+                    var results = key == null ? null : selected.Select(c => Discovery.Measure(key,
+                        card.Store.JobsDirectory, current.Id, current.Steps[c.Number - 1], c.Number)).ToArray();
                     history.Insert(0, new(Guid.NewGuid(), DateTimeOffset.UtcNow, ended, JobEvaluation.CurrentVersion,
-                        edit.Visit, selected, edit.Ratings, edit.Reason?.Trim(), edit.Improvement?.Trim()));
+                        edit.Visit, selected, edit.Ratings, edit.Reason?.Trim(), edit.Improvement?.Trim(), key, results));
                 }
                 if (history.Count == 0) File.Delete(path);
                 else AtomicFile.Write(path, JsonSerializer.Serialize(history, BoardJson.Options));

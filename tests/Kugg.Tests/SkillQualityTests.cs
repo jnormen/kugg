@@ -1,5 +1,6 @@
 using Kugg.Boards;
 using Kugg.Dashboard;
+using Kugg.Engine;
 
 namespace Kugg.Tests;
 
@@ -32,6 +33,37 @@ public sealed class SkillQualityTests
             Assert.DoesNotContain(SkillQuality.Check(entries["cup"], entries).Errors, e => e.Contains("notes.md"));
         }
         finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public async Task RunnerScansBindReportsToTheExactFolderAndRejectUnsafeInput()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var copy = Directory.CreateTempSubdirectory();
+        var token = TestContext.Current.CancellationToken;
+        try
+        {
+            var main = Path.Combine(root.FullName, "SKILL.md");
+            File.WriteAllText(main, "Bird");
+            Directory.CreateDirectory(Path.Combine(root.FullName, "notes"));
+            File.WriteAllText(Path.Combine(root.FullName, "notes", "guide.md"), "Bill");
+            var fingerprint = SkillScanner.Snapshot(root.FullName, null, SkillScanner.Revision, token);
+            Task<string> Report(string hash) => Task.FromResult(System.Text.Json.JsonSerializer.Serialize(
+                new ScanReport("complete", hash, DateTimeOffset.UtcNow, 0, []), BoardJson.Options));
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                SkillScanner.InspectAsync("", root.FullName, true, token, "pc", _ => Report("wrong")));
+            var scan = await SkillScanner.InspectAsync("", root.FullName, true, token, "pc", bundle =>
+            {
+                ScanRunner.Unpack(copy.FullName, bundle);
+                return Report(SkillScanner.Snapshot(copy.FullName, null, SkillScanner.Revision, token));
+            });
+            Assert.Equal(fingerprint, scan.Fingerprint);
+            Assert.Equal("Bill", File.ReadAllText(Path.Combine(copy.FullName, "notes", "guide.md")));
+            File.WriteAllText(main, "Changed");
+            Assert.Equal("stale", (await SkillScanner.InspectAsync("", root.FullName, false, token, "pc")).State);
+            Assert.Throws<InvalidDataException>(() => ScanRunner.Unpack(copy.FullName, """{"../escape":"","SKILL.md":""}"""));
+        }
+        finally { root.Delete(true); copy.Delete(true); }
     }
 
     [Fact]

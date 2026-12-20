@@ -32,6 +32,9 @@ public sealed class SkillQualityViewTests(BrowserFixture browser)
         await Expect(execution.Locator("option")).ToHaveTextAsync(["Personal runner", "Team runner"]);
         await Expect(execution).ToHaveValueAsync("personal");
         await Expect(form.Locator("[name=runner]")).ToBeVisibleAsync();
+        await Expect(form.Locator("[name=method]")).ToHaveValueAsync("optimize");
+        await Expect(form.Locator("[name=repository]")).ToBeHiddenAsync();
+        await form.Locator("[name=method]").SelectOptionAsync("skillopt");
         await Expect(form).ToContainTextAsync("KUGG_RUNNER_SKILLOPT=1");
         var repository = form.Locator("[name=repository]");
         await Expect(repository.Locator("option")).ToHaveCountAsync(2);

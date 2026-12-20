@@ -25,10 +25,31 @@ internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner
                 return await SkillOpt.RunAsync(skill, optimization, spec, token);
         }
 
-        var input = spec.Input == "card-metrics" ? await AgentCardMetrics.BuildAsync(workspace, token) : skill?.Profile.Body ?? spec.Name;
-        if (input == null) return new("No closed cards with recorded attempts in the last 30 days. No model call was made.");
+        var native = spec.Task == "optimize";
+        if (native) skill = FactoryOptimizer.Target(workspace, spec.Skill!);
+        var input = native ? await FactoryOptimizer.InputAsync(workspace, skill!, token)
+            : spec.Input == "card-metrics" ? await AgentCardMetrics.BuildAsync(workspace, token) : skill?.Profile.Body ?? spec.Name;
+        if (input == null) return new("No matching closed cards with recorded attempts in the last 30 days. No model call was made.");
 
-        var work = CreateWork(workspace, document, runId, target);
+        var report = await ExecuteAsync(workspace, document, runId, new(spec.Name, target, optimization), input, setRunning, token);
+        if (native) return FactoryOptimizer.Read(skill!, report);
+        return skill == null ? new(report, Input: spec.Input) : SkillOpt.ReadReport(skill, report);
+    }
+
+    internal Task<string> ScanAsync(WorkspaceInfo workspace, AgentMachine machine, string? owner, string input, CancellationToken token)
+    {
+        // Reuse the personal lease and file transport. No agent process runs for this assignment.
+        var spec = new AgentSpec("Scan skill", "personal", machine.Clis.First(AgentCli.IsToolId), "automatic", Instructions: "./AGENT.md", Runner: machine.Id);
+        var document = AgentDocument.Read(new AgentDefinition("Agent", "skill-scan", spec).Yaml(), "Static skill inspection.");
+        return ExecuteAsync(workspace, document, Guid.NewGuid().ToString("N"),
+            new(spec.Name, new(machine.Id, owner), null, SkillScan: true), input, _ => Task.CompletedTask, token);
+    }
+
+    private async Task<string> ExecuteAsync(WorkspaceInfo workspace, AgentDocument document, string runId,
+        AgentDispatch dispatch, string input, Func<bool, Task> setRunning, CancellationToken token)
+    {
+        var spec = document.Definition.Spec;
+        var work = CreateWork(workspace, document, runId, dispatch.Personal);
         var directory = work.Store.JobDirectory(runId);
         var localRunner = spec.Execution == "local" ? LocalRunner(work.Store, spec.Cli) : null;
         work.Job.Worktree = Directory.CreateDirectory(Path.Combine(directory, "workspace")).FullName;
@@ -38,10 +59,9 @@ internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner
             File.WriteAllText(Path.Combine(directory, "feature.md"), input);
             await work.Store.Board.UpdateAsync(board => board.Jobs.Add(work.Job), token);
             registered = true;
-            var report = localRunner != null
+            return localRunner != null
                 ? Report(await localRunner.RunTakenStepAsync(work.HomeBoard, work.Definition, work.Job, work.Step, token))
-                : await RunRemoteAsync(work, new(spec.Name, target, optimization), setRunning, token);
-            return skill == null ? new(report, Input: spec.Input) : SkillOpt.ReadReport(skill, report);
+                : await RunRemoteAsync(work, dispatch, setRunning, token);
         }
         finally
         {
@@ -129,11 +149,12 @@ internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner
         {
             File.WriteAllText(Path.Combine(tmp, "board.yaml"),
                 $"id: {key}\nname: Agent\nstart: run\ncolumns:\n  - name: Run\n    steps: [./run.yaml]\n    triggers: [dashboard]\n  - name: Done\n    states: [done, failed, rejected]\n");
-            var access = document.Definition.Spec.Input == null ? "" : "    access: read-only\n";
+            var access = document.Definition.Spec is { Input: null, Task: not "optimize" } ? "" : "    access: read-only\n";
             File.WriteAllText(Path.Combine(tmp, "run.yaml"),
                 $"id: run\nname: Run\nrepository: none\nagents:\n  - id: worker\n    instructions: ./AGENT.md\n{access}    models: ['{document.Definition.Spec.Model}']\nroutes:\n  - outcome: completed\n    to: done\n");
             File.WriteAllText(Path.Combine(tmp, "AGENT.md"), document.Definition.Spec.Task == "skillopt"
-                ? "Evaluate the supplied skill instructions using the installed SkillOpt tool." : document.Markdown);
+                ? "Evaluate the supplied skill instructions using the installed SkillOpt tool."
+                : document.Definition.Spec.Task == "optimize" ? FactoryOptimizer.Instructions : document.Markdown);
             var version = BoardVersions.Hash(tmp);
             var path = Path.Combine(versions, version);
             try { Directory.Move(tmp, path); }

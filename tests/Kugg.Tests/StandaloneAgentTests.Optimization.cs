@@ -8,6 +8,61 @@ namespace Kugg.Tests;
 public sealed partial class StandaloneAgentTests
 {
     [Fact]
+    public async Task AppliedProposalSurvivesHistoryRotation()
+    {
+        SkillCatalog.EnsureGlobalSkills();
+        var ws = Workspaces.Create("Review");
+        var clock = new Clock();
+        var store = new AgentStore(ws);
+        var doc = Document();
+        var token = TestContext.Current.CancellationToken;
+        var scheduler = new AgentScheduler(() => [ws], new(new(), new Writer(), true), clock, token, Assert.Fail);
+        using (Workspaces.Exclusive())
+        {
+            store.Save(doc, null, clock.Now);
+            var body = FactoryOptimizer.Skills(ws).Single(s => s.Id == "workflow/intake").Profile.Body;
+            var runs = Enumerable.Range(1, 10).Select(n => new AgentRun(n.ToString(), clock.Now, "manual", "completed", clock.Now, "complete")).ToList();
+            runs[9] = runs[9] with { Proposal = new SkillProposal("workflow/intake", body, body + "\n- Trial.\n") };
+            store.Write("orchard", store.State("orchard") with { Runs = runs });
+            Assert.Equal(SkillProposal.Applied, SkillProposals.Change(ws, "orchard", "10", true).Proposal?.Status);
+            scheduler.Start(ws, doc, "manual");
+        }
+        for (var i = 0; i < 100 && store.State("orchard").Active != null; i++) await Task.Delay(50, token);
+        using (Workspaces.Exclusive())
+        {
+            Assert.Null(store.State("orchard").Active);
+            Assert.Contains(store.State("orchard").Runs, r => r.Id == "10");
+            SkillProposals.Change(ws, "orchard", "10", false);
+            Assert.DoesNotContain("Trial.", FactoryOptimizer.Skills(ws).Single(s => s.Id == "workflow/intake").Profile.Body);
+        }
+    }
+
+    [Fact]
+    public async Task PersonalRunnerAdvertisesStaticScanningWithoutSkillOpt()
+    {
+        var ws = Workspaces.Create("Scan");
+        var token = TestContext.Current.CancellationToken;
+        var queue = new RunnerQueue(token) { ExternalRunnersOnly = true };
+        var machine = JsonSerializer.Deserialize<RunnerCall>("""{"home":"pc","clis":["codex"],"skillScan":true}""", BoardJson.Options)!;
+        Assert.Null(await queue.TakeAsync(machine, TimeSpan.Zero, token));
+        var selected = Assert.Single(queue.PersonalMachines(ws.Id, null));
+        Assert.True(selected.SkillScan);
+        var execution = new AgentExecution(queue, null, false);
+        var run = execution.ScanAsync(ws, selected, null, "{}", token);
+        await WaitForQueuedAgentAsync(queue, token);
+        Assert.Null(await queue.TakeAsync(machine with { SkillScan = false }, TimeSpan.Zero, token));
+        Assert.Null(await queue.TakeAsync(machine with { Home = "other" }, TimeSpan.Zero, token));
+        var grant = Assert.IsType<StepAssignment>(await queue.TakeAsync(machine, TimeSpan.Zero, token));
+        Assert.True(grant.SkillScan);
+        Assert.Null(grant.Optimization);
+        Assert.False(grant.UsesRepository);
+        var report = new RunnerCall(Home: machine.Home, Assignment: grant.Assignment, LeaseId: grant.LeaseId,
+            Results: [new(grant.Members.Single(), "completed", "scan")]);
+        await queue.ReportAsync(grant.Assignment, grant.LeaseId, report, token);
+        Assert.Equal("scan", await run.WaitAsync(TimeSpan.FromSeconds(5), token));
+    }
+
+    [Fact]
     public void OptimizerCannotAddPermissionsToAHeaderlessSkill()
     {
         var ws = Workspaces.Create("Plain notes");
@@ -35,7 +90,7 @@ public sealed partial class StandaloneAgentTests
     private static void CheckOwnerEdits(WorkspaceInfo ws, SkillProposal undone)
     {
         var id = undone.Skill;
-        SkillEntry Current() => SkillOpt.Skills(ws).Single(s => s.Id == id);
+        SkillEntry Current() => FactoryOptimizer.Skills(ws).Single(s => s.Id == id);
         // An owner's edit after applying is theirs: undoing must not discard it.
         var again = SkillProposals.Apply(ws, undone);
         File.AppendAllText(Current().SkillFile, "\nThe owner's own rule.\n");
@@ -56,7 +111,7 @@ public sealed partial class StandaloneAgentTests
         SkillCatalog.EnsureGlobalSkills();
         var ws = Workspaces.Create("Heron pond");
         const string id = "workflow/spec";
-        SkillEntry Current() => SkillOpt.Skills(ws).Single(s => s.Id == id);
+        SkillEntry Current() => FactoryOptimizer.Skills(ws).Single(s => s.Id == id);
         var shared = Current();
         Assert.Equal(SkillCatalog.GlobalScope, shared.Scope);
         var sharedText = File.ReadAllText(shared.SkillFile);
@@ -92,22 +147,25 @@ public sealed partial class StandaloneAgentTests
         var store = new AgentStore(ws);
         using var hold = Workspaces.Exclusive();
         store.Save(Document(), null, clock.Now);
-        var body = SkillOpt.Skills(ws).Single(s => s.Id == "workflow/intake").Profile.Body;
+        var body = FactoryOptimizer.Skills(ws).Single(s => s.Id == "workflow/intake").Profile.Body;
         var state = store.State("orchard");
-        store.Write("orchard", state with { Runs = [
+        store.Write("orchard", state with
+        {
+            Runs = [
             new AgentRun("second", clock.Now, "manual", "completed", clock.Now, "No validated improvement."),
             new AgentRun("first", clock.Now, "manual", "completed", clock.Now, "Proposed edits.",
-                Proposal: new SkillProposal("workflow/intake", body, body + "\n- Count the otters.\n"))] });
+                Proposal: new SkillProposal("workflow/intake", body, body + "\n- Count the otters.\n"))]
+        });
 
         Assert.Throws<InvalidOperationException>(() => SkillProposals.Change(ws, "orchard", "second", apply: true));
         Assert.Throws<InvalidOperationException>(() => SkillProposals.Change(ws, "orchard", "missing", apply: true));
         var applied = SkillProposals.Change(ws, "orchard", "first", apply: true);
         Assert.Equal(SkillProposal.Applied, applied.Proposal?.Status);
         Assert.Equal(SkillProposal.Applied, store.State("orchard").Runs.Single(run => run.Id == "first").Proposal?.Status);
-        Assert.Contains("Count the otters.", SkillOpt.Skills(ws).Single(s => s.Id == "workflow/intake").Profile.Body);
+        Assert.Contains("Count the otters.", FactoryOptimizer.Skills(ws).Single(s => s.Id == "workflow/intake").Profile.Body);
         var reverted = SkillProposals.Change(ws, "orchard", "first", apply: false);
         Assert.Equal(SkillProposal.Pending, reverted.Proposal?.Status);
-        Assert.Equal(SkillCatalog.GlobalScope, SkillOpt.Skills(ws).Single(s => s.Id == "workflow/intake").Scope);
+        Assert.Equal(SkillCatalog.GlobalScope, FactoryOptimizer.Skills(ws).Single(s => s.Id == "workflow/intake").Scope);
         var saved = store.State("orchard").Runs.Single(run => run.Id == "first").Proposal;
         Assert.NotNull(saved);
         Assert.Null(saved.Written);
@@ -116,14 +174,17 @@ public sealed partial class StandaloneAgentTests
     private static string SaveTriageSuggestion(WorkspaceInfo ws)
     {
         var clock = new Clock();
-        var body = SkillOpt.Skills(ws).Single(s => s.Id == "workflow/triage").Profile.Body;
+        var body = FactoryOptimizer.Skills(ws).Single(s => s.Id == "workflow/triage").Profile.Body;
         using (Workspaces.Exclusive())
         {
             var store = new AgentStore(ws);
             store.Save(Document(), null, clock.Now);
-            store.Write("orchard", store.State("orchard") with { Runs = [
+            store.Write("orchard", store.State("orchard") with
+            {
+                Runs = [
                 new AgentRun("dawn", clock.Now, "manual", "completed", clock.Now, "Score 0.500 → 0.750",
-                    Proposal: new SkillProposal("workflow/triage", body, body + "\n- Name the kingfisher.\n"))] });
+                    Proposal: new SkillProposal("workflow/triage", body, body + "\n- Name the kingfisher.\n"))]
+            });
         }
         return body;
     }
@@ -132,7 +193,7 @@ public sealed partial class StandaloneAgentTests
     {
         // Starting a run needs the tool on the server: the refusal says how to get it.
         var start = await server.Client.CallToolAsync("optimize_skill", new Dictionary<string, object?>
-            { ["workspace"] = workspace, ["skill"] = "workflow/triage", ["cli"] = "claude", ["confirmed"] = true }, cancellationToken: TestContext.Current.CancellationToken);
+        { ["workspace"] = workspace, ["skill"] = "workflow/triage", ["cli"] = "claude", ["source"] = "claude", ["confirmed"] = true }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(start.IsError);
         Assert.Contains("kugg skillopt install", Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(start.Content)).Text);
     }
@@ -164,10 +225,10 @@ public sealed partial class StandaloneAgentTests
         Assert.True(missing.Error);
         Assert.Contains("no suggestion", missing.Text);
         Assert.Equal("applied", (await Call("apply_skill_proposal", "dawn")).Value.GetProperty("status").GetString());
-        Assert.Contains("Name the kingfisher.", SkillOpt.Skills(ws).Single(s => s.Id == "workflow/triage").Profile.Body);
+        Assert.Contains("Name the kingfisher.", FactoryOptimizer.Skills(ws).Single(s => s.Id == "workflow/triage").Profile.Body);
         Assert.True((await Call("apply_skill_proposal", "dawn")).Error);
         Assert.Equal("pending", (await Call("revert_skill_proposal", "dawn")).Value.GetProperty("status").GetString());
-        Assert.Equal(body, SkillOpt.Skills(ws).Single(s => s.Id == "workflow/triage").Profile.Body);
+        Assert.Equal(body, FactoryOptimizer.Skills(ws).Single(s => s.Id == "workflow/triage").Profile.Body);
         Assert.Equal("pending", Assert.Single((await Call("list_skill_proposals")).Value.EnumerateArray()).GetProperty("status").GetString());
 
         var followed = (await Call("get_skill_optimization", "dawn")).Value;

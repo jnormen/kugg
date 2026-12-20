@@ -42,8 +42,8 @@ public sealed class IconPickerTests(BrowserFixture browser)
         await Expect(fields).ToContainTextAsync("None");
 
         await page.Locator("#be-canvas [data-sel='step:spec']").First.ClickAsync();
-        var marker = fields.First;
-        var agent = fields.Nth(1);
+        var marker = page.Locator("#be-form > .be-field .be-icon-choice");
+        var agent = page.Locator("#be-form .be-card .be-icon-choice");
         await marker.ClickAsync();
         await reset.ClickAsync();
         await Expect(marker).ToContainTextAsync("spec (from members)");

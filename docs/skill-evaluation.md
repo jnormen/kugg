@@ -2,6 +2,26 @@
 
 Use this offline comparison to check whether assigning one skill coincided with better outcomes, fewer retries or lower resource use. It reads local files and starts no agents. The [factory evaluation harness](../tools/Kugg.Evaluation/README.md) also supports controlled comparisons between two versions of an installed skill.
 
+## Analyze saved attempts
+
+Use a snapshot of `board.json` with its sibling `jobs/` directory. Keep both local. From the solution root run
+
+```sh
+dotnet run --project tools/Kugg.Evaluation -c Release -- --history trial-a/board.json trial-b/board.json
+```
+
+Reader v1 reports coverage, known totals and observations per attempt. It reads existing summaries first and replays supported event streams when needed. Partial observations can undercount calls. Unavailable fields stay unknown. A stored prompt file is usable only when the member has a single attempt in that visit. The first copy of an attempt wins by attempt ID. Older records use the card ID and creation time, log name, member and start time. Supply the most complete snapshot first. The reader writes no card data and starts no models. Keep the report private because it can contain assignment IDs and relative script names.
+
+## Compare board versions
+
+```sh
+dotnet run --project tools/Kugg.Evaluation -c Release -- --compare-versions fold weaver rev-a rev-b trial-a/board.json trial-b/board.json
+```
+
+Supply the step, member and exact recorded board versions in before and after order. Use non-overlapping snapshots. The same request, repository, base, reference, automatic build setting, board, adapter, model evidence, access and ordered skill assignment must match. Only one version per side is selected. A requested model alone is marked separately. Keep the checked-out revision and verification criteria fixed independently.
+
+Inspect exclusions and the pair count for each metric. Differences are after minus before. A partial trace excludes the attempt group from call and script totals. Compare retries, failures, prompt size, cost, tokens and time alongside first check, rework and delivery. A pair alone cannot establish cause. To test naming, set the expected files before each trial and use the discovery evaluation on the card.
+
 ## Prepare the comparison
 
 Choose a question before inspecting the answers. For example, does a supporting skill reduce repeat work without missing defects? Define what counts as success, which cases should stop and which should continue. Keep one set of cases outside the tuning process.

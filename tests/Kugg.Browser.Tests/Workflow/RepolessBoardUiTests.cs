@@ -53,11 +53,79 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         var work = page.Locator("#be-canvas [data-sel='step:work']");
         await work.ClickAsync();
         var mode = page.Locator("#be-form").GetByRole(AriaRole.Combobox, new() { Name = "Repository" });
-        await Assertions.Expect(mode).ToHaveValueAsync("required");
+        await Assertions.Expect(mode).ToHaveValueAsync("none");
+        var queue = page.GetByLabel("Queue by target branch");
+        await Assertions.Expect(queue).ToHaveCountAsync(0);
+        await mode.SelectOptionAsync("required");
+        await Assertions.Expect(queue).ToBeVisibleAsync();
+        var publication = page.GetByLabel("Branch publication");
+        await publication.SelectOptionAsync("local");
+        await Assertions.Expect(page.Locator("#be-form")).ToContainTextAsync("without an origin");
+        await publication.SelectOptionAsync("origin");
+        await Assertions.Expect(page.Locator("#be-form")).ToContainTextAsync("publishing runner");
         await Assertions.Expect(mode.Locator("option")).ToHaveCountAsync(3);
         await mode.SelectOptionAsync("none");
+        await Assertions.Expect(publication).ToHaveCountAsync(0);
 
         await BrowserLayout.CheckAsync(page, "board editor (repo-less)", allSizes: true);
+
+        var form = page.Locator("#be-form");
+        var resultName = form.GetByLabel("Result name");
+        await resultName.FillAsync("Research notes");
+        await resultName.PressAsync("Tab");
+        await Assertions.Expect(work).ToContainTextAsync("Research notes");
+        await page.Locator("[data-add-step='0']").ClickAsync();
+        await form.GetByRole(AriaRole.Button, new() { Name = "Open or reuse GitHub PR" }).ClickAsync();
+        await Assertions.Expect(resultName).ToHaveValueAsync("Pull request");
+        await Assertions.Expect(form).ToContainTextAsync("KUGG_GITHUB_PR_REPOSITORY");
+        await Assertions.Expect(mode).ToHaveCountAsync(0);
+        var removeAction = form.GetByRole(AriaRole.Button, new() { Name = "Remove action" });
+        await removeAction.ClickAsync();
+        await dialog.GetByText("Cancel").ClickAsync();
+        await removeAction.ClickAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Remove action" }).ClickAsync();
+        await form.GetByRole(AriaRole.Button, new() { Name = "Combine reports" }).ClickAsync();
+        await form.GetByLabel("Name", new() { Exact = true }).FillAsync("Summary");
+        await Assertions.Expect(form).ToContainTextAsync("Select at least one result");
+        await Assertions.Expect(form.GetByRole(AriaRole.Heading, new() { Name = "Inputs" })).ToBeVisibleAsync();
+        var sources = form.GetByLabel("Use result from");
+        await sources.SelectOptionAsync("result:Research notes");
+        var remove = form.GetByRole(AriaRole.Button, new() { Name = "Remove input Research notes" });
+        await remove.ClickAsync();
+        await dialog.GetByText("Cancel").ClickAsync();
+        await remove.ClickAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Remove input" }).ClickAsync();
+        await Assertions.Expect(remove).ToHaveCountAsync(0);
+        await sources.SelectOptionAsync("result:Research notes");
+        var connect = form.GetByRole(AriaRole.Button, new() { Name = "Connect from Work", Exact = true });
+        await connect.ClickAsync();
+        var disconnect = form.GetByRole(AriaRole.Button, new() { Name = "Disconnect from Work" });
+        await disconnect.ClickAsync();
+        await dialog.GetByText("Cancel").ClickAsync();
+        await disconnect.ClickAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Disconnect" }).ClickAsync();
+        await connect.ClickAsync();
+        await page.SetViewportSizeAsync(390, 844);
+        var approval = form.GetByLabel("Ask me before it moves on");
+        await approval.CheckAsync();
+        await Assertions.Expect(form.GetByLabel("When to ask")).ToHaveValueAsync("always");
+        await approval.UncheckAsync();
+        await page.Locator("[data-add-step='0']").ClickAsync();
+        var chooseAgent = form.GetByRole(AriaRole.Button, new() { Name = "Agent", Exact = true });
+        await Assertions.Expect(chooseAgent).ToBeInViewportAsync();
+        await chooseAgent.ClickAsync();
+        await form.GetByLabel("Task instructions", new() { Exact = true }).FillAsync("Check the selected research and give a recommendation.");
+        await sources.SelectOptionAsync("result:Combined report");
+        await form.GetByRole(AriaRole.Button, new() { Name = "Connect from Summary", Exact = true }).ClickAsync();
+        var unlink = form.GetByRole(AriaRole.Button, new() { Name = "Disconnect from Summary" });
+        await Assertions.Expect(unlink).ToBeVisibleAsync();
+        Assert.True(await unlink.EvaluateAsync<bool>("el => { const r = document.createRange(); r.selectNodeContents(el.querySelector('span')); return r.getClientRects().length === 1 }"));
+        await page.SetViewportSizeAsync(1440, 900);
+        await BrowserLayout.CheckAsync(page, "combined report", allSizes: true);
+        await work.ClickAsync();
+        await resultName.FillAsync("Market research");
+        await resultName.PressAsync("Tab");
+        await Assertions.Expect(form.GetByLabel("Leads to")).ToHaveValueAsync("step");
 
         // 3. Add the Dashboard trigger to the Work column and publish the board so it appears in Jobs.
         await page.Locator("#be-canvas [data-sel='column:0']").ClickAsync();
@@ -81,6 +149,10 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await page.Locator("[data-edit-board='demo-workspace/discovery']").ClickAsync();
         await work.ClickAsync();
         await Assertions.Expect(mode).ToHaveValueAsync("none");
+
+        await page.Locator("#be-canvas [data-sel='step:step']").ClickAsync();
+        await Assertions.Expect(form.GetByText("Combine reports", new() { Exact = true })).ToBeVisibleAsync();
+        await Assertions.Expect(form.GetByRole(AriaRole.Button, new() { Name = "Remove input Market research" })).ToBeVisibleAsync();
 
         // 5. Return to Jobs: verify Repository selector is hidden for Discovery and visible for Dark Factory.
         await page.GetByRole(AriaRole.Link, new() { Name = "Jobs" }).ClickAsync();

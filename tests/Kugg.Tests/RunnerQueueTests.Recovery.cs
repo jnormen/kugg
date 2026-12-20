@@ -129,6 +129,7 @@ public sealed partial class RunnerQueueTests
         await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: lease, runnerClock: clock);
         await UntilAsync(sample, card, job => job.Owner != null && server.Server.Queue.Snapshot().QueuedSteps.Count == 1);
         Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "pulse", pulse)).Status);
+        Assert.False(server.Server.Queue.TryDrain());
         var active = Assert.Single(sample.Card(card).Steps);
         Assert.Equal(StepStatus.Running, active.Status);
         Assert.Null(active.Ended);

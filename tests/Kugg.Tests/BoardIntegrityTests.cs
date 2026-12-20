@@ -39,6 +39,9 @@ public sealed class BoardIntegrityTests : IDisposable
         var prompt = StepPrompts.AgentInstructions(board, worker);
         Assert.Contains("Count pears.", prompt);
         Assert.DoesNotContain("tools: Read, apply_patch", prompt);
+        Assert.DoesNotContain("model: pear", prompt);
+        Assert.DoesNotContain("access: read-only", prompt);
+        Assert.Contains("declared capabilities (Read, apply_patch)", prompt);
         var saved = BoardVersions.Save(_root, "orchard");
 
         File.WriteAllText(header, "---\ntools: Read, apply_patch\n---\nPick pears.");

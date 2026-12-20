@@ -46,6 +46,39 @@ public sealed class SkillComparisonTests : IDisposable
     }
 
     [Fact]
+    public void VersionComparisonMatchesUnchangedAssignmentsAndExcludesOtherModels()
+    {
+        var before = Add("before", true, 1);
+        before.BoardVersions["fabric"] = "rev-a";
+        var after = Add("after", true, 2);
+        after.Steps[0].DurationMs = 30;
+        foreach (var card in new[] { before, after })
+        {
+            var trace = new ContextTrace(_root.FullName, null);
+            trace.Record(card.Created, "script", "tools/dye.py");
+            if (card == before) trace.Record(card.Created, "script", "tools/dye.py");
+            card.Steps[0].Context = trace.Save(Path.Combine(_root.FullName, card.Id), card.Created);
+            var prompt = Path.Combine(_root.FullName, "jobs", card.Id, "visit-1", "weaver.prompt.txt");
+            File.WriteAllText(prompt, card == before ? "longer" : "short");
+        }
+        var different = Add("different", true, 3);
+        different.Steps[0].Models = ["changed"];
+        var mixed = Add("mixed", false, 4);
+        new BoardStore(_root.FullName).Update(board => board.Jobs = [before, after, different, mixed]);
+        var (pairs, excluded) = SkillComparison.Versions("fold", "weaver", "rev-a", "rev-b", [Archive]);
+        var pair = Assert.Single(pairs);
+        Assert.Equal("rev-a", pair.Without.Version);
+        Assert.Equal("rev-b", pair.With.Version);
+        Assert.Equal(-50, SkillComparison.Totals(pairs)["durationMs"].Difference);
+        Assert.Equal(-1, SkillComparison.Totals(pairs)["calls"].Difference);
+        Assert.Equal(-1, SkillComparison.Totals(pairs)["scripts"].Difference);
+        Assert.Equal(-1, SkillComparison.Totals(pairs)["promptChars"].Difference);
+        Assert.Equal(0, SkillComparison.Totals(pairs)["delivered"].Difference);
+        Assert.Equal(2, excluded.Values.Sum());
+        Assert.Throws<ArgumentException>(() => SkillComparison.Versions("fold", "weaver", "rev-a", "rev-a", [Archive]));
+    }
+
+    [Fact]
     public void PairsByRequestAndModelBeforeLookingAtCostOrSuccess()
     {
         var control = Add("a", false, 1);

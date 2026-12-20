@@ -152,7 +152,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
     }
 
     [McpServerTool(Name = "get_step", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("What one step of a board asks for: its name, its repository mode, whether it is disabled, which outcome it follows while disabled, whether its agents run in parallel or in turn, each member with its primary skill, models and supporting skills, and where each outcome routes the card.")]
+    [Description("What one step of a board asks for: its name, selected inputs, named outputs and formats, runner action, repository mode, whether it is disabled, which outcome it follows while disabled, whether its agents run in parallel or in turn, each member with its primary skill, models and supporting skills, and where each outcome routes the card.")]
     public StepDetail GetStep(
         [Description("The board's ID from list_boards.")] string board,
         [Description("The step's ID, as list_boards lists it under a column.")] string step) =>
@@ -166,8 +166,8 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
         var found = definition.Steps.GetValueOrDefault(step)
             ?? throw new McpException($"No step '{step}' on board '{board}'. Steps: {string.Join(", ", definition.Steps.Keys)}.");
         return new StepDetail(
-            found.Id, found.Name, found.Execution, found.Disabled, found.Disabled ? found.SkipOutcome : null, found.RetainBranch, found.Repository, found.ExclusiveTarget, found.AskAfterVisits,
-            [.. found.Agents.Select(a => new StepAgent(a.Id, a.Skill, a.Name, a.Description, a.Models.Count > 0 ? a.Models : found.Models, [.. a.SupportingSkills()]))],
+            found.Id, found.Name, found.Execution, found.Disabled, found.Disabled ? found.SkipOutcome : null, found.RetainBranch, found.Repository, found.Publication, found.ExclusiveTarget, found.AskAfterVisits, found.Inputs,
+            [.. found.Agents.Select(a => new StepAgent(a.Id, a.Action, a.Output, a.Format, a.Skill, a.Name, a.Description, a.Models.Count > 0 ? a.Models : found.Models, [.. a.SupportingSkills()]))],
             [.. found.Routes.Select(r => new StepRoute(r.Outcome, r.When, r.To, r.Approval != null, r.DelaySeconds))]);
     }
 
@@ -198,9 +198,9 @@ internal sealed record CardDiffResult(string Board, string Card, string Range, s
 
 internal sealed record CardEvent(DateTimeOffset At, string Text);
 
-internal sealed record StepDetail(string Id, string Name, string Execution, bool Disabled, string? WhenDisabled, bool RetainBranch, string Repository, bool ExclusiveTarget, int? AskAfterVisits, IReadOnlyList<StepAgent> Agents, IReadOnlyList<StepRoute> Routes);
+internal sealed record StepDetail(string Id, string Name, string Execution, bool Disabled, string? WhenDisabled, bool RetainBranch, string Repository, string? Publication, bool ExclusiveTarget, int? AskAfterVisits, IReadOnlyList<string> Inputs, IReadOnlyList<StepAgent> Agents, IReadOnlyList<StepRoute> Routes);
 
-internal sealed record StepAgent(string Id, string? Skill, string? Name, string? Description, IReadOnlyList<string> Models,
+internal sealed record StepAgent(string Id, string? Action, string? Output, string? Format, string? Skill, string? Name, string? Description, IReadOnlyList<string> Models,
     IReadOnlyList<string> Skills);
 
 internal sealed record StepRoute(string Outcome, string? When, string To, bool NeedsApproval, int? DelaySeconds);

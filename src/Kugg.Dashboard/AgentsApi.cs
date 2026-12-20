@@ -57,7 +57,7 @@ internal sealed class AgentsApi(DashboardContext context, AgentScheduler schedul
                 personal, runnerRepositories,
                 skillOpt = new { SkillOpt.Installed, version = SkillOpt.Supported, SkillOpt.Latest },
                 repositories = connected?.Where(r => Directory.Exists(r.Path)).Select(r => r.Path),
-                skills = setup ? SkillOpt.Skills(ws).Select(s => new { s.Id, s.Scope }) : null
+                skills = setup ? FactoryOptimizer.Skills(ws).Select(s => new { s.Id, s.Scope }) : null
             });
         }
         catch (Exception e) when (Expected(e)) { return Text(400, e.Message); }
@@ -93,6 +93,14 @@ internal sealed class AgentsApi(DashboardContext context, AgentScheduler schedul
 
     private (int, string, byte[]) Edit(WorkspaceInfo ws, string action, Request input, string? owner)
     {
+        if (action == "versions") return Json(SkillVersions.List(ws).Select(v =>
+            new { v.Id, v.Saved, v.Proposal.Skill, v.Proposal.Body, v.Proposal.Base, v.Undone }));
+        if (action == "undo-version")
+        {
+            if (!input.Confirm || input.Run == null) return Text(400, "Confirm restoring skill instructions.");
+            SkillVersions.Undo(ws, input.Run);
+            return Json(new { ok = true });
+        }
         if (action is "save" or "preview")
         {
             var doc = AgentDocument.Read(input.Yaml ?? input.Definition?.Yaml() ?? "", input.Markdown ?? "");
@@ -140,10 +148,11 @@ internal sealed class AgentsApi(DashboardContext context, AgentScheduler schedul
 
     private (int, string, byte[]) Run(WorkspaceInfo ws, AgentDocument saved, Request input, string? owner)
     {
+        if (saved.Definition.Spec.Task == "optimize" && !input.Confirm) return Text(400, "Confirm sharing card data and evaluation suggestions.");
         if (saved.Definition.Spec.Task == "skillopt" && !input.Confirm) return Text(400, "Confirm transcript analysis.");
         if (saved.Definition.Spec.Input != null && !input.Confirm) return Text(400, "Confirm sharing workspace card metrics.");
-        if (input.SkillScope != null && saved.Definition.Spec.Task == "skillopt" &&
-            SkillOpt.Target(ws, saved.Definition.Spec).Scope != input.SkillScope)
+        if (input.SkillScope != null && saved.Definition.Spec.Task is ("skillopt" or "optimize") &&
+            FactoryOptimizer.Target(ws, saved.Definition.Spec).Scope != input.SkillScope)
             return Text(409, "Skill source changed. Reopen Skills.");
         var spec = saved.Definition.Spec;
         if (spec.Execution == "local" && !local) return Text(400, "Edit the agent and select a personal or team runner.");
@@ -165,9 +174,9 @@ internal sealed class AgentsApi(DashboardContext context, AgentScheduler schedul
         if (input.Id != doc.Definition.Id) return Text(400, "The agent ID cannot change.");
         if (!local && spec.Execution == "local") return Text(400, "Choose a remote runner on this server.");
         var scheduled = spec.Schedule?.Enabled == true;
-        if (spec.Task == "skillopt" && (input.Revision == null || scheduled))
+        if (spec.Task is ("skillopt" or "optimize") && (input.Revision == null || scheduled))
         {
-            var target = SkillOpt.Target(ws, spec);
+            var target = FactoryOptimizer.Target(ws, spec);
             if (input.SkillScope != null && target.Scope != input.SkillScope) return Text(409, "Skill source changed. Reopen Skills.");
         }
         if (scheduled && !input.Confirm) return Text(400, "Confirm unattended execution.");

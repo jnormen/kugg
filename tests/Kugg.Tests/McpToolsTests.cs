@@ -469,6 +469,11 @@ public sealed class McpToolsTests : IDisposable
         Assert.Equal(2m, cost.GetProperty("totalPremiumRequests").GetDecimal());
 
         var tokens = insights.GetProperty("tokens");
+        var coverage = insights.GetProperty("coverage");
+        Assert.Equal(2, coverage.GetProperty("attempts").GetInt32());
+        Assert.Equal(2, coverage.GetProperty("tokens").GetInt32());
+        Assert.Equal(0, coverage.GetProperty("toolAttempts").GetInt32());
+        Assert.True(!coverage.TryGetProperty("calls", out var calls) || calls.ValueKind == JsonValueKind.Null);
         Assert.Equal(5700, tokens.GetProperty("total").GetInt64()); // 1500 in + 3500 cache + 700 out
         Assert.Equal(70.0, tokens.GetProperty("cacheHitRatePercent").GetDouble()); // 3500 / 5000
 

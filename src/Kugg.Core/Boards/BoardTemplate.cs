@@ -22,6 +22,7 @@ internal static class BoardTemplate
         var editions = Documents(Definitions);
         var delivery = editions[Default];
         var bugs = editions["bug-factory"];
+        var github = editions["github-factory"];
         foreach (var (path, text) in Linked["bug-factory"])
             if (path is "columns/diagnose.yaml" or "instructions/verify.md"
                 || path.StartsWith("card-types/", StringComparison.Ordinal))
@@ -29,6 +30,8 @@ internal static class BoardTemplate
 
         foreach (var (path, text) in delivery)
         {
+            // The GitHub edition supplies its own delivery steps and handles docs during implementation.
+            if (path != "steps/docs.yaml") github.TryAdd(path, text);
             // Design cards share type names and titles, without the delivery board's
             // specification fields, instructions or implementation steps.
             if (path == "presentation.md") editions["ux-factory"].Add(path, text);
@@ -105,7 +108,8 @@ internal static class BoardTemplate
 
     public static IEnumerable<(string Path, string Text)> Files(string board = Default, string? displayName = null, bool frontend = false, string? installedId = null)
     {
-        var additions = frontend ? Read("FrontendMembers/").Where(f => f.Board == board).ToDictionary(f => f.Path, f => f.Text) : null;
+        var memberSource = board == "github-factory" ? Default : board;
+        var additions = frontend ? Read("FrontendMembers/").Where(f => f.Board == memberSource).ToDictionary(f => f.Path, f => f.Text) : null;
         if (!Standalone.TryGetValue(board, out var files)) yield break;
         foreach (var file in files)
         {

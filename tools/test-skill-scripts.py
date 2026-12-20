@@ -194,6 +194,20 @@ class Project(unittest.TestCase):
                     self.invoke(REVISION, error=True)
             self.assertFalse((self.root / "DANGER").exists())
 
+    def test_nested_suite_counts_are_checked_in_linear_work(self):
+        index = runpy.run_path(str(CHECKS))
+        original = index["tag"]
+        depth = 60
+        fixture = ('<testsuites tests="1">' * depth + '<testsuite tests="1"><testcase/></testsuite>'
+                   + '</testsuites>' * depth)
+        with patch.dict(index["summarize"].__globals__, tag=unittest.mock.Mock(wraps=original)):
+            report = index["summarize"](fixture.encode())
+            visits = index["summarize"].__globals__["tag"].call_count
+        self.assertEqual([], report["warnings"])
+        self.assertLessEqual(visits, 4 * (depth + 2))
+        inner = fixture.replace('testsuite tests="1"', 'testsuite tests="0"')
+        self.assertIn("case count mismatch", index["summarize"](inner.encode())["warnings"])
+
     def test_result_index_discloses_gaps_and_redacts_values(self):
         raw = '<testsuite tests="4"><testcase/><testcase name="secret"><failure>secret</failure></testcase><testcase><skipped/></testcase></testsuite>'
         report = self.invoke(CHECKS, self.write("results.xml", raw))

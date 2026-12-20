@@ -76,7 +76,7 @@ These tools change workspace and board configuration:
 | `attach_repository` | Links an approved server checkout or runner identity to a global workspace. Requires explicit confirmation. Never moves a server checkout between workspaces. |
 | `detach_repository` | Removes a server checkout link or runner identity from a global workspace without deleting files. A repo workspace keeps its checkout until you disconnect the workspace. |
 | `save_memory` | Creates or updates a standing decision for a board |
-| `optimize_skill` | Starts one optimizer run for a skill with the session's CLI, after the person agreed to session analysis. Changes no skill |
+| `optimize_skill` | After consent, uses matching card metrics, evaluations and skill instructions. Defaults to `source: cards`. Explicit `codex` or `claude` requests optional SkillOpt session analysis. Changes no skill |
 | `apply_skill_proposal` | Writes an optimizer suggestion to the workspace's copy of the skill. The skill's header is kept |
 | `revert_skill_proposal` | Puts the workspace's skill back as it was before the suggestion. Refused when the skill was edited since |
 

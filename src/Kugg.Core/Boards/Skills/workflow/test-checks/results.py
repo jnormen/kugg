@@ -10,6 +10,26 @@ def tag(node):
     return node.tag.rsplit("}", 1)[-1]
 
 
+def checked_nodes(root, warnings):
+    # Compare each suite with the change in the running case count since its
+    # opening tag. An explicit stack also handles deeply nested runner output.
+    cases = 0
+    stack = [(root, None)]
+    while stack:
+        node, before = stack.pop()
+        if before is not None:
+            if cases - before != int(node.get("tests")):
+                warnings.add("case count mismatch")
+            continue
+        name = tag(node)
+        if name == "testcase":
+            cases += 1
+        if name in ("testsuite", "testsuites") and "tests" in node.attrib:
+            stack.append((node, cases))
+        stack.extend((child, None) for child in reversed(node))
+        yield node, name
+
+
 def summarize(raw):
     # Reject declarations and other encodings before parsing untrusted test output.
     xml = raw.decode("utf-8-sig")
@@ -21,16 +41,14 @@ def summarize(raw):
         raise ValueError()
     trx = kind == "TestRun"
     counts, issues, warnings = Counter(), [], set()
-    for node in root.iter():
-        name = tag(node)
+    nodes = ((node, tag(node)) for node in root.iter()) if trx else checked_nodes(root, warnings)
+    for node, name in nodes:
         if trx and name == "ResultSummary" and node.get("outcome") not in ("Completed", "Passed"):
             warnings.add("check runner summary")
         if not trx and name in ("testsuite", "testsuites"):
             for attr in ("failures", "errors"):
                 if int(node.get(attr, "0")):
                     warnings.add("suite reports failures or errors")
-            if "tests" in node.attrib and int(node.get("tests")) != sum(tag(n) == "testcase" for n in node.iter()):
-                warnings.add("case count mismatch")
         if name != ("UnitTestResult" if trx else "testcase"):
             continue
         if trx:

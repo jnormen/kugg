@@ -289,7 +289,7 @@ internal static class Cards
         var active = result.Workflow?.CurrentWorkspace ?? target.Home;
         var reference = active == target.Home ? result.Id : $"{result.Id}~{target.Home}";
         output.WriteLine($"{reference} on {active}: {result.Stage} {Workflow.Headline(result.Note ?? "")}");
-        return ExitCode(result.Stage);
+        return result.Successful == true ? ExitSuccess : ExitCode(result.Stage);
     }
 
     /// <summary>What a command returns for where a card was left: 0 when it ended well, 2 when it

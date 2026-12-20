@@ -42,6 +42,7 @@ internal static class BoardYamlWriter
 
     private static OrderedDictionary<string, object> BoardYaml(BoardModel board, Func<BoardColumn, IEnumerable<string>> stepFiles) => Fields(
         ("id", board.Id), ("name", board.Name), ("color", board.Color), ("start", board.Start),
+        ("successfulStates", board.SuccessfulStates), ("syncCheckoutOn", board.SyncCheckoutOn),
         ("maxVisits", board.MaxVisits == BoardDefinition.DefaultMaxVisits ? null : board.MaxVisits),
         ("maxCostUsd", board.MaxCostUsd), ("instructions", board.Instructions), ("resumeAfterQuestion", board.ResumeAfterQuestion), ("questionColumn", board.QuestionColumn),
         ("columns", board.Columns.Select(column => column.File is { } path ? Fields(("file", path)) : ColumnYaml(column, stepFiles(column))).ToList()));
@@ -58,15 +59,15 @@ internal static class BoardYamlWriter
     private static OrderedDictionary<string, object> StepYaml(StepDefinition step) => Fields(
         ("id", step.Id), ("name", step.Name), ("instructions", step.Instructions), ("resumeAfterQuestion", step.ResumeAfterQuestion), ("questionColumn", step.QuestionColumn),
         ("marker", step.Marker == null ? null : Fields(("label", step.Marker.Label), ("icon", step.Marker.Icon))),
-        ("models", step.Models),
+        ("inputs", step.Inputs), ("models", step.Models),
         ("effort", step.Effort),
         ("execution", step.Execution == "parallel" ? null : step.Execution),
-        ("repository", step.Repository == StepDefinition.RepositoryRequired ? null : step.Repository),
+        ("repository", step.Repository == StepDefinition.RepositoryRequired ? null : step.Repository), ("publication", step.Publication),
         ("disabled", step.Disabled), ("whenDisabled", step.WhenDisabled), ("retainBranch", new Explicit(step.RetainBranch)),
         ("exclusiveTarget", step.ExclusiveTarget), ("askAfterVisits", step.AskAfterVisits),
         ("agents", step.Agents.Select(member => Fields(
             ("id", member.Skill != null && member.Id == SkillCatalog.SplitId(member.Skill).Name ? null : member.Id),
-            ("skill", member.Skill),
+            ("action", member.Action), ("output", member.Output), ("format", member.Format), ("skill", member.Skill),
             ("name", member.Name), ("description", member.Description), ("access", member.Access),
             ("instructions", member.Instructions), ("skills", member.Skills), ("models", member.Models), ("effort", member.Effort), ("icon", member.Icon))).ToList()),
         ("routes", step.Routes.Select(route => Fields(("outcome", route.Outcome), ("when", route.When), ("to", route.To), ("delaySeconds", route.DelaySeconds),

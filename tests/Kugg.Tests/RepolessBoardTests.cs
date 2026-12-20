@@ -5,6 +5,7 @@ using Kugg.Cli.Client;
 using Kugg.Cli.Commands;
 using Kugg.Engine;
 using Microsoft.Extensions.Logging.Abstractions;
+using ModelContextProtocol.Client;
 using Xunit;
 
 namespace Kugg.Tests;
@@ -367,6 +368,185 @@ public sealed class RepolessBoardTests : IDisposable
     }
 
     [Fact]
+    public async Task NamedResults_TransferOneTypedValueFromCombinedWorkAndRetryInvalidJson()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var workspace = Workspaces.Create("Studio");
+        var dir = WriteCustomBoard(workspace, "design", "none", ("explore", "assess"), ("assess", "done"));
+        var source = Path.Combine(dir, "steps", "explore.yaml");
+        File.WriteAllText(source, File.ReadAllText(source).Replace("  - skill: worker",
+            "  - id: notes\n    skill: worker\n    output: Notes\n  - id: author\n    skill: worker\n    output: Design brief\n    format: object"));
+        File.AppendAllText(Path.Combine(dir, "steps", "assess.yaml"), "inputs: ['result:Design brief']\n");
+        var id = await Cards.CreateAsync(new(workspace.Folder, "design", "Check variants") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
+        var attempts = 0;
+        var consumer = "";
+        var agent = new WorkspaceAgent((opts, _) =>
+        {
+            if (Path.GetFileName(opts.ReportFile) == "author.md")
+                return Task.FromResult((++attempts == 1 ? "[42]" : "{\"count\":42}", "completed"));
+            if (Path.GetFileName(opts.ReportFile) == "notes.md") return Task.FromResult(("Not for review", "completed"));
+            consumer = File.ReadAllText(opts.PromptFile);
+            return Task.FromResult(("Checked", "completed"));
+        });
+        var request = new CardRequest(workspace.Folder, "design", id) { Agents = agent };
+        Assert.Equal(0, await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token));
+        Assert.Equal(2, attempts);
+        Assert.Contains("Design brief", consumer);
+        Assert.Contains("worker.inputs.json", consumer);
+        Assert.DoesNotContain("notes.receipt", consumer);
+        var root = CardStore.Runtime(workspace.Folder, "design").JobDirectory(id);
+        var values = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(root, "visit-2", "worker.inputs.json")));
+        Assert.Single(values.EnumerateObject());
+        Assert.Equal(42, values.GetProperty("Design brief").GetProperty("count").GetInt32());
+    }
+
+    [Fact]
+    public async Task NamedResults_GuideExportAndMcpDescribeAnActionWithoutAnInheritedModel()
+    {
+        var workspace = Workspaces.Create("Field notes");
+        var dir = WriteCustomBoard(workspace, "garden", "none", ("sort", "gather"), ("gather", "done"));
+        var file = Path.Combine(dir, "steps", "gather.yaml");
+        File.WriteAllText(file, File.ReadAllText(file).Replace("skill: worker", "id: notes\n    action: collect-reports\n    output: Findings") + "inputs: [sort]\n");
+        var board = BoardDefinition.Load(dir);
+        var markdown = BoardReadme.Render(board, "https://example.test/guide").Split("### gather").Last();
+        Assert.Contains("collect-reports", markdown);
+        Assert.Contains("Findings", markdown);
+        Assert.DoesNotContain("inherited from the job", markdown);
+        var map = JsonSerializer.SerializeToElement(Kugg.Dashboard.GuideApi.StructureSteps(board), JsonSerializerOptions.Web);
+        var step = map.EnumerateArray().Single(s => s.GetProperty("id").GetString() == "gather");
+        Assert.Equal("sort", step.GetProperty("inputs")[0].GetString());
+        Assert.Equal("Findings", step.GetProperty("agents")[0].GetProperty("output").GetString());
+        Assert.Equal("collect-reports", step.GetProperty("agents")[0].GetProperty("action").GetString());
+        await using var dashboard = await McpDashboard.StartAsync(workspace.Folder);
+        var response = await dashboard.Client.CallToolAsync("get_step",
+            new Dictionary<string, object?> { ["board"] = $"{workspace.Id}/garden", ["step"] = "gather" },
+            cancellationToken: TestContext.Current.CancellationToken);
+        var text = Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(response.Content)).Text;
+        var detail = JsonSerializer.Deserialize<JsonElement>(text);
+        Assert.Equal("sort", detail.GetProperty("inputs")[0].GetString());
+        Assert.Equal("Findings", detail.GetProperty("agents")[0].GetProperty("output").GetString());
+        Assert.Equal("collect-reports", detail.GetProperty("agents")[0].GetProperty("action").GetString());
+    }
+
+    [Fact]
+    public void NamedResults_DraftFollowsAnOutputRenameAndRejectsBrokenReferences()
+    {
+        var workspace = Workspaces.Create("Studio");
+        var dir = WriteCustomBoard(workspace, "design", "none", ("draw", "compare"), ("compare", "done"));
+        var source = Path.Combine(dir, "steps", "draw.yaml");
+        var yaml = File.ReadAllText(source).Replace("skill: worker", "skill: worker\n    output: Concept");
+        File.WriteAllText(source, yaml);
+        var target = Path.Combine(dir, "steps", "compare.yaml");
+        File.AppendAllText(target, "inputs: ['result:Concept']\n");
+        var draft = new BoardDraft(workspace.Folder, "design");
+        var open = draft.Open();
+        var saved = draft.SaveText(open.Base, open.Model, "./steps/draw.yaml", yaml.Replace("Concept", "Prototype"));
+        Assert.Null(saved.Problem);
+        draft.Publish(saved.Base);
+        Assert.Equal(["result:Prototype"], BoardDefinition.Load(dir).Steps["compare"].Inputs);
+        var published = File.ReadAllText(target);
+        File.WriteAllText(target, published.Replace("skill: worker", "skill: worker\n    output: Prototype"));
+        Assert.Throws<InvalidDataException>(() => BoardDefinition.Load(dir));
+        File.WriteAllText(target, published.Replace("result:Prototype", "result:Missing"));
+        Assert.Throws<InvalidDataException>(() => BoardDefinition.Load(dir));
+    }
+
+    [Fact]
+    public void NamedResults_RequireTheLatestCompleteVisitOnThisBoardAndFollowRenames()
+    {
+        var workspace = Workspaces.Create("Field notes");
+        var dir = WriteCustomBoard(workspace, "garden", "none", ("pick", "label"), ("label", "done"));
+        File.AppendAllText(Path.Combine(dir, "steps", "label.yaml"), "inputs: [pick]\n");
+        var draft = new BoardDraft(workspace.Folder, "garden");
+        var opened = draft.Open();
+        var yaml = File.ReadAllText(Path.Combine(dir, "steps", "pick.yaml")).Replace("id: pick", "id: harvest");
+        var saved = draft.SaveText(opened.Base, opened.Model, "./steps/pick.yaml", yaml);
+        Assert.Null(saved.Problem);
+        draft.Publish(saved.Base);
+        var board = BoardDefinition.Load(dir);
+        var step = board.Steps["label"];
+        Assert.Equal(["harvest"], step.Inputs);
+        var card = new Card { Id = "fruit", Title = "Fruit", Branch = "", Base = "", Workflow = new() { Workspace = "garden", Visit = 4 } };
+        var task = new StepDelivery.MemberTask(board, card, step, step.Agents.Single(), Path.Combine(_root, "visit-4"));
+        foreach (var visit in new[] { 1, 2, 3 })
+        {
+            card.Steps.Add(new() { Step = "worker", Outcome = "completed", Status = StepStatus.Done,
+                WorkspaceRun = new(visit, "harvest", "Harvest", null, false, visit == 3 ? "other" : "garden") });
+            var folder = Directory.CreateDirectory(Path.Combine(_root, $"visit-{visit}"));
+            StepDelivery.SaveReceipt(Path.Combine(folder.FullName, "worker.receipt.json"), new("worker", "completed", $"notes {visit}"));
+        }
+        Assert.Equal("notes 2", StepDelivery.Results(task).Single().Report.Text);
+        var latest = Path.Combine(_root, "visit-2", "worker.receipt.json");
+        StepDelivery.SaveReceipt(latest, new("worker", "other", "Wrong outcome"));
+        Assert.Throws<InvalidOperationException>(() => StepDelivery.Results(task).ToList());
+        File.Delete(latest);
+        Assert.Throws<InvalidOperationException>(() => StepDelivery.Results(task).ToList());
+    }
+
+    [Fact]
+    public void NamedResults_OnlyAllowKnownActionsWithTheirWorkspace()
+    {
+        var workspace = Workspaces.Create("Field notes");
+        var dir = WriteCustomBoard(workspace, "garden", "required", ("share", "done"));
+        var path = Path.Combine(dir, "steps", "share.yaml");
+        var yaml = File.ReadAllText(path).Replace("skill: worker", "id: link\n    action: github-open-change");
+        File.WriteAllText(path, yaml.Replace("github-open-change", "arbitrary-command"));
+        Assert.Throws<InvalidDataException>(() => BoardDefinition.Load(dir));
+        File.WriteAllText(path, yaml + "repository: none\n");
+        Assert.Throws<InvalidDataException>(() => BoardDefinition.Load(dir));
+        File.WriteAllText(path, yaml.Replace("id: link", "id: link\n    skill: worker"));
+        Assert.Throws<InvalidDataException>(() => BoardDefinition.Load(dir));
+        File.WriteAllText(path, yaml);
+        Assert.Equal("read-only", BoardDefinition.Load(dir).Steps["share"].Agents.Single().Access);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("label")]
+    [InlineData("pick, pick")]
+    public void NamedResults_RejectInvalidSources(string inputs)
+    {
+        var workspace = Workspaces.Create("Field notes");
+        var dir = WriteCustomBoard(workspace, "garden", "none", ("pick", "label"), ("label", "done"));
+        File.AppendAllText(Path.Combine(dir, "steps", "label.yaml"), $"inputs: [{inputs}]\n");
+        Assert.Contains("Invalid input", Assert.Throws<InvalidDataException>(() => BoardDefinition.Load(dir)).Message);
+    }
+
+    [Fact]
+    public async Task NamedResults_CollectWithoutAnAgentAndResumeOnlyTheConsumer()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var workspace = Workspaces.Create("Field notes");
+        var dir = WriteCustomBoard(workspace, "garden", "none", ("gather-and-sort", "bundle"), ("bundle", "label"), ("label", "done"));
+        var bundle = Path.Combine(dir, "steps", "bundle.yaml");
+        File.WriteAllText(bundle, File.ReadAllText(bundle).Replace("skill: worker", "id: binder\n    action: collect-reports") + "inputs: [gather-and-sort]\n");
+        File.AppendAllText(Path.Combine(dir, "steps", "label.yaml"), "inputs: [bundle]\n");
+        var id = await Cards.CreateAsync(new(workspace.Folder, "garden", "Label plants") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
+        var store = CardStore.Runtime(workspace.Folder, "garden");
+        var prompts = new List<string>();
+        var agent = new WorkspaceAgent((opts, _) =>
+        {
+            prompts.Add(File.ReadAllText(opts.PromptFile));
+            return Task.FromResult(("Private plant notes", prompts.Count is 2 or 3 ? "FAIL" : "completed"));
+        });
+        var request = new CardRequest(workspace.Folder, "garden", id) { Agents = agent };
+        await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token);
+        Assert.Equal("label", store.Board.Find(id)!.FailedAt);
+        Assert.Equal(0, await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token));
+        Assert.Equal("done", store.Board.Find(id)!.Stage);
+        Assert.Equal(4, prompts.Count);
+        Assert.All(prompts.Skip(1), prompt =>
+        {
+            Assert.Contains("bundle", prompt);
+            Assert.Contains("visit-2/binder.receipt.json", prompt.Replace('\\', '/'));
+            Assert.DoesNotContain("Private plant notes", prompt);
+            Assert.DoesNotContain("visit-1/", prompt.Replace('\\', '/'));
+        });
+        var receipt = Assert.Single(Directory.GetFiles(store.JobDirectory(id), "binder.receipt.json", SearchOption.AllDirectories));
+        Assert.Contains("Private plant notes", StepDelivery.ReadReceipt(receipt)!.Text);
+    }
+
+    [Fact]
     public async Task InvalidAutomaticOutcome_RetriesFailsAndResumesOnlyTheFailedStep()
     {
         var token = TestContext.Current.CancellationToken;
@@ -413,7 +593,10 @@ public sealed class RepolessBoardTests : IDisposable
         var token = TestContext.Current.CancellationToken;
         Directory.CreateDirectory(_root);
         var workspace = Workspaces.Create("Enterprise Discovery");
-        WriteCustomBoard(workspace, "discovery", StepDefinition.RepositoryNone, ("research", "synthesize"), ("synthesize", "done"));
+        var folder = WriteCustomBoard(workspace, "discovery", StepDefinition.RepositoryNone, ("research", "synthesize"), ("synthesize", "done"));
+        var producer = Path.Combine(folder, "steps", "research.yaml");
+        File.WriteAllText(producer, File.ReadAllText(producer).Replace("skill: worker", "skill: worker\n    output: Findings"));
+        File.AppendAllText(Path.Combine(folder, "steps", "synthesize.yaml"), "inputs: ['result:Findings']\n");
         var boardId = $"{workspace.Id}/discovery";
 
         await using var dashboard = await McpDashboard.StartAsync(workspace.Folder, runnerLease: TimeSpan.FromMinutes(1));
@@ -437,6 +620,9 @@ public sealed class RepolessBoardTests : IDisposable
                 await File.WriteAllTextAsync(Path.Combine(opts.WorkingDirectory, "notes.md"), "Market insight from step 1", ct);
                 return ("Researched", "completed");
             }
+            Assert.Contains("worker.inputs.json", File.ReadAllText(opts.PromptFile));
+            var input = await File.ReadAllTextAsync(Path.Combine(Path.GetDirectoryName(opts.PromptFile)!, "worker.inputs.json"), ct);
+            Assert.Equal("Researched", JsonSerializer.Deserialize<JsonElement>(input).GetProperty("Findings").GetString());
             seenFromStep1 = await File.ReadAllTextAsync(Path.Combine(opts.WorkingDirectory, "notes.md"), ct);
             return ("Synthesized", "completed");
         });
@@ -642,8 +828,38 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.Equal(completed.Branch, activeBranch);
     }
 
-    [Fact]
-    public async Task ReadOnlyStepWithoutCommits_DoesNotPushRemoteBranch()
+    [Theory]
+    [InlineData("local", false, true)]
+    [InlineData("local", true, false)]
+    [InlineData("origin", false, false)]
+    [InlineData("origin", true, false)]
+    public async Task BranchPublication_DirectExecutionChecksTheDeclaredEnvironmentBeforeAgentStart(string mode, bool origin, bool allowed)
+    {
+        using var sample = await SampleRepository.CreateAsync(("draft", "done"));
+        var token = TestContext.Current.CancellationToken;
+        if (origin)
+        {
+            var git = new GitCli(new ProcessRunner());
+            Assert.True((await git.RunAsync(sample.Repo, "remote add origin ../unavailable.git", token)).Succeeded);
+            WorkspaceRepos.Add(sample.Workspace, sample.Repo);
+        }
+        var file = Path.Combine(Workspaces.BoardFolder(sample.Workspace, "sample"), "steps", "draft.yaml");
+        File.AppendAllText(file, $"\npublication: {mode}\n");
+        var id = await Cards.CreateAsync(new(sample.Repo, "sample", "Draft") { Tool = "claude", Source = ColumnTrigger.Mcp }, token);
+        var agent = new WorkspaceAgent((_, _) => Task.FromResult(("Draft complete", "completed")));
+        await Cards.ExecuteAsync(new(sample.Repo, "sample", id) { Agents = agent }, TextWriter.Null, _ => { }, token);
+        var card = sample.Card(id);
+        Assert.Equal(allowed ? "done" : Stage.Failed, card.Stage);
+        Assert.Equal(allowed ? 1 : 0, agent.WorkingDirectories.Count);
+        if (!allowed) Assert.Contains("publication", card.Note, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(card.PublishedHead);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("origin")]
+    [InlineData("local")]
+    public async Task ReadOnlyStepWithoutCommits_DoesNotPushRemoteBranch(string? publication)
     {
         using var sample = await SampleRepository.CreateAsync(("inspect", "done"));
         var step = Path.Combine(Workspaces.BoardFolder(sample.Workspace, "sample"), "steps", "inspect.yaml");
@@ -651,6 +867,7 @@ public sealed class RepolessBoardTests : IDisposable
         var token = TestContext.Current.CancellationToken;
         var git = new GitCli(new ProcessRunner());
         var remote = Path.Combine(sample.Root, "origin.git");
+        if (publication != null) File.AppendAllText(step, $"\npublication: {publication}\n");
         foreach (var cmd in new[] { $"clone --bare . \"{remote}\"", $"remote add origin \"{remote}\"" })
             Assert.True((await git.RunAsync(sample.Repo, cmd, token)).Succeeded);
         WorkspaceRepos.Add(sample.Workspace, sample.Repo);
@@ -669,11 +886,19 @@ public sealed class RepolessBoardTests : IDisposable
 
         await execution.WaitAsync(TimeSpan.FromSeconds(15), token);
         var done = sample.Card(card);
+        Assert.Null(done.PublishedHead);
+        Assert.False((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{done.Branch}", token)).Succeeded);
+        if (publication == "local")
+        {
+            Assert.Null(done.Ended);
+            Assert.Equal(Stage.Failed, done.Stage);
+            Assert.Contains("without an origin", done.Note);
+            Assert.Empty(agent.WorkingDirectories);
+            return;
+        }
         Assert.NotNull(done.Ended);
         Assert.Equal("done", done.Stage);
         Assert.Equal("read-only", Assert.Single(done.Steps).Access);
-        Assert.Null(done.PublishedHead);
-        Assert.False((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{done.Branch}", token)).Succeeded);
     }
 
     [Theory]

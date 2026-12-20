@@ -4,7 +4,7 @@ Triage checks that the label on a request matches the problem described. The cla
 
 ## What it uses
 
-The assigned card type, request, intake evidence and any clarification from the owner.
+Read the assigned card type, request, latest intake evidence and any owner clarification. Revisit earlier reports when evidence conflicts or is missing. A clear classification needs no second repository survey.
 
 ## How it works
 

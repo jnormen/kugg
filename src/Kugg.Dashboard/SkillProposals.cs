@@ -12,7 +12,7 @@ namespace Kugg.Dashboard;
 /// <param name="Previous">The workspace copy as it was before applying, or null when applying made it.</param>
 /// <param name="Written">The file as applying wrote it: undoing leaves a later edit alone.</param>
 internal sealed record SkillProposal(string Skill, string Base, string Body, string Status = SkillProposal.Pending,
-    string? Previous = null, string? Written = null)
+    string? Previous = null, string? Written = null, string? VersionId = null)
 {
     internal const string Pending = "pending";
     internal const string Applied = "applied";
@@ -43,10 +43,10 @@ internal static class SkillProposals
 
     /// <summary>Write the proposed instructions to the workspace's copy of the skill. The header
     /// (access, tools, models) stays as it is: an optimizer never sees or changes it.</summary>
-    internal static SkillProposal Apply(WorkspaceInfo ws, SkillProposal proposal)
+    internal static SkillProposal Apply(WorkspaceInfo ws, SkillProposal proposal, string? agent = null, string? run = null)
     {
         if (proposal.Status != SkillProposal.Pending) throw new InvalidOperationException("This suggestion is already applied.");
-        var current = SkillOpt.Skills(ws).FirstOrDefault(s => s.Id == proposal.Skill)
+        var current = FactoryOptimizer.Skills(ws).FirstOrDefault(s => s.Id == proposal.Skill)
             ?? throw new InvalidOperationException($"The skill {proposal.Skill} no longer exists.");
         if (Normal(current.Profile.Body) != Normal(proposal.Base))
             throw new InvalidOperationException("The skill changed after this suggestion was made. Run the optimizer again.");
@@ -67,8 +67,15 @@ internal static class SkillProposals
             // A skill keeps the files it refers to beside it: the copy needs them too.
             CopyFolder(current.Directory, Path.GetDirectoryName(file)!);
         }
+        var applied = proposal with { Status = SkillProposal.Applied, Previous = own ? raw : null, Written = content };
+        if (agent != null && run != null)
+        {
+            var id = Guid.NewGuid().ToString("N");
+            applied = applied with { VersionId = id };
+            new SkillVersions(id, DateTimeOffset.UtcNow, agent, run, applied).Save(ws);
+        }
         AtomicFile.Write(file, content);
-        return proposal with { Status = SkillProposal.Applied, Previous = own ? raw : null, Written = content };
+        return applied;
     }
 
     /// <summary>Put the workspace's skill back as it was before the suggestion was applied.</summary>
@@ -96,7 +103,7 @@ internal static class SkillProposals
             if (parent != null && !WorkspaceRepos.SamePath(parent, Workspaces.SkillsFolder(ws)) && !Directory.EnumerateFileSystemEntries(parent).Any())
                 Directory.Delete(parent);
         }
-        return proposal with { Status = SkillProposal.Pending, Previous = null, Written = null };
+        return proposal with { Status = SkillProposal.Pending, Previous = null, Written = null, VersionId = null };
     }
 
     /// <summary>Apply or undo the suggestion of one run and record it on the run. The caller holds
@@ -108,7 +115,8 @@ internal static class SkillProposals
         var at = state.Runs.FindIndex(r => r.Id == run);
         if (at < 0 || state.Runs[at].Proposal is not { } proposal)
             throw new InvalidOperationException("This run has no suggestion to apply.");
-        state.Runs[at] = state.Runs[at] with { Proposal = apply ? Apply(ws, proposal) : Revert(ws, proposal) };
+        state.Runs[at] = state.Runs[at] with { Proposal = apply ? Apply(ws, proposal, agent, run) : Revert(ws, proposal) };
+        if (!apply && proposal.VersionId is { } version) SkillVersions.MarkUndone(ws, version);
         store.Write(agent, state);
         return state.Runs[at];
     }
@@ -132,26 +140,43 @@ internal static class SkillProposals
 [McpServerToolType]
 internal sealed class SkillProposalTools(BoardIndex index, AgentHost host)
 {
+    private const string CardConsent = "Confirm sharing the skill instructions, assigned card metrics, evaluation scores and suggested improvements with the runner and model provider. A model call can cost money.";
     private const string Consent = "Tell the person first: SkillOpt reads up to five of their recent CLI sessions in this repository from the last 72 hours and may send excerpts, project context and the skill's instructions to the model provider, and the run makes several model calls that can cost money. Call again with confirmed: true after they agree.";
 
     [McpServerTool(Name = "optimize_skill", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
-    [Description("Start one optimizer run for a skill in a workspace, evaluated with this session's agent CLI on the dashboard's machine. It changes no skill: it may leave a suggestion to read and apply. Returns the agent and run to follow with get_skill_optimization. Needs SkillOpt installed on the dashboard host and the person's agreement to session analysis (confirmed).")]
+    [Description("Kugg proposes revised skill instructions using matching factory cards, metrics and evaluation feedback by default. Requires consent before sending data to the runner and model provider. For optional SkillOpt sessions specify a transcript source. Follow with get_skill_optimization and review the proposal before applying it.")]
     public SkillOptimization OptimizeSkill(
         [Description("The workspace's ID from list_workspaces.")] string workspace,
         [Description("The skill's ID, for example workflow/spec.")] string skill,
-        [Description("The agent CLI this session runs in: claude, codex or copilot. The optimizer evaluates the skill with it.")] string cli,
-        [Description("True only after the person agreed to the session analysis and its cost.")] bool confirmed = false,
+        [Description("The adapter offered by the chosen runner.")] string cli,
+        [Description("True after consent to the selected data source and model costs.")] bool confirmed = false,
         [Description("The repository whose sessions are read: its name or path from list_workspaces. Leave out when the workspace has one.")] string? repository = null,
-        [Description("Whose session history to read: claude or codex. Leave out to read this CLI's own.")] string? source = null,
-        [Description("The model to evaluate with. Leave out for the CLI's own.")] string? model = null) =>
+        [Description("Use cards by default. Select claude or codex only for optional SkillOpt transcript analysis.")] string? source = null,
+        [Description("The model to evaluate with. Leave out for the runner default.")] string? model = null,
+        [Description("Optional personal runner ID for a server with external runners.")] string? runner = null) =>
         McpErrors.Explained(() =>
         {
             var ws = Find(workspace);
-            if (!host.Local) throw new InvalidOperationException("SkillOpt needs a dashboard on the machine that holds the CLI sessions.");
+            if (source is null or "cards")
+            {
+                if (!confirmed) throw new InvalidOperationException(CardConsent);
+                if (repository != null) throw new InvalidDataException("Card analysis uses this workspace. Omit repository or specify a SkillOpt transcript source.");
+                var key = "cards-" + System.Text.RegularExpressions.Regex.Replace(skill.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+                if (key.Length > 63) key = key[..63].TrimEnd('-');
+                var native = new AgentSpec("Optimize " + skill, host.Local && runner == null ? "local" : "personal", cli,
+                    string.IsNullOrWhiteSpace(model) ? "automatic" : model, "optimize", Skill: skill, Runner: runner);
+                var doc = AgentDocument.Read(new AgentDefinition("Agent", key, native).Yaml(), "");
+                var target = host.Queue.BindPersonal(ws.Id, native, host.Owner());
+                using var writer = Workspaces.Exclusive();
+                FactoryOptimizer.Target(ws, skill);
+                var agents = new AgentStore(ws);
+                SaveManualOptimizer(agents, doc, host.Clock.GetUtcNow());
+                host.Scheduler().Start(ws, doc, "mcp", target);
+                return Describe(ws, key, agents.State(key).Runs[0]);
+            }
+            if (!host.Local || runner != null) throw new InvalidOperationException("Use Agents to select a runner for optional SkillOpt sessions.");
             if (!SkillOpt.Installed) throw new InvalidOperationException("SkillOpt is not installed on the dashboard host. Run 'kugg skillopt install', or choose Install SkillOpt under Agents.");
             if (!confirmed) throw new InvalidOperationException(Consent);
-            source ??= RunnerOptimization.SupportsSource(cli) ? cli
-                : throw new InvalidDataException("Say whose session history to read: source claude or codex.");
             var present = WorkspaceRepos.Of(ws).Where(r => Directory.Exists(r.Path)).ToList();
             var checkout = repository == null
                 ? present.Count == 1 ? present[0] : throw new InvalidDataException("Name the repository: " + string.Join(", ", present.Select(r => r.Name)) + ".")
@@ -181,7 +206,8 @@ internal sealed class SkillProposalTools(BoardIndex index, AgentHost host)
         var existing = store.Ids().Contains(id) ? store.Get(id) : null;
         if (existing?.Revision == document.Revision) return;
         if (existing?.Definition.Spec is { } saved && (saved.Skill != document.Definition.Spec.Skill ||
-            saved is not { Task: "skillopt", Execution: "local", Schedule: null }))
+            saved.Schedule != null || saved.Task != document.Definition.Spec.Task || saved.Execution != "local" ||
+            document.Definition.Spec.Execution != "local"))
             throw new InvalidOperationException($"Agent {id} has a separate configuration. Run it from Agents or use a different agent ID.");
         store.Save(document, existing?.Revision, now);
     }
@@ -268,7 +294,7 @@ internal sealed class SkillProposalTools(BoardIndex index, AgentHost host)
 }
 
 /// <summary>What the MCP tools need of the server that runs standalone agents.</summary>
-internal sealed record AgentHost(Func<AgentScheduler> Scheduler, bool Local, TimeProvider Clock);
+internal sealed record AgentHost(Func<AgentScheduler> Scheduler, bool Local, TimeProvider Clock, RunnerQueue Queue, Func<string?> Owner);
 
 internal sealed record SkillOptimization(string Agent, string Run, string Status, bool Ended, string? Report,
     string? Skill, string? ProposalStatus, string? ProposedInstructions, string? Warning);

@@ -11,7 +11,8 @@ public sealed class BoardEngineTests : IDisposable
 
     private static StepDefinition Step(params string[] outcomes) => new()
     {
-        Id = "review", Name = "Review",
+        Id = "review",
+        Name = "Review",
         Routes = [.. outcomes.Select(outcome => new RouteDefinition { Outcome = outcome, When = "When it applies.", To = "done" })],
     };
 
@@ -349,12 +350,15 @@ public sealed class BoardEngineTests : IDisposable
     private BoardDefinition Definition(string? resume = null, string? questionColumn = null) => new()
     {
         Board = new("sample", "Sample", "review", [], BoardDefinition.DefaultMaxVisits, null, ResumeAfterQuestion: resume, QuestionColumn: questionColumn),
-        Steps = [], Folder = _folder, ReadSource = path => BoardDefinition.ReadText(BoardDefinition.Resolve(_folder, path)),
+        Steps = [],
+        Folder = _folder,
+        ReadSource = path => BoardDefinition.ReadText(BoardDefinition.Resolve(_folder, path)),
     };
 
     private static StepDefinition ApprovalStep(string? question) => new()
     {
-        Id = "spec", Name = "Specification",
+        Id = "spec",
+        Name = "Specification",
         Routes = [new() { Outcome = "OWNER_APPROVAL_REQUIRED", To = "build", Approval = new() { Mode = "always", Question = question, OnRework = "spec" } }],
     };
 
@@ -471,8 +475,13 @@ public sealed class BoardEngineTests : IDisposable
 
     private static Card Card(string stage, int visit, DateTimeOffset updated) => new()
     {
-        Id = "001-card", Title = "Card", Branch = "workspace/sample/001-card", Base = "main",
-        Stage = stage, Updated = updated, Workflow = new() { Workspace = "sample", Visit = visit },
+        Id = "001-card",
+        Title = "Card",
+        Branch = "workspace/sample/001-card",
+        Base = "main",
+        Stage = stage,
+        Updated = updated,
+        Workflow = new() { Workspace = "sample", Visit = visit },
     };
 
     [Theory]
@@ -756,10 +765,57 @@ public sealed class BoardEngineTests : IDisposable
         Assert.Contains("\"workspace\": \"sample\"", json);
     }
 
+    [Fact]
+    public async Task MissingDiffBasePreservesTheDeliveredOutcome()
+    {
+        var (runner, store) = await InterruptedShipmentAsync();
+        var token = TestContext.Current.CancellationToken;
+        var git = new GitCli(new ProcessRunner());
+        var card = store.Board.Find(CardId)!;
+        await new CardWorktrees(store, git).AttachAsync(card, token);
+        var visit = Directory.CreateDirectory(Path.Combine(store.JobDirectory(CardId), "visit-1")).FullName;
+        File.WriteAllText(Path.Combine(visit, "courier.receipt.json"), """{"Id":"courier","Outcome":"SENT","Text":"Confirmed."}""");
+        Assert.True((await git.RunAsync(store.Root, "branch -m main renamed", token)).Succeeded);
+        var left = await Run(runner);
+        Assert.Equal("done", left.Stage);
+        Assert.True(left.DiffUnavailable);
+        Assert.Contains(left.Events, e => e.Text.Contains("Diff unavailable"));
+    }
+    [Fact]
+    public async Task RestartFinishesPendingCleanupWithoutRepeatingDelivery()
+    {
+        var (runner, store) = await InterruptedShipmentAsync();
+        var token = TestContext.Current.CancellationToken;
+        var git = new GitCli(new ProcessRunner());
+        var card = store.Board.Find(CardId)!;
+        var work = new CardWorktrees(store, git);
+        var tree = await work.AttachAsync(card, token);
+        store.Board.UpdateJob(CardId, c => { c.Stage = "done"; c.Ended = DateTimeOffset.UtcNow; c.CleanupPending = true; });
+        var result = await Run(runner);
+        Assert.Equal("done", result.Stage);
+        Assert.False(result.CleanupPending);
+        Assert.False((await Run(runner)).CleanupPending);
+        Assert.False(Directory.Exists(tree));
+    }
+
+    [Fact]
+    public async Task CustomSuccessStateCanFinishAndSkipCheckoutSync()
+    {
+        var (runner, store) = await InterruptedShipmentAsync("published", custom: true);
+        var visit = Directory.CreateDirectory(Path.Combine(store.JobDirectory(CardId), "visit-1")).FullName;
+        File.WriteAllText(Path.Combine(visit, "courier.receipt.json"), """{"Id":"courier","Outcome":"SENT","Text":"Confirmed."}""");
+        var result = await Run(runner);
+        Assert.Equal("published", result.Stage);
+        Assert.NotNull(result.Ended);
+        Assert.True(result.Successful);
+        Assert.Equal("none", result.SyncCheckoutOn);
+        Assert.DoesNotContain(result.Events, e => e.Text.StartsWith("Checkout sync"));
+    }
+
     private const string CardId = "001-card";
 
     /// <summary>A snapshot with one member whose receipt survived a restart.</summary>
-    private async Task<(CardRunner Runner, BoardRuntime Store)> InterruptedShipmentAsync(string terminal = "done", string? syncOn = null)
+    private async Task<(CardRunner Runner, BoardRuntime Store)> InterruptedShipmentAsync(string terminal = "done", string? syncOn = null, bool custom = false)
     {
         var repo = Directory.CreateDirectory(Path.Combine(_folder, "repo")).FullName;
         var git = new GitCli(new ProcessRunner());
@@ -797,14 +853,21 @@ public sealed class BoardEngineTests : IDisposable
                 to: shipment
                 approval: { mode: always }
             """);
+        if (custom) File.AppendAllText(Path.Combine(folder, "board.yaml"), "\nsuccessfulStates: [published]\nsyncCheckoutOn: none\n");
         var store = new BoardRuntime(repo, Path.Combine(_folder, "state"), Path.Combine(_folder, "config.md"));
         var version = BoardVersions.Save(repo, "sample");
         Directory.CreateDirectory(store.JobDirectory(CardId));
         var job = new Card
         {
             BoardVersions = { ["sample"] = version },
-            Repo = repo, Id = CardId, Title = "Card", Branch = "workspace/sample/001-card", Base = "main", Worktree = Path.Combine(_folder, "wt"),
-            Stage = "shipment", Workflow = new() { Workspace = "sample", Visit = 1, VisitLimit = 50, Activities = new() { ["courier"] = Verdict.Pending } },
+            Repo = repo,
+            Id = CardId,
+            Title = "Card",
+            Branch = "workspace/sample/001-card",
+            Base = "main",
+            Worktree = Path.Combine(_folder, "wt"),
+            Stage = "shipment",
+            Workflow = new() { Workspace = "sample", Visit = 1, VisitLimit = 50, Activities = new() { ["courier"] = Verdict.Pending } },
         };
         store.Board.Update(board => board.Jobs.Add(job));
         return (new CardRunner(store, new NoAgent(), new ProcessRunner(), _ => { }, TimeSpan.FromMinutes(1)), store);

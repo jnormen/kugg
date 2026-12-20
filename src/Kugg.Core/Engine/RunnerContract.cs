@@ -27,6 +27,9 @@ internal sealed record StepAssignment(string Assignment, string WorkspaceId, str
     /// <summary>The card as the server has it.</summary>
     public Card? State { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SkillScan { get; init; }
+
     public RunnerOptimization? Optimization { get; init; }
     public bool RecoveryEnabled { get; init; }
     public RecoveryPacket? Recovery { get; init; }
@@ -101,6 +104,12 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     bool AcceptPendingCleanup = false)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SkillScan { get; init; }
+
+    // Optional adapter capabilities for diagnostics. Never used to grant or route work.
+    public IReadOnlyDictionary<string, MeasurementSupport>? Measurements { get; init; }
+
     // A take advertises support. Only a separate, leased pulse after the
     // worktree has been reset acknowledges an owner's discard request.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]

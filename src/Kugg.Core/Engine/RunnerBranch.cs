@@ -3,10 +3,15 @@ namespace Kugg.Engine;
 /// <summary>Publish only descendants of the version the server handed out.</summary>
 internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? authorize = null)
 {
-    internal async Task<string?> PrepareAsync(string repo, Card card, CancellationToken token, bool allowUnfinishedWork = false, bool discardUnfinishedWork = false, string? recoveryBase = null)
+    internal async Task<string?> PrepareAsync(string repo, Card card, CancellationToken token, bool allowUnfinishedWork = false, bool discardUnfinishedWork = false, string? recoveryBase = null, string? publication = null)
     {
         var remotes = await RunAsync(repo, "remote", token);
-        if (!remotes.Split('\n', StringSplitOptions.TrimEntries).Contains("origin"))
+        var origin = remotes.Split('\n', StringSplitOptions.TrimEntries).Contains("origin");
+        if (publication == "local" && origin)
+            throw new InvalidOperationException("Local publication needs a checkout without an origin. Choose another checkout or change the step.");
+        if (publication == "origin" && !origin)
+            throw new InvalidOperationException("Branch publication needs a checkout with an origin.");
+        if (!origin)
         {
             if (card.PublishedHead != null || card.CleanStartHead != null) throw new IOException("This card needs its published origin.");
             if (discardUnfinishedWork)

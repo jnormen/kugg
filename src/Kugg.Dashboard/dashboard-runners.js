@@ -10,6 +10,16 @@ const FactoryRunners = (() => {
   const recovery = r => r.team || r.recoveryEnabled==null ? '' : ' · Recovery '+(r.recoveryEnabled?'on':'off')
   const tools = r => r.clis.join(' · ') || (r.active?'Awaiting runner details':'No agent CLI')
 
+  function support(r) {
+    return r.clis.map(id => {
+      const flags = r.measurements?.[id]
+      if (!flags) return ''
+      const names = ['tokens','model','cost','tools','turns','modelBreakdown','usageUpdates','toolOutput'].filter(key => flags[key])
+        .map(key=>key.replace(/[A-Z]/g,c=>' '+c.toLowerCase()))
+      return '<small>'+esc(id)+' can report '+(names.join(', ') || 'no optional measurements')+'</small>'
+    }).join('')
+  }
+
   function show() {
     const dialog = document.createElement('dialog')
     dialog.className = 'skill-editor ws-dialog runner-list'
@@ -24,7 +34,7 @@ const FactoryRunners = (() => {
         setHtml(list, runners.map(r => {
           const state = !r.online ? 'Offline' : r.active ? 'Running' : r.polling ? 'Polling' : 'Online'
           return '<section><strong>' + esc(r.name) + '</strong><span class="tag ' + (r.online ? 'good' : 'warn') + '">' + state + '</span>'
-            + '<small>' + role(r) + ' · ' + esc(tools(r)) + recovery(r) + '</small>'
+            + '<small>' + role(r) + ' · ' + esc(tools(r)) + recovery(r) + '</small>' + support(r)
             + '<small>' + r.active + ' active · Last seen ' + since(r.lastSeen) + ' ago</small></section>'
         }).join('') || '<p>No recent runners. Open Kugg on the machine with your checkout and use <b>server</b> to check its connection.</p>')
         tick()

@@ -71,6 +71,8 @@ public static class KuggLocalHost
             replace = await runtime.OwnedIdAsync(running, cancellationToken);
             if (replace == null)
                 return new(false, false, serverUrl, Error: $"Another server owns port {port}. Use --server {serverUrl} to connect to it.");
+            if (current.NewerContainer)
+                return new(false, false, serverUrl, Error: $"Server {current.Version} is newer than this CLI. Update the CLI before managing it.");
             if (current.MatchesImage && await runtime.IsCurrentAsync(replace, cancellationToken))
                 return new(true, false, serverUrl, current.Version, Runtime: runtime.Description, LocalSession: running);
         }
@@ -81,7 +83,14 @@ public static class KuggLocalHost
         // Keep the previous server available until the replacement image is present.
         await runtime.EnsureImageAsync(cancellationToken);
         if (replace != null)
+        {
+            using var drain = await http.PostAsync(serverUrl.TrimEnd('/') + "/api/local-drain", null, cancellationToken);
+            if (!drain.IsSuccessStatusCode)
+                return new(false, false, serverUrl, Error: drain.StatusCode == System.Net.HttpStatusCode.Conflict
+                    ? "The local server is busy. Let current work finish before replacing it."
+                    : "This server cannot confirm idle runners. When the board is idle, stop the old server with kugg down before upgrading.");
             await runtime.StopAsync(replace, cancellationToken);
+        }
         else if (current != null && !await StopLocalAsync(http, serverUrl, cancellationToken))
             return new(false, false, serverUrl, Error: $"Could not stop the old CLI server on {serverUrl}.");
 
@@ -113,6 +122,8 @@ public static class KuggLocalHost
 
     internal sealed record Instance(string Version, bool? Managed, string? HomeDirectory = null, Guid? DashboardBuild = null, Guid? Session = null, bool Container = false, bool OwnRunner = true)
     {
+        internal bool NewerContainer => Container && System.Version.TryParse(Version.Split('+', '-')[0], out var active)
+            && active > System.Version.Parse(Ui.KuggBanner.Version.Split('+', '-')[0]);
         internal bool MatchesImage => Container && !OwnRunner && Version.Split('+')[0] == Ui.KuggBanner.Version;
         internal bool IsCurrentBuild => Version == DashboardServer.CurrentVersion && DashboardBuild == DashboardServer.DashboardBuild;
     }

@@ -37,7 +37,7 @@ internal static class StepDelivery
     }
 
     /// <summary>A prompt written to disk and the instruction files that contributed to it.</summary>
-    internal sealed record PreparedPrompt(string File, string[] Sources);
+    internal sealed record PreparedPrompt(string File, string[] Sources, PromptUsage? Usage = null);
 
     /// <summary>The file beside a member's report that records it was delivered: a resumed visit
     /// does not run that member again.</summary>
@@ -69,6 +69,48 @@ internal static class StepDelivery
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException or JsonException)
         {
             return null;
+        }
+    }
+
+    internal sealed record Input(string Step, int Visit, string Path, MemberReport Report, string? Name, object Value);
+
+    internal static object ResultValue(StepMember member, string text)
+    {
+        if (member.Format != "object") return text;
+        try
+        {
+            var value = JsonElement.Parse(text, new JsonDocumentOptions { AllowDuplicateProperties = false });
+            if (value.ValueKind == JsonValueKind.Object) return value;
+        }
+        catch (JsonException) { }
+        throw new InvalidDataException($"Write '{member.Output}' as one JSON object with unique keys, without Markdown.");
+    }
+
+    internal static IEnumerable<Input> Results(MemberTask task)
+    {
+        var job = task.Job;
+        var root = Path.GetDirectoryName(task.Visit)!;
+        foreach (var key in task.Step.Inputs)
+        {
+            var named = task.Definition.Outputs.TryGetValue(key, out var output);
+            var source = named ? output.Step.Id : key;
+            var runs = job.Steps.Where(r => r.WorkspaceRun is { } place && place.Workspace == job.Progress.Board &&
+                place.StepId == source && place.Visit < job.Progress.Visit).ToList();
+            var latest = runs.Max(r => r.WorkspaceRun?.Visit)
+                ?? throw new InvalidOperationException($"Missing input '{source}' for '{task.Step.Id}'. Run the source first.");
+            foreach (var member in task.Definition.Steps[source].Agents)
+            {
+                if (named && member != output.Member) continue;
+                var run = runs.LastOrDefault(r => r.WorkspaceRun!.Visit == latest && r.Step == member.Id);
+                var path = ConfinedFile.Resolve(root, $"visit-{latest}/{member.Id}{ReceiptFile}");
+                if (run?.Status != StepStatus.Done || path == null || ReadReceipt(path) is not { } report ||
+                    report.Id != member.Id || report.Outcome != run.Outcome || string.IsNullOrWhiteSpace(report.Text))
+                    throw new InvalidOperationException($"Incomplete input '{source}' from '{member.Id}' at visit {latest}.");
+                if (named && report.Outcome == BoardDefinition.Ask)
+                    throw new InvalidOperationException($"'{member.Output}' is waiting for an answer.");
+                yield return new(source, latest, path, report, named ? member.Output : null,
+                    named ? ResultValue(member, report.Text) : report.Text);
+            }
         }
     }
 

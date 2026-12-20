@@ -11,7 +11,7 @@ internal sealed record CardChanges(string Range, string Patch, bool Truncated, s
     internal static async Task CaptureAsync(BoardRuntime store, Card card, GitCli git, CancellationToken token)
     {
         var file = Path.Combine(store.JobDirectory(card.Id), FileName);
-        if (card.MergeCommit != null && File.Exists(file)) return;
+        if (!card.DiffUnavailable && card.MergeCommit != null && File.Exists(file)) return;
         var target = card.Base;
         var remoteBase = "refs/remotes/origin/" + card.Base;
         if (card.Assignment != null && (await git.RunAsync(store.Root, $"rev-parse --verify {remoteBase}", token)).Succeeded) target = remoteBase;

@@ -34,7 +34,7 @@ A **workspace** groups repositories, boards and jobs. Try the demo board, build 
   </picture>
 </a>
 
-[Start a card](docs/workspace.md#start-a-card-from-jobs) · [Follow work across boards](docs/workspace.md#enterprise-demo) · [Answer a question](docs/workspace.md#ask-an-agent-before-you-answer) · [Edit a board](docs/workspace.md#edit-a-board-in-the-dashboard)
+[Start a card](docs/workspace.md#start-a-card-from-jobs) · [Follow work across boards](docs/workspace.md#enterprise-demo) · [Answer a question](docs/workspace.md#ask-an-agent-before-you-answer) · [Build your first board](docs/workspace.md#build-your-first-board-without-git) · [GitHub Factory](docs/workspace.md#github-factory)
 
 ## Installation
 
@@ -61,6 +61,10 @@ kugg dashboard
 **Demo Workspace** uses the **Enterprise** template with four linked boards. An untouched demo from a previous installation upgrades automatically. To switch a customized demo, choose **Settings → Overview → Edit workspace → Inherit template updates → Enterprise**, confirm the replacement and save. **Orchestrator** routes bugs and issues to **Bug Factory** and planned screens to **UX Factory**. Service work, including MCP tools and REST APIs, goes to **Dark Factory**. Triage asks when the scope is unclear. After UX approval, the same card goes to Dark Factory for specification, implementation and [risk-based review](docs/workspace.md#default-board-routes). Choose **Jobs** to start a card or **Boards** to see the workflow. Open **Settings → Overview** to manage repositories and edit boards.
 
 Choose **New workspace → Start with → Enterprise template · 4 boards** for an independent copy of the demo workflow. Check **Inherit template updates** if you want Kugg to replace inherited board definitions when the template changes. You can turn updates off for individual boards in **Edit workspace**. See the [enterprise demo guide](docs/workspace.md#enterprise-demo) for example requests and handoffs.
+
+To [build your own board](docs/workspace.md#build-your-first-board-without-git), choose **Settings → Boards → New board**. Start with one step and its end states. Leave **Repository** at **None** for a report or design proposal. Name a result, select it as an input on the next step and connect the route. Preview with **Test a card**, then **Publish**.
+
+**GitHub Factory** is an optional single board for a trusted GitHub repository. It opens or reuses a pull request after local checks, reviews the published revision and can merge approved work. [Configure your personal runner](docs/runners.md#enable-the-github-pull-request-action) first.
 
 **Dark Factory**, **Bug Factory** and **UX Factory** also work as standalone templates. Prepare checks a specification before implementation. UX Factory drafts mockups using project rules. Request revisions or approve the design, even with automatic checkpoints. Standalone UX ends with the approved brief and images.
 
@@ -89,11 +93,11 @@ kugg run "Add pagination to the orders API"
 
 In **Jobs**, **Create card** puts a card in the board’s configured entry column. Use **Copy CLI command** on a waiting card to start it from an agent CLI. The [MCP guide](docs/mcp.md) explains how live progress and questions appear in chat.
 
-> **Local use** · Keep the anonymous local server on localhost. A [protected pilot](docs/architecture.md#private-aks-ingress) requires a private TLS ingress, an identity provider and [workspace grants](docs/architecture.md#shared-access). Configure grants before upgrading a shared server.
+> **Local use** · Keep the local server on localhost. Use `kugg dashboard` to sign in to a CLI-managed container. A [protected pilot](docs/architecture.md#private-aks-ingress) requires a private TLS ingress, an identity provider and [workspace grants](docs/architecture.md#shared-access). Configure grants before upgrading a shared server.
 
 ## Standalone agents
 
-Open **Agents** in a workspace to write an `AGENT.md`, pick a model and CLI, and run it locally or on a team runner. Schedules are opt-in and need a running server. **Insights → Optimize** words a `/factory` request that runs SkillOpt Sleep on a skill from your agent CLI. Review proposals in **Agents → History** and apply the ones you want. [Agent YAML, scheduling and session privacy](docs/workspace.md#standalone-agents).
+Open **Agents** in a workspace to write an `AGENT.md`, pick a model and CLI, and run it locally or on a team runner. Schedules are opt-in and need a running server. **Insights → Optimize** uses matching factory cards and evaluation feedback by default. Choose SkillOpt only for optional CLI session analysis. Review proposals in **Agents → History** and apply the ones you want. [Agent YAML, scheduling and session privacy](docs/workspace.md#standalone-agents).
 
 ## Updates
 

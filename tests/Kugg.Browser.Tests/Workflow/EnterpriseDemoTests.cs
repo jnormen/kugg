@@ -178,7 +178,10 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
             var criterion = Assert.Single(card.CardFields!.Single(f => f.Id == "acceptance").Scenarios!);
             Assert.Equal("AC-1", criterion.Id);
             Assert.Contains("final character must be a period", criterion.Then);
-            Assert.Contains(card.Steps, s => s.Step == "builder");
+            Assert.Equal(2, card.Steps.Count(s => s.Step == "builder"));
+            Assert.Equal(["CHANGES", "PASS", "PASS"], card.Steps.Where(s => s.Step == "acceptance").Select(s => s.Outcome));
+            Assert.Contains(card.Events, e => e.StepId == "acceptance" && e.Outcome == "CHANGES" && e.Destination == "build");
+            Assert.Equal("Hello.\n", await ws.GitAsync("show", "main:greeting.txt"));
         }
         else
         {
@@ -412,6 +415,9 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await Expect(form.Locator("[name=inherit]")).ToBeHiddenAsync();
         await form.Locator("[name=from]").SelectOptionAsync("#empty");
         await Expect(form.Locator("[name=inherit]")).ToBeHiddenAsync();
+        await form.Locator("[name=from]").SelectOptionAsync("github-factory");
+        await Expect(form.Locator("[data-preset]")).ToContainTextAsync("KUGG_GITHUB_PR_REPOSITORY");
+        Assert.True(await form.EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth"));
         await form.Locator("[name=from]").SelectOptionAsync("enterprise");
         await Expect(form.Locator("[name=inherit]")).Not.ToBeCheckedAsync();
         await Expect(form.Locator("[data-preset]")).ToBeVisibleAsync();

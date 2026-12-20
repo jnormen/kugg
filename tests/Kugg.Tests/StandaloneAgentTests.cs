@@ -24,6 +24,7 @@ public sealed partial class StandaloneAgentTests
         public string? Input { get; private set; }
         public TaskCompletionSource Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool Wait { get; init; }
+        public string Response { get; init; } = "Pear harvest";
 
         public async Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken token)
         {
@@ -33,7 +34,7 @@ public sealed partial class StandaloneAgentTests
             Ready.TrySetResult();
             if (Wait) await Task.Delay(Timeout.Infinite, token);
             Assert.NotNull(options.ReportFile);
-            await File.WriteAllTextAsync(options.ReportFile, "Pear harvest", token);
+            await File.WriteAllTextAsync(options.ReportFile, Response, token);
             await File.WriteAllTextAsync(options.ReportFile + ".outcome", "completed", token);
             return 0;
         }
@@ -77,7 +78,11 @@ public sealed partial class StandaloneAgentTests
         using var http = new HttpClient();
         var external = new RemoteRunner(http, server.Server.Url, new ProcessRunner(), NullLogger.Instance)
         {
-            Team = true, Clis = ["claude"], Agents = _ => writer, RegistryPath = null, Home = "another-machine"
+            Team = true,
+            Clis = ["claude"],
+            Agents = _ => writer,
+            RegistryPath = null,
+            Home = "another-machine"
         };
         Assert.True(await external.RunOnceAsync(3, token));
         Assert.Equal("Pear harvest", (await remote.WaitAsync(TimeSpan.FromSeconds(10), token)).Report);
@@ -127,8 +132,14 @@ public sealed partial class StandaloneAgentTests
 
     private static Card MetricsJob(string id, DateTimeOffset? ended) => new()
     {
-        Id = id, Title = "Sensitive title", Branch = "", Base = "", Stage = "archived",
-        Ended = ended, Repo = "/private/checkout", Type = "story",
+        Id = id,
+        Title = "Sensitive title",
+        Branch = "",
+        Base = "",
+        Stage = "archived",
+        Ended = ended,
+        Repo = "/private/checkout",
+        Type = "story",
         Steps = [new StepRun { Step = "translator", Status = "done", Log = "logs/run.log",
             Skills = ["text/spelling"], Models = ["some-model"], TokensReported = true, InputTokens = 55,
             Context = new(4, 0, 3, 1, 0, 2000, false, true) }]
@@ -169,6 +180,46 @@ public sealed partial class StandaloneAgentTests
     }
 
     [Fact]
+    public async Task FactoryOptimizerUsesOnlyRelevantCardEvidenceAndKeepsAnUndoAfterDeletion()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var ws = WorkspaceSetup.Create("Factory trial", template: BoardTemplate.Enterprise);
+        var spec = new AgentSpec("Review", "local", "claude", "automatic", "optimize", Skill: "workflow/intake");
+        var doc = AgentDocument.Read(new AgentDefinition("Agent", "trial", spec).Yaml(), "");
+        var writer = new Writer { Response = """{"report":"Card 7 needed rework. Compare first pass.","body":"Use verified evidence."}""" };
+        var runtime = CardStore.Runtime(ws.Folder, "orchestrator");
+        var execution = new AgentExecution(new(), writer, true);
+        var now = DateTimeOffset.UtcNow;
+        await AddMeasuredCardAsync(runtime, now, token);
+        Assert.Contains("No model call", (await execution.RunAsync(ws, doc, "empty", _ => Task.CompletedTask, token)).Report);
+        Assert.Empty(writer.Inputs);
+        var job = MetricsJob("007-trial", now);
+        job.Steps[0].Skills = ["workflow/intake"];
+        await runtime.Board.UpdateAsync(b => b.Jobs.Add(job), token);
+        var file = ".evaluations-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(job.Id))) + ".json";
+        JobEvaluation[] feedback = [new(Guid.NewGuid(), now, now, 1, null, [], null, "Private reason", "Check prior scope")];
+        File.WriteAllText(Path.Combine(runtime.StateDirectory, file), JsonSerializer.Serialize(feedback, BoardJson.Options));
+        var result = await execution.RunAsync(ws, doc, "trial-run", _ => Task.CompletedTask, token);
+        var proposal = Assert.IsType<SkillProposal>(result.Proposal);
+        Assert.Equal("Use verified evidence.", proposal.Body);
+        Assert.Contains("Check prior scope", writer.Input);
+        Assert.DoesNotContain("Private reason", writer.Input);
+        Assert.DoesNotContain("Sensitive title", writer.Input);
+        Assert.DoesNotContain("text/spelling", writer.Input);
+        Assert.False(Assert.Single(writer.Inputs).UsesRepository);
+        using var hold = Workspaces.Exclusive();
+        var store = new AgentStore(ws);
+        store.Save(doc, null, now);
+        store.Write("trial", store.State("trial") with { Runs = [new("trial-run", now, "manual", "completed", now, result.Report, Proposal: proposal)] });
+        SkillProposals.Change(ws, "trial", "trial-run", true);
+        store.Delete("trial", doc.Revision);
+        var version = Assert.Single(SkillVersions.List(ws));
+        SkillVersions.Undo(ws, version.Id);
+        Assert.Equal(proposal.Base, FactoryOptimizer.Target(ws, spec).Profile.Body);
+        Assert.Throws<InvalidOperationException>(() => SkillVersions.Undo(ws, version.Id));
+    }
+
+    [Fact]
     public async Task CardMetricsReachTheAgentWithoutTitlesPathsOrOtherWorkspaces()
     {
         var token = TestContext.Current.CancellationToken;
@@ -196,7 +247,11 @@ public sealed partial class StandaloneAgentTests
         using var http = new HttpClient();
         var external = new RemoteRunner(http, server.Server.Url, new ProcessRunner(), NullLogger.Instance)
         {
-            Team = true, Clis = ["codex"], Agents = _ => writer, RegistryPath = null, Home = "second-machine"
+            Team = true,
+            Clis = ["codex"],
+            Agents = _ => writer,
+            RegistryPath = null,
+            Home = "second-machine"
         };
         Assert.True(await external.RunOnceAsync(3, token));
         Assert.Equal("card-metrics", (await remote.WaitAsync(TimeSpan.FromSeconds(10), token)).Input);
@@ -217,7 +272,7 @@ public sealed partial class StandaloneAgentTests
         WorkspaceInfo ws, AgentDocument doc, Clock clock, RunnerQueue queue)
     {
         var desk = new RunnerCall(Home: "desk:/private/path", Owners: ["Alex"], Clis: ["claude"], Capacity: 3)
-            { AllowedWorkspaces = new HashSet<string> { ws.Id } };
+        { AllowedWorkspaces = new HashSet<string> { ws.Id } };
         var laptop = desk with { Home = "laptop:/private/path" };
         var spec = doc.Definition.Spec;
         Assert.Null(await queue.TakeAsync(desk, TimeSpan.Zero, TestContext.Current.CancellationToken));
@@ -432,7 +487,12 @@ public sealed partial class StandaloneAgentTests
             request.Headers.Add("X-Kugg-Dashboard", "workspace");
             request.Content = new StringContent(JsonSerializer.Serialize(new
             {
-                workspace = ws.Id, id = "orchard", yaml = doc.Yaml, markdown = doc.Markdown, confirm, expectedRunner
+                workspace = ws.Id,
+                id = "orchard",
+                yaml = doc.Yaml,
+                markdown = doc.Markdown,
+                confirm,
+                expectedRunner
             }), Encoding.UTF8, "application/json");
             using var res = await http.SendAsync(request, TestContext.Current.CancellationToken);
             return res.StatusCode;

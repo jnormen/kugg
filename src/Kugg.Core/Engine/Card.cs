@@ -179,6 +179,10 @@ public sealed class Card
     public DateTimeOffset Created { get; set; } = DateTimeOffset.Now;
     public DateTimeOffset Updated { get; set; } = DateTimeOffset.Now;
     public DateTimeOffset? Ended { get; set; }
+    public bool? Successful { get; set; }
+    public string? SyncCheckoutOn { get; set; }
+    public bool CleanupPending { get; set; }
+    public bool DiffUnavailable { get; set; }
 
     internal const int MaxEvents = 200;
 

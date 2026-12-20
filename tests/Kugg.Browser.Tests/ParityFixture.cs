@@ -31,7 +31,7 @@ internal sealed class ParityFixture(IPage page, bool reduced)
             const [claude, copilot, codex, ...others] = job.steps.filter(s => s.tool !== 'tool')
             for (const s of others) Object.assign(s, {costUsd:null, credits:null})
             Object.assign(claude, {tool:'claude', costUsd:0.42})
-            Object.assign(copilot, {tool:'copilot', costUsd:null, credits:8})
+            Object.assign(copilot, {tool:'copilot', costUsd:null, credits:8, knownCostUsd:0.08})
             Object.assign(codex, {tool:'codex', costUsd:null, costNote:'codex reports tokens only'})
             const columns = [
                 ['Intake', ['intake']], ['Spec', ['spec']], ['Build & test', ['build', 'gate']],

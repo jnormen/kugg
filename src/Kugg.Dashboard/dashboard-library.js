@@ -133,6 +133,8 @@ const DashboardLibrary = (() => {
           ])
           if (!active() || current !== request) return
           catalog = library
+          runners = catalog.scanRunners || []
+          scanner = runners.find(m => m.id === scanner?.id) || runners[0]
           filter.innerHTML = options([['',board ? 'Active · ' + board.workspaceName : 'Active skills'],
             ...availableScopes.map(([key]) => [key,scopeName(key)])], filter.value)
           maps = structures
@@ -225,7 +227,8 @@ const DashboardLibrary = (() => {
     activity.className = 'lib-activity'
     activity.hidden = true
     host.prepend(activity)
-    const scanTarget = item => ({...target(item.scope), id:item.id})
+    let runners = [], scanner
+    const scanTarget = item => ({...target(item.scope), workspace:catalog.workspaceId, id:item.id, runner:scanner?.id})
     function scanRequest(input, run, signal) {
       return post('/api/skills/scan',{...input,run},signal).then(response => response.json())
     }
@@ -254,9 +257,10 @@ const DashboardLibrary = (() => {
     }
     let reportRequest = 0
     async function scanBatch(entries) {
+      const queue = entries.map(scanTarget)
+      if (scanner && !await confirmAction({title:'Send skills for scanning?',html:`Send all files in ${entries.length} skill folder(s) to your runner <strong>${esc(scanner.name)}</strong> for a static scan. Dependency names and versions may be sent to OSV.dev.`,yes:'Scan',no:'Cancel',icon:'check'})) return
       const controller = new AbortController()
       state.scan = controller
-      const queue = entries.map(scanTarget)
       let done = 0, findings = 0, incomplete = 0
       const notes = []
       activity.hidden = false
@@ -297,7 +301,7 @@ const DashboardLibrary = (() => {
       if (!use.rows.length && !use.unavailable.length) advice.push('No assignments found on published boards in this workspace.')
       const issues = (label,values) => values.length ? `<div class="lib-issues"><strong>${label}</strong>
         <ul>${values.map(v => '<li>'+esc(v)+'</li>').join('')}</ul></div>` : ''
-      const blocked = item.scope === 'board' ? 'SkillOpt supports workspace and global skills. This board copy is separate.'
+      const blocked = item.scope === 'board' ? 'Optimization supports workspace and global skills. This board copy is separate.'
         : item.scope === 'global' && copies.some(s=>s.scope === 'workspace') ? 'Select the workspace copy to optimize this skill.'
         : item.headerError ? 'Repair the skill header before optimizing.' : ''
       const disabled = state.scan ? 'disabled' : ''
@@ -305,12 +309,13 @@ const DashboardLibrary = (() => {
         ${errors.length ? issues('Needs attention',errors) : '<p class="lib-success">No header or reference errors found.</p>'}
         ${issues('Suggestions',advice)}</section>
         <section class="lib-check"><div><h3>Security</h3>${handbookHelp('quality')}${catalog.scanner ? `<button class="btn" data-scan ${disabled}>Scan</button><button class="btn quiet" data-scan-all title="Scan every skill in the selected source, including hidden search results" ${disabled}>Scan all (${items.length})</button>` : ''}</div>
+        ${scanner?`<label>Personal runner<select data-scan-machine>${runners.map(m=>`<option value="${esc(m.id)}" ${scanner.id===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>`:''}
         <p class="metric-note">SkillSpector ${esc(catalog.scannerVersion)} · No model calls. Dependency names and versions may be sent to OSV.dev.</p>
         ${catalog.scanner ? '<div data-report role="status">Reading last scan…</div>' :
-          catalog.shared ? '<p>Scanner unavailable. Ask the server administrator to configure SkillSpector.</p>' :
+          catalog.shared ? '<p>Scanner unavailable. Connect a personal runner with SkillSpector or ask the server administrator to configure it.</p>' :
           '<details><summary>Scanner not installed · Setup</summary><p>On the dashboard host, run <code>kugg skillspector install</code> and reopen Skills. Requires Git and either uv or Python 3.10+. Use <code>kugg skillspector check</code> to verify or <code>kugg skillspector remove</code> to uninstall.</p></details>'}</section>
         <section class="lib-check"><div><h3>Optimization</h3><button class="btn" data-optimize-skill ${blocked ? 'disabled' : ''}>Optimize</button></div>
-        <p class="metric-note">${blocked || 'SkillOpt uses model tokens and recent repository sessions, which may include other tasks. Review proposals in Agents → History before applying.'}</p></section>`
+        <p class="metric-note">${blocked || 'Use matching cards and evaluations or opt into CLI sessions with SkillOpt. Model calls may incur charges. Review proposals in Agents → History before applying.'}</p></section>`
     }
     function draw(message = '') {
       const item = selected, companion = file !== mainFile
@@ -369,6 +374,10 @@ const DashboardLibrary = (() => {
       if (tab === 'Quality') {
         showReport()
         if (catalog.scanner) {
+          if (scanner) find('[data-scan-machine]').onchange = e => {
+            scanner = runners.find(m => m.id === e.target.value)
+            draw()
+          }
           find('[data-scan]').onclick = e => once(e.currentTarget, () => scanBatch([item]))
           find('[data-scan-all]').onclick = e => once(e.currentTarget, () => scanBatch(items))
         }
@@ -520,7 +529,7 @@ const DashboardLibrary = (() => {
         ${item ? `<p>${esc(scopeName(item.scope))}</p>` : destination(filter.value || 'workspace')}
         <div class="lib-target" aria-live="polite"></div>
         <p class="metric-note">${item ? 'Upload SKILL.md or companion files.' : 'Each Markdown file becomes a skill in this folder.'} Matching files will be replaced.</p>
-        <p class="metric-note">${catalog.scanner ? 'Uploads are scanned without model calls. Package names and versions may be sent to OSV.dev.' : 'Security scanner unavailable. See Quality for setup.'}</p>
+        <p class="metric-note">${scanner ? 'After uploading, choose Scan in Quality to send files to your runner.' : catalog.scanner ? 'Uploads are scanned without model calls. Package names and versions may be sent to OSV.dev.' : 'Security scanner unavailable. See Quality for setup.'}</p>
         <label>Files<input type="file" name="files" multiple required accept="${item ? '.md,.txt,.json,.yaml,.yml,.sh,.ps1,.cs,.ts,.js,.py' : '.md'}"></label>
         <p role="alert"></p><footer><button type="submit" class="btn primary">${buttonLabel('upload','Upload')}</button>
         <button type="button" class="btn quiet apart">${buttonLabel('close','Cancel')}</button></footer></form>`
@@ -550,7 +559,7 @@ const DashboardLibrary = (() => {
             const response = await post('/api/skills/upload',{...target(scope),folder:item ? null : folderOf(form) || null,skill:item?.id || null,files})
             const {uploaded} = await response.json()
             dialog.close()
-            if (catalog.scanner) scanBatch([...new Set(uploaded.map(f => f.id))].map(id => ({scope,id})))
+            if (catalog.scanner && !scanner) scanBatch([...new Set(uploaded.map(f => f.id))].map(id => ({scope,id})))
             refresh(uploaded[0].id,scope,item ? uploaded[0].file : null,'Uploaded')
           } catch (error) {
             state.busy = form.inert = false

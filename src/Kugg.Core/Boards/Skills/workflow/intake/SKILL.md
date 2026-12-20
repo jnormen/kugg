@@ -2,7 +2,6 @@
 name: Intake
 description: "Triage a new card: verify scope, classify card type, and ask the owner if anything essential is ambiguous."
 icon: intake
-models: [opus, claude-opus-5.5, automatic]
 tools: Read, Grep, Glob
 access: read-only
 ---

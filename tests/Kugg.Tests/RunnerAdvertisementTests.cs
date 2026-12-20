@@ -15,6 +15,25 @@ public sealed class RunnerAdvertisementTests : CliTestHome
 {
     private const string Server = "https://team.example/";
 
+    [Fact]
+    public async Task RunnerDeclaresOptionalMeasurementsForAnyAdapter()
+    {
+        var sent = new List<RunnerCall>();
+        using var http = new HttpClient(Capture(sent));
+        var runner = new RemoteRunner(http, Server, new(), NullLogger.Instance)
+        {
+            RegistryPath = null, Clis = ["cloud-x", "codex", "other"],
+            Measurements = id => id == "cloud-x" ? new(true, true, true, false, false) : AgentCli.Measurements(id)
+        };
+        await runner.RunOnceAsync(0, TestContext.Current.CancellationToken);
+        var poll = Assert.Single(sent, call => call.Clis != null);
+        var support = Assert.IsAssignableFrom<IReadOnlyDictionary<string, MeasurementSupport>>(poll.Measurements);
+        Assert.True(support["cloud-x"].Cost);
+        Assert.False(support["cloud-x"].Tools);
+        Assert.False(support["codex"].Cost);
+        Assert.DoesNotContain("other", support.Keys);
+    }
+
     [Theory]
     [InlineData("?token=dummy")]
     [InlineData("#dummy")]

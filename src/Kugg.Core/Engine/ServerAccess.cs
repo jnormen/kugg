@@ -23,6 +23,11 @@ internal static class ServerAccess
                 if (request.Options.TryGetValue(RunnerAdvertisement.Poll, out var poll))
                     RunnerAdvertisement.Narrow(request, poll, bearer.Parameter!);
             }
+            else if (request.RequestUri is { } local && LocalAccess.Read(local) is { } key)
+            {
+                request.Headers.Remove(LocalAccess.Header);
+                request.Headers.Add(LocalAccess.Header, LocalAccess.Proof(key, request.Method.Method + " " + local.PathAndQuery));
+            }
             return await base.SendAsync(request, token);
         }
 

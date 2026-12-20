@@ -42,6 +42,47 @@ const Quality = (() => {
     retries: ['Retries per job',known('retries'),rows => sum(rows,'retries')/rows.length,average],
     technical: ['Technical failures per job',known('technicalFailures'),rows => sum(rows,'technicalFailures')/rows.length,average]
   }
+  const overviewMetrics = Object.keys(metrics)
+  const activityKeys = {
+    calls:'Tool calls',results:'Tool results',failures:'Reported tool failures',shell:'Shell calls',
+    mcp:'MCP calls',web:'Web searches',scripts:'Script calls',other:'Other calls',inferred:'Inferred operations',
+    filesRead:'Distinct files read',filesWritten:'Distinct files written',directories:'Directories read',
+    readOnlyFiles:'Files read without writing',repeatedFiles:'Files read repeatedly',
+    repeatedBeforeWrite:'Repeated files before first write',searchesBeforeWrite:'Searches before first write',
+    filesBeforeWrite:'Files read before first write'
+  }
+  const activity = r => r.context?.activity
+  // Attempt measures use individual members, even when a read-only sibling has no write.
+  function perAttempt(name,read,format=average) {
+    return [name,row=>Number.isFinite(read(row.run)),rows=>rows.reduce((n,row)=>n+read(row.run),0)/rows.length,format]
+  }
+  metrics.attemptTokens = perAttempt('Tokens per attempt',r=>tokensOf(r),n=>compact(Math.round(n)))
+  metrics.promptSize = perAttempt('Prompt characters',r=>r.promptUsage?.chars)
+  metrics.skillSize = perAttempt('Included skill characters',r=>r.promptUsage?.included.reduce((n,s)=>n+s.chars,0))
+  metrics.outputSize = perAttempt('Observed result characters',r=>r.context?.output?.length ? r.context.output.reduce((n,s)=>n+s.chars,0) : null)
+  metrics.usageSamples = perAttempt('Usage updates',r=>r.usageSamples)
+  metrics.sampledCpu = perAttempt('Sampled process CPU, ms',r=>r.resources?.sampledCpuMs)
+  metrics.sampledMemory = perAttempt('Max sampled process memory, MiB',r=>r.resources?.maxSampledBytes/1048576)
+  metrics.firstActivity = perAttempt('Time to first agent activity',r=>r.firstActivityMs,n=>Math.round(n)+' ms')
+  metrics.attemptCost = perAttempt('Known cost per attempt',r=>usdOf(r),usd)
+  metrics.attemptTime = perAttempt('Elapsed time per attempt',r=>r.ended ? ms(r.ended)-ms(r.started) : null,n=>span(n))
+  metrics.attemptFirstWrite = perAttempt('Time to first write per attempt',r=>r.context?.firstProjectWriteMs,n=>span(n))
+  for(const [key,name] of Object.entries(activityKeys)) {
+    metrics['tool.'+key] = perAttempt(name+' per attempt',r=>
+      r.context?.truncated && ['results','failures'].includes(key) ? null : activity(r)?.[key])
+  }
+  function ratio(name,field,base,format) {
+    return [name,({run})=>!run.context?.truncated && activity(run)?.[base]>0,rows=>{
+      const sum = key => rows.reduce((s,row)=>s+activity(row.run)[key],0)
+      return sum(field)/sum(base)
+    },format]
+  }
+  metrics.failureRate = ratio('Failure rate among tool results','failures','results',percent)
+  metrics.returnRate = ratio('Tool calls with results','results','calls',percent)
+  metrics.scriptFailureRate = ratio('Failure rate among script results','scriptFailures','scriptResults',percent)
+  metrics.scriptTime = ratio('Mean time per timed script','scriptMs','timedScripts',ms=>Math.round(ms)+' ms')
+  metrics.toolTime = ratio('Mean time per timed call','elapsedMs','timed',ms=>Math.round(ms)+' ms')
+
   function measure(rows,id) {
     const [label,include,calculate,format] = metrics[id]
     const sample = rows.filter(include)
@@ -50,13 +91,24 @@ const Quality = (() => {
   }
   const versions = job => Object.entries(job.boardVersions || {}).sort(([a],[b])=>a.localeCompare(b))
     .map(([board,version]) => board+' '+version).join(' · ') || 'Unknown version'
-  function groupKey({job,repo}) {
+  function groupKey({job,repo,run}) {
+    const members = run ? [run] : job.steps || []
     if (group === 'version') return versions(job)
     if (group === 'board') return repo.id
     if (group === 'repo') return job.repo || 'No repository recorded'
     if (group === 'type') return job.type || 'No type recorded'
+    if (group === 'included') return [...new Set(members.flatMap(r=>(r.promptUsage?.included||[]).map(s=>s.id+' @ '+s.version)))].sort().join(' · ') || 'None recorded'
+    if (group === 'skills' || group === 'agent' || group === 'adapter' || group === 'step') {
+      const keys = members.flatMap(r => {
+        if (group === 'step') return [r.workspaceRun?.stepId || r.step]
+        if (group === 'agent') return [r.step]
+        if (group === 'adapter') return [r.tool || 'Unknown']
+        return r.skills || []
+      })
+      return [...new Set(keys)].sort().join(' · ') || 'None recorded'
+    }
     if (group === 'model') {
-      const models = (job.steps || []).filter(r=>r.tool!=='tool').flatMap(r=>r.models?.length?r.models:[r.requestedModel ? r.requestedModel+' (requested)' : 'Unknown'])
+      const models = members.filter(r=>r.tool!=='tool').flatMap(r=>r.models?.length?r.models:[r.requestedModel ? r.requestedModel+' (requested)' : 'Unknown'])
       return [...new Set(models)].sort().join(' · ') || 'Unknown'
     }
     const date = new Date(job.created)
@@ -78,10 +130,12 @@ const Quality = (() => {
 
   function trends(closed) {
     const options = Object.fromEntries(Object.entries(metrics).map(([id,[label]])=>[id,label]))
-    const groups = {week:'Week of creation',day:'Day of creation',version:'Board versions',board:'Board',repo:'Repository',type:'Card type',model:'Model set'}
+    const groups = {week:'Week of creation',day:'Day of creation',version:'Board versions',board:'Board',repo:'Repository',type:'Card type',model:'Model set',skills:'Assigned skill set',included:'Included skill versions',agent:'Member set',step:'Step set',adapter:'Adapter set'}
     const controls = `<div class="eval-controls">${selector('metric','Measure',options,metric)}${selector('group','Compare by',groups,group)}</div>`
     const buckets = new Map()
-    for (const row of closed) {
+    const byAttempt = !overviewMetrics.includes(metric)
+    const samples = byAttempt ? closed.flatMap(row=>attempts(row).map(run=>({job:row.job,repo:row.repo,run}))) : closed
+    for (const row of samples) {
       const key = groupKey(row)
       if (!buckets.has(key)) buckets.set(key,[])
       buckets.get(key).push(row)
@@ -94,11 +148,165 @@ const Quality = (() => {
         <meter aria-label="${esc(label)}" min="0" max="${max}" value="${value ?? 0}" ${value == null?'hidden':''}></meter>
         <b>${text}</b><small>${count} of ${total}</small></div>`
     }).join('')
-    return panel('Quality trends','Closed jobs · UTC',controls+bars,
-      'Counts show included jobs out of all closed jobs. Weeks start on Monday. Missing data is excluded. Compare similar work and check coverage before drawing conclusions.')
+    return panel('Quality trends',byAttempt?'Agent attempts in closed jobs · UTC':'Closed jobs · UTC',controls+bars,
+      byAttempt ? 'Counts show eligible agent attempts. Skill sets describe the individual assignment. Failure rates use observed results. Durations use timed calls.'
+        : 'Counts show eligible closed jobs. Sets describe the entire job. Weeks start on Monday. Missing data is excluded.')
   }
 
   const table = (headers,body) => `<div class="monitor-scroll"><table class="monitor-table"><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`
+  function coverage(entries) {
+    const list = entries.flatMap(attempts)
+    const n = predicate => list.filter(predicate).length+' of '+list.length
+    const values = [['Tokens',r=>r.tokensReported],['Known cost',r=>usdOf(r)!=null],['Model',r=>r.models?.length],
+      ['Turns',r=>r.turns!=null],['Duration',r=>r.durationMs!=null],
+      ['Cache reads',r=>r.tokensReported && detailKnown(r,'cacheRead')],
+      ['Cache writes',r=>r.tokensReported && detailKnown(r,'cacheWrite')],
+      ['Reasoning',r=>r.tokensReported && detailKnown(r,'reasoning')],['Context summary',r=>r.context],['Tool calls',activity],
+      ['Prompt size',r=>r.promptUsage],['First readable activity',r=>r.firstActivityMs!=null],
+      ['Model breakdown',r=>r.modelUsage?.length],['Usage updates',r=>r.usageSamples>0],
+      ['Process CPU',r=>r.resources?.sampledCpuMs!=null],['Process memory',r=>r.resources?.maxSampledBytes!=null],
+      ['Sized tool results',r=>r.context?.output?.length],['Limited script or skill groups',r=>r.context?.groupsLimited],
+      ['Full stored history',r=>r.context?.saved && !r.context.truncated]]
+    const rows = values.map(([label,check])=>'<tr><td>'+label+'</td><td>'+n(check)+'</td></tr>').join('')
+    return '<div data-coverage>'+panel('Measurement coverage','All agent attempts',table(['Measurement','Attempts with data'],rows),
+      'Counts include open jobs. A full history covers observed events only. An opaque command can hide additional work.')+'</div>'
+  }
+
+  function comparisons(entries) {
+    const groups = new Map()
+    for(const entry of entries) for(const r of entry.job.steps||[]) {
+      const key = JSON.stringify([r.workspaceRun?.workspace||entry.repo.id,r.workspaceRun?.stepId,r.step,
+        [...(r.skills||[])].sort(),r.tool,modelOf(r)])
+      if (!groups.has(key)) groups.set(key,[])
+      groups.get(key).push(r)
+    }
+    const cells = [...groups].map(([key,list])=>{
+      const [board,step,agent,skills,adapter,model] = JSON.parse(key)
+      const observed = list.map(activity).filter(Boolean)
+      const sum = field => observed.reduce((n,a)=>n+a[field],0)
+      const tokens = list.filter(r=>r.tokensReported)
+      const times = list.filter(r=>r.ended && ms(r.ended)>=ms(r.started)).map(r=>ms(r.ended)-ms(r.started)).sort((a,b)=>a-b)
+      const priced = list.filter(r=>usdOf(r)!=null)
+      const sample = (value,count) => count ? esc(value)+' <small>('+count+'/'+list.length+')</small>' : '—'
+      const failures = list.filter(r=>['error','timeout','looping','stalled'].includes(r.status)).length
+      return `<tr><td>${esc(board+' / '+(step||'—'))}<br>${esc(agent)}<br>${esc(skills.join(', ')||'—')}</td>
+        <td>${esc(adapter||'—')}<br>${esc(model)}</td><td>${list.length}</td><td>${failures}</td>
+        <td>${times.length?sample(span(median(times)),times.length):'—'}</td>
+        <td>${sample(compact(tokens.reduce((n,r)=>n+tokensOf(r),0)),tokens.length)}</td>
+        <td>${sample(usd(money(priced)),priced.length)}</td>
+        <td>${sample(sum('calls'),observed.length)}</td><td>${observed.length?sum('failures')+' / '+sum('results'):'—'}</td>
+        <td>${sample(sum('scripts'),observed.length)}</td></tr>`
+    }).join('')
+    return '<div data-attempts>'+panel('Work by step and skill set','All selected jobs',table(
+      ['Step, member and skills','Adapter and model','Attempts','Technical errors','Median elapsed','Tokens','Known cost','Calls','Failed / results','Scripts'],cells),
+      'Parentheses show attempt coverage. Totals belong to the whole assigned skill set. Compare similar tasks and check outcomes before changing instructions.')+'</div>'
+  }
+
+  function optimization(entries) {
+    const skills = new Map(), scripts = new Map(), routes = new Map(), pairs = new Map()
+    const append = (map,parts,value) => {
+      const key = JSON.stringify(parts)
+      if (!map.has(key)) map.set(key,[])
+      map.get(key).push(value)
+    }
+    const rows = (map,make) => [...map].map(([key,list])=>'<tr>'+make(JSON.parse(key),list)
+      .map(value=>'<td>'+esc(String(value??'—'))+'</td>').join('')+'</tr>').join('')
+    const add = (list,key) => list.reduce((n,r)=>n+r[key],0)
+    const covered = (list,key) => {
+      const known = list.filter(r=>r[key]!=null)
+      return known.length ? add(known,key)+' ('+known.length+'/'+list.length+')' : null
+    }
+    for(const entry of entries) {
+      const {job} = entry, visits = new Map()
+      for(const r of job.steps||[]) {
+        const board = r.workspaceRun?.workspace||entry.repo.id
+        const v = r.workspaceRun?.visit
+        if(v!=null) {
+          if(!visits.has(v)) visits.set(v,[])
+          visits.get(v).push(r)
+        }
+        if(r.workspaceRun?.stepId) append(pairs,[board,r.workspaceRun.stepId,r.step,job.boardVersions?.[board]],r)
+        for(const id of r.skills||[]) {
+          const included = r.promptUsage?.included.filter(s=>s.id===id)
+          const reads = r.context?.skillReads && !r.context.groupsLimited ?
+            r.context.skillReads.find(s=>s.id===id)?.reads||0 : null
+          append(skills,[board,id,included?.[0]?.version],{entry,reads,
+            repeats:reads==null?null:Math.max(0,reads-1),included:included?Number(!!included.length):null,
+            chars:included?.reduce((n,s)=>n+s.chars,0)})
+        }
+        for(const s of r.context?.scripts||[]) {
+          const owner = s.source==='project' ? job.repo : board
+          append(scripts,[owner||board,s.source,s.path,s.version],{...s,
+            cpu:s.source==='observer'?r.resources?.sampledCpuMs:null,
+            memory:s.source==='observer' && r.resources?.maxSampledBytes!=null?Math.round(r.resources.maxSampledBytes/1024):null})
+        }
+      }
+      const seen = new Set()
+      for(const e of job.qualityEvents||[]) {
+        if(e.kind!=='decision') continue
+        const key = JSON.stringify([e.board,e.step])
+        const runs = visits.get(e.visit)||[]
+        const times = runs.map(r=>[ms(r.started),r.ended?ms(r.ended):NaN]).sort((a,b)=>a[0]-b[0])
+        let effort = null, overlap = null
+        if(times.length && times.every(([start,end])=>end>=start)) {
+          let until = -Infinity
+          effort = overlap = 0
+          for(const [start,end] of times) {
+            effort += end-start
+            overlap += Math.max(0,Math.min(until,end)-start)
+            until = Math.max(until,end)
+          }
+        }
+        append(routes,[e.board,e.step,e.destination,job.boardVersions?.[e.board]],{
+          revisit:Number(seen.has(key)),rework:e.rework?1:['passed','failed','neutral'].includes(e.result)?0:null,effort,overlap,
+          agents:runs.filter(r=>r.tool!=='tool').length,tools:runs.filter(r=>r.tool==='tool').length,
+          cost:runs.length && runs.every(r=>usdOf(r)!=null)?money(runs):null})
+        seen.add(key)
+      }
+    }
+    const skillRows = rows(skills,([board,id,version],list)=>{
+      const jobs = [...new Set(list.map(s=>s.entry))]
+      const first = jobs.filter(e=>e.quality?.firstPass!=null)
+      const rework = jobs.filter(e=>e.job.ended && classified(e))
+      return [board+' / '+id,version||'—',list.length,covered(list,'included'),covered(list,'chars'),
+        covered(list,'reads'),covered(list,'repeats'),jobs.length,first.length?sum(first,'firstPass')+' / '+first.length:null,
+        rework.length?rework.filter(e=>e.quality.changes).length+' / '+rework.length:null]
+    })
+    const scriptRows = rows(scripts,([owner,source,path,version],list)=>{
+      const timed = add(list,'timed'), sized = add(list,'sized')
+      const label = source==='project' ? owner.split(/[\\/]/).filter(Boolean).at(-1)||'Repository' : owner
+      return [label+' / '+source+' / '+path,version||'—',add(list,'calls'),add(list,'results'),add(list,'failures'),
+        list.every(s=>s.repeats!=null)?add(list,'repeats'):null,timed?add(list,'elapsedMs')+' / '+timed:null,
+        sized?add(list,'outputChars')+' / '+sized:null,covered(list,'cpu'),
+        list.reduce((max,s)=>s.memory==null?max:Math.max(max??0,s.memory),null)]
+    })
+    const flowRows = rows(routes,([board,step,next,version],list)=>{
+      const priced = list.filter(v=>v.cost!=null)
+      return [board+' / '+step+' → '+(next||'—'),version?.slice(0,12),list.length,add(list,'revisit'),covered(list,'rework'),
+        add(list,'agents'),add(list,'tools'),covered(list,'effort'),covered(list,'overlap'),
+        priced.length?usd(add(priced,'cost'))+' ('+priced.length+'/'+list.length+')':null]
+    })
+    const paired = new Map([...pairs].filter(([,runs])=>runs.some(r=>r.tool==='tool') && runs.some(r=>r.tool!=='tool')))
+    const pairRows = rows(paired,([board,step,member,version],runs)=>{
+      const group = tool => runs.filter(r=>(r.tool==='tool')===tool && r.ended && ms(r.ended)>=ms(r.started))
+      const agents = group(false), tools = group(true)
+      const elapsed = list => list.length ? Math.round(median(list.map(r=>ms(r.ended)-ms(r.started)).sort((a,b)=>a-b))) : null
+      const a = elapsed(agents), t = elapsed(tools)
+      return [board+' / '+step+' / '+member,version?.slice(0,12),agents.length,a,tools.length,t,
+        a!=null && t!=null?a-t:null]
+    })
+    const section = (name,title,columns,body,note) => body ? '<div data-'+name+'-usage>'+
+      panel(title,'All selected jobs',table(columns,body),note)+'</div>' : ''
+    return section('skill','Skill assignments and outcomes',['Skill','Included version','Assigned','Included','Template chars','Reads','Repeat reads','Jobs','First pass','With rework'],skillRows,
+      'Counts in parentheses show assignment coverage. Reads cover SKILL.md requests. Outcomes describe whole jobs and can appear under several skills.')+
+      section('script','Script activity',['Script','Version','Calls','Results','Failures','Repeat calls','Total ms / timed','Output chars / sized','Sampled CPU ms','Max sampled KiB'],scriptRows,
+      'Repeat calls have identical command text within an attempt. Inputs on disk may change. Only identified paths and measured output are included.')+
+      section('pair','Agent and tool time',['Member','Version','Timed agents','Median ms','Timed tools','Median ms','Agent − tool ms'],pairRows,
+      'Same board, version, step and member. Tools can handle simpler cases. Differences are descriptive and do not establish savings.')+
+      section('flow','Routes and repeated work',['From → destination','Version','Decisions','Revisits','Rework','Agents','Tools','Effort ms','Overlap ms','Known cost'],flowRows,
+      'Revisits count returns to the source step. Overlap is total attempt time minus time active in the visit. Parentheses show measured visits. Compare similar work before attributing savings.')
+  }
+
   function breakdown(entries) {
     const questions = new Map(), steps = new Map()
     for (const {job} of entries) for (const e of job.qualityEvents || []) {
@@ -120,6 +328,64 @@ const Quality = (() => {
         'Planned approvals and requests for help are counted separately from quality failures.')
   }
 
+  // Keep the historical view separate from live totals. Never mutate the board snapshot.
+  let saved = null
+  const identity = ({repo,job}) => JSON.stringify([repo.id,job.id,job.created,job.updated])
+  document.addEventListener('click',async event=>{
+    const button = event.target.closest('[data-history-read]')
+    if(!button) return
+    const key = button.dataset.historyRead
+    if(saved?.key===key) {
+      saved=null
+      renderMonitor(visible())
+      return
+    }
+    const current = saved = {key}
+    const [repo,job,created,updated] = JSON.parse(key)
+    button.disabled = true
+    try {
+      const response = await fetch('/api/history-metrics?'+new URLSearchParams({repo,job}),{cache:'no-store'})
+      if(!response.ok) throw new Error()
+      const data = await response.json()
+      if(data.created!==created || data.updated!==updated) throw new Error()
+      current.data = data
+    } catch { current.error = true }
+    if(saved===current && document.querySelector('[data-quality]')) {
+      renderMonitor(visible())
+      document.querySelector('[data-history-report]')?.scrollIntoView({block:'nearest'})
+    }
+  })
+
+  function historical(entries) {
+    if(!saved) return ''
+    const entry = entries.find(e=>identity(e)===saved.key)
+    if(!entry) { saved=null; return '' }
+    const data = saved.data
+    if(!data) return '<p data-history-report role="status">'+(saved.error?'Could not read this history. Refresh the board and try again.':'Reading saved events…')+'</p>'
+    const sources = {recorded:'Recorded',replayed:'Replayed',partial:'Partial',unavailable:'Unavailable'}
+    const rows = data.rows.map(s=>{
+      const run = entry.job.steps[s.number-1], a = s.context?.activity
+      const flags = [s.modelRejected && 'Model rejected',s.connectionFailure && 'Connection failure',
+        s.unavailableTools && s.unavailableTools+' unavailable tool calls',
+        run.status==='stalled' && 'Stalled',s.context?.truncated && 'Limited history',
+        s.context?.opaqueShell && 'Opaque commands'].filter(Boolean)
+      const values = [s.number+' · '+run.step,(run.skills||[]).join(', ')||'—',sources[s.source],
+        s.promptChars,s.tokens!=null?s.tokens+(s.recoveredTokens?'*':''):null,
+        s.costUsd!=null?usd(s.costUsd)+(s.recoveredCost?'*':''):null,a?.calls,a?.failures,
+        s.context?.searches,s.context?.reads,s.context?.opaqueShell,a?.scripts,
+        flags.join(' · ') || '—']
+      return '<tr>'+values.map(v=>'<td>'+esc(String(v??'—'))+'</td>').join('')+'</tr>'
+    }).join('')
+    const count = key => data.rows.filter(s=>s.source===key).length
+    const scope = Object.entries(sources).map(([k,label])=>label+' '+count(k)).join(' · ')
+    const summary = panel('Saved measurements · '+esc(entry.job.id),'Reader v'+data.version,
+      '<p>'+scope+' · Duplicates skipped '+data.duplicates+'</p>'+table(
+      ['Attempt','Skills','Source','Prompt chars','Tokens','Cost','Calls','Tool failures','Searches','Reads','Opaque shell','Scripts','Signals'],rows),
+      'Replay uses saved events only. Partial rows show observations with gaps. * Recovered totals. Missing counters and ambiguous prompt sizes remain unknown. Board totals are unchanged.')
+    const steps = data.rows.map(s=>({...entry.job.steps[s.number-1],context:s.context}))
+    return '<div data-history-report>'+summary+optimization([{...entry,job:{...entry.job,steps}}])+'</div>'
+  }
+
   function jobs(entries) {
     const body = entries.map(entry=>{
       const {job,quality:q} = entry
@@ -128,7 +394,9 @@ const Quality = (() => {
       const facts = (job.qualityEvents || []).filter(e=>e.result==='failed'||e.rework||e.kind==='question')
       const detail = facts.map(e=>`<li>${esc([e.visit,e.board,e.step,e.outcome,e.result,e.question,e.rework?'rework':''].filter(Boolean).join(' · '))}</li>`).join('')
       const notes = counted ? `${q.unknown} unknown decisions · ${q.unpriced} unpriced attempts${q.unresolved?' · rework unresolved':''}` : 'No measurement history'
-      return `<tr><td>${jobLink(entry)}<details><summary>${esc(job.stage)} · Details</summary><small>${notes}</small>
+      const history = DEMO_MODE || !job.steps?.length ? '' :
+        `<button type="button" class="btn quiet" data-history-read="${esc(identity(entry))}">${saved?.key===identity(entry)?'Close analysis':'Analyze saved logs'}</button>`
+      return `<tr><td>${jobLink(entry)}${history}<details><summary>${esc(job.stage)} · Details</summary><small>${notes}</small>
         ${detail?`<ul>${detail}</ul>`:''}${q?.reworkVisits?.length?`<small>Rework visits · ${esc(q.reworkVisits.join(', '))}</small>`:''}</details></td>
         <td>${q?.questions??'—'}</td><td>${failures}</td><td>${q?.changes??'—'}</td><td>${q?.technicalFailures??'—'}</td>
         <td>${q?.stopped??'—'}</td><td>${q?.retries??'—'}</td><td>${q?.reworkMs==null?'—':span(q.reworkMs)}</td>
@@ -148,7 +416,7 @@ const Quality = (() => {
     const head = tile('Needs you',tracked.length?sum(tracked,'questions'):'—',tracked.length+' of '+entries.length+' jobs tracked')
       +tile('Failed checks',tracked.some(r=>r.quality.failed+r.quality.passed)?failures:'—',sum(tracked,'unknown')+' unclassified or inconclusive decisions')
       +tile('Rework requests',tracked.length?sum(tracked,'changes'):'—','Owner and route requests · once per visit')
-    const cards = Object.keys(metrics).map(id=>{
+    const cards = overviewMetrics.map(id=>{
       const m = measure(closed,id)
       return tile(m.label,m.text,m.count+' of '+m.total+' closed jobs')
     }).join('')
@@ -156,7 +424,7 @@ const Quality = (() => {
     return `<div data-quality>${panel('Recorded events','All selected jobs',`<div class="metric-grid">${head}</div>`+gap)}
       <p class="metric-note">Verified delivery requires a classified delivery, a final non-neutral check that passed and no unresolved rework. Totals include unsuccessful classified jobs with complete usage. Tokens include cache.</p>
       ${closed.length?`<div class="metric-grid">${cards}</div>${trends(closed)}`:'<p class="lane-empty">Trends will appear when jobs close.</p>'}
-      ${breakdown(entries)}${jobs(entries)}</div>`
+      ${coverage(entries)}${comparisons(entries)}${optimization(entries)}${breakdown(entries)}${jobs(entries)}${historical(entries)}</div>`
   }
   return {page}
 })()

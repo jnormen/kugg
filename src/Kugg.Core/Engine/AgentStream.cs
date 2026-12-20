@@ -19,6 +19,27 @@ public abstract class AgentStream
     // Some CLIs can exit successfully after reporting an error in the final result.
     internal bool ResultFailed { get; private protected set; }
 
+    internal bool Terminal { get; private protected set; }
+
+    internal static AgentStream? ForReplay(string? adapter) => adapter switch
+    {
+        "codex" or "claude" => For(adapter),
+        "copilot" => new CopilotStream(""),
+        _ => null
+    };
+
+    internal virtual bool DiagnosticLine(string line) => false;
+
+    // No activity clock, callback, external usage file or process during replay.
+    internal bool ReplayEvent(string line, StepRun run)
+    {
+        using var doc = Parse(line);
+        if (doc == null || Str(doc.RootElement, "type") is not { } type) return false;
+        if (type is "turn.started" or "item.started" or "assistant" or "tool.execution_start") Terminal = false;
+        Read(doc.RootElement, run);
+        return true;
+    }
+
     private readonly RepeatDetector _repeats = new();
 
     /// <summary>How many times in a row the agent has made its latest call, or its latest pair of calls.</summary>
@@ -54,7 +75,11 @@ public abstract class AgentStream
             run.LastEventAt = DateTimeOffset.Now;
         var readable = Read(root, run);
         if (readable is not null)
+        {
+            if (run.LastEventAt is { } at && at >= run.Started)
+                run.FirstActivityMs ??= (long)(at - run.Started).TotalMilliseconds;
             Remember(run, readable);
+        }
         return readable;
     }
 
@@ -127,6 +152,19 @@ public abstract class AgentStream
     protected static string? Str(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
+    protected static long? TextLength(JsonElement content)
+    {
+        if (content.ValueKind == JsonValueKind.String) return content.GetString()?.Length;
+        if (content.ValueKind != JsonValueKind.Array) return null;
+        long count = 0;
+        foreach (var block in content.EnumerateArray())
+        {
+            if (Str(block, "text") is not { } text) return null;
+            count += text.Length;
+        }
+        return count;
+    }
+
     protected static long Num(JsonElement element, string name) => Whole(element, name) ?? 0;
 
     // An explicit zero is a measurement. A missing counter cannot establish a total.
@@ -187,14 +225,19 @@ public sealed class ClaudeStream : AgentStream
                 AddModel(run, Str(element, "model"));
                 return null;
 
+            case "system" when Str(element, "subtype") == "compact_boundary":
+                run.Compactions = (run.Compactions ?? 0) + 1;
+                return null;
+
             case "assistant":
                 return ReadAssistant(element, run);
 
             case "user":
-                CompleteTools(Obj(Obj(element, "message"), "content"), run.LastEventAt);
+                CompleteTools(Obj(Obj(element, "message"), "content"), run);
                 return null;
 
             case "result":
+                Terminal = true;
                 return ReadResult(element, run);
 
             default:
@@ -202,13 +245,17 @@ public sealed class ClaudeStream : AgentStream
         }
     }
 
-    private void CompleteTools(JsonElement results, DateTimeOffset? at)
+    private void CompleteTools(JsonElement results, StepRun run)
     {
         if (Trace == null || results.ValueKind != JsonValueKind.Array) return;
         foreach (var result in results.EnumerateArray())
         {
             if (Str(result, "type") != "tool_result") continue;
-            Trace.Complete(Str(result, "tool_use_id"), at, Obj(result, "is_error").ValueKind == JsonValueKind.True);
+            run.UnavailableTools ??= 0;
+            if (Obj(result, "is_error").ValueKind == JsonValueKind.True &&
+                Str(result, "content")?.StartsWith("<tool_use_error>Error: No such tool available:", StringComparison.Ordinal) == true)
+                run.UnavailableTools = (run.UnavailableTools ?? 0) + 1;
+            Trace.Complete(Str(result, "tool_use_id"), run.LastEventAt, Obj(result, "is_error").ValueKind == JsonValueKind.True, TextLength(Obj(result, "content")));
         }
     }
 
@@ -222,10 +269,14 @@ public sealed class ClaudeStream : AgentStream
             if (message.TryGetProperty("usage", out var usage)) _usageByMessage[id] = usage.Clone();
             else _usageByMessage.TryAdd(id, default);
             run.TokensReported = _usageByMessage.Values.All(u => HasTokenCounts(u, "input_tokens", "output_tokens"));
+            run.TokenDetails = new(_usageByMessage.Values.All(u => Whole(u, "cache_read_input_tokens") >= 0),
+                _usageByMessage.Values.All(u => Whole(u, "cache_creation_input_tokens") >= 0), false);
             run.InputTokens = _usageByMessage.Values.Sum(u => Num(u, "input_tokens"));
             run.OutputTokens = _usageByMessage.Values.Sum(u => Num(u, "output_tokens"));
             run.CacheReadTokens = _usageByMessage.Values.Sum(u => Num(u, "cache_read_input_tokens"));
             run.CacheWriteTokens = _usageByMessage.Values.Sum(u => Num(u, "cache_creation_input_tokens"));
+            if (Trace != null) Trace.ReportedTokens = run.TokensReported ? run.CountedTokens() : null;
+            run.UsageSamples = _usageByMessage.Values.Count(u => HasTokenCounts(u, "input_tokens", "output_tokens"));
         }
 
         var content = Obj(message, "content");
@@ -249,19 +300,30 @@ public sealed class ClaudeStream : AgentStream
         run.SessionId = Str(element, "session_id") ?? run.SessionId;
         run.CostUsd = Amount(element, "total_cost_usd") ?? run.CostUsd;
         if (Whole(element, "duration_ms") is { } duration)
+        {
             run.DurationMs = _durationMs += duration;
+            run.DurationSource = "reported";
+        }
         if (Whole(element, "num_turns") is { } turns)
             run.Turns = _turns += (int)turns;
 
         if (Obj(element, "modelUsage") is { ValueKind: JsonValueKind.Object } models && models.EnumerateObject().Any())
         {
             run.Models = [.. models.EnumerateObject().Select(m => m.Name)];
+            run.ModelUsage = [.. models.EnumerateObject().Select(m => new ModelUsage(m.Name,
+                Whole(m.Value, "inputTokens"), Whole(m.Value, "outputTokens"), Whole(m.Value, "cacheReadInputTokens"),
+                Whole(m.Value, "cacheCreationInputTokens"), Whole(m.Value, "thinkingTokens"),
+                Whole(m.Value, "contextWindow"), Amount(m.Value, "costUSD")))];
+            var windows = run.ModelUsage.Select(m => m.ContextWindow).Distinct().ToList();
+            run.ContextWindow = windows.Count == 1 && windows[0] > 0 ? windows[0] : null;
             var all = models.EnumerateObject().Select(m => m.Value).ToList();
             run.TokensReported = all.All(u => HasTokenCounts(u, "inputTokens", "outputTokens"));
             run.InputTokens = all.Sum(m => Num(m, "inputTokens"));
             run.OutputTokens = all.Sum(m => Num(m, "outputTokens"));
             run.CacheReadTokens = all.Sum(m => Num(m, "cacheReadInputTokens"));
             run.CacheWriteTokens = all.Sum(m => Num(m, "cacheCreationInputTokens"));
+            run.TokenDetails = new(all.All(m => Whole(m, "cacheReadInputTokens") >= 0),
+                all.All(m => Whole(m, "cacheCreationInputTokens") >= 0), all.All(m => Whole(m, "thinkingTokens") >= 0));
             run.ThinkingTokens = all.Sum(m => Num(m, "thinkingTokens"));
         }
 
@@ -277,6 +339,8 @@ public sealed class ClaudeStream : AgentStream
 /// </summary>
 public sealed class CodexStream : AgentStream
 {
+    internal override bool DiagnosticLine(string line) => line == "Reading additional input from stdin...";
+
     private bool _sawItem;
 
     protected override string? Read(JsonElement element, StepRun run)
@@ -293,6 +357,9 @@ public sealed class CodexStream : AgentStream
                 return ReadItem(element, run);
 
             case "turn.failed":
+                Terminal = true;
+                if (Str(Obj(element, "error"), "message") is { Length: <= 2048 } message)
+                    run.ModelRejected = StepDiagnostics.NamesMissingModel(message);
                 // Only a failed routing lookup establishes that no request reached the model.
                 // A reconnect notice or a warning from an optional MCP server is not terminal.
                 var error = Str(Obj(element, "error"), "message") switch
@@ -304,6 +371,7 @@ public sealed class CodexStream : AgentStream
                 };
                 if (error != null)
                 {
+                    run.ConnectionFailed = true;
                     run.ConnectionFailure = error;
                     run.FailedBeforeWork = !_sawItem && error == "workspace routing discovery failed";
                     ResultFailed = true;
@@ -312,6 +380,7 @@ public sealed class CodexStream : AgentStream
                 return null;
 
             case "turn.completed":
+                Terminal = true;
                 return ReadTurn(element, run);
 
             default:
@@ -328,7 +397,8 @@ public sealed class CodexStream : AgentStream
         if (Str(element, "type") == "item.completed")
         {
             var failed = Str(item, "status") == "failed";
-            Trace?.Complete(id, run.LastEventAt, failed || Num(item, "exit_code") != 0);
+            Trace?.Complete(id, run.LastEventAt, failed || Num(item, "exit_code") != 0,
+                TextLength(Obj(item, "aggregated_output")) ?? TextLength(Obj(Obj(item, "result"), "content")));
             return type switch
             {
                 "agent_message" => $"💬 {Short(Str(item, "text"))}",
@@ -356,7 +426,7 @@ public sealed class CodexStream : AgentStream
                 var name = $"mcp {Str(item, "server")}/{tool}";
                 Called(name, item.TryGetProperty("arguments", out var arguments) ? arguments.GetRawText() : null);
                 var path = FileArgument(arguments);
-                Trace?.Observe(run, tool ?? "mcp", path, id);
+                Trace?.Observe(run, tool ?? "mcp", path, id, mcp: true);
                 Signal(run, name, path);
                 return $"▶ {name}";
             default:
@@ -366,16 +436,11 @@ public sealed class CodexStream : AgentStream
 
     private string FileChanges(JsonElement item, StepRun run, bool failed)
     {
-        if (Obj(item, "changes") is not { ValueKind: JsonValueKind.Array } changes) return "files changed";
-        List<string> files = [];
-        foreach (var change in changes.EnumerateArray())
-        {
-            if (Str(change, "path") is not { } path) continue;
-            if (!failed) Trace?.Observe(run, "file change", path);
-            Signal(run, "file change", path);
-            files.Add(Path.GetFileName(path));
-        }
-        return string.Join(", ", files);
+        var paths = Obj(item, "changes") is { ValueKind: JsonValueKind.Array } changes
+            ? changes.EnumerateArray().Select(c => Str(c, "path")).OfType<string>().ToArray() : [];
+        Trace?.Patch(run.LastEventAt ?? DateTimeOffset.Now, paths, failed);
+        foreach (var path in paths) Signal(run, "file change", path);
+        return paths.Length == 0 ? "files changed" : string.Join(", ", paths.Select(Path.GetFileName));
     }
 
     /// <summary>A completed turn: its tokens add to the run's.</summary>
@@ -386,12 +451,17 @@ public sealed class CodexStream : AgentStream
         var cached = Num(usage, "cached_input_tokens");
         run.TokensReported = (run.Turns == null || run.TokensReported) &&
             HasTokenCounts(usage, "input_tokens", "output_tokens");
+        run.TokenDetails = new(run.TokenDetails?.CacheRead != false && Whole(usage, "cached_input_tokens") >= 0,
+            run.TokenDetails?.CacheWrite != false && Whole(usage, "cache_write_input_tokens") >= 0,
+            run.TokenDetails?.Reasoning != false && Whole(usage, "reasoning_output_tokens") >= 0);
         run.InputTokens += Math.Max(0, input - cached);
         run.CacheReadTokens += cached;
         run.CacheWriteTokens += Num(usage, "cache_write_input_tokens");
         run.OutputTokens += Num(usage, "output_tokens");
         run.ThinkingTokens += Num(usage, "reasoning_output_tokens");
         run.Turns = (run.Turns ?? 0) + 1;
+        if (HasTokenCounts(usage, "input_tokens", "output_tokens")) run.UsageSamples = (run.UsageSamples ?? 0) + 1;
+        if (Trace != null) Trace.ReportedTokens = run.TokensReported ? run.CountedTokens() : null;
         return null;
     }
 }
@@ -415,6 +485,9 @@ public sealed class CopilotStream(string usageFile) : AgentStream
             case "session.start":
                 run.SessionId = Str(data, "sessionId");
                 return null;
+            case "result":
+                Terminal = true;
+                return null;
             case "session.model_change":
                 AddModel(run, Str(data, "newModel"));
                 return null;
@@ -424,7 +497,7 @@ public sealed class CopilotStream(string usageFile) : AgentStream
             case "tool.execution_start":
                 return ToolLine(run, Str(data, "toolName") ?? "tool", Obj(data, "arguments"), Str(data, "toolCallId"));
             case "tool.execution_complete":
-                Trace?.Complete(Str(data, "toolCallId"), run.LastEventAt, Obj(data, "success").ValueKind == JsonValueKind.False);
+                Trace?.Complete(Str(data, "toolCallId"), run.LastEventAt, Obj(data, "success").ValueKind == JsonValueKind.False, TextLength(Obj(Obj(data, "result"), "content")));
                 return null;
             case "assistant.turn_end":
                 run.Turns = (run.Turns ?? 0) + 1;
@@ -453,29 +526,55 @@ public sealed class CopilotStream(string usageFile) : AgentStream
             if (usage.TryGetProperty("modelMetrics", out var models) && models.ValueKind == JsonValueKind.Object)
             {
                 run.TokensReported = models.EnumerateObject().Any();
+                var breakdown = new List<ModelUsage>();
                 foreach (var model in models.EnumerateObject())
                 {
                     AddModel(run, model.Name);
                     var modelUsage = Obj(model.Value, "usage");
                     run.TokensReported &= HasTokenCounts(modelUsage, "inputTokens", "outputTokens");
+                    run.TokenDetails = new(run.TokenDetails?.CacheRead != false && Whole(modelUsage, "cacheReadTokens") >= 0,
+                        run.TokenDetails?.CacheWrite != false && Whole(modelUsage, "cacheWriteTokens") >= 0,
+                        run.TokenDetails?.Reasoning != false && Whole(modelUsage, "reasoningTokens") >= 0);
                     var cacheRead = Num(modelUsage, "cacheReadTokens");
                     var cacheWrite = Num(modelUsage, "cacheWriteTokens");
-                    run.InputTokens += Math.Max(0, Num(modelUsage, "inputTokens") - cacheRead - cacheWrite);
+                    var uncached = Math.Max(0, Num(modelUsage, "inputTokens") - cacheRead - cacheWrite);
+                    breakdown.Add(new(model.Name, Whole(modelUsage, "inputTokens") >= 0 ? uncached : null,
+                        Whole(modelUsage, "outputTokens"), Whole(modelUsage, "cacheReadTokens"),
+                        Whole(modelUsage, "cacheWriteTokens"), Whole(modelUsage, "reasoningTokens"), null, null));
+                    run.InputTokens += uncached;
                     run.OutputTokens += Num(modelUsage, "outputTokens");
                     run.CacheReadTokens += cacheRead;
                     run.CacheWriteTokens += cacheWrite;
                     run.ThinkingTokens += Num(modelUsage, "reasoningTokens");
                 }
+                run.ModelUsage = [.. breakdown];
             }
-            run.DurationMs = Whole(usage, "totalApiDurationMs") ?? run.DurationMs;
+            if (Whole(usage, "totalApiDurationMs") is { } duration)
+            {
+                run.DurationMs = duration;
+                run.DurationSource = "reported API";
+            }
             if (Amount(usage, "totalNanoAiu") is { } nanoCredits)
                 run.Credits = nanoCredits / NanoPerCredit;
             else if (Amount(usage, "totalPremiumRequestCost") is { } requests)
-                run.CostNote = $"{requests:0.##} premium request{(requests == 1 ? "" : "s")}";
+                run.CostNote = FormattableString.Invariant($"{requests:0.##} premium request{(requests == 1 ? "" : "s")}");
         }
         catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
         {
             run.CostNote = "copilot usage file unreadable";
         }
+    }
+}
+
+internal static class LegacyBilling
+{
+    // Normalize older cards here too. The UI never needs the conversion rate or note format.
+    internal static decimal? Usd(decimal? credits) => credits * 0.01m;
+    internal static decimal? Requests(string? note)
+    {
+        if (note?.Split(' ') is [var count, "premium", "request" or "requests"] &&
+            decimal.TryParse(count, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
+            return value;
+        return null;
     }
 }

@@ -4,6 +4,127 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Two guides outgrew the mobile layout
+
+Full WebKit checks at 390px found long linked test names widening the plan to 564px and the Steps page growing past two screens. Let long links wrap, keep examples expandable and check the whole handbook journey at phone width.
+
+## A risk label looked like a documentation check
+
+After moving documentation into Build in GitHub Factory, an approval prompt
+test passed because it found the word “documentation” in a risk category.
+The assignment lacked a decision for missing examples. Check the actual
+correction instruction and the route back to Build. A prompt test alone
+cannot prove that a reviewer will catch a bad example.
+
+## An output rename broke a receiver in the draft
+
+The draft updated routes when a step changed ID, but changing a member’s
+result name in YAML left consumers pointing at the old name. The export
+also omitted the result name. Follow explicit renames on the same member
+and keep missing references invalid. Check the editor, YAML, guide and MCP.
+
+## A runner action appeared as an agent in the board description
+
+A test of the new action step found that the board README omitted the operation
+and promised an inherited model. The guide and MCP description also assumed
+every member was an agent. Keep selected inputs and action IDs in all three
+views. Only agents can inherit a model or ask an implicit question.
+
+## A report link stopped the JSON export card in Specification
+
+The specification writer placed a link to the full spec after the last Verify
+line. The scenario reader included it in AC-9. The automatic retry changed
+an AC-2 reference in the summary and failed again. On the same card, moving
+the link to the summary preserved all nine criteria and let the job proceed.
+Keep links and other commentary outside the acceptance criteria section.
+
+## A scripted repair left a requested regression test out of main
+
+The verifier demonstrated late recovery and requested a test at expiry. The
+scripted fixer checked only the CHANGES outcome and corrected the comparison.
+The scripted second verification passed, but the delivered test still accepted
+the rejected code. For this fixture, run the new assertion before and after the
+repair and replay the tests from main against the revision in the rejection.
+Keep that evidence separate from the model's first decision.
+
+## A scripted story passed with the wrong greeting
+
+The Enterprise test agent reported AC-1 as verified without reading the file.
+The test checked the revised criterion and route, so the greeting reached main
+without its required period. Keep the faulty first attempt, require Acceptance
+to return it to Build and read the corrected file from the target commit.
+
+## Enterprise intake promised to skip a required review
+
+The installed Orchestrator described decided wording edits as skipping review.
+The actual route required Code Health before publication. Keep the classification
+criteria in the route and leave downstream decisions to the receiving board.
+
+## Local container access and work handover
+
+A local container accepted board requests carrying only a matching Host header.
+Use a private per-launch key for local requests and one-use browser sign-in.
+Check the deployed version and reserve an idle queue before replacing a server.
+The release probe must verify refusal as well as authenticated access.
+
+## A delivered result depended on optional Git data
+
+An unavailable base revision could fail delivery. A restart after the final route
+also skipped cleanup. Keep the delivery outcome, report unavailable diffs and
+persist pending cleanup with the terminal transition.
+
+## Optimizing a skill ignored the factory's own evidence
+
+Checkout-scoped transcript lookup missed worktree jobs. Proposals could lose
+their undo data when history rotated. Select matching card attempts and feedback
+directly and keep approved file versions outside the agent's run list.
+
+## Tool guidance repeated a skill header in the prompt
+
+Both assignment forms emitted the literal YAML tool declaration inside a
+sentence. Explain the effective capabilities in prose. Keep raw tool, model
+and access declarations out of the instructions for both assignment forms.
+
+## An activity summary hid an available prompt size
+
+Version comparison missed a known prompt difference when both attempts had
+activity summaries. Check an unambiguous prompt independently before skipping
+log replay. Keep a shared file unknown.
+
+## Script labels displayed a local checkout path
+
+A browser test with a replayed project script showed the full temporary directory.
+The table rendered its repository grouping key. Keep the key for grouping and
+show only the repository name beside the relative script path.
+
+## Recorded diagnostics disappeared after reload
+
+A replay could identify a rejected model while a saved live summary lost that
+signal. The adapter kept it only in memory. Persist optional diagnostic counts
+and flags with the attempt, without the provider message.
+
+## Retries kept the original prompt size
+
+A delivery retry appended instructions to the prompt file but kept the first attempt’s
+size. A test read 1,935 characters while the retry reported 1,839. Count the appended
+text and UTF-8 bytes only on the next attempt. An archived file shared by retries
+cannot prove the original sizes.
+
+## Quality failed to open after adding attempt measures
+
+The metrics table captured helpers before the last dashboard script defined
+them. WebKit stayed on Overview. After deferring those lookups, rendering a
+closed job still failed because tool failures replaced the job failure metric.
+Keep distinct keys for tool and job measures. Exercise both on a closed job
+with known tokens and a missing price in the packaged page.
+
+## Token totals and agent identities differed between views
+
+The CLI added reasoning to output twice and waiting messages left cached input
+out. A comparison also showed the primary skill in place of its assigned member.
+Count cached input once, keep reasoning inside output and test with a member
+whose name differs from its skill.
+
 ## Local Git and review commands inherited unrelated settings
 
 A test value reached every local Git helper and both review commands. They

@@ -74,6 +74,7 @@ internal sealed partial class RunnerQueue
     private LeaseWrite? Reserve(RunnerCall runner)
     {
         var now = _clock.GetUtcNow();
+        if (now < _drainingUntil) return null;
         foreach (var waiting in _waiting)
         {
             if (!runner.Allows(waiting.Work.Store.WorkspaceId)) continue;
@@ -203,6 +204,7 @@ internal sealed partial class RunnerQueue
         // A scheduled personal assignment stays pinned across lease loss. A card resume targets only its first grant.
         if (waiting.Agent?.Personal is { } personal &&
             (runner.Team || string.IsNullOrWhiteSpace(runner.Home) || Target(runner).Id != personal.Id)) return false;
+        if (waiting.Agent?.SkillScan == true && !runner.SkillScan) return false;
         if (waiting.Agent?.Optimization is { } optimization && (!runner.SkillOpt ||
             runner.Repositories?.Contains(optimization.Repository, StringComparer.OrdinalIgnoreCase) != true)) return false;
         if (waiting.Attempt == 0 && waiting.RunnerId is { } id && (!CanTarget(runner, job, usesRepository) || Target(runner).Id != id)) return false;
@@ -288,6 +290,7 @@ internal sealed partial class RunnerQueue
             [.. waiting.Work.Step.Agents.Select(member => member.Id)], attempt, lease, (int)Lease.TotalSeconds, job.Tool, job.Repo)
         {
             UsesRepository = waiting.Work.UsesRepository,
+            SkillScan = waiting.Agent?.SkillScan == true,
             Optimization = waiting.Agent?.Optimization,
             SharesCardStore = Shares(input.Runner.Home),
             RecoveryEnabled = waiting.RecoveryKeyId != null && input.Prepared == null,

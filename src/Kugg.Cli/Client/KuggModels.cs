@@ -67,11 +67,11 @@ public static class CardInspection
         string.IsNullOrWhiteSpace(job.Workflow?.StepName) ? job.Stage : job.Workflow.StepName;
 
     public static long StepTokens(StepRun run) =>
-        run.InputTokens + run.OutputTokens + run.CacheReadTokens + run.CacheWriteTokens + run.ThinkingTokens;
+        run.CountedTokens();
 
     public static long TotalTokens(Card job) => job.Steps.Sum(StepTokens);
 
-    public static decimal TotalCostUsd(Card job) => job.Steps.Sum(run => run.CostUsd ?? 0m);
+    public static decimal TotalCostUsd(Card job) => job.Steps.Sum(run => run.KnownCostUsd ?? 0m);
 
     public static decimal TotalCredits(Card job) => job.Steps.Sum(run => run.Credits ?? 0m);
 

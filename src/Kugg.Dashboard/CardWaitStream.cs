@@ -213,11 +213,11 @@ internal sealed class CardWaitStream(int? afterSteps = null, int? afterEvents = 
         if (elapsed > TimeSpan.Zero)
             parts.Add(FormatDuration(elapsed));
 
-        var tokens = run.InputTokens + run.OutputTokens;
+        var tokens = run.CountedTokens();
         if (tokens > 0)
             parts.Add($"{FormatTokens(tokens)} tok");
 
-        if (run.CostUsd is { } cost and > 0m)
+        if (run.KnownCostUsd is { } cost and > 0m)
             parts.Add(cost < 0.01m ? $"${cost:0.000}" : $"${cost:0.00}");
         else if (run.Credits is { } credits and > 0m)
             parts.Add($"{credits:0.##} cr");

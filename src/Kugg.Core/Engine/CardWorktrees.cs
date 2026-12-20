@@ -36,9 +36,10 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
         job = await ReleaseLocalWorktreeAsync(job, remote, notes);
         if (remoteHeadToDelete is { } head)
             await DeleteRemoteBranchAsync(job, head, notes);
-        if (notes.Count == 0) return job;
+        if (notes.Count == 0) return Released(job);
         return workspace.Board.UpdateJob(job.Id, card =>
         {
+            card.CleanupPending = false;
             foreach (var note in notes) card.Log(note);
         });
     }
@@ -46,11 +47,11 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
     internal async Task<Card> SyncCheckoutAsync(Card job, string configPath, IStepExecutor? executor)
     {
         if (job.Ended == null || string.IsNullOrEmpty(job.Repo) || string.IsNullOrEmpty(job.Base)
-            || string.IsNullOrEmpty(job.Branch) || !BoardDefinition.Succeeded(job.Stage)) return job;
+            || string.IsNullOrEmpty(job.Branch) || !(job.Successful ?? BoardDefinition.Succeeded(job.Stage))) return job;
         Card Note(string message) => workspace.Board.UpdateJob(job.Id, card => card.Log(message));
         try
         {
-            if (RepoConfig.Load(configPath).SyncCheckoutOn != job.Stage) return job;
+            if ((job.SyncCheckoutOn ?? RepoConfig.Load(configPath).SyncCheckoutOn) != job.Stage || job.SyncCheckoutOn == "none") return job;
             if (string.IsNullOrWhiteSpace(job.StartedBy))
                 return Note("Checkout sync skipped: no personal Git owner on this card.");
             var request = new BranchCleanup(job.Repo, job.Branch, job.Base, job.Id, null)
@@ -77,13 +78,16 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
         return Directory.Exists(gitMarker) || File.Exists(gitMarker);
     }
 
+    private Card Released(Card job) => !job.CleanupPending ? job :
+        workspace.Board.UpdateJob(job.Id, card => card.CleanupPending = false);
+
     private Card QueueRemoteCleanup(Card job, string? remoteHeadToDelete, IStepExecutor? executor)
     {
         if (executor == null || string.IsNullOrEmpty(job.Repo)) return job;
         try
         {
             executor.RequestCleanup(new(job.Repo, job.Branch, job.Base, job.Id, remoteHeadToDelete) { WorkspaceId = workspace.WorkspaceId });
-            return job;
+            return Released(job);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -111,7 +115,7 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
     {
         // A terminal state is not evidence of a merge. Only use a local merge whose second parent
         // is the exact card tip. A hosted merge may not have reached this checkout.
-        if (job.Ended == null || job.MergeCommit != null || !BoardDefinition.Succeeded(job.Stage) || RepoAddress.Of(workspace.Root) != null) return job;
+        if (job.Ended == null || job.MergeCommit != null || !(job.Successful ?? BoardDefinition.Succeeded(job.Stage)) || RepoAddress.Of(workspace.Root) != null) return job;
         var result = await git.RunAsync(workspace.Root, $"rev-list --parents -1 refs/heads/{job.Base}", CancellationToken.None);
         if (!result.Succeeded || result.Output.Trim().Split(' ') is not [var merge, _, var parent] || merge.Length != Sha1HexLength)
             return job;

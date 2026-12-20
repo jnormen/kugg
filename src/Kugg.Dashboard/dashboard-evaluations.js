@@ -58,6 +58,24 @@ const Evaluations = (() => {
       }).join('') || '<p>No recorded attempts.</p>'}`
   }
 
+  function discovery(saved) {
+    if (!saved) return `<details><summary>Discovery · optional answer key</summary>
+      <p>Enter one exact project-relative path per line. Each attempt is ranked by distinct observed reads. Missing or limited evidence remains unknown.</p>
+      <label>Expected entry files<textarea name="expected" maxlength="4000" rows="2"></textarea></label>
+      <label>Explicitly unnecessary files<textarea name="excluded" maxlength="4000" rows="2"></textarea></label>
+      <label>Up to three ranked guesses from names alone<textarea name="candidates" maxlength="1600" rows="3"></textarea></label></details>`
+    const key = saved.answerKey
+    if (!key) return ''
+    return `<h3>Discovery</h3><p class="eval-note">Expected · ${esc(key.expected.join(', '))}<br>
+      Excluded · ${esc(key.excluded.join(', ') || '—')}<br>
+      Names-only rank ${key.namesRank ?? '—'} · ${esc(key.candidates.join(', ') || '—')}</p>` +
+      saved.discoveryResults.map(r=>`<p>Attempt ${r.attempt} · ${r.rank==null?'Insufficient evidence':
+        (r.rank ? 'First matching read at rank '+r.rank+' · '+(r.elapsedMs==null?'—':r.elapsedMs+' ms')+
+          ' · latest reported tokens '+(r.reportedTokens??'—') : 'No match observed')+
+          ' · '+r.files+' other files · '+r.searches+' searches · excluded reads across attempt '+(r.excludedReads??'—')}</p>`).join('')+
+      '<small>Ranks count observed requests. Zero means no match. Token snapshots can precede the matching read.</small>'
+  }
+
   function ratings(saved) {
     return `<h3>Human ratings</h3><div class="eval-ratings">${Object.entries(criteria).map(([key,label]) =>
       saved ? `<div><small>${label}</small>${percent(saved.ratings?.[key])}</div>` :
@@ -93,6 +111,7 @@ const Evaluations = (() => {
         ${saved ? `<h3>${esc(scope(saved))} · v${saved.version}</h3>` :
           `<label>Evaluate<select name="visit">${options([['','Whole job'], ...visits],visit)}</select></label>`}
         ${findings(saved?.checks || checks.filter(c => !visit || c.visit === Number(visit)), entry.job, saved && checks)}
+        ${discovery(saved)}
         ${ratings(saved)}
         <footer><button type="button" class="btn quiet" data-cancel>${buttonLabel('close',saved?'Close':'Cancel')}</button>
         ${saved ? '<button type="button" class="btn ws-remove" data-delete-eval>'+buttonLabel('trash','Delete evaluation')+'</button>' :
@@ -101,7 +120,7 @@ const Evaluations = (() => {
       const form = content.querySelector('form')
       const draft = drafts.get(visit)
       if (!saved && draft) {
-        for (const key of [...Object.keys(criteria), 'reason', 'improvement'])
+        for (const key of [...Object.keys(criteria), 'reason', 'improvement', 'expected', 'excluded', 'candidates'])
           form.elements.namedItem(key).value = draft.get(key)
       }
       form.onchange = event => {
@@ -136,7 +155,7 @@ const Evaluations = (() => {
           form.querySelector('fieldset').disabled = true
           status.textContent = saved ? 'Deleting…' : 'Saving…'
           state = await request('/api/evaluation', {repo, job, revision:state.revision, ...(saved ? {delete:saved.id} :
-            {visit:visit ? Number(visit) : null, ratings:scores, reason:values.get('reason'), improvement:values.get('improvement')})})
+            {visit:visit ? Number(visit) : null, ratings:scores, expected:values.get('expected'), excluded:values.get('excluded'), candidates:values.get('candidates'), reason:values.get('reason'), improvement:values.get('improvement')})})
           invalidate()
           if (monitorView === 'insights') renderMonitor(visible())
           if (!saved) drafts.delete(visit)
@@ -182,8 +201,10 @@ const Evaluations = (() => {
   let cache, metric = 'match', visits = false, dimension = 'board'
   function invalidate() { cache = null }
 
-  const metrics = {match:'Report match', completed:'Attempts completed', ...criteria}
+  const metrics = {match:'Report match', completed:'Attempts completed', topOne:'First file match', topThree:'Top three file match', names:'Top three by name', ...criteria}
   const score = e => metric === 'match' ? ratio(e.matched,e.compared)
+    : metric === 'topOne' || metric === 'topThree' ? ratio(e[metric],e.ranked)
+    : metric === 'names' ? (e.namesRank == null ? null : Number(e.namesRank > 0))
     : metric === 'completed' ? ratio(e.completed,e.attempts) : e.ratings?.[metric]
   const mean = values => ratio(values.reduce((sum,n) => sum+n,0),values.length)
   function groups(rows,key) {
@@ -219,6 +240,7 @@ const Evaluations = (() => {
   })
 
   function dimensionLabel({entry,e}) {
+    if (dimension === 'version') return Object.entries(entry.job.boardVersions || {}).sort().map(v=>v.join(' ')).join(' · ') || 'Unknown'
     if (!visits) return entry.repo.workspaceName || entry.repo.workspaceId
     const runs = entry.job.steps.filter(run => run.workspaceRun?.visit === e.visit)
     const board = runs[0]?.workspaceRun?.workspace || entry.repo.workspaceId
@@ -258,14 +280,14 @@ const Evaluations = (() => {
     const possible = visits ? finished.reduce((n,{job}) => n+new Set(job.steps.map(r => r.workspaceRun?.visit).filter(v => v != null)).size,0) : finished.length
     const controls = `<div class="eval-controls">${select('scope','Scope',{job:'Whole jobs',visit:'Step visits'},visits?'visit':'job')}
       ${select('metric','Measure',metrics,metric)}${refresh}</div>`
-    const breakdown = visits ? {board:'Board',step:'Step',member:'Member set',model:'Model set',skill:'Skill set'} : {board:'Board'}
+    const breakdown = visits ? {board:'Board',step:'Step',member:'Member set',model:'Model set',skill:'Skill set',version:'Board version'} : {board:'Board',version:'Board version'}
     const charts = rows.length ? `<div class="metric-grid">
       ${tile(visits?'Evaluated visits':'Evaluated jobs',rows.length+' / '+possible,'Latest assessment per completion')}
       ${tile(metrics[metric],percent(mean(known)),known.length+' rated · '+(rows.length-known.length)+' unknown')}
       ${tile('Report mismatches',rows.reduce((n,r)=>n+r.e.compared-r.e.matched,0),rows.reduce((n,r)=>n+r.e.unknown,0)+' reports unverified')}
       </div>${panel(metrics[metric]+' over time','By completion day · UTC',bars(rows,r=>new Date(r.e.ended).toISOString().slice(0,10)),
         'Average per selected scope · v1. Counts show measured out of evaluated. Unknown scores are excluded.')}
-      ${panel('Comparison',visits?select('dimension','Group by',breakdown,dimension):'By board',bars(rows,dimensionLabel))}` :
+      ${panel('Comparison',select('dimension','Group by',breakdown,dimension),bars(rows,dimensionLabel))}` :
       '<p class="lane-empty">No evaluations for this scope yet. Choose a finished job below to start.</p>'
     const list = history.sort((a,b)=>Date.parse(b.e.saved)-Date.parse(a.e.saved)).map(({entry,e}) =>
       `<tr><td>${jobLink(entry)}</td><td>${esc(when(e.saved))}</td><td>${e.visit == null?'Job':'Visit '+e.visit} · v${e.version}</td>

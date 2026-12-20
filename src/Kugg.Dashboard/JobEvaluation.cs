@@ -22,7 +22,8 @@ internal sealed record EvaluationRatings(decimal? Goal, decimal? Correctness, de
 }
 
 internal sealed record JobEvaluation(Guid Id, DateTimeOffset Saved, DateTimeOffset Ended, int Version,
-    int? Visit, EvaluationCheck[] Checks, EvaluationRatings? Ratings, string? Reason, string? Improvement)
+    int? Visit, EvaluationCheck[] Checks, EvaluationRatings? Ratings, string? Reason, string? Improvement,
+    DiscoveryKey? AnswerKey = null, Discovery[]? DiscoveryResults = null)
 {
     internal const int CurrentVersion = 1;
 
@@ -75,6 +76,10 @@ internal sealed record JobEvaluation(Guid Id, DateTimeOffset Saved, DateTimeOffs
     internal object Summary() => new
     {
         Id, Saved, Ended, Version, Visit, Ratings,
+        Ranked = DiscoveryResults?.Count(r => r.Rank.HasValue),
+        TopOne = DiscoveryResults?.Count(r => r.Rank == 1),
+        TopThree = DiscoveryResults?.Count(r => r.Rank is >= 1 and <= 3),
+        NamesRank = AnswerKey?.NamesRank,
         Attempts = Checks.Length, Completed = Checks.Count(c => c.Status == StepStatus.Done),
         Matched = Checks.Count(c => c.Matches == true), Compared = Checks.Count(c => c.Matches.HasValue),
         Unknown = Checks.Count(c => c.Status == StepStatus.Done && !c.Matches.HasValue)

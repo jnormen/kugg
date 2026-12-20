@@ -15,7 +15,7 @@ internal static class SkillComparison
 
     internal sealed record Observation(string? Version, string? Outcome, int Attempts, int Retries, int TechnicalFailures,
         decimal? CostUsd, long? DurationMs, long? Tokens, int? Rework, string? FirstResult, bool? Delivered,
-        [property: JsonIgnore] string? Receipt);
+        [property: JsonIgnore] string? Receipt, long? Calls = null, long? Scripts = null, long? PromptChars = null);
     internal sealed record Pair(string Id, string Board, string Cli, string Model, bool RequestedOnly, string WithLabel,
         Observation Without, Observation With);
     internal sealed record BlindPair(string Id, [property: JsonPropertyName("A")] string? A,
@@ -41,12 +41,38 @@ internal static class SkillComparison
         return pairs.Length == 0 ? 2 : 0;
     }
 
-    internal static (Pair[] Pairs, Dictionary<string, int> Excluded) Match(string skill, string step, string member, string[] paths)
+    internal static int PrintVersions(string step, string member, string before, string after, string[] paths)
     {
-        if (paths.Length == 0 || new[] { skill, step, member }.Any(string.IsNullOrWhiteSpace))
+        var (pairs, excluded) = Versions(step, member, before, after, paths);
+        var metrics = Totals(pairs).ToDictionary(k => k.Key, k => new
+        {
+            k.Value.Pairs, before = k.Value.Without, after = k.Value.With, k.Value.Difference
+        });
+        Console.WriteLine(JsonSerializer.Serialize(new
+        {
+            step, member, before, after, matched = pairs.Length, excluded, metrics,
+            samples = pairs.Select(p => new { p.Id, p.Board, p.Cli, p.Model, p.RequestedOnly, before = p.Without, after = p.With }),
+            limitation = "Matched historical runs. Verify source and assessment criteria independently."
+        }, CodexProbe.Json));
+        return pairs.Length == 0 ? 2 : 0;
+    }
+
+    internal static (Pair[] Pairs, Dictionary<string, int> Excluded) Versions(
+        string step, string member, string before, string after, string[] paths)
+    {
+        if (string.IsNullOrWhiteSpace(before) || string.IsNullOrWhiteSpace(after) || before == after)
+            throw new ArgumentException("Supply two different board versions.");
+        return Match(null, step, member, paths, (before, after));
+    }
+
+    internal static (Pair[] Pairs, Dictionary<string, int> Excluded) Match(string? skill, string step, string member,
+        string[] paths, (string Before, string After)? versions = null)
+    {
+        if (paths.Length == 0 || (versions == null && string.IsNullOrWhiteSpace(skill)) || new[] { step, member }.Any(string.IsNullOrWhiteSpace))
             throw new ArgumentException("Supply skill ID, step, member and at least one saved board.json.");
         var excluded = new Dictionary<string, int>();
         var attempts = new HashSet<Guid>();
+        var history = versions == null ? null : new HistoricalMetrics();
         var candidates = new List<Candidate>();
         foreach (var path in paths)
         {
@@ -59,7 +85,7 @@ internal static class SkillComparison
             var root = Path.GetDirectoryName(Path.GetFullPath(path))!;
             foreach (var data in jobs.EnumerateArray())
             {
-                var reason = Read(root, data, skill, step, member, attempts, out var candidate);
+                var reason = Read(root, data, skill, step, member, attempts, versions, history, out var candidate);
                 if (reason != null) excluded[reason] = excluded.GetValueOrDefault(reason) + 1;
                 else candidates.Add(candidate!);
             }
@@ -82,11 +108,16 @@ internal static class SkillComparison
             excluded["unmatchedWithout"] = excluded.GetValueOrDefault("unmatchedWithout") + Math.Max(0, without.Length - withSkill.Length);
             excluded["unmatchedWith"] = excluded.GetValueOrDefault("unmatchedWith") + Math.Max(0, withSkill.Length - without.Length);
         }
+        if (versions != null)
+        {
+            if (excluded.Remove("unmatchedWithout", out var a)) excluded["unmatchedBefore"] = a;
+            if (excluded.Remove("unmatchedWith", out var b)) excluded["unmatchedAfter"] = b;
+        }
         return ([.. pairs.OrderBy(p => p.Id, StringComparer.Ordinal)], excluded);
     }
 
-    private static string? Read(string root, JsonElement data, string skill, string step, string member,
-        HashSet<Guid> attempts, out Candidate? candidate)
+    private static string? Read(string root, JsonElement data, string? skill, string step, string member,
+        HashSet<Guid> attempts, (string Before, string After)? versions, HistoricalMetrics? history, out Candidate? candidate)
     {
         candidate = null;
         var card = data.Deserialize<Card>(BoardJson.Options) ?? throw new InvalidDataException("Missing card.");
@@ -112,12 +143,31 @@ internal static class SkillComparison
         if (path == null || new FileInfo(path).Length == 0) return "missingRequest";
         using var request = File.OpenRead(path);
         var board = first.WorkspaceRun!.Workspace!;
+        var version = card.BoardVersions.GetValueOrDefault(board);
+        if (versions is { } selected && version != selected.Before && version != selected.After) return "otherVersion";
         var key = new Input(Convert.ToHexString(SHA256.HashData(request)), card.Repo, card.Base, card.Reference, card.AutoBuild,
             board, first.Tool!, model, requested, first.Access!, JsonSerializer.Serialize(first.Skills.Where(s => s != skill)));
         if (runs.Any(r => !attempts.Add(r.AttemptId!.Value)))
             throw new InvalidDataException("Repeated attempt ID. Supply non-overlapping snapshots.");
         var receipt = ConfinedFile.Resolve(root, $"jobs/{card.Id}/visit-{first.WorkspaceRun!.Visit}/{member}{StepDelivery.ReceiptFile}");
-        candidate = new(key, card.Created, first.AttemptId!.Value, first.Skills.Contains(skill), Measure(card, runs, receipt));
+        var observation = Measure(card, runs, receipt);
+        if (history != null)
+        {
+            var samples = history.Read(card, Path.Combine(root, "jobs"))
+                .Where(s => runs.Contains(card.Steps[s.Number - 1])).ToList();
+            var complete = samples.Count == runs.Length;
+            var tools = complete && samples.All(s => s.Context is { Truncated: false, Activity: not null });
+            observation = observation with
+            {
+                Calls = tools ? samples.Sum(s => (long)s.Context!.Activity!.Calls) : null,
+                Scripts = tools ? samples.Sum(s => (long)s.Context!.Activity!.Scripts) : null,
+                PromptChars = complete && samples.All(s => s.PromptChars.HasValue) ? samples.Sum(s => (long)s.PromptChars!.Value) : null,
+                CostUsd = complete && samples.All(s => s.CostUsd >= 0) ? samples.Sum(s => s.CostUsd) : null,
+                Tokens = complete && samples.All(s => s.Tokens >= 0) ? samples.Sum(s => s.Tokens) : null
+            };
+        }
+        var variant = versions is { } pair ? version == pair.After : first.Skills.Contains(skill!);
+        candidate = new(key, card.Created, first.AttemptId!.Value, variant, observation);
         return null;
     }
 
@@ -164,6 +214,7 @@ internal static class SkillComparison
         return new()
         {
             ["costUsd"] = Sum(o => o.CostUsd), ["durationMs"] = Sum(o => o.DurationMs), ["tokens"] = Sum(o => o.Tokens),
+            ["calls"] = Sum(o => o.Calls), ["scripts"] = Sum(o => o.Scripts), ["promptChars"] = Sum(o => o.PromptChars),
             ["retries"] = Sum(o => o.Retries), ["technicalFailures"] = Sum(o => o.TechnicalFailures),
             ["rework"] = Sum(o => o.Rework), ["delivered"] = Sum(o => o.Delivered switch { true => 1, false => 0, _ => null }),
             ["firstPassed"] = Sum(o => o.FirstResult switch { "passed" => 1, "failed" => 0, _ => null }),

@@ -39,7 +39,12 @@ public sealed class StepPromptBuilderTests : IDisposable
         File.WriteAllText(Path.Combine(visit, "counter.md"), "Too many items.");
 
         var builder = Builder(store, TimeSpan.FromSeconds(90));
-        var prompt = File.ReadAllText(builder.WritePrompt(new(board, job, step, member, visit), null).File);
+        var prepared = builder.WritePrompt(new(board, job, step, member, visit), null);
+        var prompt = File.ReadAllText(prepared.File);
+        Assert.Equal(prompt.Length, prepared.Usage?.Chars);
+        Assert.Equal(new FileInfo(prepared.File).Length, (long?)prepared.Usage?.Bytes);
+        Assert.True(prepared.Usage?.Brief > 0);
+        Assert.Empty(prepared.Usage!.Included);
 
         Assert.Contains(instruction, prompt);
         Assert.Contains("90 s for this attempt", prompt);

@@ -1,6 +1,4 @@
 using System.ComponentModel;
-using System.Globalization;
-using System.Text.RegularExpressions;
 using Kugg.Engine;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
@@ -16,7 +14,7 @@ internal sealed partial class InsightsTools(BoardIndex index)
         { "stalled", "looping", "timeout", "error", "stopped" };
 
     [McpServerTool(Name = "get_insights", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Pull request counts by human or automatic review and median elapsed times, cost, token usage, cache hit rate, cycle times, human wait times, rework returns and breakdowns by step, model, agent and most expensive cards. Each step also reports how often it stopped a card: sent it back to an earlier step or left it waiting for its owner, as a share of the outcomes it chose. Use this to diagnose spending, slow steps, high rework or a step that stops nearly every card, and suggest workflow or model optimizations.")]
+    [Description("Measurement coverage and observed tool activity, pull request counts by human or automatic review and median elapsed times, cost, token usage, cache hit rate, cycle times, human wait times, rework returns and breakdowns by step, model, agent and most expensive cards. Each step also reports how often it stopped a card: sent it back to an earlier step or left it waiting for its owner, as a share of the outcomes it chose. Use this to diagnose spending, slow steps, high rework or a step that stops nearly every card, and suggest workflow or model optimizations.")]
     public InsightsReport GetInsights(
         [Description("Optional board ID from list_boards. Leave out to aggregate across all boards.")] string? board = null,
         [Description("Optional lookback window in days (by card creation time), e.g. 7 or 30. Leave out for all time.")] int? days = null) =>
@@ -56,7 +54,7 @@ internal sealed partial class InsightsTools(BoardIndex index)
             new InsightsScope(boardId, days, rows.Count, rows.Count - closed.Count, closed.Count, delivered,
                 closed.Count > 0 ? Math.Round(100.0 * delivered / closed.Count, 1) : null),
             cost, Tokens(runs), Flow(rows, closed, finished),
-            ByStep(runs, returnsByStep, stopsByStep, now), ByModel(agents, cost.TotalUsd), ByAgent(runs), topCards, PullRequests(rows.Select(row => row.Job)));
+            ByStep(runs, returnsByStep, stopsByStep, now), ByModel(agents, cost.TotalUsd), ByAgent(runs), topCards, PullRequests(rows.Select(row => row.Job)), MeasurementCoverage.For(agents));
     }
 
     private sealed record CardRow(Card Job, CardInsight Insight, long ActiveMs, int Escalations, Dictionary<string, int> ReturnsByStep,
@@ -90,7 +88,7 @@ internal sealed partial class InsightsTools(BoardIndex index)
     {
         var credits = runs.Sum(s => s.Credits ?? 0m);
         var priced = agents.Count(s => s.KnownCostUsd != null);
-        var premium = SumPremiumRequests(runs);
+        var premium = runs.Sum(r => r.PremiumRequests ?? 0m);
         var closedCost = SumUsd(closed.SelectMany(row => row.Job.Steps));
         decimal? perFinished = closedCost != null && finished > 0 ? Math.Round(closedCost.Value / finished, 4) : null;
         return new(SumUsd(runs), credits > 0 ? credits : null, perFinished, priced, agents.Count - priced, premium > 0 ? premium : null);
@@ -126,7 +124,7 @@ internal sealed partial class InsightsTools(BoardIndex index)
 
     private static IReadOnlyList<ModelInsight> ByModel(IEnumerable<StepRun> agentRuns, decimal? totalUsd) =>
         agentRuns
-            .GroupBy(s => (Cli: s.Tool ?? "", Model: s.Models.FirstOrDefault() ?? "CLI default"))
+            .GroupBy(s => (Cli: s.Tool ?? "", Model: s.Models.FirstOrDefault() ?? (s.RequestedModel is { } model ? model + " (requested)" : "Unknown")))
             .Select(g =>
             {
                 var priced = g.Where(s => s.KnownCostUsd != null).ToList();
@@ -137,7 +135,8 @@ internal sealed partial class InsightsTools(BoardIndex index)
                     string.IsNullOrEmpty(g.Key.Cli) ? null : g.Key.Cli, g.Key.Model, g.Count(),
                     cost, cost != null && priced.Count > 0 ? Math.Round(cost.Value / priced.Count, 4) : null,
                     g.Count() - priced.Count,
-                    tok.Sum(s => s.InputTokens), tok.Sum(s => s.OutputTokens), tok.Sum(s => s.CacheReadTokens),
+                    tok.Count == 0 ? null : tok.Sum(s => s.InputTokens), tok.Count == 0 ? null : tok.Sum(s => s.OutputTokens),
+                    tok.Count == 0 || tok.Any(s => s.ReportedDetails?.CacheRead == false) ? null : tok.Sum(s => s.CacheReadTokens),
                     Median(times),
                     cost != null && totalUsd is > 0m ? Math.Round((double)(cost.Value / totalUsd.Value) * 100.0, 1) : null);
             })
@@ -169,8 +168,11 @@ internal sealed partial class InsightsTools(BoardIndex index)
         var prompt = reported.Sum(s => s.PromptTokens);
         var output = reported.Sum(s => s.OutputTokens);
         var cached = reported.Sum(s => s.CacheReadTokens);
-        return new(prompt + output, reported.Sum(s => s.InputTokens), output, cached, reported.Sum(s => s.CacheWriteTokens),
-            reported.Sum(s => s.ThinkingTokens), prompt > 0 ? Math.Round(100.0 * cached / prompt, 1) : null);
+        var readsKnown = reported.All(s => s.ReportedDetails?.CacheRead != false);
+        return new(prompt + output, reported.Sum(s => s.InputTokens), output, readsKnown ? cached : null,
+            reported.All(s => s.ReportedDetails?.CacheWrite != false) ? reported.Sum(s => s.CacheWriteTokens) : null,
+            reported.All(s => s.ReportedDetails?.Reasoning != false) ? reported.Sum(s => s.ThinkingTokens) : null,
+            readsKnown && prompt > 0 ? Math.Round(100.0 * cached / prompt, 1) : null);
     }
 
     private static bool IsToolRun(StepRun run) => string.Equals(run.Tool, "tool", StringComparison.OrdinalIgnoreCase);
@@ -182,16 +184,6 @@ internal sealed partial class InsightsTools(BoardIndex index)
         foreach (var run in runs)
             if (run.KnownCostUsd is { } usd) { total += usd; any = true; }
         return any ? Math.Round(total, 4) : null;
-    }
-
-    private static decimal SumPremiumRequests(IEnumerable<StepRun> runs)
-    {
-        decimal total = 0m;
-        foreach (var run in runs)
-            if (!string.IsNullOrEmpty(run.CostNote) && PremiumPattern().Match(run.CostNote) is { Success: true } m
-                && decimal.TryParse(m.Groups[1].Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var val))
-                total += val;
-        return total;
     }
 
     private static long RunDurationMs(StepRun run, DateTimeOffset now)
@@ -325,14 +317,29 @@ internal sealed partial class InsightsTools(BoardIndex index)
         sorted.Sort();
         return (sorted[sorted.Count / 2] + sorted[(sorted.Count - 1) / 2]) / 2;
     }
-
-    [GeneratedRegex(@"^([\d.]+)\s+premium", RegexOptions.IgnoreCase)]
-    private static partial Regex PremiumPattern();
 }
 
 internal sealed record InsightsReport(InsightsScope Scope, CostSummary Cost, TokenSummary Tokens, FlowSummary Flow,
     IReadOnlyList<StepInsight> ByStep, IReadOnlyList<ModelInsight> ByModel, IReadOnlyList<AgentInsight> ByAgent,
-    IReadOnlyList<CardInsight> TopCardsByCost, PullRequestSummary PullRequests);
+    IReadOnlyList<CardInsight> TopCardsByCost, PullRequestSummary PullRequests, MeasurementCoverage Coverage);
+
+internal sealed record MeasurementCoverage(int Attempts, int Tokens, int Priced, int Models, int Turns, int Context,
+    int LimitedHistory, int ToolAttempts, long? Calls, long? Results, long? Failures, long? Scripts, long? Inferred,
+    long? Searches, long? Reads, long? Writes, long? OpaqueShell)
+{
+    internal static MeasurementCoverage For(List<StepRun> agents)
+    {
+        var traces = agents.Select(r => r.Context).OfType<ContextUsage>().ToList();
+        var tools = traces.Select(t => t.Activity).OfType<ToolActivity>().ToList();
+        long? CallsOf(Func<ToolActivity, long> count) => tools.Count == 0 ? null : tools.Sum(count);
+        long? EventsOf(Func<ContextUsage, long> count) => traces.Count == 0 ? null : traces.Sum(count);
+        return new(agents.Count, agents.Count(r => r.TokensReported), agents.Count(r => r.KnownCostUsd != null),
+            agents.Count(r => r.Models.Count > 0), agents.Count(r => r.Turns != null), traces.Count,
+            traces.Count(t => t.Truncated || !t.Saved), tools.Count, CallsOf(a => a.Calls), CallsOf(a => a.Results),
+            CallsOf(a => a.Failures), CallsOf(a => a.Scripts), CallsOf(a => a.Inferred), EventsOf(t => t.Searches),
+            EventsOf(t => t.Reads), EventsOf(t => t.Writes), EventsOf(t => t.OpaqueShell));
+    }
+}
 
 internal sealed record InsightsScope(string? Board, int? Days, int CardCount, int OpenCards, int ClosedCards,
     int DeliveredCards, double? DeliveredRatePercent);
@@ -351,7 +358,7 @@ internal sealed record StepInsight(string StepId, string StepName, int Runs, lon
     int Outcomes, int SentCardsBack, int LeftCardsWaitingForOwner, double? StoppedCardsPercent);
 
 internal sealed record ModelInsight(string? Cli, string Model, int Runs, decimal? CostUsd, decimal? CostPerRunUsd,
-    int UnpricedRuns, long InputTokens, long OutputTokens, long CacheReadTokens, long? MedianDurationMs, double? ShareOfSpendPercent);
+    int UnpricedRuns, long? InputTokens, long? OutputTokens, long? CacheReadTokens, long? MedianDurationMs, double? ShareOfSpendPercent);
 
 internal sealed record AgentInsight(string Agent, bool IsTool, int Runs, decimal? CostUsd, long? MedianDurationMs,
     int StopsOrFailures, IReadOnlyDictionary<string, int> Outcomes);

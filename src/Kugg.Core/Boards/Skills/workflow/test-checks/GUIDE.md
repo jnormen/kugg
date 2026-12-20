@@ -2,6 +2,8 @@
 
 The project defines its checks through CI, instructions, scripts and runner settings. This skill checks one revision against those requirements and the assignment. It records the results and how the change could fail.
 
+The assignment uses the card’s starting model unless the board specifies a model. With no selection the runner uses its default.
+
 ## How it works
 
 ```text
@@ -31,7 +33,7 @@ Local Git checks in the Python helper inherit only system and user directory set
 
 The [revision helper](revision.py) reads `KUGG_WORKTREE` and `KUGG_BASE`. It reports the full commit, base, merge base, dirty status, whitespace check and first 32 changed paths. Check the full diff including any omitted paths, inspect local changes and investigate warnings. A help page embedded in a build still needs the build checks. Run the helper again with the original SHA as its argument to detect a changed HEAD. If unavailable, check Git directly.
 
-Require exit zero and zero failures. Keep fresh results or captured output, including named outcomes and assertions, warnings, skips, selectors and discovered versus executed counts. The [result index](results.py) summarizes one UTF-8 JUnit or TRX file up to 16 MiB. Ordinals identify cases in document order. Always inspect the original. For running apps verify the public action and resulting state on this build. A green run against another version proves nothing here.
+Require exit zero and zero failures. Keep fresh results or captured output, including named outcomes and assertions, warnings, skips, selectors and discovered versus executed counts. The [result index](results.py) summarizes one UTF-8 JUnit or TRX file up to 16 MiB. The index checks nested suite totals in one traversal. Ordinals identify cases in document order. Always inspect the original. For running apps verify the public action and resulting state on this build. Stop only the verified instance through the harness, confirm cleanup and report any failure separately. A failed cleanup still blocks a pass. A green run against another version proves nothing here.
 
 Compare health from merge base to HEAD, including architecture, dependency cycles and duplication. Report deltas and the final comparison line. Explain missing evidence, impact and next checks. Advisory gaps stay visible.
 

@@ -1,20 +1,12 @@
 namespace Kugg.Engine;
 
-/// <summary>
-/// One agent run: a step (spec-writer, builder, a reviewer…), with what its CLI reported.
-/// Token counts and cost are only what the CLI itself reports — nothing is estimated from a price
-/// list. <see cref="CostUsd"/> is exact when set (Claude's result event); <see cref="Credits"/> is
-/// what Copilot reports, in GitHub AI credits; <see cref="CostNote"/> carries a CLI's own unit when
-/// it reports neither (an older Copilot's premium requests), or says why there is nothing.
-/// </summary>
+/// <summary>One attempt, independent of how the agent was invoked.</summary>
 public sealed class StepRun
 {
-    private const decimal DollarsPerCredit = 0.01m;
-
     public required string Step { get; set; }
     /// <summary>One invocation, including retries on the same model. Older cards have no ID.</summary>
     public Guid? AttemptId { get; init; }
-    /// <summary>The model requested at launch. Models below are reported by the CLI.</summary>
+    /// <summary>The model requested at launch. Models below are reported by the adapter.</summary>
     public string? RequestedModel { get; set; }
     /// <summary>Kept under its name from before the rename: <c>board.json</c> and the page read it.</summary>
     public StepVisit? WorkspaceRun { get; set; }
@@ -36,7 +28,7 @@ public sealed class StepRun
 
     public List<string> Models { get; set; } = [];
 
-    /// <summary>True when the CLI supplied input and output totals. Partial counts cannot establish usage.</summary>
+    /// <summary>True when the adapter supplied input and output totals. Partial counts cannot establish usage.</summary>
     public bool TokensReported { get; set; }
 
     public long InputTokens { get; set; }
@@ -46,11 +38,25 @@ public sealed class StepRun
     public long ThinkingTokens { get; set; }
     public decimal? CostUsd { get; set; }
 
-    /// <summary>GitHub AI credits, as Copilot reports them (its usage file's <c>totalNanoAiu</c>).
-    /// GitHub bills them at a fixed $0.01 each.</summary>
+    /// <summary>Legacy credit field, retained for stored cards and older readers.</summary>
     public decimal? Credits { get; set; }
     internal long PromptTokens => InputTokens + CacheReadTokens + CacheWriteTokens;
-    internal decimal? KnownCostUsd => CostUsd ?? Credits * DollarsPerCredit;
+    public long CountedTokens() => PromptTokens + OutputTokens;
+    public decimal? KnownCostUsd => CostUsd ?? LegacyBilling.Usd(Credits);
+    public decimal? PremiumRequests => LegacyBilling.Requests(CostNote);
+    public decimal? EstimatedCostUsd { get; set; }
+    // Older runs have no presence flags. Only positive values prove an optional counter existed.
+    public TokenDetails? TokenDetails { get; set; }
+    public TokenDetails? ReportedDetails => TokensReported
+        ? TokenDetails ?? new(CacheReadTokens > 0, CacheWriteTokens > 0, ThinkingTokens > 0) : null;
+    public string? DurationSource { get; set; }
+
+    public AttemptUsage Usage => new(TokensReported ? CountedTokens() : null,
+        TokensReported ? "reported" : "unavailable",
+        CostUsd != null && Tool != "tool" ? "reported" : Credits != null ? "calculated" : EstimatedCostUsd != null ? "estimated" : "unavailable",
+        DurationMs == null ? "unavailable" : DurationSource ?? "unknown",
+        Context == null ? "unavailable" : Context.Activity?.Inferred > 0 ? "reported + inferred" : "observed",
+        Context?.Truncated == true || Context?.Saved == false, EstimatedCostUsd);
 
     public string? CostNote { get; set; }
     public long? DurationMs { get; set; }
@@ -75,7 +81,17 @@ public sealed class StepRun
     /// <summary>The last few things the agent did ("Bash: dotnet test", a line of text).</summary>
     public List<string> Recent { get; set; } = [];
     internal string? DefinitionRoot { get; set; }
+    public PromptUsage? PromptUsage { get; set; }
     public string[]? PromptFiles { get; set; }
+    public ModelUsage[]? ModelUsage { get; set; }
+    public Processes.ProcessUsage? Resources { get; set; }
+    public long? FirstActivityMs { get; set; }
+    public int? UnavailableTools { get; set; }
+    public bool? ModelRejected { get; set; }
+    public bool? ConnectionFailed { get; set; }
+    public int? Compactions { get; set; }
+    public int? UsageSamples { get; set; }
+    public long? ContextWindow { get; set; }
     public ContextUsage? Context { get; set; }
     public List<ToolSignal> Signals { get; set; } = [];
 
@@ -89,4 +105,15 @@ public sealed class StepRun
         copy.Skills = [.. Skills];
         return copy;
     }
+}
+
+public sealed record TokenDetails(bool CacheRead, bool CacheWrite, bool Reasoning);
+
+public sealed record AttemptUsage(long? Tokens, string TokenSource, string CostSource,
+    string DurationSource, string ContextSource, bool LimitedHistory, decimal? EstimatedCostUsd);
+
+public sealed record ModelUsage(string Model, long? Input, long? Output, long? CacheRead, long? CacheWrite,
+    long? Reasoning, long? ContextWindow, decimal? CostUsd)
+{
+    public long? Tokens => Input + Output + (CacheRead ?? 0) + (CacheWrite ?? 0);
 }

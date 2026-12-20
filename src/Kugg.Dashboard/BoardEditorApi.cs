@@ -58,6 +58,7 @@ internal sealed class BoardEditorApi(DashboardContext context)
         }
         return new
         {
+            Actions = Kugg.Actions.StepActions.Choices,
             Skills = visibleSkills.Select(s => s.Id).ToArray(),
             SkillDetails = skillDetails,
             TaskTexts = taskTexts,

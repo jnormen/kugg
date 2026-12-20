@@ -19,7 +19,9 @@
 # Separate documents with --- or place them in sibling YAML files. Board columns and column
 # steps reference resource IDs. See workspace.md for a complete Workspace example.
 # Board spec keys:
-#   id, name, start, color,
+#   id, name, start, color, successfulStates, syncCheckoutOn,
+#   successfulStates: [published] adds successful outcomes listed in a column’s states.
+#   syncCheckoutOn: published selects one successful state, none disables sync. Omit to use config.md.
 #   maxVisits, maxCostUsd, instructions, resumeAfterQuestion, questionColumn, columns.
 #   Omit maxCostUsd to run without a cost limit. With a positive limit, a card
 #   pauses before the next step when the limit is reached or a run omits its cost.
@@ -52,9 +54,14 @@ retainBranch: <true | false>     # Defaults to true. Only explicitly disposable 
 disabled: <true | false>         # Optional. Default: false. A step that is off runs no members: a card that reaches it follows whenDisabled at once.
 whenDisabled: <outcome>          # Optional. One of this step's route outcomes: where a card goes while the step is off. Required when a step that is off has several routes.
 
-agents:                          # Required. One or more members (subagents driven by a skill and/or instructions).
+publication: <local | origin>     # Optional for Git. Require no origin, or a publishing runner with origin.
+inputs: [<step-id>, 'result:Name'] # Optional. All member receipts from a step, or a named value from one member.
+agents:                          # Required. One or more agents or a single registered runner action.
 
   - id: <string>                 # Required unless skill is set (then it defaults to the skill's name). Unique within this step.
+    output: <result name>        # Optional. Unique on this board, up to 80 letters, digits, spaces, hyphens or underscores.
+    format: <text | object>      # Optional with output. An agent defaults to text. Actions define their own format.
+    action: <action-id>          # Alternative to agent settings. One completed route. See workspace.md for allowed actions.
     skill: <skill-id>            # Optional. Primary skill or Markdown subagent (e.g. workflow/build, review/security-review).
     name: <text>                 # Optional. Display name (defaults from the primary skill's frontmatter).
     description: <text>          # Optional. Describe the assignment (defaults from the primary skill's frontmatter).

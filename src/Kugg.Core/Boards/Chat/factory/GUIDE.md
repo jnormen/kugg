@@ -20,3 +20,7 @@ For external runners check `runner_status`. After consent, if necessary, registe
 For example, a research step can finish without Git. If the card later asks which repository to use, relay the question, wait for the owner, check workspace membership and consent as above, then send the answer on that same card and visit. Follow the returned board and card IDs after any handoff. A workspace’s repository list is never a reason to guess the first checkout.
 
 If an MCP request fails, check whether the server already applied it before considering another call. For interrupted personal runs, follow the dedicated recovery procedure in [the launcher](SKILL.md). A takeover can change the owner and must never substitute for recovery.
+
+## Optimize a skill
+
+Confirm the skill, workspace, data shared and possible cost. Kugg uses assigned card measurements, evaluation scores and suggested improvements. With no matching evidence it stops. SkillOpt session analysis requires a separate explicit choice and consent. Follow the run, review the proposal and ask before applying it. A changed source requires fresh analysis. Undo only on request.

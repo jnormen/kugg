@@ -47,7 +47,8 @@ public sealed class ProcessRunner
     /// The first exception <paramref name="onLine"/> throws stops the child too and is rethrown here.
     /// <paramref name="unset"/> names inherited variables the child must not see.</summary>
     public async Task<int> RunTailedAsync(string command, string arguments, string? workingDirectory, Action<string> onLine, CancellationToken cancellationToken,
-        IReadOnlyDictionary<string, string>? environment = null, IReadOnlyCollection<string>? unset = null, Encoding? outputEncoding = null)
+        IReadOnlyDictionary<string, string>? environment = null, IReadOnlyCollection<string>? unset = null, Encoding? outputEncoding = null,
+        Action<ProcessUsage>? measured = null)
     {
         using var process = new Process { StartInfo = BuildStartInfo(command, arguments, workingDirectory, environment, unset, outputEncoding) };
         // Lines arrive on thread-pool threads: an exception that escapes there ends this whole
@@ -74,6 +75,7 @@ public sealed class ProcessRunner
         }
 
         process.Start();
+        using var sampling = measured == null ? null : new ProcessSampler(process, measured);
         process.StandardInput.Close();
         using var drain = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var output = Task.WhenAll(ReadLinesAsync(process.StandardOutput, drain.Token), ReadLinesAsync(process.StandardError, drain.Token));
@@ -137,7 +139,7 @@ public sealed class ProcessRunner
     public async Task<ProcessResult> CaptureAsync(
         string command, string arguments, string? workingDirectory = null, CancellationToken cancellationToken = default,
         IReadOnlyDictionary<string, string>? environment = null, int? maxCharsPerStream = null, Encoding? outputEncoding = null,
-        IReadOnlyCollection<string>? unset = null)
+        IReadOnlyCollection<string>? unset = null, Action<ProcessUsage>? measured = null)
     {
         if (maxCharsPerStream is { } limit) ArgumentOutOfRangeException.ThrowIfNegative(limit);
         using var process = new Process { StartInfo = BuildStartInfo(command, arguments, workingDirectory, environment, unset, outputEncoding) };
@@ -145,6 +147,7 @@ public sealed class ProcessRunner
         // stderr, so a value query's result must be stdout ONLY — otherwise a stderr
         // warning corrupts the captured token / connection string / version.
         process.Start();
+        using var sampling = measured == null ? null : new ProcessSampler(process, measured);
         process.StandardInput.Close();
         using var drain = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var stdout = ReadOutputAsync(process.StandardOutput, maxCharsPerStream, drain.Token);

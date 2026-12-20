@@ -30,12 +30,15 @@ public sealed partial class CardRunner(BoardRuntime workspace, IAgentRunner agen
 
     internal IReadOnlyList<MemoryNote>? AssignedMemory { get; init; }
 
+    internal bool ManagesPublication { get; init; }
+    internal Func<CancellationToken, Task>? AuthorizeAction { get; init; }
+
     internal string? ObserverDirectory { get; init; } = RepeatObservation.DirectorySetting;
 
     private StepRunner? _steps;
 
     /// <summary>Runs the members of the step the card is in.</summary>
-    private StepRunner Steps => _steps ??= new(workspace, agent, runner, new(stepTimeout, () => _configPath, Missing)) { AssignedMemory = AssignedMemory, ObserverDirectory = ObserverDirectory };
+    private StepRunner Steps => _steps ??= new(workspace, agent, runner, new(stepTimeout, () => _configPath, Missing)) { AssignedMemory = AssignedMemory, ObserverDirectory = ObserverDirectory, AuthorizeAction = AuthorizeAction };
 
     /// <summary>The <c>config.md</c> of the board the card is on. The card's store stays the one of
     /// the board it started on, so this is not always that store's own config.</summary>

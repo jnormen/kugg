@@ -18,6 +18,8 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     internal IReadOnlyList<MemoryNote>? AssignedMemory { get; init; }
 
+    internal Func<CancellationToken, Task>? AuthorizeAction { get; init; }
+
     internal string? ObserverDirectory { get; init; }
 
     private readonly GitCli _git = new(runner);
@@ -143,8 +145,27 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         var receipt = Path.Combine(visit, member.Id + ReceiptFile);
         if (StepDelivery.ReadReceipt(receipt) is { } delivered)
         {
+            if (delivered.Id != member.Id || Chosen(step, delivered.Outcome) != delivered.Outcome)
+                throw new InvalidDataException($"Invalid receipt for '{member.Id}'.");
+            if (delivered.Outcome != BoardDefinition.Ask) ResultValue(member, delivered.Text);
             await workspace.Board.UpdateJobAsync(job.Id, j => MarkDelivered(j, member.Id, delivered.Outcome), token);
             return delivered;
+        }
+        if (member.Action is { } action)
+        {
+            token.ThrowIfCancellationRequested();
+            var started = DateTimeOffset.UtcNow;
+            var output = ConfinedFile.ResolveTarget(visit, member.Id + ".md")
+                ?? throw new InvalidOperationException($"Unsafe output path for '{action}'.");
+            AtomicFile.Write(output, await Actions.StepActions.ExecuteAsync(task, runner, AuthorizeAction, token));
+            var run = new StepRun
+            {
+                AttemptId = Guid.NewGuid(), Step = member.Id, WorkspaceRun = MemberRun(job, step, member),
+                Started = started, Ended = DateTimeOffset.UtcNow, Tool = "tool", CostUsd = 0,
+                Agent = action, Access = ReadOnlyAccess, DurationSource = "measured"
+            };
+            run.DurationMs = (long)(run.Ended.Value - started).TotalMilliseconds;
+            return await FinalizeAgentRunAsync(task, receipt, new(run, BoardDefinition.Completed, null, null), null);
         }
         var typeDefinition = ResolveFieldType(definition, job, step, member);
         var unfinishedWork = await UnfinishedWorkNoteAsync(task);
@@ -155,19 +176,21 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             if (repeat != null)
             {
                 token.ThrowIfCancellationRequested();
-                File.WriteAllText(task.Output, repeat.Text);
+                File.WriteAllText(task.Output, repeat.Report.Text);
                 var run = new StepRun
                 {
                     AttemptId = Guid.NewGuid(), Step = member.Id, WorkspaceRun = MemberRun(job, step, member),
                     Started = started, Ended = DateTimeOffset.UtcNow, Tool = "tool", CostUsd = 0,
+                    Resources = repeat.Resources, DurationSource = "measured",
+                    Context = new(0, 0, 0, 0, 0, null, false, true, Scripts: [repeat.Script]),
                     Agent = member.Observer, Access = ReadOnlyAccess, Skills = [.. member.AssignedSkills()]
                 };
                 run.DurationMs = (long)(run.Ended.Value - started).TotalMilliseconds;
-                return await FinalizeAgentRunAsync(task, receipt, new(run, repeat.Outcome, null, null), null);
+                return await FinalizeAgentRunAsync(task, receipt, new(run, repeat.Report.Outcome, null, null), null);
             }
         }
         var prompt = Prompts.WritePrompt(task, typeDefinition, unfinishedWork);
-        using var activity = KuggTelemetry.StartAgent(step.Id, member.Id, agent.Tool);
+        using var activity = KuggTelemetry.StartAgent(step.Id, member.Id, agent.Tool, agent.Provider);
         try
         {
             var finished = await RunUntilDeliveredAsync(task, prompt, typeDefinition, token);
@@ -190,7 +213,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     private async Task<MemberReport> FinalizeAgentRunAsync(MemberTask task, string receipt, DeliveredRun delivered, CardTypeDefinition? typeDefinition)
     {
         var (definition, job, step, member, _) = task;
-        var (title, type) = StepDelivery.TitleAndType(task.Output, definition);
+        var (title, type) = member.Action == null ? StepDelivery.TitleAndType(task.Output, definition) : default;
         delivered.Run.Outcome = delivered.Outcome;
         if (delivered.Run.Status == StepStatus.Running) delivered.Run.Status = StepStatus.Done;
         delivered.Run.Ended ??= DateTimeOffset.Now;
@@ -200,6 +223,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             ? definition.CardTypeFor(type, step.Id)
             : typeDefinition;
         var report = new MemberReport(member.Id, delivered.Outcome, File.ReadAllText(task.Output));
+        if (report.Outcome != BoardDefinition.Ask) ResultValue(member, report.Text);
         await workspace.Board.UpdateJobAsync(job.Id, j =>
         {
             j.Running.Remove(member.Id);
@@ -241,7 +265,14 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
                 continue;
             }
             keepReport = attempt is { Exit: 0, HasReport: true };
-            File.AppendAllText(prompt.File, BuildRetryNote(task.Step, task.Output, attempt, deliveryError));
+            var note = BuildRetryNote(task.Step, task.Output, attempt, deliveryError);
+            File.AppendAllText(prompt.File, note);
+            if (prompt.Usage is { } usage)
+                prompt = prompt with { Usage = usage with
+                {
+                    Chars = usage.Chars + note.Length, Bytes = usage.Bytes + System.Text.Encoding.UTF8.GetByteCount(note),
+                    Brief = usage.Brief + note.Length
+                } };
         }
     }
 
@@ -331,6 +362,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         if (job.Type == null && step.Agents.Count == 1 && step.Routes.Find(r => r.Outcome == outcome) is { } route)
             definition.CardTypeFor(deliveredType, route.To);
         if (outcome == BoardDefinition.Ask) return null;
+        if (member.Format == "object") ResultValue(member, File.ReadAllText(output));
         if (job.Type == null && definition.TypesToClassify(step).Any())
         {
             var classified = deliveredType ?? throw new InvalidDataException("Deliver the card type in the report's .type file.");
@@ -362,6 +394,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         run.Agent = member.Skill ?? member.Id;
         run.Access = StepDelivery.IsReadOnly(member) ? StepDelivery.ReadOnlyAccess : "write";
         run.PromptFiles = prompt.Sources;
+        run.PromptUsage = prompt.Usage;
         run.DefinitionRoot = definition.Folder;
         run.Skills = [.. member.AssignedSkills()];
         var config = ReadConfig();

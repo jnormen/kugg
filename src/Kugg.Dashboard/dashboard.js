@@ -495,16 +495,15 @@ function tick() {
   document.querySelectorAll('[data-since]').forEach((el) => { const value = ago(el.dataset.since); if(el.textContent !== value) el.textContent = value })
   document.querySelectorAll('[data-title-since]').forEach((el) => { const value = el.dataset.before + ago(el.dataset.titleSince) + el.dataset.after; if(el.title !== value) el.title = value })
 }
-// GitHub bills Copilot in AI credits at a fixed $0.01 each, so credits are money too.
-const CREDIT_USD = 0.01
-const usdOf = (s) => s.costUsd != null ? Number(s.costUsd) : s.credits != null ? Number(s.credits) * CREDIT_USD : null
-// Money the CLIs reported for a set of agent runs (Claude in dollars, Copilot in credits), or
-// null when none did.
+// Prices are normalized by the adapter, including cards with legacy billing units.
+const usdOf = s => s.knownCostUsd ?? s.costUsd ?? null
+const modelOf = s => s.models?.[0] || (s.requestedModel ? s.requestedModel+' (requested)' : 'Unknown')
+const tokensOf = s => s.tokensReported ? s.usage?.tokens ?? ['inputTokens','cacheReadTokens','cacheWriteTokens','outputTokens'].reduce((sum,k)=>sum+Number(s[k]||0),0) : null
+const detailKnown = (s,key) => (s.reportedDetails ?? s.tokenDetails)?.[key] !== false
 function money(steps) {
   const usd = steps.map(usdOf).filter((v) => v !== null)
   return usd.length ? usd.reduce((sum, v) => sum + v, 0) : null
 }
-const credits = (n) => `${Number(n).toLocaleString(undefined, { maximumFractionDigits: 1 })} credits`
 const spent = (jobs) => money(jobs.flatMap((e) => e.job.steps || []))
 const ms = (iso) => new Date(iso).getTime()
 const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -626,7 +625,8 @@ function render() {
   const running = count(isRunning)
   const waiting = jobs.filter(needsYou)
   const lanes = boardLanes()
-  const success = ['merged', 'done'].filter(s => lanes.some(l => l.stages.includes(s)))
+  const success = [...new Set([...['merged','done'].filter(s => lanes.some(l => l.stages.includes(s))),
+    ...jobs.filter(e => completedCard(e.job)).map(e => e.job.stage)])]
   if (!success.length) success.push('done')
   const completion = success.length > 1 ? 'finished' : success[0]
   const isFinished = e => success.includes(e.job.stage)
@@ -635,7 +635,7 @@ function render() {
   setHtml($('kpis'), `<div class="kpi">${icon('observability')}<b>${running}</b><span>running</span></div>
     <div class="kpi ${waiting.length ? 'hot' : ''}">${icon('human')}<b>${waiting.length}</b><span>need you</span></div>
     <div class="kpi">${icon('done')}<b>${completed}</b><span>${completion}</span></div>
-    ${cost === null ? '' : `<div class="kpi" title="What the AI CLIs reported for the jobs shown: Claude in USD, Copilot in AI credits at $0.01 each. Codex reports no cost."><b>$${cost.toFixed(2)}</b><span>spent</span></div>`}`)
+    ${cost === null ? '' : `<div class="kpi" title="Known spend for these jobs. Open Insights for price coverage."><b>$${cost.toFixed(2)}</b><span>spent</span></div>`}`)
   const totalWaiting = all.filter(needsYou).length
   document.title = (totalWaiting ? `(${totalWaiting}) ` : '') + 'Kugg'
 
@@ -723,13 +723,11 @@ function agentOf(job) {
 }
 const typeTag = (job) => `<span class="type">${typeIcon(job.type)}${esc(typeName(job.type))}</span>`
 
-// Money when a CLI reported it (Claude's dollars, Copilot's AI credits); else the CLI's own unit
-// (premium requests, from a Copilot CLI older than AI credits), or nothing.
 function costOf(job) {
   const usd = money(job.steps || [])
   if (usd !== null) return `$${usd.toFixed(2)}`
-  const premium = (job.steps || []).map((s) => /^([\d.]+) premium/.exec(s.costNote || '')).filter(Boolean)
-  return premium.length ? `${premium.reduce((sum, m) => sum + Number(m[1]), 0)} prem. req.` : ''
+  const premium = (job.steps || []).map(s => s.premiumRequests).filter(Number.isFinite)
+  return premium.length ? `${premium.reduce((sum, n) => sum + n, 0)} prem. req.` : ''
 }
 
 // A card names its repository when the cards shown work in more than one.
@@ -2056,7 +2054,7 @@ document.addEventListener('keydown', (e) => {
 
 function tiles(job, points) {
   const steps = job.steps || [], reported = steps.filter((s) => s.tokensReported)
-  const tokens = reported.reduce((t, s) => t + Number(s.inputTokens || 0) + Number(s.outputTokens || 0) + Number(s.cacheReadTokens || 0) + Number(s.cacheWriteTokens || 0), 0)
+  const tokens = reported.reduce((t,s)=>t+tokensOf(s),0)
   const worked = steps.reduce((t, s) => t + (s.ended ? ms(s.ended) - ms(s.started) : 0), 0)
   const waited = points.reduce((t, p) => t + (p.activeWait ? now() - p.start : p.waited || 0), 0)
   const tile = (label, value, note) => `<div class="tile"><div class="tile-label">${label}</div><div class="tile-value">${value}</div><div class="tile-note">${esc(note)}</div></div>`
@@ -2064,7 +2062,7 @@ function tiles(job, points) {
     tile('Total time', job.ended ? span(ms(job.ended) - ms(job.created)) : since(job.created), job.ended ? `${clock(job.created)} → ${clock(job.ended)}` : `since ${clock(job.created)}, not finished`),
     tile('Agents worked', span(worked), [`${steps.length} runs`, job.workflow?.visit ? `${job.workflow.visit} step ${job.workflow.visit === 1 ? 'visit' : 'visits'}` : ''].filter(Boolean).join(' · ')),
     tile('Waited', waited ? span(waited) : '—', waited ? 'for you, or stopped, between steps' : 'no stop between steps'),
-    tile('Cost', esc(costOf(job) || '—'), steps.some((s) => s.credits != null) ? `${credits(steps.reduce((t, s) => t + Number(s.credits || 0), 0))} · ${compact(tokens)} tokens` : reported.length ? `${compact(tokens)} tokens, cache included` : 'not reported by this CLI'),
+    tile('Cost', esc(costOf(job) || '—'), reported.length ? `${compact(tokens)} tokens, cache included` : 'Not reported'),
   ].join('')}</div>`
 }
 
@@ -2092,30 +2090,32 @@ function runsTable(job, width, files = [], repo = null) {
   if (!steps.length) return waitBanner ? `<p class="note">${esc(runnerWaitText(job))} No agent has started yet.</p>` : '<p class="note">No agent has run yet.</p>'
   const points = journey(job)
   const n = (v) => Number(v || 0).toLocaleString()
-  const na = (s) => `<td class="na" colspan="5">${isToolRun(s) ? 'a tool: runs without a model' : `not reported by ${esc(s.tool || 'this CLI')}`}</td>`
+  const na = s => isToolRun(s) ? '<td class="na" colspan="5">a tool: runs without a model</td>'
+    : '<td class="na" colspan="4">Tokens unavailable</td><td>'+esc(s.turns ?? '—')+'</td>'
   const time = (s) => s.durationMs != null ? `${Math.round(s.durationMs / 1000)}s` : s.status === 'running' ? since(s.started) : '—'
-  const cost = (s) => s.costUsd != null ? `$${Number(s.costUsd).toFixed(4)}`
-    : s.credits != null ? `<span title="${esc(credits(s.credits))} at $${CREDIT_USD} each">$${(Number(s.credits) * CREDIT_USD).toFixed(4)}</span>`
+  const cost = s => usdOf(s) != null ? '$'+usdOf(s).toFixed(4)
+    : s.estimatedCostUsd != null ? 'Est. $'+Number(s.estimatedCostUsd).toFixed(4)
     : s.costNote && !isToolRun(s) ? esc(s.costNote) : '—'
+  const detail = (s,k,field) => detailKnown(s,k) ? n(s[field]) : '—'
   const rows = steps.map((s) => `<tr${stoppedByOwner(job, s) ? ' class="by-owner"' : ''}><td><span class="st ${esc(s.status)}"></span>${esc(s.step)}${
       stoppedByOwner(job, s) ? `<span class="run-stopped" title="You stopped this run">${icon('stopped')}Stopped manually</span>` : ''}${
       s.log ? `<button type="button" class="log-link" data-log="${esc(s.log)}" data-title="${esc(s.step)}">log</button>` : ''}</td>
-    <td>${esc((s.models || []).join(', ') || (isToolRun(s) ? 'tool' : s.tool ? s.tool + ' default' : '—'))}</td>
-    ${s.tokensReported ? `<td>${n(s.inputTokens)}</td><td>${n(s.outputTokens)}</td><td>${n(s.cacheReadTokens)} / ${n(s.cacheWriteTokens)}</td><td>${n(s.thinkingTokens)}</td><td>${esc(s.turns ?? '—')}</td>` : na(s)}
+    <td>${esc((s.models || []).join(', ') || (isToolRun(s) ? 'tool' : modelOf(s)))}</td>
+    ${s.tokensReported ? `<td>${n(s.inputTokens)}</td><td>${n(s.outputTokens)}</td><td>${detail(s,'cacheRead','cacheReadTokens')} / ${detail(s,'cacheWrite','cacheWriteTokens')}</td><td>${detail(s,'reasoning','thinkingTokens')}</td><td>${esc(s.turns ?? '—')}</td>` : na(s)}
     <td>${cost(s)}</td><td>${time(s)}</td></tr>`).join('')
   const reported = steps.filter((s) => s.tokensReported)
   const sum = (k) => reported.reduce((t, s) => t + Number(s[k] || 0), 0)
   const usd = money(steps)
-  const credited = steps.filter((s) => s.credits != null)
+  const agents = steps.filter(s=>!isToolRun(s))
+  const totalOf = (field,key) => reported.length && reported.every(s=>!key || detailKnown(s,key)) ? n(sum(field)) : '—'
   const totalMs = steps.reduce((t, s) => t + Number(s.durationMs || 0), 0)
-  const total = `<tr class="total"><td>Total</td><td>${steps.length} runs</td><td>${n(sum('inputTokens'))}</td><td>${n(sum('outputTokens'))}</td>
-    <td>${n(sum('cacheReadTokens'))} / ${n(sum('cacheWriteTokens'))}</td><td>${n(sum('thinkingTokens'))}</td><td>${reported.reduce((t, s) => t + Number(s.turns || 0), 0)}</td>
-    <td>${usd === null ? '—' : `$${usd.toFixed(4)}`}</td><td>${Math.round(totalMs / 1000)}s</td></tr>`
+  const total = `<tr class="total"><td>Total</td><td>${steps.length} runs</td><td>${totalOf('inputTokens')}</td><td>${totalOf('outputTokens')}</td>
+    <td>${totalOf('cacheReadTokens', 'cacheRead')} / ${totalOf('cacheWriteTokens', 'cacheWrite')}</td><td>${totalOf('thinkingTokens', 'reasoning')}</td><td>${agents.length && agents.every(s=>s.turns!=null) ? agents.reduce((t,s)=>t+s.turns,0) : '—'}</td>
+    <td>${usd === null ? '—' : `$${usd.toFixed(4)}`}</td><td>${steps.every(s=>s.durationMs!=null) ? Math.round(totalMs / 1000)+'s' : '—'}</td></tr>`
   const live = steps.filter((s) => s.status === 'running' && (s.recent || []).length)
   return `${waitBanner}${tiles(job, points)}${journeyHtml(job, points, width, files, repo)}<h4 class="runs-h">Every agent and tool run ${handbookHelp('metrics')}</h4><table class="runs"><thead><tr><th>Step</th><th>Model</th><th>In</th><th>Out</th><th>Cache read / write</th><th>Thinking</th><th>Turns</th><th>Cost</th><th>Time</th></tr></thead>
     <tbody>${rows}${total}</tbody></table>
-    <p class="runs-note">Tokens and cost are what each CLI reported. Claude reports exact USD; Copilot reports GitHub AI credits, shown at GitHub's $${CREDIT_USD} per credit${
-      credited.length ? ` (${esc(credits(credited.reduce((t, s) => t + Number(s.credits), 0)))} for this job)` : ''}; an older Copilot CLI reports premium requests; Codex reports tokens only. Nothing here is estimated.</p>
+    <p class="runs-note">Tokens reported for ${reported.length} of ${agents.length} agent runs · Prices known for ${agents.filter(s=>usdOf(s)!=null).length} of ${agents.length}. Totals include available values only. Reasoning is included in output. Estimates are excluded. Open Context → Optimize for sources and tool coverage.</p>
     ${live.map((s) => `<div class="now-box"><h4>${esc(s.step)} — now</h4><ol>${s.recent.map((r) => `<li>${esc(r)}</li>`).join('')}</ol></div>`).join('')}`
 }
 

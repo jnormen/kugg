@@ -112,6 +112,19 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         }
     }
 
+    private DateTimeOffset _drainingUntil;
+    internal bool TryDrain()
+    {
+        lock (_gate)
+        {
+            var now = _clock.GetUtcNow();
+            if (_restoring.Count > 0 || _waiting.Any(w => w.HasLease(now) || w.Write != null || w.ApplyingFiles)) return false;
+            // A management client can disappear before replacing the container.
+            _drainingUntil = now.AddMinutes(2);
+            return true;
+        }
+    }
+
     internal bool HasActiveLease(StepWork work)
     {
         lock (_gate)
