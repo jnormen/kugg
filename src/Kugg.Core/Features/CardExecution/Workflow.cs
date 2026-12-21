@@ -179,7 +179,7 @@ internal static class Workflow
         job.QualityEvents?.Add(new(progress.Visit, progress.Board, checkpoint.From, "question", Question: reason));
         job.Stage = Stage.NeedsHuman;
         job.Note = checkpoint.Question;
-        job.Log($"Waiting for a response: {Headline(checkpoint.Question)}");
+        job.Log(JobEvent.QuestionPrefix + Headline(checkpoint.Question));
     }
     /// <summary>What the human is asked when the step itself gave no question: a tool's result carries none.</summary>
     internal static string Question(string? message, StepDefinition step, string outcome, string destination)

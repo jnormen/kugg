@@ -381,7 +381,7 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         menu.onchange({target:menu})
         """);
         await CheckAsync("doc.querySelectorAll('.card').length", 2, "repository filter");
-        await CheckAsync("[page.eventTone('Stopped by the owner in build'), page.eventIcon('Stopped by the owner in build', repo), page.eventTone('Stopped in build')]", new object?[] { "stop", "stopped", "warn" }, "a run the owner stopped is red with a cross; another stop stays a warning");
+        await CheckAsync("[page.eventTone({text:'Stopped by the owner in build'}), page.eventIcon({text:'Stopped by the owner in build'}, repo), page.eventTone({text:'Stopped in build'})]", new object?[] { "stop", "stopped", "warn" }, "a run the owner stopped is red with a cross; another stop stays a warning");
         await DefineAsync("const stoppedAt = new Date().toISOString()");
         await CheckAsync("[page.stoppedByOwner({events:[{at:stoppedAt, text:'Stopped by the owner in build'}]}, {status:'stopped', ended:stoppedAt}), page.stoppedByOwner({events:[]}, {status:'stopped', ended:stoppedAt})]", new object?[] { true, false }, "the run that ended at the owner’s stop is the one marked");
         await DefineAsync("""

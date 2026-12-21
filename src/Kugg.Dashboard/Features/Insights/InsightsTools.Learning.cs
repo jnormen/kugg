@@ -44,7 +44,7 @@ internal sealed partial class InsightsTools
 
     private static int Escalations(Card job) =>
         job.QualityEvents?.Count(e => e.Kind == "question") ??
-        job.Events.Count(ev => ev.Text.StartsWith("Waiting for a response:", StringComparison.Ordinal));
+        job.Events.Count(ev => ev.AsksOwner);
 
     private static int ChangeRequests(Card job) =>
         job.QualityEvents?.Where(e => e.Rework).DistinctBy(e => e.Visit).Count() ??

@@ -17,7 +17,14 @@ public sealed record IntakeReceipt(string Key, string RequestHash);
 public sealed record JobEvent(DateTimeOffset At, string Text,
     string? Workspace = null, string? StepId = null, string? Outcome = null, string? Destination = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Comparison = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Delayed = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Delayed = false)
+{
+    public const string QuestionPrefix = "Waiting for a response: ";
+
+    /// <summary>The card paused here for its owner's answer. Read from the text, so older cards answer too.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AsksOwner => Text.StartsWith(QuestionPrefix, StringComparison.Ordinal);
+}
 public sealed record CardInteraction(DateTimeOffset At, string Action, string? Actor, int? Visit = null);
 public sealed record StepVisit(int Visit, string StepId, string StepName, string? Icon, bool Parallel, string? Workspace = null,
     string? ResultName = null);

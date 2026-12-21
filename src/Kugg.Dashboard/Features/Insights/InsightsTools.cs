@@ -233,7 +233,7 @@ internal sealed partial class InsightsTools(BoardIndex index)
         DateTimeOffset? asked = null;
         foreach (var ev in job.Events)
         {
-            if (ev.Text.StartsWith("Waiting for a response:", StringComparison.Ordinal)) asked = ev.At;
+            if (ev.AsksOwner) asked = ev.At;
             else if (asked != null && (ev.Text.StartsWith("Human ", StringComparison.Ordinal) || ev.Text.StartsWith("Cancelled by user", StringComparison.Ordinal)))
             {
                 waits.Add(Math.Max(0L, (long)(ev.At - asked.Value).TotalMilliseconds));
@@ -305,7 +305,7 @@ internal sealed partial class InsightsTools(BoardIndex index)
         foreach (var ev in job.Events)
         {
             if (ev.Text.StartsWith("Transferred from ", StringComparison.Ordinal)) board = ev.Text.Split(' ')[^1];
-            if (ev.Text.StartsWith("Waiting for a response:", StringComparison.Ordinal))
+            if (ev.AsksOwner)
             {
                 Close(waits: !ev.Text.Contains("the board's limit", StringComparison.Ordinal));
                 continue;

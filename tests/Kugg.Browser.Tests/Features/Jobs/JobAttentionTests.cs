@@ -55,7 +55,7 @@ public sealed class JobAttentionTests(BrowserFixture browser)
               const minutesAgo=m => new Date(now()-m*60000).toISOString()
               Object.assign(entry.job, {id:'010-merged-checks-failed', title:'Checks failed on the merged revision', mergeCommit:'d0637b33d8a',
                 note:'CI failed after merge. Should the factory open a fix?', updated:minutesAgo(1), running:{},
-                events:[{at:minutesAgo(45), text:'Waiting for a response: CI failed after merge. Should the factory open a fix?'},
+                events:[{at:minutesAgo(45), asksOwner:true, text:'Waiting for a response: CI failed after merge. Should the factory open a fix?'},
                         {at:minutesAgo(1), text:'Asked Architect for advice'}]})
               data.repos[0].jobs.push(entry)
               render()

@@ -796,7 +796,7 @@ function insightsPage(entries,all=entries) {
     const {job}=entry, events=job.events||[], ended=Date.parse(job.ended), start=Date.parse(job.created)
     const elapsed=(ended||now())-start, active=activeMillis(entry)
     // A card logs every human pause, including the one an ESCALATE outcome leads to.
-    const escalations=entry.quality?.questions ?? events.filter(e=>e.text.startsWith('Waiting for a response:')).length
+    const escalations=entry.quality?.questions ?? events.filter(e=>e.asksOwner).length
     const changes=entry.quality?.changes ?? events.filter(e=>e.outcome==='CHANGES' || e.text.startsWith('Human requested changes:')).length
     return {entry,ended,elapsed,active,escalations,changes,returns:stepReturns(job)}
   }).sort((a,b)=>b.elapsed-a.elapsed)
@@ -1010,7 +1010,7 @@ function humanWaits({job}) {
   const waits=[]
   let asked=null
   for(const ev of job.events||[]) {
-    if(ev.text.startsWith('Waiting for a response:')) asked=Date.parse(ev.at)
+    if(ev.asksOwner) asked=Date.parse(ev.at)
     else if(asked!==null && /^(Human |Cancelled by user)/.test(ev.text)) {waits.push(Date.parse(ev.at)-asked);asked=null}
   }
   return waits
@@ -1911,7 +1911,7 @@ function initQuickAccess() {
     let entries
     if(mode==='Activity') {
       entries=jobs.flatMap(entry=>(entry.job.events || []).map(event=>({
-        ...action(event.text,'',target(entry),eventIcon(event.text,entry.repo)), at:event.at,
+        ...action(event.text,'',target(entry),eventIcon(event,entry.repo)), at:event.at,
         group:[jobNumber(entry.job),entry.job.title,place(entry.repo)].filter(Boolean).join(' · '),
         job:entry.job, keywords:entry.job.id+' '+(/^(Human |Stopped by the owner|Resumed with instructions|Taken over\b|Repository: |Cancelled by user)/.test(event.text)?'decision':'execution')
       }))).concat(sources.filter(r=>r.configuredAt).map(r=>({

@@ -854,8 +854,8 @@ function scheduled(job,live) {
   return 'Scheduled for '+new Date(start).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})+(decision?' after '+decision.text:'')
 }
 // When the card started waiting for the owner: later events such as advice must not make the question look new.
-// A route's question is logged as "Waiting for a response: …", a missing repository as the question itself.
-const waitingSince = job => (job.events || []).findLast(ev => ev.text.startsWith('Waiting for a response') || ev.text === job.note)?.at || job.updated
+// A missing repository is logged as the question itself rather than as a pause for the owner.
+const waitingSince = job => (job.events || []).findLast(ev => ev.asksOwner || ev.text === job.note)?.at || job.updated
 function nextAction({job,repo,live}) {
   if(job.stage==='failed') return 'Check the failure before resuming'
   if(job.ended) return 'Finished'
@@ -1039,18 +1039,20 @@ function stoppedByOwner(job, run) {
   return run.status === 'stopped' && !!run.ended
     && (job.events || []).some(ev => STOPPED_BY_OWNER.test(ev.text) && Math.abs(ms(ev.at) - ms(run.ended)) < 15000)
 }
-function eventTone(t) {
+function eventTone(ev) {
+  const t = ev.text
   if (STOPPED_BY_OWNER.test(t)) return 'stop'
-  if (/^(Waiting for a response:|Human requested changes:|Entered needs-human$)/.test(t)) return 'warn'
+  if (ev.asksOwner || /^(Human requested changes:|Entered needs-human$)/.test(t)) return 'warn'
   if (/^Human answered:/.test(t)) return 'good'
   if (/^Entered (done|merged)$/.test(t)) return 'done'
   if (/^Entered rejected$/.test(t)) return 'stop'
   return /Merged|: MERGED$/.test(t) ? 'done' : /FAIL|Failed|ESCALATE|REJECT|ALERT/.test(t) ? 'stop'
     : /CHANGES|Stopped|Resumed|WARN|declined/.test(t) ? 'warn' : /PASS|APPROVE|ACCEPT/.test(t) ? 'good' : ''
 }
-function eventIcon(t, repo) {
+function eventIcon(ev, repo) {
+  const t = ev.text
   if (STOPPED_BY_OWNER.test(t)) return 'stopped'
-  if (/^(Waiting for a response:|Human (answered|requested changes):)/.test(t)) return 'human'
+  if (ev.asksOwner || /^Human (answered|requested changes):/.test(t)) return 'human'
   if (/^Entered (done|merged)$/.test(t)) return 'done'
   if (/^Entered rejected$/.test(t)) return 'failed'
   if (t.startsWith('Entered ')) return stepColumn(repo, t.slice(8))?.icon || 'job'
@@ -1063,7 +1065,7 @@ function eventIcon(t, repo) {
 function renderFeed(jobs) {
   if (!localStorage.getItem('factory.activity')) setActivity(innerWidth >= 1200 && jobs.some(e => e.job.events?.length), false)
   const events = jobs.flatMap((e) => (e.job.events || []).map((ev) => ({ ...ev, job: e.job, repo: e.repo })))
-    .filter((ev) => feedFilter === 'all' || (feedFilter === 'decisions' ? /APPROVE|ESCALATE|^Waiting for a response:|^Human (answered|requested changes):|^Entered (done|merged|rejected)$/.test(ev.text) : /PASS|CHANGES|FAIL|health/.test(ev.text)))
+    .filter((ev) => feedFilter === 'all' || (feedFilter === 'decisions' ? ev.asksOwner || /APPROVE|ESCALATE|^Human (answered|requested changes):|^Entered (done|merged|rejected)$/.test(ev.text) : /PASS|CHANGES|FAIL|health/.test(ev.text)))
     .sort((a, b) => ms(b.at) - ms(a.at)).slice(0, 80)
   const filter = FEEDS.map(([k, l]) => `<button data-feed="${k}" aria-pressed="${k === feedFilter}">${l}</button>`).join('')
   let day = null
@@ -1071,10 +1073,10 @@ function renderFeed(jobs) {
     const d = new Date(ev.at), label = d.toDateString() === new Date().toDateString() ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
     const head = label !== day ? `<li class="a-day">${esc(label)}</li>` : ''
     day = label
-    return `${head}<li class="a-item ${eventTone(ev.text)}" data-repo="${esc(ev.repo.id)}" data-job="${esc(ev.job.id)}">
-      <span class="dot">${configuredIcon(eventIcon(ev.text, ev.repo))}</span>
+    return `${head}<li class="a-item ${eventTone(ev)}" data-repo="${esc(ev.repo.id)}" data-job="${esc(ev.job.id)}">
+      <span class="dot">${configuredIcon(eventIcon(ev, ev.repo))}</span>
       <div><div class="a-meta">${esc(d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))} <b>#${esc(ev.job.id.split('-')[0])}</b> ${esc(ev.job.title.slice(0, 40))}${ev.job.title.length > 40 ? '…' : ''}</div>
-      <div class="a-text">${esc(ev.text.startsWith('Waiting for a response:') ? 'Decision requested' : ev.text)}</div></div></li>`
+      <div class="a-text">${esc(ev.asksOwner ? 'Decision requested' : ev.text)}</div></div></li>`
   }).join('') || '<li class="lane-empty">Nothing has happened yet.</li>'
   const html = filter + '|' + items
   if (html === lastFeed) return
@@ -1700,8 +1702,8 @@ async function renderReview() {
 // ---- A job's journey ------------------------------------------------------------------------
 // What a human did, and how a job ended, as the timeline's events say it: label, icon, tone, and
 // whether the time before it was spent waiting for that human.
+const ASKED = [null, 'Needs you', 'human', 'warn', false]
 const MOMENTS = [
-  [/^Waiting for a response:/, 'Needs you', 'human', 'warn', false],
   [/^Human answered:/, 'You answered', 'human', 'good', true],
   [/^Human requested changes:/, 'You: rework', 'human', 'warn', true],
   [/^Entered (merged|done)$/, 'Done', 'done', 'done', false],
@@ -1751,7 +1753,7 @@ function journey(job) {
   }
   let waitStart = null
   for (const ev of job.events || []) {
-    const at = ms(ev.at), moment = MOMENTS.find(([pattern]) => pattern.test(ev.text))
+    const at = ms(ev.at), moment = ev.asksOwner ? ASKED : MOMENTS.find(([pattern]) => pattern.test(ev.text))
     if (moment) {
       points.push({ label: moment[1], icon: moment[2], tone: moment[3], start: at, end: at, text: ev.text, human: moment[4],
         waitStart: moment[4] ? waitStart : null })
@@ -2113,8 +2115,8 @@ function timelineHtml(job, files, repo, live) {
     const path = ev.text.match(/\b[\w-]+\.md\b/)?.[0]
     const report = path && files.some((f) => f.path === path)
       ? `<button class="report-link" data-file="${esc(path)}">Read ${esc(path)}</button>` : ''
-    return `<li class="${eventTone(ev.text)}"><span class="d ${took === null ? 'none' : ''}" title="${took === null ? 'the first event' : 'time since the event before'}">${took === null ? 'start' : `+${span(took)}`}</span>
-      <span class="dot">${configuredIcon(eventIcon(ev.text, repo))}</span>
+    return `<li class="${eventTone(ev)}"><span class="d ${took === null ? 'none' : ''}" title="${took === null ? 'the first event' : 'time since the event before'}">${took === null ? 'start' : `+${span(took)}`}</span>
+      <span class="dot">${configuredIcon(eventIcon(ev, repo))}</span>
       <div><div class="a-text">${esc(ev.text.replace(STOPPED_BY_OWNER, 'Stopped manually'))}</div><div class="a-meta">${esc(new Date(ev.at).toLocaleString())} · ${span(ms(ev.at) - ms(job.created))} in</div>${report}</div></li>`
   })
   return `${activity}${ganttHtml(job, {job, repo, live})}<h4 class="runs-h">Events</h4><ol class="tl">${rows.reverse().join('')}</ol>`
@@ -2439,7 +2441,7 @@ let adviceKey = null
 function consultFailures(job) {
   const failures = []
   for (const event of [...(job.events || [])].reverse()) {
-    if (event.text.startsWith('Waiting for a response') || / for advice$/.test(event.text) && event.text.startsWith('Asked ')) break
+    if (event.asksOwner || / for advice$/.test(event.text) && event.text.startsWith('Asked ')) break
     if (event.text.startsWith('No advice from ')) failures.unshift(event.text)
   }
   return failures
@@ -2674,7 +2676,7 @@ async function conversationHtml(repo, job, files, live) {
       const text = texts.get(v.response.path) ?? ''
       replies.push(`<div class="cv-reply mine"><div class="cv-stack"><div class="cv-bubble">${text.trim() ? cvText(`r-${v.visit}`, markdown(text, true), text.length > 600) : '<p>An empty answer.</p>'}</div><div class="cv-who"><b>${esc(answerAuthor(job, v.visit))}</b><span>${changes ? 'requested changes' : 'answered'}</span>${cvTime(answered)}</div></div><span class="cv-avatar you">${icon('human')}</span></div>`)
       const moved = movedAfter(job, index, answered)
-      if (moved) after = `<p class="rp-back moved cv-event">${configuredIcon(eventIcon(moved.text, repo))}<span>${movedText(moved.text, repo)} · ${esc(clock(moved.at))}</span></p>`
+      if (moved) after = `<p class="rp-back moved cv-event">${configuredIcon(eventIcon(moved, repo))}<span>${movedText(moved.text, repo)} · ${esc(clock(moved.at))}</span></p>`
     }
     // A question nobody answered ends where the card ended.
     const ended = !v.response && !current ? movedAfter(job, -1, when) : null
