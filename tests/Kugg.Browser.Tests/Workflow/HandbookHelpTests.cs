@@ -216,6 +216,10 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
         }
         await page.GoBackAsync();
         await Expect(page.Locator("article .fork")).ToBeVisibleAsync();
+        var enterprise = await page.Locator("article").TextContentAsync();
+        Assert.Contains("Build & test", enterprise);
+        Assert.DoesNotContain("Text edit", enterprise);
+        Assert.DoesNotContain("Prepare →", enterprise);
         if (width == 390) await page.Locator("#menu > summary").ClickAsync();
         await page.GetByLabel("Search handbook").FillAsync("PR approver");
         await page.Locator("#matches a[href*='workflow/pr-approve']").ClickAsync();

@@ -605,6 +605,17 @@ public sealed partial class TelemetryTests : IDisposable
         Assert.True(json.TryGetProperty("Phases", out var phases));
         Assert.Equal(["Count pears", "Sort"], phases.EnumerateArray().Select(p => p.GetString()));
         Assert.Equal(1, System.Text.Json.JsonSerializer.SerializeToElement(first).GetProperty("Phases").GetArrayLength());
+        Assert.True(json.TryGetProperty("PhaseStartedMs", out var times));
+        Assert.Equal(2, times.GetArrayLength());
+        Assert.True(times[1].GetInt64() >= times[0].GetInt64());
+        for (var i = 0; i < 21; i++) Send($"Phase: box {i}");
+        var last = System.Text.Json.JsonSerializer.SerializeToElement(run);
+        Assert.Equal(20, last.GetProperty("PhaseStartedMs").GetArrayLength());
+        Assert.Equal("box 1", run.Phases[0]);
+        Assert.Equal(1, System.Text.Json.JsonSerializer.SerializeToElement(first).GetProperty("PhaseStartedMs").GetArrayLength());
+        var replay = new StepRun { Step = "farm" };
+        stream.ReplayEvent("""{"type":"assistant","message":{"content":[{"type":"text","text":"Phase: Old"}]}}""", replay);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, System.Text.Json.JsonSerializer.SerializeToElement(replay).GetProperty("PhaseStartedMs")[0].ValueKind);
     }
 
     [Fact]

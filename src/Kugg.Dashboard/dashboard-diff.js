@@ -103,10 +103,30 @@ function hunkRows(h,path,notes) {
 }
 
 const counts=f=>'<span class="fnum"><span>+'+f.add+'</span> <span>−'+f.del+'</span></span>'
+function reviewComments(revision) {
+  const comments=[]
+  for(const [key,{note,lines}] of fileNotes) {
+    const [scope,path]=JSON.parse(key)
+    if(scope!==revision) continue
+    if(note.trim()) comments.push(path+' — '+note.trim())
+    for(const [line,text] of Object.entries(lines)) if(text.trim()) comments.push(path+' · '+line+' — '+text.trim())
+  }
+  return comments
+}
+function showReviewDrafts(root,show) {
+  const preview=root.querySelector('[data-review-preview]')
+  preview.hidden=!show
+  root.querySelector('[data-drafts]').setAttribute('aria-expanded',String(show))
+  const notes=preview.querySelector('pre')
+  notes.textContent=show?reviewComments(JSON.parse(root.querySelector('[data-review-file]').dataset.reviewFile)[0]).join('\n'):''
+  if(show) root.scrollIntoView({block:'start'})
+}
 function reviewProgress(root) {
   const total=root.querySelectorAll('[data-viewed]').length, seen=root.querySelectorAll('[data-viewed]:checked').length
   root.querySelector('[data-progress]').textContent=seen+' of '+total+' viewed'
   root.querySelector('progress').value=seen
+  root.querySelector('[data-next-unviewed]').disabled=seen===total
+  if(!root.querySelector('[data-review-preview]').hidden) showReviewDrafts(root,false)
   const drafts=[...root.querySelectorAll('[data-line-draft],[data-review-note]')].filter(n=>n.value.trim()).length
   root.querySelector('[data-drafts]').textContent=drafts?drafts+' private draft'+(drafts===1?'':'s'):''
 }
@@ -136,6 +156,15 @@ function pickFile(root,id) {
 document.addEventListener('click',event=>{
   const root=event.target.closest('.changes')
   if(!root) return
+  if(event.target.closest('[data-drafts]')) return showReviewDrafts(root,root.querySelector('[data-review-preview]').hidden)
+  if(event.target.closest('[data-copy-review]')) return copyToClipboard(root.querySelector('[data-review-preview] pre').textContent,root.querySelector('[data-copy-review]'))
+  if(event.target.closest('[data-next-unviewed]')) {
+    const links=[...root.querySelectorAll('[data-jump]')]
+    const start=links.findIndex(link=>link.getAttribute('aria-current')==='true')+1
+    const next=[...links.slice(start),...links.slice(0,start)].find(link=>!link.classList.contains('viewed'))
+    if(next) pickFile(root,next.dataset.jump)
+    return
+  }
   const jump=event.target.closest('[data-jump],[data-verification]')
   if(jump) return pickFile(root,jump.dataset.jump || jump.dataset.verification)
   if(event.target.closest('[data-files-toggle]')){
@@ -219,12 +248,15 @@ function changesHtml(diff,scope,revision) {
       <button class="btn quiet" type="button" data-files-toggle>${actionIcon('folder')} ${files.length} ${files.length===1?'file':'files'}</button>${counts({add,del})}
       <span data-progress aria-live="polite">${viewed} of ${files.length} viewed</span>
       <progress value="${viewed}" max="${files.length}" aria-label="Files viewed"></progress>
-      <span data-drafts>${drafts?drafts+' private draft'+(drafts===1?'':'s'):''}</span>
+      <button class="btn quiet" type="button" data-next-unviewed ${viewed===files.length?'disabled':''}>Next unviewed</button>
+      <button class="btn quiet" type="button" aria-expanded="false" data-drafts>${drafts?drafts+' private draft'+(drafts===1?'':'s'):''}</button>
       ${diff.range?'<code title="'+esc(diff.range)+'">'+esc(diff.range)+'</code>':''}
       <button class="btn quiet" type="button" data-reload-diff>Refresh</button>
       <span class="seg" role="group" aria-label="Diff layout">${[['unified','Unified'],['split','Side by side']].map(([mode,label])=>
         '<button type="button" data-diff-mode="'+mode+'" aria-pressed="'+(mode===diffMode)+'">'+label+'</button>').join('')}</span>
     </div>
+    <div data-review-preview hidden><strong>Private review notes</strong> · Nothing is sent to the PR.
+      <pre></pre><button type="button" class="btn" data-copy-review data-label="Copy notes">${buttonLabel('copy','Copy notes')}</button></div>
     ${verification.length?'<div class="verification-paths">Review possible changes to tests or CI · '+verification.join(' · ')+'</div>':''}
     <p class="note" role="status" data-storage hidden>Drafts only last until you reload this page.</p>
     <div class="chg-layout"><nav class="chg-files" aria-label="Changed files">${tree}

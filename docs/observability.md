@@ -1,5 +1,7 @@
 # Follow a Kugg run
 
+An attempt keeps up to 20 reported `phases`. When available, `phaseStartedMs` gives the matching offsets in milliseconds from the start of the attempt. The dashboard shows elapsed time between successive reports. Older records can have names alone. These observations do not determine outcomes or billable time.
+
 ## Try it with Aspire
 
 1. Start Docker or Podman and run `aspire run` from the solution root. Open the Aspire dashboard URL printed by the command. Wait for the four resources to become healthy. Open **Boards** on the `kugg` resource at [localhost:5180](http://localhost:5180/).

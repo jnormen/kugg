@@ -188,7 +188,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
             Assert.Contains(card.CardFields!, f => f.Id == (type == "bug" ? "reproduction" : "problem"));
             Assert.DoesNotContain(card.Steps, s => s.Step == "spec-writer");
             Assert.Equal(2, card.Steps.Count(s => s.Step == "fixer"));
-            Assert.Equal(2, card.Steps.Count(s => s.Step == "checks" && s.WorkspaceRun?.Workspace == "bug-factory"));
+            Assert.DoesNotContain(card.Steps, s => s.Step == "checks" && s.WorkspaceRun?.Workspace == "bug-factory");
             Assert.Equal(["CHANGES", "PASS"], card.Steps.Where(s => s.Step == "verifier").Select(s => s.Outcome));
             Assert.Contains(card.Events, e => e.StepId == "verify" && e.Destination == "workspace/dark-factory/pr");
             Assert.Equal("Hello.", File.ReadAllText(Path.Combine(ws.Repo, "greeting.txt")).Trim());

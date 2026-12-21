@@ -864,13 +864,22 @@ function nextAction({job,repo,live}) {
   if(nowState(job,repo,live)?.hung) return 'Check the inactive agent'
   return 'Waiting for the step result'
 }
+// Intervals between observed labels. Missing boundaries cannot establish elapsed time.
+function phaseSummary(run) {
+  const starts=run?.phaseStartedMs || []
+  return run?.phases?.map((name,i)=>{
+    const from=starts[i], to=starts[i+1]
+    return Number.isFinite(from) && Number.isFinite(to) && to>=from ?
+      name+' ('+span(to-from)+')' : name
+  }).join(' → ')
+}
 function jobState(entry) {
   const {job,repo,live}=entry, current=nowState(job,repo,live)
   const last=job.events?.at(-1), contact=job.assignment?.lastContact
   const lines=[
     ['Status',cardStatus(job,live)[0]],
     [job.ended?'Result':'Latest',(job.ended && job.note) || current?.question || current?.what || last?.text || job.note || 'Unknown'],
-    ['Reported phases',job.steps?.at(-1)?.phases?.join(' → ')],
+    ['Reported phases',phaseSummary(job.steps?.at(-1))],
     ['Last contact',contact && ago(contact)+' ago'],
     ['Next',nextAction(entry)]
   ]
@@ -2121,7 +2130,7 @@ function runsTable(job, width, files = [], repo = null) {
   const rows = steps.map((s) => `<tr${stoppedByOwner(job, s) ? ' class="by-owner"' : ''}><td><span class="st ${esc(s.status)}"></span>${esc(s.step)}${
       stoppedByOwner(job, s) ? `<span class="run-stopped" title="You stopped this run">${icon('stopped')}Stopped manually</span>` : ''}${
       s.log ? `<button type="button" class="log-link" data-log="${esc(s.log)}" data-title="${esc(s.step)}">log</button>` : ''}</td>
-    <td>${s.phases?.length?'<small>'+esc(s.phases.join(' → '))+'</small><br>':''}${esc((s.models || []).join(', ') || (isToolRun(s) ? 'tool' : modelOf(s)))}${!isToolRun(s) && s.modelSource ? '<br><small>'+esc([s.tool,s.modelSource,s.requestedModel].filter(Boolean).join(' · '))+'</small>' : ''}</td>
+    <td>${s.phases?.length?'<small>'+esc(phaseSummary(s))+'</small><br>':''}${esc((s.models || []).join(', ') || (isToolRun(s) ? 'tool' : modelOf(s)))}${!isToolRun(s) && s.modelSource ? '<br><small>'+esc([s.tool,s.modelSource,s.requestedModel].filter(Boolean).join(' · '))+'</small>' : ''}</td>
     ${s.tokensReported ? `<td>${n(s.inputTokens)}</td><td>${n(s.outputTokens)}</td><td>${detail(s,'cacheRead','cacheReadTokens')} / ${detail(s,'cacheWrite','cacheWriteTokens')}</td><td>${detail(s,'reasoning','thinkingTokens')}</td><td>${esc(s.turns ?? '—')}</td>` : na(s)}
     <td>${cost(s)}</td><td>${time(s)}</td></tr>`).join('')
   const reported = steps.filter((s) => s.tokensReported)
@@ -2253,7 +2262,8 @@ function interruptedNoteHtml(job, run) {
     ? `<details class="cv-recent"><summary>Recent activity (${run.recent.length})</summary><ol>${run.recent.map(r => `<li>${esc(r)}</li>`).join('')}</ol></details>`
     : ''
   const visit=run?.workspaceRun
-  const previous=visit && job.steps.slice(0,job.steps.indexOf(run)).findLast(s=>
+  const position=job.steps?.indexOf(run)
+  const previous=visit && position>0 && job.steps.slice(0,position).findLast(s=>
     s.step===run.step && s.workspaceRun?.visit===visit.visit &&
     s.workspaceRun?.stepId===visit.stepId && s.workspaceRun?.workspace===visit.workspace)
   const attempt=s=>esc([s.tool,modelOf(s),s.status,s.outcome].filter(Boolean).join(' · '))
@@ -2280,13 +2290,7 @@ function setUpReply(repo, job) {
   const actions = JSON.stringify([job.actions, repositories, previewDecision])
   const copy = R('reply-notes')
   const revision = reviewKey(repo,job)
-  const comments = []
-  for (const [key,{note,lines}] of fileNotes) {
-    const [scope,path] = JSON.parse(key)
-    if (scope!==revision) continue
-    if (note.trim()) comments.push(path+' — '+note.trim())
-    for(const [line,text] of Object.entries(lines)) if(text.trim()) comments.push(path+' · '+line+' — '+text.trim())
-  }
+  const comments = reviewComments(revision)
   copy.hidden = !comments.length || !!repositories || !job.actions.some(a=>a.id in MISSING_TEXT)
   copy.onclick = ()=>{
     const field = R('reply-text')

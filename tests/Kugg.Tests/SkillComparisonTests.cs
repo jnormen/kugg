@@ -164,7 +164,7 @@ public sealed class SkillComparisonTests : IDisposable
         Assert.DoesNotContain("ROUTINE", expected.Keys);
         Assert.True(LocalFlow.NeedsRevision("acceptance", "ROUTINE"));
         Assert.True(LocalFlow.NeedsRevision("review-change", "PASS"));
-        Assert.Equal(key == "enterprise" ? ["PASS"] : new[] { "PASS", "SYSTEMS" }, expected.Keys);
+        Assert.Equal(key == "dark" ? new[] { "PASS", "SYSTEMS" } : ["PASS"], expected.Keys);
         foreach (var choice in expected.Keys)
         {
             Assert.Equal(expected[choice], definition.Steps[id].Routes.Single(route => route.Outcome == choice).To);

@@ -1,19 +1,19 @@
 <p class="lead">One entry point sends each card to the board that can handle it. All four boards share the same workspace.</p>
-<div class="fork"><strong><i data-icon="intake"></i> Orchestrator · Intake and triage</strong><ul>
+<div class="fork"><strong><i data-icon="intake"></i> Orchestrator · Intake</strong><ul>
 <li><span>Bug or issue</span><i data-icon="bug"></i> Bug Factory · Diagnose and fix</li>
-<li><span>Service or tool</span><i data-icon="spec"></i> Dark Factory · Specify, prepare and build</li>
+<li><span>Service or tool</span><i data-icon="spec"></i> Dark Factory · Plan and build</li>
 <li><span>Screen or interaction</span><i data-icon="ux"></i> UX Factory · Propose and revise</li>
-<li><span>Agreed wording</span><i data-icon="docs"></i> Dark Factory · Text edit</li>
+<li><span>Agreed wording</span><i data-icon="docs"></i> Dark Factory · Build &amp; test</li>
 </ul></div>
 <p>“Improve search” needs a question. Does the search screen change, the API or both? MCP tools and REST endpoints alone go to Dark Factory. For a screen and its endpoint, UX proposes the journey. Dark Factory builds both after approval.</p>
 <details><summary>Follow a bug</summary>
-<p>Try <code>bug: Export misses the last row</code>. <a href="/guide/wiki/skill/workflow/intake">Intake</a> checks scope and duplicates. <a href="/guide/wiki/skill/workflow/triage">Triage</a> selects Bug Factory. <a href="/guide/wiki/skill/workflow/diagnose">Diagnose</a> reproduces the failure. <a href="/guide/wiki/skill/workflow/repair">Repair</a> fixes it and verifies the original case.</p>
-<p>Verified fixes join <a href="/guide/wiki/dark-factory">Dark Factory</a> at Review with their worktree and evidence. Agreed wording can go straight from Text edit to PR. Approval still checks the diff.</p>
+<p>Try <code>bug: Export misses the last row</code>. <a href="/guide/wiki/skill/workflow/intake">Intake</a> checks scope and duplicates, then selects Bug Factory. <a href="/guide/wiki/skill/workflow/diagnose">Diagnose</a> reproduces the failure. <a href="/guide/wiki/skill/workflow/repair">Repair</a> fixes it and verifies the original case.</p>
+<p>Verified fixes enter Dark Factory at Pull request. Clear low-risk tasks with agreed checks can start at Build &amp; test. Both paths require independent review before merge.</p>
 </details>
 <figure><a href="/guide/screenshots/signals.png"><img alt="Signals showing Orchestrator connected to Bug Factory, Dark Factory and UX Factory" src="/guide/screenshots/signals.png"></a><figcaption>Open <strong>Signals</strong> and follow the dashed arrows between boards to trace a handoff.</figcaption></figure>
 <details><summary>Review a UX proposal</summary>
 <p>Agree on a <a href="/guide/wiki/skill/design/brief">design brief</a>. The designer uses project rules to draw mockups. Reviewers check layout, interactions and feedback. Product code stays unchanged.</p>
-<p>Open <strong>Approve → Conversation</strong>. Select an image for full size. Use <strong>Request changes</strong> to revise the proposal. Each version needs your approval, even with Auto on. Enter your feedback and choose <strong>Approve</strong> to send the card, notes and images to <strong>Dark Factory → Spec → Prepare → Build &amp; test</strong>. Standalone UX stops at <strong>Approved</strong>.</p>
+<p>Open <strong>Approve → Conversation</strong>. Select an image for full size. Use <strong>Request changes</strong> to revise the proposal. Each version needs your approval, even with Auto on. Enter your feedback and choose <strong>Approve</strong> to send the card, notes and images to <strong>Dark Factory → Plan → Build &amp; test</strong>. Standalone UX stops at <strong>Approved</strong>.</p>
 <figure><a href="/guide/screenshots/ux-preview.png"><img alt="Saved reports before and after adding Preview buttons, with Approve and Request changes below" src="/guide/screenshots/ux-preview.png"></a><figcaption>Example mockup in Conversation, before implementation.</figcaption></figure>
 </details>
 <details><summary>See all four boards</summary>

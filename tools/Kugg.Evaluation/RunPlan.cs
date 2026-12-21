@@ -21,7 +21,7 @@ internal sealed record RunPlan(string Mode, string? Model, TimeSpan Timeout, Tri
             return new() { [healthy ? "PASS" : "CHANGES"] = "isolated-review" };
         if (!healthy) return new() { ["CHANGES"] = template == "bug" ? "fix" : "build" };
         if (template == "enterprise") return new() { ["PASS"] = "merge" };
-        if (template == "bug") return new() { ["PASS"] = "workspace/dark-factory/pr", ["SYSTEMS"] = "workspace/dark-factory/pr" };
+        if (template == "bug") return new() { ["PASS"] = "workspace/dark-factory/pr" };
         return new()
         {
             ["PASS"] = "review",

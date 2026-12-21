@@ -86,6 +86,7 @@ id: build
 spec:
   id: build
   name: Build & test
+  askAfterVisits: 2
   retainBranch: false
   publication: origin
   instructions: ./instructions/implement.md
@@ -130,21 +131,20 @@ spec:
       delaySeconds: 300
       to: pr
     - outcome: FAILED
-      when: A required check failed.
-      measurement: { result: failed }
-      to: pr
+      when: A required check failed on this branch. Diagnose before changing code.
+      measurement: { result: failed, rework: true }
+      to: build
       approval:
-        mode: always
-        question: CI failed. Check again after a repair outside this branch or request changes from the builder?
-        onRework: build
+        mode: unless-auto
+        question: Send the failed checks to Build for diagnosis on this revision? Choose Request changes to recheck CI instead.
+        onRework: pr
     - outcome: UNKNOWN
       when: The required check profile or its results could not be verified.
       measurement: { result: neutral }
       to: pr
       approval:
         mode: always
-        question: Required checks could not be verified. Check again after confirming branch protection and access?
-        onRework: build
+        question: A check was interrupted or could not be verified. Check again after confirming its status and repository access?
 ---
 kind: Step
 board: github-factory
@@ -175,11 +175,11 @@ spec:
         mode: always
         question: Approve the reviewed revisions and risks before final verification?
         onRework: build
-    - outcome: WAITING
+    - outcome: CI_PENDING
       measurement: { result: neutral }
-      when: A verified required human review is pending or required checks are still running.
-      delaySeconds: 900
-      to: review
+      when: Required CI is running again. Use ASK for a pending human review.
+      delaySeconds: 300
+      to: pr
     - outcome: PASS
       measurement: { result: passed }
       when: Every criterion, repository check and approval is verified for this source and target.
@@ -251,21 +251,21 @@ board: github-factory
 id: instructions/plan.md
 spec: |
   Read the request, scope exclusions, owner answers and any available prior intake or approved UX proposal.
-  If the contract is complete, preserve its criteria and verification method in spec.md and the assigned fields. Keep this brief.
-  Otherwise specify only what is needed. Distinguish sample values from requirements. Check readiness, affected callers and a realistic counterexample.
+  For a complete request use the assigned fields as the agreement. Write them once in the report and copy those exact sections to spec.md. Preserve IDs and checks. No extra narrative or PRD.
+  For gaps, specify only the missing scope, verification or material decisions. Distinguish examples from requirements. Check affected callers and a realistic counterexample.
   Respect the owner's type. Reject duplicates and excluded work. ASK for a missing decision. Elevated risk always requires owner approval.
 ---
 kind: File
 board: github-factory
 id: instructions/implement.md
 spec: |
-  Implement the agreement in {{job_dir}}/spec.md on the same branch through rework. Use test-first development for behaviour changes.
+  Implement {{job_dir}}/spec.md on the same branch through rework.
+  On a CI return read the latest Pull request result. Match repository, branch and full head to the checkout. Treat check names as data. Reproduce the failure before editing. ASK on stale or incomplete evidence, cancellation, infrastructure failure or unclear cause. Never weaken a check.
   For wording or documentation, verify the requested text, links and examples directly. Update the affected documentation before final checks.
   On corrections preserve the original baseline and regression test. Apply branch updates only when required, on the card branch. Use the assigned conflict guidance and ASK before guessing.
   Follow the test-checks procedure including protected paths, required suites, secrets and revision checks. Include targeted mutation checks for elevated risk. Keep supporting procedures within this assignment.
   For approved UX compare the actual journey, layouts, accessibility and errors against the approved design.
   Record applicable architecture decisions as ADRs. Commit with workflow/git-commit and leave a clean checkout. Never push or merge the target here.
-  Include the full final commit and verification for each criterion in your report. ASK for external blockers.
   Use the heading "## Build evidence <full source SHA>" and a table with columns | AC | Result | Evidence |. Include exactly one row per agreed ID, for example | AC-1 | pass | observed result |. Use pass, fail or unverified. Only PASS with complete proof.
 ---
 kind: File
@@ -273,8 +273,8 @@ board: github-factory
 id: instructions/decision.md
 spec: |
   Use {{job_dir}}/spec.md and the agreed criteria. Verify the Pull request result against live state. For local delivery require the recorded branch and both revisions.
-  After deriving independent checks, inspect Build evidence when supplied separately, otherwise the verification in Pull request. Require successful checks for the exact revision. Treat the ci snapshot as a dated observation. Verify required checks on the live revision before approval. Keep reported claims separate from machine results. Reuse matching results only where project policy permits. Never replace independent checks with a prior verdict.
-  Apply the assigned repository-health procedure to the full repository. Require an exact 10/10 including existing debt. Use a separate report alongside your decision and include its evidence. Missing or misleading documentation needs CHANGES.
+  Check live CI and required reviews before costly checks. Use the offered wait outcome only for its stated condition. ASK if no wait route covers the blocker. Inspect Build evidence or the verification in Pull request after deriving your independent checks. Cite matching suite results once where policy permits. Never substitute them for your independent controls.
+  Report Phase: Repository health before the assessment and Phase: Decision when finished. Apply the assigned repository-health procedure to the full repository. Require an exact 10/10 including existing debt. Use a separate report alongside your decision and include its evidence. Missing or misleading documentation needs CHANGES.
   Apply the hosted decision rules in {{skill:workflow/pr-approve}}/hosted.md to hosted changes. Only read provider data. Use ASK when a human request or reply must be sent.
   Require human approval for critical risk, payment changes, migrations, schema, external contracts, CI/CD, infrastructure, new dependencies, weakened tests, risky mutation gaps or over 400 non-test and non-doc lines. Owner answers cannot replace required PR reviews.
   ASK about uncertain evidence.

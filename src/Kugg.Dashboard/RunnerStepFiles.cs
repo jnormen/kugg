@@ -36,6 +36,8 @@ internal static class RunnerStepFiles
         runs != null && runs.All(run => run is { Step: not null, Status: not null, Models: not null,
             Skills: not null, Recent: not null, Phases.Count: <= 20, Signals: not null } && run.AttemptId != Guid.Empty &&
             run.Models.All(m => m != null) && run.Skills.All(s => s != null) && run.Recent.All(r => r != null) &&
+            run.PhaseStartedMs != null && (run.PhaseStartedMs.Count == 0 || run.PhaseStartedMs.Count == run.Phases.Count) &&
+            run.PhaseStartedMs.All(ms => ms is null or >= 0) &&
             run.Phases.All(p => p is { Length: > 0 and <= 80 } && !p.Any(char.IsControl)) &&
             run.Signals.All(signal => signal is { Tool: not null }));
 

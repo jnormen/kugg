@@ -82,6 +82,8 @@ public sealed class StepRun
     /// <summary>The last few things the agent did ("Bash: dotnet test", a line of text).</summary>
     public List<string> Recent { get; set; } = [];
     public List<string> Phases { get; set; } = [];
+    // Offsets from the runner clock. Older records have only the labels.
+    public List<long?> PhaseStartedMs { get; set; } = [];
     internal string? DefinitionRoot { get; set; }
     public PromptUsage? PromptUsage { get; set; }
     public string[]? PromptFiles { get; set; }
@@ -104,6 +106,7 @@ public sealed class StepRun
         copy.Models = [.. Models];
         copy.Recent = [.. Recent];
         copy.Phases = [.. Phases];
+        copy.PhaseStartedMs = [.. PhaseStartedMs];
         copy.Signals = [.. Signals];
         copy.Skills = [.. Skills];
         return copy;

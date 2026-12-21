@@ -99,11 +99,11 @@ public sealed class FactoryEvaluationTests
     }
 
     [Theory]
-    [InlineData("dark-factory", "dark-factory", "acceptance")]
-    [InlineData("enterprise", "bug-factory", "verify")]
-    public async Task DisabledMutationIsUnmeasuredAndNeverAssigned(string template, string board, string next)
+    [InlineData("dark-factory")]
+    [InlineData("bug-factory")]
+    public async Task DisabledMutationIsUnmeasuredAndNeverAssigned(string board)
     {
-        using var sample = await SampleRepository.FromTemplateAsync(template, board);
+        using var sample = await SampleRepository.FromTemplateAsync(board, board);
         var definition = BoardDefinition.Load(Workspaces.BoardFolder(sample.Workspace, board));
         var scope = new RouteScope(definition, board, new HashSet<string> { board });
         var card = new Card { Id = "001", Title = "Check", Stage = "mutation", Branch = "topic", Base = "main", Workflow = new() };
@@ -111,7 +111,12 @@ public sealed class FactoryEvaluationTests
         Assert.Same(mutation, LocalFlow.NextStep(card, scope));
 
         mutation.Disabled = true;
-        Assert.Equal(next, LocalFlow.NextStep(card, scope)?.Id);
+        var next = LocalFlow.NextStep(card, scope);
+        Assert.NotNull(next);
+        Assert.Equal("acceptance", next.Id);
+        var prompt = StepPrompts.AgentInstructions(definition, Assert.Single(next.Agents));
+        Assert.DoesNotContain("workflow/mutation-check", prompt);
+        Assert.DoesNotContain("workflow/test-checks", prompt);
         Assert.Contains(card.Events, e => e.StepId == "mutation" && e.Outcome == "UNMEASURED");
     }
 

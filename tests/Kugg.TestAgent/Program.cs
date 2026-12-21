@@ -98,7 +98,8 @@ switch (role)
         break;
     case "verifier":
         var verified = File.ReadAllText("greeting.txt").Trim() == "Hello.";
-        Require(prompt.Contains("replay the original trigger") && PreviousOutcome("checks") == "PASS", "Missing independent verification");
+        Require(prompt.Contains("replay the original trigger") && prompt.Contains("workflow/test-checks")
+            && prompt.Contains("workflow/mutation-check"), "Missing independent verification procedures");
         Outcome(verified ? "PASS" : "CHANGES");
         report = "Checked punctuation.";
         break;

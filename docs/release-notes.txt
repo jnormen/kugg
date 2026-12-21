@@ -1,0 +1,5 @@
+[improved] Enterprise verifies each bug fix in one independent step, including required tests and risk-based mutation checks.
+[improved] GitHub Factory can return failed checks to Build in Auto mode and pauses for technical failures or repeated work.
+[new] Preview and copy private review drafts and jump to the next unviewed file.
+[improved] See which machines report your chosen CLI before starting a job.
+[improved] See time between reported phases and estimate reserved infrastructure and billed searches separately.

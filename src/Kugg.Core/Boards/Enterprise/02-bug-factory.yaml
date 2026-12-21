@@ -36,11 +36,11 @@ board: bug-factory
 id: verify
 spec:
   name: Verify
-  description: Checks and independent verification → Dark Factory Review
+  description: Check the revision and the original failure before publication.
   icon: gate
   color: var(--t-bug)
   emptyText: No fixes awaiting verification
-  steps: [checks, mutation, verify]
+  steps: [verify]
 ---
 kind: Step
 board: bug-factory
@@ -81,57 +81,6 @@ spec:
   routes:
     - outcome: completed
       measurement: { result: neutral }
-      to: checks
----
-kind: Step
-board: bug-factory
-id: checks
-spec:
-  id: checks
-  retainBranch: false
-  name: Tests & scans
-  marker: { label: test, icon: gate }
-  agents:
-    - id: checks
-      skill: workflow/test-checks
-      skills: [review/code-health, guidelines/project-stack]
-  routes:
-    - outcome: FAIL
-      measurement: { result: failed, rework: true }
-      when: Build, test selection, target safety, required tests, protected paths, security checks or revision verification failed, or a test change hides a defect or lacks justification.
-      to: fix
-    - outcome: HIGH_RISK
-      measurement: { result: passed }
-      when: Required checks passed and elevated risk warrants targeted mutation testing.
-      to: mutation
-    - outcome: PASS
-      measurement: { result: passed }
-      when: Required checks passed without elevated risk.
-      to: verify
----
-kind: Step
-board: bug-factory
-id: mutation
-spec:
-  id: mutation
-  retainBranch: false
-  name: Mutation tests
-  marker: { label: test, icon: gate }
-  whenDisabled: UNMEASURED
-  agents:
-    - skill: workflow/mutation-check
-  routes:
-    - outcome: FAIL
-      measurement: { result: failed, rework: true }
-      when: A non-equivalent mutation escaped the tests.
-      to: fix
-    - outcome: UNMEASURED
-      measurement: { result: unknown }
-      when: A trustworthy measurement is unavailable. Record the gap for independent verification.
-      to: verify
-    - outcome: PASS
-      measurement: { result: passed }
-      when: The tests caught all observable mutations on the changed lines.
       to: verify
 ---
 kind: Step
@@ -140,28 +89,22 @@ id: verify
 spec:
   id: verify
   retainBranch: false
-  name: Verify the fix
+  name: Test & verify the fix
   marker: { label: verify, icon: acceptance }
   instructions: ./instructions/verify.md
   agents:
     - id: verifier
       skill: workflow/acceptance
+      access: read-only
+      skills: [workflow/test-checks, workflow/mutation-check, review/code-health, guidelines/project-stack]
   routes:
     - outcome: CHANGES
       measurement: { result: failed, rework: true }
       when: A criterion lacks evidence, the original problem persists or a regression was found.
       to: fix
-    - outcome: ROUTINE
-      measurement: { result: passed }
-      when: All required proof holds on the tested revision. The whole change is contained, reversible, ordinary risk and needs no specialist. No earlier elevated risk applies.
-      to: workspace/dark-factory/pr
-    - outcome: SYSTEMS
-      measurement: { result: passed }
-      when: All required proof holds including an executed challenge and control. Elevated risk is confined to storage, concurrency, retries, recovery or a compatible API change in one subsystem. No security, financial, migration, other specialist or uncertain impact.
-      to: workspace/dark-factory/pr
     - outcome: PASS
       measurement: { result: passed }
-      when: All required proof holds and the change needs full review, including sensitive, broad or hard-to-classify impact. Use this when neither narrower scope is justified.
+      when: Every criterion holds on this revision, including the original trigger, a realistic challenge and a healthy control. Carry any elevated risk into the independent review.
       to: workspace/dark-factory/pr
 ---
 kind: File
@@ -176,6 +119,12 @@ board: bug-factory
 id: instructions/verify.md
 spec: |
   Choose an independent case from the agreement before reading the investigator's baseline and the fixer's results.
+  Pin the fix commit. Run workflow/test-checks on that revision, including suite selection, target safety,
+  protected paths, secrets, weakened tests and security checks. Reuse proven results only where project policy permits.
+  For elevated risk also run workflow/mutation-check on isolated targets. A surviving non-equivalent mutation,
+  failed check or missing mandatory proof requires CHANGES. ASK for a blocked prerequisite. Record unmeasured
+  optional checks as gaps and execute the independent challenge and healthy control regardless.
+  Use one report with the revision, commands, results, risks and proof per criterion. Only use this step's outcomes.
   For a bug, replay the original trigger and a neighbouring case on the checked revision. Inspect the regression
   assertion and the evidence it failed for the original reason. For an issue, repeat the baseline measurement or
   inspection under comparable conditions and compare it with the agreed threshold. Cite the results in your report.

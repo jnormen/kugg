@@ -27,4 +27,4 @@ For “remember my filter”, the agreement might say to select a filter, reload
 
 ## Technical detail
 
-Writes `spec.md` with identifiable acceptance criteria such as `AC-1`, verification methods and material decisions. `READY_TO_BUILD` and `OWNER_APPROVAL_REQUIRED` communicate the assessment.
+A complete request can use the assigned short format without restating the same agreement in prose. Writes `spec.md` with identifiable acceptance criteria such as `AC-1`, verification methods and material decisions. `READY_TO_BUILD` and `OWNER_APPROVAL_REQUIRED` communicate the assessment.

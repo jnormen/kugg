@@ -152,3 +152,15 @@ spec:
       measurement: { result: passed }
       when: All required proof holds and the change needs full review, including sensitive, broad or hard-to-classify impact. Use this when neither narrower scope is justified.
       to: review
+---
+kind: File
+board: bug-factory
+id: instructions/verify.md
+spec: |
+  Choose an independent case before reading the investigator's baseline or the fixer's results.
+  Replay the original trigger and a neighbouring case on the checked revision. Inspect the regression
+  assertion and confirm it originally failed for the right reason. For a measured issue repeat the
+  baseline under comparable conditions and compare it with the agreed threshold.
+  Check the earlier suite and mutation evidence against this revision. Record any unmeasured checks
+  as gaps. Require proof for every mandatory check. Return CHANGES for a gap the fixer can address
+  or ASK when a missing prerequisite needs the owner's help.

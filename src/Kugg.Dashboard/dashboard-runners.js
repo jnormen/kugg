@@ -276,6 +276,7 @@ const FactoryRunners = (() => {
         s.models?.length?'Reported '+s.models.join(', '):'Model not reported'
       ].filter(Boolean).join(' · ')))]
       return '<article><strong>'+esc(id)+' · '+(online.length?'Online':machines.length?'Offline':'Previously observed')+'</strong>'+
+        (!machines.length?'<p>No runner currently reports this CLI. <a href="#view-runners">Check runners</a> or run <code>kugg start</code> on the machine with the CLI.</p>':'')+
         machines.map(r=>'<p>'+esc(r.name)+' · '+(r.online?'Online':'Offline')+support(r,[id])+'</p>').join('')+
         (warning?'<p>'+warning+' · '+esc(ago(latest.started))+' ago</p>':'')+
         '<small>Observed choices · '+esc(choices.join(' / ') || 'None yet')+'</small>'+startup(records)+'</article>'
@@ -289,7 +290,7 @@ const FactoryRunners = (() => {
         (!message&&!runners.some(r=>r.online)?'<p>Run <code>kugg start</code> on the machine with your agent CLI.</p>':''))+
       group('Needs you','inbox','Inbox',blocked.map(e=>'<p>'+jobLink(e)+' · '+esc(nextAction(e))+'</p>').join('')||'<p>No blocked jobs reported.</p>')+
       group('Agent harnesses','agents','Agents','<p>Runner availability and observed models. Sign-in and billing are unknown unless reported. Check CLI access on the runner.</p><p>Model preference follows the owner, member, step, card, then CLI default. Fallback can change the model used.</p>'+
-        (harnesses||'<p>No agent tools reported.</p>')+'<a href="#view-editor">Inspect model settings on the board</a>')+'</div>'
+        (harnesses||'<p>No agent tools reported. Install and sign in to a supported CLI on your runner, then run <code>kugg start</code>.</p>')+'<a href="#view-editor">Inspect model settings on the board</a>')+'</div>'
   }
 
   function render(diagnostics=false) {

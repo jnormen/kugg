@@ -227,7 +227,7 @@ CI also runs the storage regression tests against both files and a disposable Po
 
 Kugg's own test suite exercises Enterprise, Dark Factory and a custom board with scripted workers on local servers. It checks recovery, duplicate and late reports, step routing and recorded costs. No agent CLI, provider or real pull request is involved. The default schedule uses seed 20261214. To explore ten consecutive seeds after a Release build, run
 
-    KUGG_RESILIENCE_SEED=1 KUGG_RESILIENCE_ROUNDS=10 dotnet test --solution Kugg.slnx -c Release --no-build -- --filter-class Kugg.Tests.FactoryResilienceTests
+    KUGG_RESILIENCE_SEED=1 KUGG_RESILIENCE_ROUNDS=10 dotnet test --solution Kugg.slnx -c Release --no-build -- --filter-class Kugg.Tests.FactoryResilienceTests --filter-class Kugg.Tests.EnterpriseBranchTests
 
 Use the seed printed on failure and one round to replay the generated choices. The seed controls the scenario, while the operating system schedules competing requests. The round limit is 100. The separate storage outage cases run with `RunnerQueueTests` in the full suite.
 

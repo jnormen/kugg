@@ -149,6 +149,12 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(last.Locator(":scope > summary")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("v");
         await Expect(diff.Locator("[data-progress]")).ToHaveTextAsync("1 of 2 viewed");
+        await Expect(diff.Locator("[data-next-unviewed]")).ToBeEnabledAsync(new() { Timeout = 1000 });
+        await diff.Locator("[data-next-unviewed]").ClickAsync();
+        await Expect(diff.Locator(".dfile summary").First).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("v");
+        await Expect(diff.Locator("[data-next-unviewed]")).ToBeDisabledAsync();
+        await page.Keyboard.PressAsync("j");
         await page.Keyboard.PressAsync("k");
         await Expect(diff.Locator(".dfile summary").First).ToBeFocusedAsync();
         await diff.Locator("[data-review-line]").First.ClickAsync();
@@ -164,6 +170,14 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await diff.Locator("[data-note-delete]").First.FocusAsync();
         await page.Keyboard.PressAsync("n");
         await Expect(second).ToBeFocusedAsync(new() { Timeout = 1200 });
+        await diff.Locator("[data-drafts]").ClickAsync();
+        var preview = diff.Locator("[data-review-preview]");
+        await Expect(preview).ToContainTextAsync("Check this separately");
+        await Expect(preview).ToContainTextAsync("Verify the change");
+        await Expect(preview).ToContainTextAsync("line ");
+        await Expect(preview).ToContainTextAsync("Nothing is sent");
+        Assert.True(await preview.EvaluateAsync<bool>("el=>el.querySelector('strong').getBoundingClientRect().top>=el.closest('.changes').querySelector('.chg-bar').getBoundingClientRect().bottom"));
+        await diff.Locator("[data-drafts]").ClickAsync();
         Assert.True(await diff.EvaluateAsync<bool>("el=>el.scrollWidth <= el.clientWidth+1"));
         Assert.True(await page.EvaluateAsync<bool>("""
             () => {
@@ -216,6 +230,10 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
           }
           """);
         Assert.Contains("tiny", comparison);
+        Assert.DoesNotContain("Previous attempt", await page.EvaluateAsync<string>("""
+            () => interruptedNoteHtml({steps:[{step:'a',workspaceRun:{stepId:'x',visit:4,workspace:'y'}},{step:'b'}]},
+              {step:'a',workspaceRun:{stepId:'x',visit:4,workspace:'y'}})
+            """));
         Assert.Contains("large", comparison);
         Assert.Contains("timeout", comparison);
         Assert.DoesNotContain("stale", comparison);
@@ -280,6 +298,12 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
             }
             """);
         Assert.Contains("Cache share unknown", overview);
+        Assert.Equal("Read (5s) → Decide", await page.EvaluateAsync<string>("""
+            () => phaseSummary({phases:['Read','Decide'],phaseStartedMs:[120,5120]})
+            """));
+        Assert.Equal("Read → Decide", await page.EvaluateAsync<string>("""
+            () => phaseSummary({phases:['Read','Decide'],phaseStartedMs:[5120,120]})
+            """));
         var prices = await page.EvaluateAsync<string[]>("""
           () => {
             const job=allJobs().find(e=>e.job.steps?.length).job
@@ -305,7 +329,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync(390);
         var page = await context.NewPageAsync();
         await page.RouteAsync("**/api/agents?*", r => r.FulfillAsync(new() { Json = new {
-            personal = new[] { new { clis = new[] { "local-tool" } } }, clis = new[] { "unavailable" } } }));
+            personal = new[] { new { name = "My laptop", clis = new[] { "local-tool" } } }, clis = new[] { "unavailable" } } }));
         await page.RouteAsync("**/api/workspaces", r => r.FulfillAsync(new() { Json = new[] {
             new { id = "demo-workspace", name = "Demo", activity = new[] { new { action = "Board published", target = "Visible", at = "2026-01-02" } } },
             new { id = "elsewhere", name = "Outside", activity = new[] { new { action = "Board published", target = "Hidden", at = "2026-01-02" } } }
@@ -326,9 +350,11 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(cli).ToHaveValueAsync("");
         await Expect(cli).Not.ToContainTextAsync("unavailable");
         await cli.SelectOptionAsync("local-tool");
+        await Expect(form.Locator("[data-start-help]")).ToContainTextAsync("My laptop", new() { Timeout = 1200 });
         await form.Locator("textarea").FillAsync("Assisted start");
         await form.Locator("[type=submit]").ClickAsync();
         await Expect(form).ToContainTextAsync("Start requested");
+        await Expect(form.Locator("[data-start-help]")).Not.ToContainTextAsync("My laptop");
         Assert.Contains("\"tool\":\"local-tool\"", submitted);
         await Expect(cli).ToHaveValueAsync("");
         await page.Keyboard.PressAsync("Control+k");
@@ -357,6 +383,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         var hint = form.Locator("[data-start-help]");
         await Expect(hint).ToContainTextAsync("No personal CLI", new() { Timeout = 1500 });
         await Expect(form.Locator("[type=submit]")).ToBeEnabledAsync();
+        await Expect(hint.Locator("a")).ToHaveAttributeAsync("href", "/?workspace=demo-workspace#view-health", new() { Timeout = 1200 });
         await BrowserLayout.CheckAsync(page, "Manual takeover");
         var actual = await page.EvaluateAsync<string[]>("""
           async () => {
@@ -406,6 +433,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         Assert.DoesNotContain("77777", report);
         Assert.Contains("Latest attempt failed to connect", report);
         Assert.Contains("Requested test-model", report);
+        Assert.Contains("No runner currently reports", report);
         Assert.Contains("member", report);
         await BrowserLayout.CheckAsync(page, "Health timings");
     }
@@ -522,6 +550,13 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         Assert.Contains("$7.5000", text);
         Assert.Contains("1 of 4", text);
         Assert.Contains("$8.0000", text);
+        var extra = await page.EvaluateAsync<string>("""
+            () => priceScenario([{tool:'one',models:['x'],tokensReported:false,durationMs:null}],
+                'one','x',[2,10,1,3],4,{hours:2,rate:3,searches:10,perThousand:5})
+            """);
+        Assert.Contains("$6.0000 reserved infrastructure", extra);
+        Assert.Contains("$0.0500 searches", extra);
+        Assert.Contains("0 of 1", extra);
         await page.EvaluateAsync("""
             () => document.body.insertAdjacentHTML('beforeend',spendingDetail([],[
               {tool:'one',models:['x'],tokensReported:true,inputTokens:1000000,outputTokens:500000,
@@ -534,6 +569,13 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         foreach (var value in new[] { "2", "10", "1", "3", "4" }) await fields[n++].FillAsync(value);
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Estimate" }).ClickAsync();
         await Expect(dialog.Locator("output")).ToContainTextAsync("$7.5000");
+        await dialog.Locator("summary").ClickAsync();
+        await dialog.Locator("[name=hours]").FillAsync("2");
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Estimate" }).ClickAsync();
+        await Expect(dialog.Locator("output")).ToContainTextAsync("both quantity and rate");
+        await dialog.Locator("[name=rate]").FillAsync("0");
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Estimate" }).ClickAsync();
+        await Expect(dialog.Locator("output")).ToContainTextAsync("$0.0000 reserved infrastructure");
         await fields[0].FillAsync("0");
         await Expect(dialog.Locator("output")).ToBeEmptyAsync();
         await page.Keyboard.PressAsync("Escape");

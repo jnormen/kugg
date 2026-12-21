@@ -68,9 +68,12 @@ internal static class GitHubChecks
             }
             results.Add(new(key, observed ?? app, state ?? "missing"));
         }
-        var outcome = results.Any(r => r.State is "failure" or "error" or "cancelled" or "timed_out" or "action_required")
-            ? "FAILED" : results.Any(r => r.State is not ("pending" or "missing" or "success"))
-            ? "UNKNOWN" : results.All(r => r.State == "success") ? "PASSED" : "PENDING";
+        // A technical interruption provides no verdict on the change. Never request a repair
+        // while any required check is indeterminate or the full results are still pending.
+        var unknown = results.FirstOrDefault(r => r.State is not ("failure" or "pending" or "missing" or "success"));
+        if (unknown != null) return new(revision, "UNKNOWN", results, $"Verify {unknown.Name} ({unknown.State}) before retrying.");
+        var outcome = results.Any(r => r.State is "pending" or "missing") ? "PENDING"
+            : results.Any(r => r.State == "failure") ? "FAILED" : "PASSED";
         return new(revision, outcome, results);
     }
 

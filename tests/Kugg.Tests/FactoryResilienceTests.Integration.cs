@@ -11,11 +11,11 @@ public sealed partial class FactoryResilienceTests
     // Five real branches and the templates' HTTP assignments. Script the agent decisions
     // and use the local target checkout in place of a hosted PR provider.
     [Theory]
-    [InlineData("dark-factory", false)]
-    [InlineData("dark-factory", true)]
-    [InlineData("enterprise", false)]
-    [InlineData("enterprise", true)]
-    public async Task FiveBranchesShareOneTarget(string template, bool conflicts)
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task FiveBranchesShareOneTarget(bool conflicts) => CheckBranches("dark-factory", conflicts);
+
+    internal static async Task CheckBranches(string template, bool conflicts)
     {
         using var sample = await SampleRepository.FromTemplateAsync(template, template == "enterprise" ? "orchestrator" : template);
         await using var server = await McpDashboard.StartAsync(sample.Repo, runnerLease: LeaseDuration);
@@ -139,11 +139,17 @@ public sealed partial class FactoryResilienceTests
             await Run(tree, "commit -m add");
         }
 
+        private async Task<(string Source, string Target)> Revisions(string id)
+        {
+            var pair = (await Run(Tree(id), "rev-parse HEAD main")).Split('\n', StringSplitOptions.TrimEntries);
+            Assert.Equal(2, pair.Length);
+            return (pair[0], pair[1]);
+        }
+
         public async Task<string> Approve(string id)
         {
             var tree = Tree(id);
-            var target = await Run(tree, "rev-parse main");
-            var source = await Run(tree, "rev-parse HEAD");
+            var (source, target) = await Revisions(id);
             var check = await _git.RunAsync(tree, $"merge-tree --write-tree {target} {source}", TestContext.Current.CancellationToken);
             Assert.True(check.ExitCode is 0 or 1, check.Combined);
             if (!check.Succeeded) return "CONFLICT";
@@ -155,7 +161,9 @@ public sealed partial class FactoryResilienceTests
         public async Task<string> UpdateIfNeeded(string id)
         {
             var tree = Tree(id);
-            if (await Run(tree, "merge-base HEAD main") == await Run(tree, "rev-parse main")) return "PASS";
+            var current = await _git.RunAsync(tree, "merge-base --is-ancestor main HEAD", TestContext.Current.CancellationToken);
+            Assert.True(current.ExitCode is 0 or 1, current.Combined);
+            if (current.Succeeded) return "PASS";
             var check = await _git.RunAsync(tree, "merge-tree --write-tree main HEAD", TestContext.Current.CancellationToken);
             Assert.True(check.ExitCode is 0 or 1, check.Combined);
             var outcome = check.Succeeded ? await Refresh(id) : await Resolve(id);
@@ -177,8 +185,9 @@ public sealed partial class FactoryResilienceTests
         public async Task<string> Deliver(string id)
         {
             var (source, target) = _approved[id];
-            Assert.Equal(source, await Run(Tree(id), "rev-parse HEAD"));
-            if (target != await Run(sample.Repo, "rev-parse main"))
+            var current = await Revisions(id);
+            Assert.Equal(source, current.Source);
+            if (target != current.Target)
             {
                 var check = await _git.RunAsync(sample.Repo, $"merge-tree --write-tree main {source}", TestContext.Current.CancellationToken);
                 Assert.True(check.ExitCode is 0 or 1, check.Combined);
@@ -215,7 +224,17 @@ public sealed partial class FactoryResilienceTests
             Assert.Equal(cards.Where(c => c.Stage == "merged").Select(c => c.Id).Order(), files);
             Assert.Equal(Finished - cards.Count(c => c.Stage == Stage.NeedsHuman),
                 int.Parse(await Run(sample.Repo, "rev-list --first-parent --count --merges main")));
-            foreach (var card in cards) Assert.Empty(await Run(Tree(card.Id), "status --porcelain"));
+            var statuses = await Task.WhenAll(cards.Select(card => Run(Tree(card.Id), "status --porcelain")));
+            Assert.All(statuses, status => Assert.Empty(status));
         }
     }
+}
+
+// Separate checkouts and servers let xUnit schedule both templates within its normal worker limit.
+public sealed class EnterpriseBranchTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task FiveBranchesShareOneTarget(bool conflicts) => FactoryResilienceTests.CheckBranches("enterprise", conflicts);
 }

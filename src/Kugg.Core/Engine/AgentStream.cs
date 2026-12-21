@@ -100,8 +100,15 @@ public abstract class AgentStream
             !text.Any(char.IsControl) && text[prefix.Length..].Trim() is { Length: > 0 } phase &&
             run.Phases.LastOrDefault() != phase)
         {
-            if (run.Phases.Count == 20) run.Phases.RemoveAt(0);
+            while (run.PhaseStartedMs.Count < run.Phases.Count) run.PhaseStartedMs.Add(null);
+            if (run.Phases.Count == 20)
+            {
+                run.Phases.RemoveAt(0);
+                run.PhaseStartedMs.RemoveAt(0);
+            }
             run.Phases.Add(phase);
+            run.PhaseStartedMs.Add(run.LastEventAt is { } time && time >= run.Started
+                ? (long)(time - run.Started).TotalMilliseconds : null);
         }
         return $"💬 {Short(text)}";
     }

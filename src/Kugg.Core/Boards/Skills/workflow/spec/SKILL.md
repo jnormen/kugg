@@ -19,7 +19,7 @@ For code changes, use the AI-native code guideline when assigned to identify the
 - Existing code and conventions adjacent to the change.
 
 ## Write `{{job_dir}}/spec.md`
-Include:
+For a complete agreement with an assigned short format, use that format and retain the scope and verification rules. Otherwise include the following.
 1. **Goal** — 2–4 sentences on the desired behaviour and scope boundary.
 2. **Non-goals** — what must stay untouched.
 3. **Acceptance criteria** (`AC-1`, `AC-2`, …) — each testable, stating how to verify it (unit test, integration test, command, or inspection).

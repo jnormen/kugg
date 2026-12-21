@@ -507,7 +507,7 @@ const boardLitOnly = (job, repo) => !!boardFocus && boardLit(job, repo)
 function clearBoardFilter() { boardFocus=null; render() }
 
 // A what-if calculation over the current selection. Never write these rates to the card or budget.
-function priceScenario(runs,tool,model,rates,hourly) {
+function priceScenario(runs,tool,model,rates,hourly,extra={}) {
   const group = runs.filter(r=>r.tool===tool && r.models?.length===1 && r.models[0]===model)
   const keys = ['inputTokens','outputTokens','cacheReadTokens','cacheWriteTokens']
   const priced = group.filter(r=>usdOf(r)==null && r.estimatedCostUsd==null && r.tokensReported &&
@@ -515,9 +515,13 @@ function priceScenario(runs,tool,model,rates,hourly) {
   const estimate = priced.reduce((sum,r)=>sum+keys.reduce((cost,key,i)=>cost+r[key]*rates[i],0),0)/1e6
   const timed = group.filter(r=>Number.isFinite(r.durationMs) && r.durationMs>=0)
   const runtime = timed.reduce((sum,r)=>sum+r.durationMs,0)*hourly/3600000
-  return (priced.length?'$'+estimate.toFixed(4):'—')+' estimated tokens · '+priced.length+' of '+group.length+
-    ' attempts without a price and with complete usage. '+(timed.length?'$'+runtime.toFixed(4):'—')+
-    ' runner time · '+timed.length+' timed attempts including concurrent work.'
+  const parts=[(priced.length?'$'+estimate.toFixed(4):'—')+' estimated token cost · '+priced.length+' of '+group.length+
+    ' attempts without a price and with complete usage.',(timed.length?'$'+runtime.toFixed(4):'—')+
+    ' runner time · '+timed.length+' timed attempts including concurrent work.']
+  const known=n=>Number.isFinite(n) && n>=0
+  if(known(extra.hours) && known(extra.rate)) parts.push('$'+(extra.hours*extra.rate).toFixed(4)+' reserved infrastructure (alternative to runner time).')
+  if(known(extra.searches) && known(extra.perThousand)) parts.push('$'+(extra.searches*extra.perThousand/1000).toFixed(4)+' searches.')
+  return parts.join('\n')
 }
 let scenarioRuns = []
 document.addEventListener('click',e=>{
@@ -531,15 +535,28 @@ document.addEventListener('click',e=>{
     '<label>CLI and model<select>'+choices.map((key,i)=>'<option value="'+i+'">'+esc(JSON.parse(key).join(' / '))+'</option>').join('')+'</select></label>'+
     '<p>USD per million tokens</p>'+['Input','Output','Cache read','Cache write','Runner USD per attempt hour'].map(label=>
       '<label>'+label+'<input type="number" step="any" min="0" max="1000000" required></label>').join('')+
+    '<details><summary>Reserved time and searches</summary><p>Enter measured quantities for this period. Include idle time only if billed. Each estimate stands alone.</p>'+
+    [['hours','Reserved hours'],['rate','USD per reserved hour'],['searches','Billed searches'],['perThousand','USD per 1,000 searches']].map(([key,label])=>
+      '<label>'+label+'<input name="'+key+'" type="number" step="'+(key==='searches'?'1':'any')+'" min="0" max="1000000000"></label>').join('')+'</details>'+
     '<output aria-live="polite"></output><button class="btn">Estimate</button> <button class="btn" type="button">Close</button></form>'
   const form = dialog.querySelector('form')
   form.onsubmit = event=>{
     event.preventDefault()
     const pair = JSON.parse(choices[form.querySelector('select').value])
     const rates = [...form.querySelectorAll('input')].map(field=>field.valueAsNumber)
-    form.querySelector('output').textContent = priceScenario(runs,...pair,rates,rates[4])
+    const extra=Object.fromEntries([...form.querySelectorAll('details input')].map(field=>[field.name,field.valueAsNumber]))
+    if(Number.isFinite(extra.hours)!==Number.isFinite(extra.rate) || Number.isFinite(extra.searches)!==Number.isFinite(extra.perThousand)) {
+      form.querySelector('details').open=true
+      form.querySelector('output').textContent='Enter both quantity and rate for each option or clear both fields.'
+      return
+    }
+    form.querySelector('output').textContent = priceScenario(runs,...pair,rates,rates[4],extra)
   }
   form.oninput = ()=>form.querySelector('output').textContent=''
+  form.querySelector('select').onchange=()=>{
+    for(const field of form.querySelectorAll('input')) field.value=''
+    form.querySelector('output').textContent=''
+  }
   form.querySelector('[type=button]').onclick = ()=>dialog.close()
   dialog.onclose = ()=>dialog.remove()
   document.body.append(dialog)
@@ -1698,6 +1715,12 @@ function offerBoards() {
 // or deferred until a step requires one. Hide the picker if all steps run without Git.
 function updateStartLabel() {
   const form=$('composer'), cli=form.elements.tool
+  if(!cli.hidden) {
+    const machines=cli.selectedOptions[0]?.dataset.machines
+    form.querySelector('[data-start-help]').textContent=cli.value
+      ? 'Reported by '+(machines || 'a personal runner')+'. Model access is checked at run time.'
+      : 'Choose a personal CLI to request a start, or create a card for later.'
+  }
   form.querySelector('[type=submit]').innerHTML=cli.value?buttonLabel('plus','Create & start'):buttonLabel('plus','Create card')
 }
 
@@ -1711,18 +1734,28 @@ async function startChoices(board) {
   updateStartLabel()
   help.textContent=DEMO_MODE?'Demo · read only':board?'Create a card for later or start from your CLI.':'Choose a board to see how to start.'
   if(!board?.teamId || DEMO_MODE) return
+  function setup(message) {
+    const link=document.createElement('a')
+    link.href=workspaceLink(board.teamId,'health')
+    link.textContent='Check Health'
+    help.replaceChildren(message+' ',link)
+  }
   help.textContent='Checking personal CLIs…'
   try {
     const response=await fetch('/api/agents?workspace='+encodeURIComponent(board.teamId)+'&setup=false',{cache:'no-store'})
     if(!response.ok) throw Error()
     const {personal}=await response.json()
     if(ticket!==discovery) return
-    for(const id of new Set(personal.flatMap(machine=>machine.clis))) cli.add(new Option('Start with '+id,id))
+    for(const id of new Set(personal.flatMap(machine=>machine.clis))) {
+      const option=new Option('Start with '+id,id)
+      option.dataset.machines=personal.filter(m=>m.clis.includes(id)).map(m=>m.name).filter(Boolean).join(', ')
+      cli.add(option)
+    }
     cli.hidden=cli.options.length===1
-    help.textContent=cli.hidden?'No personal CLI online. Create a card now and start it later from your CLI.':
-      'Choose a personal CLI to request a start, or create a card for later.'
+    if(cli.hidden) setup('No personal CLI online. Create a card now and start it later from your CLI.')
+    else updateStartLabel()
   } catch {
-    if(ticket===discovery) help.textContent='Could not check personal CLIs. Create a card for later or check Health.'
+    if(ticket===discovery) setup('Could not check personal CLIs. You can still create a card for later.')
   }
 }
 

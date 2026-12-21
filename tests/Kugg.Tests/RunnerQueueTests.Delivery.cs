@@ -314,6 +314,7 @@ public sealed partial class RunnerQueueTests
         });
         state.Title = "Survey";
         state.Log("Runner reached the ridge");
+        state.Steps.Add(new StepRun { Step = "code", AttemptId = Guid.NewGuid(), Phases = ["Survey", "Check"], PhaseStartedMs = [20, 850] });
         var report = new RunnerCall(Assignment: taken.Assignment, LeaseId: taken.LeaseId,
             State: state, Results: [new("code", "completed", "Surveyed")]);
         Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "pulse", report)).Status);
@@ -321,6 +322,7 @@ public sealed partial class RunnerQueueTests
         var saved = await UntilAsync(sample, card, job => job.Ended != null);
         Assert.Equal(12m, saved.Progress.CostLimit);
         Assert.Equal("Survey", saved.Title);
+        Assert.Equal(new long?[] {20, 850}, Assert.Single(saved.Steps).PhaseStartedMs);
         Assert.Single(saved.Events, entry => entry.Text == "Owner updated the limit");
         Assert.Single(saved.Events, entry => entry.Text == "Runner reached the ridge");
     }

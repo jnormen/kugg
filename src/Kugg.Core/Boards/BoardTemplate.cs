@@ -24,7 +24,7 @@ internal static class BoardTemplate
         var bugs = editions["bug-factory"];
         var github = editions["github-factory"];
         foreach (var (path, text) in Linked["bug-factory"])
-            if (path is "columns/diagnose.yaml" or "instructions/verify.md"
+            if (path == "columns/diagnose.yaml"
                 || path.StartsWith("card-types/", StringComparison.Ordinal))
                 bugs.Add(path, text);
 
@@ -65,6 +65,12 @@ internal static class BoardTemplate
         const string reviewPath = "steps/review.yaml";
         var review = BoardDefinition.Parse<StepDefinition>(Default, reviewPath, dark[reviewPath]);
         review.Inputs.Remove("result:Build evidence");
+        // This edition has no CI action. Never send a pending check back to a publishing agent.
+        var wait = review.Routes.Single(r => r.Outcome == "CI_PENDING");
+        wait.Outcome = "WAITING";
+        wait.To = review.Id;
+        wait.When = "A verified required human review is pending or required checks are still running.";
+        wait.DelaySeconds = 900;
         dark[reviewPath] = BoardYamlWriter.Step(review);
 
         // Standalone specialists classify at their own intake. In Enterprise the same

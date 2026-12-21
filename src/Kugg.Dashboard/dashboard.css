@@ -751,6 +751,10 @@ body.open .drawer { visibility: visible; opacity: 1; transform: none; }
 .chg-bar code {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:22ch}
 .chg-bar [data-progress] {margin-left:auto;font-variant-numeric:tabular-nums}
 .chg-bar [data-drafts]:empty {display:none}
+.changes [data-review-preview] {padding-block:14px;border-bottom:1px solid var(--line);line-height:1.55}
+.changes [data-review-preview] pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:28dvh;overflow:auto;font:inherit}
+.request-label [data-start-help] {overflow-wrap:anywhere}
+.request-label [data-start-help] a {color:var(--accent)}
 .chg-layout {display:grid;grid-template-columns: minmax(214px,24%) minmax(0,1fr);gap:20px}
 .chg-content {min-width:0}
 .chg-files {position:sticky;top:66px;align-self:start;max-height:62dvh;overflow:auto;padding-right:14px;border-right:1px solid var(--line)}
@@ -1854,7 +1858,8 @@ body:not(.rail-wide) #quick-open kbd {display:none}
 .price-scenario::backdrop {background:#0007}
 .price-scenario label {display:flex;align-items:center;justify-content:space-between;margin:9px 0;gap:8px}
 .price-scenario :is(input,select) {max-width:52%;background:var(--sunken);color:inherit;border:1px solid var(--line);border-radius:6px;padding:7px}
-.price-scenario output {display:block;margin:16px 0}
+.price-scenario summary {cursor:pointer;color:var(--accent)}
+.price-scenario output {display:block;margin:16px 0;white-space:pre-line;line-height:1.55}
 
 [data-job-state] {display:grid;grid-template-columns:max-content 1fr;gap:8px 20px;margin:0 0 24px;padding-bottom:18px;border-bottom:1px solid var(--line)}
 [data-job-state] dt,.factory-health small {color:var(--muted)}

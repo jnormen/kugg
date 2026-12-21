@@ -4,6 +4,26 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Standalone acceptance inherited Enterprise checks
+
+The first CI run expected a separate Enterprise mutation step. Inspecting the installed prompts exposed a real overlap. Standalone Bug Factory asked acceptance to run mutations even when the owner had disabled that step. Keep the two assignments separate and check both prompts and the unmeasured route.
+
+## An interrupted attempt could show an unrelated comparison
+
+An attempt missing from the current history produced an index of -1. Slicing there included later entries. Only compare with earlier attempts when the selected attempt is present in the same visit.
+
+## Technical CI failures could request a code repair
+
+Routing failed checks to Build exposed an ambiguity. Cancelled and timed-out checks had the same outcome as a failing test. Require a conclusive failure and complete results before automatic diagnosis. Keep indeterminate results with the owner.
+
+## Mobile review notes hid behind the toolbar
+
+The draft preview scrolled to its nearest edge under the sticky controls. The 390 px check showed only the copy button. Reveal the review area from the top and check the heading against the actual toolbar at both widths.
+
+## The Enterprise guide still sent users to Text edit
+
+The installed template uses one intake and a shared builder. The shorter handbook still pointed at retired steps. Check the visible guide alongside the installed route and retain the distinction from standalone Dark Factory.
+
 ## Provider responses could confirm comments on the wrong issue
 
 A successful HTTP response was enough to mark feedback sent. Test replies for another issue exposed the gap. Verify the returned issue and comment ID before confirming delivery. Keep uncertain receipts pending so retries cannot post twice.

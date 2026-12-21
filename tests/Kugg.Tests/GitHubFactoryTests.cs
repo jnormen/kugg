@@ -39,6 +39,34 @@ public sealed class GitHubFactoryTests : IDisposable
     }
 
     [Fact]
+    public void OnlyOneAutomaticRepairBeforeAnOwnerDecision()
+    {
+        BoardInstaller.Create(_repo, "orchard", "github-factory");
+        var board = BoardDefinition.Load(BoardFolders.DirectoryFor(_repo, "orchard"));
+        Check(true, "FAILED", 1, "build");
+        Check(true, "FAILED", 2, Stage.NeedsHuman);
+        Check(false, "FAILED", 1, Stage.NeedsHuman);
+        Check(true, "UNKNOWN", 1, Stage.NeedsHuman);
+        Check(true, "PENDING", 2, "pr");
+
+        void Check(bool auto, string outcome, int builds, string expected)
+        {
+            var card = new Card { Id = "001", Title = "Summary", Base = "main", Branch = "topic",
+                Workflow = new() { Workspace = board.Board.Id }, AutoBuild = auto, QualityEvents = [] };
+            var scope = new RouteScope(board, board.Board.Id, new HashSet<string>());
+            for (int i = 0; i < builds; i++)
+                Workflow.FollowRoute(card, scope, board.Steps["build"], new("PASS", "checked"));
+            Workflow.FollowRoute(card, scope, board.Steps["pr"], new(outcome, "check evidence"));
+            Assert.Equal(expected, card.Stage);
+            if (expected == Stage.NeedsHuman)
+            {
+                Assert.Equal(outcome == "FAILED" ? "build" : "pr", card.Progress.Destination);
+                Assert.Contains("check evidence", card.Note);
+            }
+        }
+    }
+
+    [Fact]
     public void OneBuilderAndOneIndependentReviewPerRevisionEvenWithFrontendAndRework()
     {
         File.WriteAllText(Path.Combine(_repo, "package.json"), """{ "dependencies": { "react": "19.0.0" } }""");
@@ -48,16 +76,16 @@ public sealed class GitHubFactoryTests : IDisposable
         var steps = board.Steps;
         Assert.Equal("origin", steps["build"].Publication);
         Assert.Equal("github-open-checked-change", steps["pr"].Agents.Single().Action);
-        foreach (var state in new[] { "UNKNOWN", "FAILED" })
-        {
-            var route = steps["pr"].Routes.Single(r => r.Outcome == state);
-            Assert.Equal("always", route.Approval?.Mode);
-            Assert.Equal("pr", route.To);
-        }
+        var unknown = steps["pr"].Routes.Single(r => r.Outcome == "UNKNOWN");
+        Assert.Equal("always", unknown.Approval?.Mode);
+        Assert.Equal("pr", unknown.To);
+        Assert.Equal("pr", steps["review"].Routes.Single(r => r.Outcome == "CI_PENDING").To);
+        Assert.DoesNotContain(steps["review"].Routes, r => r.Outcome == "WAITING");
+        Assert.Equal(2, steps["build"].AskAfterVisits);
         Assert.Equal("github-merge-change", steps["merge"].Agents.Single().Action);
         Assert.Equal(["result:Pull request", "result:Decision", "result:Build evidence"], steps["merge"].Inputs);
         var card = new Card { Id = "001", Title = "Summary", Base = "main", Branch = "topic",
-            Workflow = new() { Workspace = board.Board.Id }, Stage = board.EntryStep("mcp"), AutoBuild = true };
+            Workflow = new() { Workspace = board.Board.Id }, Stage = board.EntryStep("mcp"), AutoBuild = true, QualityEvents = [] };
         var calls = 0;
         void Follow(string id, string outcome)
         {
@@ -70,11 +98,18 @@ public sealed class GitHubFactoryTests : IDisposable
             Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), step, decision);
         }
         Follow("spec", "READY_TO_BUILD");
+        Follow("build", "PASS");
+        Follow("pr", "FAILED");
         Follow("build", "FAIL");
+        void ResumeBuild()
+        {
+            Assert.Equal(Stage.NeedsHuman, card.Stage);
+            Assert.Equal("build", card.Progress.Destination);
+            Workflow.Enter(card, board, board.Board.Id, card.Progress.Destination!);
+        }
+        ResumeBuild();
         Follow("build", "ASK");
-        Assert.Equal(Stage.NeedsHuman, card.Stage);
-        Assert.Equal("build", card.Progress.Destination);
-        Workflow.Enter(card, board, board.Board.Id, card.Progress.Destination!);
+        ResumeBuild();
         foreach (var verdict in new[] { "CHANGES", "PASS" })
         {
             Follow("build", "PASS");
@@ -82,7 +117,15 @@ public sealed class GitHubFactoryTests : IDisposable
             Assert.True(card.Progress.NotBefore > DateTimeOffset.UtcNow);
             Follow("pr", "PASSED");
             Assert.Null(card.Progress.NotBefore);
+            if (verdict == "PASS")
+            {
+                Follow("review", "CI_PENDING");
+                Assert.True(card.Progress.NotBefore > DateTimeOffset.UtcNow);
+                Follow("pr", "PENDING");
+                Follow("pr", "PASSED");
+            }
             Follow("review", verdict);
+            if (verdict == "CHANGES") ResumeBuild();
         }
         Follow("merge", "completed");
         Assert.Equal("github-checks", steps["watch"].Agents.Single().Action);
@@ -99,6 +142,6 @@ public sealed class GitHubFactoryTests : IDisposable
         }
         Follow("watch", "PASSED");
         Assert.Equal("merged", card.Stage);
-        Assert.Equal(7, calls);
+        Assert.Equal(9, calls);
     }
 }

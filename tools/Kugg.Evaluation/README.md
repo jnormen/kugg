@@ -14,7 +14,7 @@ dotnet run --project tools/Kugg.Evaluation -c Release -- --cases all --template 
 
 The fixture starts with a failing recovery test. The candidate must pass the same test. A separate probe checks what happens to a batch at second 60. The offline run then supplies scripted decisions, checks the receipt index and verifies routing. A scripted success tells you nothing about a model's ability to find a defect.
 
-On healthy Acceptance and Verify cases, the harness checks the selected outcome, destination and cited revision. The recovery fixtures carry elevated risk, so only `SYSTEMS` (systems review) or `PASS` (full review) can succeed. `ROUTINE` is available for ordinary work in the separate local card flow. A planted defect still requires `CHANGES`.
+On healthy Acceptance and Verify cases, the harness checks the selected outcome, destination and cited revision. Enterprise Verify accepts `PASS` for the shared full review. Standalone Dark Factory also accepts `SYSTEMS` for systems review on the elevated-risk recovery fixtures. `ROUTINE` is available for ordinary work in the separate local card flow. A planted defect still requires `CHANGES`.
 
 ## Run a live pair manually
 

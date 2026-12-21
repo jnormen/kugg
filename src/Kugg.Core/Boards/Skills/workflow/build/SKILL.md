@@ -36,6 +36,8 @@ For code changes, use the AI-native code guideline when assigned to keep the rul
 State the behaviour change once.
 ## Findings handled
 Link findings to corrections or identify a first build.
+Use the assigned evidence format once in place of the default acceptance section below when supplied.
+
 ## Acceptance criteria
 For each AC give the command or inspection, observation and passed, failed or unverified status.
 ## Test run

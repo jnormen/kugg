@@ -56,17 +56,20 @@ public sealed class GitHubChangeTests
     public async Task RequiredChecksNeverCreditMissingTruncatedOrForeignResults()
     {
         var profile = JsonElement.Parse("""{"contexts":["build"],"checks":[{"context":"build","app_id":7}]}""");
-        async Task<string> Verdict(int provider, string status, int count = 1)
+        async Task<string> Verdict(int provider, string status, int count = 1, string conclusion = "success")
         {
             var result = await GitHubChecks.ReadAsync("acme/demo", Head, profile, path =>
                 Task.FromResult(path.Contains("/check-runs")
                     ? JsonSerializer.Serialize(new { total_count = count, check_runs = new[] {
-                        new { head_sha = Head, app = new { id = provider }, name = "build", status, conclusion = "success" }
+                        new { head_sha = Head, app = new { id = provider }, name = "build", status, conclusion }
                     }})
                     : JsonSerializer.Serialize(new { sha = Head, total_count = 0, statuses = Array.Empty<string>() })));
             return result.Outcome;
         }
         Assert.Equal("PASSED", await Verdict(7, "completed"));
+        Assert.Equal("FAILED", await Verdict(7, "completed", conclusion: "failure"));
+        foreach (var technical in new[] { "timed_out", "cancelled", "action_required", "error" })
+            Assert.Equal("UNKNOWN", await Verdict(7, "completed", conclusion: technical));
         Assert.Equal("UNKNOWN", await Verdict(7, "completed", 2));
         Assert.Equal("UNKNOWN", await Verdict(5, "completed"));
         Assert.Equal("PENDING", await Verdict(7, "in_progress"));

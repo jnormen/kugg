@@ -44,7 +44,7 @@ public sealed partial class FactoryResilienceTests
         {
             path.AddRange([new(intake, "intake", "BUG"),
                 new(bug, "diagnose", "CONFIRMED"), new(bug, "fix", "completed"),
-                new(bug, "checks", "HIGH_RISK"), new(bug, "mutation", "PASS"), new(bug, "verify", verdict),
+                new(bug, "verify", verdict),
                 new(dark, "pr", "completed"), new(dark, "review", "CHANGES"), new(dark, "build", "PASS"),
                 new(dark, "pr", "completed"), new(dark, "review", "PASS"), new(dark, "merge", "MERGED")]);
             return path;
@@ -69,7 +69,6 @@ public sealed partial class FactoryResilienceTests
     [InlineData("dark-factory", "PASS")]
     [InlineData("dark-factory", "ROUTINE")]
     [InlineData("enterprise", "PASS")]
-    [InlineData("enterprise", "SYSTEMS")]
     [InlineData("custom", "PASS")]
     public async Task ReassignmentDuringRestartCannotReviveAnOldReport(string template, string verdict)
     {
