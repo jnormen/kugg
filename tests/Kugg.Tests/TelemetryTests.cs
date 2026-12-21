@@ -791,6 +791,19 @@ public sealed partial class TelemetryTests : IDisposable
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("--strict-mcp-config --tools Bash,Read")]
+    public void Arguments_DeniesClaudeToolsThatOutliveTheRunOrLeaveItsWorktree_When_ToolsAreAllOrLean(string toolArguments)
+    {
+        // Act
+        var sut = AgentCli.Arguments("claude", "do it", "usage.json", toolArguments);
+
+        // Assert
+        Assert.Contains(" --disallowedTools CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,EnterWorktree,ExitWorktree", sut);
+        Assert.EndsWith(toolArguments, sut);
+    }
+
+    [Theory]
     [InlineData("automatic", true)]
     [InlineData("AUTO", true)]
     [InlineData("opus", false)]

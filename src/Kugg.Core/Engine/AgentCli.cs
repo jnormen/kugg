@@ -119,6 +119,11 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
     /// has not written its file), subagents, and everything that comes from an MCP server.</summary>
     public const string ClaudeTools = "Bash,Read,Edit,Write,Glob,Grep,WebFetch,WebSearch";
 
+    /// <summary>Claude tools denied in every session, all or lean. Scheduling and remote triggers act
+    /// after the run has ended, and a worktree switch moves the edits out of the card's worktree.
+    /// Print mode already leaves out the question and plan-mode tools.</summary>
+    public const string ClaudeDeniedTools = "CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,EnterWorktree,ExitWorktree";
+
     /// <summary>How long the CLI gets to advertise its capabilities.</summary>
     private static readonly TimeSpan HelpTimeout = TimeSpan.FromSeconds(15);
 
@@ -515,7 +520,7 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         var quoted = $"\"{instruction}\"";
         return tool switch
         {
-            "claude" => $"-p {quoted} --permission-mode bypassPermissions{modelOption}{effortOption} --output-format stream-json --verbose {leanArguments}".TrimEnd(),
+            "claude" => $"-p {quoted} --permission-mode bypassPermissions --disallowedTools {ClaudeDeniedTools}{modelOption}{effortOption} --output-format stream-json --verbose {leanArguments}".TrimEnd(),
             "codex" => $"exec --json --dangerously-bypass-approvals-and-sandbox{modelOption}{effortOption} {quoted}",
             "copilot" => $"-p {quoted} {copilotTools} --no-ask-user --output-format json --usage-output-file \"{usageFile}\"{modelOption}{effortOption}",
             _ => throw new InvalidOperationException($"Unsupported AI CLI '{tool}'. Use one of: {string.Join(", ", Supported)}."),
