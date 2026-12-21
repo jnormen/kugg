@@ -154,9 +154,9 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         const runs = doc.createElement('div')
         runs.innerHTML = page.runsTable(job, 900)
         """);
-        await CheckAsync("runs.querySelector('.total td:nth-last-child(2)').textContent", "$0.5000", "Runs total");
+        await CheckAsync("runs.querySelector('.total td:nth-last-child(2)').textContent", "$0.5000 + unknown", "Runs total includes only the two priced attempts");
         await DefineAsync("const prices = [...runs.querySelectorAll('tbody tr')].map(tr => tr.cells[tr.cells.length-2].textContent)");
-        await CheckAsync("prices.slice(0, 3)", new object?[] { "$0.4200", "$0.0800", "codex reports tokens only" }, "per-agent prices");
+        await CheckAsync("prices.slice(0, 3)", new object?[] { "$0.4200 reported", "$0.0800 calculated", "codex reports tokens only" }, "per-agent prices");
         await DefineAsync("""
         const name = page.getComputedStyle(card).viewTransitionName
         // Capture the short-lived counter highlights when the move reaches the DOM.
