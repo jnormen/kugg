@@ -30,7 +30,7 @@ public sealed class LiveCardWatcher(KuggServerClient client, IAnsiConsole consol
 
     private const string ResumeChoice = "Resume from failed step";
     private const string InspectChoice = "Open card in browser (inspect diff/logs/instructions)";
-    private const string CancelChoice = "Cancel card";
+    private const string CancelChoice = "Cancel job";
     private const string ExitChoice = "Exit";
 
     public async Task<int> WatchAsync(string cardId, string? boardId = null, bool interactive = true, CancellationToken ct = default)

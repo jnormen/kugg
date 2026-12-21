@@ -9,7 +9,7 @@ internal sealed record CardAction(string Id, string Label)
     internal static readonly CardAction Answer = new("answer", "Send answer");
     internal static readonly CardAction Rework = new("rework", "Request changes");
     internal static readonly CardAction Consult = new("consult", "Get advice");
-    internal static readonly CardAction Cancel = new("cancel", "Cancel card");
+    internal static readonly CardAction Cancel = new("cancel", "Cancel job");
     internal static readonly CardAction Stop = new("stop", "Stop run");
 
     internal static IReadOnlyList<CardAction> Available(Card job, bool live)

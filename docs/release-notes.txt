@@ -9,6 +9,7 @@
 [new] Steps and members can pin a harness and model with harness and models. Inherit, the default, uses the job's harness and model from Home or /factory. A model the harness does not list runs Automatic, and the run says why.
 [improved] The template's review steps and the shipped skills no longer pin models: they run on the job's harness and model.
 [changed] A skill no longer chooses a model. A model or models line in a skill or subagent header is ignored; set models on the step or member.
+[changed] The dashboard calls the work that runs a job: New job, Cancel job, Delete job and Search jobs. A card is how a job appears on a board, so card types, card fields and card details keep their names.
 [improved] /factory starts a card on the CLI and model of the session that asks.
 [new] Harnesses in the menu lists Claude Code, Codex and GitHub Copilot for every workspace: where each runs, how its latest run went, the models it lists on the runners, with Automatic first, and which runners are not signed in.
 [improved] Health is one table of checks with a status dot per row and the details behind each tool.

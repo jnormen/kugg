@@ -62,7 +62,7 @@ kugg dashboard
 
 Choose **New workspace → Start with → Enterprise template · 4 boards** for an independent copy of the demo workflow. Check **Inherit template updates** if you want Kugg to replace inherited board definitions when the template changes. You can turn updates off for individual boards in **Edit workspace**. See the [enterprise demo guide](docs/workspace.md#enterprise-demo) for example requests and handoffs.
 
-To [build your own board](docs/workspace.md#build-your-first-board-without-git), choose **Settings → Boards → New board**. Start with one step and its end states. Leave **Repository** at **None** for a report or design proposal. Name a result, select it as an input on the next step and connect the route. Preview with **Test a card**, then **Publish**.
+To [build your own board](docs/workspace.md#build-your-first-board-without-git), choose **Settings → Boards → New board**. Start with one step and its end states. Leave **Repository** at **None** for a report or design proposal. Name a result, select it as an input on the next step and connect the route. Preview with **Test a job**, then **Publish**.
 
 **GitHub Factory** is an optional single board for a trusted GitHub repository. Its six steps are three agent steps and three GitHub actions: open a checked change, merge it and watch the checks after merge. Automatic merge requires separate authorization and strict branch protection. [Configure your personal runner](docs/runners.md#enable-the-github-pull-request-action) first.
 
@@ -91,7 +91,7 @@ kugg run "Add pagination to the orders API"
 | `kugg skillopt install` | Install the optional SkillOpt tool in a private Python environment. Use `kugg skillopt check` to check PyPI. |
 | `kugg down` | Stop the local server and keep your boards and cards. |
 
-In **Jobs**, **Create card** puts a card in the board’s configured entry column. Use **Copy CLI command** on a waiting card to start it from an agent CLI. The [MCP guide](docs/mcp.md) explains how live progress and questions appear in chat.
+In **Jobs**, **Create job** puts a card in the board’s configured entry column. Use **Copy CLI command** on a waiting card to start it from an agent CLI. The [MCP guide](docs/mcp.md) explains how live progress and questions appear in chat.
 
 > **Local use** · Keep the local server on localhost. Use `kugg dashboard` to sign in to a CLI-managed container. A [protected pilot](docs/architecture.md#private-aks-ingress) requires a private TLS ingress, an identity provider and [workspace grants](docs/architecture.md#shared-access). Configure grants before upgrading a shared server.
 

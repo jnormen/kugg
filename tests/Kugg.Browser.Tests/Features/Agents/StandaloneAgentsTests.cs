@@ -136,7 +136,7 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, denied.Status);
         await BrowserLayout.CheckAsync(page, "Enterprise review agent", allSizes: true);
         await row.Locator("[data-agent-action=run]").ClickAsync();
-        await Expect(page.Locator("dialog[open]")).ToContainTextAsync("20 closed cards");
+        await Expect(page.Locator("dialog[open]")).ToContainTextAsync("20 closed jobs");
         var machine = settings["personal"]!.AsArray().Single()!;
         await Expect(page.Locator("dialog[open]")).ToContainTextAsync(machine["name"]!.GetValue<string>());
         await LiveChecks.ConfirmDialogAsync(page);

@@ -316,7 +316,7 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await dialog.Locator("[data-secret]").FillAsync("fake-preview-token");
         await save.ClickAsync();
         await Expect(dialog.Locator("[role=status]")).ToContainTextAsync("SD-42");
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Draft card for SD-42" }).ClickAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Draft job for SD-42" }).ClickAsync();
         await Expect(page.Locator("#composer [name=reference]")).ToHaveValueAsync("SD-42");
         await Expect(page.Locator("#job-request")).ToHaveValueAsync("");
         await Expect(page.Locator("#composer")).Not.ToContainTextAsync("fake-preview-token");

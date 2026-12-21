@@ -351,7 +351,7 @@ internal sealed class ParityFixture(IPage page, bool reduced)
             Math.abs(headingOffset()) <= 1 || (scrollArea.scrollTop + scrollArea.clientHeight >= scrollArea.scrollHeight - 1
                 && headingOffset() >= 0 && headingOffset() + boardRows()[1].offsetHeight <= scrollArea.clientHeight)
             """, true, "a folded heading stays pinned or fully visible at the end of the scroll range");
-        await CheckAsync("[...boardRows()[1].querySelectorAll('.board-summary span')].map(el=>el.textContent)", new[] { "10 cards", "8 running", "1 needs you", "1 finished" }, "the collapsed heading summarizes the board");
+        await CheckAsync("[...boardRows()[1].querySelectorAll('.board-summary span')].map(el=>el.textContent)", new[] { "10 jobs", "8 running", "1 needs you", "1 finished" }, "the collapsed heading summarizes the board");
         await CheckAsync("""[boardRows()[1].querySelectorAll('.lane').length, boardRows()[1].querySelector('h2').textContent, /^\d+ running$/.test(boardRows()[1].querySelector('.c-state').textContent), boardRows()[1].querySelector('[data-fold]').getAttribute('aria-expanded')]""", new object?[] { 0, await page.EvaluateAsync<JsonElement>("beta.workspaceName || beta.name"), true, "false" }, "a folded board keeps its heading with the number of running cards, and hides its columns");
         await CheckAsync("boardRows()[1].getBoundingClientRect().height < 60", true, "a folded board is one row tall");
         await page.EvaluateAsync("fold(boardRows()[1])");
@@ -507,7 +507,7 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         await DefineAsync("""
         pondJob.stage = 'needs-human'
         pondJob.workflow.pausedAt = 'swim'
-        pondJob.actions = [{id:'answer',label:'Send answer'},{id:'cancel',label:'Cancel card'}]
+        pondJob.actions = [{id:'answer',label:'Send answer'},{id:'cancel',label:'Cancel job'}]
         pondJob.note = 'AC-4 has **warnings**.\n- See `old-path.cs`\n\n**Decision needed.** Choose one:\n- (a) Keep the scope\n- (b) Fix the warnings'
         """);
         await page.EvaluateAsync("draw()");

@@ -101,7 +101,7 @@ const Evaluations = (() => {
     ].filter(Boolean).join('\n')
     return '<details data-revert-plan><summary>Prepare a revert PR request</summary>'+
       '<p class="eval-note">'+esc(request)+'</p><button class="btn" type="button" data-copy-plan>Copy request</button> '+
-      '<button class="btn" type="button" data-prepare-revert>Draft a new card</button></details>'
+      '<button class="btn" type="button" data-prepare-revert>Draft a new job</button></details>'
   }
   function followUp(state, saved, visit) {
     const delivery = saved ? saved.delivery : state.delivery
@@ -250,7 +250,7 @@ const Evaluations = (() => {
       state = await request('/api/evaluation?' + new URLSearchParams({repo,job}))
       status.textContent = ''
       if (initialVisit && !state.checks.some(c => c.visit === Number(initialVisit))) {
-        status.textContent = 'This visit is no longer available. Reopen the card to check its trace.'
+        status.textContent = 'This visit is no longer available. Reopen the job to check its trace.'
         return
       }
       draw(id, initialVisit)

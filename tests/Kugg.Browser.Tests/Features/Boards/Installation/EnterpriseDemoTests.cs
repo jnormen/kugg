@@ -175,7 +175,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         var rows = page.Locator("#board .board-row");
         await Expect(rows.Locator(".board-row-head h2")).ToHaveTextAsync(["Orchestrator", "UX Factory", "Bug Factory", "Dark Factory"]);
         await Expect(rows.Nth(2).Locator(".board-row-head")).ToBeInViewportAsync();
-        await Expect(rows.First.Locator(".board-summary")).ToContainTextAsync("0 cards");
+        await Expect(rows.First.Locator(".board-summary")).ToContainTextAsync("0 jobs");
         await rows.First.Locator(".board-name").ClickAsync();
         await Expect(rows.First.Locator("[data-fold]")).ToHaveAttributeAsync("aria-expanded", "false");
         await page.ReloadAsync();

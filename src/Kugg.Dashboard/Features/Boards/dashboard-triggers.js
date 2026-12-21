@@ -5,8 +5,8 @@
 const FactoryTriggers = (() => {
   const {post,dialog,ref,options,providerName,badge,connectionName,test,bindViews,autoName} = FactoryConnections
   const builtIns = [
-    {source:'dashboard', name:'Dashboard', icon:'board', description:'Create a card under Jobs or use New card on a board.'},
-    {source:'mcp', name:'CLI / MCP', icon:'bot', description:'Start a card with kugg run or create_card from an MCP client.'}
+    {source:'dashboard', name:'Dashboard', icon:'board', description:'Start a job from Home or Jobs, or use New job on a board.'},
+    {source:'mcp', name:'CLI / MCP', icon:'bot', description:'Start a job with kugg run or create_card from an MCP client.'}
   ]
 
   function create(catalog, refresh, column) {
@@ -263,7 +263,7 @@ const FactoryTriggers = (() => {
           box.checked = !checked
           const ok = await confirmAction({title:(checked ? 'Move ' : 'Remove ') + entry.name + '?',
             icon:checked ? 'save' : 'trash',yes:checked ? 'Move trigger' : 'Remove trigger',no:'Cancel',
-            html:`<p>${checked ? 'Move from ' + esc(owner.name) + ' to ' + esc(column.name) : 'Remove this link from ' + esc(column.name)} in the draft. Publish to apply the change. The trigger and existing cards stay unchanged.</p>`})
+            html:`<p>${checked ? 'Move from ' + esc(owner.name) + ' to ' + esc(column.name) : 'Remove this link from ' + esc(column.name)} in the draft. Publish to apply the change. The trigger and existing jobs stay unchanged.</p>`})
           if (!ok || !current()) return
           owner.triggers = owner.triggers.filter(t => !matches(entry,t))
         }

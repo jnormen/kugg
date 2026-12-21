@@ -329,7 +329,7 @@ function takeoverCommand(boardId, cardId) {
   return `/factory take over ${cardId} on ${boardId}`
 }
 function copyCliButton(boardId, cardId, inline = false, label = 'Copy CLI command') {
-  return `<button type="button" class="rv-btn${inline ? ' inline' : ''}" data-copy-cli data-repo="${esc(boardId)}" data-job="${esc(cardId)}" data-label="${esc(label)}" title="Copies the command to start this card from your CLI">${actionIcon('copy')}<span>${esc(label)}</span></button>`
+  return `<button type="button" class="rv-btn${inline ? ' inline' : ''}" data-copy-cli data-repo="${esc(boardId)}" data-job="${esc(cardId)}" data-label="${esc(label)}" title="Copies the command to start this job from your CLI">${actionIcon('copy')}<span>${esc(label)}</span></button>`
 }
 async function copyToClipboard(text, button) {
   try {
@@ -701,7 +701,7 @@ function render() {
           ${purpose ? `<button type="button" class="board-info" data-purpose="${esc(repo.id)}" aria-expanded="${open}" aria-label="About ${esc(repo.workspaceName || repo.name)}" title="What this board is for">i</button>` : ''}
           ${!DEMO_MODE && repo.workspaceId ? `<a class="board-edit" href="#view-editor?board=${encodeURIComponent(repo.workspaceId)}" aria-label="Edit board ${esc(repo.workspaceName || repo.name)}">${buttonLabel('edit','Edit board')}</a>` : ''}
           <div class="board-summary">
-            <span>${mine.length} card${mine.length === 1 ? '' : 's'}</span>
+            <span>${mine.length} job${mine.length === 1 ? '' : 's'}</span>
             <span class="c-state ${busy ? 'on' : ''}"><i></i>${busy} running</span>
             ${waits ? `<span class="board-needs"><i></i>${waits} need${waits === 1 ? 's' : ''} you</span>` : ''}
             <span>${finished} finished</span>
@@ -760,7 +760,7 @@ const reviewButton = (job, repo, inline = false) => reviewable(job) ? `<button c
   inline ? 'Review' : job.stage === 'needs-human' ? 'Review before you decide' : 'Review the change'}</button>` : ''
 const cardAge = job => job.ended ? `<span>${ago(job.created, job.ended)}</span>` : since(job.created)
 
-const activityLabels = {created:'Started the card', takeover:'Took over', answered:'Answered', rework:'Requested changes', repository:'Selected a repository'}
+const activityLabels = {created:'Started the job', takeover:'Took over', answered:'Answered', rework:'Requested changes', repository:'Selected a repository'}
 function answerAuthor(job, visit) {
   return job.interactions?.find(a => a.visit === visit && (a.action === 'answered' || a.action === 'rework'))?.actor || 'Unknown'
 }
@@ -912,7 +912,7 @@ function cardStatus(job, live) {
   return ['running', 'run']
 }
 
-const TONE_WORDS = { ok: 'done', back: 'sent the card back', run: 'running', ask: 'waits for you', stop: 'failed', halt: 'stopped', todo: 'not started' }
+const TONE_WORDS = { ok: 'done', back: 'sent the job back', run: 'running', ask: 'waits for you', stop: 'failed', halt: 'stopped', todo: 'not started' }
 const FAILED_RUN = ['error', 'timeout', 'stalled', 'looping']
 const isConsultation = run => run.step.startsWith('consult-')
 
@@ -923,7 +923,7 @@ function stepIcon(repo, stepId, runIcons) {
   return (new Set(icons).size === 1 ? icons[0] : null) || stepColumn(repo, stepId)?.icon || 'reviewer'
 }
 
-// The visits the card made to this board's steps, in order. A visit sent the card back when the step
+// The visits the card made to this board's steps, in order. A visit sent the job back when the step
 // after it comes earlier on the board; the next visit then starts a new round. No outcome name but ASK
 // is read: only where the card went, and which members chose the outcome its visit ended with.
 function cardVisits(job, repo, live) {
@@ -1220,7 +1220,7 @@ async function refreshDrawer() {
     `<span class="d-actions">${hasChange(job) ? `<button class="rv-btn inline" data-review data-repo="${esc(repo.id)}" data-job="${esc(job.id)}">${icon('diff')}Review</button>` : ''}${
       canCopyTakeover ? FactoryRunners.cliButton(repo, job) || copyCliButton(repo.id, job.id, true, waitingCli ? 'Copy CLI command' : 'Take over in CLI') : ''}${
       waitingCli ? '' : prNeedsHuman(job) ? pullRequestLink(job.pullRequest.url) : decisionLabel(job, repo, live) ? actionButton(job, repo, live, true) : ''}${
-      Evaluations.button(entry)}${DEMO_MODE || live || job.assignment ? '' : '<button type="button" class="btn ws-remove" data-delete-card>' + buttonLabel('trash','Delete card') + '</button>'}</span>`].join('')
+      Evaluations.button(entry)}${DEMO_MODE || live || job.assignment ? '' : '<button type="button" class="btn ws-remove" data-delete-card>' + buttonLabel('trash','Delete job') + '</button>'}</span>`].join('')
   const waits = answerable(job, repo, live)
   const conversationTab = document.querySelector('.d-tab[data-tab="conversation"]')
   const changesTab = document.querySelector('.d-tab[data-tab="changes"]')
@@ -1436,7 +1436,7 @@ function reportsHtml(job, repo, files, live, texts) {
     entries.push(`<section class="rp-visit ${tone}"><span class="rp-mark">${configuredIcon(s.icon)}</span>
       <h4>${esc(s.name)} <small>${s.number ? `visit ${s.number}` : ''}${s.number && s.at ? ' · ' : ''}${s.at ? esc(clock(s.at)) : ''}</small>${v ? `<span class="tag ${tone}">${esc(TONE_WORDS[v.tone])}</span>` : ''}</h4>
       ${items.map(({ f, run }) => reportItem(job, f, run, v, texts)).join('')}${next ? `<p class="rp-back">${actionIcon('rework')}${
-        senders.length ? `${esc(senders.join(', '))} sent` : 'Sent'} the card back to ${esc(next.name)}.</p>` : ''}</section>`)
+        senders.length ? `${esc(senders.join(', '))} sent` : 'Sent'} the job back to ${esc(next.name)}.</p>` : ''}</section>`)
   }
   const ended = completedCard(job) ? 'ok' : job.stage === 'failed' ? 'stop' : ''
   const head = (title, symbol, tone, when, list) => !list.length ? '' : `<section class="rp-visit ${tone}"><span class="rp-mark">${icon(symbol)}</span>
@@ -1657,7 +1657,7 @@ function reviewFooter(job, repo, live) {
   if (completedCard(job)) return '<p class="note">Completed.</p>'
   if (decisionLabel(job, repo, live) && !stopOnly(job)) return actionButton(job, repo, live)
   if (job.stage === 'needs-human') return DEMO_MODE
-    ? '<p class="note">This example is read-only. Choose Respond on another card in Jobs to try answering a question.</p>'
+    ? '<p class="note">This example is read-only. Choose Respond on another job in Jobs to try answering a question.</p>'
     : '<p class="note">A decision is pending. No response action is available here. Open the card to check its latest instructions.</p>'
   return `<p class="note">Current stage: ${esc(job.stage)}.</p>`
 }
@@ -2203,12 +2203,12 @@ const replyShown = () => !!replyTarget && replyForm.isConnected
 const replyRequest = ({title, actions, interruption, ...target}) => target
 // How each answer action looks and what it tells the owner. Advice has its own part of the form.
 const REPLY_ACTIONS = {
-  answer: {icon: 'send', tone: ' primary', hint: 'Sends your answer. The card continues.'},
-  rework: {icon: 'rework', tone: '', hint: 'Sends your text as feedback and returns the card to be reworked.'},
+  answer: {icon: 'send', tone: ' primary', hint: 'Sends your answer. The job continues.'},
+  rework: {icon: 'rework', tone: '', hint: 'Sends your text as feedback and returns the job to be reworked.'},
   resume: {icon: 'resume', tone: ' primary', hint: 'Runs the interrupted step again. Members that already delivered are not run again.'},
   instructions: {icon: 'edit', tone: '', hint: 'Runs the interrupted step again with what you wrote.'},
   discard: {icon: 'rework', tone: '', hint: 'Resets uncommitted files in the runner worktree and retries the step from a clean branch.'},
-  cancel: {icon: 'cancel', tone: ' danger apart', hint: 'Closes the card for good without merging.'},
+  cancel: {icon: 'cancel', tone: ' danger apart', hint: 'Closes the job for good without merging.'},
 }
 const MISSING_TEXT = {answer: 'Write your answer first.', rework: 'Write what should change first.', instructions: 'Write the new instructions first.'}
 // A card the owner can answer, resume or cancel from its Conversation tab.
@@ -2372,7 +2372,7 @@ function setUpReply(repo, job) {
       choice.dataset.repoAdd = repo.teamId
       choice.dataset.name = repo.teamName
       choice.innerHTML = buttonLabel('plus', 'Add repository')
-      choice.title = 'Add a repository to this workspace, then choose it for the card.'
+      choice.title = 'Add a repository to this workspace, then choose it for the job.'
       choice.onclick = () => openRepositoryDialog(choice, pollLoop)
     } else if (action.id === 'answer' && previewDecision) {
       choice.innerHTML = buttonLabel('save', 'Approve')
@@ -2522,13 +2522,13 @@ replyForm.onsubmit = async (event) => {
   if (runner && (!await confirmAction({title: 'Resume on this runner?', icon: 'resume', tone: 'primary',
     yes: 'Resume', no: 'Cancel', html: '<p><b>' + esc(R('runner-choice').selectedOptions[0].textContent) + '</b></p><p>'
       + esc(R('runner-note').textContent) + '</p><p>If this runner goes offline before starting, stop the run to choose again.</p>'}) || target !== replyTarget)) return
-  if (action === 'cancel' && !await confirmAction({title: 'Cancel this card?', icon: 'cancel', yes: 'Yes, cancel the card', no: 'No, keep it',
+  if (action === 'cancel' && !await confirmAction({title: 'Cancel this job?', icon: 'cancel', yes: 'Yes, cancel the job', no: 'No, keep it',
     html: `<p><b>#${esc(target.job.split('-')[0])} · ${esc(target.title)}</b></p>
-      <ul><li>The card is closed for good and cannot be resumed.</li><li>Nothing is merged. Kugg may remove the worktree and a remote branch marked as disposable.</li>${
+      <ul><li>The job is closed for good and cannot be resumed.</li><li>Nothing is merged. Kugg may remove the worktree and a remote branch marked as disposable.</li>${
       answer ? '<li>The text you wrote is not sent.</li>' : ''}</ul>`})) return
   if (action === 'discard' && !await confirmAction({title: 'Discard unfinished work and retry?', icon: 'rework', yes: 'Yes, discard & retry', no: 'No, keep files',
     html: `<p><b>#${esc(target.job.split('-')[0])} · ${esc(target.title)}</b></p>
-      <ul><li>Uncommitted changes and untracked files in the runner worktree are removed. A saved recovery point will also be deleted.</li><li>Already committed work on the card branch stays intact, and the step starts clean.</li>${
+      <ul><li>Uncommitted changes and untracked files in the runner worktree are removed. A saved recovery point will also be deleted.</li><li>Already committed work on the job branch stays intact, and the step starts clean.</li>${
       answer ? '<li>Your instructions will be sent with the retry.</li>' : ''}</ul>`})) return
   if (target !== replyTarget || target.interruptedAt !== interruptedAt) return
   replySending = true
@@ -2636,9 +2636,9 @@ async function conversationHtml(repo, job, files, live) {
     .filter(Boolean).map(async f => [f.path, await read(f)])))
   const time = file => file?.written ? ms(file.written) : null
   const unanswerable = DEMO_MODE ? 'The demo is read-only, so answers are not sent from here.'
-    : 'This question cannot be answered from the dashboard right now. Refresh the card, or answer from the agent CLI that runs it.'
+    : 'This question cannot be answered from the dashboard right now. Refresh the job, or answer from the agent CLI that runs it.'
   const slot = form && !sent ? '<div class="cv-slot" data-reply-slot></div>'
-    : sent ? `<div class="cv-slot"><p class="cv-sent" role="status"><span class="spin" aria-hidden="true"></span>Sent. The card continues when its runner takes the answer.</p></div>`
+    : sent ? `<div class="cv-slot"><p class="cv-sent" role="status"><span class="spin" aria-hidden="true"></span>Sent. The job continues when its runner takes the answer.</p></div>`
     : asking ? `<div class="cv-slot"><p class="note" data-no-reply>${unanswerable}</p></div>` : ''
   // A chat: what a step says sits on the left in Reports' card, tinted while it waits for you or stopped;
   // your answers sit on the right; where the card went next is a quiet line between them.
@@ -2687,7 +2687,7 @@ async function conversationHtml(repo, job, files, live) {
     }
     // A question nobody answered ends where the card ended.
     const ended = !v.response && !current ? movedAfter(job, -1, when) : null
-    if (ended?.text.startsWith('Cancelled')) after = `<p class="rp-back moved cv-event">${actionIcon('cancel')}<span>Card cancelled · ${esc(clock(ended.at))}</span></p>`
+    if (ended?.text.startsWith('Cancelled')) after = `<p class="rp-back moved cv-event">${actionIcon('cancel')}<span>Job cancelled · ${esc(clock(ended.at))}</span></p>`
     const body = question ? asked(`q-${v.visit}`, question, !current)
       : '<p class="note">This question was asked before the dashboard kept questions. The step\'s reports are in the Reports tab.</p>'
     const tone = current ? 'ask' : v.response ? 'ok' : ''
@@ -2703,7 +2703,7 @@ async function conversationHtml(repo, job, files, live) {
     const what = askedAgain ? 'asked' : waitingCli ? 'waits for a CLI' : job.stage === 'failed' ? 'failed' : 'stopped'
     const body = askedAgain ? asked('again', job.note, false)
       : waitingCli
-        ? `<p>Paste this command into your MCP client to start the card. Use a matching checkout to supply a missing repository, or choose one when asked.</p><pre class="cli-cmd"><code>${esc(takeoverCommand(repo.id, job.id))}</code></pre><div class="cli-cmd-actions">${copyCliButton(repo.id, job.id, true)}</div>`
+        ? `<p>Paste this command into your MCP client to start the job. Use a matching checkout to supply a missing repository, or choose one when asked.</p><pre class="cli-cmd"><code>${esc(takeoverCommand(repo.id, job.id))}</code></pre><div class="cli-cmd-actions">${copyCliButton(repo.id, job.id, true)}</div>`
       : interruptedNoteHtml(job, interruptedRunFor(job, visit))
     const tone = askedAgain ? 'ask' : waitingCli ? '' : job.stage === 'failed' ? 'stop' : 'halt'
     posts.push({at: when, html: visitHtml(tone, `${who(visit, step.name)}${what} · visit ${visit} · ${cvTime(when)}</small>`,
@@ -2747,7 +2747,7 @@ function showConversation(html) {
 $('repo').onchange = (e) => { boardFocus = null; selectedRepo = e.target.value; selectedWorkspace = ''; lastBoard = null; lastFeed = ''; entering = true; render() }
 $('card-repo').onchange = e => { boardFocus = null; selectedCardRepo = e.target.value; lastBoard = null; lastFeed = ''; entering = true; render() }
 $('workspace').onchange = e => { boardFocus = null; selectedWorkspace = e.target.value; lastBoard = null; lastFeed = ''; entering = true; render() }
-$('new-card').innerHTML = buttonLabel('plus', 'New card')
+$('new-card').innerHTML = buttonLabel('plus', 'New job')
 R('reply-consult').innerHTML = buttonLabel('advice', 'Get advice')
 $('new-card').onclick = () => newCardFrom(visibleSources().find(r => r.workspaceId && r.workspaceId === selectedWorkspace && takesDashboardCards(r))?.id)
 // Stop a running card from its own button. The owner sees which agents stop and what happens to
@@ -2767,7 +2767,7 @@ async function stopCard(button) {
       <p>${members.length ? 'Stopped at once:' : `Whatever runs in ${esc(where)} is stopped at once.`}</p>${members.length ? `<ul>${members.join('')}</ul>` : ''}
       <ul><li>What an agent was in the middle of is lost. Reports and commits it already made stay.</li>
       <li>The card stays in <b>${esc(where)}</b>, marked as interrupted. Nothing has to be started again from the beginning.</li>
-      <li>Afterwards you choose: <b>Resume</b>, <b>Resume with instructions</b> or <b>Cancel card</b>.</li></ul>`})) return
+      <li>Afterwards you choose: <b>Resume</b>, <b>Resume with instructions</b> or <b>Cancel job</b>.</li></ul>`})) return
   stopping.set(key, now())
   const label = button.querySelector('span')
   button.setAttribute('aria-busy', 'true')
@@ -2780,9 +2780,9 @@ async function stopCard(button) {
     const res = await request()
     if (!res.ok) {
       const reason = await res.text()
-      if (res.status !== 409 || !reason.includes('Release card requires confirmation')) throw new Error(reason)
-      if (!await confirmAction({title: 'Release card?', icon: 'stop', yes: 'Release card', no: 'Keep ownership',
-        html: '<p>Storage may be shared. Only release this card if you have checked that the other machine stopped running it. Otherwise two runners could change the same work.</p>'})) {
+      if (res.status !== 409 || !reason.includes('Release job requires confirmation')) throw new Error(reason)
+      if (!await confirmAction({title: 'Release job?', icon: 'stop', yes: 'Release card', no: 'Keep ownership',
+        html: '<p>Storage may be shared. Only release this job if you have checked that the other machine stopped running it. Otherwise two runners could change the same work.</p>'})) {
         stopping.delete(key)
         button.removeAttribute('aria-busy')
         button.disabled = false
@@ -2807,8 +2807,8 @@ document.addEventListener('click', async (e) => {
     if (!entry) return
     const {repo, job} = entry
     const removed = await confirmRemoval({
-      noun:'card', name:job.id, detail:repo.workspaceName + ' · ' + job.title,
-      effect:'Kugg will archive this card and its history. Its files, Git branch and worktree stay on disk.',
+      noun:'job', name:job.id, detail:repo.workspaceName + ' · ' + job.title,
+      effect:'Kugg will archive this job and its history. Its files, Git branch and worktree stay on disk.',
       path:'/api/workspace/delete-card', body:{workspace:repo.id, job:job.id, updated:job.updated}
     })
     if (removed) {

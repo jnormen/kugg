@@ -8,7 +8,7 @@
 <ol class="steps">
 <li>From the workspace folder run <code>kugg lint .</code> on the machine with the workspace’s skills. From the repository root, <code>kugg lint .</code> discovers workspaces under <code>.kugg/workspaces/</code>. To check one, pass its folder or <code>workspace.yaml</code>. For launcher and MCP setup use <code>kugg init</code> in any folder. This checks the files together without publishing, running an agent or contacting an issue tracker.</li>
 <li>Exit code <strong>0</strong> means the local checks passed. On <strong>1</strong>, fix the reported problem and run the command again. The check stops at the first error. It cannot verify credentials, future template updates or whether an agent will choose the intended route.</li>
-<li>Restart the Kugg server to load disk edits. Open the workspace and use <a href="/guide/wiki/test-a-route-on-your-board">Test a card</a> to try each outcome. Running cards keep their saved version.</li>
+<li>Restart the Kugg server to load disk edits. Open the workspace and use <a href="/guide/wiki/test-a-route-on-your-board">Test a job</a> to try each outcome. Running cards keep their saved version.</li>
 </ol>
 <h2>One complete workspace</h2>
 <p>Save this block as <code>workspace.yaml</code> in an empty workspace folder. The dashboard starts a card in Incoming. The member reads the instructions from the File document, reports <code>completed</code> and the card moves to Finished. The step uses the card folder without Git.</p>

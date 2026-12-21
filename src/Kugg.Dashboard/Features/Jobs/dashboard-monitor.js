@@ -95,11 +95,11 @@ const buttonLabel = (name, label) => actionIcon(name) + '<span>' + esc(label) + 
 
 // Help opens outside the current editor. Only the workspace scope and a fixed handbook anchor travel.
 const handbookTopics = {
-  startCard: ['start-a-card-from-jobs', 'Start a card from Jobs'],
+  startCard: ['start-a-card-from-jobs', 'Start a job from Jobs'],
   connections: ['connections-and-external-trigger-previews', 'Set up a connection'],
   access: ['test-access-to-a-project', 'Test project access'],
   external: ['preview-external-triggers', 'Preview external triggers'],
-  triggers: ['where-new-cards-come-in', 'Choose where cards enter'],
+  triggers: ['where-new-cards-come-in', 'Choose where jobs come in'],
   triggerOverview: ['manage-workspace-triggers', 'Manage workspace triggers'],
   workspace: ['workspaces-own-the-boards', 'Choose workspace storage'],
   templates: ['templates-and-updates', 'Manage template updates'],
@@ -108,7 +108,7 @@ const handbookTopics = {
   agents: ['standalone-agents', 'Set up an agent'],
   skills: ['assign-skills-and-edit-their-source', 'Choose a skill and its scope'],
   quality: ['check-a-skill', 'Check a skill'],
-  metrics: ['read-metrics', 'Read Insights and card metrics'],
+  metrics: ['read-metrics', 'Read Insights and job metrics'],
   optimize: ['optimize-flows', 'Optimize a skill'],
   evaluate: ['evaluate-jobs', 'Interpret an evaluation'],
   memory: ['remember-a-decision', 'Save a board decision'],
@@ -625,7 +625,7 @@ function jobsPage(jobs) {
   for(const row of recent.slice(finishedLimit)) older.add(row)
   const shown=rows.filter(row=>jobsShown.has(jobKind(row.status))&&!older.has(row))
   if(!loaded) return '<div class="jobs-head"><h2>Recent jobs</h2></div><ul class="job-list" aria-busy="true" aria-label="Loading jobs">'+skeletonRows()+'</ul>'
-  if(!rows.length) return '<p class="lane-empty jobs-empty">Create your first card above.</p>'
+  if(!rows.length) return '<p class="lane-empty jobs-empty">Start your first job above.</p>'
   return '<div class="jobs-head"><h2>Recent jobs</h2>'+filterChips('jobs',jobsShown,key=>of(key).length,'Jobs to show')+'</div>'
     +windowPicker+(shown.length?'<ul class="job-list'+(jobsEnter?' enter':'')+'">'+shown.map(jobRow).join('')+'</ul>'
       :archive?'':'<p class="lane-empty jobs-empty">No job matches these filters.</p>')
@@ -734,7 +734,7 @@ function occupiedMillis(entries,start,end) {
 // Insights uses the cards in view. Overview has the key figures, Spending what the CLIs
 // reported per day and per model, Agents each agent's and tool's record, and Cards each card.
 const PERIODS=[['7','7 days'],['14','14 days'],['30','30 days'],['all','All time']]
-const periodControl=()=>'<span class="period-label" id="period-label">Cards created</span><span class="seg" role="group" aria-labelledby="period-label">'
+const periodControl=()=>'<span class="period-label" id="period-label">Jobs created</span><span class="seg" role="group" aria-labelledby="period-label">'
   +PERIODS.map(([key,label])=>'<button type="button" data-period="'+key+'" aria-pressed="'+(insightsPeriod===key)+'">'+label+'</button>').join('')+'</span>'
 // Who made the model a run used, read from the model's name, or from the CLI when the run named none.
 // The marks are plain shapes of our own, not the companies' logos.
@@ -834,11 +834,11 @@ function overviewPage(entries,previous,days) {
   const flow=tile('Deliveries per week',m.perWeek.toFixed(1),m.done+' delivered · '+m.merged+' merged PRs',perDay(deliveries,chartDays(),()=>1),trend(m.perWeek,p.perWeek,false))
     +tile('Lead time',m.lead===null?'—':span(m.lead),'Median, created to closed',null,trend(m.lead,p.lead,true))
     +tile('Change failure rate',pct(m.failure),m.follow===null?'Loading follow-ups':followed?m.follow.miss+' of '+followed+' followed-up deliveries failed':'No delivery follow-ups yet',null,trend(m.failure,p.failure,true,true))
-    +tile('Cost per delivery',m.cost===null?'—':'$'+m.cost.toFixed(2),m.priced?'Includes cancelled and rejected work':'Missing prices for closed cards',null,trend(m.cost,p.cost,true))
+    +tile('Cost per delivery',m.cost===null?'—':'$'+m.cost.toFixed(2),m.priced?'Includes cancelled and rejected work':'Missing prices for closed jobs',null,trend(m.cost,p.cost,true))
   const quality=tile('First-pass yield',pct(m.firstPass),m.clean+' of '+m.finished+' without rework',null,trend(m.firstPass,p.firstPass,false,true))
     +tile('Wait for you',m.wait===null?'—':span(m.wait),'Median per question · '+m.waits+' answered',null,trend(m.wait,p.wait,true))
-    +tile('Rework',m.rework===null?'—':m.rework.toFixed(1),m.changes+' change request'+(m.changes===1?'':'s')+' · per card',null,trend(m.rework,p.rework,true))
-    +tile('Bugs fixed',m.bugsFixed,'of '+m.bugs+' bug cards',null,trend(m.bugsFixed,p.bugsFixed,false))
+    +tile('Rework',m.rework===null?'—':m.rework.toFixed(1),m.changes+' change request'+(m.changes===1?'':'s')+' · per job',null,trend(m.rework,p.rework,true))
+    +tile('Bugs fixed',m.bugsFixed,'of '+m.bugs+' bug jobs',null,trend(m.bugsFixed,p.bugsFixed,false))
   return '<h2 class="metric-group">Delivery</h2><div class="metric-grid four">'+flow+'</div><h2 class="metric-group">Quality</h2><div class="metric-grid four">'+quality+'</div>'
     +'<div class="overview-panels">'+effortPanel(m.rows)+wastePanel(m.rows,entries)+'</div>'
 }
@@ -863,16 +863,16 @@ function wastePanel(rows,entries) {
   const note=total?usd(total)+(all?' · '+Math.round(100*total/all)+'% of known cost':''):''
   return panel('Wasted spend',note,lost.length?'<div class="effort-chart">'+lost.slice(0,5).map(({r,cost})=>
     '<div class="effort-row"><span>'+jobLink(r.entry)+'</span><i style="width:'+100*cost/lost[0].cost+'%"></i><b>'+usd(cost)+'</b></div>').join('')+'</div>'
-    :'<p class="lane-empty">No cancelled or rejected card has a known cost.</p>')
+    :'<p class="lane-empty">No cancelled or rejected job has a known cost.</p>')
 }
 
 function insightsPage(entries,previous) {
   const tabs=insightTabs()
   if(!loaded) return tabs+'<div aria-busy="true" aria-label="Loading insights">'+skeletonTiles()+'</div>'
-  if(!entries.length) return tabs+'<p class="lane-empty">No cards match this repository, board and creation period.</p>'
+  if(!entries.length) return tabs+'<p class="lane-empty">No jobs match this repository, board and creation period.</p>'
   if(insightsTab==='evaluations') return tabs+Evaluations.insights(entries)
   const days=chartDays(), runs=entries.flatMap(e=>e.job.steps||[]), agentRuns=runs.filter(s=>!isToolRun(s))
-  if(insightsTab==='agents') return tabs+(membersTable(runs)||'<p class="lane-empty">No agent has run on these cards yet.</p>')
+  if(insightsTab==='agents') return tabs+(membersTable(runs)||'<p class="lane-empty">No agent has run in these jobs yet.</p>')
   if(insightsTab==='cards') return tabs+cardsTable(cardRows(entries))
   if(insightsTab==='spending') {
     const cost=money(runs), unpriced=agentRuns.filter(s=>usdOf(s)===null).length
@@ -900,7 +900,7 @@ function cardsTable(rows) {
       +'<td class="num">'+r.returns+'</td><td class="num">'+r.changes+'</td><td class="num">'+usd(cost)+'</td>'
       +(DEMO_MODE?'':'<td><a href="/api/learning?repo='+encodeURIComponent(repo.id)+'&amp;job='+encodeURIComponent(job.id)+'" download="learning-'+esc(job.id)+'.json" aria-label="Download learning report for '+esc(job.title)+'">JSON '+actionIcon('download')+'</a></td>')+'</tr>'
   }
-  return panel('Cards',rows.length+' cards · longest first',html+'</tbody></table></div>')
+  return panel('Cards',rows.length+' jobs · longest first',html+'</tbody></table></div>')
 }
 
 const median=sorted=>(sorted[Math.floor(sorted.length/2)]+sorted[Math.floor((sorted.length-1)/2)])/2
@@ -1036,7 +1036,7 @@ async function removeWorkspace(ws) {
     detail:disconnect ? ws.workspaceFolder : 'Global · ' + ws.id + ' · ' + ws.boards.length + (ws.boards.length === 1 ? ' board' : ' boards'),
     effect:disconnect
       ? 'This disconnects the workspace from this machine and pauses its schedules. All repository files stay in place. You can reopen it later.'
-      : 'Kugg will archive this workspace, including its boards, cards, drafts and skills, and stop its schedules. Linked repositories stay on disk. You cannot undo this here.',
+      : 'Kugg will archive this workspace, including its boards, jobs, drafts and skills, and stop its schedules. Linked repositories stay on disk. You cannot undo this here.',
     path:'/api/workspaces/' + encodeURIComponent(ws.id) + '/delete', body:{repositoryRoot:ws.repositoryRoot}
   })
   if (removed) location.replace('/')
@@ -1071,7 +1071,7 @@ function workspaceRow(ws,view) {
 
 async function removeBoard(board, ws) {
   const inherited = ws.inheritedBoards?.includes(board.workspaceId)
-  const effect = 'Kugg will archive this board, its cards and draft. Other boards and Git branches stay in place.'
+  const effect = 'Kugg will archive this board, its jobs and draft. Other boards and Git branches stay in place.'
     + (ws.repositoryRoot ? ' This edits the workspace YAML in your checkout.' : '')
     + (inherited ? ' Template updates will no longer restore this board.' : '')
   const removed = await confirmRemoval({
@@ -1109,7 +1109,7 @@ function workspaceOverview(ws) {
     <section class="skill-group"><h2>Repositories <small>${ws.repositories.length}</small></h2>
       <p class="ws-actions" ${ws.repositoryRoot?'hidden':''}><button type="button" class="btn" data-repo-add="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('plus','Add repository')}</button></p>
       ${ws.repositories.map(r=>`<div class="ws-row">${actionIcon('repo')}<span class="ws-name" title="${esc(r.identity)}">${esc(r.name)}</span><small>${r.path?esc(r.path)+(r.present?'':' · not on this machine'):esc(r.identity)+' · runner'}</small>
-        <button type="button" class="btn ws-remove" ${ws.repositoryRoot?'hidden':''} data-repo-remove="${esc(ws.id)}" data-path="${esc(r.path)}" data-identity="${esc(r.identity)}" data-name="${esc(r.name)}" title="Remove repository" aria-label="Remove ${esc(r.name)}">${buttonLabel('trash','Remove')}</button></div>`).join('') || '<p>No repository yet. A card that needs one waits until one is chosen.</p>'}
+        <button type="button" class="btn ws-remove" ${ws.repositoryRoot?'hidden':''} data-repo-remove="${esc(ws.id)}" data-path="${esc(r.path)}" data-identity="${esc(r.identity)}" data-name="${esc(r.name)}" title="Remove repository" aria-label="Remove ${esc(r.name)}">${buttonLabel('trash','Remove')}</button></div>`).join('') || '<p>No repository yet. A job that needs one waits until one is chosen.</p>'}
       <p role="status" class="metric-note"></p></section>`
 }
 
@@ -1174,7 +1174,7 @@ async function renderWorkspaces(force=false) {
   rename.onclick=()=>openRenameDialog(rename,ws)
   for(const remove of host.querySelectorAll('[data-repo-remove]')) remove.onclick=()=>once(remove,async()=>{
     const sure=await confirmAction({title:'Remove this repository from the workspace?',icon:'trash',yes:'Yes, remove it',no:'No, keep it',
-      html:'<p><b>'+esc(remove.dataset.name)+'</b> leaves the workspace. Its cards stay on the boards, and all checkout files stay in place.</p>'})
+      html:'<p><b>'+esc(remove.dataset.name)+'</b> leaves the workspace. Its jobs stay on the boards, and all checkout files stay in place.</p>'})
     if(!sure) return
     const result=await saveWorkspaceRepository({workspace:remove.dataset.repoRemove,path:remove.dataset.path,runnerRepository:remove.dataset.path?undefined:remove.dataset.identity,remove:true})
     if(!result.ok) {remove.closest('section').querySelector('[role=status]').textContent=await result.text();return}
@@ -1545,7 +1545,7 @@ function showComposer(hasJobs) {
   toggle.hidden = !hasJobs
   form.hidden = hasJobs && !composing
   toggle.setAttribute('aria-expanded',String(!form.hidden))
-  toggle.innerHTML = form.hidden ? buttonLabel('plus','New card') : 'Hide form'
+  toggle.innerHTML = form.hidden ? buttonLabel('plus','New job') : 'Hide form'
 }
 
 function initComposer() {
@@ -1584,7 +1584,7 @@ function initComposer() {
         if(!result.ok) {
           const message = (await result.text()).trim()
           if(result.status >= 500) throw Error()
-          status.textContent = message || 'Could not create the card. Check the selected board and fields.'
+          status.textContent = message || 'Could not create the job. Check the selected board and fields.'
           return
         }
         const cardId=(await result.text()).trim()
@@ -1630,7 +1630,7 @@ function offerBoards() {
   offerRepositories()
   start.disabled=DEMO_MODE || !boards.length
   board.disabled=DEMO_MODE || !boards.length
-  form.querySelector('[role=status]').textContent=DEMO_MODE?'The demo starts no jobs.':boards.length?'':shown.length?'No board here takes cards from the dashboard. In Settings › Boards, select a column, check Dashboard under Triggers and publish.':'No board is selected. Make one in Settings › Boards.'
+  form.querySelector('[role=status]').textContent=DEMO_MODE?'The demo starts no jobs.':boards.length?'':shown.length?'No board here takes jobs from the dashboard. In Settings › Boards, select a column, check Dashboard under Triggers and publish.':'No board is selected. Make one in Settings › Boards.'
 }
 
 // Toggle chips that fill a hidden field: pressing the chosen chip again clears it.
@@ -1660,7 +1660,7 @@ function greeting(hour) {
 
 function updateStartLabel() {
   const form=$('composer'), tool=form.elements.tool.value, send=form.querySelector('[type=submit]')
-  const label=tool?'Create & start':'Create card'
+  const label=tool?'Create & start':'Create job'
   send.innerHTML=actionIcon('send')+'<span class="sr">'+esc(label)+'</span>'
   send.title=label+' · '+(/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl')+' + Enter'
 }
@@ -1868,7 +1868,7 @@ function initQuickAccess() {
       else {
         const commands=[openInbox,action('Activity','Recent job events',()=>show('Activity'),'observability',true)]
         if(!home()) commands.push(action('Health','Runners, queue and connections',()=>show('Health'),'health',true))
-        if(!DEMO_MODE && !home() && (monitorView==='overview' ? sources : visibleSources()).some(takesDashboardCards)) commands.unshift(action('New card','Choose a board and describe the job',()=>{
+        if(!DEMO_MODE && !home() && (monitorView==='overview' ? sources : visibleSources()).some(takesDashboardCards)) commands.unshift(action('New job','Choose a board and describe the job',()=>{
           if($('composer').hidden && monitorView!=='jobs') return newCardFrom()
           if(monitorView==='jobs') {composing=true; showComposer(visible().length>0)}
           $('job-request').focus()

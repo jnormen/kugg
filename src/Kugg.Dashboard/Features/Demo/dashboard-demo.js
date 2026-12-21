@@ -126,7 +126,7 @@ Yes, implement it. Inspection is enough for AC-3.
 
 The specification is ready. AC-3 is checked by inspection only: decide whether that is enough.`,
   'response-2.md': 'Yes, implement it. Inspection is enough for AC-3, but name the reviewer who checks it in the report.',
-  'instructions-6.md': 'Keep the live-service E2E tests out of this card. Fix the two unit tests that fail on Linux first.',
+  'instructions-6.md': 'Keep the live-service E2E tests out of this job. Fix the two unit tests that fail on Linux first.',
 }[path] || `# Demo report
 
 ## Summary
@@ -253,11 +253,11 @@ export function demoBoards() {
         running: {},
         events: [...moved(70, 'intake', 'ACCEPT', 'build'), ...moved(62, 'build', 'completed', 'gate'), ...moved(58, 'gate', 'FAIL', 'build'),
           ...moved(46, 'build', 'completed', 'gate'), ...moved(42, 'gate', 'FAIL', 'build'),
-          { at: ago(33), text: 'Resumed with instructions: Keep the live-service E2E tests out of this card.' }, ...moved(30, 'build', 'completed', 'gate'), ...moved(26, 'gate', 'FAIL', 'build'),
+          { at: ago(33), text: 'Resumed with instructions: Keep the live-service E2E tests out of this job.' }, ...moved(30, 'build', 'completed', 'gate'), ...moved(26, 'gate', 'FAIL', 'build'),
           outcome(12, 'build', 'ASK', 'needs-human'), { at: ago(12), asksOwner: true, text: 'Waiting for a response: Tests & scans failed three times.' },
           { at: ago(9), text: 'Asked Architect for advice' },
           { at: ago(4), text: 'No advice from Architect: architect was stopped before it gave advice: it ran out of time or went quiet; see logs/consult-architect.log' }],
-        actions: [{ id: 'answer', label: 'Send answer' }, { id: 'consult', label: 'Get advice' }, { id: 'cancel', label: 'Cancel card' }],
+        actions: [{ id: 'answer', label: 'Send answer' }, { id: 'consult', label: 'Get advice' }, { id: 'cancel', label: 'Cancel job' }],
       }, live: false, files: [...failedFiles, { path: 'instructions-6.md', written: ago(33) }],
     },
     {
@@ -314,7 +314,7 @@ export function demoBoards() {
         events: [...moved(20, 'intake', 'ACCEPT', 'spec'), outcome(10, 'spec', 'OWNER_APPROVAL_REQUIRED', 'build'),
           { at: ago(10), asksOwner: true, text: 'Waiting for a response: May the builder implement this specification?' }, { at: ago(2), text: 'Asked Architect for advice' }],
         actions: [{ id: 'answer', label: 'Send answer' }, { id: 'rework', label: 'Request changes' }, { id: 'consult', label: 'Get advice' },
-          { id: 'cancel', label: 'Cancel card' }, { id: 'stop', label: 'Stop run' }],
+          { id: 'cancel', label: 'Cancel job' }, { id: 'stop', label: 'Stop run' }],
       }, live: true, files: [{ path: 'spec.md', tone: 'good' }],
     },
   ]

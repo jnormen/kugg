@@ -49,7 +49,7 @@ public sealed class LargeScreenTests(BrowserFixture browser)
 
         // Act
         await page.GotoAsync("/?workspace=demo-workspace#view-jobs");
-        var hint = page.Locator("#monitor-body .lane-empty", new() { HasText = "Create your first card above." });
+        var hint = page.Locator("#monitor-body .lane-empty", new() { HasText = "Start your first job above." });
         await Expect(hint).ToBeVisibleAsync();
         var composer = await page.Locator("#composer .composer-box").BoundingBoxAsync();
         var box = await hint.BoundingBoxAsync();

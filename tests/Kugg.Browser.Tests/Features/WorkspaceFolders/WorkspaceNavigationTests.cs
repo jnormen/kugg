@@ -387,7 +387,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
             await board.SelectOptionAsync(new SelectOptionValue { Index = 1 });
         var chips = form.Locator("[data-clis] .chip");
         await Expect(form.Locator("[type=submit]")).ToBeEnabledAsync();
-        await Expect(form.Locator("[type=submit]")).ToContainTextAsync("Create card");
+        await Expect(form.Locator("[type=submit]")).ToContainTextAsync("Create job");
         await Expect(chips).ToHaveCountAsync(0);
         await BrowserLayout.CheckAsync(page, "Manual takeover");
         var actual = await page.EvaluateAsync<string[]>("""
@@ -698,10 +698,10 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         var button = page.Locator("[data-delete-card]");
         await button.ClickAsync();
         var dialog = page.GetByRole(AriaRole.Alertdialog);
-        await dialog.GetByText("Keep card").ClickAsync();
+        await dialog.GetByText("Keep job").ClickAsync();
         await button.ClickAsync();
         await dialog.GetByRole(AriaRole.Textbox).FillAsync(card.Id);
-        await dialog.GetByText("Delete card", new() { Exact = true }).ClickAsync();
+        await dialog.GetByText("Delete job", new() { Exact = true }).ClickAsync();
         await Expect(dialog).ToHaveCountAsync(0);
         await Expect(page.Locator("#board .card")).ToHaveCountAsync(0);
         Assert.Empty((await workspace.BoardAsync(workspace.Source.WorkspaceId)).Jobs);

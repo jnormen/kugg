@@ -30,10 +30,10 @@
     <i data-action-icon="workspace"></i>
     <select id="repo"></select></label>
   <label class="repo-select" title="Board" hidden><span class="sr">Board</span><select id="workspace"></select></label>
-  <label class="repo-select" title="Repository the cards work in" hidden><span class="sr">Repository of the cards</span>
+  <label class="repo-select" title="Repository the jobs work in" hidden><span class="sr">Repository of the jobs</span>
     <i data-action-icon="repo"></i>
     <select id="card-repo"></select></label>
-  <button type="button" id="new-card" class="btn primary" hidden><i data-action-icon="plus"></i>New card</button>
+  <button type="button" id="new-card" class="btn primary" hidden><i data-action-icon="plus"></i>New job</button>
   <div class="spacer"></div>
   <div class="kpis" id="kpis" aria-live="polite"></div>
   <span class="conn" id="conn" title="Connecting…"></span><span id="sync-status" role="status"></span>
@@ -107,8 +107,8 @@
 </dialog>
 <div class="board-strip">
   <div class="board-tools">
-    <label class="board-search"><i data-action-icon="search"></i><span class="sr">Search cards</span>
-      <input id="board-search" aria-label="Search cards" title="Search by title, ID or reference" type="search" placeholder="Search cards…" autocomplete="off"><span id="board-total" role="status"></span></label>
+    <label class="board-search"><i data-action-icon="search"></i><span class="sr">Search jobs</span>
+      <input id="board-search" aria-label="Search jobs" title="Search by title, ID or reference" type="search" placeholder="Search jobs…" autocomplete="off"><span id="board-total" role="status"></span></label>
     <button class="btn" type="button" id="clear-focus" hidden></button>
     <select id="jump-column" aria-label="Jump to column" hidden></select>
     <a class="board-edit" id="edit-current" hidden><i data-action-icon="edit"></i>Edit board</a>
@@ -136,7 +136,7 @@
       <a class="d-tab" href="#view-cards" data-monitor="cards" data-setting>Cards</a>
     </nav>
     <div class="monitor-heading"><div><small id="monitor-scope"></small><h1 id="monitor-title" tabindex="-1"></h1></div><div id="monitor-controls"></div></div>
-    <form class="composer" id="composer" aria-label="New card" hidden>
+    <form class="composer" id="composer" aria-label="New job" hidden>
       <div class="composer-greeting"><p data-greeting></p><p>What should we work on?</p></div>
       <div class="composer-box">
         <label for="job-request" class="sr">Describe the change</label>
@@ -167,7 +167,7 @@
     <form id="reply-form" novalidate>
       <details id="reply-ask" hidden>
         <summary>Not sure? Get advice from an expert first</summary>
-        <p class="note">An expert skill from the <code>experts/</code> folder reads the card and the question and proposes an answer, which you can edit. It takes a few minutes and counts as one run. The card keeps waiting for you.</p>
+        <p class="note">An expert skill from the <code>experts/</code> folder reads the job and the question and proposes an answer, which you can edit. It takes a few minutes and counts as one run. The job keeps waiting for you.</p>
         <div class="reply-ask-row">
           <label class="sr" for="reply-agent">Expert to ask</label>
           <select id="reply-agent"></select>
@@ -192,7 +192,7 @@
           <p class="note">Selection applies to this attempt. If a runner is missing, check the server, Git name, checkout, CLI and recovery key.</p>
         </details>
       </div>
-      <label id="reply-keep" hidden><input type="checkbox" id="reply-remember"> Remember this decision for future cards on this board</label>
+      <label id="reply-keep" hidden><input type="checkbox" id="reply-remember"> Remember this decision for future jobs on this board</label>
       <p id="reply-error" role="alert"></p>
       <div class="reply-buttons" id="reply-actions"></div>
     </form>

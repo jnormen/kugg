@@ -442,11 +442,11 @@
         })
         details.append(element('small','An answer continues at '+title(step.resumeStep || step.id)+'.'))
       }
-    } else details.append(element('strong','Demo card finished at '+test.step))
+    } else details.append(element('strong','Demo job finished at '+test.step))
     if(test.trail.length) {
       const list=element('ol')
       for(const entry of test.trail) list.append(element('li',entry))
-      details.append(element('strong','Demo card history'),list)
+      details.append(element('strong','Demo job history'),list)
       add('Restart test',()=>{boardId=test.origin;simulation=null;load().then(()=>{if(model) startTest()})})
     }
   }

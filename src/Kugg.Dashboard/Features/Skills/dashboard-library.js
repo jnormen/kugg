@@ -184,7 +184,7 @@ const DashboardLibrary = (() => {
         ++request
         selected = null
         pane.innerHTML = `<div class="lib-empty"><h2>${query ? 'No matches' : memory ? 'No decisions yet' : 'No skills here yet'}</h2>
-          <p>${query ? 'Try another name or ID.' : memory ? board ? 'Choose New decision or use Remember when answering a card.' : 'Create a board to start recording decisions.' : 'Choose New skill or upload Markdown files.'}</p></div>`
+          <p>${query ? 'Try another name or ID.' : memory ? board ? 'Choose New decision or use Remember when answering a job.' : 'Create a board to start recording decisions.' : 'Choose New skill or upload Markdown files.'}</p></div>`
         return
       }
       if (!loading && pick === selected) markSelection()
@@ -315,7 +315,7 @@ const DashboardLibrary = (() => {
           catalog.shared ? '<p>Scanner unavailable. Connect a personal runner with SkillSpector or ask the server administrator to configure it.</p>' :
           '<details><summary>Scanner not installed · Setup</summary><p>On the dashboard host, run <code>kugg skillspector install</code> and reopen Skills. Requires Git and either uv or Python 3.10+. Use <code>kugg skillspector check</code> to verify or <code>kugg skillspector remove</code> to uninstall.</p></details>'}</section>
         <section class="lib-check"><div><h3>Optimization</h3><button class="btn" data-optimize-skill ${blocked ? 'disabled' : ''}>Optimize</button></div>
-        <p class="metric-note">${blocked || 'Use matching cards and evaluations or opt into CLI sessions with SkillOpt. Model calls may incur charges. Review proposals in Agents → History before applying.'}</p></section>`
+        <p class="metric-note">${blocked || 'Use matching jobs and evaluations or opt into CLI sessions with SkillOpt. Model calls may incur charges. Review proposals in Agents → History before applying.'}</p></section>`
     }
     function draw(message = '') {
       const item = selected, companion = file !== mainFile
@@ -354,7 +354,7 @@ const DashboardLibrary = (() => {
         const body = source.replace(/\r/g,'').replace(/^---[ \t]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/,'').trim()
         const lines = body.split('\n')
         if (lines[0].replace(/^#+\s+/,'') === title(item) && lines[0].startsWith('#')) lines.shift()
-        content = memory ? fields([['Date',item.date],['From card',item.card],['Step',item.step],['Question',item.asked]])
+        content = memory ? fields([['Date',item.date],['From job',item.card],['Step',item.step],['Question',item.asked]])
           + '<p class="metric-note">Every agent on this board follows this decision.</p>'
           : fields([['Access',item.access || 'Default'],['Tools',item.tools?.join(', ')],
               ['Skills',item.skills?.join(', ')],['Used in',[...new Set(use.rows.map(u => u.step.name))].join(', ')]])

@@ -24,7 +24,7 @@ internal sealed partial class LiveChecks
             "The first eastern graph contains the board's configured evidence file");
         await Wait("monitorView === 'insights' && document.querySelector('[data-insights-tab=signals]')?.getAttribute('aria-selected') === 'true'",
             "Old Signals bookmarks open Insights");
-        await Expect(Find(".signal-controls [role=status]")).ToHaveTextAsync("3 cards running");
+        await Expect(Find(".signal-controls [role=status]")).ToHaveTextAsync("3 jobs running");
         var roster = Find(".signal-roster button");
         await Expect(roster.Filter(new() { HasText = "feature.md" })).ToHaveCountAsync(3);
         await Wait("""
@@ -188,7 +188,7 @@ internal sealed partial class LiveChecks
         await Expect(Find("#flow-title")).ToHaveTextAsync("receiver");
         await Choose("completed");
         await Choose("Continue");
-        await Expect(details).ToContainTextAsync("Demo card finished at done");
+        await Expect(details).ToContainTextAsync("Demo job finished at done");
         await Click("#flow-test");
         await Wait("document.querySelector('#flow-job')?.options.length > 1 && !document.querySelector('#flow-source').hidden",
             "Recorded job selector");

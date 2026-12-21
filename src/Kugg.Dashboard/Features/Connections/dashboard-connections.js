@@ -49,7 +49,7 @@ const FactoryConnections = (() => {
     const {d,find} = dialog(rule ? 'Preview matching items' : 'Test access', `
       <strong>${esc(item.definition.spec.name)} · ${esc(providerName(spec.provider))} · ${esc(spec.project)}</strong>
       <p class="ag-caption">${esc(destination(spec))}</p>
-      <p class="ag-notice">Read up to 10 IDs${rule ? ' with the selected filters' : ''}. No cards will be created. Kugg uses your credential for this request only and does not save it.</p>
+      <p class="ag-notice">Read up to 10 IDs${rule ? ' with the selected filters' : ''}. No jobs will be created. Kugg uses your credential for this request only and does not save it.</p>
       <label>Authentication<select data-method>${options(methods)}</select></label>
       <label data-client>Client ID<input autocomplete="off"></label>
       <label><span data-secret-label></span><input data-secret type="password" autocomplete="new-password" required></label>
@@ -78,7 +78,7 @@ const FactoryConnections = (() => {
           const draft = document.createElement('button')
           draft.type = 'button'
           draft.className = 'btn'
-          draft.textContent = 'Draft card for '+id
+          draft.textContent = 'Draft job for '+id
           draft.onclick = () => {
             const form = $('composer')
             if (form.elements.request.value.trim() || form.elements.reference.value.trim()) {

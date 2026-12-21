@@ -131,7 +131,7 @@ const FactoryRunners = (() => {
     const commit = job.publishedHead ? 'Last accepted commit ' + job.publishedHead.slice(0, 10) + '. ' : ''
     const recovery = recoveryStatus(job)
     if (recovery) return commit + recovery.text + ' Newer edits may still be local.'
-    return commit + (!usesRepository(repo, job) ? 'Only files reported to the server follow the card.' : 'Unpushed work stays on the original machine.')
+    return commit + (!usesRepository(repo, job) ? 'Only files reported to the server follow the job.' : 'Unpushed work stays on the original machine.')
   }
 
   function showCommand(button) {

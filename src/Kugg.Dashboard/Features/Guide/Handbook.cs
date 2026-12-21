@@ -35,7 +35,7 @@ internal static class Handbook
         ("dark-factory", "Dark Factory", "build"),
         ("optimize-flows", "Optimize flows", "observability"),
         ("evaluate-jobs", "Evaluate jobs", "gate"),
-        ("read-metrics", "Read Insights and cards", "observability"),
+        ("read-metrics", "Read Insights and job metrics", "observability"),
         (Skills, "Skill guides", "book"),
         ("yaml", "Edit YAML by hand", "docs"),
         ("release-notes", "Release notes", "git"),

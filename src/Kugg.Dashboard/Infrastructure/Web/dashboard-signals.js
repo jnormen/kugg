@@ -250,9 +250,9 @@ const FactorySignals = (() => {
       +'<div class="signal-viewport"><canvas class="signal-stage" tabindex="0" aria-label="Board network"></canvas>'
       +'<div class="signal-controls"><span class="note" role="status"></span></div>'
       +'<div class="signal-camera"><button class="btn" data-zoom="out" aria-label="Zoom out">'+actionIcon('minus')+'</button><button class="btn" data-zoom="fit" title="Fit all boards" aria-label="Fit all boards">100%</button><button class="btn" data-zoom="in" aria-label="Zoom in">'+actionIcon('plus')+'</button></div>'
-      +'<section class="card signal-selection" aria-labelledby="signal-selected-name" hidden></section></div><div class="signal-roster" aria-label="Active cards"></div><div class="signal-alerts" aria-label="Cards needing attention"></div>'
+      +'<section class="card signal-selection" aria-labelledby="signal-selected-name" hidden></section></div><div class="signal-roster" aria-label="Active jobs"></div><div class="signal-alerts" aria-label="Jobs needing attention"></div>'
       +'<details class="signal-log"><summary>How to read the map</summary>'
-      +'<p>Select a dot to see its connections. Arrows point from the source to the destination. A dashed arrow marks a handoff to another board. Running cards pulse to the agent and back in their card type colour. A one-way pulse and a ring show where work is waiting. The counters and cards below explain each colour. A dotted line means no runner contact for 30 seconds or an expired lease. Check the card before resuming. For a CLI handoff, open the card and copy its command. To explore with the keyboard, focus the map and press Enter.</p></details>'
+      +'<p>Select a dot to see its connections. Arrows point from the source to the destination. A dashed arrow marks a handoff to another board. Running jobs pulse to the agent and back in their card type colour. A one-way pulse and a ring show where work is waiting. The counters and cards below explain each colour. A dotted line means no runner contact for 30 seconds or an expired lease. Check the card before resuming. For a CLI handoff, open the card and copy its command. To explore with the keyboard, focus the map and press Enter.</p></details>'
       +'<details class="signal-log"><summary>Recent activity</summary><ol class="signal-events"></ol></details>'
     const canvas=host.querySelector('canvas'),ctx=canvas.getContext('2d'),status=host.querySelector('[role=status]'),list=host.querySelector('ol')
     const motion=matchMedia('(prefers-reduced-motion: reduce)'),selection=host.querySelector('.signal-selection'),fit=host.querySelector('[data-zoom=fit]')
@@ -385,14 +385,14 @@ const FactorySignals = (() => {
       status.dataset.alert=counts.has('fail')?'stop':waiting.length?'warn':''
       const parts=[]
       const counter=(tone,text)=>'<span style="--signal-tone:'+cssTone(tone)+'">'+text+'</span>'
-      if(running)parts.push(counter('--good',running+(running===1?' card running':' cards running')))
+      if(running)parts.push(counter('--good',running+(running===1?' job running':' jobs running')))
       for(const [kind,state] of Object.entries(states)){
         const n=counts.get(kind)
         if(!n)continue
         const label=kind==='ask'&&n>1?'need you':state.label[0].toLowerCase()+state.label.slice(1)
         parts.push(counter(state.tone,n+' '+label))
       }
-      setHtml(status,parts.join(' ')||'No cards running')
+      setHtml(status,parts.join(' ')||'No jobs running')
     }
     function cardList(list,cards){
       const focused=list.contains(document.activeElement)?document.activeElement.dataset.card:null

@@ -122,7 +122,7 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
             Time budget for this step: {TimeBudgetLabel()} for this attempt, including the report.
             {EarlierWork(task, directory, handoff)}{WorkspaceFeedback(job.Feedback, directory)}
             Write your report to {report}. {format}
-            {outcomes}{ask}You cannot end, cancel or move the card: the runner owns the card. If the owner's answer asks to stop or close the card, do no more work and say that **Cancel card** on the card closes it.
+            {outcomes}{ask}You cannot end, cancel or move the card: the runner owns the card. If the owner's answer asks to stop or close the card, do no more work and say that **Cancel job** on the card closes it.
             """;
     }
 

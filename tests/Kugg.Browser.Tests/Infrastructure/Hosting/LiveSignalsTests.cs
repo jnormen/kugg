@@ -94,7 +94,7 @@ public sealed class LiveSignalsTests(BrowserFixture browser)
                 renderMonitor(visible())
             }
             """);
-        await Expect(status).ToHaveTextAsync("No cards running");
+        await Expect(status).ToHaveTextAsync("No jobs running");
         await Expect(page.Locator(".signal-card")).ToHaveCountAsync(0);
         await Expect(page.Locator(".signal-stage li").First).ToBeAttachedAsync();
     }

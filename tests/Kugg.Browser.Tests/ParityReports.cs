@@ -24,7 +24,7 @@ internal sealed partial class ParityChecks
         Assert.Equal("You asked", Text(story, "first"));
         Assert.Equal(["Intake", "Confirm requirements", "Tests & scans", "Review"], Strings(story.GetProperty("order")));
         Assert.Contains("warn", Text(story, "reviewTone"));
-        Assert.Contains("acceptance, code sent the card back to Build & test", Text(story, "back"));
+        Assert.Contains("acceptance, code sent the job back to Build & test", Text(story, "back"));
         Assert.Equal("4 of 5 verified.", Text(story, "headline"));
         Assert.True(Flag(story, "workingIn"));
         Assert.Contains("builder", Text(story, "working"));

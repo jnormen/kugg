@@ -64,7 +64,7 @@ function renderBoardEditor() {
       ${monitorView === 'cards' ? `<label class="repo-select"><span class="sr">Board</span>${icon('intake')}<select id="be-board"></select></label>` : ''}
       <div class="seg" role="group" aria-label="Show the draft as">
         <button type="button" data-view="board" aria-pressed="true">Board</button><button type="button" data-view="routes" aria-pressed="false">Routes</button><button type="button" data-view="yaml" aria-pressed="false">YAML</button></div>
-      <button type="button" class="btn" data-be="test" aria-pressed="false">${buttonLabel('resume', 'Test a card')}</button>
+      <button type="button" class="btn" data-be="test" aria-pressed="false">${buttonLabel('resume', 'Test a job')}</button>
       <span class="be-status" id="be-status" role="status"></span>
       <button type="button" class="btn quiet" data-be="discard" hidden>${buttonLabel('cancel', 'Discard draft')}</button>
       <button type="button" class="btn primary" data-be="publish" disabled>${buttonLabel('save', 'Publish')}</button>
@@ -345,7 +345,7 @@ function showEditorStatus() {
   publish.disabled = !editor.model || !state.drafted || !!state.problem || !!state.stale || !files || savingDraft() || !!editor.error
   publish.title = state.stale ? 'The files changed after this draft was started.' : state.problem ? 'Fix the problem first.' : !files ? 'Nothing to publish.' : 'Write the draft into the board\'s files.'
   test.disabled = !ready()
-  test.title = ready() ? 'Move a demo card through the draft\'s routes. Nothing runs and nothing is saved.' : 'Fix the problem first.'
+  test.title = ready() ? 'Run a demo job through the draft\'s routes. Nothing runs and nothing is saved.' : 'Fix the problem first.'
   test.setAttribute('aria-pressed', String(!!editor.test))
   for (const button of root.querySelectorAll('[data-view]')) button.setAttribute('aria-pressed', String(button.dataset.view === editor.view))
   drawCheck()
@@ -711,7 +711,7 @@ function routeBoard(board) {
   return data.repos.find(source => source.id === workspace + '/' + board)
 }
 
-// ---- Test a card: a demo card moved through the draft's routes, drawn as a real card -------------
+// ---- Test a job: a demo job moved through the draft's routes, drawn as a real card -------------
 function startTest() {
   editor.test = {stage: null, pending: null, visits: [], started: Date.now(), automatic: false, routes: RouteSimulation.create()}
   enterStep(RouteSimulation.entry(editor.model))
@@ -778,7 +778,7 @@ function testJob() {
     if (visit.outcome) events.push({at: at(i), text: `${step.name}: ${visit.outcome}`, stepId: visit.stepId, outcome: visit.outcome})
   })
   const here = findStep(test.pending?.from || test.stage)?.step
-  return {id: '000-test-card', title: 'Test card', type: 'task', stage: test.pending ? 'needs-human' : test.stage, created: at(0), updated: at(test.visits.length),
+  return {id: '000-test-card', title: 'Test job', type: 'task', stage: test.pending ? 'needs-human' : test.stage, created: at(0), updated: at(test.visits.length),
     ended: finished ? at(test.visits.length) : null, decision: null, steps, events, reviews: {}, history: [], running: {}, note: test.pending?.question || null, actions: [],
     workflow: {workspace: 'test', visit: test.visits.length, stepName: here?.name, pausedAt: test.pending?.from,
       activities: Object.fromEntries((here?.agents || []).map(m => [memberId(m), 'pending'])), icons: {}}}
@@ -791,7 +791,7 @@ function drawTestBar() {
   if (bar.hidden) return setHtml(bar, '')
   const test = editor.test, step = findStep(test.stage)?.step
   const choice = (label, title = '', tone = '') => `<button type="button" class="btn ${tone}" data-test-act="${esc(label)}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</button>`
-  let html = '<b>Test card</b> '
+  let html = '<b>Test job</b> '
   if (test.pending) html += `<span>waits for you in <b>${esc(editor.model.columns[testColumn()]?.name || stepName(test.pending.from))}</b>: ${esc(test.pending.question)}</span><label class="sr" for="be-answer">Demo answer</label><input id="be-answer" placeholder="A demo answer">
     ${choice('Send answer', 'Continue to ' + destinationName(test.pending.to), 'primary')}${test.pending.rework ? choice('Request changes', 'Back to ' + destinationName(test.pending.rework)) : ''}`
   else if (test.problem) html += `<span>${esc(test.problem)}</span>`
@@ -989,7 +989,7 @@ function boardForm() {
     ${taskField(model, 'Board instructions', 'board-instructions', INTENT_HINT)}
     ${resumeField(model, true)}
     ${field('Start step', model.start, v => { model.start = v }, {options: [...stepsOf(model).map(s => [s.id, s.name || s.id]),
-      ...(stepsOf(model).some(s => s.id === model.start) ? [] : [[model.start, model.start + ' (unknown)']])], hint: 'Used when a handoff chooses the board default. A handoff can also name a specific step. New cards enter through their source trigger.'})}
+      ...(stepsOf(model).some(s => s.id === model.start) ? [] : [[model.start, model.start + ' (unknown)']])], hint: 'Used when a handoff chooses the board default. A handoff can also name a specific step. New jobs enter through their source trigger.'})}
     <div class="be-row">${field('Ask you after (step visits)', model.maxVisits, v => { model.maxVisits = Number(v) || 0 }, {type: 'number', hint: 'Stops a card that goes round.'})}
       ${field('Enable cost limit', model.maxCostUsd != null, on => { model.maxCostUsd = on ? 0 : null }, {type: 'checkbox', hint: 'Pause before the next step if spending reaches the limit or a cost is unknown.'})}</div>
     ${model.maxCostUsd == null ? '' : field('Cost limit (USD)', model.maxCostUsd || '', v => { model.maxCostUsd = Number(v) }, {type: 'number', placeholder: 'Enter a positive amount'})}
@@ -998,11 +998,11 @@ function boardForm() {
     }, {hint:'Comma-separated IDs. Assign each to a state column, then route to it. Remove the ID and its column entry to stop using it.'})}
     ${field('Sync personal checkout', model.syncCheckoutOn || '', v => { model.syncCheckoutOn = orNull(v) },
       {options:[['','Use repository setting'],['none','Never'],...declaredStates().filter(s=>!['needs-human','rejected','stopped','failed','none'].includes(s)).map(s=>[s,'On '+s])]})}
-    <h3 class="be-h">How a change reaches cards</h3>
+    <h3 class="be-h">How a change reaches jobs</h3>
     <ul class="be-notes"><li>Select a column or a step on the board to edit it. Every change is kept as a draft and checked by the rules the engine uses.</li>
       <li>Click the space between columns for board settings. <b>YAML</b> opens the selected board, column or step.</li>
-      <li><b>Test a card</b> moves a demo card through the draft. <b>Routes</b> shows the draft as a flow map.</li>
-      <li><b>Publish</b> writes the YAML in your checkout: commit it like any other change. A card that already started keeps the version it started with.</li>
+      <li><b>Test a job</b> runs a demo job through the draft. <b>Routes</b> shows the draft as a flow map.</li>
+      <li><b>Publish</b> writes the YAML in your checkout: commit it like any other change. A job that already started keeps the version it started with.</li>
       <li>Every field is described in the <a href="/guide#handbook" target="_blank" rel="noopener">handbook ${actionIcon('external')}</a>.</li></ul>`
 }
 
@@ -1090,10 +1090,10 @@ function triggerFields(column) {
     return `<div class="be-card"><div class="be-card-head"><b>${esc(triggerCaption(trigger))}</b>
       <span class="be-order">${act('',remove,{symbol:'trash',tone:'quiet',title:'Remove trigger'})}</span></div>
       <pre class="cx-settings">${esc(trigger.settings || 'Reserved source')}</pre>
-      ${editable ? act('Edit rule', () => FactoryConnections.configure(column,trigger)) : '<small>Does not start cards yet.</small>'}</div>`
+      ${editable ? act('Edit rule', () => FactoryConnections.configure(column,trigger)) : '<small>Does not start jobs yet.</small>'}</div>`
   }).join('')
   return `<section data-external>
-    <h3 class="be-h">Triggers <small>where new cards come in</small> ${handbookHelp('triggerOverview')}</h3>
+    <h3 class="be-h">Triggers <small>where new jobs come in</small> ${handbookHelp('triggerOverview')}</h3>
     <div data-sources></div>
     ${rows}
     <p role="alert" class="ag-error"></p>
@@ -1123,7 +1123,7 @@ function workChoice(step) {
   const action = actionFor(step)
   if (action) return `<h3 class="be-h">Runner action</h3><div class="be-card-head be-result"><b>${esc(action.name)}</b>${act('Remove action', async () => {
     if (!await confirmAction({title: 'Remove action?', icon: 'trash', yes: 'Remove action', no: 'Cancel',
-      html: action.outcomes ? '<p>Remove the action and its outcome routes? Inputs stay linked. The step returns to one route with the success destination. Check it before publishing.</p>' : '<p>The step keeps its inputs and route and returns to the card folder. Choose new work before publishing.</p>'})) return
+      html: action.outcomes ? '<p>Remove the action and its outcome routes? Inputs stay linked. The step returns to one route with the success destination. Check it before publishing.</p>' : '<p>The step keeps its inputs and route and returns to the job folder. Choose new work before publishing.</p>'})) return
     if (action.outcomes) {
       const first = step.routes.find(r => r.outcome === action.outcomes[0].id)
       step.routes = [{...first, outcome:'completed', when:null}]
@@ -1255,9 +1255,9 @@ function connection(step, choices) {
 
 function repositoryField(step) {
   return `${field('Repository', step.repository, v => { step.repository = v; if (v === 'none') step.publication = null }, {
-    options: [['none', 'None · card folder'], ['optional', 'Optional · use Git when attached'], ['required', 'Required · ask if missing']],
-    hint: step.repository === 'none' ? 'Work in the card folder. Files stay with the card.'
-      : step.repository === 'required' ? 'Ask for a repository when none is attached.' : 'Work in the card folder if no repository is attached.'})}
+    options: [['none', 'None · job folder'], ['optional', 'Optional · use Git when attached'], ['required', 'Required · ask if missing']],
+    hint: step.repository === 'none' ? 'Work in the job folder. Files stay with the job.'
+      : step.repository === 'required' ? 'Ask for a repository when none is attached.' : 'Work in the job folder if no repository is attached.'})}
     ${step.repository === 'none' ? '' : `
     ${field('Branch publication', step.publication || '', v => { step.publication = orNull(v) }, {
       options: [['', 'Follow the runner'], ['local', 'Keep local'], ['origin', 'Publish commits to origin']],
@@ -1327,7 +1327,7 @@ function stepForm(step) {
     ${step.routes.map((route, i) => routeForm(step, route, i)).join('')}
     ${action ? '' : `<div class="be-actions">${act('Route', () => { step.routes.push({outcome: step.routes.length ? '' : 'completed', when: null, to: '', approval: null}); changed({inspector: true}) }, {symbol: 'plus'})}</div>`}
     <h3 class="be-h">Step settings</h3>
-    ${field('Ask before repeating after this many visits', step.askAfterVisits ?? '', v => { step.askAfterVisits = v ? Number(v) : null }, {type: 'number', hint: 'Leave blank for the board limits alone. Counts visits to this step on this card.'})}
+    ${field('Ask before repeating after this many visits', step.askAfterVisits ?? '', v => { step.askAfterVisits = v ? Number(v) : null }, {type: 'number', hint: 'Leave blank for the board limits alone. Counts visits to this step in this job.'})}
     ${iconField(step.marker?.icon, v => { const icon = orNull(v), label = step.marker?.label ?? null
       // A marker needs a label: one made here for its icon is labelled with the step's ID, and goes when it has neither.
       step.marker = icon || label ? {label: label ?? step.id, icon} : null }, {
@@ -1711,7 +1711,7 @@ async function publishDraft() {
   const changes = state.changes.map(c => `<li><code>${esc(c.path.replace('./', ''))}</code> ${esc(c.kind)}</li>`).join('')
   if (!await confirmAction({title: 'Publish this board?', icon: 'save', yes: 'Yes, publish', no: 'Not yet', tone: 'primary',
     html: `<p>These files of the board change:</p><ul>${changes}</ul>
-      <p>Cards that already started keep the version they started with. New cards use this one.</p>`})) return
+      <p>Jobs that already started keep the version they started with. New jobs use this one.</p>`})) return
   await applyDraft('publish', state)
 }
 
@@ -1742,7 +1742,7 @@ async function applyDraft(action, state) {
     if (!$('be-root')) return
     await openEditorBoard(id)
     if (action === 'publish' && editor.board === id && editor.model && $('be-status'))
-      $('be-status').textContent = 'Published. New cards on this board use it.'
+      $('be-status').textContent = 'Published. New jobs on this board use it.'
   } catch (error) {
     if (editor.state !== state) return
     editor.actionError = 'Could not ' + action + ' the draft: ' + error.message

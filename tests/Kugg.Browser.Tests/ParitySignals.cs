@@ -139,7 +139,7 @@ internal sealed partial class ParityChecks
         await page.EvaluateAsync("(() => {const selectRepo=document.querySelector('#repo');selectRepo.value='signal-parity-repo';selectRepo.dispatchEvent(new Event('change'))})()");
         await WaitAsync("document.querySelectorAll('.signal-roster button').length===1 && document.querySelector('.signal-roster button').textContent.includes('Second repository')", "repository filter scopes the global signals");
         await page.EvaluateAsync("data.repos.at(-1).jobs=[];render()");
-        await WaitAsync("!document.querySelector('.signal-roster button') && document.querySelector('#monitor-body [role=status]')?.textContent==='No cards running'", "the empty overview clears its cards");
+        await WaitAsync("!document.querySelector('.signal-roster button') && document.querySelector('#monitor-body [role=status]')?.textContent==='No jobs running'", "the empty overview clears its cards");
         await WaitAsync("document.querySelector('.signal-stage ul li')?.textContent.includes('Board')", "an idle board remains on the graph after its last runner leaves");
         await page.EvaluateAsync("data.repos.at(-1).columns=Array.from({length:6},(_,i)=>({name:'Lane '+i,steps:[],states:['leaf-'+i,'other-'+i]}));render()");
         await WaitAsync("[...document.querySelectorAll('.signal-stage li')].some(li=>li.textContent.includes('leaf-5'))", "unlabeled leaves on the idle board");
