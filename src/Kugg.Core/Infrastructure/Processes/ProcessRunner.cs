@@ -139,7 +139,7 @@ public sealed class ProcessRunner
     public async Task<ProcessResult> CaptureAsync(
         string command, string arguments, string? workingDirectory = null, CancellationToken cancellationToken = default,
         IReadOnlyDictionary<string, string>? environment = null, int? maxCharsPerStream = null, Encoding? outputEncoding = null,
-        IReadOnlyCollection<string>? unset = null, Action<ProcessUsage>? measured = null)
+        IReadOnlyCollection<string>? unset = null, Action<ProcessUsage>? measured = null, string? inputLine = null)
     {
         if (maxCharsPerStream is { } limit) ArgumentOutOfRangeException.ThrowIfNegative(limit);
         using var process = new Process { StartInfo = BuildStartInfo(command, arguments, workingDirectory, environment, unset, outputEncoding) };
@@ -148,10 +148,20 @@ public sealed class ProcessRunner
         // warning corrupts the captured token / connection string / version.
         process.Start();
         using var sampling = measured == null ? null : new ProcessSampler(process, measured);
-        process.StandardInput.Close();
         using var drain = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var stdout = ReadOutputAsync(process.StandardOutput, maxCharsPerStream, drain.Token);
         var stderr = ReadOutputAsync(process.StandardError, maxCharsPerStream, drain.Token);
+        try
+        {
+            if (inputLine != null)
+                await process.StandardInput.WriteLineAsync(inputLine.AsMemory(), cancellationToken);
+            process.StandardInput.Close();
+        }
+        catch
+        {
+            KillTree(process);
+            throw;
+        }
         await WaitOrKillAsync(process, Task.WhenAll(stdout, stderr), drain, cancellationToken);
         return new ProcessResult(process.ExitCode, await stdout, await stderr);
     }

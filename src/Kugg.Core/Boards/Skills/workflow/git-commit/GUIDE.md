@@ -22,4 +22,4 @@ If the change includes a receipt template and a temporary debug log, the commit 
 
 ## Technical detail
 
-Checks `git status` and the diff, commits on the card branch and records the commit identifier. Publishing a branch and merging it are separate operations.
+Checks staged, unstaged and new files in the assigned repository. Stages only reviewed paths and records the full commit ID. Unexpected staged files or missing Git require a decision. Original drafts stay in the card folder. Publishing a branch and merging it are separate operations.

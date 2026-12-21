@@ -91,6 +91,7 @@ public sealed class AgentCliTests : IDisposable
     [InlineData("claude", "automatic", null)]
     [InlineData("codex", "automatic", null)]
     [InlineData("claude", "opus", " --model opus")]
+    [InlineData("claude", "claude-fable-5-1", " --model claude-fable-5-1")]
     [InlineData("copilot", "claude-opus-5.5", " --model claude-opus-5.5")]
     public void Arguments_LeavesTheChoiceToTheCli_When_TheModelIsAutomatic(string tool, string model, string? expected)
     {

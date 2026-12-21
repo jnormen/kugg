@@ -4,6 +4,41 @@ namespace Kugg.UnitTests.Features.Harnesses;
 
 public sealed class HarnessProbeTests
 {
+    [Fact]
+    public void ClaudeCatalogKeepsDistinctVersionsAndAcceptsExistingAliasPins()
+    {
+        const string output = """
+            {"type":"control_response","response":{"subtype":"success","request_id":"catalog","response":{"models":[
+              {"value":"default","resolvedModel":"claude-opus-5-5"},
+              {"value":"fable","resolvedModel":"claude-fable-5-2"},
+              {"value":"claude-fable-5-1","resolvedModel":"claude-fable-5-1"},
+              {"value":"opus","resolvedModel":"claude-opus-5-5"},
+              {"value":"bad id","resolvedModel":"--bad"},
+              {"value":"custom-2.0"}
+            ]}}}
+            """;
+
+        var sut = HarnessProbe.FromClaudeCatalog("warning: ignored\n" + output.ReplaceLineEndings(""));
+
+        Assert.Equal(["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "custom-2.0"], sut.Models);
+        Assert.Equal(["fable", "opus"], sut.Aliases);
+        Assert.Contains("opus", sut.Accepted);
+        Assert.Contains("claude-fable-5-1", sut.Accepted);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not json")]
+    [InlineData("""{"type":"control_response","response":{"subtype":"error","request_id":"catalog"}}""")]
+    [InlineData("""{"type":"control_response","response":{"subtype":"success","request_id":"other","response":{"models":[{"value":"wrong"}]}}}""")]
+    public void ClaudeCatalogIgnoresMissingOrUnrelatedResponses(string output)
+    {
+        var sut = HarnessProbe.FromClaudeCatalog(output);
+
+        Assert.Empty(sut.Models);
+        Assert.Empty(sut.Aliases);
+    }
+
     [Theory]
     [InlineData(30, false, 1)]
     [InlineData(30, true, 30)]

@@ -10,11 +10,11 @@ access: write
 Commit all intended changes in `{{worktree}}` onto branch `{{branch}}`.
 
 ## Steps
-1. Run `git status --short` and `git diff --stat`.
-2. If there are no changes to commit, note "Nothing to commit." and finish.
-3. Check that no temporary artifacts, build outputs, `.env` files, or secrets are untracked or staged. Remove stray temp files before committing.
-4. Stage intended changes (`git add -A`) and commit with a clear, concise message: `kugg({{job_id}}): <short summary>`.
-5. Verify `git status --short` is clean and record the commit SHA (`git rev-parse --short HEAD`).
+1. Without an assigned repository, preserve the files and return ASK for a destination or approved setup. Never initialize Git in a card folder.
+2. Verify the assigned tree and exact branch. Inspect `git status --short --untracked-files=all`, `git diff` and `git diff --cached`. If clean, report "Nothing to commit." and finish.
+3. Match changes to this card. ASK about unrelated staged files, mixed changes in one file, secrets, generated output or uncertain ownership. Leave unrelated files untouched.
+4. Stage only reviewed paths with `git add -- <paths>`. Check the full staged diff again, including deletions. Use a clear message such as `kugg({{job_id}}): <short summary>`. Never push here.
+5. Verify the commit with `git show --stat HEAD`, check the working tree and record the full SHA. Report any remaining changes.
 
 ## Report (`{{output}}`)
 ```markdown

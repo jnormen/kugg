@@ -10,6 +10,8 @@ access: write
 Read `{{job_dir}}/spec.md`, the diagnosis, owner decisions and latest findings. Work in `{{worktree}}`
 on `{{branch}}`. Respect `{{config}}` and project rules. Use the assigned project-stack guide for affected roots and consumers, or inspect CI and manifests directly.
 
+Before editing in Git, verify the assigned card branch, working tree and starting commit. Compare with the runner's fetched target (local base for local-only work). Report a moving target for integration under the board's policy. Preserve the accepted revision and any recovery work. Never pull, rebase or reset the user's checkout. ASK on an unexpected branch or conflicting files. For earlier work outside Git, apply only agreed files to the assigned tree. Preserve originals and verify the resulting diff. Never search sibling repositories for changes to include.
+
 1. For a bug, reproduce the diagnosed failure before editing. Reuse a failing regression test or add one if
    coverage is missing. For an issue, repeat the baseline measurement or inspection and add the agreed regression guard.
    Classify new tests in the runner's full Regression suite. Check any additional Smoke (fast critical path)

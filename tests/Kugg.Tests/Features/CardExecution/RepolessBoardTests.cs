@@ -1145,11 +1145,16 @@ public sealed class RepolessBoardTests : IDisposable
         foreach (var cmd in new[] { "init -q -b main", "config user.name Test", "config user.email test@example.com", "commit -q --allow-empty -m base" })
             Assert.True((await git.RunAsync(repo, cmd, token)).Succeeded, cmd);
 
-        string? activeBranch = null;
+        string? activeBranch = null, deliveryPrompt = null;
         var agent = new WorkspaceAgent(async (opts, ct) =>
         {
             if (File.Exists(Path.Combine(opts.WorkingDirectory, ".git")))
+            {
                 activeBranch = (await git.RunAsync(opts.WorkingDirectory, "branch --show-current", ct)).Output.Trim();
+                deliveryPrompt = await File.ReadAllTextAsync(opts.PromptFile, ct);
+            }
+            else
+                await File.WriteAllTextAsync(Path.Combine(opts.WorkingDirectory, "draft.md"), "Original", ct);
             return ("Done in " + opts.WorkingDirectory, "completed");
         });
         var id = await Cards.CreateAsync(new(workspace.Folder, "discovery", "Turn discovery into code") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
@@ -1176,6 +1181,10 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.Equal("main", completed.Base);
         Assert.Equal(2, agent.WorkingDirectories.Count);
         Assert.Equal(completed.Branch, activeBranch);
+        var source = agent.WorkingDirectories.First();
+        Assert.Contains(source.Replace('\\', '/'), deliveryPrompt);
+        Assert.Equal("Original", File.ReadAllText(Path.Combine(source, "draft.md")));
+        Assert.False(File.Exists(Path.Combine(completed.Worktree!, "draft.md")));
     }
 
     [Theory]
@@ -1704,7 +1713,16 @@ public sealed class RepolessBoardTests : IDisposable
         }, token);
         var phase1 = Task.Run(() => Cards.ExecuteAsync(new(workspace.Folder, "discovery", cardId) { Steps = dashboard.Server.Queue }, TextWriter.Null, _ => { }, token), token);
 
-        var repolessAgent = new WorkspaceAgent((_, _) => Task.FromResult(("Repoless step ok", "completed")));
+        var repolessAgent = new WorkspaceAgent(async (opts, ct) =>
+        {
+            var draft = Path.Combine(opts.WorkingDirectory, "app.cs");
+            if (!File.Exists(draft))
+            {
+                await File.WriteAllTextAsync(draft, "// agreed draft", ct);
+                await File.WriteAllTextAsync(Path.Combine(opts.WorkingDirectory, "notes.txt"), "Private notes", ct);
+            }
+            return ("Repoless step ok", "completed");
+        });
         var repolessRunner = new RemoteRunner(http, dashboard.Server.Url, new ProcessRunner(), NullLogger.Instance)
         {
             Agents = _ => repolessAgent, Clis = ["claude"], Checkouts = [], Team = true, Home = "ops-runner", PulseEvery = TimeSpan.FromMilliseconds(100),
@@ -1722,12 +1740,15 @@ public sealed class RepolessBoardTests : IDisposable
         // Assign repo and resume: dark-factory commits & pushes via codeRunner, then hands off to brownfield (no git).
         var phase2 = Task.Run(() => Cards.ExecuteAsync(new(workspace.Folder, "dark-factory", cardId)
         {
-            Steps = dashboard.Server.Queue, Answer = RepoAddress.Of(repo)!, Guard = new(waiting.Progress.Visit, null),
+            Steps = dashboard.Server.Queue, Answer = "app", Guard = new(waiting.Progress.Visit, null),
         }, TextWriter.Null, _ => { }, token), token);
 
         var codeAgent = new WorkspaceAgent(async (opts, ct) =>
         {
-            await File.WriteAllTextAsync(Path.Combine(opts.WorkingDirectory, "app.cs"), "// shipped", ct);
+            var inputs = Path.Combine(opts.Environment["KUGG_JOB_DIR"]!, "workspace");
+            Assert.Contains(inputs.Replace('\\', '/'), await File.ReadAllTextAsync(opts.PromptFile, ct));
+            Assert.True(File.Exists(Path.Combine(inputs, "notes.txt")));
+            File.Copy(Path.Combine(inputs, "app.cs"), Path.Combine(opts.WorkingDirectory, "app.cs"));
             Assert.True((await git.RunAsync(opts.WorkingDirectory, "add app.cs", ct)).Succeeded);
             Assert.True((await git.RunAsync(opts.WorkingDirectory, "commit -m \"ship feature\"", ct)).Succeeded);
             return ("Code committed", "completed");
@@ -1741,6 +1762,8 @@ public sealed class RepolessBoardTests : IDisposable
         var afterCode = CardStore.Runtime(workspace.Folder, "discovery").Board.Find(cardId)!;
         Assert.NotNull(afterCode.PublishedHead);
         Assert.True((await git.RunAsync(remote, $"rev-parse --verify refs/heads/{afterCode.Branch}", token)).Succeeded);
+        Assert.Equal("app.cs", (await git.RunAsync(remote, $"ls-tree --name-only {afterCode.PublishedHead}", token)).Output.Trim());
+        Assert.Equal("// agreed draft", (await git.RunAsync(remote, $"show {afterCode.PublishedHead}:app.cs", token)).Output.Trim());
 
         // Step 3 (REVERSE HANDOFF): brownfield (repository: none) runs on repolessRunner (which does NOT have repo!),
         // must NOT fail ValidateReport or MayTake!

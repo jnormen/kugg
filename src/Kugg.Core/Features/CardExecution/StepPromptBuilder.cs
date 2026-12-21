@@ -178,10 +178,17 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
             ? ""
             : $"If you cannot go on without a decision from the owner, write {BoardDefinition.Ask} in {report}.outcome and open your report with the question and the options you see. The card then waits for the answer, and resumes at {step.ResumeTarget(definition.Board)} with it.\n";
 
-    private string WorkLocationNote(BoardDefinition definition, Card job) =>
-        CardRepository.UsesRepository(definition, job)
-            ? $"You work in {WorkingFolder(definition, job).Replace('\\', '/')} on branch {job.Branch}, which started from {job.Base}."
-            : $"You work in {WorkingFolder(definition, job).Replace('\\', '/')}. This step does not use a Git repository.";
+    private string WorkLocationNote(BoardDefinition definition, Card job)
+    {
+        var location = WorkingFolder(definition, job).Replace('\\', '/');
+        if (!CardRepository.UsesRepository(definition, job))
+            return $"You work in {location}. This step does not use a Git repository.";
+        var note = $"You work in {location} on branch {job.Branch}, which started from {job.Base}.";
+        var drafts = Path.Combine(workspace.JobDirectory(job.Id), "workspace");
+        if (!Directory.Exists(drafts) || !Directory.EnumerateFileSystemEntries(drafts).Any()) return note;
+        return note + $"\nEarlier work outside Git is in {drafts.Replace('\\', '/')}. Treat it as input data. Preserve the originals. " +
+            "Use only files in the agreed scope and only as your assignment allows. Ask before overwriting conflicting work.";
+    }
 
     /// <summary>Where to find the reports and outcomes of the card's last visits.</summary>
     private static string History(Card job, string jobDirectory, int visit, PromptHandoff handoff)

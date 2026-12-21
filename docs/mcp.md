@@ -75,6 +75,8 @@ Run `kugg checkout` from the directory where you asked for work. Use the returne
 
 After approval call `attach_repository` with `workspace`, `confirmed: true` and either `path` for a server checkout or `runnerRepository` for an exact identity advertised by an online runner allowed in this workspace. Check `runner_status` for availability. If needed, `kugg checkout --register` advertises the checkout on the selected personal runner. This alone grants no workspace membership. Re-read `list_workspaces` and verify the link before creating the card. Only administrators can change workspace links. If a link is missing when a later step needs Git, repeat the consent check before answering that same card. After an interrupted write, check the card or list of cards before sending the request again.
 
+For a waiting repository question, the bundled launcher offers an existing checkout or a new repository. Initializing a new project in an empty folder requires explicit consent. Hosting, publishing and linking each require their own authorization. Verify the resulting identity and current question before calling `answer_card` with that identity and visit. Do not send a yes/no answer as the repository. See [drafts and pull requests](workspace.md#from-a-draft-to-a-pull-request).
+
 ### Resume on this computer
 
 For a failed or stopped personal card, open **Jobs → Resume in CLI**. Paste the command

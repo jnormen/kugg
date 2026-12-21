@@ -6,8 +6,14 @@ Factory jobs follow the conventions, build and tests of the repository on the ca
 
 ## Verify the full request
 
-- Track every agreed requirement, including decisions and clarifications from later
-  messages. Keep earlier requirements unless the owner changes or cancels them.
+- Track each requested outcome and each promise you make as a separate, observable
+  check. Keep the owner's examples, screenshots and later corrections with it.
+  When the owner works one item at a time, keep deferred items visible in the
+  handoff and respect the current scope.
+- Before claiming completion, recommending a push or handing off, reread the
+  owner's requests and your commitments. Compare each with direct evidence from
+  the result being delivered. Call out any gap before giving a readiness verdict.
+  A successful build or a related fix cannot close an unchecked item.
 - Ask before narrowing, deferring or substituting any part of the request. If an
   ambiguity affects the outcome, clarify it before acting on that part.
 - Verify the task from the user's starting point through the intended result.
@@ -20,7 +26,24 @@ Factory jobs follow the conventions, build and tests of the repository on the ca
 - Continue all authorized work that can proceed. Never call the request complete
   while any requirement remains unfinished, unverified or blocked.
 
+## Always restore the owner's environment after testing
+
+- Use an isolated test environment whenever possible. Before any temporary change
+  to the owner's setup, record the original settings and running services.
+- Always restore what you changed as part of the task, even after a failure or
+  interruption, unless the owner explicitly asks to keep the change. Preserve
+  user data and any changes the owner made during the test.
+- Verify the owner's normal workflow with the original settings. For Kugg, check
+  the saved target, server image, data volume and runner. A saved localhost URL
+  disables managed Local startup. Follow the [restore checklist](.agents/skills/develop-kugg/SKILL.md#restore-the-owners-environment).
+  Report any blocked restoration immediately and leave the task open.
+
 ## UI and UX require owner approval
+
+Every visible element must serve a specific user task. Before adding it, state
+what the person can do, decide or understand because it is there. Omit anything
+without a concrete purpose. Never style read-only information as a selection or
+action. Show choices where the person can use them.
 
 Before changing what people see or how they use Kugg, follow the
 [screenshot and review process](DESIGN.md#owner-approval). Show the owner the

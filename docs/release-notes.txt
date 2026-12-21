@@ -1,0 +1,2 @@
+[improved] Home shows the models reported for the selected CLI and sends the exact version you choose. Harnesses no longer displays model lists.
+[improved] Git steps can use earlier drafts. The factory launcher offers repository setup and the Pull request skill checks for actual changes before publishing.

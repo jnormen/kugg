@@ -279,6 +279,17 @@ For example, set a research step to `none`, an investigation to `optional` and a
 
 Steps running without Git receive an isolated `workspace/` folder. Kugg leaves the repository, branch and base variables empty. The folder provides a separate working directory. It does not sandbox the agent at the operating system level. Skill access and tool restrictions still apply.
 
+### From a draft to a pull request
+
+1. Start without a project for research or a prototype. When a required step asks for Git, select an attached project. **Add repository** links a checkout that already exists. In chat, ask `/factory` to follow the waiting card and help set up a new repository if needed. Confirm the folder, base branch and initial empty commit. For hosted work agree on the destination, visibility and first push before linking it. Refusing setup leaves the card waiting.
+2. Answer the same card with the verified identity. A short name works only when unique. If two projects are both named `web`, use the full identity such as `example.org/team/web`. Kugg checks that the linked checkout still matches.
+3. Put an implementation or repair step before publication. When earlier drafts exist, the Git agent receives their location. It uses only agreed files, preserves the originals and checks for conflicts. For example, include the requested page and leave research notes in the card folder. Commit only reviewed paths. The runner can then publish the committed branch.
+4. The bundled Pull request skill compares committed trees against the merge base and current target. It checks for a clean branch and verifies the published source and target before writing to the provider. An empty change needs no new PR. A local repository with no remote requires a decision about hosting unless local delivery was already agreed. No skill pushes a new remote merely because it found files.
+
+Each card has one repository and base branch. For an explicit cross-project request, `/factory` can coordinate one card per affected project. Check the scope and any extra paid runs first. Follow each branch, test result and PR separately. The dashboard does not sweep neighboring checkouts for uncommitted work.
+
+The workflow lives in the bundled skills. Custom skill copies and running cards keep their own instructions. Boards using a fixed provider action still need the configured provider and its permissions.
+
 The sample checks agent uses the target repository’s build and test commands and reports unavailable optional checks as skipped.
 
 ## Explore your own flow
@@ -1315,7 +1326,7 @@ These guides describe the shipped defaults. For your board’s copy, open **Skil
 
 A harness is an agent CLI that runs jobs: Claude Code, Codex or GitHub Copilot. Open **Harnesses** in the menu. The list is the same in every workspace on this server. Each card shows the runners that have the CLI installed and whether its latest run connected and used the requested model. Each CLI signs in with its own login on the runner, so Kugg stores no keys.
 
-**Models** lists **Automatic** first, then the models the CLI lists on the online runners: Codex from `codex debug models`, GitHub Copilot from `copilot help config` and Claude Code from the aliases it documents. A dashboard on a server without agent CLIs shows the same lists. A runner that is not signed in is named on the card with the command to run there. See [harness reports](runners.md#harness-reports). Automatic lets the CLI choose its own model. A dashed name was reported by a run. The page only sets up which harnesses exist; a board chooses the model for each step.
+On **Home**, select a CLI to see the models it lists on online runners. Choose a version to send its exact model ID with the job, or leave **Default model** selected to let the CLI decide. Switching CLIs resets the model choice. **Harnesses** shows where each CLI is ready and how to sign in if needed. See [harness reports](runners.md#harness-reports).
 
 Choose **Remove** to stop offering a harness. New jobs no longer list it. Choose **Add** under **Available to add** to bring it back.
 

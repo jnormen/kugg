@@ -14,9 +14,10 @@ public sealed class HarnessesTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-harnesses");
         var sut = page.Locator("#monitor-body");
-        var claude = sut.Locator(".hn-card[data-harness=claude]");
         await Expect(sut.Locator(".hn-card")).ToHaveCountAsync(3);
-        await Expect(claude.Locator(".hn-model").First).ToHaveTextAsync("Automatic");
+        await Expect(sut.Locator(".hn-models, .hn-model, [aria-label^='Models for']")).ToHaveCountAsync(0);
+        await Expect(sut).Not.ToContainTextAsync("Automatic");
+        await Expect(sut.Locator(".hn-card [data-hn-remove]")).ToHaveCountAsync(3);
         await Expect(sut.Locator("input, form")).ToHaveCountAsync(0);
         await BrowserLayout.CheckAsync(page, "harnesses", allSizes: true);
 

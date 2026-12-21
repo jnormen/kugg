@@ -13,6 +13,26 @@ switch (args[0])
     case "claude" when args is [_, "auth", "status", "--json"]:
         Console.WriteLine("""{"loggedIn":true}""");
         return 0;
+    case "claude" when args.Contains("--input-format"):
+        using (var message = JsonDocument.Parse(Console.ReadLine() ?? ""))
+        {
+            var request = message.RootElement;
+            if (request.GetProperty("type").GetString() != "control_request" ||
+                request.GetProperty("request").GetProperty("subtype").GetString() != "initialize" ||
+                Console.ReadLine() != null) return 1;
+            var models = new[]
+            {
+                new { value = "default", resolvedModel = "claude-opus-5-5" },
+                new { value = "fable", resolvedModel = "claude-fable-5-2" },
+                new { value = "claude-fable-5-1", resolvedModel = "claude-fable-5-1" },
+                new { value = "opus", resolvedModel = "claude-opus-5-5" }
+            };
+            Console.WriteLine(JsonSerializer.Serialize(new { type = "control_response", response = new
+            {
+                subtype = "success", request_id = request.GetProperty("request_id").GetString(), response = new { models }
+            }}));
+        }
+        return 0;
     case "codex" when args is [_, "debug", "models"]:
         // The sequential handoff fixture inherits one model and tries two more.
         // The CLI advertises "unavailable" but rejects it at launch to exercise fallback.

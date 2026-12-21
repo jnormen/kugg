@@ -18,6 +18,7 @@ CHECKS = ROOT / "Skills/workflow/test-checks/results.py"
 REVISION = ROOT / "Skills/workflow/test-checks/revision.py"
 CLAIMS = ROOT / "Skills/workflow/pr-approve/evidence.py"
 WATCH = ROOT / "Skills/workflow/pr-approve/review_snapshot.py"
+PROPOSAL = ROOT / "Skills/workflow/pr-create/proposal.py"
 
 
 class ChildEnvironment(unittest.TestCase):
@@ -43,7 +44,7 @@ class ChildEnvironment(unittest.TestCase):
         return env
 
     def test_local_git_never_needs_provider_credentials(self):
-        for script in (DETECT, REVISION, CLAIMS, ROOT / "Skills/review/code-health/measure.py",
+        for script in (DETECT, REVISION, CLAIMS, PROPOSAL, ROOT / "Skills/review/code-health/measure.py",
                        ROOT / "Skills/review/repository-health/score.py"):
             with self.subTest(script=script.name):
                 helper = runpy.run_path(str(script))
@@ -113,6 +114,30 @@ class Project(unittest.TestCase):
         else:
             self.assertEqual(result.returncode, 0, result.stderr)
             return json.loads(result.stdout)
+
+    def test_proposal_checks_the_card_branch_and_fetched_target_without_writes(self):
+        self.write("original")
+        base = self.commit()
+        self.git("branch", "-M", "trunk")
+        self.git("checkout", "-qb", "work/card")
+        with patch.dict(os.environ, KUGG_WORKTREE=str(self.root), KUGG_BASE="trunk", KUGG_BRANCH="work/card"):
+            self.assertEqual(self.invoke(PROPOSAL)["state"], "unchanged")
+            self.write("change")
+            self.assertEqual(self.invoke(PROPOSAL)["state"], "dirty")
+            head = self.commit()
+            self.assertEqual(self.invoke(PROPOSAL)["state"], "local")
+            self.git("remote", "add", "origin", "https://example.invalid/project.git")
+            self.invoke(PROPOSAL, error=True)
+            self.git("update-ref", "refs/remotes/origin/trunk", base)
+            before = self.git("show-ref")
+            self.assertEqual(self.invoke(PROPOSAL), dict(state="hosted", target=base, head=head))
+            self.assertEqual(before, self.git("show-ref"))
+            self.git("update-ref", "refs/remotes/origin/trunk", head)
+            self.assertEqual(self.invoke(PROPOSAL)["state"], "unchanged")
+            self.git("checkout", "-q", "trunk")
+            self.invoke(PROPOSAL, error=True)
+            with patch.dict(os.environ, KUGG_BASE="", KUGG_BRANCH=""):
+                self.assertEqual(self.invoke(PROPOSAL), dict(state="unassigned"))
 
     def test_scoped_polyglot_no_execution_and_unknown_projects(self):
         self.write("server/main.zig")

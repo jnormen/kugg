@@ -12,14 +12,24 @@ Prepare the pull request for the exact revision the runner has already published
 
 Reuse original verification results for the same full commit and inputs when repository rules allow. A verified pre-commit tree match covers content checks only. Run any required fresh pre-push checks and preserve their results. Never repeat a suite just to write the description.
 
+## Check the proposed change
+
+Run `python3 -I -B "{{skill:workflow/pr-create}}/proposal.py"` in the assigned worktree. It reads local Git state only. Use its full head and target IDs for inspection. When Python is unavailable, perform the same checks with Git. ASK on failed or uncertain checks.
+
+- **unassigned**: preserve the files and ASK whether to use an existing repository or set one up. Never initialize the card folder. A step without Git needs a repository-enabled assignment before it can publish.
+- **dirty**: ASK for the intended changes to be committed and verified first. Never stage files in this step.
+- **unchanged**: no proposed file change against the merge base or the target. Do not open an empty PR. Check whether an earlier PR already delivered the change. ASK how to proceed if delivery is unresolved.
+- **local**: if a hosted PR was requested or local delivery was not agreed, ASK whether to arrange hosting or keep the work local. Never infer consent from a missing remote.
+- **hosted**: verify both live refs against the inspected commits before writing. A fetched target alone cannot prove publication.
+
 ## Steps
-1. Read `{{job_dir}}/spec.md` when the card has one, otherwise the request and the owner's answers. Read `git log {{base}}..HEAD --oneline`, `git diff --stat {{base}}...HEAD`, and the latest checks/acceptance/review reports the card's route produced.
+1. Read `{{job_dir}}/spec.md` when the card has one, otherwise the request and the owner's answers. Read `git log --oneline <target>..<head>`, `git diff --stat <target>...<head>`, and the latest checks/acceptance/review reports the card's route produced.
 2. Write `{{job_dir}}/pr.md` (under 3,500 characters) with: summary of changes, AC evidence table and test results where the card has them, and any notable risks or follow-ups. Say so when the card came without checks or review.
 3. Check `git remote`:
    - Read earlier publication and feedback reports, including older visits. On rework require the same provider, repository, PR ID, target and source branch. Check that the PR is open and the remote source is this already-published revision. On a retry without a receipt, find the exact branch pair before creating anything. For conflicting identities, unexpected commits, closed PRs, missing access or ambiguous results, return `ASK` with the blocker. Never create a replacement or force-push.
-   - With `origin`, compare `git ls-remote --refs origin refs/heads/{{branch}}` with `git rev-parse HEAD`. Require one exact match. On missing or different source, return `ASK` before writing to the provider. Never push from this skill.
+   - With `origin`, compare the exact remote source and target from `git ls-remote --refs origin` with the inspected head and target. Require one exact match each and recheck HEAD. If the target advanced, refresh the comparison on the runner before retrying. On missing or different source, return `ASK` before writing to the provider. Never push from this skill.
    - Create or update the PR targeting `{{base}}` using `gh pr` (GitHub) or `az repos pr` (Azure DevOps) with the content of `{{job_dir}}/pr.md`. Specify the existing remote head and target explicitly. Reject any prompt to push.
-   - If the remote disappeared after an earlier publication, return `ASK`. For a local repository with no prior publication and no remote, skip PR creation and note it as a local branch ready for local merge.
+   - If the remote disappeared after an earlier publication, return `ASK`. For agreed local delivery with no prior publication and no remote, skip PR creation and note it as a local branch ready for local merge.
 4. For hosted work, read the PR back and match its full head against HEAD and both branches. Record the provider, repository, original PR ID, any pending feedback keys and whether independent review must be renewed after corrections. Cite the source of any review obligation. Hosting alone creates none. Leave the risk decision to the approver. Do not copy raw comments into the PR description.
 5. Record the commit SHA (`git rev-parse HEAD`) and PR URL (if created) in your report.
 

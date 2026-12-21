@@ -8,6 +8,8 @@ For code changes, use the AI-native code guideline when assigned to keep the rul
 
 Use the agreed specification, open findings, the card’s working copy and the project’s own conventions and test tools. Select supporting guidance only where it applies to the affected projects.
 
+The agent checks the assigned branch and reports target changes. It preserves recovery work and uses only the agreed files from earlier steps. A newer target does not authorize rewriting the branch.
+
 ## How it works
 
 ```text

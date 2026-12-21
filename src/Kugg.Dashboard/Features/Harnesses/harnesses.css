@@ -3,17 +3,12 @@
 .hn-card header { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 0; border: 0; background: none; position: static; }
 .hn-card header > div { min-width: 0; flex: 1; }
 .hn-card h2 { margin: 0; font-size: 1rem; }
-.hn-card h3 { margin: 4px 0 0; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .hn-mark { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--sunken); font: 600 .8125rem/1 var(--mono); }
 .hn-status .health-dot { flex: none; }
 .hn-status { display: flex; align-items: center; gap: 7px; margin: 3px 0 0; font-size: .8125rem; color: var(--muted); }
 .hn-card dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: .8125rem; }
 .hn-card dt { color: var(--muted); }
 .hn-card dd { margin: 0; }
-.hn-models { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.hn-model { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 10px; border: 1px solid var(--line-strong); border-radius: 999px; font: .75rem/1.4 var(--mono); }
-.hn-model:first-child { font-family: inherit; font-weight: 600; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
-.hn-model.seen { border-style: dashed; color: var(--muted); }
 .hn-available h2 { margin: 0 0 10px; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .hn-available ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .hn-available li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px dashed var(--line-strong); border-radius: 12px; }

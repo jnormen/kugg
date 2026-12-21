@@ -6,6 +6,8 @@ Repair corrects the cause of an already confirmed problem. It shows what happene
 
 The diagnosis and baseline, agreed criteria, current findings and the card’s working copy.
 
+The agent checks the assigned branch and reports target changes. It preserves recovery work and uses only the agreed files from earlier steps. A newer target does not authorize rewriting the branch.
+
 ## How it works
 
 ```text

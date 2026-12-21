@@ -244,6 +244,12 @@ history. After publication the card branch must match the saved commit exactly. 
 worktree or unexpected local commit stops the attempt. Use a clean clone of the same
 repository. A local-only checkout cannot support this transfer.
 
+## Before implementation and repair
+
+For a queued Git step with `origin`, the runner fetches the target. A fresh card starts there. An existing clean branch can fast-forward where the accepted history permits. Once the card has published a revision, the runner verifies that exact source and fetches the target separately. An unexpected source stops the run. A local-only checkout uses the local base. No unconditional pull or rebase runs against your working directory.
+
+[Drafts from a previous step](workspace.md#from-a-draft-to-a-pull-request) travel as card files within the normal transfer limits. A Git step receives the draft directory separately from its worktree. Only reviewed and committed changes belong on the card branch. The Pull request skill inspects the runner’s fetched target and verifies both remote tips before a hosted write.
+
 ## Automatic personal checkout updates
 
 After a hosted merge, look in the card events for **Checkout sync requested**. The card is already complete. On its next idle poll your personal runner tries to update the registered checkout. An updated, already current or skipped result appears in the events and the runner log. A direct local run without a server checks its own checkout.
@@ -339,12 +345,16 @@ cards remain readable without these optional measurements.
 The optional `harnesses` map in a request for work says, per agent CLI, which
 models it lists and whether its own login works:
 `{"codex": {"models": ["gpt-6.3-astra"], "signedIn": true}}`. The runner asks
-the CLI itself (`codex debug models`, `copilot help config`, the aliases
-Claude Code documents; `claude auth status`, `codex login status`) in the
-background every ten minutes, without API-key variables, and sends the latest
-answer. `signedIn: null` means the CLI cannot tell. Only the login state
-leaves the runner, never the account. **Harnesses** lists the models any online
-runner reports and names runners that are not signed in. Matching ignores the map.
+each CLI in the background every ten minutes without API-key variables. Codex
+uses `codex debug models` and Copilot uses `copilot help config`. For Claude Code
+the runner sends only a stream JSON initialization request. It reads the resolved
+model IDs without submitting a prompt. The optional `aliases` array keeps existing
+short names valid for saved jobs and board settings. Home offers distinct model
+IDs for the selected CLI. A failed lookup supplies no guessed versions.
+
+The runner checks sign-in with `claude auth status` and `codex login status`.
+`signedIn: null` means the CLI cannot tell. Account details stay on the runner.
+**Harnesses** names runners that need sign-in. Matching ignores the map.
 
 ### Saved attempts
 

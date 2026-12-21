@@ -13,9 +13,11 @@ public sealed class ComposerTests(BrowserFixture browser)
         await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-overview");
         var sut = page.Locator("#composer");
 
-        foreach (var (cli, model) in new[] { ("claude", "opus"), ("codex", "fixture-code"), ("copilot", "fixture-copilot") })
+        foreach (var (cli, model) in new[] { ("claude", "claude-fable-5-2"), ("codex", "fixture-code"), ("copilot", "fixture-copilot") })
         {
             await sut.Locator($"[data-clis] [data-value={cli}]").ClickAsync(new() { Timeout = 8000 });
+            if (cli == "claude")
+                await Expect(sut.Locator("[name=model] option")).ToHaveTextAsync(["Default model", "Fable 5.2", "Fable 5.1", "Opus 5.5"]);
             await Expect(sut.Locator($"[name=model] option[value='{model}']")).ToHaveCountAsync(1);
         }
     }
@@ -92,9 +94,9 @@ public sealed class ComposerTests(BrowserFixture browser)
         await page.RouteAsync("**/api/agents?*", r => r.FulfillAsync(new() { Json = new {
             personal = new[] { new { name = "Desk", clis = new[] { "claude", "codex", "copilot" } } } } }));
         await page.RouteAsync("**/api/harnesses", r => r.FulfillAsync(new() { Json = new { harnesses = new[] {
-            new { id = "claude", label = "Claude Code", added = true, models = ready ? new[] { "automatic", "opus", "sonnet" } : new[] { "automatic" } },
+            new { id = "claude", label = "Claude Code", added = true, models = ready ? new[] { "automatic", "claude-opus-5-5", "claude-sonnet-5-5" } : new[] { "automatic" } },
             new { id = "codex", label = "Codex", added = true, models = new[] { "automatic", "code-model" } },
-            new { id = "copilot", label = "GitHub Copilot", added = true, models = new[] { "automatic", "other-model" } }
+            new { id = "copilot", label = "GitHub Copilot", added = true, models = new[] { "automatic", "claude-fable-5.2", "claude-fable-5.1", "claude-fable-5" } }
         } } }));
         await page.GotoAsync("/?workspace=demo-workspace#view-overview");
         var sut = page.Locator("#composer");
@@ -105,14 +107,17 @@ public sealed class ComposerTests(BrowserFixture browser)
         await sut.Locator("textarea").FillAsync("Keep this draft");
         ready = true;
 
-        await Expect(model.Locator("option")).ToHaveTextAsync(["Default model", "opus", "sonnet"]);
-        await model.SelectOptionAsync("sonnet");
+        await Expect(model.Locator("option")).ToHaveTextAsync(["Default model", "Opus 5.5", "Sonnet 5.5"]);
+        await model.SelectOptionAsync("claude-sonnet-5-5");
         await Expect(sut.Locator("textarea")).ToHaveValueAsync("Keep this draft");
         await Expect(sut.Locator("[name=tool]")).ToHaveValueAsync("claude");
         await Expect(sut.Locator("[name=repository]")).ToHaveValueAsync("api");
         await sut.Locator("[data-value=codex]").ClickAsync();
         await Expect(model.Locator("option")).ToHaveTextAsync(["Default model", "code-model"]);
         await Expect(model).ToHaveValueAsync("");
+        await sut.Locator("[data-value=copilot]").ClickAsync();
+        await Expect(model.Locator("option")).ToHaveTextAsync(["Default model", "claude-fable-5.2", "claude-fable-5.1", "claude-fable-5"]);
+        await model.SelectOptionAsync("claude-fable-5.1");
         await BrowserLayout.CheckAsync(page, "Home with models");
     }
 
@@ -190,7 +195,7 @@ public sealed class ComposerTests(BrowserFixture browser)
         await page.RouteAsync("**/api/agents?*", r => r.FulfillAsync(new() { Json = new {
             personal = new[] { new { name = "My laptop", clis = new[] { "claude", "codex", "local-tool" } } } } }));
         await page.RouteAsync("**/api/harnesses", r => r.FulfillAsync(new() { Json = new { harnesses = new object[] {
-            new { id = "claude", label = "Claude Code", added = true, models = new[] { "automatic", "opus" }, own = Array.Empty<string>() },
+            new { id = "claude", label = "Claude Code", added = true, models = new[] { "automatic", "claude-fable-5-2", "claude-fable-5-1" }, own = Array.Empty<string>() },
             new { id = "codex", label = "Codex", added = false, models = new[] { "automatic" }, own = Array.Empty<string>() } } } }));
         string? submitted = null;
         await page.RouteAsync("**/api/workspace/run", r => {
@@ -215,7 +220,7 @@ public sealed class ComposerTests(BrowserFixture browser)
 
         // Act
         await chips.First.ClickAsync();
-        await sut.Locator("select[name=model]").SelectOptionAsync("opus");
+        await sut.Locator("select[name=model]").SelectOptionAsync(new Microsoft.Playwright.SelectOptionValue { Label = "Fable 5.1" });
         var starter = await starters.Locator("[data-starter]").First.GetAttributeAsync("data-starter") ?? "";
         await starters.Locator("[data-starter]").First.ClickAsync();
         var selected = await request.EvaluateAsync<string>("t => t.value.slice(t.selectionStart, t.selectionEnd)");
@@ -228,7 +233,7 @@ public sealed class ComposerTests(BrowserFixture browser)
         Assert.True(hiddenWhileWriting, "starters step aside while the owner writes");
         await Expect(sut).ToContainTextAsync("Start requested");
         Assert.Contains("\"tool\":\"claude\"", submitted);
-        Assert.Contains("\"model\":\"opus\"", submitted);
+        Assert.Contains("\"model\":\"claude-fable-5-1\"", submitted);
         Assert.Contains(starter.Replace(selected, "the total is wrong"), submitted);
         await Expect(starters).ToBeVisibleAsync();
         await BrowserLayout.CheckAsync(page, "composer starters", allSizes: true);

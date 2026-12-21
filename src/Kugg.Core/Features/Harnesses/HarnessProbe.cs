@@ -13,16 +13,19 @@ namespace Kugg.Features.Harnesses;
 /// works. Null means the CLI has no way to tell.</summary>
 public sealed record HarnessReport(IReadOnlyList<string> Models, bool? SignedIn)
 {
+    // Older board pins and existing jobs may still use the CLI's short names.
+    public IReadOnlyList<string> Aliases { get; init; } = [];
+    internal IReadOnlyList<string> Accepted => Aliases is { Count: > 0 } ? [.. Models, .. Aliases] : Models;
+
     /// <summary>Automatic first, then every model one of the runners reports for <paramref name="cli"/>,
     /// in the order the first runner lists them.</summary>
-    public static IReadOnlyList<string> Offered(string cli, IEnumerable<IReadOnlyDictionary<string, HarnessReport>> runners) =>
-        [BoardDefinition.AutomaticModel, .. runners.SelectMany(r => r.TryGetValue(cli, out var report) ? report.Models : [])
+    public static IReadOnlyList<string> Offered(string cli, IEnumerable<IReadOnlyDictionary<string, HarnessReport>> runners, bool includeAliases = false) =>
+        [BoardDefinition.AutomaticModel, .. runners.SelectMany(r => r.TryGetValue(cli, out var report) ? (includeAliases ? report.Accepted : report.Models) : [])
             .Where(m => !BoardDefinition.IsAutomaticModel(m)).Distinct()];
 }
 
 /// <summary>Asks each agent CLI on this machine for its models and login, as the CLI itself reports
-/// them. A CLI without a list command offers the aliases it documents. Answers are refreshed in the
-/// background every few minutes, so asking never waits for a CLI.</summary>
+/// them. The background refresh keeps polling independent of slow CLIs.</summary>
 public sealed partial class HarnessProbe(ProcessRunner processes, TimeProvider clock)
 {
     private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(10);
@@ -52,9 +55,9 @@ public sealed partial class HarnessProbe(ProcessRunner processes, TimeProvider c
     // this harness share the same probe. Cancelling one wait leaves the probe alive.
     internal async Task<IReadOnlyList<string>?> ModelsAsync(string cli, CancellationToken token)
     {
-        if (Reports([cli]).TryGetValue(cli, out var report)) return report.Models;
+        if (Reports([cli]).TryGetValue(cli, out var report)) return report.Accepted;
         if (asking.TryGetValue(cli, out var pending)) await pending.Value.WaitAsync(token);
-        return answers.TryGetValue(cli, out var answer) ? answer.Report.Models : null;
+        return answers.TryGetValue(cli, out var answer) ? answer.Report.Accepted : null;
     }
 
     private async Task RefreshAsync(string cli)
@@ -66,19 +69,78 @@ public sealed partial class HarnessProbe(ProcessRunner processes, TimeProvider c
     internal async Task<HarnessReport> AskAsync(string cli, CancellationToken token)
     {
         if (processes.Locate(cli) == null) return new([], false);
+        if (cli == "claude")
+        {
+            var signedInToClaude = FromClaudeAuthStatus(await OutputAsync(cli, "auth status --json", token));
+            return (await ClaudeCatalogAsync(token)) with { SignedIn = signedInToClaude };
+        }
         var models = cli switch
         {
             "codex" => FromCodexCatalog(await OutputAsync(cli, "debug models", token) ?? ""),
             "copilot" => FromCopilotConfigHelp(await OutputAsync(cli, "help config", token) ?? ""),
-            _ => AgentCli.KnownModels(cli),
+            _ => [],
         };
         bool? signedIn = cli switch
         {
-            "claude" => FromClaudeAuthStatus(await OutputAsync(cli, "auth status --json", token)),
             "codex" => await OutputAsync(cli, "login status", token) != null,
             _ => null,
         };
         return new(models, signedIn);
+    }
+
+    // Ask only for the CLI's initialization metadata. Never send a user turn or load repository tools.
+    private async Task<HarnessReport> ClaudeCatalogAsync(CancellationToken token)
+    {
+        const string args = "-p --input-format stream-json --output-format stream-json --verbose " +
+            "--no-session-persistence --strict-mcp-config --tools \"\" --disable-slash-commands " +
+            "--setting-sources user --settings \"{\\\"disableAllHooks\\\":true}\"";
+        const string request = """{"type":"control_request","request_id":"catalog","request":{"subtype":"initialize"}}""";
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(Limit);
+        try
+        {
+            var result = await processes.CaptureAsync("claude", args, Path.GetTempPath(), timeout.Token,
+                maxCharsPerStream: 1024 * 1024, unset: AgentCli.PrivateVariables(), inputLine: request);
+            if (result.Succeeded) return FromClaudeCatalog(result.Output);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+        catch (Exception e) when (e is Win32Exception or IOException or InvalidOperationException) { }
+        return new([], null);
+    }
+
+    internal static HarnessReport FromClaudeCatalog(string output)
+    {
+        using var lines = new StringReader(output);
+        while (lines.ReadLine() is { } line)
+        {
+            if (!line.Contains("control_response", StringComparison.Ordinal)) continue;
+            try
+            {
+                using var message = JsonDocument.Parse(line);
+                var root = message.RootElement;
+                if (Text(root, "type") != "control_response" || !root.TryGetProperty("response", out var envelope) ||
+                    Text(envelope, "request_id") != "catalog" || Text(envelope, "subtype") != "success" ||
+                    !envelope.TryGetProperty("response", out var data) || data.ValueKind != JsonValueKind.Object ||
+                    !data.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array) continue;
+
+                List<string> ids = [], aliases = [];
+                foreach (var model in models.EnumerateArray())
+                {
+                    if (Text(model, "value") is not { } value || value == "default" || !BoardDefinition.ModelId(value)) continue;
+                    var id = Text(model, "resolvedModel") ?? value;
+                    if (!BoardDefinition.ModelId(id)) continue;
+                    ids.Add(id);
+                    if (id != value) aliases.Add(value);
+                }
+                return new([.. ids.Distinct()], null) { Aliases = [.. aliases.Except(ids)] };
+            }
+            catch (JsonException) { }
+        }
+        return new([], null);
+
+        static string? Text(JsonElement item, string key) =>
+            item.ValueKind == JsonValueKind.Object && item.TryGetProperty(key, out var field) &&
+            field.ValueKind == JsonValueKind.String ? field.GetString() : null;
     }
 
     /// <summary>What the CLI printed, or null when it failed, ran out of time or could not start.

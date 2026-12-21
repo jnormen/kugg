@@ -82,6 +82,19 @@ internal static class CardRepository
 
     internal const string RunnerRepositoryQuestion = RepositoryQuestion + " Enter the Git remote address or runner identity of a repository attached to this workspace.";
 
+    internal static WorkspaceRepo? Resolve(IReadOnlyList<WorkspaceRepo> repositories, string answer)
+    {
+        var wanted = answer.Trim();
+        if (wanted.Length == 0) return null;
+        var address = RepoAddress.Identity(wanted);
+        var exact = repositories.FirstOrDefault(r => r.Identity == address || WorkspaceRepos.Is(r, wanted));
+        if (exact != null) return exact;
+        var matches = repositories.Where(r => string.Equals(r.Name, wanted, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+        if (matches.Count > 1)
+            throw new InvalidOperationException("Several repositories share that name. Answer with the full repository identity.");
+        return matches.SingleOrDefault();
+    }
+
     /// <summary>Give a waiting card the repository the answer names (its name or address), and let it
     /// start at the step it waited before. Without an answer, the card keeps waiting.</summary>
     internal static async Task<(CardRequest, Card)> AssignAsync(CardRequest request, string home, Card card, CancellationToken token)
@@ -89,20 +102,22 @@ internal static class CardRepository
         if (request.Answer is not { } answer) return (request, card);
         if (request.Rework) throw new InvalidOperationException("Choose a repository to start this card.");
         var workspace = WorkspaceRepos.WorkspaceOf(request.Root) ?? throw new InvalidOperationException($"Card {card.Id} is on no workspace's board.");
-        var wanted = answer.Trim();
-        var address = RepoAddress.Identity(wanted);
-        var repo = WorkspaceRepos.Of(workspace).FirstOrDefault(r => Directory.Exists(r.Path) && (string.Equals(r.Name, wanted, StringComparison.OrdinalIgnoreCase)
-            || WorkspaceRepos.Is(r, wanted) || r.Identity == address));
+        var selected = Resolve(WorkspaceRepos.Of(workspace), answer);
+        var repo = selected != null && Directory.Exists(selected.Path) ? selected : null;
         Origin origin;
         if (repo != null)
+        {
+            if (WorkspaceRepo.At(repo.Path).Identity != repo.Identity)
+                throw new InvalidOperationException("The selected repository no longer matches this checkout. Refresh the workspace link.");
             origin = await OriginAsync(repo.Path, token)
                 ?? throw new InvalidOperationException($"{repo.Path} is not a repository.");
+        }
         else if (workspace.RepositoryRoot == null && request.Steps?.ExternalRunnersOnly == true)
         {
             // As for a card started over MCP, the runner matches this identity and supplies its base branch.
-            if (!WorkspaceRepos.Of(workspace).Any(r => r.Identity == address))
+            if (selected == null)
                 throw new InvalidOperationException($"Attach the runner repository to {workspace.Name} before answering.");
-            origin = new("", card.StartedBy, address);
+            origin = new("", card.StartedBy, selected.Identity);
         }
         else throw new InvalidOperationException($"{workspace.Name} has no matching checkout. Add the repository to the workspace first.");
         var store = CardStore.Runtime(request.Root, home);

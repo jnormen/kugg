@@ -90,7 +90,10 @@ internal sealed class HarnessesApi(DashboardContext context, string file, Runner
             harnesses = AgentCli.Supported.Select(id => new
             {
                 id, label = AgentCli.Label(id), added = settings.Added.Contains(id),
-                models = HarnessReport.Offered(id, reports), login = AgentCli.LoginCommand(id),
+                models = HarnessReport.Offered(id, reports, includeAliases: true),
+                modelChoices = reports.Any(r => r.TryGetValue(id, out var h) && h.Aliases is { Count: > 0 })
+                    ? HarnessReport.Offered(id, reports) : null,
+                login = AgentCli.LoginCommand(id),
                 usedBy = pins.Where(pin => pin.Harness == id).Select(pin => new { pin.Workspace, pin.Board, pin.Step, pin.Member }),
             }),
         };

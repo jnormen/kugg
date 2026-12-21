@@ -5,6 +5,21 @@ namespace Kugg.UnitTests.Features.Harnesses;
 public sealed class HarnessReportTests
 {
     [Fact]
+    public void Offered_KeepsBothVersionsOfOneAliasAcrossRunners()
+    {
+        IReadOnlyDictionary<string, HarnessReport>[] runners =
+        [
+            new Dictionary<string, HarnessReport> { ["claude"] = new(["claude-fable-5-2"], true) { Aliases = ["fable"] } },
+            new Dictionary<string, HarnessReport> { ["claude"] = new(["claude-fable-5-1"], true) { Aliases = ["fable"] } }
+        ];
+
+        var sut = HarnessReport.Offered("claude", runners);
+
+        Assert.Equal(["automatic", "claude-fable-5-2", "claude-fable-5-1"], sut);
+        Assert.Contains("fable", HarnessReport.Offered("claude", runners, includeAliases: true));
+    }
+
+    [Fact]
     public void Offered_JoinsEveryRunnersModelsAfterAutomatic_When_RunnersDiffer()
     {
         // Arrange

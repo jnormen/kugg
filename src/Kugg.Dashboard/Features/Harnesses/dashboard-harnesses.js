@@ -1,11 +1,11 @@
 'use strict'
 
 // The agent CLIs this server works with, the same in every workspace: where each runs, how its latest
-// run went and which models it offers. Boards choose a model per step. Sign-in stays with each CLI.
+// run went and how to sign in. The shared catalog supplies model choices to Home and the editor.
 const FactoryHarnesses = (() => {
   const MARK = {claude:'Cl', codex:'Cx', copilot:'Co'}
   const DEMO = {harnesses:[
-    {id:'claude', label:'Claude Code', added:true, login:'claude auth login', models:['automatic','fable','opus','sonnet','haiku']},
+    {id:'claude', label:'Claude Code', added:true, login:'claude auth login', models:['automatic','claude-fable-5-2','claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5']},
     {id:'codex', label:'Codex', added:true, login:'codex login', models:['automatic','gpt-6.3-astra','gpt-6.2-astra','gpt-6.2-sol','gpt-6.1-sol'],
       usedBy:[{workspace:'Orders', board:'Delivery', step:'Review', member:'security'}]},
     {id:'copilot', label:'GitHub Copilot', added:false, login:'copilot login', models:['automatic','claude-sonnet-5.5','claude-opus-5.5','gpt-6.3-astra','gemini-4-neon']}]}
@@ -56,14 +56,6 @@ const FactoryHarnesses = (() => {
     return out.length ? ['warn', 'Ready on ' + ready.join(', ') + ' · ' + signIn] : ['ok', 'Ready on ' + ready.join(', ')]
   }
 
-  function modelChips(h) {
-    const seen = [...new Set(runs(h.id).flatMap(s => s.models || []))].filter(m => !h.models.includes(m))
-    const offered = m => '<li class="hn-model">' + esc(m === 'automatic' ? 'Automatic' : m) + '</li>'
-    const used = m => '<li class="hn-model seen" title="Reported by a run">' + esc(m) + '</li>'
-    return '<ul class="hn-models" aria-label="Models for ' + esc(h.label) + '">' +
-      h.models.map(offered).join('') + seen.map(used).join('') + '</ul>'
-  }
-
   function card(h) {
     const [tone, text] = health(h)
     return '<article class="hn-card" data-harness="' + esc(h.id) + '" aria-labelledby="hn-' + esc(h.id) + '">' +
@@ -71,7 +63,6 @@ const FactoryHarnesses = (() => {
       '<div><h2 id="hn-' + esc(h.id) + '">' + esc(h.label) + '</h2><p class="hn-status"><span class="health-dot ' + tone + '" aria-hidden="true"></span>' + esc(text) + '</p></div></header>' +
       '<dl><dt>Sign-in</dt><dd>The CLI’s own login on each runner</dd>' +
       (h.usedBy?.length ? '<dt>Pinned on</dt><dd>' + steps(h.usedBy.length) + '</dd>' : '') + '</dl>' +
-      '<h3>Models</h3>' + modelChips(h) +
       '<footer><button type="button" class="btn quiet hn-remove" data-hn-remove>' + buttonLabel('trash', 'Remove') + '</button></footer></article>'
   }
 

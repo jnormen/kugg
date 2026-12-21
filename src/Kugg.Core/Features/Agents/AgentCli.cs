@@ -103,13 +103,6 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         _ => cli,
     };
 
-    /// <summary>The model aliases a CLI documents for a CLI without a command that lists its models.</summary>
-    public static IReadOnlyList<string> KnownModels(string cli) => cli switch
-    {
-        "claude" => ["fable", "opus", "sonnet", "haiku"],
-        _ => [],
-    };
-
     /// <summary>What to run on a runner to sign a CLI in with its own login.</summary>
     public static string LoginCommand(string cli) => cli switch
     {

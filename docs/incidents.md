@@ -4,6 +4,25 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A Git handoff lost sight of the draft folder
+
+The card kept files from a previous step outside Git. The next agent received the new working directory without the draft location. Include the input directory when it contains files. Verify a handoff between runners with both an intended file and unrelated notes, then inspect the resulting branch.
+
+## Model choices and harness setup remained unresolved
+
+The Home fix refreshed an empty model list. Claude Code still offered family
+aliases, and Harnesses still displayed past model IDs alongside available choices.
+The only Add action re-enabled a built-in harness. We failed to carry these
+open questions into the release handoff. Check each promised action separately
+and report what the owner can actually select, add and run.
+
+## Dashboard kept using a development image after the CLI update
+
+A Review test left an explicit loopback URL in the owner's CLI configuration.
+That disabled managed Local startup, so the updated CLI kept connecting to the
+development container. Restore the original target after every test and verify
+ordinary dashboard startup, the running image, volume and runner before handoff.
+
 ## Release checks missed interactions between features
 
 Build 108 caught six failures after the focused checks passed. The review column and the

@@ -1714,13 +1714,25 @@ async function startChoices(board) {
 
 // Keep the default usable while the personal runner is still probing its CLIs.
 let modelTimer
+function composerModels(offers,tool) {
+  const harness=offers.find(h=>h.id===tool)
+  return (harness?.modelChoices ?? harness?.models ?? []).filter(m=>m!=='automatic')
+}
+
+// Keep the exact CLI id as the submitted value, even when two versions share a family.
+function modelLabel(tool,id) {
+  if(tool!=='claude') return id
+  const match=/^claude-([a-z]+)-(\d+)-(\d+)$/.exec(id)
+  return match ? match[1][0].toUpperCase()+match[1].slice(1)+' '+match[2]+'.'+match[3] : id
+}
+
 function offerModels() {
   clearTimeout(modelTimer)
   const form=$('composer'), tool=form.elements.tool.value, {model}=form.elements
-  const models=(harnessOffer.find(h=>h.id===tool)?.models || []).filter(m=>m!=='automatic')
+  const models=composerModels(harnessOffer,tool)
   const kept=model.dataset.tool===tool?model.value:''
   model.dataset.tool=tool
-  model.replaceChildren(new Option('Default model',''),...models.map(m=>new Option(m,m)))
+  model.replaceChildren(new Option('Default model',''),...models.map(m=>new Option(modelLabel(tool,m),m)))
   model.value=models.includes(kept)?kept:''
   form.querySelector('[data-model]').hidden=!tool
   if(!models.length && FactoryHarnesses.known(tool) && !DEMO_MODE)
@@ -1735,7 +1747,7 @@ async function refreshModels(ticket,delay=2000) {
   const added=await FactoryHarnesses.list()
   if(ticket!==discovery || tool.value!==selected || form.hidden || model.options.length>1) return
   clearTimeout(modelTimer)
-  if(added?.find(h=>h.id===selected)?.models?.some(m=>m!=='automatic')) {
+  if(added && composerModels(added,selected).length) {
     harnessOffer=added
     offerModels()
   } else if(delay<=16000) modelTimer=setTimeout(refreshModels,delay,ticket,delay*2)

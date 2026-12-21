@@ -20,8 +20,9 @@ Use [targeted TDD](../../../AGENTS.md#standalone-build) and verify affected beha
 
 Follow the [completion rules](../../../AGENTS.md#verify-the-full-request) throughout the task.
 
-1. Keep a checklist of the agreed outcomes. Update it with each clarification or
-   decision. Retain earlier requirements unless the owner changes or cancels them.
+1. Keep one checklist row per requested outcome and per promise. Record what the
+   owner must be able to do or see, where, and what would prove it. Update the row
+   when the owner clarifies it. Carry open items across releases and handoffs.
 2. Resolve ambiguity with the owner before changing scope. Ask before dropping,
    deferring or replacing a requirement.
 3. Exercise the user's actual workflow. For an editor change, open the relevant
@@ -30,12 +31,46 @@ Follow the [completion rules](../../../AGENTS.md#verify-the-full-request) throug
    existing boards and compare customizations, settings, cards and history before
    and after. Distinguish a fresh install, a tested upgrade and a verified deployment.
    Check the running target when deployment is requested and authorized.
-5. In the final report, mark each requirement **Verified** with evidence,
+5. Before reporting readiness, check the original requests and your promises
+   against the actual delivery, including the owner's screenshots. Try a case
+   where a partial implementation would pass the existing tests. For example,
+   distinguish adding a new harness from re-enabling a built-in one. For model
+   choices, check two versions of the same family. Trace the visible label to
+   the selectable ID and what the runner receives. An alias or a past run alone
+   cannot establish which version will run.
+6. In the final report, mark each requirement **Verified** with evidence,
    **Remaining** with the missing work, or **Blocked** with the specific blocker.
-6. Continue any authorized work that can proceed. Only call the request complete
+   Correct any earlier overstatement explicitly. Keep deferred work separate
+   from the approved scope and identify it in the handoff.
+7. Continue any authorized work that can proceed. Only call the request complete
    when every agreed outcome is verified.
 
+## Restore the owner's environment
+
+1. Prefer an isolated test copy and one-time overrides. Before changing the real
+   setup, record the saved target mode, URL, port, image, volume, runner state
+   and any settings you will change. Keep credentials out of the record.
+2. Arrange cleanup before testing. Always undo temporary changes on success,
+   failure or interruption unless the owner explicitly asks to keep them.
+   On resuming interrupted work, check for pending cleanup first. Preserve
+   concurrent owner edits, active jobs and persistent data.
+3. If the owner used managed Local, use the installed CLI to restore it with
+   `kugg dashboard local --no-open` on the original port. An explicit loopback
+   URL skips image management. Preserve any originally configured URL instead
+   when that was the owner's choice. Return services to their prior running state.
+4. Verify the saved settings and the owner's normal command without a target
+   override. For a running Local setup, check `kugg dashboard --no-open`,
+   `kugg status`, the release image matching the installed CLI, the original
+   data volume and the runner. If cleanup is blocked, tell the owner immediately
+   what remains changed and why. Keep the task open until verified.
+
 ## UI and UX
+
+For each proposed element, name the task it supports and verify that task in
+the preview. If removing it would cost the user no action, decision or useful
+information, leave it out. Verify that every apparent control works and every
+selection represents a real choice. Keep model choices where users select a
+model. Do not duplicate the catalog on the Harnesses management page.
 
 For Kugg UI or UX work, follow [owner approval](../../../DESIGN.md#owner-approval)
 before designing or editing the product. Show screenshots and wait for explicit

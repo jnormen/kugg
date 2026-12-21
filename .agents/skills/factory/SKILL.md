@@ -11,7 +11,7 @@ Use the Kugg MCP tools. The configured factory does the work. Stay in the conver
 
 1. Call `list_workspaces` first. Use the only visible workspace. With several, show their names and IDs and **wait for the user's choice** unless they already named one or gave its full board ID. Never choose by default, current directory or repository match. If none are visible, stop and direct them to Workspaces in `kugg dashboard`. An inaccessible choice is an error.
 2. Check `list_boards` within that workspace. Offer only boards with an `mcp` trigger for new work. Ask if ambiguous. Use the full returned board ID on every call. Stop on load errors or a missing trigger. For existing cards first read `get_card` and keep the original workspace and repository. Omit repo and baseBranch on takeover when already bound. For recovery follow Resume here directly.
-3. Honour an explicit repository. Otherwise run `kugg checkout` from the user's project directory, even if the MCP bridge started elsewhere. If the command is unavailable, use `git rev-parse --show-toplevel`, a credential-free origin or the Git root when no remote exists, `git branch --show-current` and `git config user.name`. Never send credentials. Only when genuinely outside Git with no repository selected, start without repo or baseBranch. Never initialize Git or bypass the factory. Stop on detection errors.
+3. Honour an explicit repository. Otherwise run `kugg checkout` from the user's project directory, even if the MCP bridge started elsewhere. If the command is unavailable, use `git rev-parse --show-toplevel`, a credential-free origin or the Git root when no remote exists, `git branch --show-current` and `git config user.name`. Never send credentials. Only when genuinely outside Git with no repository selected, start without repo or baseBranch. Do not initialize Git at intake. Stop on detection errors. Never bypass the factory.
 
 ## Check the selected workspace
 
@@ -22,6 +22,8 @@ Use the Kugg MCP tools. The configured factory does the work. Stay in the conver
 5. Pass `repo`, `startedBy` and `baseBranch` from the same checkout even for a first step without Git. For a chosen repository elsewhere send its attached identity without a local branch. If a later step asks for a repository, check the selected identity and permission as above before answering on the same card.
 
 ## Start once
+
+For work explicitly spanning several repositories, identify the affected projects within the chosen workspace. Confirm unclear boundaries or additional paid runs before creating cards. Validate each link separately. Use one card per affected repository with the original goal, its part of the change and any shared reference. Follow each card and report its branch and PR separately. Start dependent changes after their prerequisites. Never treat unrelated edits elsewhere in the workspace as part of this job.
 
 Pass the original request to `create_card` with the selected board and applicable repository details. For creation pass `cli` as the agent CLI this session runs in (`claude`, `codex` or `copilot`) and `model` as this session's own model ID, unless the user names others: steps that inherit the harness and model run on them, and pinned steps keep their own. Omit either one you cannot tell. For takeover omit `cli` and `model` unless the user requests them. Supply `reference` when requested. Use `team` only on explicit request. If an MCP call fails, distinguish a tool error from a disconnected server. Recheck status before repeating a read. Never blindly repeat a write. If creation times out, check `list_cards` before retrying.
 
@@ -44,6 +46,14 @@ Share the card ID and URL. Follow the board and card returned by each turn, incl
 - While `working`, call `wait_card` with `stopOnStep: true`. Carry `stepCount` and `eventCount` forward as `afterSteps` and `afterEvents`. Report each new step summary once. A quiet wait window means wait again.
 - When `waiting`, ask the exact question, wait for the user and pass their answer to `answer_card`. Never invent approval or discard unfinished work.
 - On `done`, give the result and relevant links. On `failed` or `stopped`, report the reason and any preserved progress. Use `resume_card` or `stop_card` only on request. Require an explicit request for cancellation or discarding work.
+
+## When the card needs Git
+
+When a card asks which repository to use, show that question and offer to use an existing checkout or set up a new repository. If the owner declines, leave it waiting. A research task can finish without Git. Never answer a repository question with "yes" or start a replacement card.
+
+1. For an existing checkout follow the link checks above. For a new one, confirm the destination folder, base branch and initial commit. Check the destination and its parent for existing Git history. Use a new empty directory outside Kugg storage. Only with approval run `git init -b main` (or the agreed branch) and `git commit --allow-empty -m "Initial commit"` there. Verify the branch and commit. Stop on failure. Never stage the user's folder or the card's private files.
+2. A hosted PR needs a remote. Ask for the host, owner, repository, visibility and permission before creating a hosted repository, setting origin or publishing the initial branch. Verify the destination is empty and matches the approved identity before the first push. Never overwrite a remote. Finish setup before binding the card. Do not silently substitute local delivery for a requested PR.
+3. Run `kugg checkout` again, verify the workspace link and runner as above, and re-read `get_card`. If still waiting at the same repository question, call `answer_card` with that card, board, visit and verified full identity. If the card or question changed, follow its current state. Preserve any earlier card files for the assigned agent.
 
 ## Optimize a skill
 
