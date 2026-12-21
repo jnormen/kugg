@@ -100,6 +100,24 @@ li[id] { scroll-margin-top:78px }
 <h2 id="kvar">Arbetsplan · 21 december 2026</h2>
 <p class="jump"><a href="#nasta-session">Starta nästa pass</a><a href="#lokal-ordning">P0–P7</a><a href="#lokalt-prov">Stabilitetsprov</a><a href="#lokal-git">Git och avbrott</a><a href="#lokal-pr">PR och beslut</a><a href="#lokal-analys">Mätning</a><a href="#delad-backlog">Sparat till senare</a></p>
 <div class="panel verdict" id="nasta-session">
+<h3 id="stadpass-nasta-dator">Läge 21 december 2026 · städpasset är klart, lokalt committat</h3>
+<p><strong>Gjort.</strong> Städningen efter Marshal-jämförelsen genomfördes i fyra steg. Varje steg är byggt utan varningar och testat med unit-tester, riktade Kugg.Tests och webbläsartester.</p>
+<ol>
+<li><strong>Harnesses i menyn</strong> (<code>ffcbea0</code>, <code>56e707a</code>, <code>1169d41</code>, <code>87f79d6</code>). Harnesses sätter bara upp CLI:erna Claude Code, Codex och GitHub Copilot. Runnern rapporterar varje harness modellista och inloggning, och bara inloggningsflaggan lämnar runnern.</li>
+<li><strong>Home som Marshal</strong> (<code>0d22db3</code>). En hälsning och ett formulär med harness, modell (Automatic först), repository och starter från tavlans korttyper.</li>
+<li><strong>Harness och modell per steg och medlem</strong> (<code>eda32d2</code>, <code>d0d73f4</code>). Fälten <code>harness</code> och <code>models</code> finns på steg och medlem, och Inherit är standard. <code>MemberHarness.Resolve/Plan</code> faller tillbaka till jobbets harness och till Automatic, och körningen visar varför. Skills väljer aldrig modell: <code>model</code>/<code>models</code> i skill- och subagent-huvuden ignoreras, och AGENTS.md säger detsamma.</li>
+<li><strong>Card → Job i UI-texter</strong> (<code>014fa49</code>). Det som körs heter job: New, Create, Cancel, Delete och Release job, Search jobs, räknare och job folder. Det man ser på tavlan heter card: korttyper, kortfält, kortdetaljer, Open card och kolumn- och routetexter. MCP-verktyg, API-rutter, YAML-fält, CLI-kommandon och wiki-slugs är oförändrade.</li>
+</ol>
+<p><strong>Öppet, i ordning.</strong></p>
+<ol>
+<li>Inställningarna Repository och Branch för publicering per steg. Ägaren förklarar önskat beteende först, så bygg inget innan dess.</li>
+<li>Hur Codex-adaptern rapporterar modeller: kontrollera att listan kommer från CLI:t självt, som för Claude Code och Copilot.</li>
+<li>API-nycklar och K8s-drift för harnesses: bara analys, inga externa skrivningar.</li>
+<li>Agents-fliken, "hoppande knappar" i vyerna, prickarna i filspåret och skärmbilder för Health.</li>
+<li>Punkt 5 i de öppna designfrågorna (mallpolicy i <code>GitHubChange</code>) är parkerad.</li>
+</ol>
+<p><strong>Fortsätt så här.</strong> Hämta main och bygg <code>Kugg.slnx</code> i Release. Kör unit-testerna och därefter en webbläsarklass i taget med <code>--no-build --filter-class</code>. Starta förhandsserver på en annan port än 5171 med <code>KUGG_FACTORY_HOME</code> i en tempkatalog. Se också <a href="#datorbyte-098">överföringsanvisningen</a>. Inga verkliga fabriksuppdrag, betalda agentkörningar eller externa skrivningar utan separat uppdrag.</p>
+<hr>
 <h3 id="ux-nasta-dator">Läge 21 december 2026 · UX-passet och paket A–D är klara</h3>
 <p><strong>Status 21 december 2026, efter UX-passet.</strong> Alla fyra punkter är genomförda, verifierade med riktade webbläsartester och skärmbilder, granskade med Impeccable och committade. Se <a href="#ux-resultat">resultat per punkt och vy</a>.</p>
 <p><strong>Paket A–D är genomfört 21 december.</strong> Mätning av startkostnad (3.2), rena tester flyttade till UnitTests (6.1), tydligare jobbdetaljer (1.4) samt ålder i Inbox och tavlor med samma namn i sök (1.2, 1.3). Se raderna i <a href="#marshal-plan">Marshal-planen</a>. Granskningen efteråt lämnade designfrågor som kräver ägarbeslut innan de byggs.</p>
