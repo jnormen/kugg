@@ -2,7 +2,6 @@
 name: Update card branch
 description: "Bring a verified target into the card branch and resolve only unambiguous Git conflicts."
 icon: merge
-models: [opus, claude-opus-5.5, automatic]
 access: write
 ---
 

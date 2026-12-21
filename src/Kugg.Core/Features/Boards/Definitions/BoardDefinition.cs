@@ -199,7 +199,6 @@ public sealed class StepMember
         Access ??= profile.Access;
         Effort ??= profile.Effort;
         Icon ??= profile.Icon;
-        if (Models.Count == 0) Models = [.. profile.Models];
         Skills = [.. profile.Skills.Concat(Skills).Distinct(StringComparer.Ordinal)];
         AllowedTools = profile.AllowedTools;
     }

@@ -24,6 +24,6 @@ For a destructive action, the expert might recommend naming what will be removed
 
 ## Technical detail
 
-Consultations use the card’s starting model by default. An explicit model in your expert’s settings takes precedence.
+Consultations use the card’s starting model.
 
 Reviews empty, loading, error, narrow and permission states when relevant. Scope and implementation feasibility are identified as decisions for the appropriate owner.

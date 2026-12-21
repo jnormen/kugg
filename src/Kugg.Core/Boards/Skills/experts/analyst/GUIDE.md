@@ -20,6 +20,6 @@ State the problem → check the evidence
 
 ## Technical detail
 
-Consultations use the card’s starting model by default. An explicit model in your expert’s settings takes precedence.
+Consultations use the card’s starting model.
 
 Advice cites inspected sources, gives the strongest counterargument and identifies facts that would change the recommendation. Product priorities stay with the owner.

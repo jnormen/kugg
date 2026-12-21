@@ -45,7 +45,7 @@ public sealed class BoardConfigurationTests(BrowserFixture browser, BoardConfigu
         var map = await workspace.MapAsync(("id", board));
         var member = map["steps"]![0]!["agents"]![0]!;
         Assert.Equal("read-only", member["access"]!.GetValue<string>());
-        Assert.Equal("pear", member["models"]![0]!.GetValue<string>());
+        Assert.Empty(member["models"]!.AsArray());
 
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
@@ -60,7 +60,7 @@ public sealed class BoardConfigurationTests(BrowserFixture browser, BoardConfigu
             await Expect(choice.Locator("option:checked")).Not.ToContainTextAsync("not found");
         }
         await Expect(form.GetByLabel("Access").Locator("option:checked")).ToHaveTextAsync("default from skill (read-only)");
-        await Expect(form.GetByLabel("Models")).ToHaveAttributeAsync("placeholder", "skill's: pear");
+        await Expect(form.GetByLabel("Models")).ToHaveAttributeAsync("placeholder", "inherit (the job’s model)");
         await Expect(form.GetByLabel("Models")).ToHaveValueAsync("");
         await form.GetByLabel("Name", new() { Exact = true }).FillAsync("Picker");
         await Expect(page.Locator("#be-status")).ToContainTextAsync("ready to publish");

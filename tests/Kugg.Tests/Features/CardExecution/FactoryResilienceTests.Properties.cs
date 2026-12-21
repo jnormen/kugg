@@ -59,14 +59,12 @@ public sealed partial class FactoryResilienceTests
         foreach (var seed in Seeds())
         {
             var random = new Random(seed);
-            foreach (var field in new[] { "models", "skills" })
             foreach (var value in values)
             {
                 var newline = random.Next(2) == 0 ? "\n" : "\r\n";
-                var header = $"access: read-only{newline}{field}: {value}";
+                var header = $"access: read-only{newline}skills: {value}";
                 var text = $"---{newline}{header}{newline}---{newline}Observe";
-                if (value is not ("[]" or "[null, ' ', alpha]" or "[' alpha ', beta]") &&
-                    !(field == "models" && value == "[alpha, alpha]"))
+                if (value is not ("[]" or "[null, ' ', alpha]" or "[' alpha ', beta]"))
                 {
                     Assert.Throws<InvalidDataException>(() => SkillProfile.Parse(text));
                     continue;
@@ -80,8 +78,7 @@ public sealed partial class FactoryResilienceTests
                     "[' alpha ', beta]" => ["alpha", "beta"],
                     _ => ["alpha"]
                 };
-                Assert.Equal(field == "skills" ? expected : [], profile.Skills);
-                Assert.Equal(field == "models" ? expected : [], profile.Models);
+                Assert.Equal(expected, profile.Skills);
             }
         }
     }

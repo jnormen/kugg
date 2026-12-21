@@ -85,7 +85,6 @@ public sealed partial class StandaloneAgentTests
     {
         // What the skill may do comes from its header, which no suggestion touches.
         Assert.Equal((shared.Profile.Access, shared.Profile.Name), (copy.Profile.Access, copy.Profile.Name));
-        Assert.Equal(shared.Profile.Models, copy.Profile.Models);
         Assert.Equal(shared.Profile.Skills, copy.Profile.Skills);
         Assert.Equal(shared.Profile.AllowedTools, copy.Profile.AllowedTools);
         Assert.Equal(shared.Files.Order(), copy.Files.Order());

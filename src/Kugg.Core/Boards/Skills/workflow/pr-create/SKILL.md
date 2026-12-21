@@ -2,7 +2,6 @@
 name: Pull request
 description: "Write pr.md, verify the published card branch, and create or update the pull request when a remote exists."
 icon: approve
-models: [sonnet, claude-sonnet-5.5, automatic]
 access: write
 skills: [workflow/pr-description]
 ---

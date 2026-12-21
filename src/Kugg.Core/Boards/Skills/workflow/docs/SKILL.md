@@ -2,7 +2,6 @@
 name: Documentation
 description: "Update repository documentation to match the branch's behaviour, API, or config changes."
 icon: docs
-models: [sonnet, claude-sonnet-5.5, automatic]
 access: write
 skills: [docs/documentation-workflow, docs/suggest-doc-modules]
 ---

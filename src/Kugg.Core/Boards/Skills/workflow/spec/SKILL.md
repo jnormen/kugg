@@ -2,7 +2,6 @@
 name: Specification
 description: "Turn an accepted request into a concise, verifiable specification in spec.md."
 icon: spec
-models: [opus, claude-opus-5.5, automatic]
 tools: Read, Grep, Glob
 access: read-only
 skills: [docs/to-prd]

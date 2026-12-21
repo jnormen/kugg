@@ -22,6 +22,6 @@ If a receipt is lost after a retry, a test of the public save-and-read operation
 
 ## Technical detail
 
-Consultations use the card’s starting model by default. An explicit model in your expert’s settings takes precedence.
+Consultations use the card’s starting model.
 
 Advice weighs unit, contract and end-to-end checks, examines timing and shared state, and identifies cases where a small design adjustment would enable verification.

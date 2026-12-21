@@ -53,7 +53,7 @@ internal sealed class BoardEditorApi(DashboardContext context)
         {
             s.Id, s.Folder, s.Name, Title = s.Profile.Name, s.Profile.Description, s.Profile.Icon,
             Alias = s.Folder != null && SkillCatalog.ResolveInMap(s.Name, catalog) == s ? s.Name : null,
-            s.Profile.Access, s.Profile.Models, s.Profile.Effort, Tools = s.Profile.AllowedTools, s.Profile.Skills, s.Scope,
+            s.Profile.Access, s.Profile.Effort, Tools = s.Profile.AllowedTools, s.Profile.Skills, s.Scope,
         });
         var taskTexts = new Dictionary<string, string>(StringComparer.Ordinal);
         var directory = new DirectoryInfo(Path.Combine(folder, "instructions"));

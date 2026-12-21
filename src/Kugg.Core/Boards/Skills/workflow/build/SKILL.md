@@ -2,7 +2,6 @@
 name: Builder
 description: "Implement the agreed change with targeted tests and repository conventions."
 icon: build
-models: [opus, claude-opus-5.5, automatic]
 access: write
 ---
 

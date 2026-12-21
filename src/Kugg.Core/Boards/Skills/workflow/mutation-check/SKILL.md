@@ -2,7 +2,6 @@
 name: Mutation tests
 description: "Plant small faults in the code the card changed and check that the tests catch each one."
 icon: gate
-models: [sonnet, claude-sonnet-5.5, automatic]
 access: read-only
 ---
 

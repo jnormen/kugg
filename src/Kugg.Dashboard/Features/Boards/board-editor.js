@@ -1360,7 +1360,7 @@ function memberForm(step, member, index, simple) {
   if (member.skill && member.skill !== profile?.id)
     skillOptions.push([member.skill, `${member.skill} (${profile?.id || 'not found'})`])
   const accessDefault = profile?.access ? `default from skill (${profile.access})` : 'default (write)'
-  const modelHint = profile?.models?.length ? `skill's: ${profile.models.join(', ')}` : inheritedModels(step)
+  const modelHint = inheritedModels(step)
   return `<div class="be-card">${head}
     ${step.agents.length > 1 ? resultField(member, null) : ''}
     <div class="be-row">${field('Skill', member.skill || '', v => setId('skill', orNull(v)), {options: skillOptions, hint: profile?.description || 'Primary skill or subagent defining how this member works.'})}

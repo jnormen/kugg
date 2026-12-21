@@ -2,7 +2,6 @@
 name: PR approver
 description: "Assess change risk and decide whether the branch can auto-merge, needs human review, or needs changes."
 icon: approver
-models: [sonnet, claude-sonnet-5.5, automatic]
 access: read-only
 observer: review_snapshot
 ---

@@ -356,7 +356,7 @@ const DashboardLibrary = (() => {
         if (lines[0].replace(/^#+\s+/,'') === title(item) && lines[0].startsWith('#')) lines.shift()
         content = memory ? fields([['Date',item.date],['From card',item.card],['Step',item.step],['Question',item.asked]])
           + '<p class="metric-note">Every agent on this board follows this decision.</p>'
-          : fields([['Access',item.access || 'Default'],['Models',item.models?.join(' → ')],['Tools',item.tools?.join(', ')],
+          : fields([['Access',item.access || 'Default'],['Tools',item.tools?.join(', ')],
               ['Skills',item.skills?.join(', ')],['Used in',[...new Set(use.rows.map(u => u.step.name))].join(', ')]])
           + (item.folder === 'experts' ? '<p class="metric-note">Active experts appear under Needs you → Get advice.</p>' : '')
         content += `<div class="md">${markdown(lines.join('\n'),true)}</div><div class="lib-actions">${del}</div>`

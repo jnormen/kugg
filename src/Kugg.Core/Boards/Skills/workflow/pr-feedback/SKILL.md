@@ -4,7 +4,6 @@ description: "Read a hosted review once and identify authorized corrections, pen
 icon: review
 access: read-only
 observer: review_snapshot
-models: [sonnet, claude-sonnet-5.5, automatic]
 ---
 
 # Check one review snapshot

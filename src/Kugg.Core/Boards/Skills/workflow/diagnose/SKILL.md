@@ -2,7 +2,6 @@
 name: Diagnose
 description: Reproduce a defect or establish a measurable technical issue before proposing a correction.
 icon: bug
-models: [sonnet, claude-sonnet-5.5, automatic]
 access: read-only
 tools: Read, Grep, Glob, Bash
 ---

@@ -53,7 +53,6 @@ public sealed class SkillCatalogTests : IDisposable
 
         Assert.Equal("security-reviewer", profile.Name);
         Assert.Equal("Reviews code for security vulnerabilities.", profile.Description);
-        Assert.Equal(["sonnet"], profile.Models);
         Assert.Equal(["Read", "Grep", "Glob"], profile.AllowedTools);
         Assert.Equal(["owasp-review", "dotnet-security", "secret-detection"], profile.Skills);
         Assert.Equal(SkillProfile.ReadOnly, profile.Access);
@@ -159,8 +158,7 @@ public sealed class SkillCatalogTests : IDisposable
         {
             var member = new StepMember { Id = "advisor" };
             member.Apply(expert);
-            if (expert.Id == "experts/java-architect") Assert.Equal(["local-advisor"], member.Models);
-            else Assert.Empty(member.Models);
+            Assert.Empty(member.Models);
         }
         Assert.All(experts, e => Assert.Equal(SkillCatalog.ExpertsFolder, e.Folder));
         Assert.Contains(experts, e => e.Id == "experts/architect");
@@ -522,7 +520,7 @@ public sealed class SkillCatalogTests : IDisposable
         var auditor = loaded.Steps["audit"].Agents.Single();
         Assert.Equal("Custom Security Subagent", auditor.Name);
         Assert.Equal(SkillProfile.ReadOnly, auditor.Access);
-        Assert.Equal(["sonnet"], auditor.Models);
+        Assert.Empty(auditor.Models);
         Assert.Equal(["Read", "Grep", "Glob"], auditor.AllowedTools);
         Assert.Contains("review/security-review", auditor.Skills);
 

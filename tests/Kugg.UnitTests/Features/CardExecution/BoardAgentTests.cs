@@ -43,6 +43,27 @@ public sealed class BoardAgentTests : IDisposable
         Steps = [new StepRun { Step = "builder", CostUsd = spent }],
     };
 
+    [Theory]
+    [InlineData("model: opus")]
+    [InlineData("models: [opus, sonnet]")]
+    [InlineData("models: null")]
+    [InlineData("models: ['not a model']")]
+    public void Load_LeavesTheMemberOnTheJobsModel_When_ItsSkillHeaderNamesAModel(string header)
+    {
+        // Arrange
+        var folder = Workspace();
+        var skill = Directory.CreateDirectory(Path.Combine(folder, "skills", "pinned"));
+        File.WriteAllText(Path.Combine(skill.FullName, "SKILL.md"), $"---\n{header}\naccess: read-only\n---\nReview.\n");
+        Rewrite(Path.Combine(folder, "steps", "review.yaml"), "  - id: security\n    skill: review/security-review\n", "  - id: security\n    skill: pinned\n");
+
+        // Act
+        var sut = BoardDefinition.Load(folder).Steps["review"].Agents.Single(a => a.Id == "security");
+
+        // Assert
+        Assert.Empty(sut.Models);
+        Assert.Equal(SkillProfile.ReadOnly, sut.Access);
+    }
+
     [Fact]
     public void Parse_ReadsHeaderAndBody_When_FileHasHeader()
     {
@@ -55,7 +76,6 @@ public sealed class BoardAgentTests : IDisposable
 
         // Assert
         Assert.Equal(("Architect", "Advises on design.", "spec", SkillProfile.ReadOnly), (sut.Name, sut.Description, sut.Icon, sut.Access));
-        Assert.Equal(["opus", "sonnet"], sut.Models);
         Assert.Equal(["review/design-review", "docs/to-adr"], sut.Skills);
         Assert.Equal(["Read", "Grep", "Glob"], sut.AllowedTools);
         Assert.Equal("Ground advice in the ADRs.\n", sut.Body);
@@ -82,7 +102,6 @@ public sealed class BoardAgentTests : IDisposable
     [InlineData("---\naccess: admin\n---\nBody")]
     [InlineData("---\nname: Unclosed\nBody")]
     [InlineData("---\nskills: [review, review]\n---\nBody")]
-    [InlineData("---\nmodels: ['not a model']\n---\nBody")]
     public void Parse_Throws_When_HeaderIsInvalid(string text)
     {
         // Arrange

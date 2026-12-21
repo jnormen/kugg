@@ -2,7 +2,6 @@
 name: Refresh clean branch
 description: "Integrate a clean target on the existing card branch and verify whether its original wording change is intact."
 icon: git
-models: [sonnet, claude-sonnet-5.5, automatic]
 access: write
 ---
 

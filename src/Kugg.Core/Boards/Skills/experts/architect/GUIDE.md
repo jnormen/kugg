@@ -22,6 +22,6 @@ If two services calculate a refund differently, the architect weighs which servi
 
 ## Technical detail
 
-Consultations use the card’s starting model by default. An explicit model in your expert’s settings takes precedence.
+Consultations use the card’s starting model.
 
 Read-only advice considers existing contracts, reversibility and load. It identifies technical constraints and leaves questions of user value or priority to their owner.

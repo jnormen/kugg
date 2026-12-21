@@ -2,7 +2,6 @@
 name: Git commit
 description: "Verify the worktree changes and commit them cleanly on the card branch."
 icon: build
-models: [sonnet, claude-sonnet-5.5, automatic]
 access: write
 ---
 

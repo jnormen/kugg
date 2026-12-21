@@ -3,7 +3,6 @@ name: Request PR review
 description: "Reply to verified review items and request independent review on the existing hosted PR."
 icon: approve
 access: write
-models: [sonnet, claude-sonnet-5.5, automatic]
 ---
 
 # Respond on the existing PR

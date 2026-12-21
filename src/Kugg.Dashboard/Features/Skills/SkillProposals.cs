@@ -266,7 +266,7 @@ internal sealed class SkillProposalTools(BoardIndex index, AgentHost host)
         });
 
     [McpServerTool(Name = "apply_skill_proposal", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
-    [Description("Write a pending optimizer suggestion to the workspace's own copy of the skill. Call this only after the person has read the suggestion and explicitly agreed. The skill's header (access, tools, models) is kept. Global skills and other workspaces are not changed. revert_skill_proposal undoes it.")]
+    [Description("Write a pending optimizer suggestion to the workspace's own copy of the skill. Call this only after the person has read the suggestion and explicitly agreed. The skill's header (access, tools) is kept. Global skills and other workspaces are not changed. revert_skill_proposal undoes it.")]
     public SkillProposalSummary ApplySkillProposal(
         [Description("The workspace's ID from list_workspaces.")] string workspace,
         [Description("The agent's ID from list_skill_proposals.")] string agent,

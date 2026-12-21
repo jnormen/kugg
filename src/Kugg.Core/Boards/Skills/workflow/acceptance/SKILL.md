@@ -2,7 +2,6 @@
 name: Acceptance
 description: "Verify every acceptance criterion in spec.md against the diff and test results."
 icon: acceptance
-models: [sonnet, claude-sonnet-5.5, automatic]
 tools: Read, Grep, Glob, Bash
 access: read-only
 ---

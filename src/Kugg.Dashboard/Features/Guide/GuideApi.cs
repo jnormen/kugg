@@ -178,7 +178,7 @@ internal sealed class GuideApi(DashboardContext context)
         var visible = SkillCatalog.VisibleForBoard(folder).Values.OrderBy(s => s.Id, StringComparer.Ordinal).ToList();
         var experts = SkillCatalog.ExpertsForBoard(folder).Select(e => new
         {
-            e.Id, e.Name, Title = e.Profile.Name ?? e.Name, e.Profile.Description, e.Profile.Icon, e.Profile.Models, e.Scope
+            e.Id, e.Name, Title = e.Profile.Name ?? e.Name, e.Profile.Description, e.Profile.Icon, e.Scope
         });
         var columnTexts = definition.Board.Columns.Select(c => c.Instructions).OfType<string>()
             .Distinct(StringComparer.Ordinal).ToDictionary(path => path, definition.ReadSource);
@@ -189,7 +189,7 @@ internal sealed class GuideApi(DashboardContext context)
             SkillDetails = visible.Select(s => new
             {
                 s.Id, s.Folder, s.Name, Title = s.Profile.Name, s.Profile.Description, s.Profile.Icon,
-                s.Profile.Access, s.Profile.Models, Tools = s.Profile.AllowedTools, s.Profile.Skills, s.Scope, s.Files
+                s.Profile.Access, Tools = s.Profile.AllowedTools, s.Profile.Skills, s.Scope, s.Files
             }),
             Experts = experts,
             Memory = MemoryList(folder), History = history,

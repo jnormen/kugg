@@ -2,7 +2,6 @@
 name: Triage
 description: Classify a request using its assigned type and intake evidence.
 icon: trigger
-models: [automatic]
 access: read-only
 tools: Read
 ---

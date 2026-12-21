@@ -2,7 +2,6 @@
 name: Board retrospective
 description: "Trace recurring rework to its cause and propose a repository fix, a board improvement or a standing memory rule."
 icon: health
-models: [sonnet, automatic]
 tools: Read, Grep, Glob
 access: read-only
 ---

@@ -7,7 +7,8 @@
 [improved] Home greets you and offers the harnesses added in Harnesses, a model with Automatic first, the workspace's repositories with Manage, and starters from the board's card types.
 [new] Card types can set a starter: one line Home offers, with the part to fill in inside brackets.
 [new] Steps and members can pin a harness and model with harness and models. Inherit, the default, uses the job's harness and model from Home or /factory. A model the harness does not list runs Automatic, and the run says why.
-[improved] The review steps in the template no longer pin Claude models: they run on the job's harness and model.
+[improved] The template's review steps and the shipped skills no longer pin models: they run on the job's harness and model.
+[changed] A skill no longer chooses a model. A model or models line in a skill or subagent header is ignored; set models on the step or member.
 [improved] /factory starts a card on the CLI and model of the session that asks.
 [new] Harnesses in the menu lists Claude Code, Codex and GitHub Copilot for every workspace: where each runs, how its latest run went, the models it lists on the runners, with Automatic first, and which runners are not signed in.
 [improved] Health is one table of checks with a status dot per row and the details behind each tool.

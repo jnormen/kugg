@@ -2,7 +2,6 @@
 name: Spec critique
 description: "Cold-reads spec.md without author bias to catch failure modes, missing edge cases, and over-engineering before build."
 icon: review
-models: [sonnet, automatic]
 tools: Read, Grep, Glob
 access: read-only
 ---

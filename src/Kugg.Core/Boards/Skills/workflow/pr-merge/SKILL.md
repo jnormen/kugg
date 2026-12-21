@@ -2,7 +2,6 @@
 name: Merge
 description: "Complete the approved merge at its destination and report the resulting commit."
 icon: merge
-models: [sonnet, claude-sonnet-5.5, automatic]
 access: write
 ---
 

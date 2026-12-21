@@ -246,7 +246,7 @@ The server loads board definitions from the workspace. Each YAML document declar
 | Server | Kugg.Server | Loads the board, records the card, chooses the next route and waits for human decisions. |
 | Worker | Kugg.Runner, or the server's own runner | Takes a step on lease, runs its members with the selected agent CLI and reports their outcomes to the server. |
 | Step | A `kind: Step` document in the workspace | What happens here? A step lists its agents, their order and a route for each outcome. |
-| Global skills | `<factory-home>/skills/[<folder>/]<name>/SKILL.md` | Reusable workflow steps, reviewers, docs, and `experts/` (for *Needs you* advice) shared across all boards and workspaces. Supports both `SKILL.md` and Markdown subagent headers (`model`, `tools`, `skills`). |
+| Global skills | `<factory-home>/skills/[<folder>/]<name>/SKILL.md` | Reusable workflow steps, reviewers, docs, and `experts/` (for *Needs you* advice) shared across all boards and workspaces. Supports both `SKILL.md` and Markdown subagent headers (`tools`, `skills`). A subagent's `model` is ignored: the board chooses each step's harness and model. |
 | Workspace skills | `<workspace-folder>/skills/[<folder>/]<name>/SKILL.md` | Team- and stack-specific skills/guidelines (for example `guidelines/` for .NET or Java conventions) scoped to one workspace. |
 
 The engine has no built-in step types. Intake, specification, build, checks, review and merge on the shipped board are steps and agents like the ones you write. To change what a step does, edit its files.
@@ -1354,7 +1354,7 @@ For **Personal** or **Team**, run `kugg skillopt install` on the intended runner
 
 The optimizer compares proposed edits with the starting instructions. Open the run history to see the scores and proposed edits when available. With no usable history, a run can finish without a proposal. Treat all output as a suggestion. The optimizer receives a temporary copy of the skill body without the permissions header, and a run changes no skill.
 
-A run that proposes edits keeps the full proposed instructions with its report. In **Agents → History**, open **Proposed instructions** to read them and choose **Apply to this workspace**. Kugg writes them to the workspace's own copy of the skill and keeps the skill's header, so access, tools and models stay as declared. Global skills and other workspaces are not changed. **Undo** puts the skill back as it was. Kugg refuses to undo when you edited the skill after applying, and refuses to apply a suggestion made from instructions that have changed since: run the optimizer again. From an agent CLI, ask `/factory` for the suggestions: it lists them with `list_skill_proposals` and applies one after you agree.
+A run that proposes edits keeps the full proposed instructions with its report. In **Agents → History**, open **Proposed instructions** to read them and choose **Apply to this workspace**. Kugg writes them to the workspace's own copy of the skill and keeps the skill's header, so access and tools stay as declared. Global skills and other workspaces are not changed. **Undo** puts the skill back as it was. Kugg refuses to undo when you edited the skill after applying, and refuses to apply a suggestion made from instructions that have changed since: run the optimizer again. From an agent CLI, ask `/factory` for the suggestions: it lists them with `list_skill_proposals` and applies one after you agree.
 
 Applying a suggestion makes that skill file a local edit. Template updates keep it. Review and merge future upstream changes to that file yourself.
 
@@ -1459,9 +1459,9 @@ Each member runs an agent with a primary skill, instructions, or both. A skill c
 | `models` | Ordered list of model IDs, default inherited | First choice followed by fallbacks. An empty list inherits the step's preferences. |
 | `icon` | Icon name or emoji, optional | Symbol for this member's status. An entry without one uses the dashboard's default symbol. |
 
-On a Git-backed board, the runner restores the worktree after a step whose members are all read-only. Their reports stay in the card directory. Put read-only reviewers in their own step if you want that guarantee. An assignment can set `access` explicitly or inherit it from its primary skill. With no separate primary skill, `instructions: ./skills/<id>/SKILL.md` loads the same access, tools and models as that board-local skill.
+On a Git-backed board, the runner restores the worktree after a step whose members are all read-only. Their reports stay in the card directory. Put read-only reviewers in their own step if you want that guarantee. An assignment can set `access` explicitly or inherit it from its primary skill. With no separate primary skill, `instructions: ./skills/<id>/SKILL.md` loads the same access and tools as that board-local skill. A skill never chooses a model: the step and member do.
 
-A saved board version resolves skills only from the files frozen with it. Adding a global skill with the same short name cannot change the permissions of a card in progress. The editor shows inherited access and models without writing them into the member when you edit a different field.
+A saved board version resolves skills only from the files frozen with it. Adding a global skill with the same short name cannot change the permissions of a card in progress. The editor shows inherited access without writing it into the member when you edit a different field.
 
 Declare `access: read-only` or `access: write` on the member or skill when the tools have no known default, for example `tools: Read, apply_patch`. Legacy skills that only use Read, Grep and Glob keep read-only access. Existing declarations of known write tools retain write access.
 
@@ -1473,7 +1473,6 @@ Choose a step's members and their shared instructions in the workspace’s **Boa
 name: Architect
 description: Advises on system boundaries, contracts and recorded decisions.
 icon: spec
-model: opus
 access: read-only
 skills: [review/design-review, docs/to-adr]
 ```
@@ -1834,7 +1833,7 @@ Memory belongs to a board, not to a step. Write the decision so it says when it 
 
 ### Ask an agent before you answer
 
-The supplied experts use the card’s starting model. If the card has no starting model, the selected runner uses its default. You can set a different model in a custom expert’s skill header.
+Experts use the card’s starting model. If the card has no starting model, the selected runner uses its default.
 
 In **Jobs**, choose **Respond** to open the card's **Conversation**. Expand **Not sure? Get advice from an expert first**, choose an expert such as the architect and select **Get advice**. No agent is chosen for you, and you do not need to write anything first. The agent reads the card, the question and the change so far, and writes `consult-<visit>-<agent>.md` in the job folder with a recommendation, the options and a draft answer. The section shows that the agent is being asked, lets you stop it, and shows the advice when it arrives. You can close the window meanwhile: the advice is saved on the card. **Use as draft answer** puts the draft into your answer for you to edit, below anything you already wrote.
 

@@ -171,7 +171,7 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
                 var expertRow = page.Locator("[data-skill-scope=workspace][data-skill-id='experts/java-architect']");
                 await Expect(expertRow).ToBeVisibleAsync();
                 await Expect(page.Locator(".lib-content dl")).ToContainTextAsync("Read, Grep, Glob");
-                await Expect(page.Locator(".lib-content dl")).ToContainTextAsync("sonnet");
+                await Expect(page.Locator(".lib-content dl")).Not.ToContainTextAsync("sonnet");
 
                 // 2. Upload a companion file into the new skill.
                 await page.Locator("[data-section=Files]").ClickAsync();

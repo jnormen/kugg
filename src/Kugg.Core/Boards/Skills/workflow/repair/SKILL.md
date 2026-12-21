@@ -2,7 +2,6 @@
 name: Repair
 description: Correct a confirmed problem and produce reproducible before and after evidence.
 icon: build
-models: [opus, claude-opus-5.5, automatic]
 access: write
 ---
 

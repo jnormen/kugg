@@ -9,15 +9,14 @@ namespace Kugg.Features.Skills;
 
 /// <summary>
 /// A skill or Markdown subagent parsed from <c>SKILL.md</c>. Supports both standard Agent Skills
-/// (<c>name</c>, <c>description</c>) and subagent headers (<c>model</c>/<c>models</c>, <c>tools</c>,
-/// <c>access</c>, <c>icon</c>, <c>skills</c>). Unknown frontmatter keys are ignored so external
-/// skill or agent Markdown files load without edits.
+/// (<c>name</c>, <c>description</c>) and subagent headers (<c>tools</c>, <c>access</c>, <c>icon</c>,
+/// <c>skills</c>). Unknown frontmatter keys are ignored so external skill or agent Markdown files load
+/// without edits. A subagent's <c>model</c> is one of them: the board chooses each step's harness and model.
 /// </summary>
 internal sealed record SkillProfile(
     string? Name,
     string? Description,
     string? Icon,
-    IReadOnlyList<string> Models,
     string? Effort,
     string? Access,
     IReadOnlyList<string> Skills,
@@ -61,8 +60,6 @@ internal sealed record SkillProfile(
         public string? Name { get; set; }
         public string? Description { get; set; }
         public string? Icon { get; set; }
-        public string? Model { get; set; }
-        public List<string> Models { get; set; } = [];
         public string? Effort { get; set; }
         public string? Access { get; set; }
         public string? Observer { get; set; }
@@ -81,7 +78,7 @@ internal sealed record SkillProfile(
     public static SkillProfile Parse(string text)
     {
         var (yaml, body) = FrontMatter.Split(text);
-        if (yaml == null) return new(null, null, null, [], null, null, [], [], body);
+        if (yaml == null) return new(null, null, null, null, null, [], [], body);
         Header header;
         try { header = Yaml.Deserialize<Header>(yaml) ?? new Header(); }
         catch (YamlException e)
@@ -89,20 +86,13 @@ internal sealed record SkillProfile(
             throw new InvalidDataException($"Invalid skill header, line {e.Start.Line + 1}: {e.InnerException?.Message ?? e.Message}", e);
         }
 
-        if (header.Models is null || header.Skills is null)
-            throw new InvalidDataException($"Invalid {(header.Models is null ? "models" : "skills")} list in the skill header. Use [] for an empty list.");
+        if (header.Skills is null)
+            throw new InvalidDataException("Invalid skills list in the skill header. Use [] for an empty list.");
         if (header.Access is not (null or ReadOnly or Write))
             throw new InvalidDataException($"Invalid access '{header.Access}'. Use {ReadOnly} or {Write}.");
         if (header.Observer is { } observer && (!BoardDefinition.IsId(observer) || observer.Length > 64))
             throw new InvalidDataException("Invalid observer ID.");
         var effort = NormalizeEffort(header.Effort);
-
-        var models = new List<string>();
-        if (!string.IsNullOrWhiteSpace(header.Model)) models.Add(header.Model.Trim());
-        models.AddRange(header.Models.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m.Trim()));
-        models = [.. models.Distinct(StringComparer.Ordinal)];
-        if (!models.All(BoardDefinition.ModelId))
-            throw new InvalidDataException("Invalid model in the skill header.");
 
         var skills = header.Skills.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).ToList();
         if (!skills.All(SkillCatalog.IsSkillId) || skills.Distinct(StringComparer.Ordinal).Count() != skills.Count)
@@ -115,7 +105,6 @@ internal sealed record SkillProfile(
             string.IsNullOrWhiteSpace(header.Name) ? null : header.Name.Trim(),
             string.IsNullOrWhiteSpace(header.Description) ? null : header.Description.Trim(),
             string.IsNullOrWhiteSpace(header.Icon) ? null : header.Icon.Trim(),
-            models,
             effort,
             access,
             skills,

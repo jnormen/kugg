@@ -22,6 +22,6 @@ Keeping customer exports longer may help support and increase data exposure. The
 
 ## Technical detail
 
-Consultations use the card’s starting model by default. An explicit model in your expert’s settings takes precedence.
+Consultations use the card’s starting model.
 
 Uses two to four relevant perspectives from architecture, security, product, analysis, UX and testing. One facilitator produces positions and a synthesis. A panel report is not evidence that separate experts ran.

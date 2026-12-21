@@ -24,6 +24,6 @@ When sharing an invoice by link, the expert checks how the service identifies th
 
 ## Technical detail
 
-Consultations use the card’s starting model by default. An explicit model in your expert’s settings takes precedence.
+Consultations use the card’s starting model.
 
 Read-only advice covers identity, permissions, credentials and dependency trust. It distinguishes required protections from optional extra protection and identifies business risk decisions for the owner.

@@ -2,7 +2,6 @@
 name: Research & spike
 description: "Investigates an architectural, integration, or technical question with a strict evidence firewall separating verified facts from assumptions."
 icon: decision
-models: [opus, claude-opus-5.5, automatic]
 tools: Read, Grep, Glob
 access: read-only
 ---

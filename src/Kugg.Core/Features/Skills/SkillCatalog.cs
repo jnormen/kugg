@@ -17,7 +17,7 @@ internal sealed record SkillEntry(
     IReadOnlyList<string> Files)
 {
     /// <summary>Why the skill's header could not be read, or null. Such a skill is still listed, so
-    /// it can be opened and mended, but what it declares (access, tools, models) is unknown: no
+    /// it can be opened and mended, but what it declares (access, tools) is unknown: no
     /// step may run it as if it declared nothing.</summary>
     public string? HeaderError { get; init; }
     public int HeaderLines { get; init; }
@@ -250,7 +250,7 @@ internal static class SkillCatalog
         SkillProfile profile;
         string? headerError = null;
         try { profile = SkillProfile.Parse(text); }
-        catch (InvalidDataException e) { profile = new(null, null, null, [], null, null, [], [], text); headerError = e.Message; }
+        catch (InvalidDataException e) { profile = new(null, null, null, null, null, [], [], text); headerError = e.Message; }
         var files = Directory.EnumerateFiles(directory.FullName, "*", new EnumerationOptions
             { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false })
             .Select(f => Path.GetRelativePath(directory.FullName, f).Replace('\\', '/'))
