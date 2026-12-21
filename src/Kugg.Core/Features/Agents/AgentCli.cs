@@ -110,6 +110,13 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         _ => [],
     };
 
+    /// <summary>What to run on a runner to sign a CLI in with its own login.</summary>
+    public static string LoginCommand(string cli) => cli switch
+    {
+        "claude" => "claude auth login",
+        _ => cli + " login",
+    };
+
     /// <summary>Whose models an agent CLI runs, as the GenAI conventions name the provider.</summary>
     internal static string Provider(string cli) => cli switch
     {

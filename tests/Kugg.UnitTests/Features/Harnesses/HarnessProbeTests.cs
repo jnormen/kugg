@@ -1,9 +1,8 @@
-using Kugg.Features.Agents;
-using Kugg.Infrastructure.Processes;
+using Kugg.Features.Harnesses;
 
-namespace Kugg.UnitTests.Features.Agents;
+namespace Kugg.UnitTests.Features.Harnesses;
 
-public sealed class AgentModelsTests
+public sealed class HarnessProbeTests
 {
     [Fact]
     public void FromCodexCatalog_ListsVisibleSlugsInOrder_When_TheCatalogHidesSome()
@@ -15,7 +14,7 @@ public sealed class AgentModelsTests
             """;
 
         // Act
-        var sut = AgentModels.FromCodexCatalog(output);
+        var sut = HarnessProbe.FromCodexCatalog(output);
 
         // Assert
         Assert.Equal(["gpt-6.3-astra", "gpt-6.2-sol"], sut);
@@ -31,7 +30,7 @@ public sealed class AgentModelsTests
         var text = output;
 
         // Act
-        var sut = AgentModels.FromCodexCatalog(text);
+        var sut = HarnessProbe.FromCodexCatalog(text);
 
         // Assert
         Assert.Empty(sut);
@@ -55,7 +54,7 @@ public sealed class AgentModelsTests
             """;
 
         // Act
-        var sut = AgentModels.FromCopilotConfigHelp(output);
+        var sut = HarnessProbe.FromCopilotConfigHelp(output);
 
         // Assert
         Assert.Equal(["claude-sonnet-5.5", "gpt-6.2-sol"], sut);
@@ -68,22 +67,26 @@ public sealed class AgentModelsTests
         const string output = "Usage: copilot config [OPTIONS] [key] [value]";
 
         // Act
-        var sut = AgentModels.FromCopilotConfigHelp(output);
+        var sut = HarnessProbe.FromCopilotConfigHelp(output);
 
         // Assert
         Assert.Empty(sut);
     }
 
-    [Fact]
-    public async Task ListAsync_ReturnsTheDocumentedAliases_When_TheCliHasNoListCommand()
+    [Theory]
+    [InlineData("{\"loggedIn\": true, \"email\": \"someone@example.com\"}", true)]
+    [InlineData("{\"loggedIn\": false}", false)]
+    [InlineData("Not logged in", false)]
+    [InlineData(null, false)]
+    public void FromClaudeAuthStatus_ReadsOnlyLoggedIn_When_TheStatusIsGiven(string? output, bool expected)
     {
         // Arrange
-        var sut = new AgentModels(new ProcessRunner(), TimeProvider.System);
+        var status = output;
 
         // Act
-        var models = await sut.ListAsync("claude", TestContext.Current.CancellationToken);
+        var sut = HarnessProbe.FromClaudeAuthStatus(status);
 
         // Assert
-        Assert.Equal(["fable", "opus", "sonnet", "haiku"], models);
+        Assert.Equal(expected, sut);
     }
 }

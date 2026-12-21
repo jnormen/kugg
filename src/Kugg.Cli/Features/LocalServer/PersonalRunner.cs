@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Kugg.Cli.Infrastructure.Ui;
+using Kugg.Features.Harnesses;
 using Kugg.Features.Repositories;
 using Kugg.Features.Runners;
 using Kugg.Infrastructure.Home;
@@ -184,7 +185,8 @@ internal static class PersonalRunner
         version.Publish();
         using var output = new PersonalLog(Path.Combine(KuggHome.Directory, "personal-runner.log"));
         using var telemetry = RunnerTelemetry.Start(Environment.GetEnvironmentVariable, output, "personal");
-        var runner = new RemoteRunner(http, url, new ProcessRunner(), telemetry.Logger) { MaxConcurrentSteps = 8 };
+        var processes = new ProcessRunner();
+        var runner = new RemoteRunner(http, url, processes, telemetry.Logger) { MaxConcurrentSteps = 8, Probe = new HarnessProbe(processes, TimeProvider.System) };
         var work = runner.RunConcurrentLoopAsync(stop.Token, polling.Token);
         try
         {

@@ -6,6 +6,7 @@ using Kugg.Features.Agents;
 using Kugg.Features.Boards.Definitions;
 using Kugg.Features.CardExecution;
 using Kugg.Features.Actions;
+using Kugg.Features.Harnesses;
 using Kugg.Features.Memory;
 using Kugg.Features.Repositories;
 using Kugg.Features.Skills;
@@ -38,6 +39,9 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     /// <summary>The agent CLIs this runner offers. A test names them; otherwise those installed here.</summary>
     internal Func<string, MeasurementSupport?> Measurements { get; init; } = AgentCli.Measurements;
     internal IReadOnlyList<string>? Clis { get; init; }
+
+    /// <summary>Asks the agent CLIs for their models and login. Without it the runner reports neither.</summary>
+    internal HarnessProbe? Probe { get; init; }
 
     // The host can wait for its own agent to exit when revoking a lease.
     internal Func<StepAssignment, Task, CancellationToken>? TrackLocalExecution { get; init; }
@@ -197,6 +201,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps,
             Measurements = clis.Distinct().Select(id => (id, support: Measurements(id)))
                 .Where(m => m.support != null).ToDictionary(m => m.id, m => m.support!),
+            Harnesses = Probe?.Reports(clis),
             SkillScan = !Team && SkillScanner.Command(false) != null,
             SkillOpt = RunnerOptimization.Enabled, PollId = wake.Watching ? Guid.NewGuid() : null,
             Owners = owners?.Values.Distinct(StringComparer.Ordinal).ToArray(), RecoveryKeyId = Team ? null : ReadRecoveryKey()?.Id };

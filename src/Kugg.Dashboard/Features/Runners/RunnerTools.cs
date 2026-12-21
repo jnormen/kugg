@@ -3,6 +3,7 @@ using Kugg.Dashboard.Features.Skills;
 using Kugg.Dashboard.Infrastructure.Mcp;
 using Kugg.Domain.Cards;
 using Kugg.Features.Agents;
+using Kugg.Features.Harnesses;
 using Kugg.Infrastructure.Storage;
 using ModelContextProtocol.Server;
 
@@ -24,7 +25,8 @@ internal sealed record RunnerQueueSnapshot(bool ExternalRunnersOnly, IReadOnlyLi
 internal sealed record RunnerInfo(string Runner, bool Online, bool Polling, bool Team, bool CanPublish,
     IReadOnlyList<string> Clis, IReadOnlyList<string> Owners, IReadOnlyList<string> Repositories, DateTimeOffset LastSeen, bool RecoveryEnabled,
     int? Capacity = null, bool SkillOpt = false,
-    IReadOnlyDictionary<string, MeasurementSupport>? Measurements = null);
+    IReadOnlyDictionary<string, MeasurementSupport>? Measurements = null,
+    IReadOnlyDictionary<string, HarnessReport>? Harnesses = null);
 
 internal sealed record QueuedStepInfo(string AssignmentId, string Board, string Card, string Step, string StepName,
     bool Leased, int Attempt, string WaitingFor, DateTimeOffset OfferedAt, DateTimeOffset? LeaseExpiresAt, int MatchingOnlineRunners);

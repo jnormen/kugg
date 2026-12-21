@@ -1,0 +1,126 @@
+using System.Collections.Concurrent;
+using System.ComponentModel;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Kugg.Features.Agents;
+using Kugg.Features.Boards.Definitions;
+using Kugg.Infrastructure.Processes;
+
+namespace Kugg.Features.Harnesses;
+
+/// <summary>What one agent CLI on a runner offers: the models it lists, and whether its own login
+/// works. Null means the CLI has no way to tell.</summary>
+public sealed record HarnessReport(IReadOnlyList<string> Models, bool? SignedIn)
+{
+    /// <summary>Automatic first, then every model one of the runners reports for <paramref name="cli"/>,
+    /// in the order the first runner lists them.</summary>
+    public static IReadOnlyList<string> Offered(string cli, IEnumerable<IReadOnlyDictionary<string, HarnessReport>> runners) =>
+        [BoardDefinition.AutomaticModel, .. runners.SelectMany(r => r.TryGetValue(cli, out var report) ? report.Models : [])
+            .Where(m => !BoardDefinition.IsAutomaticModel(m)).Distinct()];
+}
+
+/// <summary>Asks each agent CLI on this machine for its models and login, as the CLI itself reports
+/// them. A CLI without a list command offers the aliases it documents. Answers are refreshed in the
+/// background every few minutes, so asking never waits for a CLI.</summary>
+public sealed partial class HarnessProbe(ProcessRunner processes, TimeProvider clock)
+{
+    private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(15);
+    private readonly ConcurrentDictionary<string, (DateTimeOffset At, HarnessReport Report)> answers = new();
+    private readonly ConcurrentDictionary<string, Task> asking = new();
+
+    /// <summary>The latest answers for <paramref name="clis"/>. Missing or old ones are asked for again.</summary>
+    public IReadOnlyDictionary<string, HarnessReport> Reports(IEnumerable<string> clis)
+    {
+        var known = new Dictionary<string, HarnessReport>(StringComparer.Ordinal);
+        foreach (var cli in clis.Where(AgentCli.Supported.Contains).Distinct())
+        {
+            if (answers.TryGetValue(cli, out var answer)) known[cli] = answer.Report;
+            if (answer.Report == null || clock.GetUtcNow() - answer.At >= Fresh)
+                asking.GetOrAdd(cli, id => Task.Run(() => RefreshAsync(id)));
+        }
+        return known;
+    }
+
+    private async Task RefreshAsync(string cli)
+    {
+        try { answers[cli] = (clock.GetUtcNow(), await AskAsync(cli, CancellationToken.None)); }
+        finally { asking.TryRemove(cli, out _); }
+    }
+
+    internal async Task<HarnessReport> AskAsync(string cli, CancellationToken token)
+    {
+        if (processes.Locate(cli) == null) return new([], false);
+        var models = cli switch
+        {
+            "codex" => FromCodexCatalog(await OutputAsync(cli, "debug models", token) ?? ""),
+            "copilot" => FromCopilotConfigHelp(await OutputAsync(cli, "help config", token) ?? ""),
+            _ => AgentCli.KnownModels(cli),
+        };
+        bool? signedIn = cli switch
+        {
+            "claude" => FromClaudeAuthStatus(await OutputAsync(cli, "auth status --json", token)),
+            "codex" => await OutputAsync(cli, "login status", token) != null,
+            _ => null,
+        };
+        return new(models, signedIn);
+    }
+
+    /// <summary>What the CLI printed, or null when it failed, ran out of time or could not start.
+    /// API keys are left out as they are for agent runs, so the answer is about the login a run uses.</summary>
+    private async Task<string?> OutputAsync(string cli, string arguments, CancellationToken token)
+    {
+        var output = new StringBuilder();
+        try
+        {
+            var exit = await processes.RunTimedAsync(cli, arguments, null, line => output.AppendLine(line), Limit, token,
+                unset: AgentCli.ApiKeyVariables);
+            return exit == 0 ? output.ToString() : null;
+        }
+        catch (Exception e) when (e is Win32Exception or IOException or InvalidOperationException) { return null; }
+    }
+
+    /// <summary>The slugs <c>codex debug models</c> shows in its model picker.</summary>
+    internal static IReadOnlyList<string> FromCodexCatalog(string output)
+    {
+        var start = output.IndexOf('{');
+        if (start < 0) return [];
+        try
+        {
+            using var catalog = JsonDocument.Parse(output[start..(output.LastIndexOf('}') + 1)]);
+            if (!catalog.RootElement.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array) return [];
+            return [.. models.EnumerateArray()
+                .Where(m => m.TryGetProperty("visibility", out var v) && v.ValueEquals("list"))
+                .Select(m => m.TryGetProperty("slug", out var slug) ? slug.GetString() ?? "" : "")
+                .Where(BoardDefinition.ModelId).Distinct()];
+        }
+        catch (JsonException) { return []; }
+    }
+
+    /// <summary>The choices <c>copilot help config</c> lists under its <c>model</c> setting.</summary>
+    internal static IReadOnlyList<string> FromCopilotConfigHelp(string output)
+    {
+        var lines = output.ReplaceLineEndings("\n").Split('\n');
+        var at = Array.FindIndex(lines, line => line.TrimStart().StartsWith("`model`:", StringComparison.Ordinal));
+        if (at < 0) return [];
+        return [.. lines.Skip(at + 1).Select(line => Choice().Match(line)).TakeWhile(match => match.Success)
+            .Select(match => match.Groups[1].Value).Where(BoardDefinition.ModelId).Distinct()];
+    }
+
+    /// <summary>Only <c>loggedIn</c> is read. The status also names the account, which stays on the runner.</summary>
+    internal static bool FromClaudeAuthStatus(string? output)
+    {
+        var start = output?.IndexOf('{') ?? -1;
+        if (output == null || start < 0) return false;
+        try
+        {
+            using var status = JsonDocument.Parse(output[start..(output.LastIndexOf('}') + 1)]);
+            return status.RootElement.TryGetProperty("loggedIn", out var loggedIn) && loggedIn.ValueKind == JsonValueKind.True;
+        }
+        catch (JsonException) { return false; }
+    }
+
+    [GeneratedRegex("""^\s+- "([^"]+)"\s*$""")]
+    private static partial Regex Choice();
+}

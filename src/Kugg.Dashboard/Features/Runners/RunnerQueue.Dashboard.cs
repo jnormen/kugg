@@ -4,6 +4,7 @@ using Kugg.Domain.Cards;
 using Kugg.Features.Agents;
 using Kugg.Features.Boards.Definitions;
 using Kugg.Features.CardExecution;
+using Kugg.Features.Harnesses;
 using Kugg.Features.Repositories;
 using Kugg.Features.Runners;
 using Kugg.Features.WorkspaceFolders;
@@ -52,6 +53,13 @@ internal sealed partial class RunnerQueue
                 .Select(call => new AgentMachine(Target(call).Id, Target(call).Name, call.Clis ?? [], call.SkillOpt,
                     call.SkillOpt && connected != null ? [.. connected.Intersect(call.Repositories ?? [], StringComparer.OrdinalIgnoreCase)] : [], call.SkillScan))
                 .OrderBy(m => m.Name)];
+    }
+
+    /// <summary>What each online runner's agent CLIs report, in every workspace.</summary>
+    internal IReadOnlyList<IReadOnlyDictionary<string, HarnessReport>> HarnessReports()
+    {
+        lock (_gate)
+            return [.. _presence.Snapshot(_clock.GetUtcNow()).OnlineCalls.Select(call => call.Harnesses).OfType<IReadOnlyDictionary<string, HarnessReport>>()];
     }
 
     internal string[] TeamClis(string workspace)
@@ -110,7 +118,7 @@ internal sealed partial class RunnerQueue
                     Name = info != null ? Target(info.Runner).Name : latest?.RunnerName ?? "Runner",
                     key.Team, Online = info?.Online ?? RunnerPresence.Recent(now, seen),
                     Polling = info?.Polling ?? false, LastSeen = seen, Clis = info?.Clis ?? [],
-                    Measurements = info?.Measurements, RecoveryEnabled = info?.RecoveryEnabled, Capacity = info?.Capacity, SkillOpt = info?.SkillOpt,
+                    Measurements = info?.Measurements, SignedIn = info?.Harnesses?.ToDictionary(h => h.Key, h => h.Value.SignedIn), RecoveryEnabled = info?.RecoveryEnabled, Capacity = info?.Capacity, SkillOpt = info?.SkillOpt,
                     Checkouts = scope == null ? info?.Repositories.Count : null,
                     Active = tasks.Count, Tasks = tasks.Select(item => Describe(item, 0)).ToList()
                 };

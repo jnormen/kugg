@@ -1,4 +1,5 @@
 using Kugg.Features.Agents;
+using Kugg.Features.Harnesses;
 using Kugg.Features.Repositories;
 using Kugg.Features.Runners;
 using Kugg.Infrastructure.Git;
@@ -89,5 +90,6 @@ http.Timeout = RunnerLimits.ClientTimeout;
 http.MaxResponseContentBufferSize = RunnerLimits.MaxTransferBytes;
 using var telemetry = RunnerTelemetry.Start(Environment.GetEnvironmentVariable, Console.Out, team ? "team" : "standalone");
 Console.WriteLine($"Kugg {(team ? "team runner" : "runner")} for {server} with {string.Join(", ", clis)}, in {KuggHome.Directory}. Ctrl+C to stop.");
-await new RemoteRunner(http, server, processes, telemetry.Logger) { Checkouts = checkouts, Team = team }.RunAsync(stop.Token);
+await new RemoteRunner(http, server, processes, telemetry.Logger)
+{ Checkouts = checkouts, Team = team, Probe = new HarnessProbe(processes, TimeProvider.System) }.RunAsync(stop.Token);
 return 0;

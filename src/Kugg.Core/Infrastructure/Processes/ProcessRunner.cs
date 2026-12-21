@@ -88,13 +88,13 @@ public sealed class ProcessRunner
     /// exit code, or null when the command ran out of time and was stopped. Cancelling
     /// <paramref name="cancellationToken"/> still throws.</summary>
     public async Task<int?> RunTimedAsync(string command, string arguments, string? workingDirectory, Action<string> onLine, TimeSpan timeout,
-        CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? environment = null)
+        CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? environment = null, IReadOnlyCollection<string>? unset = null)
     {
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timer.CancelAfter(timeout);
         try
         {
-            return await RunTailedAsync(command, arguments, workingDirectory, onLine, timer.Token, environment);
+            return await RunTailedAsync(command, arguments, workingDirectory, onLine, timer.Token, environment, unset);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

@@ -1,6 +1,7 @@
 using Kugg.Domain.Cards;
 using Kugg.Features.Agents;
 using Kugg.Features.Actions;
+using Kugg.Features.Harnesses;
 using Kugg.Features.Repositories;
 
 namespace Kugg.Features.Runners;
@@ -114,6 +115,10 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
 
     // Optional adapter capabilities for diagnostics. Never used to grant or route work.
     public IReadOnlyDictionary<string, MeasurementSupport>? Measurements { get; init; }
+
+    // With a request for work: the models and login each agent CLI reports. Shown on Harnesses, never used to route work.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, HarnessReport>? Harnesses { get; init; }
 
     // A take advertises support. Only a separate, leased pulse after the
     // worktree has been reset acknowledges an owner's discard request.

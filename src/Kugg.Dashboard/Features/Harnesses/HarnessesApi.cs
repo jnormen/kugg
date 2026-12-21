@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Kugg.Dashboard.Features.Runners;
 using Kugg.Dashboard.Infrastructure.Hosting;
 using Kugg.Features.Agents;
 using Kugg.Features.Boards.Definitions;
@@ -8,13 +9,13 @@ using static Kugg.Dashboard.Infrastructure.Hosting.DashboardHttp;
 
 namespace Kugg.Dashboard.Features.Harnesses;
 
-internal sealed class HarnessesApi(DashboardContext context, string file, AgentModels models)
+internal sealed class HarnessesApi(DashboardContext context, string file, RunnerQueue runners)
 {
     private static readonly Lock Gate = new();
 
     private sealed record Request(string Harness);
 
-    internal async Task<(int, string, byte[])> ListAsync(CancellationToken token)
+    internal (int, string, byte[]) List()
     {
         HarnessSettings settings;
         try
@@ -22,7 +23,7 @@ internal sealed class HarnessesApi(DashboardContext context, string file, AgentM
             lock (Gate) settings = HarnessSettings.Load(file);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException) { return Text(500, e.Message); }
-        return Json(await ViewAsync(settings, token));
+        return Json(View(settings));
     }
 
     internal async Task<(int, string, byte[])> ActionAsync(HttpRequest request, string action, CancellationToken token)
@@ -49,19 +50,19 @@ internal sealed class HarnessesApi(DashboardContext context, string file, AgentM
         }
         catch (Exception e) when (e is InvalidDataException or JsonException) { return Text(400, e.Message); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Text(500, e.Message); }
-        return Json(await ViewAsync(saved, token));
+        return Json(View(saved));
     }
 
-    /// <summary>Automatic first, then the models each CLI lists on this machine.</summary>
-    private async Task<object> ViewAsync(HarnessSettings settings, CancellationToken token)
+    /// <summary>The models come from what online runners report, so a server without agent CLIs still lists them.</summary>
+    private object View(HarnessSettings settings)
     {
-        var offered = await Task.WhenAll(AgentCli.Supported.Select(id => models.ListAsync(id, token)));
+        var reports = runners.HarnessReports();
         return new
         {
-            harnesses = AgentCli.Supported.Select((id, i) => new
+            harnesses = AgentCli.Supported.Select(id => new
             {
                 id, label = AgentCli.Label(id), added = settings.Added.Contains(id),
-                models = (string[])[BoardDefinition.AutomaticModel, .. offered[i]],
+                models = HarnessReport.Offered(id, reports), login = AgentCli.LoginCommand(id),
             }),
         };
     }

@@ -452,8 +452,10 @@ public sealed class RunnerCommand : AsyncCommand<RunnerSettings>
         {
             using var telemetry = RunnerTelemetry.Start(Environment.GetEnvironmentVariable, Console.Out, settings.Team ? "team" : "personal");
             using var http = ServerConnection.CreateHttpClient();
-            var runner = new RemoteRunner(http, serverUrl, new Kugg.Infrastructure.Processes.ProcessRunner(), telemetry.Logger)
+            var processes = new Kugg.Infrastructure.Processes.ProcessRunner();
+            var runner = new RemoteRunner(http, serverUrl, processes, telemetry.Logger)
             {
+                Probe = new Kugg.Features.Harnesses.HarnessProbe(processes, TimeProvider.System),
                 Checkouts = [.. settings.Repos.Select(Path.GetFullPath)],
                 Team = settings.Team,
                 MaxConcurrentSteps = Math.Max(1, settings.Concurrency),

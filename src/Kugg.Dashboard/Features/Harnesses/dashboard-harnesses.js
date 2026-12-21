@@ -5,10 +5,10 @@
 const FactoryHarnesses = (() => {
   const MARK = {claude:'Cl', codex:'Cx', copilot:'Co'}
   const DEMO = {harnesses:[
-    {id:'claude', label:'Claude Code', added:true, models:['automatic','fable','opus','sonnet','haiku']},
-    {id:'codex', label:'Codex', added:true, models:['automatic','gpt-6.3-astra','gpt-6.2-astra','gpt-6.2-sol','gpt-6.1-sol']},
-    {id:'copilot', label:'GitHub Copilot', added:false, models:['automatic','claude-sonnet-5.5','claude-opus-5.5','gpt-6.3-astra','gemini-4-neon']}]}
-  const DEMO_RUNNERS = {runners:[{name:'This computer', online:true, clis:['claude','codex']}]}
+    {id:'claude', label:'Claude Code', added:true, login:'claude auth login', models:['automatic','fable','opus','sonnet','haiku']},
+    {id:'codex', label:'Codex', added:true, login:'codex login', models:['automatic','gpt-6.3-astra','gpt-6.2-astra','gpt-6.2-sol','gpt-6.1-sol']},
+    {id:'copilot', label:'GitHub Copilot', added:false, login:'copilot login', models:['automatic','claude-sonnet-5.5','claude-opus-5.5','gpt-6.3-astra','gemini-4-neon']}]}
+  const DEMO_RUNNERS = {runners:[{name:'This computer', online:true, clis:['claude','codex'], signedIn:{claude:true, codex:true}}]}
   let settings = null, status = null, failure = '', generation = 0, catalog = null
 
   // The added harnesses and their models, as Home offers them. Null when the server could not say.
@@ -42,12 +42,16 @@ const FactoryHarnesses = (() => {
 
   function health(h) {
     const latest = runs(h.id)[0]
-    const machines = (status?.runners || []).filter(r => r.online && r.clis.includes(h.id)).map(r => r.name)
+    const online = (status?.runners || []).filter(r => r.online && r.clis.includes(h.id)), machines = online.map(r => r.name)
     if (latest?.connectionFailed) return ['stop', 'Latest run could not connect · ' + ago(latest.started) + ' ago']
     if (latest?.modelRejected) return ['warn', 'Latest run could not use ' + (latest.requestedModel || 'the requested model')]
     if (!status) return ['idle', failure || 'Checking runners…']
     if (!machines.length) return ['warn', 'Not installed on any online runner']
-    return ['ok', 'Ready on ' + machines.join(', ')]
+    const out = online.filter(r => r.signedIn?.[h.id] === false).map(r => r.name)
+    const ready = machines.filter(name => !out.includes(name))
+    const signIn = 'Not signed in on ' + out.join(', ') + ' · run ' + h.login + ' there'
+    if (!ready.length) return ['stop', signIn]
+    return out.length ? ['warn', 'Ready on ' + ready.join(', ') + ' · ' + signIn] : ['ok', 'Ready on ' + ready.join(', ')]
   }
 
   function modelChips(h) {

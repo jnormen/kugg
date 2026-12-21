@@ -16,7 +16,6 @@ public sealed class HarnessesTests(BrowserFixture browser)
         var claude = sut.Locator(".hn-card[data-harness=claude]");
         await Expect(sut.Locator(".hn-card")).ToHaveCountAsync(3);
         await Expect(claude.Locator(".hn-model").First).ToHaveTextAsync("Automatic");
-        await Expect(claude.Locator(".hn-model", new() { HasTextString = "opus" })).ToBeVisibleAsync();
         await Expect(sut.Locator("input, form")).ToHaveCountAsync(0);
         await BrowserLayout.CheckAsync(page, "harnesses", allSizes: true);
 

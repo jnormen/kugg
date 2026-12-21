@@ -331,6 +331,18 @@ separately. Truncation limits path details and matching results.
 retains source, adapter, token totals and tool summaries by attempt. Older
 cards remain readable without these optional measurements.
 
+### Harness reports
+
+The optional `harnesses` map in a request for work says, per agent CLI, which
+models it lists and whether its own login works:
+`{"codex": {"models": ["gpt-6.3-astra"], "signedIn": true}}`. The runner asks
+the CLI itself (`codex debug models`, `copilot help config`, the aliases
+Claude Code documents; `claude auth status`, `codex login status`) in the
+background every ten minutes, without API-key variables, and sends the latest
+answer. `signedIn: null` means the CLI cannot tell. Only the login state
+leaves the runner, never the account. **Harnesses** lists the models any online
+runner reports and names runners that are not signed in. Matching ignores the map.
+
 ### Saved attempts
 
 `GET /api/history-metrics?repo=BOARD&job=ID` reads one job in the selected board. A recorded activity summary takes precedence. For older jobs the server can apply a registered reader to saved events. The built-in readers understand Claude, Codex and Copilot streams. Other adapters can report the same normalized fields directly. No live process, model request or external usage file is needed for replay.

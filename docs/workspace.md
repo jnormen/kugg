@@ -1261,7 +1261,7 @@ These guides describe the shipped defaults. For your board’s copy, open **Skil
 
 A harness is an agent CLI that runs jobs: Claude Code, Codex or GitHub Copilot. Open **Harnesses** in the menu. The list is the same in every workspace on this server. Each card shows the runners that have the CLI installed and whether its latest run connected and used the requested model. Each CLI signs in with its own login on the runner, so Kugg stores no keys.
 
-**Models** lists **Automatic** first, then the models the CLI lists on this server's machine: Codex from `codex debug models`, GitHub Copilot from `copilot help config` and Claude Code from the aliases it documents. Automatic lets the CLI choose its own model. A dashed name was reported by a run. The page only sets up which harnesses exist; a board chooses the model for each step.
+**Models** lists **Automatic** first, then the models the CLI lists on the online runners: Codex from `codex debug models`, GitHub Copilot from `copilot help config` and Claude Code from the aliases it documents. A dashboard on a server without agent CLIs shows the same lists. A runner that is not signed in is named on the card with the command to run there. See [harness reports](runners.md#harness-reports). Automatic lets the CLI choose its own model. A dashed name was reported by a run. The page only sets up which harnesses exist; a board chooses the model for each step.
 
 Choose **Remove** to stop offering a harness. New jobs no longer list it. Choose **Add** under **Available to add** to bring it back.
 

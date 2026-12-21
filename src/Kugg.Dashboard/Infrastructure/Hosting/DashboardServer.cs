@@ -267,7 +267,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         // A test supplies its agent and checkouts independently of the shared registry.
         var runner = Agents is { } own
             ? new Kugg.Features.Runners.RemoteRunner(http, Url, processes, logger) { Agents = _ => own, Clis = [own.Tool], Checkouts = checkouts, RegistryPath = null, PulseEvery = TestRunnerPulse, MaxConcurrentSteps = OwnRunnerMaxConcurrentSteps, TrackLocalExecution = Queue.TrackLocalExecution }
-            : new Kugg.Features.Runners.RemoteRunner(http, Url, processes, logger) { Checkouts = checkouts, PulseEvery = OwnRunnerPulse, MaxConcurrentSteps = OwnRunnerMaxConcurrentSteps, TrackLocalExecution = Queue.TrackLocalExecution };
+            : new Kugg.Features.Runners.RemoteRunner(http, Url, processes, logger) { Checkouts = checkouts, Probe = new Kugg.Features.Harnesses.HarnessProbe(processes, TimeProvider.System), PulseEvery = OwnRunnerPulse, MaxConcurrentSteps = OwnRunnerMaxConcurrentSteps, TrackLocalExecution = Queue.TrackLocalExecution };
         await runner.RunAsync(token);
     }
 

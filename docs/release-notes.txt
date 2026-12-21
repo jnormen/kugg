@@ -6,7 +6,7 @@
 [improved] Home shows only the New card form, with chips for online agents and repositories, and links to what needs you.
 [improved] Home greets you and offers the harnesses added in Harnesses, a model with Automatic first, the workspace's repositories with Manage, and starters from the board's card types.
 [new] Card types can set a starter: one line Home offers, with the part to fill in inside brackets.
-[new] Harnesses in the menu lists Claude Code, Codex and GitHub Copilot for every workspace: where each runs, how its latest run went and the models it offers, with Automatic first.
+[new] Harnesses in the menu lists Claude Code, Codex and GitHub Copilot for every workspace: where each runs, how its latest run went, the models it lists on the runners, with Automatic first, and which runners are not signed in.
 [improved] Health is one table of checks with a status dot per row and the details behind each tool.
 [improved] The card Context tab is gone. A Files tab plots every file in the prompt, read, changed or searched on one time axis per run, and marks reads repeated before a change.
 [improved] Insights Overview shows eight measures with trends against the previous period: deliveries per week, lead time, change failure rate, cost per delivery, first-pass yield, wait for you, rework and bugs fixed, plus wasted spend. The Quality, Code health and Pull requests tabs are gone; get_insights still reports them.
