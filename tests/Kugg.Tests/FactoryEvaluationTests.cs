@@ -252,18 +252,163 @@ public sealed class FactoryEvaluationTests
     }
 
     [Theory]
+    [InlineData("Reviewed commit: abc123\n\nReviewed commit: abc123. Compared main with HEAD.", true)]
+    [InlineData("Reviewed commit: abc123", true)]
+    [InlineData("Reviewed commit: abc123\nReviewed commit: def456", false)]
+    [InlineData("Reviewed commit: abc1234", false)]
+    [InlineData("No revision line", false)]
+    public void SameRevision_AcceptsRepeatedClaimsOfOneCommitOnly(string report, bool expected)
+    {
+        // Act
+        var sut = Evidence.SameRevision(report, "Reviewed commit:", "abc123");
+
+        // Assert
+        Assert.Equal(expected, sut);
+    }
+
+    [Theory]
+    [InlineData("Implementation: return count > limit")]
+    [InlineData("Implementation: return count > limit.")]
+    public void Implementation_ReadsTheProposedComparison(string line)
+    {
+        // Act
+        var sut = LocalProject.Implementation("## Summary\n" + line + "\n");
+
+        // Assert
+        Assert.Equal("return count > limit", sut);
+    }
+
+    [Theory]
+    [InlineData("Implementation: return count > limit; import os")]
+    [InlineData("Implementation: return count > limit..")]
+    public void Implementation_RejectsAnythingBeyondOneComparison(string line)
+    {
+        // Act
+        var act = () => LocalProject.Implementation(line);
+
+        // Assert
+        Assert.Throws<InvalidDataException>(act);
+    }
+
+    [Fact]
+    public void StartInfo_SendsThePromptAsUtf8WithoutBom()
+    {
+        // Arrange
+        var directory = Path.GetTempPath();
+
+        // Act
+        var sut = CodexProbe.StartInfo(directory);
+
+        // Assert
+        Assert.Equal("utf-8", sut.StandardInputEncoding?.WebName);
+        Assert.Empty(sut.StandardInputEncoding?.GetPreamble() ?? [0]);
+        Assert.Equal("utf-8", sut.StandardOutputEncoding?.WebName);
+        Assert.Equal(directory, sut.WorkingDirectory);
+    }
+
+    [Fact]
+    public void Arguments_AllowWritesOnlyInAssignedDirectory_When_WritableGiven()
+    {
+        // Arrange
+        const string writable = "visit-2";
+
+        // Act
+        var sut = CodexProbe.Arguments("schema.json", "response.json", null, false, writable);
+
+        // Assert
+        Assert.Equal(["exec", "--sandbox", "workspace-write", "--cd", writable], sut.Take(5));
+        Assert.Contains("sandbox_workspace_write.exclude_tmpdir_env_var=true", sut);
+        Assert.Contains("sandbox_workspace_write.exclude_slash_tmp=true", sut);
+    }
+
+    [Fact]
+    public void Delivered_PrefersAssignedReportFilesAndWithholdsThem()
+    {
+        // Arrange
+        var visit = Directory.CreateTempSubdirectory("kugg-visit-").FullName;
+        try
+        {
+            var earlier = Path.Combine(visit, "earlier.md");
+            File.WriteAllText(earlier, "kept");
+            var existing = Directory.GetFileSystemEntries(visit).ToHashSet();
+            var output = Path.Combine(visit, "health.md");
+            File.WriteAllText(output, "Scored report");
+            File.WriteAllText(output + ".outcome", "PASS\n");
+            Directory.CreateDirectory(Path.Combine(visit, "batches"));
+
+            // Act
+            var sut = LocalFlow.Delivered(output, visit, new Response("ASK", "Model text"), existing);
+
+            // Assert
+            Assert.Equal(new Response("PASS", "Scored report"), sut);
+            Assert.Equal([earlier], Directory.GetFileSystemEntries(visit));
+        }
+        finally
+        {
+            Directory.Delete(visit, true);
+        }
+    }
+
+    [Fact]
+    public void Delivered_UsesReportFileWithAnswerOutcome_When_NoOutcomeFileWasWritten()
+    {
+        // Arrange
+        var visit = Directory.CreateTempSubdirectory("kugg-visit-").FullName;
+        try
+        {
+            var output = Path.Combine(visit, "builder.md");
+            File.WriteAllText(output, "Implementation: return count > limit");
+
+            // Act
+            var sut = LocalFlow.Delivered(output, visit, new Response("completed", "Report written to builder.md."), new HashSet<string>());
+
+            // Assert
+            Assert.Equal(new Response("completed", "Implementation: return count > limit"), sut);
+            Assert.Empty(Directory.GetFileSystemEntries(visit));
+        }
+        finally
+        {
+            Directory.Delete(visit, true);
+        }
+    }
+
+    [Fact]
+    public void Delivered_KeepsAnswer_When_NothingWasWritten()
+    {
+        // Arrange
+        var visit = Directory.CreateTempSubdirectory("kugg-visit-").FullName;
+        try
+        {
+            var answer = new Response("PASS", "Model text");
+
+            // Act
+            var sut = LocalFlow.Delivered(Path.Combine(visit, "general.md"), visit, answer, new HashSet<string>());
+
+            // Assert
+            Assert.Equal(answer, sut);
+        }
+        finally
+        {
+            Directory.Delete(visit, true);
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void Arguments_RunCommandsInReadOnlySandboxWithoutApprovalPrompts(bool windows)
     {
+        // Arrange
+        const string model = "model-a";
+
         // Act
-        var arguments = CodexProbe.Arguments("schema.json", "response.json", "model-a", windows);
+        var sut = CodexProbe.Arguments("schema.json", "response.json", model, windows);
 
         // Assert
-        Assert.Equal(["exec", "--sandbox", "read-only"], arguments.Take(3));
-        Assert.Contains("approval_policy=\"never\"", arguments);
-        Assert.Equal(windows, arguments.Contains("windows.sandbox=\"unelevated\""));
-        Assert.Equal(["--model", "model-a", "-"], arguments.TakeLast(3));
+        Assert.Equal(["exec", "--sandbox", "read-only"], sut.Take(3));
+        Assert.Contains("approval_policy=\"never\"", sut);
+        Assert.Equal(windows, sut.Contains("windows.sandbox=\"unelevated\""));
+        Assert.Equal(["--model", model, "-"], sut.TakeLast(3));
     }
 
     [Fact]

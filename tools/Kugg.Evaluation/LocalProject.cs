@@ -76,9 +76,9 @@ internal sealed class LocalProject
         var lines = report.Split('\n', StringSplitOptions.TrimEntries)
             .Where(s => s.StartsWith("Implementation:", StringComparison.Ordinal)).ToArray();
         if (lines.Length != 1 || !Regex.IsMatch(lines[0],
-            @"\AImplementation: return (count|limit) (<=|>=|==|!=|<|>) (count|limit)\z"))
+            @"\AImplementation: return (count|limit) (<=|>=|==|!=|<|>) (count|limit)\.?\z"))
             throw new InvalidDataException("Expected one bounded Python comparison from the builder.");
-        return lines[0]["Implementation: ".Length..];
+        return lines[0]["Implementation: ".Length..].TrimEnd('.');
     }
 
     public string Implement(string report, int seed)

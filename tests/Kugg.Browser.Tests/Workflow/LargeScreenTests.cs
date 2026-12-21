@@ -37,6 +37,30 @@ public sealed class LargeScreenTests(BrowserFixture browser)
         }
     }
 
+    [Theory]
+    [InlineData(1440, 900)]
+    [InlineData(2560, 1440)]
+    public async Task EmptyJobs_AlignsTheHintWithTheComposer(int width, int height)
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        await page.SetViewportSizeAsync(width, height);
+
+        // Act
+        await page.GotoAsync("/?workspace=demo-workspace#view-jobs");
+        var hint = page.Locator("#monitor-body .lane-empty", new() { HasText = "Create your first card above." });
+        await Expect(hint).ToBeVisibleAsync();
+        var composer = await page.Locator("#composer .composer-box").BoundingBoxAsync();
+        var box = await hint.BoundingBoxAsync();
+
+        // Assert
+        Assert.NotNull(composer);
+        Assert.NotNull(box);
+        Assert.InRange(box.X, composer.X - 1, composer.X + 1);
+        Assert.InRange(box.X + box.Width, composer.X + composer.Width - 1, composer.X + composer.Width + 1);
+    }
+
     private sealed class Size
     {
         public double Text { get; set; }

@@ -270,7 +270,8 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
 .card .c-tags { margin: 8px 0 0; }
 /* Jobs: where a job is described and started, then a row per job. */
 /* One writing card, capped to a readable measure and aligned with the page heading. */
-.composer { max-width: min(var(--page-max), 56rem); margin: 0 0 28px max(0px, calc((100% - var(--page-max)) / 2)); }
+.composer, .jobs-empty { max-width: min(var(--page-max), 56rem); }
+.composer { margin: 0 0 28px max(0px, calc((100% - var(--page-max)) / 2)); }
 .composer[hidden] { display: none; }
 .request-label {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:0 2px;font-weight:600;font-size:.875rem}
 .request-label small, .job-reference, #auto-note {font-size:.8125rem;color:var(--muted);font-weight:400}

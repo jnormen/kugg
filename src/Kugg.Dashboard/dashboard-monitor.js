@@ -629,10 +629,10 @@ function jobsPage(jobs) {
   for(const row of recent.slice(finishedLimit)) older.add(row)
   const shown=rows.filter(row=>jobsShown.has(jobKind(row.status))&&!older.has(row))
   if(!loaded) return '<div class="jobs-head"><h2>Recent jobs</h2></div><ul class="job-list" aria-busy="true" aria-label="Loading jobs">'+skeletonRows()+'</ul>'
-  if(!rows.length) return '<p class="lane-empty">Create your first card above.</p>'
+  if(!rows.length) return '<p class="lane-empty jobs-empty">Create your first card above.</p>'
   return '<div class="jobs-head"><h2>Recent jobs</h2>'+filterChips('jobs',jobsShown,key=>of(key).length,'Jobs to show')+'</div>'
     +windowPicker+(shown.length?'<ul class="job-list'+(jobsEnter?' enter':'')+'">'+shown.map(jobRow).join('')+'</ul>'
-      :archive?'':'<p class="lane-empty">No job matches these filters.</p>')
+      :archive?'':'<p class="lane-empty jobs-empty">No job matches these filters.</p>')
     +(recent.length>finishedLimit?'<button type="button" class="btn monitor-more">Show older jobs</button>':'')+archive
 }
 

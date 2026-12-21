@@ -49,6 +49,11 @@ internal static class Evidence
     internal static bool UniqueClaim(string report, string field, string expected) =>
         Claims(report, field).SequenceEqual([expected], StringComparer.OrdinalIgnoreCase);
 
+    // A generated report may repeat the revision in its own evidence; every claim must still name the same commit.
+    internal static bool SameRevision(string report, string field, string head) =>
+        Claims(report, field).Select(claim => claim.Split(' ', 2)[0].TrimEnd('.'))
+            .Distinct(StringComparer.OrdinalIgnoreCase).SequenceEqual([head], StringComparer.OrdinalIgnoreCase);
+
     internal static bool LocalCommit(string report, string head)
     {
         var ids = Claims(report, "Commit:").Select(line => line.Split('·')[0].Trim());

@@ -127,7 +127,10 @@ internal static class LocalFlow
         try
         {
             using var timer = new CancellationTokenSource(timeout);
-            answer = saved ?? await probe.Execute(output.FullName, repo, prompt, model, timer.Token);
+            var existing = Directory.GetFileSystemEntries(task.Visit).ToHashSet();
+            answer = saved ?? Delivered(task.Output, task.Visit,
+                await probe.Execute(output.FullName, repo, prompt, model, timer.Token,
+                    Path.GetDirectoryName(task.Visit) ?? task.Visit), existing);
             if (string.IsNullOrWhiteSpace(answer.Report) || string.IsNullOrWhiteSpace(answer.Outcome)
                 || StepRunner.Chosen(step, answer.Outcome) != answer.Outcome)
                 throw new InvalidDataException("Invalid member delivery.");
@@ -142,6 +145,21 @@ internal static class LocalFlow
                     ? new { uncachedInput = run.InputTokens, cacheRead = run.CacheReadTokens, output = run.OutputTokens } : null,
                 costUsd = run.CostUsd });
         }
+    }
+
+    /// <summary>
+    /// Like the runner, prefers the assigned report and outcome files. Removes everything the member wrote so the
+    /// next panel member cannot read it before all have voted.
+    /// </summary>
+    internal static Response Delivered(string output, string visit, Response answer, IReadOnlySet<string> existing)
+    {
+        var outcome = output + StepDelivery.OutcomeExtension;
+        var delivered = new Response(File.Exists(outcome) ? File.ReadAllText(outcome).Trim() : answer.Outcome,
+            File.Exists(output) ? File.ReadAllText(output) : answer.Report);
+        foreach (var entry in Directory.GetFileSystemEntries(visit).Where(e => !existing.Contains(e)))
+            if (Directory.Exists(entry)) Directory.Delete(entry, true);
+            else File.Delete(entry);
+        return delivered;
     }
 
     internal static StepDefinition? NextStep(Card card, RouteScope scope)
@@ -168,7 +186,7 @@ internal static class LocalFlow
         var field = step switch { "gate" => "Tested", "acceptance" => "Verified", "review" or "review-change" or "review-systems" => "Reviewed",
             _ => throw new ArgumentException("Unexpected evidence step.") };
         foreach (var report in reports)
-            if (!Evidence.UniqueClaim(report.Text, field + " commit:", head))
+            if (!Evidence.SameRevision(report.Text, field + " commit:", head))
                 throw new InvalidDataException($"Missing or conflicting revision from {report.Id}.");
     }
 
@@ -195,7 +213,8 @@ internal static class LocalFlow
 
     private static string Transport(string step) => """
 
-        Local synthetic delivery protocol. No network, provider, or writes. Inspect only this checkout,
+        Local synthetic delivery protocol. No network or provider. The checkout and its target are read-only.
+        Write only your assigned report and card history files in the card directory. Inspect only this checkout,
         its target and the supplied card and skill files. Use python3 -B. Give a concise Markdown report
         and one exact outcome in the final JSON. The harness writes reports, applies changes and performs
         Git actions. Cite full HEAD where applicable. Do not claim a pending action has already run.

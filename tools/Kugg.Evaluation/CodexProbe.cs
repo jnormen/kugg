@@ -1,3 +1,4 @@
+using System.Text;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -29,7 +30,8 @@ internal sealed partial class CodexProbe
     public List<Observation> Observations { get; } = [];
     public string? Error { get; private set; }
 
-    public async Task<Response> Execute(string root, string repo, string prompt, string? model, CancellationToken token)
+    public async Task<Response> Execute(string root, string repo, string prompt, string? model, CancellationToken token,
+        string? writable = null)
     {
         var schema = Path.Combine(root, "response.schema.json");
         var output = Path.Combine(root, "response.json");
@@ -37,12 +39,8 @@ internal sealed partial class CodexProbe
             {"type":"object","properties":{"outcome":{"type":"string"},"report":{"type":"string"}},
              "additionalProperties":false,"required":["outcome","report"]}
             """);
-        var info = new ProcessStartInfo("codex")
-        {
-            WorkingDirectory = repo, UseShellExecute = false, RedirectStandardOutput = true,
-            RedirectStandardError = true, RedirectStandardInput = true
-        };
-        foreach (var argument in Arguments(schema, output, model, OperatingSystem.IsWindows()))
+        var info = StartInfo(writable ?? repo);
+        foreach (var argument in Arguments(schema, output, model, OperatingSystem.IsWindows(), writable))
             info.ArgumentList.Add(argument);
         // No ambient project, provider or factory credentials in the child's shell environment.
         var keep = new HashSet<string>(["HOME", "USER", "PATH", "TMPDIR", "TEMP", "TMP", "USERPROFILE", "SYSTEMROOT",
@@ -81,11 +79,25 @@ internal sealed partial class CodexProbe
         }
     }
 
-    internal static List<string> Arguments(string schema, string output, string? model, bool windows)
+    // Windows would otherwise encode the prompt in the console code page, which Codex rejects.
+    internal static ProcessStartInfo StartInfo(string directory) => new("codex")
     {
-        // exec rejects every approval request, so a command must run inside the read-only sandbox or fail there.
-        List<string> arguments = ["exec", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config",
-            "--json", "--output-schema", schema, "--output-last-message", output, "--config", "approval_policy=\"never\""];
+        WorkingDirectory = directory, UseShellExecute = false, RedirectStandardOutput = true,
+        RedirectStandardError = true, RedirectStandardInput = true,
+        StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+    };
+
+    internal static List<string> Arguments(string schema, string output, string? model, bool windows, string? writable = null)
+    {
+        // Writable mode roots the sandbox in one assigned directory. Temporary directories would also expose the
+        // fixture checkout, so they stay read-only.
+        List<string> arguments = writable == null ? ["exec", "--sandbox", "read-only"]
+            : ["exec", "--sandbox", "workspace-write", "--cd", writable, "--skip-git-repo-check",
+                "--config", "sandbox_workspace_write.exclude_tmpdir_env_var=true",
+                "--config", "sandbox_workspace_write.exclude_slash_tmp=true"];
+        // exec rejects every approval request, so a command must run inside the sandbox or fail there.
+        arguments.AddRange(["--ephemeral", "--ignore-user-config", "--json", "--output-schema", schema,
+            "--output-last-message", output, "--config", "approval_policy=\"never\""]);
         // Ignoring the user config also drops its Windows sandbox, and without one read-only blocks every command.
         if (windows) arguments.AddRange(["--config", "windows.sandbox=\"unelevated\""]);
         if (model != null) arguments.AddRange(["--model", model]);
