@@ -35,7 +35,7 @@ Future delegation to a teammate requires authenticated identities, explicit perm
 
 ## Brand Commitments
 
-Use the Kugg name and [mark](src/Kugg.Dashboard/kugg-mark.svg). Dashboard copy is in English. Use the user's board and step names verbatim.
+Use the Kugg name and [mark](src/Kugg.Dashboard/Infrastructure/Web/kugg-mark.svg). Dashboard copy is in English. Use the user's board and step names verbatim.
 
 ## Evidence on Hand
 

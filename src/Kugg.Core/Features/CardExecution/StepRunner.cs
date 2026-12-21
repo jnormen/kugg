@@ -342,13 +342,24 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     /// <summary>What the card shows when a member gets its one more go, so a second run never appears without a reason.</summary>
     internal static string RetryEvent(StepDefinition step, string member, AgentAttempt attempt, string? deliveryError) =>
-        $"{member}: {(deliveryError != null ? "incomplete delivery: " + deliveryError.TrimEnd('.') : StepDiagnostics.Undelivered(step, attempt.HasReport, attempt.Written, attempt.Outcome))}. Retrying once with a note on what to fix.";
+        $"{member}: {RetryReason(step, attempt, deliveryError)}. Retrying once with a note on what to fix.";
+
+    private static string RetryReason(StepDefinition step, AgentAttempt attempt, string? deliveryError)
+    {
+        if (deliveryError != null) return "incomplete delivery: " + deliveryError.TrimEnd('.');
+        if (HasInvalidOutcome(step, attempt)) return "its outcome was invalid";
+        if (attempt.Stopped) return $"it was stopped because it {StepDiagnostics.WhyStopped(attempt.Run)}";
+        return StepDiagnostics.Undelivered(step, attempt.HasReport, attempt.Written, attempt.Outcome);
+    }
+
+    private static bool HasInvalidOutcome(StepDefinition step, AgentAttempt attempt) =>
+        !Chooses(step) && attempt.Outcome == null && attempt.Exit == 0 && attempt.HasReport;
 
     private static string BuildRetryNote(StepDefinition step, string output, AgentAttempt attempt, string? deliveryError)
     {
         if (deliveryError != null)
             return $"\nYour delivery is incomplete: {deliveryError}\nCorrect the missing or invalid output and deliver the report and outcome again.\n";
-        if (!Chooses(step) && attempt.Outcome == null && attempt.Exit == 0 && attempt.HasReport)
+        if (HasInvalidOutcome(step, attempt))
             return "\nYour outcome was invalid. Finish the task and report. On success leave the outcome file absent or write completed. If blocked, write ASK and explain what you need in the report.\n";
         var outcomeFile = Chooses(step) ? output + StepDelivery.OutcomeExtension : null;
         return StepDiagnostics.RetryNote(attempt.Run, attempt.Stopped, outcomeFile);

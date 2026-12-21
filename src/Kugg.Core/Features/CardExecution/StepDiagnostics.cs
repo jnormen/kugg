@@ -147,7 +147,7 @@ internal static class StepDiagnostics
             : note + $"Write exactly one of the outcome IDs listed above, and nothing else, in {outcomeFile}.\n";
     }
 
-    private static string WhyStopped(StepRun run) => run.Status switch
+    internal static string WhyStopped(StepRun run) => run.Status switch
     {
         StepStatus.Looping => "made the same call over and over",
         StepStatus.Stalled => "produced nothing for too long",

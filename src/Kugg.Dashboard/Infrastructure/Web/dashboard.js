@@ -845,15 +845,17 @@ function runnerWaitText(job) {
 
 // The state word on a card, and the tone its dot and border take.
 const contactLost = job => working(job) && now() >= FactoryRunners.contactDeadline(job.assignment)
-// A delay comes from the route of the latest decision, so name that decision with the time.
+// A delay comes from the route a decision took: name the decision logged before the delayed entry.
 function scheduled(job,live) {
   const start=job.workflow?.notBefore
   if(!(live && working(job) && !job.assignment?.leaseId && start && ms(start)>now())) return
-  const decision=[...(job.events||[])].reverse().find(e=>e.outcome)
+  const events=job.events||[], entered=events.findLastIndex(e=>e.delayed)
+  const decision=entered<0 ? null : events.slice(0,entered).findLast(e=>e.outcome)
   return 'Scheduled for '+new Date(start).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})+(decision?' after '+decision.text:'')
 }
 // When the card started waiting for the owner: later events such as advice must not make the question look new.
-const waitingSince = job => [...(job.events || [])].reverse().find(ev => ev.text.startsWith('Waiting for a response'))?.at || job.updated
+// A route's question is logged as "Waiting for a response: …", a missing repository as the question itself.
+const waitingSince = job => (job.events || []).findLast(ev => ev.text.startsWith('Waiting for a response') || ev.text === job.note)?.at || job.updated
 function nextAction({job,repo,live}) {
   if(job.stage==='failed') return 'Check the failure before resuming'
   if(job.ended) return 'Finished'
@@ -2128,8 +2130,9 @@ function runsTable(job, width, files = [], repo = null) {
     : '<td class="na" colspan="4">Tokens unavailable</td><td>'+esc(s.turns ?? '—')+'</td>'
   const time = (s) => s.durationMs != null ? `${Math.round(s.durationMs / 1000)}s` : s.status === 'running' ? since(s.started) : '—'
   // A running row's time counts from its start; the last real agent event is the tooltip, kept current by tick().
-  const timeCell = (s) => s.status === 'running' && s.durationMs == null
-    ? `<td data-title-since="${esc(s.lastEventAt || s.started)}" data-before="active " data-after=" ago">${time(s)}</td>` : `<td>${time(s)}</td>`
+  const timeCell = (s) => s.status !== 'running' || s.durationMs != null ? `<td>${time(s)}</td>`
+    : s.lastEventAt ? `<td data-title-since="${esc(s.lastEventAt)}" data-before="active " data-after=" ago">${time(s)}</td>`
+    : `<td title="No agent activity yet">${time(s)}</td>`
   const cost = s => isToolRun(s) ? '—'
     : usdOf(s) != null ? '$'+usdOf(s).toFixed(4)+' '+knownPriceSource(s)
     : s.estimatedCostUsd != null ? '$'+Number(s.estimatedCostUsd).toFixed(4)+' estimated'

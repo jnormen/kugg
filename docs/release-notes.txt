@@ -1,4 +1,5 @@
 [improved] A retried run names its member and why it runs again on the card.
-[improved] A card delayed by a route says which decision delayed it, and Runs shows when a running agent last did something.
-[improved] Inbox counts a question's age from when it was asked, not from later card updates.
+[improved] A card delayed by a route says which decision delayed it.
+[improved] Runs & cost shows when a running agent last did something, not counting heartbeats.
+[improved] Inbox counts and orders a question by when it was asked, not by later card updates.
 [improved] Search shows the board key when two boards share a name.

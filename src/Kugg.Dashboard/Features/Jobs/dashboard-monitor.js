@@ -398,7 +398,9 @@ function attentionRank({job,live,repo}) {
   return awaitingCli(job)?3:Infinity
 }
 const inInbox = entry => Number.isFinite(attentionRank(entry))
-const byUrgency = (a,b) => attentionRank(a)-attentionRank(b) || ms(a.job.updated)-ms(b.job.updated)
+// A question counts from when it was asked; anything else from its last update.
+const attentionAt = job => job.stage==='needs-human' ? waitingSince(job) : job.updated
+const byUrgency = (a,b) => attentionRank(a)-attentionRank(b) || ms(attentionAt(a.job))-ms(attentionAt(b.job))
 
 function dailyPage(jobs) {
   if(!loaded) return '<ul class="job-list" aria-busy="true">'+skeletonRows()+'</ul>'
@@ -677,11 +679,11 @@ function jobRow({entry,status:[state,tone]},index=0) {
   const where=job.ended?'':job.workflow?.stepName||job.failedAt||''
   // When it finished (or started) and how long it took, as build pipelines show a run: the exact time is the tooltip.
   const asking=job.stage==='needs-human'
-  const attention=dailyView() && inInbox(entry) && (asking ? waitingSince(job) : job.updated)
+  const attention=dailyView() && inInbox(entry) && attentionAt(job)
   const at=attention||job.ended||job.created, exact=new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
   const duration=job.ended?'<span title="Time from start to finish">'+TIME_ICON.took+span(Date.parse(job.ended)-Date.parse(job.created))+'</span>':''
-  const verb=attention?(asking?'waiting ':'updated '):job.ended?'':'started '
-  const times='<div class="jr-time"><span class="jr-when" title="'+(attention?(asking?'Waiting since ':'Updated '):job.ended?'Finished ':'Started ')+esc(exact)+'">'+TIME_ICON.when+verb+since(at)+' ago</span>'
+  const verb=attention?(asking?'asked ':'updated '):job.ended?'':'started '
+  const times='<div class="jr-time"><span class="jr-when" title="'+(attention?(asking?'Asked ':'Updated '):job.ended?'Finished ':'Started ')+esc(exact)+'">'+TIME_ICON.when+verb+since(at)+' ago</span>'
     +duration+'</div>'
   const current=finished?null:nowState(job,repo,live), running=!!current?.last && live
   const [,kind,filterTone]=JOB_KINDS.find(([key])=>key===jobKind([state,tone]))

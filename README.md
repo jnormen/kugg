@@ -64,7 +64,7 @@ Choose **New workspace → Start with → Enterprise template · 4 boards** for 
 
 To [build your own board](docs/workspace.md#build-your-first-board-without-git), choose **Settings → Boards → New board**. Start with one step and its end states. Leave **Repository** at **None** for a report or design proposal. Name a result, select it as an input on the next step and connect the route. Preview with **Test a card**, then **Publish**.
 
-**GitHub Factory** is an optional single board for a trusted GitHub repository. Its five steps use three agent assignments and two GitHub actions. Automatic merge requires separate authorization and strict branch protection. [Configure your personal runner](docs/runners.md#enable-the-github-pull-request-action) first.
+**GitHub Factory** is an optional single board for a trusted GitHub repository. Its six steps are three agent steps and three GitHub actions: open a checked change, merge it and watch the checks after merge. Automatic merge requires separate authorization and strict branch protection. [Configure your personal runner](docs/runners.md#enable-the-github-pull-request-action) first.
 
 **Dark Factory**, **Bug Factory** and **UX Factory** also work as standalone templates. Prepare checks a specification before implementation. UX Factory drafts mockups using project rules. Request revisions or approve the design, even with automatic checkpoints. Standalone UX ends with the approved brief and images.
 
@@ -250,7 +250,7 @@ Use the seed printed on failure and one round to replay the generated choices. T
 
 The [manual stability campaign](tools/stability/README.md) runs only on request. Use `python3 -B tools/stability/run.py` to exercise concurrent cards, server loss, stale decisions, human approval and competing Git branches in temporary repositories. Add `--live` only for an optional Codex decision probe.
 
-The [manual factory evaluation](tools/Kugg.Evaluation/README.md) exercises Acceptance, Verify, Test Review, Code Review and a complete local card on synthetic Git repositories. It supports generated counterexamples, offline replay and paired skill comparisons. Use `--compare-skill` to compare matching saved runs or `--blind-skill` to read paired reports without the assignment labels. Run `dotnet run --project tools/Kugg.Evaluation -c Release -- --cases all --template all` for offline controls. Model calls require an explicit live run and a call limit.
+The [manual factory evaluation](tools/Kugg.Evaluation/README.md) exercises Acceptance, Verify, Test Review, Code Review and a complete local card on synthetic Git repositories. It supports generated counterexamples, offline replay and paired skill comparisons. Use `--compare-skill` to compare matching saved runs or `--blind-skill` to read paired reports without the assignment labels. Run `dotnet run --project tools/Kugg.Evaluation -c Release -- --cases all --template all` for offline controls. Model calls require an explicit live run and a call limit. `--prompts` measures what each template member is told at startup, and `--structure` measures how the code layout affects an agent; both are described in the tool README.
 
 The [pre-push hook](tools/pre-push) builds Release once in a clean directory for each distinct outgoing tree and always runs the unit tests. `KUGG_PUSH_TESTS` selects what else runs: `unit` adds nothing, `smoke` (default) adds the smoke tests of both regression projects and `regression` runs both regression projects in full. For example `KUGG_PUSH_TESTS=unit git push`. Missing or skipped unit and smoke cases block the push. GitHub Actions runs full regression on `main`, verifies both installed packages and checks NuGet index generation. Let Git invoke the hook during push. Reserve `./tools/pre-push` for diagnosing the committed HEAD separately.
 
@@ -287,12 +287,11 @@ Point an agent CLI at http://localhost:5180/mcp (see the handbook) to see its ca
 
 ## Documentation
 
-- [Choose job triggers](docs/workspace.md#manage-workspace-triggers) for Dashboard and CLI / MCP starts, or preview matching Jira and Azure DevOps items.
-
 - [Architecture](docs/architecture.md) covers the parts, who talks to whom in which protocol, a card from start to end in diagrams, and how to run a server with external workers.
 - [Workspace handbook](docs/workspace.md): boards, steps, agents, routes and the dashboard.
+- [Choose job triggers](docs/workspace.md#manage-workspace-triggers) for Dashboard and CLI / MCP starts, or preview matching Jira and Azure DevOps items.
 - [Step reference](docs/factory.schema.yaml): workspace resources and the fields of a step.
 - [Incidents](docs/incidents.md): faults that happened, their causes and the rules they left behind.
 - [Kugg over MCP](docs/mcp.md): the tools, how a card runs when a CLI starts it, and what MCP can and cannot push.
 - [Server and runners](docs/runners.md): a server that keeps the cards, and runners that do their work on the machines that have the repositories.
-- [Resume on another computer](docs/spec-delad-server.html#nasta-session), [next steps](docs/spec-delad-server.html#kvar), [target architecture](docs/spec-delad-server.html#mal) and [acceptance checks](docs/spec-delad-server.html#prov) (Swedish).
+- [Current handoff and open questions](docs/spec-delad-server.html#nasta-session), [next steps](docs/spec-delad-server.html#kvar), [target architecture](docs/spec-delad-server.html#mal) and [acceptance checks](docs/spec-delad-server.html#prov) (Swedish).

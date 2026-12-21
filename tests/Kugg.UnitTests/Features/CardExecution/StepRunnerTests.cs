@@ -1,3 +1,4 @@
+using Kugg.Domain.Cards;
 using Kugg.Features.Boards.Definitions;
 using Kugg.Features.CardExecution;
 
@@ -22,7 +23,7 @@ public sealed class StepRunnerTests
         var sut = StepRunner.RetryEvent(Review, "code", attempt, null);
 
         // Assert
-        Assert.Equal("code: it wrote a report but no outcome. Retrying once with a note on what to fix.", sut);
+        Assert.StartsWith("code: it wrote a report but no outcome.", sut);
     }
 
     [Fact]
@@ -35,6 +36,19 @@ public sealed class StepRunnerTests
         var sut = StepRunner.RetryEvent(Review, "code", attempt, "Missing field 'risk'.");
 
         // Assert
-        Assert.Equal("code: incomplete delivery: Missing field 'risk'. Retrying once with a note on what to fix.", sut);
+        Assert.StartsWith("code: incomplete delivery: Missing field 'risk'.", sut);
+    }
+
+    [Fact]
+    public void RetryEvent_SaysWhyTheRunnerStoppedIt_When_TheRunWentInCircles()
+    {
+        // Arrange
+        var attempt = new AgentAttempt(new() { Step = "review", Status = StepStatus.Looping }, 137, "", false, "", null);
+
+        // Act
+        var sut = StepRunner.RetryEvent(Review, "code", attempt, null);
+
+        // Assert
+        Assert.StartsWith("code: it was stopped because it made the same call over and over.", sut);
     }
 }

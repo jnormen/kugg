@@ -33,10 +33,12 @@ public sealed class JobAttentionTests(BrowserFixture browser)
               .filter(row => row.querySelector('strong')?.textContent === name)
               .map(row => row.querySelector('small')?.textContent || '')
             """, name);
+        var original = await page.EvaluateAsync<string>("() => data.repos.find(r => r.workspaceId).workspaceId");
 
         // Assert
         Assert.Equal(2, sut.Length);
-        Assert.Equal(2, sut.Distinct().Count());
+        Assert.Contains(sut, detail => detail.Contains(original));
+        Assert.Contains(sut, detail => detail.Contains("twin-board"));
     }
 
     [Fact]
@@ -64,7 +66,7 @@ public sealed class JobAttentionTests(BrowserFixture browser)
         var sut = page.Locator("#monitor-body .job-row").Filter(new() { HasText = "Checks failed on the merged revision" });
 
         // Assert
-        await Expect(sut.Locator(".jr-when")).ToHaveTextAsync("waiting 45m ago");
+        await Expect(sut.Locator(".jr-when")).ToHaveTextAsync("asked 45m ago");
         await Expect(sut.GetByRole(Microsoft.Playwright.AriaRole.Button, new() { Name = "Respond" })).ToBeVisibleAsync();
     }
 
@@ -80,7 +82,7 @@ public sealed class JobAttentionTests(BrowserFixture browser)
         // Act
         var sut = await page.EvaluateAsync<string>("""
             () => nextAction({job:{stage:'review', workflow:{notBefore:new Date(now()+300000)},
-              events:[{text:'Build: PASS', outcome:'PASS'}, {text:'Review: WAITING', outcome:'WAITING', stepId:'review'}, {text:'Entered review'}]},
+              events:[{text:'Build: PASS', outcome:'PASS'}, {text:'Review: WAITING', outcome:'WAITING', stepId:'review'}, {text:'Entered review', delayed:true}, {text:'Architect: ADVICE', outcome:'ADVICE'}]},
               repo:{}, live:true})
             """);
 
@@ -99,18 +101,46 @@ public sealed class JobAttentionTests(BrowserFixture browser)
         await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
 
         // Act
-        var sut = await page.EvaluateAsync<string>("""
+        var sut = await page.EvaluateAsync<string[]>("""
             () => {
               const started=new Date(now()-600000).toISOString(), heard=new Date(now()-120000).toISOString()
-              const html=runsTable({id:'001', events:[], steps:[{step:'builder', status:'running', started, lastEventAt:heard}]}, 900)
-              const cell=new DOMParser().parseFromString('<table>'+html.slice(html.indexOf('<tbody>'), html.indexOf('</tbody>')+8)+'</table>','text/html').querySelector('[data-title-since]')
-              return cell ? cell.dataset.before + cell.dataset.titleSince + cell.dataset.after : ''
+              const cell=RunningCell({step:'builder', status:'running', started, lastEventAt:heard})
+              return [heard, cell?.dataset.titleSince ?? '', cell?.dataset.before ?? '']
             }
-            """);
+            """.Replace("RunningCell", RunningCell));
 
         // Assert
-        Assert.StartsWith("active ", sut);
-        Assert.EndsWith(" ago", sut);
-        Assert.Contains(await page.EvaluateAsync<string>("() => new Date(now()-120000).toISOString().slice(0,15)"), sut);
+        Assert.Equal(sut[0], sut[1]);
+        Assert.Equal("active ", sut[2]);
     }
+
+    [Fact]
+    public async Task RunsTable_SaysNoActivityYet_When_ARunningAgentHasNotReported()
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-jobs");
+        await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
+
+        // Act
+        var sut = await page.EvaluateAsync<string>("""
+            () => {
+              const cell=RunningCell({step:'builder', status:'running', started:new Date(now()-600000).toISOString()})
+              return cell?.hasAttribute('data-title-since') ? 'claims activity' : cell?.title ?? ''
+            }
+            """.Replace("RunningCell", RunningCell));
+
+        // Assert
+        Assert.Equal("No agent activity yet", sut);
+    }
+
+    private const string RunningCell = """
+        (step => {
+          const html=runsTable({id:'001', events:[], steps:[step]}, 900)
+          const body=html.slice(html.indexOf('<tbody>'), html.indexOf('</tbody>')+8)
+          const row=new DOMParser().parseFromString('<table>'+body+'</table>','text/html').querySelector('tbody tr')
+          return [...row.cells].find(c => c.hasAttribute('data-title-since') || c.title === 'No agent activity yet')
+        })
+        """;
 }
