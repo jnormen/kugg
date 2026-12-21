@@ -290,7 +290,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         if (card.Job.Updated != interruptedAt || card.BoardId != boardId || IsRunning(card))
             throw new ModelContextProtocol.McpException("This card has changed. Check its current state in Jobs.");
         var target = queue.ResumeTargets(card.Board, card.Job).FirstOrDefault(t => t.Id == runnerId)
-            ?? throw new ModelContextProtocol.McpException("This computer cannot resume this card. Check Jobs → Runners, Git name, checkout, agent CLI and recovery key.");
+            ?? throw new ModelContextProtocol.McpException("This computer cannot resume this card. Check Runners, Git name, checkout, agent CLI and recovery key.");
         await StartAsync(card, RetryRequest(card, null) with
         {
             Steps = queue.ResumeOn(target), Guard = new(card.Job.Progress.Visit, interruptedAt),

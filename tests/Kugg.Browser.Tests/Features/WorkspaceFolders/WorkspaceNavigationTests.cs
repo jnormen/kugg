@@ -25,7 +25,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         Assert.Equal("none", await page.Locator("#monitor-title").EvaluateAsync<string>("el => getComputedStyle(el).outlineStyle"));
         await Expect(page.Locator("#monitor-body .job-row")).ToHaveCountAsync(0);
         await Expect(page.Locator("#job-request")).ToBeVisibleAsync();
-        await Expect(page.Locator("#composer select[name=board]")).ToBeVisibleAsync();
+        await Expect(page.Locator("#composer select[name=board]")).ToBeHiddenAsync();
         await Expect(page.Locator("#composer button[type=submit]")).ToBeDisabledAsync();
         await inbox.ClickAsync();
         await Expect(page.Locator("#monitor-title")).ToHaveTextAsync("Inbox");
@@ -348,7 +348,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(form).ToBeVisibleAsync();
         await Expect(form.Locator("select[name=board]")).ToBeEnabledAsync();
         if (await form.Locator("select[name=board]").InputValueAsync() == "")
-            await form.Locator("select[name=board]").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+            await form.Locator("[data-boards] button").First.ClickAsync();
         var chips = form.Locator("[data-clis] .chip");
         await Expect(chips).ToHaveTextAsync(["local-tool"], new() { Timeout = 1800 });
         await Expect(form.Locator("[name=tool]")).ToHaveValueAsync("");
@@ -384,7 +384,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         var board = form.Locator("[name=board]");
         await Expect(board).ToBeEnabledAsync();
         if (await board.InputValueAsync() == "")
-            await board.SelectOptionAsync(new SelectOptionValue { Index = 1 });
+            await form.Locator("[data-boards] button").First.ClickAsync();
         var chips = form.Locator("[data-clis] .chip");
         await Expect(form.Locator("[type=submit]")).ToBeEnabledAsync();
         await Expect(form.Locator("[type=submit]")).ToContainTextAsync("Create job");
@@ -395,7 +395,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
             const original=window.fetch, source={id:'a',teamId:'same'}
             try {
               let finish
-              window.fetch=()=>new Promise(resolve=>finish=resolve)
+              window.fetch=url=>url.startsWith('/api/agents?')?new Promise(resolve=>finish=resolve):original(url)
               const stale=startChoices(source), late=finish
               const latest=startChoices(source)
               finish(Response.json({personal:[{clis:['current']}]}))
@@ -422,7 +422,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
             runners = new[] { new { name = "studio", online = true, active = 0, capacity = 1, clis = new[] { "sample-cli" } } }
         } }));
         await page.GotoAsync("/?workspace=demo-workspace#view-health");
-        await Expect(page.Locator(".health-checks")).ToBeVisibleAsync();
+        await Expect(page.Locator("[data-check=models]")).ToBeVisibleAsync();
         await page.EvaluateAsync("""
           () => {
             const sample = {id:'timing',stage:'done',ended:'2026-01-03'}
@@ -435,14 +435,14 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
             FactoryRunners.render(true)
           }
           """);
-        var tools = page.Locator(".health-checks tr:has(details[data-tool])");
-        await Expect(tools).ToHaveCountAsync(1);
-        await tools.Locator("summary").ClickAsync();
-        var report = await tools.InnerTextAsync();
+        var detail = page.Locator("#health-detail");
+        await Expect(detail).ToContainTextAsync("Latest attempt failed to connect");
+        await page.Locator("[data-check=models]").ClickAsync();
+        var report = await detail.InnerTextAsync();
         Assert.Contains("2800 ms", report);
         Assert.Contains("200 ms", report);
         Assert.DoesNotContain("77777", report);
-        Assert.Contains("Latest attempt failed to connect", report);
+
         Assert.Contains("Requested test-model", report);
         Assert.DoesNotContain("another-cli", report);
         Assert.Contains("member", report);
@@ -501,13 +501,10 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await page.Locator("[data-workspace=demo-workspace] .ws-open").ClickAsync();
         await Expect(page.Locator("#monitor-title")).ToHaveTextAsync("Home");
         await Expect(page.Locator("#job-request")).ToBeVisibleAsync();
-        await Expect(page.Locator("#composer select[name=board]")).ToBeVisibleAsync();
+        await Expect(page.Locator("#composer select[name=board]")).ToBeHiddenAsync();
         await Expect(page.Locator("#composer select[name=board]")).ToBeEnabledAsync();
-        var options = page.Locator("#job-options");
+        await Expect(page.Locator("#job-options")).ToBeHiddenAsync();
         await Expect(page.Locator("#job-auto")).ToBeHiddenAsync();
-        await options.ClickAsync();
-        await Expect(page.Locator("#job-auto")).ToBeVisibleAsync();
-        await options.ClickAsync();
         await page.GotoAsync("/");
         await page.Locator("[data-home-inbox]").ClickAsync(new() { Timeout = 2500 });
         await Expect(page.Locator("#quick-title")).ToHaveTextAsync("Inbox");

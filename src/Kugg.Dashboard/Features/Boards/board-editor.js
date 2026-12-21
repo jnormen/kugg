@@ -230,6 +230,7 @@ async function switchEditorBoard(id) {
 }
 
 async function openEditorBoard(id) {
+  StepAgents.reset()
   Object.assign(editor, {board: id, state: {boardId: id}, model: null, selection: {kind: 'board'}, cardField: null, test: null, file: './board.yaml', edits: 0, timer: null, actionError: ''})
   if ($('be-board-list')) {
     drawBoardList(editableBoards(),id)
@@ -341,8 +342,8 @@ function showEditorStatus() {
       + ' · ' + (state.problem ? 'not ready: ' + state.problem : state.stale ? 'the files changed meanwhile' : state.drafted && files ? 'ready to publish' : 'no problems')
   status.title = status.textContent
   discard.hidden = !state.drafted
-  discard.disabled = savingDraft()
-  publish.disabled = !editor.model || !state.drafted || !!state.problem || !!state.stale || !files || savingDraft() || !!editor.error
+  discard.disabled = savingDraft() || StepAgents.active()
+  publish.disabled = StepAgents.active() || !editor.model || !state.drafted || !!state.problem || !!state.stale || !files || savingDraft() || !!editor.error
   publish.title = state.stale ? 'The files changed after this draft was started.' : state.problem ? 'Fix the problem first.' : !files ? 'Nothing to publish.' : 'Write the draft into the board\'s files.'
   test.disabled = !ready()
   test.title = ready() ? 'Run a demo job through the draft\'s routes. Nothing runs and nothing is saved.' : 'Fix the problem first.'
@@ -672,7 +673,7 @@ function stepCard(id, column, bad) {
     <span class="c-head"><span class="c-type">${configuredIcon(stepIconOf(step, column))}${start ? 'Start' : 'Step'}</span><span class="c-id">${esc(id)}</span>
       <span class="c-state">${step.disabled ? 'off' : membersRun}</span></span>
     <span class="c-title">${esc(step.name || id)}</span>
-    <span class="c-crew"><small>${!step.agents.length ? '' : actionFor(step) ? esc(actionFor(step).name) : step.agents.length === 1 ? '1 member' : step.agents.length + ' members'}</small>${actionFor(step) ? '' : members || '<i>choose work</i>'}</span>
+    <span class="c-crew"><small>${!step.agents.length ? '' : actionFor(step) ? esc(actionFor(step).name) : step.agents.length === 1 ? '1 agent' : step.agents.length + ' agents'}</small>${actionFor(step) ? '' : members || '<i>choose work</i>'}</span>
     ${summary('Uses', inputs)}${summary('Returns', outputs)}
     <ul class="be-routes">${step.routes.map(routeLine).join('') || '<li><i>no routes yet</i></li>'}</ul></button>`
 }
@@ -684,7 +685,7 @@ const skipRoute = RouteSimulation.skipRoute
 const stepIconOf = (step, column) => step.marker?.icon || inheritedStepIcon(step, column).fallback
 const inheritedStepIcon = (step, column) => {
   const icons = step.agents.map(memberIcon)
-  if (new Set(icons).size === 1) return {fallback: icons[0], source: 'from members'}
+  if (new Set(icons).size === 1) return {fallback: icons[0], source: 'from agents'}
   return column.icon ? {fallback: column.icon, source: 'from column'} : {fallback: 'reviewer', source: 'default'}
 }
 // A member by its ID and primary skill.
@@ -795,7 +796,7 @@ function drawTestBar() {
   if (test.pending) html += `<span>waits for you in <b>${esc(editor.model.columns[testColumn()]?.name || stepName(test.pending.from))}</b>: ${esc(test.pending.question)}</span><label class="sr" for="be-answer">Demo answer</label><input id="be-answer" placeholder="A demo answer">
     ${choice('Send answer', 'Continue to ' + destinationName(test.pending.to), 'primary')}${test.pending.rework ? choice('Request changes', 'Back to ' + destinationName(test.pending.rework)) : ''}`
   else if (test.problem) html += `<span>${esc(test.problem)}</span>`
-  else if (step) html += `<span>in <b>${esc(step.name)}</b>: choose the outcome its members return</span>
+  else if (step) html += `<span>in <b>${esc(step.name)}</b>: choose the outcome its agents return</span>
     ${step.routes.map(route => choice(route.outcome, route.when || '', 'primary')).join('')}
     ${step.agents.some(a => !a.action) && !step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? choice('ASK', 'Pause for an answer, then follow the configured resume step.') : ''}`
   else html += `<span>${test.stage.startsWith('workspace/') ? 'Handed over to ' + esc(destinationName(test.stage)) : 'Finished in <b>' + esc(test.stage) + '</b>'}.</span>`
@@ -957,10 +958,11 @@ function drawInspector() {
   const {kind, id} = editor.selection
   const step = kind === 'step' && findStep(id)?.step, column = kind === 'column' && editor.model.columns[id]
   const expanded = aside.dataset.shown === shown && host.querySelector('.be-agent-options[open]')
-  const html = column ? columnForm(id) : step ? stepForm(step) : boardForm()
+  const editingAgent = StepAgents.editing(step)
+  const html = editingAgent ? StepAgents.form(step) : column ? columnForm(id) : step ? stepForm(step) : boardForm()
   const crumbs = [`<button type="button" data-sel="board">${esc(editor.model.name)}</button>`]
   if (step) crumbs.push(`<span>${esc(editor.model.columns.find(c => c.steps.includes(step.id))?.name || '')}</span>`)
-  host.innerHTML = (kind === 'board' ? '' : `<nav class="be-crumbs" aria-label="Where you are">${crumbs.join('<i>›</i>')}</nav>`)
+  host.innerHTML = (kind === 'board' || editingAgent ? '' : `<nav class="be-crumbs" aria-label="Where you are">${crumbs.join('<i>›</i>')}</nav>`)
     + html.replace('<h2>', '<h2 tabindex="-1">')
   if (expanded) host.querySelector('.be-agent-options')?.setAttribute('open', '')
   const heading = host.querySelector('.be-title')
@@ -976,6 +978,7 @@ function drawInspector() {
   editor.requestedTrigger = ''
   aside.dataset.shown = shown
   aside.scrollTop = top
+  StepAgents.bind(host, step)
   restoreFocus(host, focus)
 }
 
@@ -1117,7 +1120,7 @@ async function deleteColumn(index) {
 const actionFor = step => step.agents[0]?.action && editor.choices?.actions?.find(a => a.id === step.agents[0].action)
 
 const canChooseWork = step => !step.agents.length && step.routes.length === 1 &&
-  step.routes[0].outcome === 'completed' && !step.instructions && !step.models.length && !step.effort
+  step.routes[0].outcome === 'completed' && !step.skills?.length && !step.harness && !step.instructions && !step.models.length && !step.effort
 
 function workChoice(step) {
   const action = actionFor(step)
@@ -1279,18 +1282,6 @@ function taskEditor(step) {
     rows: 4, placeholder: 'What should the agent do and deliver?'})
 }
 
-function agentSettings(step, simple) {
-  return `${step.agents.length > 1 ? field('Members run', step.execution, v => { step.execution = v }, {options: [['parallel', 'together'], ['sequential', 'one after another, in the order below']]}) : ''}
-    ${harnessField(step, 'inherit (the job’s harness)', 'Members inherit this harness unless they set their own.')}
-    ${field('Default models for this step', step.models.join(', '), v => { step.models = csv(v) }, {mono: true, list: modelList(step.harness), placeholder: 'inherit (the job’s model)', hint: 'Agents inherit this list unless they set their own. First model, then fallbacks in order.'})}
-    ${modelWarning(step.models, step.harness)}
-    ${step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? '<p class="metric-note">The explicit ASK route handles questions for this step.</p>' : resumeField(step)}
-
-    <h3 class="be-h">Members <small>skills and subagents that do the work</small></h3>
-    ${step.agents.map((member, i) => memberForm(step, member, i, simple)).join('') || '<p class="metric-note">Add a member to work from a skill or instructions.</p>'}
-    <div class="be-actions">${act('Member', () => addMember(step), {symbol: 'plus'})}</div>`
-}
-
 function stepOverview(step, action) {
   if (!step.agents.length) return ''
   const inputs = (step.inputs || []).map(k => k.startsWith('result:') ? k.slice(7) : stepName(k))
@@ -1308,22 +1299,25 @@ function stepOverview(step, action) {
 function stepForm(step) {
   const action = actionFor(step), task = taskEditor(step)
   const model = editor.model, column = model.columns.find(c => c.steps.includes(step.id)) || model.columns[0], position = column.steps.indexOf(step.id)
+  const agentStep = !action && !canChooseWork(step)
   const stepColumns = model.columns.map((c, i) => [i, c]).filter(([, c]) => !c.states.length)
   const move = by => () => { column.steps.splice(position + by, 0, ...column.steps.splice(position, 1)); changed({inspector: true}) }
-  return `<div class="be-title"><h2>${esc(step.name || step.id)} <small>step</small></h2><span class="be-order">${position > 0 ? act('', move(-1), {symbol: 'up', title: 'Move up in its column'}) : ''}${position < column.steps.length - 1 ? act('', move(1), {symbol: 'down', title: 'Move down in its column'}) : ''}${act('', () => deleteStep(step), {symbol: 'trash', tone: 'quiet', title: 'Delete step'})}</span></div>
+  return `<div class="be-title"><h2>${agentStep ? `<span class="agent-step-icon">${configuredIcon(stepIconOf(step,column))}</span>` : ''}${esc(step.name || step.id)} <small>${agentStep ? 'Step' : 'step'}</small></h2><span class="be-order">${position > 0 ? act('', move(-1), {symbol: 'up', title: 'Move up in its column'}) : ''}${position < column.steps.length - 1 ? act('', move(1), {symbol: 'down', title: 'Move down in its column'}) : ''}${act('', () => deleteStep(step), {symbol: 'trash', tone: 'quiet', title: 'Delete step'})}</span></div>
+    ${agentStep ? StepAgents.overview(step) : ''}
     ${stepOverview(step, action)}
     <div class="be-row">${field('Name', step.name, v => { step.name = v })}
       ${field('ID', step.id, (v, input) => renameStep(step, v, input), {mono: true, commit: true, hint: 'For routes and inputs.'})}</div>
     ${workChoice(step)}
-    ${task || (!action && step.agents.length ? taskField(step, 'Shared step instructions', step.id + '-shared', 'What should this step achieve? Every member reads this.') : '')}
+    ${task || (!action && step.agents.length ? taskField(step, 'Shared step instructions', step.id + '-shared', 'What should this step achieve? Every agent reads this.') : '')}
     ${step.agents.length === 1 ? resultField(step.agents[0], action) : ''}
     ${step.agents.length ? resultInputs(step, action) : ''}
     ${field('Run this step', !step.disabled, on => { step.disabled = !on; changed({inspector: true}) }, {type: 'checkbox', hint: 'When off, the card follows a route without running this step.'})}
     ${action || !step.agents.length ? '' : repositoryField(step)}
     ${step.disabled && step.routes.length > 1 ? field('While off, cards follow', step.whenDisabled || '', v => { step.whenDisabled = orNull(v); changed() }, {options: [...(step.routes.some(r => r.outcome === step.whenDisabled) ? [] : [['', 'choose an outcome']]), ...step.routes.filter(r => r.outcome).map(r => [r.outcome, `${r.outcome} → ${destinationName(r.to)}`])], hint: 'The card moves on as if the step had returned this outcome.'}) : ''}
-    ${action || canChooseWork(step) ? '' : `<details class="be-agent-options"${!step.agents.length ? ' open' : ''}><summary>Skill, model and agent settings</summary>${task ? taskField(step, 'Shared step instructions', step.id + '-shared', 'Read by every member in this step.') : ''}${agentSettings(step, !!task)}</details>`}
+    ${!agentStep ? '' : `<details class="be-agent-options"${!step.agents.length ? ' open' : ''}><summary>Agent settings and instructions</summary>${task ? taskField(step, 'Shared step instructions', step.id + '-shared', 'Read by every agent in this step.') : ''}${step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? '' : resumeField(step)}
+      ${step.agents.map((agent, i) => agentDetails(step, agent, i, !!task)).join('')}</details>`}
     <h3 class="be-h">Routes <small>where each outcome sends the card</small> ${handbookHelp('routes')}</h3>
-    ${action || !step.agents.length || step.routes.length === 1 && step.routes[0].outcome === 'completed' ? '' : `<p class="metric-note">A member picks one outcome by its description. The first route in the list wins when members disagree. Any member can also ask you (ASK) without a route. A single route named <code>completed</code> needs no choice.</p>`}
+    ${action || !step.agents.length || step.routes.length === 1 && step.routes[0].outcome === 'completed' ? '' : `<p class="metric-note">An agent picks one outcome by its description. The first route in the list wins when agents disagree. Any agent can also ask you (ASK) without a route. A single route named <code>completed</code> needs no choice.</p>`}
     ${step.routes.map((route, i) => routeForm(step, route, i)).join('')}
     ${action ? '' : `<div class="be-actions">${act('Route', () => { step.routes.push({outcome: step.routes.length ? '' : 'completed', when: null, to: '', approval: null}); changed({inspector: true}) }, {symbol: 'plus'})}</div>`}
     <h3 class="be-h">Step settings</h3>
@@ -1336,77 +1330,29 @@ function stepForm(step) {
     ${field('Column', model.columns.indexOf(column), v => moveStep(step, column, model.columns[Number(v)]), {options: stepColumns.map(([i, c]) => [i, c.name])})}`
 }
 
-function memberForm(step, member, index, simple) {
-  function updateWriter(oldId, newId) {
-    if (oldId === newId) return
-    for (const type of Object.values(editor.model.cardTypes || {}))
-      for (const f of type.fields) if (f.fillAt === step.id && f.writer === oldId) {
-        f.writer = newId
-        if (!newId) f.fillAt = null
-      }
-  }
-  const setId = (key, value) => {
-    const old = memberId(member)
-    member[key] = value
-    updateWriter(old, memberId(member))
-  }
-  const remove = () => { updateWriter(memberId(member), null); step.agents.splice(index, 1); changed({inspector: true}) }
-  const move = by => () => { step.agents.splice(index + by, 0, ...step.agents.splice(index, 1)); changed({inspector: true}) }
-  const order = `${index > 0 ? act('', move(-1), {symbol: 'up', title: 'Earlier'}) : ''}${index < step.agents.length - 1 ? act('', move(1), {symbol: 'down', title: 'Later'}) : ''}${act('', remove, {symbol: 'trash', tone: 'quiet', title: 'Remove member'})}`
-  const head = `<div class="be-card-head"><span class="member">${configuredIcon(memberIcon(member))}</span><b>${esc(memberLabel(member))}</b><span class="be-order">${order}</span></div>`
-  const details = editor.choices?.skillDetails || []
-  const skillOptions = [['', 'choose a skill (optional)'], ...details.map(s => [s.id, `${s.id} (${s.scope})`])]
+// Less common settings remain available without duplicating agent and skill selectors.
+function agentDetails(step, member, index, simple) {
   const profile = skillDetail(member)
-  if (member.skill && member.skill !== profile?.id)
-    skillOptions.push([member.skill, `${member.skill} (${profile?.id || 'not found'})`])
-  const accessDefault = profile?.access ? `default from skill (${profile.access})` : 'default (write)'
-  const modelHint = inheritedModels(step)
-  return `<div class="be-card">${head}
-    ${step.agents.length > 1 ? resultField(member, null) : ''}
-    <div class="be-row">${field('Skill', member.skill || '', v => setId('skill', orNull(v)), {options: skillOptions, hint: profile?.description || 'Primary skill or subagent defining how this member works.'})}
-      ${field('Member ID', member.id || '', v => setId('id', v), {mono: true, commit: true, placeholder: member.skill ? member.skill.split('/').pop() : 'needed without a skill'})}</div>
+  const accessDefault = profile?.access ? 'default from skill (' + profile.access + ')' : 'default (write)'
+  const move = by => () => {
+    step.agents.splice(index + by, 0, ...step.agents.splice(index, 1))
+    changed({inspector:true})
+  }
+  return `<div class="be-card">
+    <div class="be-card-head"><b>${esc(StepAgents.nameOf(member))}</b><span class="be-order">
+      ${index > 0 ? act('', move(-1), {symbol:'up', title:'Earlier'}) : ''}
+      ${index < step.agents.length-1 ? act('', move(1), {symbol:'down', title:'Later'}) : ''}</span></div>
     ${member.skill ? skillLink(member.skill, step.id) : ''}
-    ${field('Name', member.name || '', v => { member.name = orNull(v) }, {placeholder: profile?.title || ''})}
-    ${field('Description', member.description || '', v => { member.description = orNull(v) }, {rows: 2, placeholder: profile?.description || ''})}
-    ${field('Access', member.access || '', v => { member.access = orNull(v) }, {options: [['', accessDefault], ['read-only','read-only'], ['write','write']]})}
-    ${harnessField(member, step.harness ? `inherit (step’s: ${harnessLabel(step.harness)})` : 'inherit (the job’s harness)', 'The agent CLI this member runs on.')}
-    ${field('Models', member.models.join(', '), v => { member.models = csv(v) }, {mono: true, list: modelList(member.harness || step.harness), placeholder: modelHint, hint: 'First choice, followed by fallbacks in order.'})}
-    ${modelWarning(member.models.length ? member.models : step.models, member.harness || step.harness)}
-    ${taskField(member, 'Extra instructions', step.id + '-' + memberId(member), 'Optional local instructions read alongside the skill.', simple)}
-    ${pickList('Supporting skills', 'Skill', editor.choices.skills, member.skills, list => { member.skills = list }, step.id)}
-    ${iconField(member.icon, v => { member.icon = orNull(v) }, {fallback: profile?.icon || 'reviewer', source: profile?.icon ? 'from skill' : 'default'})}</div>`
-}
-
-// The models a member runs on when it names none: the step's, else the card's.
-const inheritedModels = step => step.models.length ? `step's: ${step.models.join(', ')}` : 'inherit (the job’s model)'
-
-// Harnesses come from the Harnesses view: only an added one can be chosen, and a pin to one
-// removed since stays visible so the owner sees it falls back.
-const addedHarness = id => (editor.harnesses || []).find(h => h.id === id)
-const harnessLabel = id => addedHarness(id)?.label || id
-function harnessField(target, inherit, hint) {
-  const options = [['', inherit], ...(editor.harnesses || []).map(h => [h.id, h.label])]
-  const missing = target.harness && !addedHarness(target.harness)
-  if (missing) options.push([target.harness, `${target.harness} (not set up in Harnesses)`])
-  return field('Harness', target.harness || '', v => { target.harness = orNull(v) }, {options,
-    hint: missing ? 'Not set up in Harnesses: runs on the job’s harness with Automatic.' : hint})
-}
-// Suggestions for a models box: the pinned harness's models, else every added harness's.
-function modelList(harness) {
-  const pinned = addedHarness(harness)
-  const models = [...new Set(pinned ? pinned.models : (editor.harnesses || []).flatMap(h => h.models))]
-  const id = 'be-models-' + (pinned ? pinned.id : 'all')
-  if (!document.getElementById(id)) document.body.insertAdjacentHTML('beforeend', '<datalist id="' + esc(id) + '"></datalist>')
-  document.getElementById(id).innerHTML = models.map(m => '<option value="' + esc(m) + '">').join('')
-  return id
-}
-function modelWarning(models, harness) {
-  const pinned = addedHarness(harness), offered = pinned?.models || []
-  if (offered.length <= 1) return ''
-  const missing = models.filter(m => !['automatic', 'auto'].includes(m.toLowerCase()) && !offered.some(o => o.toLowerCase() === m.toLowerCase()))
-  if (!missing.length) return ''
-  const fallback = missing.length === models.length ? 'it runs Automatic' : 'they are skipped'
-  return `<p class="metric-note" data-model-warning>${esc(pinned.label)} does not offer ${esc(missing.join(', '))}: ${fallback}.</p>`
+    ${step.agents.length > 1 ? resultField(member, null) : ''}
+    ${field('Agent ID', member.id || '', v => {
+      const old = memberId(member)
+      member.id = v
+      StepAgents.updateWriter(step, old, memberId(member))
+    }, {mono:true, commit:true, placeholder:member.skill ? member.skill.split('/').pop() : 'needed without a skill'})}
+    ${field('Description', member.description || '', v => { member.description = orNull(v) }, {rows:2, placeholder:profile?.description || ''})}
+    ${field('Access', member.access || '', v => { member.access = orNull(v) }, {options:[['',accessDefault],['read-only','read-only'],['write','write']]})}
+    ${taskField(member,'Extra instructions',step.id + '-' + memberId(member),'Optional local instructions read alongside the skill.',simple)}
+  </div>`
 }
 
 // Optional task instructions in instructions/, written here, or none when the skill's own text is enough.
@@ -1579,18 +1525,12 @@ function addStep(columnIndex) {
   const id = uniqueId('step', stepsOf(model).map(s => s.id))
   const all = model.columns.flatMap(c => c.steps), after = column.steps.at(-1) ?? all.filter(s => stepIndex(s) < columnIndex).at(-1)
   const next = all[all.indexOf(after) + 1]
-  model.steps.push({file: null, step: {id, instructions: null, name: 'New step', inputs: [], repository: 'none', marker: null, execution: 'parallel', disabled: false, whenDisabled: null, agents: [], models: [],
+  model.steps.push({file: null, step: {id, instructions: null, name: 'New step', inputs: [], repository: 'none', marker: null, execution: 'parallel', disabled: false, whenDisabled: null, agents: [], skills: [], models: [],
     routes: [{outcome: 'completed', when: null, to: next || declaredStates().find(s => s === 'done') || '', approval: null}]}})
   column.steps.push(id)
   editor.selection = {kind: 'step', id}
   changed({inspector: true})
   if (innerWidth <= 1100) $('be-inspector').scrollIntoView({block:'start'})
-}
-
-function addMember(step) {
-  step.agents.push({id: '', skill: null, instructions: '', skills: [], models: [], icon: null,
-    name: null, description: null, access: null})
-  changed({inspector: true})
 }
 
 function addColumn() {
@@ -1617,6 +1557,7 @@ function onEditorInput(event) {
     editor.codeTimer = setTimeout(flushCode, CODE_DELAY_MS)
     return showEditorStatus()
   }
+  if (event.target.closest('.be-agents')) return
   const n = event.target.dataset?.f
   if (n === undefined || !formFields[n]) return
   // Text is applied as it is typed; a menu or a box when it changes. An ID is applied when the field
@@ -1655,6 +1596,7 @@ function selectPart(select) {
   markSelection()
   drawInspector()
   drawCheck()
+  showEditorStatus()
 }
 
 async function onEditorClick(event) {

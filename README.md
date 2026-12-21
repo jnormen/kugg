@@ -146,7 +146,7 @@ to return to the container. Running steps finish on their original server.
 
 For a trusted pilot, see [private AKS ingress](docs/architecture.md#private-aks-ingress).
 Shared access requires an identity provider. Jobs need a matching [runner](docs/runners.md).
-Use **Jobs → Runners** to see connected computers. For a stopped or failed personal card,
+Use **Runners** to see connected computers. For a stopped or failed personal card,
 choose **Resume in CLI** to [continue on another computer](docs/workspace.md#continue-on-another-computer). For manual selection use **Resume… → Advanced options → Resume on**.
 To resume unfinished code, pair your personal runners with `kugg recovery` before starting work. [How it works](docs/workspace.md#how-it-works) shows where code lives and what survives a lost laptop. Only the last saved draft can travel.
 

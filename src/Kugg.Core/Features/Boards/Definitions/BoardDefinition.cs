@@ -147,6 +147,7 @@ public sealed class StepDefinition
     /// <summary>The outcome whose route a card follows instead of running this step while it is off.</summary>
     internal string SkipOutcome => WhenDisabled ?? Routes[0].Outcome;
     public List<string> Inputs { get; set; } = [];
+    public List<string> Skills { get; set; } = [];
     public List<StepMember> Agents { get; set; } = [];
 
     /// <summary>The harness (agent CLI) the step's members run on. Null inherits the job's.</summary>
@@ -183,6 +184,7 @@ public sealed class StepMember
     [JsonIgnore, YamlIgnore] internal string? Observer { get; private set; }
     [JsonIgnore, YamlIgnore] internal string? PrimarySkillFile { get; private set; }
     [JsonIgnore, YamlIgnore] internal IReadOnlyList<string> AllowedTools { get; private set; } = [];
+    [JsonIgnore, YamlIgnore] internal IReadOnlyList<string> SharedSkills { get; set; } = [];
     [JsonIgnore, YamlIgnore] internal string? StepInstructions { get; set; }
     internal string? ColumnInstructions { get; set; }
 
@@ -217,13 +219,14 @@ public sealed class StepMember
         var all = new List<string>();
         if (Skill is { Length: > 0 } primary) all.Add(primary);
         if (InstructionsSkill() is { } inline) all.Add(inline);
+        all.AddRange(SharedSkills);
         all.AddRange(Skills);
         return all.Distinct(StringComparer.Ordinal);
     }
 
     /// <summary>Supporting skills to pass as references (excluding the primary skill whose body is already inlined).</summary>
     internal IEnumerable<string> SupportingSkills() =>
-        Skills.Where(s => !string.Equals(s, Skill, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal);
+        SharedSkills.Concat(Skills).Where(s => s != Skill && s != InstructionsSkill()).Distinct(StringComparer.Ordinal);
 }
 
 public sealed class RouteDefinition

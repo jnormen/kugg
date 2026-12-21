@@ -165,9 +165,9 @@ public sealed class DisabledStepTests
     [InlineData("acceptance", "ROUTINE", "review-change")]
     [InlineData("acceptance", "SYSTEMS", "review-systems")]
     [InlineData("acceptance", "PASS", "review")]
-    [InlineData("review-change", "BROADEN", "review")]
-    [InlineData("review-change", "CHANGES", "build")]
-    [InlineData("review-change", "PASS", "docs")]
+    [InlineData("review-change-decision", "BROADEN", "review")]
+    [InlineData("review-change-decision", "CHANGES", "build")]
+    [InlineData("review-change-decision", "PASS", "docs")]
     [InlineData("gate", "HIGH_RISK", "mutation")]
     [InlineData("mutation", "FAIL", "build")]
     [InlineData("mutation", "UNMEASURED", "acceptance")]
@@ -288,6 +288,10 @@ public sealed class DisabledStepTests
         var result = Workflow.Decide(step, step.Agents.Select(agent => new MemberReport(agent.Id,
             agent.Id switch { "design" => design, "testing" => testing, _ => "PASS" }, agent.Name ?? agent.Id)).ToList());
         Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), step, result);
+        Assert.Equal(step.Id + "-decision", card.Stage);
+        var summary = board.Steps[card.Stage];
+        Assert.Contains(step.Id, summary.Inputs);
+        Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), summary, result);
         Assert.Equal(destination, card.Stage);
     }
 
@@ -310,6 +314,10 @@ public sealed class DisabledStepTests
         Assert.Equal("PASS", Decision("PASS").Outcome);
         Assert.Equal("ASK", Decision("ASK").Outcome);
         Workflow.FollowRoute(card, scope, step, Decision("CHANGES"));
+        Assert.Equal(step.Id + "-decision", card.Stage);
+        var summary = board.Steps[card.Stage];
+        Assert.Contains(step.Id, summary.Inputs);
+        Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), summary, Decision("CHANGES"));
         Assert.Equal("build", card.Stage);
         Workflow.FollowRoute(card, scope, board.Steps[card.Stage], new("completed", "Repaired"));
         Assert.Equal("gate", card.Stage);
@@ -326,6 +334,10 @@ public sealed class DisabledStepTests
             : new MemberReport(member.Id, "PASS", "No findings.")).ToList();
         var result = Workflow.Decide(step, reports);
         Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), step, result);
+        Assert.Equal(step.Id + "-decision", card.Stage);
+        var summary = board.Steps[card.Stage];
+        Assert.Contains(step.Id, summary.Inputs);
+        Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), summary, result);
         Assert.Equal("build", card.Stage);
     }
 

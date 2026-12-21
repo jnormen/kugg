@@ -49,8 +49,8 @@ public sealed partial class FactoryResilienceTests
             path.AddRange([new(intake, "intake", "BUG"),
                 new(bug, "diagnose", "CONFIRMED"), new(bug, "fix", "completed"),
                 new(bug, "verify", verdict),
-                new(dark, "pr", "completed"), new(dark, "review", "CHANGES"), new(dark, "build", "PASS"),
-                new(dark, "pr", "completed"), new(dark, "review", "PASS"), new(dark, "merge", "MERGED")]);
+                new(dark, "pr", "completed"), new(dark, "specialists", "CHANGES"), new(dark, "review", "CHANGES"), new(dark, "build", "PASS"),
+                new(dark, "pr", "completed"), new(dark, "specialists", "PASS"), new(dark, "review", "PASS"), new(dark, "merge", "MERGED")]);
             return path;
         }
         else
@@ -60,11 +60,12 @@ public sealed partial class FactoryResilienceTests
             path.Add(new(dark, "prepare", "PASS"));
             Build(highRisk: verdict != "ROUTINE", outcome: verdict);
         }
-        if (verdict == "ROUTINE") path.Add(new(dark, "review-change", "BROADEN"));
-        if (verdict == "SYSTEMS") path.Add(new(dark, "review-systems", "BROADEN"));
+        if (verdict == "ROUTINE") path.AddRange([new(dark, "review-change", "BROADEN"), new(dark, "review-change-decision", "BROADEN")]);
+        if (verdict == "SYSTEMS") path.AddRange([new(dark, "review-systems", "BROADEN"), new(dark, "review-systems-decision", "BROADEN")]);
         path.Add(new(dark, "review", "CHANGES"));
+        path.Add(new(dark, "review-decision", "CHANGES"));
         Build(random.Next(2) == 0);
-        path.AddRange([new(dark, "review", "PASS"), new(dark, "docs", "UNCHANGED"),
+        path.AddRange([new(dark, "review", "PASS"), new(dark, "review-decision", "PASS"), new(dark, "docs", "UNCHANGED"),
             new(dark, "pr", "completed"), new(dark, "approve", "APPROVED"), new(dark, "merge", "MERGED")]);
         return path;
     }

@@ -739,6 +739,7 @@ public sealed partial class RemoteRunnerTests
         // Assert
         Assert.Equal("done", job.Stage);
         Assert.Equal(2, agent.Worktrees.Count);
+        Assert.Equal(0, Assert.Single(dashboard.Server.Queue.Snapshot().Runners).Capacity);
         Assert.Contains(job.Events, e => e.Text == "A runner took step 'work'");
     }
 

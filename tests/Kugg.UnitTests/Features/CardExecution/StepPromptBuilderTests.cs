@@ -1,5 +1,6 @@
 using Kugg.Domain.Cards;
 using Kugg.Features.Boards.Definitions;
+using Kugg.Features.WorkspaceFolders;
 using Kugg.Features.CardExecution;
 using Kugg.Features.Actions;
 using Kugg.Infrastructure.Storage;
@@ -10,6 +11,47 @@ public sealed class StepPromptBuilderTests : IDisposable
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("kugg-prompt-");
     public void Dispose() => _root.Delete(recursive: true);
+
+    [Theory]
+    [InlineData("dark-factory", "dark-factory")]
+    [InlineData("enterprise", "orchestrator")]
+    [InlineData("bug-factory", "bug-factory")]
+    [InlineData("ux-factory", "ux-factory")]
+    public void IntakeOffersTheSavedTypesOnlyWhenTheOwnerHasNotChosen(string template, string key)
+    {
+        // Arrange
+        var ws = WorkspaceSetup.Create("Decision " + Guid.NewGuid().ToString("N"), template: template);
+        try
+        {
+            var board = BoardDefinition.Load(Workspaces.BoardFolder(ws, key));
+            var step = board.Steps[board.Board.Start];
+            var member = Assert.Single(step.Agents);
+            var store = CardStore.Runtime(ws.Folder, key);
+            var job = new Card { Id = "001", Title = "Export fails", Worktree = ws.Folder, Base = "main", Branch = "export",
+                Stage = step.Id, Workflow = new() { Workspace = key, Visit = 1 } };
+            var visit = Directory.CreateDirectory(Path.Combine(store.JobDirectory(job.Id), "visit-1")).FullName;
+            var sut = Builder(store, TimeSpan.FromMinutes(1));
+            var task = new StepDelivery.MemberTask(board, job, step, member, visit);
+
+            // Act
+            var prepared = sut.WritePrompt(task, null);
+            var prompt = File.ReadAllText(prepared.File);
+            job.Type = board.CardTypes.Keys.First();
+            var assigned = File.ReadAllText(sut.WritePrompt(task, board.CardTypes[job.Type]).File);
+
+            // Assert
+            Assert.Contains("kugg_decide(card-type)", member.AllowedTools);
+            Assert.DoesNotContain("Bash", member.AllowedTools);
+            Assert.Contains(task.Output.Replace('\\', '/') + ".type", prompt);
+            Assert.DoesNotContain(task.Output.Replace('\\', '/') + ".type", assigned);
+            foreach (var type in board.CardTypes.Values)
+            {
+                Assert.Contains($"./card-types/{type.Id}.yaml", prepared.Sources);
+                Assert.Contains(type.Name, prompt);
+            }
+        }
+        finally { TestWorkspace.DeleteWorkspace(ws); }
+    }
 
     [Theory]
     [InlineData("sequential", true)]

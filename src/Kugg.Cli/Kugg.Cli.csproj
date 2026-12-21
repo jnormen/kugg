@@ -2,7 +2,7 @@
 
   <!-- Kugg.Cli: standalone dotnet global tool (`kugg`) for Kugg AI factories. -->
   <PropertyGroup>
-    <Version>0.1.50</Version>
+    <Version>0.2.108</Version>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

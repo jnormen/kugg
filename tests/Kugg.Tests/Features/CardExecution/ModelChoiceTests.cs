@@ -82,7 +82,7 @@ public sealed class ModelChoiceTests
         var (sample, card) = await PinnedCardAsync("copilot");
         using var _ = sample;
         var (codex, copilot) = (new Delivering("codex"), new Delivering("copilot"));
-        var harnesses = new RunnerHarnesses(tool => tool == "copilot" ? copilot : codex, _ => true, _ => null);
+        var harnesses = new RunnerHarnesses(tool => tool == "copilot" ? copilot : codex, _ => true, (_, _) => Task.FromResult<IReadOnlyList<string>?>(null));
 
         // Act
         await Cards.ExecuteAsync(new(sample.Repo, SampleRepository.Key, card) { Agents = codex, Harnesses = harnesses },
@@ -105,7 +105,7 @@ public sealed class ModelChoiceTests
         var (sample, card) = await PinnedCardAsync("copilot");
         using var _ = sample;
         var (codex, copilot) = (new Delivering("codex"), new Delivering("copilot"));
-        var harnesses = new RunnerHarnesses(tool => tool == "copilot" ? copilot : codex, _ => false, _ => null);
+        var harnesses = new RunnerHarnesses(tool => tool == "copilot" ? copilot : codex, _ => false, (_, _) => Task.FromResult<IReadOnlyList<string>?>(null));
 
         // Act
         await Cards.ExecuteAsync(new(sample.Repo, SampleRepository.Key, card) { Agents = codex, Harnesses = harnesses },
@@ -120,13 +120,37 @@ public sealed class ModelChoiceTests
     }
 
     [Fact]
+    public async Task Member_WaitsForTheModelList_When_InheritingAcrossHarnesses()
+    {
+        // Arrange
+        var (sample, card) = await PinnedCardAsync("copilot");
+        using var _ = sample;
+        var (codex, copilot) = (new Delivering("codex"), new Delivering("copilot"));
+        var harnesses = new RunnerHarnesses(_ => copilot, _ => true, async (cli, token) =>
+        {
+            await Task.Yield();
+            return cli == "copilot" ? ["gpt-6.2-sol"] : [];
+        });
+
+        // Act
+        await Cards.ExecuteAsync(new(sample.Repo, SampleRepository.Key, card) { Agents = codex, Harnesses = harnesses },
+            TextWriter.Null, _ => { }, TestContext.Current.CancellationToken);
+
+        // Assert
+        var sut = sample.Card(card);
+        Assert.Empty(codex.Tried);
+        Assert.Equal(["gpt-6.2-sol"], copilot.Tried);
+        Assert.Equal("card", sut.Steps.Single().ModelSource);
+    }
+
+    [Fact]
     public async Task Member_KeepsTheJobsHarnessAndModel_When_ItInheritsBoth()
     {
         // Arrange
         var (sample, card) = await PinnedCardAsync("inherit");
         using var _ = sample;
         var (codex, copilot) = (new Delivering("codex"), new Delivering("copilot"));
-        var harnesses = new RunnerHarnesses(tool => tool == "copilot" ? copilot : codex, _ => true, _ => ["gpt-6.2-sol"]);
+        var harnesses = new RunnerHarnesses(tool => tool == "copilot" ? copilot : codex, _ => true, (_, _) => Task.FromResult<IReadOnlyList<string>?>(["gpt-6.2-sol"]));
 
         // Act
         await Cards.ExecuteAsync(new(sample.Repo, SampleRepository.Key, card) { Agents = codex, Harnesses = harnesses },

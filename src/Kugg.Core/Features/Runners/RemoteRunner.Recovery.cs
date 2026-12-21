@@ -11,7 +11,8 @@ internal sealed partial class RemoteRunner
 {
     // Private to this process. A server-prepared publication takes precedence.
     private sealed record FinishedStep(StepAssignment Assignment, BoardRuntime Store, Card Job, string? SourceHead, RunnerCall Report);
-    // Retain at most one result per slot, even if a server never contacts this runner again.
+    // Bound recovery memory even when acquisition is unlimited. Keep the former local cache size.
+    private const int DefaultRecoveryEntries = 8;
     private readonly List<FinishedStep> _unreported = [];
 
     private void RememberResult(FinishedStep step)
@@ -20,7 +21,7 @@ internal sealed partial class RemoteRunner
         {
             _unreported.RemoveAll(old => old.Assignment.Assignment == step.Assignment.Assignment);
             _unreported.Add(step);
-            if (_unreported.Count > Math.Max(MaxConcurrentSteps, 1)) _unreported.RemoveAt(0);
+            if (_unreported.Count > (MaxConcurrentSteps ?? DefaultRecoveryEntries)) _unreported.RemoveAt(0);
         }
     }
 

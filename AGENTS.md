@@ -4,6 +4,31 @@ Use [develop-kugg](.agents/skills/develop-kugg/SKILL.md) for Kugg itself.
 Start planned work at the [current handoff](docs/spec-delad-server.html#nasta-session).
 Factory jobs follow the conventions, build and tests of the repository on the card.
 
+## Verify the full request
+
+- Track every agreed requirement, including decisions and clarifications from later
+  messages. Keep earlier requirements unless the owner changes or cancels them.
+- Ask before narrowing, deferring or substituting any part of the request. If an
+  ambiguity affects the outcome, clarify it before acting on that part.
+- Verify the task from the user's starting point through the intended result.
+  Passing tests alone do not prove the feature works where the user needs it.
+- When a change affects existing installations, test the upgrade on a representative
+  copy. Check existing boards, customizations, settings, cards and history. If the
+  request includes deployment, verify the result on the authorized target.
+- Report each requirement as **Verified**, **Remaining** or **Blocked**. Give the
+  evidence for each verified result and identify any missing work or blocker.
+- Continue all authorized work that can proceed. Never call the request complete
+  while any requirement remains unfinished, unverified or blocked.
+
+## UI and UX require owner approval
+
+Before changing what people see or how they use Kugg, follow the
+[screenshot and review process](DESIGN.md#owner-approval). Show the owner the
+current screen and the requested reference. Ask before designing. Show the
+proposed result and wait for explicit approval before editing the product.
+This includes copy, defaults, navigation, interaction and removal. A complaint,
+a review request or a passing test does not grant approval.
+
 ## Architecture and safety
 
 - YAML, skills and instructions define the workflow. Users can rename, remove, reorder

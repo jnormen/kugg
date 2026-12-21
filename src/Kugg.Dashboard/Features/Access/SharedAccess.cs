@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Kugg.Dashboard.Features.Boards;
 using Kugg.Dashboard.Infrastructure.Hosting;
+using Kugg.Features.Decisions;
 using Kugg.Features.WorkspaceFolders;
 
 namespace Kugg.Dashboard.Features.Access;
@@ -34,7 +35,7 @@ internal sealed record SharedAccess(string Subject, IReadOnlySet<string>? Worksp
     internal bool AllowsTool(string name) => !ReadOnly || name is
         "list_workspaces" or "list_boards" or "list_cards" or "get_card" or "get_step" or "get_card_diff"
         or "read_card_file" or "wait_card" or "list_memory" or "get_insights" or "runner_status"
-        or "list_skill_proposals" or "get_skill_optimization";
+        or "list_skill_proposals" or "get_skill_optimization" or DecisionTool.Name;
 }
 
 /// <summary>One issuer per server. An operator can revoke a subject even while a socket or long poll is open.</summary>

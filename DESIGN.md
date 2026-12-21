@@ -4,6 +4,56 @@
 
 Kugg is an operational dashboard. A waiting question, its owner and the next available action should be easier to find than implementation metadata. Keep Jobs useful for scanning many boards and Boards useful for following a single workflow.
 
+## Owner approval
+
+1. **Show the starting point.** Use the owner's screenshot or capture the affected flow.
+   When the owner names a reference, show the matching screen from that version and
+   check how it works. Identify the task, the obstacle and any missing Kugg data.
+   If evidence is missing, ask for it and pause.
+2. **Ask before designing.** Agree on what to preview, including any proposed removal.
+   Keep the preview separate from the product. Show screenshots of the proposed
+   result alongside the current view. For interactions, show the states before and
+   after the action. Explain any differences from the reference.
+3. **Wait for an explicit yes.** Implement only the screens, wording and behaviour
+   the owner approved. Reuse an already approved screenshot for the same scope.
+   If a new decision arises, stop and show the difference before proceeding.
+
+## UI and UX review
+
+Use Impeccable to critique the preview before asking for approval. Repeat the
+review in a browser against the approved screenshots before reporting completion.
+
+- **Purpose.** Walk through a real task from entry to outcome. What can someone
+  learn, decide or do here? Flag duplicate destinations, vague links and controls
+  that expose internal details without helping the task. For diagnostics, check
+  whether someone can identify the problem, its cause and the next step on the page.
+- **Visual hierarchy.** Compare like-for-like screenshots at desktop and 390 px.
+  Check what draws attention first, text size, contrast, spacing, alignment,
+  wrapping and the reachability of primary actions with realistic long content.
+- **Interaction.** Verify that labels predict outcomes. Use keyboard and touch,
+  check focus and accessible names, and follow cancellation, recovery and return
+  navigation. Confirm that choices and unfinished work survive refreshes of live data.
+- **Trust.** Exercise populated, loading, empty, stale and failed states where
+  applicable. Check that the view distinguishes missing data from a healthy result
+  and that recovery works when data arrives.
+
+Share before and after screenshots, the task exercised, concrete findings and any
+untested states. Flag discrepancies with the approved result and their impact.
+Keep unresolved issues visible even when automated tests pass.
+
+## Contextual help
+
+Always put Kugg's existing `?` link beside the heading of a panel, metric or
+control whose meaning or use needs explanation. Include it in the preview.
+Use `handbookHelp` with a descriptive accessible name and a direct link to the
+relevant handbook section. Keep essential information and the next action
+visible on the page. Explain what the user sees, how to use it, what the data
+can establish and what to do when something goes wrong.
+
+Verify the destination in a browser. The guide opens in a new tab with the
+workspace scope. Check keyboard and touch access, and confirm the current
+selection, scroll position and unsaved work are preserved.
+
 ## Colors
 
 [theme.css](src/Kugg.Dashboard/Infrastructure/Web/theme.css) defines the dark palette for the dashboard and handbook. Use `--bg` for the workspace, `--panel` for persistent controls, `--card` for work and `--sunken` for inset content. Use `--text` and `--muted` for reading. Pair status colors with words and icons. Test text on actual tinted surfaces on desktop and mobile. Aim for at least 4.5 to 1 contrast for ordinary text.

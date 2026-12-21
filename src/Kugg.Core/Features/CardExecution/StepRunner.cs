@@ -2,6 +2,7 @@ using Kugg.Domain.Cards;
 using Kugg.Features.Agents;
 using Kugg.Features.Boards.Definitions;
 using Kugg.Features.Actions;
+using Kugg.Features.Decisions;
 using Kugg.Features.Memory;
 using Kugg.Features.Repositories;
 using Kugg.Infrastructure.Git;
@@ -34,6 +35,8 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     /// <summary>Null keeps every member on the step's own agent and lets it try any model.</summary>
     internal RunnerHarnesses? Harnesses { get; init; }
+
+    internal DecisionTool Decisions { get; init; } = DecisionTool.InRun;
 
     private readonly GitCli _git = new(runner);
     private StepPromptBuilder? _prompts;
@@ -150,7 +153,8 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     internal string TimeBudgetLabel() => Prompts.TimeBudgetLabel();
 
-    private sealed record DeliveredRun(StepRun Run, string Outcome, List<CardFieldValue>? Fields, string? Model);
+    private sealed record ReportData(string? CardType, CardTypeDefinition? FieldType, List<CardFieldValue>? Fields);
+    private sealed record DeliveredRun(StepRun Run, string Outcome, ReportData? Report, string? Model);
 
     private async Task<MemberReport> RunAgentAsync(MemberTask task, CancellationToken token)
     {
@@ -181,7 +185,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
                 Agent = action, Access = ReadOnlyAccess, DurationSource = "measured"
             };
             run.DurationMs = (long)(run.Ended.Value - started).TotalMilliseconds;
-            return await FinalizeAgentRunAsync(task, receipt, new(run, result.Outcome, null, null), null);
+            return await FinalizeAgentRunAsync(task, receipt, new(run, result.Outcome, null, null));
         }
         var typeDefinition = ResolveFieldType(definition, job, step, member);
         var unfinishedWork = await UnfinishedWorkNoteAsync(task);
@@ -202,16 +206,29 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
                     Agent = member.Observer, Access = ReadOnlyAccess, Skills = [.. member.AssignedSkills()]
                 };
                 run.DurationMs = (long)(run.Ended.Value - started).TotalMilliseconds;
-                return await FinalizeAgentRunAsync(task, receipt, new(run, repeat.Report.Outcome, null, null), null);
+                return await FinalizeAgentRunAsync(task, receipt, new(run, repeat.Report.Outcome, null, null));
             }
         }
         var prompt = Prompts.WritePrompt(task, typeDefinition, unfinishedWork);
         var harnessed = await HarnessAsync(task, token);
+        var slots = Harnesses?.AgentSlots;
+        if (slots != null) await slots.WaitAsync(token);
+        try
+        {
+            return await RunHarnessedAsync(task, receipt, harnessed, prompt, typeDefinition, token);
+        }
+        finally { slots?.Release(); }
+    }
+
+    private async Task<MemberReport> RunHarnessedAsync(MemberTask task, string receipt, Harnessed harnessed,
+        PreparedPrompt prompt, CardTypeDefinition? typeDefinition, CancellationToken token)
+    {
+        var (_, job, step, member, _) = task;
         using var activity = KuggTelemetry.StartAgent(step.Id, member.Id, harnessed.Agent.Tool, harnessed.Agent.Provider);
         try
         {
             var finished = await RunUntilDeliveredAsync(task, harnessed, prompt, typeDefinition, token);
-            return await FinalizeAgentRunAsync(task, receipt, finished, typeDefinition);
+            return await FinalizeAgentRunAsync(task, receipt, finished);
         }
         catch (Exception error)
         {
@@ -227,26 +244,24 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         return typeDefinition?.WritesFields(step.Id, member.Id) == true ? typeDefinition : null;
     }
 
-    private async Task<MemberReport> FinalizeAgentRunAsync(MemberTask task, string receipt, DeliveredRun delivered, CardTypeDefinition? typeDefinition)
+    private async Task<MemberReport> FinalizeAgentRunAsync(MemberTask task, string receipt, DeliveredRun delivered)
     {
-        var (definition, job, step, member, _) = task;
-        var (title, type) = member.Action == null ? StepDelivery.TitleAndType(task.Output, definition) : default;
+        var (_, job, step, member, _) = task;
+        var title = member.Action == null ? StepDelivery.Title(task.Output) : null;
         delivered.Run.Outcome = delivered.Outcome;
         if (delivered.Run.Status == StepStatus.Running) delivered.Run.Status = StepStatus.Done;
         delivered.Run.Ended ??= DateTimeOffset.Now;
         var snapshot = delivered.Run.Snapshot();
         KuggTelemetry.AgentEnded(Activity.Current, new(job.Progress.Board, step.Id, member.Id, snapshot, delivered.Outcome, delivered.Model));
-        var fieldType = delivered.Fields is { Count: > 0 } && typeDefinition == null
-            ? definition.CardTypeFor(type, step.Id)
-            : typeDefinition;
         var report = new MemberReport(member.Id, delivered.Outcome, File.ReadAllText(task.Output));
         if (report.Outcome != BoardDefinition.Ask) ResultValue(member, report.Text);
         await workspace.Board.UpdateJobAsync(job.Id, j =>
         {
             j.Running.Remove(member.Id);
             if (title != null) j.Title = title;
-            j.Type ??= type;
-            if (delivered.Fields is { Count: > 0 } && fieldType != null) StepDelivery.MergeFields(j, delivered.Fields, fieldType);
+            j.Type ??= delivered.Report?.CardType;
+            if (delivered.Report is { Fields: { Count: > 0 } fields, FieldType: { } fieldType })
+                StepDelivery.MergeFields(j, fields, fieldType);
             StepDelivery.RecordStep(j, snapshot);
             MarkDelivered(j, member.Id, report.Outcome);
         }, CancellationToken.None);
@@ -257,8 +272,12 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     private async Task<Harnessed> HarnessAsync(MemberTask task, CancellationToken token)
     {
         var harness = MemberHarness.Resolve(task.Step, task.Member, agent.Tool, Harnesses?.Available ?? (_ => false));
-        var plan = MemberHarness.Plan(task.Step, task.Member, harness.Cli, agent.Tool, task.Job.Progress.StartingModel,
-            task.Job.Progress.ChosenModel, Harnesses?.Offered(harness.Cli), harness.Fallback);
+        var startingModel = task.Job.Progress.StartingModel;
+        var needsModels = task.Member.Models.Count > 0 || task.Step.Models.Count > 0 || startingModel != null;
+        var offered = Harnesses != null && harness.Fallback == null && needsModels
+            ? await Harnesses.OfferedAsync(harness.Cli, token) : null;
+        var plan = MemberHarness.Plan(task.Step, task.Member, harness.Cli, agent.Tool, startingModel,
+            task.Job.Progress.ChosenModel, offered, harness.Fallback);
         if (harness.Fallback != null || plan.Source.StartsWith(BoardDefinition.AutomaticModel + ":", StringComparison.Ordinal))
             await workspace.Board.UpdateJobAsync(task.Job.Id,
                 j => j.Log($"{task.Member.Id}: runs on {AgentCli.Label(harness.Cli)} with Automatic ({plan.Source[(BoardDefinition.AutomaticModel.Length + 2)..]})"), token);
@@ -279,10 +298,10 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         {
             PrepareAttemptFiles(task.Output, keepReport);
             keepReport = false;
-            var (attempt, fields, deliveryError) = await AttemptAsync(task, harnessed, prompt, models[modelIndex], modelIndex > 0, type, mayRetry, token);
+            var (attempt, report, deliveryError) = await AttemptAsync(task, harnessed, prompt, models[modelIndex], modelIndex > 0, type, mayRetry, token);
             var diagnostic = RecordStartupDiagnostic(cli, attempt, task.Output, models[modelIndex]);
             var action = DecideAttempt(attempt, new(deliveryError, diagnostic, modelIndex + 1 < models.Count, mayRetry));
-            if (await TryCompleteAttemptAsync(action, task, cli, new(models, modelIndex, attempt, fields, diagnostic)) is { } completed)
+            if (await TryCompleteAttemptAsync(action, task, cli, new(models, modelIndex, attempt, report, diagnostic)) is { } completed)
                 return completed;
             if (action == AttemptAction.TryNextModel)
             {
@@ -309,7 +328,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         }
     }
 
-    private sealed record AttemptOutcome(List<string?> Models, int ModelIndex, AgentAttempt Attempt, List<CardFieldValue>? Fields, string? Diagnostic);
+    private sealed record AttemptOutcome(List<string?> Models, int ModelIndex, AgentAttempt Attempt, ReportData? Report, string? Diagnostic);
 
     private string? RecordStartupDiagnostic(IAgentRunner cli, AgentAttempt attempt, string output, string? model)
     {
@@ -325,9 +344,12 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     {
         var model = outcome.Models[outcome.ModelIndex];
         if (action == AttemptAction.Deliver && outcome.Attempt.Delivered is { } delivered)
-            return new(outcome.Attempt.Run, delivered, outcome.Fields, model);
+            return new(outcome.Attempt.Run, delivered, outcome.Report, model);
         if (action == AttemptAction.AskForModel)
-            return new(outcome.Attempt.Run, BoardDefinition.Ask, AskForModel(task, cli.Tool, outcome.Models, outcome.Diagnostic ?? ""), model);
+        {
+            AskForModel(task, cli.Tool, outcome.Models, outcome.Diagnostic ?? "");
+            return new(outcome.Attempt.Run, BoardDefinition.Ask, null, model);
+        }
         if (action == AttemptAction.Fail)
             throw new InvalidOperationException(await WhyFailedAsync(task, outcome.Attempt));
         return null;
@@ -336,15 +358,19 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     private static void PrepareAttemptFiles(string output, bool keepReport)
     {
         // A retry for a missing outcome keeps the report the agent is asked to finish.
-        if (!keepReport) File.Delete(output);
+        if (!keepReport)
+        {
+            File.Delete(output);
+            File.Delete(output + ".type");
+        }
         File.Delete(output + StepDelivery.OutcomeExtension);
     }
 
-    private (List<CardFieldValue>? Fields, string? Error) TryReadDelivery(
-        MemberTask task, AgentAttempt attempt, CardTypeDefinition? type, bool mayRetry)
+    private async Task<(ReportData? Report, string? Error)> TryReadDeliveryAsync(
+        MemberTask task, AgentAttempt attempt, CardTypeDefinition? type, bool mayRetry, CancellationToken token)
     {
         if (attempt.Delivered is not { } outcome) return (null, null);
-        try { return (ReadDelivery(task, outcome, type), null); }
+        try { return (await ReadDeliveryAsync(task, outcome, type, token), null); }
         catch (Exception error) when (mayRetry && error is InvalidDataException or FileNotFoundException)
         {
             return (null, error.Message);
@@ -402,25 +428,32 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     /// <summary>The card fields an agent delivered with <paramref name="outcome"/>. Refuses a delivery
     /// that lacks what the card needs: a card type a later step depends on, or a required field.</summary>
-    private List<CardFieldValue>? ReadDelivery(MemberTask task, string outcome, CardTypeDefinition? type)
+    private async Task<ReportData?> ReadDeliveryAsync(MemberTask task, string outcome, CardTypeDefinition? type, CancellationToken token)
     {
         var (definition, job, step, member, _) = task;
         var output = task.Output;
-        var deliveredType = job.Type == null && step.Agents.Count == 1 ? StepDelivery.TitleAndType(output, definition).Type : null;
-        if (job.Type == null && step.Agents.Count == 1 && step.Routes.Find(r => r.Outcome == outcome) is { } route)
-            definition.CardTypeFor(deliveredType, route.To);
         if (outcome == BoardDefinition.Ask) return null;
+        string? deliveredType = null;
+        if (job.Type == null)
+        {
+            if (CardTypeDecision.For(task) is { } decision)
+                deliveredType = await decision.ReadAsync(task, workspace.JobDirectory(job.Id), Decisions, token);
+            else if (!member.AllowedTools.Contains(CardTypeDecision.Capability))
+                deliveredType = StepDelivery.ReadType(task);
+            if (step.Agents.Count == 1 && step.Routes.Find(r => r.Outcome == outcome) is { } route)
+                definition.CardTypeFor(deliveredType, route.To);
+        }
         if (member.Format == "object") ResultValue(member, File.ReadAllText(output));
         if (job.Type == null && definition.TypesToClassify(step).Any())
         {
             var classified = deliveredType ?? throw new InvalidDataException("Deliver the card type in the report's .type file.");
             type = definition.CardTypeFor(classified, step.Id);
         }
-        return type?.ReadFields(step.Id, member.Id, output);
+        return new(deliveredType, type, type?.ReadFields(step.Id, member.Id, output));
     }
 
     /// <summary>Run the agent once on <paramref name="model"/>, and read what it left behind.</summary>
-    private async Task<(AgentAttempt Attempt, List<CardFieldValue>? Fields, string? DeliveryError)> AttemptAsync(
+    private async Task<(AgentAttempt Attempt, ReportData? Report, string? DeliveryError)> AttemptAsync(
         MemberTask task, Harnessed harnessed, PreparedPrompt prompt, string? model, bool fallback, CardTypeDefinition? type, bool mayRetry, CancellationToken token)
     {
         var (definition, job, step, member, visit) = task;
@@ -462,11 +495,11 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             var written = File.Exists(outcomeFile) ? File.ReadAllText(outcomeFile).Trim() : "";
             var attempt = new AgentAttempt(run, exit, log, HasContent(output), written, Chosen(step, written));
             outcome = attempt.Delivered;
-            var (fields, deliveryError) = TryReadDelivery(task, attempt, type, mayRetry);
+            var (report, deliveryError) = await TryReadDeliveryAsync(task, attempt, type, mayRetry, token);
             if (outcome != null && deliveryError == null) status = "completed";
             else if (run.Status is StepStatus.Stalled or StepStatus.Timeout or StepStatus.Looping or StepStatus.Stopped)
                 status = run.Status;
-            return (attempt, fields, deliveryError);
+            return (attempt, report, deliveryError);
         }
         catch (OperationCanceledException)
         {
@@ -510,7 +543,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     internal static string ModelQuestionFile(int visit) => $"model-question-{visit}";
 
     /// <summary>Ask the card's owner which model to use: the member's report is the question.</summary>
-    private List<CardFieldValue>? AskForModel(MemberTask task, string tool, List<string?> models, string said)
+    private void AskForModel(MemberTask task, string tool, List<string?> models, string said)
     {
         File.WriteAllText(task.Output,
             $"**Question:** Which model should {tool} use for this card?\n\n"
@@ -519,7 +552,6 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             + $"Answer with the name of a model {tool} has. Every agent of this card then tries it first. "
             + "If the reason is not the model (the CLI is not signed in, for example), fix that and answer `automatic`.\n");
         File.WriteAllText(Path.Combine(workspace.JobDirectory(task.Job.Id), ModelQuestionFile(task.Job.Progress.Visit)), tool);
-        return null;
     }
 
     private async Task<string> WhyFailedAsync(MemberTask task, AgentAttempt attempt)

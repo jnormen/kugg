@@ -25,13 +25,13 @@ operator group. Each worker token needs exactly one `kugg_workspace` ID. See [sh
 
 ## Monitor runners in a workspace
 
-Open **Runners** for online machines, their roles and CLIs, current agent names or card steps, and the queue for the selected workspace. The view refreshes every five seconds. Online means a poll is open or the last contact was within two minutes. After ten minutes without contact an idle runner disappears. A machine may be online and still lack a matching CLI, checkout, owner or execution role. Active jobs count unexpired leases in this workspace. Other workspaces can use slots on the same host.
+Open **Runners** for online machines, their roles and harnesses, [step counts and capacity](workspace.md#understand-runners), and the queue for the selected workspace. Open **Jobs** for individual jobs. The view refreshes every five seconds. Online means a poll is open or the last contact was within two minutes. After ten minutes without contact an idle runner disappears. A machine may be online and still lack a matching CLI, checkout, owner or execution role. Running steps count unexpired leases in this workspace. Other workspaces can use the same runner. All runners default to unlimited concurrent steps and agents. Use `kugg runner --concurrency N` to limit simultaneous steps on a manually started runner.
 
 [Standalone agents](workspace.md#standalone-agents) use **Run on** to select Personal or Team. A personal schedule keeps the chosen machine across reconnects and lease retries. Team tasks go to a compatible team worker. Direct local agents bypass the queue.
 
 A personal runner with SkillSpector can advertise `skillScan: true` on take. After the owner selects the runner and confirms sending the folder, a repository-free lease with `skillScan: true` carries a bounded JSON map of relative filenames to base64 bytes. The fixed scanner runs without an agent or model call. The server verifies the returned fingerprint. Team runners and workers without this capability cannot take a scan.
 
-A runner can report optional `capacity` and `skillOpt` fields on take. Older workers show only active counts and cannot take SkillOpt work. An opted-in runner receives an `optimization` assignment with a Git identity, session source and skill ID. It resolves the identity against its own registered checkout before evaluating the supplied instructions. See [SkillOpt setup and data access](workspace.md#optimize-a-skill).
+A runner can report optional `capacity` and `skillOpt` fields on take. A positive `capacity` gives the step limit. Zero means unlimited. An omitted value means unknown. Older workers show only active counts and cannot take SkillOpt work. An opted-in runner receives an `optimization` assignment with a Git identity, session source and skill ID. It resolves the identity against its own registered checkout before evaluating the supplied instructions. See [SkillOpt setup and data access](workspace.md#optimize-a-skill).
 
 ## Choose where your personal runner works
 
@@ -80,7 +80,7 @@ The merge action checks the read-only reviewer's PASS for the same PR result and
 
 **Check GitHub CI** reads the target branch's required contexts and the check runs and commit statuses for the exact recorded revision. It uses the repository permission of the selected PR or merge action. Missing results wait. Unreadable protection, duplicate results, changed providers, incomplete pages or an unrecognised state cannot pass. GitHub Factory selects **GitHub PR with required checks** to do this before Review without adding a separate step. The GitHub Factory template also uses the separate CI action after Merge. The personal runner needs access to results on the target branch. Pending checks are polled every five minutes and failed or unknown results wait for an owner decision. The reader accepts up to 100 check runs and 100 statuses. A failed post-merge check compares the same named check and identified provider on the prior target when available. A newly failing check is a reason to investigate. The comparison never authorizes a revert.
 
-On the **Runners** page, available slots count online machines with reported capacity. An idle slot may be ineligible for a particular assignment. The oldest eligible assignment gets the slot. The card's Runs tab shows the requested model source when recorded. An owner choice comes first, then the member list, the step list or the card's starting model. The adapter can report the actual model separately.
+The **Runners** page totals the limits of online machines when all of them report a finite step limit. An idle slot may be ineligible for a particular assignment. The oldest eligible assignment gets the slot. The card's Runs tab shows the requested model source when recorded. An owner choice comes first, then the member list, the step list or the card's starting model. The adapter can report the actual model separately.
 
 Choose **GitHub Factory** for the complete flow. On your own board choose **Add step → Open or reuse GitHub PR** after checks. Connect the incoming route. On the reviewer choose **Use result from → Pull request** and connect the route from the action. The action requires a clean checkout and a matching published branch on origin. It cannot grant permissions or bypass required checks. A push can happen before the PR step. Review and merge are separate decisions. See [GitHub Factory](workspace.md#github-factory).
 
@@ -224,7 +224,7 @@ when the runner is offline. Treat the server volume as sensitive because patches
 
 ## Dashboard handoff
 
-In external-runner mode **Jobs → Runners** lists recent computers on the server. Select a
+Open **Runners** in the sidebar to see recent computers for the workspace. Select a
 machine on a job to see step contact. The two-minute presence window describes a computer.
 The separate ten-minute lease protects a specific step even when its computer looks offline.
 
@@ -308,7 +308,7 @@ Historical visit reports and the current summary travel with the next assignment
 ## Runner measurements
 
 The optional `measurements` map in a runner poll describes the counters each
-adapter can supply. Open **Runners** for advertised capabilities or call
+adapter can supply. Open **Health** and select **Harnesses** for the CLI or call
 `runner_status`. Missing entries mean unknown support. Matching ignores them.
 The per-attempt report is authoritative for what actually arrived.
 

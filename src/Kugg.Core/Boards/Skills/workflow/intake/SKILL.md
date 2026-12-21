@@ -2,7 +2,7 @@
 name: Intake
 description: "Triage a new card: verify scope, classify card type, and ask the owner if anything essential is ambiguous."
 icon: intake
-tools: Read, Grep, Glob
+tools: Read, Grep, Glob, kugg_decide(card-type)
 access: read-only
 ---
 
@@ -12,6 +12,7 @@ Decide whether `{{job_dir}}/feature.md` belongs in this repository and is clear 
 
 ## Rules
 - Never modify repository files.
+- Keep any assigned card type. When the runner offers a `kugg_decide(card-type)` question, use the original request and owner answers to select one offered ID. Submit it through the specified report channel. If two types still fit, use `ASK` with the question that distinguishes them. Choose the route separately.
 - Identify who needs what observable result. Separate explicit constraints from a suggested fix.
   If that fix can leave the need unmet, give a concrete example in the report. Keep a valid need
   in scope even when the proposed mechanism already exists. ASK only if a material choice remains.

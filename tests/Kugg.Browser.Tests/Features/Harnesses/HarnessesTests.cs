@@ -53,13 +53,13 @@ public sealed class HarnessesTests(BrowserFixture browser)
         async Task<ILocator> MemberHarnessAsync()
         {
             await page.Locator("[data-sel='step:act']").ClickAsync();
-            await page.Locator("#be-form .be-agent-options > summary").ClickAsync();
-            return page.Locator("#be-form .be-card").First.GetByLabel("Harness");
+            await page.Locator("#be-form .agentrow").First.ClickAsync();
+            return page.Locator("#be-form .be-agents").GetByLabel("Harness", new() { Exact = true });
         }
         await page.GotoAsync(editor);
         var pinned = await MemberHarnessAsync();
         await Expect(pinned).ToHaveValueAsync("codex");
-        await Expect(pinned.Locator("option")).ToHaveTextAsync(["inherit (the job’s harness)", "Claude Code", "Codex", "GitHub Copilot"]);
+        await Expect(pinned.Locator("option")).ToHaveTextAsync(["Inherit", "Claude Code", "Codex", "GitHub Copilot"]);
 
         // Act
         await page.GotoAsync(ws.Url + "/?board=" + Uri.EscapeDataString(board) + "#view-harnesses");

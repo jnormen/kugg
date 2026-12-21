@@ -427,8 +427,8 @@ public sealed class RunnerSettings : CommandSettings
     public bool Team { get; init; }
 
     [CommandOption("--concurrency <N>")]
-    [Description("Maximum steps to run concurrently (default 1).")]
-    public int Concurrency { get; init; } = 1;
+    [Description("Maximum concurrent steps (unlimited by default).")]
+    public int? Concurrency { get; init; }
 }
 
 public sealed class RunnerCommand : AsyncCommand<RunnerSettings>
@@ -458,7 +458,7 @@ public sealed class RunnerCommand : AsyncCommand<RunnerSettings>
                 Probe = new Kugg.Features.Harnesses.HarnessProbe(processes, TimeProvider.System),
                 Checkouts = [.. settings.Repos.Select(Path.GetFullPath)],
                 Team = settings.Team,
-                MaxConcurrentSteps = Math.Max(1, settings.Concurrency),
+                MaxConcurrentSteps = settings.Concurrency is int limit ? Math.Max(1, limit) : null,
             };
 
             await runner.RunAsync(stop.Token);

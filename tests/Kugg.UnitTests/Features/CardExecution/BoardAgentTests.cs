@@ -36,6 +36,48 @@ public sealed class BoardAgentTests : IDisposable
         File.WriteAllText(file, text.Replace(old, replacement));
     }
 
+    [Fact]
+    public void SharedSkillsReachEveryAgentWithoutBecomingIndividualAssignments()
+    {
+        // Arrange
+        var folder = InstalledBoard();
+        var path = Path.Combine(folder, "steps/review.yaml");
+        Rewrite(path, "agents:", "skills: [workflow/acceptance]\nharness: inherit\nmodels: [inherit]\nagents:");
+        Rewrite(path, "- id: security", "- id: security\n    models: [inherit]");
+
+        // Act
+        var sut = BoardDefinition.Load(folder);
+        var step = sut.Steps["review"];
+
+        // Assert
+        Assert.All(step.Agents, agent =>
+        {
+            Assert.Contains("workflow/acceptance", agent.AssignedSkills());
+            Assert.DoesNotContain("workflow/acceptance", agent.Skills);
+            Assert.Single(StepPrompts.SupportingSkillFiles(sut, agent), file => file.EndsWith("/workflow/acceptance/SKILL.md"));
+            Assert.Equal(["shared"], MemberHarness.Plan(step, agent, "codex", "codex", "shared", null, null, null).Models);
+        });
+        Assert.Contains("workflow/acceptance", BoardYamlWriter.Step(step));
+    }
+
+    [Theory]
+    [InlineData("skills: [unknown/not-present]")]
+    [InlineData("skills: [workflow/acceptance, workflow/acceptance]")]
+    [InlineData("models: [inherit, specific]")]
+    [InlineData("harness: automatic")]
+    public void InvalidStepDefaultsAreRejected(string setting)
+    {
+        // Arrange
+        var folder = InstalledBoard();
+        Rewrite(Path.Combine(folder, "steps/review.yaml"), "agents:", setting + "\nagents:");
+
+        // Act
+        var sut = Record.Exception(() => BoardDefinition.Load(folder));
+
+        // Assert
+        Assert.IsType<InvalidDataException>(sut);
+    }
+
     private static Card Job(int visit, int? visitLimit, decimal? costLimit, decimal spent) => new()
     {
         Id = "001-card", Title = "Card", Branch = "workspace/sample/001-card", Base = "main",
@@ -348,7 +390,7 @@ public sealed class BoardAgentTests : IDisposable
         var sut = BoardDefinition.Load(folder);
 
         // Assert
-        Assert.Equal(["intake", "spec", "prepare", "build", "gate", "rebuild", "recheck", "mutation", "acceptance", "review-change", "review-systems", "review", "docs", "review-text", "pr", "approve", "refresh", "review-refresh", "resolve", "merge"], sut.Steps.Keys);
+        Assert.Equal(["intake", "spec", "prepare", "build", "gate", "rebuild", "recheck", "mutation", "acceptance", "review-change", "review-change-decision", "review-systems", "review-systems-decision", "review", "review-decision", "docs", "review-text", "pr", "approve", "refresh", "review-refresh", "resolve", "merge"], sut.Steps.Keys);
         var critic = Assert.Single(sut.Steps["prepare"].Agents);
         Assert.Equal(SkillProfile.ReadOnly, critic.Access);
         Assert.Contains("review/readiness", critic.Skills);

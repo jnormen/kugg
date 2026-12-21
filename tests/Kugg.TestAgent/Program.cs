@@ -10,6 +10,18 @@ using Kugg.Infrastructure.Processes;
 // Invoked through codex, gitleaks and trivy shims on the isolated checkout's PATH.
 switch (args[0])
 {
+    case "claude" when args is [_, "auth", "status", "--json"]:
+        Console.WriteLine("""{"loggedIn":true}""");
+        return 0;
+    case "codex" when args is [_, "debug", "models"]:
+        Console.WriteLine("""{"models":[{"slug":"fixture-code","visibility":"list"}]}""");
+        return 0;
+    case "codex" when args is [_, "login", "status"]:
+        Console.WriteLine("Signed in");
+        return 0;
+    case "copilot" when args is [_, "help", "config"]:
+        Console.WriteLine("`model`: choose a model\n    - \"fixture-copilot\"");
+        return 0;
     case "gitleaks": File.WriteAllText(Argument("--report-path"), "[]"); return 0;
     case "trivy": File.WriteAllText(Argument("--output"), """{"Results":[]}"""); return 0;
     case "codex":
@@ -238,11 +250,24 @@ switch (role)
                 : "Merged.";
             break;
         }
+    case "summary":
+        RequirePanel("review");
+        Outcome(PreviousOutcome("health") == "CHANGES" ? "CHANGES" : "PASS");
+        report = "Combined all review reports.";
+        break;
     case "reviewer" when greeting is not null:
+        RequirePanel("specialists");
         Require(prompt.Contains("reviewer.inputs.json"), "Missing PR input");
         Require(File.ReadAllText(Path.Combine(visit, "reviewer.inputs.json")).Contains("Pull request ready."), "Missing latest PR");
         var needsFix = greeting == GreetingCase.Story && File.ReadAllText("greeting.txt") != "Hello.\n"
             || greeting == GreetingCase.Issue && !File.Exists("docs/review.md");
+        if (title == "Conflicting review findings" && needsFix && !OwnerSays("Use a period."))
+        {
+            Require(PreviousOutcome("security") == "ASK" && PreviousOutcome("test") == "CHANGES", "Lost a finding");
+            Outcome("ASK");
+            report = "Which ending? The punctuation correction is still open.";
+            break;
+        }
         Outcome(needsFix ? "CHANGES" : "PASS");
         report = needsFix ? "AC-1 failed. Correct the greeting and its evidence." : "Reviewed AC-1 and Code Health.";
         break;
@@ -381,11 +406,17 @@ switch (role)
         report = "Second report.";
         break;
     default:
-        string[] reviewers = greeting == GreetingCase.StandaloneBug ? ["security", "code", "test", "observability", "health"] :
+        string[] reviewers = greeting != null ? ["security", "code", "test", "observability", "health"] :
             ["security", "code", "test", "observability", "health", "accessibility"];
         Require(reviewers.Contains(role), $"Unexpected test agent {role}");
         File.WriteAllText(Path.Combine(visit, role + ".started"), "");
         await WaitUntilAsync(() => reviewers.All(r => File.Exists(Path.Combine(visit, r + ".started"))), 20);
+        if (title == "Conflicting review findings" && File.ReadAllText("greeting.txt") != "Hello.\n" && role is "security" or "test")
+        {
+            Outcome(role == "security" ? "ASK" : "CHANGES");
+            report = role == "security" ? "Which ending?" : "Correct the punctuation.";
+            break;
+        }
         var healthRepair = role == "health" && stagedReview && File.ReadAllText("greeting.txt").Trim() == $"Hello {title}";
         Outcome(healthRepair ? "CHANGES" : "PASS");
         report = healthRepair ? "## Summary\n🟡 **Code Health 8.5/10** · Correct the greeting."
@@ -395,6 +426,15 @@ switch (role)
 }
 File.WriteAllText(output, report);
 return 0;
+
+void RequirePanel(string step)
+{
+    foreach (var reviewer in new[] { "security", "code", "test", "observability", "health" })
+    {
+        Require(prompt.Contains($"- {step} / {reviewer} (Id, Outcome, Text)"), $"Missing input from {reviewer}");
+        Require(PreviousOutcome(reviewer) is "PASS" or "CHANGES" or "ASK", $"Missing outcome from {reviewer}");
+    }
+}
 
 void RequireCorrectedSpec() =>
     Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("final character must be a period"), "Correction lost");

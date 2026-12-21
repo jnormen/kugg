@@ -186,7 +186,7 @@ internal static class PersonalRunner
         using var output = new PersonalLog(Path.Combine(KuggHome.Directory, "personal-runner.log"));
         using var telemetry = RunnerTelemetry.Start(Environment.GetEnvironmentVariable, output, "personal");
         var processes = new ProcessRunner();
-        var runner = new RemoteRunner(http, url, processes, telemetry.Logger) { MaxConcurrentSteps = 8, Probe = new HarnessProbe(processes, TimeProvider.System) };
+        var runner = new RemoteRunner(http, url, processes, telemetry.Logger) { Probe = new HarnessProbe(processes, TimeProvider.System) };
         var work = runner.RunConcurrentLoopAsync(stop.Token, polling.Token);
         try
         {

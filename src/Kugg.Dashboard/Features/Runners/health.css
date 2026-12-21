@@ -1,0 +1,90 @@
+/* The selected answer follows its button on small screens and spans the second column on desktop. */
+#monitor-page:has(.hc) {padding:38px 4.7% 60px}
+#monitor-page:has(.hc) :is(.monitor-heading,#monitor-body) {max-width:1140px}
+#monitor-page:has(.hc) #monitor-scope {display:none}
+#monitor-page:has(.hc) #monitor-title {font-size:1.875rem;letter-spacing:-.03em;line-height:1.2;margin:0}
+#monitor-page:has(.hc) .monitor-heading {margin-bottom:26px}
+.hc {font-variant-numeric:tabular-nums;overflow-wrap:anywhere;--bar:#626974}
+.hc [data-state=ok],.hc-summary[data-state=ok] {--ink:#69da94}
+.hc [data-state=warn],.hc-summary[data-state=warn] {--ink:#ffc169}
+.hc [data-state=unknown],.hc-summary[data-state=unknown] {--ink:var(--muted)}
+.hc :is(h2,h3,p,dl,dd) {margin:0}
+.hc h2 {display:flex;align-items:center;gap:4px;font-size:1rem;letter-spacing:-.015em;font-weight:600}
+.hc h3 {font-size:1.1875rem;letter-spacing:-.02em;line-height:1.3}
+.hc-pair {display:flex;align-items:center;gap:12px;justify-content:space-between}
+.hc-summary,.hc-signal {display:flex;align-items:center;gap:7px;font-size:.8125rem;font-weight:550;color:var(--ink)}
+.hc-summary {border-radius:20px;padding:5px 12px;border:1px solid color-mix(in srgb,var(--ink) 30%,transparent);background:color-mix(in srgb,var(--ink) 7%,transparent)}
+#health-grid {display:grid;grid-template-columns:minmax(0,1.78fr) minmax(0,1fr);column-gap:16px;margin-bottom:16px}
+#health-grid>*,#health-history {background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0}
+.hc small {color:var(--muted);font-size:.8125rem}
+#health-grid .hc-heading {border-radius:14px 14px 0 0;border-bottom:0;grid-column:1}
+.hc-heading .hc-pair {padding:13px 19px}
+.hc-labels,#health-grid button {display:grid;align-items:center;grid-template-columns:minmax(150px,34%) minmax(0,1fr) 24px;text-align:left;gap:10px;padding:0 18px;width:100%}
+.hc-labels {background:#ffffff03;font-size:.75rem;padding-block:9px;color:var(--muted);border-top:1px solid var(--line)}
+#health-grid button {grid-column:1;min-height:56px;padding-block:10px;border-radius:0;border-bottom:0;cursor:pointer}
+#health-grid button:last-of-type {border-radius:0 0 14px 14px;border-bottom:1px solid var(--line)}
+.hc button strong {display:flex;align-items:center;gap:11px;font-weight:560}
+.hc button strong:before {content:'';background:var(--ink);height:8px;width:8px;flex-shrink:0;border-radius:50%}
+.hc button>span {color:#babcc4}
+.hc button[data-state=warn]>span {color:var(--ink)}
+#health-grid button[aria-pressed=true] {box-shadow:inset 3px 0 var(--accent);background:color-mix(in srgb,var(--panel),var(--accent) 5%)}
+#health-grid button:hover {background:var(--card)}
+#health-grid button:focus-visible {outline-offset:-3px}
+#health-grid button svg {justify-self:end;width:15px;color:var(--muted)}
+#health-grid button[aria-pressed=true] svg {color:var(--accent)}
+#health-detail {grid-column:2;grid-row:1 / span 6;position:relative;padding:21px 22px 18px;max-height:32rem;overflow:auto}
+.hc-signal {margin-bottom:14px}
+.hc-help {position:absolute;right:12px;top:14px}
+.hc-answer h3:first-child {padding-right:22px}
+.hc-answer p {margin:8px 0 16px;color:#c4c6ce}
+.hc-answer dl {border-top:1px solid var(--line);padding:16px 0;display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:8px 16px;font-size:.8125rem}
+.hc-answer dt {color:var(--muted)}
+.hc-answer dd {font-weight:500}
+.hc-answer small {display:block}
+.hc-answer *+h3 {margin-top:14px;font-size:1rem}
+.hc-action {border-top:1px solid var(--line);padding-top:14px;line-height:1.55}
+#health-history .hc-pair {padding:14px 20px}
+#health-count {font-size:.9375rem;font-weight:560;letter-spacing:-.01em}
+#health-plot {border-top:1px solid var(--line)}
+#health-bars {display:flex;gap:4px;padding:21px 20px 10px}
+.hc .rejected {--bar:#ffc169}
+.hc .failed {--bar:#ff7676}
+#health-bars button {flex:1;min-width:0;max-width:32px;border:0;border-radius:3px;background:var(--bar);height:30px;cursor:pointer;padding:0;opacity:.92;color:#141517;font-weight:750}
+#health-bars button:is(:hover,[aria-pressed=true],:focus-visible) {opacity:1;outline:2px solid var(--text);outline-offset:1px}
+.hc-legend {display:flex;justify-content:space-between;color:var(--muted);font-size:.75rem;margin:0 20px 18px;gap:14px}
+.hc-legend span {display:flex;align-items:center;gap:6px}
+.hc-legend span:before {content:'';background:var(--bar);height:11px;width:4px;border-radius:1px}
+.hc-legend div {display:flex;gap:20px;flex-wrap:wrap}
+#health-log {margin:0 20px 18px}
+@media(max-width:1100px){
+  #monitor-page:has(.hc) {padding:24px}
+  #health-grid {display:block}
+  #health-grid #health-detail {border-radius:0;border-bottom:0;max-height:none;background:color-mix(in srgb,var(--panel),var(--accent) 3%)}
+  #health-grid #health-detail:last-child {border-radius:0 0 14px 14px;border-bottom:1px solid var(--line)}
+  #health-grid button:last-of-type[aria-pressed=true] {border-radius:0;border-bottom:0}
+  #health-grid button[aria-pressed=true] svg {transform:rotate(90deg)}
+}
+@media(max-width:700px){
+  #monitor-page:has(.hc) {padding:18px 12px}
+  #monitor-page:has(.hc) #monitor-title {font-size:1.4375rem}
+  #monitor-page:has(.hc) .monitor-heading {margin-bottom:16px;gap:6px}
+  .hc-summary {padding:4px 8px;font-size:.75rem}
+  #health-grid {margin-bottom:12px}
+  .hc-heading .hc-pair {padding:5px 14px}
+  .hc-labels,.hc-heading small,.hc-signal {display:none}
+  #health-grid button {grid-template-columns:1fr 16px;gap:2px;padding:10px 14px}
+  .hc button>span {grid-row:2;margin-left:19px;font-size:.8125rem}
+  #health-grid button svg {grid-column:2;grid-row:1/3}
+  #health-detail {padding:12px 16px 16px}
+  .hc-help {top:3px;right:5px}
+  .hc-answer h3 {font-size:1.0625rem}
+  .hc-answer p {margin:5px 0 11px;font-size:.8125rem}
+  .hc-answer dl {padding:10px 0;gap:4px 12px}
+  .hc-action {padding-top:10px;font-size:.8125rem}
+  #health-history .hc-pair {display:block;padding:10px 14px}
+  #health-count {display:block;font-size:.8125rem;margin-top:8px}
+  .hc-legend {margin:0 14px 14px}
+  .hc-legend div {display:grid;gap:6px}
+  .hc-legend>small {display:none}
+  #health-bars {display:grid;grid-template-columns:repeat(10,1fr);gap:4px;padding:15px 14px}
+}

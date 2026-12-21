@@ -351,6 +351,89 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.Contains("repository", Assert.Throws<InvalidDataException>(() => BoardDefinition.Load(dir)).Message);
     }
 
+    [Theory]
+    [InlineData(9, 1, null, null, 9)]
+    [InlineData(1, 9, null, null, 9)]
+    [InlineData(3, 1, 2, null, 2)]
+    [InlineData(1, 5, 1, 3, 3)]
+    [InlineData(2, 5, null, 3, 3)]
+    public async Task RunnerSharesAgentCapacityAcrossParallelSteps(int cards, int members, int? steps, int? agents, int expected)
+    {
+        // Arrange
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        stop.CancelAfter(TimeSpan.FromSeconds(30));
+        var token = stop.Token;
+        var workspace = Workspaces.Create("Harvest " + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var folder = WriteCustomBoard(workspace, "garden", StepDefinition.RepositoryNone, ("pack", "done"));
+            var workers = string.Concat(Enumerable.Range(1, members).Select(i => $"  - id: worker{i}\n    skill: worker\n"));
+            File.WriteAllText(Path.Combine(folder, "steps", "pack.yaml"),
+                $"id: pack\nname: Pack\nrepository: none\nexecution: parallel\nagents:\n{workers}routes:\n  - outcome: completed\n    to: done\n");
+            await using var dashboard = await McpDashboard.StartAsync(workspace.Folder, ownRunner: false, runnerLease: TimeSpan.FromMinutes(1));
+            using var http = new HttpClient { BaseAddress = new Uri(dashboard.Server.Url) };
+            for (var i = 0; i < cards; i++)
+            {
+                using var start = new HttpRequestMessage(HttpMethod.Post, "api/workspace/run")
+                {
+                    Headers = { { "Origin", dashboard.Server.Url.TrimEnd('/') }, { "X-Kugg-Dashboard", "workspace" } },
+                    Content = new StringContent(JsonSerializer.Serialize(new { workspace = workspace.Id + "/garden",
+                        request = $"Pick fruit {i}", tool = "claude" }), System.Text.Encoding.UTF8, "application/json"),
+                };
+                using var response = await http.SendAsync(start, token);
+                Assert.True(response.StatusCode == HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync(token));
+            }
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var running = 0;
+            var peak = 0;
+            var agent = new WorkspaceAgent(async (_, ct) =>
+            {
+                lock (ready)
+                {
+                    peak = Math.Max(peak, ++running);
+                    if (running == expected) ready.TrySetResult();
+                }
+                await release.Task.WaitAsync(ct);
+                lock (ready) running--;
+                return ("Basket", "completed");
+            });
+            var sut = new RemoteRunner(http, dashboard.Server.Url, new ProcessRunner(), NullLogger.Instance)
+            {
+                Agents = _ => agent, Clis = ["claude"], RegistryPath = null,
+                MaxConcurrentSteps = steps, MaxConcurrentAgents = agents,
+            };
+
+            // Act
+            var work = sut.RunAsync(token);
+            try
+            {
+                await ready.Task.WaitAsync(token);
+                while (dashboard.Server.Queue.Snapshot().QueuedSteps.Count(s => s.Leased) < Math.Min(cards, steps ?? cards))
+                    await Task.Delay(20, token);
+                using var status = JsonDocument.Parse(await http.GetStringAsync("api/runners", token));
+                var machine = Assert.Single(status.RootElement.GetProperty("runners").EnumerateArray());
+                Assert.Equal(steps ?? 0, machine.GetProperty("capacity").GetInt32());
+                Assert.Equal(Math.Min(cards, steps ?? cards), machine.GetProperty("active").GetInt32());
+                release.SetResult();
+                var store = CardStore.Runtime(workspace.Folder, "garden");
+                while (store.Board.Read().Jobs.Count(j => j.Ended != null) < cards)
+                    await Task.Delay(20, token);
+
+                // Assert
+                Assert.All(store.Board.Read().Jobs, job => Assert.Equal("done", job.Stage));
+                Assert.Equal(cards * members, agent.WorkingDirectories.Count);
+                Assert.Equal(expected, peak);
+            }
+            finally
+            {
+                await stop.CancelAsync();
+                await work;
+            }
+        }
+        finally { TestWorkspace.DeleteWorkspace(workspace); }
+    }
+
     private sealed class Regrant(StepAssignment original, string? change, StepAssignment? other) : HttpMessageHandler
     {
         private int _takes;
@@ -379,6 +462,7 @@ public sealed class RepolessBoardTests : IDisposable
     [InlineData("file", 2)]
     [InlineData("reference", 2)]
     [InlineData("other-slot", 2)]
+    [InlineData("unlimited", 2)]
     public async Task FreshLease_ReusesCompleteReportOnlyWithIdenticalInputs(string? change, int expectedCalls)
     {
         var token = TestContext.Current.CancellationToken;
@@ -393,7 +477,7 @@ public sealed class RepolessBoardTests : IDisposable
             { State = job, UsesRepository = false, Files = files };
         var agent = new WorkspaceAgent((_, _) => Task.FromResult(("Basket", "completed")));
         StepAssignment? other = null;
-        if (change == "other-slot")
+        if (change is "other-slot" or "unlimited")
         {
             var second = await Cards.CreateAsync(new(workspace.Folder, "garden", "Pick apples") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
             var card = store.Board.Find(second)!;
@@ -407,7 +491,7 @@ public sealed class RepolessBoardTests : IDisposable
         using var http = new HttpClient(server);
         var runner = new RemoteRunner(http, "http://localhost/", new ProcessRunner(), NullLogger.Instance)
         {
-            MaxConcurrentSteps = 2,
+            MaxConcurrentSteps = change == "unlimited" ? null : 2,
             Agents = _ => agent, Clis = ["claude"], Team = true, RegistryPath = null, PulseEvery = TimeSpan.FromMinutes(1),
         };
         Assert.True(await runner.RunOnceAsync(0, token));
@@ -417,6 +501,72 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.Equal(leases, server.Reports.Select(r => r.LeaseId));
         Assert.All(server.Reports, report => Assert.Null(report.Error));
         Assert.Equal(expectedCalls, agent.WorkingDirectories.Count);
+    }
+
+    [Theory]
+    [InlineData("CRATE", false, 1)]
+    [InlineData("bulk", false, 2)]
+    [InlineData("parcel\nbulk", false, 2)]
+    [InlineData("bulk", true, 1)]
+    [InlineData("ASK", false, 2)]
+    public async Task CardTypeDecisionUsesOnlyOfferedTypesAndKeepsTheOwnersChoice(string answer, bool assigned, int expectedCalls)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var workspace = Workspaces.Create("Fruit " + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var dir = WriteCustomBoard(workspace, "garden", StepDefinition.RepositoryNone, ("pack", "done"));
+            File.WriteAllText(Path.Combine(dir, "skills", "worker", "SKILL.md"),
+                "---\nname: worker\ndescription: Pack fruit\naccess: read-only\ntools: Read, kugg_decide(card-type)\n---\nChoose packaging.\n");
+            var folder = Directory.CreateDirectory(Path.Combine(dir, "card-types")).FullName;
+            var file = Path.Combine(folder, "parcel.yaml");
+            File.WriteAllText(file, """
+                id: parcel
+                name: Shipment
+                aliases: [crate]
+                fields:
+                  - id: fruit
+                    label: Contents
+                    type: text
+                    description: Which fruit is included?
+                    fillAt: pack
+                    writer: worker
+                """);
+            File.WriteAllText(Path.Combine(folder, "bulk.yaml"), "id: bulk\nname: Bulk\nfields: []\n");
+            var text = assigned ? "crate: Fill basket" : "Fill basket";
+            var id = await Cards.CreateAsync(new(workspace.Folder, "garden", text)
+                { Tool = "claude", Model = "owner-model", Source = ColumnTrigger.Mcp }, token);
+            var store = CardStore.Runtime(workspace.Folder, "garden");
+            var calls = 0;
+            var agent = new WorkspaceAgent(async (options, ct) =>
+            {
+                Assert.Equal("owner-model", options.Model);
+                var prompt = await File.ReadAllTextAsync(options.PromptFile, ct);
+                Assert.Equal(!assigned, prompt.Contains(options.ReportFile!.Replace('\\', '/') + ".type", StringComparison.Ordinal));
+                var first = ++calls == 1;
+                var ask = first && answer == "ASK";
+                var selection = ask ? "bulk" : first ? answer : "parcel";
+                await File.WriteAllTextAsync(options.ReportFile + ".type", selection, ct);
+                return ask ? ("Which fruit?", "ASK") : ("## Contents\nPears", "completed");
+            });
+            var sut = new CardRequest(workspace.Folder, "garden", id) { Agents = agent };
+
+            if (answer == "ASK")
+            {
+                Assert.Equal(2, await Cards.ExecuteAsync(sut, TextWriter.Null, _ => { }, token));
+                var paused = store.Board.Find(id)!;
+                Assert.Null(paused.Type);
+                File.Delete(file);
+                sut = sut with { Answer = "Pears", Guard = new(paused.Progress.Visit, null) };
+            }
+            Assert.Equal(0, await Cards.ExecuteAsync(sut, TextWriter.Null, _ => { }, token));
+
+            Assert.Equal(expectedCalls, calls);
+            var done = store.Board.Find(id)!;
+            Assert.Equal("parcel", done.Type);
+            Assert.Equal("Pears", Assert.Single(done.CardFields!).Text);
+        }
+        finally { TestWorkspace.DeleteDirectory(workspace.Folder); }
     }
 
     [Theory]

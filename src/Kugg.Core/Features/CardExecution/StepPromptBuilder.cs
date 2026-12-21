@@ -47,9 +47,18 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
             : BoardMemory.ForAgents(assignedMemory, sources);
         var template = instructions + memory;
         template += type?.Instructions(step.Id, member.Id, definition.Folder, sources);
+        var decision = CardTypeDecision.For(task);
+        if (decision != null)
+        {
+            template += decision.Instructions();
+            foreach (var option in decision.Options) sources.Add($"./card-types/{option.Id}.yaml");
+        }
+        else if (job.Type != null && member.AllowedTools.Contains(CardTypeDecision.Capability))
+            template += $"\nThe card type is already set to {job.Type}. Keep it unchanged.\n";
         if (job.Type == null && definition.TypesToClassify(step).ToList() is { Count: > 0 } choices)
         {
-            template += "\nChoose the card type and write it to {{output}}.type. Fill only the fields listed for the type you choose.\n";
+            if (decision == null) template += "\nChoose the card type and write it to {{output}}.type.";
+            template += "\nFill only the fields listed for the type you choose.\n";
             foreach (var choice in choices)
                 template += choice.Instructions(step.Id, member.Id, definition.Folder, sources);
         }

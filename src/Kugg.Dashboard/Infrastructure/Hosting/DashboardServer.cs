@@ -9,6 +9,7 @@ using System.Text.Json;
 using Kugg.Dashboard.Features.Access;
 using Kugg.Dashboard.Features.Agents;
 using Kugg.Dashboard.Features.Boards;
+using Kugg.Dashboard.Features.Decisions;
 using Kugg.Dashboard.Features.Guide;
 using Kugg.Dashboard.Features.Insights;
 using Kugg.Dashboard.Features.Jobs;
@@ -22,6 +23,7 @@ using Kugg.Features.Agents;
 using Kugg.Features.Boards.Definitions;
 using Kugg.Features.Boards.Installation;
 using Kugg.Features.CardExecution;
+using Kugg.Features.Decisions;
 using Kugg.Features.Harnesses;
 using Kugg.Features.Repositories;
 using Kugg.Features.Runners;
@@ -55,7 +57,6 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
 {
     private const string RunnerTakePath = "/api/runner/take";
     private readonly TaskCompletionSource _runnerReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private const int OwnRunnerMaxConcurrentSteps = 8;
     private const double MaxIdleTickMilliseconds = 1000;
     private static readonly TimeSpan TestRunnerPulse = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan OwnRunnerPulse = TimeSpan.FromMilliseconds(500);
@@ -269,8 +270,8 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
             ? [workspaceRepo] : [];
         // A test supplies its agent and checkouts independently of the shared registry.
         var runner = Agents is { } own
-            ? new Kugg.Features.Runners.RemoteRunner(http, Url, processes, logger) { Agents = _ => own, Clis = [own.Tool], Checkouts = checkouts, RegistryPath = null, PulseEvery = TestRunnerPulse, MaxConcurrentSteps = OwnRunnerMaxConcurrentSteps, TrackLocalExecution = Queue.TrackLocalExecution }
-            : new Kugg.Features.Runners.RemoteRunner(http, Url, processes, logger) { Checkouts = checkouts, Probe = new Kugg.Features.Harnesses.HarnessProbe(processes, TimeProvider.System), PulseEvery = OwnRunnerPulse, MaxConcurrentSteps = OwnRunnerMaxConcurrentSteps, TrackLocalExecution = Queue.TrackLocalExecution };
+            ? new Kugg.Features.Runners.RemoteRunner(http, Url, processes, logger) { Agents = _ => own, Clis = [own.Tool], Checkouts = checkouts, RegistryPath = null, PulseEvery = TestRunnerPulse, TrackLocalExecution = Queue.TrackLocalExecution }
+            : new Kugg.Features.Runners.RemoteRunner(http, Url, processes, logger) { Checkouts = checkouts, Probe = new Kugg.Features.Harnesses.HarnessProbe(processes, TimeProvider.System), PulseEvery = OwnRunnerPulse, TrackLocalExecution = Queue.TrackLocalExecution };
         await runner.RunAsync(token);
     }
 
@@ -429,6 +430,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         builder.Services.AddSingleton(RequestIndex);
         builder.Services.AddSingleton(FilesApi);
         builder.Services.AddSingleton(Queue);
+        builder.Services.AddSingleton(DecisionTool.InRun);
         builder.Services.AddSingleton(new AgentHost(() => _scheduler ?? throw new InvalidOperationException("The dashboard is still starting."), OwnRunner, RunnerClock, Queue, () => SharedIdentity.Starter(_caller.HttpContext)));
         builder.Services.AddSingleton(AgentCards = new McpCards(RequestIndex, Runs, Url, new(Agents, Queue, !OwnRunner)) { FirstLook = FirstLookSeconds });
         builder.Services.AddMcpServer(options => options.ServerInfo = new() { Name = "kugg", Version = Version })
@@ -441,6 +443,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
             })
             .WithTools<BoardTools>()
             .WithTools<CardTools>()
+            .WithTools<DecisionTools>()
             .WithTools<WorkspaceTools>()
             .WithTools<RunnerTools>()
             .WithTools<InsightsTools>()

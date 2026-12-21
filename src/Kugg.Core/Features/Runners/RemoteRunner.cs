@@ -70,12 +70,28 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     /// <summary>How long one agent step may run.</summary>
     internal TimeSpan StepTimeout { get; init; } = TimeSpan.FromMinutes(Cards.DefaultTimeoutMinutes);
 
-    /// <summary>How many steps this runner may execute at once. Default 1; local in-process runners allow several cards at once.</summary>
-    public int MaxConcurrentSteps { get; init; } = 1;
+    /// <summary>Optional limit on steps leased by this runner. An unset limit allows all eligible work.</summary>
+    internal int? MaxConcurrentSteps
+    {
+        get;
+        init => field = value is <= 0 ? throw new ArgumentOutOfRangeException(nameof(MaxConcurrentSteps)) : value;
+    }
+
+    // One pool for all cards and harnesses on this runner. A parallel step acquires one place per agent.
+    private readonly SemaphoreSlim? _agentSlots;
+    internal int? MaxConcurrentAgents
+    {
+        get;
+        init
+        {
+            field = value;
+            _agentSlots = value is int limit ? new SemaphoreSlim(limit, limit) : null;
+        }
+    }
 
     /// <summary>Take steps and run them until cancelled. A server that is away is asked again.</summary>
     public Task RunAsync(CancellationToken token) =>
-        MaxConcurrentSteps <= 1 ? RunSingleLoopAsync(token) : RunConcurrentLoopAsync(token);
+        MaxConcurrentSteps == 1 ? RunSingleLoopAsync(token) : RunConcurrentLoopAsync(token);
 
     private async Task RunSingleLoopAsync(CancellationToken token)
     {
@@ -93,13 +109,13 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     {
         using var polling = CancellationTokenSource.CreateLinkedTokenSource(token, stopTaking);
         var poll = polling.Token;
-        using var slots = new SemaphoreSlim(MaxConcurrentSteps, MaxConcurrentSteps);
+        using var slots = MaxConcurrentSteps is int limit ? new SemaphoreSlim(limit, limit) : null;
         var active = new List<Task>();
         try
         {
             while (!poll.IsCancellationRequested)
             {
-                await slots.WaitAsync(poll);
+                if (slots != null) await slots.WaitAsync(poll);
                 var assignment = await TryTakeForSlotAsync(slots, poll);
                 if (assignment == null) continue;
                 TrackSlotTask(active, RunSlotAsync(assignment, slots, token));
@@ -112,19 +128,19 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         }
     }
 
-    private async Task<StepAssignment?> TryTakeForSlotAsync(SemaphoreSlim slots, CancellationToken token)
+    private async Task<StepAssignment?> TryTakeForSlotAsync(SemaphoreSlim? slots, CancellationToken token)
     {
         StepAssignment? assignment;
         try { assignment = await TakeNextAsync(RunnerLimits.MaxWaitSeconds, token); }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException or JsonException)
         {
-            slots.Release();
+            slots?.Release();
             token.ThrowIfCancellationRequested();
             log.ServerAway(server, error.Message);
             await Task.Delay(ServerRetryDelay, Clock, token);
             return null;
         }
-        if (assignment == null) slots.Release();
+        if (assignment == null) slots?.Release();
         return assignment;
     }
 
@@ -144,7 +160,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         await Task.WhenAll(remaining);
     }
 
-    private async Task RunSlotAsync(StepAssignment assignment, SemaphoreSlim slots, CancellationToken token)
+    private async Task RunSlotAsync(StepAssignment assignment, SemaphoreSlim? slots, CancellationToken token)
     {
         try { await RunAsync(assignment, token); }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException or JsonException)
@@ -156,7 +172,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         {
             log.StepFailed(assignment.Card, assignment.Step, error.Message, error);
         }
-        finally { slots.Release(); }
+        finally { slots?.Release(); }
     }
 
     private async Task PollAsync(CancellationToken token)
@@ -194,14 +210,16 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             _cleanupPending = false;
             await RunCleanupsAsync(repositories, CleanupCall(repositories, null), token);
         }
+        var reports = Probe?.Reports(clis);
+        waitSeconds = HarnessProbe.PollSeconds(waitSeconds, clis, reports);
         using var wake = RegistryWatcher.Start(RegistryPath, waitSeconds, token);
         var owners = Team ? null : await OwnersAsync(repositories.Values, token);
         var cleanup = CleanupCall(repositories, owners);
         var call = cleanup with { ProtocolVersion = RunnerLimits.ProtocolVersion,
-            CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps,
+            CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps ?? 0,
             Measurements = clis.Distinct().Select(id => (id, support: Measurements(id)))
                 .Where(m => m.support != null).ToDictionary(m => m.id, m => m.support!),
-            Harnesses = Probe?.Reports(clis),
+            Harnesses = reports,
             SkillScan = !Team && SkillScanner.Command(false) != null,
             SkillOpt = RunnerOptimization.Enabled, PollId = wake.Watching ? Guid.NewGuid() : null,
             Owners = owners?.Values.Distinct(StringComparer.Ordinal).ToArray(), RecoveryKeyId = Team ? null : ReadRecoveryKey()?.Id };
@@ -481,7 +499,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         var clis = Clis ?? AgentCli.Supported;
         return new(Agents,
             tool => clis.Contains(tool, StringComparer.OrdinalIgnoreCase) && (assignment.Harnesses?.Contains(tool) ?? true),
-            tool => Probe?.Reports([tool]).GetValueOrDefault(tool)?.Models);
+            (tool, token) => Probe?.ModelsAsync(tool, token) ?? Task.FromResult<IReadOnlyList<string>?>(null), _agentSlots);
     }
 
     private async Task<RunnerCall> ExecuteAsync(PlacedStep placed, RunnerBranch branch, Func<CancellationToken, Task> authorize, CancellationToken token)

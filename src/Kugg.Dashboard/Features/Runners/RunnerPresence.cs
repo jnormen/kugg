@@ -70,6 +70,6 @@ internal sealed class RunnerPresence
         runner.Key, online, runner.ActivePolls > 0, runner.LastCall.Team, runner.LastCall.CanPublish,
         [.. (runner.LastCall.Clis ?? [])], [.. (runner.LastCall.Owners ?? [])],
         [.. (runner.LastCall.Repositories ?? [])], runner.LastSeen, !runner.LastCall.Team && runner.LastCall.RecoveryKeyId is { Length: 64 },
-        runner.LastCall.Capacity is > 0 ? runner.LastCall.Capacity : null, runner.LastCall.SkillOpt, runner.LastCall.Measurements,
+        runner.LastCall.Capacity is >= 0 ? runner.LastCall.Capacity : null, runner.LastCall.SkillOpt, runner.LastCall.Measurements,
         runner.LastCall.Harnesses);
 }

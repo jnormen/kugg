@@ -4,6 +4,21 @@ namespace Kugg.UnitTests.Features.Harnesses;
 
 public sealed class HarnessProbeTests
 {
+    [Theory]
+    [InlineData(30, false, 1)]
+    [InlineData(30, true, 30)]
+    [InlineData(0, false, 0)]
+    public void ShortenOnlyTheInitialWaitForOutstandingModelReports(int requested, bool complete, int expected)
+    {
+        var reports = new Dictionary<string, HarnessReport> { ["claude"] = new(["opus"], true) };
+        if (complete) reports["codex"] = new([], false);
+
+        var sut = HarnessProbe.PollSeconds(requested, ["claude", "codex", "custom"], reports);
+
+        Assert.Equal(expected, sut);
+        Assert.Equal(requested, HarnessProbe.PollSeconds(requested, ["claude"], null));
+    }
+
     [Fact]
     public void FromCodexCatalog_ListsVisibleSlugsInOrder_When_TheCatalogHidesSome()
     {

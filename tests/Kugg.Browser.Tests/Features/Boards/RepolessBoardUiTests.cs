@@ -272,7 +272,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await page.GetByRole(AriaRole.Link, new() { Name = "Settings" }).ClickAsync();
         await page.Locator("[data-edit-board='demo-workspace/discovery']").ClickAsync();
         await work.ClickAsync();
-        await Assertions.Expect(page.Locator("#be-form h2")).ToContainTextAsync("Work step");
+        await Assertions.Expect(page.Locator("#be-form h2")).ToContainTextAsync("Work Step");
         await Assertions.Expect(mode).ToHaveValueAsync("none");
         await mode.SelectOptionAsync("required");
         await Assertions.Expect(publishBtn).ToBeEnabledAsync();
@@ -282,7 +282,10 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(page.Locator("#be-status")).ToContainTextAsync("Published.");
 
         await page.GetByRole(AriaRole.Link, new() { Name = "Jobs" }).ClickAsync();
-        await boardSelect.SelectOptionAsync((await workspace.BoardAsync("discovery")).Id);
+        // Jobs is still filtered to Discovery, so there is only one possible destination.
+        await Assertions.Expect(boardSelect.Locator("option")).ToHaveCountAsync(1);
+        await Assertions.Expect(boardSelect).ToHaveValueAsync(discoveryId);
+        await Assertions.Expect(boardSelect).ToBeHiddenAsync();
         await Assertions.Expect(repoSelect).ToBeVisibleAsync();
 
         await Assertions.Expect(composer.Locator("[name=repository]")).ToHaveValueAsync("");

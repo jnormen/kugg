@@ -62,7 +62,7 @@ internal static class BoardYamlWriter
     private static OrderedDictionary<string, object> StepYaml(StepDefinition step) => Fields(
         ("id", step.Id), ("name", step.Name), ("instructions", step.Instructions), ("resumeAfterQuestion", step.ResumeAfterQuestion), ("questionColumn", step.QuestionColumn),
         ("marker", step.Marker == null ? null : Fields(("label", step.Marker.Label), ("icon", step.Marker.Icon))),
-        ("inputs", step.Inputs), ("harness", step.Harness), ("models", step.Models),
+        ("inputs", step.Inputs), ("skills", step.Skills), ("harness", step.Harness), ("models", step.Models),
         ("effort", step.Effort),
         ("execution", step.Execution == "parallel" ? null : step.Execution),
         ("repository", step.Repository == StepDefinition.RepositoryRequired ? null : step.Repository), ("publication", step.Publication),

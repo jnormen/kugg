@@ -68,6 +68,19 @@ public sealed class MemberHarnessTests
     }
 
     [Fact]
+    public void Plan_KeepsAnInheritedModelOfferedByAnotherHarness()
+    {
+        // Arrange
+        var (step, member) = Step("copilot");
+
+        // Act
+        var sut = MemberHarness.Plan(step, member, "copilot", "codex", "shared", null, ["shared"], null);
+
+        // Assert
+        Assert.Equal(["shared"], sut.Models);
+    }
+
+    [Fact]
     public void Plan_KeepsThePinnedModels_When_TheHarnessOffersThem()
     {
         // Arrange

@@ -96,19 +96,19 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
     }
 
     [Fact]
-    public async Task PreviewUsesTheFiveDeliverySteps()
+    public async Task PreviewShowsSpecialistsBeforeTheDecision()
     {
         await using var context = await browser.NewContextAsync(width: 390);
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-boards");
         await Expect(page.Locator(".lane[aria-label='Deliver']")).ToHaveCountAsync(1);
-        Assert.Equal(["spec", "build", "pr", "review", "merge"],
+        Assert.Equal(["spec", "build", "pr", "specialists", "review", "merge"],
             await page.EvaluateAsync<string[]>("Object.keys(data.repos[0].stepDefinitions)"));
         Assert.True(await page.EvaluateAsync<bool>("data.repos[0].jobs.filter(j => j.live).every(j => j.job.stage === 'needs-human' || j.job.stage in data.repos[0].stepDefinitions)"));
     }
 
     [Fact]
-    public async Task DeliveryEditorShowsFiveStepsAndOnlyNamesBoardsOnHandoffs()
+    public async Task DeliveryEditorShowsSpecialistsAndDecisionAndOnlyNamesBoardsOnHandoffs()
     {
         await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
         await using var context = await browser.NewContextAsync(width: 1440);
@@ -116,7 +116,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-workspaces");
         await page.Locator("[data-edit-board='demo-workspace/dark-factory']").ClickAsync();
         var cards = page.Locator("#be-canvas .be-step");
-        await Expect(cards).ToHaveCountAsync(5);
+        await Expect(cards).ToHaveCountAsync(6);
         var routes = page.Locator("#be-canvas [data-sel='step:build'] .be-routes");
         await Expect(routes).ToContainTextAsync("Pull request");
         Assert.DoesNotContain("Dark Factory /", await routes.InnerTextAsync());

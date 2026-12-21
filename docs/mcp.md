@@ -23,7 +23,7 @@ Direct HTTP registrations and explicit `kugg mcp --server` overrides keep their 
 
 A saved draft follows the card on a compatible personal retry. Check the reported save time before assuming edits survived. A skipped save can leave an older point. The MCP client never needs the pairing key. Use [the private CLI prompt](workspace.md#recover-unfinished-code) to pair a device. A pending point prevents changing ownership through takeover.
 
-The following tools read factory state:
+The following tools are read-only.
 
 | Tool | Returns |
 | --- | --- |
@@ -37,12 +37,33 @@ The following tools read factory state:
 | `read_card_file` | One file from the card's artifact directory |
 | `get_insights` | Cost, tokens, timing, rework and how often a step sends a card back or waits for its owner. Pass `board` for one board and optionally `days`. Omitting `board` aggregates all boards visible to the caller. |
 | `list_memory` | The standing decisions for a board |
+| `kugg_decide` | Checks a proposed choice against the supplied options. Returns `choice`, `needsClarification` and optional `probabilities`. |
 | `get_skill_optimization` | Follows an optimizer run: status, report and its suggestion when it made one |
 | `list_skill_proposals` | What optimizer runs suggest for skills in a workspace: scores, proposed edits, the full proposed instructions and whether each is applied |
 
 After a handoff, use the receiving board and the complete card reference from `list_cards`, such as `001-update~orchard`. The suffix names the board that stores the card. If that store cannot be read, check the reported board and retry before starting another job.
 
 `list_cards` and `get_insights` need every possible source board in the selected workspace to include incoming cards. They return a read error if the result would be incomplete. A single-card lookup can still read cards from other healthy stores. Insights reads each source once so a handoff during the request counts the card and its costs once.
+
+### Validate a choice
+
+Pass the original input, a question, and the available options. The current model supplies its own selection.
+
+```json
+{
+  "question": "Which team owns this request?",
+  "input": "My invoice shows the same charge twice.",
+  "choices": [
+    { "id": "billing", "description": "Charges and invoices" },
+    { "id": "support", "description": "Product support" }
+  ],
+  "choice": "billing"
+}
+```
+
+Omit `choice` when the evidence is insufficient. The result then has `needsClarification` set to true.
+Duplicate IDs or an unknown selection fail validation. This tool makes no model call and supplies no probability estimates.
+It has no access to job state. A runner independently checks [card types](workspace.md#write-card-titles-and-fields) against the saved board.
 
 ### Choose the destination
 
@@ -64,7 +85,7 @@ for the next attempt. The runner reports back to the same card. Its board routes
 
 Use the bundled `kugg mcp` bridge with a personal runner enabled for the selected server.
 A direct HTTP MCP client has no automatic association with a computer. If the command fails,
-check **Jobs → Runners** and the current card. Never substitute `take_over_card` for a failed
+check **Runners** and the current card. Never substitute `take_over_card` for a failed
 personal retry. Takeover may change the owner and CLI and supply a missing repository. An existing repository stays on the card. A local path may resolve to its first remote when the workspace still registers that exact checkout and Git confirms the identity. Use it to claim work explicitly.
 
 ### Change settings

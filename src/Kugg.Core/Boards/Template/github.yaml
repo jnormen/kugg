@@ -38,7 +38,7 @@ spec:
   description: Check the change against every acceptance criterion.
   icon: review
   color: var(--t-task)
-  steps: [review]
+  steps: [specialists, review]
 ---
 kind: Column
 board: github-factory
@@ -124,7 +124,7 @@ spec:
     - outcome: PASSED
       when: All required checks passed on the published revision.
       measurement: { result: passed }
-      to: review
+      to: specialists
     - outcome: PENDING
       when: Required checks are queued, missing or running.
       measurement: { result: neutral }
@@ -148,13 +148,62 @@ spec:
 ---
 kind: Step
 board: github-factory
+id: specialists
+spec:
+  id: specialists
+  name: Review
+  execution: parallel
+  instructions: ./instructions/review.md
+  inputs: ["result:Pull request"]
+  skills: [workflow/acceptance]
+  agents:
+    - id: code
+      name: Code reviewer
+      icon: code
+      skill: review/design-review
+      skills: [guidelines/ai-native-code, review/performance-review, review/ui-review, review/ux-review]
+      access: read-only
+    - id: security
+      name: Security reviewer
+      icon: security
+      skill: review/security-review
+      access: read-only
+    - id: test
+      name: Test reviewer
+      icon: test
+      skill: review/test-mindset
+      access: read-only
+    - id: observability
+      name: Observability reviewer
+      icon: observability
+      skill: review/observability-review
+      access: read-only
+    - id: health
+      name: Code Health
+      icon: health
+      skill: review/repository-health
+      instructions: ./instructions/review-health.md
+      access: read-only
+  routes:
+    - outcome: ASK
+      when: A question or missing evidence prevents a reliable assessment. Include the question and all findings.
+      to: review
+    - outcome: CHANGES
+      when: A correction is needed or the full Code Health score is below 10/10.
+      to: review
+    - outcome: PASS
+      when: The assigned checks passed on this revision.
+      to: review
+---
+kind: Step
+board: github-factory
 id: review
 spec:
   id: review
-  name: Independent review
+  name: Review decision
   retainBranch: true
   exclusiveTarget: true
-  inputs: ["result:Pull request", "result:Build evidence"]
+  inputs: ["result:Pull request", "result:Build evidence", specialists]
   instructions: ./instructions/decision.md
   agents:
     - id: reviewer
@@ -274,7 +323,8 @@ id: instructions/decision.md
 spec: |
   Use {{job_dir}}/spec.md and the agreed criteria. Verify the Pull request result against live state. For local delivery require the recorded branch and both revisions.
   Check live CI and required reviews before costly checks. Use the offered wait outcome only for its stated condition. ASK if no wait route covers the blocker. Inspect Build evidence or the verification in Pull request after deriving your independent checks. Cite matching suite results once where policy permits. Never substitute them for your independent controls.
-  Report Phase: Repository health before the assessment and Phase: Decision when finished. Apply the assigned repository-health procedure to the full repository. Require an exact 10/10 including existing debt. Use a separate report alongside your decision and include its evidence. Missing or misleading documentation needs CHANGES.
+  Read every specialist report from this visit's inputs after deriving your independent checks. Verify the full repository Code Health report against the same revision and require exactly 10/10 including existing debt. Cite its evidence. Missing or misleading documentation needs CHANGES.
+  Summarize each assessment and consolidate duplicate requests without losing evidence. Resolve questions against owner answers. If any blocking question remains, ASK with the options and all known corrections, even if another reviewer requested changes. Otherwise return CHANGES for any unresolved correction. Only consider PASS when all reports and independent checks support it.
   Apply the hosted decision rules in {{skill:workflow/pr-approve}}/hosted.md to hosted changes. Only read provider data. Use ASK when a human request or reply must be sent.
   Require human approval for critical risk, payment changes, migrations, schema, external contracts, CI/CD, infrastructure, new dependencies, weakened tests, risky mutation gaps or over 400 non-test and non-doc lines. Owner answers cannot replace required PR reviews.
   ASK about uncertain evidence.

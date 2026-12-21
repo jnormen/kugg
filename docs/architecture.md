@@ -309,6 +309,8 @@ Before acknowledging preparation the server checks the reported visit, file dest
 
 ## Which worker takes a card
 
+[ADR 0001](adr/0001-runner-concurrency.md) explains why workers have no default concurrency limit and how step and agent limits interact.
+
 **Built.** Asked every time a step is handed out.
 
 ```mermaid

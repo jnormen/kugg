@@ -11,7 +11,7 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>Kugg.Server</RootNamespace>
     <IsPackable>false</IsPackable>
-    <Version>0.1.2</Version>
+    <Version>0.2.108</Version>
   </PropertyGroup>
 
   <ItemGroup>

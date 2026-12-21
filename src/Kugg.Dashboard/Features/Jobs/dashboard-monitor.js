@@ -95,6 +95,14 @@ const buttonLabel = (name, label) => actionIcon(name) + '<span>' + esc(label) + 
 
 // Help opens outside the current editor. Only the workspace scope and a fixed handbook anchor travel.
 const handbookTopics = {
+  health: ['read-workspace-health', 'Understand workspace health'],
+  queue: ['diagnose-a-queued-step', 'Diagnose a queued step'],
+  runnerOverview: ['understand-runners', 'Understand and connect runners'],
+  runners: ['check-runner-availability', 'Check runner availability'],
+  healthHarnesses: ['check-harness-access', 'Check harness access'],
+  models: ['check-model-requests', 'Check model requests'],
+  healthBoards: ['check-board-configuration', 'Check board configuration'],
+  attempts: ['read-agent-run-history', 'Read agent run history'],
   startCard: ['start-a-card-from-jobs', 'Start a job from Jobs'],
   connections: ['connections-and-external-trigger-previews', 'Set up a connection'],
   access: ['test-access-to-a-project', 'Test project access'],
@@ -113,6 +121,8 @@ const handbookTopics = {
   evaluate: ['evaluate-jobs', 'Interpret an evaluation'],
   memory: ['remember-a-decision', 'Save a board decision'],
   harnesses: ['set-up-harnesses', 'Set up harnesses'],
+  stepAgents: ['step-and-agent-fields', 'Configure agents and parallel work'],
+  stepHarness: ['choose-a-harness-per-step', 'How inheritance and Automatic work'],
   routes: ['route-and-approval-fields', 'Configure routes and approvals']
 }
 function handbookHelp(topic) {
@@ -316,6 +326,7 @@ function initMonitor() {
     $('new-card').hidden = DEMO_MODE || monitorView === 'jobs' || dailyView() || !visibleSources().some(r => r.workspaceId && takesDashboardCards(r))
     const current = document.querySelector('[data-monitor][aria-current=page]')
     $('monitor-title').textContent = current.textContent
+    if (monitorView === 'runners') $('monitor-title').insertAdjacentHTML('beforeend',handbookHelp('runnerOverview'))
     if (monitorView === 'insights') $('monitor-title').insertAdjacentHTML('beforeend',handbookHelp('metrics'))
     workspacesShown = ''; finishedLimit = 50
     $('monitor-controls').inert=false
@@ -456,7 +467,6 @@ function renderMonitor(jobs) {
   FactorySignals.closeGlobal()
   if(monitorView==='jobs') {
     offerBoards()
-    FactoryRunners.control($('monitor-controls'))
     showComposer(jobs.length > 0)
   }
   const length=Number(insightsPeriod)*86400000, since=insightsPeriod==='all'?-Infinity:now()-length
@@ -1554,6 +1564,7 @@ function initComposer() {
   options.onclick=()=>options.setAttribute('aria-expanded',String(options.getAttribute('aria-expanded')!=='true'))
   board.addEventListener('change',offerRepositories)
   form.elements.tool.onchange=()=>{offerModels();updateStartLabel()}
+  form.elements.model.onfocus=()=>refreshModels(discovery)
   updateStartLabel()
   form.oninput=()=>{composing=true}
   const grow=()=>{request.style.height='';request.style.height=Math.min(request.scrollHeight+2,innerHeight*.5)+'px'}
@@ -1573,6 +1584,7 @@ function initComposer() {
   form.onsubmit=async event=>{
     event.preventDefault()
     if(!request.value.trim()){request.setCustomValidity('Write what should be done.');request.reportValidity();return}
+    if(!board.value || DEMO_MODE) return
     composing=true
     const tool=form.elements.tool.value, model=tool?form.elements.model.value:''
     await once(start,async()=>{
@@ -1614,12 +1626,15 @@ function canChooseRepository(board) {
 
 // Show the workspace boards that accept cards from the dashboard.
 function offerBoards() {
-  const form=$('composer'), {board}=form.elements, start=form.querySelector('[type=submit]')
-  if(form.elements.auto.checked || form.elements.reference.value) $('job-options').setAttribute('aria-expanded','true')
+  const form=$('composer'), {board}=form.elements
+  const home=monitorView==='overview'
+  const hasOptions=!!(form.elements.auto.checked || form.elements.reference.value)
+  $('job-options').hidden=home
+  if(home || hasOptions) $('job-options').setAttribute('aria-expanded',String(hasOptions))
   form.querySelector('[data-greeting]').textContent=greeting(new Date().getHours())
-  const sources=monitorView==='overview'?repoSources():visibleSources()
+  const sources=home?repoSources():visibleSources()
   const shown=sources.filter(r=>(r.workspaceId || (DEMO_MODE && r.boardId)) && !r.configurationError), boards=shown.filter(r=>DEMO_MODE || takesDashboardCards(r))
-  const key=JSON.stringify([shown.length,...boards.map(r=>[r.id,r.teamName,r.workspaceName,canChooseRepository(r),r.repositoryLocked,r.repositories,r.cardTypes,r.columns?.find(c=>c.triggers?.some(t=>t.source==='dashboard'))?.name])])
+  const key=JSON.stringify([home,shown.length,...boards.map(r=>[r.id,r.teamName,r.workspaceName,canChooseRepository(r),r.repositoryLocked,r.repositories,r.cardTypes,r.columns?.find(c=>c.triggers?.some(t=>t.source==='dashboard'))?.name])])
   if(form.dataset.boards===key) return
   form.dataset.boards=key
   const kept=board.value
@@ -1627,9 +1642,14 @@ function offerBoards() {
   if(!DEMO_MODE && (boards.length>1 || (kept && boards.length && !boards.some(r=>r.id===kept)))) board.prepend(new Option('Choose board','',true,true))
   if(boards.some(r=>r.id===kept)) board.value=kept
   else if(boards.length===1) board.value=boards[0].id
-  offerRepositories()
-  start.disabled=DEMO_MODE || !boards.length
+  const choose=boards.length>1
+  form.querySelector('[data-board]').hidden=home || !choose
+  const targets=form.querySelector('[data-boards]')
+  targets.hidden=!home || !choose || DEMO_MODE
   board.disabled=DEMO_MODE || !boards.length
+  if(!targets.hidden) chips(targets.querySelector('.composer-chips'),board,
+    [...board.options].filter(o=>o.value).map(o=>({value:o.value,label:o.text})))
+  else offerRepositories()
   form.querySelector('[role=status]').textContent=DEMO_MODE?'The demo starts no jobs.':boards.length?'':shown.length?'No board here takes jobs from the dashboard. In Settings › Boards, select a column, check Dashboard under Triggers and publish.':'No board is selected. Make one in Settings › Boards.'
 }
 
@@ -1640,7 +1660,8 @@ function chips(host,input,items,locked=false) {
     chip.type='button'
     chip.className='chip'
     chip.dataset.value=value
-    chip.textContent=label
+    if(input.name==='repository') chip.innerHTML=actionIcon('repo')
+    chip.append(label)
     if(title) chip.title=title
     chip.disabled=locked
     chip.onclick=()=>pick(host,input,input.value===value?'':value)
@@ -1661,7 +1682,7 @@ function greeting(hour) {
 function updateStartLabel() {
   const form=$('composer'), tool=form.elements.tool.value, send=form.querySelector('[type=submit]')
   const label=tool?'Create & start':'Create job'
-  send.innerHTML=actionIcon('send')+'<span class="sr">'+esc(label)+'</span>'
+  send.innerHTML=actionIcon('up')+'<span class="sr">'+esc(label)+'</span>'
   send.title=label+' · '+(/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl')+' + Enter'
 }
 
@@ -1680,6 +1701,7 @@ async function startChoices(board) {
       if(!response.ok) throw Error()
       personal=(await response.json()).personal
     }
+    if(ticket!==discovery) return
     const added=await FactoryHarnesses.list()
     if(ticket!==discovery) return
     harnessOffer=added || []
@@ -1690,22 +1712,43 @@ async function startChoices(board) {
   } catch {}
 }
 
-// The chosen harness's models. Automatic leaves the choice to the harness.
+// Keep the default usable while the personal runner is still probing its CLIs.
+let modelTimer
 function offerModels() {
+  clearTimeout(modelTimer)
   const form=$('composer'), tool=form.elements.tool.value, {model}=form.elements
   const models=(harnessOffer.find(h=>h.id===tool)?.models || []).filter(m=>m!=='automatic')
-  const kept=model.value
-  model.replaceChildren(new Option('Automatic',''),...models.map(m=>new Option(m,m)))
+  const kept=model.dataset.tool===tool?model.value:''
+  model.dataset.tool=tool
+  model.replaceChildren(new Option('Default model',''),...models.map(m=>new Option(m,m)))
   model.value=models.includes(kept)?kept:''
   form.querySelector('[data-model]').hidden=!tool
+  if(!models.length && FactoryHarnesses.known(tool) && !DEMO_MODE)
+    modelTimer=setTimeout(refreshModels,2000,discovery)
+}
+
+async function refreshModels(ticket,delay=2000) {
+  const form=$('composer'), {tool,model}=form.elements
+  if(ticket!==discovery || form.hidden || !FactoryHarnesses.known(tool.value) || DEMO_MODE || model.options.length>1) return
+  const selected=tool.value
+  clearTimeout(modelTimer)
+  const added=await FactoryHarnesses.list()
+  if(ticket!==discovery || tool.value!==selected || form.hidden || model.options.length>1) return
+  clearTimeout(modelTimer)
+  if(added?.find(h=>h.id===selected)?.models?.some(m=>m!=='automatic')) {
+    harnessOffer=added
+    offerModels()
+  } else if(delay<=16000) modelTimer=setTimeout(refreshModels,delay,ticket,delay*2)
 }
 
 // Each card type may offer a starting text. Brackets mark what to fill in.
 function offerStarters(board) {
   const host=$('composer').querySelector('[data-starters]')
+  const labels={bug:'Fix a bug',issue:'Resolve an issue',story:'Build a feature',task:'Complete a task'}
+  const label=type=>Object.hasOwn(labels,type.id) && type.name.toLowerCase()===type.id ? labels[type.id] : type.name
   host.innerHTML=(board?.cardTypes || []).filter(type=>type.starter).map(type=>
     '<button type="button" class="starter" data-starter="'+esc(type.starter)+'" title="'+esc(type.starter)+'">'+
-    (Object.hasOwn(ICON,type.id) ? icon(type.id) : '')+esc(type.name)+'</button>').join('')
+    (Object.hasOwn(ICON,type.id) ? icon(type.id) : '')+esc(label(type))+'</button>').join('')
   showStarters()
 }
 function showStarters() {
@@ -1716,6 +1759,7 @@ function showStarters() {
 // A card works in one of the board's repositories: chosen here, or when a step needs one.
 function offerRepositories() {
   const composer = $('composer')
+  composer.querySelector('[type=submit]').disabled=DEMO_MODE || !composer.elements.board.value
   if (composer.dataset.destination !== composer.elements.board.value) {
     composer.elements.auto.checked = false
     composer.dataset.destination = composer.elements.board.value
@@ -1803,8 +1847,8 @@ function initQuickAccess() {
     try {
       const status = await FactoryRunners.get('?workspace='+encodeURIComponent(activeWorkspace))
       if (ticket!==generation) return
-      capacity = FactoryRunners.capacity(status.runners)+' · '+(status.waiting?.length || 0)+' queued · '+
-        [...new Set(status.runners.filter(r=>r.online).flatMap(r=>r.clis))].join(', ')
+      capacity = [FactoryRunners.capacity(status.runners), (status.waiting?.length || 0)+' queued',
+        [...new Set(status.runners.filter(r=>r.online).flatMap(r=>r.clis))].join(', ')].filter(Boolean).join(' · ')
     } catch {
       if (ticket!==generation) return
       capacity = 'Runner status unavailable'

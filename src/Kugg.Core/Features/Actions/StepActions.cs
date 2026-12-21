@@ -37,7 +37,7 @@ internal static class StepActions
         if (step.Routes.Count != outcomes.Length || step.Routes.Any(r => r == null || !outcomes.Contains(r.Outcome)))
             throw new InvalidDataException($"'{choice.Name}' needs these routes: {string.Join(", ", outcomes)}.");
         if (step.Agents.Count != 1 ||
-            step.Instructions != null || step.Models.Count > 0 || step.Effort != null ||
+            step.Instructions != null || step.Skills.Count > 0 || step.Models.Count > 0 || step.Effort != null ||
             member.Skill != null || member.Instructions.Length > 0 || member.Skills.Count > 0 ||
             member.Models.Count > 0 || member.Effort != null || member.Access is not (null or SkillProfile.ReadOnly))
             throw new InvalidDataException($"'{step.Id}' needs one action and no agent settings.");

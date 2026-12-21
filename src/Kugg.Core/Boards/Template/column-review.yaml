@@ -8,4 +8,4 @@ spec:
   icon: review
   color: var(--t-task)
   emptyText: No items
-  steps: [review-change, review-systems, review, docs, review-text]
+  steps: [review-change, review-change-decision, review-systems, review-systems-decision, review, review-decision, docs, review-text]

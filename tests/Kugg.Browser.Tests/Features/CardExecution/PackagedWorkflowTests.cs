@@ -55,6 +55,33 @@ public sealed class SpecialistIntakeTests
 [Trait("Category", "PackagedWorkflow")]
 public sealed class EnterpriseDeliveryTests
 {
+    [Fact]
+    public async Task ReviewWaitsForEverySpecialistAndKeepsCorrectionsWhenAsking()
+    {
+        // Arrange
+        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true, greeting: GreetingCase.Story);
+        var started = await ws.StartAsync(ws.Source.Id, "Conflicting review findings", auto: true);
+        Assert.True(started.Status == HttpStatusCode.Accepted, started.Text);
+
+        // Act
+        var waiting = await ws.NextStopAsync();
+
+        // Assert
+        Assert.Equal("review", waiting.Workflow!.PausedAt);
+        var reports = waiting.Steps.Where(s => s.WorkspaceRun?.StepId == "specialists").ToList();
+        Assert.Equal(5, reports.Count);
+        Assert.Contains(reports, s => s.Outcome == "CHANGES");
+        Assert.Contains(reports, s => s.Outcome == "ASK");
+        var decision = Assert.Single(waiting.Steps, s => s.Step == "reviewer");
+        Assert.All(reports, s => Assert.True(s.Ended <= decision.Started));
+        Assert.Contains("punctuation", waiting.Note);
+        Assert.Equal(HttpStatusCode.Accepted, await ws.SubmitAsync("demo-workspace/dark-factory", waiting, "Use a period."));
+        var done = await ws.NextStopAsync(waiting.Workflow.Visit);
+        Assert.Equal("merged", done.Stage);
+        Assert.Equal(["ASK", "CHANGES", "PASS"], done.Steps.Where(s => s.Step == "reviewer").Select(s => s.Outcome));
+        Assert.Equal(10, done.Steps.Count(s => s.WorkspaceRun?.StepId == "specialists"));
+    }
+
     [Theory]
     [InlineData(GreetingCase.Story, "Add a greeting", "story")]
     [InlineData(GreetingCase.Issue, "issue: Missing greeting", "issue")]
@@ -82,7 +109,8 @@ public sealed class EnterpriseDeliveryTests
         Assert.Contains(card.CardFields!, f => f.Id == "classification");
         Assert.Contains(card.CardFields!, f => f.Id == "acceptance" && f.Scenarios?.Count == 1);
         Assert.Contains(card.Events, e => e.StepId == "review" && e.Outcome == "PASS");
-        Assert.Contains(card.Events, e => e.StepId == "pr" && e.Destination == "review");
+        Assert.Contains(card.Events, e => e.StepId == "pr" && e.Destination == "specialists");
+        Assert.Contains(card.Events, e => e.StepId == "specialists" && e.Destination == "review");
         if (type == "story")
         {
             Assert.DoesNotContain("bug-factory", card.BoardVersions.Keys);
@@ -156,7 +184,10 @@ public sealed class EnterpriseIntakeTests
         Assert.Equal("merged", card.Stage);
         string[] expected = direct ? ["intake", "builder", "pr-create", "reviewer", "merge"]
             : ["intake", "spec-writer", "builder", "pr-create", "reviewer", "merge"];
-        Assert.Equal(expected, card.Steps.Select(s => s.Step));
+        Assert.Equal(expected, card.Steps.Where(s => s.WorkspaceRun?.StepId != "specialists").Select(s => s.Step));
+        var panel = card.Steps.Where(s => s.WorkspaceRun?.StepId == "specialists").ToList();
+        Assert.Equal(["code", "health", "observability", "security", "test"], panel.Select(s => s.Step).Order());
+        Assert.All(panel, s => Assert.Contains("workflow/acceptance", s.Skills));
         Assert.Contains("Updated wording.", await ws.GitAsync("show", "main:docs/greeting.md"));
     }
 }

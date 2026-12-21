@@ -17,15 +17,25 @@ internal static class TestBoards
     public static void AssertDeliveryFlow(BoardDefinition board, bool watch = false)
     {
         var steps = board.Steps;
-        string[] flow = ["spec", "build", "pr", "review", "merge"];
+        string[] flow = ["spec", "build", "pr", "specialists", "review", "merge"];
         Assert.Equal(watch ? [.. flow, "watch"] : flow, steps.Keys);
         Assert.Equal(4, board.Board.Columns.Count(c => c.Steps.Count > 0));
-        Assert.All(steps.Values, step => Assert.Single(step.Agents));
+        Assert.All(steps.Values.Where(s => s.Id != "specialists"), step => Assert.Single(step.Agents));
+        var panel = steps["specialists"];
+        Assert.Equal(5, panel.Agents.Count);
+        Assert.Equal("parallel", panel.Execution);
+        Assert.All(panel.Agents, agent =>
+        {
+            Assert.Equal("read-only", agent.Access);
+            Assert.Contains("workflow/acceptance", agent.AssignedSkills());
+        });
+        Assert.All(panel.Routes, route => Assert.Equal("review", route.To));
+        Assert.Contains("specialists", steps["review"].Inputs);
         Assert.Equal("always", steps["spec"].Routes.Single(r => r.Outcome == "OWNER_APPROVAL_REQUIRED").Approval!.Mode);
         Assert.Equal("pr", steps["build"].Routes.Single(r => r.Outcome == "PASS").To);
         Assert.Equal("build", steps["build"].Routes.Single(r => r.Outcome == "FAIL").To);
         Assert.Equal("always", steps["review"].Routes.Single(r => r.Outcome == "OWNER_APPROVAL_REQUIRED").Approval!.Mode);
-        Assert.Equal("review", steps["pr"].Routes.Single(r => r.Outcome == (steps["pr"].Agents.Single().Action == null ? "completed" : "PASSED")).To);
+        Assert.Equal("specialists", steps["pr"].Routes.Single(r => r.Outcome == (steps["pr"].Agents.Single().Action == null ? "completed" : "PASSED")).To);
         var review = steps["review"];
         Assert.Equal("build", review.Routes.Single(r => r.Outcome == "CHANGES").To);
         Assert.Equal("merge", review.Routes.Single(r => r.Outcome == "PASS").To);

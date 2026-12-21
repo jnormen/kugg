@@ -24,6 +24,34 @@ spec:
       instructions: ./instructions/review-health.md
       access: read-only
   routes:
+    - outcome: ASK
+      when: Include the blocking question and all known findings for the decision.
+      to: review-systems-decision
+    - outcome: CHANGES
+      when: A defect or missing required proof needs correction, or the repository Code Health score is below 10/10.
+      to: review-systems-decision
+    - outcome: BROADEN
+      when: The effects extend beyond this subsystem, need security or another specialist, or remain uncertain.
+      to: review-systems-decision
+    - outcome: PASS
+      when: The evidence covers the whole assigned scope and there are no actionable findings or escalation triggers.
+      to: review-systems-decision
+---
+kind: Step
+board: dark-factory
+id: review-systems-decision
+spec:
+  id: review-systems-decision
+  name: Systems review decision
+  retainBranch: false
+  inputs: [review-systems]
+  agents:
+    - id: summary
+      name: Review decision
+      icon: review
+      instructions: ./instructions/review-decision.md
+      access: read-only
+  routes:
     - outcome: CHANGES
       measurement: { result: failed, rework: true }
       when: A defect or missing required proof needs correction, or the repository Code Health score is below 10/10.

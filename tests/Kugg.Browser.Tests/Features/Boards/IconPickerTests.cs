@@ -43,24 +43,23 @@ public sealed class IconPickerTests(BrowserFixture browser)
 
         await page.Locator("#be-canvas [data-sel='step:spec']").First.ClickAsync();
         var marker = page.Locator("#be-form > .be-field .be-icon-choice");
-        var agent = page.Locator("#be-form .be-card .be-icon-choice");
+        var agent = page.Locator("#be-form [data-do=icons]");
         await marker.ClickAsync();
         await reset.ClickAsync();
-        await Expect(marker).ToContainTextAsync("spec (from members)");
+        await Expect(marker).ToContainTextAsync("spec (from agents)");
         await Expect(agent).ToBeHiddenAsync();
-        await page.Locator("#be-form .be-agent-options > summary").ClickAsync();
-        await Expect(agent).ToContainTextAsync("spec (from skill)");
+        await page.Locator(".agentrow").First.ClickAsync();
+        await Expect(agent).ToHaveAttributeAsync("data-icon", "spec");
         await agent.ClickAsync();
-        await search.FillAsync("no match");
-        await Expect(picker.GetByRole(AriaRole.Status)).ToBeVisibleAsync();
-        await search.FillAsync("human review");
-        await search.PressAsync("ArrowDown");
-        await page.Keyboard.PressAsync("Enter");
-        await Expect(agent).ToContainTextAsync("human_review");
-        await Expect(marker).ToContainTextAsync("human_review (from members)");
+        await page.Locator(".iconlist [data-icon-value=human_review]").PressAsync("Enter");
+        await Expect(agent).ToHaveAttributeAsync("data-icon", "human_review");
+        await page.Locator("#be-form [data-do=save]").ClickAsync();
+        await Expect(marker).ToContainTextAsync("human_review (from agents)");
+        await page.Locator(".agentrow").First.ClickAsync();
         await agent.ClickAsync();
-        await reset.ClickAsync();
-        await Expect(marker).ToContainTextAsync("spec (from members)");
+        await page.Locator(".iconlist [data-icon-value='']").ClickAsync();
+        await page.Locator("#be-form [data-do=save]").ClickAsync();
+        await Expect(marker).ToContainTextAsync("spec (from agents)");
 
         await page.Locator("[data-monitor=cards]").ClickAsync();
         await page.Locator("#be-cards [data-card-type=bug]").ClickAsync();

@@ -78,7 +78,7 @@ spec:
   routes:
     - outcome: completed
       measurement: { result: neutral }
-      to: review
+      to: specialists
 ---
 kind: Column
 board: dark-factory

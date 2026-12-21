@@ -28,8 +28,8 @@ public sealed partial class FactoryResilienceTests
         var compact = template == "enterprise";
         var git = new IntegrationRepo(sample, conflicts, compact);
         foreach (var step in template == "enterprise"
-                     ? new[] { "intake", "spec", "build", "pr" }
-                     : new[] { "intake", "spec", "prepare", "build", "gate", "acceptance", "review", "docs", "pr" })
+                     ? new[] { "intake", "spec", "build", "pr", "specialists" }
+                     : new[] { "intake", "spec", "prepare", "build", "gate", "acceptance", "review", "review-decision", "docs", "pr" })
         {
             var wave = await Task.WhenAll(ids.Select(_ => Take(server)));
             Assert.Equal(5, wave.DistinctBy(g => g.Card).Count());
@@ -61,12 +61,12 @@ public sealed partial class FactoryResilienceTests
             {
                 var visited = card.Events.Where(e => e.Outcome != null).Select(e => e.StepId).ToArray();
                 if (card.Stage == Stage.NeedsHuman) Assert.Equal("build", card.Progress.PausedAt);
-                else Assert.Equal(["build", "pr", "review", "merge"], visited.TakeLast(4));
+                else Assert.Equal(["build", "pr", "specialists", "review", "merge"], visited.TakeLast(5));
             }
             // The first branch can be the one that ultimately needs an owner to resolve a conflict.
             var invalidated = cards.Single(c => c.Id == first.Card);
-            Assert.Equal(["review", "merge", "pr", "review"],
-                invalidated.Events.Where(e => e.Outcome != null).Skip(4).Take(4).Select(e => e.StepId));
+            Assert.Equal(["review", "merge", "pr", "specialists", "review"],
+                invalidated.Events.Where(e => e.Outcome != null).Skip(5).Take(5).Select(e => e.StepId));
             if (conflicts) Assert.Equal(2, git.Repairs);
             await git.Verify(cards);
             return;
@@ -86,8 +86,8 @@ public sealed partial class FactoryResilienceTests
             Assert.Equal("resolve", stopped.Progress.PausedAt);
             var fixedCard = Assert.Single(cards, c => c.Events.Any(e => e.Outcome == "RESOLVED"));
             var decisions = fixedCard.Events.Where(e => e.Outcome != null).SkipWhile(e => e.Outcome != "RESOLVED");
-            Assert.Equal(["resolve", "rebuild", "recheck", "acceptance", "review", "docs", "pr", "approve"],
-                decisions.Take(8).Select(e => e.StepId));
+            Assert.Equal(["resolve", "rebuild", "recheck", "acceptance", "review", "review-decision", "docs", "pr", "approve"],
+                decisions.Take(9).Select(e => e.StepId));
             Assert.Equal("MERGED", decisions.Last().Outcome);
         }
         await git.Verify(cards);
@@ -102,7 +102,7 @@ public sealed partial class FactoryResilienceTests
             "build" when git.Compact => await git.UpdateIfNeeded(grant.Card),
             "intake" => "ACCEPT", "triage" => "TASK", "spec" => "READY_TO_BUILD", "prepare" => "PASS",
             "build" or "rebuild" or "pr" => "completed",
-            "gate" or "recheck" or "acceptance" or "review" or "review-refresh" => "PASS", "docs" => "UNCHANGED",
+            "gate" or "recheck" or "acceptance" or "review" or "specialists" or "review-decision" or "review-refresh" => "PASS", "docs" => "UNCHANGED",
             "approve" => await git.Approve(grant.Card),
             "merge" => await git.Deliver(grant.Card),
             "refresh" => await git.Refresh(grant.Card),

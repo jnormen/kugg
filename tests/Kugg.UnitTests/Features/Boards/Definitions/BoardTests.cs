@@ -121,6 +121,10 @@ public sealed class BoardTests : IDisposable
         }
 
         Workflow.FollowRoute(job, new(board, "sample", new HashSet<string>()), review, Workflow.Decide(review, reports));
+        Assert.Equal("review-change-decision", job.Stage);
+        var decision = board.Steps[job.Stage];
+        Assert.Contains(review.Id, decision.Inputs);
+        Workflow.FollowRoute(job, new(board, "sample", new HashSet<string>()), decision, new("CHANGES", "T3 and H7"));
         Assert.Equal("build", job.Stage);
         var build = board.Steps[job.Stage];
         var visit = Directory.CreateDirectory(Path.Combine(store.JobDirectory(job.Id), $"visit-{job.Progress.Visit}")).FullName;
@@ -317,12 +321,12 @@ public sealed class BoardTests : IDisposable
         var version = BoardVersions.Save(_repo, "sample");
         var snapshot = BoardVersions.FolderOf(_repo, "sample", version);
         var edited = Path.Combine(live, "steps", "review.yaml");
-        File.WriteAllText(edited, File.ReadAllText(edited).Replace("to: docs", "to: misspelled"));
+        File.WriteAllText(edited, File.ReadAllText(edited).Replace("to: review-decision", "to: misspelled"));
         File.WriteAllText(Path.Combine(live, "instructions", "review.md"), "edited");
 
         Assert.Contains("misspelled", Assert.Throws<InvalidDataException>(() => BoardDefinition.Load(live)).Message);
         var saved = BoardDefinition.Load(snapshot);
-        Assert.Equal(["CHANGES", "PASS"], saved.Steps["review"].Routes.Select(r => r.Outcome));
+        Assert.Equal(["ASK", "CHANGES", "PASS"], saved.Steps["review"].Routes.Select(r => r.Outcome));
         Assert.Equal("parallel", saved.Steps["review"].Execution);
         Assert.DoesNotContain("misspelled", File.ReadAllText(Path.Combine(snapshot, "steps", "review.yaml")));
         Assert.NotEqual("edited", StepPrompts.Instructions(saved, "./instructions/review.md"));

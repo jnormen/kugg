@@ -1,0 +1,95 @@
+/* Step defaults, the agent list and the draft of a single agent share the inspector. */
+.be-inspector .be-agents {
+  container-type:inline-size;
+  font-family:"Segoe UI Variable Text","Segoe UI",-apple-system,"Liberation Sans",sans-serif;
+  font-size:14px;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+  margin-bottom:18px;
+  .iconlist {max-height:96px;overflow:auto}
+  .skillrow .be-skill-link {margin:0;color:var(--text);font:inherit;text-decoration:none}
+  .skillrow .be-skill-link:hover {color:var(--accent);text-decoration:underline}
+  .controls {flex-wrap:wrap}
+  h2,h3,p{margin:0}
+  #monitor-body & h2{font-size:21px;letter-spacing:-.4px;font-weight:650}
+  h3{font-size:15px;letter-spacing:-.1px;font-weight:600}
+  .flex,h2,h3,button,.mark,.title,.controls{display:flex;align-items:center;gap:8px}
+  h3{gap:4px}
+  h2{gap:12px}
+  .title{justify-content:space-between}
+  .icon-field,small,p,label{color:var(--muted);font-size:13px;font-weight:400}
+  button{border:none;background:none;cursor:pointer;padding:0;justify-content:center;border-radius:7px;min-height:34px}
+  button:hover{background:var(--card-hover)}
+  .blue{color:var(--accent);font-weight:600;font-size:14px}
+  .blue:hover{background:var(--accent-soft)}
+  .plus{border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);background:var(--accent-soft);padding:0 12px;min-height:36px}
+  .mark{color:var(--accent);width:36px;height:36px;background:var(--accent-soft);border-radius:8px;justify-content:center;flex:none}
+  .mark .i{width:20px;height:20px;stroke-width:1.8}
+  .line{border-top:1px solid var(--line);margin-top:19px;padding-top:16px}
+  .grid{display:grid;grid-template-columns:1fr 1.15fr;gap:12px;margin:9px 0}
+  input,select,.field{display:flex;width:100%;border-radius:7px;min-width:0;font:inherit;color:var(--text);font-size:14px;border:1px solid var(--line-strong);background:var(--card);padding:7px 10px;height:39px;margin-top:5px}
+  label{display:block;min-width:0}
+  select{cursor:pointer;padding-right:6px}
+  .addskill{justify-content:flex-start;padding:0 6px;margin:5px 0 0 -5px}
+  .skillrow{border-bottom:1px solid var(--line);min-height:42px}
+  .square{width:34px;color:var(--muted)}
+  .danger:hover{color:var(--card-rejected)}
+  .skillrow .square{margin-left:auto}
+  .run{display:flex;gap:9px;align-items:center;margin:10px 0 12px;cursor:pointer;color:var(--text);font-size:14px}
+  input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+  .agentrow{border-top:1px solid var(--line);border-radius:0;justify-content:flex-start;text-align:left;width:100%;padding:11px 1px;gap:12px}
+  .agentrow strong{display:block;font-weight:600;font-size:14px}
+  .agentrow small{display:block;margin-top:2px}
+  .agentrow>.i{margin-left:auto;color:var(--muted)}
+  .back{font-size:13px;color:var(--accent);margin-bottom:10px}
+  .name{grid-template-columns:64px 1fr;margin:18px 0 14px}
+  .field{gap:7px;justify-content:center;color:var(--accent)}
+  .field .i{width:19px;height:19px}
+  .iconlist{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:0 0 10px}
+  .iconlist button{border:1px solid var(--line);height:40px}
+  .iconlist button[aria-pressed=true]{color:var(--accent);background:var(--accent-soft)}
+  .controls{border-top:1px solid var(--line);margin-top:22px;padding-top:16px;justify-content:flex-end;gap:12px}
+  .controls button{padding:0 13px;min-height:38px}
+  .controls .danger{padding:0;color:var(--card-rejected);margin-right:auto}
+  .primary{background:var(--accent);color:var(--bg);font-weight:600}
+  .primary:hover{background:color-mix(in srgb,var(--accent),white 16%)}
+  button:disabled{opacity:.5;pointer-events:none}
+  .pick{margin-top:8px}
+  .pick input{margin:0;flex:1}
+  .pick .opt{width:100%;padding:8px 6px;justify-content:flex-start;border-bottom:1px solid var(--line);border-radius:0}
+  .pick .opt span{display:grid;text-align:left}
+  .opt>.i:last-child{margin-left:auto;color:var(--accent)}
+  .opt small{font-size:12px}
+  .results{max-height:215px;overflow:auto}
+  [hidden]{display:none!important}
+  .sub{margin-top:8px}
+  p:not(.sub){margin:1px 0 6px}
+  @container (max-width: 325px){.grid:not(.name){grid-template-columns:1fr;gap:10px}
+  .field,input:not([type=checkbox]),select,.square,button{min-height:44px}
+  .controls{gap:5px}
+  .controls button{padding:0 10px}
+  .agentrow strong{font-size:15px}
+  .agentrow small{font-size:13px}
+  .line{margin-top:16px;padding-top:14px}}
+  .pick .blue{padding:0 6px}
+  .confirm{border-top:1px solid var(--line);margin-top:20px;padding-top:18px}
+  .confirm .controls{border:none;margin-top:8px;padding:0}
+  .confirm .danger{margin:0;padding:0 10px;background:var(--card)}
+  @container (max-width: 325px){.plus,.controls button,.run{min-height:44px}
+  .iconlist button{height:44px}}
+}
+.be-title .agent-step-icon {display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-right:12px;width:36px;height:36px;border-radius:8px;color:var(--accent);background:var(--accent-soft)}
+.be-title .agent-step-icon svg.i {width:20px;height:20px}
+#monitor-body .be-inspector .be-title h2:has(.agent-step-icon) {font:600 21px/1.45 "Segoe UI Variable Text","Segoe UI",-apple-system,"Liberation Sans",sans-serif;letter-spacing:-.4px}
+.be-selection:has(.agent-step-icon) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  row-gap:10px;
+  .be-crumbs {margin:0}
+  .be-title {display:contents}
+  .be-order {grid-row:1;grid-column:2}
+  h2 {display:flex;align-items:center;grid-column:1/-1;margin-bottom:20px}
+  .agent-step-icon {flex:none}
+  h2 small {margin-left:auto;font-size:13px;font-weight:500;letter-spacing:normal;background:var(--card);border-radius:5px;padding:0 7px}
+}

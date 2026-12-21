@@ -134,22 +134,22 @@ internal sealed partial class LiveChecks
         await Expect(Find("#be-canvas .be-step.be-sel")).ToHaveAttributeAsync("data-sel", "step:review");
         await Click("#be-form .be-agent-options > summary");
         const string member = "#be-form .be-card";
-        await Expect(EditorField("Skill", member)).ToHaveValueAsync("review/security-review");
-        await Expect(EditorField("Name", member)).ToHaveValueAsync("Security reviewer");
         await Expect(EditorField("Access", member)).ToHaveValueAsync("read-only");
-        await Expect(Find("#be-form")).Not.ToContainTextAsync("Effort");
-        await Expect(Find("#be-form")).Not.ToContainTextAsync("Default effort");
-        await Expect(Find("#be-form")).Not.ToContainTextAsync("CLI default");
-        var models = EditorField("Models", member);
+        await Find("#be-form .agentrow").First.ClickAsync();
+        var agent = Find("#be-form .be-agents");
+        await Expect(agent.GetByLabel("Primary skill")).ToHaveValueAsync("review/security-review");
+        await Expect(agent.GetByLabel("Agent name")).ToHaveValueAsync("Security reviewer");
+        await Expect(agent).Not.ToContainTextAsync("Effort");
+        var models = agent.GetByLabel("Model", new() { Exact = true });
         await Expect(models).ToHaveValueAsync("");
-        await Expect(models).ToHaveAttributeAsync("placeholder", "inherit (the job’s model)");
-        await Expect(EditorField("Harness", member)).ToHaveValueAsync("");
-        await models.FillAsync("first-review-model, backup-review-model");
+        await Expect(agent.GetByLabel("Harness", new() { Exact = true })).ToHaveValueAsync("");
+        await models.SelectOptionAsync("automatic");
+        await Click("#be-form [data-do=save]");
         await Expect(Find("#be-status")).ToContainTextAsync("ready to publish", new() { Timeout = 30_000 });
         await Layout("the Review editor with five skill assignments");
         await Click("[data-view=yaml]");
         await Expect(yaml).ToHaveAttributeAsync("data-path", "./steps/review.yaml");
-        await Expect(Find("#be-code-text")).ToHaveValueAsync(new Regex("backup-review-model"));
+        await Expect(Find("#be-code-text")).ToHaveValueAsync(new Regex("models: .*automatic"));
         await Click("[data-view=board]");
     }
 
@@ -208,7 +208,7 @@ internal sealed partial class LiveChecks
     private async Task CheckDraftSimulationAsync()
     {
         await Click("[data-sel='step:spec']");
-        await Expect(Find("#be-inspector h2 small")).ToHaveTextAsync("step");
+        await Expect(Find("#be-inspector h2 small")).ToHaveTextAsync("Step");
         await Expect(Find("#drawer")).ToHaveJSPropertyAsync("hidden", true);
         var testCardLane = Find("#be-canvas .lane").Filter(new() { Has = Find(".be-test-card") });
         Task Act(string label) => Find("#be-test").GetByRole(AriaRole.Button, new() { Name = label, Exact = true }).ClickAsync();

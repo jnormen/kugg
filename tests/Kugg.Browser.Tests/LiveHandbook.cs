@@ -79,6 +79,8 @@ internal sealed partial class LiveChecks
         await Click("#flow-details li details summary");
         await Expect(Find("#flow-details li details[open] pre").First).ToContainTextAsync("name:");
         await Find("#flow-details button").Filter(new() { HasTextRegex = new Regex("^CHANGES") }).First.ClickAsync();
+        await Expect(Find("#flow-graph [aria-pressed=true]")).ToHaveAttributeAsync("aria-label", "Review decision");
+        await Find("#flow-details button").Filter(new() { HasTextRegex = new Regex("^CHANGES") }).First.ClickAsync();
         await Expect(Find("#flow-graph [aria-pressed=true]")).ToHaveAttributeAsync("aria-label", "Implementation");
     }
 

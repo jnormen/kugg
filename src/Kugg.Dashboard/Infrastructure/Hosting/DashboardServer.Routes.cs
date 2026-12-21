@@ -45,6 +45,8 @@ public sealed partial class DashboardServer
         ["/dashboard-agents.js"] = ("dashboard-agents.js", "text/javascript"),
         ["/dashboard-connections.js"] = ("dashboard-connections.js", "text/javascript"),
         ["/dashboard-triggers.js"] = ("dashboard-triggers.js", "text/javascript"),
+        ["/dashboard-health.js"] = ("dashboard-health.js", "text/javascript"),
+        ["/health.css"] = ("health.css", "text/css"),
         ["/dashboard-runners.js"] = ("dashboard-runners.js", "text/javascript"),
         ["/dashboard-harnesses.js"] = ("dashboard-harnesses.js", "text/javascript"),
         ["/harnesses.css"] = ("harnesses.css", "text/css"),
@@ -60,6 +62,8 @@ public sealed partial class DashboardServer
         ["/dashboard-evaluations.js"] = ("dashboard-evaluations.js", "text/javascript"),
         ["/dashboard-signals.js"] = ("dashboard-signals.js", "text/javascript"),
         ["/route-simulation.js"] = ("route-simulation.js", "text/javascript"),
+        ["/step-agents.css"] = ("step-agents.css", "text/css"),
+        ["/step-agents.js"] = ("step-agents.js", "text/javascript"),
         ["/board-editor.js"] = ("board-editor.js", "text/javascript"),
         ["/dashboard-tab.js"] = ("dashboard-tab.js", "text/javascript"),
     };

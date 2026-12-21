@@ -211,7 +211,9 @@ internal sealed partial class BoardDefinition
             Check(step.AskAfterVisits is null or > 0, $"askAfterVisits must be positive in {path}.");
             Check(step.Execution is "parallel" or "sequential", $"Invalid execution mode in {path}.");
             Check(step.Agents.Count > 0, $"{path} has no work: list at least one member.");
-            Check(step.Models.All(ModelId), $"Invalid model in {path}.");
+            Check(step.Skills.All(SkillCatalog.IsSkillId) && step.Skills.Distinct(StringComparer.Ordinal).Count() == step.Skills.Count,
+                $"Invalid or repeated shared skill in {path}.");
+            Check(ValidModels(step.Models), $"Invalid model in {path}.");
             step.Harness = HarnessId(step.Harness, path);
             step.Effort = SkillProfile.NormalizeEffort(step.Effort);
             Check(step.Routes.Count > 0, $"{path} has no routes.");
@@ -260,7 +262,7 @@ internal sealed partial class BoardDefinition
                     member.Id = SkillCatalog.SplitId(primary).Name;
                 Check(IsId(member.Id), $"Invalid member '{member.Id}' in {path}.");
                 Check(ids.Add(member.Id), $"Repeated member '{member.Id}' in {path}.");
-                Check(member.Models.All(ModelId), $"Invalid model on '{member.Id}' in {path}.");
+                Check(ValidModels(member.Models), $"Invalid model on '{member.Id}' in {path}.");
                 member.Harness = HarnessId(member.Harness, path);
                 member.Effort = SkillProfile.NormalizeEffort(member.Effort);
                 if (member.Action != null)
@@ -279,6 +281,7 @@ internal sealed partial class BoardDefinition
             Check(member.Skills.All(SkillCatalog.IsSkillId), $"Invalid skill on '{member.Id}' in {path}.");
             Check(member.Skills.Distinct(StringComparer.Ordinal).Count() == member.Skills.Count, $"Repeated skill on '{member.Id}' in {path}.");
             member.StepInstructions = step.Instructions;
+            member.SharedSkills = step.Skills;
             if ((member.Skill ?? member.InstructionsSkill()) is { Length: > 0 } primary && resolveSkill != null)
             {
                 var entry = resolveSkill(primary) ?? throw new InvalidDataException($"{folder}: Unknown skill '{primary}' on '{member.Id}' in {path}.");
@@ -293,7 +296,7 @@ internal sealed partial class BoardDefinition
             if (member.Instructions.Length > 0) checkInstructions(member.Instructions);
             if (resolveSkill != null)
             {
-                foreach (var skill in member.Skills)
+                foreach (var skill in member.SharedSkills.Concat(member.Skills))
                     if (resolveSkill(skill) == null)
                         throw new InvalidDataException($"{folder}: Unknown skill '{skill}' on '{member.Id}' in {path}.");
             }
@@ -360,12 +363,18 @@ internal sealed partial class BoardDefinition
 
         private T Read<T>(string path) => Parse<T>(folder, path, read(path));
 
+        private static bool ValidModels(List<string> models)
+        {
+            if (models is ["inherit"]) models.Clear();
+            return models.All(m => ModelId(m) && m != "inherit");
+        }
+
         /// <summary>A harness is named by its ID. `inherit` and no value both inherit; a harness Kugg cannot run
         /// is allowed here, as the job falls back from it with a warning.</summary>
         private string? HarnessId(string? harness, string path)
         {
             if (harness is null || harness == InheritHarness) return null;
-            Check(IsId(harness), $"Invalid harness '{harness}' in {path}.");
+            Check(IsId(harness) && !IsAutomaticModel(harness), $"Invalid harness '{harness}' in {path}.");
             return harness;
         }
 

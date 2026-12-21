@@ -6,58 +6,8 @@ const FactoryRunners = (() => {
     return response.json()
   }
 
-  const role = r => (r.team?'Team':'Personal') + (r.checkouts==null?'':' · '+r.checkouts+(r.checkouts===1?' repository':' repositories'))
-  const recovery = r => r.team || r.recoveryEnabled==null ? '' : ' · Recovery '+(r.recoveryEnabled?'on':'off')
-  const tools = r => r.clis.join(' · ') || (r.active?'Awaiting runner details':'No agent CLI')
-
-  function support(r, clis=r.clis) {
-    return clis.map(id => {
-      const flags = r.measurements?.[id]
-      if (!flags) return ''
-      const names = ['tokens','model','cost','tools','turns','modelBreakdown','usageUpdates','toolOutput'].filter(key => flags[key])
-        .map(key=>key.replace(/[A-Z]/g,c=>' '+c.toLowerCase()))
-      return '<small>'+esc(id)+' can report '+(names.join(', ') || 'no optional measurements')+'</small>'
-    }).join('')
-  }
-
-  function show() {
-    const dialog = document.createElement('dialog')
-    dialog.className = 'skill-editor ws-dialog runner-list'
-    dialog.setAttribute('aria-labelledby', 'runner-title')
-    dialog.innerHTML = '<h2 id="runner-title">Runners</h2><p class="note">Personal and team runners on this server. Online means polling or seen within two minutes. <a href="/guide#recover-unfinished-code" target="_blank" rel="noopener">Set up encrypted recovery ' + actionIcon('external') + '</a></p>'
-      + '<div data-machines>Loading…</div><form method="dialog"><footer><button class="btn" autofocus>Close</button></footer></form>'
-    const list = dialog.querySelector('[data-machines]')
-    let timer
-    async function refresh() {
-      try {
-        const {runners} = await get()
-        setHtml(list, runners.map(r => {
-          const state = !r.online ? 'Offline' : r.active ? 'Running' : r.polling ? 'Polling' : 'Online'
-          return '<section><strong>' + esc(r.name) + '</strong><span class="tag ' + (r.online ? 'good' : 'warn') + '">' + state + '</span>'
-            + '<small>' + role(r) + ' · ' + esc(tools(r)) + recovery(r) + '</small>' + support(r)
-            + '<small>' + r.active + ' active · Last seen ' + since(r.lastSeen) + ' ago</small></section>'
-        }).join('') || '<p>No recent runners. Open Kugg on the machine with your checkout and use <b>server</b> to check its connection.</p>')
-        tick()
-      } catch (error) { setHtml(list, esc(error.message)) }
-      if (dialog.open) timer = setTimeout(refresh, 5000)
-    }
-    dialog.onclose = () => { clearTimeout(timer); dialog.remove() }
-    document.body.append(dialog)
-    dialog.showModal()
-    refresh()
-  }
-
-  function control(controls) {
-    if (DEMO_MODE || !data.runners || controls.querySelector('[data-runners]')) return
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = 'btn'
-    button.dataset.runners = ''
-    button.textContent = 'Runners'
-    button.setAttribute('aria-haspopup','dialog')
-    button.onclick = show
-    controls.prepend(button)
-  }
+  const tools = r => r.clis.map(id=>Object.hasOwn(SOURCE_MARKS,id)?SOURCE_MARKS[id].name:id).join(' · ')
+    || (r.active?'Awaiting runner details':'No agent CLI')
 
   // Signals and the drawer must cross the contact threshold together, even
   // when a missing heartbeat means there is no new board snapshot.
@@ -201,22 +151,23 @@ const FactoryRunners = (() => {
   function leave() { clearTimeout(timer); generation++ }
 
   function queueLines(waiting) {
-    return waiting.slice().sort((a,b)=>ms(a.offered)-ms(b.offered)).map((task,i)=>runLine(task,i+1)).join('')
+    return waiting.slice().sort((a,b)=>ms(a.offered)-ms(b.offered)).map((task,i)=>queuedStep(task,i+1)).join('')
   }
 
-  function runLine(task, waiting) {
+  function queuedStep(task, position) {
     const name=task.agent || task.card
     const detail=task.agent ? 'Agent' : task.board+' / '+task.step
     const target=task.team?'Team':'Personal'
     const match=task.targetBusy?'Waiting for the target branch':task.matching===0?'No matching runner online':'Waiting for a runner to finish other work'
-    return `<div class="rn-task"><div>${icon(task.agent?'bot':'job')}<b>${waiting?waiting+' · ':''}${esc(name)}</b></div>
-      <small>${esc(detail)} · ${esc(task.cli || 'Any CLI')}${waiting?' · '+target:''}</small>
-      ${waiting?`<small>${match} · Queued ${since(task.offered)} ago</small>`:''}</div>`
+    return `<div class="rn-task"><div>${icon(task.agent?'bot':'job')}<b>${position} · ${esc(name)}</b></div>
+      <small>${esc(detail)} · ${esc(task.cli || 'Any CLI')} · ${target}</small>
+      <small>${match} · Queued ${since(task.offered)} ago</small></div>`
   }
 
   function capacity(runners) {
     const online = runners.filter(r=>r.online)
     if (!online.length) return 'No runners online'
+    if (online.some(r=>r.capacity===0)) return ''
     if (online.some(r=>!Number.isFinite(r.capacity))) return 'Capacity unknown'
     const limit=online.reduce((sum,r)=>sum+r.capacity,0)
     return 'Up to '+limit+(limit===1?' step':' steps')+' at once'
@@ -225,83 +176,22 @@ const FactoryRunners = (() => {
   function machines({runners,waiting=[]}) {
     const online=runners.filter(r=>r.online).length
     const active=runners.reduce((n,r)=>n+r.active,0)
+    const summary=capacity(runners)
     return `<div class="ag-stats rn-stats">
       <div>Online<strong>${online}</strong></div><div>Offline<strong>${runners.length-online}</strong></div>
       <div>Running<strong>${active}</strong></div><div>Queued<strong>${waiting.length}</strong></div></div>
       ${waiting.length?`<section class="rn-queue"><h2>Waiting for a runner</h2>${queueLines(waiting)}</section>`:''}
       <section class="ag-list rn-machines">${runners.map(r=>{
-        const state=!r.online?'Offline':r.active?'Running':'Online'
-        return `<article><div><strong>${esc(r.name)}</strong>
-          <small>${role(r)}</small>
-          <small>${esc(tools(r))}${r.skillOpt?' · SkillOpt':''}</small>${support(r)}</div>
-          <div><span class="ag-status ${!r.online?'stopped':r.active?'running':'completed'}">${state}</span>
-            <small>${r.polling?'Polling for work':'Last seen '+since(r.lastSeen)+' ago'}</small>
-            <small>${r.capacity?r.active+' running · Limit '+r.capacity:r.active+' active'}${recovery(r)}</small></div>
-          <div>${r.tasks?.map(t=>runLine(t,false)).join('') || '<small>No active work</small>'}</div></article>`
+        const limit = Number.isFinite(r.capacity) && r.capacity>0 ? ' / '+r.capacity : ''
+        return `<article>
+          <div><strong>${esc(r.name)}</strong><small>${r.team?'Team':'Personal'}</small></div>
+          <div class="rn-tools">${esc(tools(r))}</div>
+          <div class="rn-status"><span class="ag-status ${r.online?'completed':'stopped'}">${r.online?'Online':'Offline'}</span>
+            ${!r.online && r.lastSeen?'<small>Last seen '+since(r.lastSeen)+' ago</small>':''}</div>
+          <div class="rn-load"><strong>${esc(r.active)}${limit}</strong><span> running</span></div>
+        </article>`
       }).join('') || '<div class="ag-empty"><h2>No recent runners</h2><p>Open Kugg on the machine with your CLI or connect a team runner.</p></div>'}</section>
-      <p class="ag-caption">${capacity(runners)}</p>`
-  }
-
-  function health({runners,waiting=[]},message) {
-    const boards=repoSources(), jobs=allJobs(boards)
-    const problems=boards.filter(b=>b.configurationError)
-    const blocked=jobs.filter(inInbox)
-    const runs=jobs.flatMap(e=>e.job.steps||[]).filter(s=>!isToolRun(s) && s.tool)
-    const first=new Set()
-    for(const {job} of jobs) {
-      const seen=new Set()
-      for(const run of job.steps||[]) {
-        if(seen.has(run.tool)) continue
-        seen.add(run.tool)
-        first.add(run)
-      }
-    }
-    function startup(records) {
-      const timed=records.filter(r=>Number.isFinite(r.firstActivityMs) && r.firstActivityMs>=0)
-      if(!timed.length) return ''
-      const sample=rows=>rows.length?Math.round(median(rows.map(r=>r.firstActivityMs).sort((a,b)=>a-b)))+' ms ('+rows.length+')':'—'
-      return '<small>Median to first activity · first attempt '+sample(timed.filter(r=>first.has(r)))+
-        ' · later attempts '+sample(timed.filter(r=>!first.has(r)))+'</small>'
-    }
-    const online=runners.filter(r=>r.online)
-    const tools=new Set(online.flatMap(r=>r.clis))
-    const running=runners.reduce((n,r)=>n+r.active,0)
-    const unmatched=waiting.filter(task=>task.matching===0 && !task.targetBusy)
-    const latestRuns=runs.filter(s=>tools.has(s.tool))
-      .filter(s=>Number.isFinite(ms(s.started))).sort((a,b)=>ms(b.started)-ms(a.started))
-    const row=(state,name,reading,link,label,detail='')=>
-      '<tr><td><span class="health-dot '+state+'" aria-hidden="true"></span>'+name+'</td><td>'+reading+detail+'</td>'+
-      '<td><a href="#view-'+link+'" aria-label="Open '+label+'">Open</a></td></tr>'
-    const toolRows=[...tools].sort().map(id=>{
-      const machines=online.filter(r=>r.clis.includes(id))
-      const records=runs.filter(s=>s.tool===id)
-      const latest=latestRuns.find(s=>s.tool===id)
-      const warning=latest?.connectionFailed?'Latest attempt failed to connect':
-        latest?.modelRejected?'Latest attempt could not use the requested model':''
-      const choices=[...new Set(records.map(s=>[
-        s.requestedModel?'Requested '+s.requestedModel:s.modelSource?'':'Request unknown',s.modelSource&&modelReason(s),
-        s.models?.length?'Reported '+s.models.join(', '):'Model not reported'
-      ].filter(Boolean).join(' · ')))]
-      return row(warning?'warn':'ok',esc(id),
-        esc(warning?warning+' · '+ago(latest.started)+' ago':machines.map(r=>r.name).join(', ')),'harnesses','Harnesses',
-        '<details data-tool="'+esc(id)+'"><summary>Models and timing</summary>'+
-        machines.map(r=>support(r,[id])).join('')+
-        '<small>'+esc(choices.join(' / ') || 'No runs yet')+'</small>'+startup(records)+'</details>')
-    }).join('')
-    const queue=waiting.length?'<details><summary>Queue</summary>'+queueLines(waiting)+'</details>':''
-    const runnerRow=message?row('stop','Runners',esc(message),'runners','Runners'):
-      !online.length?row('stop','Runners','None online · run <code>kugg start</code>','runners','Runners'):
-      row(unmatched.length?'warn':'ok','Runners',online.length+' online · '+running+' running · '+waiting.length+' queued'+
-        (unmatched.length?' · '+unmatched.length+' without a matching runner':''),'runners','Runners','<small>'+esc(capacity(runners))+'</small>'+queue)
-    const boardRows=problems.map(b=>row('stop',esc(b.workspaceName),esc(b.configurationError),'workspaces','Boards')).join('') ||
-      row(boards.length?'ok':'warn','Boards',boards.length?boards.length+(boards.length===1?' board':' boards'):'No boards yet','workspaces','Boards')
-    return '<table class="health-checks"><thead><tr><th>Check</th><th>Status</th><th><span class="sr">Open</span></th></tr></thead><tbody>'+
-      row(blocked.length?'warn':'ok','Inbox',blocked.length?(blocked.length===1?'1 job needs you':blocked.length+' jobs need you'):'Nothing waiting for you','inbox','Inbox')+
-      runnerRow+
-      (toolRows || row(message?'idle':'stop','Agent tools',message?'Unknown':'No online runner reports an agent CLI','harnesses','Harnesses'))+
-      boardRows+
-      '<tr><td><span class="health-dot idle" aria-hidden="true"></span>Connections</td><td data-projects>—</td><td><a href="#view-connections" aria-label="Open Connections">Open</a></td></tr>'+
-      '</tbody></table>'
+      ${summary?`<p class="ag-caption">${summary}</p>`:''}`
   }
 
   function render(diagnostics=false) {
@@ -309,39 +199,34 @@ const FactoryRunners = (() => {
     if ($('rn-list')) return
     $('monitor-controls').replaceChildren()
     const host=$('monitor-body')
-    if(DEMO_MODE) { host.innerHTML=diagnostics?health({runners:[]},'Demo · no live runners'):'<p class="lane-empty">Connect to a Kugg server to see live runners.</p>';return }
     host.innerHTML='<div id="rn-list">Checking runners…</div>'
     const list=$('rn-list'), ticket=++generation
-    let integrations=''
-    function showProjects() {
-      const target=list.querySelector('[data-projects]')
-      if(target && ticket===generation && list.isConnected) setHtml(target,integrations)
+    const health = diagnostics ? FactoryHealth.mount(list) : null
+    if (DEMO_MODE) {
+      if (health) health(null, 'Demo · no live runners')
+      else list.innerHTML='<p class="lane-empty">Connect to a Kugg server to see live runners.</p>'
+      return
     }
-    if(diagnostics) FactoryConnections.post('list').then(({connections})=>{
-      integrations=connections.map(({definition:{spec}})=>esc(spec.name)+' · '+esc(FactoryConnections.providerName(spec.provider))).join('<br>') || 'None configured'
-    }).catch(()=>{integrations='Unavailable'}).finally(showProjects)
     async function refresh() {
       if(ticket!==generation || !list.isConnected) return
       if(!document.hidden) {
         try {
           const status=await get('?workspace='+encodeURIComponent(activeWorkspace))
           if(ticket!==generation || !list.isConnected) return
-          const expanded=new Set([...list.querySelectorAll('details[open]')].map(el=>el.dataset.tool))
-          setHtml(list,diagnostics?health(status):machines(status))
-          for(const el of list.querySelectorAll('details[data-tool]')) el.open=expanded.has(el.dataset.tool)
+          if (health) health(status)
+          else setHtml(list,machines(status))
           tick()
         } catch(error) {
           if(ticket!==generation || !list.isConnected) return
-          if(diagnostics) setHtml(list,health({runners:[]},error.message))
-          else list.textContent=error.message
+          if (health) health(null,error.message)
+          else setHtml(list,esc(error.message))
         }
-        if(diagnostics) showProjects()
       }
       timer=setTimeout(refresh,5000)
     }
     refresh()
   }
 
-  return {get, capacity, control, updateCard, contactDeadline, offer, cliButton, showCommand, render, leave}
+  return {get, capacity, updateCard, contactDeadline, offer, cliButton, showCommand, render, leave}
 })()
 

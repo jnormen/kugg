@@ -18,8 +18,8 @@ internal sealed record MemberHarness(string Cli, string? Fallback)
         : AgentCli.Supported.Contains(pinned) && available(pinned) ? new(pinned, null)
         : new(jobHarness, $"{pinned} is not set up in Harnesses");
 
-    /// <summary>Pinned models first (member, then step); else the job's model on the job's harness and
-    /// Automatic on any other. A harness that lists its models drops the ones it does not offer, and
+    /// <summary>Pinned models first (member, then step); else inherit the job's model when supported.
+    /// A harness that lists its models drops the ones it does not offer, and
     /// runs Automatic when none is left. The owner's answer to a model question is always tried first.</summary>
     internal static ModelPlan Plan(StepDefinition step, StepMember member, string harness, string? jobHarness, string? jobModel,
         string? chosen, IReadOnlyList<string>? offered, string? harnessFallback)
@@ -29,7 +29,7 @@ internal sealed record MemberHarness(string Cli, string? Fallback)
         if (harnessFallback != null) (models, source) = ([BoardDefinition.AutomaticModel], "automatic: " + harnessFallback);
         else if (member.Models.Count > 0) (models, source) = ([.. member.Models], "member");
         else if (step.Models.Count > 0) (models, source) = ([.. step.Models], "step");
-        else if (jobHarness == null || harness == jobHarness) (models, source) = ([jobModel], "card");
+        else if (jobHarness == null || harness == jobHarness || offered is { Count: > 0 }) (models, source) = ([jobModel], "card");
         else (models, source) = ([BoardDefinition.AutomaticModel], $"automatic: the job's model is for {AgentCli.Label(jobHarness)}");
         if (offered is { Count: > 0 } && harnessFallback == null)
         {

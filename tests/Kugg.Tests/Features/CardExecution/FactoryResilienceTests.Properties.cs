@@ -43,6 +43,8 @@ public sealed partial class FactoryResilienceTests
                 var card = new Card { Id = "001", Title = "Check", Base = "main", Branch = "topic", Stage = step.Id, Workflow = new() };
                 Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), step, decision);
                 var saved = JsonSerializer.SerializeToElement(card, BoardJson.Options).Deserialize<Card>(BoardJson.Options)!;
+                Assert.Equal("review-decision", saved.Stage);
+                Workflow.FollowRoute(saved, new(board, board.Board.Id, new HashSet<string>()), board.Steps[saved.Stage], decision);
                 var destination = highest switch { 0 => "docs", 1 => "build", _ => Stage.NeedsHuman };
                 Assert.True(saved.Stage == destination && decision.Outcome == outcomes[highest],
                     $"Seed {seed}, votes {votes}: expected {destination}, got {decision.Outcome} -> {saved.Stage}");

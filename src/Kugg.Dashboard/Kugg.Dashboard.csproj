@@ -40,6 +40,8 @@
     <EmbeddedResource Include="Features\Agents\dashboard-agents.js" LogicalName="Kugg.Dashboard.dashboard-agents.js" />
     <EmbeddedResource Include="Features\Connections\dashboard-connections.js" LogicalName="Kugg.Dashboard.dashboard-connections.js" />
     <EmbeddedResource Include="Features\Boards\dashboard-triggers.js" LogicalName="Kugg.Dashboard.dashboard-triggers.js" />
+    <EmbeddedResource Include="Features\Runners\dashboard-health.js" LogicalName="Kugg.Dashboard.dashboard-health.js" />
+    <EmbeddedResource Include="Features\Runners\health.css" LogicalName="Kugg.Dashboard.health.css" />
     <EmbeddedResource Include="Features\Runners\dashboard-runners.js" LogicalName="Kugg.Dashboard.dashboard-runners.js" />
     <EmbeddedResource Include="Features\Connections\connections.css" LogicalName="Kugg.Dashboard.connections.css" />
     <EmbeddedResource Include="Features\Harnesses\dashboard-harnesses.js" LogicalName="Kugg.Dashboard.dashboard-harnesses.js" />
@@ -51,6 +53,8 @@
     <EmbeddedResource Include="Features\Skills\library.css" LogicalName="Kugg.Dashboard.library.css" />
     <EmbeddedResource Include="Infrastructure\Web\dashboard-signals.js" LogicalName="Kugg.Dashboard.dashboard-signals.js" />
     <EmbeddedResource Include="Features\Boards\route-simulation.js" LogicalName="Kugg.Dashboard.route-simulation.js" />
+    <EmbeddedResource Include="Features\Boards\step-agents.css" LogicalName="Kugg.Dashboard.step-agents.css" />
+    <EmbeddedResource Include="Features\Boards\step-agents.js" LogicalName="Kugg.Dashboard.step-agents.js" />
     <EmbeddedResource Include="Features\Boards\board-editor.js" LogicalName="Kugg.Dashboard.board-editor.js" />
     <EmbeddedResource Include="Infrastructure\Web\dashboard-tab.js" LogicalName="Kugg.Dashboard.dashboard-tab.js" />
     <EmbeddedResource Include="Infrastructure\Web\icons.html" LogicalName="Kugg.Dashboard.icons.html" />

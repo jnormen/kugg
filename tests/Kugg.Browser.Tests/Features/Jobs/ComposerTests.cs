@@ -4,11 +4,27 @@ namespace Kugg.Browser.Tests.Features.Jobs;
 
 public sealed class ComposerTests(BrowserFixture browser)
 {
+    [Fact]
+    public async Task HomeListsTheModelsFromTheFirstRunnerReportsWithoutStartingAJob()
+    {
+        await using var workspace = await WorkflowWorkspace.CreateAsync(alreadyLinked: true);
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-overview");
+        var sut = page.Locator("#composer");
+
+        foreach (var (cli, model) in new[] { ("claude", "opus"), ("codex", "fixture-code"), ("copilot", "fixture-copilot") })
+        {
+            await sut.Locator($"[data-clis] [data-value={cli}]").ClickAsync(new() { Timeout = 8000 });
+            await Expect(sut.Locator($"[name=model] option[value='{model}']")).ToHaveCountAsync(1);
+        }
+    }
+
     [Theory]
     [InlineData(1440, "#view-overview")]
     [InlineData(1440, "#view-jobs")]
     [InlineData(390, "#view-overview")]
-    public async Task Composer_ShowsABoundedWritingSurfaceWithBoardAndPrimaryAction(int width, string view)
+    public async Task Composer_ShowsABoundedWritingSurfaceWithOnlyRelevantControls(int width, string view)
     {
         // Arrange
         await using var context = await browser.NewContextAsync(width);
@@ -34,14 +50,96 @@ public sealed class ComposerTests(BrowserFixture browser)
         Assert.Equal(1, surface[2]);
         await Expect(form.Locator("#job-request")).ToBeFocusedAsync();
         await Expect(form.Locator("#job-request")).ToHaveAttributeAsync("placeholder", new System.Text.RegularExpressions.Regex("Describe a change"));
-        await Expect(box.Locator("select[name=board]")).ToBeVisibleAsync();
+        await Expect(box.Locator("select[name=board]")).ToBeHiddenAsync();
+        await Expect(form.Locator(".composer-manage")).ToHaveCountAsync(0);
+        await Expect(form.Locator("[name=board]")).Not.ToHaveValueAsync("");
         await Expect(box.Locator("button[type=submit].primary")).ToBeVisibleAsync();
         await Expect(box.Locator("button[type=submit]")).ToHaveAttributeAsync("title", new System.Text.RegularExpressions.Regex("Enter"));
         await Expect(form.Locator("#job-auto")).ToBeHiddenAsync();
-        await form.Locator("#job-options").ClickAsync();
-        await Expect(form.Locator("#job-auto")).ToBeVisibleAsync();
-        await Expect(form.Locator("#job-reference")).ToBeVisibleAsync();
+        if (view == "#view-jobs")
+        {
+            await form.Locator("#job-options").ClickAsync();
+            await Expect(form.Locator("#job-auto")).ToBeVisibleAsync();
+            await Expect(form.Locator("#job-reference")).ToBeVisibleAsync();
+        }
+        else
+        {
+            await Expect(form.Locator("#job-options")).ToBeHiddenAsync();
+            await Expect(form.Locator("#job-reference")).ToBeHiddenAsync();
+        }
         await BrowserLayout.CheckAsync(page, "composer " + view);
+    }
+
+    [Theory]
+    [InlineData(390)]
+    [InlineData(1440)]
+    public async Task HomeRefreshesLateModelReportsWithoutResettingTheRequestOrHarness(int width)
+    {
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        var ready = false;
+        await page.RouteAsync("**/api/boards*", async route =>
+        {
+            var response = await route.FetchAsync();
+            var data = System.Text.Json.Nodes.JsonNode.Parse(await response.TextAsync())!;
+            var board = data["repos"]!.AsArray().First(r => (string?)r!["teamId"] == "demo-workspace")!;
+            board["repositories"] = System.Text.Json.JsonSerializer.SerializeToNode(new[]
+            {
+                new { name = "acme/api", identity = "api" }, new { name = "acme/storefront", identity = "store" }
+            });
+            await route.FulfillAsync(new() { ContentType = "application/json", Body = data.ToJsonString() });
+        });
+        await page.RouteAsync("**/api/agents?*", r => r.FulfillAsync(new() { Json = new {
+            personal = new[] { new { name = "Desk", clis = new[] { "claude", "codex", "copilot" } } } } }));
+        await page.RouteAsync("**/api/harnesses", r => r.FulfillAsync(new() { Json = new { harnesses = new[] {
+            new { id = "claude", label = "Claude Code", added = true, models = ready ? new[] { "automatic", "opus", "sonnet" } : new[] { "automatic" } },
+            new { id = "codex", label = "Codex", added = true, models = new[] { "automatic", "code-model" } },
+            new { id = "copilot", label = "GitHub Copilot", added = true, models = new[] { "automatic", "other-model" } }
+        } } }));
+        await page.GotoAsync("/?workspace=demo-workspace#view-overview");
+        var sut = page.Locator("#composer");
+        var model = sut.Locator("select[name=model]");
+        await sut.Locator("[data-value=claude]").ClickAsync();
+        await Expect(model.Locator("option")).ToHaveCountAsync(1);
+        await sut.Locator("[data-repos] [data-value=api]").ClickAsync();
+        await sut.Locator("textarea").FillAsync("Keep this draft");
+        ready = true;
+
+        await Expect(model.Locator("option")).ToHaveTextAsync(["Default model", "opus", "sonnet"]);
+        await model.SelectOptionAsync("sonnet");
+        await Expect(sut.Locator("textarea")).ToHaveValueAsync("Keep this draft");
+        await Expect(sut.Locator("[name=tool]")).ToHaveValueAsync("claude");
+        await Expect(sut.Locator("[name=repository]")).ToHaveValueAsync("api");
+        await sut.Locator("[data-value=codex]").ClickAsync();
+        await Expect(model.Locator("option")).ToHaveTextAsync(["Default model", "code-model"]);
+        await Expect(model).ToHaveValueAsync("");
+        await BrowserLayout.CheckAsync(page, "Home with models");
+    }
+
+    [Fact]
+    public async Task HomeRequiresAnExplicitDestinationWhenTwoBoardsAcceptJobs()
+    {
+        await using var context = await browser.NewContextAsync(390);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/?workspace=demo-workspace#view-overview");
+        var sut = page.Locator("#composer");
+        await Expect(sut.Locator("[name=board]")).Not.ToHaveValueAsync("");
+        await page.EvaluateAsync("""
+            () => {
+              const first = repoSources().find(takesDashboardCards)
+              data.repos.push({...first,id:'other',workspaceName:'Other team',workspaceId:'other'})
+              $('composer').elements.board.value=''
+              offerBoards()
+            }
+            """);
+
+        await Expect(sut.Locator("[type=submit]")).ToBeDisabledAsync();
+        await Expect(sut.Locator("select[name=board]")).ToBeHiddenAsync();
+        await sut.GetByRole(AriaRole.Button, new() { Name = "Other team" }).ClickAsync();
+
+        await Expect(sut.Locator("[name=board]")).ToHaveValueAsync("other");
+        await Expect(sut.Locator("[type=submit]")).ToBeEnabledAsync();
+        await BrowserLayout.CheckAsync(page, "Multiple receiving boards");
     }
 
     [Fact]
@@ -62,7 +160,7 @@ public sealed class ComposerTests(BrowserFixture browser)
         var request = form.Locator("#job-request");
         await Expect(form.Locator("select[name=board]")).ToBeEnabledAsync();
         if (await form.Locator("select[name=board]").InputValueAsync() == "")
-            await form.Locator("select[name=board]").SelectOptionAsync(new SelectOptionValue { Index = 1 });
+            await form.Locator("[data-boards] button").First.ClickAsync();
         var text = "Show the build version on the health page.\n" + new string('x', 3000);
 
         // Act
@@ -104,13 +202,16 @@ public sealed class ComposerTests(BrowserFixture browser)
         var board = sut.Locator("select[name=board]");
         await Expect(board).ToBeEnabledAsync();
         if (await board.InputValueAsync() == "")
-            await board.SelectOptionAsync(new SelectOptionValue { Index = 1 });
+            await sut.Locator("[data-boards] button").First.ClickAsync();
         var chips = sut.Locator("[data-clis] .chip");
         var starters = sut.Locator("[data-starters]");
         var request = sut.Locator("#job-request");
         await Expect(chips).ToHaveTextAsync(["Claude Code", "local-tool"]);
         await Expect(sut.Locator("[data-model]")).ToBeHiddenAsync();
         await Expect(starters).ToBeVisibleAsync();
+        await Expect(starters).ToContainTextAsync("Fix a bug");
+        await Expect(starters).ToContainTextAsync("Build a feature");
+        Assert.True(await starters.Locator("button").First.EvaluateAsync<bool>("el => el.offsetHeight >= 40"));
 
         // Act
         await chips.First.ClickAsync();

@@ -36,7 +36,7 @@ internal static class BoardTemplate
         {
             // Share the card contracts and state columns, leaving specialist steps in their own edition.
             if (path.StartsWith("card-types/", StringComparison.Ordinal) ||
-                path is "presentation.md" or "instructions.md" or "step-reference.yaml" or "columns/needs-you.yaml" or "columns/done.yaml")
+                path is "instructions/review-health.md" or "instructions/review.md" or "presentation.md" or "instructions.md" or "step-reference.yaml" or "columns/needs-you.yaml" or "columns/done.yaml")
                 github.TryAdd(path, text);
             // Design cards share type names and titles, without the delivery board's
             // specification fields, instructions or implementation steps.

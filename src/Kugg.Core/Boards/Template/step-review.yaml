@@ -39,6 +39,31 @@ spec:
       instructions: ./instructions/review-health.md
       access: read-only
   routes:
+    - outcome: ASK
+      when: Include the blocking question and all known findings for the decision.
+      to: review-decision
+    - outcome: CHANGES
+      when: There is a finding the builder can fix, or the repository Code Health score is below 10/10.
+      to: review-decision
+    - outcome: PASS
+      when: There is nothing to fix in your area.
+      to: review-decision
+---
+kind: Step
+board: dark-factory
+id: review-decision
+spec:
+  id: review-decision
+  name: Review decision
+  retainBranch: false
+  inputs: [review]
+  agents:
+    - id: summary
+      name: Review decision
+      icon: review
+      instructions: ./instructions/review-decision.md
+      access: read-only
+  routes:
     - outcome: CHANGES
       measurement: { result: failed, rework: true }
       when: There is a finding the builder can fix, or the repository Code Health score is below 10/10.

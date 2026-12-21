@@ -7,9 +7,11 @@
 <link rel="icon" href="/kugg-mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/dashboard.css">
+<link rel="stylesheet" href="/step-agents.css">
 <link rel="stylesheet" href="/agents.css">
 <link rel="stylesheet" href="/connections.css">
 <link rel="stylesheet" href="/harnesses.css">
+<link rel="stylesheet" href="/health.css">
 <link rel="stylesheet" href="/library.css">
 <link rel="stylesheet" href="/card-files.css">
 </head>
@@ -137,7 +139,7 @@
     </nav>
     <div class="monitor-heading"><div><small id="monitor-scope"></small><h1 id="monitor-title" tabindex="-1"></h1></div><div id="monitor-controls"></div></div>
     <form class="composer" id="composer" aria-label="New job" hidden>
-      <div class="composer-greeting"><p data-greeting></p><p>What should we work on?</p></div>
+      <div class="composer-greeting"><p data-greeting></p></div>
       <div class="composer-box">
         <label for="job-request" class="sr">Describe the change</label>
         <textarea id="job-request" name="request" rows="3" required placeholder="Describe a change and how you will know it works…"></textarea>
@@ -150,12 +152,13 @@
           <div class="composer-chips" data-clis role="group" aria-label="Start with"></div>
           <input type="hidden" name="tool" value="">
           <label class="composer-field" data-model hidden><span class="sr">Model</span><select name="model"></select></label>
-          <label class="composer-field"><span class="sr">Board</span><select name="board" required></select></label>
+          <label class="composer-field" data-board hidden>Board<select name="board"></select></label>
           <button id="job-options" class="btn quiet" type="button" aria-expanded="false" aria-controls="job-reference job-auto auto-note"><i data-action-icon="tune"></i>Options</button>
           <button type="submit" class="btn primary composer-send" title="Ctrl + Enter"></button>
         </div>
       </div>
-      <div class="composer-repos" data-repos hidden><span>Repository</span><div class="composer-chips" role="group" aria-label="Repository"></div><a class="composer-manage" href="#view-workspaces">Manage</a></div>
+      <div class="composer-repos" data-boards hidden><span>Board</span><div class="composer-chips" role="group" aria-label="Board"></div></div>
+      <div class="composer-repos" data-repos hidden><span>Repository</span><div class="composer-chips" role="group" aria-label="Repository"></div></div>
       <input type="hidden" name="repository" value="">
       <div class="composer-starters" data-starters role="group" aria-label="Start from" hidden></div>
       <div class="composer-foot"><span role="status"></span></div>
@@ -257,8 +260,8 @@
       window.HTMLDialogElement && typeof HTMLDialogElement.prototype.showModal === 'function' &&
       typeof Element.prototype.replaceChildren === 'function' && window.CSS && typeof CSS.escape === 'function') {
     document.body.replaceChild(shell.content, statusMessage)
-    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-diff.js', '/dashboard-board.js', '/dashboard-evaluations.js', '/dashboard-files.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-harnesses.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
-      '/route-simulation.js', '/board-editor.js', '/dashboard-agents.js', '/signalr.min.js', '/dashboard.js']
+    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-diff.js', '/dashboard-board.js', '/dashboard-evaluations.js', '/dashboard-files.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-health.js', '/dashboard-harnesses.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
+      '/route-simulation.js', '/step-agents.js', '/board-editor.js', '/dashboard-agents.js', '/signalr.min.js', '/dashboard.js']
     scripts.forEach(function (src) {
       var script = document.createElement('script')
       script.async = false

@@ -40,13 +40,14 @@ public sealed class GitHubFactoryTests : IDisposable
     }
 
     [Fact]
-    public void OneBuilderAndOneIndependentReviewPerRevisionEvenWithFrontendAndRework()
+    public void ParallelReportsFeedOneIndependentDecisionPerRevisionEvenWithFrontendAndRework()
     {
         File.WriteAllText(Path.Combine(_repo, "package.json"), """{ "dependencies": { "react": "19.0.0" } }""");
         BoardInstaller.Create(_repo, "orchard", "github-factory");
         var board = BoardDefinition.Load(BoardFolders.DirectoryFor(_repo, "orchard"));
         TestBoards.AssertDeliveryFlow(board, watch: true);
         var steps = board.Steps;
+        Assert.Contains("ASK", steps["specialists"].Routes.Select(r => r.Outcome));
         Assert.Equal("origin", steps["build"].Publication);
         Assert.Equal("github-open-checked-change", steps["pr"].Agents.Single().Action);
         var unknown = steps["pr"].Routes.Single(r => r.Outcome == "UNKNOWN");
@@ -65,9 +66,9 @@ public sealed class GitHubFactoryTests : IDisposable
             Assert.Equal(id, card.Stage);
             var step = steps[id];
             Assert.False(step.Disabled);
-            var member = step.Agents.Single();
-            if (member.Action == null) calls++;
-            var decision = Workflow.Decide(step, [new MemberReport(member.Id, outcome, "Evidence")]);
+            calls += step.Agents.Count(member => member.Action == null);
+            var decision = Workflow.Decide(step, step.Agents.Select(member =>
+                new MemberReport(member.Id, outcome, "Evidence")).ToList());
             Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), step, decision);
         }
         Follow("spec", "READY_TO_BUILD");
@@ -90,12 +91,14 @@ public sealed class GitHubFactoryTests : IDisposable
             Assert.True(card.Progress.NotBefore > DateTimeOffset.UtcNow);
             Follow("pr", "PASSED");
             Assert.Null(card.Progress.NotBefore);
+            Follow("specialists", verdict);
             if (verdict == "PASS")
             {
                 Follow("review", "CI_PENDING");
                 Assert.True(card.Progress.NotBefore > DateTimeOffset.UtcNow);
                 Follow("pr", "PENDING");
                 Follow("pr", "PASSED");
+                Follow("specialists", "PASS");
             }
             Follow("review", verdict);
             if (verdict == "CHANGES") ResumeBuild();
@@ -115,6 +118,6 @@ public sealed class GitHubFactoryTests : IDisposable
         }
         Follow("watch", "PASSED");
         Assert.Equal("merged", card.Stage);
-        Assert.Equal(9, calls);
+        Assert.Equal(24, calls);
     }
 }

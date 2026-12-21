@@ -44,6 +44,8 @@ marker:                          # Optional. Customize this step on the card pro
   label: <text>                  # Required with marker. Adjacent matching markers in one column share a position.
   icon: <string>                 # Optional. Icon name or emoji. Defaults to the column icon.
 
+harness: <inherit | harness-id>  # Optional. Defaults to the job's harness.
+skills: [<skill-id>, ...]        # Optional. Shared supporting skills for every agent in this step.
 models: [<model-id>, ...]        # Optional. Ordered model preferences for this step's members.
 effort: <low | medium | high | max>  # Optional legacy hint. Omit to use the selected runner’s own settings.
 execution: <parallel | sequential>  # Optional. Default: parallel.
@@ -68,7 +70,8 @@ agents:                          # Required. One or more agents or a single regi
     access: <read-only | write>  # Optional. Defaults from the primary skill (inferred read-only when frontmatter tools are read-only) or write.
     instructions: <file>         # Optional. Extra board-relative Markdown read after the primary skill.
     skills: [<skill-id>, ...]    # Optional. Supporting skills/guidelines (e.g. guidelines/csharp-15, docs/to-adr).
-    models: [<model-id>, ...]    # Optional. First choice followed by fallbacks. Overrides the primary skill and step lists.
+    harness: <inherit | harness-id>  # Optional. Defaults to the step's harness.
+    models: [<model-id>, ...]    # Optional. Overrides the step list. Use [inherit] for step defaults or [automatic] for the harness default.
     effort: <low | medium | high | max>  # Optional. Overrides the primary skill and step effort.
     icon: <string>               # Optional. Dashboard icon. Overrides the primary skill's icon.
 
@@ -105,9 +108,10 @@ routes:                          # Required. Ordered list of one or more possibl
 # are never inferred from names, IDs or positions. Strategies may combine or
 # reorder work; a factory may have no PR/merge work at all.
 #
-# Model selection: use the member's list (which inherits from its primary skill),
+# Model selection: use the agent's list,
 # otherwise the step's, otherwise the starting model recorded for the job. An
-# empty list also inherits. Try the next entry only if the CLI reports the model
+# empty list or [inherit] also inherits. A model missing from the selected
+# harness catalog falls back to automatic when no listed alternative remains. Try the next entry only if the CLI reports the model
 # unavailable before work starts. With no list and no starting model, the AI CLI
 # uses its default.
 #

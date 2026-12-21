@@ -90,6 +90,7 @@ public sealed record RecoveryPoint(Guid Id, string KeyId, string BaseHead, strin
 internal sealed record MemberResult(string Member, string Outcome, string Report);
 
 /// <summary>What a runner asks and says.</summary>
+/// <param name="Capacity">Concurrent steps. Zero means unlimited. An omitted value means unknown.</param>
 /// <param name="Clis">With a request for work: the agent CLIs the runner has.</param>
 /// <param name="Repositories">With a request for work: the repositories it has checked out.</param>
 /// <param name="Owners">With a request for work: whose runner this is, as the names its checkouts

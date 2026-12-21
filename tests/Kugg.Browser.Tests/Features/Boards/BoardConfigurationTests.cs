@@ -53,16 +53,18 @@ public sealed class BoardConfigurationTests(BrowserFixture browser, BoardConfigu
         await page.Locator("[data-sel='step:act']").ClickAsync();
         await page.Locator("#be-form .be-agent-options > summary").ClickAsync();
         var form = page.Locator("#be-form .be-card").First;
+        await Expect(form.GetByLabel("Access").Locator("option:checked")).ToHaveTextAsync("default from skill (read-only)");
+        await page.Locator("#be-form .agentrow").First.ClickAsync();
+        form = page.Locator("#be-form .be-agents");
         if (assignment == "skill: harvest")
         {
             var choice = form.Locator("select").First;
             await Expect(choice).ToHaveValueAsync("harvest");
             await Expect(choice.Locator("option:checked")).Not.ToContainTextAsync("not found");
         }
-        await Expect(form.GetByLabel("Access").Locator("option:checked")).ToHaveTextAsync("default from skill (read-only)");
-        await Expect(form.GetByLabel("Models")).ToHaveAttributeAsync("placeholder", "inherit (the job’s model)");
-        await Expect(form.GetByLabel("Models")).ToHaveValueAsync("");
-        await form.GetByLabel("Name", new() { Exact = true }).FillAsync("Picker");
+        await Expect(form.GetByLabel("Model", new() { Exact = true })).ToHaveValueAsync("");
+        await form.GetByLabel("Agent name").FillAsync("Picker");
+        await form.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).ClickAsync();
         await Expect(page.Locator("#be-status")).ToContainTextAsync("ready to publish");
         await page.Locator("[data-be=publish]").ClickAsync();
         await LiveChecks.ConfirmDialogAsync(page);

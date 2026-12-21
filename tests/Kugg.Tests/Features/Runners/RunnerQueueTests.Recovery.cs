@@ -425,7 +425,9 @@ public sealed partial class RunnerQueueTests
         var runner = Assert.Single(status.RootElement.GetProperty("runners").EnumerateArray());
         Assert.True(runner.GetProperty("online").GetBoolean());
         Assert.Equal(1, runner.GetProperty("active").GetInt32());
-        Assert.Equal(card, Assert.Single(runner.GetProperty("tasks").EnumerateArray()).GetProperty("card").GetString());
+        var task = Assert.Single(runner.GetProperty("tasks").EnumerateArray());
+        Assert.Equal(card, task.GetProperty("card").GetString());
+        Assert.True(task.GetProperty("usesRepository").GetBoolean());
         Assert.Empty(status.RootElement.GetProperty("waiting").EnumerateArray());
     }
 

@@ -28,7 +28,12 @@ public sealed partial class HarnessProbe(ProcessRunner processes, TimeProvider c
     private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(15);
     private readonly ConcurrentDictionary<string, (DateTimeOffset At, HarnessReport Report)> answers = new();
-    private readonly ConcurrentDictionary<string, Task> asking = new();
+    private readonly ConcurrentDictionary<string, Lazy<Task>> asking = new();
+
+    // Send the first model lists promptly even if no work arrives during the initial long poll.
+    internal static int PollSeconds(int requested, IEnumerable<string> clis, IReadOnlyDictionary<string, HarnessReport>? reports) =>
+        reports != null && clis.Any(cli => AgentCli.Supported.Contains(cli) && !reports.ContainsKey(cli))
+            ? Math.Min(requested, 1) : requested;
 
     /// <summary>The latest answers for <paramref name="clis"/>. Missing or old ones are asked for again.</summary>
     public IReadOnlyDictionary<string, HarnessReport> Reports(IEnumerable<string> clis)
@@ -38,9 +43,18 @@ public sealed partial class HarnessProbe(ProcessRunner processes, TimeProvider c
         {
             if (answers.TryGetValue(cli, out var answer)) known[cli] = answer.Report;
             if (answer.Report == null || clock.GetUtcNow() - answer.At >= Fresh)
-                asking.GetOrAdd(cli, id => Task.Run(() => RefreshAsync(id)));
+                _ = asking.GetOrAdd(cli, id => new Lazy<Task>(() => Task.Run(() => RefreshAsync(id)))).Value;
         }
         return known;
+    }
+
+    // A runner can receive work before the first background report. All agents on
+    // this harness share the same probe. Cancelling one wait leaves the probe alive.
+    internal async Task<IReadOnlyList<string>?> ModelsAsync(string cli, CancellationToken token)
+    {
+        if (Reports([cli]).TryGetValue(cli, out var report)) return report.Models;
+        if (asking.TryGetValue(cli, out var pending)) await pending.Value.WaitAsync(token);
+        return answers.TryGetValue(cli, out var answer) ? answer.Report.Models : null;
     }
 
     private async Task RefreshAsync(string cli)

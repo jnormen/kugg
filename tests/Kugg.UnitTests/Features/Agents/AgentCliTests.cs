@@ -23,6 +23,22 @@ public sealed class AgentCliTests : IDisposable
     }
 
     [Fact]
+    public void ToolLists_KeepReportDecisionsOutOfProviderPermissions()
+    {
+        string[] tools = ["Read", "kugg_decide(card-type)"];
+        const string flags = "--strict-mcp-config --tools --disable-builtin-mcps --available-tools";
+
+        foreach (var cli in AgentCli.Supported)
+        {
+            var sut = AgentCli.ToolArguments(cli, flags, tools, true, false);
+            Assert.Equal(AgentCli.ToolArguments(cli, flags, ["Read"], true, false), sut);
+        }
+        foreach (var cli in new[] { "claude", "copilot" })
+            Assert.Throws<InvalidOperationException>(() =>
+                AgentCli.ToolArguments(cli, flags, ["kugg_decide(card-type)"], false, false));
+    }
+
+    [Fact]
     public void ToolLists_AreTranslatedWithoutWeakeningExplicitLean()
     {
         string[] tools = ["Read", "Grep", "Glob"];

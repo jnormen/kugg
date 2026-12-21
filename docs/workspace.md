@@ -77,7 +77,7 @@ Set this up **before** an interruption. This example uses two of your own comput
 
 1. **Computer A** · Run `kugg server`, choose **Remote** and enable your personal runner. In a private terminal run `kugg recovery` and choose **Enable recovery**. Run it again, choose **Show pairing key** and save the key in your password manager.
 2. **Computer B** · Connect to the same server with the same Git name, repository and agent CLI. Run `kugg recovery` and select **Use key from another computer**. Paste the key only into that private prompt. Compare the short key IDs on A and B. Never put the key in chat, a card or YAML.
-3. **Dashboard** · Check **Jobs → Runners** for **Recovery on**. Start a personal Git job. Open the card and look for **Encrypted draft saved**, the time and base commit. Only a dated save confirms a copy exists.
+3. **Dashboard** · Check that your personal runner is online in **Runners**. Start a personal Git job. Open the card and look for **Encrypted draft saved**, the time and base commit. Only a dated save confirms a copy exists.
 
 A writable step tries its first save after 30 seconds, then roughly every five minutes. It also tries on an ordinary step failure. An abrupt shutdown can lose everything since the last successful save. **Auto checkpoints** controls approvals independently.
 
@@ -283,21 +283,25 @@ The sample checks agent uses the target repository’s build and test commands a
 
 ## Explore your own flow
 
-Start on **Workspaces**. Choose **New workspace** or open an existing workspace by name. A workspace without boards opens setup. On its **Home** page, describe the job, choose a board and select **Create job**. The board must accept dashboard requests. Open **Options** on Home to add a reference or change automatic checkpoints. Check the workspace, board and receiving column before creating the card. The default is **Start later in CLI**. Use the command shown after creation to start it. When a personal runner advertises harnesses that are added in **Harnesses**, you can instead select one and choose **Create & start**. The model list then shows **Automatic**, which leaves the choice to the harness, and the models the harness offers. That sends a start request and may incur agent charges. Below the box, choose the repository the job works in, or **Manage** to add one to the workspace. The pills under it come from the board's card types: each fills the box with a starting text and selects the part in brackets for you to replace. They step aside while the box has text. The server still checks access. The card can wait for a repository or an eligible runner. The demo keeps creation disabled.
+Open a workspace or choose **New workspace**. A workspace without boards opens setup. On **Home**, describe the job. If one board accepts dashboard requests, Kugg selects it automatically. If several boards accept requests, choose one. Select the repository when needed. The buttons below the box insert a starting text from the board's card types and select the first part in brackets for you to replace.
+
+Choose **Create job** to start later from your CLI using the command shown after creation. For an immediate start, choose an available personal CLI and a model. **Default model** leaves the choice to the CLI. Model names appear as the runner reports them. **Create & start** may incur agent charges. A job can wait for an eligible runner or a repository. The demo keeps creation disabled.
+
+For a ticket reference or automatic checkpoints, open the job form in **Jobs** and expand **Options**.
 
 For an empty workspace, use **Set up a board** to configure your first board. Choose **Health** to inspect runners and agent tools. Selecting a CLI shows the personal machines that reported it. This requests a tool and leaves runner matching to the queue. If Kugg cannot find a personal CLI, you can still create a card and start it later from your CLI.
 
-**Inbox** on **Workspaces** covers all accessible workspaces. Inside a workspace, use **Home** for work in progress and recent results. Open **Inbox** in the sidebar for questions, failed jobs, stopped work, delayed contact, stalled agents and pending handoffs across its boards. Decisions come first, with older requests first within a priority. A question shows how long ago it was asked and is ordered by that age, even if advice or other events updated the card later. A delayed card names the decision that delayed it, such as *Scheduled for 21 Dec 2026, 14:05 after Approval: WAITING*. Open **Details** for the last observation, reported phases, runner contact when available and next action. In **Runs & cost**, hover the time of a running agent to see when it last did something; heartbeats do not count. Choosing a board in **Jobs** does not narrow **Inbox**.
+**Inbox** on **Workspaces** covers all accessible workspaces. Inside a workspace, use **Jobs** for work in progress and recent results. Open **Inbox** in the sidebar for questions, failed jobs, stopped work, delayed contact, stalled agents and pending handoffs across its boards. Decisions come first, with older requests first within a priority. A question shows how long ago it was asked and is ordered by that age, even if advice or other events updated the card later. A delayed card names the decision that delayed it, such as *Scheduled for 21 Dec 2026, 14:05 after Approval: WAITING*. Open **Details** for the last observation, reported phases, runner contact when available and next action. In **Runs & cost**, hover the time of a running agent to see when it last did something; heartbeats do not count. Choosing a board in **Jobs** does not narrow **Inbox**.
 
 Use **Jobs** or **Boards** on the workspace row for direct access. Selecting **Boards** in the sidebar clears the previous board, repository and search filters. A link from search or a job can still focus a specific board. In a new Enterprise workspace, UX Factory follows Orchestrator in the list. The routes on the board decide which jobs need a design preview. Existing workspaces keep their saved order. The header shows where you are. Click **Workspaces** there to switch. A link such as `/?workspace=demo-workspace#view-jobs` opens the same workspace in a new tab. If a link points to a missing workspace, choose another on the start page.
 
 On large screens the menu starts expanded. Use the control at the bottom to remember a different desktop preference. On a phone, choose **Menu** to see the labels. **Jobs**, **Boards**, **Insights**, **Agents**, **Skills**, **Memory**, **Connections** and **Triggers** share the selected workspace. **Harnesses** is the same in every workspace. **Guide** and **Settings** stay at the bottom. The guide lists this workspace’s boards and opens the flow map for the selected board when the choice is unambiguous.
 
-Open **Health** for one row per check: Inbox, runners, each agent tool, boards and connections. A green dot means ready, amber needs a look and red blocks work. The runner row shows the step limit across online runners, which other workspaces can share, and the queue when work waits. Expand **Models and timing** under a tool for the models seen in recorded runs and the median time to first activity. A listed tool does not prove that the account is signed in or that a model is available. In **Agents**, the CLI choices follow **Run on**: local execution uses installed tools, personal and team execution use tools advertised by eligible online runners.
+Open **Health** to [diagnose stalled work](#read-workspace-health) and inspect connection and model errors. In **Agents**, the CLI choices follow **Run on**: local execution uses installed tools, personal and team execution use tools advertised by eligible online runners.
 
 In **Jobs**, use **Finished jobs** to limit the list to the last 30, 90 or 365 days. The browser remembers the setting per workspace. Expand **Archived jobs** to open an older result without resetting the date filter. **All dates** restores the list. This only changes visibility. Cards, evidence and Insights totals remain stored, and reopening a card makes it active again.
 
-Use **Search** in the sidebar or press **⌘ K** on macOS and **Ctrl K** elsewhere. Search by card title, reference, board, skill or page. The arrows select a result, Enter opens it and Escape closes the list. Choose **New job** to focus the form. Search for **Boards** to see the workflow or **Settings / Boards** to edit it. Words can appear in any order. Boards that share a name also show their board key. Search from **Workspaces** covers boards across accessible workspaces. Open a workspace to search its skills. **Activity** shows up to 100 matches, newest first. Filter by `decision`, `execution` or `configuration`. The latter includes the latest board file timestamp and up to 50 recent dashboard changes per workspace to boards, agents, connections and triggers. The local log stores operation, resource ID and time. It excludes credentials and document contents. Consecutive events for the same card share a heading. Use the back arrow to return to search. Open a row to inspect that card on its own board. Open a card to answer using its current controls. **Health** shows runner availability and queue size. Select **Runners** for CLI capabilities, active assignments and waiting reasons. An idle runner may lack access to your repository.
+Use **Search** in the sidebar or press **⌘ K** on macOS and **Ctrl K** elsewhere. Search by card title, reference, board, skill or page. The arrows select a result, Enter opens it and Escape closes the list. Choose **New job** to focus the form. Search for **Boards** to see the workflow or **Settings / Boards** to edit it. Words can appear in any order. Boards that share a name also show their board key. Search from **Workspaces** covers boards across accessible workspaces. Open a workspace to search its skills. **Activity** shows up to 100 matches, newest first. Filter by `decision`, `execution` or `configuration`. The latter includes the latest board file timestamp and up to 50 recent dashboard changes per workspace to boards, agents, connections and triggers. The local log stores operation, resource ID and time. It excludes credentials and document contents. Consecutive events for the same card share a heading. Use the back arrow to return to search. Open a row to inspect that card on its own board. Open a card to answer using its current controls. **Health** shows runner availability and queue size. Select **Runners** for [harnesses, capacity and waiting reasons](#understand-runners). An idle runner may lack access to your repository.
 
 In **Changes**, use **Next unviewed** to continue reviewing. Select the private draft count to read or copy your notes for this revision. Copying sends nothing to the provider. Select a file from its folder or use J and K to move between files. On narrow screens, open the file list with the folder button. Use S to switch between unified and side-by-side layouts. Select a line number to write a private note on the old or new line. Choose **File note** for a general comment. Press N outside a text field to jump to the next draft. V toggles **Viewed**. When an old or new path looks like a test or CI file, select its name above the diff to inspect it. Path hints can miss custom checks and never determine approval. The count is personal progress only. The tab keeps drafts across reloads when browser storage is available and separates them by job, base branch, published revision, merge commit and visit. Check notes again if an unpublished working copy changes. In an answer, choose **Include private review notes** to append them. Check the draft before sending it. Nothing is posted to the PR.
 
@@ -340,6 +344,48 @@ In **Board & skills**, each skill shows the agent and configured model preferenc
 
 Open **Flow map** in the guide and select your board in the left menu. **Edit board** opens it in the board editor. Each numbered group shows a configured step. Skill nodes show the skills assigned to each agent in YAML. Select a skill to read its source. Agents without linked skills show their instructions file. Choose **Workflow routes** to see branches, returns and handoffs. The board lists each column file in display order. Select a step to see its agent instructions, referenced workspace skills, execution order, model choices, outcomes and approval rules, and what the board is for when the Board document references its purpose. Choose an outcome to trace its destination. The moving points show possible routes from the selected step. Drag the canvas to pan, scroll to zoom and choose **Fit** to see the entire board. Use **Explore agents** to follow connections from a step to its agents and their assigned workspace skills. Selecting a skill opens its source. **Workflow routes** returns to the workflow. The map is read-only. **Reload YAML** picks up local edits. If a file is invalid, the guide shows the error.
 
+### Understand runners
+
+A runner takes steps from the Kugg server and executes them on a computer. **Personal** runners handle work for their owner. **Team** runners take work assigned to the team. The harnesses listed on each row are the agent tools that runner reports, such as Claude Code or Codex.
+
+**6 running** means the runner is handling six steps in this workspace. A step can run several agents in parallel. Open **Jobs** to see individual jobs.
+
+All runners default to unlimited steps and agents. To limit a manually started runner to three simultaneous steps, use `kugg runner --concurrency 3`. Its row then shows **2 / 3 running** when two steps are active in this workspace. Other workspaces can use the same runner.
+
+**Connect a computer.** Run `kugg start` for a local server. To use a remote server, run `kugg server`, choose **Remote** and enable the personal runner. For a shared worker, see [Install a separate runner](runners.md#install-a-separate-runner) and use `--team`.
+
+**Offline or waiting?** A runner stays online while polling or for two minutes after its last contact. Check that the computer is awake and run `kugg status` there to verify the server. If work stays queued, open [Health](#diagnose-a-queued-step) to check the required runner type, repository and harness.
+
+### Read workspace health
+
+Open **Health** to find out why a step cannot start. Checks cover the workspace. Select a row to read the explanation beside it, or immediately below it on a phone. Use the up and down arrows to change checks. The first warning opens automatically. Your selection stays open while the view refreshes.
+
+Amber means the check found a problem. Green means the check found no current problem in the information it received. Gray means evidence is missing. Runner status refreshes every five seconds while this tab is visible. If the server cannot be reached, check the connection before trusting the queue. Use **Inbox** for decisions waiting for you and **Connections** for configured integrations.
+
+### Diagnose a queued step
+
+Read the job, step, harness and time in the queue. A team job needs a team runner. A personal runner cannot take it even if the right CLI is installed. If no runner matches, check the role, workspace access, checkout and CLI on the runner. A matching runner may still be busy. A step waiting for a target branch needs the preceding work on that branch to finish.
+
+### Check runner availability
+
+A runner is online while polling or within two minutes of its last contact. Compare running steps with the reported limit. Other workspaces can use the same slots. An online machine may lack the role or checkout a particular job needs. Open **Runners** for its active assignments.
+
+### Check harness access
+
+A harness is the CLI that runs an agent. Online runners report installed CLIs and may report sign-in status. Unknown means the CLI did not tell Kugg. If a runner reports signed out, sign in on that machine. If the latest attempt failed to connect, check that machine's access to the provider. Measurement support describes what the adapter can report, not what a run actually recorded.
+
+### Check model requests
+
+Compare the requested model and its source with the models reported by the latest attempt on each online harness. A rejection means the CLI could not use the requested model. Verify the model ID and account access on the runner. Missing model information leaves the actual model unknown. First activity measures time from launch to the first recorded activity. Medians separate the first attempt per harness in each job from later attempts. Counts in parentheses show how many timings were recorded.
+
+### Check board configuration
+
+Kugg lists boards that could not load and the configuration error for each one. Correct the reported file or reference and reload the board. A loaded board can still have work waiting for a runner.
+
+### Read agent run history
+
+Each mark represents one of the last 40 timestamped agent attempts in the workspace, oldest first. Tool runs are excluded. Select a mark to see the job, step, harness, time and model information. A red cross means a connection failure. An amber exclamation mark means the model was rejected. Gray means neither error was reported. It does not prove that the job succeeded. A retry can clear a current warning while the earlier error remains in history.
+
 ### Read the Signals map
 
 The legend above the map identifies dots. The counters inside it explain the live activity. Open any card below the map for its details. **Running cards** pulse out to the agent and back. Bug is red, Task turquoise, Issue orange and Story blue. Cards without a type get a temporary colour until classified.
@@ -349,7 +395,7 @@ A waiting card sends a one-way pulse through its column to its step or decision.
 | Signal | What it means | What to do |
 | --- | --- | --- |
 | Waiting for CLI · yellow | A new card needs a CLI to claim it. | Open the card and copy the takeover command. |
-| Waiting for runner or PR · violet | A runner has yet to claim the step, or a pull request is pending. | Check **Jobs → Runners** or the linked PR. |
+| Waiting for runner or PR · violet | A runner has yet to claim the step, or a pull request is pending. | Check **Runners** or the linked PR. |
 | Needs you · orange | The board is waiting for an answer or approval. | Open the card to respond. |
 | No contact · lime dotted line | The runner has not checked in for 30 seconds or its lease has expired. | Check the lease in the card. Only the server can release the assignment. A new check-in restores the active colour. |
 | Stopped or interrupted · grey | Work has paused. | Check the last result before [resuming](#continue-on-another-computer). |
@@ -425,7 +471,7 @@ flowchart TD
     Review -->|PASS| Merge
 ```
 
-**Dark Factory** has four work columns and five steps. **Plan** confirms the criteria. **Build & test** starts behaviour changes with a failing test, implements the change, updates documentation and verifies the result. **Pull request** opens or updates the same PR. **Independent review** checks every criterion, the actual diff, required tests, full repository Code Health at 10/10 and approval policy. **Merge** verifies the exact revisions. For local Git the PR report identifies the branches without opening a hosted PR. The PR and merge skills also support Azure DevOps. A change request goes back through Build, publication and review. Use **Needs you** for unanswered questions.
+**Dark Factory** has four work columns and six steps. **Plan** confirms the criteria. **Build & test** starts behaviour changes with a failing test, implements the change, updates documentation and verifies the result. **Pull request** opens or updates the same PR. **Review** runs five agents in parallel for code, security, tests, observability and Code Health. **Review decision** reads all five reports, checks each criterion and requires full repository Code Health at 10/10 and the necessary approvals. **Merge** verifies the exact revisions. For local Git the PR report identifies the branches without opening a hosted PR. The PR and merge skills also support Azure DevOps. A change request goes back through Build, publication and review. Use **Needs you** for unanswered questions.
 
 These boards perform real work when run with an agent. To explore the routes without changing a repository, open **Guide › Flow map** or use a demo card in the board editor.
 
@@ -446,6 +492,8 @@ Review uses `--plan` to measure the whole tree locally. Every included file requ
 | `ROUTINE` | Contained, reversible work with ordinary risk and no specialist requirement | One reviewer checks behaviour, callers and regression coverage. |
 | `SYSTEMS` | Risk confined to storage, concurrency, retries, recovery or a compatible API change in one subsystem, with a successful independent challenge and negative control | Two reviewers separately check design and failure coverage. |
 | `PASS` | Sensitive, broad, uncertain or other changes outside those scopes | Security, code, tests and observability reviewers, plus UI and UX when configured. |
+
+All reviewers finish before the decision agent reads their reports. It combines duplicate findings and asks about unresolved questions while keeping any required corrections. With no open questions, it sends defects back for repair or advances the card when all checks pass.
 
 A reviewer can return `BROADEN` to call in the full group. A concrete correction takes precedence. Approval checks that the actual review covers the highest credible risk. These rules live in the shipped YAML and skills. Other boards choose their own outcomes and routes.
 
@@ -473,14 +521,17 @@ flowchart TD
     Acceptance -->|ROUTINE| Change["Change review + Code Health"]
     Acceptance -->|SYSTEMS| Systems["Systems review + Code Health"]
     Acceptance -->|PASS| Review["Full review + Code Health"]
-    Change -->|BROADEN| Review
-    Systems -->|BROADEN| Review
-    Change -->|CHANGES| Build
-    Systems -->|CHANGES| Build
-    Change -->|PASS| Docs
-    Systems -->|PASS| Docs
-    Review -->|CHANGES| Build
-    Review -->|PASS| Docs["Documentation"]
+    Change --> ChangeDecision["Change review decision"]
+    ChangeDecision -->|BROADEN| Review
+    Systems --> SystemsDecision["Systems review decision"]
+    SystemsDecision -->|BROADEN| Review
+    ChangeDecision -->|CHANGES| Build
+    SystemsDecision -->|CHANGES| Build
+    ChangeDecision -->|PASS| Docs
+    SystemsDecision -->|PASS| Docs
+    Review --> ReviewDecision["Review decision"]
+    ReviewDecision -->|CHANGES| Build
+    ReviewDecision -->|PASS| Docs["Documentation"]
     Docs -->|UPDATED| Checks
     Docs -->|UNCHANGED| PR["Pull request"] --> Approval
     Approval -->|CHANGES| Build
@@ -644,10 +695,11 @@ Choose this board for one trusted GitHub repository. Connect the repository, [co
 1. **Confirm requirements** preserves a complete request in the assigned fields and copies those sections to `spec.md`. This step supplies the criterion IDs used at merge. Fill in missing details only when needed. Risky work waits for an owner decision.
 2. **Build & test** writes a failing test before changing behaviour. It implements, updates examples and documentation, runs required checks and verifies each criterion. Text uses the same step. Include mutation checks for elevated risk.
 3. **Open PR & check CI** uses the published branch and returns the PR and CI evidence. The board selects `github-open-checked-change`. Pending checks return here after five minutes without a model call. With Auto, a confirmed failure returns to Build for diagnosis on the same branch. Manual runs ask first. The board pauses before a third Build visit, including rework. A cancelled, timed-out or indeterminate check needs a decision. A failure by itself never proves a code defect. Only PASSED reaches Review. The original `github-open-change` remains available for boards that choose their own timing.
-4. **Independent review** checks the live PR and each criterion, including repository Code Health at 10/10, unresolved feedback and required approvals. Corrections go back to Build on the same branch. The next review must cover the new revisions. If CI has restarted, `CI_PENDING` returns to the PR action. Use ASK for pending human reviews.
-5. **Merge** checks the receipt, the independent decision and the named Build evidence against the agreed criteria. It rechecks required CI results and strict branch protection, then verifies both parents of the merge commit. The GitHub actions use no model. A failed operation leaves the card stopped for inspection. After a lost response, resume to reconcile the same PR. Changed revisions require fresh verification.
+4. **Review** runs the code, security, test, observability and Code Health agents in parallel. Each reports its findings on the current revision, including any questions.
+5. **Review decision** reads every report and checks the live PR and each criterion, including repository Code Health at 10/10, unresolved feedback and required approvals. Corrections go back to Build on the same branch. The next review must cover the new revisions. If CI has restarted, `CI_PENDING` returns to the PR action. Use ASK for pending human reviews.
+6. **Merge** checks the receipt, the independent decision and the named Build evidence against the agreed criteria. It rechecks required CI results and strict branch protection, then verifies both parents of the merge commit. The GitHub actions use no model. A failed operation leaves the card stopped for inspection. After a lost response, resume to reconcile the same PR. Changed revisions require fresh verification.
 
-6. **Check merged revision** reads required checks on the actual merge commit using the **Verified merge** result. A pending check waits five minutes. A failed or unreadable check goes to Inbox for investigation and a recheck, even with Auto checkpoints. Check the comparison with the previous target. A failure alone does not establish a regression. Both CI loops ask for a decision before a thirteenth visit. If your repository only runs CI on PRs, configure checks on the target branch or explicitly change this board's route after Merge. An unanswered question here concerns a change that is already merged. The board records verified delivery on PASSED.
+7. **Check merged revision** reads required checks on the actual merge commit using the **Verified merge** result. A pending check waits five minutes. A failed or unreadable check goes to Inbox for investigation and a recheck, even with Auto checkpoints. Check the comparison with the previous target. A failure alone does not establish a regression. Both CI loops ask for a decision before a thirteenth visit. If your repository only runs CI on PRs, configure checks on the target branch or explicitly change this board's route after Merge. An unanswered question here concerns a change that is already merged. The board records verified delivery on PASSED.
 
 **Timing.** In Details and Runs, a time beside a reported phase measures the interval until the next label in the same attempt. An omitted or delayed label can hide or extend an interval. Review requests labels around the repository assessment. Cost remains at attempt level.
 
@@ -1277,7 +1329,7 @@ In **Agents → Edit → Run on**, choose where the task runs. Use trusted instr
 - **Team runner** queues the task for any compatible team worker in this workspace. Existing prompt agents with `execution: remote` keep this behavior. The editor saves `execution: team`.
 - **Local server** runs directly on the dashboard host when local execution is available.
 
-Open **Runners** to see who is online, which agents and card steps are running in this workspace and what is queued. Check the CLI and the runner type if nothing matches. Direct local agent runs appear in **Agents → History**. The one-hour limit includes queue time. Stop an active task on the server that started it.
+Open **Runners** to see who is online, how many steps are running in this workspace and what is queued. Check the CLI and the runner type if nothing matches. Direct local agent runs appear in **Agents → History**. The one-hour limit includes queue time. Stop an active task on the server that started it.
 
 Kugg keeps `agent.yaml`, `AGENT.md` and local run state in the directory shown under Agents, below `workspaces/.agents/` in Kugg's home folder. Keep Agent documents separate from board YAML. A checkout alone cannot enable unattended execution. If you edit the files on disk, open the editor and save again to authorize the changed schedule. Disconnecting a repo workspace pauses its schedules.
 
@@ -1362,6 +1414,10 @@ Applying a suggestion makes that skill file a local edit. Template updates keep 
 
 ## Step and agent fields
 
+Select a step in the board editor. **Step defaults** applies to all its agents. Under **Agents**, use **Add agent** to choose an icon, a name and a primary skill. Select an existing agent to edit or remove it. **Cancel** discards your changes to that agent.
+
+**Run in parallel** starts independent agents together. Clear it to run them in order. Each agent starts its own session with its assigned instructions and inputs. **Inherit** controls harness and model selection. It does not reuse a conversation. For one combined decision, connect every outcome to a following step and include the first step’s ID in its `inputs` so it receives all reports.
+
 Every file referenced by a column's `steps` list has the same structure. Pick a name for the work, give it at least one member and declare where its results go. The name has no effect on what happens: a step named `review` can write a summary. Choose agents for judgement or a runner action for a fixed operation.
 
 ### Connect steps in the editor
@@ -1434,6 +1490,7 @@ For an older step with ID `share`, `inputs: [share]` still links all its receipt
 | `agents` | List of members, required | The members to run on each visit to the step. A step needs at least one. |
 | `execution` | `parallel` or `sequential`, default `parallel` | Parallel starts the members together and waits for all of them. Sequential runs them in YAML order, in the listed order. The prompt of a later agent names the reports of the members that ran before it in the step and tells it to read them first. |
 | `harness` | `claude`, `codex`, `copilot` or `inherit`, default `inherit` | The agent CLI the step's agents run on. `inherit` uses the job's. See [choose a harness](#choose-a-harness-per-step). |
+| `skills` | Optional list of skill IDs | Shared supporting skills for all agents in this step. |
 | `models` | Ordered list of model IDs, default inherited | Model preferences shared by agents in this step. Applies to agents only. |
 | `disabled` | `true` or `false`, default `false` | Switches the step off without removing it. Its members run nothing. A card that reaches it is recorded as skipped and follows the route named by `whenDisabled`, including any approval on that route. |
 | `repository` | `none`, `optional` or `required`. Defaults to `required` | Choose the card folder, use an existing repository when available, or require a checkout. See the [factory contract](#factory-contract). |
@@ -1502,7 +1559,9 @@ Model IDs start with a letter or digit and may contain letters, digits, dots, un
 
 ### Choose a harness per step
 
-A job gets its harness and model from where it starts. On **Home** they are the harness and model you choose. With no model chosen, the job uses **Automatic**. Through `/factory` they are the CLI you run in and its session model. A step or member with `harness: inherit` and no `models` runs on both.
+A job gets its harness and model from where it starts. On **Home** they are the harness and model you choose. Choose **Default model** to let the harness decide. This is the **Automatic** setting in Harnesses. Through `/factory` they are the CLI you run in and its session model. **Inherit** uses the job’s settings for the step and the step’s settings for each agent. Select **Automatic** under **Model** to let that harness decide. The harness selector lists tools added in **Harnesses**. The model selector lists models for the selected harness. When the harness depends on the job, you can choose from the added harnesses’ models. Kugg checks availability when the agent runs.
+
+Omitting `harness` and `models` is equivalent to `harness: inherit` and `models: [inherit]`.
 
 ```yaml
 agents:
@@ -1516,12 +1575,14 @@ agents:
 `security` always runs on Codex with `gpt-6.2-sol`, wherever the job started. `summary` runs on the job's harness with `sonnet`. A pin applies even when Home chooses another harness or model.
 
 - **A model the harness does not list.** When the runner lists the harness's models, Kugg skips models the harness does not offer. If none is left, the member runs on **Automatic**. A runner that lists no models tries the model as written. A model the CLI rejects then falls back as usual.
-- **An inherited model on another harness.** Suppose a member pins Codex in a job started on Claude Code with Opus. The member runs Codex on Automatic.
+- **An inherited model on another harness.** Kugg keeps the job’s model if the selected harness also offers it. Otherwise the agent uses Automatic. For example, an agent pinned to Codex cannot inherit Opus from Claude Code.
 - **A harness not added in Harnesses.** The member runs on the job's harness with Automatic. If the harness is added but no runner has it online, the step waits for one.
 
 The run shows the harness, the model and the reason, such as **from job**, **pinned on step** or **Automatic: Claude Code does not offer gpt-6.2-sol**. A fallback is also logged on the card. The editor offers only added harnesses and suggests their models. It warns when a pinned harness does not list a model. In **Harnesses**, the removal dialog lists the steps that pin that harness.
 
 ### Assign skills and edit their source
+
+Choose **Add skill** under **Shared skills** to give every agent in the step the same supporting skill. For a single agent, open it and choose **Add skill** under **Supporting skills**. Search by name or ID. Removing an assignment keeps the skill in the library.
 
 To understand a skill you inherited, select it in **Skills** and open **Guide**. Start with the question at the top. The diagram shows what the skill checks and how it reaches its result. The example explains what that means for an actual request. Technical details cover the evidence, files or tools involved. Use **Used in** to find assignments on your boards.
 
@@ -1628,6 +1689,18 @@ An agent can name the card and say what kind of work it is. The request can be a
 | --- | --- | --- |
 | `<report>.title` | One line of at most 140 characters. | Replaces the card's title. |
 | `<report>.type` | One CardType ID from the saved board, for example `shipment`. | Sets the card's type when it has none. A request prefix such as `shipment: Fill basket` sets the type first. |
+
+To use the same check as Intake, include `kugg_decide(card-type)` in the primary skill's
+`tools` list. On a single-agent entry step with an untyped card, the runner offers the
+types that collect fields there. If none collect fields there, it offers all types on
+the saved board. The step's selected model chooses one ID and writes it to
+`<report>.type`. The runner checks the ID against that list before applying the fields.
+Use `ASK` and omit the file when the owner needs to clarify the request. The board's
+route outcome stays separate. A type the owner has already supplied takes precedence.
+
+This report channel works with MCP disabled. Other clients can use
+[`kugg_decide`](mcp.md#validate-a-choice) for any question with a fixed set of options.
+Both paths validate the current model's answer locally without calling another model.
 
 Exact IDs take precedence over shorthand. The shipped board accepts `story`,
 `bug`, `issue` and `task`, plus the aliases `feature`, `feat`, `fix`, `defect`,
@@ -1786,7 +1859,7 @@ checkout, select **server → Remote**, enter the same private HTTPS address and
 execution only if you trust everyone with access. Use the same Git name and install the
 agent CLI used by the card. Steps running without Git need no checkout.
 
-1. Open **Jobs → Runners**. Check the computer name, installed CLIs, checkout count and last contact. This list covers the whole server. Two workers on one computer can have different six-character suffixes.
+1. Open **Runners**. Check the computer name, available CLIs, runner type and online status for this workspace. Two workers on one computer can have different six-character suffixes.
 2. On an active job, select the runner name. If contact stops, the card shows the remaining time on the lease. Leave it alone while reconnecting. After expiry a matching runner can retry automatically. Closing a chat window alone normally leaves the background runner working.
 3. On an interrupted or failed personal job, choose **Resume in CLI**. Copy the command and paste it into your agent CLI on computer B. The bundled `/factory` skill checks the original card, then asks this computer's personal runner to retry that step. The server checks the copied address and interruption time. If either has changed, verify the server and get a new command. No job starts by copying alone.
 4. To resume directly in the dashboard, choose **Resume…**. The default is **Automatic**. To select a machine, expand **Advanced options → Resume on**. **Refresh** checks again after starting a runner. Confirm the named destination with **Resume** or **Resume with instructions**.

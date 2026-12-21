@@ -375,7 +375,8 @@ internal static class Cards
     private static RunnerHarnesses LocalHarnesses(ProcessRunner processes)
     {
         var added = HarnessSettings.AddedIn(HarnessSettings.DefaultFile);
-        return new(tool => new AgentCli(tool, processes), tool => added.Contains(tool) && processes.Locate(tool) != null, _ => null);
+        var probe = new HarnessProbe(processes, TimeProvider.System);
+        return new(tool => new AgentCli(tool, processes), tool => added.Contains(tool) && processes.Locate(tool) != null, probe.ModelsAsync);
     }
 
     private static IAgentRunner ResolveAgent(CardRequest request, Card job, ProcessRunner processes) =>

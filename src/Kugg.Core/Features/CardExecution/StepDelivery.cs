@@ -124,14 +124,16 @@ internal static class StepDelivery
         return report;
     }
 
-    /// <summary>An agent may name the card and say what kind of work it is: the request can be a
-    /// paragraph, and a card needs a title and a type to be told apart on the board. Null for what
-    /// it left out, and for a title too long to be one.</summary>
-    internal static (string? Title, string? Type) TitleAndType(string output, BoardDefinition definition)
+    internal static string? Title(string output)
     {
         var title = File.Exists(output + ".title") ? File.ReadLines(output + ".title").FirstOrDefault()?.Trim() : null;
-        var type = File.Exists(output + ".type") ? JobType.Parse(File.ReadLines(output + ".type").FirstOrDefault(), definition) : null;
-        return (CardTypeDefinition.ValidShortTitle(title) ? title : null, type);
+        return CardTypeDefinition.ValidShortTitle(title) ? title : null;
+    }
+
+    internal static string? ReadType(MemberTask task)
+    {
+        var file = ConfinedFile.Resolve(task.Visit, Path.GetFileName(task.Output) + ".type");
+        return file == null ? null : JobType.Parse(File.ReadLines(file).FirstOrDefault(), task.Definition);
     }
 
     /// <summary>Put what an agent filled in on the card: a newer value replaces the field's older one,

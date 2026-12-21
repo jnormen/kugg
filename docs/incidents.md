@@ -4,6 +4,22 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Changing harness discarded a compatible model
+
+Kugg switched to Automatic whenever an agent inherited a model from another harness, even when both offered that model. Check the selected harness’s catalog before falling back. Test both a shared model and a missing one.
+
+## Health missed the purpose of the reference
+
+Kugg repeated generic Open links across Health. The review missed how Marshal Factory v2 lets someone select a failing check and understand it in place. Compare the same task and states in both products, show screenshots and get owner approval before changing the experience.
+
+## Home kept an empty model list
+
+Home reused the first model list even when the runner was still checking its CLIs. An idle runner could then wait 30 seconds before sending the answers. Use short polls until the first reports arrive and refresh an empty picker without losing the draft. Check the first reports with a newly started runner and all three CLI fixtures.
+
+## Runners kept a connection error after service resumed
+
+The status view wrote errors directly to the screen while caching the last successful list. When the same machines returned, the renderer skipped the update. Render errors through the same cache and verify recovery with identical data.
+
 ## An MCP unit test started PowerShell
 
 The smoke push failed before reaching the regression projects because a unit test launched `pwsh` to simulate a slow client. Keep real process tests in the regression project. The registration check now uses the existing Python test dependency and covers success, timeout and cancellation on every smoke push.

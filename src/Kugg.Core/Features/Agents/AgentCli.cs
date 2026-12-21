@@ -432,6 +432,13 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
     internal static string ToolArguments(string cli, string? help, IReadOnlyList<string> allowed, bool report, bool lean)
     {
         if (!lean && allowed.Count == 0) return "";
+        // The runner handles decisions through the report. An empty provider list would enable defaults.
+        if (allowed.Contains(CardTypeDecision.Capability))
+        {
+            allowed = [.. allowed.Where(tool => tool != CardTypeDecision.Capability)];
+            if (allowed.Count == 0)
+                allowed = report ? ["Write"] : throw Unsupported(cli, CardTypeDecision.Capability);
+        }
         var flags = help?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [];
         void Require(string flag)
         {

@@ -40,11 +40,34 @@ public sealed class McpToolsTests : IDisposable
     }
 
     [Fact]
+    public async Task DecideValidatesTheCurrentModelsChoiceWithoutChangingTheBoard()
+    {
+        await SetupCustomBoardAsync();
+        await using var dashboard = await McpDashboard.StartAsync(Repo, ownRunner: false);
+        var sut = dashboard.Client;
+        var args = new Dictionary<string, object?>
+        {
+            ["question"] = "Which bin?", ["input"] = "Glass bottle", ["choice"] = "glass",
+            ["choices"] = new[] { new { id = "glass", description = "Glass" }, new { id = "paper", description = "Paper" } }
+        };
+
+        var result = await CallAsync(sut, "kugg_decide", args);
+        Assert.Equal("glass", result.GetProperty("choice").GetString());
+        Assert.False(result.GetProperty("needsClarification").GetBoolean());
+        args.Remove("choice");
+        Assert.True((await CallAsync(sut, "kugg_decide", args)).GetProperty("needsClarification").GetBoolean());
+        args["choice"] = "metal";
+        Assert.True((await sut.CallToolAsync("kugg_decide", args, cancellationToken: TestContext.Current.CancellationToken)).IsError);
+        Assert.Empty(CardStore.Runtime(Repo, "custom").Board.Read().Jobs);
+    }
+
+    [Fact]
     public async Task HandbookListsEveryRegisteredTool()
     {
         await SetupCustomBoardAsync();
         await using var dashboard = await McpDashboard.StartAsync(Repo, ownRunner: false);
         var tools = await dashboard.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(Assert.Single(tools, tool => tool.Name == "kugg_decide").ProtocolTool.Annotations?.ReadOnlyHint);
         foreach (var name in new[] { "stop_card", "resume_card", "take_over_card", "save_memory", "detach_repository" })
             Assert.True(Assert.Single(tools, tool => tool.Name == name).ProtocolTool.Annotations?.DestructiveHint);
         Assert.False(Assert.Single(tools, tool => tool.Name == "create_card").ProtocolTool.Annotations?.DestructiveHint);
