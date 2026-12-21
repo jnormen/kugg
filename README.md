@@ -202,10 +202,10 @@ Develop with unit tests first (`dotnet test --project tests/Kugg.UnitTests -c Re
 
 For a focused regression check, choose the test that exercises the affected boundary. For example, run one of these commands from the solution root.
 
-    dotnet test --project tests/Kugg.Tests -c Release --minimum-expected-tests 1 --filter-query '/Kugg.Tests/*/GitHubFactoryTests/*'
+    dotnet test --project tests/Kugg.Tests -c Release --minimum-expected-tests 1 --filter-query '/Kugg.Tests/*/SharedBoardTests/*'
     dotnet test --project tests/Kugg.Browser.Tests -c Release --minimum-expected-tests 1 --filter-query '/Kugg.Browser.Tests/*/WorkspaceNavigationTests/DiffSupportsReviewNavigation'
 
-The first checks the installed template and its routes. The second runs the diff interaction in the platform browser. Both use local fixtures. Use a provider double for integration work. Live acceptance runs and actual provider writes require separate authorization.
+The first checks boards shared by a workspace, their checkouts and card stores. The second runs the diff interaction in the platform browser. Both use local fixtures. Use a provider double for integration work. Live acceptance runs and actual provider writes require separate authorization.
 
 For a change to shared delivery instructions, check both installed editions. Run the affected packaged workflows after the last edit. These eight HTTP integration cases use the packaged server, a local Git repository and a scripted CLI. They share the browser test project but need no browser installation.
 

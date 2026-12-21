@@ -1,0 +1,135 @@
+using Kugg.Features.Agents;
+using Kugg.Features.CardExecution;
+
+namespace Kugg.UnitTests.Features.Agents;
+
+public sealed class AgentCliTests : IDisposable
+{
+    private readonly string _root = TestWorkspace.NewCheckout("factory-telemetry-");
+
+    public void Dispose() => TestWorkspace.DeleteCheckout(_root);
+
+    [Fact]
+    public void LongRunStaysActiveWhileCommandsStillStart()
+    {
+        var limit = TimeSpan.FromMinutes(20);
+        var run = new StepRun { Step = "weave", Started = DateTimeOffset.UtcNow.AddMinutes(-38) };
+        run.LastEventAt = run.Started.AddMinutes(19);
+        var stream = new CodexStream();
+        stream.Accept("""{"type":"item.started","item":{"type":"command_execution","id":"next","command":"dotnet test"}}""", run);
+
+        Assert.False(AgentCli.IsStalled(run, limit, run.Started.AddMinutes(45)));
+        Assert.True(AgentCli.IsStalled(run, limit, run.Started.AddMinutes(59)));
+    }
+
+    [Fact]
+    public void ToolLists_AreTranslatedWithoutWeakeningExplicitLean()
+    {
+        string[] tools = ["Read", "Grep", "Glob"];
+        Assert.Empty(AgentCli.ToolArguments("codex", null, tools, true, false));
+        Assert.Throws<InvalidOperationException>(() => AgentCli.ToolArguments("codex", null, tools, true, true));
+        Assert.Throws<InvalidOperationException>(() => AgentCli.ToolArguments("claude", null, tools, true, true));
+        Assert.Throws<InvalidOperationException>(() => AgentCli.ToolArguments("claude", "--tools", tools, true, true));
+        Assert.Equal("--strict-mcp-config --tools Read,Grep,Glob,Write",
+            AgentCli.ToolArguments("claude", "--strict-mcp-config --tools", tools, true, false));
+        Assert.Equal("--disable-builtin-mcps --available-tools view grep glob create",
+            AgentCli.ToolArguments("copilot", "--disable-builtin-mcps --available-tools", tools, true, false));
+    }
+
+    [Theory]
+    [InlineData("claude-code_2-1-332_agent", null, "claude")]
+    [InlineData("github-copilot-cli", null, "copilot")]
+    [InlineData("codex", null, "codex")]
+    [InlineData(null, "1", "claude")]
+    [InlineData("cursor-agent", null, null)]
+    [InlineData(null, null, null)]
+    public void Calling_NamesTheCliThisProcessWasStartedFrom(string? aiAgent, string? claudeCode, string? expected)
+    {
+        // Arrange
+        var environment = new Dictionary<string, string?> { ["AI_AGENT"] = aiAgent, ["CLAUDECODE"] = claudeCode };
+
+        // Act
+        var tool = AgentCli.Calling(name => environment.GetValueOrDefault(name));
+
+        // Assert
+        Assert.Equal(expected, tool);
+    }
+
+    [Theory]
+    [InlineData(false, false, nameof(AgentCli.StopReason.Timeout))]
+    [InlineData(false, true, nameof(AgentCli.StopReason.Stalled))]
+    [InlineData(true, false, nameof(AgentCli.StopReason.Looping))]
+    [InlineData(true, true, nameof(AgentCli.StopReason.Looping))]
+    public void WhyStopped_PutsLoopingBeforeStalledBeforeTimeout_When_SeveralApply(bool looping, bool wentQuiet, string expected)
+    {
+        // Act
+        var sut = AgentCli.WhyStopped(looping, wentQuiet);
+
+        // Assert
+        Assert.Equal(Enum.Parse<AgentCli.StopReason>(expected), sut);
+    }
+
+    [Theory]
+    [InlineData("copilot", "automatic", " --model auto")]
+    [InlineData("copilot", "Auto", " --model auto")]
+    [InlineData("claude", "automatic", null)]
+    [InlineData("codex", "automatic", null)]
+    [InlineData("claude", "opus", " --model opus")]
+    [InlineData("copilot", "claude-opus-5.5", " --model claude-opus-5.5")]
+    public void Arguments_LeavesTheChoiceToTheCli_When_TheModelIsAutomatic(string tool, string model, string? expected)
+    {
+        // Act
+        var sut = AgentCli.Arguments(tool, "do it", "usage.json", "", model);
+
+        // Assert
+        if (expected is null) Assert.DoesNotContain("--model", sut);
+        else Assert.Contains(expected, sut);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("--strict-mcp-config --tools Bash,Read")]
+    public void Arguments_DeniesClaudeToolsThatOutliveTheRunOrLeaveItsWorktree_When_ToolsAreAllOrLean(string toolArguments)
+    {
+        // Act
+        var sut = AgentCli.Arguments("claude", "do it", "usage.json", toolArguments);
+
+        // Assert
+        Assert.Contains(" --disallowedTools CronCreate,CronDelete,CronList,ScheduleWakeup,RemoteTrigger,EnterWorktree,ExitWorktree", sut);
+        Assert.EndsWith(toolArguments, sut);
+    }
+
+    [Theory]
+    [InlineData(nameof(AgentCli.StopReason.Timeout), "timeout")]
+    [InlineData(nameof(AgentCli.StopReason.Stalled), "stalled")]
+    [InlineData(nameof(AgentCli.StopReason.Looping), "looping")]
+    public void Status_IsTheStringTheEngineReads_When_ARunWasStopped(string reason, string expected)
+    {
+        // Act
+        var sut = AgentCli.Status(Enum.Parse<AgentCli.StopReason>(reason));
+
+        // Assert
+        Assert.Equal(expected, sut);
+    }
+
+    [Theory]
+    [InlineData(nameof(AgentCli.StopReason.Looping), "Bash: dotnet test", "[factory] builder made the same call 12 times in a row and was stopped. Last: Bash: dotnet test")]
+    [InlineData(nameof(AgentCli.StopReason.Stalled), "Bash: dotnet test", "[factory] builder did nothing for 20 min and was stopped. Last: Bash: dotnet test")]
+    [InlineData(nameof(AgentCli.StopReason.Stalled), null, "[factory] builder did nothing for 20 min and was stopped. Last: nothing yet")]
+    [InlineData(nameof(AgentCli.StopReason.Timeout), "Bash: dotnet test", "[factory] builder timed out after 60 min and was stopped.")]
+    public void StopNote_SaysWhatStoppedTheRun_When_TheRunnerStoppedIt(string reason, string? lastAction, string expected)
+    {
+        // Arrange
+        var options = new AgentRunOptions
+        {
+            Role = "builder", PromptFile = "prompt.txt", WorkingDirectory = _root, LogBase = Path.Combine(_root, "log"),
+            Timeout = TimeSpan.FromMinutes(60), QuietLimit = TimeSpan.FromMinutes(20), RepeatLimit = 12,
+        };
+
+        // Act
+        var sut = AgentCli.StopNote(Enum.Parse<AgentCli.StopReason>(reason), options, lastAction);
+
+        // Assert
+        Assert.Equal(expected, sut);
+    }
+}

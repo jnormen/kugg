@@ -5,7 +5,7 @@ using Kugg.Features.CardExecution;
 using Kugg.Features.Skills;
 using Kugg.Infrastructure.Home;
 
-namespace Kugg.Tests.Features.CardExecution;
+namespace Kugg.UnitTests.Features.CardExecution;
 
 public sealed class BoardAgentTests : IDisposable
 {
@@ -27,15 +27,6 @@ public sealed class BoardAgentTests : IDisposable
         _repo = TestWorkspace.NewCheckout("workspace-agent-tests-");
         BoardInstaller.Create(_repo, "sample");
         return BoardFolders.DirectoryFor(_repo, "sample");
-    }
-
-    /// <summary>Take the models and skills off a step's members, so a test can set its own.</summary>
-    internal static void ClearModelsAndSkills(string folder, string id)
-    {
-        var path = Path.Combine(folder, "steps", id + ".yaml");
-        var text = File.ReadAllText(path).ReplaceLineEndings("\n");
-        text = System.Text.RegularExpressions.Regex.Replace(text, "(?m)^    (models|skills): .*\\n", "");
-        File.WriteAllText(path, text);
     }
 
     private static void Rewrite(string file, string old, string replacement)
@@ -211,7 +202,7 @@ public sealed class BoardAgentTests : IDisposable
     {
         // Arrange
         var folder = Workspace();
-        if (file == "steps/review.yaml") ClearModelsAndSkills(folder, "review");
+        if (file == "steps/review.yaml") TestBoards.ClearModelsAndSkills(folder, "review");
         Rewrite(Path.Combine(folder, file), old, replacement);
 
         // Act

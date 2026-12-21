@@ -12,7 +12,6 @@ using Kugg.Infrastructure.Home;
 using Kugg.Infrastructure.Processes;
 using Kugg.Infrastructure.Storage;
 using Kugg.Tests.Features.CardExecution;
-using Kugg.Tests.Features.Actions;
 using Kugg.Tests.Infrastructure.Processes;
 
 namespace Kugg.Tests.Features.Access;
@@ -233,7 +232,7 @@ public sealed class SharedBoardTests : IDisposable
                 if (RouteDefinition.Handoff(route.To) is { } target)
                     Assert.Contains(target.Step ?? boards[target.Board].Board.Start, boards[target.Board].Steps.Keys);
         }
-        GitHubFactoryTests.Delivery(boards["dark-factory"]);
+        TestBoards.AssertDeliveryFlow(boards["dark-factory"]);
         var intake = boards["orchestrator"];
         Assert.Equal(["bug", "issue", "story", "task"], intake.TypesToClassify(intake.Steps["intake"]).Select(t => t.Id));
         Assert.Single(intake.Steps);

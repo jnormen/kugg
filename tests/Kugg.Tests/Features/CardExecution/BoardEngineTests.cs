@@ -989,7 +989,7 @@ public sealed class BoardEngineTests : IDisposable
         BoardInstaller.Create(_folder, "models");
         var folder = BoardFolders.DirectoryFor(_folder, "models");
         // The template names models per member; start from none so each level below is the only one set.
-        BoardAgentTests.ClearModelsAndSkills(folder, "review");
+        TestBoards.ClearModelsAndSkills(folder, "review");
         var review = Path.Combine(folder, "steps", "review.yaml");
         var text = File.ReadAllText(review).ReplaceLineEndings("\n");
         if (stepModels != null) text = text.Replace("execution: parallel\n", $"execution: parallel\nmodels: {stepModels}\n");
