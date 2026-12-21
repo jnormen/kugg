@@ -1,1 +1,0 @@
-[fixed] On wide screens the empty Jobs hint lines up with the New card form.
