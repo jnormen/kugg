@@ -1873,21 +1873,23 @@ body:not(.rail-wide) #quick-open kbd {display:none}
 .price-scenario output {display:block;margin:16px 0;white-space:pre-line;line-height:1.55}
 
 [data-job-state] {display:grid;grid-template-columns:max-content 1fr;gap:8px 20px;margin:0 0 24px;padding-bottom:18px;border-bottom:1px solid var(--line)}
-[data-job-state] dt,.factory-health small {color:var(--muted)}
+[data-job-state] dt {color:var(--muted)}
 [data-job-state] dd {margin:0;overflow-wrap:anywhere}
-.factory-health {max-width:57.5rem;overflow-wrap:anywhere;line-height:1.55}
-.factory-health section {border-bottom:1px solid var(--line);padding-block:20px}
-.factory-health .jobs-head {display:flex;align-items:baseline;justify-content:space-between;gap:6px 16px;flex-wrap:wrap;margin-bottom:8px}
-.factory-health .jobs-head h2 {margin:0;font-size:1rem}
-.factory-health section:first-child h2 {font-size:1.3125rem}
-.factory-health article {margin-block:12px}
-.factory-health summary {color:var(--muted);cursor:pointer}
-.factory-health summary:hover {color:var(--text)}
-.factory-health details[open] {padding-bottom:6px}
-.factory-health p {margin:6px 0}
-.factory-health small {display:block;font-size:inherit}
-.factory-health a {color:var(--accent);text-decoration:none}
-.factory-health a:hover {text-decoration:underline}
+.health-checks {width:100%;max-width:60rem;border-collapse:collapse;overflow-wrap:anywhere;line-height:1.5}
+.health-checks th {text-align:left;font-weight:600;color:var(--muted);font-size:.8125rem;padding:0 12px 8px 0;border-bottom:1px solid var(--line)}
+.health-checks td {padding:12px 12px 12px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.health-checks td:first-child {font-weight:600;white-space:nowrap}
+.health-checks td:last-child {text-align:right;padding-right:0}
+.health-checks a {color:var(--accent);text-decoration:none}
+.health-checks a:hover {text-decoration:underline}
+.health-checks summary {color:var(--muted);cursor:pointer;margin-top:4px}
+.health-checks summary:hover {color:var(--text)}
+.health-checks small {display:block;color:var(--muted);font-size:inherit}
+.health-dot {display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:10px;vertical-align:middle;background:var(--muted)}
+.health-dot.ok {background:var(--good)}
+.health-dot.warn {background:var(--warn)}
+.health-dot.stop {background:var(--stop)}
+@media (max-width:40rem) {.health-checks td:first-child {white-space:normal}}
 
 .history-window {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8125rem;color:var(--muted);margin:8px 0}
 [data-archive] {margin-top:20px;padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}

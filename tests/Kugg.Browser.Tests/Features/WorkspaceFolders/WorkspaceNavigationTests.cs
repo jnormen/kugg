@@ -418,7 +418,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
             runners = new[] { new { name = "studio", online = true, active = 0, capacity = 1, clis = new[] { "sample-cli" } } }
         } }));
         await page.GotoAsync("/?workspace=demo-workspace#view-health");
-        await Expect(page.Locator(".factory-health")).ToBeVisibleAsync();
+        await Expect(page.Locator(".health-checks")).ToBeVisibleAsync();
         await page.EvaluateAsync("""
           () => {
             const sample = {id:'timing',stage:'done',ended:'2026-01-03'}
@@ -431,7 +431,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
             FactoryRunners.render(true)
           }
           """);
-        var tools = page.Locator(".factory-health article");
+        var tools = page.Locator(".health-checks tr:has(details[data-tool])");
         await Expect(tools).ToHaveCountAsync(1);
         await tools.Locator("summary").ClickAsync();
         var report = await tools.InnerTextAsync();

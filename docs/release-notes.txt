@@ -3,3 +3,5 @@
 [improved] Runs & cost shows when a running agent last did something, not counting heartbeats.
 [improved] Inbox counts and orders a question by when it was asked, not by later card updates.
 [improved] Search shows the board key when two boards share a name.
+[improved] Home shows only the New card form, with chips for online agents and repositories, and links to what needs you.
+[improved] Health is one table of checks with a status dot per row and the details behind each tool.

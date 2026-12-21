@@ -228,7 +228,7 @@ const FactoryRunners = (() => {
     return `<div class="ag-stats rn-stats">
       <div>Online<strong>${online}</strong></div><div>Offline<strong>${runners.length-online}</strong></div>
       <div>Running<strong>${active}</strong></div><div>Queued<strong>${waiting.length}</strong></div></div>
-      ${waiting.length?`<section class="rn-queue"><h2>Waiting for a runner</h2><p>Oldest first. Eligibility determines which job starts next.</p>${queueLines(waiting)}</section>`:''}
+      ${waiting.length?`<section class="rn-queue"><h2>Waiting for a runner</h2>${queueLines(waiting)}</section>`:''}
       <section class="ag-list rn-machines">${runners.map(r=>{
         const state=!r.online?'Offline':r.active?'Running':'Online'
         return `<article><div><strong>${esc(r.name)}</strong>
@@ -239,13 +239,13 @@ const FactoryRunners = (() => {
             <small>${r.capacity?r.active+' running · Limit '+r.capacity:r.active+' active'}${recovery(r)}</small></div>
           <div>${r.tasks?.map(t=>runLine(t,false)).join('') || '<small>No active work</small>'}</div></article>`
       }).join('') || '<div class="ag-empty"><h2>No recent runners</h2><p>Open Kugg on the machine with your CLI or connect a team runner.</p></div>'}</section>
-      <p class="ag-caption">${capacity(runners)} across online runners. Other workspaces may share this limit. A job also needs the right tools and access. Work in this workspace · Refreshes every 5 seconds. A runner stays online for two minutes after last contact and disappears after ten minutes.</p>`
+      <p class="ag-caption">${capacity(runners)}</p>`
   }
 
   function health({runners,waiting=[]},message) {
     const boards=repoSources(), jobs=allJobs(boards)
     const problems=boards.filter(b=>b.configurationError)
-    const blocked=jobs.filter(inInbox).sort(byUrgency)
+    const blocked=jobs.filter(inInbox)
     const runs=jobs.flatMap(e=>e.job.steps||[]).filter(s=>!isToolRun(s) && s.tool)
     const first=new Set()
     for(const {job} of jobs) {
@@ -259,56 +259,49 @@ const FactoryRunners = (() => {
     function startup(records) {
       const timed=records.filter(r=>Number.isFinite(r.firstActivityMs) && r.firstActivityMs>=0)
       if(!timed.length) return ''
-      const sample=rows=>rows.length?Math.round(median(rows.map(r=>r.firstActivityMs).sort((a,b)=>a-b)))+' ms ('+rows.length+')':'Unknown'
-      return '<small>Median to first activity · First attempt per job '+sample(timed.filter(r=>first.has(r)))+
-        ' · Later attempts '+sample(timed.filter(r=>!first.has(r)))+'</small>'
+      const sample=rows=>rows.length?Math.round(median(rows.map(r=>r.firstActivityMs).sort((a,b)=>a-b)))+' ms ('+rows.length+')':'—'
+      return '<small>Median to first activity · first attempt '+sample(timed.filter(r=>first.has(r)))+
+        ' · later attempts '+sample(timed.filter(r=>!first.has(r)))+'</small>'
     }
     const online=runners.filter(r=>r.online)
     const tools=new Set(online.flatMap(r=>r.clis))
     const running=runners.reduce((n,r)=>n+r.active,0)
     const unmatched=waiting.filter(task=>task.matching===0 && !task.targetBusy)
-    const issues=runs.filter(s=>tools.has(s.tool))
+    const latestRuns=runs.filter(s=>tools.has(s.tool))
       .filter(s=>Number.isFinite(ms(s.started))).sort((a,b)=>ms(b.started)-ms(a.started))
-    const group=(title,link,label,body)=>'<section><div class="jobs-head"><h2>'+title+'</h2><a href="#view-'+link+'">'+label+'</a></div>'+body+'</section>'
-    const harnesses=[...tools].sort().map(id=>{
+    const row=(state,name,reading,link,label,detail='')=>
+      '<tr><td><span class="health-dot '+state+'" aria-hidden="true"></span>'+name+'</td><td>'+reading+detail+'</td>'+
+      '<td><a href="#view-'+link+'" aria-label="Open '+label+'">Open</a></td></tr>'
+    const toolRows=[...tools].sort().map(id=>{
       const machines=online.filter(r=>r.clis.includes(id))
       const records=runs.filter(s=>s.tool===id)
-      const latest=issues.find(s=>s.tool===id)
-      const warning=latest?.connectionFailed?'Latest attempt failed to connect. Check access on the runner.':
-        latest?.modelRejected?'Latest attempt could not use the requested model. Check the selection.':''
+      const latest=latestRuns.find(s=>s.tool===id)
+      const warning=latest?.connectionFailed?'Latest attempt failed to connect':
+        latest?.modelRejected?'Latest attempt could not use the requested model':''
       const choices=[...new Set(records.map(s=>[
         s.requestedModel?'Requested '+s.requestedModel:s.modelSource?'':'Request unknown',s.modelSource,
         s.models?.length?'Reported '+s.models.join(', '):'Model not reported'
       ].filter(Boolean).join(' · ')))]
-      return '<article><strong>'+esc(id)+'</strong> · '+esc(machines.map(r=>r.name).join(', '))+
-        (warning?'<p>'+warning+' · '+esc(ago(latest.started))+' ago</p>':'')+
-        '<details data-tool="'+esc(id)+'"><summary>Models and measurements</summary>'+
+      return row(warning?'warn':'ok',esc(id),
+        esc(warning?warning+' · '+ago(latest.started)+' ago':machines.map(r=>r.name).join(', ')),'agents','Agents',
+        '<details data-tool="'+esc(id)+'"><summary>Models and timing</summary>'+
         machines.map(r=>support(r,[id])).join('')+
-        '<small>Observed choices · '+esc(choices.join(' / ') || 'None yet')+'</small>'+startup(records)+'</details></article>'
+        '<small>'+esc(choices.join(' / ') || 'No runs yet')+'</small>'+startup(records)+'</details>')
     }).join('')
-    const readiness=problems.map(b=>'<p>'+esc(b.workspaceName)+' · '+esc(b.configurationError)+'</p>').join('') ||
-      (boards.length?'<p>'+boards.length+(boards.length===1?' board':' boards')+' · No configuration errors reported</p>':'<p>Create a board to define the work.</p>')
-    const [title,advice,link,label]=
-      problems.length?['Board configuration needs attention',readiness,'workspaces','Check boards']:
-      !boards.length?['Set up your first board','Choose a template or create your own workflow.','workspaces','Set up a board']:
-      blocked.length?[blocked.length===1?'1 job needs you':blocked.length+' jobs need you',esc(nextAction(blocked[0])),'inbox','Open Inbox']:
-      message?[esc(message),'Check the runner connection before starting work.','runners','View runners']:
-      !online.length?['No runners online','Run <code>kugg start</code> on the machine with your agent CLI.','runners','Check runners']:
-      unmatched.length?['No matching runner','Check the required tool, repository and access for the waiting work.','runners','Check queue']:
-      !tools.size?['No agent tools reported','Connect a runner with the CLI you want to use.','runners','Check runners']:
-      waiting.length?['Work is waiting','Check the queue for the reason each step is waiting.','runners','View queue']:
-      ['No jobs waiting',running?'Work is in progress. Follow individual steps in Jobs.':'Open Home to start a job. Check tool access on the runner before the first run.',running?'jobs':'overview',running?'View jobs':'Open Home']
-    return '<div class="factory-health">'+group(title,link,label,'<div>'+advice+'</div>')+
-      (blocked.length?group('Needs you','inbox','All in Inbox',blocked.slice(0,3).map(e=>'<p>'+jobLink(e)+' · '+esc(nextAction(e))+'</p>').join('')):'')+
-      group('Work in this workspace','runners','View runners',
-        (message?'<p>'+esc(message)+'</p>':'<p>'+running+' running · '+waiting.length+' waiting</p>')+
-        (online.length?'<small>'+esc(capacity(runners))+', shared across workspaces. Each step needs a matching runner.</small>':'')+
-        (waiting.length?queueLines(waiting):''))+
-      group('Connected agent tools','agents','Manage agents',harnesses?
-        harnesses+'<small>Sign-in and billing are unverified. Model preference follows the owner, member, step, card, then CLI default. Fallback can change the model used. <a href="#view-editor">Check model settings</a></small>':
-        '<p>'+(message?'Availability unknown.':'No online runner reports an agent CLI. Run <code>kugg start</code> on the machine with the tool installed.')+'</p>')+
-      group('Boards and connections','workspaces','Manage boards',(problems.length?'':readiness)+
-        '<div data-projects></div><a href="#view-connections">Check connections</a>')+'</div>'
+    const queue=waiting.length?'<details><summary>Queue</summary>'+queueLines(waiting)+'</details>':''
+    const runnerRow=message?row('stop','Runners',esc(message),'runners','Runners'):
+      !online.length?row('stop','Runners','None online · run <code>kugg start</code>','runners','Runners'):
+      row(unmatched.length?'warn':'ok','Runners',online.length+' online · '+running+' running · '+waiting.length+' queued'+
+        (unmatched.length?' · '+unmatched.length+' without a matching runner':''),'runners','Runners','<small>'+esc(capacity(runners))+'</small>'+queue)
+    const boardRows=problems.map(b=>row('stop',esc(b.workspaceName),esc(b.configurationError),'workspaces','Boards')).join('') ||
+      row(boards.length?'ok':'warn','Boards',boards.length?boards.length+(boards.length===1?' board':' boards'):'No boards yet','workspaces','Boards')
+    return '<table class="health-checks"><thead><tr><th>Check</th><th>Status</th><th><span class="sr">Open</span></th></tr></thead><tbody>'+
+      row(blocked.length?'warn':'ok','Inbox',blocked.length?(blocked.length===1?'1 job needs you':blocked.length+' jobs need you'):'Nothing waiting for you','inbox','Inbox')+
+      runnerRow+
+      (toolRows || row(message?'idle':'stop','Agent tools',message?'Unknown':'No online runner reports an agent CLI','agents','Agents'))+
+      boardRows+
+      '<tr><td><span class="health-dot idle" aria-hidden="true"></span>Connections</td><td data-projects>—</td><td><a href="#view-connections" aria-label="Open Connections">Open</a></td></tr>'+
+      '</tbody></table>'
   }
 
   function render(diagnostics=false) {
@@ -325,8 +318,8 @@ const FactoryRunners = (() => {
       if(target && ticket===generation && list.isConnected) setHtml(target,integrations)
     }
     if(diagnostics) FactoryConnections.post('list').then(({connections})=>{
-      integrations=connections.map(({definition:{spec}})=>'<p>'+esc(spec.name)+' · '+esc(FactoryConnections.providerName(spec.provider))+' · Configured, access unverified</p>').join('') || '<p>No project integrations configured.</p>'
-    }).catch(()=>{integrations='<p>Project settings unavailable.</p>'}).finally(showProjects)
+      integrations=connections.map(({definition:{spec}})=>esc(spec.name)+' · '+esc(FactoryConnections.providerName(spec.provider))).join('<br>') || 'None configured'
+    }).catch(()=>{integrations='Unavailable'}).finally(showProjects)
     async function refresh() {
       if(ticket!==generation || !list.isConnected) return
       if(!document.hidden) {
@@ -351,3 +344,4 @@ const FactoryRunners = (() => {
 
   return {get, capacity, control, updateCard, contactDeadline, offer, cliButton, showCommand, render, leave}
 })()
+
