@@ -8,17 +8,17 @@ namespace Kugg.Evaluation.Structure;
 /// <summary>One Claude Code print session in a structure checkout, signed in with the local login.</summary>
 internal sealed partial class ClaudeSession
 {
-    // Agents and web tools would hide reads in a subagent or bring in outside context. Git is limited to
-    // reading because the checkout shares the repository's remotes.
+    // Agents and web tools would hide reads in a subagent or bring in outside context. Shell commands are limited to
+    // building, testing and reading files; Glob replaces find, whose -exec and -delete can write anywhere.
     private const string Tools = "Bash,Read,Grep,Glob,Edit,Write";
     private static readonly string[] AllowedCommands =
-        ["dotnet", "git status", "git diff", "git log", "git show", "ls", "cat", "head", "tail", "wc", "rg", "grep", "find"];
+        ["dotnet build", "dotnet test", "git status", "git diff", "ls", "cat", "head", "tail", "wc", "rg", "grep"];
 
     // Billing and nested-session variables never reach the child, so it bills the login and starts fresh.
     private static readonly HashSet<string> Kept = new(["HOME", "USER", "PATH", "TEMP", "TMP", "USERPROFILE", "SYSTEMROOT",
         "LANG", "LOCALAPPDATA", "APPDATA", "PATHEXT", "CLAUDE_CONFIG_DIR", "PROGRAMFILES", "COMSPEC"], StringComparer.OrdinalIgnoreCase);
 
-    [GeneratedRegex(@"\b(DONE|ASK)\b")]
+    [GeneratedRegex(@"^\s*(DONE|ASK)\b")]
     private static partial Regex Outcome();
 
     public List<TimedLine> Lines { get; } = [];
@@ -58,13 +58,17 @@ internal sealed partial class ClaudeSession
             token.ThrowIfCancellationRequested();
             if (process.ExitCode != 0 || result == null)
                 throw new InvalidOperationException($"Claude Code failed ({process.ExitCode}). {(await stderr).Trim()}");
-            return Outcome().Match(result) is { Success: true } match ? match.Value : result[..Math.Min(result.Length, 240)];
+            return Answer(result);
         }
         finally
         {
             if (!process.HasExited) process.Kill(true);
         }
     }
+
+    /// <summary>DONE or ASK when the answer starts with it, else the start of the answer.</summary>
+    internal static string Answer(string result) =>
+        Outcome().Match(result) is { Success: true } match ? match.Groups[1].Value : result[..Math.Min(result.Length, 240)];
 
     internal static IEnumerable<string> Arguments(string model) =>
     [

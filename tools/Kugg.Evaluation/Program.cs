@@ -135,11 +135,3 @@ foreach (var (attempt, template, scenario, saved) in plan.Runs)
 }
 Console.WriteLine($"Completed {results.Count}. Failed {failed}. Blocked {blocked}.");
 return blocked > 0 ? 2 : failed > 0 ? 1 : 0;
-
-internal sealed class TemporaryHome : IDisposable
-{
-    private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("kugg-evaluation-home-");
-
-    public TemporaryHome() => Environment.SetEnvironmentVariable("KUGG_FACTORY_HOME", folder.FullName);
-    public void Dispose() => folder.Delete(true);
-}

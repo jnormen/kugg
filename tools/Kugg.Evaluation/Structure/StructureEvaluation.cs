@@ -134,6 +134,10 @@ internal static class StructureEvaluation
         {
             reason = ex.Message[..Math.Min(ex.Message.Length, 240)];
         }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            reason = "a test run timed out";
+        }
         var metrics = SessionMetrics.Read(lines);
         return new(run.Task.Id, run.Revision.Name, run.Attempt, status, succeeded, regressed, clock.Elapsed.TotalSeconds, metrics,
             changed, outside, plan.Prices?.Cost(metrics) ?? metrics.CostUsd, reason);

@@ -10,12 +10,14 @@ internal static class StepPrompts
     /// <summary><c>{{skill:name}}</c> or <c>{{skill:folder/name}}</c> in a board file: a prompt gets that skill's folder in its place.</summary>
     public static readonly Regex SkillPlaceholder = new(@"\{\{skill:([\w-]+(?:/[\w-]+)?)\}\}");
 
+    /// <summary>The skill files a member is told to open before it applies them.</summary>
+    internal static IReadOnlyList<string> SupportingSkillFiles(BoardDefinition definition, StepMember member) =>
+        [.. member.SupportingSkills().Select(id => ResolveSkillFile(definition, id).Replace('\\', '/'))];
+
     public static string AgentInstructions(BoardDefinition definition, StepMember member, ISet<string>? promptFiles = null,
         Action<string, string, string>? measure = null)
     {
-        var supporting = member.SupportingSkills()
-            .Select(id => ResolveSkillFile(definition, id).Replace('\\', '/'))
-            .ToList();
+        var supporting = SupportingSkillFiles(definition, member);
         var assigned = supporting.Count == 0 ? "" :
             "Use the following assigned skills where applicable. Open the skill file before applying it:\n" + string.Join("\n", supporting) + "\n\n";
         var hasPresentation = File.Exists(Path.Combine(definition.Folder, "presentation.md"));

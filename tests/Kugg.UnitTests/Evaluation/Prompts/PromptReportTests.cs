@@ -32,18 +32,29 @@ public sealed class PromptReportTests
         Assert.Empty(sut);
     }
 
-    [Theory]
-    [InlineData("No assigned skills here.", 0)]
-    [InlineData("Use the following assigned skills where applicable. Open the skill file before applying it:\nC:/a/SKILL.md\nC:/b/SKILL.md\n\nAbout this board", 2)]
-    public void SkillsToOpen_ListsTheAssignedSkillFiles_When_ThePromptNamesThem(string prompt, int expected)
+    [Fact]
+    public void Markdown_NamesTheMissingSkillFile_When_AnAssignedSkillCannotBeFound()
     {
         // Arrange
-        var text = prompt;
+        MemberPrompt[] prompts = [new("github", "github", "review", "security", 400, 0, 0, [], ["skills/security/SKILL.md"])];
 
         // Act
-        var sut = PromptReport.SkillsToOpen(text);
+        var sut = PromptReport.Markdown(prompts);
 
         // Assert
-        Assert.Equal(expected, sut.Count);
+        Assert.Contains("github / review / security: skills/security/SKILL.md", sut);
+    }
+
+    [Fact]
+    public void Markdown_AveragesPerMember_When_ATemplateHasSeveralMembers()
+    {
+        // Arrange
+        MemberPrompt[] prompts = [new("bug", "bug", "fix", "builder", 4000, 1, 800, [], []), new("bug", "bug", "check", "verifier", 2000, 0, 0, [], [])];
+
+        // Act
+        var sut = PromptReport.Markdown(prompts);
+
+        // Assert
+        Assert.Contains("| bug | 2 | 750 | 100 | 0 |", sut);
     }
 }

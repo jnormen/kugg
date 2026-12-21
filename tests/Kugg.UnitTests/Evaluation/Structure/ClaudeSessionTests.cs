@@ -22,11 +22,15 @@ public sealed class ClaudeSessionTests
     }
 
     [Theory]
-    [InlineData("Bash(dotnet:*)", true)]
+    [InlineData("Bash(dotnet build:*)", true)]
+    [InlineData("Bash(dotnet test:*)", true)]
     [InlineData("Bash(git diff:*)", true)]
+    [InlineData("Bash(dotnet:*)", false)]
     [InlineData("Bash(git:*)", false)]
+    [InlineData("Bash(git show:*)", false)]
     [InlineData("Bash(git push:*)", false)]
-    public void Arguments_AllowOnlyReadingGit_When_TheCheckoutSharesRemotes(string rule, bool allowed)
+    [InlineData("Bash(find:*)", false)]
+    public void Arguments_AllowOnlyBuildingTestingAndReading_When_TheAgentUsesTheShell(string rule, bool allowed)
     {
         // Arrange
         var arguments = ClaudeSession.Arguments("m").ToList();
@@ -36,5 +40,21 @@ public sealed class ClaudeSessionTests
 
         // Assert
         Assert.Equal(allowed, sut.Contains(rule));
+    }
+
+    [Theory]
+    [InlineData("DONE\nAdded the method and its tests.", "DONE")]
+    [InlineData("  ASK: which file owns this?", "ASK")]
+    [InlineData("Not DONE yet: the build fails.", "Not DONE yet: the build fails.")]
+    public void Answer_ReadsTheOutcome_When_TheAnswerStartsWithIt(string result, string expected)
+    {
+        // Arrange
+        var text = result;
+
+        // Act
+        var sut = ClaudeSession.Answer(text);
+
+        // Assert
+        Assert.Equal(expected, sut);
     }
 }

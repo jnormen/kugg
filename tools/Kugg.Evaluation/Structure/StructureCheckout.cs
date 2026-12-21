@@ -2,20 +2,16 @@ using Kugg.Infrastructure.Processes;
 
 namespace Kugg.Evaluation.Structure;
 
-/// <summary>A throwaway Git worktree of one revision with the plan's instructions. Its starting tree is
-/// recorded without a commit, so changed files are measured against it.</summary>
+/// <summary>A throwaway copy of one revision with the plan's instructions, in a repository of its own with no
+/// history, refs or remotes, so Git cannot reveal other revisions or the plan. Its starting tree is recorded
+/// without a commit, so changed files are measured against it.</summary>
 internal sealed class StructureCheckout : IAsyncDisposable
 {
     private const string Scratch = ".eval-tmp";
     private static readonly ProcessRunner Runner = new();
-    private readonly string _repo;
     private string _baseline = "";
 
-    private StructureCheckout(string repo, string folder)
-    {
-        _repo = repo;
-        Folder = folder;
-    }
+    private StructureCheckout(string folder) => Folder = folder;
 
     public string Folder { get; }
 
@@ -31,14 +27,16 @@ internal sealed class StructureCheckout : IAsyncDisposable
     /// such as the plan with its hidden tests and solutions, that the agent must not find.</summary>
     public static async Task<StructureCheckout> CreateAsync(string repo, string commit, string instructions, string? hidden, CancellationToken token)
     {
-        var folder = Path.Combine(Path.GetTempPath(), $"kugg-structure-{Guid.NewGuid():N}"[..28]);
-        await Git(repo, $"worktree add --detach \"{folder}\" {commit}", token);
-        var checkout = new StructureCheckout(repo, folder);
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"kugg-structure-{Guid.NewGuid():N}"[..28])).FullName;
+        var checkout = new StructureCheckout(folder);
         try
         {
+            await ExtractAsync(repo, commit, [], folder, token);
             var shared = (await Git(repo, $"ls-tree --name-only {instructions} AGENTS.md .agents", token)).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
-            if (shared.Length > 0) await Git(folder, $"checkout {instructions} -- {string.Join(' ', shared)}", token);
-            if (hidden != null && Directory.Exists(Path.Combine(folder, hidden))) Directory.Delete(Path.Combine(folder, hidden), true);
+            foreach (var path in shared.Where(p => Directory.Exists(Path.Combine(folder, p)))) Delete(Path.Combine(folder, path));
+            if (shared.Length > 0) await ExtractAsync(repo, instructions, shared, folder, token);
+            if (hidden != null && Directory.Exists(Path.Combine(folder, hidden))) Delete(Path.Combine(folder, hidden));
+            await Git(folder, "init -q", token);
             Directory.CreateDirectory(Path.Combine(folder, Scratch, "dotnet"));
             checkout._baseline = await checkout.TreeAsync(token);
             return checkout;
@@ -83,14 +81,34 @@ internal sealed class StructureCheckout : IAsyncDisposable
             new Dictionary<string, string> { ["DOTNET_NOLOGO"] = "1", ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1", ["MSBUILDDISABLENODEREUSE"] = "1" });
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        try { await Git(_repo, $"worktree remove --force \"{Folder}\"", CancellationToken.None); }
-        catch (InvalidOperationException)
+        if (Directory.Exists(Folder)) Delete(Folder);
+        return ValueTask.CompletedTask;
+    }
+
+    // The archive is written inside the checkout and named relatively: GNU tar reads "C:\..." as a remote host.
+    private static async Task ExtractAsync(string repo, string treeish, IEnumerable<string> paths, string folder, CancellationToken token)
+    {
+        const string archive = ".kugg-structure.tar";
+        try
         {
-            if (Directory.Exists(Folder)) Directory.Delete(Folder, true);
-            await Git(_repo, "worktree prune", CancellationToken.None);
+            await Git(repo, $"archive --format=tar -o \"{Path.Combine(folder, archive)}\" {treeish} {string.Join(' ', paths)}", token);
+            var result = await Runner.CaptureAsync("tar", $"-xf {archive}", folder, token);
+            if (result.ExitCode != 0) throw new InvalidOperationException($"tar -xf: {result.Error.Trim()}");
         }
+        finally
+        {
+            File.Delete(Path.Combine(folder, archive));
+        }
+    }
+
+    // Git marks its objects read-only, which Directory.Delete refuses on Windows.
+    private static void Delete(string folder)
+    {
+        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+            File.SetAttributes(file, FileAttributes.Normal);
+        Directory.Delete(folder, true);
     }
 
     private async Task<string> TreeAsync(CancellationToken token)
