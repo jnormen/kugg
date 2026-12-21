@@ -82,4 +82,54 @@ public sealed class ComposerTests(BrowserFixture browser)
         Assert.True(grown[0] <= grown[1] * 0.6, "the box stops growing before it takes the page");
         Assert.True(grown[2] > 0, "the rest of a long text scrolls inside the box");
     }
+
+    [Fact]
+    public async Task Composer_FillsAStarterAndSendsTheChosenModel_When_TheOwnerPicksAnAddedHarness()
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync(1440);
+        var page = await context.NewPageAsync();
+        await page.RouteAsync("**/api/agents?*", r => r.FulfillAsync(new() { Json = new {
+            personal = new[] { new { name = "My laptop", clis = new[] { "claude", "codex", "local-tool" } } } } }));
+        await page.RouteAsync("**/api/harnesses", r => r.FulfillAsync(new() { Json = new { harnesses = new object[] {
+            new { id = "claude", label = "Claude Code", added = true, models = new[] { "automatic", "opus" }, own = Array.Empty<string>() },
+            new { id = "codex", label = "Codex", added = false, models = new[] { "automatic" }, own = Array.Empty<string>() } } } }));
+        string? submitted = null;
+        await page.RouteAsync("**/api/workspace/run", r => {
+            submitted = r.Request.PostData;
+            return r.FulfillAsync(new() { Status = 202, Body = "042-sample" });
+        });
+        await page.GotoAsync("/?workspace=demo-workspace#view-overview");
+        var sut = page.Locator("#composer");
+        var board = sut.Locator("select[name=board]");
+        await Expect(board).ToBeEnabledAsync();
+        if (await board.InputValueAsync() == "")
+            await board.SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        var chips = sut.Locator("[data-clis] .chip");
+        var starters = sut.Locator("[data-starters]");
+        var request = sut.Locator("#job-request");
+        await Expect(chips).ToHaveTextAsync(["Claude Code", "local-tool"]);
+        await Expect(sut.Locator("[data-model]")).ToBeHiddenAsync();
+        await Expect(starters).ToBeVisibleAsync();
+
+        // Act
+        await chips.First.ClickAsync();
+        await sut.Locator("select[name=model]").SelectOptionAsync("opus");
+        var starter = await starters.Locator("[data-starter]").First.GetAttributeAsync("data-starter") ?? "";
+        await starters.Locator("[data-starter]").First.ClickAsync();
+        var selected = await request.EvaluateAsync<string>("t => t.value.slice(t.selectionStart, t.selectionEnd)");
+        await page.Keyboard.TypeAsync("the total is wrong");
+        var hiddenWhileWriting = await starters.IsHiddenAsync();
+        await sut.Locator("[type=submit]").ClickAsync();
+
+        // Assert
+        Assert.Matches(@"^\[[^\]]+\]$", selected);
+        Assert.True(hiddenWhileWriting, "starters step aside while the owner writes");
+        await Expect(sut).ToContainTextAsync("Start requested");
+        Assert.Contains("\"tool\":\"claude\"", submitted);
+        Assert.Contains("\"model\":\"opus\"", submitted);
+        Assert.Contains(starter.Replace(selected, "the total is wrong"), submitted);
+        await Expect(starters).ToBeVisibleAsync();
+        await BrowserLayout.CheckAsync(page, "composer starters", allSizes: true);
+    }
 }

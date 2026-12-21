@@ -9,7 +9,14 @@ const FactoryHarnesses = (() => {
     {id:'codex', label:'Codex', added:true, models:['automatic','gpt-6.2-sol'], own:['gpt-6.2-sol']},
     {id:'copilot', label:'GitHub Copilot', added:false, models:['automatic'], own:[]}]}
   const DEMO_RUNNERS = {runners:[{name:'This computer', online:true, clis:['claude','codex']}]}
-  let settings = null, status = null, failure = '', generation = 0
+  let settings = null, status = null, failure = '', generation = 0, catalog = null
+
+  // The added harnesses and their models, as Home offers them. Null when the server could not say.
+  function list() {
+    catalog ??= (DEMO_MODE ? Promise.resolve(settings ?? DEMO) : request('/api/harnesses'))
+      .then(loaded => loaded.harnesses.filter(h => h.added), () => { catalog = null; return null })
+    return catalog
+  }
 
   async function request(url, body) {
     const response = await fetch(url, body ? {method:'POST', cache:'no-store',
@@ -19,6 +26,7 @@ const FactoryHarnesses = (() => {
   }
 
   async function change(action, body) {
+    catalog = null
     if (DEMO_MODE) { settings = demoChange(action, body); return }
     settings = await request('/api/harnesses/' + action, body)
   }
@@ -149,5 +157,7 @@ const FactoryHarnesses = (() => {
     paint()
   }
 
-  return {render}
+  const known = id => id in MARK
+
+  return {render, list, known}
 })()

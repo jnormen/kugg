@@ -5,6 +5,7 @@ spec:
   id: task
   aliases: [chore, refactor]
   name: Task
+  starter: "Change [code or setup] without changing what users see"
   fields:
     - id: title
       label: Title

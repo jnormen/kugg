@@ -137,6 +137,7 @@
     </nav>
     <div class="monitor-heading"><div><small id="monitor-scope"></small><h1 id="monitor-title" tabindex="-1"></h1></div><div id="monitor-controls"></div></div>
     <form class="composer" id="composer" aria-label="New card" hidden>
+      <div class="composer-greeting"><p data-greeting></p><p>What should we work on?</p></div>
       <div class="composer-box">
         <label for="job-request" class="sr">Describe the change</label>
         <textarea id="job-request" name="request" rows="3" required placeholder="Describe a change and how you will know it works…"></textarea>
@@ -148,13 +149,15 @@
         <div class="composer-bar">
           <div class="composer-chips" data-clis role="group" aria-label="Start with"></div>
           <input type="hidden" name="tool" value="">
+          <label class="composer-field" data-model hidden><span class="sr">Model</span><select name="model"></select></label>
           <label class="composer-field"><span class="sr">Board</span><select name="board" required></select></label>
           <button id="job-options" class="btn quiet" type="button" aria-expanded="false" aria-controls="job-reference job-auto auto-note"><i data-action-icon="tune"></i>Options</button>
-          <button type="submit" class="btn primary" title="Ctrl + Enter"></button>
+          <button type="submit" class="btn primary composer-send" title="Ctrl + Enter"></button>
         </div>
-        <div class="composer-repos" data-repos hidden><span>Repository</span><div class="composer-chips" role="group" aria-label="Repository"></div></div>
-        <input type="hidden" name="repository" value="">
       </div>
+      <div class="composer-repos" data-repos hidden><span>Repository</span><div class="composer-chips" role="group" aria-label="Repository"></div><a class="composer-manage" href="#view-workspaces">Manage</a></div>
+      <input type="hidden" name="repository" value="">
+      <div class="composer-starters" data-starters role="group" aria-label="Start from" hidden></div>
       <div class="composer-foot"><span role="status"></span></div>
     </form>
     <div id="monitor-body"></div>

@@ -34,6 +34,8 @@ internal sealed class CardTypeDefinition
         get => _aliases ??= [.. BoardCompatibility.Defaults.CardTypeAliases.GetValueOrDefault(Id) ?? []];
         set => _aliases = value;
     }
+    /// <summary>The text Home offers for a new job of this type. Brackets mark what the owner fills in.</summary>
+    public string? Starter { get; set; }
     public List<Field> Fields { get; set; } = [];
 
     public static Dictionary<string, CardTypeDefinition> LoadAll(BoardDefinition board)
@@ -90,6 +92,8 @@ internal sealed class CardTypeDefinition
             || string.IsNullOrWhiteSpace(f.Label) || !labels.Add(f.Label) || f.Label.Contains('\n')
             || string.IsNullOrWhiteSpace(f.Description) || f.Type is not ("markdown" or "text" or "scenarios")))
             throw new InvalidDataException($"Invalid field definition in {path}.");
+        if (Starter != null && (string.IsNullOrWhiteSpace(Starter) || Starter.Contains('\n') || Starter.Contains('\r') || Starter.Length > 300))
+            throw new InvalidDataException($"{path}: the starter must be one line of at most 300 characters.");
         foreach (var field in Fields)
         {
             if (field.Instructions is { } reference)

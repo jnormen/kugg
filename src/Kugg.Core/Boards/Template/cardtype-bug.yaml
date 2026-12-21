@@ -5,6 +5,7 @@ spec:
   id: bug
   aliases: [fix, defect]
   name: Bug
+  starter: "Fix the bug where [what goes wrong and how to see it]"
   fields:
     - id: title
       label: Title

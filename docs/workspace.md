@@ -283,7 +283,7 @@ The sample checks agent uses the target repository’s build and test commands a
 
 ## Explore your own flow
 
-Start on **Workspaces**. Choose **New workspace** or open an existing workspace by name. A workspace without boards opens setup. On its **Home** page, describe the job, choose a board and select **Create card**. The board must accept dashboard requests. Open **Options** on Home to add a reference or change automatic checkpoints. Check the workspace, board and receiving column before creating the card. The default is **Start later in CLI**. Use the command shown after creation to start it. When a personal runner advertises tools, you can instead select one and choose **Create & start**. That sends a start request and may incur agent charges. The server still checks access. The card can wait for a repository or an eligible runner. The demo keeps creation disabled.
+Start on **Workspaces**. Choose **New workspace** or open an existing workspace by name. A workspace without boards opens setup. On its **Home** page, describe the job, choose a board and select **Create card**. The board must accept dashboard requests. Open **Options** on Home to add a reference or change automatic checkpoints. Check the workspace, board and receiving column before creating the card. The default is **Start later in CLI**. Use the command shown after creation to start it. When a personal runner advertises harnesses that are added in **Harnesses**, you can instead select one and choose **Create & start**. The model list then shows **Automatic**, which leaves the choice to the harness, and the models the harness offers. That sends a start request and may incur agent charges. Below the box, choose the repository the job works in, or **Manage** to add one to the workspace. The pills under it come from the board's card types: each fills the box with a starting text and selects the part in brackets for you to replace. They step aside while the box has text. The server still checks access. The card can wait for a repository or an eligible runner. The demo keeps creation disabled.
 
 For an empty workspace, use **Set up a board** to configure your first board. Choose **Health** to inspect runners and agent tools. Selecting a CLI shows the personal machines that reported it. This requests a tool and leaves runner matching to the queue. If Kugg cannot find a personal CLI, you can still create a card and start it later from your CLI.
 
@@ -1610,6 +1610,9 @@ Exact IDs take precedence over shorthand. The shipped board accepts `story`,
 `improvement`, `debt`, `chore` and `refactor`. In a CardType spec, set
 `aliases: [repair, amend]` or enter comma-separated names in **Aliases**.
 Aliases are case-insensitive. Use `aliases: []` to disable shorthand.
+Set `starter: "Fix the bug where [what goes wrong]"` or fill in **Starter** to offer
+that text on Home. Brackets mark what the owner replaces. A starter is one line of at most 300 characters.
+Leave it out to offer none.
 Omitted lists keep compatible defaults for legacy IDs. A board without any
 CardType definitions retains the original shortcuts. Unknown prefixes stay in the request.
 

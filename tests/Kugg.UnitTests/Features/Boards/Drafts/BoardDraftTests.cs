@@ -299,6 +299,59 @@ public sealed class BoardDraftTests : IDisposable
     }
 
     [Fact]
+    public void Template_OffersAStarterWithAPlaceholder_ForEveryCardType()
+    {
+        // Arrange
+        var sut = Template();
+
+        // Act
+        var types = sut.Open().Model.CardTypes!.Values;
+
+        // Assert
+        Assert.NotEmpty(types);
+        Assert.All(types, type => Assert.Matches(@"\[[^\]]+\]", type.Starter));
+    }
+
+    [Fact]
+    public void Publish_KeepsAnEditedStarterAndOmitsARemovedOne_When_TheOwnerChangesCardTypes()
+    {
+        // Arrange
+        var sut = Template();
+        var opened = sut.Open();
+        opened.Model.CardTypes!["bug"].Starter = "Repair [what breaks]";
+        opened.Model.CardTypes!["story"].Starter = null;
+
+        // Act
+        var saved = sut.Save(opened.Base, opened.Model);
+        sut.Publish(saved.Base);
+
+        // Assert
+        Assert.Null(saved.Problem);
+        var published = BoardDefinition.Load(Folder).CardTypes;
+        Assert.Equal("Repair [what breaks]", published["bug"].Starter);
+        Assert.Null(published["story"].Starter);
+        Assert.DoesNotContain("starter:", System.IO.File.ReadAllText(File("card-types/story.yaml")));
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("Fix [this]\nand that")]
+    [InlineData(null)]
+    public void Save_RejectsTheStarter_When_ItIsBlankMultilineOrTooLong(string? starter)
+    {
+        // Arrange
+        var sut = Template();
+        var opened = sut.Open();
+        opened.Model.CardTypes!["bug"].Starter = starter ?? new string('x', 301);
+
+        // Act
+        var saved = sut.Save(opened.Base, opened.Model);
+
+        // Assert
+        Assert.Contains("starter", saved.Problem, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void CardTypeEditsReachNewSpecPromptsOnlyAfterPublish()
     {
         var draft = Template();

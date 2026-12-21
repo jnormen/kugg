@@ -80,7 +80,7 @@ internal static class BoardYamlWriter
                 : Fields(("mode", approval.Mode), ("question", approval.Question), ("onRework", approval.OnRework))))).ToList()));
 
     private static OrderedDictionary<string, object> CardTypeYaml(CardTypeDefinition type) => Fields(
-        ("id", type.Id), ("name", type.Name), ("aliases", new Explicit(type.Aliases)),
+        ("id", type.Id), ("name", type.Name), ("aliases", new Explicit(type.Aliases)), ("starter", type.Starter),
         ("fields", type.Fields.Select(f => f == null ? throw new InvalidDataException("A card field is empty.") :
             Fields(("id", f.Id), ("label", f.Label), ("type", f.Type), ("icon", f.Icon), ("description", f.Description), ("instructions", f.Instructions), ("fillAt", f.FillAt), ("writer", f.Writer))).ToList()));
 }

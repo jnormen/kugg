@@ -5,6 +5,7 @@ spec:
   id: issue
   aliases: [improvement, debt]
   name: Issue
+  starter: "Improve [area] because [what slows us down today]"
   fields:
     - id: title
       label: Title

@@ -5,6 +5,7 @@ spec:
   id: story
   aliases: [feature, feat]
   name: Story
+  starter: "Let users [do something new] so that [why it matters]"
   fields:
     - id: title
       label: Title

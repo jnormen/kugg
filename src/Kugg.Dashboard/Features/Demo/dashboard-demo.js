@@ -179,6 +179,13 @@ export function demoBoards() {
     boardId: 'dark-factory', workspaceName: 'Dark Factory',
     name: 'Demo · Orders.Api',
     path: 'F:/Sources/Orders.Api',
+    repositories: [{ identity: 'github.com/demo/orders-api', name: 'orders-api' }, { identity: 'github.com/demo/orders-web', name: 'orders-web' }],
+    cardTypes: [
+      { id: 'bug', name: 'Bug', starter: 'Fix the bug where [what goes wrong and how to see it]' },
+      { id: 'story', name: 'Story', starter: 'Let users [do something new] so that [why it matters]' },
+      { id: 'task', name: 'Task', starter: 'Change [code or setup] without changing what users see' },
+      { id: 'issue', name: 'Issue', starter: 'Improve [area] because [what slows us down today]' },
+    ],
     stallWarningSeconds: 300,
     stallTimeoutMinutes: 20,
   }

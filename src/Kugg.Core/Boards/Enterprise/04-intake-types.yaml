@@ -5,6 +5,7 @@ spec:
   id: bug
   aliases: [fix, defect]
   name: Bug
+  starter: "Fix the bug where [what goes wrong and how to see it]"
   fields:
     - id: title
       label: Title
@@ -26,6 +27,7 @@ spec:
   id: issue
   aliases: [improvement, debt]
   name: Issue
+  starter: "Improve [area] because [what slows us down today]"
   fields:
     - id: title
       label: Title
@@ -47,6 +49,7 @@ spec:
   id: story
   aliases: [feature, feat]
   name: Story
+  starter: "Let users [do something new] so that [why it matters]"
   fields:
     - id: title
       label: Title
@@ -68,6 +71,7 @@ spec:
   id: task
   aliases: [chore, refactor]
   name: Task
+  starter: "Change [code or setup] without changing what users see"
   fields:
     - id: title
       label: Title
