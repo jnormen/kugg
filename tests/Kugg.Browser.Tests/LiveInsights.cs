@@ -46,8 +46,8 @@ internal sealed partial class LiveChecks
         await Go("/#view-insights");
         await Click("[data-insights-tab=overview]");
         await Expect(Find("[data-insights-tab=overview]")).ToHaveAttributeAsync("aria-selected", "true");
-        await Expect(page.GetByText("Tokens", new() { Exact = true }).And(Find(".metric span")).First).ToBeVisibleAsync();
-        await Expect(page.GetByText("Median wait for you", new() { Exact = true }).And(Find(".metric span"))).ToBeVisibleAsync();
+        await Expect(page.GetByText("Lead time", new() { Exact = true }).And(Find(".metric span"))).ToBeVisibleAsync();
+        await Expect(page.GetByText("Wait for you", new() { Exact = true }).And(Find(".metric span"))).ToBeVisibleAsync();
         await Layout("insights overview");
         await Click("[data-insights-tab=spending]");
         await Expect(page.GetByRole(AriaRole.Columnheader, new() { Name = "Adapter and model" })).ToBeVisibleAsync();

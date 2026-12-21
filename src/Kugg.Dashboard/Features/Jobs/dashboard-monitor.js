@@ -1,7 +1,7 @@
 'use strict'
 
 let monitorView = 'jobs', finishedLimit = 50, insightsPeriod = 'all'
-const INSIGHT_TABS=[['overview','Overview'],['signals','Signals'],['spending','Spending'],['agents','Agents'],['quality','Quality'],['health','Code health'],['prs','Pull requests'],['evaluations','Evaluations'],['cards','Cards']]
+const INSIGHT_TABS=[['overview','Overview'],['signals','Signals'],['spending','Spending'],['agents','Agents'],['evaluations','Evaluations'],['cards','Cards']]
 let insightsTab = INSIGHT_TABS.some(([id]) => id === localStorage.getItem('factory.insightsTab')) ? localStorage.getItem('factory.insightsTab') : 'overview'
 const JOB_KINDS = [['needs', 'Needs you', 'warn'], ['running', 'Running', 'run'], ['failed', 'Failed', 'stop'],
   ['rejected', 'Rejected', 'stop'], ['cancelled', 'Cancelled', 'quiet'], ['done', 'Done', 'done']]
@@ -458,7 +458,7 @@ function renderMonitor(jobs) {
   }
   const since=insightsPeriod==='all'?-Infinity:now()-Number(insightsPeriod)*86400000
   if(monitorView==='overview') offerBoards()
-  const html=dailyView()?dailyPage(jobs):monitorView==='jobs'?jobsPage(jobs):insightsPage(jobs.filter(e=>Date.parse(e.job.created)>=since),jobs)
+  const html=dailyView()?dailyPage(jobs):monitorView==='jobs'?jobsPage(jobs):insightsPage(jobs.filter(e=>Date.parse(e.job.created)>=since))
   const host=$('monitor-body')
   if(shown.get(host)===html) return
   const focused=host.contains(document.activeElement)?document.activeElement:null
@@ -788,20 +788,17 @@ function insightTabs(){
     +(insightsTab===id?'':' tabindex="-1"')+'>'+label+'</button>').join('')+'</div>'
 }
 
-function insightsPage(entries,all=entries) {
+function insightsPage(entries) {
   const rows=entries.map(entry=>{
     const {job}=entry, events=job.events||[], ended=Date.parse(job.ended), start=Date.parse(job.created)
     const elapsed=(ended||now())-start, active=activeMillis(entry)
-    // A card logs every human pause, including the one an ESCALATE outcome leads to.
-    const escalations=entry.quality?.questions ?? events.filter(e=>e.asksOwner).length
     const changes=entry.quality?.changes ?? events.filter(e=>e.outcome==='CHANGES' || e.text.startsWith('Human requested changes:')).length
-    return {entry,ended,elapsed,active,escalations,changes,returns:stepReturns(job)}
+    return {entry,ended,elapsed,active,changes,returns:stepReturns(job)}
   }).sort((a,b)=>b.elapsed-a.elapsed)
   const tabs=insightTabs()
   if(!loaded) return tabs+'<div aria-busy="true" aria-label="Loading insights">'+skeletonTiles()+'</div>'
   if(!rows.length) return tabs+'<p class="lane-empty">No cards match this repository, board and creation period.</p>'
   if(insightsTab==='evaluations') return tabs+Evaluations.insights(entries)
-  if(insightsTab==='quality') return tabs+Quality.page(entries)
   const days=chartDays(), runs=entries.flatMap(e=>e.job.steps||[]), agentRuns=runs.filter(s=>!isToolRun(s))
   const closed=rows.filter(r=>Number.isFinite(r.ended)).map(r=>r.elapsed).sort((a,b)=>a-b)
   const timed=rows.filter(r=>r.active!==null), cost=money(runs)
@@ -821,17 +818,15 @@ function insightsPage(entries,all=entries) {
     +tile('Tokens',reported.length?compact(tokens):'—',reported.length+' of '+agentRuns.length+' agent runs · '+(reported.length?compact(prompt)+' in · '+compact(count('outputTokens'))+' out · '+cache:'no token data'),perDay(reported,days,tokensOf))
   if(insightsTab==='spending') return tabs+'<div class="metric-grid">'+spend+'</div>'+spendingDetail(entries,agentRuns)+spendChart(agentRuns,days)+modelsTable(agentRuns)
   if(insightsTab==='agents') return tabs+(membersTable(runs)||'<p class="lane-empty">No agent has run on these cards yet.</p>')
-  if(insightsTab==='prs') return tabs+pullRequestsTable(entries)
-  if(insightsTab==='health') return tabs+changeHistory(entries)
   if(insightsTab==='cards') return tabs+cardsTable(rows)
-  let html=tabs+'<div class="metric-grid">'+spend+tile('Median wait for you',waits.length?span(median(waits)):'—',waits.length+' answered questions')+'</div>'
-    +'<div class="metric-grid">'+tile('Cards',rows.length,rows.filter(r=>r.entry.job.type==='task').length+' tasks · '+closed.length+' closed',perDay(entries.map(e=>({started:e.job.created})),days,()=>1))
-    +tile('Delivered',closed.length?Math.round(100*delivered/closed.length)+'%':'—',delivered+' of '+closed.length+' closed cards done')
-    +tile('Median time to close',closed.length?span(median(closed)):'—','Creation to closure · '+closed.length+' cards')
-    +tile('Recorded active time',timed.length?span(timed.reduce((s,r)=>s+r.active,0)):'—','Agent and tool time · '+timed.length+' cards')
-    +tile('Finished without a return',finished.length?Math.round(100*clean.length/finished.length)+'%':'—',clean.length+' of '+finished.length+' never went back to an earlier step')
-    +tile('Escalations',rows.reduce((s,r)=>s+r.escalations,0),'Times a card stopped for a human')
-    +tile('Change requests',rows.reduce((s,r)=>s+r.changes,0),'Recorded requests for rework')+'</div>'+typesChart(all,days)
+  const deliveredCost=incomplete||!delivered?'—':'$'+(closedCost/delivered).toFixed(2)
+  const deliveries=rows.filter(r=>Number.isFinite(r.ended) && cardStatus(r.entry.job,r.entry.live)[0]==='done').map(r=>({started:r.entry.job.ended}))
+  let html=tabs+'<div class="metric-grid">'
+    +tile('Delivered',delivered,closed.length?Math.round(100*delivered/closed.length)+'% of '+closed.length+' closed cards':'No closed cards',perDay(deliveries,days,()=>1))
+    +tile('Lead time',closed.length?span(median(closed)):'—','Median from created to closed')
+    +tile('First-pass yield',finished.length?Math.round(100*clean.length/finished.length)+'%':'—',clean.length+' of '+finished.length+' finished without rework')
+    +tile('Wait for you',waits.length?span(median(waits)):'—','Median per question · '+waits.length+' answered')
+    +tile('Cost per delivery',deliveredCost,incomplete?'Missing prices for closed cards':'Includes cancelled and rejected work')+'</div>'
   const efforts=new Map()
   for(const {entry} of rows) for(const run of entry.job.steps||[]) {
     const name=run.workspaceRun?.stepName || run.step
@@ -844,143 +839,6 @@ function insightsPage(entries,all=entries) {
     '<div class="effort-row"><span>'+esc(name)+'</span><i style="width:'+100*time/ranked[0][1]+'%"></i><b>'+span(time)+'</b></div>').join('')+'</div>',
     'Parallel agents each contribute their own time. Archived runs use their recorded role.')
   return html
-}
-
-// Which kinds of card the factory worked on, day by day: each type a layer in its own colour. A card
-// counts on every day it was open, so one created and finished the same day counts too, and one
-// created before the period still counts on the days it stayed open.
-const CHART_TYPES=[['story','Stories'],['bug','Bugs'],['issue','Issues'],['task','Tasks'],['job','Other']]
-const typeTone=type=>type==='job'?'var(--muted)':'var(--t-'+type+')'
-function typesChart(entries,days) {
-  // All time starts on the day of the first card, a week at least, rather than with empty weeks.
-  if(insightsPeriod==='all' && entries.length) {
-    const first=new Date(Math.min(...entries.map(e=>Date.parse(e.job.created)).filter(Number.isFinite)))
-    first.setHours(0,0,0,0)
-    const count=Math.max(7,Math.round((days.at(-1)-first)/86400000)+1)
-    days=Array.from({length:count},(_,i)=>{const day=new Date(days.at(-1));day.setDate(day.getDate()-(count-1-i));return day})
-  }
-  const start=days[0].getTime(), dayEnd=day=>day.getTime()+86400000, open=[]
-  for(const {job} of entries) {
-    const created=Date.parse(job.created), ended=Date.parse(job.ended)||now()
-    if(created<dayEnd(days.at(-1)) && ended>=start) open.push({type:Object.hasOwn(TYPES,job.type)?job.type:'job',created,ended})
-  }
-  if(!open.length) return panel('Cards by type','','<p class="lane-empty">No card was open in these days.</p>')
-  const layers=CHART_TYPES.filter(([type])=>open.some(c=>c.type===type)).map(([type,label])=>({type,label,
-    values:days.map(day=>open.filter(c=>c.type===type && c.created<dayEnd(day) && c.ended>=day.getTime()).length),cards:open.filter(c=>c.type===type).length}))
-  const totals=days.map((_,i)=>layers.reduce((sum,l)=>sum+l.values[i],0)), highest=Math.max(...totals), peak=totals.indexOf(highest)
-  // Room above the highest day for its label; the axis ends at a round whole number.
-  const top=[1,10,100,1000,10000].flatMap(p=>[1,1.2,1.5,2,2.5,3,4,5,6,8].map(m=>m*p)).find(v=>Number.isInteger(v) && v>=Math.max(1,highest*1.15))||highest
-  const date=day=>day.toLocaleDateString([],{day:'numeric',month:'short'}), every=Math.max(1,Math.ceil(days.length/7))
-  const x=i=>(i+.5)*100/days.length, y=v=>(100-100*v/top).toFixed(2)
-  // The first and last day reach the plot's edges, so each layer fills the whole width.
-  const edge=values=>[[0,values[0]],...values.map((v,i)=>[x(i),v]),[100,values.at(-1)]]
-  let below=days.map(()=>0)
-  const shapes=layers.map(layer=>{
-    const above=below.map((v,i)=>v+layer.values[i]), line=edge(above).map(([px,v])=>px.toFixed(2)+','+y(v)).join(' ')
-    const base=edge(below).reverse().map(([px,v])=>px.toFixed(2)+','+y(v)).join(' ')
-    below=above
-    return '<g style="--tc:'+typeTone(layer.type)+'"><polygon points="'+line+' '+base+'"/><polyline points="'+line+'" vector-effect="non-scaling-stroke"/></g>'
-  }).join('')
-  const say=i=>date(days[i])+' · '+totals[i]+' open'+layers.filter(l=>l.values[i]).map(l=>', '+l.values[i]+' '+l.label.toLowerCase()).join('')
-  const side=x(peak)<15?'start':x(peak)>85?'end':'mid'
-  return panel('Cards by type','Open each day · '+(insightsPeriod==='all'?'since '+date(days[0]):'last '+days.length+' days'),
-    '<div class="type-keys">'+layers.map(l=>'<span class="type-key" style="--tc:'+typeTone(l.type)+'"><i></i>'+l.label+' <b>'+l.cards+'</b></span>').join('')+'</div>'
-    +'<div class="bars area" role="img" aria-label="'+esc('Open cards per day by type from '+date(days[0])+' to '+date(days.at(-1))+', at most '+highest+' on '+date(days[peak]))+'"><div class="bars-axis" aria-hidden="true"><span style="top:0">'+top+'</span>'
-    +(top%2?'':'<span style="top:50%">'+top/2+'</span>')+'<span style="top:100%">0</span></div>'
-    +'<div class="bars-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+shapes+'</svg>'
-    +(highest?'<span class="area-peak '+side+'" style="left:'+x(peak)+'%;top:'+y(highest)+'%">'+highest+' · '+esc(date(days[peak]))+'</span>':'')
-    +days.map((_,i)=>'<i class="area-day" title="'+esc(say(i))+'"></i>').join('')+'</div>'
-    +'<div class="bars-days" aria-hidden="true">'+days.map((day,i)=>'<span>'+((days.length-1-i)%every?'':esc(date(day)))+'</span>').join('')+'</div></div>',
-    'A card counts on every day it was open, also the day it was created or finished. The number by a type is how many of its cards were open in these days.')
-}
-
-// Each observation compares one pair of commits. Never add counts from different
-// repositories or interpret an unavailable measurement as a zero.
-function changeHistory(entries) {
-  const columns={lines:'Lines',comments:'Comment lines',duplicates:'Duplicate windows',projects:'Projects',
-    cycles:'Projects in cycles',boundaries:'Forbidden edges',fanin:'Max fan-in',fanout:'Max fan-out'}
-  const samples=[]
-  for(const entry of entries) for(const event of entry.job.events||[]) {
-    if(typeof event.comparison!=='string' || event.comparison.length>1024) continue
-    const [base,head,...pairs]=event.comparison.split(' ')
-    if(![base,head].every(id=>/^[a-f0-9]{40}([a-f0-9]{24})?$/.test(id))) continue
-    const counts=new Map()
-    for(const pair of pairs) {
-      const match=/^([a-z]+)=([0-9]{1,10}|\?)\/([0-9]{1,10}|\?)$/.exec(pair)
-      if(match && Object.hasOwn(columns,match[1])) counts.set(match[1],match.slice(2))
-    }
-    if(counts.size) samples.push({entry,at:new Date(event.at),base,head,counts})
-  }
-  samples.sort((a,b)=>b.at-a.at)
-  const measured=new Set(samples.map(s=>s.entry)).size
-  const note=measured+' of '+entries.length+' cards reported · '+samples.length+' comparisons'
-  if(!samples.length) return panel('Code health',note,'<p class="lane-empty">No code health comparisons reported for these cards.</p>')
-  function cell(pair) {
-    if(!pair) return '<td class="num">'+notReported+'</td>'
-    const [a,b]=pair, delta=Number(b)-Number(a)
-    const change=Number.isFinite(delta)?(delta>0?'+':'')+delta:'unmeasured'
-    return '<td class="num">'+(a==='?'?'—':a)+' → '+(b==='?'?'—':b)+'<br><small>'+change+'</small></td>'
-  }
-  const header='<th>Card and revision</th>'+Object.values(columns).map(label=>'<th class="num">'+label+'</th>').join('')
-  const body=samples.map(({entry,at,base,head,counts})=>'<tr><td>'+jobLink(entry)+'<br><small title="'+base+' → '+head+'">'
-    +esc(at.toLocaleString())+' · '+base.slice(0,8)+' → '+head.slice(0,8)+'</small></td>'
-    +Object.keys(columns).map(key=>cell(counts.get(key))).join('')+'</tr>').join('')
-  return panel('Code health',note,'<div class="monitor-scroll"><table class="monitor-table"><thead><tr>'+header
-    +'</tr></thead><tbody>'+body+'</tbody></table></div>',
-    'Newest first · Base → checked commit, with change below. Reported counts from retained card events. Duplicate windows flag repeated text for review.')
-}
-
-// One row per provider URL across the selected cards. An update or re-review is still the same PR.
-function pullRequestsTable(entries) {
-  const groups=new Map()
-  for(const entry of entries) for(const pr of entry.pullRequests||[]) {
-    if(!/^https:\/\//i.test(pr.url)) continue
-    const key=pr.url.toLowerCase()
-    const group=groups.get(key)||{url:pr.url,entries:[],facts:[]}
-    group.entries.push(entry)
-    group.facts.push(pr)
-    groups.set(key,group)
-  }
-  const prs=[...groups.values()].map(({url,entries,facts})=>{
-    const human=facts.some(f=>f.review==='human'), automatic=facts.some(f=>f.review==='automatic')
-    const mode=human?'Human':automatic?'Automatic':'Unknown'
-    const state=facts.some(f=>f.state==='merged')?'merged':facts.some(f=>f.state==='closed')?'closed':'unconfirmed'
-    const opened=Math.min(...facts.map(f=>Date.parse(f.openedAt)).filter(Number.isFinite))
-    const ended=Math.max(...facts.filter(f=>f.state===state).map(f=>Date.parse(f.finishedAt)).filter(Number.isFinite))
-    const elapsed=ended>=opened?ended-opened:null
-    const active=elapsed===null?null:occupiedMillis(entries,opened,ended)
-    return {url,entries,mode,state,opened,elapsed,active,created:facts.some(f=>f.created),changes:facts.some(f=>f.changesRequested)}
-  }).sort((a,b)=>b.opened-a.opened)
-  const timed=prs.filter(p=>p.elapsed!==null)
-  const count=fn=>prs.filter(fn).length
-  function duration(label,mode) {
-    const times=timed.filter(p=>!mode||p.mode===mode).map(p=>p.elapsed).sort((a,b)=>a-b)
-    return tile(label,times.length?span(median(times)):'—',times.length+' with both timestamps')
-  }
-  const summary=tile('PRs created',count(p=>p.created),prs.length+' distinct PRs reported')
-    +tile('Human review required',count(p=>p.mode==='Human'),count(p=>p.changes)+' with requested changes')
-    +tile('Automatic',count(p=>p.mode==='Automatic'),count(p=>p.mode==='Unknown')+' with unknown review mode')
-    +duration('Median time to finish')+duration('Median · human review','Human')+duration('Median · automatic','Automatic')
-  const rows=prs.map(p=>{
-    const name=decodeURIForDisplay(p.url.slice(8))
-    const when=Number.isFinite(p.opened)?esc(new Date(p.opened).toLocaleString()):'Opening time unknown'
-    const link='<a href="'+esc(p.url)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+' '+actionIcon('external')+'</a>'
-    const time=ms=>'<td class="num">'+(ms===null?'—':span(ms))+'</td>'
-    return '<tr><td>'+link+'<br><small>'+when+(p.created?' · created':' · linked')+'</small></td>'
-      +'<td>'+p.mode+(p.changes?'<br><small>Changes requested</small>':'')+'</td><td>'+p.state+'</td>'
-      +time(p.elapsed)+time(p.active)+time(p.active===null?null:p.elapsed-p.active)
-      +'<td>'+p.entries.map(e=>jobLink(e)).join('<br>')+'</td></tr>'
-  }).join('')
-  const table='<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Pull request</th><th>Review</th><th>Finish</th>'
-    +'<th class="num">Elapsed</th><th class="num">Active</th><th class="num">Other time</th><th>Card</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
-  return '<div class="metric-grid">'+summary+'</div>'+panel('Pull requests',
-    count(p=>p.state==='merged')+' merged · '+count(p=>p.state==='closed')+' closed without merge · '+count(p=>p.state==='unconfirmed')+' finish unconfirmed',
-    rows?table:'<p class="lane-empty">No pull requests reported for these cards.</p>',
-    'Selected by card creation date. Reported opening to merge or closure, including rework. Active counts overlapping runs once. Other time includes review, queues and gaps in recorded activity. Missing times are excluded from medians.')
-}
-
-function decodeURIForDisplay(url) {
-  try {return decodeURI(url)} catch {return url}
 }
 
 // Every card in view, the longest first: how long it took, how much of that was work, and what it cost.

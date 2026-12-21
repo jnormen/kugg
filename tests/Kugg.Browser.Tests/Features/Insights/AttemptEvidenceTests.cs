@@ -61,15 +61,6 @@ public sealed class AttemptEvidenceTests(BrowserFixture browser)
         await Expect(files).Not.ToContainTextAsync("private/");
         await Expect(files).ToContainTextAsync("4 paths outside the repository withheld");
         await page.Locator("dialog.run-log button[type=submit]").ClickAsync();
-        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");
-        await page.Locator("[data-insights-tab=quality]").ClickAsync();
-        await page.Locator("[data-history-read]").ClickAsync();
-        var report = page.Locator("[data-history-report]");
-        await Expect(report).ToContainTextAsync("Replayed 1");
-        await Expect(report).ToContainTextAsync("tools/check.py");
-        await Expect(report).Not.ToContainTextAsync("hiddenArgument");
-        await Expect(page.Locator("[data-history-report]")).Not.ToContainTextAsync("private/");
-        await BrowserLayout.CheckAsync(page, "history evidence", allSizes: true);
     }
 
     [Fact]
@@ -99,43 +90,6 @@ public sealed class AttemptEvidenceTests(BrowserFixture browser)
         Assert.Equal("done", (await ws.SettledAsync(board, card.Id)).Stage);
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");
         await Expect(page.Locator("#monitor-title .handbook-help")).ToHaveAttributeAsync("href", "/guide?scope=demo-workspace#read-metrics");
-        await page.Locator("[data-insights-tab=quality]").ClickAsync();
-        var partial = await page.EvaluateAsync<string>("""
-            () => {
-              const row = visible()[0], sample = (verifiedDelivery, totalUsd) =>
-                ({...row, quality: {...row.quality, verifiedDelivery, totalUsd}})
-              const el = document.createElement('div')
-              el.innerHTML = Quality.page([sample(true, 5), sample(false, null)])
-              return [...el.querySelectorAll('.metric')].find(t=>t.textContent.includes('Cost per verified delivery')).textContent
-            }
-            """);
-        Assert.Contains("—", partial);
-        await page.Locator("[data-quality-details] > summary").ClickAsync();
-        await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("verifiedTokens");
-        await page.Locator("[data-quality-filter=group]").SelectOptionAsync("model");
-        await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("100");
-        await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("reads");
-        await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("2.00");
-        await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("attemptTokens");
-        await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("100");
-        await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("attemptCost");
-        await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("—");
-        await Expect(page.Locator(".eval-bar small")).ToHaveTextAsync("0 of 1");
-        await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("failures");
-        await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("0.00");
-        await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("tool.failures");
-        await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("0.00");
-        await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("tool.calls");
-        await page.Locator("[data-quality-filter=group]").SelectOptionAsync("skills");
-        await Expect(page.Locator(".eval-bar")).ToContainTextAsync("code");
-        await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("3.00");
-        await Expect(page.Locator("[data-coverage]")).ToContainTextAsync("1 of 1");
-        await Expect(page.Locator("[data-attempts]")).ToContainTextAsync("map-reader");
-        await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("failureRate");
-        await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("0%");
-        await Expect(page.Locator("[data-skill-usage]")).ToContainTextAsync("code");
-        await Expect(page.Locator("[data-flow-usage]")).ToContainTextAsync("act");
-        await BrowserLayout.CheckAsync(page, "attempt metrics", allSizes: true);
         await page.Locator("[data-insights-tab=evaluations]").ClickAsync();
         await page.Locator("#monitor-body [data-evaluate]").First.ClickAsync();
         var evaluation = page.Locator("dialog.evaluation");

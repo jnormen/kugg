@@ -6,3 +6,4 @@
 [improved] Home shows only the New card form, with chips for online agents and repositories, and links to what needs you.
 [improved] Health is one table of checks with a status dot per row and the details behind each tool.
 [improved] The card Context tab is gone. Runs & cost has a files button per run that lists the files in the prompt and the paths the agent read, wrote or searched.
+[improved] Insights Overview shows five flow measures: delivered, lead time, first-pass yield, wait for you and cost per delivery. The Quality, Code health and Pull requests tabs are gone; get_insights still reports them.

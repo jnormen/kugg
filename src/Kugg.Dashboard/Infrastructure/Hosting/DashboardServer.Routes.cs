@@ -52,7 +52,6 @@ public sealed partial class DashboardServer
         ["/dashboard-monitor.js"] = ("dashboard-monitor.js", "text/javascript"),
         ["/dashboard-diff.js"] = ("dashboard-diff.js", "text/javascript"),
         ["/dashboard-evaluations.js"] = ("dashboard-evaluations.js", "text/javascript"),
-        ["/dashboard-quality.js"] = ("dashboard-quality.js", "text/javascript"),
         ["/dashboard-signals.js"] = ("dashboard-signals.js", "text/javascript"),
         ["/route-simulation.js"] = ("route-simulation.js", "text/javascript"),
         ["/board-editor.js"] = ("board-editor.js", "text/javascript"),
@@ -152,8 +151,6 @@ public sealed partial class DashboardServer
             Result(await boards.SnapshotAsync(revision, changes, aborted)));
         api.MapGet("/card/wait", (HttpContext context) => CardWaitEndpoint.ServeWaitAsync(context, AgentCards, token));
         api.MapGet("/learning", (string? repo, string? job) => Result(FilesApi.Learning(repo, job)));
-        api.MapGet("/history-metrics", (string? repo, string? job, CancellationToken aborted) =>
-            Result(CardsApi.HistoryMetrics(repo, job, aborted)));
         api.MapGet("/evaluations", () => Result(CardsApi.EvaluationSummaries()));
         api.MapGet("/evaluation", (string? repo, string? job) => Result(CardsApi.PreviewEvaluation(repo, job)));
         api.MapPost("/evaluation", async (HttpRequest request) => Result(await CardsApi.EditEvaluationAsync(request, token)));

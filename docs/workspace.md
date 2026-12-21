@@ -317,9 +317,9 @@ In this example, **Needs you** brings five jobs to the top. Choose **Respond** o
 | --- | --- |
 | Jobs | Choose **New card** to [create a job](#start-a-card-from-jobs). The form is open when the list is empty. **Recent jobs** puts **Needs you** first, newest first within each group. Choose **Respond** to answer in place or select the title to locate the card on its board. On phones, **More filters** reveals the remaining states. |
 | Boards | Choose **All boards** to scroll vertically through the workspace. Each board grows to fit its busiest column. Select the board name to collapse or expand it. Its heading keeps the card counts visible, including work that needs you. Kugg remembers collapsed boards in this browser. Choose one board in the header to give it the full view. The repository filter appears when cards use different repositories. Choose **Edit board** to configure it. Switch between **Compact**, **Standard** and **Detailed** for different levels of card detail. **Show all** clears the focus on a single card. On a phone, **Jump to column** navigates a single board. **Activity** follows the cards in view and starts collapsed when empty unless you saved another preference. |
-| Insights | Use the arrow keys to move between **Overview**, **Signals**, **Spending**, **Agents**, **Quality**, **Code health**, **Pull requests**, **Evaluations** and **Cards**. The last tab is remembered. **Cards created** limits the reports outside **Signals** to cards created in the last 7, 14 or 30 days, or all of them. Overview shows the key figures, with a sparkline of the days when there is one, **Cards by type**, a stacked chart of the cards open each day in their type colours (a card counts on every day it was open; all time starts on the day of the first card), and the step chart, which sums each run's duration to show where the time goes. Median time to close includes all closed cards, including rejections. **Delivered** is the share of closed cards that finished done. Recorded active time combines agent intervals, counting overlaps once per card. Reported cost shows how many runs supplied pricing; a `+` means some runs reported none. **Tokens** adds up input, cache and output tokens the CLIs reported, with the share read from cache. |
+| Insights | Use the arrow keys to move between **Overview**, **Signals**, **Spending**, **Agents**, **Evaluations** and **Cards**. The last tab is remembered. **Cards created** limits the reports outside **Signals** to cards created in the last 7, 14 or 30 days, or all of them. Overview shows five flow measures, with a line per day where there is one, and the step chart, which sums each run's duration to show where the time goes. **Spending** adds up reported cost and the input, cache and output tokens the CLIs reported. |
 | Spending in Insights | **Usage by board and repository** separates agent attempts, reported turns and observed tool calls. Reported prices and credit conversions contribute to known cost. Estimates, unpriced tokens and attempts without measurements are separate. A missing price is not zero. **Spend per day** has one bar per day of the period (the last 30 days for all time), days without spend included. **Models** has one row per CLI and model, marked with the model's maker: runs, tokens in and out, cache reads, cost, cost per run, median time and its share of the spend. Use it to see whether a cheaper model would do. |
-| Figures in Insights | **Cost per finished card** divides the cost of every closed card, cancelled and rejected ones included, by the cards that finished. The average stays blank if any closed card has an unpriced agent attempt. **Median wait for you** is the time from a question to your answer. **Finished without a return** is the share of finished cards that never went back to an earlier step. |
+| Figures in Insights | **Delivered** counts closed cards that finished done. **Lead time** is the median from creation to closure, rejections included. **First-pass yield** is the share of finished cards that never went back to an earlier step. **Wait for you** is the median time from a question to your answer. **Cost per delivery** divides the cost of every closed card, cancelled and rejected ones included, by the delivered cards. It stays blank if any closed card has an unpriced agent attempt. |
 | Agents in Insights | The **Agents** tab: one row per agent across the cards in view, with the makers of the models it ran: runs, cost, median time, the outcomes it returned and how often it was stopped or failed, with the skills its runs were given. Use it to see which agent or skill set earns its cost. |
 | Pull requests in Insights | See how many PRs the selected cards created, how many required human review and the median time to finish by review mode. Each row links to the PR and the cards behind it. [Read the counting rules](#pull-request-metrics). |
 | Quality | Compare recorded failures, **Needs you**, rework and cost by day, week, board or board version. [How counts work](#quality-measurements). |
@@ -1849,7 +1849,7 @@ The helpers use Python 3.9+ with its standard library. The detector and commit i
 
 Checks compare the Git merge base with the tested commit. Use target repository architecture tests, cycle and duplication analysis and the [optional scanner](../src/Kugg.Core/Boards/Skills/review/code-health/measure.py). Run it from a checkout with Python 3.9 or later and the name of the base branch as its single argument. Run `python3 tools/test-change-health.py` from Kugg to verify the scanner with isolated Git fixtures. The [guide](../src/Kugg.Core/Boards/Skills/review/code-health/GUIDE.md) defines the counts and the optional baseline file for forbidden .NET project references. Project tools supply semantic measures including cohesion and cyclomatic complexity. Record missing results with a cause, consequence and next check. A required check that cannot run blocks success.
 
-Any workflow can append a single comparison to the end of the report selected for the step outcome. The optional last line starts with `Comparison: `, followed by two full lowercase Git IDs and one to sixteen distinct space-separated pairs such as `lines=100/108 cycles=0/0 boundaries=?/?`. Names use lowercase letters, digits or hyphens, start with a letter and have at most 24 characters. Counts use up to ten unsigned decimal digits or a question mark for unknown. The engine keeps a well-formed comparison on the corresponding event without changing routing. The Code health tab recognizes `lines`, `comments`, `duplicates`, `projects`, `cycles`, `boundaries`, `fanin` and `fanout`. These values are reported observations, unsuitable for authorizing a merge.
+Any workflow can append a single comparison to the end of the report selected for the step outcome. The optional last line starts with `Comparison: `, followed by two full lowercase Git IDs and one to sixteen distinct space-separated pairs such as `lines=100/108 cycles=0/0 boundaries=?/?`. Names use lowercase letters, digits or hyphens, start with a letter and have at most 24 characters. Counts use up to ten unsigned decimal digits or a question mark for unknown. The engine keeps a well-formed comparison on the corresponding event without changing routing. The learning report carries the comparison with each decision. These values are reported observations, unsuitable for authorizing a merge.
 
 ### Mutation tests
 
@@ -1911,7 +1911,7 @@ For a custom primary skill declare `observer: <id>` in frontmatter and include `
 
 ### Pull request metrics
 
-**Insights → Pull requests** and `get_insights.pullRequests` use the selected cards' creation dates. Count each canonical hosted PR URL once across retries, pushes, handoffs and selected cards. **PRs created** counts confirmed creations. A linked PR can contribute to the review and timing totals even if the factory did not create it. A local merge has no PR. Historic links alone supply neither a creation nor a review mode. The dashboard reads reported evidence, without polling the provider or reconstructing missing history.
+`get_insights.pullRequests` uses the selected cards' creation dates. Count each canonical hosted PR URL once across retries, pushes, handoffs and selected cards. **PRs created** counts confirmed creations. A linked PR can contribute to the review and timing totals even if the factory did not create it. A local merge has no PR. Historic links alone supply neither a creation nor a review mode. Kugg reads reported evidence, without polling the provider or reconstructing missing history.
 
 Human review includes required reviews still pending and actual independent decisions. A human requirement at any point takes precedence over automatic completion. Ordinary owner questions do not establish PR review. Missing evidence leaves the mode unknown. Elapsed time runs from provider opening to confirmed merge or closure, including all corrections. Missing or reversed dates are excluded from medians. Active time combines recorded run intervals inside that window, counting overlap once. Other time includes review, queues and gaps in coverage. It cannot be attributed entirely to a reviewer.
 
@@ -1937,43 +1937,15 @@ The optional `guidelines/ai-native-code` skill covers eight principles for findi
 
 ### Quality measurements
 
-Use **Insights → Quality → Quality by job → Analyze saved logs** for an older job.
-Check the recorded, replayed, partial and unavailable counts before comparing
-attempts. Close the analysis to return to the original totals. For offline
-analysis, see [saved attempts](runners.md#saved-attempts).
-
-**Insights → Quality → All measures and technical details → Measurement coverage** counts agent attempts with each
-measurement, including open work. **Work by step and skill set** separates
-members, adapters and models, with sample sizes for tokens, spend, elapsed
-time and calls. Compare the same repository and type of work across board
-versions. A set of skills describes the assignment. Its totals cannot be
-attributed independently to each skill.
-
-**Skill assignments and outcomes** compares included skill versions and
-observed file requests. **Script activity** groups measured runs and flags
-repeated commands within one attempt. **Routes and repeated work** compares
-time, overlap and classified rework for each route. **Evaluate job** accepts
-an optional answer key for discovery. The key and any separate names-only
-guesses stay in evaluation history outside the runner assignment.
-
-In **Quality trends**, choose an observed tool measure and compare by member,
-step, adapter or skill set. Job measures group the whole job. Attempt measures
-group individual assignments on closed jobs and show the number of eligible
-attempts. Discovery measures omit attempts without an observed write.
-Failure rate uses returned results. Inspect return rate, opaque calls and
-the number of included jobs alongside it.
-
 Open a step in the board editor and expand **Quality measurements** on each route. For example, a failed test run or a review that requires fixes can use `measurement: { result: failed, rework: true }`. Classify the successful check as `passed`. Each visit contributes one chosen decision regardless of the number of reviewers or individual assertions. Skipped steps contribute none.
 
-**Insights → Quality** counts actual pauses separately from failures, technical errors, retries and owner stops. Expand a job to trace its counts. New cards retain decisions and pauses beyond the rolling log. Older cards lack this history. A dash means unknown or inapplicable.
-
-Trends group closed jobs by creation date in UTC or by board or version. Each measure shows its sample size. Failure averages require fully classified decisions and at least one check. First pass yield also requires a known delivery outcome and counts deliveries without a failed check or rework. Cost per delivery includes priced unsuccessful jobs in the numerator. Compare similar jobs and coverage across periods.
+`get_insights` and the template optimization agents use these decisions. They count pauses separately from failures, technical errors, retries and owner stops. First pass yield requires a known delivery outcome and counts deliveries without a failed check or rework. Failure averages require fully classified decisions and at least one check. A dash means unknown or inapplicable. Older cards lack this history.
 
 Rework starts with the next visit and includes the next passing check on the same board and step. Owner requests run through the next decision at that step. Overlapping intervals count once per job. Time measures active runs. Cost uses reported prices for those attempts. Unresolved intervals and missing prices leave the corresponding totals unknown. These figures describe work in the interval, which can include unrelated work.
 
 **Verified delivery** uses a classified delivery with a passing last non-neutral check and no unresolved rework. It depends on what the board checks. Tokens and cost per verified delivery divide the totals for eligible closed jobs, including unsuccessful ones, by verified deliveries in the same sample. Incomplete token or price data leaves the corresponding group ratio unknown. Check the coverage count. Compare agent starts per job and median time from creation to verified delivery across board versions. Tokens include cache once. Rework tokens use the same visits as rework time.
 
-Compare by repository, card type or model set as well as board version. The model set labels requested fallbacks when a CLI reports no model. Observed read requests and searches include inferred commands and can include failed attempts. Compare opaque shell coverage alongside these counts. Time to first project write runs from the first agent start to the first observed project write without a reported failure, including intervening waits.
+For an older card, analyse its saved attempts offline, see [saved attempts](runners.md#saved-attempts).
 
 ### Learning from card history
 

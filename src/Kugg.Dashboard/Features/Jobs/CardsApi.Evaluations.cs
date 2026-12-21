@@ -48,17 +48,6 @@ internal sealed partial class CardsApi
     private static bool EvaluationError(Exception e) =>
         e is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException or JsonException;
 
-    internal (int, string, byte[]) HistoryMetrics(string? repo, string? job, CancellationToken token)
-    {
-        if (context.FindBoard(repo) is not { } board || string.IsNullOrWhiteSpace(job)) return Text(404, "Unknown board or card.");
-        var card = context.Index.CardOn(board, job, out var error);
-        if (error != null) return Text(409, "Could not read the board.");
-        if (card == null) return Text(404, "Unknown card.");
-        var reader = new HistoricalMetrics();
-        var rows = reader.Read(card.Job, card.Store.JobsDirectory, token);
-        return Json(new { version = HistoricalMetrics.Version, card.Job.Created, card.Job.Updated, reader.Duplicates, rows });
-    }
-
     internal (int, string, byte[]) EvaluationSummaries()
     {
         try

@@ -1265,20 +1265,6 @@ body.monitor-open .layout {grid-template-columns:minmax(0,1fr)}
   .bars-plot,.bars-days {gap:3px}
 }
 /* Cards by type: the bars chart's axis, grid and days, drawn as stacked layers in the type colours. */
-.type-keys {display:flex;flex-wrap:wrap;gap:6px 18px;margin:-4px 0 14px;font-size:.78125rem;color:var(--muted)}
-.type-key {display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
-.type-key i {width:10px;height:10px;border-radius:3px;background:var(--tc)}
-.type-key b {color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
-.bars.area .bars-plot {position:relative;display:flex;align-items:stretch;gap:0}
-.bars.area .bars-days {gap:0}
-.bars.area svg {position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.bars.area polygon {fill:color-mix(in srgb,var(--tc) 42%,transparent)}
-.bars.area polyline {fill:none;stroke:var(--tc);stroke-width:1.6;stroke-linejoin:round}
-.area-day {position:relative;flex:1;min-width:0}
-.area-day:hover {background:color-mix(in srgb,var(--text) 6%,transparent)}
-.area-peak {position:absolute;z-index:1;transform:translate(-50%,calc(-100% - 6px));padding:1px 7px;border-radius:6px;font-size:.71875rem;font-weight:600;white-space:nowrap;pointer-events:none;color:var(--text);background:var(--panel);border:1px solid var(--line)}
-.area-peak.start {transform:translate(-12px,calc(-100% - 6px))} .area-peak.end {transform:translate(calc(-100% + 12px),calc(-100% - 6px))}
-@media (forced-colors:active) {.bars.area polygon {fill:Canvas} .bars.area polyline,.type-key i {stroke:CanvasText;background:CanvasText}}
 @media (forced-colors:active) {.bar i,.share i b {background:CanvasText}}
 .skill-group {background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 16px 14px;margin-bottom:14px}
 .skill-group h2,#monitor-body h2 {font-size:1.0625rem}
@@ -1859,14 +1845,3 @@ body:not(.rail-wide) #quick-open kbd {display:none}
 [data-archive] p {color:var(--muted);line-height:1.55}
 [data-archive] .monitor-open-job {max-width:100%;overflow-wrap:anywhere}
 .history-window select {color:var(--text);background:var(--sunken);border:1px solid var(--line);border-radius:7px;padding:4px 8px;font:inherit}
-/* Insights › Quality: outcomes and problems first, every measure behind the details. */
-.quality-scope {margin:0 0 14px;color:var(--muted);font-size:.8125rem}
-.quality-empty {margin:0;max-width:72ch;line-height:1.55}
-.quality-advice {margin:0;padding-left:20px;line-height:1.6;max-width:90ch}
-.quality-advice li + li {margin-top:6px}
-.quality-jobs {white-space:normal}
-.quality-job {font:inherit;font-family:var(--mono);font-size:.75rem;color:var(--accent);background:var(--accent-soft);border:1px solid transparent;border-radius:999px;padding:1px 8px;cursor:pointer;margin:2px 2px 2px 0}
-.quality-job:hover {border-color:var(--accent)}
-.quality-details {margin-top:20px}
-.quality-details > summary {cursor:pointer;padding:12px 4px;font-weight:600;color:var(--muted)}
-.quality-details > summary:hover, .quality-details[open] > summary {color:var(--text)}

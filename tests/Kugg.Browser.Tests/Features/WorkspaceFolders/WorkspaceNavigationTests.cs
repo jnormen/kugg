@@ -294,7 +294,10 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
               const e=allJobs()[0]
               const incomplete={tokensReported:true,inputTokens:10,cacheReadTokens:10,cacheWriteTokens:0,
                 reportedDetails:{cacheRead:true,cacheWrite:false}}
-              return insightsPage([{...e,job:{...e.job,steps:[incomplete]}}])
+              insightsTab='spending'
+              const html=insightsPage([{...e,job:{...e.job,steps:[incomplete]}}])
+              insightsTab='overview'
+              return html
             }
             """);
         Assert.Contains("Cache share unknown", overview);
@@ -522,27 +525,6 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(page.Locator("#workspace")).ToHaveValueAsync(board[1]);
         await page.Locator("#factory-rail [data-monitor=boards]").EvaluateAsync("el=>el.click()");
         await Expect(page.Locator("#workspace")).ToHaveValueAsync("");
-    }
-
-    [Fact]
-    public async Task TimeToFirstAgentOmitsReversedClocksAndDoesNotCountToolSteps()
-    {
-        await using var context = await browser.NewContextAsync();
-        var page = await context.NewPageAsync();
-        await page.GotoAsync("/demo#view-jobs");
-        await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
-        var metric = await page.EvaluateAsync<string>("""
-            () => {
-              const row = allJobs().find(r=>r.job.ended)
-              const sample = seconds => ({...row,job:{...row.job,created:'2026-01-01T00:00:10Z',
-                steps:[{tool:'tool',started:'2026-01-01T00:00:11Z'},
-                  {tool:'one',started:'2026-01-01T00:00:'+seconds+'Z'}]}})
-              const el=document.createElement('div')
-              el.innerHTML = Quality.page([sample('41'),sample('04')])
-              return [...el.querySelectorAll('.metric')].find(t=>t.textContent.includes('Time to first agent'))?.textContent || ''
-            }
-            """);
-        Assert.Contains("31s", metric);
     }
 
     [Fact]

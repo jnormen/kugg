@@ -79,27 +79,16 @@ internal sealed partial class ParityChecks
     {
         await page.EvaluateAsync("data.repos.flatMap(r => r.jobs).find(e => !e.job.ended).job.created = new Date(Date.now() - 10 * 86400000).toISOString(); location.hash = '#view-insights'");
         await page.Locator("[data-insights-tab=overview]").First.ClickAsync();
-        var types = await ReadWhenAsync("""
+        var labels = await ReadWhenAsync("""
         (() => {
-          const chart = document.querySelector('.bars.area'), keys = [...document.querySelectorAll('.type-key')]
-          if (!chart || !keys.length) return null
-          const colour = value => { const p = document.createElement('i'); p.style.color = value; chart.append(p); const c = getComputedStyle(p).color; p.remove(); return c }
-          const layers = [...chart.querySelectorAll('svg g')].map(g => getComputedStyle(g.querySelector('polyline')).stroke)
-          const days = [...chart.querySelectorAll('.area-day')].map(d => Number(d.title.match(/· (\d+) open/)[1]))
-          return {keys: keys.map(k => k.textContent.replace(/\s+\d+$/, '')), layers: layers.length, typed: layers[0] === colour('var(--t-' + {Stories:'story', Bugs:'bug', Issues:'issue', Tasks:'task'}[keys[0].textContent.replace(/\s+\d+$/, '')] + ')'),
-            days: days.length, peak: chart.querySelector('.area-peak')?.textContent, highest: Math.max(...days), first: days[0]}
+          const labels = [...document.querySelectorAll('#monitor-body .metric > span')].map(s => s.textContent)
+          return labels.length ? labels : null
         })()
-        """, "the cards by type chart");
-        var keys = Strings(types.GetProperty("keys"));
-        Assert.True(keys.Length > 1);
-        Assert.Equal(keys.Length, Number(types, "layers"));
-        Assert.True(Flag(types, "typed"));
-        Assert.InRange(Number(types, "days"), 11, 29);
-        Assert.True(Number(types, "first") > 0);
-        Assert.StartsWith(Number(types, "highest") + " · ", Text(types, "peak"));
+        """, "the flow measures");
+        Assert.Equal(["Delivered", "Lead time", "First-pass yield", "Wait for you", "Cost per delivery"], Strings(labels));
         await page.Locator("""[data-period="7"]""").First.ClickAsync();
-        await WaitAsync("""document.querySelectorAll('.bars.area .area-day').length === 7 && Number(document.querySelector('.bars.area .area-day').title.match(/· (\d+) open/)[1]) > 0""", "a week of cards by type, the first day with the cards still open from before");
-        await LayoutAsync("the cards by type chart");
+        await WaitAsync("""document.querySelector('[data-period="7"]').getAttribute('aria-pressed') === 'true'""", "the week period");
+        await LayoutAsync("the flow measures");
         await page.EvaluateAsync("document.querySelector('[data-period=all]').click(); location.hash = '#view-jobs'");
     }
 

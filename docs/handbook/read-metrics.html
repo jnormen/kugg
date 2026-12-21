@@ -1,68 +1,21 @@
-<p class="lead">Start in <strong>Insights → Quality</strong> to spot a change. Select a job behind a result to open its reports.</p>
-<div class="illustrated">
-<div>
-<h2>How can both be 100%?</h2>
-<p>In this test job, <strong>Jobs needing you</strong> and <strong>First pass yield</strong> both reached 100%. The owner approved the work on the first attempt. Nobody requested a correction.</p>
-<p>The CLI reported 100 tokens and no price. The dash under <strong>Cost per verified delivery</strong> means the price is unknown. The zero under <strong>Rework tokens</strong> means there was no rework.</p>
-</div>
-<figure><a href="/guide/screenshots/insights-quality.png"><img src="/guide/screenshots/insights-quality.png" alt="Quality for the demo board: nine cards, one closed and no classified outcome yet, with closed jobs listed first"></a><figcaption>Select any image to enlarge it.</figcaption></figure>
-</div>
-<p class="note">Read the sample size first. “3 of 10 closed jobs” means seven jobs could not contribute to that measure. Compare similar work with similar coverage. A single job can explain a number but cannot establish a trend.</p>
-
-<h2>Find the cause in Insights</h2>
-<details><summary>What does each Quality section show?</summary>
-<p><strong>How the factory is doing</strong> shows verified deliveries, first pass, rework and pauses for closed jobs with classified outcomes. <strong>Delivery performance (DORA)</strong> shows lead time, delivery frequency and the share of jobs a check sent back before delivery. <strong>Where problems arise</strong> ranks steps by failed checks, rework and pauses. Select a job number to open its reports. <strong>What to improve</strong> names the step to inspect first. <strong>Skills in use</strong> separates assigned skills, skills in the prompt, observed reads, observed script calls and attempts without a record. Every other measure sits under <strong>All measures and technical details</strong>.</p>
-</details>
-<details><summary>Can I analyze jobs from before measurement started?</summary>
-<p>Choose <strong>Quality by job → Analyze saved logs</strong>. Kugg reads the selected job locally on the server. It leaves the original files and board totals unchanged. Choose <strong>Close analysis</strong> to hide the report.</p>
-<p>Phase times show the interval between consecutive agent reports. The last phase has no following boundary. Cost belongs to the whole attempt.</p>
-<p><strong>Recorded</strong> uses the stored summary. <strong>Replayed</strong> means the reader found a terminal event. <strong>Partial</strong> shows observations from an incomplete stream. <strong>Unavailable</strong> means there is no usable context evidence. A dash means unknown. An asterisk marks recovered usage or cost. A shared prompt file cannot establish the size of each retry.</p>
-<p>Check rejected models and unavailable tools before changing a skill. Compare searches, script results and repeated work with similar jobs. A connection failure alone cannot tell you how much time the agent spent working.</p>
-</details>
-<details><summary>Can I compare two agents or skill sets?</summary>
-<p>Open <strong>Quality → All measures and technical details</strong> and check <strong>Measurement coverage</strong> first. Runners advertise what they can report. The table shows how many agent attempts actually supplied data. A dash means unknown or inapplicable. Estimated prices stay outside known spend. A calculated price can come from reported billing units.</p>
-<p><strong>Skill assignments and outcomes</strong> separates assigned skills, included bodies and observed requests for SKILL.md. The version fingerprints the included source. A reference can be assigned without its body being included. A single job can contribute to several skills.</p>
-<p><strong>Script activity</strong> groups observed scripts by source and relative path. Repeat calls use identical command text within one attempt. Compare returned results, failures, timed calls and output characters. Only a directly observed process can supply local CPU or memory samples. A missing version means the runner had no verified source bytes.</p>
-<p><strong>Routes and repeated work</strong> shows returns to a step and the route it chose. Effort adds attempt times. Overlap subtracts the time covered by their combined intervals. For three simultaneous ten-second attempts, effort is 30 seconds and overlap is 20. <strong>Agent and tool time</strong> compares medians where the same member ran both ways. A tool may handle easier cases.</p>
-<p>Use <strong>Work by step and skill set</strong> to compare members on similar work. Parentheses show how many attempts contributed. Watch technical errors, time, tokens and script calls together. A group shares its assigned skills. Changes to several skills at once make attribution difficult.</p>
-<p>In <strong>Quality trends</strong>, compare closed jobs by board version or by member, skill, step or adapter set. Job measures group whole jobs. Attempt measures group individual assignments and show how many contributed. Before-write measures omit attempts without an observed write. Tool failure rate uses observed results. Compare it with the share of requests that returned results.</p></details>
-<details><summary>Which jobs am I comparing?</summary>
-<p><strong>Cards created</strong> selects by creation date. A job that started last month and finished today belongs to last month. <strong>Signals</strong> shows live activity. <strong>Cards by type</strong> counts a card on each day it was open, including cards that started before the period.</p>
-<p><strong>Quality → Recorded events</strong> and <strong>Quality by job</strong> include open jobs. The rates and trends use closed jobs. Days and weeks use UTC creation dates, with weeks starting on Monday. Choose a repository or card type to check whether the mix of work changed. Compare board versions to investigate an instruction change. A model set can include several models. “Requested” identifies a launch preference when the actual model was unavailable.</p>
-<p>Mean is the arithmetic average. Median is the middle value, averaging the middle pair for an even sample. A few long jobs can move the mean while the median barely changes. Open <strong>Cards</strong> to inspect the longest jobs.</p></details>
-
-<details><summary>Overview and Cards · Why did delivery take longer?</summary>
-<p><strong>Cards</strong> counts selected jobs. <strong>Delivered</strong> is the share of closed jobs marked done. <strong>Median time to close</strong> includes rejections. Compare <strong>Elapsed</strong> with <strong>Active</strong> on the same row. Elapsed includes waiting. Active combines recorded agent and tool intervals, counting overlaps once per card.</p>
-<p><strong>Recorded active time</strong> adds those card totals. <strong>Where agents spent time</strong> adds each run separately and ranks the top five steps. Two agents working together for five minutes add five active minutes to a card and ten minutes of effort.</p>
-<p><strong>Median wait for you</strong> uses answered pauses. <strong>Escalations</strong> counts pauses for a person. Check <strong>Needs you by reason</strong> before changing approval policy. For a live delay, <a href="/guide/wiki/read-the-signals-map">open Signals</a> to distinguish a waiting runner from a pending answer.</p>
-<p>A <strong>step visit</strong> is an entry into a step. A <strong>return</strong> revisits it on the same board. <strong>Finished without a return</strong> measures route history. A planned loop can reduce it. <strong>Changes</strong> counts requests for rework. Open the card’s Timeline or download its learning report to check the sequence.</p></details>
-
-<details><summary>Quality · Did work fail, repeat or need a decision?</summary>
+<p class="lead">Start in <strong>Insights → Overview</strong>. Five measures show how the flow is doing. Select a card in <strong>Cards</strong> to find the cause.</p>
+<h2>The five flow measures</h2>
 <ul>
-<li><strong>Failed checks</strong> counts failed route decisions. One visit with three reviewers still yields one decision. <strong>Failures per job</strong> divides failures by eligible checked jobs and can exceed one. <strong>Where checks failed</strong> divides failures by passes plus failures at each step. Unknown decisions are shown separately. Look at the report to locate the cause.</li>
-<li><strong>First pass yield</strong> is the share of eligible jobs delivered without a failed check or rework. It requires a classified delivery outcome and at least one classified check. A technical retry alone need not reduce it.</li>
-<li><strong>Needs you per job</strong> averages questions. <strong>Jobs needing you</strong> counts each affected job once. Two questions on one of four jobs give 0.5 questions per job and 25% of jobs needing you.</li>
-<li><strong>Retries</strong> counts extra attempts by the same member in one visit. <strong>Technical failures</strong> counts errors, timeouts, stalls and loops. <strong>Stopped</strong> is separate. For repeated retries, inspect the attempt log and connection before revising a skill.</li>
+<li><strong>Delivered</strong> counts closed cards that finished done, with their share of all closed cards and a line of deliveries per day.</li>
+<li><strong>Lead time</strong> is the median from creation to closure. It includes rejected and cancelled cards.</li>
+<li><strong>First-pass yield</strong> is the share of finished cards that never went back to an earlier step. A planned loop lowers it.</li>
+<li><strong>Wait for you</strong> is the median time from a question to your answer.</li>
+<li><strong>Cost per delivery</strong> divides the reported cost of every closed card, waste included, by the cards delivered. It stays blank while a closed card has an unpriced agent attempt.</li>
 </ul>
-<p>Check <a href="/guide/wiki/quality-measurements">route measurements</a> if a board shows dashes. A successful process exit alone cannot establish a verified delivery.</p></details>
+<p class="note">Read the sample size first. A single card can explain a number but cannot establish a trend. <strong>Cards created</strong> selects cards by creation date, so a card that started last month and finished today belongs to last month.</p>
+<p><strong>Where agents spent time</strong> adds each run and ranks the top five steps. Two agents working together for five minutes add ten minutes there. Start with the step at the top when lead time grows.</p>
 
-<details><summary>Rework · How much did corrections cost?</summary>
-<p><strong>Rework requests</strong> counts visits with a request from an owner or route. <strong>Jobs with rework</strong> counts each affected job once. A single job can account for many requests.</p>
-<p><strong>Rework time, tokens and cost</strong> cover the visits after the request through the resolving check. The triggering visit stays outside the interval. Overlapping corrections count each attempt once. Parallel time overlaps count once. Unrelated work in the same interval can contribute. Open <strong>Quality by job → Details</strong> to see which visits counted.</p>
-<p><strong>Rework cost share</strong> divides combined correction cost by combined total cost for the same eligible jobs. If $12 of $40 went to corrections, the share is 30%. Compare the failing steps and the cost of the repeat checks. Check whether a clearer acceptance example would have caught the problem earlier.</p></details>
-
+<h2>Find the cause</h2>
+<details><summary>Cards · Why did one card take longer?</summary>
+<p>Compare <strong>Elapsed</strong> with <strong>Active</strong> on the same row. Elapsed includes waiting. Active combines recorded agent and tool intervals, counting overlaps once. A <strong>return</strong> revisits a step on the same board. <strong>Changes</strong> counts requests for rework. Open the card’s Timeline or download its learning report to check the sequence. For a live delay, <a href="/guide/wiki/read-the-signals-map">open Signals</a> to tell a waiting runner from a pending answer.</p></details>
 <details><summary>Spending and Agents · Which cost should I use?</summary>
-<p><strong>Reported cost</strong> sums available prices. A plus sign warns of missing prices. Daily spend uses each run’s start day and shows the last 30 days for All time. <strong>Models</strong> groups a run under the first reported model. Cost per run uses priced runs. Share compares known spend. Compare median time, outcomes and stopped attempts in <strong>Agents</strong> before switching models. Assigned skills can vary across a row.</p>
-<ul>
-<li><strong>Cost per finished card</strong> divides reported spend on all closed cards by the number of closed cards outside the rejected stage. Rejected work still contributes to spend.</li>
-<li><strong>Cost per delivery</strong> uses jobs with a known delivery decision and complete pricing. <strong>Verified delivery</strong> also requires a passing last non-neutral check and no unresolved rework. The board defines what the check proves.</li>
-<li><strong>Tokens or cost per verified delivery</strong> includes unsuccessful eligible jobs in the numerator. For three fully measured jobs using 30k, 40k and 50k tokens, two verified deliveries cost 60k tokens each on average. Token and price coverage can differ.</li>
-</ul>
-<p>Compare this figure with first pass yield and the number of deliveries. Lower usage after dropping a required check would make the comparison misleading.</p></details>
-
-<details><summary>Code health, Pull requests and Evaluations · Did the result improve?</summary>
-<p><strong>Code health</strong> shows base → checked revision and the change below. Check the same scope and tools. Lines, comments and project counts describe size. Duplicate windows flag repeated text. Fan-in counts incoming dependencies and fan-out counts outgoing dependencies. Inspect new cycles or forbidden references against the <a href="/guide/wiki/change-health-and-report-comparisons">project’s rules</a>.</p>
-<p><strong>Pull requests</strong> groups updates by URL. Compare elapsed and active time by review mode. Other time includes queues, review and gaps in recorded activity. Check the <a href="/guide/wiki/pull-request-metrics">reported opening and finish</a> before attributing the difference to a reviewer.</p>
+<p><strong>Known cost</strong> sums available prices. A plus sign warns of missing prices. Daily spend uses each run’s start day. <strong>Models</strong> groups a run under its first reported model. Compare median time, outcomes and stopped attempts in <strong>Agents</strong> before switching models. Lower cost after dropping a required check would make the comparison misleading.</p></details>
+<details><summary>Evaluations · Did the result hold up?</summary>
 <p><strong>Evaluations</strong> compares completed attempts, matching reports and human ratings. A matching report can still describe a poor result. <a href="/guide/wiki/evaluate-jobs">Evaluate a sample</a> against the original request.</p></details>
 
 <h2>Inspect one card</h2>
@@ -71,7 +24,7 @@
 <p>The <a href="/guide/wiki/skill/review/repository-health">Code Health reviewer</a> checks the whole committed repository on every review path. Older problems count too. The reviewer examines the code and confirms risks. The Python helper requires evidence and a line per source file, reasons for exclusions and separate complexity and cohesion checks. It calculates a line-weighted score. <strong>Review plan</strong> identifies the baseline, fresh checks, audit count and files covered by earlier evidence. Global checks run every time. A surprising sample or uncertain dependencies require fresh inspection of the entire tree. Open <strong>File checks</strong> to challenge the evidence against the actual code. Style preferences alone cost nothing. Overlapping method metrics share one deduction.</p>
 <p>Open <strong>Local checks</strong> for repeated blocks, disabled checks, test skips and frequently edited files. With Lizard installed on the runner, check how much of the branching sits in complex functions and how many files were analysed. The summary samples five locations per category. Reviewers use <code>--details</code> for the full list and Tree-sitter for connections between methods. Check whether disconnected groups serve unrelated purposes. Start with code that changes often and is hard to follow. A marker alone costs no points. Missing measurements require another check or direct inspection.</p>
 <p><strong>9.9/10</strong> still requires a correction. The card returns to Implementation, Tests &amp; scans and review. Even one issue in a large file set prevents a rounded 10. A complete <strong>10/10</strong> clears this reviewer. Other reviewers can still require changes. Missing evidence, unavailable Python or a changed revision needs attention. Check the owner question before continuing.</p>
-<p>The comparison in Insights tracks differences between revisions. This score measures one revision. Documentation-only changes that bypass review receive no new score.</p></details>
+<p>This score measures one revision. Documentation-only changes that bypass review receive no new score.</p></details>
 <details><summary>Runs &amp; cost · Where did the time and tokens go?</summary>
 <p><strong>Total time</strong> runs from creation to closure or now. <strong>Agents worked</strong> adds finished agent and tool intervals, including parallel work. <strong>Waited</strong> captures recorded stops and pauses. These numbers need not add up. The table’s <strong>Time</strong> uses reported durations, which may cover only API time. A dash means no duration was reported. A running row counts from its start; hover its time to see when the agent last did something. Heartbeats do not count, and a run that has reported nothing yet says so.</p>
 <p>One visit can contain multiple runs. Select a point to read its report or log. <strong>Turns</strong> counts exchanges reported by the CLI. <strong>Thinking</strong> is shown separately. Kugg sums uncached <strong>In</strong>, <strong>Out</strong>, cache reads and cache writes. Do not add Thinking again. In Spending, the cache percentage is the share of input served by cache.</p>
