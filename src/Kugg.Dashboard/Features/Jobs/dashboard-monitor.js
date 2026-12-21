@@ -404,16 +404,12 @@ const attentionAt = job => job.stage==='needs-human' ? waitingSince(job) : job.u
 const byUrgency = (a,b) => attentionRank(a)-attentionRank(b) || ms(attentionAt(a.job))-ms(attentionAt(b.job))
 
 function dailyPage(jobs) {
+  if(monitorView!=='inbox') return ''
   if(!loaded) return '<ul class="job-list" aria-busy="true">'+skeletonRows()+'</ul>'
-  const sorted = jobs.slice().sort((a,b)=>ms(b.job.updated)-ms(a.job.updated))
-  const waiting = sorted.filter(inInbox).sort(byUrgency)
-  const section = (name,items,empty,href,limit=4) =>
-    '<section class="daily-section"><div class="jobs-head"><h2>'+name+'</h2>'+
-    (items.length>limit?'<a href="#view-'+href+'">View all '+items.length+'</a>':'')+'</div>'+
-    (items.length?'<ul class="job-list">'+items.slice(0,limit).map(entry=>({entry,status:cardStatus(entry.job,entry.live)})).map(jobRow).join('')+'</ul>'
-      :'<p class="note">'+empty+'</p>')+'</section>'
-  if(monitorView==='inbox') return section('Needs you',waiting,'No unanswered questions, failed jobs or pending handoffs.','inbox',Infinity)
-  return waiting.length?'<a class="needs-pill" href="#view-inbox">'+waiting.length+' need'+(waiting.length===1?'s':'')+' you</a>':''
+  const waiting = jobs.filter(inInbox).sort(byUrgency)
+  return '<section class="daily-section"><div class="jobs-head"><h2>Needs you</h2></div>'+
+    (waiting.length?'<ul class="job-list">'+waiting.map(entry=>jobRow({entry,status:cardStatus(entry.job,entry.live)})).join('')+'</ul>'
+      :'<p class="note">No unanswered questions, failed jobs or pending handoffs.</p>')+'</section>'
 }
 
 function renderMonitor(jobs) {
