@@ -57,6 +57,11 @@ const MENU_ICON = {
     <rect x="1" y="13" width="22" height="9" rx="3"/></g>
     <path d="M5 6.5h5M5 17.5h5" stroke="#075060" stroke-width="2" stroke-linecap="round"/>
     <g fill="#e1fff5"><circle cx="18" cy="6.5" r="1.5"/><circle cx="18" cy="17.5" r="1.5"/></g>`,
+  harnesses: menuGradient('harnesses', '#ffd6a5', '#ff8a5b', '#d9466f') + `
+    <path d="M7 2.5v5M17 2.5v5" stroke="#ffc9a8" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M3.5 7h17v4.5a8.5 8.5 0 0 1-17 0Z" fill="url(#rail-harnesses)"/>
+    <path d="M12 19.5V23" stroke="#ff9d7a" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M9 12.5h6" stroke="#5c1830" stroke-width="2" stroke-linecap="round"/>`,
   skills: `
     <g stroke-linejoin="round" stroke-width="1.2">
     <path d="m2 17 10-5 10 5-10 5z" fill="#d74e40" stroke="#d74e40"/>
@@ -107,6 +112,7 @@ const handbookTopics = {
   optimize: ['optimize-flows', 'Optimize a skill'],
   evaluate: ['evaluate-jobs', 'Interpret an evaluation'],
   memory: ['remember-a-decision', 'Save a board decision'],
+  harnesses: ['set-up-harnesses', 'Set up harnesses'],
   routes: ['route-and-approval-fields', 'Configure routes and approvals']
 }
 function handbookHelp(topic) {
@@ -431,6 +437,7 @@ function renderMonitor(jobs) {
   if(monitorView==='health') { if(loaded) FactoryRunners.render(true);return }
   if(monitorView==='agents') { FactoryAgents.render();return }
   if(monitorView==='runners') { FactoryRunners.render();return }
+  if(monitorView==='harnesses') { FactoryHarnesses.render();return }
   if(monitorView==='skills' || monitorView==='memory') {
     if (loaded) DashboardLibrary.render(data.repos.filter(r => r.workspaceId))
     return

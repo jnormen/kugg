@@ -95,6 +95,21 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
 {
     public static readonly IReadOnlyList<string> Supported = ["claude", "codex", "copilot"];
 
+    public static string Label(string cli) => cli switch
+    {
+        "claude" => "Claude Code",
+        "codex" => "Codex",
+        "copilot" => "GitHub Copilot",
+        _ => cli,
+    };
+
+    /// <summary>The model names a CLI documents itself. Other names come from the owner or from runs.</summary>
+    public static IReadOnlyList<string> KnownModels(string cli) => cli switch
+    {
+        "claude" => ["fable", "opus", "sonnet", "haiku"],
+        _ => [],
+    };
+
     /// <summary>Whose models an agent CLI runs, as the GenAI conventions name the provider.</summary>
     internal static string Provider(string cli) => cli switch
     {

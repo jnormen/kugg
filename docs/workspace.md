@@ -291,7 +291,7 @@ For an empty workspace, use **Set up a board** to configure your first board. Ch
 
 Use **Jobs** or **Boards** on the workspace row for direct access. Selecting **Boards** in the sidebar clears the previous board, repository and search filters. A link from search or a job can still focus a specific board. In a new Enterprise workspace, UX Factory follows Orchestrator in the list. The routes on the board decide which jobs need a design preview. Existing workspaces keep their saved order. The header shows where you are. Click **Workspaces** there to switch. A link such as `/?workspace=demo-workspace#view-jobs` opens the same workspace in a new tab. If a link points to a missing workspace, choose another on the start page.
 
-On large screens the menu starts expanded. Use the control at the bottom to remember a different desktop preference. On a phone, choose **Menu** to see the labels. **Jobs**, **Boards**, **Insights**, **Agents**, **Skills**, **Memory**, **Connections** and **Triggers** share the selected workspace. **Guide** and **Settings** stay at the bottom. The guide lists this workspace’s boards and opens the flow map for the selected board when the choice is unambiguous.
+On large screens the menu starts expanded. Use the control at the bottom to remember a different desktop preference. On a phone, choose **Menu** to see the labels. **Jobs**, **Boards**, **Insights**, **Agents**, **Skills**, **Memory**, **Connections** and **Triggers** share the selected workspace. **Harnesses** is the same in every workspace. **Guide** and **Settings** stay at the bottom. The guide lists this workspace’s boards and opens the flow map for the selected board when the choice is unambiguous.
 
 Open **Health** for one row per check: Inbox, runners, each agent tool, boards and connections. A green dot means ready, amber needs a look and red blocks work. The runner row shows the step limit across online runners, which other workspaces can share, and the queue when work waits. Expand **Models and timing** under a tool for the models seen in recorded runs and the median time to first activity. A listed tool does not prove that the account is signed in or that a model is available. In **Agents**, the CLI choices follow **Run on**: local execution uses installed tools, personal and team execution use tools advertised by eligible online runners.
 
@@ -1256,6 +1256,14 @@ For example, see why the [PR approver](../src/Kugg.Core/Boards/Skills/workflow/p
 These guides describe the shipped defaults. For your board’s copy, open **Skills → select a skill → Guide**. Check **Used in** before you [edit a skill](#assign-skills-and-edit-their-source).
 
 [Browse all skill guides by task](skills.md)
+
+## Set up harnesses
+
+A harness is an agent CLI that runs jobs: Claude Code, Codex or GitHub Copilot. Open **Harnesses** in the menu. The list is the same in every workspace on this server. Each card shows the runners that have the CLI installed and whether its latest run connected and used the requested model. Each CLI signs in with its own login on the runner, so Kugg stores no keys.
+
+**Models** lists **Automatic** first, then the names the CLI documents and the models you add. Automatic lets the CLI choose its own model. A dashed name was reported by a run but not added. Type a model name and choose **Add**, or choose × to remove one you added.
+
+Choose **Remove** to stop offering a harness. New jobs no longer list it. Choose **Add** under **Available to add** to bring it back.
 
 ## Standalone agents
 

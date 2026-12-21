@@ -4,6 +4,7 @@
 [improved] Inbox counts and orders a question by when it was asked, not by later card updates.
 [improved] Search shows the board key when two boards share a name.
 [improved] Home shows only the New card form, with chips for online agents and repositories, and links to what needs you.
+[new] Harnesses in the menu lists Claude Code, Codex and GitHub Copilot for every workspace: where each runs, how its latest run went and the models jobs can choose, with Automatic first.
 [improved] Health is one table of checks with a status dot per row and the details behind each tool.
 [improved] The card Context tab is gone. A Files tab plots every file in the prompt, read, changed or searched on one time axis per run, and marks reads repeated before a change.
 [improved] Insights Overview shows eight measures with trends against the previous period: deliveries per week, lead time, change failure rate, cost per delivery, first-pass yield, wait for you, rework and bugs fixed, plus wasted spend. The Quality, Code health and Pull requests tabs are gone; get_insights still reports them.

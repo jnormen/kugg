@@ -4,12 +4,14 @@ using Kugg.Dashboard.Features.Agents;
 using Kugg.Dashboard.Features.Boards;
 using Kugg.Dashboard.Features.Connections;
 using Kugg.Dashboard.Features.Guide;
+using Kugg.Dashboard.Features.Harnesses;
 using Kugg.Dashboard.Features.Jobs;
 using Kugg.Dashboard.Features.Runners;
 using Kugg.Dashboard.Features.Skills;
 using Kugg.Dashboard.Features.WorkspaceFolders;
 using Kugg.Domain.Cards;
 using Kugg.Features.Actions;
+using Kugg.Features.Harnesses;
 using Kugg.Features.Runners;
 using Kugg.Features.WorkspaceFolders;
 using Kugg.Infrastructure.Home;
@@ -44,6 +46,8 @@ public sealed partial class DashboardServer
         ["/dashboard-connections.js"] = ("dashboard-connections.js", "text/javascript"),
         ["/dashboard-triggers.js"] = ("dashboard-triggers.js", "text/javascript"),
         ["/dashboard-runners.js"] = ("dashboard-runners.js", "text/javascript"),
+        ["/dashboard-harnesses.js"] = ("dashboard-harnesses.js", "text/javascript"),
+        ["/harnesses.css"] = ("harnesses.css", "text/css"),
         ["/connections.css"] = ("connections.css", "text/css"),
         ["/dashboard-library.js"] = ("dashboard-library.js", "text/javascript"),
         ["/signalr.min.js"] = ("signalr.min.js", "text/javascript"),
@@ -75,6 +79,10 @@ public sealed partial class DashboardServer
             Result(await agents.ListAsync(workspace, setup == true, SharedIdentity.Starter(http), aborted)));
         api.MapPost("/agents/{action}", async (HttpRequest request, string action) =>
             Result(await agents.ActionAsync(request, action, token)));
+        var harnesses = new HarnessesApi(Context, HarnessSettings.DefaultFile);
+        api.MapGet("/harnesses", () => Result(harnesses.List()));
+        api.MapPost("/harnesses/{action}", async (HttpRequest request, string action) =>
+            Result(await harnesses.ActionAsync(request, action, token)));
         MapRunnerApi(api, token);
     }
 

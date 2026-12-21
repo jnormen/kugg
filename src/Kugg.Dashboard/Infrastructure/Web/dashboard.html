@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/dashboard.css">
 <link rel="stylesheet" href="/agents.css">
 <link rel="stylesheet" href="/connections.css">
+<link rel="stylesheet" href="/harnesses.css">
 <link rel="stylesheet" href="/library.css">
 <link rel="stylesheet" href="/card-files.css">
 </head>
@@ -79,6 +80,7 @@
     <span class="rail-divider" aria-hidden="true"></span>
     <a href="#view-agents" data-monitor="agents" title="Agents">Agents</a>
     <a href="#view-runners" data-monitor="runners" title="Runners">Runners</a>
+    <a href="#view-harnesses" data-monitor="harnesses" title="Harnesses">Harnesses</a>
     <a href="#view-skills" data-monitor="skills" title="Skills">Skills</a>
     <a href="#view-memory" data-monitor="memory" title="Memory">Memory</a>
     <span class="rail-divider" aria-hidden="true"></span>
@@ -252,7 +254,7 @@
       window.HTMLDialogElement && typeof HTMLDialogElement.prototype.showModal === 'function' &&
       typeof Element.prototype.replaceChildren === 'function' && window.CSS && typeof CSS.escape === 'function') {
     document.body.replaceChild(shell.content, statusMessage)
-    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-diff.js', '/dashboard-board.js', '/dashboard-evaluations.js', '/dashboard-files.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
+    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-diff.js', '/dashboard-board.js', '/dashboard-evaluations.js', '/dashboard-files.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-harnesses.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
       '/route-simulation.js', '/board-editor.js', '/dashboard-agents.js', '/signalr.min.js', '/dashboard.js']
     scripts.forEach(function (src) {
       var script = document.createElement('script')

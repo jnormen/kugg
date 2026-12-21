@@ -283,7 +283,7 @@ const FactoryRunners = (() => {
         s.models?.length?'Reported '+s.models.join(', '):'Model not reported'
       ].filter(Boolean).join(' · ')))]
       return row(warning?'warn':'ok',esc(id),
-        esc(warning?warning+' · '+ago(latest.started)+' ago':machines.map(r=>r.name).join(', ')),'agents','Agents',
+        esc(warning?warning+' · '+ago(latest.started)+' ago':machines.map(r=>r.name).join(', ')),'harnesses','Harnesses',
         '<details data-tool="'+esc(id)+'"><summary>Models and timing</summary>'+
         machines.map(r=>support(r,[id])).join('')+
         '<small>'+esc(choices.join(' / ') || 'No runs yet')+'</small>'+startup(records)+'</details>')
@@ -298,7 +298,7 @@ const FactoryRunners = (() => {
     return '<table class="health-checks"><thead><tr><th>Check</th><th>Status</th><th><span class="sr">Open</span></th></tr></thead><tbody>'+
       row(blocked.length?'warn':'ok','Inbox',blocked.length?(blocked.length===1?'1 job needs you':blocked.length+' jobs need you'):'Nothing waiting for you','inbox','Inbox')+
       runnerRow+
-      (toolRows || row(message?'idle':'stop','Agent tools',message?'Unknown':'No online runner reports an agent CLI','agents','Agents'))+
+      (toolRows || row(message?'idle':'stop','Agent tools',message?'Unknown':'No online runner reports an agent CLI','harnesses','Harnesses'))+
       boardRows+
       '<tr><td><span class="health-dot idle" aria-hidden="true"></span>Connections</td><td data-projects>—</td><td><a href="#view-connections" aria-label="Open Connections">Open</a></td></tr>'+
       '</tbody></table>'
