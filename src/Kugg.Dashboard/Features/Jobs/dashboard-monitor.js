@@ -581,23 +581,16 @@ function cacheShare(runs) {
 function spendingDetail(entries,runs) {
   scenarioRuns = runs
   const simulate = runs.some(r=>r.tool && r.models?.length===1) ? '<button class="btn" data-scenario>Estimate cost</button>' : ''
-  function count(label,read) {
-    const values = runs.map(read).filter(Number.isFinite)
-    return (values.length?values.reduce((sum,n)=>sum+n,0).toLocaleString():'—')+' '+label+' ('+values.length+'/'+runs.length+' attempts)'
-  }
   const groups = new Map()
   for (const {job,repo} of entries) {
     const name = [ownerName(repo),repo.workspaceName,cardRepo(job)].filter(Boolean).join(' / ')
     if (!groups.has(name)) groups.set(name,[])
     for (const run of job.steps||[]) if (!isToolRun(run)) groups.get(name).push(run)
   }
-  const share=cacheShare(runs)
   const interruptions=runs.filter(r=>FAILED_RUN.includes(r.status) || r.status==='stopped')
-  const breakdown = source => [...source].map(([name,group])=>'<p><b>'+esc(name)+'</b> · '+esc(spendBreakdown(group)||'No agent runs')+'</p>')
-  return '<section class="panel"><div class="panel-head"><h2>Usage by board and repository</h2>'+simulate+'</div><div class="usage-details">'+
-    '<p>'+runs.length+' agent attempts · '+count('reported turns',r=>r.turns)+' · '+count('observed tool calls',r=>r.context?.activity?.calls)+'</p>'+
-    '<p>'+count('tokens',tokensOf)+' · '+count('cache read tokens',r=>r.tokensReported && detailKnown(r,'cacheRead')?r.cacheReadTokens:null)+' · '+share+'</p>'+
-    breakdown(groups).join('')+(interruptions.length?'<p>Interrupted attempts (included above) · '+esc(spendBreakdown(interruptions))+'</p>':'')+'</div></section>'
+  const breakdown = [...groups].map(([name,group])=>'<p><b>'+esc(name)+'</b> · '+esc(spendBreakdown(group)||'No agent runs')+'</p>')
+  return '<section class="panel"><div class="panel-head"><h2>By board and repository</h2>'+simulate+'</div><div class="usage-details">'+
+    breakdown.join('')+(interruptions.length?'<p>Interrupted attempts (included above) · '+esc(spendBreakdown(interruptions))+'</p>':'')+'</div></section>'
 }
 
 const historyKey=()=> 'factory.history.'+(activeWorkspace || 'demo')

@@ -286,8 +286,9 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         Assert.Contains("tiny", await page.EvaluateAsync<string>("() => modelsTable([{models:['tiny']}])"));
         var grouped = await page.EvaluateAsync<string>("() => modelsTable([{tool:'custom',models:['a','b'],costUsd:1}])");
         Assert.Contains("Multiple models", grouped);
-        Assert.Contains("15 cache read", usage);
-        Assert.Contains("60% of prompt tokens read from cache (1/2 attempts)", usage);
+        Assert.Contains("60% of prompt tokens read from cache (1/2 attempts)", await page.EvaluateAsync<string>("""
+            () => cacheShare([{models:['tiny'],tokensReported:true,inputTokens:10,cacheReadTokens:15,cacheWriteTokens:0,reportedDetails:{cacheRead:true,cacheWrite:true},costUsd:0},{models:['a','b'],tokensReported:true,cacheReadTokens:99,reportedDetails:{cacheRead:false}}])
+            """));
         Assert.DoesNotContain("NaN", usage);
         var overview = await page.EvaluateAsync<string>("""
             () => {

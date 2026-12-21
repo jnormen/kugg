@@ -1934,7 +1934,7 @@ function journeyHtml(job, points, width, files = [], repo = null) {
       <text class="when" y="${38 + name.length * 14}" text-anchor="middle">${esc(clock(p.end ?? p.start))}${cost === null ? '' : ` · $${cost.toFixed(2)}`}</text></g>`
   }).join('')
   return `<div class="journey"><svg class="route" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="group" aria-label="The job's journey, step by step">${rail}${labels}${stations}</svg></div>
-    <div class="jread" id="j-read">Click a step for its summary, report and log. The time on each stretch is what it took to reach the next point.</div>`
+    <div class="jread" id="j-read">Select a step for its report and log.</div>`
 }
 
 // ---- The trace: when each step ran, on one time axis ---------------------------------------
