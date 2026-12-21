@@ -101,19 +101,6 @@ public sealed class CliSetupTests : CliTestHome
     }
 
     [Fact]
-    public async Task RegistrationTimeoutIsDistinctFromCancellingTheEntireSetup()
-    {
-        string[] args = ["-NoProfile", "-NonInteractive", "-Command", "Start-Sleep -Seconds 30"];
-        var ct = TestContext.Current.CancellationToken;
-        await Assert.ThrowsAsync<TimeoutException>(() =>
-            KuggMcpSetup.RunCliAsync("pwsh", args, ct, TimeSpan.FromMilliseconds(100)));
-        using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cancelled.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            KuggMcpSetup.RunCliAsync("pwsh", args, cancelled.Token));
-    }
-
-    [Fact]
     public void TransportKeysInMultilineNotesAreData()
     {
         var path = Path.Combine(Directory.CreateDirectory(Path.Combine(Home, ".codex")).FullName, "config.toml");

@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## An MCP unit test started PowerShell
+
+The smoke push failed before reaching the regression projects because a unit test launched `pwsh` to simulate a slow client. Keep real process tests in the regression project. The registration check now uses the existing Python test dependency and covers success, timeout and cancellation on every smoke push.
+
 ## Build 106 used stale test expectations
 
 The Windows job looked for three file sharing tests in one project after two moved to the unit project. The only test it found passed. Run all three in the regular Ubuntu container suites and fail on skips. The board integrity test also expected a skill to choose a model. Check both assignment forms against the board contract. A skill supplies access and tools while the member inherits the job model unless the board overrides it.
