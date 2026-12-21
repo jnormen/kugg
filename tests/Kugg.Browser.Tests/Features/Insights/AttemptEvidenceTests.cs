@@ -14,16 +14,16 @@ public sealed class AttemptEvidenceTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-boards");
         await page.Locator(".card[data-job='001-dashboard-status'] .open-btn").ClickAsync();
-        await page.Locator("#drawer [data-tab=runs]").ClickAsync();
-        await page.Locator("#d-doc [data-files]").First.ClickAsync();
+        await page.Locator("#drawer [data-tab=files]").ClickAsync();
 
-        var files = page.Locator("dialog.run-log pre");
+        var files = page.Locator("#d-doc .cf");
 
-        await Expect(files).ToContainTextAsync("In prompt");
-        await Expect(files).ToContainTextAsync("instructions.md");
-        await Expect(files).ToContainTextAsync("Read");
+        await Expect(files.Locator(".cf-row").Filter(new() { HasText = "instructions.md" }).Locator(".cf-dot.prompt").First).ToBeAttachedAsync();
+        await Expect(files.Locator(".cf-dot.read").First).ToBeAttachedAsync();
+        await files.Locator("[data-cf-run='1']").ClickAsync();
+        await Expect(page.Locator("#d-doc [data-cf-run='1']")).ToHaveAttributeAsync("aria-pressed", "true");
         await Expect(page.Locator("#drawer [data-tab=context]")).ToHaveCountAsync(0);
-        await BrowserLayout.CheckAsync(page, "demo run files");
+        await BrowserLayout.CheckAsync(page, "demo card files");
     }
 
     [Fact]
@@ -54,13 +54,11 @@ public sealed class AttemptEvidenceTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");
         await page.Locator($".card[data-job='{card.Id}'] .open-btn").ClickAsync();
-        await page.Locator("#drawer [data-tab=runs]").ClickAsync();
-        await page.Locator("#d-doc [data-files]").First.ClickAsync();
-        var files = page.Locator("dialog.run-log pre");
+        await page.Locator("#drawer [data-tab=files]").ClickAsync();
+        var files = page.Locator("#d-doc .cf");
         await Expect(files).ToContainTextAsync("notes.md");
-        await Expect(files).Not.ToContainTextAsync("private/");
-        await Expect(files).ToContainTextAsync("4 paths outside the repository withheld");
-        await page.Locator("dialog.run-log button[type=submit]").ClickAsync();
+        await Expect(files).Not.ToContainTextAsync("private");
+        await Expect(files).ToContainTextAsync("4 outside the repository withheld");
     }
 
     [Fact]
@@ -78,14 +76,12 @@ public sealed class AttemptEvidenceTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");
         await page.Locator($".card[data-job='{card.Id}'] .open-btn").ClickAsync();
-        await page.Locator("#drawer [data-tab=runs]").ClickAsync();
-        await page.Locator("#d-doc [data-files]").First.ClickAsync();
-        var files = page.Locator("dialog.run-log pre");
+        await page.Locator("#drawer [data-tab=files]").ClickAsync();
+        var files = page.Locator("#d-doc .cf");
         await Expect(files).ToContainTextAsync("skills/code/SKILL.md");
-        await Expect(files).ToContainTextAsync("Written");
-        await Expect(files).ToContainTextAsync("×2");
-        await BrowserLayout.CheckAsync(page, "run files", allSizes: true);
-        await page.Locator("dialog.run-log button[type=submit]").ClickAsync();
+        await Expect(files.Locator(".cf-dot.write").First).ToBeAttachedAsync();
+        await Expect(files.Locator(".cf-dot.again").First).ToHaveAttributeAsync("title", new System.Text.RegularExpressions.Regex("^Read again before a change · "));
+        await BrowserLayout.CheckAsync(page, "card files", allSizes: true);
         Assert.Equal(System.Net.HttpStatusCode.Accepted, await ws.SubmitAsync(board, card));
         Assert.Equal("done", (await ws.SettledAsync(board, card.Id)).Stage);
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");

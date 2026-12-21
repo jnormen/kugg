@@ -1255,6 +1255,10 @@ async function refreshDrawer() {
     showTab(open.tab, changesHtml(diff, 'dw', reviewKey(repo,job)) + (diff.files?.length ? '' : pullRequestLink(diff.url)))
     return
   }
+  if (open.tab === 'files') {
+    await CardFiles.show(open, entry)
+    return
+  }
   if (open.tab === 'runs') {
     showTab(open.tab, runsTable(job, $('d-doc').clientWidth - 60, files, repo))
     if (open.journeyIndex != null) showJourneyDetail(open.journeyIndex, true)
@@ -2136,10 +2140,9 @@ function runsTable(job, width, files = [], repo = null) {
     : s.estimatedCostUsd != null ? '$'+Number(s.estimatedCostUsd).toFixed(4)+' estimated'
     : s.costNote ? esc(s.costNote) : 'Unknown'
   const detail = (s,k,field) => detailKnown(s,k) ? n(s[field]) : '—'
-  const rows = steps.map((s, i) => `<tr${stoppedByOwner(job, s) ? ' class="by-owner"' : ''}><td><span class="st ${esc(s.status)}"></span>${esc(s.step)}${
+  const rows = steps.map((s) => `<tr${stoppedByOwner(job, s) ? ' class="by-owner"' : ''}><td><span class="st ${esc(s.status)}"></span>${esc(s.step)}${
       stoppedByOwner(job, s) ? `<span class="run-stopped" title="You stopped this run">${icon('stopped')}Stopped manually</span>` : ''}${
-      s.log ? `<button type="button" class="log-link" data-log="${esc(s.log)}" data-title="${esc(s.step)}">log</button>` : ''}${
-      hasFiles(s) ? `<button type="button" class="log-link" data-files="${i}" data-title="${esc(s.step)}">files</button>` : ''}</td>
+      s.log ? `<button type="button" class="log-link" data-log="${esc(s.log)}" data-title="${esc(s.step)}">log</button>` : ''}</td>
     <td>${s.phases?.length?'<small>'+esc(phaseSummary(s))+'</small><br>':''}${esc((s.models || []).join(', ') || (isToolRun(s) ? 'tool' : modelOf(s)))}${!isToolRun(s) && s.modelSource ? '<br><small>'+esc([s.tool,s.modelSource,s.requestedModel].filter(Boolean).join(' · '))+'</small>' : ''}</td>
     ${s.tokensReported ? `<td>${n(s.inputTokens)}</td><td>${n(s.outputTokens)}</td><td>${detail(s,'cacheRead','cacheReadTokens')} / ${detail(s,'cacheWrite','cacheWriteTokens')}</td><td>${detail(s,'reasoning','thinkingTokens')}</td><td>${esc(s.turns ?? '—')}</td>` : na(s)}
     <td>${cost(s)}</td>${timeCell(s)}</tr>`).join('')
@@ -2854,9 +2857,6 @@ document.addEventListener('click', async (e) => {
   if (jpt) return toggleJourneyPin(jpt)
   const log = e.target.closest('[data-log]')
   if (log && open) return openRunLog(log, open.repo, open.job, log.dataset.log, log.dataset.title)
-  const files = e.target.closest('[data-files]')
-  const run = files && findOpen()?.job.steps?.[Number(files.dataset.files)]
-  if (run && open) return openRunFiles(files, open.repo, open.job, run, files.dataset.title)
   if (e.target.closest('[data-review-close]')) return closeReview()
   const review = e.target.closest('[data-review][data-repo][data-job]')
   if (review) { e.stopPropagation(); return openReview(review.dataset.repo, review.dataset.job, review) }

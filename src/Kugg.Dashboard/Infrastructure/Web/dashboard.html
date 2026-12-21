@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/agents.css">
 <link rel="stylesheet" href="/connections.css">
 <link rel="stylesheet" href="/library.css">
+<link rel="stylesheet" href="/card-files.css">
 </head>
 <body>
 <header id="browser-status">
@@ -216,6 +217,7 @@
     <button class="d-tab" role="tab" data-tab="reports" aria-selected="false">Reports</button>
     <button class="d-tab" role="tab" data-tab="changes" aria-selected="false">Changes</button>
     <button class="d-tab" role="tab" data-tab="runs" aria-selected="false">Runs &amp; cost</button>
+    <button class="d-tab" role="tab" data-tab="files" aria-selected="false">Files</button>
     <button class="d-tab" role="tab" data-tab="timeline" aria-selected="false">Timeline</button>
   </div>
   <div class="d-body" id="d-body">
@@ -250,7 +252,7 @@
       window.HTMLDialogElement && typeof HTMLDialogElement.prototype.showModal === 'function' &&
       typeof Element.prototype.replaceChildren === 'function' && window.CSS && typeof CSS.escape === 'function') {
     document.body.replaceChild(shell.content, statusMessage)
-    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-diff.js', '/dashboard-board.js', '/dashboard-evaluations.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
+    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-diff.js', '/dashboard-board.js', '/dashboard-evaluations.js', '/dashboard-files.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
       '/route-simulation.js', '/board-editor.js', '/dashboard-agents.js', '/signalr.min.js', '/dashboard.js']
     scripts.forEach(function (src) {
       var script = document.createElement('script')

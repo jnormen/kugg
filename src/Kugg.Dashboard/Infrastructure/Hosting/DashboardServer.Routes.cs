@@ -37,6 +37,8 @@ public sealed partial class DashboardServer
         ["/guide/flow.js"] = ("flow.js", "text/javascript"),
         ["/dashboard.css"] = ("dashboard.css", "text/css"),
         ["/agents.css"] = ("agents.css", "text/css"),
+        ["/card-files.css"] = ("card-files.css", "text/css"),
+        ["/dashboard-files.js"] = ("dashboard-files.js", "text/javascript"),
         ["/library.css"] = ("library.css", "text/css"),
         ["/dashboard-agents.js"] = ("dashboard-agents.js", "text/javascript"),
         ["/dashboard-connections.js"] = ("dashboard-connections.js", "text/javascript"),
