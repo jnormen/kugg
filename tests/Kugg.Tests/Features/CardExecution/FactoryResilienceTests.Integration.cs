@@ -48,7 +48,12 @@ public sealed partial class FactoryResilienceTests
         var next = await Take(server);
         Assert.Equal((first.Card, "merge"), (next.Card, next.Step));
         await CompleteVisit(server, next, git);
-        for (var i = 0; git.Finished < 5 && i < 60; i++)
+        // The invalidated PR repeats publication and specialist review. Each target
+        // revision can send every remaining branch through decision, build, PR and
+        // specialists once. Each successful branch adds a final decision and merge.
+        var remainingRounds = ids.Length * (ids.Length + 1) / 2;
+        var maxAssignments = compact ? 2 + 4 * remainingRounds + 2 * ids.Length : 60;
+        for (var i = 0; git.Finished < ids.Length && i < maxAssignments; i++)
             await CompleteVisit(server, await Take(server), git);
 
         Assert.Equal(5, git.Finished);

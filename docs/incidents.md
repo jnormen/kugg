@@ -4,6 +4,17 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Release checks missed interactions between features
+
+Build 108 caught six failures after the focused checks passed. The review column and the
+five-branch simulation still assumed the old number of steps. Two resume scenarios used
+models absent from the test CLI's catalog. The wide-screen tests expected Health to fill
+the same space as Jobs despite its centered two-column layout.
+
+Check consumers of a changed template, including telemetry and concurrent rework. Exercise
+model fallback against the advertised catalog and verify both width and alignment for
+bounded views. Keep the final branch, recovery and browser layout assertions.
+
 ## Changing harness discarded a compatible model
 
 Kugg switched to Automatic whenever an agent inherited a model from another harness, even when both offered that model. Check the selected harness’s catalog before falling back. Test both a shared model and a missing one.

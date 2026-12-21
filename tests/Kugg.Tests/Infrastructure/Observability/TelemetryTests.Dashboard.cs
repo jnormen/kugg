@@ -114,7 +114,8 @@ public sealed partial class TelemetryTests
             Assert.True(columns["Ask the owner"].GetProperty("highlight").GetBoolean());
             var steps = custom.GetProperty("steps").EnumerateArray()
                 .Select(step => step.GetString() ?? throw new InvalidDataException("Missing step ID."));
-            Assert.Equal(["Change review", "Systems review", "Review", "Documentation", "Text change health"],
+            Assert.Equal(["Change review", "Change review decision", "Systems review", "Systems review decision",
+                    "Review", "Review decision", "Documentation", "Text change health"],
                 steps.Select(s => repo.GetProperty("stepDefinitions").GetProperty(s).GetProperty("name").GetString()));
         }
         finally

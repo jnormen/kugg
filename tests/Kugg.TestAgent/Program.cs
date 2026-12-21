@@ -14,7 +14,10 @@ switch (args[0])
         Console.WriteLine("""{"loggedIn":true}""");
         return 0;
     case "codex" when args is [_, "debug", "models"]:
-        Console.WriteLine("""{"models":[{"slug":"fixture-code","visibility":"list"}]}""");
+        // The sequential handoff fixture inherits one model and tries two more.
+        // The CLI advertises "unavailable" but rejects it at launch to exercise fallback.
+        var catalog = new[] { "fixture-code", "inherited", "unavailable", "available" };
+        Console.WriteLine(JsonSerializer.Serialize(new { models = catalog.Select(slug => new { slug, visibility = "list" }) }));
         return 0;
     case "codex" when args is [_, "login", "status"]:
         Console.WriteLine("Signed in");
