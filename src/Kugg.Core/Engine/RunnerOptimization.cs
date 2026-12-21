@@ -20,7 +20,8 @@ internal sealed record RunnerOptimization(string Repository, string Source, stri
     internal static bool Enabled => Environment.GetEnvironmentVariable("KUGG_RUNNER_SKILLOPT") == "1" && Installed;
 
     // Transcript formats accepted by SkillOpt are independent of which CLI runs the optimizer.
-    internal static bool SupportsSource([NotNullWhen(true)] string? source) => source is "claude" or "codex";
+    internal static IReadOnlyList<string> Sources { get; } = ["codex", "claude"];
+    internal static bool SupportsSource([NotNullWhen(true)] string? source) => source != null && Sources.Contains(source);
 
     internal async Task<OptimizationResult> EvaluateAsync(string checkout, string cli, string model, string instructions, CancellationToken token)
     {

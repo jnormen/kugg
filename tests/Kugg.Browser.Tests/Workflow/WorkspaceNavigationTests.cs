@@ -414,26 +414,33 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
     {
         await using var context = await browser.NewContextAsync(390);
         var page = await context.NewPageAsync();
-        await page.GotoAsync("/demo#view-health");
+        await page.RouteAsync("**/api/runners?workspace=*", r => r.FulfillAsync(new() { Json = new {
+            runners = new[] { new { name = "studio", online = true, active = 0, capacity = 1, clis = new[] { "sample-cli" } } }
+        } }));
+        await page.GotoAsync("/?workspace=demo-workspace#view-health");
         await Expect(page.Locator(".factory-health")).ToBeVisibleAsync();
-        var report = await page.EvaluateAsync<string>("""
+        await page.EvaluateAsync("""
           () => {
-            const sample = data.repos[0].jobs[0].job
+            const sample = {id:'timing',stage:'done',ended:'2026-01-03'}
+            repoSources()[0].jobs.push({job:sample})
             sample.steps = [
               {tool:'tool',firstActivityMs:1},{tool:'sample-cli',firstActivityMs:2800},
               {tool:'another-cli',firstActivityMs:77777},{tool:'sample-cli',firstActivityMs:200},
               {tool:'sample-cli',firstActivityMs:-1},{tool:'sample-cli',started:'2026-01-02',connectionFailed:true,requestedModel:'test-model',modelSource:'member'} ]
             document.querySelector('#monitor-body').replaceChildren()
             FactoryRunners.render(true)
-            return [...document.querySelectorAll('.factory-health article')].find(x=>x.textContent.includes('sample-cli')).textContent
           }
           """);
+        var tools = page.Locator(".factory-health article");
+        await Expect(tools).ToHaveCountAsync(1);
+        await tools.Locator("summary").ClickAsync();
+        var report = await tools.InnerTextAsync();
         Assert.Contains("2800 ms", report);
         Assert.Contains("200 ms", report);
         Assert.DoesNotContain("77777", report);
         Assert.Contains("Latest attempt failed to connect", report);
         Assert.Contains("Requested test-model", report);
-        Assert.Contains("No runner currently reports", report);
+        Assert.DoesNotContain("another-cli", report);
         Assert.Contains("member", report);
         await BrowserLayout.CheckAsync(page, "Health timings");
     }
@@ -471,7 +478,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await page.GotoAsync("/");
         var row = page.Locator("[data-workspace=empty-space]");
         await Expect(row).ToBeVisibleAsync();
-        await Expect(row.Locator("a[href$='#view-workspaces']")).ToContainTextAsync("Set up",new() { Timeout=1200 });
+        await Expect(row.Locator(".ws-shortcuts a[href$='#view-workspaces']")).ToContainTextAsync("Set up",new() { Timeout=1200 });
         await Expect(row.Locator("a[href$='#view-health']")).ToHaveAttributeAsync("href","/?workspace=empty-space#view-health");
         await Expect(row.Locator(".ws-remove")).ToBeVisibleAsync();
         await BrowserLayout.CheckAsync(page,"First board");
@@ -484,15 +491,20 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync("/");
         await Expect(page.Locator(".ws-shortcuts").First).ToBeVisibleAsync();
+        await Expect(page.Locator("#monitor-title")).ToHaveTextAsync("Workspaces", new() { Timeout = 1500 });
+        await Expect(page.Locator("#composer")).ToBeHiddenAsync();
+        await Expect(page.Locator("[data-ws-new]")).ToBeVisibleAsync();
+        await page.Locator("[data-workspace=demo-workspace] .ws-open").ClickAsync();
         await Expect(page.Locator("#monitor-title")).ToHaveTextAsync("Home");
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Workspaces", Exact = true })).ToBeVisibleAsync();
         await Expect(page.Locator("#job-request")).ToBeVisibleAsync();
         await Expect(page.Locator("#composer select[name=board]")).ToBeVisibleAsync();
+        await Expect(page.Locator("#composer select[name=board]")).ToBeEnabledAsync();
         var options = page.Locator("#job-options");
         await Expect(page.Locator("#job-auto")).ToBeHiddenAsync();
         await options.ClickAsync();
         await Expect(page.Locator("#job-auto")).ToBeVisibleAsync();
         await options.ClickAsync();
+        await page.GotoAsync("/");
         await page.Locator("[data-home-inbox]").ClickAsync(new() { Timeout = 2500 });
         await Expect(page.Locator("#quick-title")).ToHaveTextAsync("Inbox");
         await page.Keyboard.PressAsync("Escape");
@@ -508,6 +520,8 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await query.PressAsync("Enter");
         await Expect(page).ToHaveURLAsync(new Regex("workspace="+Regex.Escape(board[2])+"#view-boards"),new() { Timeout=2500 });
         await Expect(page.Locator("#workspace")).ToHaveValueAsync(board[1]);
+        await page.Locator("#factory-rail [data-monitor=boards]").EvaluateAsync("el=>el.click()");
+        await Expect(page.Locator("#workspace")).ToHaveValueAsync("");
     }
 
     [Fact]
@@ -896,7 +910,8 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         Assert.Equal(workspaceId, await first.GetAttributeAsync("data-workspace"));
         await Expect(first.Locator(".ws-open")).ToBeFocusedAsync();
         await page.Locator("[data-workspace=review-team] .ws-open").ClickAsync();
-        await Expect(page).ToHaveURLAsync(new Regex(@"\?workspace=review-team#view-jobs$"));
+        await Expect(page).ToHaveURLAsync(new Regex(@"\?workspace=review-team#view-overview$"));
+        await page.Locator("#factory-rail [data-monitor=jobs]").ClickAsync();
         await Expect(page.Locator("#repo")).ToHaveCountAsync(0);
         await Expect(page.Locator(".job-row")).ToHaveCountAsync(1);
         await Expect(page.Locator(".job-row")).ToContainTextAsync("Review task");
@@ -936,6 +951,8 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await page.Locator(".workspace-path a").ClickAsync();
         await page.Locator("[data-workspace=demo-workspace] .ws-open").ClickAsync();
         await page.ReloadAsync();
+        await Expect(page.Locator("#monitor-title")).ToHaveTextAsync("Home");
+        await page.Locator("#factory-rail [data-monitor=jobs]").ClickAsync();
         await Expect(page.Locator(".job-row")).ToHaveCountAsync(1);
         await Expect(page.Locator(".job-row")).ToContainTextAsync("Original task");
         await Expect(page.Locator("#composer select[name=board]")).ToHaveValueAsync(workspace.Source.Id);

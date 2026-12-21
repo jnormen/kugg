@@ -316,7 +316,10 @@ public sealed partial class StandaloneAgentTests
         Task<bool> NextStatus() => transitions.Reader.ReadAsync(token).AsTask().WaitAsync(TimeSpan.FromSeconds(5), token);
         var run = execution.RunAsync(ws, doc, "pick", leased => Task.FromResult(transitions.Writer.TryWrite(leased)), token, target);
         await WaitForQueuedAgentAsync(queue, token);
+        Assert.Empty(queue.TeamClis(ws.Id));
         Assert.Null(await Take(desk with { Team = true }));
+        Assert.Equal(["claude"], queue.TeamClis(ws.Id));
+        Assert.Empty(queue.TeamClis("elsewhere"));
         Assert.Null(await Take(desk with { Owners = ["Taylor"] }));
         Assert.Null(await Take(desk with { Clis = ["codex"] }));
         Assert.Null(await Take(laptop));

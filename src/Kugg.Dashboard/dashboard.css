@@ -1609,8 +1609,8 @@ body.be-resizing iframe {pointer-events:none}
 .workspace-home .layout {grid-column:1/-1}
 .workspace-home :is(.monitor-heading,#monitor-body) {max-width:1000px}
 .workspace-home #monitor-page {padding-top:clamp(20px,3vw,44px)}
-body:not(.workspace-home,.daily-view) #job-options,
-:is(.workspace-home,.daily-view) #job-options[aria-expanded=false] ~ :is(#job-reference,#job-auto,#auto-note) {display:none}
+body:not(.daily-view) #job-options,
+.daily-view #job-options[aria-expanded=false] ~ :is(#job-reference,#job-auto,#auto-note) {display:none}
 .workspace-home .monitor-heading {margin-bottom:24px}
 .workspace-path:not([hidden]),#job-destination:not([hidden]) {display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;font-size:13px;color:var(--muted)}
 .workspace-path a,.ws-shortcuts a,.ws-row a {color:inherit;text-decoration:none}
@@ -1821,22 +1821,17 @@ body:not(.rail-wide) #quick-open kbd {display:none}
 .daily-view .repo-select:has(:is(#workspace,#card-repo)) {display:none}
 .daily-section {margin-bottom:28px}
 .daily-section a {color:var(--accent)}
-.home-task {display:flex;gap:6px 18px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;width:100%;padding:14px 0;background:none;border:0;border-bottom:1px solid var(--line);font:inherit;text-align:left;overflow-wrap:anywhere;color:var(--text);cursor:pointer}
-.home-task span {color:var(--muted)}
-.home-task:hover strong {color:var(--accent)}
-.workspace-home .composer {max-width:1000px}
-:is(.workspace-home,.daily-view) .request-label {align-items:center}
-:is(.workspace-home,.daily-view) .composer-bar {padding:10px 16px 16px;gap:12px}
-:is(.workspace-home,.daily-view) .composer-bar select {height:34px;font-size:14px}
-:is(.workspace-home,.daily-view) .composer textarea {font-size:16px}
-:is(.workspace-home,.daily-view) .composer-bar [role=status] {flex:1 1 190px;justify-content:flex-end}
+.daily-view .request-label {align-items:center}
+.daily-view .composer-bar {padding:10px 16px 16px;gap:12px}
+.daily-view .composer-bar select {height:34px;font-size:14px}
+.daily-view .composer textarea {font-size:16px}
+.daily-view .composer-bar [role=status] {flex:1 1 190px;justify-content:flex-end}
 @media(max-width:650px){
-  :is(.workspace-home,.daily-view) .request-label small {order:1}
-  :is(.workspace-home,.daily-view) .composer-bar {gap:8px}
-  .workspace-home .composer {margin-bottom:18px}
-  :is(.workspace-home,.daily-view) .composer-bar select {width:100%}
-  :is(.workspace-home,.daily-view) .composer-bar [role=status] {justify-content:flex-start}
-  :is(.workspace-home,.daily-view) .composer-bar [role=status]:empty {display:none}
+  .daily-view .request-label small {order:1}
+  .daily-view .composer-bar {gap:8px}
+  .daily-view .composer-bar select {width:100%}
+  .daily-view .composer-bar [role=status] {justify-content:flex-start}
+  .daily-view .composer-bar [role=status]:empty {display:none}
 }
 .composer-bar select {max-width:100%}
 @media(max-width:650px){
@@ -1866,7 +1861,13 @@ body:not(.rail-wide) #quick-open kbd {display:none}
 [data-job-state] dd {margin:0;overflow-wrap:anywhere}
 .factory-health {max-width:920px;margin-inline:auto;overflow-wrap:anywhere;line-height:1.55}
 .factory-health section {border-bottom:1px solid var(--line);padding-block:20px}
-.factory-health article {margin-block:18px}
+.factory-health .jobs-head {display:flex;align-items:baseline;justify-content:space-between;gap:6px 16px;flex-wrap:wrap;margin-bottom:8px}
+.factory-health .jobs-head h2 {margin:0;font-size:16px}
+.factory-health section:first-child h2 {font-size:21px}
+.factory-health article {margin-block:12px}
+.factory-health summary {color:var(--muted);cursor:pointer}
+.factory-health summary:hover {color:var(--text)}
+.factory-health details[open] {padding-bottom:6px}
 .factory-health p {margin:6px 0}
 .factory-health small {display:block;font-size:inherit}
 .factory-health a {color:var(--accent);text-decoration:none}

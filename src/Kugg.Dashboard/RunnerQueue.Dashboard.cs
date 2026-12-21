@@ -46,6 +46,14 @@ internal sealed partial class RunnerQueue
                 .OrderBy(m => m.Name)];
     }
 
+    internal string[] TeamClis(string workspace)
+    {
+        lock (_gate)
+            return [.. _presence.Snapshot(_clock.GetUtcNow()).OnlineCalls
+                .Where(call => call.Team && call.Allows(workspace))
+                .SelectMany(call => call.Clis ?? []).Where(AgentCli.IsToolId).Distinct().Order()];
+    }
+
     internal PersonalTarget? BindPersonal(string workspace, AgentSpec spec, string? owner)
     {
         if (spec.Execution != "personal") return null;

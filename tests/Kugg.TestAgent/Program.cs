@@ -1,3 +1,4 @@
+using Kugg;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -43,8 +44,8 @@ if (role.StartsWith("consult-", StringComparison.Ordinal))
 
 var title = File.ReadAllText(Path.Combine(job, "feature.md"));
 var stagedReview = title == "Direct greeting with review";
-var enterprise = title.Contains("enterprise greeting", StringComparison.Ordinal);
-var standaloneBug = title == "Standalone enterprise greeting";
+var greeting = Environment.GetEnvironmentVariable("KUGG_TEST_GREETING") is { Length: > 0 } selected
+    ? Enum.Parse<GreetingCase>(selected) : (GreetingCase?)null;
 var retry = prompt.Contains("Your delivery is incomplete");
 bool OwnerSays(string text) => Directory.GetFiles(job, "response-*.md").Any(path =>
     prompt.Contains(Path.GetFileName(path)) && File.ReadAllText(path).Contains(text));
@@ -53,39 +54,43 @@ const string criteria = "## Acceptance criteria\n- AC-1 **Given** a fresh checko
 string report;
 switch (role)
 {
-    case "intake" when enterprise:
-        Require(prompt.Contains("## Card type:"), "Missing intake types");
-        var type = Regex.Match(prompt, @"## Card type: \w+ \((\w+)\)").Groups[1].Value;
-        if (prompt.Contains("Choose the card type"))
+    case "intake" when greeting is not null:
+        var type = greeting switch
         {
-            type = title.StartsWith("Fast REST", StringComparison.Ordinal) || title.StartsWith("Text", StringComparison.Ordinal)
-                ? "task" : title.StartsWith("Fast", StringComparison.Ordinal) || title.StartsWith("Docs only", StringComparison.Ordinal) ? "story" : "bug";
-            File.WriteAllText(output + ".type", type);
-        }
+            GreetingCase.StandaloneBug or GreetingCase.UnclearBug => "bug",
+            GreetingCase.Issue => "issue",
+            GreetingCase.StandaloneDesign or GreetingCase.Design or GreetingCase.Story or GreetingCase.Documentation => "story",
+            _ => "task"
+        };
+        // The issue case supplies its own type. Every other case exercises classification.
+        if (greeting != GreetingCase.Issue) File.WriteAllText(output + ".type", type);
         report = $"## Title\n{title}\n\n## Classification\n{type} based on the request.\n";
-        if (title.StartsWith("Reject", StringComparison.Ordinal)) Outcome("REJECT");
-        else if (!prompt.Contains("DIRECT_BUILD:")) Outcome("ACCEPT");
-        else if (title.StartsWith("Fast UX", StringComparison.Ordinal))
+        if (greeting == GreetingCase.Design && !OwnerSays("Add a greeting screen."))
         {
-            Outcome(OwnerSays("Add a greeting screen.") ? "UX" : "ASK");
-            if (!OwnerSays("Add a greeting screen.")) report = "Does the greeting need a visible screen or only a service?";
+            Outcome("ASK");
+            report = "Does the greeting need a visible screen or only a service?";
+            break;
         }
-        else if (title == "Text enterprise greeting")
-        {
+        if (greeting == GreetingCase.DirectEdit)
             File.WriteAllText(Path.Combine(job, "spec.md"), criteria.Replace("greeting.txt", "docs/greeting.md").Replace("Hello.", "Updated wording."));
-            Outcome("DIRECT_BUILD");
-        }
-        else Outcome(type.ToUpperInvariant());
+        Outcome(greeting switch
+        {
+            GreetingCase.Reject => "REJECT",
+            GreetingCase.StandaloneBug or GreetingCase.StandaloneDesign => "ACCEPT",
+            GreetingCase.Design => "UX",
+            GreetingCase.DirectEdit => "DIRECT_BUILD",
+            _ => type.ToUpperInvariant()
+        });
         break;
     case "investigator":
-        if (title.StartsWith("Unclear", StringComparison.Ordinal) && !prompt.Contains("The owner has answered."))
+        if (greeting == GreetingCase.UnclearBug && !OwnerSays("Hello."))
         {
             Outcome("ASK");
             report = "Which greeting is expected?";
             break;
         }
-        var problem = prompt.Contains("## Card type: Issue") ? "Problem and impact" : "Reproduction and expected behaviour";
-        Require((standaloneBug ? PreviousOutcome("intake") == "ACCEPT" : PreviousOutcome("intake") is "BUG" or "ISSUE")
+        var problem = greeting == GreetingCase.Issue ? "Problem and impact" : "Reproduction and expected behaviour";
+        Require((greeting == GreetingCase.StandaloneBug ? PreviousOutcome("intake") == "ACCEPT" : PreviousOutcome("intake") is "BUG" or "ISSUE")
             && prompt.Contains("## " + problem), "Missing issue or bug fields");
         report = $"## {problem}\nNo greeting on a new checkout.\n\n" + criteria;
         File.WriteAllText(Path.Combine(job, "spec.md"), report);
@@ -99,12 +104,8 @@ switch (role)
         break;
     case "verifier":
         var verified = File.ReadAllText("greeting.txt").Trim() == "Hello.";
-        Require(prompt.Contains("replay the original trigger", StringComparison.OrdinalIgnoreCase), "Missing trigger replay");
-        if (standaloneBug)
+        if (greeting == GreetingCase.StandaloneBug)
             Require(PreviousOutcome("checks") == "PASS", "Missing standalone check receipt");
-        else
-            Require(prompt.Contains("workflow/test-checks") && prompt.Contains("workflow/mutation-check"),
-                "Missing combined verification procedures");
         Outcome(verified ? "PASS" : "CHANGES");
         report = "Checked punctuation.";
         break;
@@ -123,9 +124,9 @@ switch (role)
     case "spec-writer":
         ReadEvent(0);
         var heading = Regex.Match(prompt, @"^- ## (.+?) \(markdown\)", RegexOptions.Multiline);
-        Require(heading.Success && prompt.Contains("stable AC-1"), "Specification prompt lacks a field or stable AC-1");
+        Require(heading.Success, "Specification prompt lacks a field");
         var spec = $"## {heading.Groups[1].Value}\nWrite a greeting.\n\n" + (title != "Risky greeting" || retry ? criteria : "");
-        if (title == "Fast UX enterprise greeting")
+        if (greeting == GreetingCase.Design)
         {
             var proposal = File.ReadAllText(Path.Combine(job, "ux-proposal.md"));
             Require(proposal.StartsWith("Hello.") && proposal.Contains("revised.png")
@@ -133,15 +134,16 @@ switch (role)
                 && File.Exists(Path.Combine(job, "ux-brief.md")), "Missing approved design after handoff");
             spec = spec.Replace("Write a greeting.", "Use the approved mockup revised.png.");
         }
-        if (title == "Fast enterprise greeting")
+        if (greeting == GreetingCase.Story)
             spec = spec.Replace("I see Hello.", "I see Hello and the final character must be a period.");
         File.WriteAllText(Path.Combine(job, "spec.md"), spec);
-        Outcome(title.StartsWith("Fast", StringComparison.Ordinal) || title.StartsWith("Docs only", StringComparison.Ordinal) ? "READY_TO_BUILD" : "OWNER_APPROVAL_REQUIRED");
+        Outcome(greeting is GreetingCase.Service or GreetingCase.Story or GreetingCase.Design or GreetingCase.Documentation
+            ? "READY_TO_BUILD" : "OWNER_APPROVAL_REQUIRED");
         report = "The specification is ready.\n\n" + spec;
         break;
     case "critic":
         Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("AC-1"), "Missing specification");
-        Outcome(title == "Fast enterprise greeting" && PreviousOutcome("critic") == null ? "CHANGES" : "PASS");
+        Outcome("PASS");
         report = "Check that the greeting ends with a period.";
         break;
     case "researcher":
@@ -173,25 +175,25 @@ switch (role)
         report = File.ReadAllText(Path.Combine(job, "ux-proposal.md"));
         break;
     case "builder":
-        if (title == "Fast enterprise greeting") RequireCorrectedSpec();
+        if (greeting == GreetingCase.Story) RequireCorrectedSpec();
         Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("Verify: inspection"), "Builder lacks the acceptance criterion");
-        if (title == "Text enterprise greeting" || title.StartsWith("Docs only", StringComparison.Ordinal))
+        if (greeting is GreetingCase.DirectEdit or GreetingCase.Documentation)
         {
             Directory.CreateDirectory("docs");
             File.WriteAllText("docs/greeting.md", "# Greeting\n\nUpdated wording.\n");
         }
-        else if (title == "Fast UX enterprise greeting")
+        else if (greeting == GreetingCase.Design)
         {
             Require(File.ReadAllText(Path.Combine(job, "spec.md")).Contains("revised.png"), "Lost approved mockup");
             File.WriteAllText("greeting.txt", "Hello.\n");
         }
-        else if (title == "Fast enterprise greeting" && PreviousOutcome("reviewer") == "CHANGES")
+        else if (greeting == GreetingCase.Story && PreviousOutcome("reviewer") == "CHANGES")
             File.WriteAllText("greeting.txt", "Hello.\n");
         else if (stagedReview && PreviousOutcome("approver") == "CHANGES")
             File.WriteAllText("greeting.txt", "Hello revised greeting.\n");
         else if (stagedReview && PreviousOutcome("health") == "CHANGES")
             File.WriteAllText("greeting.txt", "Hello reviewed greeting.\n");
-        else if (enterprise && PreviousOutcome("reviewer") == "CHANGES")
+        else if (greeting == GreetingCase.Issue && PreviousOutcome("reviewer") == "CHANGES")
         {
             Require(prompt.Contains("original baseline and regression test"), "Rework lost the original acceptance rules");
             Directory.CreateDirectory("docs");
@@ -207,8 +209,7 @@ switch (role)
         report = "Committed changes.";
         break;
     case "checks":
-        if (title == "Fast enterprise greeting") RequireCorrectedSpec();
-        Outcome(title.StartsWith("Docs only", StringComparison.Ordinal) && prompt.Contains("DOCS_ONLY") ? "DOCS_ONLY" : "PASS");
+        Outcome("PASS");
         report = "GATE: PASS\n\nAll checks passed.";
         if (title == "Risky greeting")
         {
@@ -236,32 +237,17 @@ switch (role)
                 : "Merged.";
             break;
         }
-    case "reviewer" when enterprise:
-        Require(prompt.Contains("reviewer.inputs.json") && prompt.Contains("10/10"), "Missing PR input or Code Health");
+    case "reviewer" when greeting is not null:
+        Require(prompt.Contains("reviewer.inputs.json"), "Missing PR input");
         Require(File.ReadAllText(Path.Combine(visit, "reviewer.inputs.json")).Contains("Pull request ready."), "Missing latest PR");
-        var needsFix = title == "Fast enterprise greeting" && File.ReadAllText("greeting.txt") != "Hello.\n"
-            || title == "Missing enterprise greeting" && !File.Exists("docs/review.md");
+        var needsFix = greeting == GreetingCase.Story && File.ReadAllText("greeting.txt") != "Hello.\n"
+            || greeting == GreetingCase.Issue && !File.Exists("docs/review.md");
         Outcome(needsFix ? "CHANGES" : "PASS");
         report = needsFix ? "AC-1 failed. Correct the greeting and its evidence." : "Reviewed AC-1 and Code Health.";
         break;
     case "acceptance":
-        if (title == "Fast enterprise greeting")
-        {
-            RequireCorrectedSpec();
-            if (File.ReadAllText("greeting.txt") != "Hello.\n")
-            {
-                Outcome("CHANGES");
-                report = "AC-1 failed. The greeting must read Hello. including the final period.";
-                break;
-            }
-        }
         Outcome("PASS");
         report = "| AC | Result | Evidence |\n| --- | --- | --- |\n| AC-1 | verified | greeting.txt contains Hello. |\n";
-        break;
-    case "health" when enterprise && (title.StartsWith("Text", StringComparison.Ordinal) || title.StartsWith("Docs only", StringComparison.Ordinal)):
-        Require(prompt.Contains("CHANGES:") && prompt.Contains("PASS:"), "Missing health decision");
-        Outcome("PASS");
-        report = "## Summary\\nScripted whole-repository check.";
         break;
     case "docs":
         // Real CLIs emit UTF-8 bytes even when their Windows parent has a legacy console code page.
@@ -394,17 +380,16 @@ switch (role)
         report = "Second report.";
         break;
     default:
-        string[] reviewers = enterprise ? ["security", "code", "test", "observability", "health"] :
+        string[] reviewers = greeting == GreetingCase.StandaloneBug ? ["security", "code", "test", "observability", "health"] :
             ["security", "code", "test", "observability", "health", "accessibility"];
         Require(reviewers.Contains(role), $"Unexpected test agent {role}");
         File.WriteAllText(Path.Combine(visit, role + ".started"), "");
         await WaitUntilAsync(() => reviewers.All(r => File.Exists(Path.Combine(visit, r + ".started"))), 20);
-        var correction = role == "code" && title == "Missing enterprise greeting" && !File.Exists("docs/review.md");
         var healthRepair = role == "health" && stagedReview && File.ReadAllText("greeting.txt").Trim() == $"Hello {title}";
-        Outcome(correction || healthRepair ? "CHANGES" : "PASS");
+        Outcome(healthRepair ? "CHANGES" : "PASS");
         report = healthRepair ? "## Summary\n🟡 **Code Health 8.5/10** · Correct the greeting."
             : role == "health" ? "## Summary\n🟢 **Code Health 10.0/10** · No confirmed findings."
-            : correction ? "Document the regression test." : "Reviewed.";
+            : "Reviewed.";
         break;
 }
 File.WriteAllText(output, report);

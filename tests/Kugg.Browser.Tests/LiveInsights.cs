@@ -10,6 +10,8 @@ internal sealed partial class LiveChecks
         await Go("/");
         await Expect(Find(".ws-summary")).ToHaveCountAsync(1);
         await Click(".ws-open");
+        await Expect(Find("[data-monitor=overview]")).ToHaveAttributeAsync("aria-current", "page");
+        await Click("[data-monitor=jobs]");
         await Expect(Find("#repo")).ToBeHiddenAsync();
         var jobs = Find(".job-row");
         await Expect(Find("[data-monitor=jobs]")).ToHaveAttributeAsync("aria-current", "page");

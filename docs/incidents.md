@@ -4,6 +4,18 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Missing CLI guidance hid the SkillOpt setup step
+
+The new message for an empty CLI list replaced the repository and runner opt-in instructions. Keep both when SkillOpt is selected. Filter the session history formats separately from the CLI that runs the optimizer and retain saved choices.
+
+## Home and Health suggested work before the workspace or runner was known
+
+The workspace picker offered a cross-workspace job form. Boards kept a previous filter. Agents offered supported adapters regardless of the execution target and Health included tools seen only in history. Capacity appeared as free even when other workspaces could share it. Scope creation to a selected workspace, reset filters on explicit Boards navigation, use current runner reports for tool choices and describe capacity as an upper bound. Keep saved settings and history intact.
+
+## The verifier test passed with missing instructions
+
+Removing the assignment's instruction file from the verifier in memory still passed the Enterprise test. The prompt listed the supporting skills even without the procedure. Check the actual instruction source and assignments in both installed editions. A change to a greeting title also changed the scripted classification. Select those scenarios explicitly in the isolated server.
+
 ## Standalone acceptance inherited Enterprise checks
 
 The first CI run expected a separate Enterprise mutation step. Inspecting the installed prompts exposed a real overlap. Standalone Bug Factory asked acceptance to run mutations even when the owner had disabled that step. Keep the two assignments separate and check both prompts and the unmeasured route.

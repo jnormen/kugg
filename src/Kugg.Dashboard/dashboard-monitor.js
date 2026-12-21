@@ -259,12 +259,13 @@ function initMonitor() {
     }
     const [requested, query] = location.hash.slice(6).split('?')
     const previous = monitorView
-    monitorView = location.hash.startsWith('#view-') && views.includes(requested) ? requested : 'jobs'
+    monitorView = location.hash.startsWith('#view-') && views.includes(requested) ? requested : activeWorkspace && !DEMO_MODE && !location.hash ? 'overview' : 'jobs'
     if (!activeWorkspace && !DEMO_MODE) {
       monitorView = 'home'
       document.body.classList.add('workspace-home','monitor-open')
       $('monitor-page').hidden = false
-      $('monitor-title').textContent = 'Home'
+      $('monitor-title').textContent = 'Workspaces'
+      $('composer').hidden = true
       if (loaded) renderWorkspaces(true)
       return
     }
@@ -322,7 +323,15 @@ function initMonitor() {
   }
   window.addEventListener('hashchange',()=>navigate(true))
   // The menu entry of the view a job's page was opened from leads back to that view.
-  rail.addEventListener('click',e=>{ if(open && e.target.closest('[data-monitor]')) closeDrawer() })
+  rail.addEventListener('click',e=>{
+    if(e.target.closest('[data-monitor=boards]') && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+      selectedWorkspace = selectedCardRepo = ''
+      boardFocus = lastBoard = null
+      $('board-search').value = ''
+      render()
+    }
+    if(open && e.target.closest('[data-monitor]')) closeDrawer()
+  })
   $('monitor-controls').onclick = e => {
     const optimize = e.target.closest('[data-optimize]')
     if(optimize) return once(optimize, FactoryAgents.optimize)
@@ -412,7 +421,7 @@ function renderMonitor(jobs) {
   if(monitorView!=='insights' || insightsTab!=='evaluations') Evaluations.invalidate()
   if(monitorView==='home') return
   const scope=repoSources()
-  const waiting=scope.reduce((count,repo)=>count+repo.jobs.filter(inInbox).length,0)
+  const waiting=allJobs(scope).filter(inInbox).length
   const inboxLink=$('inbox-link')
   inboxLink.dataset.waiting=waiting || ''
   inboxLink.title=waiting?'Inbox ('+waiting+')':'Inbox'
@@ -424,7 +433,7 @@ function renderMonitor(jobs) {
     ? (boards.size===1?[...boards][0]:boards.size+' boards')
     : [repos.size===1?[...repos][0]:repos.size+' workspaces', boards.size===1?[...boards][0]:boards.size+' boards'].join(' / ')
   if(monitorView==='connections' || monitorView==='triggers') { FactoryConnections.render(monitorView);return }
-  if(monitorView==='health') { FactoryRunners.render(true);return }
+  if(monitorView==='health') { if(loaded) FactoryRunners.render(true);return }
   if(monitorView==='agents') { FactoryAgents.render();return }
   if(monitorView==='runners') { FactoryRunners.render();return }
   if(monitorView==='skills' || monitorView==='memory') {
@@ -1141,11 +1150,11 @@ function workspaceProblem(ws) {
 }
 
 function workspaceRow(ws,view) {
-  const kinds=data.repos.filter(r=>r.teamId===ws.id).flatMap(repo=>repo.jobs.map(e=>jobKind(cardStatus(e.job,e.live))))
-  const waiting=kinds.filter(kind=>kind==='needs').length
-  const running=kinds.filter(kind=>kind==='running').length
+  const jobs=allJobs(data.repos.filter(r=>r.teamId===ws.id))
+  const waiting=jobs.filter(inInbox).length
+  const running=jobs.filter(e=>jobKind(cardStatus(e.job,e.live))==='running').length
   return `<section class="skill-group ws-summary" data-workspace="${esc(ws.id)}">
-    <h2><a class="ws-open" draggable="false" href="${workspaceLink(ws.id,view)}">${actionIcon('workspace')} ${esc(ws.name)}</a> ${workspaceOrigin(ws)}
+    <h2><a class="ws-open" draggable="false" href="${workspaceLink(ws.id,view || (ws.boards.length?'overview':'workspaces'))}">${actionIcon('workspace')} ${esc(ws.name)}</a> ${workspaceOrigin(ws)}
     <small>${ws.repositoryRoot?esc(ws.repositories[0].name)+' · ':''}${ws.boards.length} ${ws.boards.length===1?'board':'boards'} · ${ws.repositories.length} ${ws.repositories.length===1?'repository':'repositories'} · ${esc(workspaceUpdateLabel(ws))}</small></h2>
     <div class="ws-counts">${waiting?`<span>${waiting} need${waiting===1?'s':''} you</span>`:''}<small>${running} running</small></div>
     <div class="ws-shortcuts">
@@ -1218,20 +1227,16 @@ async function renderWorkspaces(force=false) {
   }
   if(request!==workspaceRequest) return
   if(home) {
-    offerBoards()
-    $('composer').hidden = !$('composer').elements.board.options.length
-    const waiting=allJobs().filter(inInbox).sort(byUrgency)
-    const preview=waiting.slice(0,3).map(({repo,job,live})=>
-      '<button class="home-task" type="button" data-job-detail data-repo="'+esc(repo.id)+'" data-job="'+esc(job.id)+'">'+
-      '<strong>'+esc(job.title || job.id)+'</strong><span>'+esc(boardTitle(repo))+' · '+esc(cardStatus(job,live)[0])+'</span></button>').join('')
+    const waiting=allJobs().filter(inInbox)
     const requested=location.hash.slice(6).split('?')[0]
-    const view=[...document.querySelectorAll('[data-monitor]')].some(a=>a.dataset.monitor===requested)?requested:'jobs'
+    const view=[...document.querySelectorAll('[data-monitor]')].some(a=>a.dataset.monitor===requested)?requested:null
     const missing=new URLSearchParams(location.search).has('missing')
     const html=(missing?'<p role="alert">Workspace unavailable. Choose another workspace.</p>':'')
-      +(waiting.length?'<section class="daily-section"><h2>Needs you ('+waiting.length+')</h2>'+preview+'</section>':'')
-      +'<h2>Workspaces</h2>'+list.map(ws=>workspaceRow(ws,view)).join('')+(list.length?'':'<p class="lane-empty">No workspace yet.</p>')
-    if(html===workspacesShown && !force) return
-    workspacesShown=html
+      +'<p class="metric-note">'+(list.length?'Choose a workspace to open Home and start a job.':'Create a workspace to set up your first board.')+'</p>'
+      +list.map(ws=>workspaceRow(ws,view)).join('')
+    const key=html+waiting.length
+    if(key===workspacesShown && !force) return
+    workspacesShown=key
     setHtml($('monitor-controls'),'<button type="button" class="btn" data-home-inbox>'+icon('intake')+' Inbox ('+waiting.length+')'+'</button><button type="button" class="btn" data-ws-new>'+buttonLabel('plus','New workspace')+'</button>')
     $('monitor-controls').querySelector('[data-ws-new]').onclick=event=>openNewWorkspaceDialog(event.currentTarget,list)
     setHtml(host,html)
@@ -1696,7 +1701,7 @@ function canChooseRepository(board) {
 function offerBoards() {
   const form=$('composer'), {board}=form.elements, start=form.querySelector('[type=submit]')
   if(form.elements.auto.checked || form.elements.reference.value) $('job-options').setAttribute('aria-expanded','true')
-  const sources=monitorView==='home'?data.repos:monitorView==='overview'?repoSources():visibleSources()
+  const sources=monitorView==='overview'?repoSources():visibleSources()
   const shown=sources.filter(r=>(r.workspaceId || (DEMO_MODE && r.boardId)) && !r.configurationError), boards=shown.filter(r=>DEMO_MODE || takesDashboardCards(r))
   const key=JSON.stringify([shown.length,...boards.map(r=>[r.id,r.teamName,r.workspaceName,canChooseRepository(r),r.repositoryLocked,r.repositories,r.columns?.find(c=>c.triggers?.some(t=>t.source==='dashboard'))?.name])])
   if(form.dataset.boards===key) return
@@ -1926,7 +1931,7 @@ function initQuickAccess() {
       else {
         const commands=[openInbox,action('Activity','Recent job events',()=>show('Activity'),'observability',true)]
         if(!home()) commands.push(action('Health','Runners, queue and connections',()=>show('Health'),'health',true))
-        if(!DEMO_MODE && (monitorView==='overview' || home() ? sources : visibleSources()).some(takesDashboardCards)) commands.unshift(action('New card','Choose a board and describe the job',()=>{
+        if(!DEMO_MODE && !home() && (monitorView==='overview' ? sources : visibleSources()).some(takesDashboardCards)) commands.unshift(action('New card','Choose a board and describe the job',()=>{
           if($('composer').hidden && monitorView!=='jobs') return newCardFrom()
           if(monitorView==='jobs') {composing=true; showComposer(visible().length>0)}
           $('job-request').focus()

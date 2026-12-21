@@ -1,0 +1,1 @@
+[improved] Choose a workspace before starting work, see all boards from the sidebar and check connected tools and next actions in Health.

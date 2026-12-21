@@ -37,12 +37,13 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
     private BoardSnapshot? _source;
     public BoardSnapshot Source => _source ?? throw new InvalidOperationException("No board has been loaded.");
 
-    private WorkflowWorkspace() { }
+    private readonly GreetingCase? _greeting;
+    private WorkflowWorkspace(GreetingCase? greeting) => _greeting = greeting;
 
     public static async Task<WorkflowWorkspace> CreateAsync(bool runners = false, bool freshDemo = false,
-        Action<string>? prepareHome = null, bool alreadyLinked = false, int? firstPort = null)
+        Action<string>? prepareHome = null, bool alreadyLinked = false, int? firstPort = null, GreetingCase? greeting = null)
     {
-        var workspace = new WorkflowWorkspace();
+        var workspace = new WorkflowWorkspace(greeting);
         try
         {
             prepareHome?.Invoke(workspace.Home);
@@ -104,6 +105,7 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         start.Environment["KUGG_SKILLSPECTOR"] = runners ? "" : ScannerPath;
         start.Environment["ANTHROPIC_API_KEY"] = "server-only";
         BrowserFixture.UseTestTools(start, _root);
+        start.Environment["KUGG_TEST_GREETING"] = _greeting?.ToString();
         start.Environment["AI_AGENT"] = "codex";
         return start;
     }
@@ -112,7 +114,7 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
     {
         var initial = await WaitForAsync(async () => await BoardsAsync() is { Length: > 0 } boards ? boards : null,
             "the server to create the initial board");
-        Assert.Equal(freshDemo ? new[] { "orchestrator", "bug-factory", "dark-factory", "ux-factory" } : ["dark-factory"],
+        Assert.Equal(freshDemo ? new[] { "orchestrator", "ux-factory", "bug-factory", "dark-factory" } : ["dark-factory"],
             initial.Select(board => board.WorkspaceId));
         var source = initial[0];
         if (!alreadyLinked)
@@ -262,6 +264,19 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         Assert.True(result.Status == HttpStatusCode.Accepted, result.Text);
         return await SettledAsync(workspace, result.Text);
     }
+
+    public Task<Card> NextStopAsync(int after = 0) =>
+        WaitForAsync(async () =>
+        {
+            foreach (var board in await BoardsAsync())
+            {
+                var entry = board.Jobs.SingleOrDefault();
+                if (entry == null || entry.Live || entry.Job.Workflow!.Visit <= after) continue;
+                Assert.True(entry.Job.Stage != "failed", entry.Job.Note);
+                if (entry.Job.Stage is "needs-human" or "merged" or "rejected") return entry.Job;
+            }
+            return null;
+        }, "the card to finish or ask for help", seconds: 100, pollMilliseconds: 350);
 
     public Task<Card> SettledAsync(string workspace, string cardId) =>
         WaitForAsync(async () =>

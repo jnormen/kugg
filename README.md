@@ -197,6 +197,13 @@ For a focused development check, choose the test that exercises the affected bou
 
 The first checks the installed template and its routes. The second runs the diff interaction in the platform browser. Both use local fixtures. Use a provider double for integration work. Live acceptance runs and actual provider writes require separate authorization.
 
+For a change to shared delivery instructions, check both installed editions. Run the affected packaged workflows after the last edit. These eight HTTP integration cases use the packaged server, a local Git repository and a scripted CLI. They share the browser test project but need no browser installation.
+
+    dotnet test --project tests/Kugg.Tests -c Release --minimum-expected-tests 5 --filter-query '/Kugg.Tests/*/SharedBoardTests/EnterpriseCopyIsEditableAndItsHandoffsSurviveReload' '/Kugg.Tests/*/SharedBoardTests/SpecialistTemplatesHaveTheirOwnIntakeAndDestination' '/Kugg.Tests/*/FactoryEvaluationTests/DisabledMutationIsUnmeasuredAndNeverAssigned'
+    dotnet test --project tests/Kugg.Browser.Tests -c Release --minimum-expected-tests 8 --filter-trait Category=PackagedWorkflow
+
+The [packaged tests](tests/Kugg.Browser.Tests/Workflow/PackagedWorkflowTests.cs) select each scenario independently of the title. They check the handoff and resulting files. The [demo UI tests](tests/Kugg.Browser.Tests/Workflow/EnterpriseDemoTests.cs) cover the visible question and design approval. For changes to those interactions run the relevant case in the platform browser. A scripted decision cannot evaluate a model's judgement.
+
 Run `pwsh -NoProfile -File tools/check-ci.ps1` for the standard selection in your platform browser.
 In GitHub Actions, open the `build` job and compare **Build Release including Aspire** with **Test Kugg and dashboard**.
 The test step reuses the build. Its log lists the slowest tests, and the run summary shows timings.

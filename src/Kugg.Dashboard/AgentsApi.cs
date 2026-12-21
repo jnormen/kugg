@@ -50,12 +50,20 @@ internal sealed class AgentsApi(DashboardContext context, AgentScheduler schedul
             var connected = setup ? WorkspaceRepos.Of(ws) : null;
             var runnerRepositories = connected?.Where(r => !RepoAddress.IsCheckoutPath(r.Identity)).Select(r => r.Identity).ToArray();
             var personal = queue.PersonalMachines(ws.Id, owner, runnerRepositories);
+            var processes = new ProcessRunner();
+            string[] localClis = local ? [.. AgentCli.Supported.Where(cli => processes.Locate(cli) != null)] : [];
+            var teamClis = queue.TeamClis(ws.Id);
+            var clis = localClis.Union(teamClis).Union(personal.SelectMany(machine => machine.Clis).Where(AgentCli.IsToolId)).ToArray();
             return Json(new
             {
                 agents, folder = store.Folder, local,
-                clis = AgentCli.Supported.Union(personal.SelectMany(machine => machine.Clis).Where(AgentCli.IsToolId)),
+                localClis, teamClis, clis,
                 personal, runnerRepositories,
-                skillOpt = new { SkillOpt.Installed, version = SkillOpt.Supported, SkillOpt.Latest },
+                skillOpt = new
+                {
+                    SkillOpt.Installed, version = SkillOpt.Supported, SkillOpt.Latest,
+                    sources = RunnerOptimization.Sources.Where(clis.Contains)
+                },
                 repositories = connected?.Where(r => Directory.Exists(r.Path)).Select(r => r.Path),
                 skills = setup ? FactoryOptimizer.Skills(ws).Select(s => new { s.Id, s.Scope }) : null
             });

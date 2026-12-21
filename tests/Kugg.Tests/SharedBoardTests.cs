@@ -180,7 +180,7 @@ public sealed class SharedBoardTests : IDisposable
         {
             Assert.Equal(("Demo Workspace", workspace.Id, workspace.Id), (workspace.Name, again.Id, outside.Id));
             Assert.Equal(["enterprise"], Workspaces.Settings(workspace).Templates);
-            Assert.Equal(["orchestrator", "bug-factory", "dark-factory", "ux-factory"], Workspaces.Boards(workspace));
+            Assert.Equal(["orchestrator", "ux-factory", "bug-factory", "dark-factory"], Workspaces.Boards(workspace));
             AssertEnterpriseBoards(workspace);
             Assert.Null(WorkspaceRepos.WorkspaceOf(repo));
             Kugg.Cli.Server.KuggLocalHost.TryRegisterRepo(repo);
@@ -201,8 +201,8 @@ public sealed class SharedBoardTests : IDisposable
     {
         var boards = Workspaces.Boards(workspace).ToDictionary(key => key,
             key => BoardDefinition.Load(Workspaces.BoardFolder(workspace, key)));
-        Assert.Equal(["Orchestrator", "Bug Factory", "Dark Factory", "UX Factory"], boards.Values.Select(b => b.Board.Name));
-        Assert.Equal(["#08261d", "#452128", "#34527e", "#54326e"], boards.Values.Select(b => b.Board.Color));
+        Assert.Equal(["Orchestrator", "UX Factory", "Bug Factory", "Dark Factory"], boards.Values.Select(b => b.Board.Name));
+        Assert.Equal(["#08261d", "#54326e", "#452128", "#34527e"], boards.Values.Select(b => b.Board.Color));
         foreach (var board in boards.Values)
         {
             Assert.True(File.Exists(Path.Combine(board.Folder, "config.md")));
@@ -233,15 +233,7 @@ public sealed class SharedBoardTests : IDisposable
         var fixes = boards["bug-factory"];
         Assert.Equal(["diagnose", "fix", "verify"], fixes.Steps.Keys);
         Assert.Equal("verify", Assert.Single(fixes.Steps["fix"].Routes).To);
-        var verifier = Assert.Single(fixes.Steps["verify"].Agents);
-        Assert.Equal("read-only", verifier.Access);
-        Assert.Equal("workflow/acceptance", verifier.Skill);
-        Assert.Contains("workflow/test-checks", verifier.Skills);
-        Assert.Contains("workflow/mutation-check", verifier.Skills);
-        var verifyPrompt = StepPrompts.AgentInstructions(fixes, verifier);
-        Assert.Contains("workflow/mutation-check", verifyPrompt);
-        Assert.Contains("workflow/test-checks", verifyPrompt);
-        Assert.Contains("review/code-health", verifier.Skills);
+        AssertBugVerification(fixes, fixes.Steps["verify"], combined: true);
         Assert.Equal("fix", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "CHANGES").To);
         Assert.Equal(["CHANGES", "PASS"], fixes.Steps["verify"].Routes.Select(r => r.Outcome));
         Assert.Equal("workspace/dark-factory/pr", fixes.Steps["verify"].Routes.Single(r => r.Outcome == "PASS").To);
@@ -252,6 +244,32 @@ public sealed class SharedBoardTests : IDisposable
         Assert.Equal(900, delivery["review"].Routes.Single(r => r.Outcome == "WAITING").DelaySeconds);
         Assert.DoesNotContain("intake", boards["dark-factory"].Steps.Keys);
         Assert.Equal("build", boards["dark-factory"].Steps["review"].Routes.Single(r => r.Outcome == "CHANGES").To);
+    }
+
+    private static void AssertBugVerification(BoardDefinition board, StepDefinition step, bool combined)
+    {
+        var verifier = Assert.Single(step.Agents);
+        Assert.Equal("workflow/acceptance", verifier.Skill);
+        Assert.Equal("read-only", verifier.Access);
+        Assert.NotNull(step.Instructions);
+        var sources = new HashSet<string>();
+        var prompt = StepPrompts.AgentInstructions(board, verifier, sources);
+        Assert.Contains(step.Instructions, sources);
+        var instructions = board.ReadSource(step.Instructions).Trim();
+        Assert.Contains(instructions, prompt);
+        Assert.Contains("trigger", instructions, StringComparison.OrdinalIgnoreCase);
+        // A supporting skill link alone does not assign that procedure to this verifier.
+        foreach (var procedure in new[] { "workflow/test-checks", "workflow/mutation-check" })
+        {
+            Assert.True(combined == verifier.SupportingSkills().Contains(procedure), $"{step.Id} assignment of {procedure}");
+            Assert.True(combined == instructions.Contains(procedure, StringComparison.Ordinal), $"{step.Id} instructions for {procedure}");
+        }
+        if (combined) Assert.Contains("review/code-health", verifier.Skills);
+        else
+        {
+            Assert.Equal("workflow/test-checks", Assert.Single(board.Steps["gate"].Agents).Skill);
+            Assert.Equal("workflow/mutation-check", Assert.Single(board.Steps["mutation"].Agents).Skill);
+        }
     }
 
     private static void AssertPreviewDecision(BoardDefinition board, string destination)
@@ -291,7 +309,7 @@ public sealed class SharedBoardTests : IDisposable
                 Assert.Contains("merge", board.Steps.Keys);
                 Assert.Equal("build", board.Steps["diagnose"].Routes.Single(r => r.Outcome == "CONFIRMED").To);
                 Assert.Equal("fixer", Assert.Single(board.Steps["build"].Agents).Id);
-                Assert.Equal("verifier", Assert.Single(board.Steps["acceptance"].Agents).Id);
+                AssertBugVerification(board, board.Steps["acceptance"], combined: false);
             }
         }
         finally { TestWorkspace.DeleteWorkspace(workspace); }
@@ -322,9 +340,9 @@ public sealed class SharedBoardTests : IDisposable
         FirstStart.Refresh(_team);
         BoardRemoval.Archive(_team, "orchestrator", "Orchestrator");
         Assert.Equal(Workspaces.FollowTemplateMode, Workspaces.Settings(_team).Mode);
-        Assert.Equal(["bug-factory", "dark-factory", "ux-factory"], Workspaces.Inheritance(_team).Keys);
+        Assert.Equal(["bug-factory", "dark-factory", "ux-factory"], Workspaces.Inheritance(_team).Keys.Order());
         FirstStart.Refresh(_team);
-        Assert.Equal(["bug-factory", "dark-factory", "ux-factory"], Workspaces.Boards(_team));
+        Assert.Equal(["ux-factory", "bug-factory", "dark-factory"], Workspaces.Boards(_team));
     }
 
     [Fact]

@@ -23,6 +23,18 @@ and record progress and remaining checks there. Older notes provide background.
 Identify the requested result, its independent basis and what must stay unchanged.
 Use only the checks relevant to the task, plus the required build for changes.
 
+- **Affected consumers.** Before editing, trace direct and indirect consumers,
+  including installed template variants, test agents and UI flows. After the last
+  relevant edit, run the smallest check covering each affected consumer, including
+  cases outside normal CI. Reuse results only while their inputs remain unchanged.
+  Record any gaps before commit. The push hook is the final safeguard.
+- **Test boundaries.** Test generic behaviour with independent fixtures. Check
+  shipped assignments, handoffs and policies on the installed templates. Script
+  agent decisions explicitly and verify observable results independently. Avoid
+  coupling to wording, titles, step names or layout unless part of the contract.
+  Use a browser for user interaction and rendering. Cover distinct risks without
+  multiplying every combination of templates, steps and skills.
+
 - **Behaviour change.** Start with a failing check at the affected boundary. Preserve
   the trigger, show the check rejects a realistic fault and verify a healthy case.
 - **Suspected bug.** Predict how a plausible alternative cause would differ. Run the

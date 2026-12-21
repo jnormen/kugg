@@ -110,11 +110,15 @@ const FactoryAgents = (() => {
       <p class="ag-caption">Schedules keep Kugg running when tabs close. Missed runs are skipped while the server is offline. Times are shown in your browser’s time zone.</p>
       <small class="ag-caption">Local agent files · ${esc(folder)}</small>`
   }
+  function availableTools(data,place) {
+    return place==='local'?data.localClis:place==='team' || place==='remote'?data.teamClis:
+      [...new Set(data.personal.flatMap(machine=>machine.clis))]
+  }
   function row(a) {
     if(a.error) return `<article class="ag-error">${esc(a.id)} · ${esc(a.error)}</article>`
     const s=a.spec,last=a.runs[0],status=last?.status||'ready'
     return `<article data-agent-id="${esc(a.id)}"><div><strong>${esc(s.name)}</strong>
-      <small>${executionName(s)} · ${esc(s.cli)} · ${esc(s.model)}</small>
+      <small>${executionName(s)} · ${availableTools(snapshot,s.execution).includes(s.cli)?esc(s.cli):'Saved CLI unavailable'} · ${esc(s.model)}</small>
       ${s.execution==='personal'?`<small>${a.scheduledRunner?'Schedule · ':''}${esc(machineLabel(a.scheduledRunner || s.runner))}</small>`:''}
       ${s.input==='card-metrics'?'<small>Card metrics · Last 30 days</small>':''}
       ${s.skill?'<small>'+(s.task==='skillopt'?'SkillOpt':'Kugg')+' · '+esc(s.skill)+'</small>':''}</div>
@@ -306,14 +310,14 @@ const FactoryAgents = (() => {
       <div class="ag-switch">${button('form','Settings')+button('yaml','YAML')}</div>
       <div data-settings>
         <div class="skill-row">${input('name','Name',s?.name??(target?('Optimize '+target.id).slice(0,100):skill?'Optimize skill':''),'required maxlength="100"')+input('id','Agent ID',item?.definition.id??(skill?defaultId:''),item?'readonly':'required maxlength="63"')}</div>
-        <div class="ag-grid">${select('execution','Run on',choices)+select('cli','CLI',data.clis.map(c=>[c,c]))+input('model','Model',s?.model||'automatic','required')}</div>
+        <div class="ag-grid">${select('execution','Run on',choices)+select('cli','CLI',[])+input('model','Model',s?.model||'automatic','required')}</div>
         <label data-machine hidden>Machine<select name="runner"></select></label>
         <small data-location></small>
         ${skill?'':`<label class="check"><input type="checkbox" name="metrics"> Include workspace card metrics in feature.md</label>
           <small data-metrics hidden>${metricsNotice} No model call when there are no eligible cards.</small>`}
         ${skill?`<div class="skill-row">${select('method','Evidence',[['optimize','Kugg · factory cards'],['skillopt','SkillOpt · CLI sessions']])+select('skill','Target skill',data.skills.map(v=>[v.id,v.id+' · '+v.scope]))}</div>
           <div class="ag-notice" data-native>${optimizationNotice}</div>
-          <div data-transcripts hidden>${select('repository','Repository',data.repositories.map(p=>[p,p]))+select('source','Session history',[['codex','Codex · archived sessions'],['claude','Claude Code']])}
+          <div data-transcripts hidden>${select('repository','Repository',data.repositories.map(p=>[p,p]))+select('source','Session history',[])}
           <div class="ag-notice">Uses up to five sessions started in this repository in the last 72 hours on the execution host. The provider may receive excerpts, project context and skill instructions. Each run can incur charges.</div></div>`:''}
         <label class="check"><input type="checkbox" name="scheduled" ${s?.schedule?'checked':''}> Set a schedule</label>
         <div data-schedule hidden>
@@ -333,6 +337,21 @@ const FactoryAgents = (() => {
     f.onsubmit=e=>e.preventDefault()
     const value=k=>field(k)?.value.trim()
     let yaml=false, generated=item?.yaml, changed=false, previewTimer, counter=0
+    function tools(saved) {
+      const available=availableTools(data,value('execution'))
+      populate(field('cli'),available,saved?.cli,'No CLI available')
+      if(skill) populate(field('source'),data.skillOpt.sources.filter(id=>available.includes(id)),saved?.source,'No supported history')
+    }
+    function populate(cli,available,saved,empty) {
+      cli.innerHTML=options(available.map(id=>[id,id]))
+      cli.disabled=!available.length
+      if(saved && !available.includes(saved)) {
+        const previous=new Option('Saved CLI unavailable',saved)
+        previous.disabled=true
+        cli.prepend(previous)
+      } else if(!available.length) cli.add(new Option(empty,''))
+      if(saved) cli.value=saved
+    }
     function machines(chosen) {
       const match=matching(data,value('cli'),skill && value('method')==='skillopt'?value('repository'):null)
       const names=match.map(m=>[m.id,m.name])
@@ -355,9 +374,10 @@ const FactoryAgents = (() => {
     function fill(def) {
       const t=def.spec
       if((t.task!=='prompt')!==skill || (item && def.id!==item.definition.id)) throw Error('Keep the same task type and existing agent ID.')
-      for(const [key,val] of Object.entries({id:def.id,name:t.name,execution:t.execution==='remote'?'team':t.execution,model:t.model,cli:t.cli,skill:t.skill,source:t.source,cron:t.schedule?.cron,zone:t.schedule?.timeZone}))
+      for(const [key,val] of Object.entries({id:def.id,name:t.name,execution:t.execution==='remote'?'team':t.execution,model:t.model,skill:t.skill,cron:t.schedule?.cron,zone:t.schedule?.timeZone}))
         if(val!=null && field(key)) field(key).value=val
       if(skill) field('method').value=t.task
+      tools(t)
       repositories(t.repository)
       machines(t.runner)
       if(!skill) field('metrics').checked=t.input==='card-metrics'
@@ -384,9 +404,12 @@ const FactoryAgents = (() => {
       if(skill){ q('native').hidden=sessions; q('transcripts').hidden=!sessions }
       q('machine').hidden=place!=='personal'
       if(q('local-install')) q('local-install').hidden=place!=='local'||!sessions
-      q('location').textContent=(place==='team'?'Waits for a team runner with this CLI.':place==='personal'
+      q('location').textContent=place==='team'?'Waits for a team runner with this CLI.':place==='personal'
         ?'Automatic requires one matching machine. Schedules keep the machine selected when enabled.'
-        :'The CLI runs on this server.')+(sessions && place!=='local'?' Connect a Git repository and enable SkillOpt on the runner with KUGG_RUNNER_SKILLOPT=1.':'')
+        :'The CLI runs on this server.'
+      if(!value('cli') || field('cli').selectedOptions[0]?.disabled)
+        q('location').textContent=place==='local'?'Install a supported CLI on this server or choose a runner.':'Connect a matching runner and reopen this editor. Check Health for available tools.'
+      if(sessions && place!=='local') q('location').textContent+=' Connect a Git repository and enable SkillOpt on the runner with KUGG_RUNNER_SKILLOPT=1.'
       if(!skill) q('metrics').hidden=!field('metrics').checked
       q('schedule').hidden=!field('scheduled').checked
       clearTimeout(previewTimer)
@@ -410,7 +433,7 @@ const FactoryAgents = (() => {
       sync()
     }
     if(item) fill(item.definition)
-    else { repositories(); machines() }
+    else { tools(); repositories(); machines() }
     mode(false)
     f.oninput=e=>{
       changed=true
@@ -418,7 +441,10 @@ const FactoryAgents = (() => {
       if(!item && e.target===field('name') && !field('id').dataset.custom)
         field('id').value=value('name').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$|^[0-9]+/g,'').slice(0,63)
       if(e.target===field('id')) field('id').dataset.custom='1'
-      if(skill && e.target.name==='execution') repositories(value('repository'),true)
+      if(e.target.name==='execution') {
+        tools(value('execution')===s?.execution?s:undefined)
+        repositories(value('repository'),true)
+      }
       if(['cli','execution','repository','method'].includes(e.target.name)) machines(value('runner'))
       if(e.target.closest('[data-schedule]') || ['scheduled','execution','metrics','cli','method'].includes(e.target.name)) sync()
     }
@@ -448,6 +474,7 @@ const FactoryAgents = (() => {
         changed=true; generated=null; sync(); return
       }
       if(cmd===(yaml?'yaml':'form')) return
+      if(!yaml && !value('cli')) throw Error('Choose a location with an available CLI.')
       const body=payload(), result=await post('preview',body)
       const {id,spec}=result.definition
       if((spec.task!=='prompt')!==skill || (item && id!==item.definition.id)) throw Error('Keep the same task type and existing agent ID.')

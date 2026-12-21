@@ -1,68 +1,20 @@
 using System.Net;
-using Kugg.Engine;
 using static Microsoft.Playwright.Assertions;
 
 namespace Kugg.Browser.Tests;
 
 public sealed class EnterpriseDemoTests(BrowserFixture browser)
 {
-    private static Task<Card> NextStop(WorkflowWorkspace ws, int after = 0) =>
-        WorkflowWorkspace.WaitForAsync(async () =>
-        {
-            foreach (var board in await ws.BoardsAsync())
-            {
-                var entry = board.Jobs.SingleOrDefault();
-                if (entry == null || entry.Live || entry.Job.Workflow!.Visit <= after) continue;
-                Assert.True(entry.Job.Stage != "failed", entry.Job.Note);
-                if (entry.Job.Stage is "needs-human" or "merged" or "rejected") return entry.Job;
-            }
-            return null;
-        }, "the card to finish or ask for help", seconds: 100, pollMilliseconds: 350);
-
-    [Theory]
-    [InlineData("bug-factory", "Standalone enterprise greeting", "bug", "merged")]
-    [InlineData("ux-factory", "Fast standalone enterprise greeting", "story", "needs-human")]
-    public async Task SpecialistIntakeClassifiesAndRunsWithoutAnOrchestrator(string templateId, string request, string type, string stage)
-    {
-        await using var ws = await WorkflowWorkspace.CreateAsync();
-        var created = await ws.PostAsync("/api/board-editor/create", new
-        {
-            repository = ws.Source.RepositoryId, id = "studio", name = "Studio", template = true, templateId
-        });
-        Assert.True(created.Status == HttpStatusCode.OK, created.Text);
-        var board = await ws.BoardAsync("studio");
-        var card = await ws.RunAsync(board.Id, request, auto: true);
-        Assert.True(card.Stage == stage, card.Note);
-        Assert.Equal(type, card.Type);
-        Assert.Equal("studio", Assert.Single(card.BoardVersions.Keys));
-        Assert.DoesNotContain(card.Steps, step => step.Step == "dispatcher");
-        if (type == "bug")
-        {
-            Assert.Equal(2, card.Steps.Count(s => s.Step == "fixer"));
-            Assert.Contains(card.Steps, step => step.Step == "merge");
-        }
-        else
-        {
-            Assert.Equal("present", card.Workflow!.PausedAt);
-            Assert.Equal("Approve", card.Workflow.QuestionColumn);
-            Assert.Equal(HttpStatusCode.Accepted, await ws.SubmitAsync(board.Id, card));
-            var approved = await ws.SettledAsync(board.Id, card.Id);
-            Assert.Equal("done", approved.Stage);
-            Assert.DoesNotContain(approved.Steps, step => step.Step is "builder" or "checks" or "pr-create" or "merge");
-            Assert.False(File.Exists(Path.Combine(ws.Repo, "greeting.txt")));
-        }
-    }
-
     [Fact]
     public async Task UnclearWorkWaitsForScopeThenForVisualFeedbackEvenOnAuto()
     {
-        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
-        var started = await ws.StartAsync(ws.Source.Id, "Fast UX enterprise greeting", auto: true);
+        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true, greeting: GreetingCase.Design);
+        var started = await ws.StartAsync(ws.Source.Id, "Design a greeting", auto: true);
         Assert.True(started.Status == HttpStatusCode.Accepted, started.Text);
-        var question = await NextStop(ws);
+        var question = await ws.NextStopAsync();
         Assert.Equal("intake", question.Workflow!.PausedAt);
         Assert.Equal(HttpStatusCode.Accepted, await ws.SubmitAsync(ws.Source.Id, question, "Add a greeting screen."));
-        var preview = await NextStop(ws, question.Workflow.Visit);
+        var preview = await ws.NextStopAsync(question.Workflow.Visit);
         Assert.Equal("present", preview.Workflow!.PausedAt);
         Assert.Equal("ux-factory", preview.Workflow.CurrentWorkspace);
         Assert.Equal("Approve", preview.Workflow.QuestionColumn);
@@ -90,7 +42,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
 
         await page.Locator("#reply-text").FillAsync("Use a full stop.");
         await page.Locator("#reply-actions [value=rework]").ClickAsync();
-        var revised = await NextStop(ws, preview.Workflow.Visit);
+        var revised = await ws.NextStopAsync(preview.Workflow.Visit);
         Assert.Equal("present", revised.Workflow!.PausedAt);
         foreach (var member in new[] { "designer", "visual", "journey", "presenter" })
             Assert.Equal(2, revised.Steps.Count(s => s.Step == member));
@@ -103,7 +55,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await Expect(page.Locator("#reply-text")).ToHaveAttributeAsync("aria-invalid", "true");
         await page.Locator("#reply-text").FillAsync("Approved for implementation.");
         await approve.ClickAsync();
-        var done = await NextStop(ws, revised.Workflow.Visit);
+        var done = await ws.NextStopAsync(revised.Workflow.Visit);
         Assert.Equal("merged", done.Stage);
         Assert.Equal("dark-factory", done.Workflow!.CurrentWorkspace);
         Assert.Contains(done.Steps, s => s.Step == "spec-writer");
@@ -114,118 +66,29 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
     }
 
     [Fact]
-    public async Task ServiceWorkReachesSpecificationWithoutAVisualDecision()
+    public async Task OwnerQuestionAppearsOnTheReceivingBoardUntilAnswered()
     {
-        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
-        var started = await ws.StartAsync(ws.Source.Id, "Fast REST endpoint enterprise greeting", auto: true);
-        Assert.True(started.Status == HttpStatusCode.Accepted, started.Text);
-        var card = await NextStop(ws);
-        Assert.Equal("merged", card.Stage);
-        Assert.Equal("dark-factory", card.Workflow!.CurrentWorkspace);
-        Assert.DoesNotContain("ux-factory", card.BoardVersions.Keys);
-        Assert.Contains(card.Events, e => e.StepId == "intake" && e.Destination == "workspace/dark-factory/spec");
-        Assert.Contains(card.Steps, step => step.Step == "builder");
-    }
-
-    [Theory]
-    [InlineData("Fast enterprise greeting", "story")]
-    [InlineData("Unclear enterprise greeting", "bug")]
-    [InlineData("issue: Missing enterprise greeting", "issue")]
-    public async Task TheSameCardTravelsFromIntakeToSharedReview(string request, string type)
-    {
-        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
-        var started = await ws.StartAsync(ws.Source.Id, request, auto: true);
+        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true, greeting: GreetingCase.UnclearBug);
+        var started = await ws.StartAsync(ws.Source.Id, "Repair the greeting", auto: true);
         Assert.True(started.Status == HttpStatusCode.Accepted, started.Text);
         var id = started.Text.Trim() + "~orchestrator";
-
-        var card = await NextStop(ws);
-        if (type == "bug")
-        {
-            Assert.Equal("needs-human", card.Stage);
-            Assert.Equal(id, card.Id);
-            Assert.Equal("bug-factory", card.Workflow!.CurrentWorkspace);
-            Assert.Equal("Needs you", card.Workflow.QuestionColumn);
-            Assert.Equal("diagnose", card.Workflow.PausedAt);
-            Assert.DoesNotContain(card.Steps, step => step.Step == "fixer");
-            await using var context = await browser.NewContextAsync();
-            var page = await context.NewPageAsync();
-            await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");
-            var waiting = page.Locator($"[data-row='demo-workspace/bug-factory'] .lane[aria-label='Needs you'] .card[data-job='{id}']");
-            await Expect(waiting.Locator(".c-state")).ToHaveTextAsync("needs you");
-            await Expect(waiting.Locator("[data-reply]")).ToBeVisibleAsync();
-            Assert.Equal(HttpStatusCode.Accepted, await ws.SubmitAsync("demo-workspace/bug-factory", card, "Hello."));
-            await Expect(waiting).ToHaveCountAsync(0);
-            card = await NextStop(ws, card.Workflow.Visit);
-        }
-        Assert.Equal("merged", card.Stage);
+        var card = await ws.NextStopAsync();
+        Assert.Equal("needs-human", card.Stage);
         Assert.Equal(id, card.Id);
-        Assert.Equal(type, card.Type);
-        Assert.Equal("dark-factory", card.Workflow!.CurrentWorkspace);
-        Assert.Empty((await ws.BoardAsync("orchestrator")).Jobs);
-        Assert.Empty((await ws.BoardAsync("bug-factory")).Jobs);
-        Assert.Single((await ws.BoardAsync("dark-factory")).Jobs);
-        Assert.Contains(card.Events, e => e.StepId == "intake" && e.Outcome == type.ToUpperInvariant());
-        Assert.Contains(card.CardFields!, f => f.Id == "classification");
-        Assert.Contains(card.CardFields!, f => f.Id == "acceptance" && f.Scenarios?.Count == 1);
-        Assert.Contains(card.Events, e => e.StepId == "review" && e.Outcome == "PASS");
-        Assert.Contains(card.Events, e => e.StepId == "pr" && e.Destination == "review");
-        if (type == "story")
-        {
-            Assert.DoesNotContain("bug-factory", card.BoardVersions.Keys);
-            Assert.Contains(card.Events, e => e.StepId == "spec" && e.Outcome == "READY_TO_BUILD");
-            Assert.Single(card.Steps, s => s.Step == "spec-writer");
-            var criterion = Assert.Single(card.CardFields!.Single(f => f.Id == "acceptance").Scenarios!);
-            Assert.Equal("AC-1", criterion.Id);
-            Assert.Contains("final character must be a period", criterion.Then);
-            Assert.Equal(2, card.Steps.Count(s => s.Step == "builder"));
-            Assert.Equal(["CHANGES", "PASS"], card.Steps.Where(s => s.Step == "reviewer").Select(s => s.Outcome));
-            Assert.Contains(card.Events, e => e.StepId == "review" && e.Outcome == "CHANGES" && e.Destination == "build");
-            Assert.Equal("Hello.\n", await ws.GitAsync("show", "main:greeting.txt"));
-        }
-        else
-        {
-            Assert.Contains("bug-factory", card.BoardVersions.Keys);
-            Assert.Contains(card.CardFields!, f => f.Id == (type == "bug" ? "reproduction" : "problem"));
-            Assert.DoesNotContain(card.Steps, s => s.Step == "spec-writer");
-            Assert.Equal(2, card.Steps.Count(s => s.Step == "fixer"));
-            Assert.DoesNotContain(card.Steps, s => s.Step == "checks" && s.WorkspaceRun?.Workspace == "bug-factory");
-            Assert.Equal(["CHANGES", "PASS"], card.Steps.Where(s => s.Step == "verifier").Select(s => s.Outcome));
-            Assert.Contains(card.Events, e => e.StepId == "verify" && e.Destination == "workspace/dark-factory/pr");
-            Assert.Equal("Hello.", File.ReadAllText(Path.Combine(ws.Repo, "greeting.txt")).Trim());
-            if (type == "issue")
-            {
-                Assert.Equal(["CHANGES", "PASS"], card.Steps.Where(s => s.Step == "reviewer").Select(s => s.Outcome));
-                Assert.Contains(card.Events, e => e.StepId == "review" && e.Destination == "build");
-                Assert.Equal(2, card.Steps.Count(s => s.Step == "pr-create"));
-            }
-        }
-    }
-
-    [Theory]
-    [InlineData("Text enterprise greeting", "DIRECT_BUILD")]
-    [InlineData("Text and code enterprise greeting", "TASK")]
-    [InlineData("Docs only enterprise greeting", "STORY")]
-    public async Task WordingAndCodeShareBuildPublicationAndReview(string request, string route)
-    {
-        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
-        var started = await ws.StartAsync(ws.Source.Id, request, auto: true);
-        Assert.True(started.Status == HttpStatusCode.Accepted, started.Text);
-        var card = await NextStop(ws);
-        var direct = route == "DIRECT_BUILD";
-        Assert.Contains(card.Events, e => e.StepId == "intake" && e.Outcome == route &&
-            e.Destination == "workspace/dark-factory/" + (direct ? "build" : "spec"));
-        Assert.Empty((await ws.BoardAsync("orchestrator")).Jobs);
-        if (route == "TASK")
-        {
-            Assert.Equal("spec", card.Workflow!.PausedAt);
-            Assert.False(File.Exists(Path.Combine(ws.Repo, "docs", "greeting.md")));
-            return;
-        }
-        Assert.Equal("merged", card.Stage);
-        string[] expected = direct ? ["intake", "builder", "pr-create", "reviewer", "merge"]
-            : ["intake", "spec-writer", "builder", "pr-create", "reviewer", "merge"];
-        Assert.Equal(expected, card.Steps.Select(s => s.Step));
-        Assert.Contains("Updated wording.", File.ReadAllText(Path.Combine(ws.Repo, "docs", "greeting.md")));
+        Assert.Equal("bug-factory", card.Workflow!.CurrentWorkspace);
+        Assert.Equal("Needs you", card.Workflow.QuestionColumn);
+        Assert.Equal("diagnose", card.Workflow.PausedAt);
+        Assert.DoesNotContain(card.Steps, step => step.Step == "fixer");
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");
+        var waiting = page.Locator($"[data-row='demo-workspace/bug-factory'] .lane[aria-label='Needs you'] .card[data-job='{id}']");
+        await Expect(waiting.Locator(".c-state")).ToHaveTextAsync("needs you");
+        await Expect(waiting.Locator("[data-reply]")).ToBeVisibleAsync();
+        Assert.Equal(HttpStatusCode.Accepted, await ws.SubmitAsync("demo-workspace/bug-factory", card, "Hello."));
+        await Expect(waiting).ToHaveCountAsync(0);
+        card = await ws.NextStopAsync(card.Workflow.Visit);
+        await EnterpriseDeliveryTests.AssertDeliveryAsync(ws, card, id, "bug");
     }
 
     [Fact]
@@ -301,12 +164,12 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
     [Fact]
     public async Task OnlyTheOrchestratorAcceptsNewWorkAndRejectsDuplicatesBeforeHandoff()
     {
-        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);
+        await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true, greeting: GreetingCase.Reject);
         await using var context = await browser.NewContextAsync(width: 1600);
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");
         var rows = page.Locator("#board .board-row");
-        await Expect(rows.Locator(".board-row-head h2")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory", "UX Factory"]);
+        await Expect(rows.Locator(".board-row-head h2")).ToHaveTextAsync(["Orchestrator", "UX Factory", "Bug Factory", "Dark Factory"]);
         await Expect(rows.Nth(2).Locator(".board-row-head")).ToBeInViewportAsync();
         await Expect(rows.First.Locator(".board-summary")).ToContainTextAsync("0 cards");
         await rows.First.Locator(".board-name").ClickAsync();
@@ -329,7 +192,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await page.Locator("#new-card").ClickAsync();
         await Expect(page.Locator("#composer select[name=board] option")).ToHaveCountAsync(1);
         await Expect(page.Locator("#composer select[name=board]")).ToHaveValueAsync(ws.Source.Id);
-        var card = await ws.RunAsync(ws.Source.Id, "Reject enterprise greeting");
+        var card = await ws.RunAsync(ws.Source.Id, "Duplicate greeting");
         Assert.Equal("rejected", card.Stage);
         Assert.Single(card.BoardVersions);
         Assert.DoesNotContain(card.Steps, s => s.Step == "dispatcher");
@@ -356,7 +219,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await form.Locator("[name=replace]").CheckAsync();
         await form.GetByRole(AriaRole.Button, new() { Name = "Save workspace" }).ClickAsync();
         await Expect(page.Locator("[data-workspace=demo-workspace]")).ToContainTextAsync("Inherits from Enterprise");
-        await Expect(page.Locator(".ws-row:has([data-edit-board]) .ws-name")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory", "UX Factory"]);
+        await Expect(page.Locator(".ws-row:has([data-edit-board]) .ws-name")).ToHaveTextAsync(["Orchestrator", "UX Factory", "Bug Factory", "Dark Factory"]);
         await Expect(page.Locator(".ws-link-state")).ToHaveTextAsync(["Inherited", "Inherited", "Inherited", "Inherited"]);
         await edit.ClickAsync();
         await Expect(template).ToHaveValueAsync("enterprise");
@@ -365,10 +228,16 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await form.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
         await Expect(page.Locator("[data-edit-board]")).ToHaveCountAsync(4);
         await page.Locator("[data-monitor='boards']").First.ClickAsync();
-        await Expect(page.Locator("#board .board-row-head h2")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory", "UX Factory"]);
+        await Expect(page.Locator("#board .board-row-head h2")).ToHaveTextAsync(["Orchestrator", "UX Factory", "Bug Factory", "Dark Factory"]);
         await Expect(page.Locator("#board .lane-trigger")).ToHaveCountAsync(1);
+        await page.Locator("#workspace").SelectOptionAsync("ux-factory");
+        await Expect(page.Locator("#workspace option:checked")).ToHaveTextAsync("UX Factory");
+        await Expect(page.Locator("#board [aria-label='Needs you']")).ToHaveCountAsync(1);
+        await page.Locator("[data-monitor='boards']").First.ClickAsync();
+        await Expect(page.Locator("#board .board-row-head h2")).ToHaveCountAsync(4);
+        await Expect(page.Locator("#workspace")).ToHaveValueAsync("");
         await page.ReloadAsync();
-        await Expect(page.Locator("#board .board-row-head h2")).ToHaveTextAsync(["Orchestrator", "Bug Factory", "Dark Factory", "UX Factory"]);
+        await Expect(page.Locator("#board .board-row-head h2")).ToHaveTextAsync(["Orchestrator", "UX Factory", "Bug Factory", "Dark Factory"]);
     }
 
     [Fact]

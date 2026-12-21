@@ -19,7 +19,8 @@ public sealed class BrowserFixture : IAsyncLifetime
     private readonly DirectoryInfo _home = Directory.CreateTempSubdirectory("kugg-ui-");
     private Process? _server;
     private IPlaywright? _playwright;
-    private IBrowser? _browser;
+    private readonly Lazy<Task<IBrowser>> _browser;
+    public BrowserFixture() => _browser = new(LaunchBrowserAsync);
     public string Url { get; private set; } = "";
 
     internal static void UseTestTools(ProcessStartInfo start, string root)
@@ -58,19 +59,6 @@ public sealed class BrowserFixture : IAsyncLifetime
             _server = server;
             Url = address.GetLeftPart(UriPartial.Authority);
             AppDomain.CurrentDomain.ProcessExit += StopServer;
-
-            Assertions.SetDefaultExpectTimeout(15_000);
-            _playwright = await Playwright.CreateAsync();
-            var executable = Environment.GetEnvironmentVariable("CHROME_BIN");
-            var channel = Environment.GetEnvironmentVariable("PW_CHANNEL")
-                ?? (executable == null && OperatingSystem.IsMacOS() ? "webkit" : "chrome");
-            Console.WriteLine($"Kugg browser: {channel}");
-            _browser = channel == "webkit"
-                ? await _playwright.Webkit.LaunchAsync(new() { Headless = true })
-                : await _playwright.Chromium.LaunchAsync(new()
-                {
-                    Channel = channel, ExecutablePath = executable, Headless = true
-                });
         }
         catch
         {
@@ -79,9 +67,27 @@ public sealed class BrowserFixture : IAsyncLifetime
         }
     }
 
+    // Packaged server tests can run on a machine without a browser. Concurrent UI tests share one launch.
+    private async Task<IBrowser> LaunchBrowserAsync()
+    {
+        Assertions.SetDefaultExpectTimeout(15_000);
+        _playwright = await Playwright.CreateAsync();
+        var executable = Environment.GetEnvironmentVariable("CHROME_BIN");
+        var channel = Environment.GetEnvironmentVariable("PW_CHANNEL")
+            ?? (executable == null && OperatingSystem.IsMacOS() ? "webkit" : "chrome");
+        Console.WriteLine($"Kugg browser: {channel}");
+        return channel == "webkit"
+            ? await _playwright.Webkit.LaunchAsync(new() { Headless = true })
+            : await _playwright.Chromium.LaunchAsync(new()
+            {
+                Channel = channel, ExecutablePath = executable, Headless = true
+            });
+    }
+
     public async Task<IBrowserContext> NewContextAsync(int width = 1440, bool dark = true, bool javaScript = true)
     {
-        var context = await _browser!.NewContextAsync(new()
+        var browser = await _browser.Value;
+        var context = await browser.NewContextAsync(new()
         {
             BaseURL = Url,
             ViewportSize = new() { Width = width, Height = width == 390 ? 800 : 900 },
@@ -129,7 +135,8 @@ public sealed class BrowserFixture : IAsyncLifetime
     {
         try
         {
-            if (_browser != null) await _browser.CloseAsync();
+            if (_browser.IsValueCreated && _browser.Value.IsCompletedSuccessfully)
+                await (await _browser.Value).CloseAsync();
         }
         finally
         {

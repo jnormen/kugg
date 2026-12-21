@@ -26,6 +26,30 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         finally { root.Delete(recursive: true); }
     }
 
+    [Fact]
+    public async Task AgentToolsFollowTheSelectedRunner()
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync(runners: true);
+        var settings = JsonNode.Parse(await ws.GetTextAsync("/api/agents", ("workspace", "demo-workspace"), ("setup", "false")))!;
+        Assert.Empty(settings["clis"]!.AsArray());
+        settings["teamClis"] = new JsonArray("studio-tool");
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.RouteAsync("**/api/agents?*", r => r.FulfillAsync(new() { ContentType = "application/json", Body = settings.ToJsonString() }));
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-agents");
+        await VisibleAction(page, "new").ClickAsync();
+        var form = page.Locator(".ag-form");
+        var cli = form.Locator("[name=cli]");
+        await Expect(cli).ToHaveValueAsync("", new() { Timeout = 1200 });
+        await Expect(cli).ToBeDisabledAsync();
+        await form.Locator("[name=execution]").SelectOptionAsync("team");
+        await Expect(cli).ToBeEnabledAsync();
+        await Expect(cli.Locator("option")).ToHaveTextAsync(["studio-tool"]);
+        await form.Locator("[name=execution]").SelectOptionAsync("personal");
+        await Expect(cli).ToBeDisabledAsync();
+        await Expect(cli).Not.ToContainTextAsync("studio-tool");
+    }
+
     [Theory]
     [InlineData(1440)]
     [InlineData(390)]
@@ -167,10 +191,11 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await Expect(form.Locator("[name=runner]")).ToBeVisibleAsync();
         await form.Locator("[name=execution]").SelectOptionAsync("team");
         await Expect(form.Locator("[name=runner]")).ToBeHiddenAsync();
-        await form.Locator("[data-agent-action=yaml]").ClickAsync();
-        await Expect(form.Locator("[name=yaml]")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("execution: team"));
-        await form.Locator("[data-agent-action=form]").ClickAsync();
+        await Expect(form.Locator("[name=cli]")).ToBeDisabledAsync();
         await form.Locator("[name=execution]").SelectOptionAsync("personal");
+        await form.Locator("[data-agent-action=yaml]").ClickAsync();
+        await Expect(form.Locator("[name=yaml]")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("execution: personal"));
+        await form.Locator("[data-agent-action=form]").ClickAsync();
         await Expect(form.Locator("[name=enabled]")).Not.ToBeCheckedAsync();
         await form.Locator("[name=enabled]").CheckAsync();
         await form.Locator("[data-agent-action=save]").ClickAsync();
