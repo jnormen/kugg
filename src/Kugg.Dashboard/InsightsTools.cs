@@ -125,7 +125,12 @@ internal sealed partial class InsightsTools(BoardIndex index)
 
     private static IReadOnlyList<ModelInsight> ByModel(IEnumerable<StepRun> agentRuns, decimal? totalUsd) =>
         agentRuns
-            .GroupBy(s => (Cli: s.Tool ?? "", Model: s.Models.FirstOrDefault() ?? (s.RequestedModel is { } model ? model + " (requested)" : "Unknown")))
+            .GroupBy(s => (Cli: s.Tool ?? "", Model: s.Models switch
+            {
+                [] => s.RequestedModel is { } requested ? requested + " (requested)" : "Unknown",
+                [var model] => model,
+                _ => "Multiple models"
+            }))
             .Select(g =>
             {
                 var priced = g.Where(s => s.KnownCostUsd != null).ToList();
@@ -169,11 +174,12 @@ internal sealed partial class InsightsTools(BoardIndex index)
         var prompt = reported.Sum(s => s.PromptTokens);
         var output = reported.Sum(s => s.OutputTokens);
         var cached = reported.Sum(s => s.CacheReadTokens);
-        var readsKnown = reported.All(s => s.ReportedDetails?.CacheRead != false);
+        var readsKnown = reported.All(s => s.ReportedDetails?.CacheRead == true);
+        var writesKnown = reported.All(s => s.ReportedDetails?.CacheWrite == true);
         return new(prompt + output, reported.Sum(s => s.InputTokens), output, readsKnown ? cached : null,
-            reported.All(s => s.ReportedDetails?.CacheWrite != false) ? reported.Sum(s => s.CacheWriteTokens) : null,
+            writesKnown ? reported.Sum(s => s.CacheWriteTokens) : null,
             reported.All(s => s.ReportedDetails?.Reasoning != false) ? reported.Sum(s => s.ThinkingTokens) : null,
-            readsKnown && prompt > 0 ? Math.Round(100.0 * cached / prompt, 1) : null);
+            readsKnown && writesKnown && prompt > 0 ? Math.Round(100.0 * cached / prompt, 1) : null);
     }
 
     private static bool IsToolRun(StepRun run) => string.Equals(run.Tool, "tool", StringComparison.OrdinalIgnoreCase);

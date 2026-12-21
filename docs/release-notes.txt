@@ -1,0 +1,2 @@
+[improved] Find boards from Home, review test changes, inspect waiting jobs and compare costs across attempts.
+[fixed] Verify issue comments before confirming delivery and keep mixed-model costs separate in MCP.

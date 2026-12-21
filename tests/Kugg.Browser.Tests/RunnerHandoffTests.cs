@@ -32,7 +32,8 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
                         checkouts = 1, active = 0, lastSeen = now.AddMinutes(-4) }
                 },
                 waiting = finished ? Array.Empty<object>() : [new { agent = "Weekly digest", cli = "copilot", team = true,
-                    matching = 0, offered = now.AddMinutes(-2) }]
+                    matching = 0, offered = now.AddMinutes(-2) }, new { card = "019-queued", board = "orders", step = "Measure", team = false,
+                    matching = 1, offered = now.AddMinutes(-4) }]
             }
         }));
         await page.GotoAsync("/?workspace=demo-workspace#view-runners");
@@ -42,6 +43,7 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
         await Expect(list).ToContainTextAsync("Weekly digest");
         await Expect(list).ToContainTextAsync("1 / 8 slots");
         await Expect(list).ToContainTextAsync("No matching runner online");
+        await Expect(list.Locator(".rn-queue .rn-task").First).ToContainTextAsync("1 · 019-queued", new() { Timeout = 1200 });
         await Expect(list).ToContainTextAsync("codex can report tokens, turns");
         await Expect(list).ToContainTextAsync("7 free slots");
         await page.Keyboard.PressAsync("Control+k");

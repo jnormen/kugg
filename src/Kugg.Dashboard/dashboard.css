@@ -744,6 +744,9 @@ body.open .drawer { visibility: visible; opacity: 1; transform: none; }
 .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .changes {container-type:inline-size;min-width:0}
 .chg-bar {position:sticky;top:0;z-index:2;background:var(--panel);padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
+.verification-paths {margin:12px 0;color:var(--muted);line-height:1.6;overflow-wrap:anywhere}
+.verification-link {background:none;border:0;padding:0;max-width:100%;text-align:left;color:var(--accent);font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.verification-link:hover {text-decoration:underline}
 .chg-bar progress {width:64px;height:5px;accent-color:var(--good)}
 .chg-bar code {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:22ch}
 .chg-bar [data-progress] {margin-left:auto;font-variant-numeric:tabular-nums}
@@ -1865,4 +1868,8 @@ body:not(.rail-wide) #quick-open kbd {display:none}
 .factory-health a:hover {text-decoration:underline}
 
 .history-window {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:8px 0}
+[data-archive] {margin-top:20px;padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+[data-archive] summary {font-weight:600;cursor:pointer}
+[data-archive] p {color:var(--muted);line-height:1.55}
+[data-archive] .monitor-open-job {max-width:100%;overflow-wrap:anywhere}
 .history-window select {color:var(--text);background:var(--sunken);border:1px solid var(--line);border-radius:7px;padding:4px 8px;font:inherit}

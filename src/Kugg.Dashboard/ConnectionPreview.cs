@@ -115,7 +115,7 @@ internal sealed class ConnectionPreview(HttpClient http)
             .Select(n => $"https://github.com/{repository}/issues/{n}").ToArray();
     }
 
-    internal async Task CommentAsync(ConnectionSpec? spec, string? repository, string reference, string message,
+    internal async Task<string> CommentAsync(ConnectionSpec? spec, string? repository, string reference, string message,
         string method, string? clientId, string secret, Action reserve, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(secret) || secret.Length > 16384 || secret.Any(char.IsControl))
@@ -161,6 +161,7 @@ internal sealed class ConnectionPreview(HttpClient http)
         check.Headers.UserAgent.ParseAdd("Kugg/1.0");
         using var source = await SendAsync(check, token);
         if (!matches(source.RootElement)) throw new InvalidDataException("The issue changed project or identity.");
+        var issueId = source.RootElement.GetProperty("id").ToString();
         using var post = new HttpRequestMessage(HttpMethod.Post, comments) { Content = JsonContent.Create(payload) };
         post.Headers.Authorization = auth;
         post.Headers.UserAgent.ParseAdd("Kugg/1.0");
@@ -169,6 +170,21 @@ internal sealed class ConnectionPreview(HttpClient http)
         using var reply = await http.SendAsync(post, token);
         if (!reply.IsSuccessStatusCode)
             throw new InvalidDataException($"Comment returned HTTP {(int)reply.StatusCode}. Check issue access and delivery before retrying.");
+
+        // A successful HTTP exchange alone does not identify a comment on this issue.
+        var receipt = JsonElement.Parse(await reply.Content.ReadAsByteArrayAsync(token));
+        var id = spec?.Provider == "azure-devops" && receipt.TryGetProperty("commentId", out var commentId)
+            ? commentId.ToString() : receipt.GetProperty("id").ToString();
+        var sameIssue = spec?.Provider switch
+        {
+            "jira" => Uri.TryCreate(receipt.GetProperty("self").GetString(), UriKind.Absolute, out var self) &&
+                self.AbsolutePath.EndsWith($"/issue/{issueId}/comment/{id}", StringComparison.Ordinal),
+            "azure-devops" => receipt.GetProperty("workItemId").ToString() == issueId,
+            _ => receipt.GetProperty("issue_url").GetString() == url
+        };
+        if (!sameIssue || !Regex.IsMatch(id, @"\A[1-9][0-9]{0,19}\z"))
+            throw new InvalidDataException("Unconfirmed delivery. Inspect the comment on the original issue.");
+        return id;
     }
 
     private async Task<JsonDocument> SendAsync(HttpRequestMessage message, CancellationToken token)

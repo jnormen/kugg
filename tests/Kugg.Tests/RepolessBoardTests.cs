@@ -109,10 +109,14 @@ public sealed class RepolessBoardTests : IDisposable
     }
 
     [Theory]
+    [InlineData("github", "/repos/org/repo/issues/42/comments", "lost")]
     [InlineData("github", "/repos/org/repo/issues/42/comments")]
+    [InlineData("github", "/repos/org/repo/issues/42/comments", "wrong")]
+    [InlineData("azure-devops", "/farm/Work/_apis/wit/workItems/42/comments", "wrong")]
+    [InlineData("jira", "/rest/api/3/issue/WORK-42/comment", "wrong")]
     [InlineData("azure-devops", "/farm/Work/_apis/wit/workItems/42/comments")]
     [InlineData("jira", "/rest/api/3/issue/WORK-42/comment")]
-    public async Task FeedbackIsBoundToIntakeAndNeverBlindlyRepeated(string provider, string suffix)
+    public async Task FeedbackIsBoundToIntakeAndNeverBlindlyRepeated(string provider, string suffix, string reply = "ok")
     {
         var ws = Workspaces.Create("Receipts " + Guid.NewGuid().ToString("N"));
         try
@@ -151,14 +155,20 @@ public sealed class RepolessBoardTests : IDisposable
                 input.GitHub = "org/other";
                 await Assert.ThrowsAsync<InvalidDataException>(Run);
                 input.GitHub = "org/repo";
-                providerApi.LoseReply = true;
-                await Assert.ThrowsAsync<HttpRequestException>(Run);
+            }
+            providerApi.Reply = reply;
+            if (reply != "ok")
+            {
+                if (reply == "lost") await Assert.ThrowsAsync<HttpRequestException>(Run);
+                else await Assert.ThrowsAsync<InvalidDataException>(Run);
                 await Assert.ThrowsAsync<InvalidDataException>(Run);
             }
             else
             {
-                Assert.Contains("sent", Assert.Single(await Run()));
-                Assert.Contains("sent", Assert.Single(await Run()));
+                var response = Assert.Single(await Run());
+                Assert.Contains("sent", response);
+                Assert.Equal("751", JsonElement.Parse(response).GetProperty("commentId").GetString());
+                Assert.Equal(response, Assert.Single(await Run()));
             }
             Assert.Equal(1, providerApi.Writes);
         }
@@ -168,7 +178,8 @@ public sealed class RepolessBoardTests : IDisposable
     private sealed class IssueApi(string suffix) : HttpMessageHandler
     {
         public int Writes;
-        public bool Wrong, LoseReply;
+        public bool Wrong;
+        public string Reply = "ok";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var path = request.RequestUri!.AbsolutePath;
@@ -179,7 +190,13 @@ public sealed class RepolessBoardTests : IDisposable
                 Assert.Equal(HttpMethod.Post, request.Method);
                 Assert.Contains("Kugg", await request.Content!.ReadAsStringAsync(token));
                 Writes++;
-                if (LoseReply) throw new HttpRequestException();
+                if (Reply == "lost") throw new HttpRequestException();
+                var id = Reply == "wrong" ? 99 : 42;
+                result = suffix.EndsWith("/comment", StringComparison.Ordinal)
+                    ? JsonSerializer.Serialize(new { id = "751", self = $"https://acme.atlassian.net/rest/api/3/issue/{id}/comment/751" })
+                    : suffix.StartsWith("/repos", StringComparison.Ordinal)
+                        ? JsonSerializer.Serialize(new { id = 751, issue_url = $"https://api.github.com/repos/org/repo/issues/{id}" })
+                        : JsonSerializer.Serialize(new { commentId = 751, workItemId = id });
             }
             else if (path.EndsWith("/issues", StringComparison.Ordinal)) result = """[{"number":42}]""";
             else if (path.EndsWith("/wiql", StringComparison.Ordinal)) result = """{"workItems":[{"id":42}]}""";

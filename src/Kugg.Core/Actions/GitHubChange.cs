@@ -141,11 +141,15 @@ internal static class GitHubChange
         var current = await ReadAsync();
         if (!current.GetProperty("merged").GetBoolean())
         {
-            if (source.Target != target || current.GetProperty("state").GetString() != "open" || current.GetProperty("draft").GetBoolean() ||
-                current.GetProperty("mergeable").ValueKind != JsonValueKind.True ||
-                current.GetProperty("mergeable_state").GetString() != "clean" ||
-                current.GetProperty("base").GetProperty("sha").GetString() != target)
-                throw new InvalidOperationException("The PR is blocked or changed. Check policy and review the current revisions.");
+            if (source.Target != target || current.GetProperty("base").GetProperty("sha").GetString() != target)
+                throw new InvalidOperationException($"The target revision differs from {target}. Refresh and verify the change again.");
+            if (current.GetProperty("state").GetString() != "open")
+                throw new InvalidOperationException("The pull request is closed without a confirmed merge.");
+            if (current.GetProperty("draft").GetBoolean())
+                throw new InvalidOperationException("The pull request is still a draft.");
+            var state = current.GetProperty("mergeable_state").GetString();
+            if (current.GetProperty("mergeable").ValueKind != JsonValueKind.True || state != "clean")
+                throw new InvalidOperationException($"GitHub has not cleared this pull request for merge (mergeable_state={state ?? "unknown"}). Check conflicts, reviews and branch rules.");
 
             // GitHub conditions the write on the head only. Require the host to reject stale branches.
             var checks = JsonElement.Parse(await api(GitHubChecks.Protection(name, source.Base)));

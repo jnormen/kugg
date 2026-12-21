@@ -200,12 +200,16 @@ const FactoryRunners = (() => {
   let timer, generation = 0
   function leave() { clearTimeout(timer); generation++ }
 
+  function queueLines(waiting) {
+    return waiting.slice().sort((a,b)=>ms(a.offered)-ms(b.offered)).map((task,i)=>runLine(task,i+1)).join('')
+  }
+
   function runLine(task, waiting) {
     const name=task.agent || task.card
     const detail=task.agent ? 'Agent' : task.board+' / '+task.step
     const target=task.team?'Team':'Personal'
     const match=task.targetBusy?'Waiting for the target branch':task.matching===0?'No matching runner online':'Waiting for a free slot'
-    return `<div class="rn-task"><div>${icon(task.agent?'bot':'job')}<b>${esc(name)}</b></div>
+    return `<div class="rn-task"><div>${icon(task.agent?'bot':'job')}<b>${waiting?waiting+' · ':''}${esc(name)}</b></div>
       <small>${esc(detail)} · ${esc(task.cli || 'Any CLI')}${waiting?' · '+target:''}</small>
       ${waiting?`<small>${match} · Queued ${since(task.offered)} ago</small>`:''}</div>`
   }
@@ -224,7 +228,7 @@ const FactoryRunners = (() => {
     return `<div class="ag-stats rn-stats">
       <div>Online<strong>${online}</strong></div><div>Offline<strong>${runners.length-online}</strong></div>
       <div>Running<strong>${active}</strong></div><div>Queued<strong>${waiting.length}</strong></div></div>
-      ${waiting.length?`<section class="rn-queue"><h2>Waiting for a runner</h2>${waiting.map(t=>runLine(t,true)).join('')}</section>`:''}
+      ${waiting.length?`<section class="rn-queue"><h2>Waiting for a runner</h2><p>Oldest first. Eligibility determines which job starts next.</p>${queueLines(waiting)}</section>`:''}
       <section class="ag-list rn-machines">${runners.map(r=>{
         const state=!r.online?'Offline':r.active?'Running':'Online'
         return `<article><div><strong>${esc(r.name)}</strong>
@@ -264,9 +268,16 @@ const FactoryRunners = (() => {
     const harnesses=[...tools].sort().map(id=>{
       const machines=runners.filter(r=>r.clis.includes(id)), online=machines.filter(r=>r.online)
       const records=runs.filter(s=>s.tool===id)
-      const choices=[...new Set(records.map(s=>[s.models?.join(', ') || 'Unknown model',s.modelSource,s.requestedModel].filter(Boolean).join(' · ')))]
+      const latest=records.filter(s=>Number.isFinite(ms(s.started))).sort((a,b)=>ms(b.started)-ms(a.started))[0]
+      const warning=latest?.connectionFailed?'Latest attempt failed to connect. Check access on the runner.':
+        latest?.modelRejected?'Latest attempt could not use the requested model. Check the selection.':''
+      const choices=[...new Set(records.map(s=>[
+        s.requestedModel?'Requested '+s.requestedModel:s.modelSource?'':'Request unknown',s.modelSource,
+        s.models?.length?'Reported '+s.models.join(', '):'Model not reported'
+      ].filter(Boolean).join(' · ')))]
       return '<article><strong>'+esc(id)+' · '+(online.length?'Online':machines.length?'Offline':'Previously observed')+'</strong>'+
         machines.map(r=>'<p>'+esc(r.name)+' · '+(r.online?'Online':'Offline')+support(r,[id])+'</p>').join('')+
+        (warning?'<p>'+warning+' · '+esc(ago(latest.started))+' ago</p>':'')+
         '<small>Observed choices · '+esc(choices.join(' / ') || 'None yet')+'</small>'+startup(records)+'</article>'
     }).join('')
     const readiness=problems.map(b=>'<p>'+esc(b.workspaceName)+' · '+esc(b.configurationError)+'</p>').join('') ||
@@ -274,7 +285,7 @@ const FactoryRunners = (() => {
     return '<div class="factory-health">'+group('Readiness','workspaces','Manage boards',readiness+
       '<p><a href="#view-connections">Check connections</a> · Link a repository only if the work needs one.</p><div data-projects></div>')+
       group('Execution','runners','Runners','<p>'+esc(message || capacity(runners)+' · '+waiting.length+' queued')+'</p>'+
-        (waiting.some(w=>w.matching===0)?'<p>No matching runner online for some requests.</p>':'')+
+        (waiting.length?'<p>Oldest requests first. Each runner takes matching work.</p>'+queueLines(waiting):'')+
         (!message&&!runners.some(r=>r.online)?'<p>Run <code>kugg start</code> on the machine with your agent CLI.</p>':''))+
       group('Needs you','inbox','Inbox',blocked.map(e=>'<p>'+jobLink(e)+' · '+esc(nextAction(e))+'</p>').join('')||'<p>No blocked jobs reported.</p>')+
       group('Agent harnesses','agents','Agents','<p>Runner availability and observed models. Sign-in and billing are unknown unless reported. Check CLI access on the runner.</p><p>Model preference follows the owner, member, step, card, then CLI default. Fallback can change the model used.</p>'+

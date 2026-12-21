@@ -134,7 +134,7 @@
     </nav>
     <div class="monitor-heading"><div><small id="monitor-scope"></small><h1 id="monitor-title" tabindex="-1"></h1></div><div id="monitor-controls"></div></div>
     <form class="composer" id="composer" aria-label="New job" hidden>
-      <div class="request-label"><label for="job-request">New card</label><small>Choose a personal CLI to request a start, or create a card for later.</small></div>
+      <div class="request-label"><label for="job-request">New card</label><small data-start-help aria-live="polite">Choose a board to see how to start.</small></div>
       <textarea id="job-request" name="request" rows="2" required aria-label="What should be done?" placeholder="Describe what should be done. Ctrl+Enter creates the card."></textarea>
       <div id="job-destination" hidden></div>
       <div class="composer-bar">

@@ -32,6 +32,11 @@ function parseDiff(patch) {
 const FILE_STATUS = { A: 'added', M: 'modified', D: 'deleted', R: 'renamed' }
 const LARGE_FILE = 600   // changed lines past which a file's diff starts folded
 const filePath = (f) => f.status === 'D' ? f.from : f.to
+// Path hints direct the reviewer to likely verification changes. Only the board sets policy.
+function verificationPath(path) {
+  return /(^|\/)(\.github\/(workflows|actions)\/|\.circleci\/|tests?\/|__tests__\/|specs?\/|Jenkinsfile$|(?:\.gitlab-ci|azure-pipelines)\.ya?ml$|test_[^/]+$)|[._-](?:test|spec)s?\.\w+$/i.test(path) ||
+    /Tests?\.\w+$/.test(path)
+}
 function pathHtml(f) {
   const show = (p) => { const cut = p.lastIndexOf('/') + 1; return `${esc(p.slice(0, cut))}<b>${esc(p.slice(cut))}</b>` }
   return `<span class="fpath" title="${esc(f.status === 'R' ? `${f.from} → ${f.to}` : filePath(f))}">${f.status === 'R' ? `${show(f.from)} → ${show(f.to)}` : show(filePath(f))}</span>`
@@ -131,8 +136,8 @@ function pickFile(root,id) {
 document.addEventListener('click',event=>{
   const root=event.target.closest('.changes')
   if(!root) return
-  const jump=event.target.closest('[data-jump]')
-  if(jump) return pickFile(root,jump.dataset.jump)
+  const jump=event.target.closest('[data-jump],[data-verification]')
+  if(jump) return pickFile(root,jump.dataset.jump || jump.dataset.verification)
   if(event.target.closest('[data-files-toggle]')){
     root.classList.toggle(root.clientWidth<900?'show-files':'hide-files')
     return
@@ -169,9 +174,15 @@ function reviewShortcut(e) {
   else if(key==='s') root.querySelector('[data-diff-mode][aria-pressed=false]').click()
   else if(key==='c' && e.target.matches('[data-review-line]')) e.target.click()
   else if(key==='n'){
-    const drafts=[...root.querySelectorAll('[data-line-draft]')]
-    const next=drafts.find(d=>files.indexOf(d.closest('.dfile'))>files.indexOf(file))||drafts[0]
-    if(next){pickFile(root,next.closest('.dfile').id);next.focus()}
+    const drafts=[...root.querySelectorAll('[data-line-draft],[data-review-note]')].filter(d=>d.value.trim())
+    const anchor=e.target.closest('tr,.dfile') ? e.target : file.querySelector('summary')
+    const next=drafts.find(d=>anchor.compareDocumentPosition(d)&Node.DOCUMENT_POSITION_FOLLOWING)||drafts[0]
+    if(next){
+      pickFile(root,next.closest('.dfile').id)
+      const note=next.closest('.file-review')
+      if(note) note.open=true
+      next.focus()
+    }
   } else if(key==='r' && !reviewing) $('drawer').querySelector('[data-review]')?.click()
   else return false
   e.preventDefault()
@@ -180,11 +191,13 @@ function reviewShortcut(e) {
 function changesHtml(diff,scope,revision) {
   if(diff.error) return '<p class="note">'+esc(diff.error)+'</p>'
   if(!diff.files.length) return '<p class="note">This job changes no file.</p>'
-  const folders=new Map(), files=diff.files
+  const folders=new Map(), files=diff.files, verification=[]
   let add=0,del=0,viewed=0,drafts=0
   const blocks=files.map((f,i)=>{
     const path=filePath(f), cut=path.lastIndexOf('/')+1, folder=path.slice(0,cut-1)||'.'
     const id=scope+'-f'+i, key=JSON.stringify([revision,path])
+    const check=[f.to,f.from].find(verificationPath)
+    if(check) verification.push('<button type="button" class="verification-link" data-verification="'+id+'">'+esc(check)+'</button>')
     const saved=fileNotes.get(key) || {note:'',viewed:false,lines:{}}
     add+=f.add;del+=f.del;viewed+=Number(saved.viewed)
     drafts+=Number(!!saved.note.trim())+Object.values(saved.lines).filter(text=>text.trim()).length
@@ -212,6 +225,7 @@ function changesHtml(diff,scope,revision) {
       <span class="seg" role="group" aria-label="Diff layout">${[['unified','Unified'],['split','Side by side']].map(([mode,label])=>
         '<button type="button" data-diff-mode="'+mode+'" aria-pressed="'+(mode===diffMode)+'">'+label+'</button>').join('')}</span>
     </div>
+    ${verification.length?'<div class="verification-paths">Review possible changes to tests or CI · '+verification.join(' · ')+'</div>':''}
     <p class="note" role="status" data-storage hidden>Drafts only last until you reload this page.</p>
     <div class="chg-layout"><nav class="chg-files" aria-label="Changed files">${tree}
       <p class="note">J / K Files · V Viewed · S Split<br>C Comment · N Next draft · R Review</p></nav>

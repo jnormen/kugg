@@ -40,6 +40,30 @@ public sealed class CardReadTests : IDisposable
         }));
 
     [Fact]
+    public void InsightsKeepsMixedModelSpendSeparateAndRequiresCacheCoverage()
+    {
+        Add(_origin, _origin);
+        var store = _origin.Open().Board;
+        store.UpdateJob("001", card =>
+        {
+            card.Steps[0].Models = ["tiny"];
+            card.Steps.Add(new StepRun
+            {
+                Step = "count", Tool = "claude", Models = ["tiny", "large"], CostUsd = 1m,
+                TokensReported = true, InputTokens = 10, CacheReadTokens = 15
+            });
+        });
+        var insights = new InsightsTools(_index);
+        var report = insights.GetInsights();
+        Assert.Equal(0.25m, Assert.Single(report.ByModel, row => row.Model == "tiny").CostUsd);
+        Assert.Equal(1m, Assert.Single(report.ByModel, row => row.Model == "Multiple models").CostUsd);
+        Assert.Equal(1.25m, report.Cost.TotalUsd);
+        Assert.Null(report.Tokens.CacheHitRatePercent);
+        store.UpdateJob("001", card => card.Steps.Last().TokenDetails = new(true, true, false));
+        Assert.Equal(60d, insights.GetInsights().Tokens.CacheHitRatePercent);
+    }
+
+    [Fact]
     public void FinishedAverageRequiresAPriceForEveryAgentAttempt()
     {
         Add(_origin, _origin);

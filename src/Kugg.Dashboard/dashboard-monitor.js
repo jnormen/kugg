@@ -273,6 +273,11 @@ function initMonitor() {
       location.replace(workspaceLink(params.get('workspace'),monitorView))
       return
     }
+    if(monitorView==='boards' && params.has('board')) {
+      selectedWorkspace=params.get('board')
+      selectedCardRepo=''
+      boardFocus=null
+    }
     editor.requested = monitorView === 'editor' && params.has('board') ? activeWorkspace + '/' + params.get('board') : ''
     editor.requestedColumn = editor.requested && params.get('column')
     editor.requestedTrigger = editor.requestedColumn && params.get('trigger')
@@ -450,9 +455,11 @@ function renderMonitor(jobs) {
   if(shown.get(host)===html) return
   const focused=host.contains(document.activeElement)?document.activeElement:null
   const opener=open?.returnFocus
+  const archiveOpen=host.querySelector('[data-archive]')?.open
   const scroll=host.querySelector('.monitor-scroll')?.scrollLeft
   const tabScroll=host.querySelector('.insights-tabs')?.scrollLeft
   setHtml(host,html)
+  if(archiveOpen) host.querySelector('[data-archive]')?.setAttribute('open','')
   tick()
   if(scroll && host.querySelector('.monitor-scroll')) host.querySelector('.monitor-scroll').scrollLeft=scroll
   const tabs=host.querySelector('.insights-tabs')
@@ -538,6 +545,17 @@ document.addEventListener('click',e=>{
   document.body.append(dialog)
   dialog.showModal()
 })
+function cacheShare(runs) {
+  let measured=0, prompt=0, cached=0
+  for(const r of runs) {
+    if(!r.tokensReported || !detailKnown(r,'cacheRead') || !detailKnown(r,'cacheWrite') ||
+       ![r.inputTokens,r.cacheReadTokens,r.cacheWriteTokens].every(n=>Number.isFinite(n) && n>=0)) continue
+    measured++
+    prompt+=r.inputTokens+r.cacheReadTokens+r.cacheWriteTokens
+    cached+=r.cacheReadTokens
+  }
+  return prompt?Math.round(100*cached/prompt)+'% of prompt tokens read from cache ('+measured+'/'+runs.length+' attempts)':'Cache share unknown'
+}
 function spendingDetail(entries,runs) {
   scenarioRuns = runs
   const simulate = runs.some(r=>r.tool && r.models?.length===1) ? '<button class="btn" data-scenario>Estimate cost</button>' : ''
@@ -551,11 +569,12 @@ function spendingDetail(entries,runs) {
     if (!groups.has(name)) groups.set(name,[])
     for (const run of job.steps||[]) if (!isToolRun(run)) groups.get(name).push(run)
   }
+  const share=cacheShare(runs)
   const interruptions=runs.filter(r=>FAILED_RUN.includes(r.status) || r.status==='stopped')
   const breakdown = source => [...source].map(([name,group])=>'<p><b>'+esc(name)+'</b> · '+esc(spendBreakdown(group)||'No agent runs')+'</p>')
   return '<section class="panel"><div class="panel-head"><h2>Usage by board and repository</h2>'+simulate+'</div><div class="usage-details">'+
     '<p>'+runs.length+' agent attempts · '+count('reported turns',r=>r.turns)+' · '+count('observed tool calls',r=>r.context?.activity?.calls)+'</p>'+
-    '<p>'+count('tokens',tokensOf)+' · '+count('cache read tokens',r=>r.tokensReported && detailKnown(r,'cacheRead')?r.cacheReadTokens:null)+'</p>'+
+    '<p>'+count('tokens',tokensOf)+' · '+count('cache read tokens',r=>r.tokensReported && detailKnown(r,'cacheRead')?r.cacheReadTokens:null)+' · '+share+'</p>'+
     breakdown(groups).join('')+(interruptions.length?'<p>Interrupted attempts (included above) · '+esc(spendBreakdown(interruptions))+'</p>':'')+'<p class="note">Estimates are excluded from known cost. Usage alone does not establish a subscription price or infrastructure charge.</p></div></section>'
 }
 
@@ -576,6 +595,10 @@ function jobsPage(jobs) {
   const of=key=>rows.filter(row=>jobKind(row.status)===key)
   const finished=rows.filter(row=>jobsShown.has(jobKind(row.status)) && ['done','quiet'].includes(row.status[1]))
   const older=new Set(finished.filter(r=>archived(r.entry.job,days)))
+  const archive=older.size?'<details data-archive><summary>Archived jobs ('+older.size+')</summary>'+
+    '<p class="note">This filter only changes this view. Saved jobs and statistics are retained.</p>'+
+    [...older].slice(0,finishedLimit).map(({entry})=>'<p>'+jobLink(entry)+' · '+esc(cardPlace(entry.repo,entry.job))+' · '+esc(new Date(entry.job.ended).toLocaleDateString())+'</p>').join('')+
+    (older.size>finishedLimit?'<button type="button" class="btn monitor-more">Show older archived jobs</button>':'')+'</details>':''
   const recent=finished.filter(r=>!older.has(r))
   for(const row of recent.slice(finishedLimit)) older.add(row)
   const shown=rows.filter(row=>jobsShown.has(jobKind(row.status))&&!older.has(row))
@@ -583,8 +606,8 @@ function jobsPage(jobs) {
   if(!rows.length) return '<p class="lane-empty">Create your first card above.</p>'
   return '<div class="jobs-head"><h2>Recent jobs</h2>'+filterChips('jobs',jobsShown,key=>of(key).length,'Jobs to show')+'</div>'
     +windowPicker+(shown.length?'<ul class="job-list'+(jobsEnter?' enter':'')+'">'+shown.map(jobRow).join('')+'</ul>'
-      :'<p class="lane-empty">'+'No job matches these filters.'+'</p>')
-    +(recent.length>finishedLimit?'<button type="button" class="btn monitor-more">Show older jobs</button>':'')
+      :archive?'':'<p class="lane-empty">No job matches these filters.</p>')
+    +(recent.length>finishedLimit?'<button type="button" class="btn monitor-more">Show older jobs</button>':'')+archive
 }
 
 // A job's status as a round badge at the head of its row, as build pipelines show a run (Azure DevOps,
@@ -758,7 +781,7 @@ function insightsPage(entries,all=entries) {
   const delivered=rows.filter(r=>Number.isFinite(r.ended) && cardStatus(r.entry.job,r.entry.live)[0]==='done').length
   const reported=runs.filter(s=>s.tokensReported), count=key=>reported.reduce((sum,s)=>sum+Number(s[key]||0),0)
   const read=count('cacheReadTokens'), prompt=count('inputTokens')+read+count('cacheWriteTokens'), tokens=prompt+count('outputTokens')
-  const cache = prompt && reported.every(s=>detailKnown(s,'cacheRead')) ? Math.round(100*read/prompt)+'% from cache' : 'cache unknown'
+  const cache=cacheShare(agentRuns)
   // What a finished card really costs: the cards that were cancelled or rejected on the way are paid for too.
   const finished=rows.filter(r=>Number.isFinite(r.ended) && r.entry.job.stage!=='rejected')
   const waits=entries.flatMap(humanWaits).sort((a,b)=>a-b), clean=finished.filter(r=>r.returns===0)
@@ -1109,8 +1132,10 @@ function workspaceRow(ws,view) {
     <small>${ws.repositoryRoot?esc(ws.repositories[0].name)+' · ':''}${ws.boards.length} ${ws.boards.length===1?'board':'boards'} · ${ws.repositories.length} ${ws.repositories.length===1?'repository':'repositories'} · ${esc(workspaceUpdateLabel(ws))}</small></h2>
     <div class="ws-counts">${waiting?`<span>${waiting} need${waiting===1?'s':''} you</span>`:''}<small>${running} running</small></div>
     <div class="ws-shortcuts">
-      <a class="btn" href="${workspaceLink(ws.id)}">${actionIcon('jobs')} Jobs</a>
-      <a class="btn" href="${workspaceLink(ws.id,'boards')}">${icon('board')} Boards</a>
+      ${ws.boards.length ? `<a class="btn" href="${workspaceLink(ws.id)}">${actionIcon('jobs')} Jobs</a>
+      <a class="btn" href="${workspaceLink(ws.id,'boards')}">${icon('board')} Boards</a>` :
+      `<a class="btn primary" href="${workspaceLink(ws.id,'workspaces')}">${icon('board')} Set up a board</a>
+      <a class="btn" href="${workspaceLink(ws.id,'health')}">${actionIcon('health')} Health</a>`}
       ${workspaceRemoveButton(ws,true)}
     </div><small role="status"></small>${workspaceProblem(ws)}</section>`
 }
@@ -1676,22 +1701,29 @@ function updateStartLabel() {
   form.querySelector('[type=submit]').innerHTML=cli.value?buttonLabel('plus','Create & start'):buttonLabel('plus','Create card')
 }
 
+let discovery=0
 async function startChoices(board) {
-  const cli=$('composer').elements.tool
+  const ticket=++discovery
+  const cli=$('composer').elements.tool, help=$('composer').querySelector('[data-start-help]')
   cli.replaceChildren(new Option('Start later in CLI',''))
   cli.hidden=true
   cli.onchange=updateStartLabel
   updateStartLabel()
-  const key=cli.dataset.board=board?.id || ''
+  help.textContent=DEMO_MODE?'Demo · read only':board?'Create a card for later or start from your CLI.':'Choose a board to see how to start.'
   if(!board?.teamId || DEMO_MODE) return
+  help.textContent='Checking personal CLIs…'
   try {
     const response=await fetch('/api/agents?workspace='+encodeURIComponent(board.teamId)+'&setup=false',{cache:'no-store'})
-    if(!response.ok) return
+    if(!response.ok) throw Error()
     const {personal}=await response.json()
-    if(cli.dataset.board!==key) return
+    if(ticket!==discovery) return
     for(const id of new Set(personal.flatMap(machine=>machine.clis))) cli.add(new Option('Start with '+id,id))
     cli.hidden=cli.options.length===1
-  } catch { /* The unclaimed path still works without runner discovery. */ }
+    help.textContent=cli.hidden?'No personal CLI online. Create a card now and start it later from your CLI.':
+      'Choose a personal CLI to request a start, or create a card for later.'
+  } catch {
+    if(ticket===discovery) help.textContent='Could not check personal CLIs. Create a card for later or check Health.'
+  }
 }
 
 function offerRepositories() {
@@ -1836,7 +1868,7 @@ function initQuickAccess() {
       entries=jobs.flatMap(entry=>(entry.job.events || []).map(event=>({
         ...action(event.text,'',target(entry),eventIcon(event.text,entry.repo)), at:event.at,
         group:[jobNumber(entry.job),entry.job.title,place(entry.repo)].filter(Boolean).join(' · '),
-        job:entry.job, keywords:entry.job.id+' '+(/^(Human |Stopped by the owner|Resumed with instructions)/.test(event.text)?'decision':'execution')
+        job:entry.job, keywords:entry.job.id+' '+(/^(Human |Stopped by the owner|Resumed with instructions|Taken over\b|Repository: |Cancelled by user)/.test(event.text)?'decision':'execution')
       }))).concat(sources.filter(r=>r.configuredAt).map(r=>({
         ...action('Board configuration',place(r),()=>{location.href='/?workspace='+encodeURIComponent(r.teamId)+'#view-editor?board='+encodeURIComponent(r.workspaceId)},'board'),
         at:r.configuredAt, group:'Latest board files', keywords:'configuration'
@@ -1870,7 +1902,14 @@ function initQuickAccess() {
         if(!home()) {
           for(const link of document.querySelectorAll('#factory-rail a[data-monitor]:not([data-monitor=inbox]),#factory-rail a[data-settings],#settings-tabs [data-monitor]'))
             entries.push({...action(link.hasAttribute('data-setting')?'Settings / '+link.textContent:link.getAttribute('aria-label'),'',()=>link.click()),group:'Pages'})
-          for(const r of sources.filter(r=>r.workspaceId)) entries.push({...action(place(r),ownerName(r),()=>{
+          if(query) entries.push(...skills)
+        }
+        for(const r of sources.filter(r=>r.workspaceId && (!home() || r.teamId))) {
+          entries.push({...action(r.workspaceName || r.name,ownerName(r),()=>{
+            if(home()) {
+              location.href=workspaceLink(r.teamId,'boards')+'?board='+encodeURIComponent(r.workspaceId)
+              return
+            }
             selectedWorkspace=r.workspaceId
             selectedCardRepo=''
             $('board-search').value=''
@@ -1878,7 +1917,6 @@ function initQuickAccess() {
             location.hash='#view-boards'
             render()
           },'board'),group:'Boards'})
-          if(query) entries.push(...skills)
         }
       }
     }
@@ -1889,13 +1927,21 @@ function initQuickAccess() {
       return terms.every(t=>haystack.includes(t))
     }) : entries
     if (mode==='Activity') rows = rows.slice(0,100)
-    else if(query) rows.sort((a,b)=>score(a)-score(b))
+    else if(query && !mode) {
+      // Rank groups by their strongest match, keeping exact destinations first.
+      const groups=new Map()
+      for(const row of rows.sort((a,b)=>score(a)-score(b))) {
+        if(!groups.has(row.group)) groups.set(row.group,[])
+        groups.get(row.group).push(row)
+      }
+      rows=[...groups.values()].flat()
+    }
     input.removeAttribute('aria-activedescendant')
     list.innerHTML = rows.map((r,i)=>{
-      const group = mode==='Activity' ? !i || r.job!==rows[i-1]?.job || r.group!==rows[i-1]?.group : !query && r.group!==rows[i-1]?.group
+      const group = mode==='Activity' ? !i || r.job!==rows[i-1]?.job || r.group!==rows[i-1]?.group : r.group!==rows[i-1]?.group
       const heading = group && r.group ? '<div class="quick-group" role="presentation">'+esc(r.group)+'</div>' : ''
       const time = r.at?'<time datetime="'+esc(r.at)+'" title="'+esc(new Date(r.at).toLocaleString())+'">'+ago(r.at)+' ago</time>':''
-      const detail = [query && !mode && r.group,r.detail].filter(Boolean).join(' · ')
+      const detail = r.detail
       const symbol = Object.hasOwn(ACTION_ICON,r.symbol)?actionIcon(r.symbol):icon(r.symbol)
       return heading+'<div id="quick-'+i+'" role="option" aria-selected="false" data-at="'+i+'">'+symbol+
         '<div><strong>'+(r.job?'<span class="sr">'+esc(r.group)+' </span>':'')+esc(r.label)+'</strong>'+

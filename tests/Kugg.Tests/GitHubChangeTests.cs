@@ -119,10 +119,10 @@ public sealed class GitHubChangeTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => Merge("PASS"));
         await Assert.ThrowsAsync<InvalidOperationException>(() => Merge($"Approved: {Target} {Head}"));
         target = Head;
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Merge(decision));
+        Assert.Contains("target revision", (await Assert.ThrowsAsync<InvalidOperationException>(() => Merge(decision))).Message);
         target = Target;
         state = "blocked";
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Merge(decision));
+        Assert.Contains("mergeable_state=blocked", (await Assert.ThrowsAsync<InvalidOperationException>(() => Merge(decision))).Message);
         state = "clean";
         await Assert.ThrowsAsync<InvalidOperationException>(() => Merge(decision));
         strict = true;

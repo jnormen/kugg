@@ -424,7 +424,7 @@ public sealed class McpToolsTests : IDisposable
                     {
                         Step = "analyze", Agent = "analyst", Tool = "claude", Status = StepStatus.Done,
                         Models = ["claude-sonnet-4"], TokensReported = true,
-                        InputTokens = 1000, OutputTokens = 500, CacheReadTokens = 3000, CacheWriteTokens = 0,
+                        InputTokens = 1000, OutputTokens = 500, CacheReadTokens = 3000, CacheWriteTokens = 0, TokenDetails = new(true, true, false),
                         CostUsd = 0.25m, DurationMs = 60_000, Outcome = "OK", Started = t0, Ended = t0.AddMinutes(1),
                         WorkspaceRun = new(1, "analyze", "Analyze", null, false, "custom"),
                     },
@@ -432,7 +432,7 @@ public sealed class McpToolsTests : IDisposable
                     {
                         Step = "verify", Agent = "verifier", Tool = "copilot", Status = StepStatus.Done,
                         Models = ["gpt-5"], TokensReported = true,
-                        InputTokens = 500, OutputTokens = 200, CacheReadTokens = 500, CacheWriteTokens = 0,
+                        InputTokens = 500, OutputTokens = 200, CacheReadTokens = 500, CacheWriteTokens = 0, TokenDetails = new(true, true, false),
                         Credits = 10m, CostNote = "2 premium requests", DurationMs = 30_000, Outcome = "CHANGES",
                         Started = t1, Ended = t1.AddSeconds(30),
                         WorkspaceRun = new(2, "verify", "Verify", null, false, "custom"),

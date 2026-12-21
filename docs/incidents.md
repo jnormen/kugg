@@ -4,6 +4,14 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Provider responses could confirm comments on the wrong issue
+
+A successful HTTP response was enough to mark feedback sent. Test replies for another issue exposed the gap. Verify the returned issue and comment ID before confirming delivery. Keep uncertain receipts pending so retries cannot post twice.
+
+## Search and recovery could hide decisions
+
+A filtered search lost group headings and omitted takeovers from decisions. The last event could also be cleanup after delivery. Group search matches, classify takeover events and keep the result visible ahead of cleanup. Compare recovery attempts only within one assignment and visit.
+
 ## The editor check waited for the CLI selector to disappear
 
 The composer now offers tools reported by personal runners. The old check assumed a selector always meant a hardcoded list. The test server starts its own runner by default. Compare the options with the personal machines reported by the server, keep the default empty and verify explicit selection separately.
@@ -18,7 +26,7 @@ Adding a post-merge action to GitHub Factory broke loading of the Enterprise dem
 
 ## Mixed-model attempts could charge the first model for the entire attempt
 
-The model table grouped every run by its first observed model. Count a multi-model attempt once in a separate group when individual charges are unavailable. Exclude unsupported cache detail from measured totals.
+The model table grouped every run by its first observed model. MCP still attributed the whole charge to the first model after the dashboard fix. Both surfaces also need known cache writes to calculate a cache share. Count a multi-model attempt once in a separate group when individual charges are unavailable. Exclude unsupported cache detail from measured totals.
 
 ## Inbox was hidden and Activity repeated full card identifiers
 

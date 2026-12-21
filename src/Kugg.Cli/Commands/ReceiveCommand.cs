@@ -159,7 +159,7 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
         };
         var state = Status(card);
         var message = $"Kugg job {card.Id.Split('-')[0]} is {state}.";
-        string Report(string status) => JsonSerializer.Serialize(new { reference, message, status });
+        string Report(string status, string? commentId = null) => JsonSerializer.Serialize(new { reference, message, status, commentId });
         if (!input.Send) return Report("preview");
 
         // A crash between POST and acknowledgement must never cause a second comment.
@@ -168,7 +168,10 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
         var receipt = Path.Combine(runtime.StateDirectory, ".feedback-" + Convert.ToHexString(key));
         if (File.Exists(receipt))
         {
-            if (File.ReadAllText(receipt) == "sent") return Report("sent");
+            var saved = File.ReadAllText(receipt);
+            if (saved == "sent") return Report("sent"); // Older confirmations have no comment ID.
+            if (saved.StartsWith("sent:", StringComparison.Ordinal) && saved.Length is > 5 and <= 25 && saved[5..].All(char.IsAsciiDigit))
+                return Report("sent", saved[5..]);
             throw new InvalidDataException("Delivery is uncertain. Check the original issue. No duplicate comment was sent.");
         }
         void Reserve()
@@ -179,8 +182,8 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
                 throw new InvalidDataException("Card or source changed. Preview the current status again.");
             AtomicFile.Write(receipt, "pending", overwrite: false);
         }
-        await reader.CommentAsync(spec, repository, reference, message, input.Method, input.ClientId, secret, Reserve, token);
-        AtomicFile.Write(receipt, "sent");
-        return Report("sent");
+        var commentId = await reader.CommentAsync(spec, repository, reference, message, input.Method, input.ClientId, secret, Reserve, token);
+        AtomicFile.Write(receipt, "sent:" + commentId);
+        return Report("sent", commentId);
     }
 }

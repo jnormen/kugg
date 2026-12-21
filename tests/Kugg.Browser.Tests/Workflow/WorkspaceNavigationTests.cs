@@ -37,11 +37,19 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(search).ToBeFocusedAsync();
         await search.FillAsync("no match xyzzy");
         await Expect(page.Locator("#quick-access")).ToContainTextAsync("No matches");
+        await page.EvaluateAsync("""
+            () => {
+              const {job}=allJobs()[0]
+              job.events.push({at:new Date(now()).toISOString(),text:'Taken over by reviewer with sample-cli'})
+            }
+            """);
         await search.FillAsync("activity");
         await search.PressAsync("Enter");
         await Expect(page.Locator("#quick-title")).ToHaveTextAsync("Activity");
         await Expect(page.Locator("#quick-list time").First).ToBeVisibleAsync();
         Assert.True(await page.Locator("#quick-list").EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth"));
+        await search.FillAsync("decision reviewer");
+        await Expect(page.Locator("#quick-list")).ToContainTextAsync("Taken over by reviewer", new() { Timeout=1200 });
         await page.GetByRole(AriaRole.Button, new() { Name = "Back to search" }).ClickAsync();
         await Expect(search).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Escape");
@@ -62,6 +70,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await search.FillAsync("settings / boards");
         await Expect(page.Locator("#quick-list [aria-selected=true]")).ToContainTextAsync("Settings / Boards");
         await search.FillAsync("boards");
+        await Expect(page.Locator("#quick-list .quick-group").First).ToHaveTextAsync("Pages", new() { Timeout = 1200 });
         await search.PressAsync("Enter");
         await Expect(page).ToHaveURLAsync(new Regex("#view-boards$"));
         await Expect(page.Locator("#quick-access")).ToBeHiddenAsync();
@@ -148,6 +157,13 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await diff.Locator("[data-diff-mode=split]").ClickAsync();
         await Expect(draft).ToHaveValueAsync("Verify the change");
         await Expect(diff.Locator(".diff.split").First).ToBeVisibleAsync();
+        await diff.Locator(".dfile").First.Locator("[data-review-line]").Last.ClickAsync();
+        var second = diff.Locator("[data-line-draft]").Last;
+        await second.FillAsync("Check this separately");
+        await Expect(diff.Locator("[data-line-draft]")).ToHaveCountAsync(2);
+        await diff.Locator("[data-note-delete]").First.FocusAsync();
+        await page.Keyboard.PressAsync("n");
+        await Expect(second).ToBeFocusedAsync(new() { Timeout = 1200 });
         Assert.True(await diff.EvaluateAsync<bool>("el=>el.scrollWidth <= el.clientWidth+1"));
         Assert.True(await page.EvaluateAsync<bool>("""
             () => {
@@ -157,6 +173,53 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
               return !!host.querySelector('mark') && !!host.querySelector('.token') && !host.querySelector('img')
             }
             """));
+    }
+
+    [Fact]
+    public async Task ChangesCallOutPossibleVerificationEditsIncludingRemovedAndRenamedFiles()
+    {
+        await using var context = await browser.NewContextAsync(390);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo?example=coverage#view-jobs");
+        await page.ClickAsync("[data-tab=changes]");
+        await Expect(page.Locator("#drawer .dfile").First).ToBeVisibleAsync();
+        await page.EvaluateAsync("""
+            () => {
+              const patch = ['diff --git a/.github/workflows/build.yml b/docs/readme.md',
+                'rename from .github/workflows/build.yml','rename to docs/readme.md',
+                'diff --git a/src/OrderTests.cs b/src/OrderTests.cs','deleted file mode 100644',
+                'diff --git a/src/Contest.cs b/src/Contest.cs'].join('\n')
+              document.querySelector('#drawer .changes').outerHTML=changesHtml({files:parseDiff(patch)},'sample','scope')
+            }
+            """);
+        var affected = page.Locator("#drawer [data-verification]");
+        await Expect(affected).ToHaveCountAsync(2,new() {Timeout=1200});
+        await affected.Last.ClickAsync();
+        await Expect(page.Locator("#drawer .dfile").Nth(1).Locator(":scope > summary")).ToBeFocusedAsync();
+        await BrowserLayout.CheckAsync(page, "Verification files");
+    }
+
+    [Fact]
+    public async Task RecoveryComparesOnlyTheSameAssignmentAndVisit()
+    {
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-jobs");
+        await Expect(page.Locator(".job-row").First).ToBeVisibleAsync();
+        var comparison = await page.EvaluateAsync<string>("""
+          () => {
+            const previous={step:'alpha',workspaceRun:{stepId:'count',visit:2,workspace:'local'},tool:'sample',models:['tiny'],status:'timeout'}
+            const latest={...previous,models:['large'],status:'error'}
+            const steps=[previous,{...previous,step:'beta',models:['other']},
+              {...previous,workspaceRun:{...previous.workspaceRun,visit:1},models:['stale']},latest]
+            return interruptedNoteHtml({steps},latest)
+          }
+          """);
+        Assert.Contains("tiny", comparison);
+        Assert.Contains("large", comparison);
+        Assert.Contains("timeout", comparison);
+        Assert.DoesNotContain("stale", comparison);
+        Assert.DoesNotContain("other", comparison);
     }
 
     [Fact]
@@ -171,7 +234,11 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         Assert.True(await page.EvaluateAsync<bool>("""
             () => {
               const e={job:{stage:'custom',assignment:{leaseId:'x',expires:new Date(now()-5000)}},repo:{},live:true}
-              return inInbox(e) && !inInbox({...e,job:{...e.job,ended:new Date()}}) &&
+              const delayed={job:{stage:'custom',workflow:{notBefore:new Date(now()+300000)}},repo:{},live:true}
+              const done={job:{stage:'closed',ended:'2026-01-02',note:'Verified delivery',events:[{text:'Cleanup finished'}]},repo:{},live:false}
+              return cardStatus(delayed.job,true)[0]==='waiting' && !inInbox(delayed) &&
+                  nextAction(delayed).startsWith('Scheduled') && jobState(done).includes('Verified delivery') &&
+                  inInbox(e) && !inInbox({...e,job:{...e.job,ended:new Date()}}) &&
                   !inInbox({...e,job:{stage:'custom',assignment:{runnerId:'pending'}}}) &&
                   attentionRank({job:{stage:'needs-human'}})<attentionRank(e)
             }
@@ -195,13 +262,41 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         Assert.Contains("77 unpriced tokens", text);
         Assert.Contains("1 unmetered", text);
         var usage = await page.EvaluateAsync<string>("""
-            () => { const runs=[{models:['tiny'],tokensReported:true,inputTokens:10,cacheReadTokens:15,costUsd:0},{models:['a','b'],tokensReported:true,cacheReadTokens:99,reportedDetails:{cacheRead:false}}]
+            () => { const runs=[{models:['tiny'],tokensReported:true,inputTokens:10,cacheReadTokens:15,cacheWriteTokens:0,reportedDetails:{cacheRead:true,cacheWrite:true},costUsd:0},{models:['a','b'],tokensReported:true,cacheReadTokens:99,reportedDetails:{cacheRead:false}}]
               return spendingDetail([{repo:{},job:{steps:runs}}],runs) }
             """);
         Assert.Contains("tiny", await page.EvaluateAsync<string>("() => modelsTable([{models:['tiny']}])"));
         var grouped = await page.EvaluateAsync<string>("() => modelsTable([{tool:'custom',models:['a','b'],costUsd:1}])");
         Assert.Contains("Multiple models", grouped);
         Assert.Contains("15 cache read", usage);
+        Assert.Contains("60% of prompt tokens read from cache (1/2 attempts)", usage);
+        Assert.DoesNotContain("NaN", usage);
+        var overview = await page.EvaluateAsync<string>("""
+            () => {
+              const e=allJobs()[0]
+              const incomplete={tokensReported:true,inputTokens:10,cacheReadTokens:10,cacheWriteTokens:0,
+                reportedDetails:{cacheRead:true,cacheWrite:false}}
+              return insightsPage([{...e,job:{...e.job,steps:[incomplete]}}])
+            }
+            """);
+        Assert.Contains("Cache share unknown", overview);
+        var prices = await page.EvaluateAsync<string[]>("""
+          () => {
+            const job=allJobs().find(e=>e.job.steps?.length).job
+            const host=document.createElement('div')
+            const base={...job.steps[0],tool:'any'}
+            host.innerHTML=runsTable({...job,steps:[
+              {...base,costUsd:0,knownCostUsd:0},{...base,costUsd:null,credits:12,knownCostUsd:0.12},
+              {...base,costUsd:null,knownCostUsd:null,credits:null,estimatedCostUsd:2},
+              {...base,costUsd:null,knownCostUsd:null,credits:null,estimatedCostUsd:null,costNote:null}
+            ]},900)
+            return [...host.querySelectorAll('tr:not(.total) td:nth-last-child(2)')].map(e=>e.textContent)
+          }
+          """);
+        Assert.Contains("$0.0000 reported",prices);
+        Assert.Contains("$0.1200 calculated",prices);
+        Assert.Contains("$2.0000 estimated",prices);
+        Assert.Contains("Unknown",prices);
     }
 
     [Fact]
@@ -248,6 +343,46 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
     }
 
     [Fact]
+    public async Task HomeExplainsMissingToolsAndIgnoresSupersededDiscovery()
+    {
+        await using var context = await browser.NewContextAsync(390);
+        var page = await context.NewPageAsync();
+        await page.RouteAsync("**/api/agents?*", r => r.FulfillAsync(new() { Json = new { personal = Array.Empty<object>() } }));
+        await page.GotoAsync("/?workspace=demo-workspace#view-overview");
+        var form = page.Locator("#composer");
+        var board = form.Locator("[name=board]");
+        await Expect(board).ToBeEnabledAsync();
+        if (await board.InputValueAsync() == "")
+            await board.SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        var hint = form.Locator("[data-start-help]");
+        await Expect(hint).ToContainTextAsync("No personal CLI", new() { Timeout = 1500 });
+        await Expect(form.Locator("[type=submit]")).ToBeEnabledAsync();
+        await BrowserLayout.CheckAsync(page, "Manual takeover");
+        var actual = await page.EvaluateAsync<string[]>("""
+          async () => {
+            const original=window.fetch, source={id:'a',teamId:'same'}
+            try {
+              let finish
+              window.fetch=()=>new Promise(resolve=>finish=resolve)
+              const stale=startChoices(source), late=finish
+              const latest=startChoices(source)
+              finish(Response.json({personal:[{clis:['current']}]}))
+              await latest
+              late(Response.json({personal:[{clis:['old']}]}))
+              await stale
+              return [...document.querySelector('#composer').elements.tool.options].map(o=>o.value)
+            } finally {window.fetch=original}
+          }
+          """);
+        Assert.Equal(["", "current"], actual);
+        await page.UnrouteAsync("**/api/agents?*");
+        await page.RouteAsync("**/api/agents?*", r => r.FulfillAsync(new() { Status = 403 }));
+        await page.EvaluateAsync("() => startChoices({id:'a',teamId:'same'})");
+        await Expect(hint).ToContainTextAsync("Could not check");
+        await Expect(form.Locator("[name=tool]")).ToBeHiddenAsync();
+    }
+
+    [Fact]
     public async Task HealthComparesStartsByToolWithoutAssumingCacheHits()
     {
         await using var context = await browser.NewContextAsync(390);
@@ -260,7 +395,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
             sample.steps = [
               {tool:'tool',firstActivityMs:1},{tool:'sample-cli',firstActivityMs:2800},
               {tool:'another-cli',firstActivityMs:77777},{tool:'sample-cli',firstActivityMs:200},
-              {tool:'sample-cli',firstActivityMs:-1},{tool:'sample-cli'}]
+              {tool:'sample-cli',firstActivityMs:-1},{tool:'sample-cli',started:'2026-01-02',connectionFailed:true,requestedModel:'test-model',modelSource:'member'} ]
             document.querySelector('#monitor-body').replaceChildren()
             FactoryRunners.render(true)
             return [...document.querySelectorAll('.factory-health article')].find(x=>x.textContent.includes('sample-cli')).textContent
@@ -269,6 +404,9 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         Assert.Contains("2800 ms", report);
         Assert.Contains("200 ms", report);
         Assert.DoesNotContain("77777", report);
+        Assert.Contains("Latest attempt failed to connect", report);
+        Assert.Contains("Requested test-model", report);
+        Assert.Contains("member", report);
         await BrowserLayout.CheckAsync(page, "Health timings");
     }
 
@@ -282,10 +420,33 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         Assert.True(await page.EvaluateAsync<bool>("""
             () => {
               const old=new Date(now()-100*86400000).toISOString()
+              localStorage.setItem(historyKey(),'90')
+              const entry=allJobs().find(e=>e.job.ended)
+              const html=jobsPage([{...entry,job:{...entry.job,stage:'done',ended:old,title:'An old result'}}])
+              const stored=document.createElement('div')
+              stored.innerHTML=html
+              if(!stored.querySelector('[data-archive]')?.textContent.includes('An old result')) return false
               return archived({ended:old,stage:'done'},90) && !archived({ended:old,stage:'failed'},90)
                 && !archived({stage:'count',created:old},90) && !archived({ended:old,stage:'done'},0)
             }
             """));
+    }
+
+    [Fact]
+    public async Task EmptyWorkspaceOffersBoardSetupAndExecutionChecks()
+    {
+        await using var context = await browser.NewContextAsync(390);
+        var page = await context.NewPageAsync();
+        await page.RouteAsync("**/api/workspaces", r => r.FulfillAsync(new() { Json = new[] {
+            new {id="empty-space",name="Empty space",boards=Array.Empty<string>(),repositories=Array.Empty<string>()}
+        } }));
+        await page.GotoAsync("/");
+        var row = page.Locator("[data-workspace=empty-space]");
+        await Expect(row).ToBeVisibleAsync();
+        await Expect(row.Locator("a[href$='#view-workspaces']")).ToContainTextAsync("Set up",new() { Timeout=1200 });
+        await Expect(row.Locator("a[href$='#view-health']")).ToHaveAttributeAsync("href","/?workspace=empty-space#view-health");
+        await Expect(row.Locator(".ws-remove")).ToBeVisibleAsync();
+        await BrowserLayout.CheckAsync(page,"First board");
     }
 
     [Fact]
@@ -309,6 +470,16 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await page.Keyboard.PressAsync("Escape");
         await page.Keyboard.PressAsync("Meta+k");
         await Expect(page.Locator("#quick-list")).ToContainTextAsync("Activity");
+        var board = await page.EvaluateAsync<string[]>("""
+            () => {const b=data.repos.find(r=>r.workspaceId && r.teamId)
+              return [b.workspaceName,b.workspaceId,b.teamId]}
+            """);
+        var query=page.Locator("#quick-query");
+        await query.FillAsync(board[0]);
+        await Expect(page.Locator("#quick-list .quick-group")).ToContainTextAsync(["Boards"], new() {Timeout=1200});
+        await query.PressAsync("Enter");
+        await Expect(page).ToHaveURLAsync(new Regex("workspace="+Regex.Escape(board[2])+"#view-boards"),new() { Timeout=2500 });
+        await Expect(page.Locator("#workspace")).ToHaveValueAsync(board[1]);
     }
 
     [Fact]

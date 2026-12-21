@@ -502,12 +502,13 @@ const usdOf = s => s.knownCostUsd ?? s.costUsd ?? null
 const modelOf = s => s.models?.[0] || (s.requestedModel ? s.requestedModel+' (requested)' : 'Unknown')
 const tokensOf = s => s.tokensReported ? s.usage?.tokens ?? ['inputTokens','cacheReadTokens','cacheWriteTokens','outputTokens'].reduce((sum,k)=>sum+Number(s[k]||0),0) : null
 const detailKnown = (s,key) => (s.reportedDetails ?? s.tokenDetails)?.[key] !== false
+const knownPriceSource = run => run.costUsd==null && run.credits!=null?'calculated':'reported'
 function spendBreakdown(runs) {
   const values = new Map()
   const add = (name,value) => values.set(name,(values.get(name) || 0)+value)
   for (const run of runs.filter(r=>!isToolRun(r))) {
     const usd = usdOf(run)
-    if (usd != null) add(run.costUsd==null && run.credits!=null?'calculated':'reported',usd)
+    if (usd != null) add(knownPriceSource(run),usd)
     else if (run.estimatedCostUsd!=null) add('estimated',run.estimatedCostUsd)
     else if (tokensOf(run)!=null) add('unpriced tokens',tokensOf(run))
     else add('unmetered',1)
@@ -843,6 +844,11 @@ function runnerWaitText(job) {
 
 // The state word on a card, and the tone its dot and border take.
 const contactLost = job => working(job) && now() >= FactoryRunners.contactDeadline(job.assignment)
+function scheduled(job,live) {
+  const start=job.workflow?.notBefore
+  if(live && working(job) && !job.assignment?.leaseId && start && ms(start)>now())
+    return 'Scheduled for '+new Date(start).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
+}
 function nextAction({job,repo,live}) {
   if(job.stage==='failed') return 'Check the failure before resuming'
   if(job.ended) return 'Finished'
@@ -852,6 +858,8 @@ function nextAction({job,repo,live}) {
   if(awaitingCli(job)) return 'Start in your CLI'
   if(contactLost(job)) return 'Runner contact lost. Check the runner before retrying'
   if(!live || job.stage==='stopped') return 'Check saved work before resuming'
+  const delayed=scheduled(job,live)
+  if(delayed) return delayed
   if(waitingForRunner(job)) return 'Waiting for an eligible runner'
   if(nowState(job,repo,live)?.hung) return 'Check the inactive agent'
   return 'Waiting for the step result'
@@ -861,7 +869,7 @@ function jobState(entry) {
   const last=job.events?.at(-1), contact=job.assignment?.lastContact
   const lines=[
     ['Status',cardStatus(job,live)[0]],
-    [job.ended?'Result':'Latest',current?.question || current?.what || last?.text || job.note || 'Unknown'],
+    [job.ended?'Result':'Latest',(job.ended && job.note) || current?.question || current?.what || last?.text || job.note || 'Unknown'],
     ['Reported phases',job.steps?.at(-1)?.phases?.join(' → ')],
     ['Last contact',contact && ago(contact)+' ago'],
     ['Next',nextAction(entry)]
@@ -877,7 +885,7 @@ function cardStatus(job, live) {
   if (awaitingCli(job)) return ['waiting for CLI', 'warn']
   if (job.stage === 'stopped' || (working(job) && !live)) return ['stopped', 'warn']
   if (needsYou({ job, live })) return ['needs you', 'warn']
-  if (waitingForRunner(job)) return ['waiting', 'run']
+  if (scheduled(job,live) || waitingForRunner(job)) return ['waiting', 'run']
   return ['running', 'run']
 }
 
@@ -988,6 +996,8 @@ function nowState(job, repo, live) {
       what: (last.recent || []).at(-1) || (isToolRun(last) ? 'running a tool, no model' : 'starting…'),
       hung: live && runs.find(s => !isToolRun(s) && (now() - ms(s.lastEventAt || s.started)) / 1000 > (repo.stallWarningSeconds || 300)) }
   }
+  const delayed=scheduled(job,live)
+  if (delayed) return {question:delayed}
   if (waitingForRunner(job) && live) return { question: runnerWaitText(job) }
   const question = ['needs-human', 'failed'].includes(job.stage) ? (job.note || '').replace(/[*#`]/g, '').split('\n').find(line => line.trim()) : ''
   return question ? { question } : null
@@ -2103,9 +2113,10 @@ function runsTable(job, width, files = [], repo = null) {
   const na = s => isToolRun(s) ? '<td class="na" colspan="5">a tool: runs without a model</td>'
     : '<td class="na" colspan="4">Tokens unavailable</td><td>'+esc(s.turns ?? '—')+'</td>'
   const time = (s) => s.durationMs != null ? `${Math.round(s.durationMs / 1000)}s` : s.status === 'running' ? since(s.started) : '—'
-  const cost = s => usdOf(s) != null ? '$'+usdOf(s).toFixed(4)
-    : s.estimatedCostUsd != null ? 'Est. $'+Number(s.estimatedCostUsd).toFixed(4)
-    : s.costNote && !isToolRun(s) ? esc(s.costNote) : '—'
+  const cost = s => isToolRun(s) ? '—'
+    : usdOf(s) != null ? '$'+usdOf(s).toFixed(4)+' '+knownPriceSource(s)
+    : s.estimatedCostUsd != null ? '$'+Number(s.estimatedCostUsd).toFixed(4)+' estimated'
+    : s.costNote ? esc(s.costNote) : 'Unknown'
   const detail = (s,k,field) => detailKnown(s,k) ? n(s[field]) : '—'
   const rows = steps.map((s) => `<tr${stoppedByOwner(job, s) ? ' class="by-owner"' : ''}><td><span class="st ${esc(s.status)}"></span>${esc(s.step)}${
       stoppedByOwner(job, s) ? `<span class="run-stopped" title="You stopped this run">${icon('stopped')}Stopped manually</span>` : ''}${
@@ -2115,13 +2126,14 @@ function runsTable(job, width, files = [], repo = null) {
     <td>${cost(s)}</td><td>${time(s)}</td></tr>`).join('')
   const reported = steps.filter((s) => s.tokensReported)
   const sum = (k) => reported.reduce((t, s) => t + Number(s[k] || 0), 0)
-  const usd = money(steps)
   const agents = steps.filter(s=>!isToolRun(s))
+  const usd = money(agents)
+  const partial=agents.some(s=>usdOf(s)==null)
   const totalOf = (field,key) => reported.length && reported.every(s=>!key || detailKnown(s,key)) ? n(sum(field)) : '—'
   const totalMs = steps.reduce((t, s) => t + Number(s.durationMs || 0), 0)
   const total = `<tr class="total"><td>Total</td><td>${steps.length} runs</td><td>${totalOf('inputTokens')}</td><td>${totalOf('outputTokens')}</td>
     <td>${totalOf('cacheReadTokens', 'cacheRead')} / ${totalOf('cacheWriteTokens', 'cacheWrite')}</td><td>${totalOf('thinkingTokens', 'reasoning')}</td><td>${agents.length && agents.every(s=>s.turns!=null) ? agents.reduce((t,s)=>t+s.turns,0) : '—'}</td>
-    <td>${usd === null ? '—' : `$${usd.toFixed(4)}`}</td><td>${steps.every(s=>s.durationMs!=null) ? Math.round(totalMs / 1000)+'s' : '—'}</td></tr>`
+    <td>${usd === null ? '—' : `$${usd.toFixed(4)}${partial?' + unknown':''}`}</td><td>${steps.every(s=>s.durationMs!=null) ? Math.round(totalMs / 1000)+'s' : '—'}</td></tr>`
   const live = steps.filter((s) => s.status === 'running' && (s.recent || []).length)
   return `${waitBanner}${tiles(job, points)}${journeyHtml(job, points, width, files, repo)}<h4 class="runs-h">Every agent and tool run ${handbookHelp('metrics')}</h4><table class="runs"><thead><tr><th>Step</th><th>Model</th><th>In</th><th>Out</th><th>Cache read / write</th><th>Thinking</th><th>Turns</th><th>Cost</th><th>Time</th></tr></thead>
     <tbody>${rows}${total}</tbody></table>
@@ -2240,7 +2252,13 @@ function interruptedNoteHtml(job, run) {
   const recent = run?.recent?.length
     ? `<details class="cv-recent"><summary>Recent activity (${run.recent.length})</summary><ol>${run.recent.map(r => `<li>${esc(r)}</li>`).join('')}</ol></details>`
     : ''
-  return text + actions + recent
+  const visit=run?.workspaceRun
+  const previous=visit && job.steps.slice(0,job.steps.indexOf(run)).findLast(s=>
+    s.step===run.step && s.workspaceRun?.visit===visit.visit &&
+    s.workspaceRun?.stepId===visit.stepId && s.workspaceRun?.workspace===visit.workspace)
+  const attempt=s=>esc([s.tool,modelOf(s),s.status,s.outcome].filter(Boolean).join(' · '))
+  const comparison=previous?'<p class="note">Previous attempt · '+attempt(previous)+'<br>Latest attempt · '+attempt(run)+'</p>':''
+  return text + comparison + actions + recent
 }
 // Point the form at the question the card waits with now. What the owner wrote stays as long as it
 // is the same question; a new question starts with an empty form.
