@@ -14,14 +14,6 @@
 .hn-model { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 10px; border: 1px solid var(--line-strong); border-radius: 999px; font: .75rem/1.4 var(--mono); }
 .hn-model:first-child { font-family: inherit; font-weight: 600; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .hn-model.seen { border-style: dashed; color: var(--muted); }
-.hn-model button { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: -6px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
-.hn-model button:hover, .hn-model button:focus-visible { background: var(--stop-soft); color: var(--stop); }
-.hn-model button .i { width: 12px; height: 12px; }
-.hn-add { display: flex; gap: 8px; }
-.hn-add input::placeholder { color: var(--muted); }
-.hn-add input { flex: 1; min-width: 0; min-height: 32px; padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--sunken); color: var(--text); font: inherit; font-size: .8125rem; }
-.hn-error { margin: 0; color: var(--stop); font-size: .75rem; }
-.hn-error:empty { display: none; }
 .hn-available h2 { margin: 0 0 10px; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .hn-available ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .hn-available li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px dashed var(--line-strong); border-radius: 12px; }

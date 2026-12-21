@@ -1,13 +1,13 @@
 'use strict'
 
 // The agent CLIs this server works with, the same in every workspace: where each runs, how its latest
-// run went and which models jobs and steps may choose. Sign-in stays with each CLI.
+// run went and which models it offers. Boards choose a model per step. Sign-in stays with each CLI.
 const FactoryHarnesses = (() => {
   const MARK = {claude:'Cl', codex:'Cx', copilot:'Co'}
   const DEMO = {harnesses:[
-    {id:'claude', label:'Claude Code', added:true, models:['automatic','fable','opus','sonnet','haiku'], own:[]},
-    {id:'codex', label:'Codex', added:true, models:['automatic','gpt-6.2-sol'], own:['gpt-6.2-sol']},
-    {id:'copilot', label:'GitHub Copilot', added:false, models:['automatic'], own:[]}]}
+    {id:'claude', label:'Claude Code', added:true, models:['automatic','fable','opus','sonnet','haiku']},
+    {id:'codex', label:'Codex', added:true, models:['automatic']},
+    {id:'copilot', label:'GitHub Copilot', added:false, models:['automatic']}]}
   const DEMO_RUNNERS = {runners:[{name:'This computer', online:true, clis:['claude','codex']}]}
   let settings = null, status = null, failure = '', generation = 0, catalog = null
 
@@ -31,17 +31,9 @@ const FactoryHarnesses = (() => {
     settings = await request('/api/harnesses/' + action, body)
   }
 
-  function demoChange(action, {harness, model}) {
+  function demoChange(action, {harness}) {
     const next = structuredClone(settings)
-    const h = next.harnesses.find(x => x.id === harness)
-    if (action === 'add') h.added = true
-    if (action === 'remove') h.added = false
-    if (action === 'add-model') {
-      if (!/^[A-Za-z0-9][A-Za-z0-9._:\/-]*$/.test(model)) throw Error('Use a model name without spaces, for example gpt-5.5.')
-      if (h.models.includes(model)) throw Error(h.label + ' already offers ' + model + '.')
-      h.own.push(model); h.models.push(model)
-    }
-    if (action === 'remove-model') { h.own = h.own.filter(m => m !== model); h.models = h.models.filter(m => m !== model) }
+    next.harnesses.find(x => x.id === harness).added = action === 'add'
     return next
   }
 
@@ -60,12 +52,10 @@ const FactoryHarnesses = (() => {
 
   function modelChips(h) {
     const seen = [...new Set(runs(h.id).flatMap(s => s.models || []))].filter(m => !h.models.includes(m))
-    const fixed = m => '<li class="hn-model">' + esc(m === 'automatic' ? 'Automatic' : m) + '</li>'
-    const own = m => '<li class="hn-model own">' + esc(m) + '<button type="button" data-hn-drop="' + esc(m) +
-      '" aria-label="Remove ' + esc(m) + ' from ' + esc(h.label) + '" title="Remove">' + actionIcon('close') + '</button></li>'
+    const offered = m => '<li class="hn-model">' + esc(m === 'automatic' ? 'Automatic' : m) + '</li>'
     const used = m => '<li class="hn-model seen" title="Reported by a run">' + esc(m) + '</li>'
     return '<ul class="hn-models" aria-label="Models for ' + esc(h.label) + '">' +
-      h.models.filter(m => !h.own.includes(m)).map(fixed).join('') + h.own.map(own).join('') + seen.map(used).join('') + '</ul>'
+      h.models.map(offered).join('') + seen.map(used).join('') + '</ul>'
   }
 
   function card(h) {
@@ -75,10 +65,6 @@ const FactoryHarnesses = (() => {
       '<div><h2 id="hn-' + esc(h.id) + '">' + esc(h.label) + '</h2><p class="hn-status"><span class="health-dot ' + tone + '" aria-hidden="true"></span>' + esc(text) + '</p></div></header>' +
       '<dl><dt>Sign-in</dt><dd>The CLI’s own login on each runner</dd></dl>' +
       '<h3>Models</h3>' + modelChips(h) +
-      '<form class="hn-add" data-hn-model><label class="sr" for="hn-model-' + esc(h.id) + '">Model name for ' + esc(h.label) + '</label>' +
-      '<input id="hn-model-' + esc(h.id) + '" name="model" autocomplete="off" spellcheck="false" placeholder="Add a model, e.g. ' + (h.id === 'claude' ? 'claude-opus-5-5' : 'gpt-5.5') + '">' +
-      '<button class="btn" type="submit">' + buttonLabel('plus', 'Add') + '</button></form>' +
-      '<p class="hn-error" role="alert"></p>' +
       '<footer><button type="button" class="btn quiet hn-remove" data-hn-remove>' + buttonLabel('trash', 'Remove') + '</button></footer></article>'
   }
 
@@ -124,22 +110,6 @@ const FactoryHarnesses = (() => {
     const button = event.target.closest('button')
     if (button?.matches('[data-hn-remove]')) confirmRemove(h)
     if (button?.matches('[data-hn-add]')) once(button, async () => { await change('add', {harness:h.id}); paint() })
-    if (button?.matches('[data-hn-drop]')) once(button, async () => { await change('remove-model', {harness:h.id, model:button.dataset.hnDrop}); paint() })
-  })
-
-  document.addEventListener('submit', event => {
-    const form = event.target.closest('#monitor-body form[data-hn-model]')
-    if (!form) return
-    event.preventDefault()
-    const id = form.closest('[data-harness]').dataset.harness, model = form.elements.model.value.trim()
-    const error = form.closest('[data-harness]').querySelector('.hn-error')
-    once(form.querySelector('[type=submit]'), async () => {
-      try {
-        await change('add-model', {harness:id, model})
-        paint()
-        $('hn-model-' + id)?.focus()
-      } catch (e) { error.textContent = e.message }
-    })
   })
 
   async function render() {

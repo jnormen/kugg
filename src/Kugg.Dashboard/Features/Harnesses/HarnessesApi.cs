@@ -12,7 +12,7 @@ internal sealed class HarnessesApi(DashboardContext context, string file)
 {
     private static readonly Lock Gate = new();
 
-    private sealed record Request(string Harness, string? Model = null);
+    private sealed record Request(string Harness);
 
     internal (int, string, byte[]) List()
     {
@@ -38,8 +38,6 @@ internal sealed class HarnessesApi(DashboardContext context, string file)
                 {
                     "add" => settings.Add(input.Harness),
                     "remove" => settings.Remove(input.Harness),
-                    "add-model" => settings.AddModel(input.Harness, input.Model ?? ""),
-                    "remove-model" => settings.RemoveModel(input.Harness, input.Model ?? ""),
                     _ => throw new InvalidDataException("Unknown harness action."),
                 };
                 next.Save(file);
@@ -55,7 +53,7 @@ internal sealed class HarnessesApi(DashboardContext context, string file)
         harnesses = AgentCli.Supported.Select(id => new
         {
             id, label = AgentCli.Label(id), added = settings.Added.Contains(id),
-            models = settings.ModelsOf(id), own = settings.OwnModels(id),
+            models = HarnessSettings.ModelsOf(id),
         }),
     };
 }

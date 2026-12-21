@@ -65,61 +65,33 @@ public sealed class HarnessSettingsTests : IDisposable
         Assert.Throws<InvalidDataException>(act);
     }
 
-    [Fact]
-    public void ModelsOf_StartsWithAutomaticThenTheAdapterAndOwnModels_When_AModelWasAdded()
-    {
-        // Arrange
-        var sut = HarnessSettings.Load(File).AddModel("codex", "gpt-6.2-sol");
-
-        // Act
-        var models = sut.ModelsOf("codex");
-
-        // Assert
-        Assert.Equal("automatic", models[0]);
-        Assert.Contains("gpt-6.2-sol", models);
-        Assert.Equal(["gpt-6.2-sol"], sut.OwnModels("codex"));
-    }
-
-    [Fact]
-    public void AddModel_KeepsOneEntry_When_TheModelIsAddedTwice()
-    {
-        // Arrange
-        var sut = HarnessSettings.Load(File).AddModel("claude", "claude-opus-5-5");
-
-        // Act
-        var twice = sut.AddModel("claude", "claude-opus-5-5");
-
-        // Assert
-        Assert.Equal(["claude-opus-5-5"], twice.OwnModels("claude"));
-    }
-
     [Theory]
-    [InlineData("two words")]
-    [InlineData("automatic")]
-    [InlineData("opus")]
-    public void AddModel_Throws_When_TheNameIsInvalidOrAlreadyOffered(string model)
+    [InlineData("claude", new[] { "automatic", "fable", "opus", "sonnet", "haiku" })]
+    [InlineData("codex", new[] { "automatic" })]
+    public void ModelsOf_StartsWithAutomaticThenTheAdapterModels_When_AskedForAHarness(string harness, string[] expected)
     {
         // Arrange
+        var sut = HarnessSettings.ModelsOf;
+
+        // Act
+        var models = sut(harness);
+
+        // Assert
+        Assert.Equal(expected, models);
+    }
+
+    [Fact]
+    public void Load_IgnoresModelsSavedByAnEarlierVersion_When_TheFileHasThem()
+    {
+        // Arrange
+        System.IO.File.WriteAllText(File, """{"added":["claude"],"models":{"codex":["gpt-6.2-sol"]}}""");
+
+        // Act
         var sut = HarnessSettings.Load(File);
 
-        // Act
-        var act = () => sut.AddModel("claude", model);
-
         // Assert
-        Assert.Throws<InvalidDataException>(act);
-    }
-
-    [Fact]
-    public void RemoveModel_DropsOnlyThatModel_When_SeveralWereAdded()
-    {
-        // Arrange
-        var sut = HarnessSettings.Load(File).AddModel("copilot", "gpt-5.5").AddModel("copilot", "claude-sonnet-5.5");
-
-        // Act
-        var removed = sut.RemoveModel("copilot", "gpt-5.5");
-
-        // Assert
-        Assert.Equal(["claude-sonnet-5.5"], removed.OwnModels("copilot"));
+        Assert.Equal(["claude"], sut.Added);
+        Assert.Equal(["automatic"], HarnessSettings.ModelsOf("codex"));
     }
 
     [Fact]
