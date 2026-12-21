@@ -155,9 +155,9 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
         await CheckTopicSizeAsync(page, "read-metrics");
         await page.Locator("article details").EvaluateAllAsync("items => items.forEach(item => item.open = true)");
         await BrowserLayout.CheckAsync(page, "read metrics", allSizes: true);
-        await page.Locator("article a[href*='/inspect-context-on-a-card']").ClickAsync();
-        await Expect(page.Locator("#inspect-context-on-a-card")).ToBeVisibleAsync();
-        Assert.EndsWith("/guide/wiki/inspect-context-on-a-card?scope=demo-workspace", page.Url);
+        await page.Locator("article a[href*='/inspect-files-on-a-card']").ClickAsync();
+        await Expect(page.Locator("#inspect-files-on-a-card")).ToBeVisibleAsync();
+        Assert.EndsWith("/guide/wiki/inspect-files-on-a-card?scope=demo-workspace", page.Url);
     }
 
     [Fact]

@@ -1,14 +1,17 @@
-<p class="lead">Start in <strong>Insights → Overview</strong>. Five measures show how the flow is doing. Select a card in <strong>Cards</strong> to find the cause.</p>
-<h2>The five flow measures</h2>
+<p class="lead">Start in <strong>Insights → Overview</strong>. Eight measures show how the flow is doing, each with its change against the previous period. Select a card in <strong>Cards</strong> to find the cause.</p>
+<figure><a href="/guide/screenshots/insights-overview.png"><img loading="lazy" src="/guide/screenshots/insights-overview.png" width="993" height="379" alt="Demo Insights Overview with the Delivery and Quality measures"></a></figure>
+<h2>The eight measures</h2>
 <ul>
-<li><strong>Delivered</strong> counts closed cards that finished done, with their share of all closed cards and a line of deliveries per day.</li>
+<li><strong>Deliveries per week</strong> counts closed cards that finished done, with the merged pull requests and a line of deliveries per day.</li>
 <li><strong>Lead time</strong> is the median from creation to closure. It includes rejected and cancelled cards.</li>
 <li><strong>First-pass yield</strong> is the share of finished cards that never went back to an earlier step. A planned loop lowers it.</li>
 <li><strong>Wait for you</strong> is the median time from a question to your answer.</li>
 <li><strong>Cost per delivery</strong> divides the reported cost of every closed card, waste included, by the cards delivered. It stays blank while a closed card has an unpriced agent attempt.</li>
+<li><strong>Change failure rate</strong> is the share of followed-up deliveries with a confirmed miss. Record follow-ups in Evaluations; without them it stays blank.</li>
+<li><strong>Rework</strong> is change requests per card, and <strong>Bugs fixed</strong> counts bug cards delivered.</li>
 </ul>
 <p class="note">Read the sample size first. A single card can explain a number but cannot establish a trend. <strong>Cards created</strong> selects cards by creation date, so a card that started last month and finished today belongs to last month.</p>
-<p><strong>Where agents spent time</strong> adds each run and ranks the top five steps. Two agents working together for five minutes add ten minutes there. Start with the step at the top when lead time grows.</p>
+<p><strong>Where agents spent time</strong> adds each run and ranks the top five steps. Two agents working together for five minutes add ten minutes there. Start with the step at the top when lead time grows. <strong>Wasted spend</strong> lists what cancelled and rejected cards cost.</p>
 
 <h2>Find the cause</h2>
 <details><summary>Cards · Why did one card take longer?</summary>
@@ -31,6 +34,7 @@
 <p>In the first row below, 12,000 + 2,800 + 400,000 + 30,000 gives 444,800 tokens. Five such runs give roughly 2.2M. Reused input still counts. Use reported prices to compare bills. A tool without a model contributes time.</p>
 <figure><a href="/guide/screenshots/card-runs.png"><img loading="lazy" src="/guide/screenshots/card-runs.png" width="1060" height="1370" alt="Demo Runs and cost showing 11 runs across eight visits and five agents reporting tokens"></a></figure></details>
 
-<details><summary>Runs &amp; cost → files · Which files did a run use?</summary>
-<p>Select <strong>files</strong> beside a run. <strong>In prompt</strong> lists the instructions and skills included at launch. <strong>Read</strong>, <strong>Written</strong> and <strong>Searched</strong> list observed paths, with a count for repeats. A read request shows an attempt to open a path, not that the model applied it. Check <strong>Changes</strong> for the actual diff. Opaque shell calls and truncated logs can hide activity, so a missing path does not prove the file was unused.</p>
-<p>To cut repeated reads, try one change, such as naming the entry point in a skill. Compare similar jobs before and after with tokens per verified delivery, first pass yield and rework.</p></details>
+<details><summary>Files · Which files did the card use, and when?</summary>
+<p>Open the card’s <strong>Files</strong> tab. Each row is a file, each dot one use on a shared time axis: in the prompt at launch, read, changed or searched. A red ring marks a read of a file the run had already read before changing anything. Choose a run to zoom in, and hover a dot for its time and member. <a href="/guide/wiki/inspect-files-on-a-card">How the trace is recorded</a>. A read request shows an attempt to open a path, not that the model applied it. Check <strong>Changes</strong> for the actual diff. Opaque shell calls and truncated logs can hide activity, so a missing path does not prove the file was unused.</p>
+<figure><a href="/guide/screenshots/card-files.png"><img loading="lazy" src="/guide/screenshots/card-files.png" width="784" height="341" alt="Demo card Files trace with seven files used across five runs"></a></figure>
+<p>To cut red rings, try one change, such as naming the entry point in a skill. Compare similar jobs before and after with tokens per verified delivery, first pass yield and rework.</p></details>

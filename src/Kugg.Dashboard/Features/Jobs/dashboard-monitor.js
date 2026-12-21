@@ -452,9 +452,10 @@ function renderMonitor(jobs) {
     FactoryRunners.control($('monitor-controls'))
     showComposer(jobs.length > 0)
   }
-  const since=insightsPeriod==='all'?-Infinity:now()-Number(insightsPeriod)*86400000
+  const length=Number(insightsPeriod)*86400000, since=insightsPeriod==='all'?-Infinity:now()-length
+  const created=(from,to)=>jobs.filter(e=>{const at=Date.parse(e.job.created);return at>=from && at<to})
   if(monitorView==='overview') offerBoards()
-  const html=dailyView()?dailyPage(jobs):monitorView==='jobs'?jobsPage(jobs):insightsPage(jobs.filter(e=>Date.parse(e.job.created)>=since))
+  const html=dailyView()?dailyPage(jobs):monitorView==='jobs'?jobsPage(jobs):insightsPage(created(since,Infinity),insightsPeriod==='all'?null:created(since-length,since))
   const host=$('monitor-body')
   if(shown.get(host)===html) return
   const focused=host.contains(document.activeElement)?document.activeElement:null
@@ -596,7 +597,7 @@ function spendingDetail(entries,runs) {
   return '<section class="panel"><div class="panel-head"><h2>Usage by board and repository</h2>'+simulate+'</div><div class="usage-details">'+
     '<p>'+runs.length+' agent attempts · '+count('reported turns',r=>r.turns)+' · '+count('observed tool calls',r=>r.context?.activity?.calls)+'</p>'+
     '<p>'+count('tokens',tokensOf)+' · '+count('cache read tokens',r=>r.tokensReported && detailKnown(r,'cacheRead')?r.cacheReadTokens:null)+' · '+share+'</p>'+
-    breakdown(groups).join('')+(interruptions.length?'<p>Interrupted attempts (included above) · '+esc(spendBreakdown(interruptions))+'</p>':'')+'<p class="note">Estimates are excluded from known cost. Usage alone does not establish a subscription price or infrastructure charge.</p></div></section>'
+    breakdown(groups).join('')+(interruptions.length?'<p>Interrupted attempts (included above) · '+esc(spendBreakdown(interruptions))+'</p>':'')+'</div></section>'
 }
 
 const historyKey=()=> 'factory.history.'+(activeWorkspace || 'demo')
@@ -777,52 +778,72 @@ function sparkline(values) {
   const line=values.map((v,i)=>(i*step).toFixed(1)+','+(31-28*v/top).toFixed(1)).join(' ')
   return '<svg class="metric-spark" viewBox="0 0 120 34" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,34 '+line+' 120,34" fill="currentColor" opacity=".14"/><polyline points="'+line+'" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>'
 }
-const tile=(label,value,note,values)=>'<div class="metric"><span>'+label+'</span><div class="metric-top"><strong>'+value+'</strong>'+(values?sparkline(values):'')+'</div><small class="metric-note">'+note+'</small></div>'
+const tile=(label,value,note,values,change='')=>'<div class="metric"><span>'+label+'</span><div class="metric-top"><strong>'+value+change+'</strong>'+(values?sparkline(values):'')+'</div><small class="metric-note">'+note+'</small></div>'
 
 function insightTabs(){
   return '<div class="d-tabs insights-tabs" role="tablist" aria-label="Insights">'+INSIGHT_TABS.map(([id,label])=>'<button type="button" class="d-tab" role="tab" data-insights-tab="'+id+'" aria-selected="'+(insightsTab===id)+'"'
     +(insightsTab===id?'':' tabindex="-1"')+'>'+label+'</button>').join('')+'</div>'
 }
 
-function insightsPage(entries) {
-  const rows=entries.map(entry=>{
+const delivered=r=>Number.isFinite(r.ended) && cardStatus(r.entry.job,r.entry.live)[0]==='done'
+const wasted=job=>job.decision==='cancelled' || job.stage==='rejected'
+function cardRows(entries) {
+  return entries.map(entry=>{
     const {job}=entry, events=job.events||[], ended=Date.parse(job.ended), start=Date.parse(job.created)
     const elapsed=(ended||now())-start, active=activeMillis(entry)
     const changes=entry.quality?.changes ?? events.filter(e=>e.outcome==='CHANGES' || e.text.startsWith('Human requested changes:')).length
     return {entry,ended,elapsed,active,changes,returns:stepReturns(job)}
   }).sort((a,b)=>b.elapsed-a.elapsed)
-  const tabs=insightTabs()
-  if(!loaded) return tabs+'<div aria-busy="true" aria-label="Loading insights">'+skeletonTiles()+'</div>'
-  if(!rows.length) return tabs+'<p class="lane-empty">No cards match this repository, board and creation period.</p>'
-  if(insightsTab==='evaluations') return tabs+Evaluations.insights(entries)
-  const days=chartDays(), runs=entries.flatMap(e=>e.job.steps||[]), agentRuns=runs.filter(s=>!isToolRun(s))
-  const closed=rows.filter(r=>Number.isFinite(r.ended)).map(r=>r.elapsed).sort((a,b)=>a-b)
-  const timed=rows.filter(r=>r.active!==null), cost=money(runs)
-  const delivered=rows.filter(r=>Number.isFinite(r.ended) && cardStatus(r.entry.job,r.entry.live)[0]==='done').length
-  const reported=runs.filter(s=>s.tokensReported), count=key=>reported.reduce((sum,s)=>sum+Number(s[key]||0),0)
-  const read=count('cacheReadTokens'), prompt=count('inputTokens')+read+count('cacheWriteTokens'), tokens=prompt+count('outputTokens')
-  const cache=cacheShare(agentRuns)
-  // What a finished card really costs: the cards that were cancelled or rejected on the way are paid for too.
-  const finished=rows.filter(r=>Number.isFinite(r.ended) && r.entry.job.stage!=='rejected')
-  const waits=entries.flatMap(humanWaits).sort((a,b)=>a-b), clean=finished.filter(r=>r.returns===0)
-  const closedRuns=rows.filter(r=>Number.isFinite(r.ended)).flatMap(r=>r.entry.job.steps||[])
-  const incomplete=closedRuns.some(r=>!isToolRun(r) && usdOf(r)===null)
-  const closedCost=incomplete?null:money(closedRuns)
-  const unpriced=agentRuns.filter(s=>usdOf(s)===null).length
-  const spend=tile('Known cost',cost===null?'—':'$'+cost.toFixed(2)+(unpriced?'+':''),(agentRuns.length-unpriced)+' of '+agentRuns.length+' agent runs priced',perDay(runs,days,usdOf))
-    +tile('Cost per finished card',closedCost===null||!finished.length?'—':'$'+(closedCost/finished.length).toFixed(2),incomplete?'Missing prices for closed jobs':finished.length+' finished · includes cancelled and rejected cards')
-    +tile('Tokens',reported.length?compact(tokens):'—',reported.length+' of '+agentRuns.length+' agent runs · '+(reported.length?compact(prompt)+' in · '+compact(count('outputTokens'))+' out · '+cache:'no token data'),perDay(reported,days,tokensOf))
-  if(insightsTab==='spending') return tabs+'<div class="metric-grid">'+spend+'</div>'+spendingDetail(entries,agentRuns)+spendChart(agentRuns,days)+modelsTable(agentRuns)
-  if(insightsTab==='agents') return tabs+(membersTable(runs)||'<p class="lane-empty">No agent has run on these cards yet.</p>')
-  if(insightsTab==='cards') return tabs+cardsTable(rows)
-  const deliveredCost=incomplete||!delivered?'—':'$'+(closedCost/delivered).toFixed(2)
-  const deliveries=rows.filter(r=>Number.isFinite(r.ended) && cardStatus(r.entry.job,r.entry.live)[0]==='done').map(r=>({started:r.entry.job.ended}))
-  let html=tabs+'<div class="metric-grid">'
-    +tile('Delivered',delivered,closed.length?Math.round(100*delivered/closed.length)+'% of '+closed.length+' closed cards':'No closed cards',perDay(deliveries,days,()=>1))
-    +tile('Lead time',closed.length?span(median(closed)):'—','Median from created to closed')
-    +tile('First-pass yield',finished.length?Math.round(100*clean.length/finished.length)+'%':'—',clean.length+' of '+finished.length+' finished without rework')
-    +tile('Wait for you',waits.length?span(median(waits)):'—','Median per question · '+waits.length+' answered')
-    +tile('Cost per delivery',deliveredCost,incomplete?'Missing prices for closed cards':'Includes cancelled and rejected work')+'</div>'
+}
+
+// The eight measures on Overview for one set of cards. Null means the cards say nothing about it.
+function flowMeasures(entries,days) {
+  const rows=cardRows(entries), closed=rows.filter(r=>Number.isFinite(r.ended)), done=closed.filter(delivered)
+  const finished=closed.filter(r=>r.entry.job.stage!=='rejected'), clean=finished.filter(r=>r.returns===0)
+  const closedRuns=closed.flatMap(r=>r.entry.job.steps||[]), priced=!closedRuns.some(r=>!isToolRun(r) && usdOf(r)===null)
+  const waits=entries.flatMap(humanWaits).sort((a,b)=>a-b), bugs=rows.filter(r=>r.entry.job.type==='bug')
+  const merged=new Set(entries.flatMap(e=>(e.pullRequests||[]).filter(pr=>pr.state==='merged').map(pr=>pr.url.toLowerCase()))).size
+  const follow=Evaluations.followUps(entries), checked=follow?follow.miss+follow.clean:0
+  const changes=rows.reduce((sum,r)=>sum+r.changes,0)
+  return {rows,done:done.length,merged,closed:closed.length,finished:finished.length,clean:clean.length,waits:waits.length,changes,bugs:bugs.length,follow,
+    perWeek:done.length/(days/7),
+    lead:closed.length?median(closed.map(r=>r.elapsed).sort((a,b)=>a-b)):null,
+    failure:checked?follow.miss/checked:null,
+    cost:priced && done.length?money(closedRuns)/done.length:null, priced,
+    firstPass:finished.length?clean.length/finished.length:null,
+    wait:waits.length?median(waits):null,
+    rework:rows.length?changes/rows.length:null,
+    bugsFixed:bugs.filter(delivered).length}
+}
+
+// The change against the previous period of the same length. Rates move in points, the rest in percent.
+function trend(value,before,lowerIsBetter,points) {
+  if(value===null || before===null || before===undefined || insightsPeriod==='all') return ''
+  const change=points?Math.round(100*(value-before)):before?Math.round(100*(value-before)/before):null
+  if(change===null) return ''
+  const tone=!change?'flat':(change<0)===lowerIsBetter?'good':'bad'
+  const text=(change>0?'↑ ':change<0?'↓ ':'± ')+Math.abs(change)+(points?' pts':'%')
+  return '<em class="trend '+tone+'" title="Against the previous '+insightsPeriod+' days">'+text+'</em>'
+}
+
+function overviewPage(entries,previous,days) {
+  const m=flowMeasures(entries,days), p=previous?flowMeasures(previous,days):{}
+  const pct=n=>n===null?'—':Math.round(100*n)+'%'
+  const deliveries=m.rows.filter(delivered).map(r=>({started:r.entry.job.ended}))
+  const followed=m.follow?m.follow.miss+m.follow.clean:0
+  const flow=tile('Deliveries per week',m.perWeek.toFixed(1),m.done+' delivered · '+m.merged+' merged PRs',perDay(deliveries,chartDays(),()=>1),trend(m.perWeek,p.perWeek,false))
+    +tile('Lead time',m.lead===null?'—':span(m.lead),'Median, created to closed',null,trend(m.lead,p.lead,true))
+    +tile('Change failure rate',pct(m.failure),m.follow===null?'Loading follow-ups':followed?m.follow.miss+' of '+followed+' followed-up deliveries failed':'No delivery follow-ups yet',null,trend(m.failure,p.failure,true,true))
+    +tile('Cost per delivery',m.cost===null?'—':'$'+m.cost.toFixed(2),m.priced?'Includes cancelled and rejected work':'Missing prices for closed cards',null,trend(m.cost,p.cost,true))
+  const quality=tile('First-pass yield',pct(m.firstPass),m.clean+' of '+m.finished+' without rework',null,trend(m.firstPass,p.firstPass,false,true))
+    +tile('Wait for you',m.wait===null?'—':span(m.wait),'Median per question · '+m.waits+' answered',null,trend(m.wait,p.wait,true))
+    +tile('Rework',m.rework===null?'—':m.rework.toFixed(1),m.changes+' change request'+(m.changes===1?'':'s')+' · per card',null,trend(m.rework,p.rework,true))
+    +tile('Bugs fixed',m.bugsFixed,'of '+m.bugs+' bug cards',null,trend(m.bugsFixed,p.bugsFixed,false))
+  return '<h2 class="metric-group">Delivery</h2><div class="metric-grid four">'+flow+'</div><h2 class="metric-group">Quality</h2><div class="metric-grid four">'+quality+'</div>'
+    +'<div class="overview-panels">'+effortPanel(m.rows)+wastePanel(m.rows,entries)+'</div>'
+}
+
+function effortPanel(rows) {
   const efforts=new Map()
   for(const {entry} of rows) for(const run of entry.job.steps||[]) {
     const name=run.workspaceRun?.stepName || run.step
@@ -831,10 +852,39 @@ function insightsPage(entries) {
     if(duration>0) efforts.set(name,(efforts.get(name)||0)+duration)
   }
   const ranked=[...efforts].sort((a,b)=>b[1]-a[1]).slice(0,5)
-  if(ranked.length) html+=panel('Where agents spent time','Top five by agent duration','<div class="effort-chart">'+ranked.map(([name,time])=>
-    '<div class="effort-row"><span>'+esc(name)+'</span><i style="width:'+100*time/ranked[0][1]+'%"></i><b>'+span(time)+'</b></div>').join('')+'</div>',
-    'Parallel agents each contribute their own time. Archived runs use their recorded role.')
-  return html
+  return ranked.length?panel('Where agents spent time','Top five steps','<div class="effort-chart">'+ranked.map(([name,time])=>
+    '<div class="effort-row"><span>'+esc(name)+'</span><i style="width:'+100*time/ranked[0][1]+'%"></i><b>'+span(time)+'</b></div>').join('')+'</div>'):''
+}
+
+// What cancelled and rejected cards cost: spend that delivered nothing.
+function wastePanel(rows,entries) {
+  const lost=rows.filter(r=>wasted(r.entry.job)).map(r=>({r,cost:money(r.entry.job.steps||[])})).filter(w=>w.cost).sort((a,b)=>b.cost-a.cost)
+  const total=lost.reduce((sum,w)=>sum+w.cost,0), all=money(entries.flatMap(e=>e.job.steps||[]))
+  const note=total?usd(total)+(all?' · '+Math.round(100*total/all)+'% of known cost':''):''
+  return panel('Wasted spend',note,lost.length?'<div class="effort-chart">'+lost.slice(0,5).map(({r,cost})=>
+    '<div class="effort-row"><span>'+jobLink(r.entry)+'</span><i style="width:'+100*cost/lost[0].cost+'%"></i><b>'+usd(cost)+'</b></div>').join('')+'</div>'
+    :'<p class="lane-empty">No cancelled or rejected card has a known cost.</p>')
+}
+
+function insightsPage(entries,previous) {
+  const tabs=insightTabs()
+  if(!loaded) return tabs+'<div aria-busy="true" aria-label="Loading insights">'+skeletonTiles()+'</div>'
+  if(!entries.length) return tabs+'<p class="lane-empty">No cards match this repository, board and creation period.</p>'
+  if(insightsTab==='evaluations') return tabs+Evaluations.insights(entries)
+  const days=chartDays(), runs=entries.flatMap(e=>e.job.steps||[]), agentRuns=runs.filter(s=>!isToolRun(s))
+  if(insightsTab==='agents') return tabs+(membersTable(runs)||'<p class="lane-empty">No agent has run on these cards yet.</p>')
+  if(insightsTab==='cards') return tabs+cardsTable(cardRows(entries))
+  if(insightsTab==='spending') {
+    const cost=money(runs), unpriced=agentRuns.filter(s=>usdOf(s)===null).length
+    const reported=runs.filter(s=>s.tokensReported), count=key=>reported.reduce((sum,s)=>sum+Number(s[key]||0),0)
+    const prompt=count('inputTokens')+count('cacheReadTokens')+count('cacheWriteTokens'), tokens=prompt+count('outputTokens')
+    const tiles=tile('Known cost',cost===null?'—':'$'+cost.toFixed(2)+(unpriced?'+':''),(agentRuns.length-unpriced)+' of '+agentRuns.length+' agent runs priced',perDay(runs,days,usdOf))
+      +tile('Tokens',reported.length?compact(tokens):'—',reported.length?compact(prompt)+' in · '+compact(count('outputTokens'))+' out · '+cacheShare(agentRuns):'No token data',perDay(reported,days,tokensOf))
+    return tabs+'<div class="metric-grid">'+tiles+'</div>'+spendingDetail(entries,agentRuns)+spendChart(agentRuns,days)+modelsTable(agentRuns)
+  }
+  const first=Math.min(...entries.map(e=>Date.parse(e.job.created)).filter(Number.isFinite))
+  const length=insightsPeriod==='all'?Math.max(1,(now()-first)/86400000):Number(insightsPeriod)
+  return tabs+overviewPage(entries,previous,length)
 }
 
 // Every card in view, the longest first: how long it took, how much of that was work, and what it cost.
@@ -850,8 +900,7 @@ function cardsTable(rows) {
       +'<td class="num">'+r.returns+'</td><td class="num">'+r.changes+'</td><td class="num">'+usd(cost)+'</td>'
       +(DEMO_MODE?'':'<td><a href="/api/learning?repo='+encodeURIComponent(repo.id)+'&amp;job='+encodeURIComponent(job.id)+'" download="learning-'+esc(job.id)+'.json" aria-label="Download learning report for '+esc(job.title)+'">JSON '+actionIcon('download')+'</a></td>')+'</tr>'
   }
-  return panel('Cards',rows.length+' cards · longest first',html+'</tbody></table></div>',
-    'Active time counts overlapping intervals once per card. Elapsed time includes waiting. Counts use retained events across each card’s journey.')
+  return panel('Cards',rows.length+' cards · longest first',html+'</tbody></table></div>')
 }
 
 const median=sorted=>(sorted[Math.floor(sorted.length/2)]+sorted[Math.floor((sorted.length-1)/2)])/2
@@ -890,12 +939,12 @@ function membersTable(runs) {
     return {...row,cost,unpriced:row.tool?0:row.runs.filter(r=>usdOf(r)===null).length,time:times.length?median(times):null,stops:row.runs.filter(stopped).length}
   }).sort((a,b)=>(b.cost||0)-(a.cost||0) || b.runs.length-a.runs.length)
   const glyph=row=>configuredIcon(row.icon)||icon(Object.hasOwn(ICON,row.name)?row.name:row.tool?'gate':'reviewer')
-  return panel('Agents','Which agent earns its cost','<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Agent</th><th>Model makers</th><th class="num">Runs</th><th class="num">Cost</th><th class="num">Median time</th><th>Outcomes</th><th class="num">Stopped or failed</th></tr></thead><tbody>'
+  return panel('Agents',rows.length+' agents','<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Agent</th><th>Model makers</th><th class="num">Runs</th><th class="num">Cost</th><th class="num">Median time</th><th>Outcomes</th><th class="num">Stopped or failed</th></tr></thead><tbody>'
     +rows.map(row=>'<tr><td><div class="who"><span class="agent-icon">'+glyph(row)+'</span><span>'+esc(row.name)+'</span><small>'+esc(row.tool?'tool, no model':[...row.skills].join(', ')||'no skills assigned')+'</small></div></td>'
       +'<td><span class="owners">'+[...row.owners].map(ownerMark).join('')+'</span></td><td class="num">'+row.runs.length+'</td><td class="num">'
       +(row.tool?'—':row.cost===null?notReported:usd(row.cost)+(row.unpriced?'+':''))+'</td><td class="num">'+(row.time===null?'—':span(row.time))+'</td><td><span class="chips">'
       +([...row.outcomes].sort((a,b)=>b[1]-a[1]).map(([outcome,n])=>'<span class="tag '+outcomeTone(outcome)+'">'+esc(outcome)+' '+n+'</span>').join('')||'—')+'</span></td><td class="num">'+(row.stops||'—')+'</td></tr>').join('')
-    +'</tbody></table></div>','Runs since outcomes were recorded per run show their outcome. Earlier runs count in cost and time only. Advice runs are left out.')
+    +'</tbody></table></div>')
 }
 
 // What the CLIs reported per day over the chart's days, the days without any spend included.
@@ -911,8 +960,7 @@ function spendChart(runs,days) {
   return panel('Spend per day','Last '+days.length+' days · <b>'+usd(total)+'</b>'+(unpriced?' · '+unpriced+' runs unreported':''),
     '<div class="bars" role="img" aria-label="'+esc('Spend per day over the last '+days.length+' days, '+usd(total)+' in total')+'"><div class="bars-axis" aria-hidden="true"><span style="top:0">'+axis(top)+'</span><span style="top:50%">'+axis(top/2)+'</span><span style="top:100%">$0</span></div>'
     +'<div class="bars-plot">'+values.map((v,i)=>'<div class="bar" title="'+esc(date(days[i])+' · '+usd(v))+'">'+(v?'<i style="height:'+100*v/top+'%"></i>':'')+'</div>').join('')+'</div>'
-    +'<div class="bars-days" aria-hidden="true">'+days.map((day,i)=>'<span>'+((days.length-1-i)%every?'':esc(date(day)))+'</span>').join('')+'</div></div>',
-    'By the day each run started. Excludes runs without prices.')
+    +'<div class="bars-days" aria-hidden="true">'+days.map((day,i)=>'<span>'+((days.length-1-i)%every?'':esc(date(day)))+'</span>').join('')+'</div></div>')
 }
 
 // One row per Adapter and model: who made it, how often it ran, what it read and wrote, what it cost and its
@@ -930,12 +978,12 @@ function modelsTable(runs) {
     const times=list.map(r=>r.durationMs).filter(Number.isFinite).sort((a,b)=>a-b), priced=list.filter(r=>usdOf(r)!==null), cost=money(list)
     return {run:list[0],list,reported:list.filter(r=>r.tokensReported),cost,unpriced:list.length-priced.length,perRun:cost===null?null:cost/priced.length,time:times.length?median(times):null}
   }).sort((a,b)=>(b.cost||0)-(a.cost||0) || b.list.length-a.list.length)
-  return panel('Models','Spend by adapter and model','<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Adapter and model</th><th class="num">Runs</th><th class="num">Tokens in</th><th class="num">Tokens out</th><th class="num">Cache reads</th><th class="num">Cost</th><th class="num">Per run</th><th class="num">Median time</th><th class="num">Share of spend</th></tr></thead><tbody>'
+  return panel('Models','','<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Adapter and model</th><th class="num">Runs</th><th class="num">Tokens in</th><th class="num">Tokens out</th><th class="num">Cache reads</th><th class="num">Cost</th><th class="num">Per run</th><th class="num">Median time</th><th class="num">Share of spend</th></tr></thead><tbody>'
     +rows.map(row=>'<tr><td><div class="who">'+ownerMark(row.run.models?.length>1?'other':ownerOf(row.run))+'<code>'+esc(name(row.run))+'</code><small>'+esc(row.run.tool||'Adapter unknown')+'</small><small>'+esc(spendBreakdown(row.list))+'</small></div></td><td class="num">'+row.list.length+'</td><td class="num">'
       +tokens(row.reported,'inputTokens')+'</td><td class="num">'+tokens(row.reported,'outputTokens')+'</td><td class="num">'+tokens(row.reported,'cacheReadTokens')+'</td><td class="num">'
       +(row.cost===null?notReported:usd(row.cost)+(row.unpriced?'+<small>'+row.unpriced+' unreported</small>':''))+'</td><td class="num">'+usd(row.perRun)+'</td><td class="num">'+(row.time===null?'—':span(row.time))+'</td><td class="num">'
       +(row.cost===null||!all?'—':'<span class="share"><i><b style="width:'+100*row.cost/all+'%"></b></i>'+Math.round(100*row.cost/all)+'%</span>')+'</td></tr>').join('')
-    +'</tbody></table></div>','A run with multiple models counts once. Its spend stays together. Token counts include reporting runs only. Requested models are unconfirmed.')
+    +'</tbody></table></div>')
 }
 
 function stepReturns(job) {

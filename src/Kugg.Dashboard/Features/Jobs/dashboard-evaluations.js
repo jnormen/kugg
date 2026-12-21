@@ -318,38 +318,59 @@ const Evaluations = (() => {
     return board
   }
 
+  function load() {
+    if (cache) return
+    const current = cache = {}
+    request('/api/evaluations').then(rows => current.rows = rows).catch(error => current.error = error.message)
+      .finally(() => { if (cache === current && monitorView === 'insights' && ['evaluations','overview'].includes(insightsTab)) renderMonitor(visible()) })
+  }
+
+  // One outcome per merged revision: a confirmed miss wins over a clean check, and a revision nobody followed up stays unknown.
+  function outcomes(finished, rows) {
+    const cards = new Map(finished.map(entry => [JSON.stringify([entry.repo.id,entry.job.id]),entry]))
+    const found = new Map()
+    const deliveryKey = (entry,sha) => JSON.stringify([entry.repo.workspaceId,entry.job.repo || entry.repo.id,sha.toLowerCase()])
+    for (const entry of finished) {
+      const sha = entry.job.mergeCommit || entry.job.pullRequest?.mergeCommit
+      if (sha && entry.job.ended) found.set(deliveryKey(entry,sha),'unknown')
+    }
+    for (const {repo,job,evaluation:e} of rows) {
+      const entry = cards.get(JSON.stringify([repo,job]))
+      if (!entry || e.visit != null || !e.followUpKind || e.ended !== entry.job.ended || !e.commit || !e.currentDelivery) continue
+      const id = deliveryKey(entry,e.commit)
+      if (e.confirmedMiss) found.set(id,'miss')
+      else if (e.followUpKind==='clean' && found.get(id)!=='miss') found.set(id,'clean')
+      else if (!found.has(id)) found.set(id,'unknown')
+    }
+    const values = [...found.values()], count = type => values.filter(v => v === type).length
+    return {miss:count('miss'), clean:count('clean'), unknown:count('unknown'), total:values.length}
+  }
+
+  // Delivery follow-ups for Overview's change failure rate; null until the evaluations have loaded.
+  function followUps(entries) {
+    if (DEMO_MODE) return {miss:0, clean:0, unknown:0, total:0}
+    load()
+    if (cache.error) return {miss:0, clean:0, unknown:0, total:0}
+    return cache.rows ? outcomes(entries.filter(eligible), cache.rows) : null
+  }
+
   function insights(entries) {
     if (DEMO_MODE) return '<p class="lane-empty">Evaluations are available on saved jobs.</p>'
     const refresh = '<button class="btn" data-eval-refresh>Refresh evaluations</button>'
-    if (!cache) {
-      const current = cache = {}
-      request('/api/evaluations').then(rows => current.rows = rows).catch(error => current.error = error.message)
-        .finally(() => { if (cache === current && monitorView === 'insights' && insightsTab === 'evaluations') renderMonitor(visible()) })
-    }
+    load()
     if (cache.error) return `<p role="alert">${esc(cache.error)}</p>${refresh}`
     if (!cache.rows) return '<p role="status">Loading evaluations…</p>'
     const finished = entries.filter(eligible)
     if (!finished.length) return '<p class="lane-empty">No jobs in this selection are ready to evaluate. Evaluate job becomes available here and on the card once the job finishes, fails or stops.</p>'
     const key = (repo,job) => JSON.stringify([repo,job])
     const cards = new Map(finished.map(entry => [key(entry.repo.id,entry.job.id),entry]))
-    const history = [], latest = new Map(), outcomes = new Map()
-    const deliveryKey = (entry,sha) => JSON.stringify([entry.repo.workspaceId,entry.job.repo || entry.repo.id,sha.toLowerCase()])
-    for (const entry of finished) {
-      const sha = entry.job.mergeCommit || entry.job.pullRequest?.mergeCommit
-      if (sha && entry.job.ended) outcomes.set(deliveryKey(entry,sha),'unknown')
-    }
+    const history = [], latest = new Map()
     for (const {repo,job,evaluation:e} of cache.rows) {
       const entry = cards.get(key(repo,job))
       if (!entry || (e.visit != null) !== visits) continue
       const row = {e,entry}
       history.push(row)
       const identity = JSON.stringify([repo,job,e.visit])
-      if (e.followUpKind && e.ended === entry.job.ended && e.commit && e.currentDelivery) {
-        const id = deliveryKey(entry,e.commit)
-        if (e.confirmedMiss) outcomes.set(id,'miss')
-        else if (e.followUpKind==='clean' && outcomes.get(id)!=='miss') outcomes.set(id,'clean')
-        else if (!outcomes.has(id)) outcomes.set(id,'unknown')
-      }
       if (!e.followUpOnly && e.version === 1 && e.ended === (entry.job.ended || entry.job.updated) && !latest.has(identity)) latest.set(identity,row)
     }
     const rows = [...latest.values()].sort((a,b) => Date.parse(a.e.ended)-Date.parse(b.e.ended))
@@ -372,14 +393,13 @@ const Evaluations = (() => {
     const saved = list ? panel('Evaluation history',history.length+' saved',`<div class="monitor-scroll"><table class="monitor-table"><thead><tr>
       <th>Job</th><th>Saved</th><th>Scope</th><th>${metrics[metric]}</th><th>Details</th></tr></thead><tbody>${list}</tbody></table></div>`) : ''
     const jobs = finished.map(entry => `<tr><td>${jobLink(entry)}</td><td>${esc(entry.job.stage)}</td><td>${button(entry)}</td></tr>`).join('')
-    const results = [...outcomes.values()]
-    const count = type => results.filter(value=>value===type).length
-    const follow = !visits && results.length ? `<p data-delivery-follow-up>Delivery follow-up · ${count('miss')} confirmed with a miss · ${count('clean')} checked without a miss · ${count('unknown')} unknown. Each identified revision counts once.</p>` : ''
+    const results = outcomes(finished, cache.rows)
+    const follow = !visits && results.total ? `<p data-delivery-follow-up>Delivery follow-up · ${results.miss} confirmed with a miss · ${results.clean} checked without a miss · ${results.unknown} unknown. Each identified revision counts once.</p>` : ''
     return controls + follow + charts + saved + panel('Finished jobs',finished.length+' jobs',jobs ?
       `<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Job</th><th>Stage</th><th>Action</th></tr></thead><tbody>${jobs}</tbody></table></div>` : '<p>No finished jobs.</p>')
   }
   document.addEventListener('click', event => {
     if (event.target.closest('[data-eval-refresh]')) { invalidate(); renderMonitor(visible()) }
   })
-  return {button, visitButton, insights, invalidate}
+  return {button, visitButton, insights, followUps, invalidate}
 })()

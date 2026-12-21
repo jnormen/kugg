@@ -85,7 +85,7 @@ internal sealed partial class ParityChecks
           return labels.length ? labels : null
         })()
         """, "the flow measures");
-        Assert.Equal(["Delivered", "Lead time", "First-pass yield", "Wait for you", "Cost per delivery"], Strings(labels));
+        Assert.Equal(["Deliveries per week", "Lead time", "Change failure rate", "Cost per delivery", "First-pass yield", "Wait for you", "Rework", "Bugs fixed"], Strings(labels));
         await page.Locator("""[data-period="7"]""").First.ClickAsync();
         await WaitAsync("""document.querySelector('[data-period="7"]').getAttribute('aria-pressed') === 'true'""", "the week period");
         await LayoutAsync("the flow measures");
