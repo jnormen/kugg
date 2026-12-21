@@ -1,15 +1,18 @@
-<p class="lead">Start in <strong>Insights → Quality</strong> to spot a change. Open a job behind the number to find out what happened.</p>
+<p class="lead">Start in <strong>Insights → Quality</strong> to spot a change. Select a job behind a result to open its reports.</p>
 <div class="illustrated">
 <div>
 <h2>How can both be 100%?</h2>
 <p>In this test job, <strong>Jobs needing you</strong> and <strong>First pass yield</strong> both reached 100%. The owner approved the work on the first attempt. Nobody requested a correction.</p>
 <p>The CLI reported 100 tokens and no price. The dash under <strong>Cost per verified delivery</strong> means the price is unknown. The zero under <strong>Rework tokens</strong> means there was no rework.</p>
 </div>
-<figure><a href="/guide/screenshots/insights-quality.png"><img src="/guide/screenshots/insights-quality.png" alt="Quality for one scripted job with one approval, no failed check and 100 tokens per verified delivery"></a><figcaption>Select any image to enlarge it.</figcaption></figure>
+<figure><a href="/guide/screenshots/insights-quality.png"><img src="/guide/screenshots/insights-quality.png" alt="Quality for the demo board: nine cards, one closed and no classified outcome yet, with closed jobs listed first"></a><figcaption>Select any image to enlarge it.</figcaption></figure>
 </div>
 <p class="note">Read the sample size first. “3 of 10 closed jobs” means seven jobs could not contribute to that measure. Compare similar work with similar coverage. A single job can explain a number but cannot establish a trend.</p>
 
 <h2>Find the cause in Insights</h2>
+<details><summary>What does each Quality section show?</summary>
+<p><strong>How the factory is doing</strong> shows verified deliveries, first pass, rework and pauses for closed jobs with classified outcomes. <strong>Delivery performance (DORA)</strong> shows lead time, delivery frequency and the share of jobs a check sent back before delivery. <strong>Where problems arise</strong> ranks steps by failed checks, rework and pauses. Select a job number to open its reports. <strong>What to improve</strong> names the step to inspect first. <strong>Skills in use</strong> separates assigned skills, skills in the prompt, observed reads, observed script calls and attempts without a record. Every other measure sits under <strong>All measures and technical details</strong>.</p>
+</details>
 <details><summary>Can I analyze jobs from before measurement started?</summary>
 <p>Choose <strong>Quality by job → Analyze saved logs</strong>. Kugg reads the selected job locally on the server. It leaves the original files and board totals unchanged. Choose <strong>Close analysis</strong> to hide the report.</p>
 <p>Phase times show the interval between consecutive agent reports. The last phase has no following boundary. Cost belongs to the whole attempt.</p>
@@ -17,7 +20,7 @@
 <p>Check rejected models and unavailable tools before changing a skill. Compare searches, script results and repeated work with similar jobs. A connection failure alone cannot tell you how much time the agent spent working.</p>
 </details>
 <details><summary>Can I compare two agents or skill sets?</summary>
-<p>Check <strong>Quality → Measurement coverage</strong> first. Runners advertise what they can report. The table shows how many agent attempts actually supplied data. A dash means unknown or inapplicable. Estimated prices stay outside known spend. A calculated price can come from reported billing units.</p>
+<p>Open <strong>Quality → All measures and technical details</strong> and check <strong>Measurement coverage</strong> first. Runners advertise what they can report. The table shows how many agent attempts actually supplied data. A dash means unknown or inapplicable. Estimated prices stay outside known spend. A calculated price can come from reported billing units.</p>
 <p><strong>Skill assignments and outcomes</strong> separates assigned skills, included bodies and observed requests for SKILL.md. The version fingerprints the included source. A reference can be assigned without its body being included. A single job can contribute to several skills.</p>
 <p><strong>Script activity</strong> groups observed scripts by source and relative path. Repeat calls use identical command text within one attempt. Compare returned results, failures, timed calls and output characters. Only a directly observed process can supply local CPU or memory samples. A missing version means the runner had no verified source bytes.</p>
 <p><strong>Routes and repeated work</strong> shows returns to a step and the route it chose. Effort adds attempt times. Overlap subtracts the time covered by their combined intervals. For three simultaneous ten-second attempts, effort is 30 seconds and overlap is 20. <strong>Agent and tool time</strong> compares medians where the same member ran both ways. A tool may handle easier cases.</p>

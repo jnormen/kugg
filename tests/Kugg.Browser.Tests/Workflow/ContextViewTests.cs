@@ -119,6 +119,7 @@ public sealed class ContextViewTests(BrowserFixture browser)
             }
             """);
         Assert.Contains("—", partial);
+        await page.Locator("[data-quality-details] > summary").ClickAsync();
         await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("verifiedTokens");
         await page.Locator("[data-quality-filter=group]").SelectOptionAsync("model");
         await Expect(page.Locator(".eval-bar b")).ToHaveTextAsync("100");

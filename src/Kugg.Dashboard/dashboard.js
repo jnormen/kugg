@@ -773,12 +773,13 @@ function initials(name) {
 function personMark(name) {
   return `<span class="person-mark" title="${esc(name)}">${esc(initials(name))}</span>`
 }
-function peopleButton(job) {
+function peopleButton(job, named = false) {
   const names = participants(job).map(([name]) => name)
   if (!names.length) return ''
   const label = esc('View timeline · ' + names.join(', '))
   const extra = names.length > 3 ? `<span class="person-mark extra">+${names.length - 3}</span>` : ''
-  return `<button class="c-by" data-card-tab="timeline" title="${label}" aria-label="${label}">${names.slice(0,3).map(personMark).join('')}${extra}</button>`
+  const name = named ? `<span class="c-by-name">${esc(names[0])}</span>` : ''
+  return `<button class="c-by" data-card-tab="timeline" title="${label}" aria-label="${label}">${names.slice(0,3).map(personMark).join('')}${extra}${name}</button>`
 }
 
 // A question and its response share a visit. Count the open question before its file reaches the snapshot.
@@ -1193,12 +1194,12 @@ async function refreshDrawer() {
     ${job.assignment?.runnerName ? `<p>Runner <strong>${esc(job.assignment.runnerName)}</strong></p>` : ''}
     ${entry.handoffNote ? `<p>${esc(entry.handoffNote)}</p>` : ''}
     ${people.length ? '<h4>People</h4>' : ''}${people.map(([name, role]) => `<div class="d-person">${personMark(name)}<div>${esc(name)}<small>${role}</small></div></div>`).join('')}
-    <button class="report-link" id="d-history">View timeline</button>`)
+    <button class="btn quiet" id="d-history">View timeline</button>`)
   const stageCls = job.stage === 'needs-human' || stopped || waitingCli || prNeedsHuman(job) ? 'warn' : job.stage === 'failed' ? 'stop' : completedCard(job) ? 'done' : ''
   const canCopyTakeover = entry.canTakeOver ?? (!job.ended && !job.recovery && (waitingCli || waitingForRunner(job) || (!live && job.stage !== 'needs-human')))
   $('d-meta').innerHTML = [`<span class="pill ${stageCls}">${esc(job.stage === 'needs-human' ? status : prNeedsHuman(job) ? `${job.stage} · needs you` : waitingCli ? `${job.stage} · waiting for CLI` : stopped ? `${job.stage} · stopped` : job.stage)}</span>`,
-    referencePill(job), peopleButton(job), job.branch ? `<span class="pill code">${esc(job.branch)}${job.base ? ` → ${esc(job.base)}` : ''}</span>` : '', agentOf(job) ? `<span class="pill">${agentOf(job)}</span>` : '',
-    `<span class="pill">${ago(job.created, job.ended)}</span>`,
+    peopleButton(job, true), referencePill(job), `<span class="pill">${ago(job.created, job.ended)}</span>`,
+    job.branch ? `<span class="pill code quiet">${esc(job.branch)}${job.base ? ` → ${esc(job.base)}` : ''}</span>` : '', agentOf(job) ? `<span class="pill quiet">${agentOf(job)}</span>` : '',
     // The job's own buttons sit at the end of its head, the same on every tab: they act on the job,
     // not on the document below.
     `<span class="d-actions">${hasChange(job) ? `<button class="rv-btn inline" data-review data-repo="${esc(repo.id)}" data-job="${esc(job.id)}">${icon('diff')}Review</button>` : ''}${
@@ -2616,8 +2617,11 @@ async function conversationHtml(repo, job, files, live) {
     .filter(Boolean).map(async f => [f.path, await read(f)])))
   const time = file => file?.written ? ms(file.written) : null
   const waitingSince = () => ms([...(job.events || [])].reverse().find(ev => ev.text.startsWith('Waiting for a response'))?.at || job.updated)
+  const unanswerable = DEMO_MODE ? 'The demo is read-only, so answers are not sent from here.'
+    : 'This question cannot be answered from the dashboard right now. Refresh the card, or answer from the agent CLI that runs it.'
   const slot = form && !sent ? '<div class="cv-slot" data-reply-slot></div>'
-    : sent ? `<div class="cv-slot"><p class="cv-sent" role="status"><span class="spin" aria-hidden="true"></span>Sent. The card continues when its runner takes the answer.</p></div>` : ''
+    : sent ? `<div class="cv-slot"><p class="cv-sent" role="status"><span class="spin" aria-hidden="true"></span>Sent. The card continues when its runner takes the answer.</p></div>`
+    : asking ? `<div class="cv-slot"><p class="note" data-no-reply>${unanswerable}</p></div>` : ''
   // A chat: what a step says sits on the left in Reports' card, tinted while it waits for you or stopped;
   // your answers sit on the right; where the card went next is a quiet line between them.
   const agentOf = n => files.find(f => f.path.startsWith(`visit-${n}/`) && !/\/review-/.test(f.path))?.path.split('/')[1].replace(/\.md$/, '')

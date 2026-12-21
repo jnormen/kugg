@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_PROJECT_DIR}/.claude/skills/impeccable/scripts/impeccable\"; [ -f \"$f\" ] || exit 0; out=$(\"$f\" check 2>/dev/null) || exit 0; case \"$out\" in *\"up to date\"*) ;; *) printf '%s\\nUpdate with .claude/skills/impeccable/scripts/impeccable update, review the diff and commit .claude/skills/impeccable.\\n' \"$out\" ;; esac",
+            "timeout": 15,
+            "statusMessage": "Checking Impeccable version"
+          }
+        ]
+      }
+    ]
+  }
+}

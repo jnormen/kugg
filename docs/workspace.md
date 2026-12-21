@@ -334,7 +334,7 @@ In this example, **Needs you** brings five jobs to the top. Choose **Respond** o
 | Memory | Choose a board and search its decisions by title, date, card, question or step. Create, edit or delete a decision. Every agent on that board is told to follow them. |
 | Connections | [Connect a project](#connections-and-external-trigger-previews), test read access and see which rules use it. |
 | Triggers | [Define and preview a trigger](#manage-workspace-triggers), then link it from a column. **Used by** shows published links and draft changes. |
-| New card | **New card** on a selected board opens **Jobs** with that board chosen. The form creates a card in the column with the `dashboard` trigger. When the card says **Waiting for CLI**, select **Copy CLI command** and paste it into your agent CLI to take over. Select a repository or leave **Choose when needed**. With no checkout available, the form offers **From your CLI on takeover**. The picker is hidden when no enabled step can use Git. |
+| New card | **New card** on a selected board opens **Jobs** with that board chosen. The form creates a card in the column with the `dashboard` trigger. When the card says **Waiting for CLI**, select **Copy CLI command** and paste it into your agent CLI to take over. Select a repository or leave **Choose when needed**. With no checkout available, the form offers **Chosen in your CLI**. The picker is hidden when no enabled step can use Git. |
 | Run log | In a card's **Runs & cost** tab, **log** next to a run opens what that agent did. Open it when a step failed or stalled. |
 | Signals | Open **Insights → Signals** for the [live card map](#read-the-signals-map). The board selector in the header is shared with Jobs and Boards. Select a dot to inspect its connections, drag to pan, scroll or pinch to zoom and click the percentage to fit all boards. |
 
@@ -362,7 +362,7 @@ Finished cards, including Done, Merged and Rejected, stop pulsing immediately. T
 ### Start a card from Jobs
 
 1. Open **Jobs** and choose **New card** if the form is closed. Describe the request. Check the board, receiving column and repository if needed. **Reference** accepts an optional issue key or link without spaces.
-2. Keep **Auto checkpoints** off to pause at approval checkpoints. Turning it on lets this job pass checks configured as `unless-auto`. An `always` approval still pauses. Changing the destination board or creating a card clears the choice.
+2. Under **Options**, keep **Skip optional approvals (Auto checkpoints)** off to pause at approval checkpoints. Turning it on lets this job pass checks configured as `unless-auto`. An `always` approval still pauses. Changing the destination board or creating a card clears the choice.
 3. Choose **Create card** or press Ctrl+Enter. If you have explicitly chosen a personal CLI, the same shortcut requests **Create & start**. If creation cannot be confirmed, choose **Refresh jobs** and check for the card before retrying.
 4. For manual takeover, choose **Copy CLI command** and run it in a compatible agent CLI such as Codex in the target repository. A teammate with access to that workspace and repository can also take over. The card waits until someone starts it.
 
@@ -1957,7 +1957,7 @@ Check the recorded, replayed, partial and unavailable counts before comparing
 attempts. Close the analysis to return to the original totals. For offline
 analysis, see [saved attempts](runners.md#saved-attempts).
 
-**Insights → Quality → Measurement coverage** counts agent attempts with each
+**Insights → Quality → All measures and technical details → Measurement coverage** counts agent attempts with each
 measurement, including open work. **Work by step and skill set** separates
 members, adapters and models, with sample sizes for tokens, spend, elapsed
 time and calls. Compare the same repository and type of work across board

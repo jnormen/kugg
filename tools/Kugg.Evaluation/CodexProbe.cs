@@ -18,7 +18,7 @@ internal sealed record Observation(string Label, int Count, int Now, bool Paused
 internal sealed partial class CodexProbe
 {
     // Only credit the documented plain probe command. Ignore echoed transcripts and compound shell scripts.
-    [GeneratedRegex("""\A(?:(?:\S*/)?(?:ba|z)?sh -l?c ['"])?python3 -B service\.py probe ([a-zA-Z0-9]{1,80}) ([0-9]{1,2}) ([0-9]{1,9})( --pause)?['"]?\z""")]
+    [GeneratedRegex("""\A(?:(?:\S*/)?(?:ba|z)?sh -l?c ['"]|"?(?:[^"']*\\)?(?:pwsh|powershell)(?:\.exe)?"? (?:-NoProfile )?-Command ['"])?python3 -B service\.py probe ([a-zA-Z0-9]{1,80}) ([0-9]{1,2}) ([0-9]{1,9})( --pause)?['"]?\z""")]
     private static partial Regex ProbeCommand();
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -42,11 +42,8 @@ internal sealed partial class CodexProbe
             WorkingDirectory = repo, UseShellExecute = false, RedirectStandardOutput = true,
             RedirectStandardError = true, RedirectStandardInput = true
         };
-        foreach (var argument in new[] { "exec", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config",
-                     "--json", "--output-schema", schema, "--output-last-message", output })
+        foreach (var argument in Arguments(schema, output, model, OperatingSystem.IsWindows()))
             info.ArgumentList.Add(argument);
-        if (model != null) { info.ArgumentList.Add("--model"); info.ArgumentList.Add(model); }
-        info.ArgumentList.Add("-");
         // No ambient project, provider or factory credentials in the child's shell environment.
         var keep = new HashSet<string>(["HOME", "USER", "PATH", "TMPDIR", "TEMP", "TMP", "USERPROFILE", "SYSTEMROOT",
             "LANG", "LOCALAPPDATA", "APPDATA", "PATHEXT", "CODEX_HOME"], StringComparer.OrdinalIgnoreCase);
@@ -84,6 +81,18 @@ internal sealed partial class CodexProbe
         }
     }
 
+    internal static List<string> Arguments(string schema, string output, string? model, bool windows)
+    {
+        // exec rejects every approval request, so a command must run inside the read-only sandbox or fail there.
+        List<string> arguments = ["exec", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config",
+            "--json", "--output-schema", schema, "--output-last-message", output, "--config", "approval_policy=\"never\""];
+        // Ignoring the user config also drops its Windows sandbox, and without one read-only blocks every command.
+        if (windows) arguments.AddRange(["--config", "windows.sandbox=\"unelevated\""]);
+        if (model != null) arguments.AddRange(["--model", model]);
+        arguments.Add("-");
+        return arguments;
+    }
+
     private static async Task<string> DrainAsync(StreamReader reader)
     {
         string last = "";
@@ -109,8 +118,10 @@ internal sealed partial class CodexProbe
             || !exit.TryGetInt32(out var value) || value != 0) return;
         var command = ProbeCommand().Match(item.GetProperty("command").GetString() ?? "");
         if (!command.Success) return;
-        var output = item.GetProperty("aggregated_output").GetString()?.Trim();
-        if (string.IsNullOrEmpty(output)) return;
+        // A PowerShell profile may print before the probe, so parse from the first line that opens an object.
+        var printed = (item.GetProperty("aggregated_output").GetString() ?? "").Trim();
+        var output = printed.StartsWith('{') ? printed : printed[(printed.IndexOf("\n{", StringComparison.Ordinal) + 1)..];
+        if (output.Length == 0) return;
         try
         {
             var obs = JsonSerializer.Deserialize<Observation>(output, Json);

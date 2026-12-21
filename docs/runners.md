@@ -211,7 +211,7 @@ A runner advertises availability independently of the workspace. An administrato
 first Git step says which branch it starts from (the one its checkout is on, unless `baseBranch` named
 one).
 
-In **Jobs**, the workspace comes from the page URL and each step decides whether a repository is needed. The picker offers attached server checkouts and, on an external-runner server, linked runner identities. With none available, **From your CLI on takeover** leaves the repository for the claiming CLI. A card created without a CLI waits for takeover, including on a repository-free step. Select **Copy CLI command** and paste it into your agent CLI. A card that still needs a repository can ask its owner for one. See [New card](workspace.md#explore-your-own-flow).
+In **Jobs**, the workspace comes from the page URL and each step decides whether a repository is needed. The picker offers attached server checkouts and, on an external-runner server, linked runner identities. With none available, **Chosen in your CLI** leaves the repository for the claiming CLI. A card created without a CLI waits for takeover, including on a repository-free step. Select **Copy CLI command** and paste it into your agent CLI. A card that still needs a repository can ask its owner for one. See [New card](workspace.md#explore-your-own-flow).
 
 In the [server container](architecture.md#the-server-in-a-container), **About Kugg** shows
 **External runners only**. Give the runner access to the checkout and its Git remote.

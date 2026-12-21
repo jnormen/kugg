@@ -56,7 +56,7 @@ internal sealed partial class ParityChecks
         await page.Locator("#d-size").ClickAsync();
         await WaitAsync("document.querySelector('#drawer').offsetWidth === innerWidth", "expand the card");
         await page.Locator("#d-size").ClickAsync();
-        await WaitAsync("Math.abs(document.querySelector('#drawer').getBoundingClientRect().left * 2 + document.querySelector('#drawer').getBoundingClientRect().width - innerWidth) < 2", "centre the restored card");
+        await WaitAsync("(d => Math.abs(d.left - document.querySelector('#factory-rail').getBoundingClientRect().right - (innerWidth - d.right)) < 2)(document.querySelector('#drawer').getBoundingClientRect())", "centre the restored card in the work area");
         var history = await ReadWhenAsync("""
         (() => {
           const posts = [...document.querySelectorAll('#d-doc .cv-post')]

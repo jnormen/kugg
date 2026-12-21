@@ -192,6 +192,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await BrowserLayout.CheckAsync(page, "jobs composer (repo-less)", allSizes: true);
 
         var automatic = composer.Locator("[name=auto]");
+        await composer.Locator("#job-options").ClickAsync();
         await automatic.CheckAsync();
         await boardSelect.SelectOptionAsync(workspace.Source.Id);
         await Assertions.Expect(automatic).Not.ToBeCheckedAsync();

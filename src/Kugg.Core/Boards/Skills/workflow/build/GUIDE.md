@@ -21,6 +21,7 @@ Structural or recurring problem → compare repair, moving ownership and removal
 Two unsuccessful fixes → record contradiction and test another explanation before editing
 No safe option → ask for the missing decision
 Implement → pass the unchanged valid case → simplify and rerun
+Running app → launch this revision, act as the user, observe the result and stop it
 Check Regression membership and applicable Smoke and Health selectors
 Build affected projects, run required tests and inspect results
 Review the diff, commit only when requested and report each correction with evidence
@@ -34,7 +35,7 @@ Use `hasUnsavedChanges` for the condition that triggers a warning. A comment say
 
 If reopening a form drops the saved value, fix persistence and keep the original expectation. If the test opens a different account by mistake, show which account the requirement specifies, correct the fixture and demonstrate that a lost value still fails the test.
 
-If a reviewer asks for a failed-save case, link the correction and its result to that request ID on the same branch. Ask about conflicting scope. For a remembered filter, a save test alone leaves reload unverified. If a browser test already selects the filter and reloads, extend it to check the restored selection. The same run can prove both criteria if it checks the selection before and after reload. A separate check of the private storage key would make a harmless refactor fail.
+If a reviewer asks for a failed-save case, link the correction and its result to that request ID on the same branch. Ask about conflicting scope. For a remembered filter, a save test alone leaves reload unverified. If a browser test already selects the filter and reloads, extend it to check the restored selection. The same run can prove both criteria if it checks the selection before and after reload. A separate check of the private storage key would make a harmless refactor fail. Before reporting, start the app from this revision, select the filter, reload and see the selection restored. Then stop the instance you started.
 
 Saving a filter writes data. A new test belongs in Regression and might also qualify for Smoke if this is a fast critical path. Health is reserved for bounded read-only readiness probes.
 

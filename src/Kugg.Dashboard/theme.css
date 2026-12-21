@@ -16,3 +16,6 @@
   --shadow-pick: 0 8px 18px -8px rgb(0 0 0 / .65), 0 4px 10px rgb(0 0 0 / .25);
   --sk: #2f3034; --sk-shine: #3d3e43;
 }
+
+/* Text sizes are in rem: from 1600 px, type and the page frame grow with the window up to 18 px and 1880 px, without zooming layout. */
+:root { font-size: clamp(100%, calc(100% + (100vw - 1600px) / 250), 112.5%); --page-max: clamp(1260px, calc(100vw - 400px), 1880px); }

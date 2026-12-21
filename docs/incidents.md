@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Live evaluations on Windows could not run a single probe
+
+The first live pair on Windows ran no command. Codex rejected every probe because `exec` cannot answer approval requests and `--ignore-user-config` dropped the user's Windows sandbox. The healthy case escalated to a human and the defect case failed for lack of a negative control. The scorer also missed PowerShell-wrapped probes and output that a profile prefixed. The harness now disables approval prompts, selects the unelevated sandbox on Windows, credits only the plain probe inside a PowerShell wrapper and parses from the first object line. Run a live pair on each host OS before trusting a campaign.
+
 ## A push repeated full regression while main advanced
 
 The local hook ran the full browser suite and packaged both tools on every attempt. Two browser tests still assumed the old Boards filter and the old position of Bug Factory. After those fixes, changes to main during verification forced two more runs. Check affected views and template consumers during development. Keep the clean outgoing tree and a short smoke check on push. Full regression, inherited factory isolation and package verification run in Actions before publication.

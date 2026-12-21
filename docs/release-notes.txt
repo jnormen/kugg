@@ -1,0 +1,6 @@
+[improved] The builder runs the app from its revision and performs the user's action before reporting a criterion as met.
+[improved] Insights › Quality starts with outcomes, DORA delivery measures, problem steps with their jobs, improvement advice and observed skill use. Other measures sit under one expandable section.
+[improved] Card details open centred beside the menu and use most of the screen on wide displays.
+[improved] New card has a larger writing area with an example, board choice beside the text, Options for advanced settings and Ctrl+Enter to create.
+[improved] Wide screens show larger text and wider pages.
+[improved] Quality groups trend measures, hides empty job columns and shows each job's step by name. Card details keep text in a readable column, and a question that cannot be answered from the dashboard says why.

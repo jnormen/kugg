@@ -83,10 +83,10 @@ const Quality = (() => {
       r.context?.truncated && ['results','failures'].includes(key) ? null : activity(r)?.[key])
   }
   function ratio(name,field,base,format) {
-    return [name,({run})=>!run.context?.truncated && activity(run)?.[base]>0,rows=>{
+    return Object.assign([name,({run})=>!run.context?.truncated && activity(run)?.[base]>0,rows=>{
       const sum = key => rows.reduce((s,row)=>s+activity(row.run)[key],0)
       return sum(field)/sum(base)
-    },format]
+    },format],{tool:true})
   }
   metrics.failureRate = ratio('Failure rate among tool results','failures','results',percent)
   metrics.returnRate = ratio('Tool calls with results','results','calls',percent)
@@ -128,8 +128,10 @@ const Quality = (() => {
     return date.toISOString().slice(0,10)
   }
   function selector(key,title,options,selected) {
-    return `<label>${title}<select data-quality-filter="${key}">${Object.entries(options).map(([id,label])=>
-      `<option value="${id}" ${selected===id?'selected':''}>${label}</option>`).join('')}</select></label>`
+    const option = ([id,label]) => `<option value="${id}" ${selected===id?'selected':''}>${label}</option>`
+    const items = Object.entries(options).map(([id,label]) => typeof label === 'object'
+      ? `<optgroup label="${id}">${Object.entries(label).map(option).join('')}</optgroup>` : option([id,label])).join('')
+    return `<label>${title}<select data-quality-filter="${key}">${items}</select></label>`
   }
   document.addEventListener('change',event=>{
     const key = event.target.dataset.qualityFilter
@@ -141,7 +143,11 @@ const Quality = (() => {
   })
 
   function trends(closed) {
-    const options = Object.fromEntries(Object.entries(metrics).map(([id,[label]])=>[id,label]))
+    const options = {}
+    for (const [id,[label]] of Object.entries(metrics)) {
+      const kind = overviewMetrics.includes(id) ? 'Jobs' : id.startsWith('tool.') || metrics[id].tool ? 'Tool activity' : 'Agent attempts'
+      ;(options[kind] ||= {})[id] = label
+    }
     const groups = {week:'Week of creation',day:'Day of creation',version:'Board versions',board:'Board',repo:'Repository',type:'Card type',model:'Model set',skills:'Assigned skill set',included:'Included skill versions',agent:'Member set',step:'Step set',adapter:'Adapter set'}
     const controls = `<div class="eval-controls">${selector('metric','Measure',options,metric)}${selector('group','Compare by',groups,group)}</div>`
     const buckets = new Map()
@@ -398,29 +404,151 @@ const Quality = (() => {
     return '<div data-history-report>'+summary+optimization([{...entry,job:{...entry.job,steps}}])+'</div>'
   }
 
+  // Columns with no known value in any selected job are left out.
+  const jobColumns = [
+    ['Needs you',q=>q?.questions??'—'],['Failed checks',null],['Rework requests',q=>q?.changes??'—'],
+    ['Technical errors',q=>q?.technicalFailures??'—'],['Stopped',q=>q?.stopped??'—'],['Retries',q=>q?.retries??'—'],
+    ['Rework time',q=>q?.reworkMs==null?'—':span(q.reworkMs)],['Rework cost',q=>usd(q?.reworkUsd??null)],['Total cost',q=>usd(q?.totalUsd??null)]]
   function jobs(entries) {
-    const body = entries.map(entry=>{
-      const {job,quality:q} = entry
-      const counted = measured(entry)
+    const cells = entries.map(entry=>{
+      const {quality:q} = entry, counted = measured(entry)
       const failures = !counted || !q.failed && !checked(entry) ? '—' : q.failed+(q.unknown?' + unknown':'')
+      return jobColumns.map(([,value])=>value ? String(value(q)) : String(failures))
+    })
+    const shown = jobColumns.map((_,i)=>cells.some(row=>row[i]!=='—'))
+    const body = entries.map((entry,index)=>{
+      const {job,live,quality:q} = entry
+      const counted = measured(entry)
       const facts = (job.qualityEvents || []).filter(e=>e.result==='failed'||e.rework||e.kind==='question')
       const detail = facts.map(e=>`<li>${esc([e.visit,e.board,e.step,e.outcome,e.result,e.question,e.rework?'rework':''].filter(Boolean).join(' · '))}</li>`).join('')
-      const notes = counted ? `${q.unknown} unknown decisions · ${q.unpriced} unpriced attempts${q.unresolved?' · rework unresolved':''}` : 'No measurement history'
+      const tokens = q?.totalTokens==null ? '' : ` · ${compact(q.totalTokens)} tokens${q.reworkTokens==null?'':`, ${compact(q.reworkTokens)} in rework`}`
+      const notes = counted ? `${q.unknown} unknown decisions · ${q.unpriced} unpriced attempts${q.unresolved?' · rework unresolved':''}${tokens}` : 'No measurement history'
+      const where = [cardStatus(job,live)[0], job.ended ? '' : job.workflow?.stepName].filter(Boolean).join(' · ')
       const history = DEMO_MODE || !job.steps?.length ? '' :
         `<button type="button" class="btn quiet" data-history-read="${esc(identity(entry))}">${saved?.key===identity(entry)?'Close analysis':'Analyze saved logs'}</button>`
-      return `<tr><td>${jobLink(entry)}${history}<details><summary>${esc(job.stage)} · Details</summary><small>${notes}</small>
+      return `<tr><td>${jobLink(entry)}${history}<details><summary>${esc(where)} · Details</summary><small>${notes}</small>
         ${detail?`<ul>${detail}</ul>`:''}${q?.reworkVisits?.length?`<small>Rework visits · ${esc(q.reworkVisits.join(', '))}</small>`:''}</details></td>
-        <td>${q?.questions??'—'}</td><td>${failures}</td><td>${q?.changes??'—'}</td><td>${q?.technicalFailures??'—'}</td>
-        <td>${q?.stopped??'—'}</td><td>${q?.retries??'—'}</td><td>${q?.reworkMs==null?'—':span(q.reworkMs)}</td>
-        <td>${usd(q?.reworkUsd??null)}</td><td>${usd(q?.totalUsd??null)}</td>
-        <td>${q?.reworkTokens==null?'—':compact(q.reworkTokens)}</td><td>${q?.totalTokens==null?'—':compact(q.totalTokens)}</td></tr>`
+        ${cells[index].filter((_,i)=>shown[i]).map(value=>`<td>${value}</td>`).join('')}</tr>`
     }).join('')
-    return panel('Quality by job',entries.length+' jobs · including open work',table(
-      ['Job','Needs you','Failed checks','Rework requests','Technical errors','Stopped','Retries','Rework time','Rework cost','Total cost','Rework tokens','Total tokens'],body),
-      'A dash means unknown or not applicable. Rework includes the resolving check. Overlapping time and attempts are counted once.')
+    return panel('Quality by job',plural(entries.length,'job')+' · closed first',table(['Job',...jobColumns.filter((_,i)=>shown[i]).map(([name])=>name)],body),
+      'A dash means unknown or not applicable. Columns without any known value are hidden. Tokens are under Details. Rework includes the resolving check. Overlapping time and attempts are counted once.')
   }
 
+  // The first answers: how many jobs ended well, where work went back and what to look at next.
+  const plural = (n,word) => n+' '+word+(n===1?'':'s')
+  const share = (part,whole) => whole ? percent(part/whole) : '—'
+  const of = (part,whole,unit) => part+' of '+whole+' '+unit
+  function summary(closed) {
+    const classified = closed.filter(r=>r.quality?.verifiedDelivery!=null)
+    if(!classified.length) return '<div data-quality-summary>'+panel('How the factory is doing',plural(closed.length,'closed job'),
+      '<p class="quality-empty"><strong>No classified outcomes yet.</strong> Results appear when a closed job passes or fails a check that the board classifies. '
+      +'Open <a href="#view-editor">Settings › Boards</a>, select a route and set its Quality measurements. Existing cards keep the board version they started with.</p>')+'</div>'
+    const count = test => classified.filter(test).length
+    const needs = closed.filter(r=>r.quality?.questions!=null)
+    const tiles = tile('Verified deliveries',share(count(r=>r.quality.verifiedDelivery),classified.length),
+        of(count(r=>r.quality.verifiedDelivery),classified.length,'closed jobs')+' · delivered, last check passed and no open rework')
+      +tile('First pass',share(count(r=>r.quality.firstPass),classified.length),
+        of(count(r=>r.quality.firstPass),classified.length,'closed jobs')+' · delivered without a failed check or rework')
+      +tile('Rework',share(count(r=>r.quality.changes>0),classified.length),
+        of(count(r=>r.quality.changes>0),classified.length,'closed jobs')+' · a check or the owner sent work back')
+      +tile('Needed you',share(needs.filter(r=>r.quality.questions>0).length,needs.length),
+        of(needs.filter(r=>r.quality.questions>0).length,needs.length,'closed jobs with recorded pauses')+' · paused for an answer or approval')
+    const gap = classified.length<closed.length ? '<p class="metric-note">These rates leave out '+plural(closed.length-classified.length,'closed job')+' without a classified outcome.</p>' : ''
+    return '<div data-quality-summary>'+panel('How the factory is doing',plural(closed.length,'closed job'),'<div class="metric-grid">'+tiles+'</div>'+gap)+'</div>'
+  }
+
+  // DORA measures as far as a factory can observe them. Production incidents are outside its view.
+  function dora(closed) {
+    const verified = closed.filter(r=>r.quality?.verifiedDelivery && ms(r.job.ended)>=ms(r.job.created))
+    const classified = closed.filter(r=>r.quality?.verifiedDelivery!=null)
+    if(!classified.length) return ''
+    const lead = verified.length ? span(median(verified.map(r=>ms(r.job.ended)-ms(r.job.created)))) : '—'
+    const first = Math.min(...classified.map(r=>ms(r.job.created))), last = Math.max(...classified.map(r=>ms(r.job.ended)))
+    const weeks = Math.max(1,(last-first)/604800000)
+    const rework = classified.filter(r=>r.quality.changes>0).length
+    const tiles = tile('Lead time',lead,'Median from card created to verified delivery · '+of(verified.length,classified.length,'jobs'))
+      +tile('Delivery frequency',(verified.length/weeks).toFixed(1)+' per week','Verified deliveries over '+plural(Math.round(weeks*10)/10,'week')+' of closed jobs')
+      +tile('Sent back before delivery',share(rework,classified.length),of(rework,classified.length,'jobs')+' · a check or the owner sent work back. This is not the production change failure rate, which Kugg does not observe.')
+    return '<div data-quality-dora>'+panel('Delivery performance (DORA)','Closed jobs',
+      '<div class="metric-grid">'+tiles+'</div>','Time to restore service needs production incidents, which Kugg does not observe.')+'</div>'
+  }
+
+  const evidence = (entry,tab='reports') => {
+    const label = 'Open #'+entry.job.id.split('-')[0]+' '+(entry.job.title||'')+' · Reports'
+    return '<button type="button" class="quality-job" data-job-detail data-tab="'+tab+'" data-repo="'+esc(entry.repo.id)+'" data-job="'+esc(entry.job.id)
+      +'" title="'+esc(label)+'" aria-label="'+esc(label)+'">#'+esc(entry.job.id.split('-')[0])+'</button>'
+  }
+  function problemSteps(entries) {
+    const steps = new Map()
+    for(const entry of entries) for(const e of entry.job.qualityEvents||[]) {
+      if(!e.board || !e.step) continue
+      const key = e.board+' / '+e.step
+      if(!steps.has(key)) steps.set(key,{key,failed:0,passed:0,rework:0,questions:0,jobs:new Map()})
+      const row = steps.get(key)
+      if(e.kind==='question') row.questions++
+      else if(e.kind==='decision' && e.result==='failed') row.failed++
+      else if(e.kind==='decision' && e.result==='passed') row.passed++
+      if(e.rework) row.rework++
+      if(e.kind==='question' || e.result==='failed' || e.rework) row.jobs.set(entry.job.id,entry)
+    }
+    return [...steps.values()].filter(r=>r.jobs.size).sort((a,b)=>(b.failed+b.rework+b.questions)-(a.failed+a.rework+a.questions))
+  }
+  function problems(rows) {
+    if(!rows.length) return ''
+    const body = rows.map(r=>{
+      const jobs = [...r.jobs.values()], shown = jobs.slice(0,6).map(e=>evidence(e)).join(' ')
+      return '<tr><td>'+esc(r.key)+'</td><td>'+r.failed+'</td><td>'+r.rework+'</td><td>'+r.questions+'</td><td>'+share(r.failed,r.failed+r.passed)
+        +'</td><td class="quality-jobs">'+shown+(jobs.length>6?' <small>+'+(jobs.length-6)+' more</small>':'')+'</td></tr>'
+    }).join('')
+    return '<div data-quality-problems>'+panel('Where problems arise','All selected jobs',table(['Board / step','Failed checks','Rework','Needed you','Failure rate','Jobs'],body),
+      'One decision per step visit. Open a job to read the reports and the evidence behind each decision.')+'</div>'
+  }
+  function advice(entries,closed,rows) {
+    const tips = []
+    const worst = rows.find(r=>r.failed+r.rework>0)
+    if(worst) tips.push('Most work was sent back at <strong>'+esc(worst.key)+'</strong>: '+plural(worst.failed,'failed check')+' and '+plural(worst.rework,'rework request')+' in '+plural(worst.jobs.size,'job')+'. Compare their reports before changing the step or its skills.')
+    const asked = rows.filter(r=>r.questions).sort((a,b)=>b.questions-a.questions)[0]
+    if(asked) tips.push('<strong>'+esc(asked.key)+'</strong> paused for you '+(asked.questions===1?'once':asked.questions+' times')+'. Check whether the request or the step instructions leave this decision open.')
+    const technical = entries.reduce((n,r)=>n+(r.quality?.technicalFailures||0),0)
+    if(technical) tips.push(plural(technical,'agent attempt')+' ended in a technical error such as a timeout or stall. Check Health for the affected tools.')
+    const unclassified = closed.filter(r=>r.quality?.verifiedDelivery==null).length
+    if(unclassified && unclassified<closed.length) tips.push('No classified outcome for '+plural(unclassified,'closed job')+'. Set Quality measurements on the routes that decide them.')
+    const body = tips.length ? '<ul class="quality-advice">'+tips.map(t=>'<li>'+t+'</li>').join('')+'</ul>' : '<p>No recurring problem in the selected jobs.</p>'
+    return '<div data-quality-advice>'+panel('What to improve','Based on recorded decisions',body)+'</div>'
+  }
+
+  // Assigned, included, read and called are separate observations. A read does not prove the advice was followed.
+  function skillUse(entries) {
+    const skills = new Map()
+    for(const {job} of entries) for(const r of attempts({job})) for(const id of r.skills||[]) {
+      if(!skills.has(id)) skills.set(id,{assigned:0,included:0,read:0,script:0,unknown:0})
+      const s = skills.get(id)
+      s.assigned++
+      const included = r.promptUsage ? r.promptUsage.included.some(x=>x.id===id) : null
+      const traced = r.context && r.context.skillReads && !r.context.groupsLimited
+      const read = traced ? (r.context.skillReads.find(x=>x.id===id)?.reads||0)>0 : null
+      const script = traced ? (r.context.scripts||[]).some(x=>x.source==='skill' && x.path.startsWith('skills/'+id+'/')) : null
+      if(included) s.included++
+      if(read) s.read++
+      if(script) s.script++
+      if(included==null && read==null) s.unknown++
+    }
+    if(!skills.size) return ''
+    const all = [...skills.values()]
+    if(all.every(s=>s.unknown===s.assigned)) return '<div data-skill-observed>'+panel('Skills in use','Agent attempts in the selected jobs',
+      '<p>'+plural(skills.size,'skill')+' assigned in these jobs. No attempt left a prompt or trace record, so whether they were used is unknown.</p>')+'</div>'
+    const body = [...skills].sort(([a],[b])=>a.localeCompare(b)).map(([id,s])=>
+      '<tr><td>'+esc(id)+'</td><td>'+s.assigned+'</td><td>'+s.included+'</td><td>'+s.read+'</td><td>'+s.script+'</td><td>'+s.unknown+'</td></tr>').join('')
+    return '<div data-skill-observed>'+panel('Skills in use','Agent attempts in the selected jobs',
+      table(['Skill','Assigned','In the prompt','Read observed','Script called','Unknown'],body),
+      'Counts are agent attempts. A skill in the prompt needs no separate read. A read shows the file was opened, not that its advice was followed. Unknown means the attempt left no prompt or trace record. Outcomes belong to whole jobs and are never attributed to one skill.')+'</div>'
+  }
+
+  let detailsOpen = false
+  document.addEventListener('toggle',event=>{ if(event.target.matches?.('[data-quality-details]')) detailsOpen = event.target.open },true)
+
   function page(entries) {
+    detailsOpen = document.querySelector('[data-quality-details]')?.open ?? detailsOpen
     const closed = entries.filter(r=>r.job.ended)
     const tracked = entries.filter(measured)
     const checkedJobs = closed.filter(checked)
@@ -432,11 +560,17 @@ const Quality = (() => {
       const m = measure(closed,id)
       return tile(m.label,m.text,m.count+' of '+m.total+' closed jobs')
     }).join('')
-    const gap = checkedJobs.length < closed.length ? '<p class="metric-note">Job rates need classified outcomes. Set Quality measurements on each route in the board editor. Existing cards keep their original definitions.</p>' : ''
-    return `<div data-quality>${panel('Recorded events','All selected jobs',`<div class="metric-grid">${head}</div>`+gap)}
+    const gap = checkedJobs.length < closed.length ? '<p class="metric-note">Job rates need classified outcomes. Set Quality measurements on each route in Settings › Boards. Existing cards keep their original definitions.</p>' : ''
+    const steps = problemSteps(entries)
+    const flagged = r => Number(!!(r.quality?.failed||r.quality?.changes||r.quality?.questions))
+    const ordered = [...entries].sort((a,b)=>Number(!!b.job.ended)-Number(!!a.job.ended) || flagged(b)-flagged(a))
+    return `<div data-quality><p class="quality-scope">${plural(entries.length,'card')} created in this period · ${closed.length} closed · open jobs count only where noted</p>
+      ${summary(closed)}${dora(closed)}${problems(steps)}${entries.length?advice(entries,closed,steps):''}${skillUse(entries)}${jobs(ordered)}${historical(entries)}
+      <details class="quality-details" data-quality-details${detailsOpen?' open':''}><summary>All measures and technical details</summary>
+      ${panel('Recorded events','All selected jobs',`<div class="metric-grid">${head}</div>`+gap)}
       <p class="metric-note">Verified delivery requires a classified delivery, a final non-neutral check that passed and no unresolved rework. Delivery ratios include unsuccessful jobs. Missing prices, usage or decisions leave the corresponding ratio unknown. Tokens include cache. Time to first agent is the median from creation, including owner waits and earlier actions.</p>
       ${closed.length?`<div class="metric-grid">${cards}</div>${trends(closed)}`:'<p class="lane-empty">Trends will appear when jobs close.</p>'}
-      ${coverage(entries)}${comparisons(entries)}${optimization(entries)}${breakdown(entries)}${jobs(entries)}${historical(entries)}</div>`
+      ${coverage(entries)}${comparisons(entries)}${optimization(entries)}${breakdown(entries)}</details></div>`
   }
   return {page}
 })()

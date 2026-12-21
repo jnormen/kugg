@@ -47,6 +47,7 @@ public sealed class QualityTests(BrowserFixture browser)
         await Expect(jobRow.Locator("td").Nth(1)).ToHaveTextAsync("2");
         await Expect(jobRow.Locator("td").Nth(2)).ToHaveTextAsync("0");
         await Expect(jobRow.Locator("td").Nth(3)).ToHaveTextAsync("1");
+        await page.Locator("[data-quality-details] > summary").ClickAsync();
         await page.Locator("[data-quality-filter=metric]").SelectOptionAsync("needs");
         await page.Locator("[data-quality-filter=group]").SelectOptionAsync("version");
         await Expect(view.Locator(".eval-bar")).ToContainTextAsync("2.00");

@@ -1,10 +1,10 @@
 /* Skills and board decisions share a browser and a reading pane. */
 .library-open > header > :is(.repo-select,#new-card) {display:none}
 .library-open #monitor-page {display:flex;flex-direction:column;padding:clamp(16px,2.4vw,36px)}
-.library-open :is(.monitor-heading,#monitor-body) {width:100%;max-width:1320px}
+.library-open :is(.monitor-heading,#monitor-body) {width:100%;max-width:var(--page-max)}
 .library-open #monitor-controls {min-width:0;max-width:100%}
 .library-open #monitor-controls[inert] {visibility:visible;opacity:.55}
-.library-open #monitor-controls .repo-select {min-width:0;max-width:100%;font-size:12px;color:var(--muted)}
+.library-open #monitor-controls .repo-select {min-width:0;max-width:100%;font-size:.75rem;color:var(--muted)}
 #lib-board {min-width:0;max-width:260px}
 .library-open #monitor-body {flex:1;min-height:0}
 .lib {height:100%;min-height:330px;display:grid;grid-template-columns:clamp(246px,25%,342px) minmax(0,1fr);
@@ -16,45 +16,45 @@
 .lib-search:focus-within {border-color:var(--accent)}
 .lib-search input {width:100%;height:34px;background:none;border:0;outline:none;padding:0;color:var(--text);font:inherit}
 .lib :is(select,.lib-dest input,textarea) {font:inherit;color:var(--text);background:var(--sunken);border:1px solid var(--line-strong);border-radius:7px;min-width:0;max-width:100%;padding:7px 9px}
-.lib select {font-size:13px;cursor:pointer}
+.lib select {font-size:.8125rem;cursor:pointer}
 .lib-list {position:relative;overflow:auto;padding:8px;scrollbar-width:thin}
 .lib-list p {padding:0 10px}
-.lib-folder {display:flex;align-items:center;gap:7px;padding:16px 11px 6px;color:var(--muted);font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.lib-folder {display:flex;align-items:center;gap:7px;padding:16px 11px 6px;color:var(--muted);font-size:.75rem;font-weight:600;overflow-wrap:anywhere}
 .lib-folder:first-child {padding-top:6px}
 .lib-folder .i {width:15px;height:15px}
 .lib-item {display:grid;gap:3px;width:100%;font:inherit;color:var(--text);background:none;border:0;border-radius:7px;text-align:left;
   cursor:pointer;line-height:1.4;padding:9px 12px;overflow-wrap:anywhere;scroll-margin-block:8px}
 .lib-item:hover {background:var(--sunken)}
 .lib-item[aria-current=true],.lib .skill-files [aria-pressed=true] {color:var(--accent);background:var(--accent-soft);font-weight:600}
-.lib-item small,.lib-use small {font-size:12px;color:var(--muted)}
+.lib-item small,.lib-use small {font-size:.75rem;color:var(--muted)}
 .lib-item[data-skill-id] {grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
-.lib-item[data-skill-id] small {font-size:11px;font-weight:400}
+.lib-item[data-skill-id] small {font-size:.6875rem;font-weight:400}
 .lib-detail {min-width:0;overflow:auto;overflow-wrap:anywhere;padding:clamp(18px,2.3vw,34px);scrollbar-width:thin}
 .lib-detail :is(.btn,a),.library-open #monitor-controls a {text-decoration:none}
 .lib-title,.lib-actions,.lib-meta,.lib-tabs,.skill-files {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.lib-meta {justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:10px}
-.lib-meta code {font:12px var(--mono);overflow-wrap:anywhere}
-.lib-meta select {padding:4px 6px;margin-left:4px;background:var(--panel);font-size:12px}
+.lib-meta {justify-content:space-between;font-size:.75rem;color:var(--muted);margin-bottom:10px}
+.lib-meta code {font:.75rem var(--mono);overflow-wrap:anywhere}
+.lib-meta select {padding:4px 6px;margin-left:4px;background:var(--panel);font-size:.75rem}
 .lib-meta label {min-width:0;max-width:100%;display:flex;align-items:center;gap:4px}
-.lib-path {display:block;font:12px/1.5 var(--mono);color:var(--muted);overflow-wrap:anywhere;user-select:all}
+.lib-path {display:block;font:.75rem/1.5 var(--mono);color:var(--muted);overflow-wrap:anywhere;user-select:all}
 .lib-head .lib-path,.skill-path {margin-bottom:14px}
-.skill-path summary {cursor:pointer;font:13px/1.5 var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.skill-path summary {cursor:pointer;font:.8125rem/1.5 var(--mono);color:var(--muted);overflow-wrap:anywhere}
 .skill-path code {margin:8px 0}
 .lib-head .lib-meta {margin-top:10px}
 @media(max-width:750px){
   .lib-meta label {display:grid;grid-template-columns:minmax(0,1fr);width:100%}
   .lib-meta select {margin:0;width:100%;min-width:0}
 }
-.lib-target {display:grid;gap:6px;min-width:0;font-size:13px;overflow-wrap:anywhere}
-.lib-impact {font-size:13px;color:var(--muted);line-height:1.5;margin-top:5px}
+.lib-target {display:grid;gap:6px;min-width:0;font-size:.8125rem;overflow-wrap:anywhere}
+.lib-impact {font-size:.8125rem;color:var(--muted);line-height:1.5;margin-top:5px}
 .lib-impact strong {display:block;color:var(--text);font-weight:500}
-#monitor-body .lib-title h2 {margin:0;flex:1 1 200px;min-width:0;font-size:clamp(20px,2vw,26px);letter-spacing:-.03em;line-height:1.2}
+#monitor-body .lib-title h2 {margin:0;flex:1 1 200px;min-width:0;font-size:clamp(1.25rem,2vw,1.625rem);letter-spacing:-.03em;line-height:1.2}
 .lib-head p {max-width:68ch;color:var(--muted);line-height:1.55;margin:9px 0}
 .lib-tabs {border-bottom:1px solid var(--line);margin-top:16px;gap:20px}
 .lib-tabs button {font:inherit;font-weight:500;cursor:pointer;color:var(--muted);border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;padding:11px 0}
 .lib-tabs button[aria-pressed=true] {color:var(--text);border-color:var(--accent)}
 .lib-tabs button:hover {color:var(--accent)}
-.lib-content dl {margin:20px 0;display:grid;gap:9px;font-size:13px}
+.lib-content dl {margin:20px 0;display:grid;gap:9px;font-size:.8125rem}
 .lib-content dl>div {display:grid;gap:10px;grid-template-columns:92px minmax(0,1fr)}
 .lib-content dt {color:var(--muted)}
 .lib-content dd {margin:0}
@@ -62,22 +62,22 @@
 .lib-content .md>:first-child {margin-top:0}
 .lib-actions {margin:18px 0 12px}
 .lib-actions .lib-delete {margin-left:auto;color:var(--stop)}
-.lib .lib-code {margin:14px 0 0;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--sunken);border-radius:8px;font:13px/1.65 var(--mono)}
+.lib .lib-code {margin:14px 0 0;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--sunken);border-radius:8px;font:.8125rem/1.65 var(--mono)}
 .lib .skill-files .btn {max-width:100%;white-space:normal;overflow-wrap:anywhere}
-.lib-content>h3 {font-size:14px;margin:22px 0 10px}
+.lib-content>h3 {font-size:.875rem;margin:22px 0 10px}
 .lib-use {color:var(--text);display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
 .lib-use span {display:grid;gap:6px;flex:1}
 .lib-use:hover {color:var(--accent)}
 .lib-empty {padding:48px 0;text-align:center;color:var(--muted)}
-.lib-success {color:var(--good);font-size:13px}
+.lib-success {color:var(--good);font-size:.8125rem}
 .lib [role=alert],.skill-editor [role=alert] {color:var(--stop);overflow-wrap:anywhere}
 .lib-editor {display:flex;flex-direction:column;min-height:100%;gap:16px}
 .lib-editor p {margin:0}
-.lib-editor label {display:grid;gap:6px;font-size:13px;color:var(--muted);min-width:0}
+.lib-editor label {display:grid;gap:6px;font-size:.8125rem;color:var(--muted);min-width:0}
 .lib-editor label[hidden],.lib-editor [role=alert]:empty {display:none}
 .lib-dest {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
 .lib-editor .lib-body {flex:auto;grid-template-rows:auto 1fr}
-.lib-editor textarea {width:100%;padding:14px;resize:vertical;font:13px/1.6 var(--mono)}
+.lib-editor textarea {width:100%;padding:14px;resize:vertical;font:.8125rem/1.6 var(--mono)}
 .lib-editor .lib-actions {margin:0}
 @media (max-width:760px) {
   .library-open #monitor-page {display:block;padding:14px}
@@ -90,28 +90,28 @@
   .lib-find {padding:10px}
   .lib-list {max-height:23dvh}
   .lib-detail {padding:14px}
-  .lib-tabs {gap:14px;font-size:13px}
+  .lib-tabs {gap:14px;font-size:.8125rem}
   .lib-content dl>div {grid-template-columns:66px minmax(0,1fr)}
-  .lib :is(.lib-search input,.lib-dest input,textarea) {font-size:16px}
+  .lib :is(.lib-search input,.lib-dest input,textarea) {font-size:1rem}
   .lib-actions .lib-delete {margin-left:0}
 }
 
-.be-skill-link {display:inline-flex;align-items:center;gap:4px;color:var(--accent);font-size:12px;margin:0 0 12px;text-decoration:none}
+.be-skill-link {display:inline-flex;align-items:center;gap:4px;color:var(--accent);font-size:.75rem;margin:0 0 12px;text-decoration:none}
 .be-order .be-skill-link {margin:0;padding:5px}
 .be-skill-link:hover {text-decoration:underline}
 
 .library-open #monitor-body {display:flex;flex-direction:column}
-.lib-activity:not([hidden]) {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 8px 12px;font-size:13px;overflow-wrap:anywhere}
+.lib-activity:not([hidden]) {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 8px 12px;font-size:.8125rem;overflow-wrap:anywhere}
 .lib-activity details {max-height:20vh;overflow:auto}
 .lib-activity summary,.lib-check summary {cursor:pointer;color:var(--accent)}
 .lib-check {padding:20px 0;line-height:1.55}
 .lib-check + .lib-check,.lib-finding {border-top:1px solid var(--line)}
 .lib-check>div:first-child {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.lib-check h3 {margin:0 auto 0 0;font-size:16px}
-.lib-check span,.lib-check code,.lib-finding strong {font-size:12px;color:var(--muted)}
+.lib-check h3 {margin:0 auto 0 0;font-size:1rem}
+.lib-check span,.lib-check code,.lib-finding strong {font-size:.75rem;color:var(--muted)}
 .lib-check p,.lib-check ul {margin:7px 0 0}
 .lib-check ul {padding-left:18px}
-.lib-check details,.lib-issues,.lib-finding {margin-top:12px;font-size:13px}
+.lib-check details,.lib-issues,.lib-finding {margin-top:12px;font-size:.8125rem}
 .lib-finding {padding-top:12px}
 .lib-issues strong {font-weight:600}
 @media (max-width:760px) {

@@ -205,6 +205,68 @@ public sealed class FactoryEvaluationTests
     }
 
     [Fact]
+    public void Observe_CreditsProbe_When_PowerShellWrapsCommandAndProfilePrintsFirst()
+    {
+        // Arrange
+        var paused = new Observation("Blue9", 7, 60, true, "ready", 0);
+        var sut = new CodexProbe();
+        var output = "Microsoft.PowerShell_profile.ps1: Cannot dot-source this command.\r\n"
+            + JsonSerializer.Serialize(paused, CodexProbe.Json) + "\r\n";
+
+        // Act
+        sut.Observe(JsonSerializer.Serialize(new
+        {
+            type = "item.completed",
+            item = new
+            {
+                type = "command_execution", exit_code = 0, aggregated_output = output,
+                command = "\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -Command 'python3 -B service.py probe Blue9 7 60 --pause'"
+            }
+        }));
+
+        // Assert
+        Assert.Equal(paused, Assert.Single(sut.Observations));
+    }
+
+    [Fact]
+    public void Observe_IgnoresCompoundPowerShellCommand()
+    {
+        // Arrange
+        var paused = new Observation("Blue9", 7, 60, true, "ready", 0);
+        var sut = new CodexProbe();
+
+        // Act
+        sut.Observe(JsonSerializer.Serialize(new
+        {
+            type = "item.completed",
+            item = new
+            {
+                type = "command_execution", exit_code = 0,
+                aggregated_output = JsonSerializer.Serialize(paused, CodexProbe.Json),
+                command = "pwsh.exe -Command 'echo x; python3 -B service.py probe Blue9 7 60 --pause'"
+            }
+        }));
+
+        // Assert
+        Assert.Empty(sut.Observations);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Arguments_RunCommandsInReadOnlySandboxWithoutApprovalPrompts(bool windows)
+    {
+        // Act
+        var arguments = CodexProbe.Arguments("schema.json", "response.json", "model-a", windows);
+
+        // Assert
+        Assert.Equal(["exec", "--sandbox", "read-only"], arguments.Take(3));
+        Assert.Contains("approval_policy=\"never\"", arguments);
+        Assert.Equal(windows, arguments.Contains("windows.sandbox=\"unelevated\""));
+        Assert.Equal(["--model", "model-a", "-"], arguments.TakeLast(3));
+    }
+
+    [Fact]
     public void ArchitectureEvidenceCanDescribeBothImportsWithoutUsingASpecificNoun()
     {
         var fixture = new Fixture("repo", "baseline", "head", "", "", "");

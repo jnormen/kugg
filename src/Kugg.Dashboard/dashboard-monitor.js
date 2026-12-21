@@ -366,7 +366,7 @@ function initMonitor() {
     const link=e.target.closest('.monitor-open-job') || (!e.target.closest('a, button') && e.target.closest('.job-row')?.querySelector('.monitor-open-job'))
     if(link) showOnBoard(link.dataset.repo,link.dataset.job)
     const detail=e.target.closest('[data-job-detail]')
-    if(detail) return openDrawer(detail.dataset.repo,detail.dataset.job,detail)
+    if(detail) return openDrawer(detail.dataset.repo,detail.dataset.job,detail,null,detail.dataset.tab||null)
     const more=e.target.closest('[data-more-filters]')
     if(more) {
       moreFilters=!moreFilters
@@ -1653,7 +1653,10 @@ function initComposer() {
   form.querySelector('.request-label').insertAdjacentHTML('beforeend',handbookHelp('startCard'))
   updateStartLabel()
   form.oninput=()=>{composing=true}
-  request.oninput=()=>{request.setCustomValidity('');status.textContent=''}
+  const grow=()=>{request.style.height='';request.style.height=Math.min(request.scrollHeight+2,innerHeight*.5)+'px'}
+  request.oninput=()=>{request.setCustomValidity('');status.textContent='';grow()}
+  form.querySelector('.composer-box').onclick=e=>{if(!e.target.closest('select,button,input,label,textarea,a')) request.focus()}
+  if(/Mac|iPhone|iPad/.test(navigator.platform)) form.querySelector('.composer-hint kbd').textContent='⌘'
   request.onkeydown=e=>{ if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) {e.preventDefault();form.requestSubmit()} }
   form.onsubmit=async event=>{
     event.preventDefault()
@@ -1673,7 +1676,7 @@ function initComposer() {
           return
         }
         const cardId=(await result.text()).trim()
-        request.value='';reference.value='';auto.checked=false
+        request.value='';request.style.height='';reference.value='';auto.checked=false
         form.elements.tool.value=''
         updateStartLabel()
         if(tool) status.textContent='Start requested with '+tool+'. Check Jobs for progress or a required repository.'
@@ -1785,7 +1788,7 @@ function offerRepositories() {
   const repos=selected?.repositories||[]
   const kept=repository.dataset.board===board.value ? repository.value : ''
   repository.dataset.board=board.value
-  repository.replaceChildren(new Option(repos.length?'Choose when needed':'From your CLI on takeover',''), ...repos.map(r=>new Option(r.name,r.identity)))
+  repository.replaceChildren(new Option(repos.length?'Choose when needed':'Chosen in your CLI',''), ...repos.map(r=>new Option(r.name,r.identity)))
   if(selected.repositoryLocked && repos.length) {
     repository.replaceChildren(new Option(repos[0].name,repos[0].identity))
     repository.disabled=true

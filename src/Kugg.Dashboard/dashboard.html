@@ -135,19 +135,22 @@
     <div class="monitor-heading"><div><small id="monitor-scope"></small><h1 id="monitor-title" tabindex="-1"></h1></div><div id="monitor-controls"></div></div>
     <form class="composer" id="composer" aria-label="New job" hidden>
       <div class="request-label"><label for="job-request">New card</label><small data-start-help aria-live="polite">Choose a board to see how to start.</small></div>
-      <textarea id="job-request" name="request" rows="2" required aria-label="What should be done?" placeholder="Describe what should be done. Ctrl+Enter creates the card."></textarea>
-      <div id="job-destination" hidden></div>
-      <div class="composer-bar">
-        <select name="board" required aria-label="Board"></select>
-        <select name="repository" aria-label="Repository the card works in" title="Repository the card works in"></select>
-        <select name="tool" aria-label="Start with a personal CLI" hidden><option value="">Start later in CLI</option></select>
-        <button id="job-options" class="btn quiet" type="button" aria-expanded="false" aria-controls="job-reference job-auto auto-note"><i data-action-icon="tune"></i>Options</button>
-        <label id="job-reference" class="job-reference">Reference <input name="reference" aria-label="Reference" placeholder="SD-42 or issue link" maxlength="200" pattern="[A-Za-z0-9._:\/#@+~=?,\-]*" title="Optional: the ticket this comes from, as a key or a link without spaces. Tools read it as KUGG_REF."></label>
-        <label id="job-auto" class="check"><input type="checkbox" name="auto" aria-describedby="auto-note"> Auto checkpoints</label>
-        <span id="auto-note">Skip optional approvals for this job. Required approvals still pause.</span>
-        <span role="status"></span>
-        <button type="submit" class="btn primary"></button>
+      <div class="composer-box">
+        <textarea id="job-request" name="request" rows="4" required placeholder="Describe the change and how you will know it works.&#10;Example: Show the build version on the health page. Done when /health returns it."></textarea>
+        <div class="composer-options">
+          <label id="job-reference" class="job-reference">Reference <input name="reference" aria-label="Reference" placeholder="SD-42 or issue link" maxlength="200" pattern="[A-Za-z0-9._:\/#@+~=?,\-]*" title="Optional: the ticket this comes from, as a key or a link without spaces. Tools read it as KUGG_REF."></label>
+          <label id="job-auto" class="check"><input type="checkbox" name="auto" aria-describedby="auto-note"> Skip optional approvals (Auto checkpoints)</label>
+          <span id="auto-note">Required approvals still pause.</span>
+        </div>
+        <div class="composer-bar">
+          <label class="composer-field"><span>Board</span><select name="board" required></select></label>
+          <label class="composer-field"><span>Repository</span><select name="repository" title="Repository the card works in"></select></label>
+          <select name="tool" aria-label="Start with a personal CLI" hidden><option value="">Start later in CLI</option></select>
+          <button id="job-options" class="btn quiet" type="button" aria-expanded="false" aria-controls="job-reference job-auto auto-note"><i data-action-icon="tune"></i>Options</button>
+          <button type="submit" class="btn primary"></button>
+        </div>
       </div>
+      <div class="composer-foot"><div id="job-destination" hidden></div><span role="status"></span><small class="composer-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> creates the card</small></div>
     </form>
     <div id="monitor-body"></div>
   </main>
