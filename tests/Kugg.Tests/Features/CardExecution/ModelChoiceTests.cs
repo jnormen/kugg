@@ -51,6 +51,93 @@ public sealed class ModelChoiceTests
         return (sample, card);
     }
 
+    /// <summary>An agent CLI that delivers on any model and remembers which it was given.</summary>
+    private sealed class Delivering(string tool) : IAgentRunner
+    {
+        public List<string?> Tried { get; } = [];
+        public string Tool => tool;
+
+        public async Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken cancellationToken)
+        {
+            Tried.Add(options.Model);
+            await File.WriteAllTextAsync(options.ReportFile!, $"Done on {tool}.\n", cancellationToken);
+            return 0;
+        }
+    }
+
+    private static async Task<(SampleRepository Sample, string Card)> PinnedCardAsync(string harness)
+    {
+        var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var step = Path.Combine(BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key), "steps", "work.yaml");
+        File.WriteAllText(step, File.ReadAllText(step).Replace("    instructions:", $"    harness: {harness}\n    instructions:"));
+        var card = await Cards.CreateAsync(new(sample.Repo, SampleRepository.Key, "Write a greeting")
+            { Tool = "codex", Model = "gpt-6.2-sol", Source = ColumnTrigger.Mcp }, TestContext.Current.CancellationToken);
+        return (sample, card);
+    }
+
+    [Fact]
+    public async Task Member_RunsOnItsPinnedHarnessWithAutomatic_When_TheJobsModelBelongsToAnotherHarness()
+    {
+        // Arrange
+        var (sample, card) = await PinnedCardAsync("copilot");
+        using var _ = sample;
+        var (codex, copilot) = (new Delivering("codex"), new Delivering("copilot"));
+        var harnesses = new RunnerHarnesses(tool => tool == "copilot" ? copilot : codex, _ => true, _ => null);
+
+        // Act
+        await Cards.ExecuteAsync(new(sample.Repo, SampleRepository.Key, card) { Agents = codex, Harnesses = harnesses },
+            TextWriter.Null, _ => { }, TestContext.Current.CancellationToken);
+
+        // Assert
+        var sut = sample.Card(card);
+        Assert.Equal("done", sut.Stage);
+        Assert.Empty(codex.Tried);
+        Assert.Equal(["automatic"], copilot.Tried);
+        Assert.Equal("copilot", sut.Steps.Single().Tool);
+        Assert.StartsWith("automatic", sut.Steps.Single().ModelSource);
+        Assert.Contains(sut.Events, e => e.Text.Contains("with Automatic"));
+    }
+
+    [Fact]
+    public async Task Member_RunsOnTheJobsHarnessWithAutomatic_When_ItsPinnedHarnessIsNotSetUp()
+    {
+        // Arrange
+        var (sample, card) = await PinnedCardAsync("copilot");
+        using var _ = sample;
+        var (codex, copilot) = (new Delivering("codex"), new Delivering("copilot"));
+        var harnesses = new RunnerHarnesses(tool => tool == "copilot" ? copilot : codex, _ => false, _ => null);
+
+        // Act
+        await Cards.ExecuteAsync(new(sample.Repo, SampleRepository.Key, card) { Agents = codex, Harnesses = harnesses },
+            TextWriter.Null, _ => { }, TestContext.Current.CancellationToken);
+
+        // Assert
+        var sut = sample.Card(card);
+        Assert.Equal("done", sut.Stage);
+        Assert.Empty(copilot.Tried);
+        Assert.Equal(["automatic"], codex.Tried);
+        Assert.Contains(sut.Events, e => e.Text.Contains("copilot is not set up in Harnesses"));
+    }
+
+    [Fact]
+    public async Task Member_KeepsTheJobsHarnessAndModel_When_ItInheritsBoth()
+    {
+        // Arrange
+        var (sample, card) = await PinnedCardAsync("inherit");
+        using var _ = sample;
+        var (codex, copilot) = (new Delivering("codex"), new Delivering("copilot"));
+        var harnesses = new RunnerHarnesses(tool => tool == "copilot" ? copilot : codex, _ => true, _ => ["gpt-6.2-sol"]);
+
+        // Act
+        await Cards.ExecuteAsync(new(sample.Repo, SampleRepository.Key, card) { Agents = codex, Harnesses = harnesses },
+            TextWriter.Null, _ => { }, TestContext.Current.CancellationToken);
+
+        // Assert
+        var sut = sample.Card(card);
+        Assert.Equal(["gpt-6.2-sol"], codex.Tried);
+        Assert.Equal("card", sut.Steps.Single().ModelSource);
+    }
+
     private static Task RunAsync(SampleRepository sample, string card, IAgentRunner agent, string? answer = null) =>
         Cards.ExecuteAsync(new(sample.Repo, SampleRepository.Key, card) { Agents = agent, Answer = answer }, TextWriter.Null, _ => { }, TestContext.Current.CancellationToken);
 

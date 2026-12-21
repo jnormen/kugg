@@ -196,7 +196,7 @@ internal sealed partial class LiveChecks
         await Expect(tools).ToHaveCountAsync(advertised.Length);
         Assert.Equal(advertised, (await tools.EvaluateAllAsync<string[]>("chips => chips.map(c => c.dataset.value)")).Order());
         await Expect(Find("#composer [name=tool]")).ToHaveValueAsync("");
-        await Expect(Find("#composer [name=model]")).ToHaveCountAsync(0);
+        await Expect(Find("#composer [data-model]")).ToBeHiddenAsync();
         var eligibility = await page.EvaluateAsync<JsonElement>("""
             () => {
                 const form = document.querySelector('#composer'), options = () => form.elements.board.options.length;

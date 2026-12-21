@@ -1,6 +1,7 @@
 using Kugg.Features.Agents;
 using Kugg.Features.Boards.Definitions;
 using Kugg.Features.CardExecution;
+using Kugg.Features.Harnesses;
 using Kugg.Features.Memory;
 using Kugg.Features.Repositories;
 using Kugg.Features.WorkspaceFolders;
@@ -37,6 +38,10 @@ internal sealed record CardRequest(string Root, string Workspace, string Job)
     /// <summary>What runs the card's agents instead of an agent CLI started here: a test's own.
     /// Null for an agent CLI on this machine.</summary>
     public IAgentRunner? Agents { get; init; }
+
+    /// <summary>The harnesses a pinned member may run on: a test's own. Null for the agent CLIs on
+    /// this machine that the owner added in Harnesses, or none when a test's &lt;see cref="Agents"/&gt; runs.</summary>
+    internal RunnerHarnesses? Harnesses { get; init; }
 
     /// <summary>What runs the card's steps instead of this process: a server that hands each step to a runner.</summary>
     public IStepExecutor? Steps { get; init; }
@@ -360,7 +365,17 @@ internal static class Cards
     {
         var processes = new ProcessRunner();
         return new CardRunner(state, ResolveAgent(request, job, processes), processes, reportFailure,
-            TimeSpan.FromMinutes(Math.Max(request.TimeoutMinutes, 1))) { Executor = request.Steps };
+            TimeSpan.FromMinutes(Math.Max(request.TimeoutMinutes, 1)))
+        {
+            Executor = request.Steps,
+            Harnesses = request.Harnesses ?? (request.Agents == null && request.Steps == null ? LocalHarnesses(processes) : null),
+        };
+    }
+
+    private static RunnerHarnesses LocalHarnesses(ProcessRunner processes)
+    {
+        var added = HarnessSettings.AddedIn(HarnessSettings.DefaultFile);
+        return new(tool => new AgentCli(tool, processes), tool => added.Contains(tool) && processes.Locate(tool) != null, _ => null);
     }
 
     private static IAgentRunner ResolveAgent(CardRequest request, Card job, ProcessRunner processes) =>

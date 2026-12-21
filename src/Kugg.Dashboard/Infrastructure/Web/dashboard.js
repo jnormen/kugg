@@ -500,6 +500,13 @@ function tick() {
 // Prices are normalized by the adapter, including cards with legacy billing units.
 const usdOf = s => s.knownCostUsd ?? s.costUsd ?? null
 const modelOf = s => s.models?.[0] || (s.requestedModel ? s.requestedModel+' (requested)' : 'Unknown')
+// Why a run got its model, in the words of the board: inherited from the job, pinned, or Automatic and why.
+const MODEL_REASON = {card:'from job', step:'pinned on step', member:'pinned on member', owner:'owner’s answer', 'CLI default':'Automatic'}
+const modelReason = s => {
+  const source = s.modelSource || '', fallback = source.endsWith(' fallback'), base = fallback ? source.slice(0, -9) : source
+  const text = base.startsWith('automatic: ') ? 'Automatic: ' + base.slice(11) : MODEL_REASON[base] || base
+  return fallback ? text + ' · fallback' : text
+}
 const tokensOf = s => s.tokensReported ? s.usage?.tokens ?? ['inputTokens','cacheReadTokens','cacheWriteTokens','outputTokens'].reduce((sum,k)=>sum+Number(s[k]||0),0) : null
 const detailKnown = (s,key) => (s.reportedDetails ?? s.tokenDetails)?.[key] !== false
 const knownPriceSource = run => run.costUsd==null && run.credits!=null?'calculated':'reported'
@@ -2143,7 +2150,7 @@ function runsTable(job, width, files = [], repo = null) {
   const rows = steps.map((s) => `<tr${stoppedByOwner(job, s) ? ' class="by-owner"' : ''}><td><span class="st ${esc(s.status)}"></span>${esc(s.step)}${
       stoppedByOwner(job, s) ? `<span class="run-stopped" title="You stopped this run">${icon('stopped')}Stopped manually</span>` : ''}${
       s.log ? `<button type="button" class="log-link" data-log="${esc(s.log)}" data-title="${esc(s.step)}">log</button>` : ''}</td>
-    <td>${s.phases?.length?'<small>'+esc(phaseSummary(s))+'</small><br>':''}${esc((s.models || []).join(', ') || (isToolRun(s) ? 'tool' : modelOf(s)))}${!isToolRun(s) && s.modelSource ? '<br><small>'+esc([s.tool,s.modelSource,s.requestedModel].filter(Boolean).join(' · '))+'</small>' : ''}</td>
+    <td>${s.phases?.length?'<small>'+esc(phaseSummary(s))+'</small><br>':''}${esc((s.models || []).join(', ') || (isToolRun(s) ? 'tool' : modelOf(s)))}${!isToolRun(s) && s.modelSource ? '<br><small>'+esc([s.tool,modelReason(s),s.requestedModel].filter(Boolean).join(' · '))+'</small>' : ''}</td>
     ${s.tokensReported ? `<td>${n(s.inputTokens)}</td><td>${n(s.outputTokens)}</td><td>${detail(s,'cacheRead','cacheReadTokens')} / ${detail(s,'cacheWrite','cacheWriteTokens')}</td><td>${detail(s,'reasoning','thinkingTokens')}</td><td>${esc(s.turns ?? '—')}</td>` : na(s)}
     <td>${cost(s)}</td>${timeCell(s)}</tr>`).join('')
   const reported = steps.filter((s) => s.tokensReported)

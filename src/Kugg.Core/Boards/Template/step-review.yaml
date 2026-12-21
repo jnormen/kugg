@@ -13,14 +13,12 @@ spec:
       name: Security reviewer
       description: "Reviews a change the way an attacker would: input, authentication and authorization, secrets, dependencies."
       icon: security
-      models: [opus, claude-opus-5.5, automatic]
       access: read-only
     - id: code
       skill: review/design-review
       name: Code reviewer
       description: "Reviews design, coupling, performance and fit with the repository's conventions."
       icon: code
-      models: [sonnet, claude-sonnet-5.5, automatic]
       access: read-only
       skills: [guidelines/ai-native-code, review/performance-review]
     - id: test
@@ -28,20 +26,17 @@ spec:
       name: Test reviewer
       description: "Checks that tests catch real failures, avoid costly duplication and brittle assertions, and run in the right suites and environments."
       icon: test
-      models: [sonnet, claude-sonnet-5.5, automatic]
       access: read-only
     - id: observability
       skill: review/observability-review
       name: Observability reviewer
       description: "Reviews whether the change can be understood and debugged in production."
       icon: observability
-      models: [sonnet, claude-sonnet-5.5, automatic]
       access: read-only
     - id: health
       skill: review/repository-health
       name: Code Health
       instructions: ./instructions/review-health.md
-      models: [sonnet, claude-sonnet-5.5, automatic]
       access: read-only
   routes:
     - outcome: CHANGES

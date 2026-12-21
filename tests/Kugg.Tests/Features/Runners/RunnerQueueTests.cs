@@ -504,6 +504,27 @@ public sealed partial class RunnerQueueTests
     }
 
     [Fact]
+    public async Task Take_WaitsForARunnerWithThePinnedHarness_When_AMemberPinsAnAddedOne()
+    {
+        // Arrange
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var step = Path.Combine(BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key), "steps", "work.yaml");
+        File.WriteAllText(step, File.ReadAllText(step).Replace("    instructions:", "    harness: codex\n    instructions:"));
+        await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
+        await NewCardAsync(dashboard, sample);
+
+        // Act
+        var without = await TakeAsync(dashboard, Claude, waitSeconds: 1);
+        var with = await TakeAsync(dashboard, ["claude", "codex"]);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, without.Status);
+        var sut = ReadStep(with.Body);
+        Assert.Equal("claude", sut.Cli);
+        Assert.Contains("codex", sut.Harnesses ?? []);
+    }
+
+    [Fact]
     public async Task Pulse_SaysStop_When_TheOwnerStopsTheCardOnThePage()
     {
         // Arrange: a runner works on the step.

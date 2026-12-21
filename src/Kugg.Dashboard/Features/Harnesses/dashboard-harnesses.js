@@ -6,7 +6,8 @@ const FactoryHarnesses = (() => {
   const MARK = {claude:'Cl', codex:'Cx', copilot:'Co'}
   const DEMO = {harnesses:[
     {id:'claude', label:'Claude Code', added:true, login:'claude auth login', models:['automatic','fable','opus','sonnet','haiku']},
-    {id:'codex', label:'Codex', added:true, login:'codex login', models:['automatic','gpt-6.3-astra','gpt-6.2-astra','gpt-6.2-sol','gpt-6.1-sol']},
+    {id:'codex', label:'Codex', added:true, login:'codex login', models:['automatic','gpt-6.3-astra','gpt-6.2-astra','gpt-6.2-sol','gpt-6.1-sol'],
+      usedBy:[{workspace:'Orders', board:'Delivery', step:'Review', member:'security'}]},
     {id:'copilot', label:'GitHub Copilot', added:false, login:'copilot login', models:['automatic','claude-sonnet-5.5','claude-opus-5.5','gpt-6.3-astra','gemini-4-neon']}]}
   const DEMO_RUNNERS = {runners:[{name:'This computer', online:true, clis:['claude','codex'], signedIn:{claude:true, codex:true}}]}
   let settings = null, status = null, failure = '', generation = 0, catalog = null
@@ -67,7 +68,8 @@ const FactoryHarnesses = (() => {
     return '<article class="hn-card" data-harness="' + esc(h.id) + '" aria-labelledby="hn-' + esc(h.id) + '">' +
       '<header><span class="hn-mark" aria-hidden="true">' + esc(MARK[h.id] || h.id.slice(0, 2)) + '</span>' +
       '<div><h2 id="hn-' + esc(h.id) + '">' + esc(h.label) + '</h2><p class="hn-status"><span class="health-dot ' + tone + '" aria-hidden="true"></span>' + esc(text) + '</p></div></header>' +
-      '<dl><dt>Sign-in</dt><dd>The CLI’s own login on each runner</dd></dl>' +
+      '<dl><dt>Sign-in</dt><dd>The CLI’s own login on each runner</dd>' +
+      (h.usedBy?.length ? '<dt>Pinned on</dt><dd>' + steps(h.usedBy.length) + '</dd>' : '') + '</dl>' +
       '<h3>Models</h3>' + modelChips(h) +
       '<footer><button type="button" class="btn quiet hn-remove" data-hn-remove>' + buttonLabel('trash', 'Remove') + '</button></footer></article>'
   }
@@ -88,12 +90,23 @@ const FactoryHarnesses = (() => {
     setHtml(host, settings ? page() : failure ? '<p role="alert">' + esc(failure) + '</p>' : '<p role="status">Loading harnesses…</p>')
   }
 
+  const steps = n => n === 1 ? '1 step' : n + ' steps'
+  const pinName = pin => pin.workspace + ' › ' + pin.board + ' › ' + pin.step + (pin.member ? ' (' + pin.member + ')' : '')
+
+  // Pins stay on the boards: until the harness is added again they run on the job's harness with Automatic.
+  function pinNote(h) {
+    if (!h.usedBy?.length) return ''
+    return '<p>Pinned on ' + steps(h.usedBy.length) + '. They run on the job’s harness with Automatic until you add it again:</p>' +
+      '<ul class="hn-pins" data-hn-pins>' + h.usedBy.map(pin => '<li>' + esc(pinName(pin)) + '</li>').join('') + '</ul>'
+  }
+
   function confirmRemove(h) {
     const d = document.createElement('dialog')
     d.className = 'skill-editor ag-dialog hn-dialog'
     d.setAttribute('aria-label', 'Remove ' + h.label)
     d.innerHTML = '<form method="dialog">' + dialogHeading('Remove ' + h.label + '?', 'harnesses') +
       '<p>New jobs no longer offer ' + esc(h.label) + '. Runs already saved keep their history. You can add it again later.</p>' +
+      pinNote(h) +
       '<p class="ag-error" role="alert"></p><footer><button class="btn danger" type="submit" value="remove">' + buttonLabel('trash', 'Remove') + '</button>' +
       '<button class="btn quiet apart" type="submit" value="">' + buttonLabel('close', 'Cancel') + '</button></footer></form>'
     d.onclose = async () => {

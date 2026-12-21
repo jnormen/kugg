@@ -79,6 +79,32 @@ public sealed class HarnessSettingsTests : IDisposable
     }
 
     [Fact]
+    public void AddedIn_ListsTheSavedChoice_When_TheFileIsValid()
+    {
+        // Arrange
+        HarnessSettings.Load(File).Remove("copilot").Save(File);
+
+        // Act
+        var sut = HarnessSettings.AddedIn(File);
+
+        // Assert
+        Assert.Equal(["claude", "codex"], sut);
+    }
+
+    [Fact]
+    public void AddedIn_CountsEverySupportedHarness_When_TheFileIsNotValidJson()
+    {
+        // Arrange
+        System.IO.File.WriteAllText(File, "{not json");
+
+        // Act
+        var sut = HarnessSettings.AddedIn(File);
+
+        // Assert
+        Assert.Equal(["claude", "codex", "copilot"], sut);
+    }
+
+    [Fact]
     public void Load_Throws_When_TheFileIsNotValidJson()
     {
         // Arrange

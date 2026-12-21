@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Kugg.Dashboard.Features.Skills;
 using Kugg.Domain.Cards;
+using Kugg.Features.Boards.Definitions;
 using Kugg.Features.CardExecution;
 using Kugg.Features.Repositories;
 using Kugg.Features.Runners;
@@ -205,10 +206,11 @@ internal sealed partial class RunnerQueue
         && !(waiting.CheckAfter > now)
         && (waiting.ApplyingFiles || waiting.LeaseId == null || waiting.Expires <= now);
 
-    private static bool CanRunAssignment(RunnerCall runner, Waiting waiting, Card job)
+    private bool CanRunAssignment(RunnerCall runner, Waiting waiting, Card job)
     {
         var usesRepository = waiting.Work.UsesRepository;
         if (!runner.Allows(waiting.Work.Store.WorkspaceId) || !RunnerMatching.MayTake(runner, job, usesRepository)) return false;
+        if (!HasPinnedHarnesses(runner, waiting.Work.Step)) return false;
         // A scheduled personal assignment stays pinned across lease loss. A card resume targets only its first grant.
         if (waiting.Agent?.Personal is { } personal &&
             (runner.Team || string.IsNullOrWhiteSpace(runner.Home) || Target(runner).Id != personal.Id)) return false;
@@ -219,6 +221,16 @@ internal sealed partial class RunnerQueue
         if (!CanRecover(job, runner) && !File.Exists(RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id))) return false;
         if (!usesRepository || runner.CanPublish) return true;
         return job.PublishedHead == null && !File.Exists(RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id));
+    }
+
+    /// <summary>A member pinned to an added harness waits for a runner with it. A pin to a harness
+    /// the owner did not add runs on the card's harness instead, so it asks nothing of the runner.</summary>
+    private bool HasPinnedHarnesses(RunnerCall runner, StepDefinition step)
+    {
+        var pinned = step.Agents.Select(member => MemberHarness.Pinned(step, member)).OfType<string>().ToList();
+        if (pinned.Count == 0) return true;
+        var added = AddedHarnesses();
+        return pinned.Where(added.Contains).All(harness => runner.Clis?.Contains(harness, StringComparer.OrdinalIgnoreCase) == true);
     }
 
     private void Abandon(Waiting waiting)
@@ -301,6 +313,7 @@ internal sealed partial class RunnerQueue
             SkillScan = waiting.Agent?.SkillScan == true,
             Optimization = waiting.Agent?.Optimization,
             SharesCardStore = Shares(input.Runner.Home),
+            Harnesses = AddedHarnesses(),
             RecoveryEnabled = waiting.RecoveryKeyId != null && input.Prepared == null,
             Recovery = input.Recovery,
             PreparedMerge = input.Prepared?.State?.MergeCommit != null,
@@ -310,7 +323,7 @@ internal sealed partial class RunnerQueue
         };
     }
 
-    private static void Assign(Waiting waiting, StepInput input, Card current, StepLease grant)
+    private void Assign(Waiting waiting, StepInput input, Card current, StepLease grant)
     {
         var before = CurrentGrant(waiting, current);
         if (!CanRunAssignment(input.Runner, waiting, current) || current.BoardVersions.GetValueOrDefault(current.Progress.Board) != input.Version ||

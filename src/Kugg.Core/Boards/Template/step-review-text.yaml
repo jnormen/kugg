@@ -11,7 +11,6 @@ spec:
       skill: review/repository-health
       name: Code Health
       instructions: ./instructions/review-health.md
-      models: [sonnet, claude-sonnet-5.5, automatic]
       access: read-only
   routes:
     - outcome: CHANGES

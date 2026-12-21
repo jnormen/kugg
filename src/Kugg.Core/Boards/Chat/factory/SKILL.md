@@ -23,7 +23,7 @@ Use the Kugg MCP tools. The configured factory does the work. Stay in the conver
 
 ## Start once
 
-Pass the original request to `create_card` with the selected board and applicable repository details. For creation and takeover omit `cli` unless the user specifically requests a runner tool. The chat client does not choose the worker. Supply `reference` or `model` when requested. Use `team` only on explicit request. If an MCP call fails, distinguish a tool error from a disconnected server. Recheck status before repeating a read. Never blindly repeat a write. If creation times out, check `list_cards` before retrying.
+Pass the original request to `create_card` with the selected board and applicable repository details. For creation pass `cli` as the agent CLI this session runs in (`claude`, `codex` or `copilot`) and `model` as this session's own model ID, unless the user names others: steps that inherit the harness and model run on them, and pinned steps keep their own. Omit either one you cannot tell. For takeover omit `cli` and `model` unless the user requests them. Supply `reference` when requested. Use `team` only on explicit request. If an MCP call fails, distinguish a tool error from a disconnected server. Recheck status before repeating a read. Never blindly repeat a write. If creation times out, check `list_cards` before retrying.
 
 ## Take over the same card
 

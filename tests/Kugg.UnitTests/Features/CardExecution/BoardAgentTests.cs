@@ -131,7 +131,7 @@ public sealed class BoardAgentTests : IDisposable
         }
         var security = step.Agents.Single(a => a.Id == "security");
         Assert.Equal(("Security reviewer", "security", "read-only"), (security.Name, security.Icon, security.Access));
-        Assert.Equal(["opus", "claude-opus-5.5", "automatic"], security.Models);
+        Assert.Empty(security.Models);
     }
 
     [Theory]
@@ -142,9 +142,9 @@ public sealed class BoardAgentTests : IDisposable
         var definition = BoardDefinition.Load(Workspace());
         var step = definition.Steps[id];
         var member = Assert.Single(step.Agents);
-        Assert.Equal(["custom-model"], StepRunner.ModelsFor(step, member, "custom-model"));
+        Assert.Equal(["custom-model"], MemberHarness.Plan(step, member, "claude", "claude", "custom-model", null, null, null).Models);
         member.Models = ["specific", "backup"];
-        Assert.Equal(["specific", "backup"], StepRunner.ModelsFor(step, member, "custom-model"));
+        Assert.Equal(["specific", "backup"], MemberHarness.Plan(step, member, "claude", "claude", "custom-model", null, null, null).Models);
     }
 
     [Fact]

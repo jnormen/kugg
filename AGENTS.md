@@ -13,8 +13,9 @@ Factory jobs follow the conventions, build and tests of the repository on the ca
 - Validate references, execution modes, confined paths and protocol integrity.
   Preserve lease ownership, atomic writes, exact source checks and repository policies.
 - Derive permissions and tools from declared `access`, `tools`, `model`/`models` and
-  `skills` metadata. Keep boards, steps, skills and editors independent of CLI and
-  provider. Respect runner choice and existing YAML settings. Keep provider flags
+  `skills` metadata. Keep boards, skills and editors independent of provider flags. A step
+  inherits the job's harness and model by default and may pin a harness and model by ID; adapters
+  own how a harness runs. Respect runner choice and existing YAML settings. Keep provider flags
   in adapters. Never prescribe reasoning effort in shipped skills.
 - Keep build inputs, Docker context and Aspire working directory under the solution
   root. Shared content lives under `src/Kugg.Core/Boards` in `Skills`, `Guidelines`

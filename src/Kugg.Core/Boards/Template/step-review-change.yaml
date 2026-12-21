@@ -12,14 +12,12 @@ spec:
       skill: review/design-review
       name: Change reviewer
       instructions: ./instructions/review-change.md
-      models: [sonnet, claude-sonnet-5.5, automatic]
       access: read-only
       skills: [guidelines/ai-native-code, review/test-mindset, review/performance-review, review/observability-review, review/security-review, review/ui-review, review/ux-review]
     - id: health
       skill: review/repository-health
       name: Code Health
       instructions: ./instructions/review-health.md
-      models: [sonnet, claude-sonnet-5.5, automatic]
       access: read-only
   routes:
     - outcome: CHANGES

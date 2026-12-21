@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Kugg.Dashboard.Features.Jobs;
 using Kugg.Domain.Cards;
+using Kugg.Features.Agents;
 using Kugg.Features.CardExecution;
 using Kugg.Features.Repositories;
 using Kugg.Features.Runners;
@@ -47,6 +48,9 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
 
     /// <summary>How long a lease lasts without a pulse.</summary>
     internal TimeSpan Lease { get; init; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>The harnesses the owner added in Harnesses.</summary>
+    internal Func<IReadOnlyList<string>> AddedHarnesses { get; init; } = () => AgentCli.Supported;
 
     /// <summary>How many runners may lose their lease on the same step before the step fails.</summary>
     internal const int MaxAttempts = 3;

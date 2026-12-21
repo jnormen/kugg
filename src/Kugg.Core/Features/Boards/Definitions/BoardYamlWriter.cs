@@ -62,7 +62,7 @@ internal static class BoardYamlWriter
     private static OrderedDictionary<string, object> StepYaml(StepDefinition step) => Fields(
         ("id", step.Id), ("name", step.Name), ("instructions", step.Instructions), ("resumeAfterQuestion", step.ResumeAfterQuestion), ("questionColumn", step.QuestionColumn),
         ("marker", step.Marker == null ? null : Fields(("label", step.Marker.Label), ("icon", step.Marker.Icon))),
-        ("inputs", step.Inputs), ("models", step.Models),
+        ("inputs", step.Inputs), ("harness", step.Harness), ("models", step.Models),
         ("effort", step.Effort),
         ("execution", step.Execution == "parallel" ? null : step.Execution),
         ("repository", step.Repository == StepDefinition.RepositoryRequired ? null : step.Repository), ("publication", step.Publication),
@@ -72,7 +72,7 @@ internal static class BoardYamlWriter
             ("id", member.Skill != null && member.Id == SkillCatalog.SplitId(member.Skill).Name ? null : member.Id),
             ("action", member.Action), ("output", member.Output), ("format", member.Format), ("skill", member.Skill),
             ("name", member.Name), ("description", member.Description), ("access", member.Access),
-            ("instructions", member.Instructions), ("skills", member.Skills), ("models", member.Models), ("effort", member.Effort), ("icon", member.Icon))).ToList()),
+            ("instructions", member.Instructions), ("skills", member.Skills), ("harness", member.Harness), ("models", member.Models), ("effort", member.Effort), ("icon", member.Icon))).ToList()),
         ("routes", step.Routes.Select(route => Fields(("outcome", route.Outcome), ("when", route.When), ("to", route.To), ("delaySeconds", route.DelaySeconds),
             ("measurement", route.Measurement is not { } m ? null :
                 Fields(("result", m.Result), ("rework", m.Rework), ("question", m.Question), ("delivery", m.Delivery))),

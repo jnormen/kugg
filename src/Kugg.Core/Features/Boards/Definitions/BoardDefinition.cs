@@ -148,6 +148,9 @@ public sealed class StepDefinition
     internal string SkipOutcome => WhenDisabled ?? Routes[0].Outcome;
     public List<string> Inputs { get; set; } = [];
     public List<StepMember> Agents { get; set; } = [];
+
+    /// <summary>The harness (agent CLI) the step's members run on. Null inherits the job's.</summary>
+    public string? Harness { get; set; }
     public List<string> Models { get; set; } = [];
     public string? Effort { get; set; }
     public List<RouteDefinition> Routes { get; set; } = [];
@@ -167,6 +170,9 @@ public sealed class StepMember
     /// <summary>Optional extra instruction file. A step or column may also supply shared instructions.</summary>
     public string Instructions { get; set; } = "";
     public List<string> Skills { get; set; } = [];
+
+    /// <summary>The harness this member runs on. Null inherits the step's, then the job's.</summary>
+    public string? Harness { get; set; }
     public List<string> Models { get; set; } = [];
     public string? Effort { get; set; }
     public string? Icon { get; set; }
@@ -331,6 +337,7 @@ internal sealed partial class BoardDefinition
     private static readonly Regex Identifier = new(@"\A[A-Za-z][A-Za-z0-9_-]*\z");
     private static readonly Regex Model = new(@"\A[A-Za-z0-9][A-Za-z0-9._:/-]*\z");
     public static bool IsId(string value) => value != null && Identifier.IsMatch(value);
+    internal const string InheritHarness = "inherit";
     public static bool ModelId(string value) => value != null && Model.IsMatch(value);
 
     /// <summary>The model name that leaves the choice to the AI CLI: Copilot picks one itself, Claude

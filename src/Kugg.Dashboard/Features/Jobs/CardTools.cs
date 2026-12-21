@@ -20,8 +20,8 @@ internal sealed class CardTools(McpCards cards, IHttpContextAccessor http)
     public Task<CardTurn> CreateCard(
         [Description("The board's ID from list_boards.")] string board,
         [Description("What the card should achieve, in the person's words. 'bug: …' makes it a bug.")] string request,
-        [Description("Optional runner tool ID. Omit for the first eligible runner's advertised tool. An explicit choice is required on the runner.")] string? cli = null,
-        [Description("The model the card starts on when a step names none; leave out for the CLI's own.")] string? model = null,
+        [Description("The harness (agent CLI) the card's inheriting steps run on: the one this session runs in. Omit for the first eligible runner's advertised tool.")] string? cli = null,
+        [Description("The model the card's inheriting steps run on: this session's own model ID. Omit for Automatic.")] string? model = null,
         [Description("Where the request came from: a ticket key or a URL, one word.")] string? reference = null,
         [Description("Use the attached identity from list_workspaces for the chosen workspace. If the project from 'kugg checkout' is missing, ask permission for attach_repository first. Outside Git omit repo and baseBranch unless explicitly selected.")] string? repo = null,
         [Description("True to hand the card to the team's runner instead of the person's own. Only when the person asks, and only on a server that hands its work to runners.")] bool team = false,

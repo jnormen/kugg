@@ -32,6 +32,9 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     internal string? ObserverDirectory { get; init; }
 
+    /// <summary>Null keeps every member on the step's own agent and lets it try any model.</summary>
+    internal RunnerHarnesses? Harnesses { get; init; }
+
     private readonly GitCli _git = new(runner);
     private StepPromptBuilder? _prompts;
 
@@ -203,10 +206,11 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             }
         }
         var prompt = Prompts.WritePrompt(task, typeDefinition, unfinishedWork);
-        using var activity = KuggTelemetry.StartAgent(step.Id, member.Id, agent.Tool, agent.Provider);
+        var harnessed = await HarnessAsync(task, token);
+        using var activity = KuggTelemetry.StartAgent(step.Id, member.Id, harnessed.Agent.Tool, harnessed.Agent.Provider);
         try
         {
-            var finished = await RunUntilDeliveredAsync(task, prompt, typeDefinition, token);
+            var finished = await RunUntilDeliveredAsync(task, harnessed, prompt, typeDefinition, token);
             return await FinalizeAgentRunAsync(task, receipt, finished, typeDefinition);
         }
         catch (Exception error)
@@ -249,25 +253,40 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         return StepDelivery.SaveReceipt(receipt, report);
     }
 
+    /// <summary>The agent and models a member runs on. A pinned harness that cannot run here is logged on the card.</summary>
+    private async Task<Harnessed> HarnessAsync(MemberTask task, CancellationToken token)
+    {
+        var harness = MemberHarness.Resolve(task.Step, task.Member, agent.Tool, Harnesses?.Available ?? (_ => false));
+        var plan = MemberHarness.Plan(task.Step, task.Member, harness.Cli, agent.Tool, task.Job.Progress.StartingModel,
+            task.Job.Progress.ChosenModel, Harnesses?.Offered(harness.Cli), harness.Fallback);
+        if (harness.Fallback != null || plan.Source.StartsWith(BoardDefinition.AutomaticModel + ":", StringComparison.Ordinal))
+            await workspace.Board.UpdateJobAsync(task.Job.Id,
+                j => j.Log($"{task.Member.Id}: runs on {AgentCli.Label(harness.Cli)} with Automatic ({plan.Source[(BoardDefinition.AutomaticModel.Length + 2)..]})"), token);
+        var memberAgent = harness.Cli == agent.Tool || Harnesses == null ? agent : Harnesses.Agent(harness.Cli);
+        return new(memberAgent, plan);
+    }
+
+    private sealed record Harnessed(IAgentRunner Agent, MemberHarness.ModelPlan Plan);
+
     /// <summary>Run the agent until it delivers. A model its CLI does not have gives way to the next
     /// one listed, and a run that can still deliver gets one more go, once. Anything else fails the member.</summary>
     private async Task<DeliveredRun> RunUntilDeliveredAsync(
-        MemberTask task, PreparedPrompt prompt, CardTypeDefinition? type, CancellationToken token)
+        MemberTask task, Harnessed harnessed, PreparedPrompt prompt, CardTypeDefinition? type, CancellationToken token)
     {
-        var models = ModelsFor(task.Step, task.Member, task.Job.Progress.StartingModel, task.Job.Progress.ChosenModel);
-        var (modelIndex, mayRetry, keepReport) = (settings.Missing.FirstToTry(agent.Tool, models), true, false);
+        var (cli, (models, _)) = harnessed;
+        var (modelIndex, mayRetry, keepReport) = (settings.Missing.FirstToTry(cli.Tool, models), true, false);
         while (true)
         {
             PrepareAttemptFiles(task.Output, keepReport);
             keepReport = false;
-            var (attempt, fields, deliveryError) = await AttemptAsync(task, prompt, models[modelIndex], modelIndex > 0, type, mayRetry, token);
-            var diagnostic = RecordStartupDiagnostic(attempt, task.Output, models[modelIndex]);
+            var (attempt, fields, deliveryError) = await AttemptAsync(task, harnessed, prompt, models[modelIndex], modelIndex > 0, type, mayRetry, token);
+            var diagnostic = RecordStartupDiagnostic(cli, attempt, task.Output, models[modelIndex]);
             var action = DecideAttempt(attempt, new(deliveryError, diagnostic, modelIndex + 1 < models.Count, mayRetry));
-            if (await TryCompleteAttemptAsync(action, task, new(models, modelIndex, attempt, fields, diagnostic)) is { } completed)
+            if (await TryCompleteAttemptAsync(action, task, cli, new(models, modelIndex, attempt, fields, diagnostic)) is { } completed)
                 return completed;
             if (action == AttemptAction.TryNextModel)
             {
-                modelIndex = await AdvanceToNextModelAsync(task, models, modelIndex, diagnostic);
+                modelIndex = await AdvanceToNextModelAsync(task, cli, models, modelIndex, diagnostic);
                 continue;
             }
             mayRetry = false;
@@ -292,23 +311,23 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     private sealed record AttemptOutcome(List<string?> Models, int ModelIndex, AgentAttempt Attempt, List<CardFieldValue>? Fields, string? Diagnostic);
 
-    private string? RecordStartupDiagnostic(AgentAttempt attempt, string output, string? model)
+    private string? RecordStartupDiagnostic(IAgentRunner cli, AgentAttempt attempt, string output, string? model)
     {
         if (!NeverStarted(attempt, output)) return null;
         if (attempt.Run.ConnectionFailure != null) return attempt.Run.ConnectionFailure;
         var diagnostic = StepDiagnostics.LastWords(attempt);
         if (StepDiagnostics.NamesMissingModel(diagnostic))
-            settings.Missing.Remember(agent.Tool, model);
+            settings.Missing.Remember(cli.Tool, model);
         return diagnostic;
     }
 
-    private async Task<DeliveredRun?> TryCompleteAttemptAsync(AttemptAction action, MemberTask task, AttemptOutcome outcome)
+    private async Task<DeliveredRun?> TryCompleteAttemptAsync(AttemptAction action, MemberTask task, IAgentRunner cli, AttemptOutcome outcome)
     {
         var model = outcome.Models[outcome.ModelIndex];
         if (action == AttemptAction.Deliver && outcome.Attempt.Delivered is { } delivered)
             return new(outcome.Attempt.Run, delivered, outcome.Fields, model);
         if (action == AttemptAction.AskForModel)
-            return new(outcome.Attempt.Run, BoardDefinition.Ask, AskForModel(task, outcome.Models, outcome.Diagnostic ?? ""), model);
+            return new(outcome.Attempt.Run, BoardDefinition.Ask, AskForModel(task, cli.Tool, outcome.Models, outcome.Diagnostic ?? ""), model);
         if (action == AttemptAction.Fail)
             throw new InvalidOperationException(await WhyFailedAsync(task, outcome.Attempt));
         return null;
@@ -332,10 +351,10 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         }
     }
 
-    private async Task<int> AdvanceToNextModelAsync(MemberTask task, List<string?> models, int currentIndex, string? diagnostic)
+    private async Task<int> AdvanceToNextModelAsync(MemberTask task, IAgentRunner cli, List<string?> models, int currentIndex, string? diagnostic)
     {
-        var next = currentIndex + 1 + settings.Missing.FirstToTry(agent.Tool, models[(currentIndex + 1)..]);
-        var message = $"{task.Member.Id}: {agent.Tool} did not start on {StepDiagnostics.NamedModel(models[currentIndex])} ({diagnostic}). Trying {StepDiagnostics.NamedModel(models[next])}.";
+        var next = currentIndex + 1 + settings.Missing.FirstToTry(cli.Tool, models[(currentIndex + 1)..]);
+        var message = $"{task.Member.Id}: {cli.Tool} did not start on {StepDiagnostics.NamedModel(models[currentIndex])} ({diagnostic}). Trying {StepDiagnostics.NamedModel(models[next])}.";
         await workspace.Board.UpdateJobAsync(task.Job.Id, j => j.Log(Headline(message)), CancellationToken.None);
         return next;
     }
@@ -400,19 +419,9 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         return type?.ReadFields(step.Id, member.Id, output);
     }
 
-    /// <summary>The models a member tries, in order: its own list (which after load includes its
-    /// agent's), else the step's, else the card's starting model.</summary>
-    /// <remarks>The owner's <paramref name="chosen"/> model is tried first.</remarks>
-    internal static List<string?> ModelsFor(StepDefinition step, StepMember member, string? startingModel, string? chosen = null)
-    {
-        var preferences = member.Models.Count != 0 ? member.Models : step.Models;
-        List<string?> models = preferences.Count > 0 ? [.. preferences] : [startingModel];
-        return chosen == null ? models : [chosen, .. models.Where(model => model != chosen)];
-    }
-
     /// <summary>Run the agent once on <paramref name="model"/>, and read what it left behind.</summary>
     private async Task<(AgentAttempt Attempt, List<CardFieldValue>? Fields, string? DeliveryError)> AttemptAsync(
-        MemberTask task, PreparedPrompt prompt, string? model, bool fallback, CardTypeDefinition? type, bool mayRetry, CancellationToken token)
+        MemberTask task, Harnessed harnessed, PreparedPrompt prompt, string? model, bool fallback, CardTypeDefinition? type, bool mayRetry, CancellationToken token)
     {
         var (definition, job, step, member, visit) = task;
         var output = task.Output;
@@ -427,10 +436,9 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         run.DefinitionRoot = definition.Folder;
         run.Skills = [.. member.AssignedSkills()];
         var config = ReadConfig();
-        run.Tool = agent.Tool;
+        run.Tool = harnessed.Agent.Tool;
         run.RequestedModel = model;
-        var source = model == null ? "CLI default" : model == job.Progress.ChosenModel ? "owner" :
-            member.Models.Count > 0 ? "member" : step.Models.Count > 0 ? "step" : "card";
+        var source = model == null ? "CLI default" : model == job.Progress.ChosenModel ? "owner" : harnessed.Plan.Source;
         run.ModelSource = fallback ? source + " fallback" : source;
         await workspace.Board.UpdateJobAsync(job.Id, j =>
         {
@@ -442,7 +450,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         var status = StepStatus.Error;
         try
         {
-            var exit = await agent.RunAsync(new()
+            var exit = await harnessed.Agent.RunAsync(new()
             {
                 Role = member.Id, PromptFile = prompt.File, WorkingDirectory = workdir, LogBase = log,
                 UsesRepository = step.UsesRepository(job.Repo),
@@ -502,15 +510,15 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     internal static string ModelQuestionFile(int visit) => $"model-question-{visit}";
 
     /// <summary>Ask the card's owner which model to use: the member's report is the question.</summary>
-    private List<CardFieldValue>? AskForModel(MemberTask task, List<string?> models, string said)
+    private List<CardFieldValue>? AskForModel(MemberTask task, string tool, List<string?> models, string said)
     {
         File.WriteAllText(task.Output,
-            $"**Question:** Which model should {agent.Tool} use for this card?\n\n"
-            + $"{agent.Tool} did not start {task.Member.Id} on any of the step's models: {string.Join(", ", models.Select(StepDiagnostics.NamedModel))}. "
+            $"**Question:** Which model should {tool} use for this card?\n\n"
+            + $"{tool} did not start {task.Member.Id} on any of the step's models: {string.Join(", ", models.Select(StepDiagnostics.NamedModel))}. "
             + $"It said: {said}\n\n"
-            + $"Answer with the name of a model {agent.Tool} has. Every agent of this card then tries it first. "
+            + $"Answer with the name of a model {tool} has. Every agent of this card then tries it first. "
             + "If the reason is not the model (the CLI is not signed in, for example), fix that and answer `automatic`.\n");
-        File.WriteAllText(Path.Combine(workspace.JobDirectory(task.Job.Id), ModelQuestionFile(task.Job.Progress.Visit)), agent.Tool);
+        File.WriteAllText(Path.Combine(workspace.JobDirectory(task.Job.Id), ModelQuestionFile(task.Job.Progress.Visit)), tool);
         return null;
     }
 

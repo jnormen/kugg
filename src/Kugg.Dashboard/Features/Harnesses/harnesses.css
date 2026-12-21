@@ -19,3 +19,5 @@
 .hn-available li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px dashed var(--line-strong); border-radius: 12px; }
 .hn-available li > span:nth-child(2) { flex: 1; }
 .hn-card footer { display: flex; justify-content: flex-end; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
+
+.hn-pins { margin: 0 0 12px; padding-left: 1.2em; max-height: 12rem; overflow: auto; overflow-wrap: anywhere; font-size: .8125rem; }

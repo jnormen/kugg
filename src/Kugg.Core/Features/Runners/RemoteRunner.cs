@@ -475,6 +475,15 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         return new(Results: [], PublishedHead: head);
     }
 
+    /// <summary>A pinned harness runs here when this runner has its CLI and the server's owner added it.</summary>
+    private RunnerHarnesses HarnessesFor(StepAssignment assignment)
+    {
+        var clis = Clis ?? AgentCli.Supported;
+        return new(Agents,
+            tool => clis.Contains(tool, StringComparer.OrdinalIgnoreCase) && (assignment.Harnesses?.Contains(tool) ?? true),
+            tool => Probe?.Reports([tool]).GetValueOrDefault(tool)?.Models);
+    }
+
     private async Task<RunnerCall> ExecuteAsync(PlacedStep placed, RunnerBranch branch, Func<CancellationToken, Task> authorize, CancellationToken token)
     {
         var (assignment, store, definition, job) = placed;
@@ -484,6 +493,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         if (!(Clis ?? AgentCli.Supported).Contains(cli, StringComparer.OrdinalIgnoreCase))
             throw new InvalidDataException("The assignment requires an unsupported runner tool.");
         IAgentRunner agent;
+        RunnerHarnesses? harnesses = null;
         if (assignment.SkillScan)
         {
             if (Team || assignment.UsesRepository || assignment.Optimization != null || step.Agents.Count != 1 || step.Routes.Count != 1)
@@ -498,9 +508,10 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
                 throw new InvalidOperationException("SkillOpt is not enabled for this checkout on the runner.");
             agent = new OptimizationRunner(optimization, checkout, cli, step.Routes.Single().Outcome);
         }
-        else agent = Agents(cli);
+        else (agent, harnesses) = (Agents(cli), HarnessesFor(assignment));
         var runner = new CardRunner(store, agent, processes, _ => { }, StepTimeout)
         {
+            Harnesses = harnesses,
             ManagesPublication = true,
             AuthorizeAction = Team ? null : authorize,
             ObserverDirectory = ObserverDirectory,

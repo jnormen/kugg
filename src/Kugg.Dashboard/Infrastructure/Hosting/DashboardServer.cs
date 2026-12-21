@@ -22,6 +22,7 @@ using Kugg.Features.Agents;
 using Kugg.Features.Boards.Definitions;
 using Kugg.Features.Boards.Installation;
 using Kugg.Features.CardExecution;
+using Kugg.Features.Harnesses;
 using Kugg.Features.Repositories;
 using Kugg.Features.Runners;
 using Kugg.Features.WorkspaceFolders;
@@ -158,9 +159,11 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     private RunnerQueue? _queue;
 
     /// <summary>The steps that wait for a runner. Every server uses the same queue.</summary>
-    internal RunnerQueue Queue => _queue ??= new(Runs.Token, RunnerClock, CleanupDirectory) { Lease = RunnerLease, ExternalRunnersOnly = !OwnRunner };
+    internal RunnerQueue Queue => _queue ??= new(Runs.Token, RunnerClock, CleanupDirectory) { Lease = RunnerLease, ExternalRunnersOnly = !OwnRunner, AddedHarnesses = AddedHarnesses };
 
     internal string? CleanupDirectory { get; init; }
+
+    private static IReadOnlyList<string> AddedHarnesses() => HarnessSettings.AddedIn(HarnessSettings.DefaultFile);
 
     internal TimeProvider RunnerClock { get; init; } = TimeProvider.System;
 

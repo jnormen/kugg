@@ -196,6 +196,9 @@ folds matching updates into `board.json` and flushes it to disk, including compl
 The rule is asked every time a step is handed out:
 
 - The runner has the card's agent CLI (`claude`, `codex` or `copilot`) and a checkout of the card's repository.
+- The runner also has every harness that a member of the step pins (`harness:`), when that harness is added in
+  Harnesses. The assignment's `harnesses` list names the added harnesses. A pin to any other harness runs on the
+  card's harness with Automatic. A server that sends no list lets the pin run on any harness the runner has.
 - A card is its starter's own: a runner takes it when one of its checkouts commits under the name
   that started the card (`git config user.name`).
 - A card handed to the team (`create_card` with `team: true`) is taken only by a team's runner

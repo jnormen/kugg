@@ -42,6 +42,11 @@ internal sealed record StepAssignment(string Assignment, string WorkspaceId, str
 
     public bool SharesCardStore { get; init; }
 
+    /// <summary>The harnesses the server's owner added. A member pinned to another runs on the card's harness.
+    /// Null from a server that has no harness settings: any harness this runner has may run.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Harnesses { get; init; }
+
     /// <summary>True when this visit uses the card repository and branch.</summary>
     public bool UsesRepository { get; init; } = true;
 

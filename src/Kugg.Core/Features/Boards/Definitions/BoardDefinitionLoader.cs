@@ -212,6 +212,7 @@ internal sealed partial class BoardDefinition
             Check(step.Execution is "parallel" or "sequential", $"Invalid execution mode in {path}.");
             Check(step.Agents.Count > 0, $"{path} has no work: list at least one member.");
             Check(step.Models.All(ModelId), $"Invalid model in {path}.");
+            step.Harness = HarnessId(step.Harness, path);
             step.Effort = SkillProfile.NormalizeEffort(step.Effort);
             Check(step.Routes.Count > 0, $"{path} has no routes.");
             CheckMembers(step, path, columnInstructions);
@@ -260,6 +261,7 @@ internal sealed partial class BoardDefinition
                 Check(IsId(member.Id), $"Invalid member '{member.Id}' in {path}.");
                 Check(ids.Add(member.Id), $"Repeated member '{member.Id}' in {path}.");
                 Check(member.Models.All(ModelId), $"Invalid model on '{member.Id}' in {path}.");
+                member.Harness = HarnessId(member.Harness, path);
                 member.Effort = SkillProfile.NormalizeEffort(member.Effort);
                 if (member.Action != null)
                 {
@@ -357,6 +359,15 @@ internal sealed partial class BoardDefinition
         }
 
         private T Read<T>(string path) => Parse<T>(folder, path, read(path));
+
+        /// <summary>A harness is named by its ID. `inherit` and no value both inherit; a harness Kugg cannot run
+        /// is allowed here, as the job falls back from it with a warning.</summary>
+        private string? HarnessId(string? harness, string path)
+        {
+            if (harness is null || harness == InheritHarness) return null;
+            Check(IsId(harness), $"Invalid harness '{harness}' in {path}.");
+            return harness;
+        }
 
         private void Check(bool ok, string reason)
         {

@@ -245,10 +245,11 @@ async function openEditorBoard(id) {
   showEditorStatus()
   if (!id) return
   try {
-    const response = await fetch('/api/board-editor?' + new URLSearchParams({id}), {cache: 'no-store'})
+    const [response, harnesses] = await Promise.all([fetch('/api/board-editor?' + new URLSearchParams({id}), {cache: 'no-store'}), FactoryHarnesses.list()])
     if (!response.ok) throw Error(await response.text())
     const opened = await response.json()
     if (editor.board !== id) return
+    editor.harnesses = harnesses || []
     editor.choices = opened.choices
     editor.skillsChanged = false
     editor.model = opened.state.model
@@ -1280,7 +1281,9 @@ function taskEditor(step) {
 
 function agentSettings(step, simple) {
   return `${step.agents.length > 1 ? field('Members run', step.execution, v => { step.execution = v }, {options: [['parallel', 'together'], ['sequential', 'one after another, in the order below']]}) : ''}
-    ${field('Default models for this step', step.models.join(', '), v => { step.models = csv(v) }, {mono: true, placeholder: 'Use the card’s starting model', hint: 'Agents inherit this list unless they set their own. First model, then fallbacks in order.'})}
+    ${harnessField(step, 'inherit (the job’s harness)', 'Members inherit this harness unless they set their own.')}
+    ${field('Default models for this step', step.models.join(', '), v => { step.models = csv(v) }, {mono: true, list: modelList(step.harness), placeholder: 'inherit (the job’s model)', hint: 'Agents inherit this list unless they set their own. First model, then fallbacks in order.'})}
+    ${modelWarning(step.models, step.harness)}
     ${step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? '<p class="metric-note">The explicit ASK route handles questions for this step.</p>' : resumeField(step)}
 
     <h3 class="be-h">Members <small>skills and subagents that do the work</small></h3>
@@ -1366,14 +1369,45 @@ function memberForm(step, member, index, simple) {
     ${field('Name', member.name || '', v => { member.name = orNull(v) }, {placeholder: profile?.title || ''})}
     ${field('Description', member.description || '', v => { member.description = orNull(v) }, {rows: 2, placeholder: profile?.description || ''})}
     ${field('Access', member.access || '', v => { member.access = orNull(v) }, {options: [['', accessDefault], ['read-only','read-only'], ['write','write']]})}
-    ${field('Models', member.models.join(', '), v => { member.models = csv(v) }, {mono: true, placeholder: modelHint, hint: 'First choice, followed by fallbacks in order.'})}
+    ${harnessField(member, step.harness ? `inherit (step’s: ${harnessLabel(step.harness)})` : 'inherit (the job’s harness)', 'The agent CLI this member runs on.')}
+    ${field('Models', member.models.join(', '), v => { member.models = csv(v) }, {mono: true, list: modelList(member.harness || step.harness), placeholder: modelHint, hint: 'First choice, followed by fallbacks in order.'})}
+    ${modelWarning(member.models.length ? member.models : step.models, member.harness || step.harness)}
     ${taskField(member, 'Extra instructions', step.id + '-' + memberId(member), 'Optional local instructions read alongside the skill.', simple)}
     ${pickList('Supporting skills', 'Skill', editor.choices.skills, member.skills, list => { member.skills = list }, step.id)}
     ${iconField(member.icon, v => { member.icon = orNull(v) }, {fallback: profile?.icon || 'reviewer', source: profile?.icon ? 'from skill' : 'default'})}</div>`
 }
 
 // The models a member runs on when it names none: the step's, else the card's.
-const inheritedModels = step => step.models.length ? `step's: ${step.models.join(', ')}` : 'the card\'s model'
+const inheritedModels = step => step.models.length ? `step's: ${step.models.join(', ')}` : 'inherit (the job’s model)'
+
+// Harnesses come from the Harnesses view: only an added one can be chosen, and a pin to one
+// removed since stays visible so the owner sees it falls back.
+const addedHarness = id => (editor.harnesses || []).find(h => h.id === id)
+const harnessLabel = id => addedHarness(id)?.label || id
+function harnessField(target, inherit, hint) {
+  const options = [['', inherit], ...(editor.harnesses || []).map(h => [h.id, h.label])]
+  const missing = target.harness && !addedHarness(target.harness)
+  if (missing) options.push([target.harness, `${target.harness} (not set up in Harnesses)`])
+  return field('Harness', target.harness || '', v => { target.harness = orNull(v) }, {options,
+    hint: missing ? 'Not set up in Harnesses: runs on the job’s harness with Automatic.' : hint})
+}
+// Suggestions for a models box: the pinned harness's models, else every added harness's.
+function modelList(harness) {
+  const pinned = addedHarness(harness)
+  const models = [...new Set(pinned ? pinned.models : (editor.harnesses || []).flatMap(h => h.models))]
+  const id = 'be-models-' + (pinned ? pinned.id : 'all')
+  if (!document.getElementById(id)) document.body.insertAdjacentHTML('beforeend', '<datalist id="' + esc(id) + '"></datalist>')
+  document.getElementById(id).innerHTML = models.map(m => '<option value="' + esc(m) + '">').join('')
+  return id
+}
+function modelWarning(models, harness) {
+  const pinned = addedHarness(harness), offered = pinned?.models || []
+  if (offered.length <= 1) return ''
+  const missing = models.filter(m => !['automatic', 'auto'].includes(m.toLowerCase()) && !offered.some(o => o.toLowerCase() === m.toLowerCase()))
+  if (!missing.length) return ''
+  const fallback = missing.length === models.length ? 'it runs Automatic' : 'they are skipped'
+  return `<p class="metric-note" data-model-warning>${esc(pinned.label)} does not offer ${esc(missing.join(', '))}: ${fallback}.</p>`
+}
 
 // Optional task instructions in instructions/, written here, or none when the skill's own text is enough.
 function taskField(target, label, base, hint, inline = false) {

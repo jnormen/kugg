@@ -12,19 +12,16 @@ spec:
       skill: review/design-review
       name: Systems reviewer
       instructions: ./instructions/review-systems.md
-      models: [sonnet, claude-sonnet-5.5, automatic]
       access: read-only
       skills: [guidelines/ai-native-code, review/performance-review, review/observability-review]
     - id: testing
       skill: review/test-mindset
       name: Failure and recovery reviewer
-      models: [sonnet, claude-sonnet-5.5, automatic]
       access: read-only
     - id: health
       skill: review/repository-health
       name: Code Health
       instructions: ./instructions/review-health.md
-      models: [sonnet, claude-sonnet-5.5, automatic]
       access: read-only
   routes:
     - outcome: CHANGES

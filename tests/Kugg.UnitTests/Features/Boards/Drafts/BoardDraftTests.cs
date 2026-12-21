@@ -333,6 +333,42 @@ public sealed class BoardDraftTests : IDisposable
         Assert.DoesNotContain("starter:", System.IO.File.ReadAllText(File("card-types/story.yaml")));
     }
 
+    [Fact]
+    public void Publish_KeepsAPinnedHarnessAndDropsInherit_When_TheOwnerSetsHarnesses()
+    {
+        // Arrange
+        var sut = Template();
+        var opened = sut.Open();
+        var step = opened.Model.Steps.First(s => s.Step.Agents.Count > 0).Step;
+        step.Harness = "codex";
+        step.Agents[0].Harness = BoardDefinition.InheritHarness;
+
+        // Act
+        var saved = sut.Save(opened.Base, opened.Model);
+        sut.Publish(saved.Base);
+
+        // Assert
+        Assert.Null(saved.Problem);
+        var published = BoardDefinition.Load(Folder).Steps[step.Id];
+        Assert.Equal("codex", published.Harness);
+        Assert.Null(published.Agents[0].Harness);
+    }
+
+    [Fact]
+    public void Save_RejectsTheHarness_When_ItIsNotAnId()
+    {
+        // Arrange
+        var sut = Template();
+        var opened = sut.Open();
+        opened.Model.Steps.First(s => s.Step.Agents.Count > 0).Step.Harness = "../codex";
+
+        // Act
+        var saved = sut.Save(opened.Base, opened.Model);
+
+        // Assert
+        Assert.Contains("harness", saved.Problem, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData(" ")]
     [InlineData("Fix [this]\nand that")]

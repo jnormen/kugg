@@ -1431,6 +1431,7 @@ For an older step with ID `share`, `inputs: [share]` still links all its receipt
 | `publication` | `local` or `origin`, optional | Require a local checkout without origin or a publishing runner with origin. Omit for existing behaviour. Only available on Git steps. |
 | `agents` | List of members, required | The members to run on each visit to the step. A step needs at least one. |
 | `execution` | `parallel` or `sequential`, default `parallel` | Parallel starts the members together and waits for all of them. Sequential runs them in YAML order, in the listed order. The prompt of a later agent names the reports of the members that ran before it in the step and tells it to read them first. |
+| `harness` | `claude`, `codex`, `copilot` or `inherit`, default `inherit` | The agent CLI the step's agents run on. `inherit` uses the job's. See [choose a harness](#choose-a-harness-per-step). |
 | `models` | Ordered list of model IDs, default inherited | Model preferences shared by agents in this step. Applies to agents only. |
 | `disabled` | `true` or `false`, default `false` | Switches the step off without removing it. Its members run nothing. A card that reaches it is recorded as skipped and follows the route named by `whenDisabled`, including any approval on that route. |
 | `repository` | `none`, `optional` or `required`. Defaults to `required` | Choose the card folder, use an existing repository when available, or require a checkout. See the [factory contract](#factory-contract). |
@@ -1454,6 +1455,7 @@ Each member runs an agent with a primary skill, instructions, or both. A skill c
 | `action` | Registered runner action, optional | Choose one [runner action](#connect-steps-in-the-editor) instead of an agent. The result uses the member ID. |
 | `id` | ID, required unless `skill` is set | Member name for status and reports, e.g. `accessibility`. Defaults to the primary skill name. Must be unique within this step. |
 | `skills` | Optional list of skill IDs | Assign skills to this entry, for example `skills: [review/design-review, review/performance-review]`. Resolution checks board, workspace and global skills in that order. |
+| `harness` | `claude`, `codex`, `copilot` or `inherit`, default `inherit` | The agent CLI this member runs on. `inherit` uses the step's, then the job's. |
 | `models` | Ordered list of model IDs, default inherited | First choice followed by fallbacks. An empty list inherits the step's preferences. |
 | `icon` | Icon name or emoji, optional | Symbol for this member's status. An entry without one uses the dashboard's default symbol. |
 
@@ -1495,7 +1497,28 @@ agents:
 
 `inspect` requests `opus` first. If the CLI reports that model unavailable before any work starts, the runner tries `sonnet`. An ordinary task failure follows the failure path. `summarize` starts after `inspect` finishes and inherits the step's `sonnet`. A member uses its own list first, then the step's. Removing every model list makes both agents inherit the job's starting model. With no starting model, the selected tool uses its default. Set `execution: parallel` when each agent can work independently.
 
-Model IDs start with a letter or digit and may contain letters, digits, dots, underscores, colons, slashes and hyphens. Changing models keeps the same provider CLI for the job. A job started with Codex needs model IDs understood by Codex.
+Model IDs start with a letter or digit and may contain letters, digits, dots, underscores, colons, slashes and hyphens. Changing models keeps the step's harness. Use a model ID the harness understands.
+
+### Choose a harness per step
+
+A job gets its harness and model from where it starts. On **Home** they are the harness and model you choose. With no model chosen, the job uses **Automatic**. Through `/factory` they are the CLI you run in and its session model. A step or member with `harness: inherit` and no `models` runs on both.
+
+```yaml
+agents:
+  - id: security
+    harness: codex
+    models: [gpt-6.2-sol]
+  - id: summary
+    models: [sonnet]
+```
+
+`security` always runs on Codex with `gpt-6.2-sol`, wherever the job started. `summary` runs on the job's harness with `sonnet`. A pin applies even when Home chooses another harness or model.
+
+- **A model the harness does not list.** When the runner lists the harness's models, Kugg skips models the harness does not offer. If none is left, the member runs on **Automatic**. A runner that lists no models tries the model as written. A model the CLI rejects then falls back as usual.
+- **An inherited model on another harness.** Suppose a member pins Codex in a job started on Claude Code with Opus. The member runs Codex on Automatic.
+- **A harness not added in Harnesses.** The member runs on the job's harness with Automatic. If the harness is added but no runner has it online, the step waits for one.
+
+The run shows the harness, the model and the reason, such as **from job**, **pinned on step** or **Automatic: Claude Code does not offer gpt-6.2-sol**. A fallback is also logged on the card. The editor offers only added harnesses and suggests their models. It warns when a pinned harness does not list a model. In **Harnesses**, the removal dialog lists the steps that pin that harness.
 
 ### Assign skills and edit their source
 

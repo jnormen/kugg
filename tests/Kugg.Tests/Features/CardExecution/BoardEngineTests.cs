@@ -1002,7 +1002,7 @@ public sealed class BoardEngineTests : IDisposable
     }
 
     private static string? ModelOf(StepDefinition step, string member) =>
-        StepRunner.ModelsFor(step, step.Agents.Single(a => a.Id == member), "model-start")[0];
+        MemberHarness.Plan(step, step.Agents.Single(a => a.Id == member), "claude", "claude", "model-start", null, null, null).Models[0];
 
     [Fact]
     public void ModelsFor_StartsEachReviewerOnItsOwnModel_When_TheMembersNameDifferentModels()
@@ -1024,7 +1024,7 @@ public sealed class BoardEngineTests : IDisposable
         var withStep = ReviewWithModels(stepModels: "[model-s]", securityModels: "[model-m, model-n]");
 
         // Act
-        var security = StepRunner.ModelsFor(withStep, withStep.Agents.Single(a => a.Id == "security"), "model-start");
+        var security = MemberHarness.Plan(withStep, withStep.Agents.Single(a => a.Id == "security"), "claude", "claude", "model-start", null, null, null).Models;
         var code = ModelOf(withStep, "code");
         var test = ModelOf(withStep, "test");
         var folder = BoardFolders.DirectoryFor(_folder, "models");

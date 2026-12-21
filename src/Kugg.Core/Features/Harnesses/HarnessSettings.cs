@@ -32,6 +32,14 @@ public sealed class HarnessSettings
         catch (JsonException e) { throw new InvalidDataException("Harness settings are not valid JSON.", e); }
     }
 
+    /// <summary>The added harnesses, for running work: a file that cannot be read counts as none saved,
+    /// and Harnesses shows its error.</summary>
+    public static IReadOnlyList<string> AddedIn(string file)
+    {
+        try { return Load(file).Added; }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException) { return AgentCli.Supported; }
+    }
+
     public void Save(string file) =>
         AtomicFile.Write(file, JsonSerializer.Serialize(new Document(added), Options));
 

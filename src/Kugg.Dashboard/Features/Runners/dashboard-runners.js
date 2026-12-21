@@ -279,7 +279,7 @@ const FactoryRunners = (() => {
       const warning=latest?.connectionFailed?'Latest attempt failed to connect':
         latest?.modelRejected?'Latest attempt could not use the requested model':''
       const choices=[...new Set(records.map(s=>[
-        s.requestedModel?'Requested '+s.requestedModel:s.modelSource?'':'Request unknown',s.modelSource,
+        s.requestedModel?'Requested '+s.requestedModel:s.modelSource?'':'Request unknown',s.modelSource&&modelReason(s),
         s.models?.length?'Reported '+s.models.join(', '):'Model not reported'
       ].filter(Boolean).join(' · ')))]
       return row(warning?'warn':'ok',esc(id),

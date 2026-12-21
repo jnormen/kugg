@@ -141,7 +141,9 @@ internal sealed partial class LiveChecks
         await Expect(Find("#be-form")).Not.ToContainTextAsync("Default effort");
         await Expect(Find("#be-form")).Not.ToContainTextAsync("CLI default");
         var models = EditorField("Models", member);
-        await Expect(models).ToHaveValueAsync(new Regex(@"opus, claude-opus-5\.5"));
+        await Expect(models).ToHaveValueAsync("");
+        await Expect(models).ToHaveAttributeAsync("placeholder", "inherit (the job’s model)");
+        await Expect(EditorField("Harness", member)).ToHaveValueAsync("");
         await models.FillAsync("first-review-model, backup-review-model");
         await Expect(Find("#be-status")).ToContainTextAsync("ready to publish", new() { Timeout = 30_000 });
         await Layout("the Review editor with five skill assignments");
