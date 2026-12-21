@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Kugg.Evaluation;
+using Kugg.Evaluation.Prompts;
 using Kugg.Evaluation.Structure;
 using Kugg.Features.Actions;
 
@@ -27,6 +28,7 @@ if (args.Contains("--help"))
         --structure PLAN --live [--cli codex|claude] --model ID --max-calls N
                                                               Run the same coding tasks on each revision
         --structure-replay FOLDER                             Re-score saved structure runs without an agent
+        --prompts                                             Measure the instructions each shipped board member receives
         """);
     return 0;
 }
@@ -45,6 +47,7 @@ try
         return SkillComparison.Print(skill, step, member, boards, args[0] == "--blind-skill");
     if (args.FirstOrDefault() is "--flow" or "--replay-flow") return await LocalFlow.Run(args);
     if (args.FirstOrDefault() is "--structure" or "--structure-replay") return await StructureEvaluation.Run(args);
+    if (args is ["--prompts"]) return PromptReport.Run();
     plan = RunPlan.Parse(args);
 }
 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or InvalidDataException)

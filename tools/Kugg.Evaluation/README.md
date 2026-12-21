@@ -88,6 +88,10 @@ Without `--live` the tool runs a free control. For each task and revision it che
 
 `--structure PLAN --live --model ID --max-calls N` makes paid Codex runs and needs authorization. `--cli claude` runs Claude Code instead with the local login, no hooks, MCP servers, user settings or subagents, edits confined to the checkout and shell commands limited to dotnet and read-only tools. Runs interleave attempts, tasks and revisions. Each run gets a fresh checkout and writes `events.jsonl`, `diff.patch` and `run.json`. A run succeeds when the agent answers DONE and the hidden test passes. It regresses when the unit suite fails. `report.md` gives per revision the success and regression rate and the medians of prompt tokens, uncached input, commands, searches, files read, time to the first edit and files changed outside the feature. Cost per success uses the plan's `prices`, otherwise the cost the CLI reports. Codex reports none. Runs that fail outside the agent count as errors and stay out of the summary. `--structure-replay FOLDER` rebuilds the report from saved runs.
 
+## Measure what agents are told
+
+`--prompts` installs every shipped template in a temporary home and prints, for each step member, the instruction tokens in its prompt, the skill files it is told to open and their tokens, and paragraphs it receives more than once. It runs no agent and costs nothing. Tokens are estimated as characters / 4. The runner's brief for each run and the agent CLI's own system prompt come on top. Run it before and after changing a template, skill or guideline.
+
 ## Read the evidence
 
 To re-score a saved live run after changing the evaluator, use `dotnet run --project tools/Kugg.Evaluation -c Release -- --replay PATH` with the original `results.json` path. Replay rebuilds the fixture and checks its board version, base and candidate before routing the saved answer. It checks saved observations against the live probe constraints and requires the complete batch label in the report. It does not execute model commands. Replay produces a separate result and never counts as a new independent trial. Treat archives as editable local data.
