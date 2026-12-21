@@ -1,45 +1,26 @@
 ---
 name: develop-kugg
-description: Develop, diagnose, review and verify Kugg itself, including its dashboard, engine and embedded factory content.
+description: Develop, diagnose and review Kugg itself, including the dashboard, engine and shipped factory content.
 ---
 
 # Develop Kugg
 
-Use the [repository contract](../../../AGENTS.md) for scope, architecture and test requirements.
-Choose the relevant path below. Finish with the result, evidence and any remaining gap.
+Follow the user's current request and the [repository contract](../../../AGENTS.md).
 
-- **Question or review only.** Inspect the requested behaviour and its direct consumers.
-  Answer with evidence. A read-only investigation needs no build unless needed to verify the claim.
-- **Small change.** Find the entry point, verify the affected result and stop.
-  Avoid unrelated cleanup.
-- **Bug or design change.** Follow [Challenge the solution](../../../AGENTS.md#challenge-the-solution).
-  Start with the closest existing test or add the smallest missing one. Preserve the
-  original failure and check the neighbouring success.
-- **Full Code Health.** Use the [assessment rules](../../../AGENTS.md#interpreting-code-health)
-  only for a requested assessment or a board requirement. Check `git status --short`
-  and the reviewed SHA before using the committed inventory. Never report a HEAD
-  score as coverage of local edits.
+- **Question or review only.** Inspect the relevant evidence and answer without editing.
+- **Plan only.** Deliver the plan and stop. Implement only when asked.
+- **Change.** Preserve existing work. Reuse the simplest solution that meets the
+  request. Ask if an ambiguity would change the result. Report unrelated findings
+  separately and leave them untouched.
 
-## Where to look
+Challenge assumptions with the smallest check that distinguishes likely causes.
+Use [targeted TDD](../../../AGENTS.md#standalone-build) and verify affected behaviour.
+Stop once the requested result is verified.
 
-- **Dashboard.** Start in `tests/Kugg.Browser.Tests/Workflow`. The fixture runs this
-  checkout in an isolated home. Exercise the action and check what the user sees next.
-- **Runner or protocol.** Follow the affected CLI, MCP or server call to the runner.
-  For saved state, trace the real writer, reader and restart. For polling or transport,
-  check relevant limits, idle and concurrent clients and lost responses.
-- **Template.** Inspect the installed board, member skill, guidelines, column instructions
-  and overrides. Compare actual prompts with routes. Distinguish scripted decisions
-  from observed model behaviour. A template-only failure may belong in YAML or skills.
-- **Shipped skills.** Read the sibling `GUIDE.md` and affected references. Check changed
-  decisions, owner questions, examples and diagrams using the guide alone.
-- **Reviewer tooling.** Exercise missing evidence, a known fault and a clean control.
-  [health_blind.py](../../../tools/stability/health_blind.py) supports offline
-  `--summarize PATH` on saved events. Its optional `--live` comparison uses nine
-  quota-consuming Codex runs on synthetic data. Obtain approval first.
+For dashboard work, use Impeccable and [DESIGN.md](../../../DESIGN.md). Preserve
+Kugg's visual language and interaction patterns.
 
-## Finish a change
-
-Check affected consumers and follow the [build requirements](../../../AGENTS.md#standalone-build).
-For a completed user-visible change, add or update one short English line in
-[release notes](../../../docs/release-notes.txt) with `[new]`, `[improved]` or `[fixed]`.
-Omit internal work and unverified claims.
+For planned work, update the [handoff](../../../docs/spec-delad-server.html#nasta-session)
+with progress and remaining checks. For verified user-visible changes, add or update
+one short English [release note](../../../docs/release-notes.txt) with `[new]`,
+`[improved]` or `[fixed]`. Report what changed, what passed and any gaps.
