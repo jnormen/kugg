@@ -798,6 +798,7 @@ public sealed class McpCardTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task TakeOverCard_AppliesInstructionsAndDiscardsUnfinishedWork()
     {
         await RepositoryAsync("  - outcome: completed\n    to: done\n");

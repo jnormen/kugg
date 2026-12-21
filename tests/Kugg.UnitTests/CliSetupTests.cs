@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Kugg.Cli.Mcp;
 
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 public sealed class CliSetupTests : CliTestHome
 {

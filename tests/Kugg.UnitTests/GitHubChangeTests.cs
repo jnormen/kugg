@@ -2,7 +2,7 @@ using System.Text.Json;
 using Kugg.Actions;
 using Xunit;
 
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 public sealed class GitHubChangeTests
 {

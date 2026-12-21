@@ -27,9 +27,12 @@ Factory jobs follow the conventions, build and tests of the repository on the ca
 
 ## Standalone build
 
-**Development.** Use [focused tests](README.md#run-the-tests) proportional to risk.
-For behaviour changes, start with a failing test, then verify the fix and a healthy
-case. Check affected consumers, including shared views and installed template variants.
+**Development.** Work test-first with [unit tests](README.md#run-the-tests) in
+`tests/Kugg.UnitTests`: no Git, process, server or network, seconds per run. Start with
+a failing test, then verify the fix and a healthy case. Add a regression test in
+`tests/Kugg.Tests` or `tests/Kugg.Browser.Tests` only when the behaviour crosses those
+boundaries. Tests follow Arrange, Act, Assert with `sut`, and every test has a
+`Category` of `Unit` or `Regression`; broad, fast regression tests also carry `Smoke`. Check affected consumers, including shared views and installed template variants.
 Let targeted tests build what they need. Run one test command at a time, including
 across WSL. For documentation alone check the diff and links.
 
@@ -37,9 +40,10 @@ across WSL. For documentation alone check the diff and links.
 commit. Diagnose failures before retrying and reproduce intermittent faults under
 their original conditions.
 
-**Push.** Let Git run [pre-push](tools/pre-push) once per distinct outgoing tree.
-It builds Release in a clean directory and runs three portable smoke tests with
-`--no-build`. Keep the hook current and preserve custom hooks. Never bypass failures,
+**Push.** Before each push ask the owner which level to run: unit, smoke or
+regression. Pass it as `KUGG_PUSH_TESTS` and let Git run [pre-push](tools/pre-push)
+once per distinct outgoing tree. It builds Release in a clean directory and runs the
+chosen level with `--no-build`. Keep the hook current and preserve custom hooks. Never bypass failures,
 run the hook twice or add local CI as a second gate.
 
 **Regression.** [GitHub Actions](.github/workflows/build.yml) owns full regression

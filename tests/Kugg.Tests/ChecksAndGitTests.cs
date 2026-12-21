@@ -394,6 +394,7 @@ public sealed class ChecksAndGitTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task BranchDiff_NamesAFileAsItIsOnDisk_When_ItsNameIsNotAscii()
     {
         // Arrange

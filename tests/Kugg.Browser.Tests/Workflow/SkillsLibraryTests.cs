@@ -127,6 +127,7 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task SkillsLibrarySupportsFoldersSubagentFrontmatterUploadsAndExpertsOnlyConsultation()
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();

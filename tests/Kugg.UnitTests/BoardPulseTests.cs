@@ -2,7 +2,7 @@ using System.Text.Json;
 using Kugg.Boards;
 using Kugg.Engine;
 
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 public sealed class BoardPulseTests : IDisposable
 {

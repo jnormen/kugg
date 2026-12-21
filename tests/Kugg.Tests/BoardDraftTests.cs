@@ -590,6 +590,7 @@ public sealed class BoardDraftTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public void CreateEmpty_MakesTheSmallestBoardThatLoads_When_TheNameIsFree()
     {
         // Arrange

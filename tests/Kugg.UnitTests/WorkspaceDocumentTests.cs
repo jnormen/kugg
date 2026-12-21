@@ -1,6 +1,6 @@
 using Kugg.Boards;
 
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 public sealed class WorkspaceDocumentTests
 {

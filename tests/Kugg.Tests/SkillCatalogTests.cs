@@ -322,6 +322,7 @@ public sealed class SkillCatalogTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task SkillsApi_UploadsReadsAndDeletesSkillWithCompanion()
     {
         using var sample = await SampleRepository.CreateAsync(("work", "done"));

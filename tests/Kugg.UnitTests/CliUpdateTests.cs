@@ -3,7 +3,7 @@ using System.Text;
 using Kugg.Cli.Tooling;
 using Spectre.Console;
 
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 public sealed class CliUpdateTests : CliTestHome
 {

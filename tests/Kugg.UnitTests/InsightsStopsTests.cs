@@ -1,7 +1,7 @@
 using Kugg.Dashboard;
 using Kugg.Engine;
 
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 /// <summary>How often a step stops a card, counted from the card's own events. The steps have names
 /// no template uses: the count knows nothing of what a step is for.</summary>

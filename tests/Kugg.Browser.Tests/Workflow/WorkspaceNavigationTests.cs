@@ -655,6 +655,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task EditorCanRemoveAnInstructionFromADraftAndDiscardTheRemoval()
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();

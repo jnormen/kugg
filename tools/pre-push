@@ -1,6 +1,13 @@
 #!/bin/sh
 # Git supplies the outgoing object IDs on stdin. With no arguments, verify HEAD.
+# KUGG_PUSH_TESTS chooses the level: unit, smoke (default) or regression.
 set -eu
+
+level=${KUGG_PUSH_TESTS:-smoke}
+case "$level" in
+    unit|smoke|regression) ;;
+    *) echo "KUGG_PUSH_TESTS must be unit, smoke or regression, not '$level'" >&2; exit 1 ;;
+esac
 
 verify_commit() (
     commit=$1
@@ -20,21 +27,26 @@ verify_commit() (
     cd source
 
     export KUGG_FACTORY_HOME="$scratch/factory"
-    echo "Kugg: Release build and three smoke tests"
+    echo "Kugg: Release build and $level tests"
     dotnet build Kugg.slnx -c Release
-    # Git for Windows must pass test queries to dotnet as selectors, not paths.
-    MSYS2_ARG_CONV_EXCL='/Kugg.Tests/' dotnet test --project tests/Kugg.Tests -c Release --no-build \
-        --minimum-expected-tests 3 --fail-skips on --filter-query \
-        '/Kugg.Tests/*/BoardEngineTests/Decide_TakesTheFirstRouteAnyMemberChose_When_MembersDisagree' \
-        '/Kugg.Tests/*/BoardEngineTests/ReadingLegacyHistoryDoesNotRewriteItOrMergeNewAttemptsAtTheSameTime' \
-        '/Kugg.Tests/*/FactoryArchitectureTests/PackagedSkillsMatchOnlyKuggsOwnSourceFiles'
+    dotnet test --project tests/Kugg.UnitTests -c Release --no-build --minimum-expected-tests 200 --fail-skips on
+    case "$level" in
+        smoke)
+            dotnet test --project tests/Kugg.Tests -c Release --no-build --minimum-expected-tests 20 \
+                --fail-skips on --filter-trait Category=Smoke
+            dotnet test --project tests/Kugg.Browser.Tests -c Release --no-build --minimum-expected-tests 5 \
+                --fail-skips on --filter-trait Category=Smoke ;;
+        regression)
+            dotnet test --project tests/Kugg.Tests -c Release --no-build
+            dotnet test --project tests/Kugg.Browser.Tests -c Release --no-build ;;
+    esac
     # TestHome recreates the existing-agent startup case inside its private factory.
     if [ -e "$KUGG_FACTORY_HOME" ]; then
         echo "Test suite wrote to the inherited factory home" >&2
         exit 1
     fi
 
-    echo "Kugg: smoke passed for $commit"
+    echo "Kugg: $level tests passed for $commit"
 )
 
 if [ "$#" -eq 0 ]; then

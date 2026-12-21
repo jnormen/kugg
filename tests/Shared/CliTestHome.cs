@@ -1,4 +1,4 @@
-namespace Kugg.Tests;
+namespace Kugg.Tests.Shared;
 
 public abstract class CliTestHome : IDisposable
 {

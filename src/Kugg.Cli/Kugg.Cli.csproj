@@ -31,6 +31,7 @@
     <ProjectReference Include="..\Kugg.Dashboard\Kugg.Dashboard.csproj" />
     <ProjectReference Include="..\Kugg.ServiceDefaults\Kugg.ServiceDefaults.csproj" />
     <InternalsVisibleTo Include="Kugg.Tests" />
+    <InternalsVisibleTo Include="Kugg.UnitTests" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.1" />
     <PackageReference Include="Spectre.Console.Cli" Version="0.57.2" />
     <PackageReference Include="Tomlyn" Version="2.11.2" />

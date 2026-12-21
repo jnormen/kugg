@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 using OpenTelemetry;
 using OpenTelemetry.Logs;
 
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 public sealed class KuggTelemetryTests
 {

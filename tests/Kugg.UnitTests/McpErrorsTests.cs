@@ -2,7 +2,7 @@ using System.Text.Json;
 using Kugg.Dashboard;
 using ModelContextProtocol;
 
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 /// <summary>Which errors of a tool reach the agent in the engine's own words.</summary>
 public sealed class McpErrorsTests

@@ -266,6 +266,7 @@ public sealed class BoardTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public void CreateMakesIndependentEditableDefinitions()
     {
         BoardInstaller.Create(_repo, "dark-factory");

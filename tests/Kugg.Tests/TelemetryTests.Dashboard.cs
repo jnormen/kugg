@@ -248,6 +248,7 @@ public sealed partial class TelemetryTests
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task WorkspaceDashboard_DiscoversReposOnPollAndKeepsIdenticalJobIdsSeparate()
     {
         var another = Directory.CreateDirectory(Path.Combine(_root, "another")).FullName;
@@ -336,6 +337,7 @@ public sealed partial class TelemetryTests
     [Theory]
     [InlineData("", "frame-ancestors 'self'")]
     [InlineData("no-such-page", "frame-ancestors 'self'")]
+    [Trait("Category", "Smoke")]
     public async Task StartAsync_ForbidsFramingByOtherSitesAndTypeSniffing_When_AnyPathIsAsked(string path, string policy)
     {
         // Arrange

@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 public sealed class BoardChangesTests
 {

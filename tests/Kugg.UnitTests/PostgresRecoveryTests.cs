@@ -1,6 +1,6 @@
 using Kugg.Engine;
 
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 public sealed class PostgresRecoveryTests : IDisposable
 {

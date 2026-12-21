@@ -1,4 +1,4 @@
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 public sealed class ArchitectureTests
 {

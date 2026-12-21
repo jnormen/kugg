@@ -5,7 +5,7 @@ using Kugg.Cli.Client;
 using Kugg.Cli.Mcp;
 using Kugg.Cli.Server;
 
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 public sealed class CliBridgeTests : CliTestHome
 {

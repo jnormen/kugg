@@ -137,6 +137,7 @@ public sealed class CardReadTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public void InsightsRefusesPartialTotalsButIgnoresUnrelatedWorkspaces()
     {
         var other = TestWorkspace.NewCheckout("other-team-");

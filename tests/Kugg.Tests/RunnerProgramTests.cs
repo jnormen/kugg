@@ -39,6 +39,7 @@ public sealed class RunnerProgramTests
     [InlineData(false, true)]
     [InlineData(true, true)]
     [InlineData(true, false)]
+    [Trait("Category", "Smoke")]
     public async Task Card_RunsToItsEnd_When_TheServerHasNoCheckoutOfItsRepository(bool personalCli, bool exporting)
     {
         // Arrange: the worker has a clone; the server keeps the board and has none of the code.

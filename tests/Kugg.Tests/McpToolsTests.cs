@@ -307,6 +307,7 @@ public sealed class McpToolsTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task StopCard_StopsRunningCardAndCancelsWaitingCard()
     {
         var boardId = await SetupCustomBoardAsync(routes: "  - outcome: OK\n    when: Analysis is done.\n    to: done\n");

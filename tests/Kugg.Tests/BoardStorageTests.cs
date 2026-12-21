@@ -138,6 +138,7 @@ public sealed class BoardStorageTests
     }
 
     [Fact, Trait("Storage", "Regression")]
+    [Trait("Category", "Smoke")]
     public async Task WritersSerializeAcrossSeparateHandlesAndCancelWhenTheBoardIsHeld()
     {
         using var sample = await SampleRepository.CreateAsync(("map", "done"));

@@ -36,6 +36,7 @@ public sealed class CliCardTests : CliTestHome
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task CheckoutUsesGitRootWithoutOriginAndRegistersOnlyForTheApprovedRunner()
     {
         var token = TestContext.Current.CancellationToken;

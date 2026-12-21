@@ -1,6 +1,6 @@
 using Kugg.Boards;
 
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 /// <summary>A board's colour and a column's own background: read, checked and written by the editor.</summary>
 public sealed class BoardColorTests : IDisposable

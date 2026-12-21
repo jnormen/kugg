@@ -693,6 +693,7 @@ public sealed class RepolessBoardTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task NamedResults_CollectWithoutAnAgentAndResumeOnlyTheConsumer()
     {
         var token = TestContext.Current.CancellationToken;
@@ -837,6 +838,7 @@ public sealed class RepolessBoardTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    [Trait("Category", "Smoke")]
     public async Task MixedSteps_UseCallerOrPauseAtFirstRequiredStep_AndResumeSavedVersion(bool fromCheckout)
     {
         var token = TestContext.Current.CancellationToken;

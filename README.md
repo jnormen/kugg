@@ -190,7 +190,17 @@ On macOS, Playwright caches its own WebKit build. Your installed Safari stays un
     dotnet build Kugg.slnx -c Release
     pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install webkit
 
-For a focused development check, choose the test that exercises the affected boundary. For example, run one of these commands from the solution root.
+Tests come in three levels. Every test carries a `Category` trait.
+
+| Level | Where | Category | Typical time |
+| --- | --- | --- | --- |
+| Unit | `tests/Kugg.UnitTests`: no Git, process, server or network | `Unit` | seconds |
+| Smoke | Selected regression tests that cover the main features | `Smoke` | under a minute |
+| Regression | `tests/Kugg.Tests` (Git, servers, runners, storage) and `tests/Kugg.Browser.Tests` (UI) | `Regression` | minutes |
+
+Develop with unit tests first (`dotnet test --project tests/Kugg.UnitTests -c Release`). Add a regression test when the behaviour crosses Git, processes, storage, HTTP or the browser. Run the smoke level with `--filter-trait Category=Smoke` on each regression project.
+
+For a focused regression check, choose the test that exercises the affected boundary. For example, run one of these commands from the solution root.
 
     dotnet test --project tests/Kugg.Tests -c Release --minimum-expected-tests 1 --filter-query '/Kugg.Tests/*/GitHubFactoryTests/*'
     dotnet test --project tests/Kugg.Browser.Tests -c Release --minimum-expected-tests 1 --filter-query '/Kugg.Browser.Tests/*/WorkspaceNavigationTests/DiffSupportsReviewNavigation'
@@ -226,7 +236,7 @@ You can also run the full solution locally with
 
     pwsh -NoProfile -File tools/check-kugg.ps1
 
-Use `-BrowserOnly` for the full browser project or `-BrowserSmoke` for five focused tests covering session recovery, live reconnect, board editing, skill uploads and diagram rendering.
+Use `-BrowserOnly` for the full browser project or `-BrowserSmoke` for the browser tests marked `Category=Smoke`: session recovery, live reconnect, board editing, skill uploads and diagram rendering.
 
 GitHub Actions runs the standard Chrome selection on Ubuntu for pull requests. Publishing from `main` requires the full Chrome suite and the five WebKit smoke tests on macOS. Version tags and manual full runs exercise both complete browser suites. Local runs use only the platform browser.
 
@@ -242,7 +252,7 @@ The [manual stability campaign](tools/stability/README.md) runs only on request.
 
 The [manual factory evaluation](tools/Kugg.Evaluation/README.md) exercises Acceptance, Verify, Test Review, Code Review and a complete local card on synthetic Git repositories. It supports generated counterexamples, offline replay and paired skill comparisons. Use `--compare-skill` to compare matching saved runs or `--blind-skill` to read paired reports without the assignment labels. Run `dotnet run --project tools/Kugg.Evaluation -c Release -- --cases all --template all` for offline controls. Model calls require an explicit live run and a call limit.
 
-The [pre-push hook](tools/pre-push) builds Release once in a clean directory for each distinct outgoing tree. It runs three .NET smoke tests against that build covering route selection, saved job history and embedded skills. Missing or skipped cases block the push. GitHub Actions runs full regression on `main`, verifies both installed packages and checks NuGet index generation. Let Git invoke the hook during push. Reserve `./tools/pre-push` for diagnosing the committed HEAD separately.
+The [pre-push hook](tools/pre-push) builds Release once in a clean directory for each distinct outgoing tree and always runs the unit tests. `KUGG_PUSH_TESTS` selects what else runs: `unit` adds nothing, `smoke` (default) adds the smoke tests of both regression projects and `regression` runs both regression projects in full. For example `KUGG_PUSH_TESTS=unit git push`. Missing or skipped unit and smoke cases block the push. GitHub Actions runs full regression on `main`, verifies both installed packages and checks NuGet index generation. Let Git invoke the hook during push. Reserve `./tools/pre-push` for diagnosing the committed HEAD separately.
 
 Install or update the hook on each computer. With the default Git hooks directory and no custom hook, run `install -m 755 tools/pre-push "$(git rev-parse --git-path hooks/pre-push)"` from a POSIX shell. Repeat after changes to the script. If you have a custom hook, integrate the checks there and preserve Git's standard input.
 

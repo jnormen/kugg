@@ -5,7 +5,7 @@ using Kugg.Boards;
 
 [assembly: Xunit.v3.Parallelization(MaxThreads = 4)]
 
-namespace Kugg.Tests;
+namespace Kugg.Tests.Shared;
 
 /// <summary>The tests keep their cards, boards and teams in a factory folder of their own, never in the
 /// one on this machine: set once, before any test reads it, and inherited by every process they start.</summary>

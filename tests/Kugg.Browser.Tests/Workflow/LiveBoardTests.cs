@@ -43,6 +43,7 @@ public sealed class LiveBoardTests(BrowserFixture browser)
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task ExpiredSessionOffersSignInAndReloadsTheSameWorkspace()
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();
@@ -85,6 +86,7 @@ public sealed class LiveBoardTests(BrowserFixture browser)
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task TwoDashboardsStayIdleAndCatchUpAfterADisconnect()
     {
         // Arrange

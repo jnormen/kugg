@@ -69,6 +69,7 @@ public sealed class SharedBoardTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task Create_PutsTheBoardInTheWorkspaceAndTheChatSkillInTheRepository()
     {
         // Arrange

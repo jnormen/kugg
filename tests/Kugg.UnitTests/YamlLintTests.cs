@@ -4,7 +4,7 @@ using Kugg.Cli.Commands;
 using Kugg.Dashboard;
 using Kugg.Engine;
 
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 public sealed class YamlLintTests : IDisposable
 {

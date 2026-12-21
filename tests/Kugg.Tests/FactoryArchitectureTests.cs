@@ -44,6 +44,7 @@ public sealed class FactoryArchitectureTests
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public void PackagedSkillsMatchOnlyKuggsOwnSourceFiles()
     {
         var boards = Path.Combine(Root, "src", "Kugg.Core", "Boards");

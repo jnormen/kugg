@@ -11,6 +11,7 @@ public sealed class WorkspaceImportTests : IDisposable
     public void Dispose() => TestWorkspace.DeleteDirectory(_workspace.Folder);
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task RepositoryWorkspace_IsExplicitPersistentAndConfinedToTheCheckout()
     {
         var repo = Directory.CreateTempSubdirectory("kugg-owned-").FullName;
@@ -115,6 +116,7 @@ public sealed class WorkspaceImportTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public void ImportIntoAnEmptyLocalWorkspaceInstallsEditableDefinitionsAndSkills()
     {
         WorkspaceSetup.Edit(_workspace, "Triage", "local", [], Template);

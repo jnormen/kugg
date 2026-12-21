@@ -206,6 +206,7 @@ public sealed class TriggerTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task Create_PutsTheCardInTheReceivingColumnAndRecordsItsSource()
     {
         // Arrange

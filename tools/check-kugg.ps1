@@ -28,14 +28,7 @@ try {
     if ($BrowserSmoke -or $BrowserOnly) { $target = @('--project', 'tests/Kugg.Browser.Tests') }
     $selection = @()
     if ($BrowserSmoke) {
-        $selection = @(
-            '--minimum-expected-tests', '5', '--filter-query'
-            '/Kugg.Browser.Tests/*/LiveBoardTests/ExpiredSessionOffersSignInAndReloadsTheSameWorkspace'
-            '/Kugg.Browser.Tests/*/LiveBoardTests/TwoDashboardsStayIdleAndCatchUpAfterADisconnect'
-            '/Kugg.Browser.Tests/*/WorkspaceNavigationTests/EditorCanRemoveAnInstructionFromADraftAndDiscardTheRemoval'
-            '/Kugg.Browser.Tests/*/SkillsLibraryTests/SkillsLibrarySupportsFoldersSubagentFrontmatterUploadsAndExpertsOnlyConsultation'
-            '/Kugg.Browser.Tests/*/MermaidDiagramTests/HandbookRendersOfflineOnDemandAndRedrawsWhenTheThemeChanges'
-        )
+        $selection = @('--minimum-expected-tests', '5', '--filter-trait', 'Category=Smoke')
     }
     dotnet test @target -c Release --no-build --show-slowest-tests 10 @selection
     exit $LASTEXITCODE

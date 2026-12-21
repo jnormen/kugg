@@ -62,6 +62,7 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task HandbookRendersOfflineOnDemandAndRedrawsWhenTheThemeChanges()
     {
         await using var context = await browser.NewContextAsync();

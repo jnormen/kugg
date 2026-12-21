@@ -4,7 +4,7 @@ using System.Text.Json;
 using Kugg.Boards;
 using Kugg.Dashboard;
 
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 public sealed class ConnectionTests
 {

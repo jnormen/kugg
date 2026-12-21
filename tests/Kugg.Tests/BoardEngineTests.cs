@@ -60,6 +60,7 @@ public sealed class BoardEngineTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public void ReadingLegacyHistoryDoesNotRewriteItOrMergeNewAttemptsAtTheSameTime()
     {
         var path = Path.Combine(_folder, "board.json");
@@ -86,6 +87,7 @@ public sealed class BoardEngineTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public void Decide_TakesTheFirstRouteAnyMemberChose_When_MembersDisagree()
     {
         // Arrange

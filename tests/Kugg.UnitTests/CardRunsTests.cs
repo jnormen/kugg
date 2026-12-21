@@ -1,6 +1,6 @@
 using Kugg.Dashboard;
 
-namespace Kugg.Tests;
+namespace Kugg.UnitTests;
 
 /// <summary>What the server hears of a card's run that ends with an error: the caller before the
 /// runner has taken the card, the host after it.</summary>

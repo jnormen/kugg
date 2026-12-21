@@ -17,6 +17,7 @@
     <ProjectReference Include="..\Kugg.Core\Kugg.Core.csproj" />
     <InternalsVisibleTo Include="kugg" />
     <InternalsVisibleTo Include="Kugg.Tests" />
+    <InternalsVisibleTo Include="Kugg.UnitTests" />
     <Using Include="Kugg.Processes" />
     <Using Include="Kugg.Engine" />
     <PackageReference Include="Markdig" Version="1.6.0" />
