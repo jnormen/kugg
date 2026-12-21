@@ -54,8 +54,8 @@ public sealed class DashboardCommand : AsyncCommand<DashboardSettings>
         string serverUrl;
         if (settings.Target == null && (settings.Server != null || settings.Port != null))
         {
-            using var http = CommandHelpers.CreateHttpClient();
-            var connected = await CommandHelpers.ConnectAsync(console, http, settings.Server, settings.Port, ct, requireCurrentBuild: true);
+            using var http = ServerConnection.CreateHttpClient();
+            var connected = await ServerConnection.ConnectAsync(console, http, settings.Server, settings.Port, ct, requireCurrentBuild: true);
             if (connected.Client == null) return 1;
             serverUrl = connected.ServerUrl;
         }
@@ -93,7 +93,7 @@ public sealed class StartCommand : AsyncCommand<StartSettings>
         var port = settings.Port ?? config.Port;
         var url = KuggConfig.LocalUrl(port);
 
-        using var http = CommandHelpers.CreateHttpClient();
+        using var http = ServerConnection.CreateHttpClient();
         var git = await KuggServerClient.DetectGitContextAsync(Environment.CurrentDirectory, ct);
         var ensured = await KuggLocalHost.EnsureRunningAsync(http, url, git.Root, cancellationToken: ct, requireCurrentBuild: true);
         if (!ensured.Ready)
@@ -133,7 +133,7 @@ public sealed class DownCommand : AsyncCommand<DownSettings>
             return 1;
         }
 
-        using var http = CommandHelpers.CreateHttpClient();
+        using var http = ServerConnection.CreateHttpClient();
         var instance = await KuggLocalHost.ReadInstanceAsync(http, url, ct);
         bool stopped;
         if (instance == null || instance.Session.HasValue)
@@ -365,7 +365,7 @@ public sealed class StatusCommand : AsyncCommand<StatusSettings>
 
         if (!KuggTheme.InShell) KuggBanner.WriteCompact(console, display);
 
-        using var http = CommandHelpers.CreateHttpClient();
+        using var http = ServerConnection.CreateHttpClient();
         var version = await KuggLocalHost.ProbeAsync(http, url, ct);
 
         var grid = new Grid().AddColumn().AddColumn();
@@ -451,7 +451,7 @@ public sealed class RunnerCommand : AsyncCommand<RunnerSettings>
         try
         {
             using var telemetry = RunnerTelemetry.Start(Environment.GetEnvironmentVariable, Console.Out, settings.Team ? "team" : "personal");
-            using var http = CommandHelpers.CreateHttpClient();
+            using var http = ServerConnection.CreateHttpClient();
             var runner = new RemoteRunner(http, serverUrl, new Kugg.Infrastructure.Processes.ProcessRunner(), telemetry.Logger)
             {
                 Checkouts = [.. settings.Repos.Select(Path.GetFullPath)],

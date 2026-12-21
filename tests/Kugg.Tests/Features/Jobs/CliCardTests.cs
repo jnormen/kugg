@@ -6,7 +6,6 @@ using Kugg.Cli.Features.Jobs;
 using Kugg.Cli.Features.LocalServer;
 using Kugg.Cli.Features.Mcp;
 using Kugg.Cli.Infrastructure.Client;
-using Kugg.Cli.Infrastructure.Shell;
 using Kugg.Cli.Infrastructure.Ui;
 using Kugg.Domain.Cards;
 using Kugg.Features.Boards.Definitions;
@@ -35,7 +34,7 @@ public sealed class CliCardTests : CliTestHome
         }));
         var client = new KuggServerClient(http, "https://example.test");
         Task<(BoardSnapshot? Board, CardSnapshot? Card)> Select(string? id) =>
-            CommandHelpers.ResolveCardAsync(client, console, new(id), TestContext.Current.CancellationToken);
+            CardSelection.ResolveCardAsync(client, console, new(id), TestContext.Current.CancellationToken);
         Assert.Null((await Select("0")).Card);
         Assert.Null((await Select("001")).Card);
         Assert.Null((await Select(null)).Card);
@@ -120,14 +119,14 @@ public sealed class CliCardTests : CliTestHome
             ]}
             """, BoardJson.Options);
         Assert.NotNull(snapshot);
-        Assert.Equal("sample/mail", CommandHelpers.ResolveBoard(snapshot, console, null)?.Id);
-        Assert.Equal("sample/mail", CommandHelpers.ResolveBoard(snapshot, console, "sample")?.Id);
-        Assert.Null(CommandHelpers.ResolveBoard(snapshot, console, "sample/desk"));
+        Assert.Equal("sample/mail", BoardSelection.ResolveBoard(snapshot, console, null)?.Id);
+        Assert.Equal("sample/mail", BoardSelection.ResolveBoard(snapshot, console, "sample")?.Id);
+        Assert.Null(BoardSelection.ResolveBoard(snapshot, console, "sample/desk"));
         Assert.Contains("mcp trigger", output.ToString());
         var closed = snapshot with { Repos = [snapshot.SafeRepos[0]] };
-        Assert.Null(CommandHelpers.ResolveBoard(closed, console, null));
+        Assert.Null(BoardSelection.ResolveBoard(closed, console, null));
         var legacy = snapshot with { Repos = [snapshot.SafeRepos[0] with { Columns = null }] };
-        Assert.Equal("sample/archive", CommandHelpers.ResolveBoard(legacy, console, null)?.Id);
+        Assert.Equal("sample/archive", BoardSelection.ResolveBoard(legacy, console, null)?.Id);
     }
 
     [Fact]
@@ -232,7 +231,7 @@ public sealed class CliCardTests : CliTestHome
         Assert.Equal(KuggTheme.MutedHex, KuggTheme.StageColor(board.SafeJobs[2].Job));
 
         // Escaping prevents Spectre Markup crash when card stage/title contains [brackets]
-        var choice = CommandHelpers.FormatCardChoice((board, board.SafeJobs[0]));
+        var choice = CardSelection.FormatCardChoice((board, board.SafeJobs[0]));
         _ = new Markup(choice);
     }
 

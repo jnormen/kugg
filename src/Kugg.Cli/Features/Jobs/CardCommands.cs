@@ -59,8 +59,8 @@ public sealed class RunCommand : AsyncCommand<RunSettings>
     public override async Task<int> ExecuteAsync(CommandContext context, RunSettings settings, CancellationToken ct)
     {
         var console = AnsiConsole.Console;
-        using var http = CommandHelpers.CreateHttpClient();
-        var (client, _, git) = await CommandHelpers.ConnectAsync(console, http, settings.Server, ct: ct);
+        using var http = ServerConnection.CreateHttpClient();
+        var (client, _, git) = await ServerConnection.ConnectAsync(console, http, settings.Server, ct: ct);
         if (client is null) return 1;
 
         var request = ResolveRequestText(console, settings.Request);
@@ -68,7 +68,7 @@ public sealed class RunCommand : AsyncCommand<RunSettings>
         if (request.Length == 0) return 0;
 
         var snap = await client.GetBoardsAsync(cancellationToken: ct);
-        var board = CommandHelpers.ResolveBoard(snap, console, settings.Board);
+        var board = BoardSelection.ResolveBoard(snap, console, settings.Board);
         if (board is null) return 1;
 
         var createRequest = BuildCreateRequest(board, request, settings, git);
@@ -100,7 +100,7 @@ public sealed class RunCommand : AsyncCommand<RunSettings>
     internal static CreateCardRequest BuildCreateRequest(BoardSnapshot board, string request, RunSettings settings, GitContext git)
     {
         var config = KuggConfig.Load();
-        var cli = settings.Cli ?? config.DefaultCli ?? CommandHelpers.DetectDefaultCli();
+        var cli = settings.Cli ?? config.DefaultCli ?? CliProbe.DetectDefaultAgentCli();
         var repoUrl = settings.Repo ?? git.RemoteUrl ?? git.Root;
         if (repoUrl != null && !Path.IsPathRooted(repoUrl))
             repoUrl = RepoAddress.Normalize(repoUrl);
@@ -143,12 +143,12 @@ public sealed class WatchCommand : AsyncCommand<WatchSettings>
     public override async Task<int> ExecuteAsync(CommandContext context, WatchSettings settings, CancellationToken ct)
     {
         var console = AnsiConsole.Console;
-        using var http = CommandHelpers.CreateHttpClient();
-        var (client, _, _) = await CommandHelpers.ConnectAsync(console, http, settings.Server, ct: ct);
+        using var http = ServerConnection.CreateHttpClient();
+        var (client, _, _) = await ServerConnection.ConnectAsync(console, http, settings.Server, ct: ct);
         if (client is null) return 1;
 
         var query = new CardSelectionQuery(settings.Card, card => CardInspection.IsActive(card.Job), "Which card do you want to watch?");
-        var (board, card) = await CommandHelpers.ResolveCardAsync(client, console, query, ct);
+        var (board, card) = await CardSelection.ResolveCardAsync(client, console, query, ct);
         if (board is null || card is null) return 0;
 
         return await new LiveCardWatcher(client, console).WatchAsync(card.Job.Id, board.Id, interactive: !settings.NoInteractive, ct: ct);
@@ -178,8 +178,8 @@ public sealed class CardsCommand : AsyncCommand<CardsSettings>
     public override async Task<int> ExecuteAsync(CommandContext context, CardsSettings settings, CancellationToken ct)
     {
         var console = AnsiConsole.Console;
-        using var http = CommandHelpers.CreateHttpClient();
-        var (client, serverUrl, _) = await CommandHelpers.ConnectAsync(console, http, settings.Server, ct: ct);
+        using var http = ServerConnection.CreateHttpClient();
+        var (client, serverUrl, _) = await ServerConnection.ConnectAsync(console, http, settings.Server, ct: ct);
         if (client is null) return 1;
 
         var snap = await client.GetBoardsAsync(cancellationToken: ct);
@@ -274,15 +274,15 @@ public sealed class AnswerCommand : AsyncCommand<AnswerSettings>
     public override async Task<int> ExecuteAsync(CommandContext context, AnswerSettings settings, CancellationToken ct)
     {
         var console = AnsiConsole.Console;
-        using var http = CommandHelpers.CreateHttpClient();
-        var (client, _, _) = await CommandHelpers.ConnectAsync(console, http, settings.Server, ct: ct);
+        using var http = ServerConnection.CreateHttpClient();
+        var (client, _, _) = await ServerConnection.ConnectAsync(console, http, settings.Server, ct: ct);
         if (client is null) return 1;
 
         var query = new CardSelectionQuery(
             settings.Card,
             card => string.Equals(card.Job.Stage, Stage.NeedsHuman, StringComparison.OrdinalIgnoreCase),
             "Which waiting card are you answering?");
-        var (board, card) = await CommandHelpers.ResolveCardAsync(client, console, query, ct);
+        var (board, card) = await CardSelection.ResolveCardAsync(client, console, query, ct);
         if (board is null || card is null) return 1;
 
         var answer = await ResolveAnswerAsync(client, console, board.Id, card.Job, settings, ct);
@@ -350,8 +350,8 @@ public sealed class ResumeCommand : AsyncCommand<ResumeSettings>
     public override async Task<int> ExecuteAsync(CommandContext context, ResumeSettings settings, CancellationToken ct)
     {
         var console = AnsiConsole.Console;
-        using var http = CommandHelpers.CreateHttpClient();
-        var (client, _, _) = await CommandHelpers.ConnectAsync(console, http, settings.Server, ct: ct);
+        using var http = ServerConnection.CreateHttpClient();
+        var (client, _, _) = await ServerConnection.ConnectAsync(console, http, settings.Server, ct: ct);
         if (client is null) return 1;
 
         var query = new CardSelectionQuery(
@@ -359,7 +359,7 @@ public sealed class ResumeCommand : AsyncCommand<ResumeSettings>
             card => !card.Live && CardInspection.IsActive(card.Job)
                 && !string.Equals(card.Job.Stage, Stage.NeedsHuman, StringComparison.OrdinalIgnoreCase),
             "Which card do you want to resume?");
-        var (board, card) = await CommandHelpers.ResolveCardAsync(client, console, query, ct);
+        var (board, card) = await CardSelection.ResolveCardAsync(client, console, query, ct);
         if (board is null || card is null) return 1;
 
         var res = await client.ResumeCardAsync(board.Id, card.Job.Id, ct);
@@ -391,15 +391,15 @@ public sealed class StopCommand : AsyncCommand<StopSettings>
     public override async Task<int> ExecuteAsync(CommandContext context, StopSettings settings, CancellationToken ct)
     {
         var console = AnsiConsole.Console;
-        using var http = CommandHelpers.CreateHttpClient();
-        var (client, _, _) = await CommandHelpers.ConnectAsync(console, http, settings.Server, ct: ct);
+        using var http = ServerConnection.CreateHttpClient();
+        var (client, _, _) = await ServerConnection.ConnectAsync(console, http, settings.Server, ct: ct);
         if (client is null) return 1;
 
         var query = new CardSelectionQuery(
             settings.Card,
             card => settings.Cancel ? !card.Live && CardInspection.IsActive(card.Job) : card.Live,
             settings.Cancel ? "Which card do you want to cancel?" : "Which running card do you want to stop?");
-        var (board, card) = await CommandHelpers.ResolveCardAsync(client, console, query, ct);
+        var (board, card) = await CardSelection.ResolveCardAsync(client, console, query, ct);
         if (board is null || card is null) return 1;
 
         var res = await client.StopCardAsync(board.Id, card.Job.Id, settings.Cancel, ct);
