@@ -1,7 +1,7 @@
 using Kugg.Features.Skills;
 using Kugg.Features.WorkspaceFolders;
 
-namespace Kugg.Tests.Features.Skills;
+namespace Kugg.UnitTests.Features.Skills;
 
 public sealed class SkillPackageTests : IDisposable
 {

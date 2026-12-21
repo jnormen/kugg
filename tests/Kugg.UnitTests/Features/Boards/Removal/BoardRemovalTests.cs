@@ -7,7 +7,7 @@ using Kugg.Features.WorkspaceFolders;
 using Kugg.Infrastructure.Home;
 using Kugg.Infrastructure.Storage;
 
-namespace Kugg.Tests.Features.Boards.Removal;
+namespace Kugg.UnitTests.Features.Boards.Removal;
 
 public sealed class BoardRemovalTests : IDisposable
 {

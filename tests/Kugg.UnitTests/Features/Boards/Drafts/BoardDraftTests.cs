@@ -5,7 +5,7 @@ using Kugg.Features.Actions;
 using Kugg.Features.WorkspaceFolders;
 using Kugg.Infrastructure.Home;
 
-namespace Kugg.Tests.Features.Boards.Drafts;
+namespace Kugg.UnitTests.Features.Boards.Drafts;
 
 public sealed class BoardDraftTests : IDisposable
 {
@@ -594,7 +594,6 @@ public sealed class BoardDraftTests : IDisposable
     }
 
     [Fact]
-    [Trait("Category", "Smoke")]
     public void CreateEmpty_MakesTheSmallestBoardThatLoads_When_TheNameIsFree()
     {
         // Arrange

@@ -6,10 +6,8 @@ using Kugg.Features.Actions;
 using Kugg.Features.Skills;
 using Kugg.Infrastructure.Home;
 using Kugg.Infrastructure.Storage;
-using Kugg.Tests.Features.Agents;
-using Kugg.Tests.Features.CardExecution;
 
-namespace Kugg.Tests.Features.Boards.Definitions;
+namespace Kugg.UnitTests.Features.Boards.Definitions;
 
 public sealed class BoardTests : IDisposable
 {
@@ -274,7 +272,6 @@ public sealed class BoardTests : IDisposable
     }
 
     [Fact]
-    [Trait("Category", "Smoke")]
     public void CreateMakesIndependentEditableDefinitions()
     {
         BoardInstaller.Create(_repo, "dark-factory");
