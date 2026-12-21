@@ -676,10 +676,12 @@ function jobRow({entry,status:[state,tone]},index=0) {
   const {job,repo,live}=entry, finished=tone==='done'||tone==='quiet'
   const where=job.ended?'':job.workflow?.stepName||job.failedAt||''
   // When it finished (or started) and how long it took, as build pipelines show a run: the exact time is the tooltip.
-  const attention=dailyView() && inInbox(entry) && job.updated
+  const asking=job.stage==='needs-human'
+  const attention=dailyView() && inInbox(entry) && (asking ? waitingSince(job) : job.updated)
   const at=attention||job.ended||job.created, exact=new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
   const duration=job.ended?'<span title="Time from start to finish">'+TIME_ICON.took+span(Date.parse(job.ended)-Date.parse(job.created))+'</span>':''
-  const times='<div class="jr-time"><span class="jr-when" title="'+(attention?'Updated ':job.ended?'Finished ':'Started ')+esc(exact)+'">'+TIME_ICON.when+(attention?'updated ':job.ended?'':'started ')+since(at)+' ago</span>'
+  const verb=attention?(asking?'waiting ':'updated '):job.ended?'':'started '
+  const times='<div class="jr-time"><span class="jr-when" title="'+(attention?(asking?'Waiting since ':'Updated '):job.ended?'Finished ':'Started ')+esc(exact)+'">'+TIME_ICON.when+verb+since(at)+' ago</span>'
     +duration+'</div>'
   const current=finished?null:nowState(job,repo,live), running=!!current?.last && live
   const [,kind,filterTone]=JOB_KINDS.find(([key])=>key===jobKind([state,tone]))
@@ -1945,8 +1947,12 @@ function initQuickAccess() {
             entries.push({...action(link.hasAttribute('data-setting')?'Settings / '+link.textContent:link.getAttribute('aria-label'),'',()=>link.click()),group:'Pages'})
           if(query) entries.push(...skills)
         }
-        for(const r of sources.filter(r=>r.workspaceId && (!home() || r.teamId))) {
-          entries.push({...action(r.workspaceName || r.name,ownerName(r),()=>{
+        const boards=sources.filter(r=>r.workspaceId && (!home() || r.teamId))
+        const boardName=r=>r.workspaceName || r.name
+        // Two boards can share a name: the board key tells them apart.
+        const shared=r=>boards.some(other=>other!==r && boardName(other)===boardName(r))
+        for(const r of boards) {
+          entries.push({...action(boardName(r),[ownerName(r),shared(r)&&r.workspaceId].filter(Boolean).join(' · '),()=>{
             if(home()) {
               location.href=workspaceLink(r.teamId,'boards')+'?board='+encodeURIComponent(r.workspaceId)
               return

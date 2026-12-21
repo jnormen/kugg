@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Two test commands ran at the same time
+
+A push ran the pre-push regression suites while a paid structure campaign ran its own test commands in other checkouts. Both passed, but parallel runs compete for ports, build output and CPU, so a failure would not have been reproducible. The cause was starting the push without waiting for the campaign to finish. Start a push, a campaign or a targeted test only after the previous test command has ended.
+
 ## Live evaluations on Windows could not run a single probe
 
 The first live pair on Windows ran no command. Codex rejected every probe because `exec` cannot answer approval requests and `--ignore-user-config` dropped the user's Windows sandbox. The healthy case escalated to a human and the defect case failed for lack of a negative control. The scorer also missed PowerShell-wrapped probes and output that a profile prefixed. The harness now disables approval prompts, selects the unelevated sandbox on Windows, credits only the plain probe inside a PowerShell wrapper and parses from the first object line. Run a live pair on each host OS before trusting a campaign.
