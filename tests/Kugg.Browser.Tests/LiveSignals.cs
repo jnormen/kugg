@@ -74,6 +74,9 @@ internal sealed partial class LiveChecks
         await Click("#factory-rail [data-monitor=jobs]");
         await Expect(Find(".job-row .monitor-open-job")).ToHaveAttributeAsync("data-repo", westBoard);
         await Click("#factory-rail [data-monitor=boards]");
+        await Expect(picker).ToHaveValueAsync("");
+        await Expect(Find("#board .card")).ToHaveCountAsync(3);
+        await picker.SelectOptionAsync("signal-west");
         await Expect(Find("#board .card")).ToHaveAttributeAsync("data-repo", westBoard);
         await Click("#factory-rail [data-monitor=insights]");
         await Expect(picker).ToHaveValueAsync("signal-west");

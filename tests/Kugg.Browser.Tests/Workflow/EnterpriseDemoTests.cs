@@ -261,7 +261,9 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await form.Locator("[data-boards] input[value=bug-factory]").UncheckAsync();
         await form.Locator("[type=submit]").ClickAsync();
         var labels = page.Locator(".ws-link-state");
-        await Expect(labels).ToHaveTextAsync(["Inherited", "Independent", "Inherited", "Inherited"]);
+        await Expect(page.Locator(".ws-row:has([data-edit-board='linked/bug-factory']) .ws-link-state"))
+            .ToHaveTextAsync("Independent");
+        await Expect(labels.Filter(new() { HasText = "Inherited" })).ToHaveCountAsync(3);
         await edit.ClickAsync();
         await Expect(form.Locator("[data-boards] input:checked")).ToHaveCountAsync(3);
         await inherit.UncheckAsync();
