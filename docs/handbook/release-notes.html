@@ -1,7 +1,27 @@
 <p class="lead">What changed in Kugg, grouped by publication date (UTC).</p>
 <div class="releases">
 <details open>
-<summary><time datetime="2026-12-21">21 December 2026</time> <span>v0.2.105 – v0.2.97</span></summary>
+<summary><time datetime="2026-12-21">21 December 2026</time> <span>v0.2.107 – v0.2.97</span></summary>
+<h2>v0.2.107</h2>
+<h3><i data-icon="plus"></i>New</h3>
+<ul><li>Card types can set a starter: one line Home offers, with the part to fill in inside brackets.</li>
+<li>Steps and members can pin a harness and model with harness and models. Inherit, the default, uses the job&#x27;s harness and model from Home or /factory. A model the harness does not list runs Automatic, and the run says why.</li>
+<li>Harnesses in the menu lists Claude Code, Codex and GitHub Copilot for every workspace: where each runs, how its latest run went, the models it lists on the runners, with Automatic first, and which runners are not signed in.</li></ul>
+<h3><i data-icon="edit"></i>Improvements</h3>
+<ul><li>A retried run names its member and why it runs again on the card.</li>
+<li>A card delayed by a route says which decision delayed it.</li>
+<li>Runs &amp; cost shows when a running agent last did something, not counting heartbeats.</li>
+<li>Inbox counts and orders a question by when it was asked, not by later card updates.</li>
+<li>Search shows the board key when two boards share a name.</li>
+<li>Home shows only the New card form, with chips for online agents and repositories, and links to what needs you.</li>
+<li>Home greets you and offers the harnesses added in Harnesses, a model with Automatic first, the workspace&#x27;s repositories with Manage, and starters from the board&#x27;s card types.</li>
+<li>The template&#x27;s review steps and the shipped skills no longer pin models: they run on the job&#x27;s harness and model.</li>
+<li>[changed] A skill no longer chooses a model. A model or models line in a skill or subagent header is ignored; set models on the step or member.</li>
+<li>[changed] The dashboard calls the work that runs a job: New job, Cancel job, Delete job and Search jobs. A card is how a job appears on a board, so card types, card fields and card details keep their names.</li>
+<li>/factory starts a card on the CLI and model of the session that asks.</li>
+<li>Health is one table of checks with a status dot per row and the details behind each tool.</li>
+<li>The card Context tab is gone. A Files tab plots every file in the prompt, read, changed or searched on one time axis per run, and marks reads repeated before a change.</li>
+<li>Insights Overview shows eight measures with trends against the previous period: deliveries per week, lead time, change failure rate, cost per delivery, first-pass yield, wait for you, rework and bugs fixed, plus wasted spend. The Quality, Code health and Pull requests tabs are gone; get_insights still reports them.</li></ul>
 <h2>v0.2.105</h2>
 <h3><i data-icon="bug"></i>Bug fixes</h3>
 <ul><li>On wide screens the empty Jobs hint lines up with the New card form.</li></ul>
