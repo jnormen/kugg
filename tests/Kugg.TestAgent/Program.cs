@@ -44,6 +44,7 @@ if (role.StartsWith("consult-", StringComparison.Ordinal))
 var title = File.ReadAllText(Path.Combine(job, "feature.md"));
 var stagedReview = title == "Direct greeting with review";
 var enterprise = title.Contains("enterprise greeting", StringComparison.Ordinal);
+var standaloneBug = title == "Standalone enterprise greeting";
 var retry = prompt.Contains("Your delivery is incomplete");
 bool OwnerSays(string text) => Directory.GetFiles(job, "response-*.md").Any(path =>
     prompt.Contains(Path.GetFileName(path)) && File.ReadAllText(path).Contains(text));
@@ -84,7 +85,7 @@ switch (role)
             break;
         }
         var problem = prompt.Contains("## Card type: Issue") ? "Problem and impact" : "Reproduction and expected behaviour";
-        Require((title == "Standalone enterprise greeting" ? PreviousOutcome("intake") == "ACCEPT" : PreviousOutcome("intake") is "BUG" or "ISSUE")
+        Require((standaloneBug ? PreviousOutcome("intake") == "ACCEPT" : PreviousOutcome("intake") is "BUG" or "ISSUE")
             && prompt.Contains("## " + problem), "Missing issue or bug fields");
         report = $"## {problem}\nNo greeting on a new checkout.\n\n" + criteria;
         File.WriteAllText(Path.Combine(job, "spec.md"), report);
@@ -98,8 +99,12 @@ switch (role)
         break;
     case "verifier":
         var verified = File.ReadAllText("greeting.txt").Trim() == "Hello.";
-        Require(prompt.Contains("replay the original trigger") && prompt.Contains("workflow/test-checks")
-            && prompt.Contains("workflow/mutation-check"), "Missing independent verification procedures");
+        Require(prompt.Contains("replay the original trigger", StringComparison.OrdinalIgnoreCase), "Missing trigger replay");
+        if (standaloneBug)
+            Require(PreviousOutcome("checks") == "PASS", "Missing standalone check receipt");
+        else
+            Require(prompt.Contains("workflow/test-checks") && prompt.Contains("workflow/mutation-check"),
+                "Missing combined verification procedures");
         Outcome(verified ? "PASS" : "CHANGES");
         report = "Checked punctuation.";
         break;

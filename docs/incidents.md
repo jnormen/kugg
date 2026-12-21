@@ -8,6 +8,8 @@ Add an entry when a fault reaches the owner, or when a test catches a change tha
 
 The first CI run expected a separate Enterprise mutation step. Inspecting the installed prompts exposed a real overlap. Standalone Bug Factory asked acceptance to run mutations even when the owner had disabled that step. Keep the two assignments separate and check both prompts and the unmeasured route.
 
+The full browser suite caught the same assumption in the scripted verifier after the prompts were separated. Require the previous checks receipt for standalone bugs and the combined procedures for Enterprise. Both still require replaying the original trigger.
+
 ## An interrupted attempt could show an unrelated comparison
 
 An attempt missing from the current history produced an index of -1. Slicing there included later entries. Only compare with earlier attempts when the selected attempt is present in the same visit.
