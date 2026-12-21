@@ -1,5 +1,0 @@
-[improved] Choose shared skills, harnesses and models for a step and customize each agent. Review now collects all parallel reports before asking a question, requesting changes or continuing.
-[improved] All runners can run unlimited steps and agents by default. Existing --concurrency limits still apply to steps.
-[new] Intake checks the selected card type against the saved board using the current model. Other skills can validate their own choices with kugg_decide.
-[improved] Home shows models as runners report them and offers larger job starters. Runners shows harnesses and step counts in one row per machine. The question mark explains capacity and setup.
-[improved] Health explains why work is waiting, shows recent connection and model errors and links each check to the handbook.
