@@ -1800,20 +1800,58 @@ function newCardFrom(board) {
 }
 
 // The readable log of one agent run: what it did, and why a failed run stopped.
-async function openRunLog(trigger,repo,job,log,title) {
+function showRunText(trigger,title,load) {
   const dialog=document.createElement('dialog')
   dialog.className='skill-editor run-log'
   dialog.setAttribute('aria-labelledby','run-log-title')
   dialog.innerHTML='<form method="dialog"><h2 id="run-log-title"></h2><pre tabindex="0">Loading…</pre><footer><button type="submit" class="btn">Close</button></footer></form>'
-  dialog.querySelector('h2').textContent=title+' · log'
+  dialog.querySelector('h2').textContent=title
   dialog.onclose=()=>{dialog.remove();if(trigger.isConnected)trigger.focus()}
   document.body.append(dialog);dialog.showModal()
   const body=dialog.querySelector('pre')
-  try {
+  return load().then(text=>{body.textContent=text},()=>{body.textContent='Not available.'})
+}
+
+function openRunLog(trigger,repo,job,log,title) {
+  return showRunText(trigger,title+' · log',async()=>{
     const res=await fetch('/api/file?'+new URLSearchParams({repo,path:job+'/'+log}),{cache:'no-store'})
-    body.textContent=res.ok?await res.text()||'The log is empty.':'This log is not available.'
-    body.scrollTop=body.scrollHeight
-  } catch {body.textContent='This log is not available.'}
+    if(!res.ok) throw new Error(res.statusText)
+    return await res.text()||'The log is empty.'
+  }).then(()=>{const pre=document.querySelector('dialog.run-log pre');if(pre)pre.scrollTop=pre.scrollHeight})
+}
+
+const hasFiles = run => !!(run.promptFiles?.length || run.context?.saved || run.signals?.some(s=>s.path))
+// Older cards and live signals can hold absolute or escaping paths. Show only paths inside the checkout.
+const relativePath = path => {
+  const clean=path.replaceAll('\\','/').replace(/^\.\//,'')
+  return /^(?:\/|[a-z]:|~\/)/i.test(clean) || clean.split('/').includes('..') ? null : clean
+}
+const FILE_GROUPS = [['Read',['read','view']],['Written',['write','edit','file change']],['Searched',['search','grep','glob']]]
+
+// The files an agent run was given or touched, from its saved context log or else its recent signals.
+async function runFiles(repo,job,run) {
+  let events=null
+  if(run.context?.saved && run.context.events && run.log?.endsWith('.log'))
+    try { events=JSON.parse(await readJobFile(repo,job,run.log.slice(0,-4)+'.context.log')) } catch { /* Fall back to signals. */ }
+  if(!Array.isArray(events)) events=(run.signals||[]).map(s=>({path:s.path,operation:String(s.tool).toLowerCase()}))
+  let withheld=0
+  const groups=[['In prompt',run.promptFiles||[]],...FILE_GROUPS.map(([name,ops])=>
+    [name,events.filter(e=>typeof e?.path==='string' && e.path && ops.includes(e.operation)).map(e=>e.path)])]
+    .map(([name,paths])=>{
+      const shown=paths.map(relativePath).filter(Boolean)
+      withheld+=paths.length-shown.length
+      return [name,shown]
+    })
+  const text=groups.filter(([,paths])=>paths.length).map(([name,paths])=>{
+    const counts=new Map()
+    for(const path of paths) counts.set(path,(counts.get(path)||0)+1)
+    return name+'\n'+[...counts].map(([path,n])=>'  '+path+(n>1?' ×'+n:'')).join('\n')
+  }).join('\n\n') || 'No files recorded for this run.'
+  return withheld ? text+'\n\n'+withheld+(withheld===1?' path':' paths')+' outside the repository withheld.' : text
+}
+
+function openRunFiles(trigger,repo,job,run,title) {
+  return showRunText(trigger,title+' · files',()=>runFiles(repo,job,run))
 }
 
 // A shortcut into existing views. No state-changing action runs from a search result.

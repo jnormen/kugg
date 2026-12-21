@@ -5,3 +5,4 @@
 [improved] Search shows the board key when two boards share a name.
 [improved] Home shows only the New card form, with chips for online agents and repositories, and links to what needs you.
 [improved] Health is one table of checks with a status dot per row and the details behind each tool.
+[improved] The card Context tab is gone. Runs & cost has a files button per run that lists the files in the prompt and the paths the agent read, wrote or searched.

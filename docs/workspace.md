@@ -1929,24 +1929,9 @@ The example PR skills use `pr.created` and `pr.linked` with the original opening
 
 ### Inspect context on a card
 
-Open **Context** and choose all agent attempts or a single attempt. **Timeline** puts one file on each row. Expand it to see the agent, elapsed time and operation. A dot marks an observation. A bar spans the observed request and result, including waiting or buffering. Neither shows how long a model considered the file.
+In **Runs**, select **files** beside a run. It lists the files in the prompt at launch and the paths the agent read, wrote or searched, with a count for repeats. A read request shows an attempt to open a path. None proves the agent followed the guidance. Check **Changes** for the actual Git diff.
 
-Use **Files** to filter by path or source. Project files, card files, skills and board instructions have separate origins. **Assigned skills** lists the skills offered to the agent. Prompt sources contributed text at launch. A read request shows an attempt to open a path. None proves the agent followed the guidance. Check **Changes** for the actual Git diff.
-
-Open **Optimize → Measurements by attempt** and look under **At start**. Check the card request, working folder, owner replies, summary and references offered to each member. Named inputs select earlier results. Without them the prompt may refer to recent visits. Sequential members also see references to earlier members in that visit. Older attempts can lack this record. Selecting inputs does not restrict file access. For independent review, verify the criteria against the change and record your own evidence before consulting earlier conclusions.
-
-Use **Optimize** to inspect repeated reads and discovery before the first project write. Compare agents before changing guidance. Reading another range, checking a fix or performing an independent review may justify another read. Input tokens cover the whole attempt. Exact tokens per file or discovery phase are unavailable.
-
-Kugg saves a bounded activity log alongside each CLI log when the attempt ends. It records relative paths and timing without command text or file contents. Up to 2,048 observations fit within 500,000 bytes. Live, older, truncated or unavailable traces can have limited history. Simple shell reads and searches are inferred. Opaque commands may touch more files. Missing observations cannot demonstrate zero activity.
-
-**Optimize → Measurements by attempt** separates observed tool calls, results,
-reported failures and timed calls. One patch can write several files. Durations
-sum the timed calls, including any overlap. Script rows show observed paths,
-repetitions, failures and time. Only simple invocations of recognized interpreters
-are inferred. Scripts may do more work internally. An opaque command, missing
-result or missing trace cannot establish that no work occurred.
-
-**Read evidence** distinguishes successful read tools, inferred shell reads, failures and calls with unknown results. Simple Python commands can include interpreter flags and output redirection. A possible script in a compound command may never have started. File activity alone cannot establish what the model saw.
+Kugg saves a bounded activity log alongside each CLI log when the attempt ends. It records relative paths and timing without command text or file contents. Up to 2,048 observations fit within 500,000 bytes. Live, older, truncated or unavailable traces fall back to the recent activity on the run. Simple shell reads and searches are inferred. Opaque commands may touch more files. Missing observations cannot demonstrate zero activity.
 
 The optional `guidelines/ai-native-code` skill covers eight principles for finding, changing and verifying a behaviour. The shipped template assigns it for specification, implementation and design review. In an existing customized board, assign the workspace guideline as a supporting skill where applicable. Compare similar cards before and after the change.
 

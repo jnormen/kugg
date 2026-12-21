@@ -37,7 +37,6 @@
     <EmbeddedResource Include="Features\Jobs\dashboard-diff.js" LogicalName="Kugg.Dashboard.dashboard-diff.js" />
     <EmbeddedResource Include="Features\Jobs\dashboard-evaluations.js" LogicalName="Kugg.Dashboard.dashboard-evaluations.js" />
     <EmbeddedResource Include="Features\Insights\dashboard-quality.js" LogicalName="Kugg.Dashboard.dashboard-quality.js" />
-    <EmbeddedResource Include="Features\Insights\dashboard-context.js" LogicalName="Kugg.Dashboard.dashboard-context.js" />
 
     <EmbeddedResource Include="Features\Agents\dashboard-agents.js" LogicalName="Kugg.Dashboard.dashboard-agents.js" />
     <EmbeddedResource Include="Features\Connections\dashboard-connections.js" LogicalName="Kugg.Dashboard.dashboard-connections.js" />

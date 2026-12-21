@@ -350,7 +350,6 @@ index 30d9a81..b23b1ff 100644
 export async function openExample(openDrawer) {
   const example = new URLSearchParams(location.search).get('example')
   const job = { story: '003-review-accessibility', gate: '001-dashboard-status', coverage: '008-acceptance-coverage', retry: '004-given-when-then', review: '005-review-copy' }[example]
-  if (example==='context') return openDrawer('demo','001-dashboard-status',null,null,'context')
   if (!job) return
   const report = { gate: 'visit-7/checks.md', coverage: 'visit-5/acceptance.md' }[example]
   await openDrawer('demo', job, document.querySelector(`.card[data-job="${job}"] .open-btn`), report || 'spec.md')

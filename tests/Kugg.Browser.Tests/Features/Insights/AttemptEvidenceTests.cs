@@ -5,20 +5,25 @@ using static Microsoft.Playwright.Assertions;
 
 namespace Kugg.Browser.Tests.Features.Insights;
 
-public sealed class ContextViewTests(BrowserFixture browser)
+public sealed class AttemptEvidenceTests(BrowserFixture browser)
 {
     [Fact]
-    public async Task DemoContextFiltersToOneAttempt()
+    public async Task DemoRunListsPromptAndReadFiles()
     {
         await using var context = await browser.NewContextAsync(390, true);
         var page = await context.NewPageAsync();
-        await page.GotoAsync("/demo?example=context#view-boards");
-        await Expect(page.Locator(".ctx-head .handbook-help")).ToHaveAttributeAsync("href", "/guide#read-metrics");
-        await page.Locator("[data-ctx=filter]").SelectOptionAsync("1");
-        await Expect(page.Locator(".ctx-dot.read.interval")).ToHaveCountAsync(5);
-        await page.Locator(".ctx-skills summary").ClickAsync();
-        await Expect(page.Locator(".ctx-skills")).ToContainTextAsync("Read observed");
-        await BrowserLayout.CheckAsync(page, "demo context");
+        await page.GotoAsync("/demo#view-boards");
+        await page.Locator(".card[data-job='001-dashboard-status'] .open-btn").ClickAsync();
+        await page.Locator("#drawer [data-tab=runs]").ClickAsync();
+        await page.Locator("#d-doc [data-files]").First.ClickAsync();
+
+        var files = page.Locator("dialog.run-log pre");
+
+        await Expect(files).ToContainTextAsync("In prompt");
+        await Expect(files).ToContainTextAsync("instructions.md");
+        await Expect(files).ToContainTextAsync("Read");
+        await Expect(page.Locator("#drawer [data-tab=context]")).ToHaveCountAsync(0);
+        await BrowserLayout.CheckAsync(page, "demo run files");
     }
 
     [Fact]
@@ -49,11 +54,13 @@ public sealed class ContextViewTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");
         await page.Locator($".card[data-job='{card.Id}'] .open-btn").ClickAsync();
-        await page.Locator("#drawer [data-tab=context]").ClickAsync();
-        var view = page.Locator(".ctx-view");
-        await Expect(view).ToContainTextAsync("notes.md");
-        await Expect(view).Not.ToContainTextAsync("private/");
-        await Expect(view).ToContainTextAsync("4 paths withheld");
+        await page.Locator("#drawer [data-tab=runs]").ClickAsync();
+        await page.Locator("#d-doc [data-files]").First.ClickAsync();
+        var files = page.Locator("dialog.run-log pre");
+        await Expect(files).ToContainTextAsync("notes.md");
+        await Expect(files).Not.ToContainTextAsync("private/");
+        await Expect(files).ToContainTextAsync("4 paths outside the repository withheld");
+        await page.Locator("dialog.run-log button[type=submit]").ClickAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");
         await page.Locator("[data-insights-tab=quality]").ClickAsync();
         await page.Locator("[data-history-read]").ClickAsync();
@@ -80,31 +87,14 @@ public sealed class ContextViewTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");
         await page.Locator($".card[data-job='{card.Id}'] .open-btn").ClickAsync();
-        await page.Locator("#drawer [data-tab=context]").ClickAsync();
-        var view = page.Locator(".ctx-view");
-        await Expect(view.Locator(".ctx-dot.read")).ToHaveCountAsync(2);
-        await Expect(view.Locator(".ctx-dot.write")).ToHaveCountAsync(1);
-        await Expect(view).ToContainTextAsync("skills/code/SKILL.md");
-        await view.Locator("[data-ctx-mode=files]").ClickAsync();
-        await page.GetByLabel("File source", new() { Exact = true }).SelectOptionAsync("project");
-        await Expect(view.Locator(".ctx-row")).ToHaveCountAsync(2);
-        await view.Locator("[data-ctx=query]").FillAsync("feature");
-        await Expect(view.Locator(".ctx-row")).ToHaveCountAsync(1);
-        await view.Locator("[data-ctx-mode=optimize]").ClickAsync();
-        await Expect(view).ToContainTextAsync("3 tool calls");
-        await Expect(view).ToContainTextAsync("Prompt size");
-        await Expect(view).ToContainTextAsync("At start");
-        await Expect(view).ToContainTextAsync("Read evidence");
-        await Expect(view).ToContainTextAsync("2 results");
-        await Expect(view).ToContainTextAsync("1 file read repeatedly before the first write");
-        await view.Locator(".ctx-row summary").ClickAsync();
-        await Expect(view.Locator(".ctx-row")).ToContainTextAsync("map-reader");
-        await BrowserLayout.CheckAsync(page, "context optimization", allSizes: true);
-        await view.Locator("[data-ctx=query]").FillAsync("");
-        await view.Locator("[data-ctx=source]").SelectOptionAsync("skill");
-        await view.Locator("[data-ctx-mode=timeline]").ClickAsync();
-        await Expect(view.Locator(".ctx-row")).ToContainTextAsync("skills/code/SKILL.md");
-        await BrowserLayout.CheckAsync(page, "context timeline", allSizes: true);
+        await page.Locator("#drawer [data-tab=runs]").ClickAsync();
+        await page.Locator("#d-doc [data-files]").First.ClickAsync();
+        var files = page.Locator("dialog.run-log pre");
+        await Expect(files).ToContainTextAsync("skills/code/SKILL.md");
+        await Expect(files).ToContainTextAsync("Written");
+        await Expect(files).ToContainTextAsync("×2");
+        await BrowserLayout.CheckAsync(page, "run files", allSizes: true);
+        await page.Locator("dialog.run-log button[type=submit]").ClickAsync();
         Assert.Equal(System.Net.HttpStatusCode.Accepted, await ws.SubmitAsync(board, card));
         Assert.Equal("done", (await ws.SettledAsync(board, card.Id)).Stage);
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");

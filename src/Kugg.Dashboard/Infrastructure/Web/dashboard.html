@@ -215,7 +215,6 @@
     <button class="d-tab" role="tab" data-tab="conversation" aria-selected="false"><i data-action-icon="conversation"></i>Conversation<span class="count" id="d-waiting" hidden></span></button>
     <button class="d-tab" role="tab" data-tab="reports" aria-selected="false">Reports</button>
     <button class="d-tab" role="tab" data-tab="changes" aria-selected="false">Changes</button>
-    <button class="d-tab" role="tab" data-tab="context" aria-selected="false">Context</button>
     <button class="d-tab" role="tab" data-tab="runs" aria-selected="false">Runs &amp; cost</button>
     <button class="d-tab" role="tab" data-tab="timeline" aria-selected="false">Timeline</button>
   </div>
@@ -252,7 +251,7 @@
       typeof Element.prototype.replaceChildren === 'function' && window.CSS && typeof CSS.escape === 'function') {
     document.body.replaceChild(shell.content, statusMessage)
     var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-diff.js', '/dashboard-board.js', '/dashboard-evaluations.js', '/dashboard-quality.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
-      '/route-simulation.js', '/board-editor.js', '/dashboard-agents.js', '/dashboard-context.js', '/signalr.min.js', '/dashboard.js']
+      '/route-simulation.js', '/board-editor.js', '/dashboard-agents.js', '/signalr.min.js', '/dashboard.js']
     scripts.forEach(function (src) {
       var script = document.createElement('script')
       script.async = false
