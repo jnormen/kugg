@@ -278,6 +278,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
                 continue;
             }
             keepReport = attempt is { Exit: 0, HasReport: true };
+            await workspace.Board.UpdateJobAsync(task.Job.Id, j => j.Log(Headline(RetryEvent(task.Step, task.Member.Id, attempt, deliveryError))), CancellationToken.None);
             var note = BuildRetryNote(task.Step, task.Output, attempt, deliveryError);
             File.AppendAllText(prompt.File, note);
             if (prompt.Usage is { } usage)
@@ -338,6 +339,10 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         await workspace.Board.UpdateJobAsync(task.Job.Id, j => j.Log(Headline(message)), CancellationToken.None);
         return next;
     }
+
+    /// <summary>What the card shows when a member gets its one more go, so a second run never appears without a reason.</summary>
+    internal static string RetryEvent(StepDefinition step, string member, AgentAttempt attempt, string? deliveryError) =>
+        $"{member}: {(deliveryError != null ? "incomplete delivery: " + deliveryError.TrimEnd('.') : StepDiagnostics.Undelivered(step, attempt.HasReport, attempt.Written, attempt.Outcome))}. Retrying once with a note on what to fix.";
 
     private static string BuildRetryNote(StepDefinition step, string output, AgentAttempt attempt, string? deliveryError)
     {

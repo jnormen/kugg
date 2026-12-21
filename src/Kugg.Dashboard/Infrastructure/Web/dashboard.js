@@ -845,11 +845,15 @@ function runnerWaitText(job) {
 
 // The state word on a card, and the tone its dot and border take.
 const contactLost = job => working(job) && now() >= FactoryRunners.contactDeadline(job.assignment)
+// A delay comes from the route of the latest decision, so name that decision with the time.
 function scheduled(job,live) {
   const start=job.workflow?.notBefore
-  if(live && working(job) && !job.assignment?.leaseId && start && ms(start)>now())
-    return 'Scheduled for '+new Date(start).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
+  if(!(live && working(job) && !job.assignment?.leaseId && start && ms(start)>now())) return
+  const decision=[...(job.events||[])].reverse().find(e=>e.outcome)
+  return 'Scheduled for '+new Date(start).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})+(decision?' after '+decision.text:'')
 }
+// When the card started waiting for the owner: later events such as advice must not make the question look new.
+const waitingSince = job => [...(job.events || [])].reverse().find(ev => ev.text.startsWith('Waiting for a response'))?.at || job.updated
 function nextAction({job,repo,live}) {
   if(job.stage==='failed') return 'Check the failure before resuming'
   if(job.ended) return 'Finished'
@@ -2123,6 +2127,9 @@ function runsTable(job, width, files = [], repo = null) {
   const na = s => isToolRun(s) ? '<td class="na" colspan="5">a tool: runs without a model</td>'
     : '<td class="na" colspan="4">Tokens unavailable</td><td>'+esc(s.turns ?? '—')+'</td>'
   const time = (s) => s.durationMs != null ? `${Math.round(s.durationMs / 1000)}s` : s.status === 'running' ? since(s.started) : '—'
+  // A running row's time counts from its start; the last real agent event is the tooltip, kept current by tick().
+  const timeCell = (s) => s.status === 'running' && s.durationMs == null
+    ? `<td data-title-since="${esc(s.lastEventAt || s.started)}" data-before="active " data-after=" ago">${time(s)}</td>` : `<td>${time(s)}</td>`
   const cost = s => isToolRun(s) ? '—'
     : usdOf(s) != null ? '$'+usdOf(s).toFixed(4)+' '+knownPriceSource(s)
     : s.estimatedCostUsd != null ? '$'+Number(s.estimatedCostUsd).toFixed(4)+' estimated'
@@ -2133,7 +2140,7 @@ function runsTable(job, width, files = [], repo = null) {
       s.log ? `<button type="button" class="log-link" data-log="${esc(s.log)}" data-title="${esc(s.step)}">log</button>` : ''}</td>
     <td>${s.phases?.length?'<small>'+esc(phaseSummary(s))+'</small><br>':''}${esc((s.models || []).join(', ') || (isToolRun(s) ? 'tool' : modelOf(s)))}${!isToolRun(s) && s.modelSource ? '<br><small>'+esc([s.tool,s.modelSource,s.requestedModel].filter(Boolean).join(' · '))+'</small>' : ''}</td>
     ${s.tokensReported ? `<td>${n(s.inputTokens)}</td><td>${n(s.outputTokens)}</td><td>${detail(s,'cacheRead','cacheReadTokens')} / ${detail(s,'cacheWrite','cacheWriteTokens')}</td><td>${detail(s,'reasoning','thinkingTokens')}</td><td>${esc(s.turns ?? '—')}</td>` : na(s)}
-    <td>${cost(s)}</td><td>${time(s)}</td></tr>`).join('')
+    <td>${cost(s)}</td>${timeCell(s)}</tr>`).join('')
   const reported = steps.filter((s) => s.tokensReported)
   const sum = (k) => reported.reduce((t, s) => t + Number(s[k] || 0), 0)
   const agents = steps.filter(s=>!isToolRun(s))
@@ -2616,7 +2623,6 @@ async function conversationHtml(repo, job, files, live) {
   const texts = new Map(await Promise.all([...visits.values()].flatMap(v => [v.question, v.response, v.instructions, ...v.advice.map(a => a.file)])
     .filter(Boolean).map(async f => [f.path, await read(f)])))
   const time = file => file?.written ? ms(file.written) : null
-  const waitingSince = () => ms([...(job.events || [])].reverse().find(ev => ev.text.startsWith('Waiting for a response'))?.at || job.updated)
   const unanswerable = DEMO_MODE ? 'The demo is read-only, so answers are not sent from here.'
     : 'This question cannot be answered from the dashboard right now. Refresh the card, or answer from the agent CLI that runs it.'
   const slot = form && !sent ? '<div class="cv-slot" data-reply-slot></div>'
@@ -2649,7 +2655,7 @@ async function conversationHtml(repo, job, files, live) {
     }
     if (!(v.question || v.response || current)) continue
     const question = current ? job.note : texts.get(v.question?.path)
-    const when = time(v.question) ?? (current ? waitingSince() : time(v.response) ?? ms(job.created))
+    const when = time(v.question) ?? (current ? ms(waitingSince(job)) : time(v.response) ?? ms(job.created))
     const replies = []
     // The advice on the open question sits in the answer form, next to where it is used.
     if (!(current && form)) for (const a of v.advice) {
@@ -2680,7 +2686,7 @@ async function conversationHtml(repo, job, files, live) {
   // An unclaimed, interrupted or failed card waits for an action: the form sits under its status.
   if (((form || job.stage === 'failed') && job.stage !== 'needs-human') || askedAgain) {
     const step = {id: job.workflow.pausedAt || job.stage, name: job.workflow.stepName || job.workflow.pausedAt || job.stage}
-    const when = askedAgain ? waitingSince() : ms(job.updated)
+    const when = askedAgain ? ms(waitingSince(job)) : ms(job.updated)
     const waitingCli = awaitingCli(job)
     const what = askedAgain ? 'asked' : waitingCli ? 'waits for a CLI' : job.stage === 'failed' ? 'failed' : 'stopped'
     const body = askedAgain ? asked('again', job.note, false)
