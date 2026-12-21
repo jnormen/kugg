@@ -1,4 +1,5 @@
 using System.Net;
+using Kugg.Browser.Tests.Infrastructure.Hosting;
 using static Microsoft.Playwright.Assertions;
 
 namespace Kugg.Browser.Tests;

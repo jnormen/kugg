@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Playwright;
+using Kugg.Domain.Cards;
 using static Microsoft.Playwright.Assertions;
 
 namespace Kugg.Browser.Tests;

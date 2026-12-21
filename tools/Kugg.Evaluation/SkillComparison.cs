@@ -1,8 +1,12 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Kugg.Boards;
-using Kugg.Engine;
+using Kugg.Domain.Cards;
+using Kugg.Features.Boards.Definitions;
+using Kugg.Features.CardExecution;
+using Kugg.Features.Actions;
+using Kugg.Features.Insights;
+using Kugg.Infrastructure.Storage;
 
 namespace Kugg.Evaluation;
 

@@ -1,0 +1,18 @@
+diff --git a/src/Kugg.Core/Features/CardExecution/RepeatDetector.cs b/src/Kugg.Core/Features/CardExecution/RepeatDetector.cs
+index 9836e1f..0983e19 100644
+--- a/src/Kugg.Core/Features/CardExecution/RepeatDetector.cs
++++ b/src/Kugg.Core/Features/CardExecution/RepeatDetector.cs
+@@ -25,6 +25,13 @@ public sealed class RepeatDetector
+         Repeats = Math.Max(Runs(period: 1), alternates ? Runs(period: 2) : 0);
+     }
+ 
++    /// <summary>Forget earlier actions, for example once the agent has made progress.</summary>
++    public void Reset()
++    {
++        _actions.Clear();
++        Repeats = 0;
++    }
++
+     /// <summary>How many times the last <paramref name="period"/> actions repeat, back to back, at the end.</summary>
+     private int Runs(int period)
+     {

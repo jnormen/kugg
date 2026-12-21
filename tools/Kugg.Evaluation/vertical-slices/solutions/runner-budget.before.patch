@@ -1,0 +1,15 @@
+diff --git a/src/Kugg.Core/Engine/RunnerFileBudget.cs b/src/Kugg.Core/Engine/RunnerFileBudget.cs
+index 5d3554a..6c532f8 100644
+--- a/src/Kugg.Core/Engine/RunnerFileBudget.cs
++++ b/src/Kugg.Core/Engine/RunnerFileBudget.cs
+@@ -6,6 +6,10 @@ internal sealed class RunnerFileBudget
+     private int _files;
+     private long _remaining = RunnerLimits.MaxBundleBytes;
+ 
++    internal int RemainingFiles => Math.Max(0, RunnerLimits.MaxFiles - _files);
++
++    internal long RemainingBytes => _remaining;
++
+     internal bool Fits(long length) => _files < RunnerLimits.MaxFiles && length <= _remaining;
+ 
+     internal void Charge(long length)

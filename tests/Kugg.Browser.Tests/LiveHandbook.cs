@@ -1,6 +1,9 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
+using Kugg.Domain.Cards;
+using Kugg.Infrastructure.Git;
+using Kugg.Infrastructure.Processes;
 using static Microsoft.Playwright.Assertions;
 
 namespace Kugg.Browser.Tests;
@@ -231,7 +234,7 @@ internal sealed partial class LiveChecks
         var folder = Directory.CreateTempSubdirectory("kugg-browser-repo-");
         try
         {
-            var git = new Kugg.Engine.GitCli(new Kugg.Processes.ProcessRunner());
+            var git = new Kugg.Infrastructure.Git.GitCli(new Kugg.Infrastructure.Processes.ProcessRunner());
             var token = TestContext.Current.CancellationToken;
             Assert.True((await git.RunAsync(folder.FullName, "init -q -b main", token)).Succeeded);
             var root = (await git.RunAsync(folder.FullName, "rev-parse --show-toplevel", token)).Output.Trim();

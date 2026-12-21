@@ -19,7 +19,6 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
-    <Using Include="Kugg.Processes" />
     <Using Include="Kugg.Tests.Shared" />
     <Compile Include="../Shared/*.cs" LinkBase="Shared" />
   </ItemGroup>
@@ -29,6 +28,7 @@
     <ProjectReference Include="..\..\src\Kugg.Dashboard\Kugg.Dashboard.csproj" />
     <ProjectReference Include="..\..\src\Kugg.Postgres\Kugg.Postgres.csproj" />
     <ProjectReference Include="..\..\src\Kugg.Cli\Kugg.Cli.csproj" />
+    <ProjectReference Include="..\..\tools\Kugg.Evaluation\Kugg.Evaluation.csproj" />
   </ItemGroup>
 
 </Project>

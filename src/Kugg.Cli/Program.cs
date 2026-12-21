@@ -1,9 +1,15 @@
 using System.Reflection;
 using System.Text;
-using Kugg.Cli.Commands;
-using Kugg.Cli.Tooling;
-using Kugg.Cli.Server;
-using Kugg.Cli.Ui;
+using Kugg.Cli.Features.Checkouts;
+using Kugg.Cli.Features.Init;
+using Kugg.Cli.Features.Jobs;
+using Kugg.Cli.Features.Lint;
+using Kugg.Cli.Features.LocalServer;
+using Kugg.Cli.Features.Recovery;
+using Kugg.Cli.Features.Skills;
+using Kugg.Cli.Features.Updates;
+using Kugg.Cli.Infrastructure.Shell;
+using Kugg.Cli.Infrastructure.Ui;
 using Spectre.Console;
 using Spectre.Console.Cli;
 

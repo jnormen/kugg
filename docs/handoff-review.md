@@ -41,18 +41,18 @@ Edge är inte kört: Edge finns inte på maskinen.
 
 | Fil | Rättning |
 | --- | --- |
-| `Engine/GitCli.cs` `EnsureWorktreeAsync` | En mapp som hade filer men ingen `.git` raderas inte längre när `worktree add` misslyckas |
-| `Engine/GitCli.cs` `CleanHeadAsync` | Kastar när git misslyckas i stället för att svara "har ändringar" |
-| `Engine/GitCli.cs` `RestoreAsync` | Jämför committen, så en gren som flyttats bakåt återställs |
-| `Engine/GitCli.cs` `SyncWithBaseAsync` | Svarar inte "up to date" när jämförelsen misslyckas (metoden saknar anropare i dag) |
+| `Infrastructure/Git/GitCli.cs` `EnsureWorktreeAsync` | En mapp som hade filer men ingen `.git` raderas inte längre när `worktree add` misslyckas |
+| `Infrastructure/Git/GitCli.cs` `CleanHeadAsync` | Kastar när git misslyckas i stället för att svara "har ändringar" |
+| `Infrastructure/Git/GitCli.cs` `RestoreAsync` | Jämför committen, så en gren som flyttats bakåt återställs |
+| `Infrastructure/Git/GitCli.cs` `SyncWithBaseAsync` | Svarar inte "up to date" när jämförelsen misslyckas (metoden saknar anropare i dag) |
 | `Boards/WorkspaceRepos.cs` | `Add`, `Remove` och `Join` läser listan strikt (`Known`) och skriver inte från en oläsbar fil |
-| `Engine/RepoRegistry.cs` `Remember` | Kastar på trasig `repos.json` i stället för att skriva över den |
+| `Features/Repositories/RepoRegistry.cs` `Remember` | Kastar på trasig `repos.json` i stället för att skriva över den |
 | `Boards/SkillCatalog.cs` + `BoardDefinitionLoader.cs` | `SkillEntry.HeaderError`: ett bräde vägras när en medlems primära skill har oläsbart huvud |
-| `Engine/StepRunner.cs` `HasContent` | En rapport med bara tomrader räknas inte som levererad |
-| `Engine/StepRunner.cs` `NeverStarted` | Kräver också att agenten inte använt något verktyg (`Signals.Count == 0`) |
+| `Features/CardExecution/StepRunner.cs` `HasContent` | En rapport med bara tomrader räknas inte som levererad |
+| `Features/CardExecution/StepRunner.cs` `NeverStarted` | Kräver också att agenten inte använt något verktyg (`Signals.Count == 0`) |
 | `Kugg.Dashboard/BoardTools.cs` `Card` | `get_card` returnerar läsfelet i stället för "No card" |
 | `Kugg.Dashboard/DashboardServer.cs` + `DashboardLog.cs` | Återstart vid serverstart körs per bräde och loggar det som inte gick att kontrollera |
-| `tests/Kugg.Tests/UnknownIsNotNoTests.cs` | Tio nya tester |
+| `tests/Kugg.Tests/Features/CardExecution/UnknownIsNotNoTests.cs` | Tio nya tester |
 | `docs/incidents.md` | Post om genomgången |
 
 Utan eget test: `get_card`, återstarten vid serverstart och `NeverStarted`.
@@ -145,7 +145,7 @@ Alla sex är genomförda och pushade till main i `c0d931a`. Varje punkt beskrive
     dotnet build Kugg.slnx -c Release
     dotnet test --solution Kugg.slnx -c Release --no-build
     PW_CHANNEL=msedge dotnet run --project tests/Kugg.Browser.Tests -c Release --no-build
-    dotnet run --project tests/Kugg.Tests -c Release -- --filter-class Kugg.Tests.UnknownIsNotNoTests
-    dotnet run --project tests/Kugg.Browser.Tests -c Release -- --filter-class Kugg.Browser.Tests.BoardConfigurationTests
+    dotnet run --project tests/Kugg.Tests -c Release -- --filter-class Kugg.Tests.Features.CardExecution.UnknownIsNotNoTests
+    dotnet run --project tests/Kugg.Browser.Tests -c Release -- --filter-class Kugg.Browser.Tests.Features.Boards.BoardConfigurationTests
 
 `pwsh` finns inte på maskinen, så `./test.ps1` går inte att köra.

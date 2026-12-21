@@ -1,0 +1,218 @@
+{
+  "revisions": [
+    {
+      "name": "before",
+      "commit": "216679b"
+    },
+    {
+      "name": "after",
+      "commit": "WORKTREE"
+    }
+  ],
+  "instructions": "216679b",
+  "repeat": 3,
+  "timeoutSeconds": 1200,
+  "tasks": [
+    {
+      "id": "report-counts",
+      "prompt": "Insights shows the optional comparison line that a report can end with. Add `ReportComparison.Counts(string line)`. It takes a line as returned by `ReportComparison.Read` and returns each metric name with its before and after count as `IReadOnlyDictionary<string, (int? Before, int? After)>`. A `?` count is unknown and becomes null. A line that is not a valid comparison gives an empty dictionary. Add unit tests.",
+      "filter": "*HiddenReportCountsTests*",
+      "scope": {
+        "before": [
+          "src/Kugg.Core/Engine/HistoricalMetrics.cs",
+          "src/Kugg.Core/Engine/QualityEvent.cs",
+          "src/Kugg.Core/Engine/ReportComparison.cs",
+          "src/Kugg.Core/Engine/ReportMilestones.cs",
+          "tests/Kugg.UnitTests/HistoricalMetricsTests.cs",
+          "tests/Kugg.UnitTests/InsightsStopsTests.cs",
+          "tests/Kugg.UnitTests/QualityMetricsTests.cs",
+          "tests/Kugg.UnitTests/ReportComparisonTests.cs",
+          "tests/Kugg.UnitTests/ReportMilestoneTests.cs"
+        ],
+        "after": [
+          "src/Kugg.Core/Features/Insights/**",
+          "tests/Kugg.UnitTests/Features/Insights/**",
+          "tests/Kugg.Tests/Features/Insights/**"
+        ]
+      },
+      "tests": {
+        "before": {
+          "source": "tests/report-counts.before.cs",
+          "destination": "tests/Kugg.UnitTests/HiddenReportCountsTests.cs"
+        },
+        "after": {
+          "source": "tests/report-counts.after.cs",
+          "destination": "tests/Kugg.UnitTests/Features/Insights/HiddenReportCountsTests.cs"
+        }
+      },
+      "solutions": {
+        "before": "solutions/report-counts.before.patch",
+        "after": "solutions/report-counts.after.patch"
+      }
+    },
+    {
+      "id": "runner-budget",
+      "prompt": "A runner transfer charges every file against a budget of entries and bytes. Show what is left: add `RemainingFiles` (int) and `RemainingBytes` (long) to `RunnerFileBudget`. A new budget has `RunnerLimits.MaxFiles` files and `RunnerLimits.MaxBundleBytes` bytes left. Each charge uses one file and its length. Add unit tests.",
+      "filter": "*HiddenRunnerBudgetTests*",
+      "scope": {
+        "before": [
+          "src/Kugg.Core/Engine/LocalAccess.cs",
+          "src/Kugg.Core/Engine/RecoveryKey.cs",
+          "src/Kugg.Core/Engine/RecoveryPatch.cs",
+          "src/Kugg.Core/Engine/RemoteRunner.Checkpoints.cs",
+          "src/Kugg.Core/Engine/RemoteRunner.Placement.cs",
+          "src/Kugg.Core/Engine/RemoteRunner.Recovery.cs",
+          "src/Kugg.Core/Engine/RemoteRunner.Transport.cs",
+          "src/Kugg.Core/Engine/RemoteRunner.cs",
+          "src/Kugg.Core/Engine/RunnerAdvertisement.cs",
+          "src/Kugg.Core/Engine/RunnerAuthorization.cs",
+          "src/Kugg.Core/Engine/RunnerBranch.cs",
+          "src/Kugg.Core/Engine/RunnerContract.cs",
+          "src/Kugg.Core/Engine/RunnerFileBudget.cs",
+          "src/Kugg.Core/Engine/RunnerFileTransfer.cs",
+          "src/Kugg.Core/Engine/RunnerLimits.cs",
+          "src/Kugg.Core/Engine/RunnerLog.cs",
+          "src/Kugg.Core/Engine/RunnerOptimization.cs",
+          "src/Kugg.Core/Engine/ServerAccess.cs",
+          "tests/Kugg.Tests/RemoteRunnerTests.Discard.cs",
+          "tests/Kugg.Tests/RemoteRunnerTests.ParallelCards.cs",
+          "tests/Kugg.Tests/RemoteRunnerTests.Placement.cs",
+          "tests/Kugg.Tests/RemoteRunnerTests.RestartWithoutDraft.cs",
+          "tests/Kugg.Tests/RemoteRunnerTests.Transport.cs",
+          "tests/Kugg.Tests/RemoteRunnerTests.cs",
+          "tests/Kugg.Tests/RunnerAdvertisementTests.cs",
+          "tests/Kugg.Tests/RunnerProgramTests.cs",
+          "tests/Kugg.Tests/RunnerQueueConcurrencyTests.cs",
+          "tests/Kugg.Tests/RunnerQueueTests.Delivery.cs",
+          "tests/Kugg.Tests/RunnerQueueTests.Recovery.cs",
+          "tests/Kugg.Tests/RunnerQueueTests.Resume.cs",
+          "tests/Kugg.Tests/RunnerQueueTests.Targets.cs",
+          "tests/Kugg.Tests/RunnerQueueTests.cs",
+          "tests/Kugg.Tests/WorktreeRecoveryTests.cs"
+        ],
+        "after": [
+          "src/Kugg.Core/Features/Runners/**",
+          "tests/Kugg.UnitTests/Features/Runners/**",
+          "tests/Kugg.Tests/Features/Runners/**"
+        ]
+      },
+      "tests": {
+        "before": {
+          "source": "tests/runner-budget.before.cs",
+          "destination": "tests/Kugg.UnitTests/HiddenRunnerBudgetTests.cs"
+        },
+        "after": {
+          "source": "tests/runner-budget.after.cs",
+          "destination": "tests/Kugg.UnitTests/Features/Runners/HiddenRunnerBudgetTests.cs"
+        }
+      },
+      "solutions": {
+        "before": "solutions/runner-budget.before.patch",
+        "after": "solutions/runner-budget.after.patch"
+      }
+    },
+    {
+      "id": "repeat-reset",
+      "prompt": "The step runner notices an agent that repeats the same tool calls. When the agent changes a file it has made progress, so the count should start over. Add `Reset()` to `RepeatDetector`. It forgets earlier actions and sets `Repeats` to 0. Add unit tests.",
+      "filter": "*HiddenRepeatResetTests*",
+      "scope": {
+        "before": [
+          "src/Kugg.Core/Engine/CardRunner.Context.cs",
+          "src/Kugg.Core/Engine/CardRunner.Run.cs",
+          "src/Kugg.Core/Engine/CardRunner.cs",
+          "src/Kugg.Core/Engine/IStepExecutor.cs",
+          "src/Kugg.Core/Engine/MissingModels.cs",
+          "src/Kugg.Core/Engine/PromptUsage.cs",
+          "src/Kugg.Core/Engine/RepeatDetector.cs",
+          "src/Kugg.Core/Engine/RepeatObservation.cs",
+          "src/Kugg.Core/Engine/StepDelivery.cs",
+          "src/Kugg.Core/Engine/StepDiagnostics.cs",
+          "src/Kugg.Core/Engine/StepPromptBuilder.cs",
+          "src/Kugg.Core/Engine/StepRun.cs",
+          "src/Kugg.Core/Engine/StepRunner.cs",
+          "src/Kugg.Core/Engine/Workflow.cs",
+          "tests/Kugg.Tests/BoardAgentTests.cs",
+          "tests/Kugg.Tests/BoardEngineTests.cs",
+          "tests/Kugg.Tests/BoardModelRunTests.cs",
+          "tests/Kugg.Tests/CardHandoffArtifactsTests.cs",
+          "tests/Kugg.Tests/DisabledStepTests.cs",
+          "tests/Kugg.Tests/FactoryResilienceTests.Integration.cs",
+          "tests/Kugg.Tests/FactoryResilienceTests.Properties.cs",
+          "tests/Kugg.Tests/FactoryResilienceTests.cs",
+          "tests/Kugg.Tests/ModelChoiceTests.cs",
+          "tests/Kugg.Tests/RepolessBoardTests.cs",
+          "tests/Kugg.Tests/StepExecutorTests.cs",
+          "tests/Kugg.Tests/UnknownIsNotNoTests.cs",
+          "tests/Kugg.UnitTests/RepeatDetectorTests.cs",
+          "tests/Kugg.UnitTests/StepPromptBuilderTests.cs"
+        ],
+        "after": [
+          "src/Kugg.Core/Features/CardExecution/**",
+          "tests/Kugg.UnitTests/Features/CardExecution/**",
+          "tests/Kugg.Tests/Features/CardExecution/**"
+        ]
+      },
+      "tests": {
+        "before": {
+          "source": "tests/repeat-reset.before.cs",
+          "destination": "tests/Kugg.UnitTests/HiddenRepeatResetTests.cs"
+        },
+        "after": {
+          "source": "tests/repeat-reset.after.cs",
+          "destination": "tests/Kugg.UnitTests/Features/CardExecution/HiddenRepeatResetTests.cs"
+        }
+      },
+      "solutions": {
+        "before": "solutions/repeat-reset.before.patch",
+        "after": "solutions/repeat-reset.after.patch"
+      }
+    },
+    {
+      "id": "card-runs-count",
+      "prompt": "The dashboard runs some cards in its own process. Add `Count` to `CardRuns`: the number of runs that have started and not yet ended. Add unit tests.",
+      "filter": "*HiddenCardRunsCountTests*",
+      "scope": {
+        "before": [
+          "src/Kugg.Dashboard/BranchCleanupStore.cs",
+          "src/Kugg.Dashboard/CardFilesApi.cs",
+          "src/Kugg.Dashboard/CardHandoff.cs",
+          "src/Kugg.Dashboard/CardRuns.cs",
+          "src/Kugg.Dashboard/CardTools.cs",
+          "src/Kugg.Dashboard/CardWaitEndpoint.cs",
+          "src/Kugg.Dashboard/CardWaitStream.cs",
+          "src/Kugg.Dashboard/CardsApi.Evaluations.cs",
+          "src/Kugg.Dashboard/CardsApi.cs",
+          "src/Kugg.Dashboard/JobEvaluation.cs",
+          "src/Kugg.Dashboard/McpCardWatcher.cs",
+          "src/Kugg.Dashboard/McpCards.cs",
+          "src/Kugg.Dashboard/dashboard-monitor.js",
+          "src/Kugg.Dashboard/dashboard-diff.js",
+          "src/Kugg.Dashboard/dashboard-evaluations.js",
+          "tests/Kugg.Tests/CliCardTests.cs",
+          "tests/Kugg.Tests/McpCardTests.cs",
+          "tests/Kugg.UnitTests/CardRunsTests.cs",
+          "tests/Kugg.UnitTests/CardWaitStreamTests.cs"
+        ],
+        "after": [
+          "src/Kugg.Dashboard/Features/Jobs/**",
+          "tests/Kugg.UnitTests/Features/Jobs/**",
+          "tests/Kugg.Tests/Features/Jobs/**"
+        ]
+      },
+      "tests": {
+        "before": {
+          "source": "tests/card-runs-count.before.cs",
+          "destination": "tests/Kugg.UnitTests/HiddenCardRunsCountTests.cs"
+        },
+        "after": {
+          "source": "tests/card-runs-count.after.cs",
+          "destination": "tests/Kugg.UnitTests/Features/Jobs/HiddenCardRunsCountTests.cs"
+        }
+      },
+      "solutions": {
+        "before": "solutions/card-runs-count.before.patch",
+        "after": "solutions/card-runs-count.after.patch"
+      }
+    }
+  ]
+}

@@ -18,8 +18,6 @@
     <InternalsVisibleTo Include="kugg" />
     <InternalsVisibleTo Include="Kugg.Tests" />
     <InternalsVisibleTo Include="Kugg.UnitTests" />
-    <Using Include="Kugg.Processes" />
-    <Using Include="Kugg.Engine" />
     <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="Cronos" Version="0.13.0" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
@@ -29,52 +27,52 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="signalr.min.js" LogicalName="Kugg.Dashboard.signalr.min.js" />
-    <EmbeddedResource Include="dashboard.html" LogicalName="Kugg.Dashboard.dashboard.html" />
-    <EmbeddedResource Include="dashboard.css" LogicalName="Kugg.Dashboard.dashboard.css" />
-    <EmbeddedResource Include="dashboard.js" LogicalName="Kugg.Dashboard.dashboard.js" />
-    <EmbeddedResource Include="dashboard-icons.js" LogicalName="Kugg.Dashboard.dashboard-icons.js" />
-    <EmbeddedResource Include="dashboard-board.js" LogicalName="Kugg.Dashboard.dashboard-board.js" />
-    <EmbeddedResource Include="dashboard-monitor.js" LogicalName="Kugg.Dashboard.dashboard-monitor.js" />
-    <EmbeddedResource Include="dashboard-diff.js" LogicalName="Kugg.Dashboard.dashboard-diff.js" />
-    <EmbeddedResource Include="dashboard-evaluations.js" LogicalName="Kugg.Dashboard.dashboard-evaluations.js" />
-    <EmbeddedResource Include="dashboard-quality.js" LogicalName="Kugg.Dashboard.dashboard-quality.js" />
-    <EmbeddedResource Include="dashboard-context.js" LogicalName="Kugg.Dashboard.dashboard-context.js" />
+    <EmbeddedResource Include="Infrastructure\Web\signalr.min.js" LogicalName="Kugg.Dashboard.signalr.min.js" />
+    <EmbeddedResource Include="Infrastructure\Web\dashboard.html" LogicalName="Kugg.Dashboard.dashboard.html" />
+    <EmbeddedResource Include="Infrastructure\Web\dashboard.css" LogicalName="Kugg.Dashboard.dashboard.css" />
+    <EmbeddedResource Include="Infrastructure\Web\dashboard.js" LogicalName="Kugg.Dashboard.dashboard.js" />
+    <EmbeddedResource Include="Infrastructure\Web\dashboard-icons.js" LogicalName="Kugg.Dashboard.dashboard-icons.js" />
+    <EmbeddedResource Include="Features\Boards\dashboard-board.js" LogicalName="Kugg.Dashboard.dashboard-board.js" />
+    <EmbeddedResource Include="Features\Jobs\dashboard-monitor.js" LogicalName="Kugg.Dashboard.dashboard-monitor.js" />
+    <EmbeddedResource Include="Features\Jobs\dashboard-diff.js" LogicalName="Kugg.Dashboard.dashboard-diff.js" />
+    <EmbeddedResource Include="Features\Jobs\dashboard-evaluations.js" LogicalName="Kugg.Dashboard.dashboard-evaluations.js" />
+    <EmbeddedResource Include="Features\Insights\dashboard-quality.js" LogicalName="Kugg.Dashboard.dashboard-quality.js" />
+    <EmbeddedResource Include="Features\Insights\dashboard-context.js" LogicalName="Kugg.Dashboard.dashboard-context.js" />
 
-    <EmbeddedResource Include="dashboard-agents.js" LogicalName="Kugg.Dashboard.dashboard-agents.js" />
-    <EmbeddedResource Include="dashboard-connections.js" LogicalName="Kugg.Dashboard.dashboard-connections.js" />
-    <EmbeddedResource Include="dashboard-triggers.js" LogicalName="Kugg.Dashboard.dashboard-triggers.js" />
-    <EmbeddedResource Include="dashboard-runners.js" LogicalName="Kugg.Dashboard.dashboard-runners.js" />
-    <EmbeddedResource Include="connections.css" LogicalName="Kugg.Dashboard.connections.css" />
-    <EmbeddedResource Include="dashboard-library.js" LogicalName="Kugg.Dashboard.dashboard-library.js" />
-    <EmbeddedResource Include="agents.css" LogicalName="Kugg.Dashboard.agents.css" />
-    <EmbeddedResource Include="library.css" LogicalName="Kugg.Dashboard.library.css" />
-    <EmbeddedResource Include="dashboard-signals.js" LogicalName="Kugg.Dashboard.dashboard-signals.js" />
-    <EmbeddedResource Include="route-simulation.js" LogicalName="Kugg.Dashboard.route-simulation.js" />
-    <EmbeddedResource Include="board-editor.js" LogicalName="Kugg.Dashboard.board-editor.js" />
-    <EmbeddedResource Include="dashboard-tab.js" LogicalName="Kugg.Dashboard.dashboard-tab.js" />
-    <EmbeddedResource Include="icons.html" LogicalName="Kugg.Dashboard.icons.html" />
-    <EmbeddedResource Include="wiki.html" LogicalName="Kugg.Dashboard.wiki.html" />
-    <EmbeddedResource Include="wiki.js" LogicalName="Kugg.Dashboard.wiki.js" />
-    <EmbeddedResource Include="wiki.css" LogicalName="Kugg.Dashboard.wiki.css" />
+    <EmbeddedResource Include="Features\Agents\dashboard-agents.js" LogicalName="Kugg.Dashboard.dashboard-agents.js" />
+    <EmbeddedResource Include="Features\Connections\dashboard-connections.js" LogicalName="Kugg.Dashboard.dashboard-connections.js" />
+    <EmbeddedResource Include="Features\Boards\dashboard-triggers.js" LogicalName="Kugg.Dashboard.dashboard-triggers.js" />
+    <EmbeddedResource Include="Features\Runners\dashboard-runners.js" LogicalName="Kugg.Dashboard.dashboard-runners.js" />
+    <EmbeddedResource Include="Features\Connections\connections.css" LogicalName="Kugg.Dashboard.connections.css" />
+    <EmbeddedResource Include="Features\Skills\dashboard-library.js" LogicalName="Kugg.Dashboard.dashboard-library.js" />
+    <EmbeddedResource Include="Features\Agents\agents.css" LogicalName="Kugg.Dashboard.agents.css" />
+    <EmbeddedResource Include="Features\Skills\library.css" LogicalName="Kugg.Dashboard.library.css" />
+    <EmbeddedResource Include="Infrastructure\Web\dashboard-signals.js" LogicalName="Kugg.Dashboard.dashboard-signals.js" />
+    <EmbeddedResource Include="Features\Boards\route-simulation.js" LogicalName="Kugg.Dashboard.route-simulation.js" />
+    <EmbeddedResource Include="Features\Boards\board-editor.js" LogicalName="Kugg.Dashboard.board-editor.js" />
+    <EmbeddedResource Include="Infrastructure\Web\dashboard-tab.js" LogicalName="Kugg.Dashboard.dashboard-tab.js" />
+    <EmbeddedResource Include="Infrastructure\Web\icons.html" LogicalName="Kugg.Dashboard.icons.html" />
+    <EmbeddedResource Include="Features\Guide\wiki.html" LogicalName="Kugg.Dashboard.wiki.html" />
+    <EmbeddedResource Include="Features\Guide\wiki.js" LogicalName="Kugg.Dashboard.wiki.js" />
+    <EmbeddedResource Include="Features\Guide\wiki.css" LogicalName="Kugg.Dashboard.wiki.css" />
     <EmbeddedResource Include="..\..\docs\handbook\*.html" LogicalName="Kugg.Dashboard.handbook/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="guide.html" LogicalName="Kugg.Dashboard.guide.html" />
-    <EmbeddedResource Include="guide.js" LogicalName="Kugg.Dashboard.guide.js" />
-    <EmbeddedResource Include="prism-yaml.min.js" LogicalName="Kugg.Dashboard.prism-yaml.min.js" />
-    <EmbeddedResource Include="mermaid.min.js" LogicalName="Kugg.Dashboard.mermaid.min.js" />
-    <EmbeddedResource Include="mermaid-diagrams.js" LogicalName="Kugg.Dashboard.mermaid-diagrams.js" />
-    <EmbeddedResource Include="theme.css" LogicalName="Kugg.Dashboard.theme.css" />
-    <EmbeddedResource Include="kugg-mark.svg" LogicalName="Kugg.Dashboard.kugg-mark.svg" />
-    <EmbeddedResource Include="flow.css" LogicalName="Kugg.Dashboard.flow.css" />
-    <EmbeddedResource Include="flow.js" LogicalName="Kugg.Dashboard.flow.js" />
+    <EmbeddedResource Include="Features\Guide\guide.html" LogicalName="Kugg.Dashboard.guide.html" />
+    <EmbeddedResource Include="Features\Guide\guide.js" LogicalName="Kugg.Dashboard.guide.js" />
+    <EmbeddedResource Include="Features\Guide\prism-yaml.min.js" LogicalName="Kugg.Dashboard.prism-yaml.min.js" />
+    <EmbeddedResource Include="Features\Guide\mermaid.min.js" LogicalName="Kugg.Dashboard.mermaid.min.js" />
+    <EmbeddedResource Include="Features\Guide\mermaid-diagrams.js" LogicalName="Kugg.Dashboard.mermaid-diagrams.js" />
+    <EmbeddedResource Include="Infrastructure\Web\theme.css" LogicalName="Kugg.Dashboard.theme.css" />
+    <EmbeddedResource Include="Infrastructure\Web\kugg-mark.svg" LogicalName="Kugg.Dashboard.kugg-mark.svg" />
+    <EmbeddedResource Include="Features\Guide\flow.css" LogicalName="Kugg.Dashboard.flow.css" />
+    <EmbeddedResource Include="Features\Guide\flow.js" LogicalName="Kugg.Dashboard.flow.js" />
     <EmbeddedResource Include="..\..\AGENTS.md" LogicalName="Kugg.Dashboard.factory-contract.md" />
     <EmbeddedResource Include="..\..\docs\architecture.md" LogicalName="Kugg.Dashboard.architecture.md" />
     <EmbeddedResource Include="..\..\docs\mcp.md" LogicalName="Kugg.Dashboard.mcp.md" />
     <EmbeddedResource Include="..\..\docs\workspace.md" LogicalName="Kugg.Dashboard.workspace.md" />
     <EmbeddedResource Include="..\..\docs\runners.md" LogicalName="Kugg.Dashboard.runners.md" />
     <EmbeddedResource Include="..\..\docs\screenshots\*.png" LogicalName="Kugg.Dashboard.screenshots/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="dashboard-demo.js" LogicalName="Kugg.Dashboard.dashboard-demo.js" />
-    <EmbeddedResource Include="dashboard-arcade.js" LogicalName="Kugg.Dashboard.dashboard-arcade.js" />
+    <EmbeddedResource Include="Features\Demo\dashboard-demo.js" LogicalName="Kugg.Dashboard.dashboard-demo.js" />
+    <EmbeddedResource Include="Features\Jobs\dashboard-arcade.js" LogicalName="Kugg.Dashboard.dashboard-arcade.js" />
   </ItemGroup>
 
 </Project>

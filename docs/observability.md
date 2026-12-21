@@ -72,7 +72,7 @@ Remove-Item Env:Observability__Enabled
 
 ## Choose the exporting processes
 
-The [shared setup](../src/Kugg.Core/Observability/TelemetrySetup.cs) and [instruments](../src/Kugg.Core/Observability/KuggTelemetry.cs) live in Kugg.Core. The server owns cards, steps, queue and MCP. The process running an agent owns its attempts, tokens and cost. A runner reports files and state over Kugg's existing API. Replaying a report does not call the agent counters again. MCP does not poll for telemetry. File-based execution and Insights work independently of OTLP and PostgreSQL.
+The [shared setup](../src/Kugg.Core/Infrastructure/Observability/TelemetrySetup.cs) and [instruments](../src/Kugg.Core/Infrastructure/Observability/KuggTelemetry.cs) live in Kugg.Core. The server owns cards, steps, queue and MCP. The process running an agent owns its attempts, tokens and cost. A runner reports files and state over Kugg's existing API. Replaying a report does not call the agent counters again. MCP does not poll for telemetry. File-based execution and Insights work independently of OTLP and PostgreSQL.
 
 | Process | Default service | Resource `kugg.role` |
 |---|---|---|

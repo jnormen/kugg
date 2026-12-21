@@ -25,6 +25,25 @@ Factory jobs follow the conventions, build and tests of the repository on the ca
   names on the server.
 - Live factory jobs, paid agent runs and external writes require authorization.
 
+## Code layout
+
+- Each project groups code by capability in `Features/<Capability>`. Add a `<UseCase>` folder only
+  where a capability has distinct use cases, as in `Kugg.Core/Features/Boards/Definitions`. A capability
+  that spans projects uses the same name in each, so search `Features/<Capability>` to find all of it.
+  Namespaces follow folders.
+- `Kugg.Core/Domain` holds the card model that every feature uses. `Infrastructure` holds storage, Git,
+  processes, telemetry, hosting and clients. Share code there only when features use the same concept for
+  the same reason. Features do not reach into each other's internals.
+- Dashboard views keep their JavaScript, CSS and HTML in the feature they belong to. The shared page shell,
+  theme and icons live in `Kugg.Dashboard/Infrastructure/Web`. Resource names in the project file stay fixed.
+- Name a file after its type and avoid generic names such as `Helpers` or `Models`. A folder must not share
+  a type's name, such as `Cards` or `Workflow`, because the namespace would hide the type.
+- Tests mirror the production path in every test project, as in
+  `tests/Kugg.UnitTests/Features/<Capability>/<Type>Tests.cs`. Shared helpers stay at the project root or
+  in `tests/Shared`.
+- Board definitions, drafts, connections and `Infrastructure/Home` never reference card execution.
+  `ArchitectureTests` checks this.
+
 ## Standalone build
 
 **Development.** Work test-first with [unit tests](README.md#run-the-tests) in

@@ -1,4 +1,5 @@
-using Kugg.Engine;
+using Kugg.Features.Agents;
+using Kugg.Features.CardExecution;
 
 namespace Kugg.Tests;
 

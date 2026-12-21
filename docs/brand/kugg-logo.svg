@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" role="img" aria-label="Kugg, AI factory">
   <title>Kugg</title>
-  <!-- The Kugg logo: the mark from src/Kugg.Dashboard/kugg-mark.svg over the name, on a night background. -->
+  <!-- The Kugg logo: the mark from src/Kugg.Dashboard/Infrastructure/Web/kugg-mark.svg over the name, on a night background. -->
   <defs>
     <radialGradient id="night" cx=".5" cy=".45" r=".75">
       <stop offset="0" stop-color="#151240"/>

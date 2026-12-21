@@ -1,0 +1,14 @@
+diff --git a/src/Kugg.Dashboard/Features/Jobs/CardRuns.cs b/src/Kugg.Dashboard/Features/Jobs/CardRuns.cs
+index 883202b..f1cae7f 100644
+--- a/src/Kugg.Dashboard/Features/Jobs/CardRuns.cs
++++ b/src/Kugg.Dashboard/Features/Jobs/CardRuns.cs
+@@ -19,6 +19,9 @@ internal sealed class CardRuns(CancellationToken token, TextWriter output, Actio
+ 
+     public bool IsEmpty => _runs.IsEmpty;
+ 
++    /// <summary>Runs that have started and not yet ended.</summary>
++    public int Count => _runs.Count;
++
+     public Task WhenAll() => Task.WhenAll(_runs.Values);
+ 
+     /// <summary>Run a card in this process, in the background. Returns null once its runner has taken

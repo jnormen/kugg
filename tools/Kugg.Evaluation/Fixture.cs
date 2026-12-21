@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Kugg.Features.Actions;
+using Kugg.Features.Skills;
 
 namespace Kugg.Evaluation;
 
@@ -124,7 +126,7 @@ internal sealed record Fixture(string Repo, string Base, string Head, string Tes
     {
         var job = Path.GetDirectoryName(assignment.Visit)!;
         var script = Path.Combine(job, "evidence.py");
-        var asset = Kugg.Boards.KuggSkills.GlobalFiles().Single(f => f.RelativePath == "workflow/pr-approve/evidence.py");
+        var asset = Kugg.Features.Skills.KuggSkills.GlobalFiles().Single(f => f.RelativePath == "workflow/pr-approve/evidence.py");
         File.WriteAllBytes(script, asset.Content);
         var member = $"visit-4/{assignment.Member}";
         var result = Run(Repo, "python3", ["-I", "-B", script, member], job: job);

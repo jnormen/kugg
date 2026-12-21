@@ -1,6 +1,8 @@
 using System.Text.Json;
-using Kugg.Boards;
-using Kugg.Engine;
+using Kugg.Features.Boards.Definitions;
+using Kugg.Features.Actions;
+using Kugg.Features.Insights;
+using Kugg.Infrastructure.Storage;
 
 namespace Kugg.Evaluation;
 

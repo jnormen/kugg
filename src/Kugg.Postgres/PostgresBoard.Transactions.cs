@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Kugg.Infrastructure.Storage;
 
-namespace Kugg.Engine;
+namespace Kugg.Postgres;
 
 internal sealed partial class PostgresBoard
 {

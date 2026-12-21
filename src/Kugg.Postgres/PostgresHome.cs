@@ -1,6 +1,6 @@
-using Kugg.Boards;
+using Kugg.Infrastructure.Home;
 
-namespace Kugg.Engine;
+namespace Kugg.Postgres;
 
 internal static class PostgresHome
 {

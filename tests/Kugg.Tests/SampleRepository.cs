@@ -1,5 +1,9 @@
-using Kugg.Boards;
-using Kugg.Engine;
+using Kugg.Domain.Cards;
+using Kugg.Features.Boards.Installation;
+using Kugg.Features.WorkspaceFolders;
+using Kugg.Infrastructure.Git;
+using Kugg.Infrastructure.Processes;
+using Kugg.Infrastructure.Storage;
 
 namespace Kugg.Tests;
 

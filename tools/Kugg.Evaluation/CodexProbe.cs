@@ -2,7 +2,10 @@ using System.Text;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Kugg.Engine;
+using Kugg.Features.Agents;
+using Kugg.Features.CardExecution;
+using Kugg.Evaluation.Structure;
+using Kugg.Features.Actions;
 
 namespace Kugg.Evaluation;
 
@@ -28,10 +31,11 @@ internal sealed partial class CodexProbe
     };
     public StepRun Usage { get; } = new() { Step = "evaluation" };
     public List<Observation> Observations { get; } = [];
+    public List<TimedLine> Lines { get; } = [];
     public string? Error { get; private set; }
 
     public async Task<Response> Execute(string root, string repo, string prompt, string? model, CancellationToken token,
-        string? writable = null)
+        string? writable = null, IReadOnlyDictionary<string, string>? environment = null)
     {
         var schema = Path.Combine(root, "response.schema.json");
         var output = Path.Combine(root, "response.json");
@@ -49,6 +53,8 @@ internal sealed partial class CodexProbe
         info.Environment["GIT_OPTIONAL_LOCKS"] = "0";
         info.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
         info.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
+        foreach (var (key, value) in environment ?? new Dictionary<string, string>()) info.Environment[key] = value;
+        var clock = Stopwatch.StartNew();
         using var process = Process.Start(info)!;
         using var stop = token.Register(() =>
         {
@@ -62,6 +68,7 @@ internal sealed partial class CodexProbe
             process.StandardInput.Close();
             while (await process.StandardOutput.ReadLineAsync(token) is { } line)
             {
+                Lines.Add(new(clock.ElapsedMilliseconds, line));
                 stream.Accept(line, Usage);
                 Observe(line);
             }

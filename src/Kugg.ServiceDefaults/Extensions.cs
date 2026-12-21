@@ -1,4 +1,5 @@
-using Kugg.Engine;
+using Kugg.Domain.Cards;
+using Kugg.Infrastructure.Observability;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;

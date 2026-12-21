@@ -8,7 +8,10 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Kugg.Tests" />
+    <InternalsVisibleTo Include="Kugg.UnitTests" />
     <ProjectReference Include="../../src/Kugg.Core/Kugg.Core.csproj" />
     <None Update="fixture/*.py" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Hidden tests of the vertical-slices plan are copied into a checkout. They do not belong to this tool. -->
+    <Compile Remove="vertical-slices/**" />
   </ItemGroup>
 </Project>

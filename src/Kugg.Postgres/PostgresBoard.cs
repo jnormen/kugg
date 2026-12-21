@@ -1,8 +1,11 @@
 using System.Text.Json;
-using Kugg.Boards;
+using Kugg.Domain.Cards;
+using Kugg.Features.Boards.Definitions;
+using Kugg.Infrastructure.Home;
+using Kugg.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 
-namespace Kugg.Engine;
+namespace Kugg.Postgres;
 
 internal sealed partial class PostgresBoard(PostgresStorage storage, string workspace, string board) : IBoardStorage
 {

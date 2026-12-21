@@ -1,6 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using Kugg.Domain.Cards;
+using Kugg.Infrastructure.Home;
+using Kugg.Infrastructure.Storage;
 
-namespace Kugg.Engine;
+namespace Kugg.Postgres;
 
 // Each card and each receipt is independently addressable. The serialized payload uses
 // the same version-tolerant contract as the file store, including user-defined fields.
@@ -28,7 +31,7 @@ internal sealed class CardDatabase(DbContextOptions<CardDatabase> options) : DbC
 
     internal void Initialize()
     {
-        Directory.CreateDirectory(Kugg.Boards.KuggHome.Directory);
+        Directory.CreateDirectory(Kugg.Infrastructure.Home.KuggHome.Directory);
         using var tx = Database.BeginTransaction();
         LockInstallation();
         Database.ExecuteSqlRaw("""
@@ -78,7 +81,7 @@ internal sealed class CardDatabase(DbContextOptions<CardDatabase> options) : DbC
 
     private static void CheckEmptyHome()
     {
-        var cards = Kugg.Boards.HomeLayout.Cards;
+        var cards = Kugg.Infrastructure.Home.HomeLayout.Cards;
         if (Directory.Exists(cards) && Directory.EnumerateFileSystemEntries(cards).Any())
             throw new InvalidOperationException("Use an empty database and a new factory home. Existing cards require a verified migration.");
     }

@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Kugg.Domain.Cards;
+using Kugg.Infrastructure.Storage;
 
-namespace Kugg.Engine;
+namespace Kugg.Postgres;
 
 internal sealed class PostgresStorage : ISharedStorage, IDisposable
 {

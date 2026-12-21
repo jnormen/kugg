@@ -1,0 +1,33 @@
+diff --git a/src/Kugg.Core/Engine/ReportComparison.cs b/src/Kugg.Core/Engine/ReportComparison.cs
+index 163a17c..6e993cc 100644
+--- a/src/Kugg.Core/Engine/ReportComparison.cs
++++ b/src/Kugg.Core/Engine/ReportComparison.cs
+@@ -1,4 +1,5 @@
++using System.Globalization;
+ using System.Text.RegularExpressions;
+ 
+ namespace Kugg.Engine;
+ 
+@@ -24,4 +25,22 @@ internal static partial class ReportComparison
+         return fields.Skip(2).Select(f => f.Split('=')[0]).Distinct().Count() == fields.Length - 2
+             ? line.ToString() : null;
+     }
++
++    /// <summary>Each metric of a <see cref="Read"/> line with its before and after count. A <c>?</c> count is unknown.</summary>
++    internal static IReadOnlyDictionary<string, (int? Before, int? After)> Counts(string line)
++    {
++        var counts = new Dictionary<string, (int? Before, int? After)>(StringComparer.Ordinal);
++        if (!Format().IsMatch(line)) return counts;
++        foreach (var field in line.Split(' ').Skip(2))
++        {
++            var split = field.IndexOf('=');
++            var values = field[(split + 1)..].Split('/');
++            if (!counts.TryAdd(field[..split], (Number(values[0]), Number(values[1]))))
++                return new Dictionary<string, (int? Before, int? After)>();
++        }
++        return counts;
++    }
++
++    private static int? Number(string text) =>
++        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
+ }

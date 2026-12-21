@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
-using Kugg.Engine;
+using Kugg.Features.Agents;
 
 [assembly: AssemblyFixture(typeof(Kugg.Browser.Tests.BrowserFixture))]
 [assembly: Xunit.v3.Parallelization(MaxThreads = 4)]

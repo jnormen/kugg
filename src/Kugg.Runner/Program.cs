@@ -1,6 +1,10 @@
-using Kugg.Boards;
-using Kugg.Engine;
-using Kugg.Processes;
+using Kugg.Features.Agents;
+using Kugg.Features.Repositories;
+using Kugg.Features.Runners;
+using Kugg.Infrastructure.Git;
+using Kugg.Infrastructure.Home;
+using Kugg.Infrastructure.Observability;
+using Kugg.Infrastructure.Processes;
 
 // A runner for a Kugg server that hands out its cards' steps (Kugg.Server --runners):
 //   Kugg.Runner [--server <url>] [--repo <path>]... [--team] [--log <file>]

@@ -410,7 +410,7 @@ there; a worker that shares the server's folder (one machine) writes them in pla
 | Metrics | OTLP, meter `Kugg` | `kugg.mcp.calls`, `kugg.mcp.duration`, `kugg.step.runs`, `kugg.agent.attempts`, `kugg.card.runs`, `kugg.step.duration`, `kugg.agent.duration`, `kugg.agent.cost`, `kugg.agent.tokens`, and for the queue `kugg.runner.online`, `kugg.runner.queue.oldest`, `kugg.runner.steps.waiting`, `kugg.runner.steps.leased`, `kugg.runner.step.wait`, `kugg.runner.leases.lost`, `kugg.runner.steps.abandoned` |
 
 `Kugg.Server`, the personal CLI runner and the standalone runner share the
-[telemetry setup](../src/Kugg.Core/Observability/TelemetrySetup.cs). Each process reads
+[telemetry setup](../src/Kugg.Core/Infrastructure/Observability/TelemetrySetup.cs). Each process reads
 `OTEL_EXPORTER_OTLP_ENDPOINT` at startup. The local AppHost routes the server and its in-process worker through a Collector.
 Aspire receives all three signals. Prometheus receives metrics and Grafana queries Prometheus.
 With `Observability__Enabled=false` the server sends directly to Aspire. With a separate runner configure both processes. See [observability](observability.md)

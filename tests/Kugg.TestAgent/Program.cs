@@ -4,7 +4,8 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Kugg.Processes;
+using Kugg.Features.Actions;
+using Kugg.Infrastructure.Processes;
 
 // Invoked through codex, gitleaks and trivy shims on the isolated checkout's PATH.
 switch (args[0])

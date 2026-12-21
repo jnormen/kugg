@@ -1,5 +1,9 @@
-using Kugg.Boards;
-using Kugg.Engine;
+using Kugg.Domain.Cards;
+using Kugg.Features.Boards.Definitions;
+using Kugg.Features.CardExecution;
+using Kugg.Features.Actions;
+using Kugg.Features.WorkspaceFolders;
+using Kugg.Infrastructure.Storage;
 
 namespace Kugg.Evaluation;
 

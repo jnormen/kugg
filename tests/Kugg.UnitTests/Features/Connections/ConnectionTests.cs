@@ -1,0 +1,216 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Kugg.Dashboard.Features.Connections;
+using Kugg.Features.Boards.Definitions;
+using Kugg.Features.Connections;
+using Kugg.Features.WorkspaceFolders;
+
+namespace Kugg.UnitTests.Features.Connections;
+
+public sealed class ConnectionTests
+{
+    private const string CloudId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    private static readonly ConnectionDefinition Jira = new("Connection", "store", new("Store", "jira", "SD", CloudId));
+    private static readonly ConnectionDefinition Azure = new("Connection", "dev", new("Dev", "azure-devops", "Store Dev", Organization:"retail"));
+
+    [Fact]
+    public void OldRepositoryHintsSurviveEditsButNeverReachPreviewsOrNewTriggers()
+    {
+        var folder = Directory.CreateTempSubdirectory("trigger-compatibility-");
+        try
+        {
+            var ws = new WorkspaceInfo("other", "Other", folder.FullName);
+            var file = Path.Combine(ws.Folder, "existing.yml");
+            const string legacy = """
+                kind: Trigger
+                id: orders
+                spec:
+                  name: Orders
+                  connection: store
+                  type: polling
+                  interval: 5m
+                  repository: old-target
+                """;
+            File.WriteAllText(file, WorkspaceResources.Join(["kind: Workspace\nname: Other\nboards: []", ConnectionDefinition.Writer.Serialize(Jira), legacy]));
+            WorkspaceDocuments.LoadLocal(ws);
+            var store = ConnectionStore.Read(ws);
+            var saved = Assert.Single(store.Triggers);
+            Assert.Null(saved.Definition.Spec.PreviewRule().Repository);
+            Assert.DoesNotContain("old-target", JsonSerializer.Serialize(saved));
+            Assert.Throws<InvalidDataException>(() => store.SaveTrigger(saved.Definition with { Id = "clone" }, null));
+            store.SaveTrigger(new("Trigger", "orders", new("New orders", "polling", "store", "10m")), saved.Revision);
+            Assert.Contains("repository: old-target", File.ReadAllText(file));
+            var edited = Assert.Single(ConnectionStore.Read(ws).Triggers);
+            Assert.Equal("10m", edited.Definition.Spec.Interval);
+            Assert.Null(edited.Definition.Spec.PreviewRule().Repository);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
+    public void StandaloneTriggersArePortableAndEditsProtectSharedDocuments()
+    {
+        var folder = Directory.CreateTempSubdirectory("triggers-");
+        try
+        {
+            var ws = new WorkspaceInfo("other", "Other", folder.FullName);
+            var file = Path.Combine(ws.Folder, "anything.YML");
+            var workspace = "kind: Workspace\nname: Other\nboards: []\n# Keep this line\n---\n" + ConnectionDefinition.Writer.Serialize(Jira);
+            var trigger = new TriggerDefinition("Trigger", "store", new("Store bugs", "polling", "store", "5m", new("New", "pos", "Bug")));
+            var yaml = ConnectionDefinition.Writer.Serialize(trigger);
+            File.WriteAllText(file, workspace + "---\n" + yaml);
+            WorkspaceDocuments.LoadLocal(ws);
+            var store = ConnectionStore.Read(ws);
+            var saved = Assert.Single(store.Triggers);
+            Assert.Equal(trigger, saved.Definition);
+            Assert.Throws<InvalidOperationException>(() => store.Disconnect(Assert.Single(store.Items)));
+            Assert.Throws<InvalidOperationException>(() => store.SaveTrigger(trigger, null));
+            Assert.Throws<InvalidDataException>(() => TriggerDefinition.Parse(yaml + "  secret: rejected\n"));
+            Assert.Throws<InvalidDataException>(() => TriggerDefinition.Parse(yaml + "  interval: 1h\n", draft: true));
+            Assert.Throws<InvalidDataException>(() => TriggerDefinition.Parse(yaml + "---\n" + yaml));
+            var changed = trigger with { Spec = trigger.Spec with { Interval = "1h" } };
+            store.SaveTrigger(changed, saved.Revision);
+            Assert.Throws<InvalidOperationException>(() => store.DeleteTrigger(saved));
+            store = ConnectionStore.Read(ws);
+            Assert.Throws<InvalidOperationException>(() => store.GetTrigger(trigger.Id, saved.Revision));
+            Assert.Equal(changed, Assert.Single(store.Triggers).Definition);
+            store.DeleteTrigger(Assert.Single(store.Triggers));
+            Assert.StartsWith(workspace, File.ReadAllText(file));
+            Assert.Empty(ConnectionStore.Read(ws).Triggers);
+            WorkspaceDocuments.LoadLocal(ws);
+            File.WriteAllText(file, workspace + "---\n" + yaml + "---\n" + yaml);
+            Assert.Throws<InvalidDataException>(() => WorkspaceDocuments.LoadLocal(ws));
+            File.WriteAllText(file, workspace + "---\n" + yaml.Replace("connection: store", "connection: missing"));
+            Assert.Throws<InvalidDataException>(() => WorkspaceDocuments.LoadLocal(ws));
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("0m", "Bug")]
+    [InlineData("5s", "Bug")]
+    [InlineData("1h", "Bug' OR")]
+    public void InvalidPollingSettingsCannotBeSaved(string interval, string issueType)
+    {
+        var rule = new TriggerDefinition("Trigger", "bugs", new("Bugs", "polling", "store", interval, new(IssueType: issueType)));
+        Assert.Throws<InvalidDataException>(() => rule.Validate([Jira]));
+    }
+
+    [Fact]
+    public void MixedWorkspaceRetainsOtherDocumentsAndRejectsStaleEdits()
+    {
+        var folder = Directory.CreateTempSubdirectory("connections-");
+        try
+        {
+            var ws = new WorkspaceInfo("other", "Other", folder.FullName);
+            var file = Path.Combine(ws.Folder, "custom.YML");
+            const string workspace = "kind: Workspace\nname: Other\nboards: []\n# Keep this line\n";
+            File.WriteAllText(file, workspace + "---\n" + ConnectionDefinition.Writer.Serialize(Jira));
+            WorkspaceDocuments.LoadLocal(ws);
+            var store = ConnectionStore.Read(ws);
+            var saved = Assert.Single(store.Items);
+            Assert.Equal(Jira, saved.Definition);
+            Assert.Throws<InvalidOperationException>(() => store.Save(Jira, null));
+            store.Save(Jira with { Spec = Jira.Spec with { Project = "NEW" } }, saved.Revision);
+            Assert.Throws<InvalidOperationException>(() => store.Disconnect(saved));
+            store = ConnectionStore.Read(ws);
+            Assert.Throws<InvalidOperationException>(() => store.Get("store",saved.Revision));
+            Assert.Equal("NEW", Assert.Single(store.Items).Definition.Spec.Project);
+            store.Save(Azure, null);
+            store.Disconnect(Assert.Single(store.Items));
+            Assert.StartsWith(workspace, File.ReadAllText(file));
+            Assert.Equal(Azure, Assert.Single(ConnectionStore.Read(ws).Items).Definition);
+            WorkspaceDocuments.LoadLocal(ws);
+            File.AppendAllText(file, ConnectionDefinition.Writer.Serialize(Azure));
+            Assert.Throws<InvalidDataException>(() => WorkspaceDocuments.LoadLocal(ws));
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("  token: secret")]
+    [InlineData("  project: SD")]
+    [InlineData("  secretRef: OTHER")]
+    [InlineData("  url: https://example.org")]
+    [InlineData("---\nkind: Board")]
+    public void RefuseSecretsExtraDocumentsAndDuplicateKeys(string field)
+    {
+        var yaml = ConnectionDefinition.Writer.Serialize(Jira) + field + "\n";
+        var error = Assert.Throws<InvalidDataException>(() => ConnectionDefinition.Parse(yaml));
+        Assert.DoesNotContain("secret", error.Message);
+    }
+
+    private sealed class Handler(Func<HttpRequestMessage,string, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
+            respond(request, request.Content == null ? "" : await request.Content.ReadAsStringAsync(token));
+    }
+
+    [Fact]
+    public async Task CloudLookupIsLimitedToOneTenantAndSendsNoAuthorization()
+    {
+        var count = 0;
+        using var http = new HttpClient(new Handler((request, _) =>
+        {
+            count++;
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Equal("https://retail.atlassian.net/_edge/tenant_info", request.RequestUri!.AbsoluteUri);
+            Assert.Null(request.Headers.Authorization);
+            return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { cloudId = CloudId })) };
+        }));
+        var preview = new ConnectionPreview(http);
+        var token = TestContext.Current.CancellationToken;
+        foreach (var invalid in new[] { "other.example", "a.atlassian.net/other", "a.atlassian.net:123", "a.b.atlassian.net", "user@a.atlassian.net" })
+            await Assert.ThrowsAsync<InvalidDataException>(() => preview.CloudIdAsync(invalid, token));
+        Assert.Equal(Guid.Parse(CloudId), await preview.CloudIdAsync("retail.atlassian.net", token));
+        Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public async Task JiraExchangesOnceAndRequestsOnlyMatchingKeys()
+    {
+        var count = 0;
+        using var http = new HttpClient(new Handler((request, body) =>
+        {
+            if (++count == 1)
+            {
+                Assert.Equal("https://auth.atlassian.com/oauth/token", request.RequestUri!.AbsoluteUri);
+                Assert.Contains("grant_type=client_credentials", body);
+                return new(HttpStatusCode.OK) { Content = new StringContent("""{"access_token":"temporary"}""") };
+            }
+            Assert.Equal($"https://api.atlassian.com/ex/jira/{CloudId}/rest/api/3/search/jql", request.RequestUri!.AbsoluteUri);
+            Assert.Equal("Bearer temporary", request.Headers.Authorization!.ToString());
+            using var json = JsonDocument.Parse(body);
+            Assert.Equal("project = SD AND status = \"To Do\" AND issuetype = \"Bug\" AND labels = \"kugg-pos\" ORDER BY updated DESC", json.RootElement.GetProperty("jql").GetString());
+            return new(HttpStatusCode.OK) { Content = new StringContent("""{"issues":[{"key":"SD-42","text":"ignored"}]}""") };
+        }));
+        var matches = await new ConnectionPreview(http).ReadAsync(Jira, new("store","To Do","kugg-pos", IssueType: "Bug"), "service-account",
+            "app", "fake", TestContext.Current.CancellationToken);
+        Assert.Equal("SD-42", Assert.Single(matches));
+        Assert.Equal(2, count);
+    }
+
+    [Fact]
+    public async Task AzureUsesProjectScopedReadAndRejectsUnsafeFiltersAndTargets()
+    {
+        var count = 0;
+        using var http = new HttpClient(new Handler((request, body) =>
+        {
+            count++;
+            Assert.Equal("https://dev.azure.com/retail/Store%20Dev/_apis/wit/wiql?$top=10&api-version=7.1", request.RequestUri!.AbsoluteUri);
+            Assert.Equal("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(":fake")), request.Headers.Authorization!.ToString());
+            using var json = JsonDocument.Parse(body);
+            Assert.Contains("[System.TeamProject] = @project AND [System.State] = 'Active' AND [System.WorkItemType] = 'Task'", json.RootElement.GetProperty("query").GetString());
+            return new(HttpStatusCode.OK) { Content = new StringContent("""{"workItems":[{"id":123}]}""") };
+        }));
+        var preview = new ConnectionPreview(http);
+        var token = TestContext.Current.CancellationToken;
+        var matches = await preview.ReadAsync(Azure, new("dev","Active", IssueType: "Task"), "pat", null, "fake", token);
+        Assert.Equal("#123", Assert.Single(matches));
+        await Assert.ThrowsAsync<InvalidDataException>(() => preview.ReadAsync(Azure, new("dev","' OR"), "pat", null, "fake", token));
+        await Assert.ThrowsAsync<InvalidDataException>(() => preview.ReadAsync(Azure with { Spec = Azure.Spec with { Organization = "../outside" } },
+            new("dev"), "pat", null, "fake", token));
+        Assert.Equal(1, count);
+    }
+}

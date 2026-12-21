@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
-using Kugg.Dashboard;
+using Kugg.Dashboard.Infrastructure.Hosting;
 
 namespace Kugg.Tests;
 

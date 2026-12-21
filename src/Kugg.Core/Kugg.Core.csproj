@@ -20,7 +20,6 @@
     <InternalsVisibleTo Include="Kugg.Tests" />
     <InternalsVisibleTo Include="Kugg.UnitTests" />
     <InternalsVisibleTo Include="Kugg.Evaluation" />
-    <Using Include="Kugg.Processes" />
     <PackageReference Include="YamlDotNet" Version="18.1.1" />
     <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
@@ -32,7 +31,7 @@
     <EmbeddedResource Include="Boards\Template\**\*.yaml;Boards\Template\**\*.yml" LogicalName="BoardTemplate/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="Boards\Compatibility.json" LogicalName="BoardCompatibility.json" />
     <EmbeddedResource Include="Boards\LegacySkills.json" LogicalName="LegacySkills.json" />
-    <EmbeddedResource Include="Engine\skillopt.py" LogicalName="Kugg.Engine.skillopt.py" />
+    <EmbeddedResource Include="Features\Skills\skillopt.py" LogicalName="Kugg.Engine.skillopt.py" />
     <EmbeddedResource Include="Boards\Frontend\*.yaml" LogicalName="FrontendMembers/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Boards\Enterprise\*.yaml" LogicalName="EnterpriseTemplate/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Boards\Enterprise\Agents\**\agent.yaml;Boards\Enterprise\Agents\**\AGENT.md" WithCulture="false" LogicalName="AgentExamples/enterprise/%(RecursiveDir)%(Filename)%(Extension)" />

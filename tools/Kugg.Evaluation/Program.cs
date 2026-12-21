@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Kugg.Evaluation;
+using Kugg.Evaluation.Structure;
+using Kugg.Features.Actions;
 
 if (args.Contains("--help"))
 {
@@ -21,6 +23,10 @@ if (args.Contains("--help"))
         --blind-skill ID STEP MEMBER BOARD_JSON...            Print paired report text without skill labels
         --replay PATH                                         Re-score a live results.json without Codex
         --timeout 30..600                                     Seconds per live case (default 180)
+        --structure PLAN [--task ID]                          Check that each hidden structure test discriminates
+        --structure PLAN --live [--cli codex|claude] --model ID --max-calls N
+                                                              Run the same coding tasks on each revision
+        --structure-replay FOLDER                             Re-score saved structure runs without an agent
         """);
     return 0;
 }
@@ -38,6 +44,7 @@ try
     if (args is ["--compare-skill" or "--blind-skill", var skill, var step, var member, .. var boards])
         return SkillComparison.Print(skill, step, member, boards, args[0] == "--blind-skill");
     if (args.FirstOrDefault() is "--flow" or "--replay-flow") return await LocalFlow.Run(args);
+    if (args.FirstOrDefault() is "--structure" or "--structure-replay") return await StructureEvaluation.Run(args);
     plan = RunPlan.Parse(args);
 }
 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or InvalidDataException)

@@ -1,4 +1,4 @@
-using Kugg.Engine;
+using Kugg.Postgres;
 
 namespace Kugg.Tests;
 

@@ -23,7 +23,6 @@
     <Compile Include="../PackagedServer.cs" />
     <Compile Include="../Shared/*.cs" LinkBase="Shared" />
     <Using Include="Kugg.Tests.Shared" />
-    <Using Include="Kugg.Processes" />
   </ItemGroup>
 
   <ItemGroup>

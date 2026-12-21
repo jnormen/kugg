@@ -212,7 +212,7 @@ For a change to shared delivery instructions, check both installed editions. Run
     dotnet test --project tests/Kugg.Tests -c Release --minimum-expected-tests 5 --filter-query '/Kugg.Tests/*/SharedBoardTests/EnterpriseCopyIsEditableAndItsHandoffsSurviveReload' '/Kugg.Tests/*/SharedBoardTests/SpecialistTemplatesHaveTheirOwnIntakeAndDestination' '/Kugg.Tests/*/FactoryEvaluationTests/DisabledMutationIsUnmeasuredAndNeverAssigned'
     dotnet test --project tests/Kugg.Browser.Tests -c Release --minimum-expected-tests 8 --filter-trait Category=PackagedWorkflow
 
-The [packaged tests](tests/Kugg.Browser.Tests/Workflow/PackagedWorkflowTests.cs) select each scenario independently of the title. They check the handoff and resulting files. The [demo UI tests](tests/Kugg.Browser.Tests/Workflow/EnterpriseDemoTests.cs) cover the visible question and design approval. For changes to those interactions run the relevant case in the platform browser. A scripted decision cannot evaluate a model's judgement.
+The [packaged tests](tests/Kugg.Browser.Tests/Features/CardExecution/PackagedWorkflowTests.cs) select each scenario independently of the title. They check the handoff and resulting files. The [demo UI tests](tests/Kugg.Browser.Tests/Features/Boards/Installation/EnterpriseDemoTests.cs) cover the visible question and design approval. For changes to those interactions run the relevant case in the platform browser. A scripted decision cannot evaluate a model's judgement.
 
 During development, run the focused checks for the behaviour you changed and other views or templates that rely on it. Reuse passing results while the inputs are unchanged. Committing requires no separate run. For an explicit local reproduction of the standard CI selection use `pwsh -NoProfile -File tools/check-ci.ps1`.
 In GitHub Actions, open the `build` job and compare **Build Release including Aspire** with **Test Kugg and dashboard**.
@@ -244,7 +244,7 @@ CI also runs the storage regression tests against both files and a disposable Po
 
 Kugg's own test suite exercises Enterprise, Dark Factory and a custom board with scripted workers on local servers. It checks recovery, duplicate and late reports, step routing and recorded costs. No agent CLI, provider or real pull request is involved. The default schedule uses seed 20261214. To explore ten consecutive seeds after a Release build, run
 
-    KUGG_RESILIENCE_SEED=1 KUGG_RESILIENCE_ROUNDS=10 dotnet test --solution Kugg.slnx -c Release --no-build -- --filter-class Kugg.Tests.FactoryResilienceTests --filter-class Kugg.Tests.EnterpriseBranchTests
+    KUGG_RESILIENCE_SEED=1 KUGG_RESILIENCE_ROUNDS=10 dotnet test --solution Kugg.slnx -c Release --no-build -- --filter-class Kugg.Tests.Features.CardExecution.FactoryResilienceTests --filter-class Kugg.Tests.Features.CardExecution.EnterpriseBranchTests
 
 Use the seed printed on failure and one round to replay the generated choices. The seed controls the scenario, while the operating system schedules competing requests. The round limit is 100. The separate storage outage cases run with `RunnerQueueTests` in the full suite.
 

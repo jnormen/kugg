@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Kugg.Domain.Cards;
+using Kugg.Features.Actions;
 
 namespace Kugg.Evaluation;
 

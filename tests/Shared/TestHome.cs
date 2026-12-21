@@ -1,7 +1,14 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using Kugg.Boards;
+using Kugg.Features.Boards.Drafts;
+using Kugg.Features.Boards.Installation;
+using Kugg.Features.Repositories;
+using Kugg.Features.Skills;
+using Kugg.Features.WorkspaceFolders;
+using Kugg.Infrastructure.Git;
+using Kugg.Infrastructure.Home;
+using Kugg.Infrastructure.Processes;
 
 [assembly: Xunit.v3.Parallelization(MaxThreads = 4)]
 
@@ -51,10 +58,10 @@ internal static class TestWorkspace
     // Only directories allocated by this fixture are removed at checkout teardown.
     private static readonly ConcurrentDictionary<string, WorkspaceInfo> Owned = new();
 
-    public static Kugg.Boards.WorkspaceInfo Join(string root)
+    public static Kugg.Features.WorkspaceFolders.WorkspaceInfo Join(string root)
     {
-        var workspace = Kugg.Boards.Workspaces.Create("Test " + Guid.NewGuid().ToString("N")[..8]);
-        Kugg.Boards.WorkspaceRepos.Add(workspace, root);
+        var workspace = Kugg.Features.WorkspaceFolders.Workspaces.Create("Test " + Guid.NewGuid().ToString("N")[..8]);
+        Kugg.Features.WorkspaceFolders.WorkspaceRepos.Add(workspace, root);
         Owned[root] = workspace;
         return workspace;
     }
@@ -72,7 +79,7 @@ internal static class TestWorkspace
     {
         var bare = repo + ".git";
         var token = TestContext.Current.CancellationToken;
-        var git = new Kugg.Engine.GitCli(new ProcessRunner());
+        var git = new Kugg.Infrastructure.Git.GitCli(new ProcessRunner());
         foreach (var command in new[] { $"clone --bare . \"{bare}\"", $"config \"url.{new Uri(bare).AbsoluteUri}.insteadOf\" \"{address}\"" })
         {
             var result = await git.RunAsync(repo, command, token);
@@ -154,5 +161,5 @@ internal static class TestWorkspace
     }
 
     /// <summary>The ID of board <paramref name="key"/> of the checkout's workspace.</summary>
-    public static string BoardId(string root, string key) => $"{Kugg.Boards.WorkspaceRepos.WorkspaceOf(root)!.Id}/{key}";
+    public static string BoardId(string root, string key) => $"{Kugg.Features.WorkspaceFolders.WorkspaceRepos.WorkspaceOf(root)!.Id}/{key}";
 }

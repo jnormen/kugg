@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using Kugg.Boards;
+using Kugg.Infrastructure.Home;
 
-namespace Kugg.Engine;
+namespace Kugg.Postgres;
 
 // The board lock serializes archiving and recovery. A ready receipt means that
 // the files have moved and only the idempotent database rename may be repeated.

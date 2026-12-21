@@ -1,4 +1,9 @@
-using Kugg.Boards;
+using Kugg.Features.Boards.Definitions;
+using Kugg.Features.Boards.Installation;
+using Kugg.Features.Actions;
+using Kugg.Features.Skills;
+using Kugg.Features.WorkspaceFolders;
+using Kugg.Infrastructure.Processes;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -27,7 +32,7 @@ public sealed class FactoryArchitectureTests
     [InlineData("test-skill-scan.py")]
     public async Task PackagedHelpersPassTheirOfflineControls(string suite)
     {
-        var runner = new Kugg.Processes.ProcessRunner();
+        var runner = new Kugg.Infrastructure.Processes.ProcessRunner();
         var python = runner.Locate("python3");
         var required = Environment.GetEnvironmentVariable("KUGG_REQUIRE_PYTHON_TESTS") == "1";
         if (required)
@@ -94,10 +99,13 @@ public sealed class FactoryArchitectureTests
     public void RuntimeAndLoaderDoNotKnowTemplateRolesOrPullRequestStrategy()
     {
         var src = Path.Combine(Root, "src");
-        foreach (var folder in new[] { "Kugg.Core/Engine", "Kugg.Core/Boards", "Kugg.Dashboard" })
+        // Step actions, process control and telemetry carry no routing decisions and are checked by their own tests.
+        string[] outside = ["Kugg.Core/Features/Actions", "Kugg.Core/Infrastructure/Processes", "Kugg.Core/Infrastructure/Observability"];
+        foreach (var folder in new[] { "Kugg.Core", "Kugg.Dashboard" })
         {
             var files = Directory.EnumerateFiles(Path.Combine(src, folder), "*.cs", SearchOption.AllDirectories)
-                .Where(path => !Path.GetRelativePath(src, path).Split(Path.DirectorySeparatorChar).Any(p => p is "bin" or "obj"));
+                .Where(path => !Path.GetRelativePath(src, path).Split(Path.DirectorySeparatorChar).Any(p => p is "bin" or "obj"))
+                .Where(path => !outside.Any(o => Path.GetRelativePath(src, path).Replace('\\', '/').StartsWith(o + "/", StringComparison.Ordinal)));
             Assert.NotEmpty(files);
             foreach (var path in files)
             {
