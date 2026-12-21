@@ -33,11 +33,10 @@ public sealed class ComposerTests(BrowserFixture browser)
         Assert.True(surface[1] >= (width == 390 ? 88 : 112), $"generous writing area, was {surface[1]}px");
         Assert.Equal(1, surface[2]);
         await Expect(form.Locator("#job-request")).ToBeFocusedAsync();
-        await Expect(form.Locator("#job-request")).ToHaveAttributeAsync("placeholder", new System.Text.RegularExpressions.Regex("Example:"));
+        await Expect(form.Locator("#job-request")).ToHaveAttributeAsync("placeholder", new System.Text.RegularExpressions.Regex("Describe a change"));
         await Expect(box.Locator("select[name=board]")).ToBeVisibleAsync();
-        await Expect(box.GetByText("Board", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(box.Locator("button[type=submit].primary")).ToBeVisibleAsync();
-        await Expect(form.Locator(".composer-hint")).ToContainTextAsync("Enter");
+        await Expect(box.Locator("button[type=submit]")).ToHaveAttributeAsync("title", new System.Text.RegularExpressions.Regex("Enter"));
         await Expect(form.Locator("#job-auto")).ToBeHiddenAsync();
         await form.Locator("#job-options").ClickAsync();
         await Expect(form.Locator("#job-auto")).ToBeVisibleAsync();

@@ -305,6 +305,7 @@ function initMonitor() {
     $('settings-tabs').hidden = !inSettings
     $('monitor-page').hidden = monitorView === 'boards'
     document.body.classList.toggle('daily-view',dailyView())
+    document.body.classList.toggle('home-view',monitorView==='overview')
     $('composer').hidden = monitorView !== 'jobs' && monitorView !== 'overview'
     $('new-card').hidden = DEMO_MODE || monitorView === 'jobs' || dailyView() || !visibleSources().some(r => r.workspaceId && takesDashboardCards(r))
     const current = document.querySelector('[data-monitor][aria-current=page]')
@@ -412,11 +413,7 @@ function dailyPage(jobs) {
     (items.length?'<ul class="job-list">'+items.slice(0,limit).map(entry=>({entry,status:cardStatus(entry.job,entry.live)})).map(jobRow).join('')+'</ul>'
       :'<p class="note">'+empty+'</p>')+'</section>'
   if(monitorView==='inbox') return section('Needs you',waiting,'No unanswered questions, failed jobs or pending handoffs.','inbox',Infinity)
-  const active = sorted.filter(e=>!inInbox(e) && !e.job.ended)
-  const finished = sorted.filter(e=>!inInbox(e) && e.job.ended)
-  return section('Needs you',waiting,'Nothing needs your attention.','inbox')+
-    section('In progress',active,'No jobs in progress.','jobs')+
-    (finished.length?section('Recently finished',finished,'','jobs'):'')
+  return waiting.length?'<a class="needs-pill" href="#view-inbox">'+waiting.length+' need'+(waiting.length===1?'s':'')+' you</a>':''
 }
 
 function renderMonitor(jobs) {
@@ -1654,13 +1651,13 @@ function initComposer() {
   const options=$('job-options')
   options.onclick=()=>options.setAttribute('aria-expanded',String(options.getAttribute('aria-expanded')!=='true'))
   board.addEventListener('change',offerRepositories)
-  form.querySelector('.request-label').insertAdjacentHTML('beforeend',handbookHelp('startCard'))
+  form.elements.tool.onchange=updateStartLabel
   updateStartLabel()
   form.oninput=()=>{composing=true}
   const grow=()=>{request.style.height='';request.style.height=Math.min(request.scrollHeight+2,innerHeight*.5)+'px'}
   request.oninput=()=>{request.setCustomValidity('');status.textContent='';grow()}
   form.querySelector('.composer-box').onclick=e=>{if(!e.target.closest('select,button,input,label,textarea,a')) request.focus()}
-  if(/Mac|iPhone|iPad/.test(navigator.platform)) form.querySelector('.composer-hint kbd').textContent='⌘'
+  if(/Mac|iPhone|iPad/.test(navigator.platform)) start.title='⌘ + Enter'
   request.onkeydown=e=>{ if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) {e.preventDefault();form.requestSubmit()} }
   form.onsubmit=async event=>{
     event.preventDefault()
@@ -1672,7 +1669,7 @@ function initComposer() {
       try {
         const boardId=board.value
         const result=await fetch('/api/workspace/run',{method:'POST',headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},
-          body:JSON.stringify({workspace:boardId,tool:tool||undefined,request:request.value,auto:auto.checked,reference:reference.value.trim()||null,repository:repository.hidden?null:(repository.value||null)})})
+          body:JSON.stringify({workspace:boardId,tool:tool||undefined,request:request.value,auto:auto.checked,reference:reference.value.trim()||null,repository:repository.value||null})})
         if(!result.ok) {
           const message = (await result.text()).trim()
           if(result.status >= 500) throw Error()
@@ -1681,8 +1678,7 @@ function initComposer() {
         }
         const cardId=(await result.text()).trim()
         request.value='';request.style.height='';reference.value='';auto.checked=false
-        form.elements.tool.value=''
-        updateStartLabel()
+        pick(form.querySelector('[data-clis]'),form.elements.tool,'')
         if(tool) status.textContent='Start requested with '+tool+'. Check Jobs for progress or a required repository.'
         else status.innerHTML='<span>Created. Run this command in your agent CLI to start.</span> '+copyCliButton(boardId,cardId,true)
         for(const key of ['needs','running','failed']) jobsShown.add(key)
@@ -1717,60 +1713,57 @@ function offerBoards() {
   board.replaceChildren(...boards.map(source=>new Option(activeWorkspace?source.workspaceName:boardTitle(source),source.id)))
   if(!DEMO_MODE && (boards.length>1 || (kept && boards.length && !boards.some(r=>r.id===kept)))) board.prepend(new Option('Choose board','',true,true))
   if(boards.some(r=>r.id===kept)) board.value=kept
+  else if(boards.length===1) board.value=boards[0].id
   offerRepositories()
   start.disabled=DEMO_MODE || !boards.length
   board.disabled=DEMO_MODE || !boards.length
   form.querySelector('[role=status]').textContent=DEMO_MODE?'The demo starts no jobs.':boards.length?'':shown.length?'No board here takes cards from the dashboard. In Settings › Boards, select a column, check Dashboard under Triggers and publish.':'No board is selected. Make one in Settings › Boards.'
 }
 
-// A card on a workspace's board works in one of the workspace's repositories: chosen here when there are several,
-// or deferred until a step requires one. Hide the picker if all steps run without Git.
-function updateStartLabel() {
-  const form=$('composer'), cli=form.elements.tool
-  if(!cli.hidden) {
-    const machines=cli.selectedOptions[0]?.dataset.machines
-    form.querySelector('[data-start-help]').textContent=cli.value
-      ? 'Reported by '+(machines || 'a personal runner')+'. Model access is checked at run time.'
-      : 'Choose a personal CLI to request a start, or create a card for later.'
-  }
-  form.querySelector('[type=submit]').innerHTML=cli.value?buttonLabel('plus','Create & start'):buttonLabel('plus','Create card')
+// Toggle chips that fill a hidden field: pressing the chosen chip again clears it.
+function chips(host,input,items,locked=false) {
+  host.replaceChildren(...items.map(({value,label,title})=>{
+    const chip=document.createElement('button')
+    chip.type='button'
+    chip.className='chip'
+    chip.dataset.value=value
+    chip.textContent=label
+    if(title) chip.title=title
+    chip.disabled=locked
+    chip.onclick=()=>pick(host,input,input.value===value?'':value)
+    return chip
+  }))
+  pick(host,input,items.some(i=>i.value===input.value)?input.value:locked?items[0]?.value??'':'')
+}
+function pick(host,input,value) {
+  input.value=value
+  for(const chip of host.children) chip.setAttribute('aria-pressed',String(chip.dataset.value===value))
+  input.dispatchEvent(new Event('change'))
 }
 
+function updateStartLabel() {
+  const form=$('composer'), tool=form.elements.tool.value
+  form.querySelector('[type=submit]').innerHTML=buttonLabel('plus',tool?'Create & start':'Create card')
+}
+
+// The CLIs a personal runner reports for this workspace. None chosen creates the card to start later from a CLI.
 let discovery=0
 async function startChoices(board) {
   const ticket=++discovery
-  const cli=$('composer').elements.tool, help=$('composer').querySelector('[data-start-help]')
-  cli.replaceChildren(new Option('Start later in CLI',''))
-  cli.hidden=true
-  cli.onchange=updateStartLabel
-  updateStartLabel()
-  help.textContent=DEMO_MODE?'Demo · read only':board?'Create a card for later or start from your CLI.':'Choose a board to see how to start.'
+  const form=$('composer'), host=form.querySelector('[data-clis]')
+  chips(host,form.elements.tool,[])
   if(!board?.teamId || DEMO_MODE) return
-  function setup(message) {
-    const link=document.createElement('a')
-    link.href=workspaceLink(board.teamId,'health')
-    link.textContent='Check Health'
-    help.replaceChildren(message+' ',link)
-  }
-  help.textContent='Checking personal CLIs…'
   try {
     const response=await fetch('/api/agents?workspace='+encodeURIComponent(board.teamId)+'&setup=false',{cache:'no-store'})
     if(!response.ok) throw Error()
     const {personal}=await response.json()
     if(ticket!==discovery) return
-    for(const id of new Set(personal.flatMap(machine=>machine.clis))) {
-      const option=new Option('Start with '+id,id)
-      option.dataset.machines=personal.filter(m=>m.clis.includes(id)).map(m=>m.name).filter(Boolean).join(', ')
-      cli.add(option)
-    }
-    cli.hidden=cli.options.length===1
-    if(cli.hidden) setup('No personal CLI online. Create a card now and start it later from your CLI.')
-    else updateStartLabel()
-  } catch {
-    if(ticket===discovery) setup('Could not check personal CLIs. You can still create a card for later.')
-  }
+    chips(host,form.elements.tool,[...new Set(personal.flatMap(machine=>machine.clis))].map(id=>({value:id,label:id,
+      title:'Start on '+(personal.filter(m=>m.clis.includes(id)).map(m=>m.name).filter(Boolean).join(', ') || 'your personal runner')})))
+  } catch {}
 }
 
+// A card works in one of the board's repositories: chosen here, or when a step needs one.
 function offerRepositories() {
   const composer = $('composer')
   if (composer.dataset.destination !== composer.elements.board.value) {
@@ -1778,28 +1771,14 @@ function offerRepositories() {
     composer.dataset.destination = composer.elements.board.value
     startChoices(data.repos.find(r=>r.id===composer.dataset.destination))
   }
-  const {board,repository}=$('composer').elements
+  const {board,repository}=composer.elements
   const selected=data.repos.find(r=>r.id===board.value)
-  const destination=$('job-destination')
-  const setup = !canChooseRepository(selected) ? 'No repository needed' :
-    selected?.repositories?.length ? 'Repository available' : 'Choose a repository later if needed'
-  const column=selected?.columns?.find(c=>c.triggers?.some(t=>t.source==='dashboard'))
-  destination.hidden=!column || DEMO_MODE
-  if(!destination.hidden) setHtml(destination,
-    `<span>${actionIcon('workspace')}${esc(ownerName(selected))}</span><span>→ ${icon('board')}${esc(selected.workspaceName)}</span><span>→ ${icon('trigger')}${esc(column.name)}</span><span>${setup}</span>`)
-  repository.hidden=!canChooseRepository(selected)
-  if(repository.hidden){repository.replaceChildren();repository.disabled=true;return}
-  const repos=selected?.repositories||[]
-  const kept=repository.dataset.board===board.value ? repository.value : ''
+  const group=composer.querySelector('[data-repos]')
+  const repos=canChooseRepository(selected) ? selected?.repositories || [] : []
+  if(repository.dataset.board!==board.value) repository.value=''
   repository.dataset.board=board.value
-  repository.replaceChildren(new Option(repos.length?'Choose when needed':'Chosen in your CLI',''), ...repos.map(r=>new Option(r.name,r.identity)))
-  if(selected.repositoryLocked && repos.length) {
-    repository.replaceChildren(new Option(repos[0].name,repos[0].identity))
-    repository.disabled=true
-    return
-  }
-  repository.disabled=!repos.length
-  if(repos.some(r=>r.identity===kept)) repository.value=kept
+  group.hidden=!repos.length
+  chips(group.querySelector('.composer-chips'),repository,repos.map(r=>({value:r.identity,label:r.name})),!!selected?.repositoryLocked)
 }
 
 // A card added from a board is written where every job starts, with that board chosen.

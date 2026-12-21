@@ -179,7 +179,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await page.GetByRole(AriaRole.Link, new() { Name = "Jobs" }).ClickAsync();
         var composer = page.Locator("#composer");
         var boardSelect = composer.Locator("select[name='board']");
-        var repoSelect = composer.Locator("select[name='repository']");
+        var repoSelect = composer.Locator("[data-repos]");
 
         await Assertions.Expect(boardSelect).ToBeVisibleAsync();
         var discoveryId = (await workspace.BoardAsync("discovery")).Id;
@@ -187,7 +187,6 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(discoveryOption).ToHaveAttributeAsync("value", discoveryId);
         await boardSelect.SelectOptionAsync(discoveryId);
         await Assertions.Expect(repoSelect).ToBeHiddenAsync();
-        await Assertions.Expect(composer.Locator("#job-destination")).ToContainTextAsync("No repository needed");
 
         await BrowserLayout.CheckAsync(page, "jobs composer (repo-less)", allSizes: true);
 
@@ -286,7 +285,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await boardSelect.SelectOptionAsync((await workspace.BoardAsync("discovery")).Id);
         await Assertions.Expect(repoSelect).ToBeVisibleAsync();
 
-        await Assertions.Expect(repoSelect).ToHaveValueAsync("");
+        await Assertions.Expect(composer.Locator("[name=repository]")).ToHaveValueAsync("");
         await page.GetByRole(AriaRole.Link, new() { Name = "Settings" }).ClickAsync();
         await page.Locator("[data-edit-board='demo-workspace/discovery']").ClickAsync();
         await work.ClickAsync();

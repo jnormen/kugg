@@ -273,8 +273,7 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
 .composer, .jobs-empty { max-width: min(var(--page-max), 56rem); }
 .composer { margin: 0 0 28px max(0px, calc((100% - var(--page-max)) / 2)); }
 .composer[hidden] { display: none; }
-.request-label {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:0 2px;font-weight:600;font-size:.875rem}
-.request-label small, .job-reference, #auto-note {font-size:.8125rem;color:var(--muted);font-weight:400}
+.job-reference, #auto-note {font-size:.8125rem;color:var(--muted);font-weight:400}
 .job-reference {display:flex;align-items:center;gap:8px;max-width:100%}
 #auto-note {max-width:30ch;line-height:1.35}
 /* The writing surface: a bounded inset box that grows with the text, with board and start beside it. */
@@ -284,7 +283,7 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
 .composer textarea::placeholder { color: var(--muted); opacity: 1; }
 .composer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); cursor: default; }
 .composer-field { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; font-size: .78125rem; color: var(--muted); }
-.composer-field:has(select[hidden]) { display: none; }
+.composer-field[hidden] { display: none; }
 .composer-bar [type=submit] { margin-left: auto; }
 .composer-bar [type=submit]:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
 .composer-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 16px; border-top: 1px solid var(--line); cursor: default; }
@@ -293,9 +292,19 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
 .composer-options .check { display: inline-flex; align-items: center; gap: 6px; font-size: .8125rem; color: var(--muted); }
 .composer-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 2px 0; }
 .composer-foot [role=status]:empty { display: none; }
+.composer-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.composer-chips:empty, .composer-repos[hidden] { display: none; }
+.composer-chips .chip { height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: .8125rem; cursor: pointer; }
+.composer-chips .chip:hover:not(:disabled) { color: var(--text); border-color: var(--line-strong); }
+.composer-chips .chip[aria-pressed=true] { color: var(--text); background: var(--accent-soft); border-color: var(--accent); }
+.composer-chips .chip:disabled { cursor: default; }
+.composer-repos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 12px; border-top: 1px solid var(--line); font-size: .78125rem; color: var(--muted); cursor: default; }
+.home-view .composer { margin: 12dvh auto 16px; }
+.home-view #monitor-body { display: flex; justify-content: center; }
+.needs-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--text); font-size: .875rem; text-decoration: none; }
+.needs-pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--attn); }
+.needs-pill:hover { border-color: var(--line-strong); }
 .composer-foot [role=status] { flex: 1 1 240px; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .8125rem; color: var(--muted); }
-.composer-hint { margin-left: auto; font-size: .75rem; color: var(--muted); }
-.composer-hint kbd { font: inherit; font-size: .71875rem; padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--card); }
 .composer-bar select { min-width: 0; height: 34px; font: inherit; font-size: .875rem; color: var(--text); background: var(--sunken); border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; }
 .composer-options input:disabled { opacity: .6; }
 .cli-cmd { margin: 8px 0; padding: 8px 10px; border-radius: 6px; background: var(--sunken); border: 1px solid var(--line); font-family: var(--mono); font-size: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -772,8 +781,6 @@ body.open .drawer { visibility: visible; opacity: 1; transform: none; }
 .chg-bar [data-drafts]:empty {display:none}
 .changes [data-review-preview] {padding-block:14px;border-bottom:1px solid var(--line);line-height:1.55}
 .changes [data-review-preview] pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:28dvh;overflow:auto;font:inherit}
-.request-label [data-start-help] {overflow-wrap:anywhere}
-.request-label [data-start-help] a {color:var(--accent)}
 .chg-layout {display:grid;grid-template-columns: minmax(214px,24%) minmax(0,1fr);gap:20px}
 .chg-content {min-width:0}
 .chg-files {position:sticky;top:66px;align-self:start;max-height:62dvh;overflow:auto;padding-right:14px;border-right:1px solid var(--line)}
@@ -1631,13 +1638,10 @@ body.be-resizing iframe {pointer-events:none}
 .workspace-home :is(.monitor-heading,#monitor-body) {max-width:calc(var(--page-max) * .8)}
 .workspace-home #monitor-page {padding-top:clamp(20px,3vw,44px)}
 .workspace-home .monitor-heading {margin-bottom:24px}
-.workspace-path:not([hidden]),#job-destination:not([hidden]) {display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;font-size:.8125rem;color:var(--muted)}
+.workspace-path:not([hidden]) {display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;font-size:.8125rem;color:var(--muted)}
 .workspace-path a,.ws-shortcuts a,.ws-row a {color:inherit;text-decoration:none}
 .workspace-path a:hover {color:var(--accent)}
 .workspace-path strong {max-width:min(36vw,300px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
-#job-destination {flex-wrap:wrap;overflow-wrap:anywhere}
-#job-destination span {display:inline-flex;align-items:center;gap:6px;max-width:100%}
-#job-destination svg.i {color:var(--accent)}
 .skill-group.ws-summary {display:flex;align-items:center;gap:16px;padding:18px 22px;cursor:pointer}
 .ws-summary:has(.ws-problem, [role=status]:not(:empty)) {flex-wrap:wrap}
 .ws-summary [role=status]:empty {display:none}
@@ -1838,16 +1842,11 @@ body:not(.rail-wide) #quick-open kbd {display:none}
 #quick-open .rail-tile circle {fill:currentColor;fill-opacity:.16}
 #quick-open .rail-tile path {stroke-width:3.5}
 .daily-view .repo-select:has(:is(#workspace,#card-repo)) {display:none}
-.daily-section {margin-bottom:28px}
-.daily-section a {color:var(--accent)}
-.daily-view .request-label {align-items:center}
 .daily-view .composer-bar {gap:10px}
 @media(max-width:650px){
-  .daily-view .request-label small {order:1}
   .composer-field, .composer-field select {width:100%}
   .composer-bar [type=submit] {flex:1 1 auto;justify-content:center}
   .composer textarea {min-height:7.5em}
-  .composer-hint {display:none}
   .composer-foot [role=status]:empty {display:none}
 }
 .composer-bar select {max-width:100%}

@@ -192,11 +192,10 @@ internal sealed partial class LiveChecks
                 return [...new Set(personal.flatMap(machine => machine.clis))].sort();
             }
             """);
-        var tools = Find("#composer [name=tool]");
-        await Expect(tools.Locator("option")).ToHaveCountAsync(advertised.Length + 1);
-        Assert.Equal(advertised, await tools.EvaluateAsync<string[]>("e => [...e.options].slice(1).map(o => o.value).sort()"));
-        Assert.Equal(advertised.Length == 0, await tools.EvaluateAsync<bool>("e => e.hidden"));
-        await Expect(tools).ToHaveValueAsync("");
+        var tools = Find("#composer [data-clis] .chip");
+        await Expect(tools).ToHaveCountAsync(advertised.Length);
+        Assert.Equal(advertised, (await tools.EvaluateAllAsync<string[]>("chips => chips.map(c => c.dataset.value)")).Order());
+        await Expect(Find("#composer [name=tool]")).ToHaveValueAsync("");
         await Expect(Find("#composer [name=model]")).ToHaveCountAsync(0);
         var eligibility = await page.EvaluateAsync<JsonElement>("""
             () => {

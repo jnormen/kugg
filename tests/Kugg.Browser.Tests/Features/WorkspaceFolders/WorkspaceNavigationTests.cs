@@ -23,8 +23,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await home.ClickAsync();
         await Expect(page.Locator("#monitor-title")).ToHaveTextAsync("Home");
         Assert.Equal("none", await page.Locator("#monitor-title").EvaluateAsync<string>("el => getComputedStyle(el).outlineStyle"));
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Needs you" })).ToBeVisibleAsync();
-        await Expect(page.Locator("#monitor-body .job-row").First).ToBeVisibleAsync();
+        await Expect(page.Locator("#monitor-body .job-row")).ToHaveCountAsync(0);
         await Expect(page.Locator("#job-request")).ToBeVisibleAsync();
         await Expect(page.Locator("#composer select[name=board]")).ToBeVisibleAsync();
         await Expect(page.Locator("#composer button[type=submit]")).ToBeDisabledAsync();
@@ -346,18 +345,19 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(form.Locator("select[name=board]")).ToBeEnabledAsync();
         if (await form.Locator("select[name=board]").InputValueAsync() == "")
             await form.Locator("select[name=board]").SelectOptionAsync(new SelectOptionValue { Index = 1 });
-        var cli = form.Locator("[name=tool]");
-        await Expect(cli).ToBeVisibleAsync(new() { Timeout = 1800 });
-        await Expect(cli).ToHaveValueAsync("");
-        await Expect(cli).Not.ToContainTextAsync("unavailable");
-        await cli.SelectOptionAsync("local-tool");
-        await Expect(form.Locator("[data-start-help]")).ToContainTextAsync("My laptop", new() { Timeout = 1200 });
+        var chips = form.Locator("[data-clis] .chip");
+        await Expect(chips).ToHaveTextAsync(["local-tool"], new() { Timeout = 1800 });
+        await Expect(form.Locator("[name=tool]")).ToHaveValueAsync("");
+        await Expect(chips.First).ToHaveAttributeAsync("title", new Regex("My laptop"));
+        await chips.First.ClickAsync();
+        await Expect(chips.First).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(form.Locator("[type=submit]")).ToContainTextAsync("Create & start");
         await form.Locator("textarea").FillAsync("Assisted start");
         await form.Locator("[type=submit]").ClickAsync();
         await Expect(form).ToContainTextAsync("Start requested");
-        await Expect(form.Locator("[data-start-help]")).Not.ToContainTextAsync("My laptop");
         Assert.Contains("\"tool\":\"local-tool\"", submitted);
-        await Expect(cli).ToHaveValueAsync("");
+        await Expect(form.Locator("[name=tool]")).ToHaveValueAsync("");
+        await Expect(chips.First).ToHaveAttributeAsync("aria-pressed", "false");
         await page.Keyboard.PressAsync("Control+k");
         var query = page.Locator("#quick-query");
         await query.FillAsync("activity");
@@ -370,7 +370,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
     }
 
     [Fact]
-    public async Task HomeExplainsMissingToolsAndIgnoresSupersededDiscovery()
+    public async Task HomeOffersNoCliWhenNoneIsOnlineAndIgnoresSupersededDiscovery()
     {
         await using var context = await browser.NewContextAsync(390);
         var page = await context.NewPageAsync();
@@ -381,10 +381,10 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(board).ToBeEnabledAsync();
         if (await board.InputValueAsync() == "")
             await board.SelectOptionAsync(new SelectOptionValue { Index = 1 });
-        var hint = form.Locator("[data-start-help]");
-        await Expect(hint).ToContainTextAsync("No personal CLI", new() { Timeout = 1500 });
+        var chips = form.Locator("[data-clis] .chip");
         await Expect(form.Locator("[type=submit]")).ToBeEnabledAsync();
-        await Expect(hint.Locator("a")).ToHaveAttributeAsync("href", "/?workspace=demo-workspace#view-health", new() { Timeout = 1200 });
+        await Expect(form.Locator("[type=submit]")).ToContainTextAsync("Create card");
+        await Expect(chips).ToHaveCountAsync(0);
         await BrowserLayout.CheckAsync(page, "Manual takeover");
         var actual = await page.EvaluateAsync<string[]>("""
           async () => {
@@ -398,16 +398,15 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
               await latest
               late(Response.json({personal:[{clis:['old']}]}))
               await stale
-              return [...document.querySelector('#composer').elements.tool.options].map(o=>o.value)
+              return [...document.querySelectorAll('#composer [data-clis] .chip')].map(c=>c.dataset.value)
             } finally {window.fetch=original}
           }
           """);
-        Assert.Equal(["", "current"], actual);
+        Assert.Equal(["current"], actual);
         await page.UnrouteAsync("**/api/agents?*");
         await page.RouteAsync("**/api/agents?*", r => r.FulfillAsync(new() { Status = 403 }));
         await page.EvaluateAsync("() => startChoices({id:'a',teamId:'same'})");
-        await Expect(hint).ToContainTextAsync("Could not check");
-        await Expect(form.Locator("[name=tool]")).ToBeHiddenAsync();
+        await Expect(chips).ToHaveCountAsync(0);
     }
 
     [Fact]
@@ -918,9 +917,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(page.Locator(".job-row")).ToHaveCountAsync(1);
         await Expect(page.Locator(".job-row")).ToContainTextAsync("Review task");
         await Expect(page.Locator("#composer select[name=board]")).ToHaveValueAsync(reviewBoard);
-        await Expect(page.Locator("#job-destination")).ToContainTextAsync("Review team");
-        await Expect(page.Locator("#job-destination")).ToContainTextAsync("Intake");
-        await Expect(page.Locator("#composer [name=repository]")).ToContainTextAsync("Chosen in your CLI");
+        await Expect(page.Locator("#composer [data-repos]")).ToBeHiddenAsync();
         await Expect(page.Locator("#rail-slide")).ToHaveAttributeAsync("aria-expanded", "true");
         await page.Locator("#rail-slide").ClickAsync();
         await Expect(page.Locator("#rail-slide")).ToHaveAttributeAsync("aria-expanded", "false");
