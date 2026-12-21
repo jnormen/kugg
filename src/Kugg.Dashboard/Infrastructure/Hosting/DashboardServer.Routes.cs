@@ -11,10 +11,12 @@ using Kugg.Dashboard.Features.Skills;
 using Kugg.Dashboard.Features.WorkspaceFolders;
 using Kugg.Domain.Cards;
 using Kugg.Features.Actions;
+using Kugg.Features.Agents;
 using Kugg.Features.Harnesses;
 using Kugg.Features.Runners;
 using Kugg.Features.WorkspaceFolders;
 using Kugg.Infrastructure.Home;
+using Kugg.Infrastructure.Processes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -79,8 +81,8 @@ public sealed partial class DashboardServer
             Result(await agents.ListAsync(workspace, setup == true, SharedIdentity.Starter(http), aborted)));
         api.MapPost("/agents/{action}", async (HttpRequest request, string action) =>
             Result(await agents.ActionAsync(request, action, token)));
-        var harnesses = new HarnessesApi(Context, HarnessSettings.DefaultFile);
-        api.MapGet("/harnesses", () => Result(harnesses.List()));
+        var harnesses = new HarnessesApi(Context, HarnessSettings.DefaultFile, new AgentModels(new ProcessRunner(), TimeProvider.System));
+        api.MapGet("/harnesses", async () => Result(await harnesses.ListAsync(token)));
         api.MapPost("/harnesses/{action}", async (HttpRequest request, string action) =>
             Result(await harnesses.ActionAsync(request, action, token)));
         MapRunnerApi(api, token);

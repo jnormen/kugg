@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Kugg.Features.Agents;
-using Kugg.Features.Boards.Definitions;
 using Kugg.Infrastructure.Home;
 
 namespace Kugg.Features.Harnesses;
@@ -39,10 +38,6 @@ public sealed class HarnessSettings
     public HarnessSettings Add(string harness) => new([.. added, Known(harness)]);
 
     public HarnessSettings Remove(string harness) => new(added.Where(id => id != Known(harness)));
-
-    /// <summary>Automatic first, then the models the adapter knows.</summary>
-    public static IReadOnlyList<string> ModelsOf(string harness) =>
-        [BoardDefinition.AutomaticModel, .. AgentCli.KnownModels(Known(harness))];
 
     private static string Known(string harness) => AgentCli.Supported.Contains(harness)
         ? harness

@@ -65,21 +65,6 @@ public sealed class HarnessSettingsTests : IDisposable
         Assert.Throws<InvalidDataException>(act);
     }
 
-    [Theory]
-    [InlineData("claude", new[] { "automatic", "fable", "opus", "sonnet", "haiku" })]
-    [InlineData("codex", new[] { "automatic" })]
-    public void ModelsOf_StartsWithAutomaticThenTheAdapterModels_When_AskedForAHarness(string harness, string[] expected)
-    {
-        // Arrange
-        var sut = HarnessSettings.ModelsOf;
-
-        // Act
-        var models = sut(harness);
-
-        // Assert
-        Assert.Equal(expected, models);
-    }
-
     [Fact]
     public void Load_IgnoresModelsSavedByAnEarlierVersion_When_TheFileHasThem()
     {
@@ -91,7 +76,6 @@ public sealed class HarnessSettingsTests : IDisposable
 
         // Assert
         Assert.Equal(["claude"], sut.Added);
-        Assert.Equal(["automatic"], HarnessSettings.ModelsOf("codex"));
     }
 
     [Fact]

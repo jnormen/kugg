@@ -6,8 +6,8 @@ const FactoryHarnesses = (() => {
   const MARK = {claude:'Cl', codex:'Cx', copilot:'Co'}
   const DEMO = {harnesses:[
     {id:'claude', label:'Claude Code', added:true, models:['automatic','fable','opus','sonnet','haiku']},
-    {id:'codex', label:'Codex', added:true, models:['automatic']},
-    {id:'copilot', label:'GitHub Copilot', added:false, models:['automatic']}]}
+    {id:'codex', label:'Codex', added:true, models:['automatic','gpt-6.3-astra','gpt-6.2-astra','gpt-6.2-sol','gpt-6.1-sol']},
+    {id:'copilot', label:'GitHub Copilot', added:false, models:['automatic','claude-sonnet-5.5','claude-opus-5.5','gpt-6.3-astra','gemini-4-neon']}]}
   const DEMO_RUNNERS = {runners:[{name:'This computer', online:true, clis:['claude','codex']}]}
   let settings = null, status = null, failure = '', generation = 0, catalog = null
 
