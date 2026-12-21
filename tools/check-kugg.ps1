@@ -13,7 +13,7 @@ foreach ($key in 'CHROME_BIN', 'PARITY_ONLY', 'PARITY_MOTION', 'PW_CHANNEL') {
 }
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
-    # Use the same platform default as the fixture and the clean pre-push check.
+    # Use the same platform default as the fixture.
     $env:CHROME_BIN = $env:PARITY_ONLY = $env:PARITY_MOTION = $env:PW_CHANNEL = $null
     if (!$NoBuild) {
         dotnet build Kugg.slnx -c Release

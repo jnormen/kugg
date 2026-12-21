@@ -21,13 +21,13 @@ and record progress and remaining checks there. Older notes provide background.
 ## Challenge the solution
 
 Identify the requested result, its independent basis and what must stay unchanged.
-Use only the checks relevant to the task, plus the required build for changes.
+Use focused checks during development. The push hook owns the local smoke check.
 
 - **Affected consumers.** Before editing, trace direct and indirect consumers,
   including installed template variants, test agents and UI flows. After the last
   relevant edit, run the smallest check covering each affected consumer, including
   cases outside normal CI. Reuse results only while their inputs remain unchanged.
-  Record any gaps before commit. The push hook is the final safeguard.
+  Record gaps before commit. A green smoke check cannot establish feature coverage.
 - **Test boundaries.** Test generic behaviour with independent fixtures. Check
   shipped assignments, handoffs and policies on the installed templates. Script
   agent decisions explicitly and verify observable results independently. Avoid
@@ -86,37 +86,29 @@ risks, regressions and coverage in context.
 
 ## Standalone build
 
-For every changed tree, including documentation, skills, templates and diagrams,
-run `pwsh -NoProfile -File tools/check-ci.ps1` on the final tree before reporting
-readiness. This includes Release, non-browser tests, Python helpers and the CI
-browser selection. Run without asking. Require exit zero and both project summaries.
-Run focused checks for affected behaviour outside CI. Check documentation diffs and
-links. Report commands, counts, skips and gaps. Run one test command at a time,
-including across WSL.
+**Development.** Use [focused tests](README.md#run-the-tests) for the affected
+behaviour and its consumers, including relevant browser cases for UI changes.
+Test shared navigation across views and template changes across installed editions.
+Let the targeted test command build what it needs. For documentation alone check
+the diff and links. Before reporting completion, state what passed and any gaps.
+Run one test command at a time, including across WSL.
 
-Never narrow CI. Investigate failures before rerunning. Capture intermittent
-or order-dependent failures, reproduce the triggering state in a regression test,
-fix the cause and rerun. Report blockers without claiming readiness. For CI changes
-exercise the affected branch on the runner OS under the triggering conditions,
-including duplicate PATH entries for Linux Chrome discovery.
+**Commit.** Reuse results for unchanged inputs. Do not start a build or test suite
+just to commit. Investigate failures before retrying. Reproduce intermittent faults
+under their triggering conditions and verify the correction with a focused check.
 
-**Deep tests.** For substantial changes offer basic or deep checks with scope
-and duration. Beyond CI, require explicit approval for broad scenarios, exception
-matrices, a full browser suite or another browser. For approved full testing run
-`pwsh -NoProfile -File tools/check-ci.ps1 -FullBrowserTests` once in place of basic CI.
-Use stable Chrome on Windows and Linux, WebKit on macOS. If missing, build Release
-and run `pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install webkit`.
-See [test setup](README.md#run-the-tests).
+**Push.** Let Git run [tools/pre-push](tools/pre-push) once per distinct outgoing
+tree. It builds Release in a clean directory and runs three portable smoke tests
+with `--no-build`. Keep the installed hook current, preserving any custom hooks.
+Do not run it manually before an automatic push or run local CI as a second gate.
+Never bypass a failed check.
 
-**Push.** Wait for all required checks, including the full platform browser suite
-for dashboard changes. Obtain any outstanding deep-test approval first. Smoke tests
-alone are insufficient. Before declaring push readiness verify the exact outgoing
-committed tree with [tools/pre-push](tools/pre-push). Use the hook or run it manually
-if absent. It tests a clean copy of each outgoing tip and verifies both packages.
-When pushing a clean final commit, the current hook runs the full check-ci.ps1
-on that exact tree. Count this as the standalone build for that tree and report
-the package checks separately. Keep the standalone check for uncommitted changes
-or a hook that does not run full CI. Never bypass a failed check.
+**Regression.** [GitHub Actions](.github/workflows/build.yml) owns full regression
+on main, platform checks, Python helpers and package verification. Keep the release
+gates intact. Report local smoke and remote CI separately. For workflow changes
+verify the affected job on its runner OS. Report pending results or failures.
+Run a full local suite, extra browser or real acceptance campaign only when
+explicitly requested. Live factory jobs and external writes require authorization.
 
 Keep all build inputs, Docker context and Aspire working directory under the solution
 root. Shared embedded content lives in `src/Kugg.Core/Boards` under `Skills`,

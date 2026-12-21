@@ -65,7 +65,13 @@ jobs:
           if [[ "$FULL_BROWSER_TESTS" == true ]]; then
             args+=(-FullBrowserTests)
           fi
+          scratch=$(mktemp -d)
+          export KUGG_FACTORY_HOME="$scratch/factory"
           pwsh -NoProfile -File tools/check-ci.ps1 -NoBuild "${args[@]}"
+          if [[ -e "$KUGG_FACTORY_HOME" ]]; then
+            echo "::error::The test suite wrote to the inherited factory home"
+            exit 1
+          fi
 
       - name: Pack both tools
         run: |

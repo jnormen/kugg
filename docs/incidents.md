@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A push repeated full regression while main advanced
+
+The local hook ran the full browser suite and packaged both tools on every attempt. Two browser tests still assumed the old Boards filter and the old position of Bug Factory. After those fixes, changes to main during verification forced two more runs. Check affected views and template consumers during development. Keep the clean outgoing tree and a short smoke check on push. Full regression, inherited factory isolation and package verification run in Actions before publication.
+
 ## Missing CLI guidance hid the SkillOpt setup step
 
 The new message for an empty CLI list replaced the repository and runner opt-in instructions. Keep both when SkillOpt is selected. Filter the session history formats separately from the CLI that runs the optimizer and retain saved choices.

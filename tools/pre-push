@@ -20,25 +20,21 @@ verify_commit() (
     cd source
 
     export KUGG_FACTORY_HOME="$scratch/factory"
-    version=0.2.0
-    echo "Kugg: running full CI on the outgoing tree"
-    pwsh -NoProfile -File tools/check-ci.ps1 -FullBrowserTests -Version "$version" </dev/null
+    echo "Kugg: Release build and three smoke tests"
+    dotnet build Kugg.slnx -c Release
+    # Git for Windows must pass test queries to dotnet as selectors, not paths.
+    MSYS2_ARG_CONV_EXCL='/Kugg.Tests/' dotnet test --project tests/Kugg.Tests -c Release --no-build \
+        --minimum-expected-tests 3 --fail-skips on --filter-query \
+        '/Kugg.Tests/*/BoardEngineTests/Decide_TakesTheFirstRouteAnyMemberChose_When_MembersDisagree' \
+        '/Kugg.Tests/*/BoardEngineTests/ReadingLegacyHistoryDoesNotRewriteItOrMergeNewAttemptsAtTheSameTime' \
+        '/Kugg.Tests/*/FactoryArchitectureTests/PackagedSkillsMatchOnlyKuggsOwnSourceFiles'
     # TestHome recreates the existing-agent startup case inside its private factory.
     if [ -e "$KUGG_FACTORY_HOME" ]; then
         echo "Test suite wrote to the inherited factory home" >&2
         exit 1
     fi
 
-    for package in Kugg.Cli Kugg.Runner; do
-        dotnet pack "src/$package" -c Release --no-build -p:Version="$version" -o artifacts/nuget
-        NUGET_PACKAGES="$scratch/packages" dotnet tool install "$package" --tool-path "$scratch/tools" --source "$PWD/artifacts/nuget"
-    done
-    actual=$("$scratch/tools/kugg" --version)
-    [ "$actual" = "$version" ] || { echo "Expected CLI $version, got $actual" >&2; exit 1; }
-    git init -q "$scratch/sample"
-    "$scratch/tools/kugg-runner" register "$scratch/sample"
-    python3 tools/nuget-index.py "$version"
-    echo "Kugg: verified $commit"
+    echo "Kugg: smoke passed for $commit"
 )
 
 if [ "$#" -eq 0 ]; then
@@ -50,7 +46,8 @@ checked=""
 while read -r local_ref oid remote_ref old_oid; do
     case "$oid" in *[!0]*) ;; *) continue ;; esac # deletion
     commit=$(git rev-parse --verify "$oid^{commit}")
-    case " $checked " in *" $commit "*) continue ;; esac
+    tree=$(git rev-parse --verify "$commit^{tree}")
+    case " $checked " in *" $tree "*) continue ;; esac
     verify_commit "$commit" </dev/null
-    checked="$checked $commit"
+    checked="$checked $tree"
 done

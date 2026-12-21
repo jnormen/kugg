@@ -204,7 +204,7 @@ For a change to shared delivery instructions, check both installed editions. Run
 
 The [packaged tests](tests/Kugg.Browser.Tests/Workflow/PackagedWorkflowTests.cs) select each scenario independently of the title. They check the handoff and resulting files. The [demo UI tests](tests/Kugg.Browser.Tests/Workflow/EnterpriseDemoTests.cs) cover the visible question and design approval. For changes to those interactions run the relevant case in the platform browser. A scripted decision cannot evaluate a model's judgement.
 
-Run `pwsh -NoProfile -File tools/check-ci.ps1` for the standard selection in your platform browser.
+During development, run the focused checks for the behaviour you changed and other views or templates that rely on it. Reuse passing results while the inputs are unchanged. Committing requires no separate run. For an explicit local reproduction of the standard CI selection use `pwsh -NoProfile -File tools/check-ci.ps1`.
 In GitHub Actions, open the `build` job and compare **Build Release including Aspire** with **Test Kugg and dashboard**.
 The test step reuses the build. Its log lists the slowest tests, and the run summary shows timings.
 
@@ -214,7 +214,7 @@ GitHub also runs the three file sharing checks on Windows. The separate job fail
 
 The .NET test project also runs two offline Python suites for change health and the packaged skill helpers. They verify the tools shipped with Kugg. A factory uses the test commands of the repository on its card.
 
-Kugg’s pre-push hook and GitHub Actions set `KUGG_REQUIRE_PYTHON_TESTS=1`. Both Python suites must run at least one test and pass without skips before packaging. A missing interpreter fails the check. For a regular local .NET run without this flag, missing Python produces an explicit skip. To repeat the release check for these suites after a Release build, run
+GitHub Actions uses `tools/check-ci.ps1` to set `KUGG_REQUIRE_PYTHON_TESTS=1`. Each Python suite must run at least one test and pass without skips before packaging. A missing interpreter fails the check. For a regular local .NET run without this flag, missing Python produces an explicit skip. To repeat the release check for these suites after a Release build, run
 
     KUGG_REQUIRE_PYTHON_TESTS=1 dotnet test --solution Kugg.slnx -c Release --no-build -- --filter-method Kugg.Tests.FactoryArchitectureTests.PackagedHelpersPassTheirOfflineControls
 
@@ -242,9 +242,9 @@ The [manual stability campaign](tools/stability/README.md) runs only on request.
 
 The [manual factory evaluation](tools/Kugg.Evaluation/README.md) exercises Acceptance, Verify, Test Review, Code Review and a complete local card on synthetic Git repositories. It supports generated counterexamples, offline replay and paired skill comparisons. Use `--compare-skill` to compare matching saved runs or `--blind-skill` to read paired reports without the assignment labels. Run `dotnet run --project tools/Kugg.Evaluation -c Release -- --cases all --template all` for offline controls. Model calls require an explicit live run and a call limit.
 
-Run `./tools/pre-push` to check the committed HEAD in a temporary directory. It invokes `tools/check-ci.ps1 -FullBrowserTests` and then installs both local packages and checks NuGet index generation. With the current hook installed, pushing a clean commit runs this full check once. Use focused tests during editing and let the hook run the full suite when you push that commit. The test factory starts with an empty agent library already present.
+The [pre-push hook](tools/pre-push) builds Release once in a clean directory for each distinct outgoing tree. It runs three .NET smoke tests against that build covering route selection, saved job history and embedded skills. Missing or skipped cases block the push. GitHub Actions runs full regression on `main`, verifies both installed packages and checks NuGet index generation. Let Git invoke the hook during push. Reserve `./tools/pre-push` for diagnosing the committed HEAD separately.
 
-To run this automatically for each outgoing commit tip in a clone with the default Git hooks directory and no existing pre-push hook, run `install -m 755 tools/pre-push "$(git rev-parse --git-path hooks/pre-push)"` from a POSIX shell. Repeat after changing the script. If you already have a hook, integrate the checks there and preserve Git's standard input.
+Install or update the hook on each computer. With the default Git hooks directory and no custom hook, run `install -m 755 tools/pre-push "$(git rev-parse --git-path hooks/pre-push)"` from a POSIX shell. Repeat after changes to the script. If you have a custom hook, integrate the checks there and preserve Git's standard input.
 
 The [tools/](tools/) directory holds the manual screenshot tools. `Kugg.TestAgent`
 is the local stand-in for agents in the automated workflow tests. Documentation diagrams stay as Mermaid source and render
