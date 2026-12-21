@@ -44,7 +44,7 @@ public sealed class BoardIntegrityTests : IDisposable
         var board = BoardDefinition.Load(folder);
         var worker = Assert.Single(board.Steps["work"].Agents);
         Assert.Equal("read-only", worker.Access);
-        Assert.Equal(["pear"], worker.Models);
+        Assert.Empty(worker.Models);
         Assert.Equal(["Read", "apply_patch"], worker.AllowedTools);
         var prompt = StepPrompts.AgentInstructions(board, worker);
         Assert.Contains("Count pears.", prompt);

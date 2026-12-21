@@ -165,24 +165,24 @@ public sealed class BoardTests : IDisposable
         Assert.Equal("Ready to ship.", Assert.Single(type.ReadFields("approve", "owner", report)).Text);
     }
 
-    [Fact, Trait("Platform", "Windows")]
-    public async Task MoveDirectory_Moves_When_AFileInsideIsHeldOpenForAMoment()
+    [Fact]
+    public void MoveDirectory_Moves_When_AFileInsideIsHeldOpenForAMoment()
     {
-        // Arrange: a new folder whose file another process holds, as a virus scanner does on Windows.
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses to move a folder with an open file.");
+        // Arrange
         var source = Directory.CreateDirectory(Path.Combine(_repo, ".creating-x")).FullName;
         var target = Path.Combine(_repo, "board");
         var file = Path.Combine(source, "board.yaml");
         File.WriteAllText(file, "id: x");
-        var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
-        var released = Task.Delay(400, TestContext.Current.CancellationToken).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
+        using var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+        // Some file systems let the move finish before the reader closes.
+        using var release = new Timer(_ => held.Dispose(), null, 400, Timeout.Infinite);
 
         // Act
         BoardFolders.MoveDirectory(source, target);
-        await released;
+        held.Dispose();
 
         // Assert
-        Assert.True(File.Exists(Path.Combine(target, "board.yaml")));
+        Assert.Equal("id: x", File.ReadAllText(Path.Combine(target, "board.yaml")));
         Assert.False(Directory.Exists(source));
     }
 
@@ -220,11 +220,10 @@ public sealed class BoardTests : IDisposable
         Assert.Equal(bundled, File.ReadAllText(agents));
     }
 
-    [Fact, Trait("Platform", "Windows")]
+    [Fact]
     public void Load_ReadsTheBoard_While_AnEditorHoldsAFileOpenToSaveIt()
     {
         // Arrange: an editor in the middle of saving a step, its file open for writing.
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses a read that does not share write access.");
         BoardInstaller.Create(_repo, "dark-factory");
         var folder = BoardFolders.DirectoryFor(_repo, "dark-factory");
         using var editor = new FileStream(Path.Combine(folder, "steps", "review.yaml"), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);

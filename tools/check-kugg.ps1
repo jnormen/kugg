@@ -2,6 +2,7 @@
 [CmdletBinding(DefaultParameterSetName='Solution')]
 param(
     [switch]$NoBuild,
+    [switch]$WebKit,
     [Parameter(ParameterSetName='Smoke')][switch]$BrowserSmoke,
     [Parameter(ParameterSetName='Browser')][switch]$BrowserOnly
 )
@@ -13,15 +14,11 @@ foreach ($key in 'CHROME_BIN', 'PARITY_ONLY', 'PARITY_MOTION', 'PW_CHANNEL') {
 }
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
-    # Use the same platform default as the fixture.
     $env:CHROME_BIN = $env:PARITY_ONLY = $env:PARITY_MOTION = $env:PW_CHANNEL = $null
+    if ($WebKit) { $env:PW_CHANNEL = 'webkit' }
     if (!$NoBuild) {
         dotnet build Kugg.slnx -c Release
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
-        if ($IsMacOS -and $env:GITHUB_ACTIONS -eq 'true') {
-            pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install webkit
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-        }
     }
 
     $target = @('--solution', 'Kugg.slnx')

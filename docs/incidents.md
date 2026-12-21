@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Build 106 used stale test expectations
+
+The Windows job looked for three file sharing tests in one project after two moved to the unit project. The only test it found passed. Run all three in the regular Ubuntu container suites and fail on skips. The board integrity test also expected a skill to choose a model. Check both assignment forms against the board contract. A skill supplies access and tools while the member inherits the job model unless the board overrides it.
+
 ## Two test commands ran at the same time
 
 A push ran the pre-push regression suites while a paid structure campaign ran its own test commands in other checkouts. Both passed, but parallel runs compete for ports, build output and CPU, so a failure would not have been reproducible. The cause was starting the push without waiting for the campaign to finish. Start a push, a campaign or a targeted test only after the previous test command has ended.

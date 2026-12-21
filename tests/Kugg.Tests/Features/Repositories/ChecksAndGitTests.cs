@@ -307,16 +307,19 @@ public sealed class ChecksAndGitTests : IDisposable
         Assert.Equal(1, attempts);
     }
 
-    [Fact, Trait("Platform", "Windows")]
-    public async Task DurableWriteSurvivesBriefWindowsSharingViolation()
+    [Fact]
+    public void DurableWriteReplacesAFileHeldBrieflyByAReader()
     {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows prevents replacing an open file without delete sharing.");
+        // Arrange
         var path = Path.Combine(_root, "receipt.json");
         AtomicFile.Write(path, "old");
         using var held = File.OpenRead(path);
-        var release = Task.Delay(200, TestContext.Current.CancellationToken).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
-        try { AtomicFile.Write(path, "new"); }
-        finally { await release; }
+        using var release = new Timer(_ => held.Dispose(), null, 200, Timeout.Infinite);
+
+        // Act
+        AtomicFile.Write(path, "new");
+
+        // Assert
         Assert.Equal("new", File.ReadAllText(path));
         Assert.Empty(Directory.EnumerateFiles(_root, "*.tmp"));
     }

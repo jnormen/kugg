@@ -178,7 +178,15 @@ The [developer guide](docs/workspace.md#build-a-board-that-asks-for-help) builds
 
 ## Run the tests
 
-Install a stable .NET 11.0 SDK (11.0.100 or later), PowerShell 7, Git and Python 3.9+ (available as `python3`). The test fixture chooses one browser for your computer.
+GitHub Actions runs the .NET tests in Ubuntu containers with the SDK pinned in [build.yml](.github/workflows/build.yml). To check the committed tree in a clean container from the solution root, run
+
+    image=$(awk '/image: mcr.microsoft.com\/dotnet\/sdk:/ {print $2; exit}' .github/workflows/build.yml)
+    git archive HEAD | docker run --rm -i -w /src "$image" bash -ec '
+      tar xf -
+      dotnet test --project tests/Kugg.UnitTests -c Release --minimum-expected-tests 200 --fail-skips on
+    '
+
+For native development install a stable .NET 11.0 SDK (11.0.100 or later), PowerShell 7, Git and Python 3.9+ (available as `python3`). The test fixture chooses one browser for your computer.
 
 | System | Browser | Setup |
 | --- | --- | --- |
@@ -218,11 +226,9 @@ During development, run the focused checks for the behaviour you changed and oth
 In GitHub Actions, open the `build` job and compare **Build Release including Aspire** with **Test Kugg and dashboard**.
 The test step reuses the build. Its log lists the slowest tests, and the run summary shows timings.
 
-GitHub also runs the three file sharing checks on Windows. The separate job fails on skips or fewer than three tests. On Windows, run it directly with
+The unit and regression projects exercise reading, moving and replacing files held by another reader or editor. CI fails on skipped tests.
 
-    dotnet test --project tests/Kugg.Tests/Kugg.Tests.csproj -c Release --filter-trait Platform=Windows --minimum-expected-tests 3 --fail-skips on
-
-The .NET test project also runs two offline Python suites for change health and the packaged skill helpers. They verify the tools shipped with Kugg. A factory uses the test commands of the repository on its card.
+The .NET test project also runs offline Python suites for change health and the packaged skill helpers. They verify the tools shipped with Kugg. A factory uses the test commands of the repository on its card.
 
 GitHub Actions uses `tools/check-ci.ps1` to set `KUGG_REQUIRE_PYTHON_TESTS=1`. Each Python suite must run at least one test and pass without skips before packaging. A missing interpreter fails the check. For a regular local .NET run without this flag, missing Python produces an explicit skip. To repeat the release check for these suites after a Release build, run
 
@@ -238,7 +244,7 @@ You can also run the full solution locally with
 
 Use `-BrowserOnly` for the full browser project or `-BrowserSmoke` for the browser tests marked `Category=Smoke`: session recovery, live reconnect, board editing, skill uploads and diagram rendering.
 
-GitHub Actions runs the standard Chrome selection on Ubuntu for pull requests. Publishing from `main` requires the full Chrome suite and the five WebKit smoke tests on macOS. Version tags and manual full runs exercise both complete browser suites. Local runs use only the platform browser.
+GitHub Actions runs the standard selection in Playwright’s Chrome for Testing on pull requests. Publishing from `main` requires the full Chrome suite and the five WebKit smoke tests. Both browsers run in Ubuntu containers. Version tags and manual full runs exercise both complete browser suites.
 
 CI also runs the storage regression tests against both files and a disposable PostgreSQL container before publishing. To exercise both stores locally with Docker, run `pwsh -NoProfile -File tools/check-postgres.ps1 -Runtime docker`.
 

@@ -1,5 +1,5 @@
-# Local checks and Ubuntu CI use the same selection in the platform browser.
-param([string]$Version = '0.2.0', [switch]$FullBrowserTests, [switch]$NoBuild)
+# Local checks and Ubuntu CI use the same selection.
+param([string]$Version = '0.2.0', [switch]$FullBrowserTests, [switch]$NoBuild, [switch]$Chromium)
 
 $ErrorActionPreference = 'Stop'
 $previous = @{}
@@ -32,7 +32,9 @@ try {
         dotnet build Kugg.slnx -c Release "-p:Version=$Version"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
-    if ($IsLinux) {
+    if ($Chromium) {
+        $env:PW_CHANNEL = 'chromium'
+    } elseif ($IsLinux) {
         # Ubuntu can expose the same Chrome through both /usr/bin and /bin.
         $stable = Get-Command google-chrome-stable -CommandType Application -TotalCount 1 -ErrorAction SilentlyContinue
         if ($stable) {
@@ -40,9 +42,6 @@ try {
             if (!(Test-Path -LiteralPath $env:CHROME_BIN -PathType Leaf)) {
                 throw "Chrome executable not found at '$env:CHROME_BIN'."
             }
-        } elseif ($env:GITHUB_ACTIONS -eq 'true' -and !(Get-Command google-chrome -ErrorAction SilentlyContinue)) {
-            pwsh -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps chrome
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
     }
 
@@ -77,7 +76,7 @@ try {
     $timings = [Collections.Generic.List[string]]::new()
     # Both projects spawn real servers and workers. Keep parallelism within each project
     # so a burst of worker launches cannot starve the browser fixtures at startup.
-    dotnet test --solution Kugg.slnx -c Release --no-build --max-parallel-test-modules 1 --show-slowest-tests 10 @filters 2>&1 | ForEach-Object {
+    dotnet test --solution Kugg.slnx -c Release --no-build --max-parallel-test-modules 1 --show-slowest-tests 10 --fail-skips on @filters 2>&1 | ForEach-Object {
         $line = "$_" -replace '\x1b\[[0-9;]*m', ''
         if ($env:GITHUB_STEP_SUMMARY) {
             if ($line -match '(Kugg\.(Browser\.)?Tests\.dll .*(?:passed|failed) \[.*)$') {
@@ -86,7 +85,8 @@ try {
                 $timings.Add($Matches[1])
             }
         }
-        if ($line -match '^\s*failed Kugg\.') { $remaining = 4 }
+        # Include the expected and actual values after xUnit's collection diff marker.
+        if ($line -match '^\s*failed Kugg\.') { $remaining = 6 }
         if ($remaining -gt 0) {
             $failures.Add($line)
             $remaining--
