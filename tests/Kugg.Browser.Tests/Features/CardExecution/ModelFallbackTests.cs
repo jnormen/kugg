@@ -10,7 +10,7 @@ public sealed class ModelFallbackTests
     public async Task SequentialAgentsInheritModelsRetryWithFallbackAndResumeFromSnapshot()
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();
-        var existing = await workspace.RunAsync(workspace.Source.Id, "Reject duplicate");
+        var existing = await workspace.RejectAsync(workspace.Source.Id);
         var folder = await workspace.AddBoardAsync("neighbor", template: false);
         WorkflowBoards.Neighbor(folder);
         var boardId = (await workspace.BoardAsync("neighbor")).Id;

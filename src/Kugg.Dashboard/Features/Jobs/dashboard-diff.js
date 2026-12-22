@@ -78,7 +78,7 @@ function codeCell(line,other,path) {
   return highlightCode(text.slice(0,a),path)+'<mark>'+esc(text.slice(a,text.length-b))+'</mark>'+highlightCode(text.slice(text.length-b),path)
 }
 const numCell=(l,n,side)=>'<td class="ln '+l.k+'">'+(n==null?'':'<button type="button" data-review-line="'+side+' line '+n+'" aria-label="Note on '+side+' line '+n+'">'+n+'</button>')+'</td>'
-const lineDraft = (line,text='')=>'<tr class="line-draft"><td colspan="'+(diffMode==='split'?4:3)+'"><label>'+esc(line)+' · Private draft<textarea rows="2" data-line-draft="'+esc(line)+'" maxlength="1000" placeholder="Add a review comment">'+esc(text)+'</textarea></label><button class="btn quiet" type="button" data-note-delete>Remove</button></td></tr>'
+const lineDraft = (line,text='')=>'<tr class="line-draft"><td colspan="'+(diffMode==='split'?4:3)+'"><label>'+esc(line)+' · Private draft<textarea rows="2" data-line-draft="'+esc(line)+'" maxlength="1000" placeholder="Add a review comment">'+esc(text)+'</textarea></label><button class="btn" type="button" data-note-delete>Remove</button></td></tr>'
 
 function hunkRows(h,path,notes) {
   const split=diffMode==='split', pairs=new Map(), rows=[]
@@ -245,13 +245,13 @@ function changesHtml(diff,scope,revision) {
   const tree=[...folders].map(([path,buttons])=>'<details open><summary>'+actionIcon('folder')+esc(path)+'</summary>'+buttons.join('')+'</details>').join('')
   return `${pullRequestLink(diff.url)}<section class="changes" aria-label="Code changes">
     <div class="chg-bar">
-      <button class="btn quiet" type="button" data-files-toggle>${actionIcon('folder')} ${files.length} ${files.length===1?'file':'files'}</button>${counts({add,del})}
+      <button class="btn" type="button" data-files-toggle>${actionIcon('folder')} ${files.length} ${files.length===1?'file':'files'}</button>${counts({add,del})}
       <span data-progress aria-live="polite">${viewed} of ${files.length} viewed</span>
       <progress value="${viewed}" max="${files.length}" aria-label="Files viewed"></progress>
-      <button class="btn quiet" type="button" data-next-unviewed ${viewed===files.length?'disabled':''}>Next unviewed</button>
-      <button class="btn quiet" type="button" aria-expanded="false" data-drafts>${drafts?drafts+' private draft'+(drafts===1?'':'s'):''}</button>
+      <button class="btn" type="button" data-next-unviewed ${viewed===files.length?'disabled':''}>Next unviewed</button>
+      <button class="btn" type="button" aria-expanded="false" data-drafts>${drafts?drafts+' private draft'+(drafts===1?'':'s'):''}</button>
       ${diff.range?'<code title="'+esc(diff.range)+'">'+esc(diff.range)+'</code>':''}
-      <button class="btn quiet" type="button" data-reload-diff>Refresh</button>
+      <button class="btn" type="button" data-reload-diff>Refresh</button>
       <span class="seg" role="group" aria-label="Diff layout">${[['unified','Unified'],['split','Side by side']].map(([mode,label])=>
         '<button type="button" data-diff-mode="'+mode+'" aria-pressed="'+(mode===diffMode)+'">'+label+'</button>').join('')}</span>
     </div>

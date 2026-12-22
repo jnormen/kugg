@@ -96,6 +96,16 @@ internal sealed partial class LiveChecks(IPage page, HttpClient http)
         await Expect(confirm).ToHaveCountAsync(0);
     }
 
+    // A refused action keeps its dialog open and says why.
+    internal static async Task RefusedDialogAsync(IPage page, string reason)
+    {
+        var dialog = page.Locator("dialog.confirm[open]");
+        await dialog.Locator("[value=yes]").ClickAsync();
+        await Expect(dialog.Locator("[role=alert]")).ToContainTextAsync(reason);
+        await dialog.Locator("[value=no]").ClickAsync();
+        await Expect(dialog).ToHaveCountAsync(0);
+    }
+
     private async Task CheckWorkspaceSettingsAsync()
     {
         await Go("/#view-boards");

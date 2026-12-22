@@ -159,7 +159,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await publishBtn.ClickAsync();
         var confirmDialog = page.Locator("dialog[open]");
         await Assertions.Expect(confirmDialog).ToBeVisibleAsync();
-        await confirmDialog.GetByRole(AriaRole.Button, new() { Name = "Yes, publish" }).ClickAsync();
+        await confirmDialog.GetByRole(AriaRole.Button, new() { Name = "Publish board" }).ClickAsync();
         await Assertions.Expect(page.Locator("#be-status")).ToContainTextAsync("Published.");
 
         // 4. Leave the view for New job, then return to Settings › Boards and confirm state persists (AGENTS.md rule 8).
@@ -284,7 +284,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(publishBtn).ToBeEnabledAsync();
         await publishBtn.ClickAsync();
         await Assertions.Expect(confirmDialog).ToBeVisibleAsync();
-        await confirmDialog.GetByRole(AriaRole.Button, new() { Name = "Yes, publish" }).ClickAsync();
+        await confirmDialog.GetByRole(AriaRole.Button, new() { Name = "Publish board" }).ClickAsync();
         await Assertions.Expect(page.Locator("#be-status")).ToContainTextAsync("Published.");
 
         await page.GetByRole(AriaRole.Link, new() { Name = "New job" }).ClickAsync();
@@ -298,7 +298,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(mode).ToHaveValueAsync("required");
         await mode.SelectOptionAsync("optional");
         await publishBtn.ClickAsync();
-        await confirmDialog.GetByRole(AriaRole.Button, new() { Name = "Yes, publish" }).ClickAsync();
+        await confirmDialog.GetByRole(AriaRole.Button, new() { Name = "Publish board" }).ClickAsync();
         await Assertions.Expect(page.Locator("#be-status")).ToContainTextAsync("Published.");
         await page.ReloadAsync();
         await work.ClickAsync();

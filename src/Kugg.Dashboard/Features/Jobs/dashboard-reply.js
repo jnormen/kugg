@@ -35,7 +35,7 @@ const REPLY_ACTIONS = {
   resume: {icon: 'resume', tone: ' primary', hint: 'Runs the interrupted step again. Members that already delivered are not run again.'},
   instructions: {icon: 'edit', tone: '', hint: 'Runs the interrupted step again with what you wrote.'},
   discard: {icon: 'rework', tone: '', hint: 'Resets uncommitted files in the runner worktree and retries the step from a clean branch.'},
-  cancel: {icon: 'cancel', tone: ' danger apart', hint: 'Closes the job for good without merging.'},
+  cancel: {icon: 'cancel', tone: ' danger', hint: 'Closes the job for good without merging.'},
 }
 const MISSING_TEXT = {answer: 'Write your answer first.', rework: 'Write what should change first.', instructions: 'Write the new instructions first.'}
 // A card the owner can answer, resume or cancel from its Conversation tab.
@@ -134,6 +134,8 @@ function setUpReply(repo, job) {
   // Label the two choices on a visual approval explicitly. Ordinary questions still take an answer.
   const previewDecision = !interrupted && !repositoryQuestion && job.actions.some(a => a.id === 'rework')
     && !!job.note?.match(previewImage)
+  // An agent that wants to turn the job down waits here first: answer it, or stop the job and archive it.
+  const rejection = !interrupted && job.workflow.destination === 'rejected' && job.actions.some(a => a.id === 'rework')
   const actions = JSON.stringify([job.actions, repositories, previewDecision])
   const copy = R('reply-notes')
   const revision = reviewKey(repo,job)
@@ -191,7 +193,7 @@ function setUpReply(repo, job) {
       row.append(discard)
     }
     const look = REPLY_ACTIONS[action.id]
-    if (!look) continue
+    if (!look || rejection && action.id === 'answer') continue
     const choice = document.createElement('button')
     choice.type = 'submit'; choice.value = action.id; choice.className = 'btn' + look.tone; choice.title = look.hint
     if (action.id === 'answer' && repositories && !repositories.length) {
@@ -204,6 +206,15 @@ function setUpReply(repo, job) {
     } else if (action.id === 'answer' && previewDecision) {
       choice.innerHTML = buttonLabel('save', 'Approve')
       choice.title = 'Accept this proposal and continue with your feedback.'
+    } else if (rejection && action.id === 'rework') {
+      choice.classList.add('primary')
+      choice.innerHTML = buttonLabel('send', 'Send answer')
+      choice.title = 'Sends your answer. The step looks at the job again.'
+    } else if (rejection && action.id === 'cancel') {
+      choice.type = 'button'
+      choice.dataset.deleteCard = ''
+      choice.innerHTML = buttonLabel('archive', 'Archive job')
+      choice.title = 'Stops the job and moves it to the archive.'
     } else choice.innerHTML = buttonLabel(look.icon, action.label)
     row.append(choice)
   }
@@ -346,39 +357,44 @@ replyForm.onsubmit = async (event) => {
     return
   }
   const target = replyTarget, interruptedAt = target.interruptedAt
-  if (runner && (!await confirmAction({title: 'Resume on this runner?', icon: 'resume', tone: 'primary',
-    yes: 'Resume', no: 'Cancel', html: '<p><b>' + esc(R('runner-choice').selectedOptions[0].textContent) + '</b></p><p>'
-      + esc(R('runner-note').textContent) + '</p><p>If this runner goes offline before starting, stop the run to choose again.</p>'}) || target !== replyTarget)) return
-  if (action === 'cancel' && !await confirmAction({title: 'Cancel this job?', icon: 'cancel', yes: 'Yes, cancel the job', no: 'No, keep it',
-    html: `<p><b>#${esc(target.job.split('-')[0])} · ${esc(target.title)}</b></p>
-      <ul><li>The job is closed for good and cannot be resumed.</li><li>Nothing is merged. Kugg may remove the worktree and a remote branch marked as disposable.</li>${
-      answer ? '<li>The text you wrote is not sent.</li>' : ''}</ul>`})) return
-  if (action === 'discard' && !await confirmAction({title: 'Discard unfinished work and retry?', icon: 'rework', yes: 'Yes, discard & retry', no: 'No, keep files',
-    html: `<p><b>#${esc(target.job.split('-')[0])} · ${esc(target.title)}</b></p>
-      <ul><li>Uncommitted changes and untracked files in the runner worktree are removed. A saved recovery point will also be deleted.</li><li>Already committed work on the job branch stays intact, and the step starts clean.</li>${
-      answer ? '<li>Your instructions will be sent with the retry.</li>' : ''}</ul>`})) return
-  if (target !== replyTarget || target.interruptedAt !== interruptedAt) return
-  replySending = true
-  lockReply()
-  try {
-    await once(choice, async () => {
+  const about = `<p><b>#${esc(target.job.split('-')[0])} · ${esc(target.title)}</b></p>`
+  const send = async () => {
+    if (target !== replyTarget || target.interruptedAt !== interruptedAt) throw Error('The job changed. Close this and look at it again.')
+    replySending = true
+    lockReply()
+    try {
       const res = await fetch('/api/workspace/answer', {method: 'POST',
         headers: {'Content-Type':'application/json', 'X-Kugg-Dashboard':'workspace'},
         body: JSON.stringify({...replyRequest(target), runner, answer, cancel: action === 'cancel', rework: action === 'rework', discardUnfinishedWork: action === 'discard', remember: R('reply-remember').checked})})
       if (!res.ok) throw new Error(await res.text())
-    })
-    // Until the runner takes the answer, the question says it was sent instead of offering the form again.
-    const entry = data.repos.find(r => r.id === target.workspace)?.jobs.find(e => e.job.id === target.job)
-    replySent = {job: target.job, visit: target.visit, updated: entry?.job.updated}
-    replyTarget = null
-    replyForm.remove()
-    openText = null
-    if (open) refreshDrawer()
-    pollLoop()
+    } finally {
+      replySending = false
+      lockReply()
+    }
+  }
+  const question = runner ? {title: 'Resume on this runner?', icon: 'resume', tone: 'primary', action: 'Resume',
+      html: '<p><b>' + esc(R('runner-choice').selectedOptions[0].textContent) + '</b></p><p>'
+        + esc(R('runner-note').textContent) + '</p><p>If this runner goes offline before starting, stop the run to choose again.</p>'}
+    : action === 'cancel' ? {title: 'Cancel this job?', icon: 'cancel', action: 'Cancel job', cancel: 'Keep job',
+      html: `${about}<ul><li>The job is closed for good and cannot be resumed.</li><li>Nothing is merged. Kugg may remove the worktree and a remote branch marked as disposable.</li>${
+        answer ? '<li>The text you wrote is not sent.</li>' : ''}</ul>`}
+    : action === 'discard' ? {title: 'Discard unfinished work and retry?', icon: 'rework', action: 'Discard & retry',
+      html: `${about}<ul><li>Uncommitted changes and untracked files in the runner worktree are removed. A saved recovery point will also be deleted.</li><li>Already committed work on the job branch stays intact, and the step starts clean.</li>${
+        answer ? '<li>Your instructions will be sent with the retry.</li>' : ''}</ul>`}
+    : null
+  try {
+    if (question) { if (!await confirmAction({...question, run: send})) return }
+    else await once(choice, send)
   } catch (err) {
     error.textContent = err.message
-  } finally {
-    replySending = false
-    lockReply()
+    return
   }
+  // Until the runner takes the answer, the question says it was sent instead of offering the form again.
+  const entry = data.repos.find(r => r.id === target.workspace)?.jobs.find(e => e.job.id === target.job)
+  replySent = {job: target.job, visit: target.visit, updated: entry?.job.updated}
+  replyTarget = null
+  replyForm.remove()
+  openText = null
+  if (open) refreshDrawer()
+  pollLoop()
 }

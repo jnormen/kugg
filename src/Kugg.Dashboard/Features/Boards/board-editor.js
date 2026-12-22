@@ -58,7 +58,7 @@ function renderBoardEditor() {
     ${monitorView === 'cards' ? '' : `<nav class="be-board-list" aria-label="Workspace boards">
       <strong>Boards</strong>
       <select aria-label="Board to edit" id="be-mobile-board"></select>
-      <button type="button" class="btn quiet" data-be="new">${buttonLabel('plus','New board')}</button>
+      <button type="button" class="btn" data-be="new">${buttonLabel('plus','New board')}</button>
       <div id="be-board-list"></div></nav>`}
     <div class="be-bar">
       ${monitorView === 'cards' ? `<label class="repo-select"><span class="sr">Board</span>${icon('intake')}<select id="be-board"></select></label>` : ''}
@@ -66,7 +66,7 @@ function renderBoardEditor() {
         <button type="button" data-view="board" aria-pressed="true">Board</button><button type="button" data-view="routes" aria-pressed="false">Routes</button><button type="button" data-view="yaml" aria-pressed="false">YAML</button></div>
       <button type="button" class="btn" data-be="test" aria-pressed="false">${buttonLabel('resume', 'Test a job')}</button>
       <span class="be-status" id="be-status" role="status"></span>
-      <button type="button" class="btn quiet" data-be="discard" hidden>${buttonLabel('cancel', 'Discard draft')}</button>
+      <button type="button" class="btn" data-be="discard" hidden>${buttonLabel('cancel', 'Discard draft')}</button>
       <button type="button" class="btn primary" data-be="publish" disabled>${buttonLabel('save', 'Publish')}</button>
     </div>
     <div id="be-test" class="be-test" hidden></div>
@@ -203,7 +203,7 @@ function bindBoardList(list,boards) {
     buttons[i].dataset.openBoard===b.id && buttons[i].querySelector('span').textContent===b.workspaceName)
   if(!matches) {
     list.innerHTML='<section>'+boards.map(board=>`<div class="be-board-row" data-board="${esc(board.id)}">
-      <button type="button" class="btn quiet" data-open-board="${esc(board.id)}" draggable="${boards.length>1}"
+      <button type="button" class="btn tab" data-open-board="${esc(board.id)}" draggable="${boards.length>1}"
         title="${esc(board.workspaceName)}${boards.length>1?' · Drag to change dashboard order':''}">${icon('board')}<span>${esc(board.workspaceName)}</span></button>
       <small role="status"></small></div>`).join('')+'</section>'
   }
@@ -448,7 +448,7 @@ function cardFieldForm(type, f) {
     changed({inspector:true})
   }
   const remove = async () => {
-    if (!await confirmAction({title:'Remove field from this card type?', icon:'trash', yes:'Remove field', no:'Keep field',
+    if (!await confirmAction({title:'Remove field from this card type?', icon:'trash', action:'Remove field',
       html:`<p>${esc(f.label)} will be removed from the draft of ${esc(type.name)}.</p>`})) return
     type.fields.splice(index, 1)
     editor.cardField = null
@@ -802,7 +802,7 @@ function drawTestBar() {
   else html += `<span>${test.stage.startsWith('workspace/') ? 'Handed over to ' + esc(destinationName(test.stage)) : 'Finished in <b>' + esc(test.stage) + '</b>'}.</span>`
   const auto = stepsOf(editor.model).some(s => s.routes.some(r => r.approval?.mode === 'unless-auto'))
   html += `<span class="be-test-end">${auto ? `<label class="be-check"><input type="checkbox" data-test-auto ${test.automatic ? 'checked' : ''}> Run as with --auto</label>` : ''}
-    ${choice('Restart', '', 'quiet')}${choice('End test', '', 'quiet')}</span>`
+    ${choice('Restart', '', '')}${choice('End test', '', '')}</span>`
   setHtml(bar, html)
 }
 
@@ -985,7 +985,7 @@ function drawInspector() {
 function boardForm() {
   const model = editor.model
   return `<div class="be-title"><h2>${esc(model.name)} <small>board</small></h2>
-    <button type="button" class="btn ws-remove" data-be="delete">${buttonLabel('trash','Delete board')}</button></div>
+    <button type="button" class="btn danger" data-be="delete">${buttonLabel('trash','Delete board')}</button></div>
     <p class="metric-note">ID <code>${esc(model.id)}</code></p>
     ${field('Name', model.name, v => { model.name = v })}
     ${field('Colour', model.color, v => { model.color = orNull(v) }, {color: true, placeholder: 'none', hint: 'Tints every column of the board. A column with a background of its own keeps that.'})}
@@ -1056,10 +1056,10 @@ async function openSelectionYaml() {
 
 function columnForm(index) {
   const columns = editor.model.columns, column = columns[index]
-  const states = pickList('States', 'State', [...new Set([...editor.choices.states,...(editor.model.successfulStates||[])])], column.states, list => { column.states = list })
+  const states = pickList('States', 'State', [...new Set([...editor.choices.states,...(editor.model.successfulStates||[])])], column.states, list => setStates(column, list))
   const move = by => () => { columns.splice(index + by, 0, ...columns.splice(index, 1)); editor.selection = {kind: 'column', id: index + by}; changed({inspector: true}) }
-  return `<div class="be-title"><h2>${esc(column.name || 'Column')} <small>column</small></h2><span class="be-order">${index > 0 ? act('', move(-1), {symbol: 'left', title: 'Move column left'}) : ''}${index < columns.length - 1 ? act('', move(1), {symbol: 'right', title: 'Move column right'}) : ''}${act('', () => deleteColumn(index), {symbol: 'trash', tone: 'quiet', title: 'Delete column'})}</span></div>
-    ${column.file ? act(column.file.slice(2), openSelectionYaml, {tone: 'quiet', title: 'Edit this column’s YAML'}) : ''}
+  return `<div class="be-title"><h2>${esc(column.name || 'Column')} <small>column</small></h2><span class="be-order">${index > 0 ? act('', move(-1), {symbol: 'left', title: 'Move column left'}) : ''}${index < columns.length - 1 ? act('', move(1), {symbol: 'right', title: 'Move column right'}) : ''}${act('', () => deleteColumn(index), {symbol: 'trash', tone: 'danger', title: 'Delete column'})}</span></div>
+    ${column.file ? act(column.file.slice(2), openSelectionYaml, {title: 'Edit this column’s YAML'}) : ''}
     ${field('Name', column.name, v => { for (const owner of [editor.model, ...stepsOf(editor.model)]) {
       if (column.name && owner.questionColumn === column.name) owner.questionColumn = v || null
     } column.name = v })}
@@ -1085,14 +1085,14 @@ function triggerFields(column) {
   const legacy = column.triggers.filter(t => t.source !== 'trigger' && !Object.hasOwn(TRIGGER_SOURCES,t.source))
   const rows = legacy.map(trigger => {
     const remove = async () => {
-      if (!await confirmAction({title:'Remove this rule?',icon:'trash',yes:'Remove trigger',no:'Cancel',
+      if (!await confirmAction({title:'Remove this rule?',icon:'trash',action:'Remove trigger',
         html:'<p>Remove the inline rule from this draft. The connection and external items stay unchanged.</p>'})) return
       column.triggers = column.triggers.filter(t => t !== trigger)
       changed({inspector:true})
     }
     const editable = trigger.settings && ['jira','azure-devops'].includes(trigger.source)
     return `<div class="be-card"><div class="be-card-head"><b>${esc(triggerCaption(trigger))}</b>
-      <span class="be-order">${act('',remove,{symbol:'trash',tone:'quiet',title:'Remove trigger'})}</span></div>
+      <span class="be-order">${act('',remove,{symbol:'trash',tone:'danger',title:'Remove trigger'})}</span></div>
       <pre class="cx-settings">${esc(trigger.settings || 'Reserved source')}</pre>
       ${editable ? act('Edit rule', () => FactoryConnections.configure(column,trigger)) : '<small>Does not start jobs yet.</small>'}</div>`
   }).join('')
@@ -1107,15 +1107,90 @@ function triggerFields(column) {
 }
 
 async function deleteColumn(index) {
-  const column = editor.model.columns[index]
-  if (column.steps.length && !await confirmAction({title: 'Delete this column and its steps?', icon: 'trash', yes: 'Yes, delete them', no: 'No, keep them',
-    html: `<p><b>${esc(column.name)}</b> holds ${column.steps.map(id => esc(stepName(id))).join(', ')}. They are removed from the draft, with their routes.</p>`})) return
+  const column = editor.model.columns[index], name = column.name || 'Column'
+  if (refuseLostStates(column, column.states, name) || refuseReferenced(name, referencesTo(column.steps, column))) return
+  const held = column.steps.map(id => esc(stepName(id))).join(', ')
+  if (!await confirmAction({title: 'Delete column?', icon: 'trash', action: 'Delete column',
+    html: `<p><b>${esc(name)}</b> is removed from the draft${held ? `, with its steps: ${held}` : ''}. The board changes when you publish.</p>`})) return
   editor.model.steps = editor.model.steps.filter(entry => !column.steps.includes(entry.step.id))
-  for (const id of column.steps) updateStepReferences(id, null)
-  for (const owner of [editor.model, ...stepsOf(editor.model)]) if (owner.questionColumn === column.name) owner.questionColumn = null
-  editor.model.columns.splice(index, 1)
+  editor.model.columns.splice(editor.model.columns.indexOf(column), 1)
   editor.selection = {kind: 'board'}
   changed({inspector: true})
+}
+
+// ---- What still points here --------------------------------------------------------------------
+// The states the engine puts a job in by itself, and when. The server checks the same list when a board is published.
+const ENGINE_STATES = {'needs-human': 'wait for you', failed: 'fail', stopped: 'stop', rejected: 'are cancelled'}
+const listed = (items, word) => items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' ' + word + ' ' + items.at(-1)
+
+// Everything that needs these steps, the column's states or the column itself, grouped by where the owner changes it.
+function referencesTo(steps, column = null, states = column?.states || []) {
+  const model = editor.model, found = new Map()
+  const add = (pick, name, detail) => {
+    if (!found.has(pick)) found.set(pick, {pick, name, details: []})
+    found.get(pick).details.push(detail)
+  }
+  const lost = states.filter(state => !model.columns.some(other => other !== column && other.states.includes(state)))
+  const gone = [...steps, ...lost]
+  const questions = column && states === column.states && !model.columns.some(other => other !== column && other.name === column.name) ? column.name : null
+  if (steps.includes(model.start)) add('board', 'Board settings', 'Start step → ' + stepName(model.start))
+  for (const owner of [model, ...stepsOf(model).filter(step => !steps.includes(step.id))]) {
+    const place = owner === model ? ['board', 'Board settings'] : ['step:' + owner.id, owner.name || owner.id]
+    for (const route of owner.routes || []) {
+      if (gone.includes(route.to)) add(...place, route.outcome + ' → ' + stepName(route.to))
+      if (gone.includes(route.approval?.onRework)) add(...place, route.outcome + ', request changes → ' + stepName(route.approval.onRework))
+    }
+    if (steps.includes(owner.resumeAfterQuestion)) add(...place, 'After an answer → ' + stepName(owner.resumeAfterQuestion))
+    if (questions && owner.questionColumn === questions) add(...place, 'Questions wait in ' + questions)
+    for (const key of owner.inputs || []) {
+      const source = stepsOf(model).find(step => step.id === key || step.agents.some(m => m.output && resultKey(m.output) === key))
+      if (source && steps.includes(source.id)) add(...place, 'Uses the result from ' + stepName(source.id))
+    }
+  }
+  for (const type of Object.values(model.cardTypes || {})) for (const f of type.fields)
+    if (steps.includes(f.fillAt)) add('card:' + type.id, type.name + ' card', f.label + ' is filled in at ' + stepName(f.fillAt))
+  for (const from of editor.choices.incoming || [])
+    if (steps.includes(from.target)) add('other:' + from.board + '/' + from.step, from.boardName + ' / ' + from.stepName, from.outcome + ' → ' + stepName(from.target))
+  return [...found.values()]
+}
+
+// True when the deletion is refused. The dialog names what to change and leads there.
+function refuseReferenced(name, references) {
+  if (!references.length) return false
+  const routes = references.every(r => /^(step|other):/.test(r.pick) && r.details.every(d => d.includes(' → ')))
+  const kind = {board: 'Open settings', card: 'Open card', step: 'Open step', other: 'Open step'}
+  confirmAction({title: name + ' cannot be deleted yet',
+    html: `<p>${routes ? 'These steps send jobs to it. Point them somewhere else first.' : 'It is still used here. Change that first.'}</p>
+      <ul class="confirm-list">${references.map(r => `<li><div><b>${esc(r.name)}</b>${r.details.map(d => `<small>${esc(d)}</small>`).join('')}</div>
+        <button type="button" class="btn" data-pick="${esc(r.pick)}">${buttonLabel('right', kind[r.pick.split(':')[0]])}</button></li>`).join('')}</ul>`})
+    .then(pick => { if (pick) openReference(pick) })
+  return true
+}
+
+function openReference(pick) {
+  const [kind, id] = pick.split(/:(.*)/s)
+  if (kind === 'card') { editor.cardType = id; editor.cardField = null; location.hash = 'view-cards'; return }
+  if (kind !== 'other') return selectPart(pick)
+  const [board, step] = id.split('/')
+  editor.requestedStep = step
+  return switchEditorBoard(editor.board.split('/')[0] + '/' + board)
+}
+
+function refuseLostStates(column, states, name) {
+  const lost = Object.keys(ENGINE_STATES).filter(state => states.includes(state) && !(state === 'needs-human' && editor.model.questionColumn) &&
+    !editor.model.columns.some(other => other !== column && other.states.includes(state)))
+  if (!lost.length) return false
+  const codes = listed(lost.map(state => `<code>${esc(state)}</code>`), 'and'), whole = states === column.states
+  confirmAction({title: name + ' cannot be ' + (whole ? 'deleted' : 'removed'),
+    html: `<p>Jobs come here when they ${listed(lost.map(state => ENGINE_STATES[state]), 'or')}. Every board needs a place for them.</p>
+      <p>${whole ? `You can rename or move the column. To delete it, first give ${codes} to another column.` : 'Add it to another column first.'}</p>`})
+  return true
+}
+
+function setStates(column, list) {
+  const lost = column.states.filter(state => !list.includes(state)), name = listed(lost, 'and')
+  if (refuseLostStates(column, lost, name) || refuseReferenced(name, referencesTo([], column, lost))) return
+  column.states = list
 }
 
 const actionFor = step => step.agents[0]?.action && editor.choices?.actions?.find(a => a.id === step.agents[0].action)
@@ -1126,7 +1201,7 @@ const canChooseWork = step => !step.agents.length && step.routes.length === 1 &&
 function workChoice(step) {
   const action = actionFor(step)
   if (action) return `<h3 class="be-h">Runner action</h3><div class="be-card-head be-result"><b>${esc(action.name)}</b>${act('Remove action', async () => {
-    if (!await confirmAction({title: 'Remove action?', icon: 'trash', yes: 'Remove action', no: 'Cancel',
+    if (!await confirmAction({title: 'Remove action?', icon: 'trash', action: 'Remove action',
       html: action.outcomes ? '<p>Remove the action and its outcome routes? Inputs stay linked. The step returns to one route with the success destination. Check it before publishing.</p>' : '<p>The step keeps its inputs and route and returns to the job folder. Choose new work before publishing.</p>'})) return
     if (action.outcomes) {
       const first = step.routes.find(r => r.outcome === action.outcomes[0].id)
@@ -1138,7 +1213,7 @@ function workChoice(step) {
     step.repository = 'none'
     step.publication = null
     changed({inspector: true})
-  }, {tone: 'quiet'})}</div><p class="metric-note">${esc(action.description)}</p>`
+  }, {symbol: 'trash', tone: 'danger'})}</div><p class="metric-note">${esc(action.description)}</p>`
   if (step.agents.length) return ''
   if (!canChooseWork(step))
     return '<p class="metric-note">Runner actions need one completed route and no agent instructions or models.</p>'
@@ -1211,13 +1286,13 @@ function resultInputs(step, action) {
     const item = choices.find(c => c.key === key)
     const name = item?.name || key
     const remove = async () => {
-      if (!await confirmAction({title: 'Remove this input?', icon: 'trash', yes: 'Remove input', no: 'Cancel',
+      if (!await confirmAction({title: 'Remove this input?', icon: 'trash', action: 'Remove input',
         html: `<p>This step will no longer require <b>${esc(name)}</b>. Saved reports stay on the card.</p>`})) return
       inputs.splice(i, 1)
       changed({inspector: true})
     }
     return `<div class="be-card-head be-result"><b>${esc(name)}</b><span class="metric-note">${!item || item.source.disabled ? 'Unavailable' : esc(item.source.id === key ? 'All reports' : item.source.name)}</span>
-      ${act('Remove', remove, {tone: 'quiet', title: 'Remove input ' + name})}</div>`
+      ${act('Remove', remove, {symbol: 'trash', tone: 'danger', title: 'Remove input ' + name})}</div>`
   }).join('')
   const hint = inputs.length ? 'Uses the latest results. A missing result stops this step.'
     : action?.inputActions ? 'Select one named result from a compatible action. Run that action first.'
@@ -1239,13 +1314,13 @@ function connection(step, choices) {
     const canEnd = from.routes.length === 1 && route.outcome === 'completed' && !route.approval &&
       !route.measurement && !route.delaySeconds && declaredStates().includes('done')
     const disconnect = async () => {
-      if (!await confirmAction({title: 'Disconnect this route?', icon: 'trash', yes: 'Disconnect', no: 'Cancel',
+      if (!await confirmAction({title: 'Disconnect this route?', icon: 'trash', action: 'Disconnect',
         html: `<p>After <b>${esc(from.name)}</b> the job will end in Done. Both steps and their inputs stay in the draft.</p>`})) return
       route.to = 'done'
       changed({inspector:true})
     }
     return `<div class="be-connected">${configuredIcon('done')}<span>Connected from ${esc(from.name)}</span>
-      ${canEnd ? act('Disconnect', disconnect, {title:'Disconnect from ' + from.name, tone:'quiet'}) : ''}</div>`
+      ${canEnd ? act('Disconnect', disconnect, {title:'Disconnect from ' + from.name, tone:'danger'}) : ''}</div>`
   }
   if (from.routes.length !== 1 || route.outcome !== 'completed' || route.to !== 'done' ||
       route.approval || route.measurement || route.delaySeconds || step.id === editor.model.start ||
@@ -1293,7 +1368,7 @@ function stepForm(step) {
   const agentStep = !action && !canChooseWork(step)
   const stepColumns = model.columns.map((c, i) => [i, c]).filter(([, c]) => !c.states.length)
   const move = by => () => { column.steps.splice(position + by, 0, ...column.steps.splice(position, 1)); changed({inspector: true}) }
-  return `<div class="be-title"><h2>${agentStep ? `<span class="agent-step-icon">${configuredIcon(stepIconOf(step,column))}</span>` : ''}${esc(step.name || step.id)} <small>${agentStep ? 'Step' : 'step'}</small></h2><span class="be-order">${position > 0 ? act('', move(-1), {symbol: 'up', title: 'Move up in its column'}) : ''}${position < column.steps.length - 1 ? act('', move(1), {symbol: 'down', title: 'Move down in its column'}) : ''}${act('', () => deleteStep(step), {symbol: 'trash', tone: 'quiet', title: 'Delete step'})}</span></div>
+  return `<div class="be-title"><h2>${agentStep ? `<span class="agent-step-icon">${configuredIcon(stepIconOf(step,column))}</span>` : ''}${esc(step.name || step.id)} <small>${agentStep ? 'Step' : 'step'}</small></h2><span class="be-order">${position > 0 ? act('', move(-1), {symbol: 'up', title: 'Move up in its column'}) : ''}${position < column.steps.length - 1 ? act('', move(1), {symbol: 'down', title: 'Move down in its column'}) : ''}${act('', () => deleteStep(step), {symbol: 'trash', tone: 'danger', title: 'Delete step'})}</span></div>
     ${agentStep ? StepAgents.overview(step) : ''}
     ${stepOverview(step, action)}
     <div class="be-row">${field('Name', step.name, v => { step.name = v })}
@@ -1367,7 +1442,7 @@ function taskField(target, label, base, hint, inline = false) {
     const text = inline ? '' : field('Text of ' + current.replace('./instructions/', ''), content, v => { texts[current] = v }, {rows: 7})
     if (!current.startsWith('./instructions/') && !board) return select + text
     const remove = async () => {
-      if (!await confirmAction({title:'Delete instruction file?', icon:'trash', yes:'Delete file', no:'Keep file',
+      if (!await confirmAction({title:'Delete instruction file?', icon:'trash', action:'Delete file',
         html:'<p>' + esc(current) + ' will be removed when you publish. Other references must be cleared before publishing.</p>'})) return
       if (editor.model !== model || target.instructions !== current) return
       target.instructions = label === 'Extra instructions' ? '' : null
@@ -1376,7 +1451,7 @@ function taskField(target, label, base, hint, inline = false) {
         (model.removedInstructions ??= []).push(current)
       changed({inspector:true})
     }
-    return select + text + act('Delete instruction file', remove, {symbol:'trash',tone:'ws-remove'})
+    return select + text + act('Delete instruction file', remove, {symbol:'trash',tone:'danger'})
   }
   return select + '<p class="metric-note">Edit this file in its folder or under Skills.</p>'
 }
@@ -1396,7 +1471,7 @@ function pickList(legend, noun, names, chosen, set, stepId) {
     const options = [name, ...free].map(n => [n, n])
     const n = formFields.push(v => { set(chosen.map((c, at) => at === i ? v : c)); changed({inspector: true}) }) - 1
     return `<div class="be-card be-pick"><div class="be-card-head"><select data-f="${n}" id="be-f${n}" aria-label="${esc(noun)}">${options.map(([key, text]) => `<option value="${esc(key)}" ${key === name ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select>
-      <span class="be-order">${stepId ? skillLink(name,stepId,true) : ''}${act('', () => { set(chosen.filter((_, at) => at !== i)); changed({inspector: true}) }, {symbol: 'trash', tone: 'quiet', title: 'Remove ' + noun.toLowerCase()})}</span></div></div>`
+      <span class="be-order">${stepId ? skillLink(name,stepId,true) : ''}${act('', () => { set(chosen.filter((_, at) => at !== i)); changed({inspector: true}) }, {symbol: 'trash', tone: 'danger', title: 'Remove ' + noun.toLowerCase()})}</span></div></div>`
   }).join('')
   return `<h3 class="be-h">${esc(legend)}</h3>${rows || `<p class="metric-note">None added.</p>`}
     ${free.length ? `<div class="be-actions">${act(noun, () => { set([...chosen, free[0]]); changed({inspector: true}) }, {symbol: 'plus'})}</div>` : ''}`
@@ -1431,7 +1506,7 @@ function routeForm(step, route, index) {
   }
   const back = stepIndex(route.to) >= 0 && stepIndex(route.to) < stepIndex(step.id)
   return `<div class="be-card"><div class="be-card-head"><b>${esc(route.outcome || 'New outcome')}</b><span class="metric-note">→ ${esc(destinationName(route.to))}${back ? ' · sends the card back' : ''}</span>
-      <span class="be-order">${index > 0 ? act('', move(-1), {symbol: 'up', title: 'Earlier: wins over the routes below'}) : ''}${index < step.routes.length - 1 ? act('', move(1), {symbol: 'down', title: 'Later'}) : ''}${actionFor(step) ? '' : act('', remove, {symbol: 'trash', tone: 'quiet', title: 'Remove route'})}</span></div>
+      <span class="be-order">${index > 0 ? act('', move(-1), {symbol: 'up', title: 'Earlier: wins over the routes below'}) : ''}${index < step.routes.length - 1 ? act('', move(1), {symbol: 'down', title: 'Later'}) : ''}${actionFor(step) ? '' : act('', remove, {symbol: 'trash', tone: 'danger', title: 'Remove route'})}</span></div>
     ${actionFor(step) ? '' : field('Outcome', route.outcome, rename, {mono: true, placeholder: 'PASS, CHANGES, …'})}
     ${field('Leads to', route.to, v => { route.to = v }, {options: targets})}
     ${route.outcome === 'completed' ? '' : actionFor(step) ? `<p class="metric-note">${esc(route.when)}</p>` : field('When', route.when, v => { route.when = orNull(v) }, {rows: 2, hint: 'What the agent reads to choose this outcome.'})}
@@ -1461,20 +1536,20 @@ function idRefused(input, id, taken) {
 }
 
 function updateStepReferences(old, id) {
-  // A deleted source stays visible as unavailable. Never silently restore the whole history.
-  if (id) for (const step of stepsOf(editor.model)) step.inputs = (step.inputs || []).map(s => s === old ? id : s)
-  for (const type of Object.values(editor.model.cardTypes || {})) {
-    for (const field of type.fields.filter(f => f.fillAt === old)) {
-      field.fillAt = id
-      if (!id) field.writer = null
-    }
-  }
+  for (const step of stepsOf(editor.model)) step.inputs = (step.inputs || []).map(s => s === old ? id : s)
+  for (const type of Object.values(editor.model.cardTypes || {}))
+    for (const field of type.fields.filter(f => f.fillAt === old)) field.fillAt = id
   for (const settings of [editor.model, ...stepsOf(editor.model)])
     if (settings.resumeAfterQuestion === old) settings.resumeAfterQuestion = id
 }
 
 function renameStep(step, id, input) {
   const old = step.id, model = editor.model
+  const from = id !== old && editor.choices.incoming?.find(item => item.target === old)
+  if (from) {
+    input.setCustomValidity(`${from.stepName} on ${from.boardName} sends jobs to this ID. Point it somewhere else first.`)
+    return input.reportValidity()
+  }
   if (id === old || idRefused(input, id, stepsOf(model).some(s => s !== step && s.id === id))) return
   step.id = id
   for (const column of model.columns) column.steps = column.steps.map(s => s === old ? id : s)
@@ -1497,11 +1572,11 @@ function moveStep(step, from, to) {
 }
 
 async function deleteStep(step) {
-  const model = editor.model, incoming = stepsOf(model).filter(s => s !== step && s.routes.some(r => r.to === step.id)).map(s => s.name || s.id)
-  if (!await confirmAction({title: 'Delete this step?', icon: 'trash', yes: 'Yes, delete it', no: 'No, keep it',
-    html: `<p><b>${esc(step.name || step.id)}</b> is removed from the draft.${incoming.length ? ` Routes from ${incoming.map(esc).join(', ')} still lead to it: change them before you publish.` : ''}</p>`})) return
+  const model = editor.model, name = step.name || step.id
+  if (refuseReferenced(name, referencesTo([step.id]))) return
+  if (!await confirmAction({title: 'Delete step?', icon: 'trash', action: 'Delete step',
+    html: `<p><b>${esc(name)}</b> is removed from the draft. The board changes when you publish.</p>`})) return
   model.steps = model.steps.filter(entry => entry.step !== step)
-  updateStepReferences(step.id, null)
   for (const column of model.columns) column.steps = column.steps.filter(s => s !== step.id)
   editor.selection = {kind: 'board'}
   changed({inspector: true})
@@ -1641,32 +1716,62 @@ async function publishDraft() {
   if (savingDraft() || editor.error) return showEditorStatus()
   const state = editor.state
   if (state.problem || state.stale || !state.changes?.length) return showEditorStatus()
-  const changes = state.changes.map(c => `<li><code>${esc(c.path.replace('./', ''))}</code> ${esc(c.kind)}</li>`).join('')
-  if (!await confirmAction({title: 'Publish this board?', icon: 'save', yes: 'Yes, publish', no: 'Not yet', tone: 'primary',
-    html: `<p>These files of the board change:</p><ul>${changes}</ul>
-      <p>Jobs that already started keep the version they started with. New jobs use this one.</p>`})) return
-  await applyDraft('publish', state)
+  let jobs
+  try {
+    const response = await editorPost('displaced', {id: state.boardId, base: state.base, model: null})
+    if (!response.ok) throw Error(await response.text())
+    jobs = await response.json()
+  } catch (error) {
+    if (editor.state === state) { editor.actionError = 'Could not publish the draft: ' + error.message; showEditorStatus() }
+    return
+  }
+  if (editor.state !== state) return
+  const running = jobs.filter(job => job.running)
+  if (running.length) {
+    const pick = await confirmAction({title: 'An agent is working right now',
+      html: '<p>The column these jobs need is deleted in this draft. Stop them or wait until they are done, then publish.</p>'
+        + displacedList(running, job => `<button type="button" class="btn" data-pick="${esc(job.reference)}">${buttonLabel('right', 'Open job')}</button>`)})
+    if (pick) openDrawer(state.boardId, pick)
+    return
+  }
+  const count = jobs.length, them = count === 1 ? 'It stops' : 'They stop', archive = jobs.map(job => job.reference)
+  const files = state.changes.map(c => `<li><code>${esc(c.path.replace('./', ''))}</code> ${esc(c.kind)}</li>`).join('')
+  await confirmAction({title: count ? `Publish and archive ${count} ${count === 1 ? 'job' : 'jobs'}?` : 'Publish this board?',
+    icon: count ? 'archive' : 'save', action: count ? 'Publish and archive' : 'Publish board', tone: count ? 'danger' : 'primary',
+    html: count ? `<p>The column ${count === 1 ? 'this job needs' : 'these jobs need'} is no longer on the board:</p>${displacedList(jobs)}
+        <p>${them} here and ${count === 1 ? 'moves' : 'move'} to the archive. You can still read everything under Jobs, Archived.</p>`
+      : `<p>These files of the board change:</p><ul>${files}</ul>
+        <p>Jobs that already started keep the version they started with. New jobs use this one.</p>`,
+    run: () => applyDraft('publish', state, archive)})
+}
+
+const DISPLACED_SHOWN = 6
+function displacedList(jobs, end = () => '') {
+  const more = jobs.length - DISPLACED_SHOWN
+  return `<ul class="confirm-list">${jobs.slice(0, DISPLACED_SHOWN).map(job => `<li><div><b>${esc(job.title)}</b>
+    <small>${esc(job.reference)} · In ${esc(job.place)}${job.next ? `, can still go to ${esc(job.next)}` : ''}</small></div>${end(job)}</li>`).join('')}</ul>${
+    more > 0 ? `<p class="metric-note">And ${more} more.</p>` : ''}`
 }
 
 async function discardDraft() {
   if (savingDraft()) return showEditorStatus()
   const state = editor.state
-  if (!await confirmAction({title: 'Discard the draft?', icon: 'trash', yes: 'Yes, discard it', no: 'No, keep it',
-    html: '<p>Every change since the last publish is dropped. The board\'s files stay as they are.</p>'})) return
-  await applyDraft('discard', state)
+  await confirmAction({title: 'Discard the draft?', icon: 'trash', action: 'Discard draft',
+    html: '<p>Every change since the last publish is dropped. The board\'s files stay as they are.</p>',
+    run: () => applyDraft('discard', state)})
 }
 
 // Switching boards must wait for unsaved edits. A failed operation on a saved draft
 // leaves that draft available for retry, including after switching away and back.
-async function applyDraft(action, state) {
+async function applyDraft(action, state, archive = []) {
   const id = state.boardId
-  const root = $('be-root')
-  if (!root || editor.applying || editor.state !== state || savingDraft()) return
+  if (!$('be-root') || editor.applying || editor.state !== state || savingDraft())
+    throw Error('The draft changed. Close this and try again.')
   // Navigation rebuilds the editor DOM, but the operation still owns this model.
   editor.applying = state
-  root.inert = true
+  $('be-root').inert = true
   try {
-    const response = await editorPost(action, {id, base: state.base, model: null})
+    const response = await editorPost(action, {id, base: state.base, model: null, archive})
     if (!response.ok) throw Error(await response.text())
     if (editor.state !== state) return
     // Also invalidate a hidden editor. Its next visit must fetch the new revision.
@@ -1676,10 +1781,6 @@ async function applyDraft(action, state) {
     await openEditorBoard(id)
     if (action === 'publish' && editor.board === id && editor.model && $('be-status'))
       $('be-status').textContent = 'Published. New jobs on this board use it.'
-  } catch (error) {
-    if (editor.state !== state) return
-    editor.actionError = 'Could not ' + action + ' the draft: ' + error.message
-    showEditorStatus()
   } finally {
     editor.applying = null
     const current = $('be-root')
@@ -1704,7 +1805,7 @@ async function openNewBoard(trigger) {
       <label class="check"><input type="radio" name="from" value="bug-factory"> Bug Factory · Diagnose, fix and verify</label>
       <label class="check"><input type="radio" name="from" value="ux-factory"> UX Factory · Design proposals and agree on a handoff</label></fieldset>
     <label><span>What this board is for <small>optional · ${esc(INTENT_HINT)}</small></span><textarea name="instructions" class="prose" rows="5" maxlength="20000" placeholder="${esc(INTENT_PLACEHOLDER)}"></textarea></label>
-    <p role="status"></p><footer><button type="submit" class="btn primary">${buttonLabel('plus', 'Create board')}</button><button type="button" class="btn quiet apart">${buttonLabel('close','Cancel')}</button></footer></form>`
+    <p role="status"></p><footer>${cancelButton()}<button type="submit" class="btn primary">${buttonLabel('plus', 'Create board')}</button></footer></form>`
   const form = dialog.querySelector('form'), status = form.querySelector('[role=status]'), create = form.querySelector('[type=submit]')
   let typedId = false
   form.elements.name.oninput = () => { if (!typedId) form.elements.id.value = form.elements.name.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '') }

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Kugg.Dashboard.Features.WorkspaceFolders;
 using Kugg.Dashboard.Infrastructure.Hosting;
+using Kugg.Domain.Cards;
 using Kugg.Features.Boards.Definitions;
 using Kugg.Features.Boards.Drafts;
 using Kugg.Features.Boards.Installation;
@@ -21,7 +22,8 @@ namespace Kugg.Dashboard.Features.Boards;
 /// <summary>The board editor's requests: <c>/api/board-editor</c>.</summary>
 internal sealed class BoardEditorApi(DashboardContext context)
 {
-    private sealed record BoardEditorRequest(string Id, string Base, BoardModel? Model);
+    /// <param name="Archive">The jobs the owner agreed to archive because the published board has no place for them.</param>
+    private sealed record BoardEditorRequest(string Id, string Base, BoardModel? Model, string[]? Archive = null);
     /// <param name="Repository">The board's owner: a workspace's checkout here, or its folder. Unused with <paramref name="NewWorkspace"/>.</param>
     /// <param name="NewWorkspace">The name of a workspace to make for the board, instead of an existing owner.</param>
     private sealed record NewBoardRequest(string Repository, string Id, string Name, bool Template, string? Instructions = null, string? NewWorkspace = null, string? TemplateId = null);
@@ -74,6 +76,7 @@ internal sealed class BoardEditorApi(DashboardContext context)
             TaskTexts = taskTexts,
             BoardDefinition.States,
             Boards = BoardFolders.List(repo).Where(b => b != key).Select(b => "workspace/" + b),
+            Incoming = BoardHandoffs.Into(repo, key),
         };
     }
 
@@ -106,10 +109,35 @@ internal sealed class BoardEditorApi(DashboardContext context)
         {
             if (edit == null || context.FindBoard(edit.Id) is not { } board || board.Id != edit.Id)
                 return Text(404, "Workspace not found.");
-            var published = new BoardDraft(board.Repo.Path, board.BoardKey).Publish(edit.Base);
+            var draft = new BoardDraft(board.Repo.Path, board.BoardKey);
+            ArchiveDisplaced(Displaced(board, draft, edit.Base), edit.Archive ?? []);
+            var published = draft.Publish(edit.Base);
             WorkspaceActivity.Record(board.Workspace, "Board published", board.BoardKey);
             return EditorJson(new { Published = published });
         }, token);
+
+    /// <summary>The jobs that publishing this draft would leave without a column.</summary>
+    public Task<(int, string, byte[])> DisplacedAsync(HttpRequest request, CancellationToken token) =>
+        ReadAsync<BoardEditorRequest>(request, edit =>
+        {
+            if (edit == null || context.FindBoard(edit.Id) is not { } board || board.Id != edit.Id)
+                return Text(404, "Workspace not found.");
+            var jobs = Displaced(board, new BoardDraft(board.Repo.Path, board.BoardKey), edit.Base);
+            return EditorJson(jobs.Select(job => new { job.Reference, job.Card.Title, job.Place, job.Next, job.Running }));
+        }, token);
+
+    private static IReadOnlyList<DisplacedCard> Displaced(BoardSource board, BoardDraft draft, string revision) =>
+        DisplacedCards.Find(board.Workspace, board.Repo.Path, board.BoardKey, draft.Review(revision));
+
+    private static void ArchiveDisplaced(IReadOnlyList<DisplacedCard> jobs, string[] confirmed)
+    {
+        if (jobs.Any(job => !confirmed.Contains(job.Reference)))
+            throw new InvalidOperationException("More jobs are affected now. Review the list and publish again.");
+        if (jobs.Where(job => job.Running).Select(job => job.Reference).ToList() is { Count: > 0 } running)
+            throw new InvalidOperationException($"An agent is working on {string.Join(", ", running)}. Stop it or wait, then publish again.");
+        foreach (var job in jobs)
+            CardArchive.Add(job.Store, job.Card.Id, "Archived: the board no longer has the column for this job.", _ => { });
+    }
 
     public Task<(int, string, byte[])> DiscardAsync(HttpRequest request, CancellationToken token) =>
         EditAsync(request, (draft, edit) => Discarded(draft, edit.Base), token);
@@ -127,7 +155,7 @@ internal sealed class BoardEditorApi(DashboardContext context)
         try
         {
             var edit = await JsonSerializer.DeserializeAsync<T>(request.Body, BoardDraft.Json, token);
-            return await Workspaces.ExclusiveAsync(() => apply(edit), token);
+            return await Cards.EditMembershipAsync(() => apply(edit), token);
         }
         catch (JsonException) { return Text(400, "Invalid board editor request."); }
         catch (InvalidOperationException e) { return Text(409, e.Message); }

@@ -88,7 +88,7 @@ public sealed class BoardActionsTests(BrowserFixture browser)
     public async Task CopiedLinkOpensTheCardInItsWorkspace()
     {
         await using var ws = await WorkflowWorkspace.CreateAsync();
-        var job = await ws.RunAsync(ws.Source.Id, "Reject duplicate");
+        var job = await ws.RejectAsync(ws.Source.Id);
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");

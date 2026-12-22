@@ -130,7 +130,7 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         await page.Locator("[data-section=Overview]").ClickAsync();
         await page.Locator("[data-remove]").ClickAsync();
         await Expect(page.Locator("dialog[open]")).ToContainTextAsync("This board will use Workspace · Demo Workspace");
-        await page.GetByText("No, keep it").ClickAsync();
+        await page.Locator("dialog[open] [value=no]").ClickAsync();
         Assert.True(Directory.Exists(board));
         await page.Locator("[data-remove]").ClickAsync();
         await LiveChecks.ConfirmDialogAsync(page);
@@ -205,7 +205,7 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
                 await dialog.GetByText("Save file").ClickAsync();
                 await Expect(page.Locator(".lib-code")).ToContainTextAsync("Check pool sizes.");
                 await page.Locator("[data-remove]").ClickAsync();
-                await page.GetByText("No, keep it").ClickAsync();
+                await page.Locator("dialog[open] [value=no]").ClickAsync();
                 await Expect(chip).ToBeVisibleAsync();
                 await page.Locator("[data-remove]").ClickAsync();
                 await LiveChecks.ConfirmDialogAsync(page);
@@ -255,12 +255,11 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
                 await toDelete.ClickAsync();
                 await Expect(page.Locator(".lib-title")).ToContainTextAsync("Spring Rules");
                 await page.Locator("[data-remove]").ClickAsync();
-                await page.GetByText("No, keep it").ClickAsync();
+                await page.Locator("dialog[open] [value=no]").ClickAsync();
                 await Expect(toDelete).ToBeVisibleAsync();
                 await page.RouteAsync("**/api/skills/delete", route => route.FulfillAsync(new() { Status = 403, Body = "Delete denied" }), new() { Times = 1 });
                 await page.Locator("[data-remove]").ClickAsync();
-                await LiveChecks.ConfirmDialogAsync(page);
-                await Expect(page.Locator(".lib-actions [role=alert]")).ToHaveTextAsync("Delete denied");
+                await LiveChecks.RefusedDialogAsync(page, "Delete denied");
                 await Expect(toDelete).ToBeVisibleAsync();
                 await page.Locator("[data-remove]").ClickAsync();
                 await LiveChecks.ConfirmDialogAsync(page);
@@ -355,7 +354,7 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         await form.GetByText("Save decision").ClickAsync();
         await Expect(page.Locator(".lib-content")).ToContainTextAsync("Oldest first.");
         await page.Locator("[data-remove]").ClickAsync();
-        await page.GetByText("No, keep it").ClickAsync();
+        await page.Locator("dialog[open] [value=no]").ClickAsync();
         await Expect(page.Locator(".lib-item")).ToBeVisibleAsync();
         // A stale delete must leave the other writer's version intact.
         var update = await workspace.PostAsync("/api/workspace/memory", new
@@ -365,8 +364,7 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         });
         Assert.Equal(System.Net.HttpStatusCode.OK, update.Status);
         await page.Locator("[data-remove]").ClickAsync();
-        await LiveChecks.ConfirmDialogAsync(page);
-        await Expect(page.Locator(".lib-actions [role=alert]")).ToContainTextAsync("has changed");
+        await LiveChecks.RefusedDialogAsync(page, "has changed");
         await page.ReloadAsync();
         await Expect(page.Locator(".lib-content")).ToContainTextAsync("By priority.");
         await page.Locator("[data-remove]").ClickAsync();

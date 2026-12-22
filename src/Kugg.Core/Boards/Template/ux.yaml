@@ -109,6 +109,10 @@ spec:
       measurement: { result: neutral, delivery: declined }
       when: The request is out of scope, duplicated or exclusively for a service with no human interface.
       to: rejected
+      approval:
+        mode: always
+        question: The agent suggests rejecting this job. Answer to have it looked at again, or archive it.
+        onRework: intake
     - outcome: ACCEPT
       measurement: { result: neutral }
       when: The owner wants a new or revised human interaction. ASK if the intended surface is unclear.

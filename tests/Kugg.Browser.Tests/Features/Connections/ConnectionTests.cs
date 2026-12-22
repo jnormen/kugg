@@ -288,8 +288,10 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await Expect(root.Locator("[data-receive]")).ToHaveCountAsync(0);
         var delete = root.Locator("[data-delete-trigger]");
         await delete.ClickAsync();
-        await LiveChecks.ConfirmDialogAsync(page);
-        await Expect(root.Locator("[role=alert]")).ToContainTextAsync("draft");
+        var refusal = page.GetByRole(AriaRole.Alertdialog);
+        await refusal.Locator("[value=yes]").ClickAsync();
+        await Expect(refusal.Locator("[role=alert]")).ToContainTextAsync("draft");
+        await refusal.Locator("[value=no]").ClickAsync();
         await root.Locator(".cx-row").ClickAsync();
         async Task Publish()
         {
@@ -301,8 +303,7 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await Publish();
         await page.Locator("[data-monitor=connections]").ClickAsync();
         await root.Locator("[data-disconnect]").ClickAsync();
-        await LiveChecks.ConfirmDialogAsync(page);
-        await Expect(root.Locator("[role=alert]")).ToContainTextAsync("triggers");
+        await LiveChecks.RefusedDialogAsync(page, "triggers");
         await page.Locator("[data-monitor=triggers]").ClickAsync();
         await Expect(page.Locator("[data-cx-add]")).ToHaveCountAsync(0);
         await Expect(root.Locator(".cx-row")).ToContainTextAsync("Published");
@@ -332,8 +333,10 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await triggers.ClickAsync();
         await Expect(root.Locator(".cx-row")).ToContainTextAsync("Removed in draft");
         await delete.ClickAsync();
-        await LiveChecks.ConfirmDialogAsync(page);
-        await Expect(root.Locator("[role=alert]")).ToContainTextAsync("draft");
+        var confirmation = page.GetByRole(AriaRole.Alertdialog);
+        await confirmation.Locator("[value=yes]").ClickAsync();
+        await Expect(confirmation.Locator("[role=alert]")).ToContainTextAsync("draft");
+        await confirmation.Locator("[value=no]").ClickAsync();
         await root.Locator(".cx-row").ClickAsync();
         await Publish();
         await triggers.ClickAsync();

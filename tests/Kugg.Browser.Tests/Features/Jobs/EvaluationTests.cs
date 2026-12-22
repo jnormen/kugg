@@ -104,8 +104,7 @@ public sealed class EvaluationTests(BrowserFixture browser)
     public async Task EvaluateFinishedJobAndVisitFromDrawerAndInsights()
     {
         await using var ws = await WorkflowWorkspace.CreateAsync();
-        var job = await ws.RunAsync(ws.Source.Id, "Reject duplicate");
-        Assert.Equal("rejected", job.Stage);
+        var job = await ws.RejectAsync(ws.Source.Id);
         await using var context = await browser.NewContextAsync(390);
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-jobs");
@@ -177,9 +176,9 @@ public sealed class EvaluationTests(BrowserFixture browser)
         await Expect(page.Locator(".eval-bar").Last).ToContainTextAsync(job.Steps[0].Skills[0]);
         await page.Locator("[data-evaluate]:not([data-evaluate=''])").ClickAsync();
         await dialog.Locator("[data-delete-eval]").ClickAsync();
-        await dialog.Locator("footer").GetByText("Cancel").ClickAsync();
+        await page.Locator("dialog.confirm[open] [value=no]").ClickAsync();
         await dialog.Locator("[data-delete-eval]").ClickAsync();
-        await dialog.GetByText("Confirm delete").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
         await Expect(dialog.Locator("[role=status]")).ToContainTextAsync("deleted");
         await dialog.Locator("[data-dismiss]").ClickAsync();
         await Expect(page.GetByText("No evaluations for this scope yet.", new() { Exact = false })).ToBeVisibleAsync();
@@ -192,7 +191,7 @@ public sealed class EvaluationTests(BrowserFixture browser)
     {
         await using var ws = await WorkflowWorkspace.CreateAsync();
         var repo = ws.Source.Id;
-        var job = (await ws.RunAsync(repo, "Reject duplicate")).Id;
+        var job = (await ws.RejectAsync(repo)).Id;
         async Task<JsonNode> Preview() => JsonNode.Parse(await ws.GetTextAsync("/api/evaluation", ("repo", repo), ("job", job)))!;
         var preview = await Preview();
         var revision = preview["revision"]!.GetValue<string>();

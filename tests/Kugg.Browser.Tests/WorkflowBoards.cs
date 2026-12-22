@@ -24,7 +24,7 @@ internal static class WorkflowBoards
               - name: Waiting
                 states: [needs-human, failed, stopped]
               - name: Finished
-                states: [done]
+                states: [done, rejected]
             """ + "\n");
         WriteSkill(folder, "reader", """
             ---
@@ -198,7 +198,7 @@ internal static class WorkflowBoards
                 steps: [./steps/read.yaml]
                 triggers: [mcp, dashboard]
               - name: Finished
-                states: [done, failed, stopped]
+                states: [done, needs-human, failed, stopped, rejected]
             """ + "\n");
         File.WriteAllText(Path.Combine(folder, "steps/read.yaml"), """
             id: read
@@ -230,7 +230,7 @@ internal static class WorkflowBoards
               - name: Waiting
                 states: [needs-human, failed, stopped]
               - name: Finished
-                states: [done]
+                states: [done, rejected]
             """ + "\n");
         File.WriteAllText(Path.Combine(folder, "steps/act.yaml"), $$"""
             id: act

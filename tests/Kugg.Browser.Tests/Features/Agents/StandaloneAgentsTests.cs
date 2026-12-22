@@ -74,7 +74,7 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await BrowserLayout.CheckAsync(page, "optimization actions");
         var last = (await start.BoundingBoxAsync())!;
         var close = (await cancel.BoundingBoxAsync())!;
-        Assert.True(close.X > last.X + last.Width + 20 || close.Y > last.Y + last.Height);
+        Assert.True(close.X + close.Width < last.X || close.Y + close.Height < last.Y || close.Y > last.Y + last.Height);
 
         var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var requests = 0;
@@ -146,7 +146,7 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await EnablePersonalScheduleAsync(page, row, machine);
         await page.SetViewportSizeAsync(390, 800);
         await row.Locator("[data-agent-action=delete]").ClickAsync();
-        await page.GetByText("Keep agent").ClickAsync();
+        await page.Locator("dialog[open] [value=no]").ClickAsync();
         await row.Locator("[data-agent-action=delete]").ClickAsync();
         await page.Locator("dialog[open] [name=confirmation]").FillAsync("AI Optimization Review");
         await LiveChecks.ConfirmDialogAsync(page);
@@ -270,7 +270,7 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await Expect(row).ToContainTextAsync("Weekly digest");
         await BrowserLayout.CheckAsync(page, "saved agent");
         await row.Locator("[data-agent-action=delete]").ClickAsync();
-        await page.GetByText("Keep agent").ClickAsync();
+        await page.Locator("dialog[open] [value=no]").ClickAsync();
         if (width > 400)
         {
             await VisibleAction(page, "edit").ClickAsync();
@@ -369,8 +369,7 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         var written = File.ReadAllText(copy);
         File.WriteAllText(copy, written + "\nOwner's rule.\n");
         await VisibleAction(page, "revert").ClickAsync();
-        await LiveChecks.ConfirmDialogAsync(page);
-        await Expect(page.Locator(".ag-dialog .ag-error")).ToContainTextAsync("edited after");
+        await LiveChecks.RefusedDialogAsync(page, "edited after");
         File.WriteAllText(copy, written);
 
         await VisibleAction(page, "revert").ClickAsync();

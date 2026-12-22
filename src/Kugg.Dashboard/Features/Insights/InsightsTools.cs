@@ -36,10 +36,14 @@ internal sealed partial class InsightsTools(BoardIndex index)
             : null;
         var cards = BoardIndex.ReadAllCards(boards, selected);
         var sources = selected == null ? boards : [selected];
+        // A job that was archived has still cost what it cost.
+        var archived = BoardIndex.Archived(boards).ToLookup(card => card.BoardId);
         var now = DateTimeOffset.UtcNow;
         var cutoff = days is { } d ? now - TimeSpan.FromDays(d) : (DateTimeOffset?)null;
 
-        var rows = sources.SelectMany(source => cards[source.Id]
+        var rows = sources.SelectMany(source => cards[source.Id].Concat(archived[source.Id])
+            // A job archived between the two reads is in both.
+            .DistinctBy(card => (card.Source.Id, card.Job.Id, card.Job.Created))
             .Where(card => cutoff == null || card.Job.Created >= cutoff.Value)
             .Select(card => MeasureCard(source, card, now))).ToList();
         var runs = rows.SelectMany(row => row.Job.Steps).ToList();

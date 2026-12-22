@@ -9,14 +9,15 @@ function locate(target) {
   const repo = data.repos.find((r) => r.id === target?.repo)
   let entry = repo?.jobs.find((j) => j.job.id === target.job)
   if (entry) return { ...entry, repo }
-  if (!repo?.workspaceId) return null
+  const archived = repo?.archived?.find(j => j.job.id === target.job)
+  if (!repo?.workspaceId) return archived ? { ...archived, repo } : null
   const origin = originOf(repo, target.job)
   for (const r of data.repos) {
     if (!r.workspaceId) continue
     entry = r.jobs.find((j) => originOf(r, j.job.id) === origin)
     if (entry) { target.repo = r.id; target.job = entry.job.id; return { ...entry, repo: r } }
   }
-  return null
+  return archived ? { ...archived, repo } : null
 }
 const GONE = '<p class="note">This card is no longer on this board: it was moved or removed. Close this view and open the card from the board.</p>'
 function findOpen() { return locate(open) }
@@ -41,10 +42,11 @@ function openDrawer(repo, job, returnFocus, file = null, tab = null, focusReply 
   $('drawer').querySelector('.close').focus()
   return refreshDrawer()
 }
-// A job link opens its owning board, including when its stage has no configured column.
-function showOnBoard(repoId, jobId) {
+// A job link opens the job's board. An archived job is on no board: it opens itself.
+function showOnBoard(repoId, jobId, link) {
   const entry = locate({ repo: repoId, job: jobId })
   if (!entry) return
+  if (entry.archived) return openDrawer(repoId, jobId, link, null, 'details')
   if (DEMO_MODE) selectedRepo = ownerId(entry.repo)
   $('board-search').value = ''
   selectedWorkspace = entry.repo.workspaceId || ''
@@ -53,7 +55,7 @@ function showOnBoard(repoId, jobId) {
   boardFocus = { repo: entry.repo.id, job: entry.job.id }
   render()
   addEventListener('hashchange', () => {
-    const card = [...document.querySelectorAll('#board .card, #unplaced .card')].find(c =>
+    const card = [...document.querySelectorAll('#board .card')].find(c =>
       c.dataset.repo === entry.repo.id && c.dataset.job === entry.job.id)
     if (!card) return
     card.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
@@ -111,14 +113,14 @@ async function refreshDrawer() {
   const [status] = cardStatus(job, live)
   const people = participants(job)
   setHtml($('d-people'), `<h4>On this card</h4>
-    <p>Status <strong>${esc(status)}</strong></p><p>Step <strong>${esc(job.workflow?.stepName || job.stage)}</strong></p>
+    <p>Status <strong>${entry.archived ? 'archived · ' : ''}${esc(status)}</strong></p><p>Step <strong>${esc(job.workflow?.stepName || job.stage)}</strong></p>
     ${job.assignment?.runnerName ? `<p>Runner <strong>${esc(job.assignment.runnerName)}</strong></p>` : ''}
     ${entry.handoffNote ? `<p>${esc(entry.handoffNote)}</p>` : ''}
     ${people.length ? '<h4>People</h4>' : ''}${people.map(([name, role]) => `<div class="d-person">${personMark(name)}<div>${esc(name)}<small>${role}</small></div></div>`).join('')}
-    <button class="btn quiet" id="d-history">View timeline</button>`)
+    <button class="btn" id="d-history">View timeline</button>`)
   const stageCls = job.stage === 'needs-human' || stopped || waitingCli || prNeedsHuman(job) ? 'warn' : job.stage === 'failed' ? 'stop' : completedCard(job) ? 'done' : ''
   const canCopyTakeover = entry.canTakeOver ?? (!job.ended && !job.recovery && (waitingCli || waitingForRunner(job) || (!live && job.stage !== 'needs-human')))
-  $('d-meta').innerHTML = [`<span class="pill ${stageCls}">${esc(job.stage === 'needs-human' ? status : prNeedsHuman(job) ? `${job.stage} · needs you` : waitingCli ? `${job.stage} · waiting for CLI` : stopped ? `${job.stage} · stopped` : job.stage)}</span>`,
+  $('d-meta').innerHTML = [entry.archived ? '<span class="pill">archived</span>' : '', `<span class="pill ${stageCls}">${esc(job.stage === 'needs-human' ? status : prNeedsHuman(job) ? `${job.stage} · needs you` : waitingCli ? `${job.stage} · waiting for CLI` : stopped ? `${job.stage} · stopped` : job.stage)}</span>`,
     peopleButton(job, true), referencePill(job), `<span class="pill">${ago(job.created, job.ended)}</span>`,
     job.branch ? `<span class="pill code quiet">${esc(job.branch)}${job.base ? ` → ${esc(job.base)}` : ''}</span>` : '', agentOf(job) ? `<span class="pill quiet">${agentOf(job)}</span>` : '',
     // The job's own buttons sit at the end of its head, the same on every tab: they act on the job,
@@ -126,7 +128,7 @@ async function refreshDrawer() {
     `<span class="d-actions">${hasChange(job) ? `<button class="rv-btn inline" data-review data-repo="${esc(repo.id)}" data-job="${esc(job.id)}">${icon('diff')}Review</button>` : ''}${
       canCopyTakeover ? FactoryRunners.cliButton(repo, job) || copyCliButton(repo.id, job.id, true, waitingCli ? 'Copy CLI command' : 'Take over in CLI') : ''}${
       waitingCli ? '' : prNeedsHuman(job) ? pullRequestLink(job.pullRequest.url) : decisionLabel(job, repo, live) ? actionButton(job, repo, live, true) : ''}${
-      Evaluations.button(entry)}${DEMO_MODE || live || job.assignment ? '' : '<button type="button" class="btn ws-remove" data-delete-card>' + buttonLabel('trash','Delete job') + '</button>'}</span>`].join('')
+      Evaluations.button(entry)}${DEMO_MODE || entry.archived || live || job.assignment ? '' : '<button type="button" class="btn danger" data-delete-card>' + buttonLabel('archive','Archive job') + '</button>'}</span>`].join('')
   const waits = answerable(job, repo, live)
   const conversationTab = document.querySelector('.d-tab[data-tab="conversation"]')
   const changesTab = document.querySelector('.d-tab[data-tab="changes"]')

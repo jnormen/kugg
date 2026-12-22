@@ -27,7 +27,6 @@
 .cx-dialog {width:min(540px,94vw);font-size:.875rem}
 .cx-dialog [hidden] {display:none!important}
 .cx-dialog .skill-row {grid-template-columns:repeat(2,minmax(0,1fr))}
-.cx-dialog footer {justify-content:flex-end}
 .cx-dialog .ag-notice {font-size:.8125rem}
 .cx-dialog a {color:var(--accent)}
 .be-card .cx-settings {white-space:pre-wrap;overflow-wrap:anywhere;font:.75rem/1.5 var(--mono);color:var(--muted)}

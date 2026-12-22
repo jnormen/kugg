@@ -60,9 +60,9 @@ const StepAgents = (() => {
       ${(target.skills || []).map((id,i) => `<div class="flex skillrow">${actionIcon('details')}
         <a class="be-skill-link" aria-label="Open skill ${esc(id)}" title="${esc(id)}" href="#view-skills?${esc(new URLSearchParams({board:editor.board.split('/')[1],skill:id,step:step.id}).toString())}">${esc(skillName(id))}</a>
         <button type="button" class="square" data-unassign="${i}" aria-label="Remove ${esc(skillName(id))}">${actionIcon('close')}</button></div>`).join('')}
-      <button type="button" class="blue addskill" data-do="pick">${actionIcon('plus')}Add skill</button>
+      <button type="button" class="btn addskill" data-do="pick">${buttonLabel('plus','Add skill')}</button>
       <div class="pick" hidden><div class="flex"><input type="search" aria-label="Search skills" placeholder="Search skills">
-        <button type="button" class="blue" data-do="close">Close</button></div><div class="results"></div></div></div>`
+        <button type="button" class="btn" data-do="close">${buttonLabel('close','Close')}</button></div><div class="results"></div></div></div>`
   }
 
   function overview(step) {
@@ -75,7 +75,7 @@ const StepAgents = (() => {
     })
     return `<section class="be-agents">${defaults(step,step)}${skills(step,step)}
       <div class="line"><div class="title"><h3>Agents ${handbookHelp('stepAgents')}</h3>
-        <button type="button" class="blue plus" data-do="add">${actionIcon('plus')}Add agent</button></div>
+        <button type="button" class="btn primary" data-do="add">${buttonLabel('plus','Add agent')}</button></div>
         <label class="run"><input type="checkbox" data-choice="parallel" ${step.execution === 'parallel' ? 'checked' : ''}>Run in parallel</label>
         ${rows.join('')}</div></section>`
   }
@@ -100,9 +100,9 @@ const StepAgents = (() => {
       <div class="line">${defaults(step,draft)}</div>${skills(step,draft)}
       ${step.skills?.length ? `<p class="sub">Shared by ${esc(step.name)} · ${step.skills.map(id=>esc(skillName(id))).join(', ')}</p>` : ''}
       <div class="controls">
-        ${origin ? `<button type="button" class="danger" data-do="remove">${actionIcon('trash')}Remove agent</button>` : ''}
-        <button type="button" data-do="cancel">Cancel</button>
-        <button type="button" class="primary" data-do="save">${origin ? 'Save changes' : 'Add agent'}</button>
+        ${origin ? `<button type="button" class="btn danger" data-do="remove">${buttonLabel('trash','Remove agent')}</button>` : ''}
+        <button type="button" class="btn" data-do="cancel">${buttonLabel('close','Cancel')}</button>
+        <button type="button" class="btn primary" data-do="save">${origin ? buttonLabel('save','Save changes') : buttonLabel('plus','Add agent')}</button>
       </div></section>`
   }
 
@@ -247,14 +247,9 @@ const StepAgents = (() => {
           return finish('save')
         }
         case 'remove':
-          find('.controls').outerHTML = `<div class="confirm"><h3>Remove ${esc(nameOf(draft))} from ${esc(step.name)}?</h3>
-            <p>The agent will no longer run in this step. Its skills stay in the library.</p>
-            <div class="controls"><button type="button" data-do="keep">Cancel</button>
-              <button type="button" class="danger" data-do="confirm">Remove agent</button></div></div>`
-          find('[data-do=keep]').focus()
-          return
-        case 'keep': return redraw('[data-do=remove]')
-        case 'confirm': return finish('remove')
+          return confirmAction({title:'Remove agent?', icon:'trash', action:'Remove agent',
+            html:`<p><b>${esc(nameOf(draft))}</b> will no longer run in ${esc(step.name)}. Its skills stay in the library.</p>`})
+            .then(sure => { if (sure && panel.isConnected) finish('remove') })
       }
     }
   }

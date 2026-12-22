@@ -22,8 +22,7 @@ const FactoryConnections = (() => {
     d.setAttribute('aria-label', title)
     d.innerHTML = `<form autocomplete="off">${dialogHeading(title, topic)}${html}
       <p class="ag-error" role="alert"></p>
-      <footer>${label ? `<button class="btn primary" type="submit">${buttonLabel('save',label)}</button>` : ''}
-        <button class="btn quiet apart" type="button" data-cancel>${buttonLabel('close','Cancel')}</button></footer></form>`
+      <footer>${cancelButton()}${label ? `<button class="btn primary" type="submit">${buttonLabel('save',label)}</button>` : ''}</footer></form>`
     const find = css => d.querySelector(css)
     const controller = new AbortController()
     d.onclose = () => { controller.abort(); d.remove() }
@@ -298,7 +297,7 @@ const FactoryConnections = (() => {
           <div class="ag-actions">
             ${catalog.canTest ? '<button class="btn primary" data-test>Test access</button>' : '<small>Test access on a local Kugg server.</small>'}
             <button class="btn" data-edit>Edit</button><button class="btn" data-yaml>YAML</button>
-            <button class="btn quiet" data-disconnect>Disconnect</button>
+            <button class="btn danger" data-disconnect>${buttonLabel('trash','Disconnect')}</button>
           </div>
           <p class="ag-caption">ID · ${esc(id)}</p><code class="lib-path">${esc(selected.path)}</code>
           <h3>Used by</h3>
@@ -314,9 +313,10 @@ const FactoryConnections = (() => {
         document.querySelector('.cx-dialog[open] [data-mode=yaml]').click()
       }
       find('[data-disconnect]').onclick = e => once(e.currentTarget, async () => {
-        if (!await confirmAction({title:'Disconnect ' + spec.name + '?', icon:'trash', yes:'Disconnect', no:'Cancel',
+        if (!await confirmAction({title:'Disconnect ' + spec.name + '?', icon:'trash', action:'Disconnect',
+          run:() => post('disconnect',{...ref(selected),name:spec.name}),
           html:`<p>Remove the connection definition from ${esc(catalog.workspace)}. The provider, project and credentials stay unchanged. Remove any linked triggers first.</p>`})) return
-        try { await post('disconnect',{...ref(selected),name:spec.name}); await refresh() } catch (e) { error(e) }
+        try { await refresh() } catch (e) { error(e) }
       })
     }
     refresh(view === 'triggers' ? new URLSearchParams(location.hash.split('?')[1]).get('id') : null)

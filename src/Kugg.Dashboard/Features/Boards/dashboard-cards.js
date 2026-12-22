@@ -139,12 +139,9 @@ function render() {
         ${purpose && open ? `<p class="board-row-purpose">${esc(purpose.length > 400 ? purpose.slice(0, 400) + '…' : purpose)}</p>` : ''}
         ${closed ? '' : `<div class="board-row-lanes">${workspaceLanes(repo).map((lane) => laneHtml(lane, mine.filter((e) => laneKey(e) === lane.key).sort(boardOrder), repo.id + '|' + lane.key)).join('')}</div>`}</section>`
     }).join('')
-  const unplaced = matches.filter(e => laneKey(e) == null).sort(boardOrder)
   const errors = visibleSources().filter(r => r.configurationError)
-  $('unplaced').hidden = !unplaced.length && !errors.length
-  const unplacedHtml=errors.map(r => `<p>${esc(r.name)} · ${esc(r.configurationError)}</p>`).join('') +
-    (unplaced.length ? '<h2>Cards outside configured columns</h2>' + unplaced.map(entry => card(entry)).join('') : '')
-  if(shown.get($('unplaced'))!==unplacedHtml){updateBoardNodes($('unplaced'),unplacedHtml);shown.set($('unplaced'),unplacedHtml)}
+  $('board-errors').hidden = !errors.length
+  setHtml($('board-errors'), errors.map(r => `<p>${esc(r.name)} · ${esc(r.configurationError)}</p>`).join(''))
   if (html !== lastBoard) { swapBoard(html, matches); lastBoard = html }
   $('board').removeAttribute('aria-busy')
   BoardControls.refresh(boardRows, matches)

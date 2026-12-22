@@ -267,6 +267,18 @@ internal sealed class WorkflowWorkspace : IAsyncDisposable
         return await SettledAsync(workspace, result.Text);
     }
 
+    /// <summary>A card whose intake suggested a rejection that the owner then let through.</summary>
+    public async Task<Card> RejectAsync(string workspace)
+    {
+        var asked = await RunAsync(workspace, "Reject duplicate");
+        Assert.Equal("needs-human", asked.Stage);
+        Assert.Equal("rejected", asked.Workflow!.Destination);
+        Assert.Equal(HttpStatusCode.Accepted, await SubmitAsync(workspace, asked));
+        var closed = await SettledAsync(workspace, asked.Id);
+        Assert.Equal("rejected", closed.Stage);
+        return closed;
+    }
+
     public Task<Card> NextStopAsync(int after = 0) =>
         WaitForAsync(async () =>
         {

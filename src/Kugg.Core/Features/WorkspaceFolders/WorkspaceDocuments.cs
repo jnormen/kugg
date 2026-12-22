@@ -189,6 +189,7 @@ internal static class WorkspaceDocuments
         {
             ConnectionRule.ValidateReferences(definition.Board.Columns, () => connections);
             TriggerDefinition.ValidateBindings(definition.Board.Columns, triggers, assigned);
+            if (!publish) definition.CheckPlaces();
         }
         foreach (var group in remaining[false].Select(d => (Source: d, Resource: d.Read(Parse))).GroupBy(d => d.Resource.Board))
         {

@@ -136,7 +136,7 @@ const Evaluations = (() => {
     dialog.querySelector('[data-dismiss]').onclick = () => dialog.close()
     const content = dialog.querySelector('[data-content]'), status = dialog.querySelector('[role=status]')
     dialog.showModal()
-    let state, busy = false
+    let state
     const drafts = new Map()
     const draw = (selected, visit = '') => {
       const {history, checks} = state
@@ -151,8 +151,8 @@ const Evaluations = (() => {
         ${followUp(state, saved, visit)}
         ${discovery(saved)}
         ${ratings(saved)}
-        <footer><button type="button" class="btn quiet" data-cancel>${buttonLabel('close',saved?'Close':'Cancel')}</button>
-        ${saved ? '<button type="button" class="btn ws-remove" data-delete-eval>'+buttonLabel('trash','Delete evaluation')+'</button>' :
+        <footer>${saved ? '<button type="button" class="btn" data-cancel>'+buttonLabel('close','Close')+'</button>' : cancelButton()}
+        ${saved ? '<button type="button" class="btn danger" data-delete-eval>'+buttonLabel('trash','Delete evaluation')+'</button>' :
           '<button class="btn primary" type="submit">'+buttonLabel('save','Save evaluation')+'</button>'}</footer>
         </fieldset></form>`
       const form = content.querySelector('form')
@@ -191,18 +191,27 @@ const Evaluations = (() => {
         }
       }
       form.querySelector('[data-cancel]').onclick = () => dialog.close()
-      form.querySelector('[data-delete-eval]')?.addEventListener('click', () => {
-        const footer = form.querySelector('footer')
-        footer.innerHTML = '<p>Delete this evaluation and its ratings permanently? The job and its reports will be kept.</p><button type="button" class="btn quiet" data-cancel>'+buttonLabel('close','Cancel')+'</button><button type="submit" class="btn ws-remove">'+buttonLabel('trash','Confirm delete')+'</button>'
-        footer.querySelector('button').onclick = () => draw(selected, visit)
-        footer.querySelector('button').focus()
+      async function store(change) { state = await request('/api/evaluation', {repo, job, revision:state.revision, ...change}) }
+      function redraw(id, message) {
+        invalidate()
+        if (monitorView === 'insights') renderMonitor(visible())
+        draw(id, visit)
+        status.textContent = message
+        content.before(status)
+        dialog.scrollTop = 0
+        content.querySelector('select').focus()
+      }
+      form.querySelector('[data-delete-eval]')?.addEventListener('click', async () => {
+        if (await confirmAction({title:'Delete evaluation?', icon:'trash', action:'Delete evaluation',
+          html:'<p>The evaluation and its ratings are deleted permanently. The job and its reports are kept.</p>',
+          run:() => store({delete:saved.id})})) redraw('', 'Evaluation deleted.')
       })
       form.onsubmit = async event => {
         event.preventDefault()
-        if (busy || (saved && !form.querySelector('[type=submit]'))) return
+        if (saved) return
         const values = new FormData(form)
         const scores = Object.fromEntries(Object.keys(criteria).map(key => [key, values.get(key) ? Number(values.get(key)) : null]))
-        if (!saved && Object.values(scores).some(v => v != null) && !values.get('reason').trim()) {
+        if (Object.values(scores).some(v => v != null) && !values.get('reason').trim()) {
           status.textContent = 'Explain your ratings before saving.'
           form.elements.reason.focus()
           return
@@ -214,29 +223,13 @@ const Evaluations = (() => {
           status.textContent = 'Cite evidence and include a regression check for any confirmed miss.'
           return
         }
-        const submit = form.querySelector('[type=submit]')
+        status.textContent = 'Saving…'
         try {
-          submit.setAttribute('aria-busy', 'true')
-          busy = true
-          form.querySelector('fieldset').disabled = true
-          status.textContent = saved ? 'Deleting…' : 'Saving…'
-          state = await request('/api/evaluation', {repo, job, revision:state.revision, ...(saved ? {delete:saved.id} :
-            {visit:visit ? Number(visit) : null, followUp, ratings:scores, expected:values.get('expected'), excluded:values.get('excluded'), candidates:values.get('candidates'), reason:values.get('reason'), improvement:values.get('improvement')})})
-          invalidate()
-          if (monitorView === 'insights') renderMonitor(visible())
-          if (!saved) drafts.delete(visit)
-          draw(saved ? '' : state.history[0].id, visit)
-          status.textContent = saved ? 'Evaluation deleted.' : 'Evaluation saved.'
-          content.before(status)
-          dialog.scrollTop = 0
-          content.querySelector('select').focus()
-        } catch (error) {
-          status.textContent = error.message
-          form.querySelector('fieldset').disabled = false
-        } finally {
-          submit.removeAttribute('aria-busy')
-          busy = false
-        }
+          await once(form.querySelector('[type=submit]'), () => store({visit:visit ? Number(visit) : null, followUp, ratings:scores,
+            expected:values.get('expected'), excluded:values.get('excluded'), candidates:values.get('candidates'), reason:values.get('reason'), improvement:values.get('improvement')}), form)
+          drafts.delete(visit)
+          redraw(state.history[0].id, 'Evaluation saved.')
+        } catch (error) { status.textContent = error.message }
       }
     }
     dialog.addEventListener('toggle', async event => {

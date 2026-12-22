@@ -24,7 +24,7 @@ spec:
   id: requests
   name: Requests
   start: classify
-  columns: [incoming, finished]
+  columns: [incoming, needs-you, finished]
 ---
 kind: Column
 board: requests
@@ -33,6 +33,13 @@ spec:
   name: Incoming
   triggers: [dashboard, mcp]
   steps: [classify]
+---
+kind: Column
+board: requests
+id: needs-you
+spec:
+  name: Needs you
+  states: [needs-human, failed, stopped, rejected]
 ---
 kind: Column
 board: requests
@@ -77,7 +84,7 @@ spec:
 <ul>
 <li><strong>Workspace</strong> appears once. Its settings sit at the top level. The order of <code>boards</code> sets the initial display order.</li>
 <li><strong>Board</strong> names its start step and ordered columns. Use the same board ID in <code>board</code>, <code>id</code> and <code>spec.id</code>. <a href="/guide/wiki/board-spec">Board fields</a></li>
-<li><strong>Column</strong> lists steps or states. A trigger belongs on a column with steps. <a href="/guide/wiki/column-spec">Column fields</a></li>
+<li><strong>Column</strong> lists steps or states. Together the columns must show <code>needs-human</code>, <code>failed</code>, <code>stopped</code> and <code>rejected</code>, so every job has a place. A trigger belongs on a column with steps. <a href="/guide/wiki/column-spec">Column fields</a></li>
 <li><strong>Step</strong> defines members and <a href="/guide/wiki/one-entry-under-routes">routes</a>. Put <code>repository</code> inside the step’s <code>spec</code>. Choose <code>none</code>, <code>optional</code> or <code>required</code> (default). <a href="/guide/wiki/steps">When Git is needed</a> · <a href="/guide/wiki/top-level-of-a-step-file">Step fields</a></li>
 <li><strong>File</strong> stores text. Use a board-relative path such as <code>task.md</code> as the ID and reference it as <code>./task.md</code>. The vertical bar preserves line breaks.</li>
 <li><strong>CardType</strong> describes the fields of a request. Match its ID to <code>spec.id</code>. <a href="/guide/wiki/write-card-titles-and-fields">Field types and writers</a></li>

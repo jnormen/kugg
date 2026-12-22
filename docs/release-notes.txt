@@ -8,3 +8,11 @@
 [changed] Jobs and Insights always show the whole workspace, whatever Boards is filtered to.
 [improved] Insights → Signals is only the live map. The job list and texts below it are gone.
 [fixed] The repository filter on Boards says All repositories when nothing is filtered, and can filter to jobs without a repository.
+[improved] The board editor refuses to delete a column or step that something still points at. It lists each place and takes you there.
+[improved] The column for jobs that wait, fail, stop or are cancelled stays until another column takes them over. Publishing and kugg lint check the same thing.
+[improved] Deleting a column that holds jobs lists them when you publish and moves them to the archive.
+[added] Jobs has Archived, where you can still read everything about jobs that left the board. Delete job is now Archive job.
+[changed] When an agent suggests rejecting a job, it waits in Needs you. Answer to have it looked at again, or archive it.
+[removed] The box Cards outside configured columns. Every job is shown in a column.
+[fixed] Cancelled jobs on Bug Factory have a column.
+[improved] Every button has the same shape and size. Dialogs name what happens, keep Cancel to the left and stay open with a spinner until the work is done.

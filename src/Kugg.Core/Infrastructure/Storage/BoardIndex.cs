@@ -21,7 +21,11 @@ internal sealed record BoardSource(RegisteredRepo Repo, string BoardKey, Workspa
 }
 
 /// <summary>A card and the board whose store holds it: the one it started on.</summary>
-internal sealed record StoredCard(BoardSource Source, BoardRuntime Store, Card Job);
+internal sealed record StoredCard(BoardSource Source, BoardRuntime Store, Card Job)
+{
+    /// <summary>The ID of the board the card is on now.</summary>
+    public string BoardId => Source.IdOf(Job.Workflow?.CurrentWorkspace ?? Source.BoardKey);
+}
 
 /// <summary>Every board this machine knows and the cards on them. The dashboard's page, its MCP
 /// tools and anything else that reads boards ask here, so they agree on which boards exist, what a
@@ -114,6 +118,31 @@ internal sealed class BoardIndex(string homeRepo, Func<IReadOnlyList<RegisteredR
             return null;
         }
     }
+
+    /// <summary>A card to read, on the board or in its archive.</summary>
+    public StoredCard? RecordedCard(BoardSource board, string reference, out string? error)
+    {
+        var card = CardOn(board, reference, out error);
+        return card != null || error != null ? card
+            : Archived(All().Where(b => b.Workspace.Id == board.Workspace.Id))
+                .FirstOrDefault(c => c.BoardId == board.Id && ReferenceOn(board, c) == reference);
+    }
+
+    private static string ReferenceOn(BoardSource board, StoredCard card) =>
+        card.Source == board ? card.Job.Id : $"{card.Job.Id}~{card.Source.BoardKey}";
+
+    /// <summary>The archived cards of these boards. An archive that cannot be read is left out, so it never
+    /// hides the live cards.</summary>
+    public static IReadOnlyList<StoredCard> Archived(IEnumerable<BoardSource> boards) =>
+        [.. boards.SelectMany(source =>
+        {
+            try
+            {
+                var store = source.Open();
+                return CardArchive.Read(store.StateDirectory).Select(job => new StoredCard(source, store, job));
+            }
+            catch (Exception e) when (IsReadError(e)) { return []; }
+        })];
 
     private static bool IsReadError(Exception error) =>
         error is JsonException or IOException or InvalidDataException or UnauthorizedAccessException;

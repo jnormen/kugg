@@ -336,6 +336,20 @@ internal sealed partial class BoardDefinition
     /// <summary>The end and waiting states a column can show and a route can lead to.</summary>
     public static readonly string[] States = ["needs-human", "failed", "stopped", "rejected", .. BoardCompatibility.Defaults.SuccessfulStates];
 
+    /// <summary>The states the engine puts a card in by itself. No route leads there, so a board that shows
+    /// none of them loses the card. A question also has a place when the board names its questionColumn.</summary>
+    private static readonly (string State, string When)[] EngineStates =
+        [("needs-human", "wait for you"), ("failed", "fail"), ("stopped", "stop"), ("rejected", "are cancelled")];
+
+    /// <summary>Refuse a board that has no column for a state every card can end up in. Checked when a board is
+    /// published or linted, so a board that is already in use keeps running.</summary>
+    internal void CheckPlaces()
+    {
+        foreach (var (state, when) in EngineStates)
+            if (!Board.Columns.Any(column => column.States.Contains(state)) && !(state == "needs-human" && Board.QuestionColumn != null))
+                throw new InvalidDataException($"No column shows jobs that {when}. Add the state '{state}' to a column.");
+    }
+
     private static readonly Regex Identifier = new(@"\A[A-Za-z][A-Za-z0-9_-]*\z");
     private static readonly Regex Model = new(@"\A[A-Za-z0-9][A-Za-z0-9._:/-]*\z");
     public static bool IsId(string value) => value != null && Identifier.IsMatch(value);

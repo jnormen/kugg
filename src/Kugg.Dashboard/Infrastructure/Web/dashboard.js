@@ -60,6 +60,8 @@ function workspaceLanes(repo) {
   return lanes
 }
 
+// The column a card is in. A card always has one: a state no column shows waits where the owner looks,
+// in the column for questions and failures, or else in the last one.
 function laneKey(entry) {
   const {job, live, repo} = entry
   const stage = working(job) && !live && !prIsWaiting(job) && !awaitingCli(job) ? 'stopped' : job.stage
@@ -71,7 +73,8 @@ function laneKey(entry) {
     if (waiting) return waiting.key
     if (stage === 'needs-human' && candidates.some(l => l.key === job.workflow?.questionColumn)) return job.workflow.questionColumn
   }
-  return (candidates.find(l => l.stages.includes(stage)) || candidates.find(l => l.stages.includes(job.stage)))?.key
+  const at = [stage, job.stage, 'needs-human', 'failed'].map(name => candidates.find(l => l.stages.includes(name))).find(Boolean)
+  return (at || candidates.at(-1))?.key
 }
 const $ = (id) => document.getElementById(id)
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -537,6 +540,7 @@ function span(millis) {
 }
 const compact = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(1)}K` : Number(n).toLocaleString()
 const allJobs = (sources=data.repos) => sources.flatMap((r) => r.jobs.map((j) => ({ ...j, repo: r })))
+const archivedJobs = sources => sources.flatMap(r => (r.archived || []).map(j => ({ ...j, repo: r })))
 const repositoryId = r => r.repositoryId || r.id
 // The first picker chooses whose boards to show: a workspace's.
 const ownerId = r => r.teamId ? 'team:' + r.teamId : repositoryId(r)

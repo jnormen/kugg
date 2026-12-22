@@ -225,16 +225,28 @@ internal sealed class BoardDraft(string repo, string key)
     public IReadOnlyList<BoardChange> Publish(string revision)
     {
         using var hold = Workspaces.Exclusive();
+        var (changes, _) = Reviewed(revision);
+        var published = Describe(changes);
+        WorkspaceDocuments.Export(WorkspaceRepos.Join(repo), key, changes);
+        File.Delete(DraftPath);
+        return published;
+    }
+
+    /// <summary>The board as <see cref="Publish"/> would leave it, once the draft passes every check.</summary>
+    public BoardDefinition Review(string revision)
+    {
+        using var hold = Workspaces.Exclusive();
+        return Reviewed(revision).Board;
+    }
+
+    private (Dictionary<string, string?> Changes, BoardDefinition Board) Reviewed(string revision)
+    {
         var stored = ReviewedDraft(revision);
         var (live, fingerprint) = ReadForEdit();
         if (stored.Base != fingerprint)
             throw new InvalidOperationException("The board's files changed after this draft was started. Discard the draft to edit the board as it is now.");
         var changes = Render(stored.Model, live);
-        Validate(changes);
-        var published = Describe(changes);
-        WorkspaceDocuments.Export(WorkspaceRepos.Join(repo), key, changes);
-        File.Delete(DraftPath);
-        return published;
+        return (changes, Validate(changes));
     }
 
     public void Discard(string revision)
@@ -351,16 +363,21 @@ internal sealed class BoardDraft(string repo, string key)
 
     private string Plain(Exception e) => e.Message.Replace(Folder + ": ", "").Replace(Folder, ".");
 
-    private void Validate(Dictionary<string, string?> changes)
+    private BoardDefinition Validate(Dictionary<string, string?> changes)
     {
         var board = BoardDefinition.LoadChanged(Folder, changes);
         if (board.Board.Id != key) throw new InvalidDataException($"Board ID must match '{key}'.");
+        board.CheckPlaces();
+        foreach (var handoff in BoardHandoffs.Into(repo, key))
+            if (!board.Steps.ContainsKey(handoff.Target))
+                throw new InvalidDataException($"The step '{handoff.StepName}' on the board {handoff.BoardName} sends jobs to '{handoff.Target}', which this board no longer has.");
         ConnectionStore? store = null;
         ConnectionStore Resources() => store ??= ConnectionStore.Read(WorkspaceRepos.WorkspaceOf(repo)
             ?? throw new InvalidDataException("A linked trigger needs a workspace."));
         ConnectionRule.ValidateReferences(board.Board.Columns, () => Resources().Items.Select(i => i.Definition));
         if (TriggerDefinition.References(board.Board.Columns).Any())
             Resources().ValidateBindings(key, board.Board.Columns);
+        return board;
     }
 
     /// <summary>The board as the editor would write it, when the draft loads. Without a draft it is the board as it is.</summary>

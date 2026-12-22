@@ -89,7 +89,7 @@ const DashboardLibrary = (() => {
     }
     const skillId = params.get('skill')
     const back = skillId && params.has('step') && initial?.workspaceId === requested
-      ? `<a class="btn quiet" href="${esc(detailUrl(initial, params.get('step')))}">${buttonLabel('left','Back to step')}</a>` : ''
+      ? `<a class="btn" href="${esc(detailUrl(initial, params.get('step')))}">${buttonLabel('left','Back to step')}</a>` : ''
     controls.innerHTML = back + (boards.length > 1 ? `<label class="repo-select">Board<select id="lib-board">${options(boards.map(b => [b.id,b.workspaceName]), board.id)}</select></label>` : '')
       + (memory ? (board ? `<button type="button" class="btn primary" data-create="${esc(board.id)}">${buttonLabel('plus','New decision')}</button>` : '')
         : `<button type="button" class="btn" data-skill-upload>${buttonLabel('upload','Upload files')}</button>
@@ -258,13 +258,13 @@ const DashboardLibrary = (() => {
     let reportRequest = 0
     async function scanBatch(entries) {
       const queue = entries.map(scanTarget)
-      if (scanner && !await confirmAction({title:'Send skills for scanning?',html:`Send all files in ${entries.length} skill folder(s) to your runner <strong>${esc(scanner.name)}</strong> for a static scan. Dependency names and versions may be sent to OSV.dev.`,yes:'Scan',no:'Cancel',icon:'check'})) return
+      if (scanner && !await confirmAction({title:'Send skills for scanning?',html:`Send all files in ${entries.length} skill folder(s) to your runner <strong>${esc(scanner.name)}</strong> for a static scan. Dependency names and versions may be sent to OSV.dev.`,action:'Send and scan',icon:'check',tone:'primary'})) return
       const controller = new AbortController()
       state.scan = controller
       let done = 0, findings = 0, incomplete = 0
       const notes = []
       activity.hidden = false
-      activity.innerHTML = '<span role="status"></span><button class="btn quiet">Cancel scan</button>'
+      activity.innerHTML = '<span role="status"></span><button class="btn">Cancel scan</button>'
       activity.querySelector('button').onclick = () => controller.abort()
       function toggle() {
         for (const button of document.querySelectorAll('.lib [data-scan],.lib [data-scan-all],.lib [data-upload],#monitor-controls [data-skill-upload]')) button.disabled = !!state.scan
@@ -291,7 +291,7 @@ const DashboardLibrary = (() => {
       const summary = (controller.signal.aborted ? 'Scan cancelled · ' : '') + `${done} of ${queue.length} processed · ${incomplete ? incomplete+' incomplete · ' : ''}${findings} finding${findings === 1 ? '' : 's'}`
       activity.innerHTML = (notes.length ? `<details ${queue.length === 1 ? 'open' : ''}><summary>${esc(summary)} · Review results</summary>
         ${notes.map(n => `<p>${esc(n)}</p>`).join('')}</details>` : `<span role="status">${esc(summary)}</span>`)
-        + '<button class="btn quiet">Dismiss</button>'
+        + '<button class="btn">Dismiss</button>'
       activity.querySelector('button').onclick = () => { activity.hidden = true }
       showReport()
     }
@@ -308,7 +308,7 @@ const DashboardLibrary = (() => {
       return `<section class="lib-check"><div><h3>Validation</h3><span>≈ ${estimatedTokens.toLocaleString()} tokens · instructions only</span></div>
         ${errors.length ? issues('Needs attention',errors) : '<p class="lib-success">No header or reference errors found.</p>'}
         ${issues('Suggestions',advice)}</section>
-        <section class="lib-check"><div><h3>Security</h3>${handbookHelp('quality')}${catalog.scanner ? `<button class="btn" data-scan ${disabled}>Scan</button><button class="btn quiet" data-scan-all title="Scan every skill in the selected source, including hidden search results" ${disabled}>Scan all (${items.length})</button>` : ''}</div>
+        <section class="lib-check"><div><h3>Security</h3>${handbookHelp('quality')}${catalog.scanner ? `<button class="btn" data-scan ${disabled}>Scan</button><button class="btn" data-scan-all title="Scan every skill in the selected source, including hidden search results" ${disabled}>Scan all (${items.length})</button>` : ''}</div>
         ${scanner?`<label>Personal runner<select data-scan-machine>${runners.map(m=>`<option value="${esc(m.id)}" ${scanner.id===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>`:''}
         <p class="metric-note">SkillSpector ${esc(catalog.scannerVersion)} · No model calls. Dependency names and versions may be sent to OSV.dev.</p>
         ${catalog.scanner ? '<div data-report role="status">Reading last scan…</div>' :
@@ -336,10 +336,10 @@ const DashboardLibrary = (() => {
         <div class="lib-content"></div>`
       const fields = pairs => `<dl>${pairs.filter(([,v]) => v).map(([k,v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`
       let content
-      const del = `<button class="btn quiet lib-delete" data-remove>${buttonLabel('trash',companion ? 'Delete file' : 'Delete ' + noun)}</button>`
+      const del = `<button class="btn danger lib-delete" data-remove>${buttonLabel('trash',companion ? 'Delete file' : 'Delete ' + noun)}</button>`
       if (tab === 'Files') {
         content = `<div class="lib-actions"><button class="btn" data-upload>${buttonLabel('upload','Upload file')}</button>${del}</div>
-          <div class="skill-files">${[mainFile,...item.files].map(name => `<button class="btn quiet" aria-pressed="${file === name}" data-file="${esc(name)}">${esc(name)}</button>`).join('')}</div>
+          <div class="skill-files">${[mainFile,...item.files].map(name => `<button class="btn tab" aria-pressed="${file === name}" data-file="${esc(name)}">${esc(name)}</button>`).join('')}</div>
           <pre class="lib-code">${esc(source)}</pre>`
       } else if (tab === 'Guide') {
         content = `<div class="md skill-guide">${markdown(source,true)}</div>`
@@ -443,8 +443,7 @@ const DashboardLibrary = (() => {
         <label class="lib-body">${memory ? 'Decision' : esc(create ? mainFile : file)}
           <textarea name="body" required spellcheck="false" rows="16"></textarea></label>
         <div role="alert"></div>
-        <footer class="lib-actions"><button type="submit" class="btn primary">${buttonLabel('save','Save '+what)}</button>
-          <button type="button" class="btn quiet apart">${buttonLabel('close','Cancel')}</button></footer></form>`
+        <footer class="lib-actions">${cancelButton()}<button type="submit" class="btn primary">${buttonLabel('save','Save '+what)}</button></footer></form>`
       pane.scrollTop = 0
       const form = find('form'), body = form.elements.body, status = find('[role=alert]')
       let suggested = template('')
@@ -503,23 +502,20 @@ const DashboardLibrary = (() => {
       const effect = memory ? 'Agents stop following this decision on their next run.'
         : companion ? 'Instructions referencing this file may stop working.' : 'This also deletes its files. Boards using it may fall back to another version or lose the skill.'
       const fallback = !memory && !companion && versions.get(item.id)[0] === item && versions.get(item.id)[1]
-      if (!await confirmAction({title:'Delete this '+what+'?',icon:'trash',yes:'Yes, delete it',no:'No, keep it',
+      if (!await confirmAction({title:'Delete this '+what+'?',icon:'trash',action:'Delete '+what,
         html:`<p>Delete <b>${esc(name)}</b> from ${esc(where)}?</p>${memory ? '' : pathLine(skillPath(item.scope,item.id,companion ? file : null))}
-          <p>${effect} This cannot be undone here.</p>${fallback ? `<p>This board will use ${esc(scopeName(fallback.scope))}.</p>` : ''}`}) || !active()) return
-      state.busy = root.inert = controls.inert = true
-      try {
-        if (memory) await post('/api/workspace/memory',{workspace:board.id,name:item.id,original:source,content:'',delete:true})
-        else await post('/api/skills/delete',{...target(item.scope),id:item.id,file:companion ? file : null})
-        root.inert = false
-        // Keep the ID selected so removing an override reveals the active version.
-        if (companion) refresh(item.id,item.scope,mainFile,'Deleted ' + file)
-        else if (memory) refresh(null,null,null,'Deleted ' + name)
-        else refresh(item.id,null,null,scopes[item.scope] + ' version of ' + name + ' deleted')
-      } catch (error) {
-        state.busy = root.inert = controls.inert = false
-        find('.lib-actions [role=alert]')?.remove()
-        find('[data-remove]').insertAdjacentHTML('beforebegin',`<p role="alert">${esc(error.message)}</p>`)
-      }
+          <p>${effect} This cannot be undone here.</p>${fallback ? `<p>This board will use ${esc(scopeName(fallback.scope))}.</p>` : ''}`,
+        run: async () => {
+          state.busy = true
+          try {
+            if (memory) await post('/api/workspace/memory',{workspace:board.id,name:item.id,original:source,content:'',delete:true})
+            else await post('/api/skills/delete',{...target(item.scope),id:item.id,file:companion ? file : null})
+          } finally { state.busy = false }
+        }}) || !active()) return
+      // Keep the ID selected so removing an override reveals the active version.
+      if (companion) refresh(item.id,item.scope,mainFile,'Deleted ' + file)
+      else if (memory) refresh(null,null,null,'Deleted ' + name)
+      else refresh(item.id,null,null,scopes[item.scope] + ' version of ' + name + ' deleted')
     }
     function upload(item) {
       const dialog = document.createElement('dialog')
@@ -531,8 +527,7 @@ const DashboardLibrary = (() => {
         <p class="metric-note">${item ? 'Upload SKILL.md or companion files.' : 'Each Markdown file becomes a skill in this folder.'} Matching files will be replaced.</p>
         <p class="metric-note">${scanner ? 'After uploading, choose Scan in Quality to send files to your runner.' : catalog.scanner ? 'Uploads are scanned without model calls. Package names and versions may be sent to OSV.dev.' : 'Security scanner unavailable. See Quality for setup.'}</p>
         <label>Files<input type="file" name="files" multiple required accept="${item ? '.md,.txt,.json,.yaml,.yml,.sh,.ps1,.cs,.ts,.js,.py' : '.md'}"></label>
-        <p role="alert"></p><footer><button type="submit" class="btn primary">${buttonLabel('upload','Upload')}</button>
-        <button type="button" class="btn quiet apart">${buttonLabel('close','Cancel')}</button></footer></form>`
+        <p role="alert"></p><footer>${cancelButton()}<button type="submit" class="btn primary">${buttonLabel('upload','Upload')}</button></footer></form>`
       const form = dialog.querySelector('form')
       bindFolder(form)
       function previewUpload() {

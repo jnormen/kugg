@@ -62,11 +62,12 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
             .Select(card => card.Job).Where(job => job.IsWorking).Select(job => job.Owner).OfType<JobOwner>()
             .Where(owner => owner.Pid != Environment.ProcessId && owner.Machine.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
             .Distinct().Where(owner => owner.IsAlive())]);
-        var repos = sources.Select(source => DescribeBoard(source, cards[source.Id], errors.GetValueOrDefault(source.Id)));
+        var archived = BoardIndex.Archived(sources).ToLookup(card => card.BoardId);
+        var repos = sources.Select(source => DescribeBoard(source, cards[source.Id], archived[source.Id], errors.GetValueOrDefault(source.Id)));
         return Json(new { Now = DateTimeOffset.Now, Repos = repos, Workspaces = true, Runners = runners });
     }
 
-    private object DescribeBoard(BoardSource source, IEnumerable<StoredCard> cards, string? readError)
+    private object DescribeBoard(BoardSource source, IEnumerable<StoredCard> cards, IEnumerable<StoredCard> archived, string? readError)
     {
         var repo = source.Repo;
         var definition = BoardIndex.Definition(source, out var definitionError);
@@ -106,10 +107,11 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
             config.StallWarningSeconds,
             StallTimeoutMinutes = (int)config.StallTimeout.TotalMinutes,
             Jobs = cards.Select(card => DescribeCard(source, card)),
+            Archived = archived.Select(card => DescribeCard(source, card, archived: true)),
         };
     }
 
-    private object DescribeCard(BoardSource board, StoredCard card)
+    private object DescribeCard(BoardSource board, StoredCard card, bool archived = false)
     {
         var job = card.Job;
         var files = JobFiles(card.Store, job.Id);
@@ -117,7 +119,7 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
         var live = job.Owner?.IsAlive() == true;
         if (runners && job is { AwaitingRepositoryAt: not null, Stage: Stage.NeedsHuman })
             job.Note = CardRepository.RunnerRepositoryQuestion;
-        var actions = CardAction.Available(job, live);
+        var actions = archived ? [] : CardAction.Available(job, live);
         if (context.Index.VisibilityConfigured)
         {
             // The browser needs presence, never the credentials of a running step.
@@ -129,7 +131,7 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
             if (job.Recovery is { } point) job.Recovery = point with { KeyId = "enabled" };
         }
         return new { Job = job, Live = live, Files = files, Actions = actions, PullRequests = PullRequestInsight.Read([job]),
-            CanTakeOver = CardHandoff.CanTakeOver(job, live), HandoffNote = CardHandoff.Note(job, live),
+            Archived = archived, CanTakeOver = !archived && CardHandoff.CanTakeOver(job, live), HandoffNote = CardHandoff.Note(job, live),
             Quality = QualityMetrics.Measure(job) };
     }
 

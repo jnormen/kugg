@@ -83,9 +83,10 @@ public sealed class StepAgentTests(BrowserFixture browser)
         await Expect(agents.Last).ToContainTextAsync("Uses step defaults");
         await agents.Last.ClickAsync();
         await Button("Remove agent").ClickAsync();
-        await Button("Cancel").ClickAsync();
+        await page.Locator("dialog[open] [value=no]").ClickAsync();
+        await Expect(Field("Agent name")).ToHaveValueAsync("Interface reviewer");
         await Button("Remove agent").ClickAsync();
-        await Button("Remove agent").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
         await Expect(agents).ToHaveCountAsync(5);
         await Expect(sut).Not.ToContainTextAsync("Discard me");
     }

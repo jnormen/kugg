@@ -186,10 +186,27 @@ public sealed class CardReadTests : IDisposable
             var report = new InsightsTools(_index).GetInsights();
             Assert.Equal(1, report.Scope.CardCount);
             Assert.Equal(0.25m, report.Cost.TotalUsd);
-            Assert.Equal(2, storage.Opens);
+            Assert.True(storage.Opens >= 2, "Both stores were read.");
             Assert.Equal(returning ? null : _destination.BoardKey, store.Find("001")!.Progress.CurrentWorkspace);
         }
         finally { BoardStorage.Shared = previous; }
+    }
+
+    [Fact]
+    public void GetInsights_StillCountsAJob_When_ItWasArchived()
+    {
+        // Arrange
+        Add(_origin, _origin);
+        var sut = new InsightsTools(_index);
+        CardArchive.Add(_origin.Open(), "001", "Archived.", _ => { });
+
+        // Act
+        var report = sut.GetInsights();
+
+        // Assert
+        Assert.Empty(_origin.Open().Board.Read().Jobs);
+        Assert.Equal(1, report.Scope.CardCount);
+        Assert.Equal(0.25m, report.Cost.TotalUsd);
     }
 
     // Move the persisted card after its origin has been read, just before the second store opens.

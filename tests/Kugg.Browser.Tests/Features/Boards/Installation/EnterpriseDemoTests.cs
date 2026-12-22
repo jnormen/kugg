@@ -197,7 +197,8 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await Expect(page.Locator("#composer select[name=board] option")).ToHaveCountAsync(1);
         await Expect(page.Locator("#composer select[name=board]")).ToHaveValueAsync(ws.Source.Id);
         var card = await ws.RunAsync(ws.Source.Id, "Duplicate greeting");
-        Assert.Equal("rejected", card.Stage);
+        Assert.Equal("needs-human", card.Stage);
+        Assert.Equal("rejected", card.Workflow!.Destination);
         Assert.Single(card.BoardVersions);
         Assert.DoesNotContain(card.Steps, s => s.Step == "dispatcher");
     }
@@ -308,7 +309,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await remove.ClickAsync();
         await form.GetByRole(AriaRole.Textbox).FillAsync("pilot");
         await Expect(form.GetByRole(AriaRole.Button, new() { Name = "Delete workspace" })).ToBeDisabledAsync();
-        await form.GetByText("Keep workspace").ClickAsync();
+        await form.Locator("[value=no]").ClickAsync();
         await remove.ClickAsync();
         await form.GetByRole(AriaRole.Textbox).FillAsync("Pilot");
         await form.GetByRole(AriaRole.Button, new() { Name = "Delete workspace" }).ClickAsync();

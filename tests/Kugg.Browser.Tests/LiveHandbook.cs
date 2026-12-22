@@ -199,7 +199,7 @@ internal sealed partial class LiveChecks
         await Find("dialog[open]").GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
         await Click("[data-monitor=workspaces]");
         await sandbox.Locator("[data-ws-delete]").ClickAsync();
-        await Find("dialog[open]").GetByText("Keep workspace").ClickAsync();
+        await Find("dialog[open]").Locator("[value=no]").ClickAsync();
         await Expect(sandbox).ToBeVisibleAsync();
         await sandbox.Locator("[data-ws-delete]").ClickAsync();
         await Find("dialog[open] [name=confirmation]").FillAsync("Local sandbox");

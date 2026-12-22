@@ -24,10 +24,10 @@ public sealed class HarnessesTests(BrowserFixture browser)
 
         // Act
         await sut.Locator(".hn-card[data-harness=codex] [data-hn-remove]").ClickAsync();
-        await page.Locator("dialog.hn-dialog").GetByRole(Microsoft.Playwright.AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+        await page.Locator("dialog.confirm").GetByRole(Microsoft.Playwright.AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
         var afterCancel = await sut.Locator(".hn-card").CountAsync();
         await sut.Locator(".hn-card[data-harness=codex] [data-hn-remove]").ClickAsync();
-        await page.Locator("dialog.hn-dialog").GetByRole(Microsoft.Playwright.AriaRole.Button, new() { Name = "Remove" }).ClickAsync();
+        await page.Locator("dialog.confirm").GetByRole(Microsoft.Playwright.AriaRole.Button, new() { Name = "Remove" }).ClickAsync();
         await Expect(sut.Locator(".hn-card")).ToHaveCountAsync(2);
         await page.ReloadAsync();
         var available = sut.Locator(".hn-available li[data-harness=codex]");
@@ -66,7 +66,7 @@ public sealed class HarnessesTests(BrowserFixture browser)
         // Act
         await page.GotoAsync(ws.Url + "/?board=" + Uri.EscapeDataString(board) + "#view-harnesses");
         await page.Locator(".hn-card[data-harness=codex] [data-hn-remove]").ClickAsync();
-        var dialog = page.Locator("dialog.hn-dialog");
+        var dialog = page.Locator("dialog.confirm");
         await Expect(dialog.Locator("[data-hn-pins] li")).ToHaveCountAsync(1);
         var listed = await dialog.Locator("[data-hn-pins]").TextContentAsync();
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Remove" }).ClickAsync();

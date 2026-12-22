@@ -73,9 +73,9 @@ public sealed class RepositoryQuestionTests(BrowserFixture browser)
             await page.GotoAsync(workspace.Url + "/?workspace=" + board.Split('/')[0] + "#view-workspaces");
             var remove = page.Locator("[data-repo-remove][data-identity='example.org/team/project']");
             await remove.ClickAsync();
-            await page.GetByRole(AriaRole.Button, new() { Name = "No, keep it" }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true }).ClickAsync();
             await remove.ClickAsync();
-            await page.GetByRole(AriaRole.Button, new() { Name = "Yes, remove it" }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Remove repository" }).ClickAsync();
             await Expect(remove).ToHaveCountAsync(0);
             var rejected = await workspace.PostAsync("/api/workspace/run", new
             {

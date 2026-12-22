@@ -48,6 +48,10 @@ spec:
       measurement: { result: neutral, delivery: declined }
       when: The request is a duplicate, outside this repository or explicitly out of scope.
       to: rejected
+      approval:
+        mode: always
+        question: The agent suggests rejecting this job. Answer to have it looked at again, or archive it.
+        onRework: intake
     - outcome: DIRECT_BUILD
       measurement: { result: neutral }
       when: A reversible low-risk non-visual task or story already specifies every criterion and check. Record them in spec.md. This includes decided wording changes.

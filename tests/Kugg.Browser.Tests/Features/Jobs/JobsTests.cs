@@ -261,7 +261,7 @@ public sealed class JobsTests(BrowserFixture browser)
     }
 
     [Fact]
-    public async Task SelectingJobWithRetiredStageFocusesItsCardInTheOwningWorkspace()
+    public async Task SelectingJobWithRetiredStageFocusesItsCardInAColumnOfTheOwningWorkspace()
     {
         await using var context = await browser.NewContextAsync();
         var page = await OpenJobsAsync(context);
@@ -285,7 +285,7 @@ public sealed class JobsTests(BrowserFixture browser)
         await Expect(page).ToHaveURLAsync(new Regex("#view-boards$"));
         await Expect(page.Locator("#repo")).ToHaveValueAsync("team:local");
         await Expect(page.Locator("#workspace")).ToHaveValueAsync("shared");
-        await Expect(page.Locator($"#unplaced .card.lit[data-repo='local/shared'][data-job='{jobId}'] .open-btn")).ToBeFocusedAsync();
+        await Expect(page.Locator($"#board .lane .card.lit[data-repo='local/shared'][data-job='{jobId}'] .open-btn")).ToBeFocusedAsync();
         await Expect(page.Locator("body.open #drawer")).ToHaveCountAsync(0);
     }
 

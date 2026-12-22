@@ -188,7 +188,7 @@ const FactoryTriggers = (() => {
         <div class="ag-actions">
           ${catalog.canTest ? '<button class="btn primary" data-preview>Preview matches</button>' : '<small>Preview on a local Kugg server.</small>'}
           <button class="btn" data-edit>Edit</button><button class="btn" data-yaml>YAML</button>
-          <button class="btn quiet ws-remove" data-delete-trigger>${buttonLabel('trash','Delete')}</button>
+          <button class="btn danger" data-delete-trigger>${buttonLabel('trash','Delete')}</button>
         </div>
         <dl class="cx-facts">${fields.map(([label,value]) => `<dt>${label}</dt><dd>${esc(value)}</dd>`).join('')}</dl>
         <h3>Used by</h3>${rows(linked) || '<p class="ag-caption">No column linked.</p><button class="btn" data-link-column>Link to column</button>'}
@@ -199,9 +199,10 @@ const FactoryTriggers = (() => {
     find('[data-edit]').onclick = () => editTrigger(catalog,selected,refresh)
     find('[data-yaml]').onclick = () => editTrigger(catalog,selected,refresh,{code:true})
     find('[data-delete-trigger]').onclick = e => once(e.currentTarget, async () => {
-      if (!await confirmAction({title:'Delete ' + spec.name + '?',icon:'trash',yes:'Delete trigger',no:'Cancel',
+      if (!await confirmAction({title:'Delete ' + spec.name + '?',icon:'trash',action:'Delete trigger',
+        run:() => post('trigger-delete',{...ref(selected),name:spec.name}),
         html:`<p>Delete this trigger from ${esc(catalog.workspace)}. Its connection and external items stay unchanged. Remove all links from published boards and drafts first.</p>`})) return
-      try { await post('trigger-delete',{...ref(selected),name:spec.name}); await refresh() } catch (e) { error(e) }
+      try { await refresh() } catch (e) { error(e) }
     })
   }
 
@@ -262,7 +263,7 @@ const FactoryTriggers = (() => {
         if (owner) {
           box.checked = !checked
           const ok = await confirmAction({title:(checked ? 'Move ' : 'Remove ') + entry.name + '?',
-            icon:checked ? 'save' : 'trash',yes:checked ? 'Move trigger' : 'Remove trigger',no:'Cancel',
+            icon:checked ? 'save' : 'trash',tone:checked ? 'primary' : 'danger',action:checked ? 'Move trigger' : 'Remove trigger',
             html:`<p>${checked ? 'Move from ' + esc(owner.name) + ' to ' + esc(column.name) : 'Remove this link from ' + esc(column.name)} in the draft. Publish to apply the change. The trigger and existing jobs stay unchanged.</p>`})
           if (!ok || !current()) return
           owner.triggers = owner.triggers.filter(t => !matches(entry,t))

@@ -50,7 +50,7 @@ const FactoryAgents = (() => {
   function showError(err) {
     const host=document.querySelector('.ag-dialog[open] .ag-error') || $('agents-error')
     if(host) host.textContent=err.message
-    else modal('Agents',`<p>${esc(err.message)}</p><form method="dialog"><button class="btn">Close</button></form>`)
+    else modal('Agents',`<p>${esc(err.message)}</p><form method="dialog"><footer><button class="btn">${buttonLabel('close','Close')}</button></footer></form>`)
   }
   function leave() { clearTimeout(timer); epoch++; snapshot=previous=null }
   function render() {
@@ -126,7 +126,7 @@ const FactoryAgents = (() => {
       ${a.runs.some(r=>r.proposal==='pending')?'<small class="ag-waiting">Suggestion to review</small>':''}</div>
       <div>${a.stale?'<span class="ag-error">Review changes to resume</span>':a.next?'Next · '+time(a.next):s.schedule?'Paused':'Manual'}
       <small>${s.schedule?esc(s.schedule.cron+' · '+s.schedule.timeZone):'No schedule'}</small></div>
-      <div class="ag-actions">${last?button('history','History'):''}${active(a)?button('stop','Stop','danger'):button('edit','Edit')+button('run','Run now','primary')+button('delete','Delete','ws-remove')}</div></article>`
+      <div class="ag-actions">${last?button('history','History'):''}${active(a)?button('stop','Stop','danger'):button('edit','Edit')+button('run','Run now','primary')+button('delete','Delete','danger')}</div></article>`
   }
   function machineLabel(id) {
     return id ? snapshot.personal?.find(m=>m.id===id)?.name || 'Saved machine · '+id.slice(0,6) : 'Automatic selection'
@@ -145,12 +145,12 @@ const FactoryAgents = (() => {
     const rows=await post('versions')
     const d=modal('Skill versions',rows.map(v=>`<details><summary>${esc(v.skill)} · ${time(v.saved)}${v.undone?' · Undone':''}</summary>
       <pre>${esc(diff(v))}</pre>${v.undone?'':`<button class="btn" data-version="${esc(v.id)}">Undo</button>`}</details>`).join('') || '<p>No applied versions yet.</p>')
-    d.insertAdjacentHTML('beforeend','<form method="dialog"><button class="btn">Close</button></form>')
+    d.insertAdjacentHTML('beforeend','<form method="dialog"><footer><button class="btn">'+buttonLabel('close','Close')+'</button></footer></form>')
     d.onclick=e=>{
       const b=e.target.closest('[data-version]')
       if(b) once(b,async()=>{
-        if(!await confirmAction({title:'Restore previous instructions?',html:'Kugg restores this workspace copy only if it still matches the applied version.',yes:'Undo',no:'Cancel',icon:'cancel'})) return
-        await post('undo-version',{run:b.dataset.version,confirm:true})
+        if(!await confirmAction({title:'Restore previous instructions?',html:'Kugg restores this workspace copy only if it still matches the applied version.',action:'Restore instructions',icon:'rework',tone:'primary',
+          run:()=>post('undo-version',{run:b.dataset.version,confirm:true})})) return
         d.close()
         await versions()
       }).catch(showError)
@@ -169,11 +169,11 @@ const FactoryAgents = (() => {
   }
   async function decide(cmd,body,run,dialog,warning) {
     const skill='<strong>'+esc(run.proposal.skill)+'</strong>'
+    const send=()=>post(cmd,{...body,run:run.id,confirm:true})
     const sure=cmd==='apply'
-      ? await confirmAction({title:'Apply this suggestion?',html:`Kugg writes the proposed instructions to this workspace’s own copy of ${skill}. New jobs in this workspace use them. The skill’s header, global skills and other workspaces stay as they are. You can undo this from the run history.${warning?'<p class="ag-error">'+esc(warning)+'</p>':''}`,yes:'Apply',no:'Cancel',icon:'save',tone:'primary'})
-      : await confirmAction({title:'Undo this suggestion?',html:`The workspace’s ${skill} goes back to what it was before the suggestion was applied. The suggestion stays in the history.`,yes:'Undo',no:'Keep it',icon:'cancel'})
+      ? await confirmAction({title:'Apply this suggestion?',html:`Kugg writes the proposed instructions to this workspace’s own copy of ${skill}. New jobs in this workspace use them. The skill’s header, global skills and other workspaces stay as they are. You can undo this from the run history.${warning?'<p class="ag-error">'+esc(warning)+'</p>':''}`,action:'Apply suggestion',icon:'save',tone:'primary',run:send})
+      : await confirmAction({title:'Undo this suggestion?',html:`The workspace’s ${skill} goes back to what it was before the suggestion was applied. The suggestion stays in the history.`,action:'Undo suggestion',icon:'rework',run:send})
     if(!sure) return
-    await post(cmd,{...body,run:run.id,confirm:true})
     // The close event is queued: take the old history out now, so two never show at once.
     dialog.close()
     dialog.remove()
@@ -186,8 +186,7 @@ const FactoryAgents = (() => {
       path:'/api/agents/delete',body:{workspace:activeWorkspace,id,revision}})
   }
   async function install() {
-    if(!await confirmAction({title:'Install SkillOpt?',html:'Kugg creates a separate Python environment on this server and downloads SkillOpt and its dependencies from PyPI. No sessions are read during installation.',yes:'Install',no:'Cancel',icon:'save',tone:'primary'})) return false
-    await post('install',{confirm:true})
+    if(!await confirmAction({title:'Install SkillOpt?',html:'Kugg creates a separate Python environment on this server and downloads SkillOpt and its dependencies from PyPI. No sessions are read during installation.',action:'Install SkillOpt',icon:'download',tone:'primary',run:()=>post('install',{confirm:true})})) return false
     if(monitorView==='agents') refresh()
     return true
   }
@@ -236,13 +235,13 @@ const FactoryAgents = (() => {
       return
     }
     if(cmd==='stop') {
-      if(await confirmAction({title:'Stop '+a.spec.name+'?',html:'This cancels the current run. The schedule stays unchanged.',yes:'Stop',no:'Cancel',icon:'stop'}))
-        await post('stop',{...body,run:a.runs[0].id})
+      await confirmAction({title:'Stop '+a.spec.name+'?',html:'This cancels the current run. The schedule stays unchanged.',action:'Stop run',icon:'stop',
+        run:()=>post('stop',{...body,run:a.runs[0].id})})
     }
     if(cmd==='run') {
       const machine=confirmMachine(a.spec.execution==='personal'?await get(a.spec.task==='skillopt'):snapshot,a.spec)
-      if(await confirmAction({title:'Run '+a.spec.name+'?',html:risk(a.spec,machine),yes:'Run now',no:'Cancel',icon:'resume',tone:'primary'}))
-        await post('run',{...body,confirm:true,expectedRunner:machine?.id})
+      await confirmAction({title:'Run '+a.spec.name+'?',html:risk(a.spec,machine),action:'Run now',icon:'resume',tone:'primary',
+        run:()=>post('run',{...body,confirm:true,expectedRunner:machine?.id})})
     }
     await refresh()
   }
@@ -260,7 +259,7 @@ const FactoryAgents = (() => {
         <label>Prompt<textarea name="prompt" readonly rows="3" class="ag-prompt"></textarea></label>
         <p class="ag-note">${optimizationNotice} Choose Run or schedule to use optional SkillOpt sessions instead.</p>
         ${data.skillOpt.installed?'':'<p class="ag-note">SkillOpt is not installed on this server yet.</p>'}
-        <footer><button type="button" class="btn primary" data-agent-action="copy" data-label="Copy prompt">${buttonLabel('copy','Copy prompt')}</button>${data.skillOpt.installed?'':button('install','Install SkillOpt')}${button('schedule','Run or schedule…')+button('close','Close')}</footer>`, 'optimize')
+        <footer>${button('close','Close')}${data.skillOpt.installed?'':button('install','Install SkillOpt')}${button('schedule','Run or schedule…')}<button type="button" class="btn primary" data-agent-action="copy" data-label="Copy prompt">${buttonLabel('copy','Copy prompt')}</button></footer>`, 'optimize')
       d.querySelector('[data-review]')?.addEventListener('click',()=>d.close())
       const q=key=>d.querySelector('[name='+key+']')
       const write=()=>{q('prompt').value=`/factory optimize the skill ${q('skill').value} in workspace ${activeWorkspace}`}
@@ -330,8 +329,7 @@ const FactoryAgents = (() => {
       <label data-yaml hidden>agent.yaml<textarea name="yaml" rows="13" spellcheck="false"></textarea></label>
       ${skill?'':`<label>AGENT.md<textarea name="markdown" required rows="6" placeholder="Describe the task, constraints and expected report.">${esc(item?.markdown)}</textarea></label>`}
       ${skill&&data.local&&!data.skillOpt.installed?'<div class="ag-actions" data-local-install>'+button('install','Install SkillOpt')+'<span>Requires Python 3.10+ on this server</span></div>':''}
-      <footer>${button('save','Save agent','primary')+(skill?button('start','Save & run'):'')+button('close','Cancel','quiet apart')}</footer>
-      ${item?'<div class="ag-remove">'+button('delete','Delete','quiet ws-remove')+'</div>':''}
+      <footer>${item?button('delete','Delete agent','danger'):''}${button('close','Cancel')+(skill?button('start','Save & run'):'')+button('save','Save agent','primary')}</footer>
     </form>`, skill ? 'optimize' : 'agents')
     const f=d.querySelector('form'), field=k=>f.elements.namedItem(k), q=k=>f.querySelector('[data-'+k+']')
     f.onsubmit=e=>e.preventDefault()
@@ -454,7 +452,7 @@ const FactoryAgents = (() => {
       else if(changed) { e.preventDefault(); close() }
     }
     async function close() {
-      if(!changed || await confirmAction({title:'Discard edits?',html:'The saved agent will stay unchanged.',yes:'Discard',no:'Keep editing',icon:'trash'})) d.close()
+      if(!changed || await confirmAction({title:'Discard edits?',html:'The saved agent will stay unchanged.',action:'Discard edits',icon:'trash'})) d.close()
     }
     async function command(cmd) {
       d.querySelector('.ag-error').textContent=''
@@ -486,7 +484,7 @@ const FactoryAgents = (() => {
       if((start || enabled) && spec.task==='skillopt' && spec.execution==='local' && !data.skillOpt.installed) throw Error('Install SkillOpt before running or scheduling.')
       if((enabled||start) && !await confirmAction({title:enabled?'Enable unattended runs?':spec.task==='skillopt'?'Run SkillOpt now?':'Optimize from jobs?',
           html:risk(spec,machine)+(enabled?' <p>Next · '+time(result.next)+' (your time) · '+esc(spec.schedule.timeZone)+' schedule'+(start?' plus one run now':'')+'.</p>':''),
-          yes:start?'Save & run':'Enable schedule',no:'Cancel',icon:'save',tone:'primary'})) return
+          action:start?'Save & run':'Enable schedule',icon:start?'resume':'clock',tone:'primary'})) return
       const confirmed={id,confirm:true,skillScope:target?.scope,expectedRunner:machine?.id}
       const saved=await post('save',{...body,...confirmed,revision:item?.revision})
       // A failed launch still leaves a saved agent. Return to its row to retry the run.

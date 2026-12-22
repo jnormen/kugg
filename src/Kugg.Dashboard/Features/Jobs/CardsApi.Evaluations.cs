@@ -56,7 +56,8 @@ internal sealed partial class CardsApi
             var errors = new Dictionary<string, string>();
             var cards = BoardIndex.CardsByBoard(boards, errors);
             if (errors.Count != 0) return Text(409, "Could not read all boards. Refresh and try again.");
-            return Json(boards.SelectMany(board => cards[board.Id].Where(c => Completion(c.Job) != null)
+            var archived = BoardIndex.Archived(boards).ToLookup(card => card.BoardId);
+            return Json(boards.SelectMany(board => cards[board.Id].Concat(archived[board.Id]).Where(c => Completion(c.Job) != null)
                 .SelectMany(c => Summaries(board, c))));
         }
         catch (Exception e) when (EvaluationError(e)) { return Text(409, "Could not read evaluation history."); }
@@ -95,7 +96,7 @@ internal sealed partial class CardsApi
         try
         {
             if (context.FindBoard(repo) is not { } board || string.IsNullOrWhiteSpace(job)) return Text(404, "Unknown board or card.");
-            var card = context.Index.CardOn(board, job, out var error);
+            var card = context.Index.RecordedCard(board, job, out var error);
             if (error != null) return Text(409, "Could not read the board.");
             if (card == null) return Text(404, "Unknown card.");
             var current = card.Job;

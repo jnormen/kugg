@@ -70,6 +70,7 @@ const ACTION_ICON = {
   details: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   save: '<path d="m5 12 5 5 9-10"/>',
+  archive: '<path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6"/><path d="m6 7 1 13h10l1-13M9 7V4h6v3"/>',
   retry: '<path d="M20 11a8 8 0 1 0-2 6"/><path d="M20 4v7h-7"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',

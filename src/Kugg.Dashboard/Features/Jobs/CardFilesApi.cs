@@ -26,7 +26,7 @@ internal sealed partial class CardFilesApi(DashboardContext context)
     {
         var board = context.FindBoard(repoId);
         if (board == null || string.IsNullOrWhiteSpace(jobId)) return Text(404, "Unknown board or card.");
-        var card = context.Index.CardOn(board, jobId, out var error);
+        var card = context.Index.RecordedCard(board, jobId, out var error);
         if (error != null) return Text(500, error);
         return card == null ? Text(404, "Unknown card.") : Json(InsightsTools.Learning(card.Job, DateTimeOffset.UtcNow));
     }
@@ -39,7 +39,7 @@ internal sealed partial class CardFilesApi(DashboardContext context)
         var board = context.FindBoard(repoId);
         if (board == null || string.IsNullOrEmpty(jobId) || file == null || !PreviewName().IsMatch(file))
             return Text(404, "Unknown preview.");
-        var card = context.Index.CardOn(board, jobId, out var error);
+        var card = context.Index.RecordedCard(board, jobId, out var error);
         if (error != null) return Text(500, error);
         if (card == null) return Text(404, "Unknown card.");
         var path = ConfinedFile.Resolve(card.Store.JobsDirectory, $"{card.Job.Id}/previews/{file}");
@@ -63,7 +63,7 @@ internal sealed partial class CardFilesApi(DashboardContext context)
         var parts = relativePath.Split('/', 2);
         if (parts[0].Contains('~'))
         {
-            var card = context.Index.CardOn(repo, parts[0], out var error);
+            var card = context.Index.RecordedCard(repo, parts[0], out var error);
             if (error != null) return Text(500, error);
             if (card == null || parts.Length != 2) return Text(404, "Unknown card.");
             storage = card.Store;
@@ -102,7 +102,7 @@ internal sealed partial class CardFilesApi(DashboardContext context)
         var repo = context.FindBoard(repoId);
         if (repo is null || string.IsNullOrWhiteSpace(jobId))
             return Text(404, "not found");
-        var card = context.Index.CardOn(repo, jobId, out var error);
+        var card = context.Index.RecordedCard(repo, jobId, out var error);
         if (error != null) return Text(500, error);
         if (card == null) return Text(404, "Unknown card.");
         var job = card.Job;

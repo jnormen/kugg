@@ -61,7 +61,8 @@
 .lib-content .md {max-width:54ch;text-wrap:pretty;border-top:1px solid var(--line);padding-top:20px;margin-top:18px}
 .lib-content .md>:first-child {margin-top:0}
 .lib-actions {margin:18px 0 12px}
-.lib-actions .lib-delete {margin-left:auto;color:var(--stop)}
+.lib-actions .lib-delete {margin-left:auto}
+footer.lib-actions {justify-content:flex-end}
 .lib .lib-code {margin:14px 0 0;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--sunken);border-radius:8px;font:.8125rem/1.65 var(--mono)}
 .lib .skill-files .btn {max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .lib-content>h3 {font-size:.875rem;margin:22px 0 10px}

@@ -63,7 +63,7 @@ public sealed class RepolessBoardTests : IDisposable
         var repoLine = repositoryMode == StepDefinition.RepositoryRequired ? "" : $"repository: {repositoryMode}\n";
         var stepRefs = string.Join(", ", steps.Select(s => $"./steps/{s.Step}.yaml"));
         File.WriteAllText(Path.Combine(boardDir, "board.yaml"),
-            $"id: {key}\nname: {key}\nstart: {steps[0].Step}\ncolumns:\n  - name: Work\n    steps: [{stepRefs}]\n    triggers: [dashboard, mcp]\n  - name: Done\n    states: [done, failed, rejected]\n");
+            $"id: {key}\nname: {key}\nstart: {steps[0].Step}\ncolumns:\n  - name: Work\n    steps: [{stepRefs}]\n    triggers: [dashboard, mcp]\n  - name: Done\n    states: [done, needs-human, failed, stopped, rejected]\n");
         foreach (var (step, to) in steps)
         {
             File.WriteAllText(Path.Combine(boardDir, "steps", $"{step}.yaml"),

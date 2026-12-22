@@ -461,12 +461,12 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
               const old=new Date(now()-100*86400000).toISOString()
               localStorage.setItem(historyKey(),'90')
               const entry=allJobs().find(e=>e.job.ended)
-              const html=jobsPage([{...entry,job:{...entry.job,stage:'done',ended:old,title:'An old result'}}])
+              const html=jobsPage([{...entry,job:{...entry.job,stage:'done',ended:old,title:'An old result'}}], [])
               const stored=document.createElement('div')
               stored.innerHTML=html
-              if(!stored.querySelector('[data-archive]')?.textContent.includes('An old result')) return false
-              return archived({ended:old,stage:'done'},90) && !archived({ended:old,stage:'failed'},90)
-                && !archived({stage:'count',created:old},90) && !archived({ended:old,stage:'done'},0)
+              if(!stored.querySelector('[data-hidden-jobs]')?.textContent.includes('An old result')) return false
+              return outsideWindow({ended:old,stage:'done'},90) && !outsideWindow({ended:old,stage:'failed'},90)
+                && !outsideWindow({stage:'count',created:old},90) && !outsideWindow({ended:old,stage:'done'},0)
             }
             """));
     }
@@ -484,7 +484,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(row).ToBeVisibleAsync();
         await Expect(row.Locator(".ws-shortcuts a[href$='#view-workspaces']")).ToContainTextAsync("Set up",new() { Timeout=1200 });
         await Expect(row.Locator("a[href$='#view-health']")).ToHaveAttributeAsync("href","/?workspace=empty-space#view-health");
-        await Expect(row.Locator(".ws-remove")).ToBeVisibleAsync();
+        await Expect(row.Locator(".btn.danger")).ToBeVisibleAsync();
         await BrowserLayout.CheckAsync(page,"First board");
     }
 
@@ -647,7 +647,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(file).ToHaveValueAsync("./instructions.md");
         await file.SelectOptionAsync("+new");
         await remove.ClickAsync();
-        await page.GetByRole(AriaRole.Alertdialog).GetByText("Keep file").ClickAsync();
+        await page.GetByRole(AriaRole.Alertdialog).Locator("[value=no]").ClickAsync();
         await Expect(file).ToHaveValueAsync("./instructions/board-instructions.md");
         await Expect(page.Locator("#be-status")).ToContainTextAsync("Draft saved");
         var discard = page.Locator("[data-be=discard]");
@@ -677,7 +677,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
     }
 
     [Fact]
-    public async Task CardDeletionRejectsStaleConfirmationAndPreservesItsFilesAndNumber()
+    public async Task ArchivingAJobRejectsStaleConfirmationAndPreservesItsFilesAndNumber()
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();
         var id = workspace.Source.Id;
@@ -695,15 +695,19 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         var button = page.Locator("[data-delete-card]");
         await button.ClickAsync();
         var dialog = page.GetByRole(AriaRole.Alertdialog);
-        await dialog.GetByText("Keep job").ClickAsync();
+        await dialog.GetByText("Cancel", new() { Exact = true }).ClickAsync();
         await button.ClickAsync();
-        await dialog.GetByRole(AriaRole.Textbox).FillAsync(card.Id);
-        await dialog.GetByText("Delete job", new() { Exact = true }).ClickAsync();
+        await dialog.GetByText("Archive job", new() { Exact = true }).ClickAsync();
         await Expect(dialog).ToHaveCountAsync(0);
         await Expect(page.Locator("#board .card")).ToHaveCountAsync(0);
         Assert.Empty((await workspace.BoardAsync(workspace.Source.WorkspaceId)).Jobs);
         Assert.Contains(Directory.EnumerateFiles(Path.Combine(workspace.Home, "cards"), "feature.md", SearchOption.AllDirectories),
             path => File.ReadAllText(path) == "Pick pears");
+        await page.Locator("a[href$='#view-jobs']").First.ClickAsync();
+        await page.Locator("[data-jobs-archived]").ClickAsync();
+        await page.Locator(".job-row .monitor-open-job").ClickAsync();
+        await Expect(page.Locator("#drawer")).ToContainTextAsync("Pick pears");
+        await Expect(page.Locator("#drawer [data-delete-card]")).ToHaveCountAsync(0);
         var next = await workspace.StartAsync(id, "Pick pears", tool: null, model: null);
         Assert.Equal(HttpStatusCode.Accepted, next.Status);
         Assert.NotEqual(created.Text, next.Text);
@@ -762,7 +766,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await page.Locator("[data-be=delete]").ClickAsync();
         var dialog = page.GetByRole(AriaRole.Alertdialog);
         await Expect(dialog).ToContainTextAsync(name);
-        await dialog.GetByText("Keep board").ClickAsync();
+        await dialog.Locator("[value=no]").ClickAsync();
         await page.Locator("[data-monitor=workspaces]").ClickAsync();
         await page.SetViewportSizeAsync(390, 844);
         await page.Locator($"[data-delete-board='{id}']").ClickAsync();
@@ -800,7 +804,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         var remove = page.GetByRole(AriaRole.Button, new() { Name = "Delete board orchard", Exact = true });
         await remove.ClickAsync();
         var dialog = page.GetByRole(AriaRole.Alertdialog);
-        await dialog.GetByText("Keep board").ClickAsync();
+        await dialog.Locator("[value=no]").ClickAsync();
         Assert.True(Directory.Exists(folder));
         await remove.ClickAsync();
         var input = dialog.GetByRole(AriaRole.Textbox);
@@ -854,7 +858,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         Assert.Equal(HttpStatusCode.OK, rename.Status);
         await confirm.ClickAsync();
         await Expect(dialog.GetByRole(AriaRole.Alert)).ToContainTextAsync("does not match");
-        await dialog.GetByText("Keep workspace").ClickAsync();
+        await dialog.Locator("[value=no]").ClickAsync();
         await page.ReloadAsync();
         await row.Locator("[data-ws-delete]").ClickAsync();
         await input.FillAsync("Bakery");

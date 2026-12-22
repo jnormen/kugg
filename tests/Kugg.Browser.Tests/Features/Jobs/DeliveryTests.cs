@@ -133,9 +133,7 @@ public sealed class DeliveryTests(BrowserFixture browser)
         await using var workspace = await WorkflowWorkspace.CreateAsync();
         var boardId = workspace.Source.Id;
         ConfigureDeliveryBoard(workspace);
-        var rejected = await workspace.RunAsync(boardId, "Reject duplicate");
-        Assert.Equal("rejected", rejected.Stage);
-        Assert.Equal("Already up to date.", rejected.Note);
+        var rejected = await workspace.RejectAsync(boardId);
         await WaitForCleanCheckout(workspace, rejected);
 
         var fast = await workspace.RunAsync(boardId, "Direct greeting");

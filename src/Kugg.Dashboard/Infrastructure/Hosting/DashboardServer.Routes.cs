@@ -213,6 +213,7 @@ public sealed partial class DashboardServer
         editor.MapPost("/delete", async (HttpRequest request) => Result(await EditorApi.DeleteAsync(request, token)));
         editor.MapPost("/text", async (HttpRequest request) => Result(await EditorApi.TextAsync(request, token)));
         editor.MapPost("/save", async (HttpRequest request) => Result(await EditorApi.SaveAsync(request, token)));
+        editor.MapPost("/displaced", async (HttpRequest request) => Result(await EditorApi.DisplacedAsync(request, token)));
         editor.MapPost("/publish", async (HttpRequest request) => Result(await EditorApi.PublishAsync(request, token)));
         editor.MapPost("/discard", async (HttpRequest request) => Result(await EditorApi.DiscardAsync(request, token)));
     }

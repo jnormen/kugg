@@ -31,7 +31,7 @@ const dayLabel = d => d.toDateString() === new Date().toDateString() ? 'Today' :
 // A long question or answer that is already dealt with shows its start, and all of it on request.
 function cvText(key, html, long) {
   if (!long || open?.expanded?.has(key)) return `<div class="md">${html}</div>`
-  return `<div class="md cv-clamp">${html}</div><button type="button" class="btn quiet cv-more" data-more="${esc(key)}">Show all</button>`
+  return `<div class="md cv-clamp">${html}</div><button type="button" class="btn tab cv-more" data-more="${esc(key)}">Show all</button>`
 }
 const cvTime = at => `<time datetime="${esc(new Date(at).toISOString())}" title="${esc(new Date(at).toLocaleString())}">${esc((dayLabel(new Date(at)) === 'Today' ? '' : dayLabel(new Date(at)) + ' ') + clock(at))}</time>`
 async function cardDetailsHtml(repo, job, files) {

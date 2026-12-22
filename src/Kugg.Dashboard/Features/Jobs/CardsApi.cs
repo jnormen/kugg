@@ -51,20 +51,12 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
         if (parts.Length > 2 || !Workspaces.Boards(target.Workspace).Contains(home))
             return Text(404, "Card not found.");
         var source = CardStore.Runtime(target.Repo.Path, home);
-        BoardFolders.CheckTarget(KuggHome.Directory, source.StateDirectory);
-        source.Board.UpdateNow(state =>
+        CardArchive.Add(source, parts[0], "Archived by the owner.", card =>
         {
-            var card = state.Jobs.SingleOrDefault(job => job.Id == parts[0]);
-            if (card == null || card.Updated != edit.Updated || (card.Workflow?.CurrentWorkspace ?? home) != target.BoardKey)
+            if (card.Updated != edit.Updated || (card.Workflow?.CurrentWorkspace ?? home) != target.BoardKey)
                 throw new InvalidOperationException("The card changed or moved. Refresh and try again.");
-            if (card.Assignment != null || card.Owner?.IsAlive() == true)
-                throw new InvalidOperationException("Stop the card before deleting it.");
-            // Preserve the record and job directory, including any unfinished work and the allocated ID.
-            AtomicFile.Write(Path.Combine(source.StateDirectory, $".deleted-card-{Guid.NewGuid():N}.json"),
-                JsonSerializer.Serialize(card, BoardJson.Options));
-            state.Jobs.Remove(card);
         });
-        return Text(200, "Card deleted.");
+        return Text(200, "Job archived.");
     }
 
     public async Task<(int, string, byte[])> AnswerAsync(HttpRequest request, CancellationToken token)

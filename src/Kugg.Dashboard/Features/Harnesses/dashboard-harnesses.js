@@ -63,7 +63,7 @@ const FactoryHarnesses = (() => {
       '<div><h2 id="hn-' + esc(h.id) + '">' + esc(h.label) + '</h2><p class="hn-status"><span class="health-dot ' + tone + '" aria-hidden="true"></span>' + esc(text) + '</p></div></header>' +
       '<dl><dt>Sign-in</dt><dd>The CLI’s own login on each runner</dd>' +
       (h.usedBy?.length ? '<dt>Pinned on</dt><dd>' + steps(h.usedBy.length) + '</dd>' : '') + '</dl>' +
-      '<footer><button type="button" class="btn quiet hn-remove" data-hn-remove>' + buttonLabel('trash', 'Remove') + '</button></footer></article>'
+      '<footer><button type="button" class="btn danger hn-remove" data-hn-remove>' + buttonLabel('trash', 'Remove') + '</button></footer></article>'
   }
 
   function page() {
@@ -92,24 +92,10 @@ const FactoryHarnesses = (() => {
       '<ul class="hn-pins" data-hn-pins>' + h.usedBy.map(pin => '<li>' + esc(pinName(pin)) + '</li>').join('') + '</ul>'
   }
 
-  function confirmRemove(h) {
-    const d = document.createElement('dialog')
-    d.className = 'skill-editor ag-dialog hn-dialog'
-    d.setAttribute('aria-label', 'Remove ' + h.label)
-    d.innerHTML = '<form method="dialog">' + dialogHeading('Remove ' + h.label + '?', 'harnesses') +
-      '<p>New jobs no longer offer ' + esc(h.label) + '. Runs already saved keep their history. You can add it again later.</p>' +
-      pinNote(h) +
-      '<p class="ag-error" role="alert"></p><footer><button class="btn danger" type="submit" value="remove">' + buttonLabel('trash', 'Remove') + '</button>' +
-      '<button class="btn quiet apart" type="submit" value="">' + buttonLabel('close', 'Cancel') + '</button></footer></form>'
-    d.onclose = async () => {
-      const confirmed = d.returnValue === 'remove'
-      d.remove()
-      if (!confirmed) return
-      try { await change('remove', {harness:h.id}) } catch (error) { failure = error.message }
-      paint()
-    }
-    document.body.append(d)
-    d.showModal()
+  async function confirmRemove(h) {
+    if (await confirmAction({title:'Remove ' + h.label + '?', icon:'trash', action:'Remove harness',
+      html:'<p>New jobs no longer offer ' + esc(h.label) + '. Runs already saved keep their history. You can add it again later.</p>' + pinNote(h),
+      run:() => change('remove', {harness:h.id})})) paint()
   }
 
   document.addEventListener('click', event => {

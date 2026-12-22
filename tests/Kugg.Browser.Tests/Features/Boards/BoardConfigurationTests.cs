@@ -157,8 +157,10 @@ public sealed class BoardConfigurationTests(BrowserFixture browser, BoardConfigu
         try
         {
             await page.Locator($"[data-be={action}]").ClickAsync();
-            await LiveChecks.ConfirmDialogAsync(page);
+            var confirm = page.Locator("dialog.confirm[open] [value=yes]");
+            await confirm.ClickAsync();
             await pending.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+            await Expect(confirm).ToHaveAttributeAsync("aria-busy", "true");
             if (navigate)
             {
                 await page.EvaluateAsync("location.hash = '#view-jobs'");
@@ -170,6 +172,7 @@ public sealed class BoardConfigurationTests(BrowserFixture browser, BoardConfigu
             Assert.False(await name.EvaluateAsync<bool>("el => document.activeElement === el"));
         }
         finally { release.SetResult(); }
+        await Expect(page.Locator("dialog.confirm")).ToHaveCountAsync(0);
         await Expect(page.Locator("[data-be=discard]")).ToBeHiddenAsync();
         await Expect(name).ToHaveValueAsync(action == "discard" ? key : "Edited");
         await name.FillAsync("New edit");
@@ -197,11 +200,9 @@ public sealed class BoardConfigurationTests(BrowserFixture browser, BoardConfigu
         await Name(second).FillAsync("Unreviewed");
         await Expect(second.Locator("#be-status")).ToContainTextAsync("ready to publish");
 
-        await LiveChecks.ConfirmDialogAsync(first);
-        await Expect(first.Locator("#be-status")).ToContainTextAsync("Could not publish the draft");
+        await LiveChecks.RefusedDialogAsync(first, "changed");
         await first.Locator("[data-be=discard]").ClickAsync();
-        await LiveChecks.ConfirmDialogAsync(first);
-        await Expect(first.Locator("#be-status")).ToContainTextAsync("Could not discard the draft");
+        await LiveChecks.RefusedDialogAsync(first, "changed");
         await first.Locator("[data-view=yaml]").ClickAsync();
         var yaml = first.Locator("#be-code-text");
         var local = (await yaml.InputValueAsync()).Replace("Approved", "Local edit");

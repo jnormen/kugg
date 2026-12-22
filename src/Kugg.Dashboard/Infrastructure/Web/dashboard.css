@@ -54,10 +54,9 @@ input::placeholder, textarea::placeholder {color:var(--muted);opacity:1}
 /* Keep the board in the expanding row when the optional alert above it is hidden. */
 .layout { grid-row: 3; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; min-height: 0; }
 .board-area { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-#unplaced { overflow: auto; max-height: 50%; padding: 0 22px 12px; }
-#unplaced h2 { font-size: .875rem; }
+#board-errors { overflow: auto; max-height: 50%; padding: 0 22px 12px; }
 .board:empty { flex: 0; padding: 0; }
-.board:empty + #unplaced { max-height: 100%; }
+.board:empty + #board-errors { max-height: 100%; }
 .board { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 1fr); gap: 14px; padding: 18px 22px; overflow-x: auto; min-height: 0; }
 /* Several boards at once: a row per board, and each board's columns have the board's colour behind them. */
 /* A single vertical scroll surface. Each open row grows with its busiest column. */
@@ -216,8 +215,8 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
 @media (hover: hover) and (pointer: fine) { .card:hover { background: var(--card-hover); box-shadow: var(--shadow-lift); } }
 /* With one card picked, the others turn grey, faint and soft, in place and still clickable; one comes back on
    hover or keyboard focus. The picked card gets an accent ring. #board outranks the per-tone opacity below. */
-:is(#board, #unplaced) .card.dim { opacity: .45; filter: grayscale(1) blur(.5px); box-shadow: none; }
-:is(#board, #unplaced) .card.dim:hover, :is(#board, #unplaced) .card.dim:focus-within { opacity: 1; filter: none; }
+#board .card.dim { opacity: .45; filter: grayscale(1) blur(.5px); box-shadow: none; }
+#board .card.dim:hover, #board .card.dim:focus-within { opacity: 1; filter: none; }
 /* The picked card is lifted by a deeper shadow while every other card is grey: no colour of its
    own, since every colour on the board already means a type or a state. It does not move, so the
    column never cuts it off. */
@@ -645,9 +644,7 @@ a.pill { text-decoration: none; } a.pill:hover { color: var(--accent); border-co
 .jread-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; color: var(--text); font-size: .78125rem; }
 .jread-list li > span:not(.tag):not(.jread-links) { color: var(--muted); }
 .jread-links { margin-left: auto; display: inline-flex; gap: 6px; }
-.jread-links .btn { min-height: 24px; padding: 2px 8px; font-size: .71875rem; font-weight: 500; }
 .jread-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.jread-actions .btn { min-height: 28px; padding: 3px 10px; font-size: .75rem; font-weight: 500; }
 .runs-h { margin: 0 0 8px; font-size: .6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 /* The job's events down one line: on the left, the time since the event before. */
 .tl { list-style: none; margin: 0; padding: 0; max-width: 45rem; }
@@ -881,8 +878,9 @@ table.diff td.empty { background: var(--sunken); }
 .rv-sum .md { max-width: none; }
 .rv-foot { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; padding: 12px 24px 14px; border-top: 1px solid var(--line); background: var(--lane); }
 .rv-foot .note { margin: 0; }
-/* One button style for every action. primary: the expected choice. danger: cannot be undone.
-   quiet: navigation. apart: pushed to the far end of its row, away from the other choices. */
+/* One button for every action: the same shape, border and size. Only the colour and the icon differ.
+   primary: does what the owner came for. danger: deletes or stops. Without either: everything else.
+   tab: picks what is shown, such as a file or a board, and starts nothing. */
 .btn, .rv-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 32px; padding: 5px 12px; border: 1px solid var(--line-strong);
        border-radius: 7px; background: var(--card); color: var(--text); font: inherit; font-size: .8125rem; font-weight: 600; line-height: 1.2; cursor: pointer; text-decoration: none; }
 .btn[hidden], .rv-btn[hidden] { display: none; }
@@ -903,9 +901,8 @@ table.diff td.empty { background: var(--sunken); }
 .btn.primary, .rv-btn { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: var(--accent-soft); color: var(--accent); }
 .btn.danger { border-color: color-mix(in srgb, var(--stop) 55%, transparent); background: var(--stop-soft); color: var(--stop); }
 .btn.danger:hover { border-color: var(--stop); }
-.btn.quiet { border-color: transparent; background: none; color: var(--muted); font-weight: 400; }
-.btn.quiet:hover { border-color: var(--line-strong); color: var(--text); }
-.btn.apart { margin-left: auto; }
+.btn.tab { border-color: transparent; background: none; color: var(--muted); font-weight: 400; }
+.btn.tab:hover { border-color: var(--line-strong); color: var(--text); }
 .rv-btn { position: relative; z-index: 1; display: flex; width: 100%; margin-top: 9px; }
 .rv-btn.stop { border-color: var(--line-strong); background: var(--card); color: var(--text); }
 button:disabled { opacity: .55; cursor: not-allowed; }
@@ -996,7 +993,6 @@ button[aria-busy="true"]::before, .spin { content: ""; display: inline-block; fl
 .rp-facts { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; font-size: .75rem; color: var(--muted); margin-bottom: 12px; }
 .rp-facts > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .rp-facts code { font-family: var(--mono); font-size: .71875rem; color: var(--text); overflow-wrap: anywhere; }
-.rp-facts .btn { min-height: 26px; padding: 2px 10px; font-size: .75rem; }
 .rp-back { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: .75rem; color: var(--warn); }
 .rp-back svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .rp .cv-reply { margin: 0 0 10px; }
@@ -1066,7 +1062,6 @@ button[aria-busy="true"]::before, .spin { content: ""; display: inline-block; fl
 .reply-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 6px; }
 .reply-suggestions[hidden] { display: none; }
 .reply-suggestions-label { font-size: .75rem; font-weight: 600; color: var(--muted); margin-right: 2px; }
-.reply-suggestions .btn { min-height: 28px; padding: 3px 10px; font-size: .75rem; font-weight: 500; }
 .cv-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .cv-recent { margin-top: 8px; font-size: .75rem; }
 .cv-recent ol { margin: 6px 0 0; padding-left: 18px; }
@@ -1243,7 +1238,6 @@ body.monitor-open .layout {grid-template-columns:minmax(0,1fr)}
 .evaluation pre,.eval-note {white-space:pre-wrap;overflow-wrap:anywhere}
 .evaluation pre {background:var(--sunken);font:.8125rem/1.5 var(--mono);max-height:34vh;overflow:auto;padding:12px}
 .evaluation small,.eval-bar small {color:var(--muted);display:block}
-.evaluation footer {justify-content:flex-end}
 .evaluation [role=status] {color:var(--accent)}
 .evaluation [role=status]:empty {display:none}
 .eval-scores,.eval-ratings {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
@@ -1324,7 +1318,7 @@ body.monitor-open .layout {grid-template-columns:minmax(0,1fr)}
 .ws-row > svg.i {flex:none;width:15px;height:15px;color:var(--muted)}
 .ws-row .ws-name {flex:none;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ws-row small {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ws-row .btn {flex:none;min-height:26px;padding:2px 6px}
+.ws-row .btn {flex:none}
 .ws-board-actions {display:flex;flex-wrap:wrap;gap:8px}
 .skill-group summary {cursor:pointer}.skill-group summary small {margin-left:10px}
 .skill-group > .metric-note {margin:0 0 10px}
@@ -1355,10 +1349,17 @@ a.handbook-help:focus-visible {outline:2px solid var(--accent);outline-offset:1p
 .skill-editor input,.skill-editor textarea {background:var(--sunken);color:var(--text);border:1px solid var(--line-strong);border-radius:6px;padding:9px;font:.8125rem/1.5 var(--mono);resize:vertical}
 .skill-editor select {background:var(--sunken);color:var(--text);border:1px solid var(--line-strong);border-radius:6px;padding:8px;font:inherit}
 .skill-editor label.check {display:flex;align-items:center;gap:8px}
-.skill-editor footer {display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:18px}
-.skill-editor footer .btn {min-height:36px}
-.skill-editor footer .btn[value=no] {margin-inline-start:auto}
-.skill-editor.confirm-removal footer .btn[value=no],.evaluation footer [data-cancel] {margin-inline:0 auto}
+/* Every dialog ends with Cancel and the action side by side to the right. A delete button that is not the
+   dialog's own action stands alone to the left. */
+:is(.skill-editor,.price-scenario) footer {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px;margin-top:20px}
+.skill-editor footer > .danger:first-child {margin-inline-end:auto}
+.confirm [role=alert] {color:var(--stop)}
+.confirm [role=alert]:empty {display:none}
+.confirm .confirm-list {list-style:none;margin:12px 0;padding:0;display:grid;gap:8px}
+.confirm-list li {display:flex;align-items:center;gap:12px;justify-content:space-between;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--sunken)}
+.confirm-list li > div {min-width:0;overflow-wrap:anywhere}
+.confirm-list small {display:block;color:var(--muted);margin-top:2px}
+.confirm-list .btn {flex:none}
 .skill-editor.ws-dialog {width:min(32rem,94vw)}
 .ws-dialog :is(input,select) {min-width:0;max-width:100%}
 .ws-dialog small {display:block;color:var(--muted);font-size:.8125rem;line-height:1.5}
@@ -1374,16 +1375,10 @@ a.handbook-help:focus-visible {outline:2px solid var(--accent);outline-offset:1p
 .ws-dialog [data-links] {margin-top:14px}
 .ws-dialog [data-warning] {color:var(--attn)}
 .ws-dialog [role=status]:empty {display:none}
-.ws-dialog footer {justify-content:flex-end}
 .ws-link-state {font-size:.75rem;color:var(--muted)}
 .skill-editor.confirm-removal {width:min(29rem,94vw);overflow-wrap:anywhere}
 .confirm-removal strong {white-space:pre-wrap;user-select:all}
 .confirm-removal input {min-width:0;width:100%;box-sizing:border-box}
-.confirm-removal [role=alert] {color:var(--stop)}
-.confirm-removal footer {justify-content:flex-end;margin-top:20px}
-.confirm-removal .danger {order:1}
-.btn.ws-remove {color:var(--stop)}
-.btn.ws-remove:hover {border-color:var(--stop);background:var(--stop-soft)}
 .run-log {width:min(70rem,96vw)}
 .run-log pre {white-space:pre-wrap;overflow-wrap:anywhere;background:var(--sunken);padding:12px;border-radius:8px;max-height:65dvh;overflow:auto;font:.75rem/1.5 var(--mono)}
 #new-card {white-space:nowrap}
@@ -1571,6 +1566,8 @@ body.be-resizing iframe {pointer-events:none}
 .be-card-head > :is(b,.metric-note) {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .be-order {margin-left:auto;display:flex;gap:2px;flex:none}
 .be-order .btn {min-height:26px;padding:2px 6px}
+.be-order .btn.danger {border-color:var(--line-strong);background:none}
+.be-order .btn.danger:hover {border-color:var(--stop)}
 .be-actions {display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
 .be-list {display:grid;gap:6px;margin:0 0 8px}
 .be-row-link {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;width:100%;padding:8px 10px;text-align:left;font:inherit;color:inherit;
@@ -1871,8 +1868,8 @@ body:not(.rail-wide) #quick-open kbd {display:none}
 .health-dot.stop {background:var(--stop)}
 
 .history-window {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8125rem;color:var(--muted);margin:8px 0}
-[data-archive] {margin-top:20px;padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
-[data-archive] summary {font-weight:600;cursor:pointer}
-[data-archive] p {color:var(--muted);line-height:1.55}
-[data-archive] .monitor-open-job {max-width:100%;overflow-wrap:anywhere}
+[data-hidden-jobs] {margin-top:20px;padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+[data-hidden-jobs] summary {font-weight:600;cursor:pointer}
+[data-hidden-jobs] p {color:var(--muted);line-height:1.55}
+[data-hidden-jobs] .monitor-open-job {max-width:100%;overflow-wrap:anywhere}
 .history-window select {color:var(--text);background:var(--sunken);border:1px solid var(--line);border-radius:7px;padding:4px 8px;font:inherit}

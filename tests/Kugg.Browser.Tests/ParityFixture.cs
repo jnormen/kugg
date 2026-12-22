@@ -520,7 +520,7 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         await page.FrameLocator("iframe").Locator("#drawer [data-close]").ClickAsync();
         await page.FrameLocator("iframe").Locator(".card [data-reply]").ClickAsync();
         await WaitAsync("doc.activeElement === doc.querySelector('#d-doc [data-reply-slot] #reply-text')", "the button on a waiting card opens its question, ready to write");
-        await CheckAsync("doc.querySelector('#reply-actions .danger.apart')?.value", "cancel", "cancel stands apart from the answer buttons");
+        await CheckAsync("[...doc.querySelectorAll('#reply-actions .danger')].map(b => b.value)", new object?[] { "cancel" }, "only cancel is marked as ending the job");
         await page.FrameLocator("iframe").Locator("#reply-form [value=answer]").ClickAsync();
         await CheckAsync("[!!doc.querySelector('#d-doc #reply-form'), doc.querySelector('#reply-error').textContent]", new object?[] { true, "Write your answer first." }, "an empty answer is refused with a message");
         await DefineAsync("const question = () => doc.querySelector('#d-doc .cv-card.open > .md')");

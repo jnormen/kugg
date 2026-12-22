@@ -11,6 +11,19 @@ spec:
 ---
 kind: Column
 board: bug-factory
+id: needs-you
+spec:
+  name: Needs you
+  description: questions · approvals · failed · stopped · cancelled
+  icon: human
+  color: var(--attn)
+  background: "#513906"
+  emptyText: Nothing waits for you
+  highlight: true
+  states: [needs-human, failed, stopped, rejected]
+---
+kind: Column
+board: bug-factory
 id: diagnose
 spec:
   name: Diagnose

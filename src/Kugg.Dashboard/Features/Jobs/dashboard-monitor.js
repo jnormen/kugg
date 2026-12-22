@@ -7,7 +7,7 @@ const JOB_KINDS = [['needs', 'Needs you', 'warn'], ['running', 'Running', 'run']
   ['rejected', 'Rejected', 'stop'], ['cancelled', 'Cancelled', 'quiet'], ['done', 'Done', 'done']]
 // The jobs list opens on All: every job, newest first. The chips narrow it from there.
 const jobsShown = new Set(JOB_KINDS.map(([key]) => key))
-let jobsEnter = false
+let jobsEnter = false, showArchived = false
 // The board shows every card; with one card picked, that card keeps its colour and the rest turn grey
 // and faint, still in place and still seen working.
 let boardFocus = null
@@ -92,6 +92,8 @@ const MENU_ICON = {
 }
 const menuIcon = name => '<svg viewBox="0 0 24 24" aria-hidden="true">' + MENU_ICON[name] + '</svg>'
 const buttonLabel = (name, label) => actionIcon(name) + '<span>' + esc(label) + '</span>'
+// Every dialog ends the same way: Cancel, then the button that acts, side by side to the right.
+const cancelButton = () => '<button type="button" class="btn" data-cancel>' + buttonLabel('close', 'Cancel') + '</button>'
 
 // Help opens outside the current editor. Only the workspace scope and a fixed handbook anchor travel.
 const handbookTopics = {
@@ -153,70 +155,73 @@ async function once(button, work, form = null) {
   }
 }
 
-// The one confirmation for every action that interrupts, removes or publishes something: what happens,
-// then yes or no. The safe choice has the focus, and a double-click on the opening button cannot reach
-// the yes button.
-function confirmAction({title, html, yes, icon, no, tone = 'danger', match}) {
+// The one dialog for every action that interrupts, removes or publishes something: what happens, then
+// Cancel and the action. Cancel has the focus, and a double-click on the opening button cannot reach the
+// action. With run, the dialog stays open and locked until the work is done and shows why it failed.
+// Without an action it only explains. A button with data-pick in html closes it and gives its value.
+function confirmAction({title, html, action, icon, cancel = action ? 'Cancel' : 'Close', tone = 'danger', match, run}) {
   return new Promise(resolve => {
     const dialog = document.createElement('dialog')
     dialog.className = 'skill-editor confirm'
     dialog.setAttribute('role', 'alertdialog')
     dialog.setAttribute('aria-labelledby', 'confirm-title')
     dialog.setAttribute('aria-describedby', 'confirm-body')
-    dialog.innerHTML = '<form method="dialog"><h2 id="confirm-title"></h2><div id="confirm-body"></div><footer><button class="btn ' + tone + '" value="yes">'
-      + buttonLabel(icon, yes) + '</button><button class="btn quiet" value="no">' + buttonLabel('close', no) + '</button></footer></form>'
+    dialog.innerHTML = '<form><h2 id="confirm-title"></h2><div id="confirm-body"></div>'
+      + (match ? '<label><span>Type <strong></strong> to confirm</span><input name="confirmation" autocapitalize="off" autocomplete="off" spellcheck="false"></label>' : '')
+      + '<div role="alert"></div><footer><button type="button" class="btn" value="no">' + buttonLabel('close', cancel) + '</button>'
+      + (action ? '<button type="submit" class="btn ' + tone + '" value="yes">' + buttonLabel(icon, action) + '</button>' : '') + '</footer></form>'
     dialog.querySelector('h2').textContent = title
     dialog.querySelector('#confirm-body').innerHTML = html
-    const form = dialog.querySelector('form'), confirm = form.querySelector('[value=yes]'), cancel = form.querySelector('[value=no]')
-    let input, busy = false, ready = false
-    const update = () => { confirm.disabled = busy || !ready || !!input && (!input.value || input.value !== match.value) }
-    confirm.disabled = true
+    const form = dialog.querySelector('form'), confirm = form.querySelector('[value=yes]'), close = form.querySelector('[value=no]')
+    const input = form.elements.confirmation, problem = form.querySelector('[role=alert]')
+    let picked, ready = false
+    const working = () => confirm?.getAttribute('aria-busy') === 'true'
+    const update = () => { if (confirm && !working()) confirm.disabled = !ready || !!input && (!input.value || input.value !== match) }
+    update()
     if (match) {
       dialog.classList.add('confirm-removal')
-      form.querySelector('footer').insertAdjacentHTML('beforebegin',
-        '<label><span>Type <strong></strong> to confirm</span><input name="confirmation" autocapitalize="off" autocomplete="off" spellcheck="false"></label><div role="alert"></div>')
-      form.querySelector('label strong').textContent = match.value
-      input = form.elements.confirmation
+      form.querySelector('label strong').textContent = match
       input.oninput = update
-      dialog.oncancel = event => { if (busy) event.preventDefault() }
-      form.onsubmit = async event => {
-        if (event.submitter === cancel && !busy) return
-        event.preventDefault()
+    }
+    close.onclick = () => dialog.close('no')
+    dialog.oncancel = event => { if (working()) event.preventDefault() }
+    form.onsubmit = async event => {
+      event.preventDefault()
+      if (!confirm || confirm.disabled) return
+      if (!run) return dialog.close('yes')
+      const typed = input?.value
+      problem.textContent = ''
+      try {
+        await once(confirm, () => run(typed), form)
+        dialog.close('yes')
+      } catch (error) {
+        problem.textContent = error.message
         update()
-        if (confirm.disabled) return
-        busy = cancel.disabled = input.readOnly = true
-        update()
-        confirm.setAttribute('aria-busy','true')
-        try {
-          await match.send(input.value)
-          dialog.close('yes')
-        } catch (error) {
-          form.querySelector('[role=alert]').textContent = error.message
-          busy = cancel.disabled = input.readOnly = false
-          confirm.removeAttribute('aria-busy')
-          update()
-        }
+        ;(input || confirm).focus()
       }
     }
+    dialog.querySelector('#confirm-body').onclick = event => {
+      const choice = event.target.closest('[data-pick]')
+      if (choice && !working()) { picked = choice.dataset.pick; dialog.close('no') }
+    }
     const timer = setTimeout(() => { ready = true; update() }, 400)
-    dialog.onclose = () => { clearTimeout(timer); dialog.remove(); resolve(dialog.returnValue === 'yes') }
+    dialog.onclose = () => { clearTimeout(timer); dialog.remove(); resolve(picked ?? dialog.returnValue === 'yes') }
     document.body.append(dialog)
     dialog.showModal()
-    ;(input || cancel).focus()
+    ;(input || close).focus()
   })
 }
 
 function confirmRemoval({noun, name, detail, effect, path, body, disconnect = false}) {
   const action = disconnect ? 'Disconnect' : 'Delete'
   return confirmAction({
-    title: action + ' ' + noun + '?', icon: disconnect ? 'repo' : 'trash',
-    yes: action + ' ' + noun, no: 'Keep ' + noun,
+    title: action + ' ' + noun + '?', icon: disconnect ? 'repo' : 'trash', action: action + ' ' + noun, match: name,
     html: '<p class="metric-note">' + esc(detail) + '</p><p>' + esc(effect) + '</p>',
-    match: {value: name, send: async typed => {
+    run: async typed => {
       const result = await fetch(path, {method: 'POST', headers: {'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},
         body: JSON.stringify({...body, name: typed})})
       if (!result.ok) throw Error(await result.text() || 'Could not ' + action.toLowerCase() + ' this ' + noun + '.')
-    }}
+    }
   })
 }
 
@@ -384,7 +389,7 @@ function initMonitor() {
     if(tab) {pickTab(tab.dataset.insightsTab,false);return}
     // A whole row of the jobs list leads to the job; its title is the button the keyboard reaches.
     const link=e.target.closest('.monitor-open-job') || (!e.target.closest('a, button') && e.target.closest('.job-row')?.querySelector('.monitor-open-job'))
-    if(link) showOnBoard(link.dataset.repo,link.dataset.job)
+    if(link) showOnBoard(link.dataset.repo,link.dataset.job,link)
     const detail=e.target.closest('[data-job-detail]')
     if(detail) return openDrawer(detail.dataset.repo,detail.dataset.job,detail,null,detail.dataset.tab||null)
     const more=e.target.closest('[data-more-filters]')
@@ -396,7 +401,14 @@ function initMonitor() {
     }
     const filter=e.target.closest('[data-jobs-filter]')
     const all=e.target.closest('[data-jobs-all]')
+    if(e.target.closest('[data-jobs-archived]')) {
+      showArchived=!showArchived
+      finishedLimit=50
+      jobsEnter=true; renderMonitor(visible()); jobsEnter=false
+      $('monitor-body').querySelector('[data-jobs-archived]').focus()
+    }
     if(all||filter) {
+      if(showArchived) { showArchived=false; for (const [key] of JOB_KINDS) jobsShown.add(key) }
       if(all) for (const [key] of JOB_KINDS) jobsShown.add(key); else pickKind(jobsShown,filter.dataset.jobsFilter)
       finishedLimit=50
       // The list the filter gives rises into place one row after another; a poll redraws it without that.
@@ -468,18 +480,19 @@ function renderMonitor(jobs) {
   }
   FactorySignals.closeGlobal()
   const length=Number(insightsPeriod)*86400000, since=insightsPeriod==='all'?-Infinity:now()-length
-  const created=(from,to)=>jobs.filter(e=>{const at=Date.parse(e.job.created);return at>=from && at<to})
+  const insightJobs=monitorView==='insights'?[...jobs,...archivedJobs(sources)]:jobs
+  const created=(from,to)=>insightJobs.filter(e=>{const at=Date.parse(e.job.created);return at>=from && at<to})
   if(monitorView==='overview') offerBoards()
-  const html=dailyView()?dailyPage(jobs):monitorView==='jobs'?jobsPage(jobs):insightsPage(created(since,Infinity),insightsPeriod==='all'?null:created(since-length,since))
+  const html=dailyView()?dailyPage(jobs):monitorView==='jobs'?jobsPage(jobs,archivedJobs(sources)):insightsPage(created(since,Infinity),insightsPeriod==='all'?null:created(since-length,since))
   const host=$('monitor-body')
   if(shown.get(host)===html) return
   const focused=host.contains(document.activeElement)?document.activeElement:null
   const opener=open?.returnFocus
-  const archiveOpen=host.querySelector('[data-archive]')?.open
+  const hiddenOpen=host.querySelector('[data-hidden-jobs]')?.open
   const scroll=host.querySelector('.monitor-scroll')?.scrollLeft
   const tabScroll=host.querySelector('.insights-tabs')?.scrollLeft
   setHtml(host,html)
-  if(archiveOpen) host.querySelector('[data-archive]')?.setAttribute('open','')
+  if(hiddenOpen) host.querySelector('[data-hidden-jobs]')?.setAttribute('open','')
   tick()
   if(scroll && host.querySelector('.monitor-scroll')) host.querySelector('.monitor-scroll').scrollLeft=scroll
   const tabs=host.querySelector('.insights-tabs')
@@ -507,13 +520,15 @@ const jobKind = ([state, tone]) => tone === 'warn' ? 'needs' : tone === 'run' ? 
 // All comes first and is on while every kind is. With All on, picking a kind shows that kind alone;
 // after that each kind turns on and off by itself, and turning the last one off shows all again.
 let moreFilters = false
-function filterChips(scope,shown,count,label) {
-  const tick='<svg class="i tick" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>', all=shown.size===JOB_KINDS.length
-  const chip=([key,name,tone])=>'<button type="button" class="job-chip tone-'+tone+'" data-'+scope+'-filter="'+key+'" aria-pressed="'+(!all&&shown.has(key))+'">'
-    +'<span class="mark">'+(!all&&shown.has(key)?tick:'<i></i>')+'</span>'+name+'<span class="count">'+count(key)+'</span></button>'
+function filterChips(scope,shown,count,label,archived) {
+  const tick='<svg class="i tick" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>', inArchive=scope==='jobs'&&showArchived, every=shown.size===JOB_KINDS.length, all=every&&!inArchive
+  const on=key=>!every&&!inArchive&&shown.has(key)
+  const chip=([key,name,tone])=>'<button type="button" class="job-chip tone-'+tone+'" data-'+scope+'-filter="'+key+'" aria-pressed="'+on(key)+'">'
+    +'<span class="mark">'+(on(key)?tick:'<i></i>')+'</span>'+name+'<span class="count">'+count(key)+'</span></button>'
   const total=JOB_KINDS.reduce((n,[key])=>n+count(key),0)
   return '<div class="jobs-filter" role="group" aria-label="'+label+'"><button type="button" data-'+scope+'-all aria-pressed="'+all+'"><span class="mark">'+(all?tick:'<i></i>')+'</span>All<span class="count">'+total+'</span></button>'
     +JOB_KINDS.map(chip).join('')
+    +(archived===undefined?'':'<button type="button" class="job-chip tone-quiet" data-'+scope+'-archived aria-pressed="'+inArchive+'"><span class="mark">'+(inArchive?tick:'<i></i>')+'</span>Archived<span class="count">'+archived+'</span></button>')
     +(scope==='jobs' ? `<button type="button" data-more-filters aria-expanded="${moreFilters}">${moreFilters?'Fewer':'More'} filters</button>` : '')+'</div>'
 }
 function pickKind(shown,key) {
@@ -558,7 +573,7 @@ document.addEventListener('click',e=>{
     '<details><summary>Reserved time and searches</summary><p>Enter measured quantities for this period. Include idle time only if billed. Each estimate stands alone.</p>'+
     [['hours','Reserved hours'],['rate','USD per reserved hour'],['searches','Billed searches'],['perThousand','USD per 1,000 searches']].map(([key,label])=>
       '<label>'+label+'<input name="'+key+'" type="number" step="'+(key==='searches'?'1':'any')+'" min="0" max="1000000000"></label>').join('')+'</details>'+
-    '<output aria-live="polite"></output><button class="btn">Estimate</button> <button class="btn" type="button">Close</button></form>'
+    '<output aria-live="polite"></output><footer><button class="btn" type="button">'+buttonLabel('close','Close')+'</button><button class="btn primary">'+buttonLabel('save','Estimate')+'</button></footer></form>'
   const form = dialog.querySelector('form')
   form.onsubmit = event=>{
     event.preventDefault()
@@ -609,35 +624,42 @@ function spendingDetail(entries,runs) {
 }
 
 const historyKey=()=> 'factory.history.'+(activeWorkspace || 'demo')
-function archived(job,days) {
+function outsideWindow(job,days) {
   return days>0 && job.ended && job.stage!=='failed' && ms(job.ended)<now()-days*86400000
 }
-function jobsPage(jobs) {
+function jobsPage(jobs,archive) {
   const days=Number(localStorage.getItem(historyKey()))||0
-  const hidden=jobs.filter(e=>archived(e.job,days)).length
+  const hidden=jobs.filter(e=>outsideWindow(e.job,days)).length
   const windowPicker='<label class="history-window">Finished jobs <select data-history-window>'+
     [0,30,90,365].map(n=>'<option value="'+n+'"'+(days===n?' selected':'')+'>'+(n?'Last '+n+' days':'All dates')+'</option>').join('')+
-    '</select>'+(hidden?' · '+hidden+' archived in this view. Insights includes all dates.':'')+'</label>'
+    '</select>'+(hidden?' · '+hidden+' hidden in this view. Insights includes all dates.':'')+'</label>'
   // Put requests for attention first and keep each group newest first.
   const priority = row => Number(jobKind(row.status) === 'needs')
   const created=({entry:{job}})=>Date.parse(job.created)||0
   const rows=jobs.map(entry=>({entry,status:cardStatus(entry.job,entry.live)})).sort((a,b)=>priority(b)-priority(a)||created(b)-created(a)||(a.entry.job.id<b.entry.job.id?1:-1))
   const of=key=>rows.filter(row=>jobKind(row.status)===key)
   const finished=rows.filter(row=>jobsShown.has(jobKind(row.status)) && ['done','quiet'].includes(row.status[1]))
-  const older=new Set(finished.filter(r=>archived(r.entry.job,days)))
-  const archive=older.size?'<details data-archive><summary>Archived jobs ('+older.size+')</summary>'+
+  const older=new Set(finished.filter(r=>outsideWindow(r.entry.job,days)))
+  const hiddenJobs=older.size?'<details data-hidden-jobs><summary>Hidden jobs ('+older.size+')</summary>'+
     '<p class="note">This filter only changes this view. Saved jobs and statistics are retained.</p>'+
     [...older].slice(0,finishedLimit).map(({entry})=>'<p>'+jobLink(entry)+' · '+esc(cardPlace(entry.repo,entry.job))+' · '+esc(new Date(entry.job.ended).toLocaleDateString())+'</p>').join('')+
-    (older.size>finishedLimit?'<button type="button" class="btn monitor-more">Show older archived jobs</button>':'')+'</details>':''
+    (older.size>finishedLimit?'<button type="button" class="btn monitor-more">Show older hidden jobs</button>':'')+'</details>':''
   const recent=finished.filter(r=>!older.has(r))
   for(const row of recent.slice(finishedLimit)) older.add(row)
   const shown=rows.filter(row=>jobsShown.has(jobKind(row.status))&&!older.has(row))
   if(!loaded) return '<div class="jobs-head"><h2>Recent jobs</h2></div><ul class="job-list" aria-busy="true" aria-label="Loading jobs">'+skeletonRows()+'</ul>'
-  if(!rows.length) return '<p class="lane-empty jobs-empty">No jobs yet. Choose New job to start one.</p>'
-  return '<div class="jobs-head"><h2>Recent jobs</h2>'+filterChips('jobs',jobsShown,key=>of(key).length,'Jobs to show')+'</div>'
+  if(!rows.length&&!archive.length) return '<p class="lane-empty jobs-empty">No jobs yet. Choose New job to start one.</p>'
+  const head='<div class="jobs-head"><h2>'+(showArchived?'Archived jobs':'Recent jobs')+'</h2>'+filterChips('jobs',jobsShown,key=>of(key).length,'Jobs to show',archive.length)+'</div>'
+  if(showArchived) {
+    const old=archive.map(entry=>({entry,status:cardStatus(entry.job,entry.live)})).sort((a,b)=>created(b)-created(a))
+    return head+(old.length?'<ul class="job-list'+(jobsEnter?' enter':'')+'">'+old.slice(0,finishedLimit).map(jobRow).join('')+'</ul>'
+      :'<p class="lane-empty jobs-empty">No archived jobs. A job you archive leaves its board and can still be read here.</p>')
+      +(old.length>finishedLimit?'<button type="button" class="btn monitor-more">Show older jobs</button>':'')
+  }
+  return head
     +windowPicker+(shown.length?'<ul class="job-list'+(jobsEnter?' enter':'')+'">'+shown.map(jobRow).join('')+'</ul>'
-      :archive?'':'<p class="lane-empty jobs-empty">No job matches these filters.</p>')
-    +(recent.length>finishedLimit?'<button type="button" class="btn monitor-more">Show older jobs</button>':'')+archive
+      :hiddenJobs?'':'<p class="lane-empty jobs-empty">No job matches these filters.</p>')
+    +(recent.length>finishedLimit?'<button type="button" class="btn monitor-more">Show older jobs</button>':'')+hiddenJobs
 }
 
 // A job's status as a round badge at the head of its row, as build pipelines show a run (Azure DevOps,
@@ -689,7 +711,7 @@ function jobRow({entry,status:[state,tone]},index=0) {
     +duration+'</div>'
   const current=finished?null:nowState(job,repo,live), running=!!current?.last && live
   const [,kind,filterTone]=JOB_KINDS.find(([key])=>key===jobKind([state,tone]))
-  const label=kind.toLowerCase()===state ? kind : kind+' · '+state[0].toUpperCase()+state.slice(1)
+  const label=(entry.archived?'Archived · ':'')+(kind.toLowerCase()===state ? kind : kind+' · '+state[0].toUpperCase()+state.slice(1))
   const chip='<span class="job-chip c-state tone-'+filterTone+'"><i aria-hidden="true"></i>'+esc(label)+'</span>'
   const [number,...rest]=job.id.split('-'), slug=rest.join('-')
   const action = jobAction(entry,tone) || Evaluations.button(entry)
@@ -1033,7 +1055,7 @@ function workspaceOrigin(ws) {
 
 function workspaceRemoveButton(ws, compact = false) {
   const action = ws.repositoryRoot ? 'Disconnect' : 'Delete'
-  return `<button type="button" class="btn quiet ws-remove" data-ws-delete aria-label="${action} workspace ${esc(ws.name)}">
+  return `<button type="button" class="btn danger" data-ws-delete aria-label="${action} workspace ${esc(ws.name)}">
     ${buttonLabel(ws.repositoryRoot ? 'repo' : 'trash', compact ? action : action + ' workspace')}</button>`
 }
 
@@ -1100,7 +1122,7 @@ function workspaceBoards(ws) {
       ${boards.map(b=>`<div class="ws-row">${icon('board')}<span class="ws-name">${esc(b.workspaceName)}</span><small>${esc(b.workspaceId)}</small><span class="ws-link-state">${ws.inheritedBoards?.includes(b.workspaceId)?"Inherited":"Independent"}</span>
         <div class="ws-board-actions">
           <a class="btn" data-edit-board="${esc(b.id)}" href="#view-editor?board=${encodeURIComponent(b.workspaceId)}">${buttonLabel('edit','Edit board')}</a>
-          <button type="button" class="btn ws-remove" data-delete-board="${esc(b.id)}" aria-label="Delete board ${esc(b.workspaceName)}">${buttonLabel('trash','Delete board')}</button>
+          <button type="button" class="btn danger" data-delete-board="${esc(b.id)}" aria-label="Delete board ${esc(b.workspaceName)}">${buttonLabel('trash','Delete board')}</button>
         </div></div>`).join('')}`
 }
 
@@ -1117,7 +1139,7 @@ function workspaceOverview(ws) {
     <section class="skill-group"><h2>Repositories <small>${ws.repositories.length}</small></h2>
       <p class="ws-actions" ${ws.repositoryRoot?'hidden':''}><button type="button" class="btn" data-repo-add="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('plus','Add repository')}</button></p>
       ${ws.repositories.map(r=>`<div class="ws-row">${actionIcon('repo')}<span class="ws-name" title="${esc(r.identity)}">${esc(r.name)}</span><small>${r.path?esc(r.path)+(r.present?'':' · not on this machine'):esc(r.identity)+' · runner'}</small>
-        <button type="button" class="btn ws-remove" ${ws.repositoryRoot?'hidden':''} data-repo-remove="${esc(ws.id)}" data-path="${esc(r.path)}" data-identity="${esc(r.identity)}" data-name="${esc(r.name)}" title="Remove repository" aria-label="Remove ${esc(r.name)}">${buttonLabel('trash','Remove')}</button></div>`).join('') || '<p>No repository yet. A job that needs one waits until one is chosen.</p>'}
+        <button type="button" class="btn danger" ${ws.repositoryRoot?'hidden':''} data-repo-remove="${esc(ws.id)}" data-path="${esc(r.path)}" data-identity="${esc(r.identity)}" data-name="${esc(r.name)}" title="Remove repository" aria-label="Remove ${esc(r.name)}">${buttonLabel('trash','Remove')}</button></div>`).join('') || '<p>No repository yet. A job that needs one waits until one is chosen.</p>'}
       <p role="status" class="metric-note"></p></section>`
 }
 
@@ -1181,11 +1203,13 @@ async function renderWorkspaces(force=false) {
   const rename=host.querySelector('[data-ws-rename]')
   rename.onclick=()=>openRenameDialog(rename,ws)
   for(const remove of host.querySelectorAll('[data-repo-remove]')) remove.onclick=()=>once(remove,async()=>{
-    const sure=await confirmAction({title:'Remove this repository from the workspace?',icon:'trash',yes:'Yes, remove it',no:'No, keep it',
-      html:'<p><b>'+esc(remove.dataset.name)+'</b> leaves the workspace. Its jobs stay on the boards, and all checkout files stay in place.</p>'})
+    const sure=await confirmAction({title:'Remove this repository from the workspace?',icon:'trash',action:'Remove repository',
+      html:'<p><b>'+esc(remove.dataset.name)+'</b> leaves the workspace. Its jobs stay on the boards, and all checkout files stay in place.</p>',
+      run:async()=>{
+        const result=await saveWorkspaceRepository({workspace:remove.dataset.repoRemove,path:remove.dataset.path,runnerRepository:remove.dataset.path?undefined:remove.dataset.identity,remove:true})
+        if(!result.ok) throw Error(await result.text())
+      }})
     if(!sure) return
-    const result=await saveWorkspaceRepository({workspace:remove.dataset.repoRemove,path:remove.dataset.path,runnerRepository:remove.dataset.path?undefined:remove.dataset.identity,remove:true})
-    if(!result.ok) {remove.closest('section').querySelector('[role=status]').textContent=await result.text();return}
     const section=remove.dataset.repoRemove
     await renderWorkspaces(true)
     $('monitor-body').querySelector('[data-repo-add="'+CSS.escape(section)+'"]')?.focus()
@@ -1359,7 +1383,7 @@ function openNewWorkspaceDialog(trigger,list) {
     +(copies.length?'<option value="#copy">Copy an existing workspace</option>':'')+'</optgroup></select></label>'
     +'<label hidden><span>Workspace to copy</span><select name="copyFrom">'+copies.map(ws=>'<option value="'+esc(ws.id)+'">'+esc(ws.name)+'</option>').join('')+'</select><small>Your copy is independent. Repositories stay with the original workspace.</small></label>'
     +'<div class="ws-template"><small data-preset></small>'+inheritanceControl()+'</div>'
-    +'<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn quiet apart">' + buttonLabel('close','Cancel') + '</button></footer></form>'
+    +'<p role="status"></p><footer>' + cancelButton() + '<button type="submit" class="btn primary"></button></footer></form>'
   const form=dialog.querySelector('form'), status=form.querySelector('[role=status]'), save=form.querySelector('[type=submit]')
   const {storage,repositoryFolder,from,copyFrom,inherit}=form.elements
   const updateStorage=()=>{
@@ -1430,7 +1454,7 @@ function openRenameDialog(trigger,ws) {
     +'<fieldset><legend>Boards that receive updates</legend><div data-boards></div></fieldset>'
     +'<label class="check" hidden><input type="checkbox" name="replace"><span data-warning></span></label></div></div>'
     +'<label><span>Import board</span><select name="importBoard"><option value="">Keep current boards</option>'+imports.map(id=>'<option value="'+esc(id)+'">'+esc(workspaceTemplateName(id))+'</option>').join('')+'</select></label>'
-    +'<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn quiet apart">' + buttonLabel('close','Cancel') + '</button></footer></form>'
+    +'<p role="status"></p><footer>' + cancelButton() + '<button type="submit" class="btn primary"></button></footer></form>'
   const form=dialog.querySelector('form'), status=form.querySelector('[role=status]'), save=form.querySelector('[type=submit]'), id=trigger.dataset.wsRename
   const {name,inherit,template,importBoard,replace}=form.elements
   name.value=trigger.dataset.name
@@ -1501,7 +1525,7 @@ function openRepositoryDialog(trigger,onAdded) {
     +'<label><span data-runner>Repository on an online runner <small>Enter the identity from kugg checkout. This links it to the workspace until removed.</small></span>'
     +'<span data-server>Folder on the Kugg server <small>Enter a Git checkout on the server. If another workspace has it, the link moves here.</small></span>'
     +'<input name="path" required class="mono" spellcheck="false"></label>'
-    +'<p role="status"></p><footer><button type="submit" class="btn primary"></button><button type="button" class="btn quiet apart">' + buttonLabel('close','Cancel') + '</button></footer></form>'
+    +'<p role="status"></p><footer>' + cancelButton() + '<button type="submit" class="btn primary"></button></footer></form>'
   const form=dialog.querySelector('form'), status=form.querySelector('[role=status]'), save=form.querySelector('[type=submit]')
   const onRunner=()=>runnerMode && form.elements.location.value==='runner'
   function locationChanged() {
@@ -1775,7 +1799,7 @@ async function openRunLog(trigger,repo,job,log,title) {
   const dialog=document.createElement('dialog')
   dialog.className='skill-editor run-log'
   dialog.setAttribute('aria-labelledby','run-log-title')
-  dialog.innerHTML='<form method="dialog"><h2 id="run-log-title"></h2><pre tabindex="0">Loading…</pre><footer><button type="submit" class="btn">Close</button></footer></form>'
+  dialog.innerHTML='<form method="dialog"><h2 id="run-log-title"></h2><pre tabindex="0">Loading…</pre><footer><button type="submit" class="btn">'+buttonLabel('close','Close')+'</button></footer></form>'
   dialog.querySelector('h2').textContent=title+' · log'
   dialog.onclose=()=>{dialog.remove();if(trigger.isConnected)trigger.focus()}
   document.body.append(dialog);dialog.showModal()

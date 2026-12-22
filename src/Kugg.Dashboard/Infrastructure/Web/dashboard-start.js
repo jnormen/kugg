@@ -16,56 +16,50 @@ async function stopCard(button) {
     ? runs.map(s => `<li><b>${esc(s.step)}</b>${s.models?.length ? ` · ${esc(s.models[0])}` : ''}, running for ${esc(ago(s.started))}</li>`)
     : Object.entries(job.running || {}).map(([name, started]) => `<li><b>${esc(name)}</b>, running for ${esc(ago(started))}</li>`)
   const where = job.workflow?.stepName || job.stage
-  if (!await confirmAction({title: 'Stop this run?', icon: 'stop', yes: 'Yes, stop the run', no: 'No, keep it running',
+  const request = releaseAt => fetch('/api/workspace/answer', {method: 'POST',
+    headers: {'Content-Type':'application/json', 'X-Kugg-Dashboard':'workspace'},
+    body: JSON.stringify({workspace: repo.id, job: job.id, visit: job.workflow.visit, answer: '', rework: false, stop: true, releaseAt})})
+  let mustRelease = false
+  if (!await confirmAction({title: 'Stop this run?', icon: 'stop', action: 'Stop run',
     html: `<p><b>#${esc(job.id.split('-')[0])} · ${esc(job.title)}</b></p>
       <p>${members.length ? 'Stopped at once:' : `Whatever runs in ${esc(where)} is stopped at once.`}</p>${members.length ? `<ul>${members.join('')}</ul>` : ''}
       <ul><li>What an agent was in the middle of is lost. Reports and commits it already made stay.</li>
       <li>The card stays in <b>${esc(where)}</b>, marked as interrupted. Nothing has to be started again from the beginning.</li>
-      <li>Afterwards you choose: <b>Resume</b>, <b>Resume with instructions</b> or <b>Cancel job</b>.</li></ul>`})) return
+      <li>Afterwards you choose: <b>Resume</b>, <b>Resume with instructions</b> or <b>Cancel job</b>.</li></ul>`,
+    run: async () => {
+      const res = await request()
+      if (res.ok) return
+      const reason = await res.text()
+      mustRelease = res.status === 409 && reason.includes('Release job requires confirmation')
+      if (!mustRelease) throw Error(reason)
+    }})) return
+  if (mustRelease && !await confirmAction({title: 'Release job?', icon: 'stop', action: 'Release job',
+    html: '<p>Storage may be shared. Only release this job if you have checked that the other machine stopped running it. Otherwise two runners could change the same work.</p>',
+    run: async () => {
+      const released = await request(job.updated)
+      if (!released.ok) throw Error(await released.text())
+    }})) return
+  // The runner lets go of the job a moment later. Until the next poll shows it, the button says so.
   stopping.set(key, now())
-  const label = button.querySelector('span')
   button.setAttribute('aria-busy', 'true')
   button.disabled = true
-  label.textContent = 'Stopping…'
-  try {
-    const request = releaseAt => fetch('/api/workspace/answer', {method: 'POST',
-      headers: {'Content-Type':'application/json', 'X-Kugg-Dashboard':'workspace'},
-      body: JSON.stringify({workspace: repo.id, job: job.id, visit: job.workflow.visit, answer: '', rework: false, stop: true, releaseAt})})
-    const res = await request()
-    if (!res.ok) {
-      const reason = await res.text()
-      if (res.status !== 409 || !reason.includes('Release job requires confirmation')) throw new Error(reason)
-      if (!await confirmAction({title: 'Release job?', icon: 'stop', yes: 'Release card', no: 'Keep ownership',
-        html: '<p>Storage may be shared. Only release this job if you have checked that the other machine stopped running it. Otherwise two runners could change the same work.</p>'})) {
-        stopping.delete(key)
-        button.removeAttribute('aria-busy')
-        button.disabled = false
-        label.textContent = 'Stop run'
-        return
-      }
-      const released = await request(job.updated)
-      if (!released.ok) throw new Error(await released.text())
-    }
-    pollLoop()
-  } catch (err) {
-    stopping.delete(key)
-    button.removeAttribute('aria-busy')
-    button.disabled = false
-    button.title = err.message
-    label.textContent = 'Could not stop. Try again'
-  }
+  button.querySelector('span').textContent = 'Stopping…'
+  pollLoop()
 }
 document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-delete-card]') && open) {
     const entry = findOpen()
     if (!entry) return
     const {repo, job} = entry
-    const removed = await confirmRemoval({
-      noun:'job', name:job.id, detail:repo.workspaceName + ' · ' + job.title,
-      effect:'Kugg will archive this job and its history. Its files, Git branch and worktree stay on disk.',
-      path:'/api/workspace/delete-card', body:{workspace:repo.id, job:job.id, updated:job.updated}
-    })
-    if (removed) {
+    const archived = await confirmAction({title: 'Archive this job?', icon: 'archive', action: 'Archive job', tone: job.ended ? 'primary' : 'danger',
+      html: `<p><b>#${esc(job.id.split('-')[0])} · ${esc(job.title)}</b></p><p>${job.ended ? 'It leaves the board.' : 'It stops here and leaves the board. It cannot be resumed.'}
+        You can still read everything about it under Jobs, Archived. Its files, Git branch and worktree stay on disk.</p>`,
+      run: async () => {
+        const result = await fetch('/api/workspace/delete-card', {method: 'POST', headers: {'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},
+          body: JSON.stringify({workspace: repo.id, job: job.id, name: job.id, updated: job.updated})})
+        if (!result.ok) throw Error(await result.text())
+      }})
+    if (archived) {
       closeDrawer()
       if (boardFocus?.repo === repo.id && boardFocus.job === job.id) clearBoardFilter()
       await pollLoop()
@@ -142,7 +136,7 @@ document.addEventListener('click', async (e) => {
     if (card) return openDrawer(card.dataset.repo, card.dataset.job, shortcut, null, shortcut.dataset.cardTab)
   }
   const opener = e.target.closest(':is(.alert, .a-item, .card)[data-repo][data-job]')
-  if (opener?.matches('.card') && opener.closest('#board, #unplaced')) { boardFocus = { repo: opener.dataset.repo, job: opener.dataset.job }; render() }
+  if (opener?.matches('.card') && opener.closest('#board')) { boardFocus = { repo: opener.dataset.repo, job: opener.dataset.job }; render() }
   if (opener && !opener.closest('.drawer')) {
     const button = opener.querySelector('.open-btn') || opener
     if (opener.matches('.alert') && openReply(opener.dataset.repo, opener.dataset.job, button)) return

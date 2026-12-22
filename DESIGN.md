@@ -73,6 +73,9 @@ Follow [dashboard.css](src/Kugg.Dashboard/Infrastructure/Web/dashboard.css). Use
 
 - Use the menu silhouettes for Jobs (checklist) and Boards (three columns). Reserve the briefcase for individual jobs. Use filled folders for workspaces and outlined folders for file groups.
 - Share action SVGs from [dashboard-icons.js](src/Kugg.Dashboard/Infrastructure/Web/dashboard-icons.js) across the dashboard and guide. Use the control’s text color, including for destructive actions. Keep gradients out of button icons. Use a right arrow for forward navigation and a diagonal arrow for links that open a new tab.
+- Every ordinary button is `.btn` with an icon and a label. Shape, border and size are always the same. Only colour and icon differ: `primary` does what the person came for, `danger` deletes or stops, and no tone means everything else. Tabs, filters and icon-only controls keep their own form.
+- End a dialog with **Cancel** and then the action, side by side to the right. The action names what happens (**Delete column**), never Yes or OK. Use `confirmAction` with `run`: the dialog stays open, locks both buttons and shows a spinner or the error. Lock any other button with `once`.
+- When something cannot be deleted, say why, list what points at it and offer a button to each place.
 - Use the existing button, icon, confirmation, help and status patterns. Reuse the same action handlers from Jobs and Boards.
 - Opening a job on the board focuses the card. Opening a conversation from Jobs should restore focus in the filtered list on return.
 - Keep deletion or disconnection in the resource's management view. Explain the effect, support cancellation and preserve external resources. See [AGENTS.md](AGENTS.md).

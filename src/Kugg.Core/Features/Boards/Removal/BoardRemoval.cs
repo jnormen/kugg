@@ -54,7 +54,8 @@ internal static class BoardRemoval
         var moved = new List<string>();
         try
         {
-            foreach (var file in new[] { "board.json", "board-draft.json" })
+            foreach (var file in new[] { "board.json", "board-draft.json" }
+                .Concat(Directory.EnumerateFiles(state, CardArchive.Pattern).Select(path => Path.GetFileName(path)).ToList()))
             {
                 var path = Path.Combine(state, file);
                 BoardFolders.CheckTarget(state, path);

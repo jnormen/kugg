@@ -310,7 +310,9 @@ On large screens the menu starts expanded. Use the control at the bottom to reme
 
 Open **Health** to [diagnose stalled work](#read-workspace-health) and inspect connection and model errors. In **Agents**, the CLI choices follow **Run on**: local execution uses installed tools, personal and team execution use tools advertised by eligible online runners.
 
-In **Jobs**, use **Finished jobs** to limit the list to the last 30, 90 or 365 days. The browser remembers the setting per workspace. Expand **Archived jobs** to open an older result without resetting the date filter. **All dates** restores the list. This only changes visibility. Cards, evidence and Insights totals remain stored, and reopening a card makes it active again.
+In **Jobs**, use **Finished jobs** to limit the list to the last 30, 90 or 365 days. The browser remembers the setting per workspace. Expand the line about hidden jobs to open an older result without resetting the date filter. **All dates** restores the list. This only changes visibility. Cards, evidence and Insights totals remain stored, and reopening a card makes it active again.
+
+Select **Archived** to see the jobs that left the board: those you archived and those whose column was deleted. Open one to read its conversation, reports, files and cost. An archived job is read-only and cannot be resumed. Its cost still counts in Insights.
 
 Use **Search** in the sidebar or press **⌘ K** on macOS and **Ctrl K** elsewhere. Search by card title, reference, board, skill or page. The arrows select a result, Enter opens it and Escape closes the list. Choose **New job** to open the form. Search for **Boards** to see the workflow or **Settings / Boards** to edit it. Words can appear in any order. Boards that share a name also show their board key. Search from **Workspaces** covers boards across accessible workspaces. Open a workspace to search its skills. **Activity** shows up to 100 matches, newest first. Filter by `decision`, `execution` or `configuration`. The latter includes the latest board file timestamp and up to 50 recent dashboard changes per workspace to boards, agents, connections and triggers. The local log stores operation, resource ID and time. It excludes credentials and document contents. Consecutive events for the same card share a heading. Use the back arrow to return to search. Open a row to inspect that card on its own board. Open a card to answer using its current controls. **Health** shows runner availability and queue size. Select **Runners** for [harnesses, capacity and waiting reasons](#understand-runners). An idle runner may lack access to your repository.
 
@@ -518,7 +520,9 @@ A reviewer can return `BROADEN` to call in the full group. A concrete correction
 flowchart TD
     Intake -->|DIRECT_BUILD| Build["Implementation"]
     Intake -->|ACCEPT| Spec["Specification"]
-    Intake -->|REJECT| Rejected([Rejected])
+    Intake -->|REJECT| Decline{"Owner decision"}
+    Decline -->|Answer| Intake
+    Decline -->|Archive| Rejected([Archived])
     Spec -->|READY_TO_BUILD| Prepare
     Spec -->|OWNER_APPROVAL_REQUIRED| Owner{"Owner decision"}
     Owner -->|Approve| Prepare
@@ -751,12 +755,13 @@ A repo workspace already uses its own checkout. For a step that only analyzes id
 
 ### Remove a workspace, board, agent or card
 
-Choose the item, check its ID or folder in the dialog and type the displayed name exactly, including capital letters and spaces. For cards, type the displayed card ID. **Keep** or **Escape** cancels the action. The server checks the confirmation again. Stop active runs first.
+Choose the item, check its ID or folder in the dialog and type the displayed name exactly, including capital letters and spaces. Archiving a job needs no typed name. **Cancel** or **Escape** leaves everything as it was. The dialog stays open while Kugg works and shows any problem there. The server checks the confirmation again. Stop active runs first.
 
 - **Workspaces** and **Settings › Overview** offer **Delete** for a global workspace and **Disconnect** for a repo workspace. Both pause schedules. Kugg archives a global workspace and reserves its ID. Reopen a disconnected workspace with **New workspace › Repo · open existing workspace**.
 - **Delete board** appears next to **Edit board** and in the board inspector. Kugg archives the board, cards and draft, removes the board from the manifest and removes its definitions from the workspace YAML. In a repo workspace, review the resulting Git diff. Remove incoming handoffs and resolve cards shared between boards first. Deleting an inherited board stops updates for that board. The other boards keep their own settings.
 - **Agents › Delete** removes the agent, its schedule and its run history from the list. You can also delete it in the agent editor.
-- Open a card on **Boards** and choose **Delete job** to archive it. Its job files, branch and worktree stay on disk. Kugg keeps old job numbers reserved.
+- Open a job and choose **Archive job**. Read it later under **Jobs › Archived**. Its job files, branch and worktree stay on disk. Kugg keeps old job numbers reserved.
+- **Delete column** and **Delete step** in the board editor are draft changes. The editor refuses while something still points there, such as a route, the start step, an input, a card field or another board. It lists each place with a button that opens it. The column for waiting, failed, stopped and cancelled jobs stays until another column shows those states. If jobs are in the deleted column or can still reach it, publishing names them and archives them after you confirm. Stop a job that an agent is working on first.
 
 Kugg has no undo button for archived items. **Delete instruction file** in the board editor is a draft change. You can discard it before publishing. Replace any remaining references to the file before you publish.
 
@@ -903,7 +908,7 @@ spec:
   icon: human
   color: var(--attn)
   highlight: true
-  states: [needs-human, failed, stopped]
+  states: [needs-human, failed, stopped, rejected]
 ```
 
 **Column finished**
@@ -1205,7 +1210,7 @@ The following tables cover the YAML keys the loader accepts. Use the exact spell
 | `columns` | List of column IDs, required | One entry such as `build-and-test` per column, left to right. Existing inline column definitions still load. |
 | `maxVisits` | Positive integer, default `60` | How many step visits a card may make before it stops and asks you. This bounds a loop between steps that has no exit of its own. Your answer grants the same allowance again. A clean run of the shipped board makes seven visits. |
 | `maxCostUsd` | Positive number, no default | Select **Enable cost limit** and enter a positive USD amount. Without it, unknown costs never stop a card. With it, the card pauses before another step when the reported total reaches the threshold or an agent run has no reported cost. The amount shown is a lower bound. Your answer covers only the unknown runs shown. |
-| `questionColumn` | Column name, optional | Fallback for boards without a column holding `needs-human`. If omitted, the question stays in the asking step’s column. |
+| `questionColumn` | Column name, optional | Fallback for boards without a column holding `needs-human`. Name one or the other. |
 | `resumeAfterQuestion` | Step ID, optional | After an agent asks, send the answer to this step. Defaults to the asking step. |
 | `instructions` | Path to a Markdown file, optional | What the board is for, e.g. `./instructions.md`. Every agent on the board reads it first. See [Say what the board is for](#say-what-the-board-is-for). |
 
@@ -1280,12 +1285,12 @@ No built-in poller or webhook listener starts automatically. Existing settings s
 | `failed` | The runner recorded an error, such as an agent that delivered no report. | Assigned by the runner. **Resume** on the card retries it. |
 | `stopped` | Work was interrupted and its runner is no longer active. | Assigned for display. **Resume** on the card continues it. |
 | `done` | The process finished successfully. | Yes. Use for a workflow that finishes with a report. |
-| `rejected` | The request was declined. | Yes. |
+| `rejected` | The request was declined or the job was cancelled. | Yes. The shipped boards ask you first: answer to have the job looked at again, or archive it. |
 | `merged` | The board records the job as merged. | Yes. Entering the state only changes the board record. To merge the branch, run the merge agent in the step that routes here. |
 
-Declare destination states in a column. Include `needs-human` to give questions and approvals a visible home, even when every route's `to` names a working step.
+Declare destination states in a column. The columns must also show `needs-human`, `failed`, `stopped` and `rejected`, because Kugg puts jobs there without a route. A board with a `questionColumn` can leave out `needs-human`. The editor and `kugg lint` refuse a board that lacks one of them.
 
-Cards with no matching column remain available under **Cards outside configured columns**.
+Every job is shown in a column. On a board that is already in use and lacks a state, the job is shown with the ones that wait for you, or else in the last column.
 
 When several boards are visible, columns with the same name share a lane. The first visible board supplies its column order and descriptions. Other boards add their own distinct column names. Each card follows the step or state mapping of its source board. To see the exact published layout of a board you are editing, select it in the board filter on **Boards**.
 
@@ -2159,7 +2164,7 @@ Agents discover build and test commands in the repository selected for the card.
 1. Publish the draft from the board editor, or save the YAML documents in a local workspace and restart the service. Select the workspace and board in the dashboard. Check column order and labels before starting a job.
 2. Create a card “Check a known issue” on `neighbor` from **Jobs** and take it over from your CLI. Open it to inspect the actual agent runs, reports, events and destination. Exercise a second request that needs a decision to check your question and answer path.
 3. For a YAML error, use the reported path to check the field and its nesting. For `Unknown start` or `Unknown destination`, compare the value with the step IDs loaded by `columns` and the declared state names. For a file error, resolve the `./` reference from the board's folder.
-4. If a column stays empty, verify that an incoming route or `start` points to one of its step IDs. If a card appears under **Cards outside configured columns**, compare its current step or runtime state with the current board's columns. A card can still be in a step you have since removed.
+4. If a column stays empty, verify that an incoming route or `start` points to one of its step IDs.
 
 ## Move a card to another board
 

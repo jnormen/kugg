@@ -127,8 +127,10 @@ public sealed class HandoffTests(BrowserFixture browser)
         const string publish = "**/api/board-editor/publish";
         await page.RouteAsync(publish, route => route.FulfillAsync(new() { Status = 409, Body = "Try later" }));
         await page.Locator("[data-be=publish]").ClickAsync();
-        await LiveChecks.ConfirmDialogAsync(page);
-        await Expect(page.Locator("#be-status")).ToContainTextAsync("Try later");
+        var confirmation = page.GetByRole(AriaRole.Alertdialog);
+        await confirmation.Locator("[value=yes]").ClickAsync();
+        await Expect(confirmation.Locator("[role=alert]")).ToHaveTextAsync("Try later");
+        await confirmation.Locator("[value=no]").ClickAsync();
         await receiverButton.ClickAsync();
         await Expect(receiverButton).ToHaveAttributeAsync("aria-current", "true");
         await senderButton.ClickAsync();
