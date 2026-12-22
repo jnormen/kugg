@@ -102,20 +102,17 @@ li[id] { scroll-margin-top:78px }
 <div class="panel verdict" id="nasta-session">
 <div lang="en">
 <h3>22 December 2026 · Continue on another computer</h3>
-<p><strong>Published.</strong> <a href="https://github.com/jnormen/kugg/releases/tag/v0.2.117">Kugg 0.2.117</a> was built from <code>1bb49bf</code>. Main advanced to <code>bc9db75</code> to archive the release notes. <a href="https://github.com/jnormen/kugg/actions/runs/50998800273">Run 117</a> passed all ten jobs, including 1,747 tests in the main job. GHCR returned <code>unknown blob</code> twice. The third upload succeeded with the same artifacts. Both package checksums, the NuGet feed and the Linux AMD64 and ARM64 images were verified.</p>
-<p><strong>Separate branch.</strong> <code>handoff/2026-12-22</code> carries this plan and the follow-up test changes. These checks are outside 0.2.117. Start from a clean checkout or a separate worktree. Preserve any changes already on the destination computer.</p>
-<pre>git status -sb
-git fetch origin
-git switch --track origin/handoff/2026-12-22
-git diff --stat origin/main...HEAD</pre>
-<p>If the local branch already exists, switch to it and compare with its upstream. Read <a href="../AGENTS.md">AGENTS.md</a> and <a href="../.agents/skills/develop-kugg/SKILL.md">develop-kugg</a>. Git does not transfer installed hooks, running services, credentials or workspace data.</p>
+<p><strong>Release history.</strong> <a href="https://github.com/jnormen/kugg/releases/tag/v0.2.117">Kugg 0.2.117</a> was built from <code>1bb49bf</code>. Main advanced to <code>bc9db75</code> to archive the release notes. <a href="https://github.com/jnormen/kugg/actions/runs/50998800273">Run 117</a> passed all ten jobs, including 1,747 tests in the main job. GHCR returned <code>unknown blob</code> twice. The third upload succeeded with the same artifacts. Both package checksums, the NuGet feed and the Linux AMD64 and ARM64 images were verified.</p>
+<p><strong>Continue on main.</strong> The plan and the expanded local tests are part of <code>main</code>. In a clean checkout of <code>main</code> tracking <code>origin/main</code>, run</p>
+<pre>git pull --rebase</pre>
+<p>Read <a href="../AGENTS.md">AGENTS.md</a> and <a href="../.agents/skills/develop-kugg/SKILL.md">develop-kugg</a>. Git does not transfer installed hooks, running services, credentials or workspace data.</p>
 <ol>
 <li><strong>Check the local setup.</strong> Compare <code>kugg --version</code> and <code>kugg status</code> with the <a href="../README.md#installation">published tools</a>. The original Mac last ran managed Local 0.2.111 on port 5171. A fresh server on another computer has its own volume. Keep the saved target and never point a test at the owner's data.</li>
 <li><strong>Check the hook.</strong> Follow the <a href="../README.md#run-the-tests">test instructions</a> to install or update <code>tools/pre-push</code> on this computer. Preserve custom hooks. Git runs it on push. The owner selected smoke for this handoff only.</li>
-<li><strong>Review the branch with the owner.</strong> The test changes still need full CI when integrated. A push to main publishes a new version. No merge, new release, new feature or live agent campaign was requested for this handoff.</li>
+<li><strong>Verify the release.</strong> Check the <a href="https://github.com/jnormen/kugg/actions/workflows/build.yml">Build Kugg run</a> for the change on main and the <a href="https://github.com/jnormen/kugg/releases/latest">latest published version</a>. A later release notes commit can follow the tested commit. Pulling source leaves installed tools unchanged.</li>
 </ol>
 <p><strong>Prompt for the next session</strong></p>
-<blockquote>Read AGENTS.md, develop-kugg and docs/spec-delad-server.html#nasta-session. Confirm the checkout, installed version and server target before changing anything. Summarize the difference between the published release and the handoff branch. Take one item at a time with the owner. Use Swedish in chat and English in the product. Follow the screenshot approval process before any UX change.</blockquote>
+<blockquote>Read AGENTS.md, develop-kugg and docs/spec-delad-server.html#nasta-session. Confirm the checkout, installed version and server target before changing anything. Summarize what shipped and which checks remain on the owner’s installation. Take one item at a time with the owner. Use Swedish in chat and English in the product. Follow the screenshot approval process before any UX change.</blockquote>
 <p><a href="#open-20261222">Open work and decisions</a> · <a href="#github-mall">Current review flow</a> · <a href="#fortsatt">Local startup</a></p>
 </div>
 </div>
@@ -124,7 +121,7 @@ git diff --stat origin/main...HEAD</pre>
 <h3>Open work and decisions · 22 December 2026</h3>
 <h4>Verify before closing</h4>
 <ul>
-<li><strong>Test changes on this branch.</strong> The regression smoke selection grew from 24 to 42 cases. All 42 passed in Ubuntu Docker and on macOS. Five additional observer cases passed in Docker. Smoke covers restart, both skill assignment forms, Python helpers, release notes, package installation and feed generation. A fresh local NuGet response missed the advisory seen in CI. Rolling back YamlDotNet to 18.1.0 and 18.1.1 failed the new runtime checks for all four executables. Keep the clean CI restore and real registry checks. See <a href="incidents.md">incidents</a>.</li>
+<li><strong>Test coverage added after 0.2.117.</strong> The regression smoke selection grew from 24 to 42 cases. All 42 passed in Ubuntu Docker and on macOS. Five additional observer cases passed in Docker. Smoke covers restart, both skill assignment forms, Python helpers, release notes, package installation and feed generation. A fresh local NuGet response missed the advisory seen in CI. Rolling back YamlDotNet to 18.1.0 and 18.1.1 failed the new runtime checks for all four executables. Keep the clean CI restore and real registry checks. See <a href="incidents.md">incidents</a>.</li>
 <li><strong>Owner installation.</strong> The owner plans to install the release. On the original data, compare the effective skills and settings before and after the upgrade. The last read-back covered four boards, 14 steps and 665 unchanged card and history files. Three temporary workspace copies protect Build, design review and delivery on 0.2.111. On a copy, the upgrade removed unchanged copies and preserved edits. Verify this on the actual installation. Never delete an override by name. A clean catalog has 62 defaults. Explicit older assignments still work and active cards retain their snapshots. Keep personal CLI skills out of Kugg jobs. The external <code>/factory</code> launcher remains available.</li>
 <li><strong>Model selection.</strong> The three CLI catalogs were tested with replayed data. Verify signed-in discovery, the exact version selected in Home and the ID received by the runner during authorized work. Check inheritance from Home and <code>/factory</code> and fallback to Automatic for an unavailable model. Skills never choose models.</li>
 </ul>
