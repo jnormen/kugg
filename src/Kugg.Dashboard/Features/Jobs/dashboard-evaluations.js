@@ -162,7 +162,7 @@ const Evaluations = (() => {
       if (prepare) prepare.onclick = () => {
         const draft = $('composer').elements
         if(draft.request.value.trim() || draft.reference.value.trim()) {
-          status.textContent='Finish your current draft in Jobs first.'
+          status.textContent='Finish your current draft in New job first.'
           return
         }
         draft.request.value=form.querySelector('[data-revert-plan] p').textContent

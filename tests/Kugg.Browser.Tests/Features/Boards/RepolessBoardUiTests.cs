@@ -10,13 +10,14 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await using var workspace = await WorkflowWorkspace.CreateAsync();
         await using var context = await browser.NewContextAsync(390);
         var page = await context.NewPageAsync();
-        await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-jobs");
+        await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-overview");
         await page.RouteAsync("**/api/workspace/run", route => route.AbortAsync());
         var composer = page.Locator("#composer");
         await composer.Locator("textarea").FillAsync("Unclaimed discovery question");
         await composer.Locator("[type=submit]").ClickAsync();
-        await Assertions.Expect(composer.Locator("[role=status]")).ToContainTextAsync("Check the list");
-        await composer.GetByText("Refresh jobs").ClickAsync();
+        await Assertions.Expect(composer.Locator("[role=status]")).ToContainTextAsync("Check Jobs");
+        await composer.GetByRole(AriaRole.Link, new() { Name = "Open Jobs" }).ClickAsync();
+        await page.Locator("[data-new-job]").ClickAsync();
         await Assertions.Expect(composer.Locator("textarea")).ToHaveValueAsync("Unclaimed discovery question");
     }
 
@@ -147,7 +148,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await resultName.PressAsync("Tab");
         await Assertions.Expect(form.GetByLabel("Leads to")).ToHaveValueAsync("step");
 
-        // 3. Add the Dashboard trigger to the Work column and publish the board so it appears in Jobs.
+        // 3. Add the Dashboard trigger to the Work column and publish the board so it appears in New job.
         await page.Locator("#be-canvas [data-sel='column:0']").ClickAsync();
         var dashboard = page.Locator("#be-form").GetByRole(AriaRole.Checkbox, new() { Name = "Dashboard", Exact = true });
         await Assertions.Expect(dashboard).Not.ToBeCheckedAsync();
@@ -161,8 +162,8 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await confirmDialog.GetByRole(AriaRole.Button, new() { Name = "Yes, publish" }).ClickAsync();
         await Assertions.Expect(page.Locator("#be-status")).ToContainTextAsync("Published.");
 
-        // 4. Leave the view for Jobs, then return to Settings › Boards and confirm state persists (AGENTS.md rule 8).
-        await page.GetByRole(AriaRole.Link, new() { Name = "Jobs" }).ClickAsync();
+        // 4. Leave the view for New job, then return to Settings › Boards and confirm state persists (AGENTS.md rule 8).
+        await page.GetByRole(AriaRole.Link, new() { Name = "New job" }).ClickAsync();
         await Assertions.Expect(page.Locator("#composer")).ToBeVisibleAsync();
 
         await page.GetByRole(AriaRole.Link, new() { Name = "Settings" }).ClickAsync();
@@ -174,38 +175,44 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(form.GetByText("Combine reports", new() { Exact = true })).ToBeVisibleAsync();
         await Assertions.Expect(form.GetByRole(AriaRole.Button, new() { Name = "Remove input Market research" })).ToBeVisibleAsync();
 
-        // 5. Return to Jobs: verify Repository selector is hidden for Discovery and visible for Dark Factory.
-        await page.GetByRole(AriaRole.Link, new() { Name = "Jobs" }).ClickAsync();
+        // 5. Filter the views to another board, which must not hide the job created below. Then open New job:
+        //    verify Repository selector is hidden for Discovery and visible for Dark Factory.
+        await page.Locator("#factory-rail [data-monitor=boards]").ClickAsync();
+        await page.Locator("#workspace").SelectOptionAsync("dark-factory");
+        await page.GetByRole(AriaRole.Link, new() { Name = "New job" }).ClickAsync();
         var composer = page.Locator("#composer");
         var boardSelect = composer.Locator("select[name='board']");
         var repoSelect = composer.Locator("[data-repos]");
 
-        await Assertions.Expect(boardSelect).ToBeVisibleAsync();
         var discoveryId = (await workspace.BoardAsync("discovery")).Id;
         var discoveryOption = boardSelect.Locator("option").Filter(new() { HasText = "Discovery" });
         await Assertions.Expect(discoveryOption).ToHaveAttributeAsync("value", discoveryId);
-        await boardSelect.SelectOptionAsync(discoveryId);
+        var discoveryChip = composer.Locator($"[data-boards] [data-value='{discoveryId}']");
+        await discoveryChip.ClickAsync();
         await Assertions.Expect(repoSelect).ToBeHiddenAsync();
 
-        await BrowserLayout.CheckAsync(page, "jobs composer (repo-less)", allSizes: true);
+        await BrowserLayout.CheckAsync(page, "new job (repo-less)", allSizes: true);
 
         var automatic = composer.Locator("[name=auto]");
         await composer.Locator("#job-options").ClickAsync();
         await automatic.CheckAsync();
-        await boardSelect.SelectOptionAsync(workspace.Source.Id);
+        await composer.Locator($"[data-boards] [data-value='{workspace.Source.Id}']").ClickAsync();
         await Assertions.Expect(automatic).Not.ToBeCheckedAsync();
         await Assertions.Expect(repoSelect).ToBeVisibleAsync();
 
         // 6. Create an unclaimed card from the dashboard composer (no hardcoded CLI/model), verify it sits
         //    in its trigger column with a Copy CLI command button, and check layout on narrow and wide screens.
         await Assertions.Expect(discoveryOption).ToHaveAttributeAsync("value", discoveryId);
-        await boardSelect.SelectOptionAsync(discoveryId);
+        await discoveryChip.ClickAsync();
         await Assertions.Expect(repoSelect).ToBeHiddenAsync();
         await automatic.CheckAsync();
         await composer.Locator("textarea[name='request']").FillAsync("Unclaimed discovery question");
         await composer.GetByRole(AriaRole.Button, new() { Name = "Create" }).ClickAsync();
-        await Assertions.Expect(composer.Locator("[role=status]")).ToContainTextAsync("Created.");
-        await Assertions.Expect(composer.Locator("[role=status] [data-copy-cli]")).ToBeVisibleAsync();
+        await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view-jobs$"));
+        await Assertions.Expect(composer).ToBeHiddenAsync();
+        var createdRow = page.Locator(".job-row", new() { HasTextString = "Unclaimed discovery question" });
+        await Assertions.Expect(createdRow.Locator("[data-copy-cli]")).ToBeVisibleAsync();
+        await Assertions.Expect(createdRow.Locator(".monitor-open-job")).ToBeFocusedAsync();
         await Assertions.Expect(automatic).Not.ToBeCheckedAsync();
 
         await page.GetByRole(AriaRole.Link, new() { Name = "Boards", Exact = true }).ClickAsync();
@@ -280,11 +287,8 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await confirmDialog.GetByRole(AriaRole.Button, new() { Name = "Yes, publish" }).ClickAsync();
         await Assertions.Expect(page.Locator("#be-status")).ToContainTextAsync("Published.");
 
-        await page.GetByRole(AriaRole.Link, new() { Name = "Jobs" }).ClickAsync();
-        // Jobs is still filtered to Discovery, so there is only one possible destination.
-        await Assertions.Expect(boardSelect.Locator("option")).ToHaveCountAsync(1);
+        await page.GetByRole(AriaRole.Link, new() { Name = "New job" }).ClickAsync();
         await Assertions.Expect(boardSelect).ToHaveValueAsync(discoveryId);
-        await Assertions.Expect(boardSelect).ToBeHiddenAsync();
         await Assertions.Expect(repoSelect).ToBeVisibleAsync();
 
         await Assertions.Expect(composer.Locator("[name=repository]")).ToHaveValueAsync("");

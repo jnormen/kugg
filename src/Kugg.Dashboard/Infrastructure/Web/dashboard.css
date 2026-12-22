@@ -270,8 +270,7 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
 .card .c-tags { margin: 8px 0 0; }
 /* Jobs: where a job is described and started, then a row per job. */
 /* One writing card, capped to a readable measure and aligned with the page heading. */
-.composer, .jobs-empty { max-width: min(var(--page-max), 56rem); }
-.composer { margin: 0 0 28px max(0px, calc((100% - var(--page-max)) / 2)); }
+.composer { max-width: min(var(--page-max), 56rem); margin: 0 0 28px max(0px, calc((100% - var(--page-max)) / 2)); }
 .composer[hidden] { display: none; }
 .job-reference, #auto-note {font-size:.8125rem;color:var(--muted);font-weight:400}
 .job-reference {display:flex;align-items:center;gap:8px;max-width:100%}
@@ -346,6 +345,8 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
   .home-view .composer-greeting { margin-bottom: 22px; }
   .home-view .composer-greeting::before { margin-bottom: 16px; }
   .home-view [data-clis] { flex-basis: 100%; }
+  .home-view .composer-field { margin-left: 0; }
+  .home-view .composer-bar .composer-send { margin-left: auto; }
   .home-view [data-clis] .chip { padding: 0 7px; }
   .home-view .composer-starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .home-view .composer-starters[hidden] { display: none; }

@@ -3,7 +3,7 @@ $('card-repo').onchange = e => { boardFocus = null; selectedCardRepo = e.target.
 $('workspace').onchange = e => { boardFocus = null; selectedWorkspace = e.target.value; lastBoard = null; lastFeed = ''; entering = true; render() }
 $('new-card').innerHTML = buttonLabel('plus', 'New job')
 R('reply-consult').innerHTML = buttonLabel('advice', 'Get advice')
-$('new-card').onclick = () => newCardFrom(visibleSources().find(r => r.workspaceId && r.workspaceId === selectedWorkspace && takesDashboardCards(r))?.id)
+$('new-card').onclick = newCardFromView
 // Stop a running card from its own button. The owner sees which agents stop and what happens to
 // the card before anything is stopped.
 async function stopCard(button) {

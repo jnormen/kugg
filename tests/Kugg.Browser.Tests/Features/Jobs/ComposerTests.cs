@@ -23,17 +23,14 @@ public sealed class ComposerTests(BrowserFixture browser)
     }
 
     [Theory]
-    [InlineData(1440, "#view-overview")]
-    [InlineData(1440, "#view-jobs")]
-    [InlineData(390, "#view-overview")]
-    public async Task Composer_ShowsABoundedWritingSurfaceWithOnlyRelevantControls(int width, string view)
+    [InlineData(1440)]
+    [InlineData(390)]
+    public async Task Composer_ShowsABoundedWritingSurfaceWithOnlyRelevantControls(int width)
     {
         // Arrange
         await using var context = await browser.NewContextAsync(width);
         var page = await context.NewPageAsync();
-        await page.GotoAsync("/?workspace=demo-workspace" + view);
-        if (view == "#view-jobs" && await page.Locator("#toggle-composer").IsVisibleAsync())
-            await page.Locator("#toggle-composer").ClickAsync();
+        await page.GotoAsync("/?workspace=demo-workspace#view-overview");
         var form = page.Locator("#composer");
         var box = form.Locator(".composer-box");
         await Expect(box).ToBeVisibleAsync();
@@ -58,18 +55,10 @@ public sealed class ComposerTests(BrowserFixture browser)
         await Expect(box.Locator("button[type=submit].primary")).ToBeVisibleAsync();
         await Expect(box.Locator("button[type=submit]")).ToHaveAttributeAsync("title", new System.Text.RegularExpressions.Regex("Enter"));
         await Expect(form.Locator("#job-auto")).ToBeHiddenAsync();
-        if (view == "#view-jobs")
-        {
-            await form.Locator("#job-options").ClickAsync();
-            await Expect(form.Locator("#job-auto")).ToBeVisibleAsync();
-            await Expect(form.Locator("#job-reference")).ToBeVisibleAsync();
-        }
-        else
-        {
-            await Expect(form.Locator("#job-options")).ToBeHiddenAsync();
-            await Expect(form.Locator("#job-reference")).ToBeHiddenAsync();
-        }
-        await BrowserLayout.CheckAsync(page, "composer " + view);
+        await form.Locator("#job-options").ClickAsync();
+        await Expect(form.Locator("#job-auto")).ToBeVisibleAsync();
+        await Expect(form.Locator("#job-reference")).ToBeVisibleAsync();
+        await BrowserLayout.CheckAsync(page, "composer with options");
     }
 
     [Theory]
@@ -226,17 +215,46 @@ public sealed class ComposerTests(BrowserFixture browser)
         await starters.Locator("[data-starter]").First.ClickAsync();
         var selected = await request.EvaluateAsync<string>("t => t.value.slice(t.selectionStart, t.selectionEnd)");
         await page.Keyboard.TypeAsync("the total is wrong");
-        var hiddenWhileWriting = await starters.IsHiddenAsync();
         await sut.Locator("[type=submit]").ClickAsync();
 
         // Assert
         Assert.Matches(@"^\[[^\]]+\]$", selected);
-        Assert.True(hiddenWhileWriting, "starters step aside while the owner writes");
-        await Expect(sut).ToContainTextAsync("Start requested");
+        await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view-jobs$"));
+        await Expect(sut).ToBeHiddenAsync();
+        await Expect(request).ToHaveValueAsync("");
         Assert.Contains("\"tool\":\"claude\"", submitted);
         Assert.Contains("\"model\":\"claude-fable-5-1\"", submitted);
         Assert.Contains(starter.Replace(selected, "the total is wrong"), submitted);
+        await page.Locator("[data-new-job]").ClickAsync();
         await Expect(starters).ToBeVisibleAsync();
         await BrowserLayout.CheckAsync(page, "composer starters", allSizes: true);
+    }
+
+    [Fact]
+    public async Task Starters_InsertAtTheCaretAndKeepTheText_When_TheOwnerHasWritten()
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync(1440);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/?workspace=demo-workspace#view-overview");
+        var request = page.Locator("#job-request");
+        var starters = page.Locator("[data-starters] [data-starter]");
+        await Expect(starters.First).ToBeVisibleAsync();
+        var starter = await starters.First.GetAttributeAsync("data-starter") ?? "";
+        await request.FillAsync("Before\nAfter");
+        await request.EvaluateAsync("t => t.setSelectionRange(0, 6)");
+
+        // Act
+        await starters.First.ClickAsync();
+        var inserted = await request.InputValueAsync();
+        var selected = await request.EvaluateAsync<string>("t => t.value.slice(t.selectionStart, t.selectionEnd)");
+        var stillVisible = await starters.First.IsVisibleAsync();
+        await page.Keyboard.PressAsync("Control+z");
+
+        // Assert
+        Assert.Equal("Before\n" + starter + "\nAfter", inserted);
+        Assert.Matches(@"^\[[^\]]+\]$", selected);
+        Assert.True(stillVisible, "starters stay while the owner writes");
+        await Expect(request).ToHaveValueAsync("Before\nAfter");
     }
 }

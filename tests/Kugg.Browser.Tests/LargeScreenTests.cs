@@ -52,27 +52,23 @@ public sealed class LargeScreenTests(BrowserFixture browser)
     }
 
     [Theory]
-    [InlineData(1440, 900)]
-    [InlineData(2560, 1440)]
-    public async Task EmptyJobs_AlignsTheHintWithTheComposer(int width, int height)
+    [InlineData(390)]
+    [InlineData(2560)]
+    public async Task EmptyJobs_LeadsToNewJob_When_NothingHasStarted(int width)
     {
         // Arrange
         await using var context = await browser.NewContextAsync(width);
         var page = await context.NewPageAsync();
-        await page.SetViewportSizeAsync(width, height);
+        await page.GotoAsync("/?workspace=demo-workspace#view-jobs");
+        await Expect(page.Locator("#monitor-body .jobs-empty")).ToContainTextAsync("Choose New job");
+        await Expect(page.Locator("#composer")).ToBeHiddenAsync();
 
         // Act
-        await page.GotoAsync("/?workspace=demo-workspace#view-jobs");
-        var hint = page.Locator("#monitor-body .lane-empty", new() { HasText = "Start your first job above." });
-        await Expect(hint).ToBeVisibleAsync();
-        var composer = await page.Locator("#composer .composer-box").BoundingBoxAsync();
-        var box = await hint.BoundingBoxAsync();
+        await page.Locator("[data-new-job]").ClickAsync();
 
         // Assert
-        Assert.NotNull(composer);
-        Assert.NotNull(box);
-        Assert.InRange(box.X, composer.X - 1, composer.X + 1);
-        Assert.InRange(box.X + box.Width, composer.X + composer.Width - 1, composer.X + composer.Width + 1);
+        await Expect(page.Locator("#monitor-title")).ToHaveTextAsync("New job");
+        await Expect(page.Locator("#job-request")).ToBeFocusedAsync();
     }
 
     private sealed class Size

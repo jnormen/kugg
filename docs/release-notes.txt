@@ -1,3 +1,6 @@
 [fixed] Filters on Jobs and tabs in Insights, Settings and jobs stay in place when you choose one.
 [improved] Insights → Agents shows which step each agent runs in.
 [fixed] Files on a job gives each run its own column, so dots no longer cover each other.
+[changed] Home is now New job. Every New job button opens it, and Jobs shows only your jobs. Options moved there from Jobs.
+[improved] A job you create opens in Jobs, so you see it right away.
+[fixed] Starters on New job stay visible and add their text at the cursor instead of replacing yours.

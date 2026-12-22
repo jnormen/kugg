@@ -34,7 +34,7 @@ A **workspace** groups repositories, boards and jobs. Try the demo board, build 
   </picture>
 </a>
 
-[Start a card](docs/workspace.md#start-a-card-from-jobs) · [Follow work across boards](docs/workspace.md#enterprise-demo) · [Answer a question](docs/workspace.md#ask-an-agent-before-you-answer) · [Build your first board](docs/workspace.md#build-your-first-board-without-git) · [GitHub Factory](docs/workspace.md#github-factory)
+[Start a card](docs/workspace.md#start-a-job) · [Follow work across boards](docs/workspace.md#enterprise-demo) · [Answer a question](docs/workspace.md#ask-an-agent-before-you-answer) · [Build your first board](docs/workspace.md#build-your-first-board-without-git) · [GitHub Factory](docs/workspace.md#github-factory)
 
 ## Installation
 
@@ -91,7 +91,7 @@ kugg run "Add pagination to the orders API"
 | `kugg skillopt install` | Install the optional SkillOpt tool in a private Python environment. Use `kugg skillopt check` to check PyPI. |
 | `kugg down` | Stop the local server and keep your boards and cards. |
 
-In **Jobs**, **Create job** puts a card in the board’s configured entry column. Use **Copy CLI command** on a waiting card to start it from an agent CLI. The [MCP guide](docs/mcp.md) explains how live progress and questions appear in chat.
+On **New job**, **Create job** puts a card in the board’s configured entry column. Use **Copy CLI command** on a waiting card to start it from an agent CLI. The [MCP guide](docs/mcp.md) explains how live progress and questions appear in chat.
 
 > **Local use** · Keep the local server on localhost. Use `kugg dashboard` to sign in to a CLI-managed container. A [protected pilot](docs/architecture.md#private-aks-ingress) requires a private TLS ingress, an identity provider and [workspace grants](docs/architecture.md#shared-access). Configure grants before upgrading a shared server.
 

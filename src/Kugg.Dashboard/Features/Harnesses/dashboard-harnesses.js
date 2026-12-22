@@ -1,7 +1,7 @@
 'use strict'
 
 // The agent CLIs this server works with, the same in every workspace: where each runs, how its latest
-// run went and how to sign in. The shared catalog supplies model choices to Home and the editor.
+// run went and how to sign in. The shared catalog supplies model choices to New job and the editor.
 const FactoryHarnesses = (() => {
   const MARK = {claude:'Cl', codex:'Cx', copilot:'Co'}
   const DEMO = {harnesses:[
@@ -12,7 +12,7 @@ const FactoryHarnesses = (() => {
   const DEMO_RUNNERS = {runners:[{name:'This computer', online:true, clis:['claude','codex'], signedIn:{claude:true, codex:true}}]}
   let settings = null, status = null, failure = '', generation = 0
 
-  // The added harnesses and their models, as Home offers them. Null when the server could not say.
+  // The added harnesses and their models, as New job offers them. Null when the server could not say.
   async function list() {
     // The first poll can arrive before a runner has finished listing its models.
     try {

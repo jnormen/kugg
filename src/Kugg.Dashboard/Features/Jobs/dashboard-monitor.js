@@ -20,9 +20,9 @@ const menuGradient = (name, start, middle, end) => `<defs>
     <stop stop-color="${start}"/><stop offset=".6" stop-color="${middle}"/><stop offset="1" stop-color="${end}"/>
   </linearGradient></defs>`
 const MENU_ICON = {
-  overview: menuGradient('home','#83deff','#4796f6','#5269dd') + `
-    <path d="M4 10 12 3l8 7v9q0 2-2 2h-4v-7h-4v7H6q-2 0-2-2Z" fill="url(#rail-home)"/>
-    <path d="m2 11 10-9 10 9" fill="none" stroke="#abdfff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>`,
+  overview: menuGradient('new','#83deff','#4796f6','#5269dd') + `
+    <rect x="2" y="2" width="20" height="20" rx="6" fill="url(#rail-new)"/>
+    <path d="M12 7v10M7 12h10" stroke="white" stroke-width="2.4" stroke-linecap="round"/>`,
   inbox: menuGradient('inbox','#ffcc7b','#f98e3b','#d75431') + `
     <path d="M2 12 5 4h14l3 8v7H2Z" fill="#fcce92"/>
     <path d="M2 12h6a4 4 0 0 0 8 0h6v6q0 3-3 3H5q-3 0-3-3Z" fill="url(#rail-inbox)"/>`,
@@ -103,7 +103,7 @@ const handbookTopics = {
   models: ['check-model-requests', 'Check model requests'],
   healthBoards: ['check-board-configuration', 'Check board configuration'],
   attempts: ['read-agent-run-history', 'Read agent run history'],
-  startCard: ['start-a-card-from-jobs', 'Start a job from Jobs'],
+  startCard: ['start-a-job', 'Start a job'],
   connections: ['connections-and-external-trigger-previews', 'Set up a connection'],
   access: ['test-access-to-a-project', 'Test project access'],
   external: ['preview-external-triggers', 'Preview external triggers'],
@@ -322,7 +322,7 @@ function initMonitor() {
     $('monitor-page').hidden = monitorView === 'boards'
     document.body.classList.toggle('daily-view',dailyView())
     document.body.classList.toggle('home-view',monitorView==='overview')
-    $('composer').hidden = monitorView !== 'jobs' && monitorView !== 'overview'
+    $('composer').hidden = monitorView !== 'overview'
     $('new-card').hidden = DEMO_MODE || monitorView === 'jobs' || dailyView() || !visibleSources().some(r => r.workspaceId && takesDashboardCards(r))
     const current = document.querySelector('[data-monitor][aria-current=page]')
     $('monitor-title').textContent = current.textContent
@@ -330,7 +330,8 @@ function initMonitor() {
     if (monitorView === 'insights') $('monitor-title').insertAdjacentHTML('beforeend',handbookHelp('metrics'))
     workspacesShown = ''; finishedLimit = 50
     $('monitor-controls').inert=false
-    $('monitor-controls').innerHTML = monitorView === 'insights' ? periodControl() + (DEMO_MODE ? '' : '<button type="button" class="btn" data-optimize>'+buttonLabel('optimize','Optimize')+'</button>') : ''
+    $('monitor-controls').innerHTML = monitorView === 'insights' ? periodControl() + (DEMO_MODE ? '' : '<button type="button" class="btn" data-optimize>'+buttonLabel('optimize','Optimize')+'</button>')
+      : monitorView === 'jobs' ? '<button type="button" class="btn primary" data-new-job>'+buttonLabel('plus','New job')+'</button>' : ''
     renderMonitor(visible())
     playEntrance()
     if (focus && monitorView!=='boards') {
@@ -351,6 +352,7 @@ function initMonitor() {
     if(open && e.target.closest('[data-monitor]')) closeDrawer()
   })
   $('monitor-controls').onclick = e => {
+    if(e.target.closest('[data-new-job]')) return newCardFromView()
     const optimize = e.target.closest('[data-optimize]')
     if(optimize) return once(optimize, FactoryAgents.optimize)
     const period=e.target.closest('[data-period]')
@@ -465,10 +467,6 @@ function renderMonitor(jobs) {
     return
   }
   FactorySignals.closeGlobal()
-  if(monitorView==='jobs') {
-    offerBoards()
-    showComposer(jobs.length > 0)
-  }
   const length=Number(insightsPeriod)*86400000, since=insightsPeriod==='all'?-Infinity:now()-length
   const created=(from,to)=>jobs.filter(e=>{const at=Date.parse(e.job.created);return at>=from && at<to})
   if(monitorView==='overview') offerBoards()
@@ -635,7 +633,7 @@ function jobsPage(jobs) {
   for(const row of recent.slice(finishedLimit)) older.add(row)
   const shown=rows.filter(row=>jobsShown.has(jobKind(row.status))&&!older.has(row))
   if(!loaded) return '<div class="jobs-head"><h2>Recent jobs</h2></div><ul class="job-list" aria-busy="true" aria-label="Loading jobs">'+skeletonRows()+'</ul>'
-  if(!rows.length) return '<p class="lane-empty jobs-empty">Start your first job above.</p>'
+  if(!rows.length) return '<p class="lane-empty jobs-empty">No jobs yet. Choose New job to start one.</p>'
   return '<div class="jobs-head"><h2>Recent jobs</h2>'+filterChips('jobs',jobsShown,key=>of(key).length,'Jobs to show')+'</div>'
     +windowPicker+(shown.length?'<ul class="job-list'+(jobsEnter?' enter':'')+'">'+shown.map(jobRow).join('')+'</ul>'
       :archive?'':'<p class="lane-empty jobs-empty">No job matches these filters.</p>')
@@ -1145,7 +1143,7 @@ async function renderWorkspaces(force=false) {
     const view=[...document.querySelectorAll('[data-monitor]')].some(a=>a.dataset.monitor===requested)?requested:null
     const missing=new URLSearchParams(location.search).has('missing')
     const html=(missing?'<p role="alert">Workspace unavailable. Choose another workspace.</p>':'')
-      +'<p class="metric-note">'+(list.length?'Choose a workspace to open Home and start a job.':'Create a workspace to set up your first board.')+'</p>'
+      +'<p class="metric-note">'+(list.length?'Choose a workspace to start a job.':'Create a workspace to set up your first board.')+'</p>'
       +list.map(ws=>workspaceRow(ws,view)).join('')
     const key=html+waiting.length
     if(key===workspacesShown && !force) return
@@ -1535,29 +1533,6 @@ function openRepositoryDialog(trigger,onAdded) {
 }
 
 // A personal CLI is opt-in. The default card waits for takeover.
-// A new workspace starts with the form. When jobs exist, leave room for their questions.
-let composing = false
-function showComposer(hasJobs) {
-  const form = $('composer'), controls = $('monitor-controls')
-  let toggle = $('toggle-composer')
-  if (!toggle) {
-    toggle = document.createElement('button')
-    toggle.id = 'toggle-composer'
-    toggle.className = 'btn primary'
-    toggle.setAttribute('aria-controls','composer')
-    controls.append(toggle)
-    toggle.onclick = () => {
-      composing = form.hidden
-      showComposer(true)
-      if (composing) form.elements.request.focus()
-    }
-  }
-  toggle.hidden = !hasJobs
-  form.hidden = hasJobs && !composing
-  toggle.setAttribute('aria-expanded',String(!form.hidden))
-  toggle.innerHTML = form.hidden ? buttonLabel('plus','New job') : 'Hide form'
-}
-
 function initComposer() {
   const form=$('composer'), {request,board,reference,auto,repository}=form.elements, status=form.querySelector('[role=status]'), start=form.querySelector('[type=submit]')
   const options=$('job-options')
@@ -1566,18 +1541,19 @@ function initComposer() {
   form.elements.tool.onchange=()=>{offerModels();updateStartLabel()}
   form.elements.model.onfocus=()=>refreshModels(discovery)
   updateStartLabel()
-  form.oninput=()=>{composing=true}
   const grow=()=>{request.style.height='';request.style.height=Math.min(request.scrollHeight+2,innerHeight*.5)+'px'}
-  request.oninput=()=>{request.setCustomValidity('');status.textContent='';grow();showStarters()}
+  request.oninput=()=>{request.setCustomValidity('');status.textContent='';grow()}
   form.querySelector('[data-starters]').onclick=e=>{
     const starter=e.target.closest('[data-starter]')?.dataset.starter
     if(starter==null) return
-    request.value=starter
+    // Insert through the browser so that Undo takes the starter away and leaves the owner's text.
     request.focus()
-    const blank=/\[[^\]]*\]/.exec(starter)
-    if(blank) request.setSelectionRange(blank.index,blank.index+blank[0].length)
-    else request.setSelectionRange(starter.length,starter.length)
-    grow();showStarters()
+    const caret=request.selectionEnd
+    request.setSelectionRange(caret,caret)
+    const lead=caret && !/\s$/.test(request.value.slice(0,caret)) ? '\n' : ''
+    document.execCommand('insertText',false,lead+starter)
+    const blank=/\[[^\]]*\]/.exec(starter), from=caret+lead.length
+    if(blank) request.setSelectionRange(from+blank.index,from+blank.index+blank[0].length)
   }
   form.querySelector('.composer-box').onclick=e=>{if(!e.target.closest('select,button,input,label,textarea,a')) request.focus()}
   request.onkeydown=e=>{ if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) {e.preventDefault();form.requestSubmit()} }
@@ -1585,7 +1561,6 @@ function initComposer() {
     event.preventDefault()
     if(!request.value.trim()){request.setCustomValidity('Write what should be done.');request.reportValidity();return}
     if(!board.value || DEMO_MODE) return
-    composing=true
     const tool=form.elements.tool.value, model=tool?form.elements.model.value:''
     await once(start,async()=>{
       status.textContent='Creating…'
@@ -1602,22 +1577,28 @@ function initComposer() {
         const cardId=(await result.text()).trim()
         request.value='';request.style.height='';reference.value='';auto.checked=false
         pick(form.querySelector('[data-clis]'),form.elements.tool,'')
-        showStarters()
-        if(tool) status.textContent='Start requested with '+tool+'. Check Jobs for progress or a required repository.'
-        else status.innerHTML='<span>Created. Run this command in your agent CLI to start.</span> '+copyCliButton(boardId,cardId,true)
-        for(const key of ['needs','running','failed']) jobsShown.add(key)
-        pollLoop()
+        options.setAttribute('aria-expanded','false')
+        status.textContent=''
+        showCreatedJob(boardId,cardId)
       } catch {
-        status.textContent='Creation could not be confirmed. Check the list before retrying.'
-        const refresh=document.createElement('button')
-        refresh.type='button'
-        refresh.className='btn'
-        refresh.textContent='Refresh jobs'
-        refresh.onclick=()=>once(refresh,pollLoop)
-        status.append(refresh)
+        status.innerHTML='<span>Creation could not be confirmed. Check Jobs before retrying.</span> <a class="btn" href="#view-jobs">Open Jobs</a>'
+        pollLoop()
       }
     })
   }
+}
+
+// Filters left from earlier browsing must not hide the job that was just created.
+async function showCreatedJob(boardId,cardId) {
+  for(const key of ['needs','running','failed']) jobsShown.add(key)
+  if(monitorView==='overview') {
+    if(data.repos.find(r=>r.id===boardId)?.workspaceId!==selectedWorkspace) selectedWorkspace=''
+    selectedCardRepo=''
+    location.hash='#view-jobs'
+  }
+  await pollLoop()
+  if(monitorView==='jobs' && document.activeElement===$('monitor-title'))
+    $('monitor-body').querySelector('.monitor-open-job[data-job="'+CSS.escape(cardId)+'"]')?.focus()
 }
 
 function canChooseRepository(board) {
@@ -1627,14 +1608,10 @@ function canChooseRepository(board) {
 // Show the workspace boards that accept cards from the dashboard.
 function offerBoards() {
   const form=$('composer'), {board}=form.elements
-  const home=monitorView==='overview'
-  const hasOptions=!!(form.elements.auto.checked || form.elements.reference.value)
-  $('job-options').hidden=home
-  if(home || hasOptions) $('job-options').setAttribute('aria-expanded',String(hasOptions))
+  if(form.elements.auto.checked || form.elements.reference.value) $('job-options').setAttribute('aria-expanded','true')
   form.querySelector('[data-greeting]').textContent=greeting(new Date().getHours())
-  const sources=home?repoSources():visibleSources()
-  const shown=sources.filter(r=>(r.workspaceId || (DEMO_MODE && r.boardId)) && !r.configurationError), boards=shown.filter(r=>DEMO_MODE || takesDashboardCards(r))
-  const key=JSON.stringify([home,shown.length,...boards.map(r=>[r.id,r.teamName,r.workspaceName,canChooseRepository(r),r.repositoryLocked,r.repositories,r.cardTypes,r.columns?.find(c=>c.triggers?.some(t=>t.source==='dashboard'))?.name])])
+  const shown=repoSources().filter(r=>(r.workspaceId || (DEMO_MODE && r.boardId)) && !r.configurationError), boards=shown.filter(r=>DEMO_MODE || takesDashboardCards(r))
+  const key=JSON.stringify([shown.length,...boards.map(r=>[r.id,r.teamName,r.workspaceName,canChooseRepository(r),r.repositoryLocked,r.repositories,r.cardTypes,r.columns?.find(c=>c.triggers?.some(t=>t.source==='dashboard'))?.name])])
   if(form.dataset.boards===key) return
   form.dataset.boards=key
   const kept=board.value
@@ -1643,9 +1620,8 @@ function offerBoards() {
   if(boards.some(r=>r.id===kept)) board.value=kept
   else if(boards.length===1) board.value=boards[0].id
   const choose=boards.length>1
-  form.querySelector('[data-board]').hidden=home || !choose
   const targets=form.querySelector('[data-boards]')
-  targets.hidden=!home || !choose || DEMO_MODE
+  targets.hidden=!choose || DEMO_MODE
   board.disabled=DEMO_MODE || !boards.length
   if(!targets.hidden) chips(targets.querySelector('.composer-chips'),board,
     [...board.options].filter(o=>o.value).map(o=>({value:o.value,label:o.text})))
@@ -1761,11 +1737,7 @@ function offerStarters(board) {
   host.innerHTML=(board?.cardTypes || []).filter(type=>type.starter).map(type=>
     '<button type="button" class="starter" data-starter="'+esc(type.starter)+'" title="'+esc(type.starter)+'">'+
     (Object.hasOwn(ICON,type.id) ? icon(type.id) : '')+esc(label(type))+'</button>').join('')
-  showStarters()
-}
-function showStarters() {
-  const form=$('composer'), host=form.querySelector('[data-starters]')
-  host.hidden=!host.children.length || !!form.elements.request.value.trim()
+  host.hidden=!host.children.length
 }
 
 // A card works in one of the board's repositories: chosen here, or when a step needs one.
@@ -1788,23 +1760,19 @@ function offerRepositories() {
   offerStarters(selected)
 }
 
-// A card added from a board is written where every job starts, with that board chosen.
+// Every New job button leads to the one page where jobs are written, with the board chosen when it is known.
 function newCardFrom(board) {
-  composing=true
   const prepare=()=>{
-    const form=$('composer')
-    if([...form.elements.board.options].some(o=>o.value===board)) form.elements.board.value=board
-    offerRepositories()
+    const form=$('composer'), field=form.elements.board
+    if([...field.options].some(o=>o.value===board)) pick(form.querySelector('[data-boards] .composer-chips'),field,board)
+    else offerRepositories()
     form.elements.request.focus()
   }
-  if(monitorView==='jobs') {
-    showComposer(visible().length>0)
-    prepare()
-    return
-  }
+  if(monitorView==='overview') return prepare()
   addEventListener('hashchange',prepare,{once:true})
-  location.hash='#view-jobs'
+  location.hash='#view-overview'
 }
+const newCardFromView = () => newCardFrom(visibleSources().find(r => r.workspaceId && r.workspaceId === selectedWorkspace && takesDashboardCards(r))?.id)
 
 // The readable log of one agent run: what it did, and why a failed run stopped.
 async function openRunLog(trigger,repo,job,log,title) {
@@ -1924,15 +1892,12 @@ function initQuickAccess() {
       else {
         const commands=[openInbox,action('Activity','Recent job events',()=>show('Activity'),'observability',true)]
         if(!home()) commands.push(action('Health','Runners, queue and connections',()=>show('Health'),'health',true))
-        if(!DEMO_MODE && !home() && (monitorView==='overview' ? sources : visibleSources()).some(takesDashboardCards)) commands.unshift(action('New job','Choose a board and describe the job',()=>{
-          if($('composer').hidden && monitorView!=='jobs') return newCardFrom()
-          if(monitorView==='jobs') {composing=true; showComposer(visible().length>0)}
-          $('job-request').focus()
-        },'plus'))
+        const offersNew=!DEMO_MODE && !home() && sources.some(takesDashboardCards)
+        if(offersNew) commands.unshift(action('New job','Choose a board and describe the job',newCardFromView,'plus'))
         entries=[...commands.map(row=>({...row,group:'Shortcuts'})),...items.slice(0,query?items.length:5)]
         if(!home()) {
           for(const link of document.querySelectorAll('#factory-rail a[data-monitor]:not([data-monitor=inbox]),#factory-rail a[data-settings],#settings-tabs [data-monitor]'))
-            entries.push({...action(link.hasAttribute('data-setting')?'Settings / '+link.textContent:link.getAttribute('aria-label'),'',()=>link.click()),group:'Pages'})
+            if(!offersNew || link.dataset.monitor!=='overview') entries.push({...action(link.hasAttribute('data-setting')?'Settings / '+link.textContent:link.getAttribute('aria-label'),'',()=>link.click()),group:'Pages'})
           if(query) entries.push(...skills)
         }
         const boards=sources.filter(r=>r.workspaceId && (!home() || r.teamId))

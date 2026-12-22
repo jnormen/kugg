@@ -237,7 +237,7 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
         var seen = new HashSet<string>();
         foreach (var topic in new[] { "intro", "setup", "columns", "steps", "routes", "triggers", "connections",
             "templates", "enterprise", "dark-factory", "optimize-flows", "evaluate-jobs", "read-metrics", "yaml",
-            "explore-your-own-flow", "start-a-card-from-jobs", "enterprise-demo",
+            "explore-your-own-flow", "start-a-job", "enterprise-demo",
             "edit-a-board-in-the-dashboard", "manage-workspace-triggers", "set-up-jira-cloud",
             "assign-skills-and-edit-their-source", "ask-an-agent-before-you-answer", "how-the-dark-factory-board-is-configured" })
         {

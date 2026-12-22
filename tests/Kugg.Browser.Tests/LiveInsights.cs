@@ -15,7 +15,7 @@ internal sealed partial class LiveChecks
         await Expect(Find("#repo")).ToBeHiddenAsync();
         var jobs = Find(".job-row");
         await Expect(Find("[data-monitor=jobs]")).ToHaveAttributeAsync("aria-current", "page");
-        await Expect(Find("#toggle-composer")).ToBeVisibleAsync();
+        await Expect(Find("[data-new-job]")).ToBeVisibleAsync();
         await Expect(Find(".jobs-head [data-jobs-all] .count")).ToHaveTextAsync("1");
         await Expect(Find("[data-jobs-all]")).ToHaveAttributeAsync("aria-pressed", "true");
         await Expect(jobs).ToHaveCountAsync(1);
@@ -79,7 +79,7 @@ internal sealed partial class LiveChecks
         await Click("[data-monitor=jobs]");
         await Expect(Find(".jobs-head")).ToBeVisibleAsync();
         await Expect(Find(".insights-tabs")).ToHaveCountAsync(0);
-        await Expect(Find("#toggle-composer")).ToBeVisibleAsync();
+        await Expect(Find("[data-new-job]")).ToBeVisibleAsync();
         await Click("[data-monitor=insights]");
         await Expect(Find(".jobs-head")).ToHaveCountAsync(0);
         await Expect(Find(".insights-tabs")).ToBeVisibleAsync();

@@ -234,9 +234,10 @@ public sealed class JobsTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync(width, dark);
         var page = await OpenJobsAsync(context);
         await Expect(page.Locator("#composer")).ToBeHiddenAsync();
-        await page.Locator("#toggle-composer").ClickAsync();
+        await page.Locator("[data-new-job]").ClickAsync();
+        await Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view-overview$"));
         await Expect(page.Locator("#job-request")).ToBeFocusedAsync();
-        await page.Locator("#toggle-composer").ClickAsync();
+        await page.GoBackAsync();
         await Expect(page.Locator("#composer")).ToBeHiddenAsync();
         var filter = page.Locator("[data-jobs-filter=needs]");
         await filter.ClickAsync();

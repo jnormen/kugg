@@ -215,7 +215,7 @@ const FactoryAgents = (() => {
         if(draft) {
           const form=$('composer').elements
           if(form.request.value.trim() || form.reference.value.trim()) {
-            d.querySelector('.ag-error').textContent='You already have a draft in Jobs. Finish or clear it first.'
+            d.querySelector('.ag-error').textContent='You already have a draft in New job. Finish or clear it first.'
             return
           }
           const report=item.runs.find(r=>r.id===draft.closest('[data-run]').dataset.run).report

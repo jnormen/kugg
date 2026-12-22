@@ -5,7 +5,7 @@
 const FactoryTriggers = (() => {
   const {post,dialog,ref,options,providerName,badge,connectionName,test,bindViews,autoName} = FactoryConnections
   const builtIns = [
-    {source:'dashboard', name:'Dashboard', icon:'board', description:'Start a job from Home or Jobs, or use New job on a board.'},
+    {source:'dashboard', name:'Dashboard', icon:'board', description:'Start a job with New job in the menu, on Jobs or on a board.'},
     {source:'mcp', name:'CLI / MCP', icon:'bot', description:'Start a job with kugg run or create_card from an MCP client.'}
   ]
 

@@ -415,7 +415,7 @@ function cardTypeForm() {
     ${field('Aliases', (type.aliases || []).join(', '), v => { type.aliases = v.split(',').map(s => s.trim()).filter(Boolean) },
       {hint: 'Comma-separated shortcuts for this card type. Leave empty to accept only its ID.'})}
     ${field('Starter', type.starter || '', v => { type.starter = v.trim() || null },
-      {hint: 'One line Home offers for a new job of this type. Put what to fill in inside [brackets]. Leave empty to offer none.'})}
+      {hint: 'One line New job offers for this type. Put what to fill in inside [brackets]. Leave empty to offer none.'})}
     <h3 class="be-h">Fields</h3><div class="be-list">${rows}</div>
     <div class="be-actions">${act('Add field', () => {
       const id = uniqueId('field', type.fields.map(f => f.id))

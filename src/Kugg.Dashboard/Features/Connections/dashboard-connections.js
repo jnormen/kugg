@@ -82,7 +82,7 @@ const FactoryConnections = (() => {
           draft.onclick = () => {
             const form = $('composer')
             if (form.elements.request.value.trim() || form.elements.reference.value.trim()) {
-              find('[role=alert]').textContent = 'Finish your current draft in Jobs first.'
+              find('[role=alert]').textContent = 'Finish your current draft in New job first.'
               return
             }
             d.close()

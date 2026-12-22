@@ -180,7 +180,7 @@ internal sealed partial class LiveChecks
     private async Task CheckComposerAsync()
     {
         await Click("#new-card:not([hidden])");
-        await Expect(page).ToHaveURLAsync(new Regex("#view-jobs$"));
+        await Expect(page).ToHaveURLAsync(new Regex("#view-overview$"));
         await Expect(Find("#composer [name=request]")).ToBeFocusedAsync();
         await Wait("!!document.querySelector('#composer').elements.board.value", "The composer selects a board");
         var advertised = await page.EvaluateAsync<string[]>("""

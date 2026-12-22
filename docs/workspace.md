@@ -13,7 +13,7 @@ Use the **?** beside an editor heading to open the relevant instructions in a ne
 | I want to… | Start here |
 | --- | --- |
 | Find my code | [How it works](#how-it-works) · [Recover unfinished code](#recover-unfinished-code) |
-| Follow a job | [Find a job](#explore-your-own-flow) · [Create a job](#start-a-card-from-jobs) · [See the boards in Signals](#enterprise-demo) · [Answer a question](#ask-an-agent-before-you-answer) |
+| Follow a job | [Find a job](#explore-your-own-flow) · [Create a job](#start-a-job) · [See the boards in Signals](#enterprise-demo) · [Answer a question](#ask-an-agent-before-you-answer) |
 | Set up a team workspace | [Choose storage](#workspaces-own-the-boards) · [Connect a repository](#connect-a-repository) · [Control template updates](#templates-and-updates) |
 | Build your own factory | [Two steps without Git](#build-your-first-board-without-git) · [GitHub Factory](#github-factory) |
 | Try a workflow safely | [Create a board](#create-or-copy-a-board) · [Edit a column or step](#edit-a-board-in-the-dashboard) · [Test a route](#test-a-route-on-your-board) |
@@ -294,11 +294,11 @@ The sample checks agent uses the target repository’s build and test commands a
 
 ## Explore your own flow
 
-Open a workspace or choose **New workspace**. A workspace without boards opens setup. On **Home**, describe the job. If one board accepts dashboard requests, Kugg selects it automatically. If several boards accept requests, choose one. Select the repository when needed. The buttons below the box insert a starting text from the board's card types and select the first part in brackets for you to replace.
+Open a workspace or choose **New workspace**. A workspace without boards opens setup. On **New job**, describe the job. If one board accepts dashboard requests, Kugg selects it automatically. If several boards accept requests, choose one. Select the repository when needed. The buttons below the box insert a starting text from the board's card types at the cursor and select the first part in brackets for you to replace. Your own text stays, and Undo removes the inserted text.
 
-Choose **Create job** to start later from your CLI using the command shown after creation. For an immediate start, choose an available personal CLI and a model. **Default model** leaves the choice to the CLI. Model names appear as the runner reports them. **Create & start** may incur agent charges. A job can wait for an eligible runner or a repository. The demo keeps creation disabled.
+Choose **Create job** to start later from your CLI. **Jobs** opens and the new job has **Copy CLI command**. For an immediate start, choose an available personal CLI and a model. **Default model** leaves the choice to the CLI. Model names appear as the runner reports them. **Create & start** may incur agent charges. A job can wait for an eligible runner or a repository. The demo keeps creation disabled.
 
-For a ticket reference or automatic checkpoints, open the job form in **Jobs** and expand **Options**.
+For a ticket reference or automatic checkpoints, expand **Options**.
 
 For an empty workspace, use **Set up a board** to configure your first board. Choose **Health** to inspect runners and agent tools. Selecting a CLI shows the personal machines that reported it. This requests a tool and leaves runner matching to the queue. If Kugg cannot find a personal CLI, you can still create a card and start it later from your CLI.
 
@@ -312,7 +312,7 @@ Open **Health** to [diagnose stalled work](#read-workspace-health) and inspect c
 
 In **Jobs**, use **Finished jobs** to limit the list to the last 30, 90 or 365 days. The browser remembers the setting per workspace. Expand **Archived jobs** to open an older result without resetting the date filter. **All dates** restores the list. This only changes visibility. Cards, evidence and Insights totals remain stored, and reopening a card makes it active again.
 
-Use **Search** in the sidebar or press **⌘ K** on macOS and **Ctrl K** elsewhere. Search by card title, reference, board, skill or page. The arrows select a result, Enter opens it and Escape closes the list. Choose **New job** to focus the form. Search for **Boards** to see the workflow or **Settings / Boards** to edit it. Words can appear in any order. Boards that share a name also show their board key. Search from **Workspaces** covers boards across accessible workspaces. Open a workspace to search its skills. **Activity** shows up to 100 matches, newest first. Filter by `decision`, `execution` or `configuration`. The latter includes the latest board file timestamp and up to 50 recent dashboard changes per workspace to boards, agents, connections and triggers. The local log stores operation, resource ID and time. It excludes credentials and document contents. Consecutive events for the same card share a heading. Use the back arrow to return to search. Open a row to inspect that card on its own board. Open a card to answer using its current controls. **Health** shows runner availability and queue size. Select **Runners** for [harnesses, capacity and waiting reasons](#understand-runners). An idle runner may lack access to your repository.
+Use **Search** in the sidebar or press **⌘ K** on macOS and **Ctrl K** elsewhere. Search by card title, reference, board, skill or page. The arrows select a result, Enter opens it and Escape closes the list. Choose **New job** to open the form. Search for **Boards** to see the workflow or **Settings / Boards** to edit it. Words can appear in any order. Boards that share a name also show their board key. Search from **Workspaces** covers boards across accessible workspaces. Open a workspace to search its skills. **Activity** shows up to 100 matches, newest first. Filter by `decision`, `execution` or `configuration`. The latter includes the latest board file timestamp and up to 50 recent dashboard changes per workspace to boards, agents, connections and triggers. The local log stores operation, resource ID and time. It excludes credentials and document contents. Consecutive events for the same card share a heading. Use the back arrow to return to search. Open a row to inspect that card on its own board. Open a card to answer using its current controls. **Health** shows runner availability and queue size. Select **Runners** for [harnesses, capacity and waiting reasons](#understand-runners). An idle runner may lack access to your repository.
 
 In **Changes**, use **Next unviewed** to continue reviewing. Select the private draft count to read or copy your notes for this revision. Copying sends nothing to the provider. Select a file from its folder or use J and K to move between files. On narrow screens, open the file list with the folder button. Use S to switch between unified and side-by-side layouts. Select a line number to write a private note on the old or new line. Choose **File note** for a general comment. Press N outside a text field to jump to the next draft. V toggles **Viewed**. When an old or new path looks like a test or CI file, select its name above the diff to inspect it. Path hints can miss custom checks and never determine approval. The count is personal progress only. The tab keeps drafts across reloads when browser storage is available and separates them by job, base branch, published revision, merge commit and visit. Check notes again if an unpublished working copy changes. In an answer, choose **Include private review notes** to append them. Check the draft before sending it. Nothing is posted to the PR.
 
@@ -330,7 +330,7 @@ In this example, **Needs you** brings five jobs to the top. Choose **Respond** o
 
 | View | How to use it |
 | --- | --- |
-| Jobs | Choose **New job** to [create a job](#start-a-card-from-jobs). The form is open when the list is empty. **Recent jobs** puts **Needs you** first, newest first within each group. Choose **Respond** to answer in place or select the title to locate the card on its board. On phones, **More filters** reveals the remaining states. |
+| Jobs | Choose **New job** to [create a job](#start-a-job). A created job appears here. **Recent jobs** puts **Needs you** first, newest first within each group. Choose **Respond** to answer in place or select the title to locate the card on its board. On phones, **More filters** reveals the remaining states. |
 | Boards | Choose **All boards** to scroll vertically through the workspace. Each board grows to fit its busiest column. Select the board name to collapse or expand it. Its heading keeps the job counts visible, including work that needs you. Kugg remembers collapsed boards in this browser. Choose one board in the header to give it the full view. The repository filter appears when cards use different repositories. Choose **Edit board** to configure it. Switch between **Compact**, **Standard** and **Detailed** for different levels of card detail. **Show all** clears the focus on a single card. On a phone, **Jump to column** navigates a single board. **Activity** follows the cards in view and starts collapsed when empty unless you saved another preference. |
 | Insights | Use the arrow keys to move between **Overview**, **Signals**, **Spending**, **Agents**, **Evaluations** and **Cards**. The last tab is remembered. **Jobs created** limits the reports outside **Signals** to cards created in the last 7, 14 or 30 days, or all of them. Overview shows eight measures in two rows, Delivery and Quality, each with its change against the previous period of the same length. Below them, **Where agents spent time** sums each run's duration per step and **Wasted spend** lists the cancelled and rejected cards that cost the most. **Spending** adds up reported cost and the input, cache and output tokens the CLIs reported. |
 | Spending in Insights | **By board and repository** splits the spend per board. Reported prices and credit conversions contribute to known cost. Estimates, unpriced tokens and attempts without measurements are separate. A missing price is not zero. **Spend per day** has one bar per day of the period (the last 30 days for all time), days without spend included. **Models** has one row per CLI and model, marked with the model's maker: runs, tokens in and out, cache reads, cost, cost per run, median time and its share of the spend. Use it to see whether a cheaper model would do. |
@@ -347,7 +347,7 @@ In this example, **Needs you** brings five jobs to the top. Choose **Respond** o
 | Memory | Choose a board and search its decisions by title, date, card, question or step. Create, edit or delete a decision. Every agent on that board is told to follow them. |
 | Connections | [Connect a project](#connections-and-external-trigger-previews), test read access and see which rules use it. |
 | Triggers | [Define and preview a trigger](#manage-workspace-triggers), then link it from a column. **Used by** shows published links and draft changes. |
-| New job | **New job** on a selected board opens **Jobs** with that board chosen. The form creates a card in the column with the `dashboard` trigger. When the card says **Waiting for CLI**, select **Copy CLI command** and paste it into your agent CLI to take over. Select a repository or leave **Choose when needed**. With no checkout available, the form offers **Chosen in your CLI**. The picker is hidden when no enabled step can use Git. |
+| New job | **New job** on a selected board opens the **New job** page with that board chosen. The form creates a card in the column with the `dashboard` trigger. When the card says **Waiting for CLI**, select **Copy CLI command** and paste it into your agent CLI to take over. Select a repository or leave **Choose when needed**. With no checkout available, the form offers **Chosen in your CLI**. The picker is hidden when no enabled step can use Git. |
 | Run log | In a card's **Runs & cost** tab, **log** next to a run opens what that agent did. Open it when a step failed or stalled. |
 | Signals | Open **Insights → Signals** for the [live card map](#read-the-signals-map). The board selector in the header is shared with Jobs and Boards. Select a dot to inspect its connections, drag to pan, scroll or pinch to zoom and click the percentage to fit all boards. |
 
@@ -414,13 +414,13 @@ A waiting card sends a one-way pulse through its column to its step or decision.
 
 Finished cards, including Done, Merged and Rejected, stop pulsing immediately. The configured map remains visible. Dashed arrows between boards show configured transfers. **Recent activity** shows recorded events such as file access. Waiting pulses do not add agent events.
 
-### Start a card from Jobs
+### Start a job
 
 A job is the work Kugg runs. Its card is how that job appears on the board, in the column of its current step.
 
-1. Open **Jobs** and choose **New job** if the form is closed. Describe the request. Check the board, receiving column and repository if needed. **Reference** accepts an optional issue key or link without spaces.
+1. Choose **New job** in the menu, on **Jobs** or on a board. Describe the request. Check the board, receiving column and repository if needed. **Reference** accepts an optional issue key or link without spaces.
 2. Under **Options**, keep **Skip optional approvals (Auto checkpoints)** off to pause at approval checkpoints. Turning it on lets this job pass checks configured as `unless-auto`. An `always` approval still pauses. Changing the destination board or creating a card clears the choice.
-3. Choose **Create job** or press Ctrl+Enter. If you have explicitly chosen a personal CLI, the same shortcut requests **Create & start**. If creation cannot be confirmed, choose **Refresh jobs** and check for the card before retrying.
+3. Choose **Create job** or press Ctrl+Enter. If you have explicitly chosen a personal CLI, the same shortcut requests **Create & start**. **Jobs** opens and shows the new job. If creation cannot be confirmed, your text stays. Choose **Open Jobs** and check for the job before retrying.
 4. For manual takeover, choose **Copy CLI command** and run it in a compatible agent CLI such as Codex in the target repository. A teammate with access to that workspace and repository can also take over. The card waits until someone starts it.
 
 Before you create the card, read the destination under the request. Here, `SD-42` is the reference. **Choose when needed** leaves the repository open until a step needs it. The card enters **Orchestrator → Intake**.
@@ -701,7 +701,7 @@ Make a **Discovery** board that turns customer notes into a recommendation. You 
 5. For a human decision, check **Ask me before it moves on** on the final route. Choose **Always** and send change requests back to **Recommend**. The decision belongs to this route. You can use the same skill elsewhere without the pause.
 6. Select the **Work column** and enable **Dashboard** under **Triggers**. Confirm that **Work** is the start step. Choose **Test a job** to trace both approval and rework. This previews routing without calling an agent or opening a PR. Choose **Publish → Yes, publish**. Existing cards keep their original board version.
 
-When you are ready for real work, choose **Jobs → Create job** on **Discovery** and include the notes in the request. A connected runner and a working agent CLI are needed for agent steps. Open the card’s **Files** to read the reports. If the board is missing from Jobs, check the Dashboard trigger and publish the draft.
+When you are ready for real work, choose **New job** on **Discovery** and include the notes in the request. A connected runner and a working agent CLI are needed for agent steps. Open the card’s **Files** to read the reports. If the board is missing from New job, check the Dashboard trigger and publish the draft.
 
 **Other uses.** For a UX proposal, have Work produce a brief and Recommend compare two designs. For an analysis report, use **Combine reports** to collect selected results without another agent call. A runner action needs all selected results on every route that reaches it. For a code change, see [GitHub Factory](#github-factory).
 
@@ -1266,7 +1266,7 @@ flowchart TD
 
 | Source | What makes the card | Protocol | Who then runs its agents |
 | --- | --- | --- | --- |
-| `dashboard` | **Create** under **Jobs**, including requests opened with **New job** | `POST /api/workspace/run` sends the full board ID in `workspace`, the request and any repository, reference and checkpoint choice. The page receives the card ID. | The card waits for CLI takeover when created without a CLI. The worker that leases the step runs the agent. |
+| `dashboard` | **Create job** on the **New job** page | `POST /api/workspace/run` sends the full board ID in `workspace`, the request and any repository, reference and checkpoint choice. The page receives the card ID. | The card waits for CLI takeover when created without a CLI. The worker that leases the step runs the agent. |
 | `mcp` | `create_card` from `/factory` or `kugg run` | MCP's Streamable HTTP transport at `/mcp`: JSON-RPC 2.0 `tools/call` requests over HTTP POST, stateless. The [MCP guide](mcp.md) describes the initial response and subsequent waits. | The worker that leases the step starts the requested CLI. |
 | `trigger: ID` | [Local issue intake](#receive-external-work) | `kugg receive` with a published trigger and explicit `--accept` | Manual CLI takeover. |
 
@@ -1334,7 +1334,7 @@ These guides describe the shipped defaults. For your board’s copy, open **Skil
 
 A harness is an agent CLI that runs jobs: Claude Code, Codex or GitHub Copilot. Open **Harnesses** in the menu. The list is the same in every workspace on this server. Each card shows the runners that have the CLI installed and whether its latest run connected and used the requested model. Each CLI signs in with its own login on the runner, so Kugg stores no keys.
 
-On **Home**, select a CLI to see the models it lists on online runners. Choose a version to send its exact model ID with the job, or leave **Default model** selected to let the CLI decide. Switching CLIs resets the model choice. **Harnesses** shows where each CLI is ready and how to sign in if needed. See [harness reports](runners.md#harness-reports).
+On **New job**, select a CLI to see the models it lists on online runners. Choose a version to send its exact model ID with the job, or leave **Default model** selected to let the CLI decide. Switching CLIs resets the model choice. **Harnesses** shows where each CLI is ready and how to sign in if needed. See [harness reports](runners.md#harness-reports).
 
 Choose **Remove** to stop offering a harness. New jobs no longer list it. Choose **Add** under **Available to add** to bring it back.
 
@@ -1580,7 +1580,7 @@ Model IDs start with a letter or digit and may contain letters, digits, dots, un
 
 ### Choose a harness per step
 
-A job gets its harness and model from where it starts. On **Home** they are the harness and model you choose. Choose **Default model** to let the harness decide. This is the **Automatic** setting in Harnesses. Through `/factory` they are the CLI you run in and its session model. **Inherit** uses the job’s settings for the step and the step’s settings for each agent. Select **Automatic** under **Model** to let that harness decide. The harness selector lists tools added in **Harnesses**. The model selector lists models for the selected harness. When the harness depends on the job, you can choose from the added harnesses’ models. Kugg checks availability when the agent runs.
+A job gets its harness and model from where it starts. On **New job** they are the harness and model you choose. Choose **Default model** to let the harness decide. This is the **Automatic** setting in Harnesses. Through `/factory` they are the CLI you run in and its session model. **Inherit** uses the job’s settings for the step and the step’s settings for each agent. Select **Automatic** under **Model** to let that harness decide. The harness selector lists tools added in **Harnesses**. The model selector lists models for the selected harness. When the harness depends on the job, you can choose from the added harnesses’ models. Kugg checks availability when the agent runs.
 
 Omitting `harness` and `models` is equivalent to `harness: inherit` and `models: [inherit]`.
 
@@ -1593,7 +1593,7 @@ agents:
     models: [sonnet]
 ```
 
-`security` always runs on Codex with `gpt-6.2-sol`, wherever the job started. `summary` runs on the job's harness with `sonnet`. A pin applies even when Home chooses another harness or model.
+`security` always runs on Codex with `gpt-6.2-sol`, wherever the job started. `summary` runs on the job's harness with `sonnet`. A pin applies even when New job chooses another harness or model.
 
 - **A model the harness does not list.** When the runner lists the harness's models, Kugg skips models the harness does not offer. If none is left, the member runs on **Automatic**. A runner that lists no models tries the model as written. A model the CLI rejects then falls back as usual.
 - **An inherited model on another harness.** Kugg keeps the job’s model if the selected harness also offers it. Otherwise the agent uses Automatic. For example, an agent pinned to Codex cannot inherit Opus from Claude Code.
@@ -1739,7 +1739,7 @@ Exact IDs take precedence over shorthand. The shipped board accepts `story`,
 `aliases: [repair, amend]` or enter comma-separated names in **Aliases**.
 Aliases are case-insensitive. Use `aliases: []` to disable shorthand.
 Set `starter: "Fix the bug where [what goes wrong]"` or fill in **Starter** to offer
-that text on Home. Brackets mark what the owner replaces. A starter is one line of at most 300 characters.
+that text on New job. Brackets mark what the owner replaces. A starter is one line of at most 300 characters.
 Leave it out to offer none.
 Omitted lists keep compatible defaults for legacy IDs. A board without any
 CardType definitions retains the original shortcuts. Unknown prefixes stay in the request.

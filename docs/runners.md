@@ -349,7 +349,7 @@ each CLI in the background every ten minutes without API-key variables. Codex
 uses `codex debug models` and Copilot uses `copilot help config`. For Claude Code
 the runner sends only a stream JSON initialization request. It reads the resolved
 model IDs without submitting a prompt. The optional `aliases` array keeps existing
-short names valid for saved jobs and board settings. Home offers distinct model
+short names valid for saved jobs and board settings. New job offers distinct model
 IDs for the selected CLI. A failed lookup supplies no guessed versions.
 
 The runner checks sign-in with `claude auth status` and `codex login status`.
