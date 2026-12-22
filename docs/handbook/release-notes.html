@@ -5,17 +5,17 @@
 <h2>v0.2.123</h2>
 <h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Insights → Agents shows which step each agent runs in.</li>
-<li>[changed] Home is now New job. Every New job button opens it, and Jobs shows only your jobs. Options moved there from Jobs.</li>
+<li>Home is now New job. Every New job button opens it, and Jobs shows only your jobs. Options moved there from Jobs.</li>
 <li>A job you create opens in Jobs, so you see it right away.</li>
-<li>[changed] The board filter, the repository filter and New job are gone from the header. On Boards they sit together above the columns.</li>
-<li>[changed] Jobs and Insights always show the whole workspace, whatever Boards is filtered to.</li>
+<li>The board filter, the repository filter and New job are gone from the header. On Boards they sit together above the columns.</li>
+<li>Jobs and Insights always show the whole workspace, whatever Boards is filtered to.</li>
 <li>Insights → Signals is only the live map. The job list and texts below it are gone.</li>
 <li>The board editor refuses to delete a column or step that something still points at. It lists each place and takes you there.</li>
 <li>The column for jobs that wait, fail, stop or are cancelled stays until another column takes them over. Publishing and kugg lint check the same thing.</li>
 <li>Deleting a column that holds jobs lists them when you publish and moves them to the archive.</li>
-<li>[added] Jobs has Archived, where you can still read everything about jobs that left the board. Delete job is now Archive job.</li>
-<li>[changed] When an agent suggests rejecting a job, it waits in Needs you. Answer to have it looked at again, or archive it.</li>
-<li>[removed] The box Cards outside configured columns. Every job is shown in a column.</li>
+<li>Jobs has Archived, where you can still read everything about jobs that left the board. Delete job is now Archive job.</li>
+<li>When an agent suggests rejecting a job, it waits in Needs you. Answer to have it looked at again, or archive it.</li>
+<li>The box Cards outside configured columns is gone. Every job is shown in a column.</li>
 <li>Every button has the same shape and size. Dialogs name what happens, keep Cancel to the left and stay open with a spinner until the work is done.</li>
 <li>Insights → Spending shows boards and repositories in a table, the most expensive first, with cost and active time per job.</li>
 <li>Insights → Agents shows how many skills an agent has. Click the number to read them in a list.</li></ul>
@@ -79,8 +79,8 @@
 <li>Home shows only the New card form, with chips for online agents and repositories, and links to what needs you.</li>
 <li>Home greets you and offers the harnesses added in Harnesses, a model with Automatic first, the workspace&#x27;s repositories with Manage, and starters from the board&#x27;s card types.</li>
 <li>The template&#x27;s review steps and the shipped skills no longer pin models: they run on the job&#x27;s harness and model.</li>
-<li>[changed] A skill no longer chooses a model. A model or models line in a skill or subagent header is ignored; set models on the step or member.</li>
-<li>[changed] The dashboard calls the work that runs a job: New job, Cancel job, Delete job and Search jobs. A card is how a job appears on a board, so card types, card fields and card details keep their names.</li>
+<li>A skill no longer chooses a model. A model or models line in a skill or subagent header is ignored; set models on the step or member.</li>
+<li>The dashboard calls the work that runs a job: New job, Cancel job, Delete job and Search jobs. A card is how a job appears on a board, so card types, card fields and card details keep their names.</li>
 <li>/factory starts a card on the CLI and model of the session that asks.</li>
 <li>Health is one table of checks with a status dot per row and the details behind each tool.</li>
 <li>The card Context tab is gone. A Files tab plots every file in the prompt, read, changed or searched on one time axis per run, and marks reads repeated before a change.</li>
