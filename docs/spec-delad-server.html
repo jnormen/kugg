@@ -102,7 +102,14 @@ li[id] { scroll-margin-top:78px }
 <div class="panel verdict" id="nasta-session">
 <div lang="en">
 <h3>22 December 2026 · Continue on another computer</h3>
-<p><strong>Where we are.</strong> The owner's UX list from 22 December is finished. New job, Boards, Jobs, Insights, Health, the board editor, the job archive and the shared buttons and dialogs follow the approved screens. The <a href="handbook/release-notes.html">release notes</a> list each change. The handbook, its screenshots and the animated board in the README show the current dashboard. Next are the owner's own checks under <a href="#open-20261222">Open work and decisions</a>.</p>
+<p><strong>Where we are.</strong> The owner's UX list from 22 December is finished. New job, Boards, Jobs, Insights, Health, the board editor, the job archive and the shared buttons and dialogs follow the approved screens. The <a href="handbook/release-notes.html">release notes</a> list each change. The handbook, its screenshots and the animated board in the README show the current dashboard. Kugg 0.2.123 contains all of it.</p>
+<p><strong>Next, in order.</strong></p>
+<ol>
+<li>The owner updates the installation to 0.2.123 or later, runs <code>kugg init</code> and tries <code>/factory</code> with the real CLIs.</li>
+<li>Suggested to the owner, not yet decided: run one small real job from start to finish before building anything new. It costs money, so wait for authorization. Check that the chosen model is used and note what gets in the way.</li>
+<li>Let the owner choose what to build. The candidates are the <a href="#marshal-plan">onboarding guide (2.3)</a>, the remaining step and agent fields, a new harness type, the <a href="#oppna-designfragor">engine cleanup and older tests</a>.</li>
+</ol>
+<p>Details, checks that need real jobs and parked work are under <a href="#open-20261222">Open work and decisions</a> and in the <a href="#marshal-plan">Marshal plan</a>.</p>
 <p><strong>Releases.</strong> A push to main that passes the <a href="../.github/workflows/build.yml">release workflow</a> publishes the CLI and the server image. The workflow retries only the affected image when GHCR answers <code>unknown blob</code>. See <a href="incidents.md#ghcr-uploads-stopped-three-releases-on-unknown-blob">incident history</a>.</p>
 <p><strong>Continue on main.</strong> The plan and the expanded local tests are part of <code>main</code>. In a clean checkout of <code>main</code> tracking <code>origin/main</code>, run</p>
 <pre>git pull --rebase</pre>
