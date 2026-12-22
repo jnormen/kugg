@@ -608,19 +608,29 @@ function cacheShare(runs) {
   }
   return prompt?Math.round(100*cached/prompt)+'% of prompt tokens read from cache ('+measured+'/'+runs.length+' attempts)':'Cache share unknown'
 }
+// One row per board and repository, the most expensive first: what a job there costs and how long it works.
 function spendingDetail(entries,runs) {
   scenarioRuns = runs
-  const simulate = runs.some(r=>r.tool && r.models?.length===1) ? '<button class="btn" data-scenario>Estimate cost</button>' : ''
+  const simulate = runs.some(r=>r.tool && r.models?.length===1) ? '<button class="btn" data-scenario>'+'Estimate cost'+'</button>' : ''
   const groups = new Map()
-  for (const {job,repo} of entries) {
-    const name = [ownerName(repo),repo.workspaceName,cardRepo(job)].filter(Boolean).join(' / ')
-    if (!groups.has(name)) groups.set(name,[])
-    for (const run of job.steps||[]) if (!isToolRun(run)) groups.get(name).push(run)
+  for (const entry of entries) {
+    const {job,repo} = entry, key = JSON.stringify([repo.id,cardRepo(job)])
+    if (!groups.has(key)) groups.set(key,{board:repo.workspaceName||repo.name||'',repo:cardRepo(job),entries:[]})
+    groups.get(key).entries.push(entry)
   }
-  const interruptions=runs.filter(r=>FAILED_RUN.includes(r.status) || r.status==='stopped')
-  const breakdown = [...groups].map(([name,group])=>'<p><b>'+esc(name)+'</b> · '+esc(spendBreakdown(group)||'No agent runs')+'</p>')
-  return '<section class="panel"><div class="panel-head"><h2>By board and repository</h2>'+simulate+'</div><div class="usage-details">'+
-    breakdown.join('')+(interruptions.length?'<p>Interrupted attempts (included above) · '+esc(spendBreakdown(interruptions))+'</p>':'')+'</div></section>'
+  const rows = [...groups.values()].map(group=>{
+    const agents = group.entries.flatMap(({job})=>(job.steps||[]).filter(run=>!isToolRun(run)))
+    const unpriced = agents.filter(run=>usdOf(run)===null), times = group.entries.map(activeMillis).filter(Number.isFinite)
+    const cost = money(agents), jobs = group.entries.length
+    return {...group,jobs,runs:agents.length,cost,unpriced,perJob:cost===null?null:cost/jobs,time:times.length?times.reduce((sum,t)=>sum+t,0)/times.length:null}
+  }).sort((a,b)=>(b.cost||0)-(a.cost||0) || b.runs-a.runs)
+  const all = money(runs), interruptions = runs.filter(r=>FAILED_RUN.includes(r.status) || r.status==='stopped')
+  const table = '<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Board and repository</th><th class="num">Jobs</th><th class="num">Agent runs</th><th class="num">Cost</th><th class="num">Share of spend</th><th class="num">Cost per job</th><th class="num">Active time per job</th></tr></thead><tbody>'
+    + rows.map(row=>'<tr><td>'+esc(row.board)+'<small title="'+esc(row.repo)+'">'+esc(repoName(row.repo).replace(/\.git$/,''))+'</small></td><td class="num">'+row.jobs+'</td><td class="num">'+row.runs+'</td><td class="num">'
+      + (row.cost===null?(row.runs?notReported:'—'):usd(row.cost)+(row.unpriced.length?'+':''))+(row.cost!==null && row.unpriced.length?'<small>'+esc(spendBreakdown(row.unpriced))+'</small>':'')+'</td><td class="num">'+shareOf(row.cost,all)+'</td><td class="num">'
+      + (row.perJob===null?'—':usd(row.perJob)+(row.unpriced.length?'+':''))+'</td><td class="num">'+(row.time===null?'—':span(row.time))+'</td></tr>').join('')+'</tbody></table></div>'
+  return '<section class="panel"><div class="panel-head"><h2>By board and repository</h2>'+simulate+'</div>'+(rows.length?table:'')
+    + (interruptions.length?'<p class="metric-note">Runs that failed or were stopped cost '+usd(money(interruptions))+' of this.</p>':'')+'</section>'
 }
 
 const historyKey=()=> 'factory.history.'+(activeWorkspace || 'demo')
@@ -785,6 +795,7 @@ function ownerOf(run) {
 }
 const ownerMark=owner=>'<span class="owner" data-owner="'+owner+'" role="img" title="'+OWNERS[owner][0]+'" aria-label="'+OWNERS[owner][0]+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+OWNERS[owner][1]+'</svg></span>'
 const usd=value=>value===null?'—':'$'+value.toFixed(2)
+const shareOf=(cost,all)=>cost===null||!all?'—':'<span class="share"><i><b style="width:'+100*cost/all+'%"></b></i>'+'<em>'+Math.round(100*cost/all)+'%</em></span>'
 const notReported='<span class="unreported">not reported</span>'
 const panel=(title,note,body,foot)=>'<section class="panel"><div class="panel-head"><h2>'+title+'</h2>'+(note?'<span class="panel-note">'+note+'</span>':'')+'</div>'+body+(foot?'<p class="metric-note">'+foot+'</p>':'')+'</section>'
 
@@ -949,6 +960,25 @@ function humanWaits({job}) {
 const outcomeTone=outcome=>/^(PASS|APPROVED?|MERGED|ACCEPT(ED)?|DONE|COMPLETED?|READY.*|OK)$/i.test(outcome)?'ok'
   :/CHANGES|BLOCKED|REJECT|NEEDS/i.test(outcome)?'warn':/ASK|ESCALATE|APPROVAL/i.test(outcome)?'ask':/FAIL|ERROR/i.test(outcome)?'stop':''
 
+// An agent's skills as a count that opens the list. An agent with only its own skill needs neither.
+function agentSkills({name,skills}) {
+  const list=[...skills].sort()
+  if(!list.length || (list.length===1 && list[0].split('/').pop()===name)) return ''
+  return '<button type="button" class="agent-skills" data-agent-skills="'+esc(JSON.stringify(list))+'" data-agent="'+esc(name)+'">'+list.length+(list.length===1?' skill':' skills')+'</button>'
+}
+document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-agent-skills]')
+  if(!button) return
+  const groups=new Map()
+  for(const skill of JSON.parse(button.dataset.agentSkills)) {
+    const cut=skill.lastIndexOf('/'), folder=cut<0?'Other':skill.slice(0,cut)
+    if(!groups.has(folder)) groups.set(folder,[])
+    groups.get(folder).push(skill.slice(cut+1))
+  }
+  confirmAction({title:button.dataset.agent+' · '+button.textContent,html:'<div class="skill-list">'+[...groups].map(([folder,names])=>
+    '<h3>'+esc(folder[0].toUpperCase()+folder.slice(1))+'</h3><ul>'+names.map(name=>'<li>'+esc(name)+'</li>').join('')+'</ul>').join('')+'</div>'})
+})
+
 // One row per agent or tool across the cards in view: the steps it ran in, what it costs, how long it
 // takes, what it returns and how often it had to be stopped. The place to see which agent or skill set
 // earns its cost.
@@ -970,7 +1000,7 @@ function membersTable(runs) {
   }).sort((a,b)=>(b.cost||0)-(a.cost||0) || b.runs.length-a.runs.length)
   const glyph=row=>configuredIcon(row.icon)||icon(Object.hasOwn(ICON,row.name)?row.name:row.tool?'gate':'reviewer')
   return panel('Agents',rows.length+' agents','<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Agent</th><th>Runs in step</th><th class="num">Runs</th><th class="num">Cost</th><th class="num">Median time</th><th>Outcomes</th><th class="num">Stopped or failed</th></tr></thead><tbody>'
-    +rows.map(row=>'<tr><td><div class="who"><span class="agent-icon">'+glyph(row)+'</span><span>'+esc(row.name)+'</span>'+(row.tool||row.skills.size?'<small>'+esc(row.tool?'tool, no model':[...row.skills].join(', '))+'</small>':'')+'</div></td>'
+    +rows.map(row=>'<tr><td><div class="who"><span class="agent-icon">'+glyph(row)+'</span><span>'+esc(row.name)+'</span>'+(row.tool?'<small>tool, no model</small>':agentSkills(row))+'</div></td>'
       +'<td>'+esc([...row.steps].join(', '))+'</td><td class="num">'+row.runs.length+'</td><td class="num">'
       +(row.tool?'—':row.cost===null?notReported:usd(row.cost)+(row.unpriced?'+':''))+'</td><td class="num">'+(row.time===null?'—':span(row.time))+'</td><td><span class="chips">'
       +([...row.outcomes].sort((a,b)=>b[1]-a[1]).map(([outcome,n])=>'<span class="tag '+outcomeTone(outcome)+'">'+esc(outcome)+' '+n+'</span>').join('')||'—')+'</span></td><td class="num">'+(row.stops||'—')+'</td></tr>').join('')
@@ -1012,7 +1042,7 @@ function modelsTable(runs) {
     +rows.map(row=>'<tr><td><div class="who">'+ownerMark(row.run.models?.length>1?'other':ownerOf(row.run))+'<code>'+esc(name(row.run))+'</code><small>'+esc(row.run.tool||'Adapter unknown')+'</small><small>'+esc(spendBreakdown(row.list))+'</small></div></td><td class="num">'+row.list.length+'</td><td class="num">'
       +tokens(row.reported,'inputTokens')+'</td><td class="num">'+tokens(row.reported,'outputTokens')+'</td><td class="num">'+tokens(row.reported,'cacheReadTokens')+'</td><td class="num">'
       +(row.cost===null?notReported:usd(row.cost)+(row.unpriced?'+<small>'+row.unpriced+' unreported</small>':''))+'</td><td class="num">'+usd(row.perRun)+'</td><td class="num">'+(row.time===null?'—':span(row.time))+'</td><td class="num">'
-      +(row.cost===null||!all?'—':'<span class="share"><i><b style="width:'+100*row.cost/all+'%"></b></i>'+Math.round(100*row.cost/all)+'%</span>')+'</td></tr>').join('')
+      +shareOf(row.cost,all)+'</td></tr>').join('')
     +'</tbody></table></div>')
 }
 

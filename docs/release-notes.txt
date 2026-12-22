@@ -17,3 +17,5 @@
 [fixed] Cancelled jobs on Bug Factory have a column.
 [improved] Every button has the same shape and size. Dialogs name what happens, keep Cancel to the left and stay open with a spinner until the work is done.
 [fixed] Health is as wide as the other views, and nothing moves when you open Harnesses or another check.
+[improved] Insights → Spending shows boards and repositories in a table, the most expensive first, with cost and active time per job.
+[improved] Insights → Agents shows how many skills an agent has. Click the number to read them in a list.

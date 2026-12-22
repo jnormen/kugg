@@ -1293,6 +1293,13 @@ body.monitor-open .layout {grid-template-columns:minmax(0,1fr)}
 .share {display:inline-flex;align-items:center;gap:8px}
 .share i {width:64px;height:6px;border-radius:4px;background:var(--line);overflow:hidden}
 .share i b {display:block;height:100%;background:var(--good);border-radius:inherit}
+.share em {min-width:4ch;font-style:normal;text-align:right}
+.agent-skills {grid-column:2;justify-self:start;border:0;background:none;padding:2px 0;color:var(--accent);font:inherit;font-size:.75rem;cursor:pointer}
+.agent-skills:hover {text-decoration:underline}
+.skill-list {max-height:60vh;overflow:auto}
+.skill-list h3 {margin:16px 0 6px;font-size:.8125rem;font-weight:600;color:var(--muted)}
+.confirm .skill-list ul {list-style:none;margin:0;padding:0}
+.skill-list li {padding:7px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .unreported {color:var(--faint)}
 .bars {--h:200px;display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px}
 .bars-axis {position:relative;height:var(--h);font-size:.6875rem;color:var(--faint)}
@@ -1849,7 +1856,6 @@ body:not(.rail-wide) #quick-open kbd {display:none}
 .file-review {padding:8px 12px;color:var(--muted);font-size:.8125rem}
 .file-review summary {cursor:pointer}
 .file-review input {width:100%;margin-top:8px;background:var(--sunken);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px}
-.usage-details {padding:0 16px 12px;overflow-wrap:anywhere}
 .diff [data-review-line] {font:inherit;color:inherit;background:none;border:0;padding:0 2px;cursor:pointer}
 .diff [data-review-line]:hover {text-decoration:underline;color:var(--accent)}
 .price-scenario {width:min(420px,94vw);background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:20px}
