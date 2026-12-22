@@ -102,6 +102,7 @@ li[id] { scroll-margin-top:78px }
 <div class="panel verdict" id="nasta-session">
 <div lang="en">
 <h3>22 December 2026 · Continue on another computer</h3>
+<p><strong>Server publication after 0.2.119.</strong> The <a href="../.github/workflows/build.yml">release workflow</a> retries only the affected image on <code>unknown blob</code> after 10, 30 and 60 seconds. Five offline smoke cases exercise the actual publication script with simulated Docker responses. In Actions, check the <code>publish-server</code> log for retries and the final AMD64 and ARM64 manifest check. See <a href="incidents.md#ghcr-uploads-stopped-three-releases-on-unknown-blob">incident history</a>.</p>
 <p><strong>Release history.</strong> <a href="https://github.com/jnormen/kugg/releases/tag/v0.2.117">Kugg 0.2.117</a> was built from <code>1bb49bf</code>. Main advanced to <code>bc9db75</code> to archive the release notes. <a href="https://github.com/jnormen/kugg/actions/runs/50998800273">Run 117</a> passed all ten jobs, including 1,747 tests in the main job. GHCR returned <code>unknown blob</code> twice. The third upload succeeded with the same artifacts. Both package checksums, the NuGet feed and the Linux AMD64 and ARM64 images were verified.</p>
 <p><strong>Continue on main.</strong> The plan and the expanded local tests are part of <code>main</code>. In a clean checkout of <code>main</code> tracking <code>origin/main</code>, run</p>
 <pre>git pull --rebase</pre>

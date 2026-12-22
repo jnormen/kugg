@@ -4,6 +4,14 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## GHCR uploads stopped three releases on unknown blob
+
+Releases 0.2.117 through 0.2.119 needed manual retries after Docker reported
+`unknown blob`. The same tested images succeeded on retry. The registry cause
+remains unconfirmed. Retry only the affected push after 10, 30 and 60 seconds
+when its final line matches that error. Stop on any other failure or after four
+failed attempts. Publish the combined manifest only after both pushes succeed.
+
 ## Smoke missed restart failures and a fresh advisory feed lacked the YAML warning
 
 Smoke selected 24 regression cases and omitted the affected restart and skill assignment cases. A cold local NuGet cache still received data without GHSA-r5w3-c3gf-w53h. Include those cases in smoke, inspect the resolved parser version for each executable and test a rollback on a disposable copy. Keep the clean CI restore and registry verification.

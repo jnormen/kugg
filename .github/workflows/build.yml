@@ -290,11 +290,29 @@ jobs:
           target="ghcr.io/$GH_REPO-server:$KUGG_VERSION"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
+          push_image() (
+            set -o pipefail
+            image=$1
+            log="$RUNNER_TEMP/docker-push.log"
+            for delay in 0 10 30 60; do
+              if (( delay > 0 )); then
+                echo "GHCR returned unknown blob for $image. Retrying in ${delay}s."
+                sleep "$delay"
+              fi
+              if docker push "$image" 2>&1 | tee "$log"; then
+                return 0
+              else
+                status=$?
+              fi
+              [[ "$(tail -n 1 "$log")" == "unknown blob" ]] || return "$status"
+            done
+            return "$status"
+          )
           for arch in amd64 arm64; do
             gh run download "$GITHUB_RUN_ID" --name "server-$arch" --dir "$arch"
             docker load -i "$arch/server.tar.gz"
             docker tag "kugg-server:$KUGG_VERSION-$arch" "$target-$arch"
-            docker push "$target-$arch"
+            push_image "$target-$arch"
           done
           docker buildx imagetools create -t "$target" "$target-amd64" "$target-arm64"
           docker buildx imagetools inspect --raw "$target" > manifest.json

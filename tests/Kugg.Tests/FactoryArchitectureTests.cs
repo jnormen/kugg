@@ -10,6 +10,7 @@ using Kugg.Infrastructure.Processes;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using YamlDotNet.RepresentationModel;
 
 namespace Kugg.Tests;
 
@@ -24,6 +25,54 @@ public sealed class FactoryArchitectureTests
                 if (File.Exists(Path.Combine(dir.FullName, "Kugg.slnx"))) return dir.FullName;
             throw new DirectoryNotFoundException("Cannot locate Kugg.slnx.");
         }
+    }
+
+    [Theory]
+    [Trait("Category", "Smoke")]
+    [InlineData("ok ok", 0, "amd64 arm64 manifest")]
+    [InlineData("ok blob ok", 0, "amd64 arm64 10 arm64 manifest")]
+    [InlineData("blob blob blob ok ok", 0, "amd64 10 amd64 30 amd64 60 amd64 arm64 manifest")]
+    [InlineData("blob blob blob blob", 17, "amd64 10 amd64 30 amd64 60 amd64")]
+    [InlineData("ok blob denied", 23, "amd64 arm64 10 arm64")]
+    public async Task ServerPublicationRetriesOnlyUnknownBlobs(string replies, int exitCode, string expected)
+    {
+        var workflow = new YamlStream();
+        using var reader = File.OpenText(Path.Combine(Root, ".github", "workflows", "build.yml"));
+        workflow.Load(reader);
+        var steps = (YamlSequenceNode)workflow.Documents.Single().RootNode["jobs"]["publish-server"]["steps"];
+        var sut = (YamlScalarNode)steps.Children.Single(step => ((YamlMappingNode)step).Children.ContainsKey("run"))["run"];
+        // Run the real release step offline. Each push consumes one reply, even in a pipeline.
+        const string commands = """
+            GH_REPO=example/test GH_TOKEN=fake GITHUB_SHA=test KUGG_VERSION=1
+            GITHUB_STEP_SUMMARY=summary RUNNER_TEMP=$PWD
+            gh() { case "$1" in api) echo test ;; release) return 1 ;; esac; }
+            sleep() { echo "$1" >> trace; }
+            docker() {
+              case "$1" in
+                push)
+                  echo "${2##*-}" >> trace
+                  read -r reply <&3 || return 99
+                  echo "layer: Pushed"
+                  case "$reply" in
+                    blob) echo "unknown blob" >&2; return 17 ;;
+                    denied) echo "denied: access forbidden" >&2; return 23 ;;
+                  esac ;;
+                buildx) if [[ $3 == create ]]; then echo manifest >> trace; fi ;;
+              esac
+            }
+            jq() { return 0; }
+            exec 3< replies
+            """;
+        var scratch = Directory.CreateTempSubdirectory("kugg-publish-").FullName;
+        try
+        {
+            File.WriteAllLines(Path.Combine(scratch, "replies"), replies.Split(' '));
+            File.WriteAllText(Path.Combine(scratch, "publish.sh"), commands + "\n" + sut.Value);
+            var result = await new ProcessRunner().CaptureAsync("bash", "-e publish.sh", scratch, TestContext.Current.CancellationToken);
+            Assert.True(result.ExitCode == exitCode, result.Combined);
+            Assert.Equal(expected.Split(' '), File.ReadAllLines(Path.Combine(scratch, "trace")));
+        }
+        finally { TestWorkspace.DeleteDirectory(scratch); }
     }
 
     [Theory]

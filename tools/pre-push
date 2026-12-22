@@ -35,7 +35,7 @@ verify_commit() (
     dotnet test --project tests/Kugg.UnitTests -c Release --no-build --minimum-expected-tests 200 --fail-skips on
     case "$level" in
         smoke)
-            dotnet test --project tests/Kugg.Tests -c Release --no-build --minimum-expected-tests 42 \
+            dotnet test --project tests/Kugg.Tests -c Release --no-build --minimum-expected-tests 47 \
                 --fail-skips on --filter-trait Category=Smoke
             dotnet test --project tests/Kugg.Browser.Tests -c Release --no-build --minimum-expected-tests 5 \
                 --fail-skips on --filter-trait Category=Smoke ;;
