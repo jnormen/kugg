@@ -1,0 +1,7 @@
+<Project>
+  <!-- Re-evaluate the package graph for solution builds and tests even when
+       assets are unchanged. Focused project tests keep incremental restore. -->
+  <PropertyGroup>
+    <RestoreForce>true</RestoreForce>
+  </PropertyGroup>
+</Project>

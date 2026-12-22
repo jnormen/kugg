@@ -1,8 +1,11 @@
 """Exercise the actual handbook layout without writing to the checkout."""
 from datetime import date, timedelta
+from pathlib import Path
 import re
+import sys
 import unittest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from release_notes import PAGE, promote
 
 

@@ -34,6 +34,8 @@
     <!-- Built with the tests and started as programs of their own: the runner in a Kugg folder of its own. -->
     <ProjectReference Include="..\..\src\Kugg.Runner\Kugg.Runner.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Kugg.Server\Kugg.Server.csproj" ReferenceOutputAssembly="false" />
+    <!-- The Aspire host resolves dependencies independently of Core. Check its runtime manifest too. -->
+    <ProjectReference Include="..\..\src\Kugg.AppHost\Kugg.AppHost.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Kugg.TestAgent\Kugg.TestAgent.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

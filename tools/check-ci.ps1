@@ -3,7 +3,7 @@ param([string]$Version = '0.2.0', [switch]$FullBrowserTests, [switch]$NoBuild, [
 
 $ErrorActionPreference = 'Stop'
 $previous = @{}
-foreach ($key in 'PATH', 'CHROME_BIN', 'PARITY_ONLY', 'PARITY_MOTION', 'PW_CHANNEL', 'KUGG_REQUIRE_PYTHON_TESTS') {
+foreach ($key in 'PATH', 'CHROME_BIN', 'PARITY_ONLY', 'PARITY_MOTION', 'PW_CHANNEL') {
     $previous[$key] = [Environment]::GetEnvironmentVariable($key)
 }
 $pythonHome = $null
@@ -12,7 +12,6 @@ Push-Location (Join-Path $PSScriptRoot '..')
 try {
     $env:CHROME_BIN = $env:PARITY_ONLY = $env:PARITY_MOTION = $null
     $env:PW_CHANNEL = $null
-    $env:KUGG_REQUIRE_PYTHON_TESTS = '1'
     if ($IsWindows) {
         # Windows Python installs often expose only python.exe and a Store stub for python3.
         # The runner needs a real python3.exe. Give this process a private venv launcher.

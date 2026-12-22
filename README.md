@@ -178,7 +178,13 @@ The [developer guide](docs/workspace.md#build-a-board-that-asks-for-help) builds
 
 ## Run the tests
 
-GitHub Actions runs the .NET tests in Ubuntu containers with the SDK pinned in [build.yml](.github/workflows/build.yml). To check the committed tree in a clean container from the solution root, run
+From the solution root, run the complete .NET test selection with the local browser using
+
+    dotnet test --solution Kugg.slnx -c Release --max-parallel-test-modules 1 --fail-skips on
+
+This restores the solution, builds the test dependencies including Aspire and runs unit, regression and browser tests. Smoke is a subset. Solution restores re-evaluate the package graph. NuGet can still cache advisory data. The pre-push hook uses a temporary HTTP cache. The runtime manifest tests also check the resolved YamlDotNet versions independently of the feed.
+
+GitHub Actions runs the .NET tests in Ubuntu containers with the SDK pinned in [build.yml](.github/workflows/build.yml). To run only the unit tests on the committed tree in a clean container, use
 
     image=$(awk '/image: mcr.microsoft.com\/dotnet\/sdk:/ {print $2; exit}' .github/workflows/build.yml)
     git archive HEAD | docker run --rm -i -w /src "$image" bash -ec '
@@ -230,9 +236,11 @@ The unit and regression projects exercise reading, moving and replacing files he
 
 The .NET test project also runs offline Python suites for change health and the packaged skill helpers. They verify the tools shipped with Kugg. A factory uses the test commands of the repository on its card.
 
-GitHub Actions uses `tools/check-ci.ps1` to set `KUGG_REQUIRE_PYTHON_TESTS=1`. Each Python suite must run at least one test and pass without skips before packaging. A missing interpreter fails the check. For a regular local .NET run without this flag, missing Python produces an explicit skip. To repeat the release check for these suites after a Release build, run
+The offline helper and release note suites require Python 3. Each suite must run at least one test with no skips, locally and in CI. To repeat these checks after a Release build, run
 
-    KUGG_REQUIRE_PYTHON_TESTS=1 dotnet test --solution Kugg.slnx -c Release --no-build -- --filter-method Kugg.Tests.FactoryArchitectureTests.PackagedHelpersPassTheirOfflineControls
+    dotnet test --project tests/Kugg.Tests -c Release --no-build --filter-method Kugg.Tests.FactoryArchitectureTests.PackagedHelpersPassTheirOfflineControls --minimum-expected-tests 7 --fail-skips on
+
+Smoke includes restart and reassignment, both forms of skill assignment and local packaging. The package test packs the current binaries, installs both tools under a temporary directory, checks the CLI version, registers a disposable repository and generates the NuGet index. GitHub Actions also checks the other browser, PostgreSQL recovery and native Linux images, then publishes to external services. Local tests cannot verify a future registry upload.
 
 On macOS the script resolves Apple's Git launcher once for the test process. On Macs with at least 16 logical processors it uses eight test threads. The two test projects still run in sequence.
 

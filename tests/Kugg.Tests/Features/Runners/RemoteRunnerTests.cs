@@ -797,7 +797,7 @@ public sealed partial class RemoteRunnerTests
     [InlineData(true)]
     public async Task LocalRunnerNeedsWorkerApprovalToRepeatAnObservation(bool enabled)
     {
-        Assert.SkipUnless(!enabled || new ProcessRunner().Locate("python3") != null, "Observer integration needs Python 3.");
+        Assert.True(!enabled || new ProcessRunner().Locate("python3") != null, "Observer integration needs Python 3.");
         using var sample = await SampleRepository.CreateAsync(("parcel", "done"));
         var trusted = ConfigureTracking(sample);
         const string key = SampleRepository.Key, id = "001-track";
@@ -835,7 +835,7 @@ public sealed partial class RemoteRunnerTests
     [InlineData("interpreter")]
     public async Task ApprovedObserverRepeatsOnlyAnUnchangedDelayedWaitOnAReplacementWorker(string change)
     {
-        Assert.SkipUnless(new ProcessRunner().Locate("python3") != null, "Observer integration needs Python 3.");
+        Assert.True(new ProcessRunner().Locate("python3") != null, "Observer integration needs Python 3.");
         using var sample = await SampleRepository.CreateAsync(("parcel", "done"));
         var trusted = ConfigureTracking(sample);
         var token = TestContext.Current.CancellationToken;

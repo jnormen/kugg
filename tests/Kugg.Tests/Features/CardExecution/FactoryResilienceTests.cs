@@ -72,6 +72,7 @@ public sealed partial class FactoryResilienceTests
     }
 
     [Theory]
+    [Trait("Category", "Smoke")]
     [InlineData("dark-factory", "PASS")]
     [InlineData("dark-factory", "ROUTINE")]
     [InlineData("enterprise", "PASS")]

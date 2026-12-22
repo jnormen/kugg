@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Smoke missed restart failures and a fresh advisory feed lacked the YAML warning
+
+Smoke selected 24 regression cases and omitted the affected restart and skill assignment cases. A cold local NuGet cache still received data without GHSA-r5w3-c3gf-w53h. Include those cases in smoke, inspect the resolved parser version for each executable and test a rollback on a disposable copy. Keep the clean CI restore and registry verification.
+
+During verification a Docker observer check started while a separate native smoke run was still active. Both passed in isolated directories. Wait for the active test command to exit before starting another, including across containers.
+
 ## Restart tests still expected workspace copies
 
 Build 113 found three restart cases that looked for the test reviewer's files in the workspace after confirming they were in the assignment. For a fresh template, compare both the skill and guide in the frozen assignment with the packaged originals. Exercise restart and reassignment when changing skill storage.

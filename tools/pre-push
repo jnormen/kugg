@@ -27,18 +27,21 @@ verify_commit() (
     cd source
 
     export KUGG_FACTORY_HOME="$scratch/factory"
+    # A clean checkout can still inherit stale NuGet advisories from the user.
+    # Refresh the HTTP metadata without disturbing the shared package cache.
+    export NUGET_HTTP_CACHE_PATH="$scratch/nuget-http"
     echo "Kugg: Release build and $level tests"
-    dotnet build Kugg.slnx -c Release
+    dotnet build Kugg.slnx -c Release -p:NuGetAudit=true -p:NuGetAuditMode=all
     dotnet test --project tests/Kugg.UnitTests -c Release --no-build --minimum-expected-tests 200 --fail-skips on
     case "$level" in
         smoke)
-            dotnet test --project tests/Kugg.Tests -c Release --no-build --minimum-expected-tests 20 \
+            dotnet test --project tests/Kugg.Tests -c Release --no-build --minimum-expected-tests 42 \
                 --fail-skips on --filter-trait Category=Smoke
             dotnet test --project tests/Kugg.Browser.Tests -c Release --no-build --minimum-expected-tests 5 \
                 --fail-skips on --filter-trait Category=Smoke ;;
         regression)
-            dotnet test --project tests/Kugg.Tests -c Release --no-build
-            dotnet test --project tests/Kugg.Browser.Tests -c Release --no-build ;;
+            dotnet test --project tests/Kugg.Tests -c Release --no-build --minimum-expected-tests 30 --fail-skips on
+            dotnet test --project tests/Kugg.Browser.Tests -c Release --no-build --minimum-expected-tests 5 --fail-skips on ;;
     esac
     # TestHome recreates the existing-agent startup case inside its private factory.
     if [ -e "$KUGG_FACTORY_HOME" ]; then

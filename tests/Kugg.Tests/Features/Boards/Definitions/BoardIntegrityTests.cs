@@ -30,6 +30,7 @@ public sealed class BoardIntegrityTests : IDisposable
     }
 
     [Theory]
+    [Trait("Category", "Smoke")]
     [InlineData("skill: harvest")]
     [InlineData("instructions: ./skills/harvest/SKILL.md")]
     public void SkillCapabilitiesApplyToBothFormsOfAssignment(string assignment)

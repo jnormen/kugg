@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Text.Json;
 using Kugg.Features.Boards.Definitions;
 using Kugg.Features.Boards.Installation;
 using Kugg.Features.Actions;
@@ -24,6 +27,8 @@ public sealed class FactoryArchitectureTests
     }
 
     [Theory]
+    [Trait("Category", "Smoke")]
+    [InlineData("test-release-notes.py")]
     [InlineData("test-change-health.py")]
     [InlineData("test-challenges.py")]
     [InlineData("test-review-reuse.py")]
@@ -34,18 +39,78 @@ public sealed class FactoryArchitectureTests
     {
         var runner = new Kugg.Infrastructure.Processes.ProcessRunner();
         var python = runner.Locate("python3");
-        var required = Environment.GetEnvironmentVariable("KUGG_REQUIRE_PYTHON_TESTS") == "1";
-        if (required)
-            Assert.True(python != null, $"Kugg release requires python3 to run {suite}.");
-        else
-            Assert.SkipUnless(python != null, "Offline helper tests require Python 3.");
+        Assert.True(python != null, $"Install python3 to run {suite}.");
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         limit.CancelAfter(TimeSpan.FromMinutes(1));
         var result = await runner.CaptureAsync(python, $"-I -B tools/{suite}", Root, limit.Token);
         Assert.True(result.Succeeded, result.Combined);
         // A successful process can still have discovered no tests or skipped a control.
-        if (required)
-            Assert.Matches(@"(?m)^Ran [1-9][0-9]* tests? in [^\n]+\n\s*OK\s*\z", result.Combined);
+        Assert.Matches(@"(?m)^Ran [1-9][0-9]* tests? in [^\n]+\n\s*OK\s*\z", result.Combined);
+    }
+
+    [Theory]
+    [Trait("Category", "Smoke")]
+    [InlineData("Kugg.Cli", "kugg")]
+    [InlineData("Kugg.Runner", "Kugg.Runner")]
+    [InlineData("Kugg.Server", "Kugg.Server")]
+    [InlineData("Kugg.AppHost", "Kugg.AppHost")]
+    public void RuntimeResolvesPatchedYamlParser(string project, string assembly)
+    {
+        // GHSA-r5w3-c3gf-w53h was missing from a fresh NuGet feed during the release.
+        // Check resolved versions, including Aspire's transitive dependency.
+        var path = Features.Runners.RunnerProgramTests.Built($"src/{project}", $"{assembly}.deps.json");
+        using var manifest = JsonDocument.Parse(File.ReadAllBytes(path));
+        var yaml = Assert.Single(manifest.RootElement.GetProperty("libraries").EnumerateObject(),
+            entry => entry.Name.StartsWith("YamlDotNet/", StringComparison.OrdinalIgnoreCase));
+        var version = yaml.Name.Split('/')[1];
+        Assert.True(Version.TryParse(version, out var actual) && actual >= new Version(18, 1, 2),
+            $"{project} resolved {yaml.Name}. Require YamlDotNet 18.1.2 or later for GHSA-r5w3-c3gf-w53h.");
+    }
+
+    [Fact]
+    [Trait("Category", "Smoke")]
+    public async Task BothToolPackagesInstallRunAndProduceFeedEntries()
+    {
+        // Pack the binaries under test. Never install into the user's tool or package directories.
+        var configuration = GetType().Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
+        var version = FileVersionInfo.GetVersionInfo(Path.Combine(AppContext.BaseDirectory, "kugg.dll"))
+            .ProductVersion!.Split('+')[0];
+        var scratch = Directory.CreateTempSubdirectory("kugg-release-").FullName;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromMinutes(2));
+        var runner = new ProcessRunner();
+        var packages = Path.Combine(scratch, "artifacts", "nuget");
+        var env = new Dictionary<string, string>
+        {
+            ["KUGG_FACTORY_HOME"] = Path.Combine(scratch, "factory"),
+            ["NUGET_PACKAGES"] = Path.Combine(scratch, "packages"),
+            ["DOTNET_CLI_HOME"] = scratch,
+            ["DOTNET_NOLOGO"] = "1"
+        };
+        async Task<string> Run(string command, string args, bool pack = false)
+        {
+            var result = await runner.CaptureAsync(command, args, pack ? Root : scratch, limit.Token, pack ? null : env);
+            Assert.True(result.Succeeded, $"{command} {args}\n{result.Combined}");
+            return result.Output.Trim();
+        }
+
+        try
+        {
+            foreach (var tool in new[] { "Kugg.Cli", "Kugg.Runner" })
+            {
+                await Run("dotnet", $"pack src/{tool} -c {configuration} --no-build -p:Version={version} -o \"{packages}\"", pack: true);
+                await Run("dotnet", $"tool install {tool} --version {version} --tool-path tools --source \"{packages}\"");
+            }
+            await Run("python3", $"-I -B \"{Path.Combine(Root, "tools", "nuget-index.py")}\" {version}");
+            foreach (var id in new[] { "kugg.cli", "kugg.runner" })
+                Assert.True(File.Exists(Path.Combine(scratch, "artifacts", "pages", "registration", id, version + ".json")));
+
+            var extension = OperatingSystem.IsWindows() ? ".exe" : "";
+            Assert.Equal(version, await Run(Path.Combine(scratch, "tools", "kugg" + extension), "--version"));
+            await Run("git", "init -q sample");
+            await Run(Path.Combine(scratch, "tools", "kugg-runner" + extension), "register sample");
+        }
+        finally { TestWorkspace.DeleteDirectory(scratch); }
     }
 
     [Fact]
