@@ -425,9 +425,9 @@ A job is the work Kugg runs. Its card is how that job appears on the board, in t
 3. Choose **Create job** or press Ctrl+Enter. If you have explicitly chosen a personal CLI, the same shortcut requests **Create & start**. **Jobs** opens and shows the new job. If creation cannot be confirmed, your text stays. Choose **Open Jobs** and check for the job before retrying.
 4. For manual takeover, choose **Copy CLI command** and run it in a compatible agent CLI such as Codex in the target repository. A teammate with access to that workspace and repository can also take over. The card waits until someone starts it.
 
-Before you create the card, read the destination under the request. Here, `SD-42` is the reference. **Choose when needed** leaves the repository open until a step needs it. The card enters **Orchestrator → Intake**.
+Here, `SD-42` is the reference and no agent CLI is selected, so the job waits until someone starts it. **Board** appears below the request when several boards receive jobs, and **Repository** when the board has one attached. In the demo workspace the job enters **Orchestrator → Intake**.
 
-[![New card for a truncated export row, with SD-42 in Reference and Auto checkpoints off](screenshots/new-card.png)](screenshots/new-card.png)
+[![New job for a truncated export row, with SD-42 in Reference and Auto checkpoints off](screenshots/new-card.png)](screenshots/new-card.png)
 
 If live updates disconnect, the header shows the last successful refresh. Wait for reconnection before relying on the latest state.
 
@@ -821,9 +821,9 @@ In your workspace, choose **Settings › Overview › New board**. Give the boar
 
 The editor shows each step as a card listing its members and where each outcome leads. Select a column or a step to edit it in the panel. To return to board settings, click the space between or around the columns, or choose the board's name at the top of the panel. Drag the panel's edge to make it wider, or move the edge with the arrow keys.
 
-The outline around **Orchestrator** means the board is selected. Choose **Intake** to change the column settings, or **Route by card type** to edit the step.
+The outline around **Orchestrator** means the board is selected. Choose the **Intake** column heading to change the column, or the **Intake** card below it to edit the step.
 
-[![Board editor with Orchestrator selected, Intake and Triage in the middle and board settings on the right](screenshots/board-editor.png)](screenshots/board-editor.png)
+[![Board editor with Orchestrator selected, Intake and Needs you in the middle and board settings on the right](screenshots/board-editor.png)](screenshots/board-editor.png)
 
 | Part | What you set |
 | --- | --- |
@@ -1243,7 +1243,7 @@ name: Intake
 steps: [intake]
 triggers:
   - mcp          # /factory in Claude Code, Codex or Copilot, over MCP
-  - dashboard    # Create under Jobs, or New card on a board
+  - dashboard    # New job in the dashboard
 ```
 
 | Rule | What happens |
@@ -1261,7 +1261,7 @@ For the built-in sources, the caller identifies the source when it creates a car
 
 ```mermaid
 flowchart TD
-    Page["Jobs in the selected workspace<br/>Create, or New card on a board"] -- "POST /api/workspace/run (JSON)" --> Dash["source: dashboard"]
+    Page["New job in the selected workspace"] -- "POST /api/workspace/run (JSON)" --> Dash["source: dashboard"]
     CLI["/factory or kugg run<br/>Full board ID"] -- "MCP: POST /mcp, tools/call create_card" --> Mcp["source: mcp"]
     Dash --> Entry{"Which column lists<br/>this source under triggers?"}
     Mcp --> Entry
@@ -1624,9 +1624,9 @@ To understand a skill you inherited, select it in **Skills** and open **Guide**.
 
 Open **Skills** in the sidebar and choose a board. **Active** shows the version the board would use for each skill ID. **Used in** shows actual assignments. The list identifies each source. **Source** switches between versions. The path above the title follows the selected file. Shared dashboards show paths relative to Kugg home or the repository.
 
-Here, **Orchestrator** is selected, but the **Decision record** skill belongs to **Demo Workspace**. Check **Source** and the path before editing a file other boards share.
+Here, **Orchestrator** is selected, but **Design brief** is a global skill that every workspace shares. Check **Source** and the path before editing a file other boards share.
 
-[![Skills showing the active workspace copy of Decision record and its path under workspaces/demo-workspace/skills](screenshots/skills.png)](screenshots/skills.png)
+[![Skills showing the global Design brief skill and its path under ~/.kugg/skills](screenshots/skills.png)](screenshots/skills.png)
 
 | Source in priority order | Who uses this version? |
 | --- | --- |
@@ -1967,11 +1967,11 @@ The Dark Factory board comes from the template shipped in the CLI. It is an exam
 intake → spec → build → gate → [mutation for elevated risk] → acceptance → review → docs → pr → approve → merge → merged
 ```
 
-In the demo, #006 is running **Approval**, the second of five steps in **Approve**. Card #001 is waiting in **Needs you**. Choose **Read question and respond** or select the speech bubble to open its question.
+In the demo, #006 is running **Merge** in **Deliver**. Card #001 is waiting in **Needs you**. Choose **Read question and respond** or select the speech bubble to open its question.
 
 Hover over the icon before a card title to see where the job started. The board icon means **Dashboard**. A CLI icon identifies the client reported at creation, even after another agent takes over. A robot means the CLI/MCP request did not identify a client. Select the initials for the people involved.
 
-[![Dark Factory showing #006 running in Approve and #001 awaiting an answer in Needs you](screenshots/board.png)](screenshots/board.png)
+[![Dark Factory showing #006 running in Deliver and #001 awaiting an answer in Needs you](screenshots/board.png)](screenshots/board.png)
 
 **When does a card move to Needs you?** A question, an approval checkpoint or a pull request requiring human action moves the card to **Needs you**. Use **Open pull request** for a decision on the provider. A pull request waiting only for automated checks stays in **Approve**. After you answer a question, the board’s route or resume step determines where the card goes next.
 
