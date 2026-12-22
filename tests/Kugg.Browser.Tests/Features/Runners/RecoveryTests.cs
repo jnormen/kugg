@@ -10,6 +10,7 @@ namespace Kugg.Browser.Tests.Features.Runners;
 public sealed class RecoveryTests(BrowserFixture browser)
 {
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task InterruptedCardResumesAcceptsInstructionsAndRefusesStaleActions()
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();

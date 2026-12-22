@@ -177,6 +177,7 @@ public sealed class JobsTests(BrowserFixture browser)
     }
 
     [Theory, ClassData<DashboardConfigurations>]
+    [Trait("Category", "Smoke")]
     public async Task SelectingRowFocusesItsBoardCard(int width, bool dark)
     {
         await using var context = await browser.NewContextAsync(width, dark);

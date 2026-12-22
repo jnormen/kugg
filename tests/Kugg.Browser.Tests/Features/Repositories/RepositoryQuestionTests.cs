@@ -11,6 +11,7 @@ public sealed class RepositoryQuestionTests(BrowserFixture browser)
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    [Trait("Category", "Smoke")]
     public async Task ChooseRepositoryAnswersTheWaitingCard(bool runners)
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync(runners);

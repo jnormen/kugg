@@ -217,6 +217,7 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
     [Theory]
     [InlineData(1440, true)]
     [InlineData(390, false)]
+    [Trait("Category", "Smoke")]
     public async Task EditScheduleRunAndReviewWithoutARealProvider(int width, bool dark)
     {
         await using var ws = await WorkflowWorkspace.CreateAsync();

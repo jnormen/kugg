@@ -148,6 +148,7 @@ public sealed class ComposerTests(BrowserFixture browser)
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task Composer_SendsOnceAndKeepsTheText_When_SubmittedTwiceAndRejected()
     {
         // Arrange

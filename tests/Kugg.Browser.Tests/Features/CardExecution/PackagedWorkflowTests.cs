@@ -94,6 +94,7 @@ public sealed class EnterpriseDeliveryTests
     [Theory]
     [InlineData(GreetingCase.Story, "Add a greeting", "story")]
     [InlineData(GreetingCase.Issue, "issue: Missing greeting", "issue")]
+    [Trait("Category", "Smoke")]
     public async Task TheSameCardTravelsFromIntakeToSharedReview(GreetingCase scenario, string request, string type)
     {
         await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true, greeting: scenario);

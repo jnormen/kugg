@@ -44,6 +44,7 @@ public sealed class DeliveryTests(BrowserFixture browser)
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task PackagedCliInstallsLaunchersAndMergesAfterHumanRework()
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync(alreadyLinked: true);

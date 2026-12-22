@@ -209,7 +209,7 @@ Tests come in three levels. Every test carries a `Category` trait.
 | Level | Where | Category | Typical time |
 | --- | --- | --- | --- |
 | Unit | `tests/Kugg.UnitTests`: no Git, process, server or network | `Unit` | seconds |
-| Smoke | Selected regression tests that cover the main features | `Smoke` | under a minute |
+| Smoke | One fast regression test or more for each main feature | `Smoke` | under two minutes |
 | Regression | `tests/Kugg.Tests` (Git, servers, runners, storage) and `tests/Kugg.Browser.Tests` (UI) | `Regression` | minutes |
 
 Develop with unit tests first (`dotnet test --project tests/Kugg.UnitTests -c Release`). Add a regression test when the behaviour crosses Git, processes, storage, HTTP or the browser. Run the smoke level with `--filter-trait Category=Smoke` on each regression project.
@@ -250,9 +250,9 @@ You can also run the full solution locally with
 
     pwsh -NoProfile -File tools/check-kugg.ps1
 
-Use `-BrowserOnly` for the full browser project or `-BrowserSmoke` for the browser tests marked `Category=Smoke`: session recovery, live reconnect, board editing, skill uploads and diagram rendering.
+Use `-BrowserOnly` for the full browser project or `-BrowserSmoke` for the browser tests marked `Category=Smoke`: startup, creating and finding jobs, a card's path through the factory, a full delivery, recovery, board editing, live updates, agents, harnesses, connections, repositories, insights, skills and the handbook.
 
-GitHub Actions runs the standard selection in Playwright’s Chrome for Testing on pull requests. Publishing from `main` requires the full Chrome suite and the five WebKit smoke tests. Both browsers run in Ubuntu containers. Version tags and manual full runs exercise both complete browser suites.
+GitHub Actions runs the standard selection in Playwright’s Chrome for Testing on pull requests. Publishing from `main` requires the full Chrome suite and the WebKit smoke tests. Both browsers run in Ubuntu containers. Version tags and manual full runs exercise both complete browser suites.
 
 CI also runs the storage regression tests against both files and a disposable PostgreSQL container before publishing. To exercise both stores locally with Docker, run `pwsh -NoProfile -File tools/check-postgres.ps1 -Runtime docker`.
 

@@ -25,7 +25,7 @@ try {
     if ($BrowserSmoke -or $BrowserOnly) { $target = @('--project', 'tests/Kugg.Browser.Tests') }
     $selection = @()
     if ($BrowserSmoke) {
-        $selection = @('--minimum-expected-tests', '5', '--filter-trait', 'Category=Smoke')
+        $selection = @('--minimum-expected-tests', '27', '--filter-trait', 'Category=Smoke')
     }
     dotnet test @target -c Release --no-build --show-slowest-tests 10 @selection
     exit $LASTEXITCODE

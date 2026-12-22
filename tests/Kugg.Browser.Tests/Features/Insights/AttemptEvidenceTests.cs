@@ -62,6 +62,7 @@ public sealed class AttemptEvidenceTests(BrowserFixture browser)
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task CardShowsAttemptFilesAndRepeatedReadsFromTheRunner()
     {
         await using var ws = await WorkflowWorkspace.CreateAsync();

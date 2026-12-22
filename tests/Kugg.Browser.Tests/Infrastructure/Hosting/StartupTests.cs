@@ -15,6 +15,7 @@ public sealed class DashboardConfigurations : TheoryData<int, bool>
 public sealed class StartupTests(BrowserFixture browser)
 {
     [Theory, ClassData<DashboardConfigurations>]
+    [Trait("Category", "Smoke")]
     public async Task SupportedBrowserOpensDashboard(int width, bool dark)
     {
         await using var context = await browser.NewContextAsync(width, dark);

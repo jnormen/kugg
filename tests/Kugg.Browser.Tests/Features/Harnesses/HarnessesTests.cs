@@ -6,6 +6,7 @@ namespace Kugg.Browser.Tests.Features.Harnesses;
 public sealed class HarnessesTests(BrowserFixture browser)
 {
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task Harnesses_CancelRemoveAndRestore_When_TheOwnerSetsUpTheClis()
     {
         // Arrange

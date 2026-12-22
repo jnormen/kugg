@@ -79,6 +79,7 @@ public sealed class ConnectionTests(BrowserFixture browser)
     [Theory]
     [InlineData(1440)]
     [InlineData(390)]
+    [Trait("Category", "Smoke")]
     public async Task BuiltInTriggersWorkWithoutConnections(int width)
     {
         await using var ws = await WorkflowWorkspace.CreateAsync(freshDemo: true);

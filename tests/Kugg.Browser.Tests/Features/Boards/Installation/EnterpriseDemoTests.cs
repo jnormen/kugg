@@ -203,6 +203,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
     }
 
     [Fact]
+    [Trait("Category", "Smoke")]
     public async Task SavingEnterpriseOnTheStandaloneDemoShowsAllBoardsWithoutRestart()
     {
         await using var ws = await WorkflowWorkspace.CreateAsync();

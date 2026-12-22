@@ -65,7 +65,7 @@ verify_commit() (
             case "$KUGG_PUSH_TESTS" in
                 smoke)
                     run tests/Kugg.Tests 47 --filter-trait Category=Smoke
-                    run tests/Kugg.Browser.Tests 5 --filter-trait Category=Smoke ;;
+                    run tests/Kugg.Browser.Tests 27 --filter-trait Category=Smoke ;;
                 regression)
                     # The same commands as the build, WebKit and storage jobs in build.yml.
                     pwsh -NoProfile -File tools/check-ci.ps1 -NoBuild -Chromium -FullBrowserTests
