@@ -1,7 +1,13 @@
 <p class="lead">What changed in Kugg, grouped by publication date (UTC).</p>
 <div class="releases">
 <details open>
-<summary><time datetime="2026-12-22">22 December 2026</time> <span>v0.2.120 – v0.2.110</span></summary>
+<summary><time datetime="2026-12-22">22 December 2026</time> <span>v0.2.122 – v0.2.110</span></summary>
+<h2>v0.2.122</h2>
+<h3><i data-icon="plus"></i>New</h3>
+<ul><li>Choose which agent CLIs to connect to Kugg MCP and /factory. Run kugg init to choose again or reconnect one, for example with kugg init --cli claude, and kugg init --remove claude to disconnect.</li></ul>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
+<ul><li>Opening the dashboard now notices when Claude Code is not connected. kugg status shows what is installed and connected for each agent CLI.</li>
+<li>Setup no longer writes settings for agent CLIs you did not choose. Claude Code installed with npm on Windows can be connected.</li></ul>
 <h2>v0.2.120</h2>
 <ul><li>No user-facing changes were listed for this release.</li></ul>
 <h2>v0.2.119</h2>
