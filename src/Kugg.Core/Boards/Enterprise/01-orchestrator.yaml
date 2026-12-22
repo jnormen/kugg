@@ -7,7 +7,7 @@ spec:
   color: "#08261d"
   start: intake
   instructions: ./instructions.md
-  columns: [intake, needs-you, rejected]
+  columns: [needs-you, intake, rejected]
 ---
 kind: Column
 board: orchestrator

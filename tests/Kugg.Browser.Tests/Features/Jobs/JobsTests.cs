@@ -83,7 +83,7 @@ public sealed class JobsTests(BrowserFixture browser)
         Assert.True(total > 1);
         var rows = page.Locator("#monitor-body .job-row");
         await Expect(rows).ToHaveCountAsync(total);
-        foreach (var part in new[] { ".jr-badge[role=img]", ".monitor-open-job", ".jr-when" })
+        foreach (var part in new[] { ".jr-type[role=img]", ".monitor-open-job", ".jr-when" })
             await Expect(rows.Locator(part)).ToHaveCountAsync(total);
         await BrowserLayout.CheckAsync(page, "all demo jobs");
     }
@@ -209,7 +209,7 @@ public sealed class JobsTests(BrowserFixture browser)
         var page = await OpenJobsAsync(context);
         var row = page.Locator("#monitor-body .job-row").First;
         var job = await row.Locator(".monitor-open-job").GetAttributeAsync("data-job");
-        await row.Locator(".jr-badge").ClickAsync();
+        await row.Locator(".jr-type").ClickAsync();
         await Expect(page).ToHaveURLAsync(new Regex("#view-boards$"));
         await Expect(page.Locator("#monitor-page")).ToBeHiddenAsync();
         await using var focused = await page.WaitForFunctionAsync("id => document.activeElement?.closest('.card')?.dataset.job === id", job);
@@ -347,7 +347,7 @@ public sealed class JobsTests(BrowserFixture browser)
         await Expect(page.Locator(".jr-when").Filter(new() { HasText = "started 5d 21h ago" }).First).ToBeVisibleAsync();
         await Expect(page.Locator(".monitor-open-job").Filter(new() { HasText = "far too long for one line" })).ToBeVisibleAsync();
         await BrowserLayout.CheckAsync(page, "jobs with long titles and days-old starts");
-        var rejected = page.Locator(".job-row").Filter(new() { Has = page.Locator(".jr-badge[aria-label=rejected]") }).First;
+        var rejected = page.Locator(".job-row").Filter(new() { Has = page.Locator(".c-state", new() { HasTextString = "Rejected" }) }).First;
         if (width <= 650) await page.Locator("[data-more-filters]").ClickAsync();
         await page.Locator("[data-jobs-filter=done]").ClickAsync();
         await Expect(rejected).ToHaveCountAsync(0);
@@ -359,6 +359,156 @@ public sealed class JobsTests(BrowserFixture browser)
         await page.Locator("[data-monitor=boards]").ClickAsync();
         await page.Locator("[data-monitor=jobs]").ClickAsync();
         await Expect(rejected.Locator(".jr-status .c-state")).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task Jobs_AreGroupedBySituation_When_OneHasFailed()
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync();
+        var page = await OpenJobsAsync(context);
+
+        // Act
+        await page.EvaluateAsync("""
+            () => {
+              clearTimeout(pollTimer)
+              const {job} = data.repos.flatMap(repo => repo.jobs).find(entry => entry.job.stage === 'build' && entry.live)
+              Object.assign(job, {stage: 'failed', failedAt: 'build'})
+              render()
+            }
+            """);
+
+        // Assert
+        var sut = page.Locator(".job-group");
+        await Expect(sut.Locator(".job-group-head")).ToHaveTextAsync(["Needs you 5", "Failed 1", "Running 2", "Finished 1"]);
+        var question = sut.First.Locator(".job-row", new() { Has = page.Locator("[data-job='001-dashboard-status']") });
+        await Expect(question.Locator(".jr-marks")).ToHaveAccessibleNameAsync("Build & test, column 2 of 4");
+        await Expect(question.Locator(".jr-where")).ToHaveTextAsync("Build & test");
+        await Expect(page.Locator(".jr-place")).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task JobRow_NamesItsBoard_When_RowsComeFromSeveralBoards()
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync();
+        var page = await OpenJobsAsync(context);
+
+        // Act
+        await page.EvaluateAsync("""
+            () => {
+              clearTimeout(pollTimer)
+              const second = structuredClone(data.repos[0])
+              Object.assign(second, {id: 'second', name: 'Second board', workspaceName: 'Second board', jobs: [second.jobs[0]]})
+              second.jobs[0].job.id = '500-second'
+              data.repos.push(second)
+              render()
+            }
+            """);
+
+        // Assert
+        var sut = page.Locator(".job-row");
+        await Expect(sut.Locator(".jr-place")).ToHaveCountAsync(await sut.CountAsync());
+        await Expect(sut.Filter(new() { Has = page.Locator("[data-job='500-second']") }).Locator(".jr-place")).ToContainTextAsync("Second board");
+    }
+
+    [Theory]
+    [InlineData("001", "Asked in Build & test")]
+    [InlineData("002", "Stopped in Pull request")]
+    public async Task WaitingCard_NamesTheStepItStoppedIn(string id, string expected)
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+
+        // Act
+        await page.GotoAsync("/demo#view-boards");
+
+        // Assert
+        await Expect(page.Locator("#board .lane").First).ToHaveAttributeAsync("aria-label", "Needs you");
+        await Expect(page.Locator($"#board .card[data-job^='{id}-'] .c-stopped")).ToHaveTextAsync(expected);
+        await Expect(page.Locator("#board .card[data-job^='004-'] .c-stopped")).ToHaveCountAsync(0);
+    }
+
+    [Theory]
+    [InlineData(1440)]
+    [InlineData(390)]
+    public async Task CardTabs_StayInPlace_When_AnotherTabOpens(int width)
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-boards");
+        await page.Locator("#board .card[data-job='001-dashboard-status'] .open-btn").ClickAsync();
+        var tabs = page.Locator("#drawer .d-tabs");
+        await Expect(tabs).ToBeVisibleAsync();
+        await page.Locator("#drawer").EvaluateAsync("el => Promise.all(el.getAnimations().map(a => a.finished))");
+        Task<double> TopAsync() => tabs.EvaluateAsync<double>("el => Math.round(el.getBoundingClientRect().top)");
+        await page.Locator("#drawer [data-tab=details]").ClickAsync();
+        var expected = await TopAsync();
+
+        foreach (var tab in new[] { "conversation", "reports", "runs", "timeline" })
+        {
+            // Act
+            await page.Locator($"#drawer [data-tab={tab}]").ClickAsync();
+
+            // Assert
+            Assert.Equal(expected, await TopAsync());
+        }
+    }
+
+    [Fact]
+    public async Task Trace_KeepsPausesOnTheRunsRow_When_JobWaitedForTheOwner()
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-boards");
+        await page.Locator("#board .card[data-job='001-dashboard-status'] .open-btn").ClickAsync();
+
+        // Act
+        await page.Locator("#drawer [data-tab=timeline]").ClickAsync();
+
+        // Assert
+        var sut = page.Locator("#drawer .gantt");
+        var runs = await page.EvaluateAsync<int>("data.repos[0].jobs.find(e => e.job.id === '001-dashboard-status').job.steps.length");
+        await Expect(sut.Locator(".g-row:not(.wait)")).ToHaveCountAsync(runs);
+        await Expect(sut.Locator(".g-row.wait .lbl")).ToHaveTextAsync(["Waiting for you", "Waiting for you"]);
+        await Expect(sut.Locator(".g-row:has(.g-pause) .g-bar.agent").First).ToBeVisibleAsync();
+        await Expect(page.Locator("#drawer .g-legend span")).ToHaveTextAsync(["Agent run", "Tool run", "Waiting for you", "Pause between steps"]);
+    }
+
+    [Fact]
+    public async Task InsightsCards_NameTheStateInTheOwnersWords()
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-insights");
+
+        // Act
+        await page.Locator("[data-insights-tab=cards]").ClickAsync();
+
+        // Assert
+        var sut = page.Locator(".monitor-table");
+        await Expect(sut).ToContainTextAsync("· Needs you");
+        await Expect(sut).ToContainTextAsync("· Pull request");
+        await Expect(sut).Not.ToContainTextAsync("needs-human");
+    }
+
+    [Fact]
+    public async Task Menu_FitsWithoutScrolling_On_ALaptopScreen()
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.SetViewportSizeAsync(1440, 800);
+
+        // Act
+        await page.GotoAsync("/demo#view-jobs");
+
+        // Assert
+        await Expect(page.Locator("#rail-slide")).ToBeInViewportAsync(new() { Ratio = 1 });
     }
 
     [Theory, InlineData(true), InlineData(false)]

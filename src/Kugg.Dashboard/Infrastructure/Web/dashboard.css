@@ -259,7 +259,7 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
 .tone-stop .c-state { color: var(--stop); } .tone-stop .c-state i { background: var(--stop); }
 .tone-done .c-state i, .tone-good .c-state i { background: var(--good); }
 .tone-good .c-state { color: var(--good); }
-.job-row.running .c-state i, .board-row-head .c-state.on i { animation: dot-pulse 1.6s ease-out infinite; }
+.board-row-head .c-state.on i { animation: dot-pulse 1.6s ease-out infinite; }
 @keyframes dot-pulse {
   0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 70%, transparent); background: currentColor; }
   50% { background: color-mix(in srgb, currentColor 55%, transparent); }
@@ -396,82 +396,64 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
 .card.sk-card { display: grid; gap: 10px; padding: 14px; }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 .jobs-head .count { margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--line); color: var(--text); font-weight: 600; }
-/* Each job is a card of its own, its status colour down the left edge and in its status chip. */
-.job-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-/* Desktop rows share a height. Phone rows expand for up to two lines each of title and question. */
-.job-row { position: relative; height: 88px; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto minmax(128px, max-content); gap: 12px; align-items: center; padding: 12px 16px; cursor: pointer;
-  border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: var(--shadow); --row-tone: var(--faint); }
-.job-row.tone-run { --row-tone: var(--accent); } .job-row.tone-warn { --row-tone: var(--warn); } .job-row.tone-stop { --row-tone: var(--stop); }
-.job-row.tone-good, .job-row.tone-done { --row-tone: var(--good); }
-.job-row:is(.tone-done, .tone-quiet) { background: var(--sunken); box-shadow: none; }
+/* Jobs in the same situation share a panel. Its heading carries the status colour, so the rows stay calm. */
+.job-group { --g: var(--muted); margin: 0 0 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.job-group.is-needs { --g: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.job-group.is-failed { --g: var(--stop); } .job-group.is-running { --g: var(--accent); } .job-group.is-finished { --g: var(--good); }
+.job-group-head { display: flex; align-items: center; gap: 9px; margin: 0; padding: 13px 18px; font-size: .9375rem; font-weight: 600; border-bottom: 1px solid var(--line); }
+.job-group-head i { width: 8px; height: 8px; border-radius: 50%; background: var(--g); }
+.job-group-head b { font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.is-needs .job-group-head { color: var(--warn); background: color-mix(in srgb, var(--warn) 9%, var(--panel)); } .is-needs .job-group-head b { color: inherit; }
+.job-list { list-style: none; margin: 0; padding: 0; }
+.job-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) 176px 168px 124px; gap: 18px; align-items: center; padding: 15px 18px; cursor: pointer; border-bottom: 1px solid var(--line); }
+.job-row:last-child { border-bottom: 0; }
 .job-row:is(.tone-done, .tone-quiet) .monitor-open-job { color: var(--muted); }
-/* The status badge: a filled circle in the status colour with the mark cut out in the page colour. */
-.jr-badge { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--row-tone); color: var(--panel); }
-.jr-badge svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
-.jr-badge.is-ask { color: var(--on-warn); }
-.jr-badge:is(.is-wait, .is-quiet) { background: none; color: var(--muted); box-shadow: inset 0 0 0 2px var(--faint); }
-/* Working, as Azure DevOps shows a run in progress: an accent arc turning round a light track about the badge's middle. */
-.jr-badge.is-spin { position: relative; background: none; color: var(--run, var(--accent)); }
-.jr-badge.is-spin svg { display: none; }
-.jr-badge.is-spin::before { content: ""; position: absolute; inset: 2px; border-radius: 50%; border: 3px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-top-color: currentColor; animation: jr-spin .9s linear infinite; }
-@media (forced-colors: active) { .jr-badge { forced-color-adjust: none; background: CanvasText; color: Canvas; } .jr-badge:is(.is-wait, .is-quiet, .is-spin) { background: none; color: CanvasText; box-shadow: inset 0 0 0 2px CanvasText; } }
-@keyframes jr-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .jr-badge.is-spin::before { animation: none; } }
-@media (forced-colors: active) { .jr-badge.is-spin { box-shadow: none; } .jr-badge.is-spin::before { border-color: GrayText; border-top-color: CanvasText; } }
-.jr-id .jr-type { display: inline-flex; vertical-align: -3px; margin-right: 6px; padding-top: 0; }
-.jr-id .jr-type svg.i { width: 14px; height: 14px; }
+.sk-row .sk.round { width: 22px; height: 22px; }
 .job-row:hover { background: var(--card-hover); }
 /* The frame follows the request for an answer, even outside the default waiting column. */
-:is(.job-row.running, .job-row.asks, .card.asks)::after { content: ""; position: absolute; inset: 2px; border: 1.5px solid var(--warn); border-radius: 8px; pointer-events: none; animation: beat 1.4s ease-in-out infinite; }
-.card.asks::after { inset: -1px; border-radius: inherit; border-width: 2px; animation-duration: 2.2s; }
-.job-row.running::after { border-color: var(--run, var(--accent)); }
+.card.asks::after { content: ""; position: absolute; inset: -1px; border: 2px solid var(--warn); border-radius: inherit; pointer-events: none; }
 .run-light::before { content: ""; display: block; width: 46%; height: 100%;
   background: linear-gradient(90deg, transparent, white, transparent);
   animation: card-sweep 1.65s ease-in-out infinite; }
 @keyframes card-sweep { from { transform: translateX(-105%); } 80%, to { transform: translateX(225%); } }
 @media (prefers-reduced-motion: reduce), (forced-colors: active) { .run-light::before { animation: none; display: none; } }
-.jr-type { color: var(--tc, var(--muted)); align-self: start; padding-top: 2px; }
+.jr-type { color: var(--tc, var(--muted)); align-self: start; margin-top: 2px; }
+.jr-type svg.i { width: 18px; height: 18px; }
 .jr-main { min-width: 0; }
-.jr-main > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.jr-main .monitor-open-job { display: block; max-width: 100%; color: var(--text); font-weight: 600; font-size: .875rem; line-height: 20px; }
-.jr-id { font-family: var(--mono); font-size: .75rem; line-height: 18px; color: var(--muted); }
-.jr-id b { color: var(--text); font-weight: 600; }
-.jr-status { display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: .75rem; line-height: 18px; color: var(--muted); }
-.jr-status .job-chip { margin: 0; height: 22px; padding: 0 8px; flex: none; }
-/* The owner and current activity share the space after the status. */
-.jr-by { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 0 9px 0 7px; border-radius: 999px; line-height: 20px; font-size: .75rem; color: var(--muted); background: var(--sunken); white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-.jr-by svg.i { width: 13px; height: 13px; color: var(--faint); }
-.jr-where { flex: none; padding: 0 7px; border-radius: 5px; background: var(--sunken); color: var(--text); }
-.jr-status .jr-by { min-width: 0; flex-shrink: 1; }
-.jr-status .jr-now { margin: 0; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jr-now { margin: 4px 0 0; max-width: 80ch; font-size: .78125rem; line-height: 18px; color: var(--muted); }
+.jr-title { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
+.jr-title .monitor-open-job { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; font-size: .9375rem; line-height: 22px; }
+.jr-id { flex: none; font: 500 .75rem var(--mono); color: var(--muted); }
+.jr-now { margin: 4px 0 0; max-width: 74ch; font-size: .875rem; line-height: 20px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.job-row.tone-warn .jr-now { color: color-mix(in srgb, var(--text) 88%, var(--panel)); }
 .jr-now b { color: var(--text); font-weight: 600; }
 .jr-now.stall { color: var(--warn); }
-.jr-side { display: grid; justify-items: end; gap: 7px; max-width: 280px; min-width: 0; }
-.jr-side .rv-btn {margin:0;min-height:32px}
+.jr-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; font-size: .75rem; line-height: 18px; color: var(--muted); }
+.jr-status .job-chip { height: 22px; margin: 0; padding: 0 8px; }
+.jr-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.jr-track { display: grid; gap: 7px; min-width: 0; font-size: .8125rem; color: var(--muted); }
+.jr-marks { display: flex; gap: 4px; }
+.jr-marks i { flex: 1; height: 5px; border-radius: 3px; background: var(--line-strong); }
+.jr-marks i.on { background: var(--g); }
+.jr-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.jr-side { display: grid; gap: 7px; min-width: 0; }
+.jr-side > * { width: 100%; min-width: 0; justify-content: center; }
+#monitor-body .jr-side :is(.btn, .rv-btn) { margin: 0; min-height: 32px; }
+.jr-time { display: grid; gap: 4px; justify-items: end; font-size: .8125rem; line-height: 18px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 .jobs-filter [data-more-filters] {display:none}
-/* When the job finished or started, and how long it took, in their own column after the steps. */
-.jr-time { display: grid; gap: 6px; padding-left: 14px; border-left: 1px solid var(--line); font-size: .75rem; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.jr-time span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.jr-time svg.i { width: 14px; height: 14px; color: var(--faint); }
-.jr-time .jr-when { color: var(--text); }
+@media (max-width: 1100px) { .job-row { grid-template-columns: 22px minmax(0, 1fr) 168px; gap: 10px 16px; } .jr-track { grid-column: 2; grid-row: 2; max-width: 220px; } .jr-track:empty { display: none; } .jr-side { grid-column: 3; grid-row: 1; } .jr-time { grid-column: 3; grid-row: 2; } }
 @media (max-width: 650px) {
   .jobs-head {gap:8px}
   .jobs-head .jobs-filter {gap:5px}
   .jobs-head .jobs-filter button {padding-inline:7px;gap:4px}
   .jobs-filter [data-more-filters] {display:inline-flex}
   .jobs-filter:has([data-more-filters][aria-expanded=false]) [data-jobs-filter]:not([data-jobs-filter=needs],[data-jobs-filter=running],[aria-pressed=true]) {display:none}
-  .job-row { height:auto; min-height:114px; grid-template-columns: 30px minmax(0, 1fr); align-content:center; gap:7px; padding:14px 10px; }
-  .jr-main .monitor-open-job,.jr-status .jr-now {display:-webkit-box;white-space:normal;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
-  .jr-status .jr-now {flex-basis:100%}
-  .jr-main .jr-status {flex-wrap:wrap;gap:5px}
-  .jr-status .jr-by,.jr-time > span + span,.jr-side:empty {display:none}
-  .jr-where {min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-  .jr-side .rv-btn {max-width:100%}
-  .jr-side { grid-column: 2; display: flex; flex-wrap:wrap; align-items: center; gap: 10px; max-width: 100%; }
-  /* Phones show the relative time only. */
-  .jr-time { grid-column: 2; display: flex; gap: 14px; padding-left: 0; border-left: 0; min-width: 0; overflow: hidden; }
+  .job-row { grid-template-columns: 20px minmax(0, 1fr); gap: 10px 12px; padding: 14px; }
+  .jr-title { flex-wrap: wrap; gap: 2px 9px; }
+  .jr-title .monitor-open-job { display: -webkit-box; white-space: normal; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  .jr-now { -webkit-line-clamp: 4; }
+  .jr-track, .jr-side, .jr-time { grid-column: 2; grid-row: auto; }
+  .jr-track { max-width: none; } .jr-side:empty { display: none; }
+  .jr-time { justify-items: start; text-align: left; }
 }
 body[data-density=standard] .card .c-end :is(.agent,.cost),
 body[data-density=compact] .card :is(.c-path,.c-crew,.c-by,.agent,.cost) {display:none}
@@ -479,6 +461,9 @@ body[data-density=compact] .card :is(.c-path,.c-crew,.c-by,.agent,.cost) {displa
 /* Keep the current column's steps separate from the members of the active step. */
 .c-path, .c-crew { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .c-path { margin-top: 10px; }
+.c-stopped { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: .8125rem; font-weight: 600; overflow-wrap: anywhere; }
+.c-stopped svg { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--warn); stroke-width: 2.2; stroke-linecap: round; }
+.card.tone-stop .c-stopped svg { stroke: var(--stop); }
 .c-marks { display: flex; flex-wrap: wrap; gap: 2px; }
 .c-path small { overflow-wrap: anywhere; }
 body:not([data-density=compact]) .card:has(.c-path) .c-step { display: none; }
@@ -625,8 +610,13 @@ a.pill { text-decoration: none; } a.pill:hover { color: var(--accent); border-co
 .g-bar > span {display:none}
 @container (min-width: 58px) { .g-bar > span {display:block;padding:0 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 .625rem/17px var(--mono);color:var(--text)} }
 .g-bar.running {animation:beat 1.4s ease-in-out infinite}
-.g-bar.wait {border-style:dashed}
-.g-legend .agent {--tone:var(--accent)} .g-legend .bad {--tone:var(--stop)} .g-legend .wait {--tone:var(--warn)}
+.g-row.wait {background:color-mix(in srgb,var(--warn) 8%,transparent)}
+.g-row.wait :is(.lbl b,.dur) {color:var(--warn)}
+.g-bar.wait {background:color-mix(in srgb,var(--warn) 55%,var(--panel))}
+.g-bar.wait > span {display:none}
+.g-pause {position:absolute;top:50%;border-top:2px dotted var(--faint)}
+.g-pause span {position:absolute;left:50%;top:-8px;transform:translateX(-50%);padding:0 5px;background:var(--panel);font:.625rem/14px var(--mono);color:var(--muted);white-space:nowrap}
+.g-legend .pause {height:0;background:none;border-top:2px dotted var(--faint);border-radius:0} .g-legend .tool {--tone:var(--t-task)} .g-legend .agent {--tone:var(--accent)} .g-legend .bad {--tone:var(--stop)} .g-legend .wait {--tone:var(--warn)}
 @container (max-width: 450px) { .g-axis .scale span:nth-child(even) {visibility:hidden} }
 
 .jread { min-height: 38px; margin: 2px 0 22px; padding: 10px 13px; border-radius: 8px; border: 1px solid var(--line); background: var(--sunken); font-size: .78125rem; color: var(--muted); }
@@ -682,7 +672,7 @@ a.pill { text-decoration: none; } a.pill:hover { color: var(--accent); border-co
 
 @media (prefers-reduced-motion: reduce) {
   .lane-head .count.bump { transform: none; }
-  .runs .st.running, .av.wait, .card.moved, .jpt.now .dot, .route .rail.now, .g-bar.running, :is(.job-row.running, .job-row.asks, .card.asks)::after, .job-row.running .c-state i, .board-row-head .c-state.on i { animation: none; }
+  .runs .st.running, .av.wait, .card.moved, .jpt.now .dot, .route .rail.now, .g-bar.running, .board-row-head .c-state.on i { animation: none; }
   .card { transition: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
@@ -736,7 +726,9 @@ body.open .drawer { visibility: visible; opacity: 1; transform: none; }
 @media (min-width: 980px) {
   .d-body.with-people { grid-template-columns: minmax(0,62rem) 236px; justify-content: center; }
   .with-people #d-people { display: block; overflow: auto; border-left: 1px solid var(--line); padding: 22px 18px; font-size: .8125rem; overflow-wrap: anywhere; }
-  .drawer:has(.with-people) .d-meta .c-by { display: none; }
+  /* The head is the same on every tab, so the tabs stay in place. The person's full name is under People. */
+  .d-meta .c-by-name { display: none; }
+  #drawer .d-meta .pill.code { max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 #d-people h4 { margin: 0 0 14px; }
 #d-people p { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); }
@@ -1157,6 +1149,8 @@ body.reviewing { overflow: hidden; }
   .d-head .c-foot, .d-head h3 { margin-right: 54px; }
   .d-tabs { overflow-x: auto; padding-inline: 8px; }
    .gantt { --label: 98px; --dur: 50px; }
+  .g-pause span {display:none}
+  .g-row.wait .lbl b {white-space:normal}
   .g-row .lbl {gap:4px;padding-inline:4px}
 }
 
@@ -1180,6 +1174,8 @@ body.monitor-open .board-strip {display:none}
 @media(max-height:850px){#factory-links,.rail-foot {gap:2px}.rail-divider {margin:2px 6px}.rail-foot {padding-top:6px}}
 @media (max-width:570px){.factory-rail a .rail-tile svg {width:24px;height:24px}}
 .rail-foot {margin-top:auto;display:flex;flex-direction:column;gap:6px;padding-top:12px}
+/* With a mouse the menu fits a laptop window. Phones keep the taller rows. */
+@media(min-width:651px){.factory-rail {padding-block:12px 8px}.factory-rail .rail-tile {height:38px}#factory-links,.rail-foot {gap:0}.rail-divider {margin-block:5px}}
 .settings-tabs {flex:none;align-items:center;padding:0 22px;background:var(--panel)}
 .settings-tabs[hidden] {display:none}
 /* A label for the row, not one of its tabs. */
@@ -1793,14 +1789,14 @@ body.settings-open > header > .repo-select {display:none}
 #d-recovery[data-state=saved] span {color:var(--good)}
 #d-recovery[data-state=warning] span {color:var(--warn)}
 #d-recovery a {color:var(--accent);text-underline-offset:3px}
-.jr-side [data-resume-here] {min-height:28px;font-size:.75rem;padding:3px 9px}
+.jr-side [data-resume-here] {font-size:.75rem;padding:3px 9px}
 #reply-runner {margin:8px 0 12px}
 #reply-runner label {font-size:.8125rem;font-weight:600}
 #runner-options summary {cursor:pointer;font-size:.8125rem;color:var(--accent);padding:5px 0}
 #runner-options > div {display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 #runner-choice {min-width:0;max-width:100%;flex:1 1 11rem;background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:8px;padding:7px}
 #runner-note {margin:4px 0}
-.jr-side .runner-detail {display:block;max-width:min(210px,22vw);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.75rem}
+.jr-side .runner-detail {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.75rem}
 @media (max-width:720px) { .jr-side .runner-detail {max-width:100%} }
 
 #quick-access {width:min(660px,94vw);max-height:82dvh;margin:10dvh auto auto;padding:0;border:0;border-radius:16px;background:var(--panel);color:var(--text);box-shadow:0 18px 64px #0007}

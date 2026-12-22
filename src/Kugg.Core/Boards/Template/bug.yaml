@@ -7,7 +7,7 @@ spec:
   color: "#452128"
   start: intake
   instructions: ./instructions.md
-  columns: [intake, diagnose, fix, verify, review, approve, needs-you, done]
+  columns: [needs-you, intake, diagnose, fix, verify, review, approve, done]
 ---
 kind: File
 board: bug-factory

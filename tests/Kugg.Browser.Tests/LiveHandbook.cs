@@ -72,7 +72,7 @@ internal sealed partial class LiveChecks
         await Expect(Find("#flow-details")).ToContainTextAsync("accessibility");
         var board = Uri.EscapeDataString((await Find("#flow-outline [aria-pressed=true]").GetAttributeAsync("data-board"))!);
         var readme = await http.GetStringAsync("/guide/map?id=" + board + "&format=readme");
-        foreach (var label in new[] { "```mermaid", "accessibility", "security-review", "CHANGES", "subgraph col2[\"Prepare\"]", "subgraph col3[\"Build #38; test\"]", "Column YAML: ./columns/build-and-test.yaml" })
+        foreach (var label in new[] { "```mermaid", "accessibility", "security-review", "CHANGES", "subgraph col3[\"Prepare\"]", "subgraph col4[\"Build #38; test\"]", "Column YAML: ./columns/build-and-test.yaml" })
             Assert.Contains(label, readme);
         using var missing = await http.GetAsync("/guide/map?id=" + board + "&skill=" + Uri.EscapeDataString("../board.yaml"));
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);

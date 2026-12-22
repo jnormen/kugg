@@ -437,11 +437,10 @@ const byUrgency = (a,b) => attentionRank(a)-attentionRank(b) || ms(attentionAt(a
 
 function dailyPage(jobs) {
   if(monitorView!=='inbox') return ''
-  if(!loaded) return '<ul class="job-list" aria-busy="true">'+skeletonRows()+'</ul>'
+  if(!loaded) return loadingRows()
   const waiting = jobs.filter(inInbox).sort(byUrgency)
-  return '<section class="daily-section"><div class="jobs-head"><h2>Needs you</h2></div>'+
-    (waiting.length?'<ul class="job-list">'+waiting.map(entry=>jobRow({entry,status:cardStatus(entry.job,entry.live)})).join('')+'</ul>'
-      :'<p class="note">No unanswered questions, failed jobs or pending handoffs.</p>')+'</section>'
+  return waiting.length?jobGroup('Needs you','needs',waiting.map(entry=>({entry,status:cardStatus(entry.job,entry.live)})),'h2')
+    :'<div class="jobs-head"><h2>Needs you</h2></div><p class="note">No unanswered questions, failed jobs or pending handoffs.</p>'
 }
 
 function renderMonitor(jobs) {
@@ -658,44 +657,46 @@ function jobsPage(jobs,archive) {
   const recent=finished.filter(r=>!older.has(r))
   for(const row of recent.slice(finishedLimit)) older.add(row)
   const shown=rows.filter(row=>jobsShown.has(jobKind(row.status))&&!older.has(row))
-  if(!loaded) return '<div class="jobs-head"><h2>Recent jobs</h2></div><ul class="job-list" aria-busy="true" aria-label="Loading jobs">'+skeletonRows()+'</ul>'
+  if(!loaded) return '<div class="jobs-head"><h2>Recent jobs</h2></div>'+loadingRows()
   if(!rows.length&&!archive.length) return '<p class="lane-empty jobs-empty">No jobs yet. Choose New job to start one.</p>'
   const head='<div class="jobs-head"><h2>'+(showArchived?'Archived jobs':'Recent jobs')+'</h2>'+filterChips('jobs',jobsShown,key=>of(key).length,'Jobs to show',archive.length)+'</div>'
   if(showArchived) {
     const old=archive.map(entry=>({entry,status:cardStatus(entry.job,entry.live)})).sort((a,b)=>created(b)-created(a))
-    return head+(old.length?'<ul class="job-list'+(jobsEnter?' enter':'')+'">'+old.slice(0,finishedLimit).map(jobRow).join('')+'</ul>'
+    return head+(old.length?jobGroup('','archived',old.slice(0,finishedLimit))
       :'<p class="lane-empty jobs-empty">No archived jobs. A job you archive leaves its board and can still be read here.</p>')
       +(old.length>finishedLimit?'<button type="button" class="btn monitor-more">Show older jobs</button>':'')
   }
   return head
-    +windowPicker+(shown.length?'<ul class="job-list'+(jobsEnter?' enter':'')+'">'+shown.map(jobRow).join('')+'</ul>'
+    +windowPicker+(shown.length?JOB_GROUPS.map(([key,title,kinds])=>{
+      const group=shown.filter(row=>kinds.includes(jobKind(row.status)))
+      return group.length?jobGroup(title,key,group,'h3',key==='finished'?recent.length:group.length):''
+    }).join('')
       :hiddenJobs?'':'<p class="lane-empty jobs-empty">No job matches these filters.</p>')
     +(recent.length>finishedLimit?'<button type="button" class="btn monitor-more">Show older jobs</button>':'')+hiddenJobs
 }
 
-// A job's status as a round badge at the head of its row, as build pipelines show a run (Azure DevOps,
-// GitLab): filled while it runs, needs you or has ended; outlined grey while nothing happens to it.
-// Each state has its own mark, so colour is never the only cue; the status chip beside it names it.
-const STATUS_BADGE = {
-  spin: ['Working', '<circle cx="12" cy="12" r="9" opacity=".25"/><path d="M12 3a9 9 0 0 1 9 9"/><circle cx="12" cy="12" r="2.6" class="fill"/>'],
-  ask: ['Needs you', '<path d="M12 6.5v7"/><path d="M12 17.2v.3"/>'],
-  wait: ['Waiting', '<path d="M12 7v5l3.2 2"/>'],
-  done: ['Done', '<path d="m7.2 12.4 3.2 3.2 6.4-6.8"/>'],
-  stop: ['Failed', '<path d="m8 8 8 8M16 8l-8 8"/>'],
-  quiet: ['Stopped', '<path d="m7 17 10-10"/>'],
-}
-const statusBadge = (tone, running, state = '') => {
-  const name = running ? 'spin' : state === 'waiting for CLI' ? 'wait' : tone === 'warn' ? 'ask' : tone === 'run' || tone === 'good' ? 'wait' : tone === 'done' ? 'done' : tone === 'stop' ? 'stop' : 'quiet'
-  const [label, shape] = STATUS_BADGE[name]
-  // The state's class has a prefix of its own: a bare 'spin' took the dashboard's button spinner rules.
-  // The badge is the row's state: its shape and colour show it, its name is the state for a screen reader.
-  return '<span class="jr-badge is-'+name+'" role="img" aria-label="'+esc(state||label)+'" title="'+esc(state||label)+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+shape+'</svg></span>'
+// The list reads as one panel per situation. Failed jobs have their own, so each heading counts what its filter counts.
+const JOB_GROUPS = [['needs','Needs you',['needs']],['failed','Failed',['failed']],['running','Running',['running']],['finished','Finished',['done','rejected','cancelled']]]
+const loadingRows = () => '<div class="job-group"><ul class="job-list" aria-busy="true" aria-label="Loading jobs">'+skeletonRows()+'</ul></div>'
+function jobGroup(title,key,rows,level='h3',count=rows.length) {
+  // The scope above the list names a single board. Rows from several boards name their own.
+  const several=new Set(rows.map(({entry:{repo,job}})=>cardPlace(repo,job))).size>1 || visibleSources().filter(r=>r.workspaceId||r.columns).length>1
+  return '<section class="job-group is-'+key+'">'
+    +(title?'<'+level+' class="job-group-head"><i aria-hidden="true"></i>'+title+' <b>'+count+'</b></'+level+'>':'')
+    +'<ul class="job-list'+(jobsEnter?' enter':'')+'">'+rows.map((row,i)=>jobRow(row,i,title,several)).join('')+'</ul></section>'
 }
 
-const TIME_ICON = {
-  when: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
-  took: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.5l2.2 1.6M10 3h4"/></svg>',
+// Where the job is among the board's work columns, with the step's own name below.
+function jobTrack({job,repo}) {
+  if(job.ended) return ''
+  const id=job.awaitingRepositoryAt||(working(job)?job.stage:job.failedAt||job.workflow?.pausedAt||job.stage)
+  const where=job.workflow?.stepName||repo.stepDefinitions?.[id]?.name||job.failedAt||''
+  const columns=workspaceLanes(repo).filter(lane=>lane.column.steps.length), at=columns.findIndex(lane=>lane.column.steps.includes(id))
+  const marks=at<0||columns.length<2?'':'<span class="jr-marks" role="img" aria-label="'+esc(columns[at].label+', column '+(at+1)+' of '+columns.length)+'">'
+    +columns.map((_,i)=>'<i'+(i===at?' class="on"':'')+'></i>').join('')+'</span>'
+  return marks+(where?'<span class="jr-where">'+esc(where)+'</span>':'')
 }
+
 function jobAction({job,repo,live},tone) {
   if (data.runners && !live && job.actions?.some(a => a.id === 'resume'))
     return actionButton(job,repo,live,true,'Resume…') + FactoryRunners.cliButton(repo,job)
@@ -709,40 +710,29 @@ function jobAction({job,repo,live},tone) {
   if (reviewable(job)) return reviewButton(job,repo,true)
   return `<button class="btn" data-job-detail data-repo="${esc(repo.id)}" data-job="${esc(job.id)}">Open card</button>`
 }
-function jobRow({entry,status:[state,tone]},index=0) {
+function jobRow({entry,status:[state,tone]},index,group,several) {
   const {job,repo,live}=entry, finished=tone==='done'||tone==='quiet'
-  const where=job.ended?'':job.workflow?.stepName||job.failedAt||''
-  // When it finished (or started) and how long it took, as build pipelines show a run: the exact time is the tooltip.
+  // When it finished (or started) and how long it took: the exact time is the tooltip.
   const asking=job.stage==='needs-human'
   const attention=dailyView() && inInbox(entry) && attentionAt(job)
   const at=attention||job.ended||job.created, exact=new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
-  const duration=job.ended?'<span title="Time from start to finish">'+TIME_ICON.took+span(Date.parse(job.ended)-Date.parse(job.created))+'</span>':''
+  const duration=job.ended?'<span title="Time from start to finish">took '+span(Date.parse(job.ended)-Date.parse(job.created))+'</span>':''
   const verb=attention?(asking?'asked ':'updated '):job.ended?'':'started '
-  const times='<div class="jr-time"><span class="jr-when" title="'+(attention?(asking?'Asked ':'Updated '):job.ended?'Finished ':'Started ')+esc(exact)+'">'+TIME_ICON.when+verb+since(at)+' ago</span>'
+  const times='<div class="jr-time"><span class="jr-when" title="'+(attention?(asking?'Asked ':'Updated '):job.ended?'Finished ':'Started ')+esc(exact)+'">'+verb+since(at)+' ago</span>'
     +duration+'</div>'
   const current=finished?null:nowState(job,repo,live), running=!!current?.last && live
-  const [,kind,filterTone]=JOB_KINDS.find(([key])=>key===jobKind([state,tone]))
-  const label=(entry.archived?'Archived · ':'')+(kind.toLowerCase()===state ? kind : kind+' · '+state[0].toUpperCase()+state.slice(1))
-  const chip='<span class="job-chip c-state tone-'+filterTone+'"><i aria-hidden="true"></i>'+esc(label)+'</span>'
+  // The heading or the line about the agent already says it for most rows. Name the state when neither does.
+  const label=state[0].toUpperCase()+state.slice(1), named=label===group || group==='Finished' && state==='done'
+  const chip=named || state==='stopped' && current?'':'<span class="job-chip c-state tone-'+tone+'"><i aria-hidden="true"></i>'+esc(label)+'</span>'
   const [number,...rest]=job.id.split('-'), slug=rest.join('-')
   const action = jobAction(entry,tone) || Evaluations.button(entry)
   const why=dailyView() && inInbox(entry) && (contactLost(job)||current?.hung) ? '<span class="jr-issue">'+esc(nextAction(entry))+'</span>' : ''
-  // Active: an agent works on it, or it waits for the owner's answer to a question or an approval. A
-  // stopped or failed job waits for nothing: it has no frame.
-  const asks=!running&&tone==='warn'&&state!=='stopped'&&state!=='waiting for CLI'
-  return '<li class="job-row tone-'+tone+(job.stage==='rejected'?' struck':'')+(running?' running':'')+(asks?' asks':'')+'" style="--i:'+Math.min(index,8)+';--tc:'+(Object.hasOwn(TYPES,job.type)?'var(--t-'+job.type+')':'var(--muted)')+';--run:'+(Object.hasOwn(TYPES,job.type)?'var(--t-'+job.type+')':'var(--accent)')+'">'+statusBadge(tone,running,state)
-    +'<div class="jr-main"><div class="jr-id"><span class="jr-type" title="'+esc(typeName(job.type))+'">'+typeIcon(job.type)+'</span><b>#'+esc(number)+'</b>'+(slug?' '+esc(slug):'')+' · '+esc(cardPlace(repo,job))+'</div>'
-    +jobLink(entry,job.title)
-    +'<div class="jr-status">'+chip+startedBy(job)+(where?'<span class="jr-where">'+esc(where)+'</span>':'')+rowNow(current)+why+'</div></div>'
-    +'<div class="jr-side">'+action+'</div>'+times+'</li>'
-}
-
-// Who started a job, as a tag with a person icon: empty when git had no user name.
-function startedBy(job) {
-  const creator = job.interactions?.find(a => a.action === 'created')?.actor
-  const name = creator || job.startedBy
-  const label = creator ? 'Started by ' : 'Runner owner · '
-  return name ? '<span class="jr-by" title="'+label+esc(name)+'">'+icon('human')+esc(name)+'</span>' : ''
+  const place=several?'<span class="jr-place">'+esc(cardPlace(repo,job))+'</span>':''
+  return '<li class="job-row tone-'+tone+(job.stage==='rejected'?' struck':'')+(running?' running':'')+'" style="--i:'+Math.min(index,8)+';--tc:'+(Object.hasOwn(TYPES,job.type)?'var(--t-'+job.type+')':'var(--muted)')+'">'
+    +'<span class="jr-type" role="img" aria-label="'+esc(typeName(job.type))+'" title="'+esc(typeName(job.type))+'">'+typeIcon(job.type)+'</span>'
+    +'<div class="jr-main"><div class="jr-title">'+jobLink(entry,job.title)+'<span class="jr-id"'+(slug?' title="'+esc(slug)+'"':'')+'>#'+esc(number)+'</span></div>'
+    +rowNow(current)+(chip||place||why?'<div class="jr-status">'+chip+place+why+'</div>':'')+'</div>'
+    +'<div class="jr-track">'+jobTrack(entry)+'</div><div class="jr-side">'+action+'</div>'+times+'</li>'
 }
 
 // A row's status in one short line: who runs and what they did last, or the start of the question.
@@ -929,6 +919,13 @@ function insightsPage(entries,previous) {
   return tabs+overviewPage(entries,previous,length)
 }
 
+// Where a job is, in the owner's words: its step while it is under way, otherwise how it ended or what it waits for.
+function stageName({job,repo,live}) {
+  if(working(job)) return job.workflow?.stepName||repo.stepDefinitions?.[job.stage]?.name||job.stage
+  const [state]=cardStatus(job,live)
+  return state[0].toUpperCase()+state.slice(1)
+}
+
 // Every card in view, the longest first: how long it took, how much of that was work, and what it cost.
 function cardsTable(rows) {
   let html='<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Card</th><th class="num">Elapsed</th><th>Active</th><th class="num">Step visits</th>'
@@ -937,7 +934,7 @@ function cardsTable(rows) {
     const {job,repo}=r.entry, cost=money(job.steps||[]), type=Object.hasOwn(TYPES,job.type)?job.type:null
     const progress='<td class="num">'+esc(job.workflow?.visit||'—')+'</td>'
     html+='<tr><td><div class="who"><span class="agent-icon"'+(type?' style="color:var(--t-'+type+')"':'')+' title="'+esc(typeName(job.type))+'">'+icon(type||'job')+'</span>'+jobLink(r.entry)
-      +'<small>'+esc(cardPlace(repo,job)+' · '+(job.decision==='cancelled'?'cancelled':job.stage))+'</small></div></td><td class="num">'+span(r.elapsed)+'</td><td>'
+      +'<small>'+esc(cardPlace(repo,job)+' · '+stageName(r.entry))+'</small></div></td><td class="num">'+span(r.elapsed)+'</td><td>'
       +(r.active===null?'—':span(r.active)+'<span class="active-meter"><i style="width:'+Math.min(100,r.active/Math.max(1,r.elapsed)*100)+'%"></i></span>')+'</td>'+progress
       +'<td class="num">'+r.returns+'</td><td class="num">'+r.changes+'</td><td class="num">'+usd(cost)+'</td>'
       +(DEMO_MODE?'':'<td><a href="/api/learning?repo='+encodeURIComponent(repo.id)+'&amp;job='+encodeURIComponent(job.id)+'" download="learning-'+esc(job.id)+'.json" aria-label="Download learning report for '+esc(job.title)+'">JSON '+actionIcon('download')+'</a></td>')+'</tr>'

@@ -272,8 +272,8 @@ internal sealed class BoardDraft(string repo, string key)
             };
             List<BoardColumn> columns =
             [
-                new() { File = "./columns/work.yaml", Instructions = "./instructions/work.md", Name = "Work", Icon = "build", Color = "var(--accent)", Steps = ["work"] },
                 new() { File = "./columns/needs-you.yaml", Name = "Needs you", Icon = "human", Color = "var(--attn)", Highlight = true, States = ["needs-human", "failed", "stopped"] },
+                new() { File = "./columns/work.yaml", Instructions = "./instructions/work.md", Name = "Work", Icon = "build", Color = "var(--accent)", Steps = ["work"] },
                 new() { File = "./columns/done.yaml", Name = "Done", Icon = "done", Color = "var(--done)", States = ["done", "rejected"] },
             ];
             var intent = BoardText(instructions) ?? BoardTemplate.Files().Single(f => f.Path == "instructions.md").Text;

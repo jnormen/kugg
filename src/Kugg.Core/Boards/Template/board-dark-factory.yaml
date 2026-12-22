@@ -8,11 +8,11 @@ spec:
   start: intake
   instructions: ./instructions.md
   columns:
+    - needs-you
     - intake
     - spec
     - prepare
     - build-and-test
     - review
     - approve
-    - needs-you
     - done

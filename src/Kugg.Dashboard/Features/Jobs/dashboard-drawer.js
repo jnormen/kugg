@@ -122,7 +122,7 @@ async function refreshDrawer() {
   const canCopyTakeover = entry.canTakeOver ?? (!job.ended && !job.recovery && (waitingCli || waitingForRunner(job) || (!live && job.stage !== 'needs-human')))
   $('d-meta').innerHTML = [entry.archived ? '<span class="pill">archived</span>' : '', `<span class="pill ${stageCls}">${esc(job.stage === 'needs-human' ? status : prNeedsHuman(job) ? `${job.stage} · needs you` : waitingCli ? `${job.stage} · waiting for CLI` : stopped ? `${job.stage} · stopped` : job.stage)}</span>`,
     peopleButton(job, true), referencePill(job), `<span class="pill">${ago(job.created, job.ended)}</span>`,
-    job.branch ? `<span class="pill code quiet">${esc(job.branch)}${job.base ? ` → ${esc(job.base)}` : ''}</span>` : '', agentOf(job) ? `<span class="pill quiet">${agentOf(job)}</span>` : '',
+    job.branch ? `<span class="pill code quiet" title="${esc(job.branch)}${job.base ? ` → ${esc(job.base)}` : ''}">${esc(job.branch)}${job.base ? ` → ${esc(job.base)}` : ''}</span>` : '', agentOf(job) ? `<span class="pill quiet">${agentOf(job)}</span>` : '',
     // The job's own buttons sit at the end of its head, the same on every tab: they act on the job,
     // not on the document below.
     `<span class="d-actions">${hasChange(job) ? `<button class="rv-btn inline" data-review data-repo="${esc(repo.id)}" data-job="${esc(job.id)}">${icon('diff')}Review</button>` : ''}${

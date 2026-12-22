@@ -8,7 +8,7 @@ spec:
   start: spec
   instructions: ./instructions.md
   questionColumn: Needs you
-  columns: [brief, proposal, critique, needs-you, approve]
+  columns: [needs-you, brief, proposal, critique, approve]
 ---
 kind: Step
 board: ux-factory

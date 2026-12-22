@@ -57,7 +57,7 @@ internal sealed partial class LiveChecks
         var canvas = Find("#be-canvas");
         await Expect(canvas).ToHaveCSSAsync("outline-width", "2px");
         await page.GetByLabel("Pick colour", new() { Exact = true }).FillAsync("#224466");
-        await Click("[data-sel='column:0']");
+        await Click("[data-sel='column:1']");
         await Expect(canvas).ToHaveCSSAsync("outline-style", "none");
         var columnColour = await Find("#be-canvas .lane.be-sel").EvaluateAsync<string>("el => getComputedStyle(el).outlineColor");
         await Expect(Find("#be-form .be-h").Filter(new() { HasTextRegex = new Regex("^Triggers") })).ToBeVisibleAsync();
@@ -117,7 +117,7 @@ internal sealed partial class LiveChecks
         await Expect(yaml).ToHaveValueAsync(new Regex("color: .*#224466"));
         await Click("[data-view=board]");
         await page.GetByLabel("Pick colour", new() { Exact = true }).FillAsync("#446688");
-        await Click("[data-sel='column:0']");
+        await Click("[data-sel='column:1']");
         await Expect(background).ToHaveValueAsync("#446688");
         await Expect(backgroundText).ToHaveValueAsync("");
         await Find("[data-sel='step:build']").EvaluateAsync("el => el.closest('.lane-body').click()");

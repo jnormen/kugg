@@ -453,7 +453,7 @@ public sealed class SharedBoardTests : IDisposable
         var versions = new[] { first, second, third }.Select(id => store.Board.Find(id)!.BoardVersions[Key]).ToList();
         Assert.Equal(versions[0], versions[1]);
         Assert.NotEqual(versions[0], versions[2]);
-        var name = (string version) => BoardDefinition.Load(BoardVersions.FolderOf(repo, Key, version)).Board.Columns[0].Name;
+        var name = (string version) => BoardDefinition.Load(BoardVersions.FolderOf(repo, Key, version)).Board.Columns.Single(c => c.Steps.Count > 0).Name;
         Assert.Equal(("Work", "Inbox"), (name(versions[0]), name(versions[2])));
         Assert.False(Directory.Exists(Path.Combine(store.JobDirectory(first), "definition")), "a card keeps no copy of the board");
     }
@@ -616,7 +616,7 @@ public sealed class SharedBoardTests : IDisposable
         {
             Assert.Equal([FirstStart.DefaultBoard], Workspaces.Boards(fresh));
             Assert.Equal([Key], Workspaces.Boards(copy));
-            Assert.Equal("Inbox", BoardDefinition.Load(Workspaces.BoardFolder(copy, Key)).Board.Columns[0].Name);
+            Assert.Equal("Inbox", BoardDefinition.Load(Workspaces.BoardFolder(copy, Key)).Board.Columns.Single(c => c.File == "./columns/intake.yaml").Name);
             Assert.Empty(WorkspaceRepos.Of(copy));
         }
         finally

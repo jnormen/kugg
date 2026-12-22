@@ -23,7 +23,7 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync(width, width > 400);
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-editor");
-        await page.Locator("[data-sel='column:0']").First.ClickAsync();
+        await page.Locator("[data-sel='column:1']").First.ClickAsync();
         var add = page.Locator("[data-new-trigger]");
         var dialog = page.Locator(".cx-dialog[open]").Last;
         var choose = dialog.Locator("[data-issue-trigger]");
@@ -52,9 +52,9 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await Expect(page.Locator("#be-status")).ToContainTextAsync("ready to publish");
         await BrowserLayout.CheckAsync(page, "column trigger checklist");
         await page.ReloadAsync();
-        await page.Locator("[data-sel='column:0']").First.ClickAsync();
-        await Expect(source).ToBeCheckedAsync();
         await page.Locator("[data-sel='column:1']").First.ClickAsync();
+        await Expect(source).ToBeCheckedAsync();
+        await page.Locator("[data-sel='column:2']").First.ClickAsync();
         await Expect(source).Not.ToBeCheckedAsync();
         await source.ClickAsync();
         await page.Locator("dialog[open] [value=no]").ClickAsync();
@@ -62,9 +62,9 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await source.ClickAsync();
         await LiveChecks.ConfirmDialogAsync(page);
         await Expect(source).ToBeCheckedAsync();
-        await page.Locator("[data-sel='column:0']").First.ClickAsync();
-        await Expect(source).Not.ToBeCheckedAsync();
         await page.Locator("[data-sel='column:1']").First.ClickAsync();
+        await Expect(source).Not.ToBeCheckedAsync();
+        await page.Locator("[data-sel='column:2']").First.ClickAsync();
         await source.ClickAsync();
         await LiveChecks.ConfirmDialogAsync(page);
         await Expect(source).Not.ToBeCheckedAsync();

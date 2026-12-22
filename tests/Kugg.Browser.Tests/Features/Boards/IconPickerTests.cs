@@ -11,7 +11,7 @@ public sealed class IconPickerTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
         await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-editor?board=dark-factory");
-        await page.Locator("#be-canvas [data-sel='column:0']").First.ClickAsync();
+        await page.Locator("#be-canvas [data-sel='column:1']").First.ClickAsync();
         await Expect(page.Locator("#be-form [data-new-trigger]")).ToBeEnabledAsync();
         var fields = page.Locator("#be-form .be-icon-choice");
         await Expect(fields).ToBeHiddenAsync();
@@ -38,7 +38,7 @@ public sealed class IconPickerTests(BrowserFixture browser)
         await Expect(page.Locator("#be-status")).ToContainTextAsync("ready to publish");
         await page.SetViewportSizeAsync(1440, 900);
         await page.ReloadAsync();
-        await page.Locator("#be-canvas [data-sel='column:0']").First.ClickAsync();
+        await page.Locator("#be-canvas [data-sel='column:1']").First.ClickAsync();
         await Expect(fields).ToBeHiddenAsync();
         await appearance.ClickAsync();
         await Expect(fields).ToContainTextAsync("bug");

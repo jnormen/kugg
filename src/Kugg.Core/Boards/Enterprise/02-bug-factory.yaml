@@ -7,7 +7,7 @@ spec:
   color: "#452128"
   start: diagnose
   instructions: ./instructions.md
-  columns: [diagnose, fix, verify, needs-you]
+  columns: [needs-you, diagnose, fix, verify]
 ---
 kind: Column
 board: bug-factory

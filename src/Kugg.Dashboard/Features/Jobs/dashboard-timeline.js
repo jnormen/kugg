@@ -242,14 +242,16 @@ const TICK_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 720
 function ganttHtml(job, entry) {
   const bars = []
   for (const s of job.steps || [])
-    bars.push({ label: s.step, start: ms(s.started), end: s.ended ? ms(s.ended) : null,
+    bars.push({ run: s, label: s.step, start: ms(s.started), end: s.ended ? ms(s.ended) : null,
       icon:s.workspaceRun?.icon || (Object.hasOwn(ICON,s.step) ? s.step : 'reviewer'), model:(s.models || []).join(' → ') || s.tool,
       activity:s.workspaceRun?.stepName || s.step, status:s.status, visit:s.workspaceRun?.visit,
-      kind: ['done', 'running'].includes(s.status) ? 'agent' : 'bad', text: stepLine(s) })
+      kind: !['done', 'running'].includes(s.status) ? 'bad' : isToolRun(s) ? 'tool' : 'agent', text: stepLine(s) })
   const points = journey(job)
   for (const p of points) {
-    if (p.activeWait) bars.push({ label:'waiting for you', start:p.start, end:null, kind:'wait', text:p.text })
-    if (p.waited) bars.push({ label: p.human ? 'waiting for you' : 'stopped', start: p.start - p.waited, end: p.start, kind: 'wait', text: `${p.label} — ${p.text}` })
+    if (p.activeWait) bars.push({ label:'Waiting for you', start:p.start, end:null, kind:'wait', text:p.text })
+    if (p.waited && p.human) bars.push({ label: 'Waiting for you', start: p.start - p.waited, end: p.start, kind: 'wait', text: `${p.label} — ${p.text}` })
+    // A pause between steps belongs to the run that ended it, so it shares that run's row.
+    else if (p.waited) bars.find((b) => b.run && p.steps.includes(b.run) && b.start === p.start).pause = p.waited
   }
   if (!bars.length) return ''
   const t0 = ms(job.created)
@@ -261,24 +263,23 @@ function ganttHtml(job, entry) {
   for (let t = 0; t <= total; t += step) ticks.push(t)
   bars.sort((a, b) => a.start - b.start)
   ganttDetails = bars.map((b) => ({ title: b.label,
-    text: `${clock(new Date(b.start).toISOString())} → ${b.end ? clock(new Date(b.end).toISOString()) : (b.kind === 'wait' ? 'waiting' : 'running')}, ${span((b.end ?? now()) - b.start)} — ${b.text}` }))
+    text: `${clock(new Date(b.start).toISOString())} → ${b.end ? clock(new Date(b.end).toISOString()) : (b.kind === 'wait' ? 'waiting' : 'running')}, ${span((b.end ?? now()) - b.start)}${b.pause ? `, after a pause of ${span(b.pause)}` : ''} — ${b.text}` }))
   const rows = bars.map((b, i) => {
     const width = `max(3px, ${(((b.end ?? now()) - b.start) / total * 100).toFixed(3)}%)`
-    const palette = ['--accent','--t-task','--t-story','--good']
-    const hue = [...b.label].reduce((n,c) => n + c.codePointAt(0), 0) % palette.length
-    const tone = {agent:palette[hue],wait:'--warn',bad:'--stop'}[b.kind]
+    const tone = {agent:'--accent',tool:'--t-task',wait:'--warn',bad:'--stop'}[b.kind]
     const glyph = b.icon || (b.kind === 'wait' ? 'human' : 'job')
-    const subtitle = b.model || (b.kind === 'wait' ? 'Waiting' : '')
+    const subtitle = b.model || ''
+    const pause = !b.pause ? '' : `<i class="g-pause" style="left:${pct(b.start - b.pause)};width:${(b.pause / total * 100).toFixed(3)}%">${b.pause / total > .09 ? `<span>${span(b.pause)}</span>` : ''}</i>`
     const state = b.status || (b.kind === 'wait' ? 'waiting' : b.kind === 'bad' ? 'failed' : b.end ? 'done' : 'running')
     const mark = state === 'done' ? '✓' : state === 'running' ? '●' : state === 'waiting' ? '◷' : '×'
     const evaluate = Evaluations.visitButton(entry, b.visit)
-    return `<div class="g-row" style="--tone:var(${tone})" data-g="${i}" tabindex="0" role="${evaluate ? 'group' : 'img'}" aria-label="${esc(`${ganttDetails[i].title}: ${state}, ${ganttDetails[i].text}`)}">
+    return `<div class="g-row${b.kind === 'wait' ? ' wait' : ''}" style="--tone:var(${tone})" data-g="${i}" tabindex="0" role="${evaluate ? 'group' : 'img'}" aria-label="${esc(`${ganttDetails[i].title}: ${state}, ${ganttDetails[i].text}`)}">
       <span class="lbl"><i aria-hidden="true">${configuredIcon(glyph)}</i><span><b>${esc(b.label)}</b>${subtitle ? `<small title="${esc(subtitle)}">${esc(subtitle)}</small>` : ''}</span></span>
-      <span class="g-track"><i class="g-bar ${b.kind} ${!b.end && b.kind !== 'wait' ? 'running' : ''}" style="left:${pct(b.start)};width:${width}"><span>${mark} ${esc(b.activity || b.label)}</span></i></span>
+      <span class="g-track">${pause}<i class="g-bar ${b.kind} ${!b.end && b.kind !== 'wait' ? 'running' : ''}" style="left:${pct(b.start)};width:${width}"><span>${mark} ${esc(b.activity || b.label)}</span></i></span>
       <span class="dur">${b.end ? esc(span(b.end - b.start)) : since(new Date(b.start).toISOString())}${evaluate}</span></div>`
   }).join('')
-  const legend = [['agent', 'agent or tool run'], ['bad', 'run that failed or was stopped'], ['wait', 'waiting for you, or stopped']]
-    .filter(([kind]) => bars.some((b) => b.kind === kind))
+  const legend = [['agent', 'Agent run'], ['tool', 'Tool run'], ['bad', 'Failed or stopped run'], ['wait', 'Waiting for you'], ['pause', 'Pause between steps']]
+    .filter(([kind]) => bars.some((b) => b.kind === kind || b[kind]))
     .map(([kind, label]) => `<span><i class="${kind}"></i>${label}</span>`).join('')
   return `<h4 class="runs-h">Trace</h4><div class="g-legend">${legend}</div>
     <div class="gantt"><div class="g-axis"><span>Activity</span><span class="scale">${ticks.map((t) => `<span style="left:${(t / total * 100).toFixed(3)}%${t / total > .88 ? ';transform:translateX(-100%)' : ''}">${span(t).replace(/ 00[ms]$/,'')}</span>`).join('')}</span><span>Elapsed</span></div>

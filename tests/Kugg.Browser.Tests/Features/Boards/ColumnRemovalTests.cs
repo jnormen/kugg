@@ -41,7 +41,7 @@ public sealed class ColumnRemovalTests(BrowserFixture browser)
               Object.assign(copy, {id: 'sort', name: 'Sort'})
               copy.routes[0].to = 'work'
               editor.model.steps.push({file: null, step: copy})
-              editor.model.columns.splice(1, 0, {...structuredClone(editor.model.columns[0]), file: './columns/sort.yaml', instructions: null, name: 'Sorting', steps: ['sort']})
+              editor.model.columns.splice(1, 0, {...structuredClone(editor.model.columns.find(c => c.steps.includes('work'))), file: './columns/sort.yaml', instructions: null, name: 'Sorting', steps: ['sort']})
               changed({inspector: true})
             }
             """);

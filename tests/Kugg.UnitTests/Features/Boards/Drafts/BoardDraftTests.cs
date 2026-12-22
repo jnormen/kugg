@@ -79,7 +79,7 @@ public sealed class BoardDraftTests : IDisposable
         Assert.NotNull(referenced.Problem);
         var reserved = board.Save(referenced.Base, model with { RemovedInstructions = ["./config.md"] });
         Assert.NotNull(reserved.Problem);
-        model.Columns[0].Instructions = null;
+        model.Columns.Single(c => c.Name == "Work").Instructions = null;
         var valid = board.Save(reserved.Base, model);
         Assert.Null(valid.Problem);
         Assert.True(System.IO.File.Exists(file));
@@ -479,7 +479,7 @@ public sealed class BoardDraftTests : IDisposable
         // Publish keeps a CRLF checkout's line endings (core.autocrlf), so compare line content only.
         Assert.Contains("steps: [./steps/intake.yaml, ./steps/triage.yaml]\n", System.IO.File.ReadAllText(File("columns/intake.yaml")).ReplaceLineEndings("\n"));
         var definition = BoardDefinition.Load(Folder);
-        Assert.Equal(["intake", "triage"], definition.Board.Columns[0].Steps);
+        Assert.Equal(["intake", "triage"], definition.Board.Columns.Single(c => c.Name == "Intake").Steps);
         Assert.False(sut.Open().Drafted);
     }
 
@@ -695,7 +695,7 @@ public sealed class BoardDraftTests : IDisposable
         var definition = BoardDefinition.Load(BoardFolders.DirectoryFor(_repo, "fresh"));
         Assert.Equal(name, definition.Board.Name);
         Assert.Equal("work", definition.Board.Start);
-        Assert.Equal(["Work", "Needs you", "Done"], definition.Board.Columns.Select(c => c.Name));
+        Assert.Equal(["Needs you", "Work", "Done"], definition.Board.Columns.Select(c => c.Name));
     }
 
     [Fact]

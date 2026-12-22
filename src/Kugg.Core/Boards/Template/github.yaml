@@ -7,7 +7,7 @@ spec:
   color: "#19222e"
   start: spec
   instructions: ./instructions.md
-  columns: [spec, build-and-test, review, deliver, needs-you, done]
+  columns: [needs-you, spec, build-and-test, review, deliver, done]
 ---
 kind: Column
 board: github-factory

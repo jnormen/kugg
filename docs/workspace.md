@@ -332,7 +332,7 @@ In this example, **Needs you** brings five jobs to the top. Choose **Respond** o
 
 | View | How to use it |
 | --- | --- |
-| Jobs | Choose **New job** to [create a job](#start-a-job). A created job appears here. **Recent jobs** puts **Needs you** first, newest first within each group. Choose **Respond** to answer in place or select the title to locate the card on its board. On phones, **More filters** reveals the remaining states. |
+| Jobs | Choose **New job** to [create a job](#start-a-job). A created job appears here. Jobs are grouped under **Needs you**, **Failed**, **Running** and **Finished**, newest first within each group. The bar on a row shows which of the board’s work columns the job is in. Choose **Respond** to answer in place or select the title to locate the card on its board. On phones, **More filters** reveals the remaining states. |
 | Boards | Choose **All boards** to scroll vertically through the workspace. Each board grows to fit its busiest column. Select the board name to collapse or expand it. Its heading keeps the job counts visible, including work that needs you. Kugg remembers collapsed boards in this browser. Choose one board in the board filter to give it the full view. Both filters act on Boards only. The repository filter appears when cards use different repositories. Choose **Edit board** to configure it. Switch between **Compact**, **Standard** and **Detailed** for different levels of card detail. **Show all** clears the focus on a single card. On a phone, **Jump to column** navigates a single board. **Activity** follows the cards in view and starts collapsed when empty unless you saved another preference. |
 | Insights | Use the arrow keys to move between **Overview**, **Signals**, **Spending**, **Agents**, **Evaluations** and **Cards**. The last tab is remembered. **Jobs created** limits the reports outside **Signals** to cards created in the last 7, 14 or 30 days, or all of them. Overview shows eight measures in two rows, Delivery and Quality, each with its change against the previous period of the same length. Below them, **Where agents spent time** sums each run's duration per step and **Wasted spend** lists the cancelled and rejected cards that cost the most. **Spending** adds up reported cost and the input, cache and output tokens the CLIs reported. |
 | Spending in Insights | **By board and repository** lists each board and repository, the most expensive first, with cost and active time per job. A plus sign means some runs reported no price. Reported prices and credit conversions contribute to known cost. Estimates, unpriced tokens and attempts without measurements are separate. A missing price is not zero. **Spend per day** has one bar per day of the period (the last 30 days for all time), days without spend included. **Models** has one row per CLI and model, marked with the model's maker: runs, tokens in and out, cache reads, cost, cost per run, median time and its share of the spend. Use it to see whether a cheaper model would do. |
@@ -836,7 +836,7 @@ The editor shows each step as a card listing its members and where each outcome 
 
 The outline around **Orchestrator** means the board is selected. Choose the **Intake** column heading to change the column, or the **Intake** card below it to edit the step.
 
-[![Board editor with Orchestrator selected, Intake and Needs you in the middle and board settings on the right](screenshots/board-editor.png)](screenshots/board-editor.png)
+[![Board editor with Orchestrator selected, Needs you and Intake in the middle and board settings on the right](screenshots/board-editor.png)](screenshots/board-editor.png)
 
 | Part | What you set |
 | --- | --- |
@@ -1324,7 +1324,7 @@ The same icon names and emoji work in these places.
 
 **Approval · 2/5** shows the step's position among the enabled steps of the current column. Each appears once in column order. Hover over an icon for its name and status. **Members** shows the participants in the current step when it has several. Columns that only hold states have no step icons. Open **Reports** for all visits, including repeated work.
 
-The short bar shows the card type. Its highlight moves while work is running. A pulsing frame marks a request for your input in the column holding `needs-human`. With reduced motion the frame stays still. **Waiting for CLI** means the card awaits takeover. Choose **Copy CLI command** and paste it into your agent CLI to start.
+The short bar shows the card type. Its highlight moves while work is running. A yellow frame marks a request for your input in the column holding `needs-human`. **Waiting for CLI** means the card awaits takeover. Choose **Copy CLI command** and paste it into your agent CLI to start.
 
 Open dashboards receive a SignalR notification when the layout changes and load the saved layout. When you open the board, cards appear with their columns. The entrance takes at most 196 ms and respects reduced motion.
 
@@ -1332,7 +1332,7 @@ Opening a card brings up a centred dialog. Expand it for more space. On phones i
 
 Select the speech bubble on the left to go straight to **Conversation**. The number counts questions, including the open one. A question and its response count once. The runner keeps questions in the job folder as `question-<visit>.md`. Select **Read question and respond** to see the question, earlier answers and the answer form.
 
-On a card waiting for your answer, look under **On this card → Step** in the open card to see which step asked. The time on the right of the board card measures elapsed time since the card was created.
+A card waiting for your answer names the step that asked, for example **Asked in Build & test**. The open card shows it under **On this card → Step**. The time on the right of the board card measures elapsed time since the card was created.
 
 Select the initials to open **Timeline**. Kugg records who started the card, took over, answered, requested changes or selected a repository. The current runner owner can change without replacing these entries. Actions without a recorded name show **Unknown**. Earlier cards can lack this history.
 
@@ -1985,6 +1985,8 @@ In the demo, #006 is running **Merge** in **Deliver**. Card #001 is waiting in *
 Hover over the icon before a card title to see where the job started. The board icon means **Dashboard**. A CLI icon identifies the client reported at creation, even after another agent takes over. A robot means the CLI/MCP request did not identify a client. Select the initials for the people involved.
 
 [![Dark Factory showing #006 running in Deliver and #001 awaiting an answer in Needs you](screenshots/board.png)](screenshots/board.png)
+
+**Needs you** is the first column on Kugg’s own boards. Boards that follow a template get this order on upgrade. A board you edit yourself keeps its order. Drag the column header in the board editor to move it.
 
 **When does a card move to Needs you?** A question, an approval checkpoint or a pull request requiring human action moves the card to **Needs you**. Use **Open pull request** for a decision on the provider. A pull request waiting only for automated checks stays in **Approve**. After you answer a question, the board’s route or resume step determines where the card goes next.
 

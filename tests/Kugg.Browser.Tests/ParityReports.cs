@@ -118,7 +118,7 @@ internal sealed partial class ParityChecks
         Assert.True(Flag(board, "topEdge"));
         Assert.Equal("none", Text(board, "dot"));
         Assert.Equal("none", Text(board, "waitDot"));
-        Assert.Equal(reduced ? "none" : "beat", Text(board, "waits"));
+        Assert.Equal("none", Text(board, "waits"));
         Assert.False(Flag(board, "waitsLight"));
         Assert.Empty(Strings(board.GetProperty("stray")));
         var continuity = await page.EvaluateAsync<JsonElement>("""

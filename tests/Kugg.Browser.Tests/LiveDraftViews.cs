@@ -120,7 +120,7 @@ internal sealed partial class LiveChecks
         await Drag("#be-canvas [data-sel='step:gate']", "#be-canvas .lane[aria-label=Spec] .be-add", 0.5);
         await Expect(Find(".lane[aria-label=Spec] [data-sel='step:gate']")).ToHaveCountAsync(1);
         await Drag("#be-canvas .lane[aria-label=Review] .lane-head", "#be-canvas .lane[aria-label=Intake]", 0.1);
-        await Expect(Find("#be-canvas .lane").First).ToHaveAttributeAsync("aria-label", "Review");
+        await Expect(Find("#be-canvas .lane[aria-label=Review] + .lane")).ToHaveAttributeAsync("aria-label", "Intake");
         await Expect(Find("#be-status")).ToContainTextAsync("ready to publish");
         await Click("[data-view=routes]");
         var routes = page.FrameLocator("#be-routes");

@@ -47,7 +47,7 @@ public sealed class BoardHandoffsTests : IDisposable
         var opened = sut.Open();
         var model = opened.Model;
         model.Steps[0].Step.Id = "sort";
-        model.Columns[0].Steps = ["sort"];
+        model.Columns.Single(c => c.Name == "Work").Steps = ["sort"];
 
         // Act
         var saved = sut.Save(opened.Base, model with { Start = "sort" });

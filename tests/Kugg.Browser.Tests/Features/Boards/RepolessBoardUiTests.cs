@@ -74,7 +74,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await resultName.FillAsync("Research notes");
         await resultName.PressAsync("Tab");
         await Assertions.Expect(work).ToContainTextAsync("Research notes");
-        await page.Locator("[data-add-step='0']").ClickAsync();
+        await page.Locator("[data-add-step='1']").ClickAsync();
         await form.GetByRole(AriaRole.Button, new() { Name = "Open or reuse GitHub PR" }).ClickAsync();
         await Assertions.Expect(resultName).ToHaveValueAsync("Pull request");
         await Assertions.Expect(form).ToContainTextAsync("KUGG_GITHUB_PR_REPOSITORY");
@@ -131,7 +131,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(form.Locator("[data-step-overview]")).ToContainTextAsync("Trial");
         await BrowserLayout.CheckAsync(page, "trial route", allSizes: true);
         await approval.UncheckAsync();
-        await page.Locator("[data-add-step='0']").ClickAsync();
+        await page.Locator("[data-add-step='1']").ClickAsync();
         var chooseAgent = form.GetByRole(AriaRole.Button, new() { Name = "Agent", Exact = true });
         await Assertions.Expect(chooseAgent).ToBeInViewportAsync();
         await chooseAgent.ClickAsync();
@@ -149,7 +149,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(form.GetByLabel("Leads to")).ToHaveValueAsync("step");
 
         // 3. Add the Dashboard trigger to the Work column and publish the board so it appears in New job.
-        await page.Locator("#be-canvas [data-sel='column:0']").ClickAsync();
+        await page.Locator("#be-canvas [data-sel='column:1']").ClickAsync();
         var dashboard = page.Locator("#be-form").GetByRole(AriaRole.Checkbox, new() { Name = "Dashboard", Exact = true });
         await Assertions.Expect(dashboard).Not.ToBeCheckedAsync();
         await dashboard.CheckAsync();

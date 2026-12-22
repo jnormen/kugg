@@ -27,10 +27,12 @@
   }
   for (const row of document.querySelectorAll('.job-row:not(.sk-row)')) {
     if (!visible(row)) continue
-    const chip = row.querySelector('.jr-status .c-state')
-    if (!chip || !visible(chip) || !chip.textContent.trim() || !parseFloat(getComputedStyle(chip).borderTopWidth)
-        || !chip.querySelector('i')?.getBoundingClientRect().width || chip.scrollWidth > chip.clientWidth + 1)
-      problems.push('Job status needs a visible outlined chip with a dot and its full label')
+    // The heading above the row names its status. A chip appears when the row's state says something else.
+    const chip = row.querySelector('.jr-status .c-state'), heading = row.closest('.job-group')?.querySelector('.job-group-head')
+    if (chip ? !visible(chip) || !chip.textContent.trim() || !parseFloat(getComputedStyle(chip).borderTopWidth)
+        || !chip.querySelector('i')?.getBoundingClientRect().width || chip.scrollWidth > chip.clientWidth + 1
+      : !heading || !visible(heading) || !heading.textContent.trim())
+      problems.push('Job status needs a visible heading, or an outlined chip with a dot and its full label')
   }
   const rgb = s => {
     const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[\s,/]+([\d.]+))?/.exec(s || '')

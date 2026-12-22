@@ -8,7 +8,7 @@ spec:
   start: intake
   instructions: ./instructions.md
   questionColumn: Needs you
-  columns: [intake, brief, proposal, critique, needs-you, approve, approved]
+  columns: [needs-you, intake, brief, proposal, critique, approve, approved]
 ---
 kind: File
 board: ux-factory

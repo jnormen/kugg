@@ -239,6 +239,14 @@ function conversationButton(job, files) {
   return `<button class="c-talk${pending ? ' pending' : ''}" data-card-tab="conversation" title="${label}" aria-label="${label}">${actionIcon('conversation')}${count}</button>`
 }
 
+// A card outside its step's column says which step it stopped in: the column no longer shows it.
+function stopLine(job, repo, state) {
+  const verb = {'needs you': prNeedsHuman(job) ? 'Waiting' : 'Asked', stopped: 'Stopped', failed: 'Failed'}[state]
+  const id = job.failedAt || job.workflow?.pausedAt
+  const step = job.workflow?.stepName || repo.stepDefinitions?.[id]?.name || id
+  return verb && step ? `<div class="c-stopped">${svgLine('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M10 9v6M14 9v6')}<span>${verb} in ${esc(step)}</span></div>` : ''
+}
+
 // Each card shows its current work and the owner's action.
 function card({ job, repo, live, files }, column) {
   const [state, tone] = cardStatus(job, live), finished = tone === 'done' || tone === 'quiet', dim = !boardLit(job, repo), lit = boardLitOnly(job, repo)
@@ -250,20 +258,22 @@ function card({ job, repo, live, files }, column) {
   const stop = stopOnly(job) ? stopButton(job, repo, 'c-stop') : ''
   const cardTone = state === 'rejected' ? 'rejected' : waitingCli ? 'unclaimed' : tone
   const step = job.workflow?.stepName || (job.stage === 'rejected' ? state : job.stage)
+  const progress = finished || waitingCli ? '' : columnProgress(job, repo, live, column), stopped = progress || column?.compact ? '' : stopLine(job, repo, state)
   const runs = tone === 'run' && live && !waitingForRunner(job) && !prIsWaiting(job), asks = state === 'needs you'
   return `<article class="card tone-${cardTone} t-${esc(job.type || 'none')}${asks ? ' asks' : ''}${dim ? ' dim' : lit ? ' lit' : ''}" data-repo="${esc(repo.id)}" data-job="${esc(job.id)}" style="view-transition-name:${transitionName(repo, job)}">
     <button type="button" class="c-actions" aria-label="Actions for ${esc(job.title)}" aria-haspopup="dialog" aria-controls="card-actions" title="Actions">${actionIcon('more')}</button>
     <div class="c-head"><span class="c-type"><span class="type-bar${runs ? ' run-light' : ''}" aria-hidden="true"></span>${esc(typeName(job.type))}</span><span class="c-id"${
       job.reference ? ` title="Reference: ${esc(job.reference)}"` : ''}>#${esc(job.id.split('-')[0])}${job.reference ? ' · ' + esc(referenceLabel(job.reference)) : ''}</span><span class="c-state">${asks ? icon('human') : cardTone === 'rejected' ? icon('stopped') : tone === 'done' ? icon('done') : '<i></i>'}${state}</span></div>
     <div class="c-title ${job.stage === 'rejected' ? 'struck' : ''}">${cardSource(job)}<button class="open-btn" aria-label="Open ${esc(job.id)}: ${esc(job.title)}">${esc(job.title)}</button></div>
+    ${stopped}
     ${tags ? `<div class="c-tags">${tags}</div>` : ''}
-    ${finished || waitingCli ? '' : columnProgress(job, repo, live, column)}
+    ${progress}
     ${finished ? '' : waitingCli ? '<p class="c-now">Paste the command into your agent CLI to start.</p>' : nowLine(job, repo, live)}
     ${action}
     <div class="c-end">
       ${conversationButton(job, files)}
       ${cost ? `<span class="cost">${esc(cost)}</span>` : ''}${agentOf(job)}
-      ${asks ? '' : `<span class="c-step" title="${esc(step)}">${esc(step)}</span>`}
+      ${asks || stopped ? '' : `<span class="c-step" title="${esc(step)}">${esc(step)}</span>`}
       <span class="c-people">${cardAge(job)}${peopleButton(job)}</span>${stop}
     </div>
   </article>`
