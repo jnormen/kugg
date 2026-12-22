@@ -48,6 +48,35 @@ public sealed class HealthTests(BrowserFixture browser)
     }
 
     [Fact]
+    public async Task ALongAnswer_NeverMovesTheChecksOrTheHistory()
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.RouteAsync("**/api/runners?workspace=*", r => r.FulfillAsync(new() { Json = new {
+            runners = Enumerable.Range(1, 6).Select(i => new { name = "studio " + i, online = true, active = 0, capacity = 1,
+                clis = new[] { "claude", "codex", "copilot" } })
+        } }));
+        await page.GotoAsync("/?workspace=demo-workspace#view-health");
+        var harnesses = page.Locator("[data-check=harnesses]");
+        await page.Locator("[data-check=boards]").ClickAsync();
+        Task<string> Places() => page.EvaluateAsync<string>("""
+            () => [...document.querySelectorAll('#monitor-title, #health-grid > button, #health-history')]
+              .map(el => { const box = el.getBoundingClientRect(); return [box.x, box.y, box.width, box.height].join() }).join(' ')
+            """);
+        var before = await Places();
+
+        // Act
+        await harnesses.ClickAsync();
+
+        // Assert
+        var detail = (await page.Locator("#health-detail").BoundingBoxAsync())!;
+        var history = (await page.Locator("#health-history").BoundingBoxAsync())!;
+        Assert.True(detail.Y + detail.Height > history.Y + history.Height, "The answer is longer than the rest of the page.");
+        Assert.Equal(before, await Places());
+    }
+
+    [Fact]
     public async Task HistoryDistinguishesPastFailuresFromCurrentModelRejections()
     {
         await using var context = await browser.NewContextAsync();

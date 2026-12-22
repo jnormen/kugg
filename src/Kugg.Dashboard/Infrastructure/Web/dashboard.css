@@ -914,7 +914,7 @@ button[aria-busy="true"]::before, .spin { content: ""; display: inline-block; fl
 @media (prefers-reduced-motion: reduce) { button[aria-busy="true"]::before, .spin { animation: none; } }
 /* ---- Conversation: each question a card asked, its answers below it, and the answer form ---- */
 .d-tab[hidden] { display: none; }
-#monitor-page:has(.insights-tabs,.jobs-filter) {scrollbar-gutter:stable}
+#monitor-page:has(.insights-tabs,.jobs-filter,.hc) {scrollbar-gutter:stable}
 .signal-viewport {position:relative;isolation:isolate;width:100%;height:max(64dvh,100dvh - 330px);min-height:260px;overflow:hidden;border-radius:10px;
   background-color:var(--bg);background-image:radial-gradient(circle,color-mix(in srgb,var(--muted) 13%,transparent) 1px,transparent 1px),radial-gradient(ellipse at center,var(--accent-soft),transparent 74%);background-size:22px 22px,100% 100%}
 .signal-stage {position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}

@@ -1,9 +1,6 @@
-/* The selected answer follows its button on small screens and spans the second column on desktop. */
-#monitor-page:has(.hc) {padding:38px 4.7% 60px}
-#monitor-page:has(.hc) :is(.monitor-heading,#monitor-body) {max-width:1140px}
+/* The selected answer follows its button on small screens. On desktop it has the second column to itself,
+   and the last row takes up its extra height, so a long answer never moves the checks or the history. */
 #monitor-page:has(.hc) #monitor-scope {display:none}
-#monitor-page:has(.hc) #monitor-title {font-size:1.875rem;letter-spacing:-.03em;line-height:1.2;margin:0}
-#monitor-page:has(.hc) .monitor-heading {margin-bottom:26px}
 .hc {font-variant-numeric:tabular-nums;overflow-wrap:anywhere;--bar:#626974}
 .hc [data-state=ok],.hc-summary[data-state=ok] {--ink:#69da94}
 .hc [data-state=warn],.hc-summary[data-state=warn] {--ink:#ffc169}
@@ -14,8 +11,8 @@
 .hc-pair {display:flex;align-items:center;gap:12px;justify-content:space-between}
 .hc-summary,.hc-signal {display:flex;align-items:center;gap:7px;font-size:.8125rem;font-weight:550;color:var(--ink)}
 .hc-summary {border-radius:20px;padding:5px 12px;border:1px solid color-mix(in srgb,var(--ink) 30%,transparent);background:color-mix(in srgb,var(--ink) 7%,transparent)}
-#health-grid {display:grid;grid-template-columns:minmax(0,1.78fr) minmax(0,1fr);column-gap:16px;margin-bottom:16px}
-#health-grid>*,#health-history {background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0}
+#health-grid {display:grid;grid-template-columns:minmax(0,1.78fr) minmax(0,1fr);grid-template-rows:repeat(7,auto) 1fr;column-gap:16px}
+#health-grid>* {background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0}
 .hc small {color:var(--muted);font-size:.8125rem}
 #health-grid .hc-heading {border-radius:14px 14px 0 0;border-bottom:0;grid-column:1}
 .hc-heading .hc-pair {padding:13px 19px}
@@ -32,7 +29,7 @@
 #health-grid button:focus-visible {outline-offset:-3px}
 #health-grid button svg {justify-self:end;width:15px;color:var(--muted)}
 #health-grid button[aria-pressed=true] svg {color:var(--accent)}
-#health-detail {grid-column:2;grid-row:1 / span 6;position:relative;padding:21px 22px 18px;max-height:32rem;overflow:auto}
+#health-detail {grid-column:2;grid-row:1 / -1;position:relative;padding:21px 22px 18px}
 .hc-signal {margin-bottom:14px}
 .hc-help {position:absolute;right:12px;top:14px}
 .hc-answer h3:first-child {padding-right:22px}
@@ -43,6 +40,7 @@
 .hc-answer small {display:block}
 .hc-answer *+h3 {margin-top:14px;font-size:1rem}
 .hc-action {border-top:1px solid var(--line);padding-top:14px;line-height:1.55}
+#health-history {grid-column:1;margin-top:16px}
 #health-history .hc-pair {padding:14px 20px}
 #health-count {font-size:.9375rem;font-weight:560;letter-spacing:-.01em}
 #health-plot {border-top:1px solid var(--line)}
@@ -57,19 +55,15 @@
 .hc-legend div {display:flex;gap:20px;flex-wrap:wrap}
 #health-log {margin:0 20px 18px}
 @media(max-width:1100px){
-  #monitor-page:has(.hc) {padding:24px}
   #health-grid {display:block}
-  #health-grid #health-detail {border-radius:0;border-bottom:0;max-height:none;background:color-mix(in srgb,var(--panel),var(--accent) 3%)}
-  #health-grid #health-detail:last-child {border-radius:0 0 14px 14px;border-bottom:1px solid var(--line)}
+  #health-grid #health-detail {border-radius:0;border-bottom:0;background:color-mix(in srgb,var(--panel),var(--accent) 3%)}
+  #health-grid button:last-of-type + #health-detail {border-radius:0 0 14px 14px;border-bottom:1px solid var(--line)}
   #health-grid button:last-of-type[aria-pressed=true] {border-radius:0;border-bottom:0}
   #health-grid button[aria-pressed=true] svg {transform:rotate(90deg)}
 }
 @media(max-width:700px){
-  #monitor-page:has(.hc) {padding:18px 12px}
-  #monitor-page:has(.hc) #monitor-title {font-size:1.4375rem}
-  #monitor-page:has(.hc) .monitor-heading {margin-bottom:16px;gap:6px}
   .hc-summary {padding:4px 8px;font-size:.75rem}
-  #health-grid {margin-bottom:12px}
+  #health-history {margin-top:12px}
   .hc-heading .hc-pair {padding:5px 14px}
   .hc-labels,.hc-heading small,.hc-signal {display:none}
   #health-grid button {grid-template-columns:1fr 16px;gap:2px;padding:10px 14px}

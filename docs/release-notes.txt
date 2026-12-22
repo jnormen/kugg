@@ -16,3 +16,4 @@
 [removed] The box Cards outside configured columns. Every job is shown in a column.
 [fixed] Cancelled jobs on Bug Factory have a column.
 [improved] Every button has the same shape and size. Dialogs name what happens, keep Cancel to the left and stay open with a spinner until the work is done.
+[fixed] Health is as wide as the other views, and nothing moves when you open Harnesses or another check.

@@ -198,16 +198,16 @@ const FactoryHealth = (() => {
         <div class="hc-heading"><div class="hc-pair"><h2>Checks ${handbookHelp('health')}</h2><small id="health-age">Checking…</small></div>
           <div class="hc-labels"><span>Check</span><span>Reading</span></div></div>
         <section id="health-detail"><div class="hc-signal"></div><div class="hc-answer"></div><span class="hc-help"></span></section>
-      </div>
-      <section id="health-history">
-        <div class="hc-pair"><div><h2>Agent run history ${handbookHelp('attempts')}</h2>
-          <small>Connection failures and rejected models</small></div><strong id="health-count"></strong></div>
-        <div id="health-plot" hidden>
-          <div id="health-bars"></div>
-          <div class="hc-legend"><small>Oldest</small><div><span>No connection or model error</span><span class="rejected">Model rejected</span><span class="failed">Connection failed</span></div><small>Newest</small></div>
-          <div id="health-log" role="status" hidden></div>
-        </div>
-      </section>`
+        <section id="health-history">
+          <div class="hc-pair"><div><h2>Agent run history ${handbookHelp('attempts')}</h2>
+            <small>Connection failures and rejected models</small></div><strong id="health-count"></strong></div>
+          <div id="health-plot" hidden>
+            <div id="health-bars"></div>
+            <div class="hc-legend"><small>Oldest</small><div><span>No connection or model error</span><span class="rejected">Model rejected</span><span class="failed">Connection failed</span></div><small>Newest</small></div>
+            <div id="health-log" role="status" hidden></div>
+          </div>
+        </section>
+      </div>`
     const grid = $('health-grid'), detail = $('health-detail'), updateHistory = history()
     const buttons = new Map()
     let rows = [], selected
@@ -236,7 +236,7 @@ const FactoryHealth = (() => {
         next.click()
         next.focus()
       }
-      grid.append(button)
+      $('health-history').before(button)
       buttons.set(row.id,button)
       return button
     }
