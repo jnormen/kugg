@@ -261,7 +261,10 @@
       typeof Element.prototype.replaceChildren === 'function' && window.CSS && typeof CSS.escape === 'function') {
     document.body.replaceChild(shell.content, statusMessage)
     var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-diff.js', '/dashboard-board.js', '/dashboard-evaluations.js', '/dashboard-files.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-health.js', '/dashboard-harnesses.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
-      '/route-simulation.js', '/step-agents.js', '/board-editor.js', '/dashboard-agents.js', '/signalr.min.js', '/dashboard.js']
+      '/route-simulation.js', '/step-agents.js', '/board-editor.js', '/dashboard-agents.js', '/signalr.min.js',
+      // One program in order: the shared state first, the start last.
+      '/dashboard.js', '/dashboard-cards.js', '/dashboard-drawer.js', '/dashboard-reports.js', '/dashboard-review.js',
+      '/dashboard-timeline.js', '/dashboard-reply.js', '/dashboard-conversation.js', '/dashboard-markdown.js', '/dashboard-start.js']
     scripts.forEach(function (src) {
       var script = document.createElement('script')
       script.async = false

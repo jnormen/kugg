@@ -31,6 +31,15 @@
     <EmbeddedResource Include="Infrastructure\Web\dashboard.html" LogicalName="Kugg.Dashboard.dashboard.html" />
     <EmbeddedResource Include="Infrastructure\Web\dashboard.css" LogicalName="Kugg.Dashboard.dashboard.css" />
     <EmbeddedResource Include="Infrastructure\Web\dashboard.js" LogicalName="Kugg.Dashboard.dashboard.js" />
+    <EmbeddedResource Include="Features\Boards\dashboard-cards.js" LogicalName="Kugg.Dashboard.dashboard-cards.js" />
+    <EmbeddedResource Include="Features\Jobs\dashboard-drawer.js" LogicalName="Kugg.Dashboard.dashboard-drawer.js" />
+    <EmbeddedResource Include="Features\Jobs\dashboard-reports.js" LogicalName="Kugg.Dashboard.dashboard-reports.js" />
+    <EmbeddedResource Include="Features\Jobs\dashboard-review.js" LogicalName="Kugg.Dashboard.dashboard-review.js" />
+    <EmbeddedResource Include="Features\Jobs\dashboard-timeline.js" LogicalName="Kugg.Dashboard.dashboard-timeline.js" />
+    <EmbeddedResource Include="Features\Jobs\dashboard-reply.js" LogicalName="Kugg.Dashboard.dashboard-reply.js" />
+    <EmbeddedResource Include="Features\Jobs\dashboard-conversation.js" LogicalName="Kugg.Dashboard.dashboard-conversation.js" />
+    <EmbeddedResource Include="Infrastructure\Web\dashboard-markdown.js" LogicalName="Kugg.Dashboard.dashboard-markdown.js" />
+    <EmbeddedResource Include="Infrastructure\Web\dashboard-start.js" LogicalName="Kugg.Dashboard.dashboard-start.js" />
     <EmbeddedResource Include="Infrastructure\Web\dashboard-icons.js" LogicalName="Kugg.Dashboard.dashboard-icons.js" />
     <EmbeddedResource Include="Features\Boards\dashboard-board.js" LogicalName="Kugg.Dashboard.dashboard-board.js" />
     <EmbeddedResource Include="Features\Jobs\dashboard-monitor.js" LogicalName="Kugg.Dashboard.dashboard-monitor.js" />
