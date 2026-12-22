@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A clean release restore caught two vulnerable YAML dependencies
+
+Build 112 stopped on NU1903 after local smoke passed. Core referenced YamlDotNet 18.1.1 and the Aspire host resolved 18.1.0 independently. Check every failing project in the clean restore log and keep package auditing enabled. Both projects now use 18.1.2.
+
 ## Updating review assignments could replace owner settings
 
 The upgrade test lost custom YAML when a changed template revision triggered a full board replacement. Match the earlier package and update only unchanged assignment lines. Exercise both delivery templates with local skills, model pins and comments. On a copied 0.2.111 installation, restarting the old server also restored older workspace skills over the global instructions. Verify the effective prompts before and after restart and again on upgrade.

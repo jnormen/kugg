@@ -2,3 +2,4 @@
 [fixed] Runner jobs use Kugg skills even when personal or project skills are installed. You can still start a job with /factory in chat.
 [improved] One documentation skill now covers placement and updates. Intake handles classification and Build handles agreed wording changes. Older assignments still work.
 [improved] Build selects guidance for the actual change. All five reviewers run in parallel on each revision. Review decision verifies every report and independently checks the acceptance criteria.
+[fixed] Updated YamlDotNet to 18.1.2 in Kugg and the Aspire host to address GHSA-r5w3-c3gf-w53h.

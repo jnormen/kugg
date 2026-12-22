@@ -20,7 +20,7 @@
     <InternalsVisibleTo Include="Kugg.Tests" />
     <InternalsVisibleTo Include="Kugg.UnitTests" />
     <InternalsVisibleTo Include="Kugg.Evaluation" />
-    <PackageReference Include="YamlDotNet" Version="18.1.1" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
     <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
   </ItemGroup>
