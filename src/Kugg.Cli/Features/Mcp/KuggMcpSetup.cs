@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Kugg.Cli.Features.LocalServer;
 using Kugg.Features.Actions;
 using Kugg.Infrastructure.Home;
+using Kugg.Infrastructure.Processes;
 using Tomlyn;
 using Tomlyn.Model;
 using Tomlyn.Parsing;
@@ -15,13 +16,9 @@ namespace Kugg.Cli.Features.Mcp;
 
 public sealed record SetupEntryResult(string Target, bool Ok, string Detail);
 
-public sealed record SetupReport(
-    IReadOnlyList<SetupEntryResult> Skills,
-    IReadOnlyList<SetupEntryResult> McpClients);
-
 /// <summary>
-/// Installs Kugg's user-global <c>/factory</c> chat skill and registers the <c>kugg mcp</c>
-/// stdio bridge (or explicit HTTP URL) in Claude Code, GitHub Copilot CLI and Codex CLI.
+/// Registers the <c>kugg mcp</c> stdio bridge (or explicit HTTP URL) in the agent CLIs the user
+/// chose: Claude Code, GitHub Copilot CLI and Codex CLI.
 /// </summary>
 public static partial class KuggMcpSetup
 {
@@ -31,26 +28,28 @@ public static partial class KuggMcpSetup
 
     private static readonly JsonSerializerOptions PrettyJson = new() { WriteIndented = true };
 
-    public static async Task<SetupReport> InstallAsync(
-        string? explicitHttpUrl = null,
-        string? homeOverride = null,
-        CancellationToken ct = default,
-        bool preserveEdits = false)
+    /// <summary>Connect the named clients only. The others are never read or written.</summary>
+    internal static async Task<IReadOnlyList<SetupEntryResult>> RegisterClientsAsync(
+        string home, IReadOnlyList<AgentClient> clients, string? explicitHttpUrl, CancellationToken ct, bool preserveEdits = false,
+        Func<string[], CancellationToken, Task<(int ExitCode, string Stderr)>>? claude = null)
     {
-        var home = homeOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var skills = FactoryLauncher.Apply(home, preserveEdits ? LauncherMode.FirstRun : LauncherMode.Install);
-        return new SetupReport(skills, await RegisterClientsAsync(home, explicitHttpUrl, ct, preserveEdits));
+        var results = new List<SetupEntryResult>();
+        if (clients.Contains(AgentClient.Claude)) results.Add(await RegisterClaudeAsync(explicitHttpUrl, ct, preserveEdits, claude));
+        if (clients.Contains(AgentClient.Codex)) results.Add(RegisterCodex(home, explicitHttpUrl, preserveEdits));
+        if (clients.Contains(AgentClient.Copilot)) results.Add(RegisterCopilot(home, explicitHttpUrl, preserveEdits));
+        return results;
     }
 
-    internal static async Task<IReadOnlyList<SetupEntryResult>> RegisterClientsAsync(
-        string home, string? explicitHttpUrl, CancellationToken ct, bool preserveEdits = false,
-        Func<string[], CancellationToken, Task<(int ExitCode, string Stderr)>>? claude = null) =>
-    [
-        await RegisterClaudeAsync(explicitHttpUrl, ct, preserveEdits, claude),
-        RegisterCopilot(home, explicitHttpUrl, preserveEdits),
-        RegisterCodex(home, explicitHttpUrl, preserveEdits),
-    ];
+    internal static IReadOnlyList<ClientState> Inspect(string home, Func<string, bool>? isOnPath = null) =>
+        [.. AgentClient.All.Select(client => new ClientState(client, (isOnPath ?? CliProbe.IsOnPath)(client.Id), IsConnected(home, client)))];
 
+    private static bool IsConnected(string home, AgentClient client) =>
+        client == AgentClient.Codex ? HasCodexServer(CodexConfig(home))
+            : CheckJsonHasKugg(client == AgentClient.Claude ? ClaudeConfig(home) : CopilotConfig(home));
+
+    private static string ClaudeConfig(string home) => Path.Combine(
+        home == KuggConfig.DefaultHome && Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } folder
+            ? folder : home, ".claude.json");
     private static string CopilotConfig(string home) => Path.Combine(home, ".copilot", "mcp-config.json");
     private static string CodexConfig(string home) => Path.Combine(home, ".codex", "config.toml");
     private static bool HasCodexServer(string path)
@@ -59,22 +58,9 @@ public static partial class KuggMcpSetup
         catch (Exception ex) when (ex is TomlException or IOException or UnauthorizedAccessException) { return false; }
     }
 
-    public static bool IsSetupNeeded(string? homeOverride = null)
+    internal static IReadOnlyList<SetupEntryResult> CheckLauncher(string home)
     {
-        var home = homeOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var hasSkills = FactoryLauncher.InstalledForAll(home);
-        var copilotPath = CopilotConfig(home);
-        var codexPath = CodexConfig(home);
-        var hasCopilot = CheckJsonHasKugg(copilotPath);
-        var hasCodex = HasCodexServer(codexPath);
-        return !(hasSkills && hasCopilot && hasCodex);
-    }
-
-    public static IReadOnlyList<SetupEntryResult> CheckStatus(string? homeOverride = null)
-    {
-        var home = homeOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var results = new List<SetupEntryResult>();
-
         var skills = FactoryLauncher.Apply(home, LauncherMode.Check);
         var skillCount = skills.Count(s => s.Ok);
         results.AddRange(skills.Where(s => !s.Ok));
@@ -82,27 +68,6 @@ public static partial class KuggMcpSetup
             "/factory skill",
             skillCount > 0 && skillCount == skills.Count,
             skills.Count > 0 ? $"{skillCount} of {skills.Count} installed copies up to date" : "not installed — run 'kugg init'"));
-
-        var copilotPath = CopilotConfig(home);
-        var copilotOk = CheckJsonHasKugg(copilotPath);
-        results.Add(new SetupEntryResult(
-            "Copilot CLI MCP",
-            copilotOk,
-            copilotOk ? copilotPath : "not configured — run 'kugg init'"));
-
-        var codexPath = CodexConfig(home);
-        var codexOk = HasCodexServer(codexPath);
-        results.Add(new SetupEntryResult(
-            "Codex CLI MCP",
-            codexOk,
-            codexOk ? codexPath : "not configured — run 'kugg init'"));
-
-        var claudeOnPath = CliProbe.IsOnPath(ClaudeExecutable);
-        results.Add(new SetupEntryResult(
-            "Claude Code CLI",
-            claudeOnPath,
-            claudeOnPath ? "on PATH (run 'claude mcp list' to verify)" : "claude not on PATH"));
-
         return results;
     }
 
@@ -272,14 +237,14 @@ public static partial class KuggMcpSetup
         }
         var newline = existing.IndexOf('\n', server.CloseBracket!.Span.End.Offset);
         return (newline < 0 ? text.Append('\n').Append(transport) : text.Insert(newline + 1, transport)).ToString();
-
-        static string? KeyText(BareKeyOrStringValueSyntax? key) => key switch
-        {
-            BareKeySyntax bare => bare.Key?.Text,
-            StringValueSyntax quoted => quoted.Value,
-            _ => null
-        };
     }
+
+    private static string? KeyText(BareKeyOrStringValueSyntax? key) => key switch
+    {
+        BareKeySyntax bare => bare.Key?.Text,
+        StringValueSyntax quoted => quoted.Value,
+        _ => null
+    };
 
     private static void WriteConfig(string path, string content)
     {
@@ -347,7 +312,7 @@ public static partial class KuggMcpSetup
             var root = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
             return (root?["mcpServers"] as JsonObject)?[ServerName] is not null;
         }
-        catch (Exception ex) when (ex is IOException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             return false;
         }
@@ -359,7 +324,8 @@ public static partial class KuggMcpSetup
         ct.ThrowIfCancellationRequested();
         var psi = new ProcessStartInfo
         {
-            FileName = file,
+            // An npm install puts claude.cmd on PATH, which Windows only starts by its full name.
+            FileName = new ProcessRunner().Locate(file) ?? file,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,

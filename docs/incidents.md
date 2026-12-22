@@ -4,6 +4,14 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Setup connected every agent CLI except the missing one
+
+The owner expected to choose which agent CLIs to connect. Setup wrote Codex and Copilot settings without checking that they were installed, and never noticed a missing Claude Code registration. A test encoded the all-or-nothing rule. Treat each CLI separately, store the choice and verify that the others stay untouched. Test reconnecting one, removing one and opening the dashboard again.
+
+## Structure measurements filled the owner's PATH
+
+Each measurement gave dotnet a temporary `DOTNET_CLI_HOME`. On Windows its first run added that folder to the saved user PATH, about 30 times. Set `DOTNET_ADD_GLOBAL_TOOLS_TO_PATH=0` wherever a tool or test uses a temporary CLI home. Compare the saved user PATH before and after.
+
 ## GHCR uploads stopped three releases on unknown blob
 
 Releases 0.2.117 through 0.2.119 needed manual retries after Docker reported

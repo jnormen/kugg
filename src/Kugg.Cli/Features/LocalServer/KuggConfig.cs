@@ -12,6 +12,9 @@ public sealed record KuggConfig(string? Server = null, int Port = DashboardAddre
     public sealed record RemoteChoice(string Url, bool Enabled);
     public RemoteChoice? PersonalRunner { get; init; }
 
+    /// <summary>IDs of the agent CLIs the user wants connected. Null until the user has chosen.</summary>
+    public IReadOnlyList<string>? McpClients { get; init; }
+
     internal bool CanAskForRunner => Server is not null &&
         Uri.TryCreate(Server, UriKind.Absolute, out var uri) && uri.Scheme == "https" &&
         uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0 &&

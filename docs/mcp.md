@@ -217,10 +217,10 @@ client's own changelog before relying on a row.
 
 ## Connect a CLI
 
-Running `kugg` (from `Kugg.Cli`) sets this up automatically on first run (and checks for CLI updates):
-it installs the global `/factory` skill and registers the auto-starting `kugg mcp` stdio bridge in
-Claude Code, Codex CLI and GitHub Copilot CLI. Use `kugg connect <url>` later to point all of them
-at a shared Kugg server, or `kugg init` to re-run setup explicitly.
+Running `kugg` or `kugg dashboard` asks once which installed agent CLIs to connect. The chosen ones get the
+global `/factory` skill and the auto-starting `kugg mcp` stdio bridge, which follows the server selected for
+the dashboard. Use `kugg connect <url>` later to point all of them at a shared Kugg server. Run `kugg init`
+to choose again or repeat a registration, and `kugg init --remove <name>` to disconnect a CLI.
 
 To connect directly over HTTP to an already running server by hand:
 

@@ -1,0 +1,3 @@
+[new] Choose which agent CLIs to connect to Kugg MCP and /factory. Run kugg init to choose again or reconnect one, for example with kugg init --cli claude, and kugg init --remove claude to disconnect.
+[fixed] Opening the dashboard now notices when Claude Code is not connected. kugg status shows what is installed and connected for each agent CLI.
+[fixed] Setup no longer writes settings for agent CLIs you did not choose. Claude Code installed with npm on Windows can be connected.

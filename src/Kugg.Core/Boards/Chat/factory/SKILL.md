@@ -5,7 +5,7 @@ description: "Start or follow a Kugg card in a chosen workspace through Kugg MCP
 
 # Run a Kugg card
 
-Use the Kugg MCP tools. The configured factory does the work. Stay in the conversation to relay progress and questions. If the tools are absent, explain how to run `kugg init` and reopen the agent session. Do not silently run the job yourself.
+Use the Kugg MCP tools. The configured factory does the work. Stay in the conversation to relay progress and questions. If the tools are absent, offer to run `kugg init --cli <name>` for the CLI this session runs in (`claude`, `codex` or `copilot`). Run it only after a yes, then ask the user to reopen the agent session. If `kugg` is not found, explain that it must be on PATH. Do not silently run the job yourself.
 
 ## Choose a destination
 

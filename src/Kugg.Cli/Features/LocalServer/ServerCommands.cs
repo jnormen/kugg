@@ -385,7 +385,14 @@ public sealed class StatusCommand : AsyncCommand<StatusSettings>
         console.WriteLine();
 
         console.MarkupLine($"[bold {KuggTheme.PurpleHex}]MCP & /factory skill[/]");
-        foreach (var check in KuggMcpSetup.CheckStatus())
+        foreach (var state in KuggMcpSetup.Inspect(KuggConfig.DefaultHome))
+        {
+            var line = $"[{KuggTheme.SkyHex}]{state.Client.Name}[/]  [{KuggTheme.MutedHex}]{state.Summary}[/]";
+            if (state is { Found: true, Connected: true }) KuggTheme.Success(console, line);
+            else if (state.Connected) KuggTheme.Warn(console, line);
+            else KuggTheme.Info(console, state.Found ? $"{line} [{KuggTheme.MutedHex}](kugg init --cli {state.Client.Id})[/]" : line);
+        }
+        foreach (var check in KuggMcpSetup.CheckLauncher(KuggConfig.DefaultHome))
         {
             if (check.Ok) KuggTheme.Success(console, $"[{KuggTheme.SkyHex}]{Markup.Escape(check.Target)}[/]  [{KuggTheme.MutedHex}]{Markup.Escape(check.Detail)}[/]");
             else KuggTheme.Warn(console, $"{Markup.Escape(check.Target)}  [{KuggTheme.MutedHex}]{Markup.Escape(check.Detail)}[/]");

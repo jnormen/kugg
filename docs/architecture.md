@@ -462,7 +462,7 @@ details before sharing telemetry. See the [monitoring and alerting plan](spec-de
 
 | Command | What it does |
 | --- | --- |
-| `kugg` | Draws the Kugg banner and version, checks GitHub Releases for updates on interactive global launches, auto-installs `/factory` + `kugg mcp` on first run, and opens the interactive `↓` command menu |
+| `kugg` | Draws the Kugg banner and version, checks GitHub Releases for updates on interactive global launches, asks on first run which agent CLIs to connect to `/factory` + `kugg mcp`, and opens the interactive `↓` command menu |
 | `kugg run "<task>"` | Starts a card and streams live progress at 0 tokens with inline Q&A |
 | `kugg dashboard [target]` | Opens Workspaces. A URL saves the server for CLI and MCP. Use `local` to resume local startup. |
 | `kugg update` | Checks for and installs a newer `Kugg.Cli` version from [GitHub Releases or the configured source](../README.md#updates) |
@@ -475,7 +475,7 @@ The global CLI checks GitHub Releases on interactive startup. The release manife
 
 After a successful version lookup the global CLI also checks the separately installed `Kugg.Runner`. It upgrades an older runner to the CLI version, verifies the installation and warns about newer versions. The runner is optional. GitHub downloads use the tagged runner asset and its SHA-256 digest. If a separate runner is locked, stop it, run `kugg update` again and restart it. For shared servers, coordinate the server rollout separately.
 
-The CLI refreshes installed user-level `/factory` files from the active package. Each file has a SHA-256 receipt. Edited files with receipts and project copies stay untouched. A legacy installation with a verified guide and no launcher receipt gets a launcher backup before migration. Run `kugg init --refresh-skills` to repeat just this part and reopen the agent session. Use `kugg init` for a full reinstall including MCP registration.
+The CLI refreshes installed user-level `/factory` files from the active package. Each file has a SHA-256 receipt. Edited files with receipts and project copies stay untouched. A legacy installation with a verified guide and no launcher receipt gets a launcher backup before migration. Run `kugg init --refresh-skills` to repeat just this part and reopen the agent session. Use `kugg init` to choose CLIs and repeat the full installation including MCP registration.
 
 Set `KUGG_NUGET_FEED` to `off` to disable automatic checks, to an absolute directory for offline packages or to an HTTPS NuGet v3 index with anonymous read access and a package base address. A command-line `--source` overrides this setting. The official GitHub Pages index uses registration metadata pointing to versioned packages in Releases. Kugg uses the matching GitHub manifest for its own updates.
 

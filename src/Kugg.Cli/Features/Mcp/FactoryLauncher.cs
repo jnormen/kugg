@@ -21,21 +21,55 @@ internal static class FactoryLauncher
 
     private sealed record Update(string Path, byte[] Content, bool Changed, bool Unrecognized);
 
-    internal static bool InstalledForAll(string home) =>
-        SkillTargets(home).All(target => File.Exists(Path.Combine(target.Dir, Launcher)));
+    internal static bool IsInstalled(string home, AgentClient client) =>
+        SkillTargets(home).Where(target => target.Client == client).All(target => File.Exists(Path.Combine(target.Dir, Launcher)));
 
-    internal static IReadOnlyList<SetupEntryResult> Apply(string home, LauncherMode mode)
+    /// <summary>Without <paramref name="clients"/> every client is included.</summary>
+    internal static IReadOnlyList<SetupEntryResult> Apply(string home, LauncherMode mode, IReadOnlyList<AgentClient>? clients = null)
     {
         var files = KuggSkills.FilesFor("factory");
         var results = new List<SetupEntryResult>();
-        foreach (var (name, dir) in SkillTargets(home))
+        foreach (var (client, name, dir) in SkillTargets(home))
         {
+            if (clients?.Contains(client) == false) continue;
             if (mode is LauncherMode.Refresh or LauncherMode.Check && !File.Exists(Path.Combine(dir, Launcher))) continue;
             try
             {
                 // Inspect every file before changing the guide or launcher.
                 var pending = files.Select(file => InspectSkillFile(home, dir, file)).ToArray();
                 results.Add(ApplyToClient(name, dir, pending, mode));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                results.Add(new(name, false, ex.Message));
+            }
+        }
+        return results;
+    }
+
+    /// <summary>Delete the installed files unless one of them holds instructions Kugg did not write.</summary>
+    internal static IReadOnlyList<SetupEntryResult> Remove(string home, IReadOnlyList<AgentClient> clients)
+    {
+        var files = KuggSkills.FilesFor("factory");
+        var results = new List<SetupEntryResult>();
+        foreach (var (client, name, dir) in SkillTargets(home))
+        {
+            if (!clients.Contains(client) || !File.Exists(Path.Combine(dir, Launcher))) continue;
+            try
+            {
+                var installed = files.Select(file => InspectSkillFile(home, dir, file)).ToArray();
+                if (installed.FirstOrDefault(file => file.Unrecognized) is { } edited)
+                {
+                    results.Add(new(name, false, $"Kept locally edited {edited.Path}. Delete {dir} by hand to remove /factory."));
+                    continue;
+                }
+                foreach (var file in installed)
+                {
+                    File.Delete(file.Path);
+                    File.Delete(file.Path + Receipt);
+                }
+                if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+                results.Add(new(name, true, $"Removed /factory from {dir}."));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
@@ -121,11 +155,12 @@ internal static class FactoryLauncher
             or "f6714e9bde14c493f8ca698e13c07bafc344854a1a9219a97271a09bc63fe127";
     }
 
-    private static (string Name, string Dir)[] SkillTargets(string home) =>
+    // Codex also reads the shared .agents folder.
+    private static (AgentClient Client, string Name, string Dir)[] SkillTargets(string home) =>
     [
-        ("Claude skill", Path.Combine(home, ".claude", "skills", "factory")),
-        ("Copilot skill", Path.Combine(home, ".copilot", "skills", "factory")),
-        ("Codex skill", Path.Combine(home, ".codex", "skills", "factory")),
-        ("Agents skill", Path.Combine(home, ".agents", "skills", "factory")),
+        (AgentClient.Claude, "Claude skill", Path.Combine(home, ".claude", "skills", "factory")),
+        (AgentClient.Copilot, "Copilot skill", Path.Combine(home, ".copilot", "skills", "factory")),
+        (AgentClient.Codex, "Codex skill", Path.Combine(home, ".codex", "skills", "factory")),
+        (AgentClient.Codex, "Agents skill", Path.Combine(home, ".agents", "skills", "factory")),
     ];
 }

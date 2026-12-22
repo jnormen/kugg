@@ -134,6 +134,7 @@ public sealed class FactoryArchitectureTests
             ["KUGG_FACTORY_HOME"] = Path.Combine(scratch, "factory"),
             ["NUGET_PACKAGES"] = Path.Combine(scratch, "packages"),
             ["DOTNET_CLI_HOME"] = scratch,
+            ["DOTNET_ADD_GLOBAL_TOOLS_TO_PATH"] = "0",
             ["DOTNET_NOLOGO"] = "1"
         };
         async Task<string> Run(string command, string args, bool pack = false)

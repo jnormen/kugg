@@ -66,7 +66,7 @@ static CommandApp BuildApp()
         cfg.ValidateExamples();
 
         cfg.AddCommand<InitCommand>("init")
-            .WithDescription("Re-run setup: install /factory skill and connect kugg MCP (also runs automatically on first 'kugg').");
+            .WithDescription("Choose agent CLIs to connect, or connect them again. Use --cli to name them and --remove to disconnect.");
 
         cfg.AddCommand<CheckoutCommand>("checkout")
             .WithDescription("Show the current checkout for /factory as JSON, optionally registering it for the personal runner.");

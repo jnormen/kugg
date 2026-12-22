@@ -587,8 +587,8 @@ Open **Edit board → Routes** for the current draft or **Guide → Flow map →
 ## Read the boards from an agent CLI
 
 The dashboard also serves the boards over MCP at `http://127.0.0.1:5171/mcp` while it runs. Run
-`kugg` once to automatically install `/factory` and register the auto-starting `kugg mcp` bridge in
-Claude Code, Codex and GitHub Copilot CLI — or add the HTTP endpoint by hand:
+`kugg` once and choose which of Claude Code, Codex and GitHub Copilot CLI to connect to `/factory` and the
+auto-starting `kugg mcp` bridge — or add the HTTP endpoint by hand:
 
 | CLI | Add the server |
 | --- | --- |
@@ -678,7 +678,7 @@ The shortcuts are `kugg dashboard https://kugg.example.internal` and `kugg dashb
 
 Select the version beside **Kugg** to open **About Kugg**. Check the server address and version before comparing two dashboards. **External runners only** means a separate runner must pick up the work. **Built-in runner enabled** means this server can also run jobs itself. The number in the header belongs to the server. Check your installed CLI separately with `kugg --version`.
 
-Run `kugg init` from any folder to install the bundled `/factory` chat skill and configure MCP. The launcher installs before the server check. Use `kugg init --no-start` to configure MCP offline. Explicit setup backs up changed files it cannot verify. Automatic refresh preserves local edits and backs up a legacy launcher when only its guide has a valid receipt. The container stores cards in a named volume. Existing native workspaces stay on disk and need a separate migration. For storage and native access, see [Architecture](architecture.md#the-server-in-a-container). Use `kugg down` to stop the local CLI server. Boards and cards stay on disk.
+Run `kugg init` from any folder to choose which agent CLIs get the bundled `/factory` chat skill and MCP. Select a connected CLI to connect it again. `kugg init --cli claude` skips the question and `--cli all` takes every installed CLI. `kugg init --remove claude` removes Kugg's MCP entry and unedited `/factory` files from that CLI. Kugg remembers the choice, and `kugg dashboard` restores a chosen connection that has gone missing. Without a terminal, `kugg init` uses the saved choice or every installed CLI. Reopen the agent session afterwards. The launcher installs before the server check. Use `kugg init --no-start` to configure MCP offline. Explicit setup backs up changed files it cannot verify. Automatic refresh preserves local edits and backs up a legacy launcher when only its guide has a valid receipt. The container stores cards in a named volume. Existing native workspaces stay on disk and need a separate migration. For storage and native access, see [Architecture](architecture.md#the-server-in-a-container). Use `kugg down` to stop the local CLI server. Boards and cards stay on disk.
 
 Open `http://localhost:5171/` unless you chose another port. Each workspace owns its boards. Two workspaces can use the same board key. For example, `demo-workspace/dark-factory` and `support/dark-factory` identify different boards. Use the full ID in CLI commands and MCP calls. A local workspace created empty stays empty until you add a board.
 

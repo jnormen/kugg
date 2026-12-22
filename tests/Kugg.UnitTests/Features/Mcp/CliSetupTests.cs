@@ -24,8 +24,7 @@ public sealed class CliSetupTests : CliTestHome
         }
         for (var attempt = 0; attempt < 2; attempt++)
         {
-            Assert.True(KuggMcpSetup.IsSetupNeeded(Home));
-            var report = await KuggMcpSetup.RegisterClientsAsync(Home, null, TestContext.Current.CancellationToken,
+            var report = await KuggMcpSetup.RegisterClientsAsync(Home, AgentClient.All, null, TestContext.Current.CancellationToken,
                 preserveEdits: true, claude: Claude);
             Assert.Contains("config.toml", Assert.Single(report, result => !result.Ok).Detail);
             Assert.Equal(existing, File.ReadAllText(json));
@@ -34,7 +33,7 @@ public sealed class CliSetupTests : CliTestHome
         Assert.Equal(["mcp get kugg", "mcp get kugg"], calls);
         File.Delete(json);
         File.WriteAllText(toml, "[mcp_servers.kugg]\nurl = 'https://a.example/mcp'\n");
-        await KuggMcpSetup.RegisterClientsAsync(Home, null, TestContext.Current.CancellationToken,
+        await KuggMcpSetup.RegisterClientsAsync(Home, AgentClient.All, null, TestContext.Current.CancellationToken,
             preserveEdits: true, claude: Claude);
         Assert.Contains("https://a.example/mcp", File.ReadAllText(toml));
         Assert.Contains("command", File.ReadAllText(json));
@@ -298,7 +297,7 @@ public sealed class CliSetupTests : CliTestHome
             "[tui]\n  theme = \"dark\"\n\n  [mcp_servers.kugg]\n    command = \"kugg\"\n    args = [\"mcp\"]\n\n"
             + "  [mcp_servers.rider]\n    url = \"http://127.0.0.1:1/stream\"\n\n[desktop]\n  mode = \"x\"\n");
 
-        Assert.True(KuggMcpSetup.CheckStatus(Home).Single(r => r.Target == "Codex CLI MCP").Ok);
+        Assert.True(KuggMcpSetup.Inspect(Home).Single(state => state.Client == AgentClient.Codex).Connected);
         Assert.True(KuggMcpSetup.RegisterCodex(Home, "https://kugg.example.com/").Ok);
 
         var toml = File.ReadAllText(path);
@@ -315,16 +314,6 @@ public sealed class CliSetupTests : CliTestHome
         Assert.True(KuggMcpSetup.RegisterCodex(Home, "https://kugg.example.com/$team").Ok);
         var toml = File.ReadAllText(Path.Combine(Home, ".codex", "config.toml"));
         Assert.Contains("url = \"https://kugg.example.com/$team/mcp\"", toml);
-    }
-
-    [Fact]
-    public void KuggMcpSetup_IsSetupNeeded_becomes_false_after_install()
-    {
-        Assert.True(KuggMcpSetup.IsSetupNeeded(Home));
-        FactoryLauncher.Apply(Home, LauncherMode.Install);
-        KuggMcpSetup.RegisterCopilot(Home, explicitHttpUrl: null);
-        KuggMcpSetup.RegisterCodex(Home, explicitHttpUrl: null);
-        Assert.False(KuggMcpSetup.IsSetupNeeded(Home));
     }
 
     private static int CountOccurrences(string text, string needle)

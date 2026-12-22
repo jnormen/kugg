@@ -11,7 +11,7 @@ internal sealed class StructureCheckout : IAsyncDisposable
     private static readonly ProcessRunner Runner = new();
     private string _baseline = "";
 
-    private StructureCheckout(string folder) => Folder = folder;
+    internal StructureCheckout(string folder) => Folder = folder;
 
     public string Folder { get; }
 
@@ -20,6 +20,8 @@ internal sealed class StructureCheckout : IAsyncDisposable
     {
         ["TEMP"] = Path.Combine(Folder, Scratch), ["TMP"] = Path.Combine(Folder, Scratch), ["TMPDIR"] = Path.Combine(Folder, Scratch),
         ["DOTNET_CLI_HOME"] = Path.Combine(Folder, Scratch, "dotnet"), ["DOTNET_NOLOGO"] = "1", ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
+        // On Windows dotnet otherwise adds every new CLI home to the owner's saved PATH.
+        ["DOTNET_ADD_GLOBAL_TOOLS_TO_PATH"] = "0",
         ["DOTNET_SKIP_FIRST_TIME_EXPERIENCE"] = "1", ["MSBUILDDISABLENODEREUSE"] = "1",
     };
 

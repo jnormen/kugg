@@ -79,24 +79,36 @@ public sealed class KuggInteractiveShell(Func<CommandApp> appFactory)
 
     internal static async Task EnsureFirstRunSetupAsync(IAnsiConsole console)
     {
-        if (!KuggMcpSetup.IsSetupNeeded())
+        if (KuggUpdater.IsGlobalTool)
+            foreach (var skill in FactoryLauncher.Apply(KuggConfig.DefaultHome, LauncherMode.Refresh).Where(s => !s.Ok))
+                KuggTheme.Warn(console, Markup.Escape(skill.Detail));
+
+        var home = KuggConfig.DefaultHome;
+        var saved = KuggConfig.Load().McpClients;
+        var states = KuggMcpSetup.Inspect(home);
+        var clients = ClientSelection.NeedsRepair(saved, states, client => FactoryLauncher.IsInstalled(home, client));
+        if (ClientSelection.ShouldAsk(saved, states))
         {
-            if (KuggUpdater.IsGlobalTool)
-                foreach (var skill in FactoryLauncher.Apply(KuggConfig.DefaultHome, LauncherMode.Refresh).Where(s => !s.Ok))
-                    KuggTheme.Warn(console, Markup.Escape(skill.Detail));
-            return;
+            if (!ClientMenu.IsAvailable(console))
+            {
+                KuggTheme.Info(console, "Run 'kugg init' in a terminal to choose which agent CLIs to connect.");
+                return;
+            }
+            if (ClientMenu.Read(console, states) is not { } chosen) return;
+            KuggConfig.Save(KuggConfig.Load() with { McpClients = ClientSelection.Add(saved, states, chosen) });
+            clients = [.. clients.Union(chosen)];
         }
+        if (clients.Count == 0) return;
 
-        var report = await KuggUpdateGate.RunWithSpinnerAsync(
-            console,
-            "First run: installing /factory skill and connecting kugg MCP...",
-            () => KuggMcpSetup.InstallAsync(ct: CancellationToken.None, preserveEdits: true));
-
-        foreach (var failure in report.Skills.Concat(report.McpClients).Where(s => !s.Ok))
+        var results = await KuggUpdateGate.RunWithSpinnerAsync(console, "Connecting kugg MCP and /factory...", async () =>
+        {
+            var skills = FactoryLauncher.Apply(home, LauncherMode.FirstRun, clients);
+            return skills.Concat(await KuggMcpSetup.RegisterClientsAsync(home, clients, null, CancellationToken.None, preserveEdits: true)).ToArray();
+        });
+        foreach (var failure in results.Where(result => !result.Ok))
             KuggTheme.Warn(console, Markup.Escape($"{failure.Target} — {failure.Detail}"));
-        var okMcp = report.McpClients.Count(r => r.Ok);
-        if (report.Skills.All(skill => skill.Ok) && okMcp == report.McpClients.Count)
-            KuggTheme.Success(console, $"Installed /factory skill and connected kugg MCP ({okMcp} agent CLI(s) ready).");
+        if (results.All(result => result.Ok))
+            KuggTheme.Success(console, $"Connected {string.Join(", ", clients.Select(client => client.Name))} to kugg MCP and /factory.");
         else
             KuggTheme.Warn(console, "Setup incomplete. Run 'kugg status' for details or 'kugg init --no-start' to retry offline.");
     }
