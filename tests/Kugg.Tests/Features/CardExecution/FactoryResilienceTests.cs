@@ -5,6 +5,7 @@ using Kugg.Features.Boards.Definitions;
 using Kugg.Features.CardExecution;
 using Kugg.Features.Actions;
 using Kugg.Features.Runners;
+using Kugg.Features.Skills;
 using Kugg.Tests.Features.Runners;
 using static Kugg.Tests.Features.Runners.RunnerQueueTests;
 
@@ -121,7 +122,7 @@ public sealed partial class FactoryResilienceTests
                         }
                         grant = await ReplaceExpiredGrant(server, grant);
                     }
-                    if (visit.Step == "review") CheckReviewBundle(sample, grant);
+                    if (visit.Step == "review") CheckReviewBundle(grant);
                     if (late != null)
                         Assert.Equal(HttpStatusCode.Conflict, (await RunnerAsync(server, "report", late)).Status);
                     if (random.Next(2) == 0)
@@ -153,13 +154,16 @@ public sealed partial class FactoryResilienceTests
         }
     }
 
-    private static void CheckReviewBundle(SampleRepository sample, StepAssignment grant)
+    private static void CheckReviewBundle(StepAssignment grant)
     {
+        const string skill = "review/test-mindset";
+        var packaged = KuggSkills.FilesFor(skill);
         foreach (var name in new[] { "SKILL.md", "GUIDE.md" })
         {
-            var path = "skills/review/test-mindset/" + name;
-            var file = Assert.Single(grant.Files, f => f.Root == RunnerFile.Version && f.Path == path);
-            Assert.Equal(File.ReadAllBytes(Path.Combine(sample.Workspace.Folder, path)), Convert.FromBase64String(file.Content));
+            var path = $"{skill}/{name}";
+            var expected = Assert.Single(packaged, f => f.RelativePath == path);
+            var file = Assert.Single(grant.Files, f => f.Root == RunnerFile.Version && f.Path == "skills/" + path);
+            Assert.Equal(expected.Content, Convert.FromBase64String(file.Content));
         }
     }
 

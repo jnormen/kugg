@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Restart tests still expected workspace copies
+
+Build 113 found three restart cases that looked for the test reviewer's files in the workspace after confirming they were in the assignment. For a fresh template, compare both the skill and guide in the frozen assignment with the packaged originals. Exercise restart and reassignment when changing skill storage.
+
 ## A clean release restore caught two vulnerable YAML dependencies
 
 Build 112 stopped on NU1903 after local smoke passed. Core referenced YamlDotNet 18.1.1 and the Aspire host resolved 18.1.0 independently. Check every failing project in the clean restore log and keep package auditing enabled. Both projects now use 18.1.2.
