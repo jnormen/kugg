@@ -1,0 +1,1 @@
+[improved] Step editing keeps advanced Git rules in YAML. Routes help stays beside its heading and column styling is grouped under Appearance.

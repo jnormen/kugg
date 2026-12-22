@@ -1214,7 +1214,7 @@ See the [Dark Factory column files](../src/Kugg.Core/Boards/Template/). The flow
 | `emptyText` | Text, optional | Message inside an empty column, e.g. `No open questions`. Omit to leave the column empty. |
 | `icon` | Icon name or emoji, optional | Symbol next to the heading and default symbol for this column's progress markers. Omit for a text-only heading. |
 | `color` | Text, optional | Colour of the column's icon and of its frame when it is highlighted. Quote three- or six-digit hex colors, e.g. `"#d98224"`, because YAML treats a leading `#` as a comment. Use a token such as `var(--attn)` to reuse a dashboard colour. |
-| `background` | Text, optional | Tints the column's background, in the same forms as `color`. Choose **Inherit** beside **Background** to remove this field and follow the board's `color`. |
+| `background` | Text, optional | Tints the column's background, in the same forms as `color`. Open **Appearance** and choose **Inherit** beside **Background** to remove this field and follow the board's `color`. |
 | `instructions` | Markdown file, optional | Every agent in this column reads it after the board instructions. Set it in **Column instructions**. |
 | `highlight` | Boolean, default `false` | Set to `true` to emphasize the heading and card outlines. Cards needing attention strengthen the highlight. |
 | `compact` | Boolean, default `false` | Set on a working column to hide the progress line on its cards. The steps still execute. |
@@ -1441,7 +1441,9 @@ Every file referenced by a column's `steps` list has the same structure. Pick a 
 
 For a UX proposal, use the card folder for sketches and return alternatives in the member reports. For an inventory of an existing system, give the reader a read-only skill and an independently restricted data source. For outcome analysis, ask the source to report the period, coverage and gaps. Inputs provide references. They grant no credentials and impose no file access boundary. Access to a running system still depends on the configured tool and its account.
 
-**Branch publication** appears for Git steps. **Follow the runner** keeps existing behaviour. A queued runner publishes commits to an available origin. Direct execution stays local. **Keep local** requires a checkout without an origin. **Publish commits to origin** requires a publishing runner with an origin. A mismatch stops the step before agent execution. Neither option creates commits, restricts the network tools of an agent or creates a PR. Use a separate local checkout for unpublished work. This setting does not defer a push on a connected checkout. With an optional repository these checks apply only when the job uses Git.
+**Repository** is the only Git choice in the agent step form. Choose when the card needs Git. A queued runner publishes commits to an available origin by default. Direct execution stays local. Use the Step YAML for advanced policies. Editing the name or instructions preserves those policies.
+
+Use `publication: local` to require a checkout without an origin or `publication: origin` to require a publishing runner with an origin. A mismatch stops the step before agent execution. Neither option creates commits, restricts the network tools of an agent or creates a PR. With an optional repository these checks apply only when the job uses Git. Use a separate local checkout for unpublished work.
 
 **Result format** defaults to a report. Select **JSON object** for structured data. Give the agent the required fields in its task. Kugg checks for one object with unique keys, without imposing a business schema. An owner question remains text. Named results are reconstructed from the latest saved receipts and the pinned board definition for each visit. The receiving agent gets a path to `<member>.inputs.json`, keyed by the exact result names. An agent can read `"Design brief"` there without knowing the source step, agent or report path. All-reports inputs keep their original receipt links. The original task, owner feedback, shared instructions and step settings still apply.
 
@@ -1480,7 +1482,7 @@ agents:
 inputs: ['result:Pull request']
 ```
 
-**For automatic GitHub merge**, use a read-only reviewer with the PR result as input. Name the review result **Decision**. A PASS report must start with `Approved: <source SHA> <target SHA>` using full commit IDs. Choose **Merge reviewed GitHub PR** and select **Pull request** then **Decision** under **Use result from**. Enable **Queue by target branch**. This action needs a trusted board and the separate merge permission in the [runner setup](runners.md#enable-the-github-pull-request-action).
+**For automatic GitHub merge**, use a read-only reviewer with the PR result as input. Name the review result **Decision**. A PASS report must start with `Approved: <source SHA> <target SHA>` using full commit IDs. Choose **Merge reviewed GitHub PR** and select **Pull request** then **Decision** under **Use result from**. The editor sets `exclusiveTarget: true` for this merge action. This action needs a trusted board and the separate merge permission in the [runner setup](runners.md#enable-the-github-pull-request-action).
 
 For an older step with ID `share`, `inputs: [share]` still links all its receipts. A receipt records an observation. Verify both revisions again before delivery and route changes back through review. No action approves or merges. Existing boards such as Enterprise keep their own delivery instructions.
 
@@ -1505,9 +1507,9 @@ For an older step with ID `share`, `inputs: [share]` still links all its receipt
 | `models` | Ordered list of model IDs, default inherited | Model preferences shared by agents in this step. Applies to agents only. |
 | `disabled` | `true` or `false`, default `false` | Switches the step off without removing it. Its members run nothing. A card that reaches it is recorded as skipped and follows the route named by `whenDisabled`, including any approval on that route. |
 | `repository` | `none`, `optional` or `required`. Defaults to `required` | Choose the card folder, use an existing repository when available, or require a checkout. See the [factory contract](#factory-contract). |
-| `exclusiveTarget` | Boolean, default false | **Queue by target branch** runs one opted-in step at a time for the same repository and base on this server. |
+| `exclusiveTarget` | Boolean, default false | When enabled, runs one opted-in step at a time for the same repository and base on this server. |
 | `askAfterVisits` | Positive integer, optional | Ask the owner before automatic routing to this step after this many reported visits on this board and card. A reply permits another visit. |
-| `retainBranch` | `true` or `false`, default `true` | **Keep published branch** protects the remote card branch once the step starts. Kugg still releases a clean worktree. See the [factory contract](#factory-contract). |
+| `retainBranch` | `true` or `false`, default `true` | When enabled, protects the remote card branch once the step starts. Kugg still releases a clean worktree. See the [factory contract](#factory-contract). |
 | `whenDisabled` | One of the step's outcomes, optional | The outcome a card follows while the step is off. Required when a step that is off has several routes. A step with one route follows that route. |
 | `routes` | Nonempty ordered list of route objects, required | Declares the possible exits. The runner follows one route after the step produces its outcome. |
 

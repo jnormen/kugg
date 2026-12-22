@@ -71,6 +71,7 @@ internal sealed partial class LiveChecks
         await Expect(source).Not.ToBeCheckedAsync();
         await source.CheckAsync();
         await Expect(source).ToBeCheckedAsync();
+        await Click("#be-form .be-appearance > summary");
         var iconColour = page.GetByLabel("Icon colour", new() { Exact = true });
         var iconSwatch = page.GetByLabel("Pick icon colour", new() { Exact = true });
         await Expect(iconColour).ToHaveValueAsync("var(--muted)");
@@ -91,6 +92,7 @@ internal sealed partial class LiveChecks
         await Expect(yaml).ToHaveValueAsync(new Regex("background: .*#884422"));
         await Expect(yaml).Not.ToHaveValueAsync(new Regex("(?m)^color:"));
         await Click("[data-view=board]");
+        if (!await background.IsVisibleAsync()) await Click("#be-form .be-appearance > summary");
         await Find("#be-form").GetByRole(AriaRole.Button, new() { Name = "Inherit the board’s colour" }).ClickAsync();
         await Expect(background).ToHaveValueAsync("#224466");
         var backgroundText = page.GetByLabel("Background", new() { Exact = true });
@@ -101,6 +103,7 @@ internal sealed partial class LiveChecks
         await Click("[data-view=yaml]");
         await Expect(yaml).Not.ToHaveValueAsync(new Regex("(?m)^background:"));
         await Click("[data-view=board]");
+        if (!await iconColour.IsVisibleAsync()) await Click("#be-form .be-appearance > summary");
         await iconColour.SelectOptionAsync("var(--muted)");
         await Layout("the column that receives new cards");
         await canvas.ClickAsync(new() { Position = new() { X = 6, Y = 6 } });
@@ -242,7 +245,7 @@ internal sealed partial class LiveChecks
         await Expect(Find("#be-test")).ToContainTextAsync("in Approval");
         await Act("APPROVED");
         await Click("[data-sel='step:merge']");
-        await Expect(Find("#be-form .be-check").Filter(new() { HasText = "Queue by target branch" }).Locator("input")).ToBeCheckedAsync();
+        await Expect(Find("#be-form .be-check").Filter(new() { HasText = "Queue by target branch" }).Locator("input")).ToHaveCountAsync(0);
         await Act("UPDATE_REQUIRED");
         await Expect(Find("#be-test")).ToContainTextAsync("in Refresh clean branch");
         await Act("REFRESHED");
@@ -286,8 +289,7 @@ internal sealed partial class LiveChecks
         var runs = Find("#be-form .be-check").Filter(new() { HasText = "Run this step" }).Locator("input");
         var retain = Find("#be-form .be-check").Filter(new() { HasText = "Keep published branch" }).Locator("input");
         await mutation.ClickAsync();
-        await Expect(retain).Not.ToBeCheckedAsync();
-        await retain.CheckAsync();
+        await Expect(retain).ToHaveCountAsync(0);
         await Expect(runs).ToBeCheckedAsync();
         await runs.UncheckAsync();
         await Expect(mutation).ToHaveClassAsync(off);
@@ -295,8 +297,7 @@ internal sealed partial class LiveChecks
         await Expect(mutation.Locator(".be-routes")).ToContainTextAsync("followed while off");
         await Expect(runs).Not.ToBeCheckedAsync();
         await Expect(EditorField("While off, cards follow")).ToHaveValueAsync("UNMEASURED");
-        await Expect(retain).ToBeCheckedAsync();
-        await retain.UncheckAsync();
+        await Expect(retain).ToHaveCountAsync(0);
         await Layout("a step that is switched off");
         await runs.CheckAsync();
         await Expect(mutation).Not.ToHaveClassAsync(off);

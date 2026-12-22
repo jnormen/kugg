@@ -23,6 +23,58 @@ public sealed class BoardConfigurationTests(BrowserFixture browser, BoardConfigu
     private static string NewBoard() => "orchard-" + Guid.NewGuid().ToString("N")[..8];
 
     [Theory]
+    [InlineData(390)]
+    [InlineData(1440)]
+    public async Task EditStepPreservesBranchPolicyAndKeepsRoutesHelpBesideTheHeading(int width)
+    {
+        var workspace = await server.Workspace;
+        var key = NewBoard();
+        var folder = await workspace.TransferBoardAsync(key, "done", "Accept the harvest?");
+        var step = Path.Combine(folder, "steps", "act.yaml");
+        string[] policy = ["publication: origin", "exclusiveTarget: true", "retainBranch: false"];
+        File.AppendAllLines(step, policy);
+        var board = (await workspace.BoardAsync(key)).Id;
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/?board=" + Uri.EscapeDataString(board) + "#view-editor");
+        var form = page.Locator("#be-form");
+        var select = page.Locator("#be-canvas [data-sel='step:act']").First;
+        await select.ClickAsync();
+        var name = form.GetByLabel("Name", new() { Exact = true }).First;
+        await name.FillAsync("Gather fruit");
+        await Expect(page.Locator("#be-status")).ToContainTextAsync("ready to publish");
+        await page.Locator("[data-be=publish]").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(page.Locator("#be-status")).ToContainTextAsync("Published.");
+        foreach (var line in policy) Assert.Contains(line, File.ReadAllText(step));
+        await page.ReloadAsync();
+        await select.ClickAsync();
+        await Expect(name).ToHaveValueAsync("Gather fruit");
+        foreach (var label in new[] { "Branch publication", "Queue by target branch", "Keep published branch" })
+            await Expect(form.GetByLabel(label)).ToHaveCountAsync(0);
+        var help = form.Locator("h3 a[href$='#route-and-approval-fields']");
+        await Expect(help).ToBeVisibleAsync();
+        Assert.True(await help.EvaluateAsync<bool>("""
+            link => {
+                const text = document.createRange()
+                text.selectNodeContents(link.parentElement.firstChild)
+                const title = text.getBoundingClientRect(), icon = link.getBoundingClientRect()
+                return icon.left >= title.right && icon.top < title.bottom && title.top < icon.bottom
+            }
+            """));
+        await name.FillAsync("Unpublished changes");
+        await help.ScrollIntoViewIfNeededAsync();
+        await help.FocusAsync();
+        var inspector = page.Locator("#be-inspector");
+        var scroll = await inspector.EvaluateAsync<double>("panel => panel.scrollTop");
+        var guide = await context.RunAndWaitForPageAsync(() => width == 390 ? help.TapAsync() : help.PressAsync("Enter"));
+        await Expect(guide.Locator("#route-and-approval-fields")).ToBeInViewportAsync();
+        await guide.CloseAsync();
+        await Expect(name).ToHaveValueAsync("Unpublished changes");
+        Assert.Equal(scroll, await inspector.EvaluateAsync<double>("panel => panel.scrollTop"));
+    }
+
+    [Theory]
     [InlineData("skill: harvest", "harvest", false)]
     [InlineData("instructions: ./skills/harvest/SKILL.md", "harvest", false)]
     [InlineData("skill: harvest", "fruit/harvest", false)]

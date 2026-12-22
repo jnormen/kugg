@@ -14,6 +14,9 @@ public sealed class IconPickerTests(BrowserFixture browser)
         await page.Locator("#be-canvas [data-sel='column:0']").First.ClickAsync();
         await Expect(page.Locator("#be-form [data-new-trigger]")).ToBeEnabledAsync();
         var fields = page.Locator("#be-form .be-icon-choice");
+        await Expect(fields).ToBeHiddenAsync();
+        var appearance = page.Locator("#be-form").GetByText("Appearance", new() { Exact = true });
+        await appearance.ClickAsync();
         var picker = page.Locator("dialog.be-icons[open]");
         var search = picker.GetByRole(AriaRole.Searchbox);
         var reset = picker.Locator("[data-icon-value='']");
@@ -36,6 +39,8 @@ public sealed class IconPickerTests(BrowserFixture browser)
         await page.SetViewportSizeAsync(1440, 900);
         await page.ReloadAsync();
         await page.Locator("#be-canvas [data-sel='column:0']").First.ClickAsync();
+        await Expect(fields).ToBeHiddenAsync();
+        await appearance.ClickAsync();
         await Expect(fields).ToContainTextAsync("bug");
         await fields.ClickAsync();
         await reset.ClickAsync();

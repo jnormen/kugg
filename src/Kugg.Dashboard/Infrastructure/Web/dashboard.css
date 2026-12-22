@@ -1520,6 +1520,7 @@ body.be-resizing iframe {pointer-events:none}
 .be-crumbs i {font-style:normal;color:var(--faint)}
 .be-h {margin:20px 0 8px;font-size:.8125rem}
 .be-step .c-type {color:var(--text)}
+.be-routes-title {display:flex;align-items:center;gap:4px}
 .be-h small {font-size:.8125rem;font-weight:400;color:var(--muted);margin-left:6px}
 .be-field {display:grid;gap:4px;margin:0 0 12px;font-size:.78125rem;min-width:0}
 .be-field > span {font-weight:600;color:var(--muted)}

@@ -1065,17 +1065,18 @@ function columnForm(index) {
     } column.name = v })}
     ${field('Description', column.description, v => { column.description = orNull(v) }, {hint: 'Under the column name on the board.'})}
     ${!column.states.length ? triggerFields(column) : ''}
-    <h3 class="be-h">Appearance</h3>
-    <div class="be-row">${iconField(column.icon, v => { column.icon = orNull(v) })}
-      ${field('Icon colour', column.color || '', v => { column.color = orNull(v) }, {options: colorOptions(column.color), color: true, hint: 'Click the swatch for a custom colour.'})}</div>
-    ${field('Background', column.background, v => { column.background = orNull(v) }, {color: true, inherited: editor.model.color ?? '', placeholder: 'inherit', hint: 'Inherit uses the board’s colour and follows any changes to it.'})}
-    ${field('Text when empty', column.emptyText, v => { column.emptyText = orNull(v) })}
-    ${column.states.includes('needs-human') ? field('Frame the cards while one waits for you', column.highlight, v => { column.highlight = v }, {type: 'checkbox', hint: 'Every card here gets a frame in the column’s colour, and the heading stands out, as Needs you does on the board.'}) : ''}
     ${!column.states.length ? taskField(column, 'Column instructions', column.name, 'Read by every agent in every step in this column.') : ''}
-    ${!column.states.length ? field('Leave these steps out of the path', column.compact, v => { column.compact = v }, {type: 'checkbox', hint: 'Cards in this column show no row of step marks, and the rows on other cards skip these steps.'}) : ''}
     ${column.steps.length ? `<p class="metric-note">Holds ${column.steps.length} ${column.steps.length === 1 ? 'step' : 'steps'}: select one on the board to edit it.</p>`
       : `${states}
-        <p class="metric-note">The end and waiting states whose cards are shown here. A column holds either steps or states: with no state, add a step to it on the board.</p>`}`
+        <p class="metric-note">The end and waiting states whose cards are shown here. A column holds either steps or states: with no state, add a step to it on the board.</p>`}
+    <details class="be-agent-options be-appearance"><summary>Appearance</summary>
+      <div class="be-row">${iconField(column.icon, v => { column.icon = orNull(v) })}
+        ${field('Icon colour', column.color || '', v => { column.color = orNull(v) }, {options: colorOptions(column.color), color: true, hint: 'Click the swatch for a custom colour.'})}</div>
+      ${field('Background', column.background, v => { column.background = orNull(v) }, {color: true, inherited: editor.model.color ?? '', placeholder: 'inherit', hint: 'Inherit uses the board’s colour and follows any changes to it.'})}
+      ${field('Text when empty', column.emptyText, v => { column.emptyText = orNull(v) })}
+      ${column.states.includes('needs-human') ? field('Frame the cards while one waits for you', column.highlight, v => { column.highlight = v }, {type: 'checkbox', hint: 'Every card here gets a frame in the column’s colour, and the heading stands out, as Needs you does on the board.'}) : ''}
+      ${!column.states.length ? field('Leave these steps out of the path', column.compact, v => { column.compact = v }, {type: 'checkbox', hint: 'Cards in this column show no row of step marks, and the rows on other cards skip these steps.'}) : ''}
+    </details>`
 }
 
 // Older inline rules stay on their column. Built-in and workspace sources share the checklist.
@@ -1137,8 +1138,7 @@ function workChoice(step) {
     step.repository = 'none'
     step.publication = null
     changed({inspector: true})
-  }, {tone: 'quiet'})}</div><p class="metric-note">${esc(action.description)}</p>
-    ${action.exclusiveTarget ? '<label class="check"><input type="checkbox" checked disabled> Queue by target branch</label>' : ''}`
+  }, {tone: 'quiet'})}</div><p class="metric-note">${esc(action.description)}</p>`
   if (step.agents.length) return ''
   if (!canChooseWork(step))
     return '<p class="metric-note">Runner actions need one completed route and no agent instructions or models.</p>'
@@ -1257,19 +1257,10 @@ function connection(step, choices) {
 }
 
 function repositoryField(step) {
-  return `${field('Repository', step.repository, v => { step.repository = v; if (v === 'none') step.publication = null }, {
+  return field('Repository', step.repository, v => { step.repository = v; if (v === 'none') step.publication = null }, {
     options: [['none', 'None · job folder'], ['optional', 'Optional · use Git when attached'], ['required', 'Required · ask if missing']],
     hint: step.repository === 'none' ? 'Work in the job folder. Files stay with the job.'
-      : step.repository === 'required' ? 'Ask for a repository when none is attached.' : 'Work in the job folder if no repository is attached.'})}
-    ${step.repository === 'none' ? '' : `
-    ${field('Branch publication', step.publication || '', v => { step.publication = orNull(v) }, {
-      options: [['', 'Follow the runner'], ['local', 'Keep local'], ['origin', 'Publish commits to origin']],
-      hint: step.publication === 'local' ? 'Requires a checkout without an origin. Stops before work if origin is configured.'
-        : step.publication === 'origin' ? 'Requires a publishing runner and an origin. Only committed changes are published.'
-        : 'A queued runner publishes commits when origin is configured. Direct execution stays local.'})}
-    ${field('Queue by target branch', !!step.exclusiveTarget, on => { step.exclusiveTarget = on }, {type: 'checkbox', hint: 'One turn per repository and base branch across boards. Consecutive queued steps keep priority until a delay, a question or a handoff.'})}
-    ${field('Keep published branch', step.retainBranch !== false, on => { step.retainBranch = on }, {type: 'checkbox', hint: 'On by default. Once a step keeps the remote branch, later steps cannot allow deletion. Turn off only for disposable branches.'})}
-    `}`
+      : step.repository === 'required' ? 'Ask for a repository when none is attached.' : 'Work in the job folder if no repository is attached.'})
 }
 
 function taskEditor(step) {
@@ -1316,7 +1307,7 @@ function stepForm(step) {
     ${step.disabled && step.routes.length > 1 ? field('While off, cards follow', step.whenDisabled || '', v => { step.whenDisabled = orNull(v); changed() }, {options: [...(step.routes.some(r => r.outcome === step.whenDisabled) ? [] : [['', 'choose an outcome']]), ...step.routes.filter(r => r.outcome).map(r => [r.outcome, `${r.outcome} → ${destinationName(r.to)}`])], hint: 'The card moves on as if the step had returned this outcome.'}) : ''}
     ${!agentStep ? '' : `<details class="be-agent-options"${!step.agents.length ? ' open' : ''}><summary>Agent settings and instructions</summary>${task ? taskField(step, 'Shared step instructions', step.id + '-shared', 'Read by every agent in this step.') : ''}${step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? '' : resumeField(step)}
       ${step.agents.map((agent, i) => agentDetails(step, agent, i, !!task)).join('')}</details>`}
-    <h3 class="be-h">Routes <small>where each outcome sends the card</small> ${handbookHelp('routes')}</h3>
+    <h3 class="be-h be-routes-title">Routes ${handbookHelp('routes')}</h3>
     ${action || !step.agents.length || step.routes.length === 1 && step.routes[0].outcome === 'completed' ? '' : `<p class="metric-note">An agent picks one outcome by its description. The first route in the list wins when agents disagree. Any agent can also ask you (ASK) without a route. A single route named <code>completed</code> needs no choice.</p>`}
     ${step.routes.map((route, i) => routeForm(step, route, i)).join('')}
     ${action ? '' : `<div class="be-actions">${act('Route', () => { step.routes.push({outcome: step.routes.length ? '' : 'completed', when: null, to: '', approval: null}); changed({inspector: true}) }, {symbol: 'plus'})}</div>`}

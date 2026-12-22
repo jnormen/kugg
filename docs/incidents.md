@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Column guidance exceeded the mobile handbook limit
+
+A new section pushed the columns page beyond two mobile screens. Keep related guidance together and run the narrow handbook check after adding editor help.
+
 ## A Git handoff lost sight of the draft folder
 
 The card kept files from a previous step outside Git. The next agent received the new working directory without the draft location. Include the input directory when it contains files. Verify a handoff between runners with both an intended file and unrelated notes, then inspect the resulting branch.

@@ -57,12 +57,11 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         var queue = page.GetByLabel("Queue by target branch");
         await Assertions.Expect(queue).ToHaveCountAsync(0);
         await mode.SelectOptionAsync("required");
-        await Assertions.Expect(queue).ToBeVisibleAsync();
+        await Assertions.Expect(queue).ToHaveCountAsync(0);
         var publication = page.GetByLabel("Branch publication");
-        await publication.SelectOptionAsync("local");
-        await Assertions.Expect(page.Locator("#be-form")).ToContainTextAsync("without an origin");
-        await publication.SelectOptionAsync("origin");
-        await Assertions.Expect(page.Locator("#be-form")).ToContainTextAsync("publishing runner");
+        await Assertions.Expect(publication).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByLabel("Keep published branch")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator("#be-form")).ToContainTextAsync("Ask for a repository when none is attached.");
         await Assertions.Expect(mode.Locator("option")).ToHaveCountAsync(3);
         await mode.SelectOptionAsync("none");
         await Assertions.Expect(publication).ToHaveCountAsync(0);
@@ -92,7 +91,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Remove action" }).ClickAsync();
         await form.GetByRole(AriaRole.Button, new() { Name = "Merge reviewed GitHub PR" }).ClickAsync();
         await Assertions.Expect(form).ToContainTextAsync("KUGG_GITHUB_MERGE_REPOSITORY");
-        await Assertions.Expect(form.GetByLabel("Queue by target branch")).ToBeCheckedAsync();
+        await Assertions.Expect(form.GetByLabel("Queue by target branch")).ToHaveCountAsync(0);
         await removeAction.ClickAsync();
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Remove action" }).ClickAsync();
         await form.GetByRole(AriaRole.Button, new() { Name = "Check GitHub CI" }).ClickAsync();
