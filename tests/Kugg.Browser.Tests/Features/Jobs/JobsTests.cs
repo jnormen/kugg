@@ -122,6 +122,31 @@ public sealed class JobsTests(BrowserFixture browser)
         await Expect(rows).ToHaveCountAsync(await CountAsync(all));
     }
 
+    [Theory]
+    [InlineData("/demo#view-jobs", ".jobs-filter button:visible")]
+    [InlineData("/demo#view-insights", ".insights-tabs .d-tab")]
+    [InlineData("/demo#view-insights", "#monitor-controls .seg button")]
+    public async Task Buttons_StayInPlace_When_AnotherIsChosen(string address, string selector)
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(address);
+        var sut = page.Locator(selector);
+        await Expect(sut.First).ToBeVisibleAsync();
+        Task<double[]> LeftEdgesAsync() => sut.EvaluateAllAsync<double[]>("all => all.map(b => Math.round(b.getBoundingClientRect().left))");
+        var before = await LeftEdgesAsync();
+
+        for (var i = 0; i < before.Length; i++)
+        {
+            // Act
+            await sut.Nth(i).ClickAsync();
+
+            // Assert
+            Assert.Equal(before, await LeftEdgesAsync());
+        }
+    }
+
     [Fact]
     public async Task CancelledJobMovesFromRunningToCancelledInCountsAndResults()
     {

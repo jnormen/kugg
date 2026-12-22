@@ -1,0 +1,3 @@
+[fixed] Filters on Jobs and tabs in Insights, Settings and jobs stay in place when you choose one.
+[improved] Insights → Agents shows which step each agent runs in.
+[fixed] Files on a job gives each run its own column, so dots no longer cover each other.

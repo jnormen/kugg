@@ -512,9 +512,9 @@ let moreFilters = false
 function filterChips(scope,shown,count,label) {
   const tick='<svg class="i tick" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>', all=shown.size===JOB_KINDS.length
   const chip=([key,name,tone])=>'<button type="button" class="job-chip tone-'+tone+'" data-'+scope+'-filter="'+key+'" aria-pressed="'+(!all&&shown.has(key))+'">'
-    +(!all&&shown.has(key)?tick:'')+'<i></i>'+name+'<span class="count">'+count(key)+'</span></button>'
+    +'<span class="mark">'+(!all&&shown.has(key)?tick:'<i></i>')+'</span>'+name+'<span class="count">'+count(key)+'</span></button>'
   const total=JOB_KINDS.reduce((n,[key])=>n+count(key),0)
-  return '<div class="jobs-filter" role="group" aria-label="'+label+'"><button type="button" data-'+scope+'-all aria-pressed="'+all+'">'+(all?tick:'')+'All<span class="count">'+total+'</span></button>'
+  return '<div class="jobs-filter" role="group" aria-label="'+label+'"><button type="button" data-'+scope+'-all aria-pressed="'+all+'"><span class="mark">'+(all?tick:'<i></i>')+'</span>All<span class="count">'+total+'</span></button>'
     +JOB_KINDS.map(chip).join('')
     +(scope==='jobs' ? `<button type="button" data-more-filters aria-expanded="${moreFilters}">${moreFilters?'Fewer':'More'} filters</button>` : '')+'</div>'
 }
@@ -929,16 +929,16 @@ function humanWaits({job}) {
 const outcomeTone=outcome=>/^(PASS|APPROVED?|MERGED|ACCEPT(ED)?|DONE|COMPLETED?|READY.*|OK)$/i.test(outcome)?'ok'
   :/CHANGES|BLOCKED|REJECT|NEEDS/i.test(outcome)?'warn':/ASK|ESCALATE|APPROVAL/i.test(outcome)?'ask':/FAIL|ERROR/i.test(outcome)?'stop':''
 
-// One row per agent or tool across the cards in view: who made its models, what it costs, how long it
+// One row per agent or tool across the cards in view: the steps it ran in, what it costs, how long it
 // takes, what it returns and how often it had to be stopped. The place to see which agent or skill set
 // earns its cost.
 function membersTable(runs) {
   const members=new Map()
   for(const run of runs.filter(r=>r.workspaceRun && !r.step.startsWith('consult-'))) {
     const key=(run.tool==='tool'?'tool ':'')+(run.agent||run.step)
-    const row=members.get(key)||members.set(key,{name:run.agent||run.step,tool:run.tool==='tool',icon:run.workspaceRun.icon,runs:[],outcomes:new Map(),skills:new Set(),owners:new Set()}).get(key)
+    const row=members.get(key)||members.set(key,{name:run.agent||run.step,tool:run.tool==='tool',icon:run.workspaceRun.icon,runs:[],outcomes:new Map(),skills:new Set(),steps:new Set()}).get(key)
     row.runs.push(run)
-    row.owners.add(ownerOf(run))
+    row.steps.add(run.workspaceRun.stepName||run.workspaceRun.stepId)
     if(run.outcome) row.outcomes.set(run.outcome,(row.outcomes.get(run.outcome)||0)+1)
     for(const skill of run.skills||[]) row.skills.add(skill)
   }
@@ -949,9 +949,9 @@ function membersTable(runs) {
     return {...row,cost,unpriced:row.tool?0:row.runs.filter(r=>usdOf(r)===null).length,time:times.length?median(times):null,stops:row.runs.filter(stopped).length}
   }).sort((a,b)=>(b.cost||0)-(a.cost||0) || b.runs.length-a.runs.length)
   const glyph=row=>configuredIcon(row.icon)||icon(Object.hasOwn(ICON,row.name)?row.name:row.tool?'gate':'reviewer')
-  return panel('Agents',rows.length+' agents','<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Agent</th><th>Model makers</th><th class="num">Runs</th><th class="num">Cost</th><th class="num">Median time</th><th>Outcomes</th><th class="num">Stopped or failed</th></tr></thead><tbody>'
-    +rows.map(row=>'<tr><td><div class="who"><span class="agent-icon">'+glyph(row)+'</span><span>'+esc(row.name)+'</span><small>'+esc(row.tool?'tool, no model':[...row.skills].join(', ')||'no skills assigned')+'</small></div></td>'
-      +'<td><span class="owners">'+[...row.owners].map(ownerMark).join('')+'</span></td><td class="num">'+row.runs.length+'</td><td class="num">'
+  return panel('Agents',rows.length+' agents','<div class="monitor-scroll"><table class="monitor-table"><thead><tr><th>Agent</th><th>Runs in step</th><th class="num">Runs</th><th class="num">Cost</th><th class="num">Median time</th><th>Outcomes</th><th class="num">Stopped or failed</th></tr></thead><tbody>'
+    +rows.map(row=>'<tr><td><div class="who"><span class="agent-icon">'+glyph(row)+'</span><span>'+esc(row.name)+'</span>'+(row.tool||row.skills.size?'<small>'+esc(row.tool?'tool, no model':[...row.skills].join(', '))+'</small>':'')+'</div></td>'
+      +'<td>'+esc([...row.steps].join(', '))+'</td><td class="num">'+row.runs.length+'</td><td class="num">'
       +(row.tool?'—':row.cost===null?notReported:usd(row.cost)+(row.unpriced?'+':''))+'</td><td class="num">'+(row.time===null?'—':span(row.time))+'</td><td><span class="chips">'
       +([...row.outcomes].sort((a,b)=>b[1]-a[1]).map(([outcome,n])=>'<span class="tag '+outcomeTone(outcome)+'">'+esc(outcome)+' '+n+'</span>').join('')||'—')+'</span></td><td class="num">'+(row.stops||'—')+'</td></tr>').join('')
     +'</tbody></table></div>')

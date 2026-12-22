@@ -26,6 +26,29 @@ public sealed class AttemptEvidenceTests(BrowserFixture browser)
         await BrowserLayout.CheckAsync(page, "demo card files");
     }
 
+    [Theory]
+    [InlineData(390)]
+    [InlineData(1440)]
+    public async Task Files_KeepsEveryDotVisible_When_ShortRunsAreFarApart(int width)
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-boards");
+        await page.Locator(".card[data-job='001-dashboard-status'] .open-btn").ClickAsync();
+
+        // Act
+        await page.Locator("#drawer [data-tab=files]").ClickAsync();
+        var sut = page.Locator("#d-doc .cf-row").Filter(new() { HasText = "dashboard.html" }).Locator(".cf-dot");
+
+        // Assert
+        await Expect(sut).ToHaveCountAsync(12);
+        var edges = await sut.EvaluateAllAsync<double[]>("dots => dots.map(d => d.getBoundingClientRect().left).sort((a, b) => a - b)");
+        Assert.All(edges.Zip(edges.Skip(1)), pair => Assert.True(pair.Second - pair.First >= 8, $"Dots overlap at {pair.First}"));
+        await Expect(page.Locator("#d-doc .cf-mark b")).ToHaveTextAsync(
+            ["1 · Intake", "2 · Build & test", "3 · Build & test", "4 · Build & test", "5 · Build & test"]);
+    }
+
     [Fact]
     public async Task OlderCardsKeepRelativeSignalsButWithholdExternalPaths()
     {

@@ -35,6 +35,16 @@ other computer. Never force-push.
 - Continue all authorized work that can proceed. Never call the request complete
   while any requirement remains unfinished, unverified or blocked.
 
+## Try to disprove every proposal before showing it
+
+- Before showing the owner any proposal, try to prove it wrong. What does the person
+  lose? Does it solve a problem the owner has? Would leaving it alone be better? Does
+  it hide something that shows what is possible? Check against the running product.
+- If an objection holds, change or drop the proposal and try again. Repeat until no
+  objection holds. Only then show it.
+- Show only what survived, with the strongest objection and why it failed in one line.
+  Leave out dropped ideas. Never pad a list with proposals nobody needs.
+
 ## Always restore the owner's environment after testing
 
 - Use an isolated test environment whenever possible. Before any temporary change

@@ -60,4 +60,22 @@ public sealed class OverviewTests(BrowserFixture browser)
         Assert.Contains("No delivery follow-ups yet", sut);
         Assert.DoesNotContain("NaN", sut);
     }
+
+    [Fact]
+    public async Task Agents_NamesTheStepsEachAgentRanIn()
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-insights");
+
+        // Act
+        await page.Locator("[data-insights-tab=agents]").ClickAsync();
+        var sut = page.Locator(".monitor-table");
+
+        // Assert
+        await Expect(sut.Locator("th").Nth(1)).ToHaveTextAsync("Runs in step");
+        await Expect(sut.Locator("tbody tr").Filter(new() { HasText = "spec-writer" }).Locator("td").Nth(1)).ToHaveTextAsync("Confirm requirements");
+        await Expect(sut).Not.ToContainTextAsync("no skills assigned");
+    }
 }

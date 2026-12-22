@@ -1,6 +1,7 @@
 'use strict'
 
-// Every file a job's agents touched, one row per file and one dot per use on the job's clock.
+// Every file a job's agents touched, one row per file and one dot per use. All runs gives each run an
+// equal column with its own clock, so a short run in a long job stays readable.
 // Attempt logs are immutable once published. Keep them only for the open drawer.
 const CardFiles = (() => {
   const KINDS = [['prompt','In prompt'],['read','Read'],['write','Changed'],['search','Searched']]
@@ -60,20 +61,30 @@ const CardFiles = (() => {
     const selected = state.filter === '' ? runs : [runs[Number(state.filter)]]
     const start = Math.min(list[0].at, ...selected.map(r => Date.parse(r.started)).filter(Number.isFinite))
     const end = Math.max(...list.map(u => u.at), ...selected.map(r => Date.parse(r.ended)).filter(Number.isFinite), start + 1000)
-    const x = at => (100 * (at - start) / (end - start)).toFixed(2)
     const clock = at => at <= start ? 'start' : '+' + span(at - start)
-    const ticks = [0, .25, .5, .75, 1].map(f => '<span style="left:'+f*100+'%">'+clock(start + f*(end-start))+'</span>').join('')
-    const marks = state.filter !== '' ? '' : runs.map(run => Date.parse(run.started)).map((at, i) => Number.isFinite(at) && at >= start && at <= end
-      ? '<i class="cf-mark'+(x(at) > 80 ? ' end' : '')+'" style="left:'+x(at)+'%"><b>'+esc(member(runs[i]))+'</b></i>' : '').join('')
+    const columns = state.filter !== '' ? null : runs.map((run, i) => {
+      const own = list.filter(u => u.run === i).map(u => u.at)
+      const from = Math.min(...own, ...[Date.parse(run.started)].filter(Number.isFinite))
+      return {from, to:Math.max(...own, ...[Date.parse(run.ended)].filter(Number.isFinite), from + 1000)}
+    })
+    const x = use => {
+      if (!columns) return (100 * (use.at - start) / (end - start)).toFixed(2)
+      const {from, to} = columns[use.run]
+      return (100 * (use.run + .1 + .8 * (use.at - from) / (to - from)) / columns.length).toFixed(2)
+    }
+    const axis = columns
+      ? columns.map(({from, to}, i) => '<i class="cf-mark" style="left:'+100*i/columns.length+'%;width:'+100/columns.length+'%" title="'+esc(member(runs[i]))+'"><b>'+esc((i+1)+' · '+member(runs[i]))+'</b>'
+        +(Number.isFinite(to - from) ? '<small>'+span(to - from)+'</small>' : '')+'</i>').join('')
+      : [0, .25, .5, .75, 1].map(f => '<span style="left:'+f*100+'%">'+clock(start + f*(end-start))+'</span>').join('')
     const again = list.filter(u => u.again).length
     const name = path => { const cut = path.lastIndexOf('/') + 1; return '<span class="cf-dir">'+esc(path.slice(0, cut))+'</span>'+esc(path.slice(cut)) }
-    const dot = use => '<i class="cf-dot '+use.kind+(use.again ? ' again' : '')+'" style="left:'+x(use.at)+'%" title="'+
+    const dot = use => '<i class="cf-dot '+use.kind+(use.again ? ' again' : '')+'" style="left:'+x(use)+'%" title="'+
       esc((use.again ? 'Read again before a change' : KINDS.find(([k]) => k === use.kind)[1])+' · '+use.path+' · '+clock(use.at)+' · '+use.member)+'"></i>'
     const summary = [files.size+(files.size === 1 ? ' file' : ' files'), list.length+(list.length === 1 ? ' use' : ' uses'),
       again ? again+' read'+(again === 1 ? '' : 's')+' again before a change' : '', withheld ? withheld+' outside the repository withheld' : ''].filter(Boolean).join(' · ')
     return '<section class="cf">'+chips+'<p class="cf-sum">'+summary+'</p>'+
       '<div class="cf-legend">'+KINDS.map(([k, label]) => '<span class="'+k+'">'+label+'</span>').join('')+(again ? '<span class="again">Read again before a change</span>' : '')+'</div>'+
-      '<div class="cf-trace"><div class="cf-row cf-axis"><span></span><div class="cf-track">'+ticks+marks+'</div></div>'+
+      '<div class="cf-trace"'+(columns ? ' style="--runs:'+columns.length+'"' : '')+'><div class="cf-row cf-axis"><span></span><div class="cf-track">'+axis+'</div></div>'+
       shown.map(([path, all]) => '<div class="cf-row"><span class="cf-path" title="'+esc(path)+'">'+name(path)+'</span><div class="cf-track">'+all.map(dot).join('')+'</div></div>').join('')+
       '</div>'+(rows.length > shown.length ? '<button type="button" class="btn" data-cf-more>Show all '+rows.length+' files</button>' : '')+'</section>'
   }

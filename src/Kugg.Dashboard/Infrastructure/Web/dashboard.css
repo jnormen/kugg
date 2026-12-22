@@ -368,7 +368,10 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
   border: 1px solid var(--line-strong); background: none; color: var(--muted); font: inherit; font-size: .75rem; font-weight: 600; }
 .jobs-filter button { cursor: pointer; }
 .jobs-filter button:hover { color: var(--text); border-color: var(--muted); }
-.jobs-filter button[aria-pressed="true"] { padding-left: 8px; color: var(--text); border-color: transparent; background: color-mix(in srgb, var(--text) 12%, transparent); }
+.jobs-filter button[aria-pressed="true"] { color: var(--text); border-color: transparent; background: color-mix(in srgb, var(--text) 12%, transparent); }
+/* The dot and the tick share one slot, so turning a chip on moves none of the others. */
+.jobs-filter .mark { display: grid; place-items: center; width: 14px; height: 14px; }
+.jobs-filter .mark i { width: 7px; height: 7px; border-radius: 50%; background: var(--f, var(--muted)); }
 .jobs-filter .tick { width: 14px; height: 14px; stroke-width: 2.6; }
 .jobs-filter .count { padding: 0 6px; border-radius: 999px; background: var(--line); color: var(--text); }
 .job-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--f, var(--accent)); }
@@ -729,7 +732,7 @@ body.open .drawer { visibility: visible; opacity: 1; transform: none; }
 .d-head { padding: 18px 24px 14px; position: relative; border-bottom: 1px solid var(--line); max-height: 36dvh; overflow: auto; overflow-wrap: anywhere; }
 #d-size { position: absolute; top: 16px; right: 60px; }
 #drawer .d-tab svg.i { margin-right: 6px; vertical-align: -3px; }
-#drawer .d-tabs { overflow-x: auto; }
+#drawer .d-tabs { overflow: auto hidden; }
 #drawer .pill { max-width: 100%; overflow-wrap: anywhere; }
 #d-people { display: none; }
 @media (min-width: 980px) {
@@ -757,8 +760,8 @@ body.open .drawer { visibility: visible; opacity: 1; transform: none; }
 .pill.warn { color: var(--warn); border-color: var(--warn); } .pill.stop { color: var(--stop); border-color: var(--stop); } .pill.done { color: var(--done); border-color: var(--done); }
 .d-head .close { position: absolute; top: 16px; right: 18px; }
 .d-tabs { display: flex; gap: 2px; padding: 0 18px; border-bottom: 1px solid var(--line); }
-.d-tab { flex: none; white-space: nowrap; border: 0; background: none; padding: 11px 12px; cursor: pointer; color: var(--muted); font-size: .8125rem; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.d-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.d-tab { flex: none; white-space: nowrap; border: 0; background: none; padding: 11px 12px; cursor: pointer; color: var(--muted); font-size: .8125rem; font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.d-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 .d-body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
 .files { border-right: 1px solid var(--line); padding: 12px 8px; overflow-y: auto; background: var(--lane); }
 .files[hidden] { display: none; }
@@ -777,9 +780,9 @@ body.open .drawer { visibility: visible; opacity: 1; transform: none; }
 .chg-bar .sum b { color: var(--text); }
 .seg { margin-left: auto; display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 
-.seg button { border: 0; background: var(--sunken); padding: 4px 11px; font-size: .75rem; cursor: pointer; color: var(--muted); }
+.seg button { border: 0; background: var(--sunken); padding: 4px 11px; font-size: .75rem; font-weight: 600; cursor: pointer; color: var(--muted); }
 .seg button + button { border-left: 1px solid var(--line); }
-.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .changes {container-type:inline-size;min-width:0}
 .chg-bar {position:sticky;top:0;z-index:2;background:var(--panel);padding:10px 0;border-bottom:1px solid var(--line);font-size:.8125rem;color:var(--muted)}
 .verification-paths {margin:12px 0;color:var(--muted);line-height:1.6;overflow-wrap:anywhere}
@@ -913,7 +916,7 @@ button[aria-busy="true"]::before, .spin { content: ""; display: inline-block; fl
 @media (prefers-reduced-motion: reduce) { button[aria-busy="true"]::before, .spin { animation: none; } }
 /* ---- Conversation: each question a card asked, its answers below it, and the answer form ---- */
 .d-tab[hidden] { display: none; }
-#monitor-page:has(.insights-tabs) {scrollbar-gutter:stable}
+#monitor-page:has(.insights-tabs,.jobs-filter) {scrollbar-gutter:stable}
 .signal-viewport {position:relative;isolation:isolate;width:100%;height:64dvh;min-height:260px;overflow:hidden;border-radius:10px;
   background-color:var(--bg);background-image:radial-gradient(circle,color-mix(in srgb,var(--muted) 13%,transparent) 1px,transparent 1px),radial-gradient(ellipse at center,var(--accent-soft),transparent 74%);background-size:22px 22px,100% 100%}
 .signal-stage {position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
@@ -1194,7 +1197,7 @@ body.monitor-open .board-strip {display:none}
 /* A label for the row, not one of its tabs. */
 .settings-title {margin-right:14px;padding-right:14px;border-right:1px solid var(--line);font-weight:700;font-size:.6875rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .settings-tabs .d-tab {text-decoration:none}
-.d-tab[aria-current="page"] {color:var(--text);border-bottom-color:var(--accent);font-weight:600}
+.d-tab[aria-current="page"] {color:var(--text);border-bottom-color:var(--accent)}
 body.settings-open #monitor-page:not([hidden]) {padding:0;display:flex;flex-direction:column}
 
 body.settings-open .monitor-heading {display:none}
@@ -1297,9 +1300,7 @@ body.monitor-open .layout {grid-template-columns:minmax(0,1fr)}
 .owner {--o:var(--muted);display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;color:var(--o);background:color-mix(in srgb,var(--o) 14%,transparent)}
 .owner svg {width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .owner[data-owner="anthropic"] {--o:#d97757} .owner[data-owner="openai"] {--o:var(--t-task)} .owner[data-owner="google"] {--o:#4f8df9}
-.owners,.chips {display:inline-flex;gap:4px;flex-wrap:wrap}
-.owners {flex-wrap:nowrap}
-.owners .owner {width:20px;height:20px}
+.chips {display:inline-flex;gap:4px;flex-wrap:wrap}
 .chips .tag {white-space:nowrap;font-weight:600}
 .tag.warn {color:var(--warn);background:var(--warn-soft)} .tag.ask {color:var(--attn);background:var(--attn-soft)} .tag.stop {color:var(--stop);background:var(--stop-soft)}
 .share {display:inline-flex;align-items:center;gap:8px}

@@ -2066,7 +2066,7 @@ The example PR skills use `pr.created` and `pr.linked` with the original opening
 
 ### Inspect files on a card
 
-Open a card's **Files** tab. Each row is a file and each dot a use on one time axis: green in the prompt at launch, blue read, yellow changed, orange searched. Dashed lines mark where each run started. A red ring marks a read of a file the run had already read before changing anything, which is a sign of an unnecessary call. Choose a run to zoom in on it, and hover a dot for the time and member. Paths outside the repository are withheld. A read request shows an attempt to open a path. None proves the agent followed the guidance. Check **Changes** for the actual Git diff.
+Open a card's **Files** tab. Each row is a file and each dot a use: green in the prompt at launch, blue read, yellow changed, orange searched. **All runs** gives each run a column of equal width with its name and duration. Dots follow the time within that run. A red ring marks a read of a file the run had already read before changing anything, which is a sign of an unnecessary call. Choose a run to zoom in on it, and hover a dot for the time and member. Paths outside the repository are withheld. A read request shows an attempt to open a path. None proves the agent followed the guidance. Check **Changes** for the actual Git diff.
 
 Kugg saves a bounded activity log alongside each CLI log when the attempt ends. It records relative paths and timing without command text or file contents. Up to 2,048 observations fit within 500,000 bytes. Live, older, truncated or unavailable traces fall back to the recent activity on the run. Simple shell reads and searches are inferred. Opaque commands may touch more files. Missing observations cannot demonstrate zero activity.
 

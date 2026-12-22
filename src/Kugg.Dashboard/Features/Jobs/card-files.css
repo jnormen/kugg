@@ -11,25 +11,28 @@
 .cf .write { --point: var(--warn); }
 .cf .search { --point: var(--t-issue); }
 .cf-legend .again::before { background: none; box-shadow: inset 0 0 0 2px var(--stop); }
-.cf-trace { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px 12px; }
-.cf-row { display: grid; grid-template-columns: minmax(0, 30%) 1fr; gap: 16px; align-items: center; min-height: 24px; }
+.cf-trace { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px 12px 0; overflow-x: auto; }
+.cf-row { display: grid; grid-template-columns: minmax(0, 30%) 1fr; gap: 16px; align-items: center; width: max-content; min-width: 100%; min-height: 24px; }
 .cf-row + .cf-row { border-top: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
-.cf-path { font: 400 .75rem/1.4 var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.cf-row > span:first-child { align-self: stretch; padding-left: 14px; }
+.cf-path { padding-block: 3px; font: 400 .75rem/1.4 var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .cf-dir { color: var(--muted); }
 .cf-path { color: var(--text); }
-.cf-track { position: relative; height: 24px; }
+.cf-row > span:first-child { position: sticky; left: 0; z-index: 2; background: var(--panel); }
+.cf-track { position: relative; height: 24px; min-width: calc(var(--runs, 0) * 84px); }
 .cf-dot { position: absolute; top: 8px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--point); box-shadow: 0 0 0 1.5px var(--panel); }
+.cf-dot.write { z-index: 1; }
 .cf-dot.again { box-shadow: 0 0 0 1.5px var(--panel), 0 0 0 3.5px var(--stop); }
 .cf-axis { min-height: 34px; }
 .cf-axis .cf-track { height: 34px; }
 .cf-axis .cf-track > span { position: absolute; bottom: 0; transform: translateX(-50%); color: var(--muted); font-size: .6875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cf-axis .cf-track > span:first-child { transform: none; }
 .cf-axis .cf-track > span:last-of-type { transform: translateX(-100%); }
-.cf-mark { position: absolute; top: 0; height: 100%; border-left: 1px dashed var(--line-strong); }
-.cf-mark b { position: absolute; top: 0; left: 4px; font-size: .6875rem; font-weight: 500; font-style: normal; color: var(--muted); white-space: nowrap; }
-.cf-mark.end b { left: auto; right: 4px; }
+.cf-mark { position: absolute; top: 0; height: 100%; padding: 0 6px; border-left: 1px dashed var(--line-strong); font-size: .6875rem; font-style: normal; color: var(--muted); }
+.cf-mark :is(b, small) { display: block; overflow: hidden; font-size: inherit; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.cf-mark b { color: var(--text); }
 .cf > .btn { margin-top: 12px; }
 @media (max-width: 40rem) {
-  .cf-row { grid-template-columns: minmax(0, 38%) 1fr; gap: 10px; }
-  .cf-mark b, .cf-axis .cf-track > span:nth-child(2n) { display: none; }
+  .cf-row { grid-template-columns: 130px 1fr; gap: 10px; }
+  .cf-axis .cf-track > span:nth-child(2n) { display: none; }
 }
