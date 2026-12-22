@@ -1677,7 +1677,11 @@ function offerBoards() {
   if(!targets.hidden) chips(targets.querySelector('.composer-chips'),board,
     [...board.options].filter(o=>o.value).map(o=>({value:o.value,label:o.text})))
   else offerRepositories()
-  form.querySelector('[role=status]').textContent=DEMO_MODE?'The demo starts no jobs.':boards.length?'':shown.length?'No board here takes jobs from the dashboard. In Settings › Boards, select a column, check Dashboard under Triggers and publish.':'No board is selected. Make one in Settings › Boards.'
+  const note=DEMO_MODE?'The demo starts no jobs.':boards.length?'':shown.length?'No board here takes jobs from the dashboard. In Settings › Boards, select a column, check Dashboard under Triggers and publish.':'No board is selected. Make one in Settings › Boards.'
+  // The line also tells which file was refused. Replace only what was written here.
+  const status=form.querySelector('[role=status]')
+  if(note || status.textContent===form.dataset.boardNote) status.textContent=note
+  form.dataset.boardNote=note
 }
 
 // Toggle chips that fill a hidden field: pressing the chosen chip again clears it.

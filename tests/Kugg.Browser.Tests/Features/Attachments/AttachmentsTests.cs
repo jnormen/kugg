@@ -60,4 +60,25 @@ public sealed class AttachmentsTests(BrowserFixture browser)
             await page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"job-{width}.png") });
         Assert.Empty(Directory.EnumerateDirectories(Path.Combine(workspace.Home, "uploads")));
     }
+
+    [Fact]
+    public async Task NewJob_KeepsTheRefusalWhenTheBoardsChange()
+    {
+        // Arrange
+        await using var workspace = await WorkflowWorkspace.CreateAsync(alreadyLinked: true);
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-overview");
+        var sut = page.Locator("#composer [role=status]");
+        await Expect(page.Locator("#composer select[name=board] option")).Not.ToHaveCountAsync(0);
+        await page.Locator("#composer [data-file-input]").SetInputFilesAsync(
+            new Microsoft.Playwright.FilePayload { Name = "page.html", MimeType = "text/html", Buffer = "<b>no</b>"u8.ToArray() });
+        await Expect(sut).ToContainTextAsync("page.html cannot be attached");
+
+        // Act: the list of boards is drawn again, as when it arrives late or a board is added.
+        await page.EvaluateAsync("() => { delete document.getElementById('composer').dataset.boards; offerBoards() }");
+
+        // Assert
+        await Expect(sut).ToContainTextAsync("page.html cannot be attached");
+    }
 }

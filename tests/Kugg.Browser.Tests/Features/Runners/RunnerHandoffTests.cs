@@ -72,7 +72,7 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
         await Expect(list).Not.ToContainTextAsync("Capacity unknown");
         Assert.Equal(height, await personal.EvaluateAsync<int>("el => el.clientHeight"));
         await Expect(list.Locator(".rn-stats strong")).ToHaveTextAsync(["2", "1", "1", "0"]);
-        await Expect(page.Locator("#monitor-page .handbook-help")).ToHaveCountAsync(1);
+        await Expect(page.Locator("#monitor-page .handbook-help:visible")).ToHaveCountAsync(1);
         var help = page.Locator("#monitor-title .handbook-help");
         await Expect(help).ToHaveAttributeAsync("href", "/guide?scope=demo-workspace#understand-runners");
         var guide = await context.RunAndWaitForPageAsync(() => help.ClickAsync());
