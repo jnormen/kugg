@@ -7,6 +7,11 @@ description: Develop, diagnose and review Kugg itself, including the dashboard, 
 
 Follow the user's current request and the [repository contract](../../../AGENTS.md).
 
+Follow the [main-only workflow](../../../AGENTS.md#develop-kugg-directly-on-main)
+for all Kugg development and handoffs. Check the current branch before editing.
+Work directly on `main`. A push request always targets `origin/main`. Never
+create a side branch or open a pull request.
+
 - **Question or review only.** Inspect the relevant evidence and answer without editing.
 - **Plan only.** Deliver the plan and stop. Implement only when asked.
 - **Change.** Preserve existing work. Reuse the simplest solution that meets the

@@ -4,6 +4,15 @@ Use [develop-kugg](.agents/skills/develop-kugg/SKILL.md) for Kugg itself.
 Start planned work at the [current handoff](docs/spec-delad-server.html#nasta-session).
 Factory jobs follow the conventions, build and tests of the repository on the card.
 
+## Develop Kugg directly on main
+
+Work and commit on `main`, including for handoffs between computers. Never
+create a side branch or open a pull request for Kugg development. When the
+owner asks to push, push directly to `origin/main` with `git push origin main`.
+Follow the [pre-push checks](#standalone-build) and verify that the pushed
+commit is on `origin/main` so the owner can use `git pull --rebase` on the
+other computer. Never force-push.
+
 ## Verify the full request
 
 - Track each requested outcome and each promise you make as a separate, observable
