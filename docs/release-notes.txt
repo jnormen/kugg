@@ -1,0 +1,6 @@
+[new] A job being worked on shows a turning ring and a clock on its card, in Jobs and when it is open. The clock counts the time agents have worked, without the waiting.
+[new] If an agent goes silent or its runner loses contact, the ring stops and turns amber.
+[improved] The dashboard has a calmer look. Cards stand out from their columns, warnings share one amber and each page has one solid blue main button.
+[improved] A card that needs you has a pulsing amber frame again. Its button says Respond.
+[improved] The filters in Jobs and the dates for finished jobs fit on one row, and jobs that wait show how long agents have worked on them.
+[improved] Insights shows Delivery and Quality as two panels with larger numbers.

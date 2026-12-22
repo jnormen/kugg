@@ -56,7 +56,7 @@ selection, scroll position and unsaved work are preserved.
 
 ## Colors
 
-[theme.css](src/Kugg.Dashboard/Infrastructure/Web/theme.css) defines the dark palette for the dashboard and handbook. Use `--bg` for the workspace, `--panel` for persistent controls, `--card` for work and `--sunken` for inset content. Use `--text` and `--muted` for reading. Pair status colors with words and icons. Test text on actual tinted surfaces on desktop and mobile. Aim for at least 4.5 to 1 contrast for ordinary text.
+[theme.css](src/Kugg.Dashboard/Infrastructure/Web/theme.css) defines the dark palette for the dashboard and handbook. Use `--bg` for the workspace, `--panel` for persistent controls, `--card` for work and `--sunken` for inset content. Use `--text` and `--muted` for reading. Use `--raised` for grouped lists. Pair status colors with words and icons. Needs you and every warning share one amber, `--warn`. Work in progress is `--busy` blue. A color that a board sets in its YAML belongs to the board, so keep it. Test text on actual tinted surfaces on desktop and mobile. Aim for at least 4.5 to 1 contrast for ordinary text.
 
 ## Typography
 
@@ -73,9 +73,11 @@ Follow [dashboard.css](src/Kugg.Dashboard/Infrastructure/Web/dashboard.css). Use
 
 - Use the menu silhouettes for Jobs (checklist) and Boards (three columns). Reserve the briefcase for individual jobs. Use filled folders for workspaces and outlined folders for file groups.
 - Share action SVGs from [dashboard-icons.js](src/Kugg.Dashboard/Infrastructure/Web/dashboard-icons.js) across the dashboard and guide. Use the control’s text color, including for destructive actions. Keep gradients out of button icons. Use a right arrow for forward navigation and a diagonal arrow for links that open a new tab.
-- Every ordinary button is `.btn` with an icon and a label. Shape, border and size are always the same. Only colour and icon differ: `primary` does what the person came for, `danger` deletes or stops, and no tone means everything else. Tabs, filters and icon-only controls keep their own form.
+- Every ordinary button is `.btn` with an icon and a label. Shape, border and size are always the same. Only colour and icon differ: `primary` does what the person came for, `danger` deletes or stops, and no tone means everything else. A page has one solid blue button, `--solid`, for its main action. The same action in a row, on a card or in a dialog stays tonal. Tabs, filters and icon-only controls keep their own form.
 - End a dialog with **Cancel** and then the action, side by side to the right. The action names what happens (**Delete column**), never Yes or OK. Use `confirmAction` with `run`: the dialog stays open, locks both buttons and shows a spinner or the error. Lock any other button with `once`.
 - When something cannot be deleted, say why, list what points at it and offer a button to each place.
+- Show a job being worked on with `workStrip`: a turning ring, **Working** and the time agents have worked, without the waiting. Use it wherever a job in progress appears. The ring stands still in amber when the agent is silent. Draw clocks empty and let `tick` fill them, so a moving clock never redraws the page.
+- Motion means that something happens now or waits for the person: the ring, the line across a working card and the breathing amber frame of a card that needs an answer. Nothing else moves by itself.
 - Use the existing button, icon, confirmation, help and status patterns. Reuse the same action handlers from Jobs and Boards.
 - Opening a job on the board focuses the card. Opening a conversation from Jobs should restore focus in the filtered list on return.
 - Keep deletion or disconnection in the resource's management view. Explain the effect, support cancellation and preserve external resources. See [AGENTS.md](AGENTS.md).

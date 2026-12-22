@@ -35,7 +35,7 @@ public sealed class BoardActionsTests(BrowserFixture browser)
         await Expect(menu.Locator("#actions-title")).ToContainTextAsync("#001");
         await Expect(menu.Locator("input")).ToHaveValueAsync("");
         await BrowserLayout.CheckAsync(page, "right-click menu");
-        await menu.GetByText("Read question and respond").ClickAsync();
+        await menu.GetByText("Respond").ClickAsync();
         await Expect(page.Locator("#d-title")).ToHaveTextAsync("Present factory progress clearly");
         await Expect(page.Locator("[data-tab=conversation]")).ToHaveAttributeAsync("aria-selected", "true");
         await page.Locator("#drawer [data-close]").ClickAsync();

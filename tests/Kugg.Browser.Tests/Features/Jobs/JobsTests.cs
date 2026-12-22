@@ -251,7 +251,7 @@ public sealed class JobsTests(BrowserFixture browser)
         await Expect(filter).ToHaveAttributeAsync("aria-pressed", "true");
         await Expect(respond).ToBeFocusedAsync();
         var review = page.Locator(".job-row [data-review][data-job='008-acceptance-coverage']");
-        await Expect(page.Locator(".job-row:has([data-job='008-acceptance-coverage']) .jr-time > span")).ToHaveCountAsync(1);
+        await Expect(page.Locator(".job-row:has([data-job='008-acceptance-coverage']) .jr-time > span")).ToHaveTextAsync([new Regex("^started .* ago$"), new Regex(@"^worked \d")]);
         await review.ClickAsync();
         await Expect(page.Locator("#review")).ToBeVisibleAsync();
         await Expect(page.Locator("#rv-foot")).ToContainTextAsync("This example is read-only");
@@ -410,6 +410,101 @@ public sealed class JobsTests(BrowserFixture browser)
         var sut = page.Locator(".job-row");
         await Expect(sut.Locator(".jr-place")).ToHaveCountAsync(await sut.CountAsync());
         await Expect(sut.Filter(new() { Has = page.Locator("[data-job='500-second']") }).Locator(".jr-place")).ToContainTextAsync("Second board");
+    }
+
+    [Theory]
+    [InlineData(1440)]
+    [InlineData(390)]
+    [Trait("Category", "Smoke")]
+    public async Task WorkingJob_ShowsARunningClock_When_ItsAgentsWork(int width)
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync(width);
+        var page = await OpenJobsAsync(context);
+        var id = await page.EvaluateAsync<string>("""
+            () => {
+              const {job} = data.repos.flatMap(repo => repo.jobs).find(entry => entry.job.stage === 'build' && entry.live)
+              const at = minutes => new Date(Date.now() - minutes * 60000).toISOString()
+              const [first, last] = [job.steps[0], job.steps.find(step => step.status === 'running')]
+              // Two minutes of work, a pause of 57 minutes that must not count, and one minute so far.
+              job.created = at(60)
+              job.steps = [{...first, status: 'done', started: at(60), ended: at(58)}, {...last, started: at(1), lastEventAt: at(0)}]
+              render()
+              return job.id
+            }
+            """);
+        var clock = new Regex(@"^Working3m \d\ds$");
+
+        // Act
+        var sut = page.Locator($".job-row:has([data-job='{id}']) .wk");
+        await Expect(sut).ToHaveTextAsync(clock);
+        var before = await sut.TextContentAsync();
+
+        // Assert
+        await Expect(sut).Not.ToHaveTextAsync(before!);
+        await page.EvaluateAsync("location.hash = '#view-boards'");
+        var card = page.Locator($"#board .card[data-job='{id}']");
+        await Expect(card.Locator(".wk")).ToHaveTextAsync(clock);
+        await Expect(card.Locator(".c-people [data-since]")).ToHaveCountAsync(0);
+        await card.Locator(".open-btn").ClickAsync();
+        await Expect(page.Locator("#d-meta .wk")).ToHaveTextAsync(clock);
+    }
+
+    [Fact]
+    public async Task WorkingJob_StopsItsRing_When_TheAgentGoesSilent()
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync();
+        var page = await OpenJobsAsync(context);
+        var ring = page.Locator(".job-row .wk-ring").First;
+        await Expect(ring).ToHaveCSSAsync("animation-name", "work-spin");
+
+        // Act
+        var id = await page.EvaluateAsync<string>("""
+            () => {
+              clearTimeout(pollTimer)
+              const {job} = data.repos.flatMap(repo => repo.jobs).find(entry => entry.job.stage === 'build' && entry.live)
+              const step = job.steps.find(step => step.status === 'running')
+              step.started = step.lastEventAt = new Date(Date.now() - 10 * 60000).toISOString()
+              render()
+              return job.id
+            }
+            """);
+
+        // Assert
+        var row = page.Locator($".job-row:has([data-job='{id}'])");
+        var sut = row.Locator(".wk.silent .wk-ring");
+        await Expect(sut).ToHaveCSSAsync("animation-name", "none");
+        await Expect(sut).ToHaveCSSAsync("border-top-color", "rgb(240, 179, 74)");
+        await Expect(row.Locator(".jr-now")).ToContainTextAsync("no output for");
+    }
+
+    [Theory]
+    [InlineData(1440)]
+    [InlineData(390)]
+    public async Task WorkingJob_KeepsItsRunnerBelowTheClock_When_ARunnerHasIt(int width)
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync(width);
+        var page = await OpenJobsAsync(context);
+
+        // Act
+        await page.EvaluateAsync("""
+            () => {
+              clearTimeout(pollTimer)
+              const {job} = data.repos.flatMap(repo => repo.jobs).find(entry => entry.job.stage === 'build' && entry.live)
+              data.runners = true
+              job.assignment = {leaseId: 'lease', runnerName: 'Office machine with a long name', lastContact: new Date().toISOString()}
+              render()
+            }
+            """);
+
+        // Assert
+        var sut = page.Locator(".jr-side:has(.runner-detail)");
+        var clock = (await sut.Locator(".wk").BoundingBoxAsync())!;
+        var runner = (await sut.Locator(".runner-detail").BoundingBoxAsync())!;
+        Assert.True(runner.Y >= clock.Y + clock.Height, "The runner should sit below the clock.");
+        await BrowserLayout.CheckAsync(page, "a working job with its runner");
     }
 
     [Theory]

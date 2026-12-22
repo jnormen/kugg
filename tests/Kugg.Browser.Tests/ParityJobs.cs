@@ -55,7 +55,7 @@ internal sealed partial class ParityChecks
         (() => {
           const row = document.querySelector('.monitor-open-job[data-job={{{JsonSerializer.Serialize(Text(running, "id"))}}}]')?.closest('.job-row'), line = row?.querySelector('.jr-now')
           if (!line) return null
-          return {title:line.title, text:line.textContent, card:!!row.querySelector('.c-now'), light:!!row.querySelector('.run-light'), group:row.closest('.job-group').querySelector('.job-group-head').textContent}
+          return {title:line.title, text:line.textContent, card:!!row.querySelector('.c-now'), light:!!row.querySelector('.wk'), group:row.closest('.job-group').querySelector('.job-group-head').textContent}
         })()
         """, "the running job row");
         Assert.Matches(@"^Running \d+$", Text(status, "group"));
@@ -67,7 +67,7 @@ internal sealed partial class ParityChecks
             return [{{{JsonSerializer.Serialize(ids)}}}[i], {running:r.classList.contains('running'), group:r.closest('.job-group').querySelector('.job-group-head').firstChild.nextSibling.textContent.trim(),
               // The rise-in after a filter change plays once: it is not a pulse.
               animation:getComputedStyle(r).animationName.replace('row-in', 'none') + ' ' + getComputedStyle(r, '::after').animationName,
-              now:line?.textContent || '', title:line?.title || '', light:!!r.querySelector('.run-light')}] }))
+              now:line?.textContent || '', title:line?.title || '', light:!!r.querySelector('.wk')}] }))
         })()
         """;
         var quiet = await ReadWhenAsync(Still(["002-update-package-versions", "008-acceptance-coverage", "001-dashboard-status"]), "the rows of jobs that wait or are not live");
@@ -96,7 +96,7 @@ internal sealed partial class ParityChecks
         Assert.Contains(" · active ", Text(status, "title"));
         Assert.DoesNotContain(model, Text(status, "text"));
         Assert.DoesNotMatch("active .* ago", Text(status, "text"));
-        Assert.False(Flag(status, "light"));
+        Assert.True(Flag(status, "light"));
         await page.EvaluateAsync($$$"""
         (() => {
           const building = data.repos.flatMap(r => r.jobs).find(e => e.job.id === {{{JsonSerializer.Serialize(Text(running, "id"))}}}).job

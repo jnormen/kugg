@@ -123,13 +123,13 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         const styleOf = el => page.getComputedStyle(el)
         """);
         await CheckAsync("cancelledCard.querySelector('.c-end').textContent.includes('cancelled')", true, "missing step name keeps the cancellation label");
-        const string orange = "rgb(255, 106, 16)", red = "rgb(255, 144, 144)", sage = "rgb(142, 185, 163)";
+        const string amber = "rgb(240, 179, 74)", red = "rgb(255, 144, 144)", sage = "rgb(142, 185, 163)";
         const string lane = "doc.querySelector('.lane.emphasis.attention')";
-        await CheckAsync($"page.getComputedStyle({lane}.querySelector('h2')).color", orange, "Needs you heading");
-        await CheckAsync($"page.getComputedStyle({lane}.querySelector('.count')).backgroundColor", orange, "attention count");
-        await CheckAsync("styleOf(doc.querySelector('.card.asks .c-state')).color", "rgb(255, 190, 11)", "question uses the original warning colour");
-        await CheckAsync("styleOf(doc.querySelector('.card.asks .person-mark')).backgroundColor",
-            "rgb(35, 36, 39)", "initials stay neutral");
+        await CheckAsync($"page.getComputedStyle({lane}.querySelector('h2')).color", amber, "Needs you heading");
+        await CheckAsync($"page.getComputedStyle({lane}.querySelector('.count')).color", amber, "attention count");
+        await CheckAsync("styleOf(doc.querySelector('.card.asks .c-state')).color", amber, "question uses the one warning colour");
+        await CheckAsync("styleOf(doc.querySelector('.card.asks .person-mark')).backgroundColor === styleOf(doc.querySelector('.card:not(.asks) .person-mark')).backgroundColor",
+            true, "initials stay neutral on a card that asks");
         await CheckAsync("styleOf(rejectedCard.querySelector('.c-state')).color", red, "rejected status");
         await CheckAsync("styleOf(rejectedCard).backgroundColor !== styleOf(cancelledCard).backgroundColor", true, "rejection has a distinct fill");
         await CheckAsync("styleOf(cancelledCard.querySelector('.c-state')).color === styleOf(cancelledCard.querySelector('.c-id')).color", true, "cancellation stays neutral");

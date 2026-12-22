@@ -99,36 +99,37 @@ internal sealed partial class ParityChecks
         var board = await ReadWhenAsync("""
         (() => {
           const cards = [...document.querySelectorAll('#board .card')], word = c => c.querySelector('.c-state').textContent.trim()
-          const running = cards.find(c => word(c) === 'running' && c.classList.contains('t-story')), waits = cards.find(c => ['needs you', 'asks you', 'read the spec'].includes(word(c)))
+          const running = cards.find(c => word(c) === 'running' && c.querySelector('.wk:not(.silent)')), waits = cards.find(c => ['needs you', 'asks you', 'read the spec'].includes(word(c)))
           const others = cards.filter(c => !['running', 'judging', 'needs you'].includes(word(c)))
           if (!running || !waits) return null
-          const light = running.querySelector('.c-type .run-light'), probe = document.createElement('i')
-          probe.style.color = 'var(--t-story)'; running.append(probe); const story = getComputedStyle(probe).color; probe.remove()
-          return {light: light ? getComputedStyle(light, '::before').animationName : 'no light', typed: !!light && getComputedStyle(light).backgroundColor === story,
-            topEdge: light && light.offsetTop < 30 && light.offsetHeight > 0 && light.offsetHeight <= 5 && light.offsetWidth >= 22 && light.offsetWidth < running.clientWidth / 3,
+          const type = running.querySelector('.c-type .type-bar'), work = running.querySelector('.wk'), bar = running.querySelector('.wk-bar'), probe = document.createElement('i')
+          probe.style.color = 'var(--' + [...running.classList].find(c => c.startsWith('t-')) + ')'; running.append(probe); const typeColour = getComputedStyle(probe).color; probe.remove()
+          return {ring: work ? getComputedStyle(work.querySelector('.wk-ring')).animationName : 'no ring', bar: bar ? getComputedStyle(bar, '::after').animationName : 'no bar',
+            work: work?.textContent.trim() || '', typed: getComputedStyle(type).backgroundColor === typeColour,
             dot: getComputedStyle(running.querySelector('.c-state i')).animationName,
             waitDot: getComputedStyle(waits.querySelector('.c-state svg')).animationName,
-            waits: getComputedStyle(waits, '::after').animationName, waitsLight: !!waits.querySelector('.run-light'),
-            stray: others.filter(c => c.querySelector('.run-light') || getComputedStyle(c, '::after').animationName !== 'none' ||
+            waits: getComputedStyle(waits, '::after').animationName, waitsWork: !!waits.querySelector('.wk, .wk-bar'),
+            stray: others.filter(c => c.querySelector('.wk, .wk-bar') || getComputedStyle(c, '::after').animationName !== 'none' ||
               getComputedStyle(c.querySelector('.c-state > :first-child')).animationName !== 'none').map(c => c.dataset.job)}
         })()
         """, "a running and a waiting card on the board");
-        Assert.Equal(reduced ? "none" : "card-sweep", Text(board, "light"));
+        Assert.Equal(reduced ? "none" : "work-spin", Text(board, "ring"));
+        Assert.Equal(reduced ? "none" : "work-slide", Text(board, "bar"));
+        Assert.Matches(@"^Working(\d+h )?\d+m \d\ds$", Text(board, "work"));
         Assert.True(Flag(board, "typed"));
-        Assert.True(Flag(board, "topEdge"));
         Assert.Equal("none", Text(board, "dot"));
         Assert.Equal("none", Text(board, "waitDot"));
-        Assert.Equal("none", Text(board, "waits"));
-        Assert.False(Flag(board, "waitsLight"));
+        Assert.Equal(reduced ? "none" : "needs-breathe", Text(board, "waits"));
+        Assert.False(Flag(board, "waitsWork"));
         Assert.Empty(Strings(board.GetProperty("stray")));
         var continuity = await page.EvaluateAsync<JsonElement>("""
         (() => {
-          const card=document.querySelector('#board article:has(.run-light)'),layer=card.querySelector('.run-light'),lane=card.parentElement
-          const animation=()=>layer.getAnimations({subtree:true}).find(a=>a.animationName==='card-sweep')
+          const card=document.querySelector('#board article:has(.wk:not(.silent))'),layer=card.querySelector('.wk-ring'),lane=card.parentElement
+          const animation=()=>layer.getAnimations({subtree:true}).find(a=>a.animationName==='work-spin')
           const original=animation(),started=original?.startTime
           const entries=visible(),current=entries.find(e=>e.repo.id===card.dataset.repo && e.job.id===card.dataset.job)
           const other=entries.find(e=>e.job!==current.job && document.querySelector('#board [data-job="'+e.job.id+'"]'))
-          const stable=()=>card.isConnected && card.parentElement===lane && card.querySelector('.run-light')===layer && animation()===original && original?.startTime===started
+          const stable=()=>card.isConnected && card.parentElement===lane && card.querySelector('.wk-ring')===layer && animation()===original && original?.startTime===started
           const a=current.job.title,b=other.job.title
           try {
             other.job.title+=' other change';render()
@@ -138,7 +139,7 @@ internal sealed partial class ParityChecks
           } finally {current.job.title=a;other.job.title=b;render()}
         })()
         """);
-        Assert.True(continuity.GetBoolean(), "polling preserves the top line and animation clock");
+        Assert.True(continuity.GetBoolean(), "polling preserves the ring and its animation clock");
         await page.EvaluateAsync("""
             const contractCard = visible().find(e => e.job.stage === 'build').job
             contractCard.title = 'Commerce.ReturnNotification /api/returnnotifications/{orderNumber} ' + 'ReturnNotificationDtoListEnvelope'.repeat(5)
@@ -187,7 +188,7 @@ internal sealed partial class ParityChecks
           if (!card || !now.includes('waits for a runner')) return null
           return {
             state: card.querySelector('.c-state')?.textContent.trim(),
-            light: !!card.querySelector('.run-light'),
+            light: !!card.querySelector('.wk, .wk-bar'),
             dot: getComputedStyle(card.querySelector('.c-state i')).animationName,
             now
           }

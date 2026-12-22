@@ -156,7 +156,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await Expect(page.Locator("[data-row='demo-workspace/ux-factory'] .lane[aria-label='Done']")).ToHaveCountAsync(0);
         var finalBackground = await rejected.EvaluateAsync<string>("el => getComputedStyle(el).backgroundColor");
         Assert.DoesNotContain(finalBackground, colours);
-        await Expect(rejected.Locator(".lane-head .ico")).ToHaveCSSAsync("color", "rgb(255, 79, 79)");
+        await Expect(rejected.Locator(".lane-head .ico")).ToHaveCSSAsync("color", "rgb(242, 105, 107)");
         foreach (var column in await done.AllAsync())
         {
             await Expect(column).ToHaveCSSAsync("--tint", "#000000");

@@ -247,6 +247,19 @@ function stopLine(job, repo, state) {
   return verb && step ? `<div class="c-stopped">${svgLine('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M10 9v6M14 9v6')}<span>${verb} in ${esc(step)}</span></div>` : ''
 }
 
+// Shown wherever a job is worked on: a turning ring and the time agents have spent, without the waiting.
+// The ring stops and turns amber when the agent has gone silent or its runner is out of contact.
+const isWorking = (job, live) => live && cardStatus(job, live)[0] === 'running'
+const isSilent = (job, repo, live) => contactLost(job) || !!nowState(job, repo, live)?.hung
+function workStrip({job, repo, live}) {
+  if (!isWorking(job, live)) return ''
+  const starts = (job.steps || []).filter(s => s.status === 'running').map(s => ms(s.started)).filter(Number.isFinite)
+  // Runs that ended count up to the start of the running ones; from there tick() adds the time since.
+  const from = starts.length ? Math.min(...starts) : null, done = occupiedMillis([{job, live}], ms(job.created), from ?? now())
+  const time = from !== null ? `<time data-worked="${done || 0}" data-from="${new Date(from).toISOString()}"></time>` : done ? `<time>${stopwatch(done)}</time>` : ''
+  return `<div class="wk${isSilent(job, repo, live) ? ' silent' : ''}" title="Time agents have worked on this job, without waiting"><span class="wk-ring" aria-hidden="true"></span>Working${time}</div>`
+}
+
 // Each card shows its current work and the owner's action.
 function card({ job, repo, live, files }, column) {
   const [state, tone] = cardStatus(job, live), finished = tone === 'done' || tone === 'quiet', dim = !boardLit(job, repo), lit = boardLitOnly(job, repo)
@@ -259,10 +272,10 @@ function card({ job, repo, live, files }, column) {
   const cardTone = state === 'rejected' ? 'rejected' : waitingCli ? 'unclaimed' : tone
   const step = job.workflow?.stepName || (job.stage === 'rejected' ? state : job.stage)
   const progress = finished || waitingCli ? '' : columnProgress(job, repo, live, column), stopped = progress || column?.compact ? '' : stopLine(job, repo, state)
-  const runs = tone === 'run' && live && !waitingForRunner(job) && !prIsWaiting(job), asks = state === 'needs you'
-  return `<article class="card tone-${cardTone} t-${esc(job.type || 'none')}${asks ? ' asks' : ''}${dim ? ' dim' : lit ? ' lit' : ''}" data-repo="${esc(repo.id)}" data-job="${esc(job.id)}" style="view-transition-name:${transitionName(repo, job)}">
+  const work = workStrip({job, repo, live}), asks = state === 'needs you'
+  return `<article class="card tone-${cardTone} t-${esc(job.type || 'none')}${asks ? ' asks' : ''}${work ? ' working' : ''}${dim ? ' dim' : lit ? ' lit' : ''}" data-repo="${esc(repo.id)}" data-job="${esc(job.id)}" style="view-transition-name:${transitionName(repo, job)}">
     <button type="button" class="c-actions" aria-label="Actions for ${esc(job.title)}" aria-haspopup="dialog" aria-controls="card-actions" title="Actions">${actionIcon('more')}</button>
-    <div class="c-head"><span class="c-type"><span class="type-bar${runs ? ' run-light' : ''}" aria-hidden="true"></span>${esc(typeName(job.type))}</span><span class="c-id"${
+    <div class="c-head"><span class="c-type"><span class="type-bar" aria-hidden="true"></span>${esc(typeName(job.type))}</span><span class="c-id"${
       job.reference ? ` title="Reference: ${esc(job.reference)}"` : ''}>#${esc(job.id.split('-')[0])}${job.reference ? ' · ' + esc(referenceLabel(job.reference)) : ''}</span><span class="c-state">${asks ? icon('human') : cardTone === 'rejected' ? icon('stopped') : tone === 'done' ? icon('done') : '<i></i>'}${state}</span></div>
     <div class="c-title ${job.stage === 'rejected' ? 'struck' : ''}">${cardSource(job)}<button class="open-btn" aria-label="Open ${esc(job.id)}: ${esc(job.title)}">${esc(job.title)}</button></div>
     ${stopped}
@@ -270,12 +283,14 @@ function card({ job, repo, live, files }, column) {
     ${progress}
     ${finished ? '' : waitingCli ? '<p class="c-now">Paste the command into your agent CLI to start.</p>' : nowLine(job, repo, live)}
     ${action}
+    ${work}
     <div class="c-end">
       ${conversationButton(job, files)}
       ${cost ? `<span class="cost">${esc(cost)}</span>` : ''}${agentOf(job)}
       ${asks || stopped ? '' : `<span class="c-step" title="${esc(step)}">${esc(step)}</span>`}
-      <span class="c-people">${cardAge(job)}${peopleButton(job)}</span>${stop}
+      <span class="c-people">${work ? '' : cardAge(job)}${peopleButton(job)}</span>${stop}
     </div>
+    ${work ? `<span class="wk-bar${isSilent(job, repo, live) ? ' silent' : ''}" aria-hidden="true"></span>` : ''}
   </article>`
 }
 

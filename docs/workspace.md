@@ -409,7 +409,7 @@ A waiting card sends a one-way pulse through its column to its step or decision.
 | --- | --- | --- |
 | Waiting for CLI · yellow | A new card needs a CLI to claim it. | Open the card and copy the takeover command. |
 | Waiting for runner or PR · violet | A runner has yet to claim the step, or a pull request is pending. | Check **Runners** or the linked PR. |
-| Needs you · orange | The board is waiting for an answer or approval. | Open the card to respond. |
+| Needs you · amber | The board is waiting for an answer or approval. | Open the card to respond. |
 | No contact · lime dotted line | The runner has not checked in for 30 seconds or its lease has expired. | Check the lease in the card. Only the server can release the assignment. A new check-in restores the active colour. |
 | Stopped or interrupted · grey | Work has paused. | Check the last result before [resuming](#continue-on-another-computer). |
 | Failed · red ring | A step failed. | Check the report before retrying. |
@@ -1330,7 +1330,7 @@ Open dashboards receive a SignalR notification when the layout changes and load 
 
 Opening a card brings up a centred dialog. Expand it for more space. On phones it fills the screen. Cards normally open on **Details**, which shows the card fields or the original request when available. Cards awaiting an answer and failed cards open on **Conversation**.
 
-Select the speech bubble on the left to go straight to **Conversation**. The number counts questions, including the open one. A question and its response count once. The runner keeps questions in the job folder as `question-<visit>.md`. Select **Read question and respond** to see the question, earlier answers and the answer form.
+Select the speech bubble on the left to go straight to **Conversation**. The number counts questions, including the open one. A question and its response count once. The runner keeps questions in the job folder as `question-<visit>.md`. Select **Respond** to see the question, earlier answers and the answer form.
 
 A card waiting for your answer names the step that asked, for example **Asked in Build & test**. The open card shows it under **On this card → Step**. The time on the right of the board card measures elapsed time since the card was created.
 
@@ -1970,7 +1970,7 @@ The expert's skill supplies its role. The shared `workflow/consult` skill suppli
 If you ask the same agent on every card of a kind, add it to the board as a step.
 
 
-Open **Read question and respond** and select **Send answer**, or answer through `/factory` (`answer_card`). Select **Request changes** when the route allows it. **Resume** retries a failed or interrupted run. A paused question remains paused. Each active step is leased to a worker. Open the card to see its current state, reports and available actions.
+Choose **Respond** and then **Send answer**, or answer through `/factory` (`answer_card`). Select **Request changes** when the route allows it. **Resume** retries a failed or interrupted run. A paused question remains paused. Each active step is leased to a worker. Open the card to see its current state, reports and available actions.
 
 ## How the Dark Factory board is configured
 
@@ -1980,7 +1980,7 @@ The Dark Factory board comes from the template shipped in the CLI. It is an exam
 intake → spec → build → gate → [mutation for elevated risk] → acceptance → review → docs → pr → approve → merge → merged
 ```
 
-In the demo, #006 is running **Merge** in **Deliver**. Card #001 is waiting in **Needs you**. Choose **Read question and respond** or select the speech bubble to open its question.
+In the demo, #006 is running **Merge** in **Deliver**. Card #001 is waiting in **Needs you**. Choose **Respond** or select the speech bubble to open its question.
 
 Hover over the icon before a card title to see where the job started. The board icon means **Dashboard**. A CLI icon identifies the client reported at creation, even after another agent takes over. A robot means the CLI/MCP request did not identify a client. Select the initials for the people involved.
 

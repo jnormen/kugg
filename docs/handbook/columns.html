@@ -20,7 +20,8 @@
 <details><summary>Read the board and its status icons</summary>
 <p>To change a column’s icon, colours or empty message, choose that column in the board editor and expand <strong>Appearance</strong>. Triggers and column instructions stay visible for columns with steps.</p>
 <p>Hover over the icon before the title to see how the card started. The board means <strong>Dashboard</strong>. Claude Code, Codex and GitHub Copilot have their own icons. The robot means the CLI/MCP client is unknown. The icon stays the same when someone takes over.</p>
-<p>The type bar moves during work. Step counts include only enabled steps. Hover over a step for its name and status. <strong>Members</strong> shows who works on this step. Open <strong>Reports</strong> for earlier visits. A green check means done and a red cross means rejected.</p>
+<p>A card being worked on is blue with a moving line across its top. <strong>Working</strong> shows a turning ring and how long agents have worked on the job, without the waiting. The same clock is in <strong>Jobs</strong> and on the open job. If the agent goes silent or its runner loses contact, the ring stops and turns amber. An amber frame that pulses means the card needs you. With reduced motion, nothing moves but the clock still counts.</p>
+<p>Step counts include only enabled steps. Hover over a step for its name and status. <strong>Members</strong> shows who works on this step. Open <strong>Reports</strong> for earlier visits. A green check means done and a red cross means rejected.</p>
 <p>For <strong>waiting for CLI</strong>, paste the copied command into your agent CLI to start the card.</p>
 <p>In the demo, #006 is running in Deliver and #001 is waiting in Needs you. If #006 needs you, it moves there and names the step that asked. On a custom board, the column holding <code>needs-human</code> collects the questions.</p>
 <a href="/guide/screenshots/board.png"><img alt="Card #006 running in Deliver and #001 waiting for an answer in Needs you" src="/guide/screenshots/board.png"></a>
@@ -28,7 +29,7 @@
 <details><summary>How do I answer a question?</summary>
 <p>The card names the step that asked, for example <strong>Asked in Build &amp; test</strong>. The open card shows it under <strong>On this card → Step</strong>. The time beside the initials runs from when the card started.</p>
 <p>Select the speech bubble to open <strong>Conversation</strong>. Its number counts questions, including answered ones. Select the initials to see who started the card, took over or answered in <strong>Timeline</strong>. An action without a recorded name appears as <strong>Unknown</strong>.</p>
-<p>Choose <strong>Read question and respond</strong>. In <strong>Conversation</strong>, read the question and enter your answer. You can ask an expert for advice before choosing <strong>Send answer</strong>.</p>
+<p>Choose <strong>Respond</strong>. In <strong>Conversation</strong>, read the question and enter your answer. You can ask an expert for advice before choosing <strong>Send answer</strong>.</p>
 <a href="/guide/screenshots/respond.png"><img alt="Conversation on #009 with the question, expert advice controls and answer field" src="/guide/screenshots/respond.png"></a>
 </details>
 <h2>Add a Review column</h2>

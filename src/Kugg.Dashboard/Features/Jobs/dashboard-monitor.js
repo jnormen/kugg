@@ -657,9 +657,9 @@ function jobsPage(jobs,archive) {
   const recent=finished.filter(r=>!older.has(r))
   for(const row of recent.slice(finishedLimit)) older.add(row)
   const shown=rows.filter(row=>jobsShown.has(jobKind(row.status))&&!older.has(row))
-  if(!loaded) return '<div class="jobs-head"><h2>Recent jobs</h2></div>'+loadingRows()
+  if(!loaded) return '<div class="jobs-head"><h2 class="sr">Recent jobs</h2></div>'+loadingRows()
   if(!rows.length&&!archive.length) return '<p class="lane-empty jobs-empty">No jobs yet. Choose New job to start one.</p>'
-  const head='<div class="jobs-head"><h2>'+(showArchived?'Archived jobs':'Recent jobs')+'</h2>'+filterChips('jobs',jobsShown,key=>of(key).length,'Jobs to show',archive.length)+'</div>'
+  const head='<div class="jobs-head"><h2 class="sr">'+(showArchived?'Archived jobs':'Recent jobs')+'</h2>'+filterChips('jobs',jobsShown,key=>of(key).length,'Jobs to show',archive.length)+(showArchived?'':windowPicker)+'</div>'
   if(showArchived) {
     const old=archive.map(entry=>({entry,status:cardStatus(entry.job,entry.live)})).sort((a,b)=>created(b)-created(a))
     return head+(old.length?jobGroup('','archived',old.slice(0,finishedLimit))
@@ -667,7 +667,7 @@ function jobsPage(jobs,archive) {
       +(old.length>finishedLimit?'<button type="button" class="btn monitor-more">Show older jobs</button>':'')
   }
   return head
-    +windowPicker+(shown.length?JOB_GROUPS.map(([key,title,kinds])=>{
+    +(shown.length?JOB_GROUPS.map(([key,title,kinds])=>{
       const group=shown.filter(row=>kinds.includes(jobKind(row.status)))
       return group.length?jobGroup(title,key,group,'h3',key==='finished'?recent.length:group.length):''
     }).join('')
@@ -717,10 +717,11 @@ function jobRow({entry,status:[state,tone]},index,group,several) {
   const attention=dailyView() && inInbox(entry) && attentionAt(job)
   const at=attention||job.ended||job.created, exact=new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
   const duration=job.ended?'<span title="Time from start to finish">took '+span(Date.parse(job.ended)-Date.parse(job.created))+'</span>':''
+  const work=workStrip(entry), worked=!work && !job.ended && activeMillis(entry)
   const verb=attention?(asking?'asked ':'updated '):job.ended?'':'started '
   const times='<div class="jr-time"><span class="jr-when" title="'+(attention?(asking?'Asked ':'Updated '):job.ended?'Finished ':'Started ')+esc(exact)+'">'+verb+since(at)+' ago</span>'
-    +duration+'</div>'
-  const current=finished?null:nowState(job,repo,live), running=!!current?.last && live
+    +duration+(worked?'<span class="jr-worked" title="Time agents have worked on this job, without waiting">worked '+span(worked)+'</span>':'')+'</div>'
+  const current=finished?null:nowState(job,repo,live)
   // The heading or the line about the agent already says it for most rows. Name the state when neither does.
   const label=state[0].toUpperCase()+state.slice(1), named=label===group || group==='Finished' && state==='done'
   const chip=named || state==='stopped' && current?'':'<span class="job-chip c-state tone-'+tone+'"><i aria-hidden="true"></i>'+esc(label)+'</span>'
@@ -728,11 +729,11 @@ function jobRow({entry,status:[state,tone]},index,group,several) {
   const action = jobAction(entry,tone) || Evaluations.button(entry)
   const why=dailyView() && inInbox(entry) && (contactLost(job)||current?.hung) ? '<span class="jr-issue">'+esc(nextAction(entry))+'</span>' : ''
   const place=several?'<span class="jr-place">'+esc(cardPlace(repo,job))+'</span>':''
-  return '<li class="job-row tone-'+tone+(job.stage==='rejected'?' struck':'')+(running?' running':'')+'" style="--i:'+Math.min(index,8)+';--tc:'+(Object.hasOwn(TYPES,job.type)?'var(--t-'+job.type+')':'var(--muted)')+'">'
+  return '<li class="job-row tone-'+tone+(job.stage==='rejected'?' struck':'')+(work?' running':'')+(work && isSilent(job,repo,live)?' silent':'')+'" style="--i:'+Math.min(index,8)+';--tc:'+(Object.hasOwn(TYPES,job.type)?'var(--t-'+job.type+')':'var(--muted)')+'">'
     +'<span class="jr-type" role="img" aria-label="'+esc(typeName(job.type))+'" title="'+esc(typeName(job.type))+'">'+typeIcon(job.type)+'</span>'
     +'<div class="jr-main"><div class="jr-title">'+jobLink(entry,job.title)+'<span class="jr-id"'+(slug?' title="'+esc(slug)+'"':'')+'>#'+esc(number)+'</span></div>'
     +rowNow(current)+(chip||place||why?'<div class="jr-status">'+chip+place+why+'</div>':'')+'</div>'
-    +'<div class="jr-track">'+jobTrack(entry)+'</div><div class="jr-side">'+action+'</div>'+times+'</li>'
+    +'<div class="jr-track">'+jobTrack(entry)+'</div><div class="jr-side">'+work+action+'</div>'+times+'</li>'
 }
 
 // A row's status in one short line: who runs and what they did last, or the start of the question.

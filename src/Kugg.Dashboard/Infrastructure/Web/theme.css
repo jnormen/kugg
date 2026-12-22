@@ -2,19 +2,23 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --mono: "Cascadia Mono", ui-monospace, Consolas, monospace;
   color-scheme: dark;
-  --bg: #161719; --panel: #1d1e21; --lane: #202124; --card: #2a2b2f; --card-hover: #313237; --sunken: #232427;
-  --line: #34353a; --line-strong: #44464c;
-  --text: #ececee; --muted: #a5a7af; --faint: #9da2af;
-  --accent: #8ca5ff; --accent-soft: rgb(108 140 255 / .12); --brand: #ff3348;
+  --bg: #0f1114; --panel: #16191d; --lane: #13161a; --raised: #1b1f24; --card: #282e36; --card-hover: #2f3640; --sunken: #1a1e23;
+  --line: #272c33; --line-strong: #3a414b; --line-raised: #323943; --line-card: #434c59;
+  --text: #eef0f3; --muted: #a3abb8; --faint: #97a0ae;
+  --accent: #8fb0ff; --accent-soft: rgb(91 140 255 / .13);
+  /* The one main button of a page, and a job that is being worked on. */
+  --solid: #306bfc; --busy: #5b8cff; --busy-line: #5b83d6; --on-busy: #b9ceff;
   --card-ok: #8eb9a3; --card-rejected: #ff9090;
-  --good: #1fe07a; --warn: #ffbe0b; --stop: #ff4f4f; --done: #6c8cff; --on-warn: #161719;
-  --good-soft: rgb(31 224 122 / .26); --warn-soft: rgb(255 190 11 / .26); --stop-soft: rgb(255 79 79 / .26);
-  --attn: #ff6a10; --attn-soft: rgb(255 106 16 / .26);
-  --t-story: #3d8bff; --t-bug: #ff4848; --t-issue: #ff8a00; --t-task: #00dcc0;
-  --shadow: 0 1px 2px rgb(0 0 0 / .4); --shadow-lift: 0 14px 26px -14px rgb(0 0 0 / .8);
-  --shadow-card: 0 1px 2px rgb(0 0 0 / .5), 0 6px 16px -6px rgb(0 0 0 / .75);
+  --good: #4cc38a; --warn: #f0b34a; --stop: #f2696b; --done: #6c8cff; --on-warn: #161719;
+  --good-soft: rgb(76 195 138 / .2); --warn-soft: rgb(240 179 74 / .16); --stop-soft: rgb(242 105 107 / .2);
+  /* Needs you and warnings share one amber. Boards may name either token. */
+  --attn: var(--warn); --attn-soft: var(--warn-soft);
+  --t-story: #5e9bff; --t-bug: #ef6f73; --t-issue: #d9905a; --t-task: #45bfae;
+  --shadow: 0 1px 2px rgb(0 0 0 / .3);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / .55), 0 10px 22px -6px rgb(0 0 0 / .8), inset 0 1px 0 rgb(255 255 255 / .07);
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / .5), 0 18px 32px -8px rgb(0 0 0 / .9), inset 0 1px 0 rgb(255 255 255 / .09);
   --shadow-pick: 0 8px 18px -8px rgb(0 0 0 / .65), 0 4px 10px rgb(0 0 0 / .25);
-  --sk: #2f3034; --sk-shine: #3d3e43;
+  --sk: #282d34; --sk-shine: #363d47;
 }
 
 /* Text sizes are in rem: from 1600 px, type and the page frame grow with the window up to 18 px and 1880 px, without zooming layout. */

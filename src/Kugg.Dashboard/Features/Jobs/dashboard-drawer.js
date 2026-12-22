@@ -98,7 +98,7 @@ async function refreshDrawer() {
     if (!open || openText === GONE) return
     openText = GONE
     setHtml($('d-people'), '')
-    $('d-meta').innerHTML = '<span class="pill warn">moved or removed</span>'
+    setHtml($('d-meta'), '<span class="pill warn">moved or removed</span>')
     $('d-doc').innerHTML = GONE
     return
   }
@@ -120,15 +120,16 @@ async function refreshDrawer() {
     <button class="btn" id="d-history">View timeline</button>`)
   const stageCls = job.stage === 'needs-human' || stopped || waitingCli || prNeedsHuman(job) ? 'warn' : job.stage === 'failed' ? 'stop' : completedCard(job) ? 'done' : ''
   const canCopyTakeover = entry.canTakeOver ?? (!job.ended && !job.recovery && (waitingCli || waitingForRunner(job) || (!live && job.stage !== 'needs-human')))
-  $('d-meta').innerHTML = [entry.archived ? '<span class="pill">archived</span>' : '', `<span class="pill ${stageCls}">${esc(job.stage === 'needs-human' ? status : prNeedsHuman(job) ? `${job.stage} · needs you` : waitingCli ? `${job.stage} · waiting for CLI` : stopped ? `${job.stage} · stopped` : job.stage)}</span>`,
-    peopleButton(job, true), referencePill(job), `<span class="pill">${ago(job.created, job.ended)}</span>`,
+  // Replaced only when it differs: the ring of a working job must not start over on every poll.
+  setHtml($('d-meta'), [entry.archived ? '<span class="pill">archived</span>' : '', `<span class="pill ${stageCls}">${esc(job.stage === 'needs-human' ? status : prNeedsHuman(job) ? `${job.stage} · needs you` : waitingCli ? `${job.stage} · waiting for CLI` : stopped ? `${job.stage} · stopped` : job.stage)}</span>`,
+    entry.archived ? '' : workStrip(entry), peopleButton(job, true), referencePill(job), `<span class="pill">${ago(job.created, job.ended)}</span>`,
     job.branch ? `<span class="pill code quiet" title="${esc(job.branch)}${job.base ? ` → ${esc(job.base)}` : ''}">${esc(job.branch)}${job.base ? ` → ${esc(job.base)}` : ''}</span>` : '', agentOf(job) ? `<span class="pill quiet">${agentOf(job)}</span>` : '',
     // The job's own buttons sit at the end of its head, the same on every tab: they act on the job,
     // not on the document below.
     `<span class="d-actions">${hasChange(job) ? `<button class="rv-btn inline" data-review data-repo="${esc(repo.id)}" data-job="${esc(job.id)}">${icon('diff')}Review</button>` : ''}${
       canCopyTakeover ? FactoryRunners.cliButton(repo, job) || copyCliButton(repo.id, job.id, true, waitingCli ? 'Copy CLI command' : 'Take over in CLI') : ''}${
       waitingCli ? '' : prNeedsHuman(job) ? pullRequestLink(job.pullRequest.url) : decisionLabel(job, repo, live) ? actionButton(job, repo, live, true) : ''}${
-      Evaluations.button(entry)}${DEMO_MODE || entry.archived || live || job.assignment ? '' : '<button type="button" class="btn danger" data-delete-card>' + buttonLabel('archive','Archive job') + '</button>'}</span>`].join('')
+      Evaluations.button(entry)}${DEMO_MODE || entry.archived || live || job.assignment ? '' : '<button type="button" class="btn danger" data-delete-card>' + buttonLabel('archive','Archive job') + '</button>'}</span>`].join(''))
   const waits = answerable(job, repo, live)
   const conversationTab = document.querySelector('.d-tab[data-tab="conversation"]')
   const changesTab = document.querySelector('.d-tab[data-tab="changes"]')

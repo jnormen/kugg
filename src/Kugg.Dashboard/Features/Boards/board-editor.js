@@ -14,14 +14,14 @@ const THEME_COLORS = [
   ['var(--t-task)', 'Teal'],
   ['var(--good)', 'Green'],
   ['var(--warn)', 'Yellow'],
-  ['var(--attn)', 'Orange'],
+  ['var(--t-issue)', 'Orange'],
   ['var(--stop)', 'Red'],
   ['var(--muted)', 'Grey'],
 ]
 const EXTRA_THEME_COLORS = {
   'var(--done)': 'Done blue',
   'var(--t-bug)': 'Bug red',
-  'var(--t-issue)': 'Issue orange',
+  'var(--attn)': 'Needs you amber',
 }
 const SAVE_DELAY_MS = 700
 const CODE_DELAY_MS = 600

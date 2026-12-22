@@ -359,7 +359,7 @@ async function copyToClipboard(text, button) {
 function decisionLabel(job, repo, live) {
   if (!job.actions?.length) return ''
   if (job.awaitingRepositoryAt && job.actions.some(a => a.id === 'answer')) return 'Choose repository'
-  if (job.actions.some(a => a.id === 'answer')) return 'Read question and respond'
+  if (job.actions.some(a => a.id === 'answer')) return 'Respond'
   if (job.actions.some(a => a.id === 'resume')) return 'Resume or cancel'
   return job.actions.filter(a => a.id !== 'consult').map(a => a.label).join(' · ')
 }
@@ -494,10 +494,17 @@ function ago(iso, end) {
 }
 // Running times are drawn empty and filled in here, so a clock that moves never counts as a change.
 const since = (iso) => `<span data-since="${esc(iso)}"></span>`
+// How long agents have worked, to the second: 20m 07s, 1h 02m 14s. A day or more reads as span() writes it.
+function stopwatch(millis) {
+  const s = Math.max(0, Math.floor(millis / 1000)), h = Math.floor(s / 3600), pad = n => String(n).padStart(2, '0')
+  const rest = `${h ? pad(Math.floor(s / 60) % 60) : Math.floor(s / 60)}m ${pad(s % 60)}s`
+  return h >= 24 ? span(millis) : h ? `${h}h ${rest}` : rest
+}
 function tick() {
   FactoryRunners.updateCard()
   if (FactorySignals.contactDue(now())) renderMonitor(visible())
   document.querySelectorAll('[data-since]').forEach((el) => { const value = ago(el.dataset.since); if(el.textContent !== value) el.textContent = value })
+  document.querySelectorAll('[data-worked]').forEach((el) => { const value = stopwatch(Number(el.dataset.worked) + Math.max(0, now() - ms(el.dataset.from))); if(el.textContent !== value) el.textContent = value })
   document.querySelectorAll('[data-title-since]').forEach((el) => { const value = el.dataset.before + ago(el.dataset.titleSince) + el.dataset.after; if(el.title !== value) el.title = value })
 }
 // Prices are normalized by the adapter, including cards with legacy billing units.

@@ -222,7 +222,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(unclaimedCard.Locator(".c-title .c-source")).ToHaveAccessibleNameAsync("Started via Dashboard");
         await Assertions.Expect(unclaimedCard.Locator(".c-state")).ToContainTextAsync("waiting for CLI");
         await Assertions.Expect(unclaimedCard.Locator("[data-copy-cli]")).ToBeVisibleAsync();
-        await Assertions.Expect(unclaimedCard.Locator(".c-path, .c-crew, .run-light")).ToHaveCountAsync(0);
+        await Assertions.Expect(unclaimedCard.Locator(".c-path, .c-crew, .wk, .wk-bar")).ToHaveCountAsync(0);
         Assert.Equal("none", await unclaimedCard.EvaluateAsync<string>("el => getComputedStyle(el, '::after').animationName"));
         await BrowserLayout.CheckAsync(page, "unclaimed card on board", allSizes: true);
 
