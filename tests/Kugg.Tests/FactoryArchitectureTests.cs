@@ -66,7 +66,7 @@ public sealed class FactoryArchitectureTests
         var scratch = Directory.CreateTempSubdirectory("kugg-publish-").FullName;
         try
         {
-            File.WriteAllLines(Path.Combine(scratch, "replies"), replies.Split(' '));
+            File.WriteAllText(Path.Combine(scratch, "replies"), replies.Replace(' ', '\n') + "\n");
             File.WriteAllText(Path.Combine(scratch, "publish.sh"), commands + "\n" + sut.Value);
             var result = await new ProcessRunner().CaptureAsync("bash", "-e publish.sh", scratch, TestContext.Current.CancellationToken);
             Assert.True(result.ExitCode == exitCode, result.Combined);

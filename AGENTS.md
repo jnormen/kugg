@@ -119,8 +119,8 @@ their original conditions.
 
 **Push.** Before each push ask the owner which level to run: unit, smoke or
 regression. Pass it as `KUGG_PUSH_TESTS` and let Git run [pre-push](tools/pre-push)
-once per distinct outgoing tree. It builds Release in a clean directory and runs the
-chosen level with `--no-build`. Keep the hook current and preserve custom hooks. Never bypass failures,
+once per distinct outgoing tree. It builds Release and runs the chosen level in the
+CI image with Docker or Podman. Judge regression results from that image, never from the host. Keep the hook current and preserve custom hooks. Never bypass failures,
 run the hook twice or add local CI as a second gate.
 
 **Regression.** [GitHub Actions](.github/workflows/build.yml) owns full regression

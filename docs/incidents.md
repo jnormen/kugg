@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Pre-push tested the computer instead of the CI image
+
+Smoke failed on Windows because the hook ran on the host, without `python3` and with CRLF in a test fixture. The same tree passed in the pinned Ubuntu image. The hook now builds and tests in that image. Never write fixtures with the platform's line endings.
+
 ## Setup connected every agent CLI except the missing one
 
 The owner expected to choose which agent CLIs to connect. Setup wrote Codex and Copilot settings without checking that they were installed, and never noticed a missing Claude Code registration. A test encoded the all-or-nothing rule. Treat each CLI separately, store the choice and verify that the others stay untouched. Test reconnecting one, removing one and opening the dashboard again.

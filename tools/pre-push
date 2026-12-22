@@ -9,46 +9,52 @@ case "$level" in
     *) echo "KUGG_PUSH_TESTS must be unit, smoke or regression, not '$level'" >&2; exit 1 ;;
 esac
 
+# The tests run in the same pinned image as CI, whatever computer the push comes from.
+engine=
+for candidate in docker podman; do
+    if "$candidate" info >/dev/null 2>&1; then engine=$candidate; break; fi
+done
+if [ -z "$engine" ]; then
+    echo "Kugg: start Docker or Podman. The tests run in the CI image." >&2
+    exit 1
+fi
+
 verify_commit() (
     commit=$1
-    echo "Kugg: checking $commit in a clean directory"
-    scratch=$(mktemp -d "${TMPDIR:-/tmp}/kugg-check.XXXXXXXX")
-    trap 'rm -rf "$scratch"' EXIT
-    trap 'exit 1' HUP INT TERM
-    git archive --format=tar --output="$scratch/source.tar" "$commit"
-    # Test fixtures create their own repositories. Never point them at the caller's index.
-    unset $(git rev-parse --local-env-vars)
-    # MSBuild and the test host must agree on a single path (macOS /var is a symlink).
-    cd -P "$scratch"
-    scratch=$PWD
-    export TMPDIR="${scratch%/*}"
-    mkdir source
-    tar -xf source.tar -C source
-    cd source
-
-    export KUGG_FACTORY_HOME="$scratch/factory"
-    # A clean checkout can still inherit stale NuGet advisories from the user.
-    # Refresh the HTTP metadata without disturbing the shared package cache.
-    export NUGET_HTTP_CACHE_PATH="$scratch/nuget-http"
-    echo "Kugg: Release build and $level tests"
-    dotnet build Kugg.slnx -c Release -p:NuGetAudit=true -p:NuGetAuditMode=all
-    dotnet test --project tests/Kugg.UnitTests -c Release --no-build --minimum-expected-tests 200 --fail-skips on
-    case "$level" in
-        smoke)
-            dotnet test --project tests/Kugg.Tests -c Release --no-build --minimum-expected-tests 47 \
-                --fail-skips on --filter-trait Category=Smoke
-            dotnet test --project tests/Kugg.Browser.Tests -c Release --no-build --minimum-expected-tests 5 \
-                --fail-skips on --filter-trait Category=Smoke ;;
-        regression)
-            dotnet test --project tests/Kugg.Tests -c Release --no-build --minimum-expected-tests 30 --fail-skips on
-            dotnet test --project tests/Kugg.Browser.Tests -c Release --no-build --minimum-expected-tests 5 --fail-skips on ;;
-    esac
-    # TestHome recreates the existing-agent startup case inside its private factory.
-    if [ -e "$KUGG_FACTORY_HOME" ]; then
-        echo "Test suite wrote to the inherited factory home" >&2
-        exit 1
-    fi
-
+    image=$(git show "$commit:.github/workflows/build.yml" | awk '/image: mcr.microsoft.com\/dotnet\/sdk:/ {print $2; exit}')
+    [ -n "$image" ] || { echo "Kugg: no test image in build.yml" >&2; exit 1; }
+    echo "Kugg: checking $commit with $level tests in $image"
+    # Git on Windows can otherwise archive CRLF files and rewrite container paths.
+    export MSYS_NO_PATHCONV=1
+    git -c core.autocrlf=false -c core.eol=lf archive --format=tar "$commit" |
+        "$engine" run --rm -i --shm-size=1g -v kugg-test-cache:/cache -e KUGG_PUSH_TESTS="$level" "$image" bash -ec '
+            mkdir /src
+            cd /src
+            tar -xf -
+            export NUGET_PACKAGES=/cache/nuget PLAYWRIGHT_BROWSERS_PATH=/cache/playwright PW_CHANNEL=chromium
+            export KUGG_FACTORY_HOME=/tmp/kugg-inherited DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends python3 >/dev/null
+            dotnet build Kugg.slnx -c Release -p:NuGetAudit=true -p:NuGetAuditMode=all
+            run() { dotnet test --project "$1" -c Release --no-build --fail-skips on --minimum-expected-tests "$2" "${@:3}"; }
+            run tests/Kugg.UnitTests 200
+            if [ "$KUGG_PUSH_TESTS" != unit ]; then
+                pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps --no-shell chromium >/dev/null
+            fi
+            case "$KUGG_PUSH_TESTS" in
+                smoke)
+                    run tests/Kugg.Tests 47 --filter-trait Category=Smoke
+                    run tests/Kugg.Browser.Tests 5 --filter-trait Category=Smoke ;;
+                regression)
+                    run tests/Kugg.Tests 30
+                    run tests/Kugg.Browser.Tests 5 ;;
+            esac
+            # TestHome recreates the existing-agent startup case inside its private factory.
+            if [ -e "$KUGG_FACTORY_HOME" ]; then
+                echo "Test suite wrote to the inherited factory home" >&2
+                exit 1
+            fi
+        '
     echo "Kugg: $level tests passed for $commit"
 )
 
