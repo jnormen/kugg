@@ -161,19 +161,15 @@ public sealed class RecoveryTests(BrowserFixture browser)
             """);
         await Expect(page.Locator("#reply-text")).ToHaveValueAsync("");
 
-        // Signals highlights the failed card in red (--stop) with a clickable alert button that opens Conversation.
+        // Signals highlights the failed card in red (--stop) and names the step it failed in.
         await page.Locator("#drawer button[data-close]").ClickAsync();
         await page.Locator("#factory-rail [data-monitor=insights]").First.ClickAsync();
         await page.Locator("[data-insights-tab=signals]").First.ClickAsync();
         var status = page.Locator("#monitor-body [role=status]");
         await Expect(status).ToHaveAttributeAsync("data-alert", "stop");
         await Expect(status).ToContainTextAsync("1 failed");
-        var alertBtn = page.Locator(".signal-alerts button.signal-card");
-        await Expect(alertBtn).ToBeVisibleAsync();
-        await Expect(alertBtn).ToContainTextAsync("Failed in");
+        await Expect(page.Locator(".signal-jobs [data-state=fail]")).ToContainTextAsync("Failed in");
         await BrowserLayout.CheckAsync(page, $"failed card signals (system preference {(dark ? "dark" : "light")})", allSizes: true);
-        await alertBtn.ClickAsync();
-        await Expect(page.Locator(".d-tab[data-tab=conversation]")).ToHaveAttributeAsync("aria-selected", "true");
     }
 
     [Theory]

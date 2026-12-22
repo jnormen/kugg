@@ -51,12 +51,12 @@ function render() {
     // With one workspace there is nothing to choose.
     $('repo').parentElement.hidden = repositories.length === 1
   }
-  // The repositories the shown boards' cards work in: a filter on the cards in every view.
-  const cardRepos = [...new Set(visibleSources().flatMap(r => r.jobs.map(e => cardRepo(e.job))))].sort((a, b) => repoName(a).localeCompare(repoName(b)))
+  // The repositories the shown boards' cards work in.
+  const cardRepos = [...new Set(visibleSources().flatMap(r => r.jobs.map(e => cardRepo(e.job) || NO_REPOSITORY)))].sort((a, b) => repoName(a).localeCompare(repoName(b)))
   if (selectedCardRepo && !cardRepos.includes(selectedCardRepo)) selectedCardRepo = ''
   $('card-repo').parentElement.hidden = cardRepos.length < 2
-  setHtml($('card-repo'), [['', `All repositories (${cardRepos.length})`], ...cardRepos.map(r => [r, repoName(r)])].map(([id, name]) =>
-    `<option value="${esc(id)}" ${id === selectedCardRepo ? 'selected' : ''}${id ? ` title="${esc(id || '')}"` : ''}>${esc(name)}</option>`).join(''))
+  setHtml($('card-repo'), [['', 'All repositories'], ...cardRepos.map(r => [r, repoName(r)])].map(([id, name]) =>
+    `<option value="${esc(id)}" ${id === selectedCardRepo ? 'selected' : ''}${id && id !== NO_REPOSITORY ? ` title="${esc(id)}"` : ''}>${esc(name)}</option>`).join(''))
   const boards = new Map(repoSources().filter(r => r.workspaceId).map(r => [r.workspaceId, r.workspaceName]))
   if (!boards.has(selectedWorkspace)) selectedWorkspace = ''
   const mapped = visibleSources().filter(r => r.workspaceId)

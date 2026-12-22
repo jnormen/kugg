@@ -19,7 +19,7 @@ internal sealed partial class ParityChecks
             Assert.True(JsonElement.DeepEquals(before, await InsightsBoundsAsync()), $"Signals shares the Insights frame at {width}px");
         }
         await page.SetViewportSizeAsync(1440, 1000);
-        await WaitAsync("document.querySelectorAll('.signal-roster button').length>=2", "running cards share one signal graph");
+        await WaitAsync("document.querySelectorAll('.signal-jobs [data-state=active]').length>=2", "running cards share one signal graph");
         await page.EvaluateAsync("""
         (() => {
           window.heldPoll=poll;poll=async()=>{}
@@ -123,23 +123,20 @@ internal sealed partial class ParityChecks
           render();render()
         })()
         """);
-        await WaitAsync("[...document.querySelectorAll('#monitor-body .signal-events li')].filter(li=>li.textContent.includes('Read → concurrent.md')).length===2", "simultaneous events from two cards survive repeat polls");
-        await page.Locator(".signal-roster button").First.ClickAsync();
-        await WaitAsync("!document.querySelector('#drawer .signal-stage, #drawer [data-tab=signals]') && open?.tab==='details' && !!document.querySelector('#monitor-body .signal-stage')", "the card opens on Details and the graph stays in Insights");
+        await WaitAsync("[...document.querySelectorAll('.signal-jobs p')].filter(p=>p.textContent.includes('Read → concurrent.md')).length===2", "simultaneous events from two cards survive repeat polls");
         await page.EvaluateAsync("""
         (() => {
-          closeDrawer()
           const duplicate=structuredClone(data.repos.find(r=>r.jobs.some(e=>e.live && working(e.job))))
           duplicate.repositoryId='signal-parity-repo';duplicate.id=duplicate.repositoryId+'/'+duplicate.workspaceId;duplicate.name='Second repository'
           duplicate.jobs=[duplicate.jobs.find(e=>e.live && working(e.job))]
           data.repos.push(duplicate);render()
         })()
         """);
-        await WaitAsync("[...document.querySelectorAll('.signal-roster button')].some(b=>b.textContent.includes('Second repository'))", "all repositories include the second runner");
+        await WaitAsync("[...document.querySelectorAll('.signal-jobs p')].some(b=>b.textContent.includes('Second repository'))", "all repositories include the second runner");
         await page.EvaluateAsync("(() => {const selectRepo=document.querySelector('#repo');selectRepo.value='signal-parity-repo';selectRepo.dispatchEvent(new Event('change'))})()");
-        await WaitAsync("document.querySelectorAll('.signal-roster button').length===1 && document.querySelector('.signal-roster button').textContent.includes('Second repository')", "repository filter scopes the global signals");
+        await WaitAsync("document.querySelectorAll('.signal-jobs p').length===1 && document.querySelector('.signal-jobs p').textContent.includes('Second repository')", "repository filter scopes the global signals");
         await page.EvaluateAsync("data.repos.at(-1).jobs=[];render()");
-        await WaitAsync("!document.querySelector('.signal-roster button') && document.querySelector('#monitor-body [role=status]')?.textContent==='No jobs running'", "the empty overview clears its cards");
+        await WaitAsync("!document.querySelector('.signal-jobs p') && document.querySelector('#monitor-body [role=status]')?.textContent==='No jobs running'", "the empty overview clears its cards");
         await WaitAsync("document.querySelector('.signal-stage ul li')?.textContent.includes('Board')", "an idle board remains on the graph after its last runner leaves");
         await page.EvaluateAsync("data.repos.at(-1).columns=Array.from({length:6},(_,i)=>({name:'Lane '+i,steps:[],states:['leaf-'+i,'other-'+i]}));render()");
         await WaitAsync("[...document.querySelectorAll('.signal-stage li')].some(li=>li.textContent.includes('leaf-5'))", "unlabeled leaves on the idle board");

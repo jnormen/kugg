@@ -25,7 +25,7 @@ internal sealed partial class LiveChecks
         await Wait("monitorView === 'insights' && document.querySelector('[data-insights-tab=signals]')?.getAttribute('aria-selected') === 'true'",
             "Old Signals bookmarks open Insights");
         await Expect(Find(".signal-controls [role=status]")).ToHaveTextAsync("3 jobs running");
-        var roster = Find(".signal-roster button");
+        var roster = Find(".signal-jobs p");
         await Expect(roster.Filter(new() { HasText = "feature.md" })).ToHaveCountAsync(3);
         await Wait("""
             (() => {
@@ -35,7 +35,7 @@ internal sealed partial class LiveChecks
                 return ['steps/act.yaml','Agent · signal-reader','code/SKILL.md','signal-used/SKILL.md','signal-used/evidence.md'].every(unique)
                     && !labels.some(s => s.includes('signal-spare'))
                     && [...document.querySelectorAll('.signal-stage li')].filter(o => o.textContent.includes('feature.md')).length === 1
-                    && new Set([...document.querySelectorAll('.signal-roster button')].map(b => b.style.getPropertyValue('--signal-tone'))).size === 3;
+                    && new Set([...document.querySelectorAll('.signal-jobs p')].map(b => b.style.getPropertyValue('--signal-tone'))).size === 3;
             })()
             """, "Shared eastern resources appear once and each card has its own colour");
         await page.EvaluateAsync("""
@@ -53,34 +53,36 @@ internal sealed partial class LiveChecks
             }
             """);
         await Wait("signalPulseColours.size >= 3", "Canvas draws three distinct card pulse colours");
-        var events = Find("#monitor-body .signal-events");
-        var firstEvents = await events.TextContentAsync();
-        await Expect(events).Not.ToHaveTextAsync(firstEvents!);
         await Layout("the global signal graph with simultaneous cards");
 
         var picker = Find("#workspace");
-        await Expect(picker).ToBeVisibleAsync();
+        await Expect(picker).ToBeHiddenAsync();
         await Expect(Find("#monitor-body select")).ToHaveCountAsync(0);
-        await picker.SelectOptionAsync("signal-west");
-        await Expect(roster).ToHaveCountAsync(1);
-        await Expect(Find(".signal-stage ul[aria-label$='/ signal-east']")).ToHaveCountAsync(0);
-        await Expect(Find(".signal-stage ul[aria-label$='/ signal-west']")).ToHaveCountAsync(1);
-        await picker.SelectOptionAsync("");
-        await Expect(roster).ToHaveCountAsync(3);
-        await Expect(Find(".signal-stage ul[aria-label$='/ signal-east']")).ToHaveCountAsync(1);
-        await Expect(Find(".signal-stage ul[aria-label$='/ signal-west']")).ToHaveCountAsync(1);
-        await picker.SelectOptionAsync("signal-west");
         var westBoard = new System.Text.RegularExpressions.Regex("/signal-west$");
-        await Click("#factory-rail [data-monitor=jobs]");
-        await Expect(Find(".job-row .monitor-open-job")).ToHaveAttributeAsync("data-repo", westBoard);
         await Click("#factory-rail [data-monitor=boards]");
         await Expect(picker).ToHaveValueAsync("");
         await Expect(Find("#board .card")).ToHaveCountAsync(3);
         await picker.SelectOptionAsync("signal-west");
         await Expect(Find("#board .card")).ToHaveAttributeAsync("data-repo", westBoard);
+        // The filter on Boards leaves the other views alone.
+        await Click("#factory-rail [data-monitor=jobs]");
+        await Expect(picker).ToBeHiddenAsync();
+        await Expect(Find(".job-row .monitor-open-job")).ToHaveCountAsync(3);
         await Click("#factory-rail [data-monitor=insights]");
-        await Expect(picker).ToHaveValueAsync("signal-west");
-        await Expect(Find(".signal-stage ul[aria-label$='/ signal-west']")).ToHaveCountAsync(1);
+        await Expect(roster).ToHaveCountAsync(3);
+        await Expect(Find(".signal-stage ul[aria-label$='/ signal-east']")).ToHaveCountAsync(1);
+
+        // Leave one board in the snapshot so that the pointer checks know where its nodes are.
+        await page.RouteAsync("**/api/boards*", async route =>
+        {
+            var response = await route.FetchAsync();
+            var snapshot = System.Text.Json.Nodes.JsonNode.Parse(await response.TextAsync())!;
+            var repos = snapshot["repos"]!.AsArray();
+            foreach (var other in repos.Where(r => (string?)r!["workspaceId"] != "signal-west").ToArray()) repos.Remove(other);
+            await route.FulfillAsync(new() { ContentType = "application/json", Body = snapshot.ToJsonString() });
+        });
+        await page.EvaluateAsync("() => pollLoop()");
+        await Expect(Find(".signal-stage ul")).ToHaveCountAsync(1);
         await Expect(roster).ToHaveCountAsync(1);
         await Expect(roster).ToContainTextAsync("signal-west");
         var canvas = Find(".signal-stage");
@@ -128,9 +130,6 @@ internal sealed partial class LiveChecks
         await page.Mouse.UpAsync();
         await page.Mouse.ClickAsync(center[0] + 70, center[1] - 40);
         await Expect(Find("#signal-selected-name")).ToHaveTextAsync("signal-west");
-        await roster.ClickAsync();
-        await Wait("open?.repo.endsWith('/signal-west') && ['details','conversation'].includes(open.tab) && !document.querySelector('#drawer [data-tab=signals]')",
-            "The graph opens the western card when its local ID exists on both boards");
     }
 
     private async Task CheckHandoffAsync(string senderId)

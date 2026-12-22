@@ -3,19 +3,16 @@ const BoardControls = (() => {
   const area = document.querySelector('.board-area')
   const search = document.getElementById('board-search')
   const dialog = document.getElementById('card-actions')
-  const controls = [document.getElementById('card-repo').parentElement, document.getElementById('card-density').parentElement, document.getElementById('new-card')]
   let pendingLink, menuCard, menuState, anchor
 
   function navigate(board, params) {
     dialog.close()
     if (board) {
-      search.closest('.board-tools').append(...controls)
       if (params.get('repo') && params.get('job')) {
         pendingLink = {repo:params.get('repo'), job:params.get('job')}
         if (loaded) followLink()
       }
     } else {
-      document.querySelector('header .spacer').before(...controls)
       pendingLink = null
       if (search.value) {
         search.value = ''

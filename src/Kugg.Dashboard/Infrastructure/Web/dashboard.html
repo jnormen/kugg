@@ -31,17 +31,10 @@
   <label class="repo-select" title="Workspace" hidden><span class="sr">Workspace</span>
     <i data-action-icon="workspace"></i>
     <select id="repo"></select></label>
-  <label class="repo-select" title="Board" hidden><span class="sr">Board</span><select id="workspace"></select></label>
-  <label class="repo-select" title="Repository the jobs work in" hidden><span class="sr">Repository of the jobs</span>
-    <i data-action-icon="repo"></i>
-    <select id="card-repo"></select></label>
-  <button type="button" id="new-card" class="btn primary" hidden><i data-action-icon="plus"></i>New job</button>
   <div class="spacer"></div>
   <div class="kpis" id="kpis" aria-live="polite"></div>
   <span class="conn" id="conn" title="Connecting…"></span><span id="sync-status" role="status"></span>
 
-  <label class="repo-select density"><span class="sr">Card detail</span>
-    <select id="card-density"><option value="compact">Compact</option><option value="standard">Standard</option><option value="detailed">Detailed</option></select></label>
   <button class="icon-btn" id="activity-toggle" aria-pressed="true" title="Activity">
     <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span class="sr">Activity panel</span></button>
   <button class="icon-btn" id="arcade" aria-haspopup="dialog" title="Play a game while you wait">
@@ -114,6 +107,13 @@
     <button class="btn" type="button" id="clear-focus" hidden></button>
     <select id="jump-column" aria-label="Jump to column" hidden></select>
     <a class="board-edit" id="edit-current" hidden><i data-action-icon="edit"></i>Edit board</a>
+    <label class="repo-select" title="Board" hidden><span class="sr">Board</span><select id="workspace"></select></label>
+    <label class="repo-select" title="Repository the jobs work in" hidden><span class="sr">Repository of the jobs</span>
+      <i data-action-icon="repo"></i>
+      <select id="card-repo"></select></label>
+    <label class="repo-select"><span class="sr">Card detail</span>
+      <select id="card-density"><option value="compact">Compact</option><option value="standard">Standard</option><option value="detailed">Detailed</option></select></label>
+    <button type="button" id="new-card" class="btn primary" hidden><i data-action-icon="plus"></i>New job</button>
   </div>
   <button class="alert" id="alert" hidden></button>
 </div>

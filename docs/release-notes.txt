@@ -4,3 +4,7 @@
 [changed] Home is now New job. Every New job button opens it, and Jobs shows only your jobs. Options moved there from Jobs.
 [improved] A job you create opens in Jobs, so you see it right away.
 [fixed] Starters on New job stay visible and add their text at the cursor instead of replacing yours.
+[changed] The board filter, the repository filter and New job are gone from the header. On Boards they sit together above the columns.
+[changed] Jobs and Insights always show the whole workspace, whatever Boards is filtered to.
+[improved] Insights → Signals is only the live map. The job list and texts below it are gone.
+[fixed] The repository filter on Boards says All repositories when nothing is filtered, and can filter to jobs without a repository.

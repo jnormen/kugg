@@ -16,10 +16,10 @@ public sealed class LiveSignalsTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync(width, dark);
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-signals");
-        var active = page.Locator(".signal-roster button");
-        var waiting = page.Locator(".signal-alerts button");
+        var active = page.Locator(".signal-jobs [data-state=active]");
+        var waiting = page.Locator(".signal-jobs p:not([data-state=active])");
         var status = page.Locator(".signal-controls [role=status]");
-        await Expect(active.First).ToBeVisibleAsync();
+        await Expect(active.First).ToBeAttachedAsync();
         await page.EvaluateAsync("""
             () => {
                 const board = data.repos[0]
@@ -52,12 +52,12 @@ public sealed class LiveSignalsTests(BrowserFixture browser)
         await Expect(status).ToContainTextAsync("1 interrupted");
         await Expect(status).ToContainTextAsync("1 stopped");
         await Expect(status).ToContainTextAsync("1 waiting for PR");
-        await Expect(page.Locator(".signal-card[data-job=closed]")).ToHaveCountAsync(0);
+        await Expect(page.Locator(".signal-jobs [data-job=closed]")).ToHaveCountAsync(0);
         async Task CheckTone(string id, string tone)
         {
-            var button = page.Locator($".signal-card[data-job='{id}']");
-            await Expect(button).ToBeVisibleAsync();
-            Assert.Equal($"var(--{tone})", await button.EvaluateAsync<string>("el=>el.style.getPropertyValue('--signal-tone')"));
+            var job = page.Locator($".signal-jobs [data-job='{id}']");
+            await Expect(job).ToBeAttachedAsync();
+            Assert.Equal($"var(--{tone})", await job.EvaluateAsync<string>("el=>el.style.getPropertyValue('--signal-tone')"));
         }
         foreach (var type in new[] { "bug", "task", "issue", "story" }) await CheckTone(type, "t-" + type);
         await CheckTone("claim", "warn");
@@ -95,7 +95,7 @@ public sealed class LiveSignalsTests(BrowserFixture browser)
             }
             """);
         await Expect(status).ToHaveTextAsync("No jobs running");
-        await Expect(page.Locator(".signal-card")).ToHaveCountAsync(0);
+        await Expect(page.Locator(".signal-jobs p")).ToHaveCountAsync(0);
         await Expect(page.Locator(".signal-stage li").First).ToBeAttachedAsync();
     }
 
@@ -122,8 +122,8 @@ public sealed class LiveSignalsTests(BrowserFixture browser)
         await Expect(status).ToHaveTextAsync("2 waiting for CLI");
         await Expect(status).ToHaveAttributeAsync("data-alert", "warn");
         await Expect(status).ToHaveAttributeAsync("data-live", "false");
-        await Expect(page.Locator(".signal-roster button, .signal-events li")).ToHaveCountAsync(0);
-        var cards = page.Locator(".signal-alerts button");
+        await Expect(page.Locator(".signal-jobs [data-state=active]")).ToHaveCountAsync(0);
+        var cards = page.Locator(".signal-jobs [data-state=cli]");
         await Expect(cards).ToHaveCountAsync(2);
         await Expect(cards.First).ToContainTextAsync("Waiting for CLI · " + stepName);
         await Expect(page.Locator(".signal-stage li").Filter(new() { HasText = "Step · " + stepName }).First).ToBeAttachedAsync();
@@ -172,9 +172,7 @@ public sealed class LiveSignalsTests(BrowserFixture browser)
         foreach (var index in new[] { 0, 1, 3 }) Assert.Equal(new[] { 2, reduced ? 0 : 1 }, frames[index]);
         Assert.Equal(new[] { 2, 0 }, frames[2]);
         Assert.Equal(new[] { 0, 0 }, frames[4]);
-        await cards.Filter(new() { HasText = "Pick pears" }).ClickAsync();
-        await Expect(page.Locator("#d-title")).ToContainTextAsync("Pick pears");
-        await Expect(page.Locator("#d-doc [data-copy-cli]")).ToBeVisibleAsync();
+        await Expect(cards.Filter(new() { HasText = "Pick pears" })).ToHaveCountAsync(1);
     }
 
     [Fact]

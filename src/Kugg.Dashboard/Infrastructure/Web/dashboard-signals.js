@@ -250,11 +250,11 @@ const FactorySignals = (() => {
       +'<div class="signal-viewport"><canvas class="signal-stage" tabindex="0" aria-label="Board network"></canvas>'
       +'<div class="signal-controls"><span class="note" role="status"></span></div>'
       +'<div class="signal-camera"><button class="btn" data-zoom="out" aria-label="Zoom out">'+actionIcon('minus')+'</button><button class="btn" data-zoom="fit" title="Fit all boards" aria-label="Fit all boards">100%</button><button class="btn" data-zoom="in" aria-label="Zoom in">'+actionIcon('plus')+'</button></div>'
-      +'<section class="card signal-selection" aria-labelledby="signal-selected-name" hidden></section></div><div class="signal-roster" aria-label="Active jobs"></div><div class="signal-alerts" aria-label="Jobs needing attention"></div>'
-      +'<details class="signal-log"><summary>How to read the map</summary>'
-      +'<p>Select a dot to see its connections. Arrows point from the source to the destination. A dashed arrow marks a handoff to another board. Running jobs pulse to the agent and back in their card type colour. A one-way pulse and a ring show where work is waiting. The counters and cards below explain each colour. A dotted line means no runner contact for 30 seconds or an expired lease. Check the card before resuming. For a CLI handoff, open the card and copy its command. To explore with the keyboard, focus the map and press Enter.</p></details>'
-      +'<details class="signal-log"><summary>Recent activity</summary><ol class="signal-events"></ol></details>'
-    const canvas=host.querySelector('canvas'),ctx=canvas.getContext('2d'),status=host.querySelector('[role=status]'),list=host.querySelector('ol')
+      +'<section class="card signal-selection" aria-labelledby="signal-selected-name" hidden></section></div>'
+    const canvas=host.querySelector('canvas'),ctx=canvas.getContext('2d'),status=host.querySelector('[role=status]')
+    // The canvas shows the jobs as light. Its content says the same to a screen reader.
+    const jobList=document.createElement('div')
+    jobList.className='signal-jobs'
     const motion=matchMedia('(prefers-reduced-motion: reduce)'),selection=host.querySelector('.signal-selection'),fit=host.querySelector('[data-zoom=fit]')
     let boards=[],lastUpdate=0
     let picked='',points=new Map(),scale=1,panX=0,panY=0
@@ -394,13 +394,9 @@ const FactorySignals = (() => {
       }
       setHtml(status,parts.join(' ')||'No jobs running')
     }
-    function cardList(list,cards){
-      const focused=list.contains(document.activeElement)?document.activeElement.dataset.card:null
-      const html=cards.map(g=>'<button type="button" class="card signal-card" data-card="'+esc(g.id)+'" data-repo="'+esc(g.repoId)+'" data-job="'+esc(g.jobId)+'" style="--signal-tone:'+cssTone(g.tone)+'">'
-        +'<strong>'+esc(g.short+' · '+g.title)+'</strong><span>'+esc(g.repoName+' / '+g.boardName+' · '+g.detail)+'</span></button>').join('')
-      setHtml(list,html)
-      if(focused&&!list.contains(document.activeElement))
-        Array.from(list.children).find(el=>el.dataset.card===focused)?.focus({preventScroll:true})
+    function describeJobs(jobs){
+      setHtml(jobList,jobs.map(g=>'<p data-repo="'+esc(g.repoId)+'" data-job="'+esc(g.jobId)+'" data-state="'+g.kind+'" style="--signal-tone:'+cssTone(g.tone)+'">'
+        +esc(g.short+' · '+g.title+' · '+g.repoName+' / '+g.boardName+' · '+g.detail)+'</p>').join(''))
     }
     function rebuild() {
       for(const id of bodies.keys())if(!boards.some(b=>b.nodes.has(id))&&!records.some(r=>r.path.some(n=>n.id===id)))bodies.delete(id)
@@ -431,7 +427,7 @@ const FactorySignals = (() => {
       }
       updateTextMap()
       if(picked)describe(graph.nodes.has(picked)?picked:"")
-      canvas.setAttribute('aria-label',(boards.length+' boards')+' · '+graph.nodes.size+' nodes · '+graph.links.size+' connections')
+      canvas.setAttribute('aria-label',(boards.length+' boards')+' · '+graph.nodes.size+' nodes · '+graph.links.size+' connections. Press Enter to read them, the arrow keys to pan, plus or minus to zoom.')
       paint()
     }
     let textSignature=''
@@ -439,7 +435,7 @@ const FactorySignals = (() => {
       const nodes=[...graph.nodes.values()],ids=JSON.stringify(nodes.map(n=>[n.id,n.file,n.label]))
       if(ids===textSignature)return
       textSignature=ids
-      canvas.replaceChildren(...boards.map(board=>{
+      canvas.replaceChildren(jobList,...boards.map(board=>{
         const ul=document.createElement('ul');ul.setAttribute('aria-label',board.label)
         for(const n of nodes.filter(n=>n.group===board.id)){
           const item=document.createElement('li')
@@ -466,7 +462,7 @@ const FactorySignals = (() => {
         batch.push({...r,id:key(g.id,r.id),group:g,path})
       }
       chains=[]
-      // Share a pulse per state and path, while retaining every card in the list.
+      // Share a pulse per state and path, while describing every job.
       const waitingPaths=new Set()
       for(const g of alerts){
         const b=boards.find(b=>b.id===g.repoId)
@@ -499,8 +495,7 @@ const FactorySignals = (() => {
       const events=new Map(batch.map(r=>[r.id,r.group.tone]))
       pulses=pulses.filter(p=>p.chain?wired.has(p.chain):events.get(p.event)===p.tone)
       batch.sort((a,b)=>a.time-b.time)
-      cardList(host.querySelector('.signal-roster'),active)
-      cardList(host.querySelector('.signal-alerts'),alerts)
+      describeJobs(groups)
       const version=JSON.stringify(groups.map(g=>[g.id,g.repoId,g.title,g.kind,g.tone,g.detail,g.step]))
       accept(batch,now,version+configVersion)
       controls(active.length,alerts)
@@ -513,13 +508,6 @@ const FactorySignals = (() => {
       if(next!==signature){
         signature=next;records=batch
         schedule(fresh,Math.min(75,900/Math.max(1,fresh.length)))
-        list.replaceChildren(...records.slice(-6).reverse().map(r=>{
-          const li=document.createElement('li')
-          li.textContent=new Date(r.time).toLocaleTimeString()+' · '+(r.group?r.group.repoName+' / '+r.group.boardName+' · '+r.group.short+' · '+r.group.title+' · ':'')+trail(r)
-          const file=r.path.at(-1).path
-          if(file)li.title=file
-          return li
-        }))
         rebuild()
       }
     }
@@ -826,9 +814,8 @@ const FactorySignals = (() => {
     return {update,contactDue:time=>time>=nextContactCheck,close(){for(const m of maps.values())m.controller.abort();maps.clear();view.close()}}
   }
   function closeGlobal(){overview?.view.close();overview=null}
-  return {closeGlobal,contactDue:time=>overview?.view.contactDue(time),showGlobal(host,sources,entries,repo,workspace,now,demo){
-    const scope=key(repo,workspace)
-    if(overview?.scope!==scope){closeGlobal();overview={scope,view:createGlobal(host,demo)}}
+  return {closeGlobal,contactDue:time=>overview?.view.contactDue(time),showGlobal(host,sources,entries,repo,now,demo){
+    if(overview?.repo!==repo){closeGlobal();overview={repo,view:createGlobal(host,demo)}}
     overview.view.update(sources,entries,now)
   }}
 })()

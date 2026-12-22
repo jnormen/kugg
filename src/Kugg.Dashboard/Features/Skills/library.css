@@ -1,5 +1,5 @@
 /* Skills and board decisions share a browser and a reading pane. */
-.library-open > header > :is(.repo-select,#new-card) {display:none}
+.library-open > header > .repo-select {display:none}
 .library-open #monitor-page {display:flex;flex-direction:column;padding:clamp(16px,2.4vw,36px)}
 .library-open :is(.monitor-heading,#monitor-body) {width:100%;max-width:var(--page-max)}
 .library-open #monitor-controls {min-width:0;max-width:100%}

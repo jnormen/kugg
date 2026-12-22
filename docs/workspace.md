@@ -331,7 +331,7 @@ In this example, **Needs you** brings five jobs to the top. Choose **Respond** o
 | View | How to use it |
 | --- | --- |
 | Jobs | Choose **New job** to [create a job](#start-a-job). A created job appears here. **Recent jobs** puts **Needs you** first, newest first within each group. Choose **Respond** to answer in place or select the title to locate the card on its board. On phones, **More filters** reveals the remaining states. |
-| Boards | Choose **All boards** to scroll vertically through the workspace. Each board grows to fit its busiest column. Select the board name to collapse or expand it. Its heading keeps the job counts visible, including work that needs you. Kugg remembers collapsed boards in this browser. Choose one board in the header to give it the full view. The repository filter appears when cards use different repositories. Choose **Edit board** to configure it. Switch between **Compact**, **Standard** and **Detailed** for different levels of card detail. **Show all** clears the focus on a single card. On a phone, **Jump to column** navigates a single board. **Activity** follows the cards in view and starts collapsed when empty unless you saved another preference. |
+| Boards | Choose **All boards** to scroll vertically through the workspace. Each board grows to fit its busiest column. Select the board name to collapse or expand it. Its heading keeps the job counts visible, including work that needs you. Kugg remembers collapsed boards in this browser. Choose one board in the board filter to give it the full view. Both filters act on Boards only. The repository filter appears when cards use different repositories. Choose **Edit board** to configure it. Switch between **Compact**, **Standard** and **Detailed** for different levels of card detail. **Show all** clears the focus on a single card. On a phone, **Jump to column** navigates a single board. **Activity** follows the cards in view and starts collapsed when empty unless you saved another preference. |
 | Insights | Use the arrow keys to move between **Overview**, **Signals**, **Spending**, **Agents**, **Evaluations** and **Cards**. The last tab is remembered. **Jobs created** limits the reports outside **Signals** to cards created in the last 7, 14 or 30 days, or all of them. Overview shows eight measures in two rows, Delivery and Quality, each with its change against the previous period of the same length. Below them, **Where agents spent time** sums each run's duration per step and **Wasted spend** lists the cancelled and rejected cards that cost the most. **Spending** adds up reported cost and the input, cache and output tokens the CLIs reported. |
 | Spending in Insights | **By board and repository** splits the spend per board. Reported prices and credit conversions contribute to known cost. Estimates, unpriced tokens and attempts without measurements are separate. A missing price is not zero. **Spend per day** has one bar per day of the period (the last 30 days for all time), days without spend included. **Models** has one row per CLI and model, marked with the model's maker: runs, tokens in and out, cache reads, cost, cost per run, median time and its share of the spend. Use it to see whether a cheaper model would do. |
 | Figures in Insights | **Deliveries per week** counts closed cards that finished done, with the merged pull requests behind them. **Change failure rate** is the share of followed-up deliveries with a confirmed miss, from [delivery follow-ups](#learning-from-card-history); it stays blank until one is recorded. **Rework** is change requests per card and **Bugs fixed** counts bug cards delivered. **Lead time** is the median from creation to closure, rejections included. **First-pass yield** is the share of finished cards that never went back to an earlier step. **Wait for you** is the median time from a question to your answer. **Cost per delivery** divides the cost of every closed card, cancelled and rejected ones included, by the delivered cards. It stays blank if any closed card has an unpriced agent attempt. |
@@ -349,7 +349,7 @@ In this example, **Needs you** brings five jobs to the top. Choose **Respond** o
 | Triggers | [Define and preview a trigger](#manage-workspace-triggers), then link it from a column. **Used by** shows published links and draft changes. |
 | New job | **New job** on a selected board opens the **New job** page with that board chosen. The form creates a card in the column with the `dashboard` trigger. When the card says **Waiting for CLI**, select **Copy CLI command** and paste it into your agent CLI to take over. Select a repository or leave **Choose when needed**. With no checkout available, the form offers **Chosen in your CLI**. The picker is hidden when no enabled step can use Git. |
 | Run log | In a card's **Runs & cost** tab, **log** next to a run opens what that agent did. Open it when a step failed or stalled. |
-| Signals | Open **Insights → Signals** for the [live card map](#read-the-signals-map). The board selector in the header is shared with Jobs and Boards. Select a dot to inspect its connections, drag to pan, scroll or pinch to zoom and click the percentage to fit all boards. |
+| Signals | Open **Insights → Signals** for the [live card map](#read-the-signals-map). It always shows every board in the workspace. Select a dot to inspect its connections, drag to pan, scroll or pinch to zoom and click the percentage to fit all boards. |
 
 In **Board & skills**, each skill shows the agent and configured model preferences. **Inherit job model** means the model comes from the job or the agent tool's default. A box groups the members running in parallel or in sequence. A cross-board outcome connects to the selected step on the receiving board's row below. Select the handoff and choose **Follow to** to trace it. Shared destinations and cycles reuse the same board row. **Fit** shows the full network.
 
@@ -399,7 +399,7 @@ Each mark represents one of the last 40 timestamped agent attempts in the worksp
 
 ### Read the Signals map
 
-The legend above the map identifies dots. The counters inside it explain the live activity. Open any card below the map for its details. **Running cards** pulse out to the agent and back. Bug is red, Task turquoise, Issue orange and Story blue. Cards without a type get a temporary colour until classified.
+The legend above the map identifies dots. The counters inside it explain the live activity. Open a job from **Jobs** or **Inbox** for its details. **Running cards** pulse out to the agent and back. Bug is red, Task turquoise, Issue orange and Story blue. Cards without a type get a temporary colour until classified.
 
 A waiting card sends a one-way pulse through its column to its step or decision. A ring marks where it waits. Its state takes priority over its card type. A shared path can carry several colours. With reduced motion the paths stay lit.
 
@@ -412,7 +412,7 @@ A waiting card sends a one-way pulse through its column to its step or decision.
 | Stopped or interrupted · grey | Work has paused. | Check the last result before [resuming](#continue-on-another-computer). |
 | Failed · red ring | A step failed. | Check the report before retrying. |
 
-Finished cards, including Done, Merged and Rejected, stop pulsing immediately. The configured map remains visible. Dashed arrows between boards show configured transfers. **Recent activity** shows recorded events such as file access. Waiting pulses do not add agent events.
+Finished cards, including Done, Merged and Rejected, stop pulsing immediately. The configured map remains visible. Dashed arrows between boards show configured transfers. Files light up when an agent reaches them.
 
 ### Start a job
 
@@ -435,9 +435,9 @@ A fresh **Demo Workspace** inherits the **Enterprise** template. Open **Boards �
 
 Choose **Dark Factory**, **GitHub Factory**, **Bug Factory** or **UX Factory** for one board with its own intake. Standalone UX ends with an approved proposal. To send it to an existing delivery board, change the READY destination on Preview and feedback and keep the approval enabled. A standalone Bug Factory keeps diagnosis, repair, regression verification and PR review on the same board. Enterprise uses a shorter five-step delivery board with a single intake on Orchestrator. Removing a linked board requires redirecting its handoffs and preserving an entry trigger.
 
-Open **Insights → Signals** and choose **All boards** in the header. Follow the dashed arrows from **Orchestrator** to the three receiving boards. Select a single board in the header to inspect its steps.
+Open **Insights → Signals**. Follow the dashed arrows from **Orchestrator** to the three receiving boards. Zoom in on a board to inspect its steps.
 
-Use **Jobs** with **All boards** selected, or start a card from an agent CLI. Only **Orchestrator** accepts new cards. Its **Intake** checks scope, rejects duplicates and records the type. Supply a prefix such as `bug:` to set the type yourself. That same intake chooses the route. An unclear request pauses for an answer.
+Choose **New job**, or start a card from an agent CLI. Only **Orchestrator** accepts new cards. Its **Intake** checks scope, rejects duplicates and records the type. Supply a prefix such as `bug:` to set the type yourself. That same intake chooses the route. An unclear request pauses for an answer.
 
 | Request | Where it goes | What the receiving team verifies |
 | --- | --- | --- |
@@ -1287,7 +1287,7 @@ Declare destination states in a column. Include `needs-human` to give questions 
 
 Cards with no matching column remain available under **Cards outside configured columns**.
 
-When several boards are visible, columns with the same name share a lane. The first visible board supplies its column order and descriptions. Other boards add their own distinct column names. Each card follows the step or state mapping of its source board. To see the exact published layout of a board you are editing, select its repository and board in the dashboard header.
+When several boards are visible, columns with the same name share a lane. The first visible board supplies its column order and descriptions. Other boards add their own distinct column names. Each card follows the step or state mapping of its source board. To see the exact published layout of a board you are editing, select it in the board filter on **Boards**.
 
 ### Choose an icon
 

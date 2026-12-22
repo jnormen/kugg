@@ -472,7 +472,7 @@ async function poll(revision) {
     if (open) refreshDrawer()
     if (reviewing) renderReview()
     refreshAdvice()
-    $('new-card').hidden = DEMO_MODE || monitorView === 'jobs' || dailyView() || !visibleSources().some(r => r.workspaceId && takesDashboardCards(r))
+    $('new-card').hidden = DEMO_MODE || !repoSources().some(r => r.workspaceId && takesDashboardCards(r))
     tick()
     snapshotReady()
     return true
@@ -543,18 +543,20 @@ const ownerId = r => r.teamId ? 'team:' + r.teamId : repositoryId(r)
 const ownerName = r => r.teamName || r.name
 // A card works in one repository: its git address, shown by its last part.
 const cardRepo = job => job.repo || ''
-const repoName = repo => repo ? repo.split(/[\\/]/).filter(Boolean).pop() : 'No repository'
+const NO_REPOSITORY = 'none'
+const repoName = repo => repo && repo !== NO_REPOSITORY ? repo.split(/[\\/]/).filter(Boolean).pop() : 'No repository'
 let selectedCardRepo = ''
 // A board by its owner and name: "unsquared / Dark Factory".
 const boardTitle = r => ownerName(r) + ' / ' + (r.workspaceName || r.workspaceId || r.boardId || r.name)
 // A card's place: on a workspace's board its own repository first, since the board holds several.
 const cardPlace = (r, job) => (r.teamId && job.repo ? repoName(job.repo) + ' · ' : '') + boardTitle(r)
 const repoSources = () => data.repos.filter(r => selectedRepo === 'all' || ownerId(r) === selectedRepo)
-const visibleSources = () => repoSources().filter(r => !selectedWorkspace || r.workspaceId === selectedWorkspace)
+// The board and repository filters sit on Boards and only act there.
+const visibleSources = () => repoSources().filter(r => monitorView !== 'boards' || !selectedWorkspace || r.workspaceId === selectedWorkspace)
 function visible() {
   const sources = visibleSources()
   return sources.flatMap(repo => repo.jobs.map(j => ({...j, repo})))
-    .filter(e => !selectedCardRepo || cardRepo(e.job) === selectedCardRepo)
+    .filter(e => monitorView !== 'boards' || !selectedCardRepo || (cardRepo(e.job) || NO_REPOSITORY) === selectedCardRepo)
 }
 
 function boardLanes() {

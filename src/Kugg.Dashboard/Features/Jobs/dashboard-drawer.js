@@ -48,7 +48,7 @@ function showOnBoard(repoId, jobId) {
   if (DEMO_MODE) selectedRepo = ownerId(entry.repo)
   $('board-search').value = ''
   selectedWorkspace = entry.repo.workspaceId || ''
-  if (selectedCardRepo && cardRepo(entry.job) !== selectedCardRepo) selectedCardRepo = ''
+  if (selectedCardRepo && (cardRepo(entry.job) || NO_REPOSITORY) !== selectedCardRepo) selectedCardRepo = ''
   // The job keeps its colour on the board; every other card turns grey until the owner shows all again.
   boardFocus = { repo: entry.repo.id, job: entry.job.id }
   render()

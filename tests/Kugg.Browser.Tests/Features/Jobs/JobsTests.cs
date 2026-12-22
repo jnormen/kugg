@@ -289,6 +289,43 @@ public sealed class JobsTests(BrowserFixture browser)
         await Expect(page.Locator("body.open #drawer")).ToHaveCountAsync(0);
     }
 
+    [Theory]
+    [InlineData(390)]
+    [InlineData(1440)]
+    public async Task Filters_ActOnlyOnBoards_When_AnotherViewOpens(int width)
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync(width);
+        var page = await OpenJobsAsync(context);
+        await page.EvaluateAsync("""
+            () => {
+              pollLoop = () => {}
+              const jobs = data.repos.flatMap(r => r.jobs)
+              jobs.forEach((e, i) => e.job.repo = i ? 'acme/storefront' : null)
+              render()
+            }
+            """);
+        var rows = page.Locator(".job-list .job-row");
+        var before = await rows.CountAsync();
+        var filter = page.Locator("#card-repo");
+        await Expect(filter).ToBeHiddenAsync();
+        await Expect(page.Locator("header #workspace, header #card-repo, header #new-card")).ToHaveCountAsync(0);
+
+        // Act
+        await page.Locator("#factory-rail [data-monitor=boards]").ClickAsync();
+        var unfiltered = await filter.Locator("option:checked").TextContentAsync();
+        await filter.SelectOptionAsync(new SelectOptionValue { Label = "No repository" });
+        var shown = await page.Locator(".card[data-job]").CountAsync();
+        await BrowserLayout.CheckAsync(page, "board filters");
+        await page.Locator("#factory-rail [data-monitor=jobs]").ClickAsync();
+
+        // Assert
+        Assert.Equal("All repositories", unfiltered);
+        Assert.Equal(1, shown);
+        await Expect(rows).ToHaveCountAsync(before);
+        await Expect(filter).ToBeHiddenAsync();
+    }
+
     [Theory, ClassData<DashboardConfigurations>]
     public async Task LongTitlesActionsAndDaysOldStartsFit(int width, bool dark)
     {

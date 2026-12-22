@@ -323,7 +323,6 @@ function initMonitor() {
     document.body.classList.toggle('daily-view',dailyView())
     document.body.classList.toggle('home-view',monitorView==='overview')
     $('composer').hidden = monitorView !== 'overview'
-    $('new-card').hidden = DEMO_MODE || monitorView === 'jobs' || dailyView() || !visibleSources().some(r => r.workspaceId && takesDashboardCards(r))
     const current = document.querySelector('[data-monitor][aria-current=page]')
     $('monitor-title').textContent = current.textContent
     if (monitorView === 'runners') $('monitor-title').insertAdjacentHTML('beforeend',handbookHelp('runnerOverview'))
@@ -332,7 +331,8 @@ function initMonitor() {
     $('monitor-controls').inert=false
     $('monitor-controls').innerHTML = monitorView === 'insights' ? periodControl() + (DEMO_MODE ? '' : '<button type="button" class="btn" data-optimize>'+buttonLabel('optimize','Optimize')+'</button>')
       : monitorView === 'jobs' ? '<button type="button" class="btn primary" data-new-job>'+buttonLabel('plus','New job')+'</button>' : ''
-    renderMonitor(visible())
+    if (loaded) render()
+    else renderMonitor(visible())
     playEntrance()
     if (focus && monitorView!=='boards') {
       const title=$('monitor-title')
@@ -463,7 +463,7 @@ function renderMonitor(jobs) {
     const host=$('monitor-body')
     if(!host.querySelector('[data-signal-network]'))
       setHtml(host,insightTabs()+'<section data-signal-network aria-label="Board network"></section>')
-    FactorySignals.showGlobal(host.querySelector('[data-signal-network]'),sources,jobs,selectedRepo,selectedWorkspace,now(),DEMO_MODE)
+    FactorySignals.showGlobal(host.querySelector('[data-signal-network]'),sources,jobs,selectedRepo,now(),DEMO_MODE)
     return
   }
   FactorySignals.closeGlobal()
@@ -1579,7 +1579,7 @@ function initComposer() {
         pick(form.querySelector('[data-clis]'),form.elements.tool,'')
         options.setAttribute('aria-expanded','false')
         status.textContent=''
-        showCreatedJob(boardId,cardId)
+        showCreatedJob(cardId)
       } catch {
         status.innerHTML='<span>Creation could not be confirmed. Check Jobs before retrying.</span> <a class="btn" href="#view-jobs">Open Jobs</a>'
         pollLoop()
@@ -1588,14 +1588,10 @@ function initComposer() {
   }
 }
 
-// Filters left from earlier browsing must not hide the job that was just created.
-async function showCreatedJob(boardId,cardId) {
+// A status filter left from earlier browsing must not hide the job that was just created.
+async function showCreatedJob(cardId) {
   for(const key of ['needs','running','failed']) jobsShown.add(key)
-  if(monitorView==='overview') {
-    if(data.repos.find(r=>r.id===boardId)?.workspaceId!==selectedWorkspace) selectedWorkspace=''
-    selectedCardRepo=''
-    location.hash='#view-jobs'
-  }
+  if(monitorView==='overview') location.hash='#view-jobs'
   await pollLoop()
   if(monitorView==='jobs' && document.activeElement===$('monitor-title'))
     $('monitor-body').querySelector('.monitor-open-job[data-job="'+CSS.escape(cardId)+'"]')?.focus()
@@ -1772,7 +1768,7 @@ function newCardFrom(board) {
   addEventListener('hashchange',prepare,{once:true})
   location.hash='#view-overview'
 }
-const newCardFromView = () => newCardFrom(visibleSources().find(r => r.workspaceId && r.workspaceId === selectedWorkspace && takesDashboardCards(r))?.id)
+const newCardFromView = () => newCardFrom(monitorView === 'boards' && visibleSources().find(r => r.workspaceId && r.workspaceId === selectedWorkspace && takesDashboardCards(r))?.id)
 
 // The readable log of one agent run: what it did, and why a failed run stopped.
 async function openRunLog(trigger,repo,job,log,title) {
@@ -1966,7 +1962,7 @@ function initQuickAccess() {
     show('')
     if (!activeWorkspace || DEMO_MODE) return
     const params = new URLSearchParams({workspace:activeWorkspace})
-    const board = repoSources().find(r=>r.workspaceId===selectedWorkspace)
+    const board = monitorView==='boards' && repoSources().find(r=>r.workspaceId===selectedWorkspace)
     if (board) params.set('board',board.id)
     try {
       const response = await fetch('/api/skills?'+params,{cache:'no-store'})

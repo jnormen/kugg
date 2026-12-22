@@ -338,7 +338,7 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         {
             await page.ReloadAsync();
             await Expect(row).ToContainTextAsync("Suggestion to review");
-        }, page.Locator("#new-card"));
+        }, page.Locator("#conn[title^=live]"));
         var suggestion = page.Locator(".ag-dialog .ag-proposal");
         await Expect(suggestion).ToContainTextAsync("Suggestion for workflow/intake");
         await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Not applied");
