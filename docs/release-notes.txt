@@ -1,9 +1,0 @@
-[new] Attach images, PDFs and text files to a new job. Use the paper clip, drop them on the request or paste an image. Details shows them on the job.
-[new] /factory can send files to a job. Name the file's path and it uploads with kugg attach.
-[improved] Needs you is the first column, so waiting jobs are visible without scrolling. Boards you have edited yourself keep their order.
-[improved] A waiting, stopped or failed card says which step it stopped in. Its frame no longer pulses.
-[improved] Jobs and Inbox group the rows by situation, show more of the question and mark which column the job is in.
-[improved] Timeline → Trace shows pauses on the row of the run that followed. Time spent waiting for you has its own highlighted row.
-[improved] Insights → Cards names the step or status instead of its internal ID.
-[improved] The menu fits a laptop screen without scrolling.
-[fixed] The tabs on an open card stay in place when you switch between them.
