@@ -1,3 +1,4 @@
+using Kugg.Features.Attachments;
 using Kugg.Features.Agents;
 using Kugg.Features.Boards.Definitions;
 using Kugg.Features.CardExecution;
@@ -88,6 +89,9 @@ internal sealed record NewCard(string Root, string Workspace, string Request)
     /// whose workers have the code. The base branch may be empty; the worker that takes the card's
     /// first step fills it in from its checkout.</summary>
     public CardRepository.Origin? Origin { get; init; }
+
+    /// <summary>IDs of uploaded files the card takes into its folder.</summary>
+    public IReadOnlyList<string> Attachments { get; init; } = [];
 }
 
 internal static class Cards
@@ -124,21 +128,29 @@ internal static class Cards
         var live = ValidateNewCard(card);
         var source = Reference(card.Reference);
         if (string.IsNullOrWhiteSpace(card.Request)) throw new InvalidDataException("Enter a request for the card.");
+        var attached = JobAttachments.Find(card.Attachments);
         // The card runs on the board as it is now: later changes reach new cards only.
         var version = BoardVersions.Save(card.Root, card.Workspace);
         var definition = BoardDefinition.Load(BoardVersions.FolderOf(card.Root, card.Workspace, version));
         var origin = await ResolveOriginAsync(card, cancellationToken);
         var (type, title) = JobType.SplitPrefix(card.Request, definition);
         // A board can be archived during the snapshot. Recheck before writing the new card.
-        return await EditMembershipAsync(() =>
+        var created = await EditMembershipAsync(() =>
         {
             if (BoardFolders.DirectoryFor(card.Root, card.Workspace) != live.Folder || !File.Exists(Path.Combine(live.Folder, "board.yaml")))
                 throw new InvalidOperationException("The board moved or was removed. Refresh and try again.");
             card.RecheckIntake?.Invoke();
             var state = CardStore.Runtime(card.Root, card.Workspace);
             var setup = new CardSetup(state, definition, version, type, title, source, origin);
-            return SaveNewCard(card, setup);
+            return SaveNewCard(card, setup, attached);
         }, cancellationToken);
+        // The card has its own copies. A leftover upload expires by itself.
+        foreach (var upload in card.Attachments)
+        {
+            try { JobAttachments.Discard(upload); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        return created;
     }
 
     // Validate the workspace and take the board lock in that order. If the board is busy,
@@ -184,7 +196,7 @@ internal static class Cards
         return await CardRepository.OriginAsync(card.Root, token);
     }
 
-    private static string SaveNewCard(NewCard card, CardSetup setup)
+    private static string SaveNewCard(NewCard card, CardSetup setup, IReadOnlyList<string> attached)
     {
         var id = "";
         setup.State.Board.UpdateNow(board =>
@@ -197,6 +209,7 @@ internal static class Cards
             id = setup.State.NextJobId(setup.Title);
             var jobDir = setup.State.JobDirectory(id);
             Directory.CreateDirectory(jobDir);
+            JobAttachments.CopyTo(jobDir, attached);
             var started = BuildNewCard(id, jobDir, card, setup);
             LogNewCardEvents(started, card, setup);
             File.WriteAllText(Path.Combine(jobDir, "feature.md"), setup.Title);

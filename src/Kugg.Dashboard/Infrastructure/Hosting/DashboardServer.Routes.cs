@@ -1,6 +1,7 @@
 using System.Text;
 using Kugg.Dashboard.Features.Access;
 using Kugg.Dashboard.Features.Agents;
+using Kugg.Dashboard.Features.Attachments;
 using Kugg.Dashboard.Features.Boards;
 using Kugg.Dashboard.Features.Connections;
 using Kugg.Dashboard.Features.Guide;
@@ -39,6 +40,8 @@ public sealed partial class DashboardServer
         ["/guide/flow.js"] = ("flow.js", "text/javascript"),
         ["/dashboard.css"] = ("dashboard.css", "text/css"),
         ["/agents.css"] = ("agents.css", "text/css"),
+        ["/attachments.css"] = ("attachments.css", "text/css"),
+        ["/dashboard-attachments.js"] = ("dashboard-attachments.js", "text/javascript"),
         ["/card-files.css"] = ("card-files.css", "text/css"),
         ["/dashboard-files.js"] = ("dashboard-files.js", "text/javascript"),
         ["/library.css"] = ("library.css", "text/css"),
@@ -178,6 +181,7 @@ public sealed partial class DashboardServer
         api.MapGet("/evaluation", (string? repo, string? job) => Result(CardsApi.PreviewEvaluation(repo, job)));
         api.MapPost("/evaluation", async (HttpRequest request) => Result(await CardsApi.EditEvaluationAsync(request, token)));
         api.MapGet("/card-preview", (string? repo, string? job, string? file) => Result(FilesApi.ReadPreview(repo, job, file)));
+        api.MapGet("/attachment", (string? repo, string? job, string? file) => Result(new AttachmentsApi(Context).Read(repo, job, file)));
         api.MapGet("/file", (string? repo, string? path) => Result(FilesApi.ReadJobFile(repo, path)));
         api.MapGet("/diff", async (string? repo, string? job) => Result(await FilesApi.ReadJobDiffAsync(repo, job, token)));
     }
@@ -194,6 +198,8 @@ public sealed partial class DashboardServer
 
         var workspace = api.MapGroup("/workspace");
         workspace.MapPost("/run", async (HttpRequest request) => Result(await CardsApi.StartCardAsync(request, token)));
+        workspace.MapPost("/attachment", async (HttpRequest request, string? name) => Result(await new AttachmentsApi(Context).UploadAsync(request, name, token)));
+        workspace.MapPost("/attachment/delete", (HttpRequest request, string? id) => Result(new AttachmentsApi(Context).Discard(request, id)));
         workspace.MapPost("/answer", async (HttpRequest request) => Result(await CardsApi.AnswerAsync(request, token)));
         workspace.MapPost("/delete-card", async (HttpRequest request) => Result(await CardsApi.DeleteAsync(request, token)));
         workspace.MapPost("/memory", async (HttpRequest request) => Result(await GuideApi.SaveMemoryAsync(request, token)));

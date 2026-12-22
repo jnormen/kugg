@@ -19,6 +19,7 @@ public static class KuggCommandsIndex
         new("watch", "Attach zero-token live streaming and inline Q&A to any active card."),
         new("status", "Show target server, health, MCP setup and active cards."),
         new("checkout", "Show the Git checkout for /factory or register it for the personal runner."),
+        new("attach", "Upload images, PDFs or text files for /factory and print their IDs."),
         new("init", "Choose agent CLIs for MCP and /factory. Connect again or --remove."),
         new("lint", "Check YAML in a workspace, repository or standalone agent folder."),
         new("skillopt", "Check the optional optimizer. Use install or update to change it."),

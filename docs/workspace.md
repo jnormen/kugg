@@ -429,6 +429,19 @@ Here, `SD-42` is the reference and no agent CLI is selected, so the job waits un
 
 [![New job for a truncated export row, with SD-42 in Reference and Auto checkpoints off](screenshots/new-card.png)](screenshots/new-card.png)
 
+#### Attach files to a job
+
+Add a screenshot, a PDF or a log when it explains the request better than words. On **New job**, choose the paper clip, drop files on the request or paste an image. Remove a file with its cross before you create the job. Afterwards the job shows its files under **Details**.
+
+| Limit | Value |
+| --- | --- |
+| Types | PNG, JPEG, GIF, WebP, PDF and UTF-8 text (txt, log, md, csv, json, yaml) |
+| Size | 8 MiB per file, 10 files and 20 MiB per job |
+
+Every step gets the files, on any runner. The agent opens those it needs. The runner and the agent's model provider receive them, so leave out secrets. A model that cannot view images is told to say so in its report. Kugg does not add the files to your repository. They stay with the job when you archive it. An upload no job uses is removed after about a day.
+
+From an agent CLI, name the file's path in `/factory`. The launcher uploads it with `kugg attach`. An image pasted into the chat has no path, so save it first or use **New job**. A link in the request stays a link. The agent can follow it only with web access and without a sign-in.
+
 If live updates disconnect, the header shows the last successful refresh. Wait for reconnection before relying on the latest state.
 
 ## Enterprise demo

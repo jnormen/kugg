@@ -28,7 +28,7 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
 
     private sealed record CardReply(string Workspace, string Job, int Visit, string Answer, bool Rework, bool Cancel = false,
         DateTimeOffset? InterruptedAt = null, string? Consult = null, bool Stop = false, bool Remember = false, bool DiscardUnfinishedWork = false, DateTimeOffset? ReleaseAt = null, string? Runner = null);
-    private sealed record NewCard(string Workspace, string Request, bool Auto = false, string? Tool = null, string? Model = null, string? Reference = null, string? Repository = null);
+    private sealed record NewCard(string Workspace, string Request, bool Auto = false, string? Tool = null, string? Model = null, string? Reference = null, string? Repository = null, string[]? Attachments = null);
     private sealed record ValidatedCard(NewCard Input, string? Tool, string? Model, string? Owner);
     private sealed record DeleteCard(string Workspace, string Job, string Name, DateTimeOffset Updated);
 
@@ -200,7 +200,7 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
             var id = await Cards.CreateAsync(new(root, boardKey, card.Input.Request.Trim())
             {
                 Model = card.Model, Auto = card.Input.Auto, Tool = card.Tool, Reference = card.Input.Reference,
-                VerifiedStarter = card.Owner, Origin = origin,
+                VerifiedStarter = card.Owner, Origin = origin, Attachments = card.Input.Attachments ?? [],
                 Source = ColumnTrigger.Dashboard, Runners = externalRunnersOnly, AwaitingTakeover = card.Tool == null,
             }, token);
             return (id, null);

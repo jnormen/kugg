@@ -57,6 +57,8 @@
     <EmbeddedResource Include="Features\Harnesses\harnesses.css" LogicalName="Kugg.Dashboard.harnesses.css" />
     <EmbeddedResource Include="Features\Skills\dashboard-library.js" LogicalName="Kugg.Dashboard.dashboard-library.js" />
     <EmbeddedResource Include="Features\Agents\agents.css" LogicalName="Kugg.Dashboard.agents.css" />
+    <EmbeddedResource Include="Features\Attachments\attachments.css" LogicalName="Kugg.Dashboard.attachments.css" />
+    <EmbeddedResource Include="Features\Attachments\dashboard-attachments.js" LogicalName="Kugg.Dashboard.dashboard-attachments.js" />
     <EmbeddedResource Include="Features\Jobs\card-files.css" LogicalName="Kugg.Dashboard.card-files.css" />
     <EmbeddedResource Include="Features\Jobs\dashboard-files.js" LogicalName="Kugg.Dashboard.dashboard-files.js" />
     <EmbeddedResource Include="Features\Skills\library.css" LogicalName="Kugg.Dashboard.library.css" />

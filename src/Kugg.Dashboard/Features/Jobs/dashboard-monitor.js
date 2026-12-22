@@ -125,7 +125,8 @@ const handbookTopics = {
   harnesses: ['set-up-harnesses', 'Set up harnesses'],
   stepAgents: ['step-and-agent-fields', 'Configure agents and parallel work'],
   stepHarness: ['choose-a-harness-per-step', 'How inheritance and Automatic work'],
-  routes: ['route-and-approval-fields', 'Configure routes and approvals']
+  routes: ['route-and-approval-fields', 'Configure routes and approvals'],
+  attachments: ['attach-files-to-a-job', 'Attach files to a job']
 }
 function handbookHelp(topic) {
   const [anchor, title] = handbookTopics[topic]
@@ -1595,6 +1596,7 @@ function initComposer() {
   form.elements.tool.onchange=()=>{offerModels();updateStartLabel()}
   form.elements.model.onfocus=()=>refreshModels(discovery)
   updateStartLabel()
+  Attachments.init()
   const grow=()=>{request.style.height='';request.style.height=Math.min(request.scrollHeight+2,innerHeight*.5)+'px'}
   request.oninput=()=>{request.setCustomValidity('');status.textContent='';grow()}
   form.querySelector('[data-starters]').onclick=e=>{
@@ -1615,13 +1617,14 @@ function initComposer() {
     event.preventDefault()
     if(!request.value.trim()){request.setCustomValidity('Write what should be done.');request.reportValidity();return}
     if(!board.value || DEMO_MODE) return
+    if(Attachments.uploading){status.textContent='Wait until the files are uploaded.';return}
     const tool=form.elements.tool.value, model=tool?form.elements.model.value:''
     await once(start,async()=>{
       status.textContent='Creating…'
       try {
         const boardId=board.value
         const result=await fetch('/api/workspace/run',{method:'POST',headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},
-          body:JSON.stringify({workspace:boardId,tool:tool||undefined,model:model||undefined,request:request.value,auto:auto.checked,reference:reference.value.trim()||null,repository:repository.value||null})})
+          body:JSON.stringify({workspace:boardId,tool:tool||undefined,model:model||undefined,request:request.value,auto:auto.checked,reference:reference.value.trim()||null,repository:repository.value||null,attachments:Attachments.ids})})
         if(!result.ok) {
           const message = (await result.text()).trim()
           if(result.status >= 500) throw Error()
@@ -1629,6 +1632,7 @@ function initComposer() {
           return
         }
         const cardId=(await result.text()).trim()
+        Attachments.clear()
         request.value='';request.style.height='';reference.value='';auto.checked=false
         pick(form.querySelector('[data-clis]'),form.elements.tool,'')
         options.setAttribute('aria-expanded','false')

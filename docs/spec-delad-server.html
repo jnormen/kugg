@@ -98,7 +98,7 @@ li[id] { scroll-margin-top:78px }
 </nav>
 
 <h2 id="kvar">Arbetsplan · 22 december 2026</h2>
-<p class="jump"><a href="#nasta-session">Starta nästa pass</a><a href="#open-20261222" lang="en">Open work</a><a href="#lokal-ordning">P0–P7</a><a href="#lokalt-prov">Stabilitetsprov</a><a href="#lokal-git">Git och avbrott</a><a href="#lokal-pr">PR och beslut</a><a href="#lokal-analys">Mätning</a><a href="#delad-backlog">Sparat till senare</a></p>
+<p class="jump"><a href="#nasta-session">Starta nästa pass</a><a href="#open-20261222" lang="en">Open work</a><a href="#git-oversyn">Git-översyn</a><a href="#bilagor">Bilder och bilagor</a><a href="#lokal-ordning">P0–P7</a><a href="#lokalt-prov">Stabilitetsprov</a><a href="#lokal-git">Git och avbrott</a><a href="#lokal-pr">PR och beslut</a><a href="#lokal-analys">Mätning</a><a href="#delad-backlog">Sparat till senare</a></p>
 <div class="panel verdict" id="nasta-session">
 <div lang="en">
 <h3>22 December 2026 · Continue on another computer</h3>
@@ -107,7 +107,8 @@ li[id] { scroll-margin-top:78px }
 <ol>
 <li>The owner updates the installation to 0.2.123 or later, runs <code>kugg init</code> and tries <code>/factory</code> with the real CLIs.</li>
 <li>Suggested to the owner, not yet decided: run one small real job from start to finish before building anything new. It costs money, so wait for authorization. Check that the chosen model is used and note what gets in the way.</li>
-<li>Let the owner choose what to build. The candidates are the <a href="#marshal-plan">onboarding guide (2.3)</a>, the remaining step and agent fields, a new harness type, the <a href="#oppna-designfragor">engine cleanup and older tests</a>.</li>
+<li>Go through <a href="#git-oversyn">Git handling</a> with the owner. Start with the whole journey, not single settings. <a href="#bilagor">Images and attachments</a> are built and need a check with real agents.</li>
+<li>Let the owner choose what to build after that. The candidates are the <a href="#marshal-plan">onboarding guide (2.3)</a>, the remaining step and agent fields, a new harness type, the <a href="#oppna-designfragor">engine cleanup and older tests</a>.</li>
 </ol>
 <p>Details, checks that need real jobs and parked work are under <a href="#open-20261222">Open work and decisions</a> and in the <a href="#marshal-plan">Marshal plan</a>.</p>
 <p><strong>Releases.</strong> A push to main that passes the <a href="../.github/workflows/build.yml">release workflow</a> publishes the CLI and the server image. The workflow retries only the affected image when GHCR answers <code>unknown blob</code>. See <a href="incidents.md#ghcr-uploads-stopped-three-releases-on-unknown-blob">incident history</a>.</p>
@@ -139,6 +140,27 @@ li[id] { scroll-margin-top:78px }
 <li><strong>Harnesses.</strong> <a href="workspace.md#set-up-harnesses">Add</a> currently restores a removed built-in CLI. Registering a new harness type remains open. Clarify the intended CLI, model discovery and sign-in before proposing changes.</li>
 <li><strong>Editor and dashboard.</strong> Walk through the remaining <a href="workspace.md#step-and-agent-fields">step and agent fields</a> one at a time. Advanced Git policy stays in YAML. The older Agents, shifting buttons and file indicator issues are fixed on main and covered by browser tests. Home is now New job, the only page with the job form, including Options. Starters insert at the cursor, and a created job opens in Jobs. The board and repository filters and New job left the header. They sit on Boards and act only there. Signals is only the live map. Columns and steps that something points at cannot be deleted, publishing archives jobs that lose their column, Jobs has Archived, a suggested rejection waits in Needs you, and all buttons and dialogs share one form. Health is as wide as the other views and its rows stay still. Insights Spending is a table with cost and active time per job. Insights Agents opens each agent's skills in a list. Jobs and Insights get no board filter. No agreed UX item remains. For new ones, try to disprove each proposal before showing it, as <code>AGENTS.md</code> requires. Follow <a href="../DESIGN.md#owner-approval">owner approval</a> and <a href="../DESIGN.md#contextual-help">contextual help</a>. Keep the earlier <a href="#oppna-designfragor">architecture questions</a> separate.</li>
 <li><strong>Quality and cost.</strong> No paid comparison has established a saving. With authorization, compare the same changes and seeded faults before and after the <a href="#github-mall">review changes</a>. Track missed faults, false approvals, rework rounds, tokens, cost and elapsed time. Record missing measurements. Keep the five reviewers, independent acceptance and full 10/10 Code Health requirement.</li>
+</ul>
+<h4 id="git-oversyn">Git handling · full review requested by the owner</h4>
+<p>Review the whole path from choosing a repository to a delivered change. Start with a map of today's behaviour and the owner's wanted behaviour. Build nothing before the owner has chosen. Findings from reading the code on 22 December, not from a live run:</p>
+<ul>
+<li><strong>Open question · Publication per step.</strong> How should Repository and Branch work per step? The owner wants to discuss the whole Git journey first and answer this then. Publication, queue and branch retention can only be edited in YAML.</li>
+<li><strong>Fixed choices in the GitHub actions.</strong> The merge action always creates a merge commit. The PR action sets the title to <code>Kugg</code> and the branch name, without a description. Squash, rebase, title and description are not settings. The PR skills are a separate path.</li>
+<li><strong>Policy in the engine.</strong> <code>GitHubChange</code> requires certain outcomes and the Build and Review roles. This conflicts with <code>AGENTS.md</code>. See the <a href="#oppna-designfragor">open design questions</a>.</li>
+<li><strong>Providers.</strong> The built-in PR, check and merge actions support github.com only. Decide whether Azure Repos or another provider is needed.</li>
+<li><strong>Branches and remotes.</strong> Card branches are always named <code>workspace/…</code> and publication uses the remote <code>origin</code>. Decide whether naming rules and forks matter.</li>
+<li><strong>Interrupted work.</strong> A saved draft cannot carry binary changes, links or submodules, so a changed image blocks the save. Check what the owner sees and can do.</li>
+<li><strong>Several repositories.</strong> One card works in one repository. <code>/factory</code> coordinates separate cards. Decide whether that is enough.</li>
+<li><strong>Real tests.</strong> Two computers, a lost network before and after push, a conflict and a real PR remain. See <a href="#prio2">Git and shared operation</a>. They need authorization.</li>
+</ul>
+<p><strong>Done when</strong> each point has an owner decision, the approved changes are tested, and one authorized job has gone from request to merged PR.</p>
+<h4 id="bilagor">Images and attachments in New job and /factory</h4>
+<p><strong>Built on 22 December.</strong> The owner chose images, PDF and text files and approved building the feature with the agent's own design. New job takes files by the paper clip, drop or paste. <code>kugg attach</code> uploads files for <code>/factory</code>, which passes their IDs to <code>create_card</code>. The job keeps them in its folder, every step's prompt lists them and Details shows them. See <a href="workspace.md#attach-files-to-a-job">the handbook</a>.</p>
+<p><strong>Verified with scripted agents.</strong> Upload, refusal, paste, removal and Details at 390 and 1440 px, the CLI upload through MCP, and a separate runner reading its own copy of an image.</p>
+<ul>
+<li><strong>Remaining.</strong> A real run with an image in Claude Code, Codex and Copilot, and with a model without image support. Needs authorization. Check that a chosen agent opens the image and that a model without support says so.</li>
+<li><strong>Known limit.</strong> An image pasted into an agent chat cannot be relied on to have a file path. The user saves it or uses New job. A link stays text.</li>
+<li><strong>Not built.</strong> Adding files when answering a question or to an existing job, and fetching links on the server. Decide when a real case needs it.</li>
 </ul>
 <h4>Deferred by choice</h4>
 <ul>

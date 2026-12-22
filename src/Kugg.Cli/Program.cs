@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text;
+using Kugg.Cli.Features.Attachments;
 using Kugg.Cli.Features.Checkouts;
 using Kugg.Cli.Features.Init;
 using Kugg.Cli.Features.Jobs;
@@ -70,6 +71,10 @@ static CommandApp BuildApp()
 
         cfg.AddCommand<CheckoutCommand>("checkout")
             .WithDescription("Show the current checkout for /factory as JSON, optionally registering it for the personal runner.");
+
+        cfg.AddCommand<AttachCommand>("attach")
+            .WithDescription("Upload images, PDFs or text files for /factory and print their IDs as JSON.")
+            .WithExample("attach", "./screenshot.png");
 
         cfg.AddCommand<ReceiveCommand>("receive")
             .WithDescription("Preview external references or queue them locally for manual takeover with --accept.");

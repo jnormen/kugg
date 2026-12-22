@@ -27,6 +27,16 @@ For work explicitly spanning several repositories, identify the affected project
 
 Pass the original request to `create_card` with the selected board and applicable repository details. For creation pass `cli` as the agent CLI this session runs in (`claude`, `codex` or `copilot`) and `model` as this session's own model ID, unless the user names others: steps that inherit the harness and model run on them, and pinned steps keep their own. Omit either one you cannot tell. For takeover omit `cli` and `model` unless the user requests them. Supply `reference` when requested. Use `team` only on explicit request. If an MCP call fails, distinguish a tool error from a disconnected server. Recheck status before repeating a read. Never blindly repeat a write. If creation times out, check `list_cards` before retrying.
 
+### Images and other files
+
+When the user wants the card to have a file, pass it on instead of describing it. Kugg takes PNG, JPEG, GIF, WebP, PDF and UTF-8 text files, at most 10 files of 8 MiB each and 20 MiB together.
+
+1. Find each file on disk. An image pasted into the chat may exist only in the conversation. If you have no path to it, ask the user to save it and give you the path, or to add it under **New job** in the dashboard. Never recreate an image or send a description in its place without saying so.
+2. Name the files and say that the runner and its model provider receive them. Upload only files the user named for this card. Never upload credentials.
+3. Run `kugg attach <path>...` and pass the returned `id` values as `attachments` to `create_card`. An ID works for one card and expires after a day. If the command or the argument is missing, ask the user to update Kugg. Do not start the card without the files unless the user agrees.
+
+A link stays in the request as text. The agent can open it only if it has web access and the page needs no sign-in. Offer to attach the file instead when it does. Files cannot be added to a card that already exists.
+
 ## Take over the same card
 
 Inspect `get_card` first. Keep the existing board, card and repository. Use `take_over_card` only on request. For live queued work copy the exact `queuedAssignment`. Never stop an active run without an explicit request. If the assignment changed, report the current owner and stop.

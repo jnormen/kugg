@@ -35,6 +35,9 @@ function cvText(key, html, long) {
 }
 const cvTime = at => `<time datetime="${esc(new Date(at).toISOString())}" title="${esc(new Date(at).toLocaleString())}">${esc((dayLabel(new Date(at)) === 'Today' ? '' : dayLabel(new Date(at)) + ' ') + clock(at))}</time>`
 async function cardDetailsHtml(repo, job, files) {
+  return await requestHtml(repo, job, files) + Attachments.shown(repo.id, job.id, locate({repo: repo.id, job: job.id})?.attachments)
+}
+async function requestHtml(repo, job, files) {
   if (!job.cardFields?.length) {
     const request = files.find(f => f.path === 'feature.md')
     const text = request && await reportText(repo.id, job.id, request)

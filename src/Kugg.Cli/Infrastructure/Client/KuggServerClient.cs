@@ -55,6 +55,31 @@ public sealed class KuggServerClient(HttpClient http, string serverUrl)
         return await response.Content.ReadAsStringAsync(cancellationToken);
     }
 
+    public async Task<UploadedFile> UploadAttachmentAsync(string name, byte[] content, CancellationToken cancellationToken = default)
+    {
+        using var response = await SendAttachmentAsync("?name=" + Uri.EscapeDataString(name), content, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (response.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.MethodNotAllowed)
+            throw new InvalidOperationException("This Kugg server cannot receive files. Update it and try again.");
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(body) ? $"Could not upload {name} ({(int)response.StatusCode})." : body);
+        return JsonSerializer.Deserialize<UploadedFile>(body, Json) ?? throw new InvalidOperationException($"Could not upload {name}.");
+    }
+
+    public async Task DeleteAttachmentAsync(string id, CancellationToken cancellationToken = default)
+    {
+        using var response = await SendAttachmentAsync("/delete?id=" + Uri.EscapeDataString(id), [], cancellationToken);
+    }
+
+    private async Task<HttpResponseMessage> SendAttachmentAsync(string target, byte[] content, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, ServerUrl + "api/workspace/attachment" + target) { Content = new ByteArrayContent(content) };
+        // The endpoint is the dashboard's own, which asks where a change comes from.
+        request.Headers.Add("Origin", new Uri(ServerUrl).GetLeftPart(UriPartial.Authority));
+        request.Headers.Add("X-Kugg-Dashboard", "workspace");
+        return await http.SendAsync(request, cancellationToken);
+    }
+
     public Task<CardTurnResult> CreateCardAsync(CreateCardRequest request, CancellationToken cancellationToken = default)
     {
         var args = new Dictionary<string, object?>

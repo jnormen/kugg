@@ -60,6 +60,8 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     internal sealed record LaunchOptions(string? Cli, string? Model, string? Reference, bool Team,
         string? StartedBy = null, string? VerifiedStarter = null)
     {
+        internal IReadOnlyList<string> Attachments { get; init; } = [];
+
         internal string? Starter(CardRepository.Origin? source) =>
             VerifiedStarter ?? (string.IsNullOrWhiteSpace(StartedBy) ? source?.StartedBy : StartedBy.Trim());
     }
@@ -84,6 +86,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         {
             Model = options.Model, Tool = tool, Reference = options.Reference, VerifiedStarter = options.VerifiedStarter, RequestedBy = starter,
             Source = ColumnTrigger.Mcp, SourceCli = options.Cli, TeamRuns = options.Team, Runners = host.ExternalRunnersOnly, Origin = origin,
+            Attachments = options.Attachments,
         }, token);
         // A card without its repository waits for the answer; there is nothing to run yet.
         if (CardStore.Runtime(root, board.BoardKey).Board.Find(id)?.AwaitingRepositoryAt == null)

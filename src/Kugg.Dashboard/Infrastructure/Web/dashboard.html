@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="/health.css">
 <link rel="stylesheet" href="/library.css">
 <link rel="stylesheet" href="/card-files.css">
+<link rel="stylesheet" href="/attachments.css">
 </head>
 <body>
 <header id="browser-status">
@@ -143,6 +144,8 @@
       <div class="composer-box">
         <label for="job-request" class="sr">Describe the change</label>
         <textarea id="job-request" name="request" rows="3" required placeholder="Describe a change and how you will know it works…"></textarea>
+        <div class="composer-files" data-files hidden><ul aria-label="Attached files"></ul><p>The agent and its model provider receive these files.</p></div>
+        <input type="file" data-file-input multiple hidden accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.log,.md,.csv,.json,.yaml,.yml">
         <div class="composer-options">
           <label id="job-reference" class="job-reference">Reference <input name="reference" aria-label="Reference" placeholder="SD-42 or issue link" maxlength="200" pattern="[A-Za-z0-9._:\/#@+~=?,\-]*" title="Optional: the ticket this comes from, as a key or a link without spaces. Tools read it as KUGG_REF."></label>
           <label id="job-auto" class="check"><input type="checkbox" name="auto" aria-describedby="auto-note"> Skip optional approvals (Auto checkpoints)</label>
@@ -153,6 +156,7 @@
           <input type="hidden" name="tool" value="">
           <label class="composer-field" data-model hidden><span class="sr">Model</span><select name="model"></select></label>
           <label class="composer-field" data-board hidden>Board<select name="board"></select></label>
+          <button id="job-attach" class="icon-btn" type="button" aria-label="Attach files" title="Attach images, PDFs or text files"><i data-action-icon="clip"></i></button>
           <button id="job-options" class="btn" type="button" aria-expanded="false" aria-controls="job-reference job-auto auto-note"><i data-action-icon="tune"></i>Options</button>
           <button type="submit" class="btn primary composer-send" title="Ctrl + Enter"></button>
         </div>
@@ -260,7 +264,7 @@
       window.HTMLDialogElement && typeof HTMLDialogElement.prototype.showModal === 'function' &&
       typeof Element.prototype.replaceChildren === 'function' && window.CSS && typeof CSS.escape === 'function') {
     document.body.replaceChild(shell.content, statusMessage)
-    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-diff.js', '/dashboard-board.js', '/dashboard-evaluations.js', '/dashboard-files.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-health.js', '/dashboard-harnesses.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
+    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-diff.js', '/dashboard-board.js', '/dashboard-evaluations.js', '/dashboard-files.js', '/dashboard-attachments.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-health.js', '/dashboard-harnesses.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
       '/route-simulation.js', '/step-agents.js', '/board-editor.js', '/dashboard-agents.js', '/signalr.min.js',
       // One program in order: the shared state first, the start last.
       '/dashboard.js', '/dashboard-cards.js', '/dashboard-drawer.js', '/dashboard-reports.js', '/dashboard-review.js',

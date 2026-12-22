@@ -5,6 +5,7 @@ using Kugg.Dashboard.Features.Insights;
 using Kugg.Dashboard.Features.Jobs;
 using Kugg.Dashboard.Infrastructure.Hosting;
 using Kugg.Domain.Cards;
+using Kugg.Features.Attachments;
 using Kugg.Features.Boards.Definitions;
 using Kugg.Features.Repositories;
 using Kugg.Features.WorkspaceFolders;
@@ -115,6 +116,8 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
     {
         var job = card.Job;
         var files = JobFiles(card.Store, job.Id);
+        var attachments = job.Id.Length > 0 && job.Id == Path.GetFileName(job.Id)
+            ? JobAttachments.In(card.Store.JobDirectory(job.Id)).Select(file => new { file.Name, Size = file.Length }).ToList() : [];
         if (card.Source != board) job.Id += "~" + card.Source.BoardKey;
         var live = job.Owner?.IsAlive() == true;
         if (runners && job is { AwaitingRepositoryAt: not null, Stage: Stage.NeedsHuman })
@@ -130,7 +133,7 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
             };
             if (job.Recovery is { } point) job.Recovery = point with { KeyId = "enabled" };
         }
-        return new { Job = job, Live = live, Files = files, Actions = actions, PullRequests = PullRequestInsight.Read([job]),
+        return new { Job = job, Live = live, Files = files, Attachments = attachments, Actions = actions, PullRequests = PullRequestInsight.Read([job]),
             Archived = archived, CanTakeOver = !archived && CardHandoff.CanTakeOver(job, live), HandoffNote = CardHandoff.Note(job, live),
             Quality = QualityMetrics.Measure(job) };
     }
@@ -147,7 +150,7 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
         if (!root.Exists || root.Attributes.HasFlag(FileAttributes.ReparsePoint) || root.Parent!.Attributes.HasFlag(FileAttributes.ReparsePoint))
             return [];
         var files = root.EnumerateFiles("*.md").Concat(root.EnumerateDirectories()
-            .Where(d => d.Name != "prompts" && !d.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            .Where(d => d.Name is not ("prompts" or JobAttachments.FolderName) && !d.Attributes.HasFlag(FileAttributes.ReparsePoint))
             .SelectMany(d => d.EnumerateFiles("*.md")));
         return [.. files
             .Where(f => !f.Attributes.HasFlag(FileAttributes.ReparsePoint))

@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Kugg.Dashboard.Features.Jobs;
+using Kugg.Cli.Features.Attachments;
+using Kugg.Cli.Infrastructure.Client;
 using Kugg.Domain.Cards;
 using Kugg.Features.Agents;
 using Kugg.Features.Boards.Definitions;
@@ -132,6 +134,9 @@ public sealed class McpCardTests : IDisposable
 
         public string Tool { get; init; } = "claude";
 
+        /// <summary>The instructions of the latest run.</summary>
+        public string Prompt { get; private set; } = "";
+
         /// <summary>What every run waits for before it writes its report.</summary>
         public Task Hold { get; set; } = Task.CompletedTask;
         public Func<Task>? OnStopping { get; init; }
@@ -149,6 +154,7 @@ public sealed class McpCardTests : IDisposable
                 index = Math.Min(_ran.Count, script.Length - 1);
                 _ran.Add((options.Role, options.WorkingDirectory));
             }
+            Prompt = await File.ReadAllTextAsync(options.PromptFile, cancellationToken);
             _started.TrySetResult();
             try { await Hold.WaitAsync(cancellationToken); }
             catch (OperationCanceledException) when (OnStopping != null)
@@ -184,6 +190,42 @@ public sealed class McpCardTests : IDisposable
         Assert.Equal("codex", sut.SourceCli);
         Assert.Equal(["code"], agent.Ran.Select(r => r.Role));
         Assert.False(turn.TryGetProperty("work", out _));
+    }
+
+    [Fact]
+    [Trait("Category", "Smoke")]
+    public async Task CreateCard_GivesTheAgentTheFilesTheCliUploaded()
+    {
+        // Arrange
+        await RepositoryAsync("  - outcome: completed\n    to: done\n");
+        var agent = new TestAgent(Completed);
+        await using var dashboard = await McpDashboard.StartAsync(Repo, agent);
+        using var http = new HttpClient();
+        var client = new KuggServerClient(http, dashboard.Server.Url);
+        var picture = new FileInfo(Path.Combine(_root, "shot.png"));
+        byte[] content = [137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3];
+        await File.WriteAllBytesAsync(picture.FullName, content, TestContext.Current.CancellationToken);
+        var page = new FileInfo(Path.Combine(_root, "page.html"));
+        await File.WriteAllTextAsync(page.FullName, "<b>no</b>", TestContext.Current.CancellationToken);
+
+        // Act
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => AttachCommand.UploadAsync(client, [picture, page], TestContext.Current.CancellationToken));
+        var uploaded = Assert.Single(await AttachCommand.UploadAsync(client, [picture], TestContext.Current.CancellationToken));
+        var arguments = new Dictionary<string, object?> { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Match the picture", ["attachments"] = new[] { uploaded.Id } };
+        var turn = await CallAsync(dashboard.Client, "create_card", arguments);
+        var sut = await EndedAsync(turn.GetProperty("card").GetString()!);
+        var again = await dashboard.Client.CallToolAsync("create_card", arguments, cancellationToken: TestContext.Current.CancellationToken);
+        using var shown = await http.GetAsync($"{dashboard.Server.Url}api/attachment?repo={Uri.EscapeDataString(BoardId)}&job={sut.Id}&file=shot.png", TestContext.Current.CancellationToken);
+
+        // Assert
+        var folder = CardStore.Runtime(Repo, Key).JobDirectory(sut.Id);
+        Assert.Contains("page.html", refused.Message);
+        Assert.Equal("done", sut.Stage);
+        Assert.Equal(content, await File.ReadAllBytesAsync(Path.Combine(folder, "attachments", "shot.png"), TestContext.Current.CancellationToken));
+        Assert.Contains("/attachments/shot.png", agent.Prompt);
+        Assert.True(again.IsError);
+        Assert.Equal("image/png", shown.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(content, await shown.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

@@ -1,0 +1,2 @@
+[new] Attach images, PDFs and text files to a new job. Use the paper clip, drop them on the request or paste an image. Details shows them on the job.
+[new] /factory can send files to a job. Name the file's path and it uploads with kugg attach.

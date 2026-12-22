@@ -503,6 +503,49 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.Equal(expectedCalls, agent.WorkingDirectories.Count);
     }
 
+    [Fact]
+    public async Task SeparateRunner_GivesTheAgentTheOwnersFiles()
+    {
+        // Arrange
+        var token = TestContext.Current.CancellationToken;
+        byte[] picture = [137, 80, 78, 71, 13, 10, 26, 10, 0, 255, 7];
+        var workspace = Workspaces.Create("Files " + Guid.NewGuid().ToString("N"));
+        var definition = BoardDefinition.Load(WriteCustomBoard(workspace, "garden", StepDefinition.RepositoryNone, ("pack", "done")));
+        var upload = Kugg.Features.Attachments.JobAttachments.Save("shelf.png", picture);
+        var id = await Cards.CreateAsync(new(workspace.Folder, "garden", "Pack like the picture") { Tool = "claude", Source = ColumnTrigger.Dashboard, Attachments = [upload.Id] }, token);
+        var store = CardStore.Runtime(workspace.Folder, "garden");
+        var job = store.Board.Find(id)!;
+        var assignment = new StepAssignment("with-files", workspace.Id, workspace.Name, "garden", "garden",
+            job.BoardVersions["garden"], id, "pack", job.Progress.Visit, ["worker"], 1, "lease-1", 600, "claude", null)
+        {
+            State = job, UsesRepository = false,
+            Files = Kugg.Dashboard.Features.Runners.RunnerStepFiles.Bundle(new(definition, job, definition.Steps["pack"], store, "garden"), job.BoardVersions["garden"]),
+        };
+        string? path = null;
+        byte[] seen = [];
+        var agent = new WorkspaceAgent(async (options, stop) =>
+        {
+            var line = (await File.ReadAllLinesAsync(options.PromptFile, stop)).Single(l => l.EndsWith("/attachments/shelf.png", StringComparison.Ordinal));
+            path = line[2..];
+            seen = await File.ReadAllBytesAsync(path, stop);
+            return ("Packed", "completed");
+        });
+        using var server = new Regrant(assignment, null, null);
+        using var http = new HttpClient(server);
+        var sut = new RemoteRunner(http, "http://localhost/", new ProcessRunner(), NullLogger.Instance)
+        {
+            Agents = _ => agent, Clis = ["claude"], Team = true, RegistryPath = null, PulseEvery = TimeSpan.FromMinutes(1),
+        };
+
+        // Act
+        await sut.RunOnceAsync(0, token);
+
+        // Assert: the runner's own copy, not the server's file.
+        Assert.Equal(picture, seen);
+        Assert.False(path!.StartsWith(store.JobDirectory(id).Replace('\\', '/'), StringComparison.Ordinal));
+        Assert.Null(Assert.Single(server.Reports).Error);
+    }
+
     [Theory]
     [InlineData("CRATE", false, 1)]
     [InlineData("bulk", false, 2)]

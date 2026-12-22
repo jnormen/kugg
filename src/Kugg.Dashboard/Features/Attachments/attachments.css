@@ -1,0 +1,22 @@
+/* Files added to a new job, and the files a job has. */
+.composer-files { padding: 2px 14px 10px; cursor: default; }
+.composer-files[hidden] { display: none; }
+.composer-files p { display: flex; align-items: center; gap: 6px; margin: 8px 2px 0; font-size: .75rem; color: var(--muted); }
+.composer-files ul, .job-files { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.composer-files li, .job-files a { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--sunken); }
+.composer-files li { width: 15.5rem; }
+.composer-files li[aria-busy=true] :is(img, .file-mark) { opacity: .45; }
+.composer-files li .icon-btn { flex: none; margin-left: auto; border-color: transparent; background: none; color: var(--muted); }
+.composer-files li .icon-btn:hover { color: var(--text); background: var(--card); }
+.composer-files img, .job-files img, .file-mark { flex: none; width: 40px; height: 40px; border-radius: 6px; object-fit: cover; background: var(--card); }
+.file-mark { display: grid; place-items: center; color: var(--muted); }
+.file-mark .i { width: 20px; height: 20px; margin: 0; }
+.file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; color: var(--text); }
+.file-name small { display: block; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.composer-box.dropping { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.job-files { margin: 0 0 18px; }
+.job-files li { min-width: 0; max-width: 100%; }
+.job-files a { padding-right: 14px; text-decoration: none; }
+.job-files a:hover { border-color: var(--line-strong); }
+.job-files img { width: 72px; height: 54px; }
+@media (max-width: 650px) { .composer-files li { width: 100%; } }
