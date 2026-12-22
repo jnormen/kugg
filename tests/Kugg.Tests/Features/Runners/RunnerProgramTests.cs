@@ -82,7 +82,8 @@ public sealed class RunnerProgramTests
 
             // Assert: the card knew its repository from the start, the worker said which branch it starts from, and the work is in the worker's clone.
             Assert.Equal(("github.com/org/greetings", owner, ""), (created.Repo, created.StartedBy, created.Base));
-            Assert.True(sut.Stage == "done", $"{sut.Stage}: {sut.Note}\nRunner:\n{transcript}\n{AgentLogs(home)}");
+            // Read the logs only after a failure. A finished runner is already removing them.
+            if (sut.Stage != "done") Assert.Fail($"{sut.Stage}: {sut.Note}\nRunner:\n{transcript}\n{AgentLogs(home)}");
             var deliveredLogs = AgentLogs(sample.Store.JobDirectory(card));
             Assert.Contains("💬 Läser sökvägen 東京 🚀", deliveredLogs);
             Assert.Contains("Kontrollerar ändringen 🧪", deliveredLogs);
@@ -199,7 +200,8 @@ public sealed class RunnerProgramTests
             var sut = await EndedAsync(sample, card, transcript);
 
             // Assert: the server has the card's end and both steps' reports, and made no worktree itself.
-            Assert.True(sut.Stage == "done", $"{sut.Stage}: {sut.Note}\nRunner:\n{transcript}\n{AgentLogs(home)}");
+            // Read the logs only after a failure. A finished runner is already removing them.
+            if (sut.Stage != "done") Assert.Fail($"{sut.Stage}: {sut.Note}\nRunner:\n{transcript}\n{AgentLogs(home)}");
             var reports = Directory.EnumerateFiles(sample.Store.JobDirectory(card), "placement-agent.md", SearchOption.AllDirectories).Order().ToList();
             Assert.Equal(2, reports.Count);
             Assert.All(reports, report => Assert.Contains($"Read card: {request}.", File.ReadAllText(report)));

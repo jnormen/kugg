@@ -8,6 +8,8 @@ Add an entry when a fault reaches the owner, or when a test catches a change tha
 
 Smoke failed on Windows because the hook ran on the host, without `python3` and with CRLF in a test fixture. The same tree passed in the pinned Ubuntu image. The hook now builds and tests in that image. Never write fixtures with the platform's line endings.
 
+The first push after that still failed in Actions. Spectre adds ANSI codes when `GITHUB_ACTIONS` is set, and a runner test read logs for its failure message while a successful runner deleted them. The hook now sets the CI variables, and `all` runs the CI test commands including WebKit and PostgreSQL. Build failure details only after a failure.
+
 ## Setup connected every agent CLI except the missing one
 
 The owner expected to choose which agent CLIs to connect. Setup wrote Codex and Copilot settings without checking that they were installed, and never noticed a missing Claude Code registration. A test encoded the all-or-nothing rule. Treat each CLI separately, store the choice and verify that the others stay untouched. Test reconnecting one, removing one and opening the dashboard again.

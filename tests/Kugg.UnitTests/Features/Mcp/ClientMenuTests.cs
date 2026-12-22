@@ -22,7 +22,12 @@ public sealed class ClientMenuTests
     {
         // Arrange
         var output = new StringWriter();
-        var console = AnsiConsole.Create(new() { Ansi = AnsiSupport.No, ColorSystem = ColorSystemSupport.NoColors, Out = new AnsiConsoleOutput(output) });
+        var console = AnsiConsole.Create(new()
+        {
+            Ansi = AnsiSupport.No, ColorSystem = ColorSystemSupport.NoColors, Out = new AnsiConsoleOutput(output),
+            // Spectre otherwise turns ANSI codes back on inside GitHub Actions.
+            Enrichment = new() { UseDefaultEnrichers = false }
+        });
         var sut = new ClientMenu(States);
 
         // Act

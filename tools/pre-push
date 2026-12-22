@@ -1,12 +1,18 @@
 #!/bin/sh
 # Git supplies the outgoing object IDs on stdin. With no arguments, verify HEAD.
-# KUGG_PUSH_TESTS chooses the level: unit, smoke (default) or regression.
+# KUGG_PUSH_TESTS answers the question in advance: unit, smoke or all (also called regression).
 set -eu
 
-level=${KUGG_PUSH_TESTS:-smoke}
+level=${KUGG_PUSH_TESTS:-}
+if [ -z "$level" ] && (: </dev/tty) 2>/dev/null; then
+    printf 'Kugg: which tests? unit, smoke or all [smoke]: ' >/dev/tty
+    read -r level </dev/tty || exit 1
+fi
+level=${level:-smoke}
 case "$level" in
+    all) level=regression ;;
     unit|smoke|regression) ;;
-    *) echo "KUGG_PUSH_TESTS must be unit, smoke or regression, not '$level'" >&2; exit 1 ;;
+    *) echo "Choose unit, smoke or all, not '$level'" >&2; exit 1 ;;
 esac
 
 # The tests run in the same pinned image as CI, whatever computer the push comes from.
@@ -26,18 +32,33 @@ verify_commit() (
     echo "Kugg: checking $commit with $level tests in $image"
     # Git on Windows can otherwise archive CRLF files and rewrite container paths.
     export MSYS_NO_PATHCONV=1
+    network=kugg-test-$$
+    trap '"$engine" rm -f "$network-db" >/dev/null 2>&1 || true; "$engine" network rm "$network" >/dev/null 2>&1 || true' EXIT
+    trap 'exit 1' HUP INT TERM
+    "$engine" network create "$network" >/dev/null
+    if [ "$level" = regression ]; then
+        "$engine" run -d --name "$network-db" --network "$network" --network-alias postgres \
+            -e POSTGRES_PASSWORD=kugg-disposable docker.io/library/postgres:17-alpine >/dev/null
+        tries=0
+        until "$engine" exec "$network-db" pg_isready -q -h 127.0.0.1 -U postgres; do
+            tries=$((tries + 1))
+            [ "$tries" -lt 60 ] || { echo "Kugg: PostgreSQL did not start" >&2; exit 1; }
+            sleep 1
+        done
+    fi
     git -c core.autocrlf=false -c core.eol=lf archive --format=tar "$commit" |
-        "$engine" run --rm -i --shm-size=1g -v kugg-test-cache:/cache -e KUGG_PUSH_TESTS="$level" "$image" bash -ec '
+        "$engine" run --rm -i --network "$network" --shm-size=1g -v kugg-test-cache:/cache -e KUGG_PUSH_TESTS="$level" \
+            -e CI=true -e GITHUB_ACTIONS=true "$image" bash -ec '
             mkdir /src
             cd /src
             tar -xf -
             export NUGET_PACKAGES=/cache/nuget PLAYWRIGHT_BROWSERS_PATH=/cache/playwright PW_CHANNEL=chromium
             export KUGG_FACTORY_HOME=/tmp/kugg-inherited DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DEBIAN_FRONTEND=noninteractive
             apt-get update -qq
-            apt-get install -y -qq --no-install-recommends python3 >/dev/null
+            apt-get install -y -qq --no-install-recommends python3 gh jq >/dev/null
             dotnet build Kugg.slnx -c Release -p:NuGetAudit=true -p:NuGetAuditMode=all
             run() { dotnet test --project "$1" -c Release --no-build --fail-skips on --minimum-expected-tests "$2" "${@:3}"; }
-            run tests/Kugg.UnitTests 200
+            [ "$KUGG_PUSH_TESTS" = regression ] || run tests/Kugg.UnitTests 200
             if [ "$KUGG_PUSH_TESTS" != unit ]; then
                 pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps --no-shell chromium >/dev/null
             fi
@@ -46,8 +67,11 @@ verify_commit() (
                     run tests/Kugg.Tests 47 --filter-trait Category=Smoke
                     run tests/Kugg.Browser.Tests 5 --filter-trait Category=Smoke ;;
                 regression)
-                    run tests/Kugg.Tests 30
-                    run tests/Kugg.Browser.Tests 5 ;;
+                    # The same commands as the build, WebKit and storage jobs in build.yml.
+                    pwsh -NoProfile -File tools/check-ci.ps1 -NoBuild -Chromium -FullBrowserTests
+                    pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps webkit >/dev/null
+                    pwsh -NoProfile -File tools/check-kugg.ps1 -NoBuild -WebKit -BrowserSmoke
+                    POSTGRES_PASSWORD=kugg-disposable pwsh -NoProfile -File tools/check-postgres.ps1 -NoBuild -Runtime service ;;
             esac
             # TestHome recreates the existing-agent startup case inside its private factory.
             if [ -e "$KUGG_FACTORY_HOME" ]; then
