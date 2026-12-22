@@ -1,0 +1,1 @@
+For recurring or structural faults compare local repair, moving responsibility and removal for correctness, recovery, simplicity and testability. After two failed corrections across attempts or visits, record the failed prediction, observation and alternative. Test it before editing again. ASK if no safe option remains.

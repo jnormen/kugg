@@ -13,6 +13,8 @@ Intake keeps a type supplied by the owner. For an untyped card, the runner can o
 The same model selects an ID while reading the request. The runner validates that choice
 locally. There is no second model call or confidence score.
 
+A broken promise suggests a bug, a measured technical problem an issue, a new user outcome a story and planned technical work a task. Board definitions govern. A service endpoint alone needs no screen. Intake asks about conflicting labels or mixed goals before routing.
+
 ## How it works
 
 ```text

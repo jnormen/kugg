@@ -45,10 +45,19 @@ internal sealed record RunnerOptimization(string Repository, string Source, stri
             File.WriteAllText(Path.Combine(dir, "run.py"), reader.ReadToEnd());
             File.WriteAllText(Path.Combine(dir, "input.json"), JsonSerializer.Serialize(new
             {
-                cli, model, repository = checkout, source = Source, skill = Skill
+                cli, model, repository = checkout, source = Source, skill = Skill,
+                codexOptions = AgentCli.CodexSkillOptions.Split(' ')
             }));
             File.WriteAllText(Path.Combine(dir, "SKILL.md"), instructions);
-            var result = await runner.CaptureAsync(Python, "-I -X utf8 run.py", dir, token, maxCharsPerStream: 32000, outputEncoding: Encoding.UTF8, unset: AgentCli.PrivateVariables());
+            var environment = new Dictionary<string, string>();
+            using var profile = cli == "copilot" ? await CopilotJobProfile.CreateAsync(runner, dir, environment, token) : null;
+            if (profile != null)
+            {
+                environment["SKILLOPT_SLEEP_COPILOT_HOME"] = environment["COPILOT_HOME"];
+                environment["SKILLOPT_SLEEP_COPILOT_FULL_ENV"] = "0";
+            }
+            var result = await runner.CaptureAsync(Python, "-I -X utf8 run.py", dir, token, environment,
+                maxCharsPerStream: 32000, outputEncoding: Encoding.UTF8, unset: AgentCli.PrivateVariables());
             if (!result.Succeeded) throw new InvalidOperationException("SkillOpt failed. " + result.Error[^Math.Min(800, result.Error.Length)..]);
             var proposed = ConfinedFile.Resolve(dir, "proposal.md");
             return new(result.Output, proposed == null ? null : File.ReadAllText(proposed));

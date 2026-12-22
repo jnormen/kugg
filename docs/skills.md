@@ -4,6 +4,8 @@ Choose the question or task you recognize below. Each guide explains when the sk
 
 In Kugg, open **Skills**, select a skill and choose **Guide** to read the copy available in your workspace. **Overview** shows its agent instructions. **Used in** shows where your boards assign it.
 
+Use [Intake](../src/Kugg.Core/Boards/Skills/workflow/intake/GUIDE.md) for classification, [Build](../src/Kugg.Core/Boards/Skills/workflow/build/GUIDE.md) for approved wording changes and [Documentation updates](../src/Kugg.Core/Boards/Skills/docs/documentation-workflow/GUIDE.md) to choose and update the affected guide. The [handbook explains older assignments](workspace.md#assign-skills-and-edit-their-source).
+
 To see what happens in a particular case, follow a branch under **How it works**. For example, intake quotes the scope rule when it declines a request. If the rule could reasonably be read two ways, it quotes the rule in a question to the owner. An advisory skill can end with a recommendation for the owner to weigh. When a skill returns a named outcome such as `ASK` or `CHANGES`, the board configuration determines what happens next.
 
 ## Carry out work on a card
@@ -11,12 +13,10 @@ To see what happens in a particular case, follow a branch under **How it works**
 | Question or task | Skill ID |
 | --- | --- |
 | [Does this request belong here?](../src/Kugg.Core/Boards/Skills/workflow/intake/GUIDE.md) | `workflow/intake` |
-| [What kind of work is this?](../src/Kugg.Core/Boards/Skills/workflow/triage/GUIDE.md) | `workflow/triage` |
 | [What will count as done?](../src/Kugg.Core/Boards/Skills/workflow/spec/GUIDE.md) | `workflow/spec` |
 | [Can we demonstrate the problem?](../src/Kugg.Core/Boards/Skills/workflow/diagnose/GUIDE.md) | `workflow/diagnose` |
 | [Make the agreed change](../src/Kugg.Core/Boards/Skills/workflow/build/GUIDE.md) | `workflow/build` |
 | [Fix a demonstrated fault](../src/Kugg.Core/Boards/Skills/workflow/repair/GUIDE.md) | `workflow/repair` |
-| [Change wording that is already agreed](../src/Kugg.Core/Boards/Skills/workflow/text-edit/GUIDE.md) | `workflow/text-edit` |
 | [Did the project’s required checks pass?](../src/Kugg.Core/Boards/Skills/workflow/test-checks/GUIDE.md) | `workflow/test-checks` |
 | [Would the tests notice a new fault?](../src/Kugg.Core/Boards/Skills/workflow/mutation-check/GUIDE.md) | `workflow/mutation-check` |
 | [Did we deliver every promise?](../src/Kugg.Core/Boards/Skills/workflow/acceptance/GUIDE.md) | `workflow/acceptance` |
@@ -67,7 +67,6 @@ To see what happens in a particular case, follow a branch under **How it works**
 | [Turn a request into verifiable requirements](../src/Kugg.Core/Boards/Skills/docs/to-prd/GUIDE.md) | `docs/to-prd` |
 | [Explain a decision future teams will inherit](../src/Kugg.Core/Boards/Skills/docs/to-adr/GUIDE.md) | `docs/to-adr` |
 | [Keep an existing guide accurate](../src/Kugg.Core/Boards/Skills/docs/documentation-workflow/GUIDE.md) | `docs/documentation-workflow` |
-| [Where should a reader look for this answer?](../src/Kugg.Core/Boards/Skills/docs/suggest-doc-modules/GUIDE.md) | `docs/suggest-doc-modules` |
 
 ## Use a project's conventions
 

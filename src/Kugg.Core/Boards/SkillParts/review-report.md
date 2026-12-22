@@ -1,0 +1,1 @@
+When assigned as a reviewer, report only findings supported by the change. For each, cite the affected file or interaction, the consequence and a way to verify a fix. State any missing evidence. Use the outcomes declared by the current step. Leave the checkout untouched.

@@ -94,7 +94,7 @@ spec:
     - id: builder
       skill: workflow/build
       output: Build evidence
-      skills: [workflow/test-checks, workflow/mutation-check, workflow/git-commit, workflow/refresh-branch, workflow/resolve-merge-conflict, docs/documentation-workflow, docs/suggest-doc-modules, guidelines/ai-native-code, guidelines/add-feature, guidelines/add-endpoint, guidelines/add-mcp-tool, guidelines/add-test, guidelines/snapshot-testing, guidelines/project-stack, review/ui-review, review/ux-review, review/observability-review, docs/to-adr]
+      skills: [workflow/test-checks, workflow/mutation-check, workflow/git-commit, workflow/refresh-branch, workflow/resolve-merge-conflict, docs/documentation-workflow, guidelines/ai-native-code, guidelines/add-feature, guidelines/add-endpoint, guidelines/add-mcp-tool, guidelines/add-test, guidelines/snapshot-testing, guidelines/project-stack, review/ui-review, review/ux-review, review/observability-review, docs/to-adr]
   routes:
     - outcome: FAIL
       measurement: { result: failed, rework: true }
@@ -155,7 +155,6 @@ spec:
   execution: parallel
   instructions: ./instructions/review.md
   inputs: ["result:Pull request"]
-  skills: [workflow/acceptance]
   agents:
     - id: code
       name: Code reviewer
@@ -210,7 +209,7 @@ spec:
       skill: review/delivery
       access: read-only
       output: Decision
-      skills: [workflow/acceptance, workflow/pr-approve, review/repository-health, review/design-review, review/security-review, review/test-mindset, review/observability-review, review/ui-review, review/ux-review]
+      skills: [workflow/acceptance, workflow/pr-approve]
   routes:
     - outcome: CHANGES
       measurement: { result: failed, rework: true }

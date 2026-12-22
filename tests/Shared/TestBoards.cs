@@ -22,13 +22,20 @@ internal static class TestBoards
         Assert.Equal(4, board.Board.Columns.Count(c => c.Steps.Count > 0));
         Assert.All(steps.Values.Where(s => s.Id != "specialists"), step => Assert.Single(step.Agents));
         var panel = steps["specialists"];
-        Assert.Equal(5, panel.Agents.Count);
+        Assert.Equal(["review/design-review", "review/observability-review", "review/repository-health",
+            "review/security-review", "review/test-mindset"], panel.Agents.Select(a => a.Skill).Order(StringComparer.Ordinal));
         Assert.Equal("parallel", panel.Execution);
         Assert.All(panel.Agents, agent =>
         {
             Assert.Equal("read-only", agent.Access);
-            Assert.Contains("workflow/acceptance", agent.AssignedSkills());
+            Assert.DoesNotContain("workflow/acceptance", agent.AssignedSkills());
         });
+        var code = panel.Agents.Single(a => a.Skill == "review/design-review");
+        Assert.Contains("review/ui-review", code.SupportingSkills());
+        Assert.Contains("review/ux-review", code.SupportingSkills());
+        Assert.Contains("review/performance-review", code.SupportingSkills());
+        var health = panel.Agents.Single(a => a.Skill == "review/repository-health");
+        Assert.Contains("10/10", StepPrompts.AgentInstructions(board, health));
         Assert.All(panel.Routes, route => Assert.Equal("review", route.To));
         Assert.Contains("specialists", steps["review"].Inputs);
         Assert.Equal("always", steps["spec"].Routes.Single(r => r.Outcome == "OWNER_APPROVAL_REQUIRED").Approval!.Mode);
@@ -40,6 +47,8 @@ internal static class TestBoards
         Assert.Equal("build", review.Routes.Single(r => r.Outcome == "CHANGES").To);
         Assert.Equal("merge", review.Routes.Single(r => r.Outcome == "PASS").To);
         Assert.Equal("read-only", review.Agents.Single().Access);
+        Assert.Equal(["review/delivery", "workflow/acceptance", "workflow/pr-approve"],
+            review.Agents.Single().AssignedSkills().Order(StringComparer.Ordinal));
         Assert.Contains("result:Pull request", review.Inputs);
         var prompt = StepPrompts.AgentInstructions(board, review.Agents.Single());
         Assert.DoesNotContain("builder.md", prompt);

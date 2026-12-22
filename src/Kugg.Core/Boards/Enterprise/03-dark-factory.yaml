@@ -39,7 +39,7 @@ spec:
     - id: builder
       skill: workflow/build
       output: Build evidence
-      skills: [workflow/test-checks, workflow/mutation-check, workflow/git-commit, workflow/refresh-branch, workflow/resolve-merge-conflict, docs/documentation-workflow, docs/suggest-doc-modules, guidelines/ai-native-code, guidelines/add-feature, guidelines/add-endpoint, guidelines/add-mcp-tool, guidelines/add-test, guidelines/snapshot-testing, guidelines/project-stack, review/ui-review, review/ux-review, review/observability-review, docs/to-adr]
+      skills: [workflow/test-checks, workflow/mutation-check, workflow/git-commit, workflow/refresh-branch, workflow/resolve-merge-conflict, docs/documentation-workflow, guidelines/ai-native-code, guidelines/add-feature, guidelines/add-endpoint, guidelines/add-mcp-tool, guidelines/add-test, guidelines/snapshot-testing, guidelines/project-stack, review/ui-review, review/ux-review, review/observability-review, docs/to-adr]
   routes:
     - outcome: FAIL
       measurement: { result: failed, rework: true }

@@ -10,6 +10,10 @@ Use the agreed specification, open findings, the card’s working copy and the p
 
 The agent checks the assigned branch and reports target changes. It preserves recovery work and uses only the agreed files from earlier steps. A newer target does not authorize rewriting the branch.
 
+Build & test applies its assigned test checks every time. The builder chooses other guides from the task and the actual diff, then checks again after corrections. For example, changing a form can require UI, UX and endpoint guidance together. A spelling fix in a guide still needs the relevant examples and links checked. Elevated risk or repository policy triggers mutation checks. An update to the base branch alone does not call for conflict resolution.
+
+For agreed wording, the builder checks the wording, paths, commands and links. Any change to behaviour, build inputs or generated files needs clarification. Required checks still apply to the exact content committed.
+
 ## How it works
 
 ```text

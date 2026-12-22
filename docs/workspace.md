@@ -484,6 +484,12 @@ flowchart TD
 
 **Dark Factory** has four work columns and six steps. **Plan** confirms the criteria. **Build & test** starts behaviour changes with a failing test, implements the change, updates documentation and verifies the result. **Pull request** opens or updates the same PR. **Review** runs five agents in parallel for code, security, tests, observability and Code Health. **Review decision** reads all five reports, checks each criterion and requires full repository Code Health at 10/10 and the necessary approvals. **Merge** verifies the exact revisions. For local Git the PR report identifies the branches without opening a hosted PR. The PR and merge skills also support Azure DevOps. A change request goes back through Build, publication and review. Use **Needs you** for unanswered questions.
 
+**Build & test** applies the assigned test checks every time. The task and the actual diff determine which other guides to open. Changing an endpoint and its form can need API, UI and UX guidance together. A change to a README still needs its examples and links checked. Elevated risk calls for mutation checks. All mandatory repository checks still apply.
+
+**Review** assigns each specialist a distinct question. Code checks design and affected user journeys or performance. Security checks access and data boundaries. Test checks whether the tests catch realistic faults. Observability checks how an operator would detect and explain failures. Code Health assesses the entire repository, including existing debt. After a correction all five review the new revision again.
+
+**Review decision** owns the independent acceptance checks. It compares all five reports with the same revision, verifies cited evidence and investigates gaps or disagreements. Duplicate findings keep their references. If a question blocks a decision, the card asks you and keeps the known corrections visible. Otherwise unresolved corrections go back to Build. Missing or stale evidence cannot pass.
+
 These boards perform real work when run with an agent. To explore the routes without changing a repository, open **Guide › Flow map** or use a demo card in the board editor.
 
 ## Default board routes
@@ -706,7 +712,7 @@ Choose this board for one trusted GitHub repository. Connect the repository, [co
 1. **Confirm requirements** preserves a complete request in the assigned fields and copies those sections to `spec.md`. This step supplies the criterion IDs used at merge. Fill in missing details only when needed. Risky work waits for an owner decision.
 2. **Build & test** writes a failing test before changing behaviour. It implements, updates examples and documentation, runs required checks and verifies each criterion. Text uses the same step. Include mutation checks for elevated risk.
 3. **Open PR & check CI** uses the published branch and returns the PR and CI evidence. The board selects `github-open-checked-change`. Pending checks return here after five minutes without a model call. With Auto, a confirmed failure returns to Build for diagnosis on the same branch. Manual runs ask first. The board pauses before a third Build visit, including rework. A cancelled, timed-out or indeterminate check needs a decision. A failure by itself never proves a code defect. Only PASSED reaches Review. The original `github-open-change` remains available for boards that choose their own timing.
-4. **Review** runs the code, security, test, observability and Code Health agents in parallel. Each reports its findings on the current revision, including any questions.
+4. **Review** runs the code, security, test, observability and Code Health agents in parallel on each revision. Each reports its own findings and questions. The decision waits for all five.
 5. **Review decision** reads every report and checks the live PR and each criterion, including repository Code Health at 10/10, unresolved feedback and required approvals. Corrections go back to Build on the same branch. The next review must cover the new revisions. If CI has restarted, `CI_PENDING` returns to the PR action. Use ASK for pending human reviews.
 6. **Merge** checks the receipt, the independent decision and the named Build evidence against the agreed criteria. It rechecks required CI results and strict branch protection, then verifies both parents of the merge commit. The GitHub actions use no model. A failed operation leaves the card stopped for inspection. After a lost response, resume to reconcile the same PR. Changed revisions require fresh verification.
 
@@ -765,9 +771,11 @@ Under **New workspace › Start with**, choose **Enterprise** for the four-board
 
 **Settings › Overview** shows **Inherited** or **Independent** on every board. In **Edit workspace**, uncheck a board to keep its current version. For example, uncheck **Bug Factory** to customize it while **Orchestrator** and **Dark Factory** still receive updates. Clear **Inherit template updates** to keep all boards as they are. When you change templates, **Save workspace** installs the selected boards immediately and refreshes the list. Confirm replacements before saving. Boards outside the new template stay independent. Check handoffs when customizing one part of a shared workflow.
 
-Boards you add yourself stay independent. When every board inherits, Kugg checks packaged skills and guidelines at startup even if no board changed. In a workspace with both inherited and independent boards, Kugg adds missing defaults and keeps existing shared files. Board memory, additional skills, repository registrations, cards, reports and history stay in place.
+New boards use the server’s shared skills and guidelines. Importing a template creates the board definition. The first time you save a workspace or board copy in **Skills**, Kugg copies that skill’s whole folder, including its guide and scripts. See [Skills](#assign-skills-and-edit-their-source) for the order Kugg uses to choose a version.
 
-The server checks global skills separately. Both global and fully inherited skill folders use `.kugg-package.json` to record the previous package's SHA-256 hashes. Keep it with the skills when moving a workspace. Kugg replaces or removes a file only when it matches the previous package. It preserves added files and local edits, including applied suggestions. Missing packaged files are restored. Older installations without a receipt keep unknown versions and adopt recognized defaults. Inherited board YAML still follows the replacement rules above.
+At startup Kugg updates unchanged global files and restores missing packaged files. Keep `.kugg-package.json` with the global library. It records the hashes of the previous package so Kugg can preserve your edits. A local copy stays independent. Merge future changes into it yourself or delete that copy to resume inheritance. Jobs already started keep their saved instructions.
+
+When upgrading a workspace where every board follows a template, Kugg removes complete, unchanged package copies only when the shared original is available. A changed guide, a missing helper or an extra file keeps the whole local skill. Existing workspaces with independent boards retain their local versions. When you turn off updates for a linked board, Kugg saves the global skills that board uses as board copies. They follow the same rules as other local copies. Board memory, repository registrations, cards, reports and history stay in place.
 
 ### Startup and storage
 
@@ -1595,6 +1603,16 @@ The run shows the harness, the model and the reason, such as **from job**, **pin
 
 ### Assign skills and edit their source
 
+For an ordinary change, assign `docs/documentation-workflow` to the author. It covers both where the answer belongs and what needs updating. If a reader would do nothing differently and the examples still work, leave the guide alone. The approval step checks the reviewed revision. Send missing documentation back for correction before approval.
+
+New boards use `workflow/intake` for classification and `workflow/build` for agreed wording changes. Existing assignments to `workflow/triage`, `workflow/text-edit` or `docs/suggest-doc-modules` can still load their original instructions, tools and outcomes. Local copies keep priority. Saved card versions keep their own files.
+
+**Global** means shared inside this Kugg installation. Start a card with `/factory` in your usual chat. Once the runner takes over, the job uses the skills supplied by Kugg, including board and workspace overrides and declared dependencies. Personal skills, CLI bundles and skills discovered in the checkout stay out of the job's skill list. This applies to both `agentTools: all` and `lean`.
+
+Claude Code runs with slash commands disabled. Codex runs with plugins disabled. Copilot gets a temporary profile with account information and leaves personal settings, plugins and MCP configuration behind. If the runner cannot verify that other Copilot skills are disabled, the run stops before sending the prompt. Update the CLI if it does not support `copilot skill list --json`.
+
+Skill selection is separate from file access. Repository instructions such as `AGENTS.md` still apply, and a shell with access to the runner's files can still read them.
+
 Choose **Add skill** under **Shared skills** to give every agent in the step the same supporting skill. For a single agent, open it and choose **Add skill** under **Supporting skills**. Search by name or ID. Removing an assignment keeps the skill in the library.
 
 To understand a skill you inherited, select it in **Skills** and open **Guide**. Start with the question at the top. The diagram shows what the skill checks and how it reaches its result. The example explains what that means for an actual request. Technical details cover the evidence, files or tools involved. Use **Used in** to find assignments on your boards.
@@ -1608,10 +1626,10 @@ Here, **Orchestrator** is selected, but the **Decision record** skill belongs to
 | Source in priority order | Who uses this version? |
 | --- | --- |
 | Board | Only the selected board. A board copy takes priority over every other version. |
-| Workspace | Boards in this workspace without their own copy. Importing a template gives the workspace independent copies of the packaged skills and guidelines. |
+| Workspace | Boards in this workspace without their own copy. |
 | Global | Any board without a board or workspace copy. Editing this file can affect several workspaces. |
 
-For a change on just one board, open the workspace skill, choose **Edit skill → Save to → New copy · Board** and check the board name and path. **Save copy** copies the entire skill folder, including companion files, and applies your edit to the new copy. **Cancel** leaves no copy. For a global skill with no workspace version, the editor defaults to a new workspace copy. To update an existing copy, select it under **Source** first. New jobs pick up changes when they snapshot the board.
+For a change on just one board, open the active skill, choose **Edit skill → Save to → New copy · Board** and check the board name and path. **Save copy** copies the entire skill folder, including companion files, and applies your edit to the new copy. **Cancel** leaves no copy. For a global skill with no workspace version, the editor defaults to **New copy · Workspace**. To update an existing copy, select it under **Source** first. New jobs pick up changes when they snapshot the board.
 
 Turn off template updates for a board before customizing its inherited YAML. Local skill edits and board-specific skill copies survive refreshes. In a repository workspace, the generated `.boards/` directory is ignored by Git by default. Use workspace skills for changes you want to share through Git.
 

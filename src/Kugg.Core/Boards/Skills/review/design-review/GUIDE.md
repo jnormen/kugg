@@ -2,7 +2,7 @@
 
 Design review follows a change across the places that depend on it, including what happens if work stops halfway through.
 
-When assigned, use the AI-native code guideline to check whether the next change can find and verify this rule. Report only specific regressions with consequences.
+The reviewer uses assigned AI-native guidance for maintainability, UI and UX guidance for changed user journeys, and performance guidance for latency, throughput or resource use. Each finding needs a specific consequence.
 
 ## What it uses
 

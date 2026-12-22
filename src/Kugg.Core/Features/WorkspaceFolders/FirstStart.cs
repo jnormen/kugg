@@ -99,7 +99,7 @@ public static class FirstStart
 
     private static bool HasOriginalSkills(WorkspaceInfo ws)
     {
-        foreach (var file in KuggSkills.GlobalFiles().Concat(KuggSkills.WorkspaceFiles()))
+        foreach (var file in KuggSkills.Defaults())
         {
             var path = Path.Combine(Workspaces.SkillsFolder(ws), file.RelativePath);
             BoardFolders.CheckTarget(ws.Folder, path);

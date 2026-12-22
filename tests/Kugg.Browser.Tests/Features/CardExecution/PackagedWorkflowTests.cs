@@ -79,7 +79,16 @@ public sealed class EnterpriseDeliveryTests
         var done = await ws.NextStopAsync(waiting.Workflow.Visit);
         Assert.Equal("merged", done.Stage);
         Assert.Equal(["ASK", "CHANGES", "PASS"], done.Steps.Where(s => s.Step == "reviewer").Select(s => s.Outcome));
-        Assert.Equal(10, done.Steps.Count(s => s.WorkspaceRun?.StepId == "specialists"));
+        var rounds = done.Steps.Where(s => s.WorkspaceRun?.StepId == "specialists").Chunk(5).ToArray();
+        Assert.Equal(2, rounds.Length);
+        Assert.All(rounds, round =>
+        {
+            Assert.Equal(["code", "health", "observability", "security", "test"], round.Select(s => s.Step).Order());
+            Assert.All(round, s => Assert.DoesNotContain("workflow/acceptance", s.Skills));
+        });
+        var final = done.Steps.Last(s => s.Step == "reviewer");
+        Assert.All(rounds[^1], s => Assert.True(s.Ended <= final.Started));
+        Assert.Contains("workflow/acceptance", final.Skills);
     }
 
     [Theory]
@@ -187,7 +196,10 @@ public sealed class EnterpriseIntakeTests
         Assert.Equal(expected, card.Steps.Where(s => s.WorkspaceRun?.StepId != "specialists").Select(s => s.Step));
         var panel = card.Steps.Where(s => s.WorkspaceRun?.StepId == "specialists").ToList();
         Assert.Equal(["code", "health", "observability", "security", "test"], panel.Select(s => s.Step).Order());
-        Assert.All(panel, s => Assert.Contains("workflow/acceptance", s.Skills));
+        Assert.All(panel, s => Assert.DoesNotContain("workflow/acceptance", s.Skills));
+        var decision = Assert.Single(card.Steps, s => s.Step == "reviewer");
+        Assert.Contains("workflow/acceptance", decision.Skills);
+        Assert.DoesNotContain("review/repository-health", decision.Skills);
         Assert.Contains("Updated wording.", await ws.GitAsync("show", "main:docs/greeting.md"));
     }
 }

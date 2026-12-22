@@ -58,8 +58,8 @@ public sealed record RepoConfig
     /// <summary><c>repeatLimit</c>, or the default. <c>0</c> turns the check off.</summary>
     public required int RepeatLimit { get; init; }
 
-    /// <summary><c>agentTools</c>: <c>all</c> by default (every agent CLI keeps its own tools, MCP servers and skills);
-    /// set <c>lean</c> to restrict Claude Code to built-in shell, file and web tools only.</summary>
+    /// <summary><c>agentTools</c> defaults to <c>all</c>. Set <c>lean</c> to restrict tools.
+    /// Jobs use Kugg skills with either policy.</summary>
     public required bool LeanAgents { get; init; }
 
     /// <summary>The config.md at <paramref name="path"/>. One that is not there reads as an empty file.</summary>

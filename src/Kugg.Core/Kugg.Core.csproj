@@ -41,6 +41,8 @@
 
   <!-- Keep the public skill IDs stable across global, workspace and chat installations. -->
   <ItemGroup>
+    <EmbeddedResource Include="Boards\SkillParts\*.md" LogicalName="KuggParts/%(Filename)" />
+    <EmbeddedResource Include="Boards\Compatibility\**\*.md" WithCulture="false" LogicalName="KuggSkills/compatibility/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="Boards\Skills\**\*" Exclude="Boards\**\.*" WithCulture="false" LogicalName="KuggSkills/global/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="Boards\Guidelines\**\*" Exclude="Boards\**\.*" WithCulture="false" LogicalName="KuggSkills/workspace/guidelines/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="Boards\Chat\**\*" Exclude="Boards\**\.*" WithCulture="false" LogicalName="KuggSkills/chat/%(RecursiveDir)%(Filename)%(Extension)" />

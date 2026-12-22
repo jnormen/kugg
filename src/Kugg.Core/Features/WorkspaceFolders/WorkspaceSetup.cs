@@ -134,7 +134,10 @@ internal static class WorkspaceSetup
                 AgentExamples.Install(workspace, templates!);
             }
             else
+            {
+                if (mode == Workspaces.LocalMode) paths.AddRange(WorkspaceTemplates.PreserveDetachedSkills(workspace, image));
                 WorkspaceFiles.Publish(workspace, image, paths);
+            }
             return workspace with { Name = edited.Name };
         }
         finally { Directory.Delete(image.Folder, true); }
@@ -156,12 +159,7 @@ internal static class WorkspaceSetup
             BoardFolders.CheckTarget(workspace.Folder, liveSkills);
             BoardFolders.Snapshot(liveSkills, stagedSkills);
         }
-        SkillCatalog.SeedWorkspaceSkills(image.Folder);
-        foreach (var file in Directory.EnumerateFiles(stagedSkills, "*", SearchOption.AllDirectories))
-        {
-            var relative = Path.GetRelativePath(image.Folder, file);
-            if (!File.Exists(Path.Combine(workspace.Folder, relative))) paths.Add(relative);
-        }
+        SkillCatalog.EnsureGlobalSkills();
 
         var relativeBoard = Path.GetRelativePath(workspace.Folder, Workspaces.BoardFolder(workspace, board));
         Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(image.Folder, relativeBoard))!);

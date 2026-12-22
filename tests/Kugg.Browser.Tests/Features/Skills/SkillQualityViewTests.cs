@@ -57,7 +57,7 @@ public sealed class SkillQualityViewTests(BrowserFixture browser)
         });
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, denied.Status);
         Assert.Contains("Choose a remote runner", denied.Text);
-        var reply = await ws.PostAsync("/api/skills/scan", new { scope = "workspace", workspace = ws.Source.Id.Split('/')[0],
+        var reply = await ws.PostAsync("/api/skills/scan", new { scope = "global", workspace = ws.Source.Id.Split('/')[0],
             id = "review/observability-review", run = true });
         Assert.Contains("unavailable", reply.Text);
     }
@@ -66,6 +66,14 @@ public sealed class SkillQualityViewTests(BrowserFixture browser)
     public async Task QualityKeepsTheChosenScopeAndNeverStartsOptimizationOnOpen()
     {
         await using var ws = await WorkflowWorkspace.CreateAsync();
+        const string id = "review/observability-review";
+        var original = File.ReadAllText(Path.Combine(ws.Home, "skills", id, "SKILL.md"));
+        var copy = await ws.PostAsync("/api/skills/save", new
+        {
+            scope = "workspace", workspace = "demo-workspace", id, original,
+            copyFrom = "global", content = original + "\nTeam guidance."
+        });
+        Assert.Equal(System.Net.HttpStatusCode.OK, copy.Status);
         await using var context = await browser.NewContextAsync(390, false);
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/#view-skills");

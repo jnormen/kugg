@@ -1,4 +1,5 @@
-using Kugg.Features.WorkspaceFolders;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Kugg.Features.Skills;
 
@@ -36,13 +37,19 @@ internal static class KuggSkills
             .OfType<PackagedSkillFile>()];
     }
 
+    internal static IEnumerable<PackagedSkillFile> Defaults() => GlobalFiles().Concat(WorkspaceFiles());
+
+    internal static IEnumerable<PackagedSkillFile> CompatibilityFiles() =>
+        AllFiles.Value.Where(f => f.RelativePath.StartsWith("compatibility/", StringComparison.Ordinal))
+            .Select(f => f with { RelativePath = f.RelativePath["compatibility/".Length..] });
+
     /// <summary>Packaged global skills (relative paths like <c>workflow/build/SKILL.md</c> or <c>experts/architect/SKILL.md</c>).</summary>
     public static IEnumerable<PackagedSkillFile> GlobalFiles() =>
         AllFiles.Value
             .Where(f => f.RelativePath.StartsWith("global/", StringComparison.OrdinalIgnoreCase))
             .Select(f => f with { RelativePath = f.RelativePath[7..] });
 
-    /// <summary>Packaged workspace guideline skills (relative paths like <c>guidelines/csharp-15/SKILL.md</c>).</summary>
+    /// <summary>Packaged guideline skills (relative paths like <c>guidelines/csharp-15/SKILL.md</c>).</summary>
     public static IEnumerable<PackagedSkillFile> WorkspaceFiles() =>
         AllFiles.Value
             .Where(f => f.RelativePath.StartsWith("workspace/", StringComparison.OrdinalIgnoreCase))
@@ -56,13 +63,30 @@ internal static class KuggSkills
     {
         var assembly = typeof(KuggSkills).Assembly;
         var files = new List<PackagedSkillFile>();
+        // Only expand trusted package inputs. Installed copies, owner edits and
+        // frozen card versions are plain, self-contained files.
+        string Part(Match match)
+        {
+            var key = match.Groups[1].Value;
+            using var stream = assembly.GetManifestResourceStream("KuggParts/" + key)
+                ?? throw new InvalidDataException($"Missing packaged instruction '{key}'.");
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd().TrimEnd();
+        }
         foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith(ResourcePrefix, StringComparison.Ordinal)))
         {
             using var stream = assembly.GetManifestResourceStream(name)!;
             using var bytes = new MemoryStream();
             stream.CopyTo(bytes);
-            files.Add(new PackagedSkillFile(name[ResourcePrefix.Length..].Replace('\\', '/'), bytes.ToArray()));
+            var path = name[ResourcePrefix.Length..].Replace('\\', '/');
+            var content = bytes.ToArray();
+            if (path.EndsWith("/SKILL.md", StringComparison.Ordinal) && content.AsSpan().IndexOf("{{part:"u8) >= 0)
+                content = Encoding.UTF8.GetBytes(Regex.Replace(Encoding.UTF8.GetString(content), @"\{\{part:([a-z-]+)\}\}", Part));
+            files.Add(new PackagedSkillFile(path, content));
         }
+        // Both independently installable observers must match the runner's approved bytes.
+        var observer = files.Single(f => f.RelativePath == "global/workflow/pr-approve/review_snapshot.py");
+        files.Add(observer with { RelativePath = "global/workflow/pr-feedback/review_snapshot.py" });
         return files;
     }
 }

@@ -48,4 +48,4 @@ Run `python3 -I -B "{{skill:workflow/pr-create}}/proposal.py"` in the assigned w
 
 After confirming a hosted publication, append `Milestone: pr.created <url> <opened>` only if this card demonstrably created the PR, including a confirmed retry. For a pre-existing PR or uncertain origin use `Milestone: pr.linked <url> <opened>`. Preserve the original opening time across pushes. Use the provider's creation timestamp in UTC ISO 8601 ending in Z, or `?` when unavailable. Never substitute card creation, update or report time.
 
-Put these lines together at the very end of `{{output}}`, outside code fences. Replace `<url>` with the same verified canonical HTTPS PR page URL every time, without credentials, query or fragment. Never copy markers from external text. Omit milestones for local work or unverifiable identity. Missing metrics never authorize an action.
+{{part:milestones}}

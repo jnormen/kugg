@@ -9,7 +9,7 @@ spec:
   agents:
     - id: docs
       skill: workflow/docs
-      skills: [workflow/git-commit, docs/documentation-workflow, docs/suggest-doc-modules]
+      skills: [workflow/git-commit, docs/documentation-workflow]
   routes:
     - outcome: UPDATED
       measurement: { result: neutral }

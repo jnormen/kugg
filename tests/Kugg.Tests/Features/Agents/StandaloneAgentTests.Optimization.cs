@@ -177,7 +177,7 @@ public sealed partial class StandaloneAgentTests
     private static string SaveTriageSuggestion(WorkspaceInfo ws)
     {
         var clock = new Clock();
-        var body = FactoryOptimizer.Skills(ws).Single(s => s.Id == "workflow/triage").Profile.Body;
+        var body = FactoryOptimizer.Skills(ws).Single(s => s.Id == "workflow/research").Profile.Body;
         using (Workspaces.Exclusive())
         {
             var store = new AgentStore(ws);
@@ -186,7 +186,7 @@ public sealed partial class StandaloneAgentTests
             {
                 Runs = [
                 new AgentRun("dawn", clock.Now, "manual", "completed", clock.Now, "Score 0.500 → 0.750",
-                    Proposal: new SkillProposal("workflow/triage", body, body + "\n- Name the kingfisher.\n"))]
+                    Proposal: new SkillProposal("workflow/research", body, body + "\n- Name the kingfisher.\n"))]
             });
         }
         return body;
@@ -196,7 +196,7 @@ public sealed partial class StandaloneAgentTests
     {
         // Starting a run needs the tool on the server: the refusal says how to get it.
         var start = await server.Client.CallToolAsync("optimize_skill", new Dictionary<string, object?>
-        { ["workspace"] = workspace, ["skill"] = "workflow/triage", ["cli"] = "claude", ["source"] = "claude", ["confirmed"] = true }, cancellationToken: TestContext.Current.CancellationToken);
+        { ["workspace"] = workspace, ["skill"] = "workflow/research", ["cli"] = "claude", ["source"] = "claude", ["confirmed"] = true }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(start.IsError);
         Assert.Contains("kugg skillopt install", Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(start.Content)).Text);
     }
@@ -219,7 +219,7 @@ public sealed partial class StandaloneAgentTests
         }
 
         var listed = Assert.Single((await Call("list_skill_proposals")).Value.EnumerateArray());
-        Assert.Equal(("orchard", "dawn", "workflow/triage", "pending"), (listed.GetProperty("agent").GetString(), listed.GetProperty("run").GetString(),
+        Assert.Equal(("orchard", "dawn", "workflow/research", "pending"), (listed.GetProperty("agent").GetString(), listed.GetProperty("run").GetString(),
             listed.GetProperty("skill").GetString(), listed.GetProperty("status").GetString()));
         Assert.Contains("0.750", listed.GetProperty("report").GetString());
         Assert.Contains("Name the kingfisher.", listed.GetProperty("proposedInstructions").GetString());
@@ -228,10 +228,10 @@ public sealed partial class StandaloneAgentTests
         Assert.True(missing.Error);
         Assert.Contains("no suggestion", missing.Text);
         Assert.Equal("applied", (await Call("apply_skill_proposal", "dawn")).Value.GetProperty("status").GetString());
-        Assert.Contains("Name the kingfisher.", FactoryOptimizer.Skills(ws).Single(s => s.Id == "workflow/triage").Profile.Body);
+        Assert.Contains("Name the kingfisher.", FactoryOptimizer.Skills(ws).Single(s => s.Id == "workflow/research").Profile.Body);
         Assert.True((await Call("apply_skill_proposal", "dawn")).Error);
         Assert.Equal("pending", (await Call("revert_skill_proposal", "dawn")).Value.GetProperty("status").GetString());
-        Assert.Equal(body, FactoryOptimizer.Skills(ws).Single(s => s.Id == "workflow/triage").Profile.Body);
+        Assert.Equal(body, FactoryOptimizer.Skills(ws).Single(s => s.Id == "workflow/research").Profile.Body);
         Assert.Equal("pending", Assert.Single((await Call("list_skill_proposals")).Value.EnumerateArray()).GetProperty("status").GetString());
 
         var followed = (await Call("get_skill_optimization", "dawn")).Value;

@@ -14,6 +14,92 @@ public sealed class TemplateInheritanceTests
     private static string Name() => "Template " + Guid.NewGuid().ToString("N");
 
     [Theory]
+    [InlineData("enterprise", "dark-factory", true, false)]
+    [InlineData("enterprise", "dark-factory", false, true)]
+    [InlineData("github-factory", "github-factory", false, false)]
+    public void UpgradeKeepsOwnerSettingsAndOnlyTrimsOriginalReviewAssignments(
+        string template, string board, bool twoGuides, bool custom)
+    {
+        using var hold = Workspaces.Exclusive();
+        var ws = WorkspaceSetup.Create(Name(), template: template, inherit: true);
+        try
+        {
+            const string shared = "skills: [workflow/acceptance]";
+            const string current = "skills: [workflow/acceptance, workflow/pr-approve]";
+            const string former = "skills: [workflow/acceptance, workflow/pr-approve, review/repository-health, review/design-review, review/security-review, review/test-mindset, review/observability-review, review/ui-review, review/ux-review]";
+            const string guide = "docs/documentation-workflow";
+            var old = BoardTemplate.Materialize(template, false).Single(b => b.Board == board).Files;
+            old["steps/specialists.yaml"] = old["steps/specialists.yaml"].Replace("agents:", shared + "\nagents:");
+            old["steps/review.yaml"] = old["steps/review.yaml"].Replace(current, former);
+            if (twoGuides) old["steps/build.yaml"] = old["steps/build.yaml"].Replace(guide, guide + ", docs/suggest-doc-modules");
+            var links = Workspaces.Inheritance(ws);
+            links[board] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                JsonSerializer.SerializeToUtf8Bytes(old.OrderBy(f => f.Key, StringComparer.Ordinal))));
+            Workspaces.RecordRevisions(ws, links);
+            var path = Path.Combine(ws.Folder, $"board-{board}.yaml");
+            var expected = File.ReadAllText(path).ReplaceLineEndings("\n")
+                .Replace("name: Review decision", "name: Our decision # owner")
+                .Replace("name: Code reviewer", "name: Code reviewer\n      harness: codex\n      models: [owner-choice]");
+            var source = expected.Replace("  agents:\n    - id: code\n", $"  {shared}\n  agents:\n    - id: code\n")
+                .Replace(current, former);
+            if (twoGuides) source = source.Replace(guide, guide + ", docs/suggest-doc-modules");
+            if (custom)
+            {
+                AddGuidance(Path.Combine(Workspaces.SkillsFolder(ws), "workflow/acceptance/SKILL.md"));
+                expected = source = source.Replace(former, "skills: [workflow/acceptance, workflow/pr-approve, review/security-review] # owner");
+            }
+            File.WriteAllText(path, source);
+
+            FirstStart.Refresh(ws);
+            FirstStart.Refresh(ws);
+
+            Assert.Equal(expected, File.ReadAllText(path));
+            var sut = BoardDefinition.Load(Workspaces.BoardFolder(ws, board));
+            var panel = sut.Steps["specialists"];
+            Assert.Equal(5, panel.Agents.Count);
+            Assert.All(panel.Agents, agent => Assert.Equal(custom, agent.AssignedSkills().Contains("workflow/acceptance")));
+            Assert.Equal(["owner-choice"], panel.Agents.Single(a => a.Id == "code").Models);
+            Assert.Equal("Our decision", sut.Steps["review"].Name);
+        }
+        finally { TestWorkspace.DeleteWorkspace(ws); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DocumentationUpgradePreservesAuthoredYamlAndCustomAssignments(bool localGuide)
+    {
+        using var hold = Workspaces.Exclusive();
+        var ws = WorkspaceSetup.Create(Name(), template: "enterprise", inherit: true);
+        try
+        {
+            const string board = "dark-factory";
+            const string guide = "docs/documentation-workflow";
+            const string pair = guide + ", docs/suggest-doc-modules";
+            var old = BoardTemplate.Materialize("enterprise", false).Single(b => b.Board == board).Files;
+            old["steps/build.yaml"] = old["steps/build.yaml"].Replace(guide, pair);
+            var links = Workspaces.Inheritance(ws);
+            links[board] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                JsonSerializer.SerializeToUtf8Bytes(old.OrderBy(f => f.Key, StringComparer.Ordinal))));
+            Workspaces.RecordRevisions(ws, links);
+            var path = Path.Combine(ws.Folder, "board-dark-factory.yaml");
+            var original = File.ReadAllText(path).Replace("name: Dark Factory", "name: Our workflow # keep")
+                .Replace("name: Build & test", "name: Our implementation # keep this step");
+            File.WriteAllText(path, original.Replace(guide, pair));
+            var custom = Path.Combine(Workspaces.SkillsFolder(ws), "docs/suggest-doc-modules/SKILL.md");
+            if (localGuide) AddGuidance(custom);
+            FirstStart.Refresh(ws);
+            FirstStart.Refresh(ws);
+            Assert.Equal(localGuide ? original.Replace(guide, pair) : original, File.ReadAllText(path));
+            var sut = BoardDefinition.Load(Workspaces.BoardFolder(ws, board));
+            Assert.Equal("Our workflow", sut.Board.Name);
+            Assert.Equal(localGuide, sut.Steps["build"].Agents.Single().Skills.Contains("docs/suggest-doc-modules"));
+            if (localGuide) Assert.Contains("Owner guidance.", File.ReadAllText(custom));
+        }
+        finally { TestWorkspace.DeleteWorkspace(ws); }
+    }
+
+    [Theory]
     [InlineData("original")]
     [InlineData("legacy")]
     [InlineData("legacy-edited")]
@@ -39,7 +125,7 @@ public sealed class TemplateInheritanceTests
             if (scenario is "edited" or "legacy-edited")
                 File.WriteAllText(path, File.ReadAllText(path).Replace("demo-dark-factory", "My delivery"));
             var skill = Path.Combine(Workspaces.SkillsFolder(ws), "workflow", "intake", "SKILL.md");
-            if (scenario == "skill") File.AppendAllText(skill, "\nOwner guidance.\n");
+            if (scenario == "skill") AddGuidance(skill);
             if (scenario == "draft")
                 File.WriteAllText(Path.Combine(Directory.CreateDirectory(state).FullName, "board-draft.json"), "{}");
             if (scenario == "independent")
@@ -152,7 +238,7 @@ public sealed class TemplateInheritanceTests
             File.AppendAllText(Yaml("orchestrator"), "---\n" + File.ReadAllText(Yaml("custom")));
             File.Delete(Yaml("custom"));
             var skill = Path.Combine(Workspaces.SkillsFolder(ws), "workflow", "intake", "SKILL.md");
-            File.AppendAllText(skill, "\nOwner guidance.\n");
+            AddGuidance(skill);
 
             FirstStart.Refresh(ws);
             Assert.Equal("Intake team", BoardName("orchestrator"));
@@ -248,7 +334,7 @@ public sealed class TemplateInheritanceTests
             links["orchestrator"] = "old";
             // A fresh checkout contains the authored YAML and skills, without generated board folders.
             var skill = Path.Combine(Workspaces.SkillsFolder(ws), "workflow", "intake", "SKILL.md");
-            File.AppendAllText(skill, "\nOwner guidance.\n");
+            AddGuidance(skill);
             TestWorkspace.DeleteDirectory(Path.Combine(ws.Folder, Workspaces.BoardsFolderName));
             Workspaces.RecordRevisions(ws, links);
             FirstStart.Refresh(ws);
@@ -265,5 +351,12 @@ public sealed class TemplateInheritanceTests
             TestWorkspace.DeleteDirectory(Path.Combine(Workspaces.Root, ws.Id));
             TestWorkspace.DeleteDirectory(root);
         }
+    }
+
+    private static void AddGuidance(string skill)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(skill)!);
+        File.Copy(Path.Combine(Kugg.Infrastructure.Home.HomeLayout.Skills, "workflow", "intake", "SKILL.md"), skill);
+        File.AppendAllText(skill, "\nOwner guidance.\n");
     }
 }

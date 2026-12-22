@@ -25,4 +25,4 @@ Request simplification only for a demonstrated cost, such as a repeated slow sce
 
 Check suite membership against runner configuration and available discovery or run evidence. Accept equivalent project names. Flag new tests without a selectable suite, full Regression filters that drop existing cases, or Smoke cases too slow or peripheral for a quick critical-path check. Inspect Health probes including fixtures for timeouts, writes, customer data and external side effects. Flag any production path that can select more than explicitly authorized, read-only Health probes, including an empty filter that falls back to all tests. Cite the selector and affected case. A test may belong to several suites without being copied.
 
-When assigned as a reviewer, report only findings supported by the change. For each, cite the affected file or interaction, the consequence and a way to verify a fix. State any missing evidence. Use the outcomes declared by the current step. Leave the checkout untouched.
+{{part:review-report}}

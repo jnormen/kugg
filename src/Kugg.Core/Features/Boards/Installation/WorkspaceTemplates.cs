@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Kugg.Features.Boards.Definitions;
 using Kugg.Features.Skills;
 using Kugg.Features.WorkspaceFolders;
 using Kugg.Infrastructure.Home;
@@ -18,13 +19,42 @@ internal static class WorkspaceTemplates
         Apply(ws, [template], null);
     }
 
+    // When the owner explicitly stops following a board, keep the shared versions
+    // it uses, including transitive helpers. Leave existing overrides in place.
+    internal static List<string> PreserveDetachedSkills(WorkspaceInfo ws, WorkspaceInfo image)
+    {
+        var paths = new List<string>();
+        var next = Workspaces.Inheritance(image);
+        foreach (var key in Workspaces.Inheritance(ws).Keys.Except(next.Keys))
+        {
+            var board = Workspaces.BoardFolder(ws, key);
+            BoardFolders.CheckTarget(ws.Folder, board);
+            if (!File.Exists(Path.Combine(board, "board.yaml"))) continue;
+            foreach (var skill in SkillCatalog.RequiredSkills(BoardDefinition.Load(board)))
+            {
+                if (skill.Scope != SkillCatalog.GlobalScope) continue;
+                var target = Path.Combine(board, "skills", skill.Id);
+                BoardFolders.CheckTarget(board, target);
+                if (Directory.Exists(target) || File.Exists(target) ||
+                    skill.Folder != null && File.Exists(Path.Combine(board, "skills", skill.Folder, "SKILL.md")))
+                    throw new InvalidDataException($"Cannot preserve '{skill.Id}' over files on board '{key}'.");
+                var path = Path.GetRelativePath(ws.Folder, target);
+                BoardFolders.Snapshot(skill.Directory, Path.Combine(image.Folder, path));
+                paths.Add(path);
+            }
+        }
+        return paths;
+    }
+
     // The edit is still private. Publish its manifest together with all validated board files.
     internal static void ApplySelection(WorkspaceInfo ws, WorkspaceInfo edit)
     {
         var revisions = Workspaces.Inheritance(edit);
         if (!revisions.Values.Any(string.IsNullOrEmpty))
         {
-            WorkspaceFiles.Publish(ws, edit, [Path.GetFileName(Workspaces.ManifestPath(edit.Folder))]);
+            var paths = PreserveDetachedSkills(ws, edit);
+            paths.Add(Path.GetFileName(Workspaces.ManifestPath(edit.Folder)));
+            WorkspaceFiles.Publish(ws, edit, paths);
             return;
         }
         foreach (var key in Workspaces.Boards(ws))
@@ -50,8 +80,7 @@ internal static class WorkspaceTemplates
             if (revisions != null)
             {
                 if (!revisions.TryGetValue(board, out var previous)) continue;
-                var hash = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(files.OrderBy(f => f.Key, StringComparer.Ordinal)));
-                var revision = Convert.ToHexStringLower(hash);
+                var revision = Revision(files);
                 if (previous == revision) continue;
                 revisions[board] = revision;
             }
@@ -60,16 +89,98 @@ internal static class WorkspaceTemplates
         return updates;
     }
 
+    private static string Revision(Dictionary<string, string> files) =>
+        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(files.OrderBy(f => f.Key, StringComparer.Ordinal))));
+
+    // Recognize the exact earlier packages, including an upgrade that skips
+    // the documentation cleanup. Never re-export unrelated owner YAML here.
+    private static bool TryUpgradeAssignments(WorkspaceInfo image, string board, Dictionary<string, string> files, string? previous)
+    {
+        if (string.IsNullOrEmpty(previous)) return false;
+        const string guide = "docs/documentation-workflow";
+        const string placement = "docs/suggest-doc-modules";
+        const string pair = guide + ", " + placement;
+        const string shared = "skills: [workflow/acceptance]";
+        const string decision = "workflow/acceptance, workflow/pr-approve";
+        const string removed = "review/repository-health, review/design-review, review/security-review, review/test-mindset, review/observability-review, review/ui-review, review/ux-review";
+        const string extended = decision + ", " + removed;
+        var prior = files.ToDictionary();
+        bool MatchPackage()
+        {
+            if (Revision(prior) == previous) return true;
+            var withPlacement = prior.ToDictionary(f => f.Key, f => f.Value.Replace(guide, pair));
+            if (Revision(withPlacement) != previous) return false;
+            prior = withPlacement;
+            return true;
+        }
+
+        if (!MatchPackage())
+        {
+            if (!files.TryGetValue("steps/specialists.yaml", out var panel) ||
+                !files.TryGetValue("steps/review.yaml", out var review)) return false;
+            prior["steps/specialists.yaml"] = panel.Replace("\nagents:", "\n" + shared + "\nagents:");
+            prior["steps/review.yaml"] = review.Replace(decision + "]", extended + "]");
+            if (!MatchPackage()) return false;
+        }
+
+        var catalog = SkillCatalog.VisibleForBoard(Workspaces.BoardFolder(image, board), image.Folder);
+        bool Original(string id)
+        {
+            if (!catalog.TryGetValue(id, out var entry)) return id == placement;
+            var package = id == placement ? KuggSkills.CompatibilityFiles() : KuggSkills.FilesFor(id);
+            return entry.Scope == SkillCatalog.GlobalScope && File.ReadAllBytes(entry.SkillFile).AsSpan()
+                .SequenceEqual(package.Single(f => f.RelativePath == id + "/SKILL.md").Content);
+        }
+
+        foreach (var (path, text) in prior.Where(f => files[f.Key] != f.Value))
+        {
+            var assignment = WorkspaceResources.FromFile(board, path, text).Document.Split('\n')
+                .Single(line => line.Contains(pair) || line.Trim() == shared || line.Contains(extended));
+            if (assignment.Contains(pair) && Original(guide) && Original(placement))
+                ReplaceAssignment(image, board, path, assignment, assignment.Replace(pair, guide));
+            if (assignment.Trim() == shared && Original("workflow/acceptance"))
+                ReplaceAssignment(image, board, path, assignment, "");
+            if (assignment.Contains(extended) && Original("review/delivery") && removed.Split(", ").All(Original))
+                ReplaceAssignment(image, board, path, assignment, assignment.Replace(extended, decision));
+        }
+        return true;
+    }
+
+    private static void ReplaceAssignment(WorkspaceInfo image, string board, string path, string assignment, string replacement)
+    {
+        foreach (var file in WorkspaceResources.YamlFiles(image.Folder))
+        {
+            var source = BoardDefinition.ReadText(file);
+            foreach (var doc in WorkspaceResources.Documents(source))
+            {
+                if (WorkspaceResources.BoardIdOf(doc.Text) != board || WorkspaceResources.Parse(doc.Text).Path != path) continue;
+                var start = doc.Text.IndexOf("\n" + assignment, StringComparison.Ordinal) + 1;
+                if (start == 0 || doc.Text.LastIndexOf(assignment, StringComparison.Ordinal) != start) continue;
+                var end = start + assignment.Length;
+                if (end < doc.Text.Length && doc.Text[end] is not ('\r' or '\n')) continue;
+                if (replacement.Length == 0)
+                {
+                    if (end < doc.Text.Length && doc.Text[end] == '\r') end++;
+                    if (end < doc.Text.Length && doc.Text[end] == '\n') end++;
+                }
+                var offset = doc.Offset + start;
+                File.WriteAllText(file, source.Remove(offset, end - start).Insert(offset, replacement));
+                return;
+            }
+        }
+    }
+
     internal static void Apply(WorkspaceInfo ws, List<string> templates, Dictionary<string, string>? revisions,
         WorkspaceInfo? edit = null)
     {
+        var before = revisions?.ToDictionary();
         var updates = ChangedBoards(ws, templates, revisions);
-        // A release can change only a skill or guideline. Shared files in a mixed workspace
-        // may also be used by independent boards, so only fill missing defaults there.
+        SkillCatalog.EnsureGlobalSkills();
+        // Existing independent boards can depend on the exact workspace versions.
         var inheritsAll = revisions != null && Workspaces.ListedBoards(ws.Folder).All(revisions.ContainsKey);
         var skills = Workspaces.SkillsFolder(ws);
-        var refreshSkills = inheritsAll ? SkillPackage.Workspace.NeedsUpdate(skills) : SkillPackage.Workspace.MissingFiles(skills);
-        if (updates.Count == 0 && !refreshSkills)
+        var migrate = inheritsAll && SkillPackage.Global.HasWorkspacePackage(skills);
+        if (updates.Count == 0 && !migrate)
         {
             WorkspaceDocuments.LoadLocal(ws);
             return;
@@ -83,10 +194,16 @@ internal static class WorkspaceTemplates
         try
         {
             var documents = StageWorkspace(ws, image, edit);
-            if (inheritsAll && refreshSkills) SkillPackage.Workspace.Sync(Workspaces.SkillsFolder(image));
-            else if (refreshSkills) SkillCatalog.SeedWorkspaceSkills(image.Folder);
+            if (edit != null) PreserveDetachedSkills(ws, image);
+            if (migrate)
+            {
+                SkillPackage.Global.RemoveWorkspacePackage(Workspaces.SkillsFolder(image), HomeLayout.Skills);
+                documents.Add(skills);
+            }
             Workspaces.IncludeTemplateBoards(image, templates.SelectMany(BoardTemplate.BoardsOf).ToList(), updates.Keys);
-            foreach (var (board, files) in updates) ReplaceDefinition(image, board, files);
+            foreach (var (board, files) in updates)
+                if (!TryUpgradeAssignments(image, board, files, before?.GetValueOrDefault(board)))
+                    ReplaceDefinition(image, board, files);
             if (revisions != null && updates.Count > 0) Workspaces.RecordRevisions(image, revisions);
             WorkspaceDocuments.LoadLocal(image);
             var paths = Directory.EnumerateFileSystemEntries(image.Folder).Concat(documents)

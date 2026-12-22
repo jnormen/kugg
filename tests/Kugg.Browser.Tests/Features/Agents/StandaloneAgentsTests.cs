@@ -312,9 +312,9 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
     }
 
     [Theory]
-    [InlineData(1440)]
-    [InlineData(390)]
-    public async Task AnOptimizerSuggestionIsAppliedAndUndoneFromTheRunHistory(int width)
+    [InlineData(1440, false)]
+    [InlineData(390, true)]
+    public async Task AnOptimizerSuggestionIsAppliedAndUndoneFromTheRunHistory(int width, bool existing)
     {
         await using var ws = await WorkflowWorkspace.CreateAsync();
         await using var context = await browser.NewContextAsync(width);
@@ -331,7 +331,7 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await LiveChecks.ConfirmDialogAsync(page);
         await Expect(row.Locator(".ag-status")).ToHaveTextAsync("completed");
 
-        var (copy, shared, original) = RecordSuggestion(ws);
+        var (copy, shared, original) = RecordSuggestion(ws, existing);
 
         await LiveChecks.ClickDuringBoardLoadAsync(page, row.Locator("[data-agent-action=history]"), async () =>
         {
@@ -351,7 +351,9 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await Expect(page.Locator("dialog.confirm")).ToContainTextAsync("own copy of workflow/intake");
         await page.Locator("dialog.confirm button[value=no]").ClickAsync();
         await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Not applied");
-        Assert.Equal(original, File.ReadAllText(copy));
+        Assert.Equal(original, File.ReadAllText(shared));
+        if (existing) Assert.Equal(original, File.ReadAllText(copy));
+        else Assert.False(File.Exists(copy));
 
         await VisibleAction(page, "apply").ClickAsync();
         await Expect(page.Locator("dialog.confirm")).ToContainTextAsync("keep your edited file");
@@ -376,7 +378,9 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await VisibleAction(page, "revert").ClickAsync();
         await LiveChecks.ConfirmDialogAsync(page);
         await Expect(suggestion.Locator(".ag-status")).ToHaveTextAsync("Not applied");
-        Assert.Equal(original, File.ReadAllText(copy));
+        Assert.Equal(original, File.ReadAllText(shared));
+        if (existing) Assert.Equal(original, File.ReadAllText(copy));
+        else Assert.False(File.Exists(copy));
         await Expect(VisibleAction(page, "apply")).ToBeVisibleAsync();
         await page.Keyboard.PressAsync("Escape");
         await VisibleAction(page, "versions").ClickAsync();
@@ -386,15 +390,19 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await BrowserLayout.CheckAsync(page, "retained skill versions");
     }
 
-    private static (string Copy, string Shared, string Original) RecordSuggestion(WorkflowWorkspace ws)
+    private static (string Copy, string Shared, string Original) RecordSuggestion(WorkflowWorkspace ws, bool existing)
     {
         // An optimizer run leaves the instructions it proposes on its run. Record one as it would.
-        // The demo workspace has its own copy of the packaged skill, beside the global one.
-        bool Intake(string file) => file.Replace('\\', '/').EndsWith("/skills/workflow/intake/SKILL.md", StringComparison.Ordinal);
-        var files = Directory.EnumerateFiles(ws.Home, "SKILL.md", SearchOption.AllDirectories).Where(Intake).ToList();
-        var copy = Assert.Single(files, file => file.Replace('\\', '/').Contains("/workspaces/demo-workspace/"));
-        var shared = Assert.Single(files, file => file != copy);
-        var original = File.ReadAllText(copy);
+        const string relative = "skills/workflow/intake/SKILL.md";
+        var shared = Path.Combine(ws.Home, relative);
+        var copy = Path.Combine(ws.Home, "workspaces", "demo-workspace", relative);
+        Assert.False(File.Exists(copy));
+        if (existing)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.Copy(shared, copy);
+        }
+        var original = File.ReadAllText(shared);
         var text = original.ReplaceLineEndings("\n");
         var body = text[(text.IndexOf("\n---\n", 4, StringComparison.Ordinal) + 5)..].TrimStart('\n');
         var stateFile = Assert.Single(Directory.EnumerateFiles(ws.Home, "state.json", SearchOption.AllDirectories),

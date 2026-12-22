@@ -1,0 +1,1 @@
+Prefer clear names and simple conditions over new comments in code or tests. Remove redundant narration. Keep required documentation, directives and non-obvious constraints. Put debugging history in the report.

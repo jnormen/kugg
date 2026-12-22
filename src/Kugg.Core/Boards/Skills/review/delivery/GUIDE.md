@@ -10,7 +10,7 @@ Use the supplied agreement regardless of its file name. The inputs include the r
 
 Choose counterexamples before reading earlier conclusions. Check the diff, run independent checks, inspect risk and verify approvals against the same revisions.
 
-When the board supplies specialist reports, the reviewer combines them into one decision. A question can pause the card while the summary keeps the other reviewers' corrections visible. The decision still requires independent checks on the same revision.
+When a board assigns specialists, the reviewer waits for every report and checks its scope, revision and evidence. The reviewer investigates gaps, disagreements and risks that span several areas. Each acceptance criterion still needs an independent check. A question can pause the card while the summary keeps the other reviewers' corrections visible. A new review after corrections needs a fresh panel. Without specialists the reviewer covers all applicable areas directly.
 
 ## Example
 

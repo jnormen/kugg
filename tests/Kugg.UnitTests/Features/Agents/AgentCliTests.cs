@@ -10,6 +10,57 @@ public sealed class AgentCliTests : IDisposable
     public void Dispose() => TestWorkspace.DeleteCheckout(_root);
 
     [Fact]
+    public void CodexDoesNotExpandSkillMentionsInFileNames()
+    {
+        var environment = new Dictionary<string, string>();
+        const string path = "/work/$private/job.md";
+        var sut = AgentCli.JobInstruction("codex", path, environment);
+        Assert.DoesNotContain("$private", sut);
+        Assert.Contains("KUGG_PROMPT_FILE", sut);
+        Assert.Equal(path, environment["KUGG_PROMPT_FILE"]);
+    }
+
+    [Fact]
+    public void CopilotDisablesEveryEnabledSourceIncludingBuiltIns()
+    {
+        var sut = CopilotJobProfile.Enabled("""
+            [{"name":"personal","enabled":true},{"name":"builtin","enabled":true},
+             {"name":"personal","enabled":true},{"name":"off","enabled":false}]
+            """);
+        Assert.Equal(["builtin", "personal"], sut.Order());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{}")]
+    [InlineData("[{\"name\":\"private\"}]")]
+    [InlineData("[{\"enabled\":true}]")]
+    public void AnUnknownCopilotCatalogCannotPassAsEmpty(string response) =>
+        Assert.Throws<InvalidOperationException>(() => CopilotJobProfile.Enabled(response));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClaudeDisablesSkillDiscoveryOnceForEveryToolPolicy(bool lean)
+    {
+        var tools = AgentCli.ToolArguments("claude", "--strict-mcp-config --tools --disable-slash-commands",
+            [], true, lean);
+        var sut = AgentCli.Arguments("claude", "job", "usage", tools);
+        Assert.Equal(2, sut.Split("--disable-slash-commands").Length);
+    }
+
+    [Fact]
+    public void CodexKeepsTheJobPromptAndModelWithoutTheAutomaticSkillCatalog()
+    {
+        var sut = AgentCli.Arguments("codex", "job", "usage", "", "chosen");
+        Assert.Contains("skills.include_instructions=false", sut);
+        Assert.Contains("skills.bundled.enabled=false", sut);
+        Assert.Contains("--disable plugins", sut);
+        Assert.Contains("--model chosen", sut);
+        Assert.EndsWith("\"job\"", sut);
+    }
+
+    [Fact]
     public void LongRunStaysActiveWhileCommandsStillStart()
     {
         var limit = TimeSpan.FromMinutes(20);

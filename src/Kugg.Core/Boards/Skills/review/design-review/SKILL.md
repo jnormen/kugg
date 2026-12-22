@@ -14,6 +14,6 @@ removing the extra mechanism. Check which option preserves behaviour, recovery a
 with the fewest independent decisions. Discard a concern when callers show the assumption holds.
 Walk through an interrupted operation and its retry. Explain which state survives and whether a previous client can still interpret it. Prefer the smallest correction at the source of the inconsistency.
 
-When assigned, use the AI-native code guideline to check whether the next change can find and verify this rule. Report only specific regressions with consequences.
+When assigned, use the AI-native code guideline to check whether the next change can find and verify this rule. Check affected user journeys against the approved design with the assigned UI and UX guides. Apply assigned performance guidance to changes in latency, throughput or resource use. Report only specific regressions with consequences.
 
-When assigned as a reviewer, report only findings supported by the change. For each, cite the affected file or interaction, the consequence and a way to verify a fix. State any missing evidence. Use the outcomes declared by the current step. Leave the checkout untouched.
+{{part:review-report}}

@@ -125,13 +125,16 @@ public sealed class WorkspaceImportTests : IDisposable
 
     [Fact]
     [Trait("Category", "Smoke")]
-    public void ImportIntoAnEmptyLocalWorkspaceInstallsEditableDefinitionsAndSkills()
+    public void ImportIntoAnEmptyLocalWorkspaceInstallsDefinitionsWithSharedSkills()
     {
         WorkspaceSetup.Edit(_workspace, "Triage", "local", [], Template);
 
         var packaged = KuggSkills.GlobalFiles().First(f => f.RelativePath.EndsWith("/SKILL.md"));
         var skill = Path.Combine(Workspaces.SkillsFolder(_workspace), packaged.RelativePath);
-        Assert.Equal(packaged.Content, File.ReadAllBytes(skill));
+        Assert.False(File.Exists(skill));
+        Assert.Equal(packaged.Content, File.ReadAllBytes(Path.Combine(HomeLayout.Skills, packaged.RelativePath)));
+        Directory.CreateDirectory(Path.GetDirectoryName(skill)!);
+        File.WriteAllBytes(skill, packaged.Content);
         var portable = Path.Combine(_workspace.Folder, $"board-{Template}.yaml");
         var edited = File.ReadAllText(portable).Replace("name: Dark Factory", "name: Triage");
         File.WriteAllText(portable, edited);
@@ -159,7 +162,7 @@ public sealed class WorkspaceImportTests : IDisposable
     }
 
     [Fact]
-    public void EnablingInheritanceRestoresMissingDefaultsAndKeepsLocalSkillsAndDecisions()
+    public void EnablingInheritanceSharesDefaultsAndKeepsLocalSkillsAndDecisions()
     {
         WorkspaceSetup.Edit(_workspace, _workspace.Name, "local", [], Template);
         var memory = Directory.CreateDirectory(Path.Combine(Workspaces.BoardFolder(_workspace, Template), "memory"));
@@ -167,15 +170,18 @@ public sealed class WorkspaceImportTests : IDisposable
         File.WriteAllText(note, "Escalate to the shift lead.");
         var file = KuggSkills.GlobalFiles().First(f => f.RelativePath.EndsWith("/SKILL.md"));
         var skill = Path.Combine(Workspaces.SkillsFolder(_workspace), file.RelativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(skill)!);
+        File.WriteAllBytes(skill, file.Content);
         File.AppendAllText(skill, "\nLocal edit.\n");
         var local = File.ReadAllBytes(skill);
         var guide = KuggSkills.GlobalFiles().First(f => f.RelativePath.EndsWith("/GUIDE.md", StringComparison.Ordinal));
         var missing = Path.Combine(Workspaces.SkillsFolder(_workspace), guide.RelativePath);
-        File.Delete(missing);
+        Assert.False(File.Exists(missing));
         WorkspaceSetup.Edit(_workspace, _workspace.Name, "follow-template", [Template], null);
         FirstStart.Refresh(_workspace);
         Assert.Equal(local, File.ReadAllBytes(skill));
-        Assert.Equal(guide.Content, File.ReadAllBytes(missing));
+        Assert.False(File.Exists(missing));
+        Assert.Equal(guide.Content, File.ReadAllBytes(Path.Combine(HomeLayout.Skills, guide.RelativePath)));
         Assert.Equal("Escalate to the shift lead.", File.ReadAllText(note));
     }
 

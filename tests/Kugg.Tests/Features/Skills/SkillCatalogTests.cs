@@ -176,6 +176,30 @@ public sealed class SkillCatalogTests : IDisposable
     }
 
     [Fact]
+    public void EarlierAssignmentsKeepTheirToolsAndTravelWithTheFrozenBoard()
+    {
+        BoardInstaller.Create(_repo, "legacy-roles");
+        var folder = BoardFolders.DirectoryFor(_repo, "legacy-roles");
+        var path = Path.Combine(folder, "steps", "build.yaml");
+        var before = File.ReadAllText(path);
+        File.WriteAllText(path, before.Replace("skill: workflow/build", "skill: workflow/text-edit")
+            .Replace("skills: [", "skills: [workflow/triage, docs/suggest-doc-modules, "));
+        var version = BoardVersions.Save(_repo, "legacy-roles");
+        var snapshot = BoardVersions.FolderOf(_repo, "legacy-roles", version);
+        var sut = BoardDefinition.Load(snapshot);
+        Assert.Equal(SkillProfile.Write, sut.ResolveSkill("workflow/text-edit")?.Profile.Access);
+        Assert.Equal(["Read"], sut.ResolveSkill("workflow/triage")!.Profile.AllowedTools);
+        Assert.Equal(SkillProfile.ReadOnly, sut.ResolveSkill("docs/suggest-doc-modules")?.Profile.Access);
+        Assert.Contains("NEEDS_SPEC", StepPrompts.AgentInstructions(sut, sut.Steps["build"].Agents.Single()));
+        Assert.StartsWith(snapshot, sut.ResolveSkill("workflow/triage")!.SkillFile);
+        var local = Path.Combine(folder, "skills", "workflow", "triage");
+        Directory.CreateDirectory(local);
+        File.WriteAllText(Path.Combine(local, "SKILL.md"), "Owner version");
+        Assert.Equal("Owner version", BoardDefinition.Load(folder).ResolveSkill("workflow/triage")!.Profile.Body);
+        Assert.NotEqual("Owner version", sut.ResolveSkill("workflow/triage")!.Profile.Body);
+    }
+
+    [Fact]
     public void BoardVersions_MaterializesReferencedWorkspaceAndGlobalSkillsIntoSnapshot()
     {
         var workspace = WorkspaceRepos.WorkspaceOf(_repo)!;
@@ -184,6 +208,7 @@ public sealed class SkillCatalogTests : IDisposable
 
         // Customize a workspace skill referenced by the board before freezing a version.
         var wsSkill = Path.Combine(workspace.Folder, "skills", "guidelines", "add-feature", "SKILL.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(wsSkill)!);
         File.WriteAllText(wsSkill, "---\nname: Add Feature v1\n---\nVersion 1 instructions.\n");
 
         var version = BoardVersions.Save(_repo, "frozen");

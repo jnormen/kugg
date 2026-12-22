@@ -54,6 +54,7 @@ public sealed class FactoryArchitectureTests
     {
         var boards = Path.Combine(Root, "src", "Kugg.Core", "Boards");
         Check("Skills", KuggSkills.GlobalFiles(), "");
+        Check("Compatibility", KuggSkills.CompatibilityFiles(), "");
         Check("Guidelines", KuggSkills.WorkspaceFiles(), "guidelines/");
         Check("Chat", KuggSkills.FilesFor("factory"), "");
         Assert.Contains(KuggSkills.FilesFor("factory"), f => f.RelativePath == "factory/SKILL.md");
@@ -64,11 +65,24 @@ public sealed class FactoryArchitectureTests
             var expected = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
                 .Where(path => !Path.GetFileName(path).StartsWith('.'))
                 .ToDictionary(path => prefix + Path.GetRelativePath(folder, path).Replace('\\', '/'));
+            if (directory == "Skills")
+                expected.Add("workflow/pr-feedback/review_snapshot.py", expected["workflow/pr-approve/review_snapshot.py"]);
             var actual = embedded.ToDictionary(f => f.RelativePath);
             Assert.NotEmpty(expected);
             Assert.Equal(expected.Keys.Order(), actual.Keys.Order());
             foreach (var (id, path) in expected)
-                Assert.Equal(File.ReadAllBytes(path), actual[id].Content);
+            {
+                if (!id.EndsWith("/SKILL.md", StringComparison.Ordinal))
+                {
+                    Assert.Equal(File.ReadAllBytes(path), actual[id].Content);
+                    continue;
+                }
+                var text = File.ReadAllText(path);
+                foreach (var part in Directory.EnumerateFiles(Path.Combine(boards, "SkillParts"), "*.md"))
+                    text = text.Replace("{{part:" + Path.GetFileNameWithoutExtension(part) + "}}", File.ReadAllText(part).TrimEnd());
+                Assert.DoesNotContain("{{part:", text);
+                Assert.Equal(System.Text.Encoding.UTF8.GetBytes(text), actual[id].Content);
+            }
         }
     }
 

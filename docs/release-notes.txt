@@ -1,0 +1,4 @@
+[improved] Boards share the latest skills and guidelines. Saving a local edit copies just that skill, including its guide and scripts.
+[fixed] Runner jobs use Kugg skills even when personal or project skills are installed. You can still start a job with /factory in chat.
+[improved] One documentation skill now covers placement and updates. Intake handles classification and Build handles agreed wording changes. Older assignments still work.
+[improved] Build selects guidance for the actual change. All five reviewers run in parallel on each revision. Review decision verifies every report and independently checks the acceptance criteria.

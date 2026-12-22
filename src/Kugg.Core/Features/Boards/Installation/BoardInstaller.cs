@@ -7,8 +7,8 @@ using Kugg.Infrastructure.Home;
 namespace Kugg.Features.Boards.Installation;
 
 /// <summary>
-/// Makes a new board from the template in the workspace of a repository: ensures the global skills and
-/// workspace guidelines are seeded, installs the board's YAML files, and adds the <c>/factory</c> chat
+/// Makes a new board from the template in the workspace of a repository: ensures the shared skills and
+/// guidelines are seeded, installs the board's YAML files, and adds the <c>/factory</c> chat
 /// skill to the repository when it has none. The board is staged in a folder of its
 /// own and loaded there first, so a template that does not load never reaches the workspace.
 /// </summary>
@@ -19,7 +19,6 @@ internal static class BoardInstaller
         var workspace = WorkspaceRepos.Join(repo);
         RepositoryWorkspace.ValidateFiles(workspace);
         SkillCatalog.EnsureGlobalSkills();
-        SkillCatalog.SeedWorkspaceSkills(workspace.Folder);
         var folder = BoardFolders.DirectoryFor(repo, key);
         if (Directory.Exists(folder)) throw new InvalidOperationException($"There is already a board named {key}.");
         BoardFolders.CheckTarget(workspace.Folder, folder);

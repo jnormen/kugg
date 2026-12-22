@@ -33,8 +33,7 @@ public sealed record AgentRunOptions
     /// <summary>config.md's <c>repeatLimit</c>. <c>0</c> turns the check off.</summary>
     public int RepeatLimit { get; init; }
 
-    /// <summary>Run a lean session (config.md's <c>agentTools</c>); without it the agent gets
-    /// whatever its CLI has on this machine.</summary>
+    /// <summary>Restrict tools in addition to the skill isolation used on every run.</summary>
     public bool Lean { get; init; }
 
     /// <summary>The model to run on. Without one, the CLI's own default.</summary>
@@ -70,8 +69,7 @@ public sealed record AgentRunOptions
 /// card. Flags verified against each CLI's <c>--help</c> and real output
 /// (claude 2.1.326, codex-cli 0.169.0, copilot 1.0.115).
 ///
-/// Every agent CLI runs with its configured tools, MCP servers and skills by default
-/// (<c>agentTools: all</c>). Skill tool names are provider hints, independent
+/// The job supplies skills through its prompt and frozen board. Tool names are provider hints, independent
 /// of worktree protection. An explicit lean setting must be supported by the selected CLI.
 /// </summary>
 /// <summary>What runs one agent of a step and fills in its <see cref="StepRun"/>: an agent CLI
@@ -194,7 +192,8 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
     /// once at the end. Returns the CLI's exit code, or -1 when the run was stopped.</summary>
     public async Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken cancellationToken)
     {
-        var instruction = $"Read the file '{options.PromptFile.Replace('\\', '/')}' and follow its instructions exactly. Nobody answers while you run: work on your own.";
+        var environment = new Dictionary<string, string>(options.Environment);
+        var instruction = JobInstruction(Tool, options.PromptFile, environment);
         var usageFile = options.LogBase + ".usage.json";
         var restricted = options.Lean || options.AllowedTools.Count > 0;
         var wantsEffort = !string.IsNullOrWhiteSpace(options.Effort);
@@ -215,7 +214,10 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
             output.Note($"$ {Tool} {arguments}");
             if (restricted && toolArguments.Length == 0)
                 output.Note($"[factory] Warning: {Tool} does not support this skill's tool list. Using the CLI's usual tools.");
-            exit = await runner.RunTailedAsync(Tool, arguments, options.WorkingDirectory, output.Accept, timer.Token, ChildEnvironment(options), PrivateVariables(), Encoding.UTF8,
+            using var profile = Tool == "copilot"
+                ? await CopilotJobProfile.CreateAsync(runner, options.WorkingDirectory, environment, timer.Token)
+                : null;
+            exit = await runner.RunTailedAsync(Tool, arguments, options.WorkingDirectory, output.Accept, timer.Token, environment, PrivateVariables(), Encoding.UTF8,
                 measured: usage => run.Resources = usage);
             if (exit == 0 && stream.ResultFailed)
             {
@@ -239,12 +241,18 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         return exit;
     }
 
-    private Dictionary<string, string> ChildEnvironment(AgentRunOptions options)
+    internal static string JobInstruction(string tool, string prompt, Dictionary<string, string> environment)
     {
-        var environment = new Dictionary<string, string>(options.Environment);
-        // Copilot only loads the repo's skills in -p mode when the folder is trusted.
-        if (Tool == "copilot" && !options.Lean && options.AllowedTools.Count == 0) environment["COPILOT_ALLOW_ALL"] = "true";
-        return environment;
+        // Codex expands explicit $skill mentions before the model sees the prompt.
+        // Keep such paths out of the command, even when automatic discovery is off.
+        var file = $"'{prompt.Replace('\\', '/')}'";
+        if (tool == "codex" && prompt.Contains('$'))
+        {
+            environment["KUGG_PROMPT_FILE"] = prompt;
+            file = "at the path stored in the KUGG_PROMPT_FILE environment variable";
+        }
+        return $"Read the file {file} and follow its instructions exactly. Work independently. " +
+            "Use only skills supplied by Kugg for this job. Do not load personal, project or plugin skills.";
     }
 
     /// <summary>
@@ -443,8 +451,7 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
                 Require("--strict-mcp-config");
                 Require("--tools");
                 if (lean) Require("--disable-slash-commands");
-                return $"--strict-mcp-config --tools {EffectiveClaudeTools(allowed, report)}"
-                    + (lean ? " --disable-slash-commands" : "");
+                return $"--strict-mcp-config --tools {EffectiveClaudeTools(allowed, report)}";
             case "copilot":
                 Require("--available-tools");
                 Require("--disable-builtin-mcps");
@@ -532,6 +539,8 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         return help.ToString();
     }
 
+    internal const string CodexSkillOptions = "--strict-config -c skills.include_instructions=false -c skills.bundled.enabled=false --disable plugins";
+
     public static string Arguments(string tool, string instruction, string usageFile, string leanArguments, string? model = null, string? effortArguments = null)
     {
         if (model is not null && !BoardDefinition.ModelId(model))
@@ -547,8 +556,8 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         var quoted = $"\"{instruction}\"";
         return tool switch
         {
-            "claude" => $"-p {quoted} --permission-mode bypassPermissions --disallowedTools {ClaudeDeniedTools}{modelOption}{effortOption} --output-format stream-json --verbose {leanArguments}".TrimEnd(),
-            "codex" => $"exec --json --dangerously-bypass-approvals-and-sandbox{modelOption}{effortOption} {quoted}",
+            "claude" => $"-p {quoted} --disable-slash-commands --permission-mode bypassPermissions --disallowedTools {ClaudeDeniedTools}{modelOption}{effortOption} --output-format stream-json --verbose {leanArguments}".TrimEnd(),
+            "codex" => $"exec --json --dangerously-bypass-approvals-and-sandbox {CodexSkillOptions}{modelOption}{effortOption} {quoted}",
             "copilot" => $"-p {quoted} {copilotTools} --no-ask-user --output-format json --usage-output-file \"{usageFile}\"{modelOption}{effortOption}",
             _ => throw new InvalidOperationException($"Unsupported AI CLI '{tool}'. Use one of: {string.Join(", ", Supported)}."),
         };

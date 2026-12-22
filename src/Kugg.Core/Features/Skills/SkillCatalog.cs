@@ -72,11 +72,7 @@ internal static class SkillCatalog
     }
 
     /// <summary>Fill missing defaults on demand. Only server startup upgrades an existing global package.</summary>
-    public static void EnsureGlobalSkills() => Seed(HomeLayout.Skills, KuggSkills.GlobalFiles());
-
-    /// <summary>Copy packaged skills for a template import, preserving any local workspace overrides.</summary>
-    public static void SeedWorkspaceSkills(string workspaceFolder) =>
-        Seed(Path.Combine(workspaceFolder, "skills"), KuggSkills.GlobalFiles().Concat(KuggSkills.WorkspaceFiles()));
+    public static void EnsureGlobalSkills() => Seed(HomeLayout.Skills, KuggSkills.Defaults());
 
     private static void Seed(string root, IEnumerable<PackagedSkillFile> files)
     {
@@ -180,7 +176,31 @@ internal static class SkillCatalog
     internal static Func<string, SkillEntry?> Resolver(string folder, string? workspaceFolder = null)
     {
         IReadOnlyDictionary<string, SkillEntry>? catalog = null;
-        return id => IsSkillId(id) ? ResolveInMap(id, catalog ??= VisibleForBoard(folder, workspaceFolder)) : null;
+        return id =>
+        {
+            if (!IsSkillId(id)) return null;
+            catalog ??= VisibleForBoard(folder, workspaceFolder);
+            var entry = ResolveInMap(id, catalog);
+            if (entry != null || HomeLayout.IsBoardVersion(folder)) return entry;
+
+            // Only a live assignment can request a retired package. Keep its exact
+            // capabilities and outcome contract instead of aliasing to a new role.
+            if (!RestoreCompatibilitySkill(id, catalog)) return null;
+            catalog = VisibleForBoard(folder, workspaceFolder);
+            return ResolveInMap(id, catalog);
+        };
+    }
+
+    private static bool RestoreCompatibilitySkill(string id, IReadOnlyDictionary<string, SkillEntry> catalog)
+    {
+        var shortId = !id.Contains('/');
+        if (shortId && catalog.Values.Any(s => s.Name == id)) return false;
+        var files = KuggSkills.CompatibilityFiles().Where(f => shortId
+            ? f.RelativePath.Contains("/" + id + "/", StringComparison.Ordinal)
+            : f.RelativePath.StartsWith(id + "/", StringComparison.Ordinal)).ToArray();
+        if (files.Length == 0 || catalog.ContainsKey(files[0].RelativePath.Split('/')[0])) return false;
+        Seed(HomeLayout.Skills, files);
+        return true;
     }
 
     /// <summary>Resolve an expert in <c>experts/</c> by short name (<c>architect</c>) or full ID (<c>experts/architect</c>).</summary>
@@ -201,19 +221,8 @@ internal static class SkillCatalog
         var inherited = Path.Combine(skills, InheritedFolder);
         if (Directory.Exists(inherited))
             throw new InvalidDataException($"The skills/{InheritedFolder} directory is reserved for saved board versions.");
-        var all = VisibleForBoard(definition.Folder);
-        var needed = new HashSet<string>(StringComparer.Ordinal);
-        var queue = new Queue<SkillEntry>();
-        void Enqueue(string id)
+        foreach (var entry in RequiredSkills(definition))
         {
-            var entry = ResolveInMap(id, all);
-            if (entry != null && needed.Add(entry.Id)) queue.Enqueue(entry);
-        }
-
-        foreach (var id in SnapshotRoots(definition, all.Values)) Enqueue(id);
-        while (queue.TryDequeue(out var entry))
-        {
-            foreach (var dependency in entry.Profile.Skills) Enqueue(dependency);
             if (entry.Scope == BoardScope) continue; // BoardFolders.Snapshot copied the whole local tree.
             // A flat skill owns every file below its directory, even companion SKILL.md
             // files. Never fold an inherited group into that directory, or vice versa.
@@ -222,6 +231,25 @@ internal static class SkillCatalog
                 entry.Folder != null && File.Exists(Path.Combine(skills, entry.Folder, "SKILL.md"));
             var root = conflict ? Path.Combine(inherited, entry.Scope) : skills;
             CopyDirectory(entry.Directory, Path.Combine(root, path));
+        }
+    }
+
+    internal static IEnumerable<SkillEntry> RequiredSkills(BoardDefinition definition)
+    {
+        var all = VisibleForBoard(definition.Folder);
+        var needed = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<SkillEntry>();
+        void Enqueue(string id)
+        {
+            var entry = ResolveInMap(id, all) ?? definition.ResolveSkill(id);
+            if (entry != null && needed.Add(entry.Id)) queue.Enqueue(entry);
+        }
+
+        foreach (var id in SnapshotRoots(definition, all.Values)) Enqueue(id);
+        while (queue.TryDequeue(out var entry))
+        {
+            foreach (var dependency in entry.Profile.Skills) Enqueue(dependency);
+            yield return entry;
         }
     }
 

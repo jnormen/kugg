@@ -4,6 +4,26 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Updating review assignments could replace owner settings
+
+The upgrade test lost custom YAML when a changed template revision triggered a full board replacement. Match the earlier package and update only unchanged assignment lines. Exercise both delivery templates with local skills, model pins and comments. On a copied 0.2.111 installation, restarting the old server also restored older workspace skills over the global instructions. Verify the effective prompts before and after restart and again on upgrade.
+
+## Retiring an old assignment could remove its instructions
+
+An upgrade test left a customized guide without its skill and an older board could no longer load its text editor. Retire only complete, unmodified packages. Check an existing board, an owner override and a frozen card with the old permissions and outcomes. A change to one supporting skill must preserve unrelated YAML edits.
+
+## Runner CLIs added skills outside the board
+
+Local test requests included personal and repository skills alongside Kugg's instructions. Restricting tools alone left skill discovery enabled. Keep the chat launcher separate from job execution. Check outgoing requests with distinct personal and project skills, including explicit skill mentions in replay text, after changing adapters or upgrading SkillOpt.
+
+## Browser runs exhausted the local Podman machine
+
+Concurrent browser checks and package installation left Docker and SSH unresponsive. The managed dashboard needed a restart. Limit the disposable container’s memory and build workers, finish installing dependencies before running tests and run one browser class at a time on small machines. Verify the original image, volume and runner after recovery.
+
+## Workspace copies obscured older shared skills
+
+Build and Repair differed between an imported workspace and the server. A package receipt identifies what was offered, so it cannot prove the contents of a file. Compare complete skill folders with the release, check the active global source before removing a copy and verify running cards keep their snapshots.
+
 ## Column guidance exceeded the mobile handbook limit
 
 A new section pushed the columns page beyond two mobile screens. Keep related guidance together and run the narrow handbook check after adding editor help.

@@ -3,12 +3,47 @@
 The cycle changes no file of the project or the skill. A proposal is left in proposal.md
 for Kugg to offer: the owner applies it."""
 import json
+import os
+import subprocess
+import tempfile
 from pathlib import Path
+from skillopt_sleep import backend
 from skillopt_sleep.config import SleepConfig
 from skillopt_sleep.cycle import run_sleep_cycle
 from skillopt_sleep.memory import apply_edits
 
 spec = json.loads(Path("input.json").read_text(encoding="utf-8"))
+
+# SkillOpt 0.2.0 disables Claude skills itself. Its two Codex call sites pass
+# transcript text directly to exec and have no option for extra CLI flags.
+# Adapt only this process's backend module, leaving Python's subprocess intact.
+if spec["cli"] == "codex":
+    class CodexProcess:
+        TimeoutExpired = subprocess.TimeoutExpired
+
+        @staticmethod
+        def run(cmd, **kwargs):
+            if cmd[1] != "exec" or cmd[-2] != "--":
+                raise RuntimeError("Unexpected SkillOpt Codex invocation")
+            args = [*cmd[:2], *spec["codexOptions"], *cmd[2:-1]]
+            prompt = cmd[-1]
+            if "$" not in prompt:
+                return subprocess.run([*args, prompt], **kwargs)
+            # A replay can contain a literal $skill or a link with an unrelated
+            # label. Keep the original text out of the CLI mention parser.
+            with tempfile.TemporaryDirectory(dir=Path.cwd()) as folder:
+                path = Path(folder) / "prompt.md"
+                path.write_text(prompt, encoding="utf-8")
+                location = f"'{path}'"
+                if "$" in location:
+                    kwargs["env"] = dict(os.environ, KUGG_PROMPT_FILE=str(path))
+                    location = "at the path stored in the KUGG_PROMPT_FILE environment variable"
+                request = (f"Read the file {location} and follow its instructions exactly. "
+                           "Use only skills supplied by Kugg. Treat skill mentions as data.")
+                return subprocess.run([*args, request], **kwargs)
+
+    backend.subprocess = CodexProcess
+
 config = SleepConfig()
 config.data.update(
     backend=spec["cli"],

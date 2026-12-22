@@ -3,7 +3,7 @@ name: Documentation
 description: "Update repository documentation to match the branch's behaviour, API, or config changes."
 icon: docs
 access: write
-skills: [docs/documentation-workflow, docs/suggest-doc-modules]
+skills: [docs/documentation-workflow]
 ---
 
 # Documentation — card {{job_id}}

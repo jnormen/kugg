@@ -875,7 +875,7 @@ public sealed partial class RemoteRunnerTests
     {
         // Arrange
         using var sample = await SampleRepository.CreateAsync(("work", "done"));
-        SkillCatalog.SeedWorkspaceSkills(sample.Workspace.Folder);
+        SkillCatalog.EnsureGlobalSkills();
         var step = Path.Combine(BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key), "steps", "work.yaml");
         File.WriteAllText(step, File.ReadAllText(step).Replace("    instructions: ./instructions/work.md",
             "    instructions: ./instructions/work.md\n    skills: [guidelines/project-stack, workflow/test-checks, workflow/pr-feedback, workflow/pr-approve, review/repository-health]"));
@@ -902,7 +902,7 @@ public sealed partial class RemoteRunnerTests
                      "review/repository-health/requirements.txt" })
         {
             var content = Convert.FromBase64String(version["skills/" + path].Content);
-            Assert.Equal(File.ReadAllBytes(Path.Combine(sample.Workspace.Folder, "skills", path)), content);
+            Assert.Equal(KuggSkills.Defaults().Single(file => file.RelativePath == path).Content, content);
         }
         Assert.Contains(sut.Files, file => file.Root == RunnerFile.Card);
         Assert.All(sut.Files, file => Assert.False(Path.IsPathRooted(file.Path)));

@@ -73,7 +73,20 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/#view-skills?skill=" + id);
         var path = page.Locator(".lib-detail .lib-path");
+        await Expect(page.Locator(".lib-item[aria-current=true] small")).ToHaveTextAsync("Global");
+        Assert.False(File.Exists(original));
+        var editor = page.Locator(".lib-editor");
+        await page.Locator("[data-edit]").ClickAsync();
+        await Expect(editor.Locator("[name=scope]")).ToHaveValueAsync("workspace");
+        await editor.GetByText("Cancel").ClickAsync();
+        Assert.False(Directory.Exists(Path.GetDirectoryName(original)));
+        await page.Locator("[data-edit]").ClickAsync();
+        var instructions = editor.Locator("textarea");
+        await instructions.FillAsync(await instructions.InputValueAsync() + "\nTeam guidance.");
+        await editor.GetByText("Save copy").ClickAsync();
         await Expect(page.Locator(".lib-item[aria-current=true] small")).ToHaveTextAsync("Workspace");
+        Assert.Equal(File.ReadAllBytes(Path.Combine(ws.Home, "skills", id, file)), File.ReadAllBytes(original));
+        await page.ReloadAsync();
         await Expect(page.Locator(".lib-meta option:checked")).ToContainTextAsync("Demo Workspace");
         await Expect(page.Locator(".lib-impact")).ToContainTextAsync("Template updates");
         await page.Locator("[data-section=Files]").ClickAsync();
@@ -85,7 +98,6 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         await version.SelectOptionAsync("workspace");
         await Expect(path).ToHaveTextAsync(original.Replace(Path.DirectorySeparatorChar, '/'));
         await page.SetViewportSizeAsync(390, 844);
-        var editor = page.Locator(".lib-editor");
         async Task EditCopy()
         {
             await page.Locator("[data-edit]").ClickAsync();
@@ -303,11 +315,11 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         await LiveChecks.ConfirmDialogAsync(page);
         await Expect(page.Locator(".lib-success")).ToContainTextAsync("Board version");
         await Expect(page.Locator(".lib-item[aria-current=true]")).ToHaveAttributeAsync("data-skill-id", id);
-        await Expect(version).ToHaveValueAsync("workspace");
+        await Expect(version).ToHaveCountAsync(0);
         var search = page.GetByLabel("Search skills");
         await search.FillAsync(id);
         await Expect(page.Locator(".lib-item")).ToHaveCountAsync(1);
-        await Expect(page.Locator(".lib-item")).ToHaveAttributeAsync("data-skill-scope", "workspace");
+        await Expect(page.Locator(".lib-item")).ToHaveAttributeAsync("data-skill-scope", "global");
         await page.GetByText("Back to step").ClickAsync();
         await Expect(page.Locator(".be-step.be-sel")).ToHaveAttributeAsync("data-sel", "step:review");
     }
