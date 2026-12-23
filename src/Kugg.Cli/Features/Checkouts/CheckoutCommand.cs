@@ -22,7 +22,12 @@ public sealed class CheckoutSettings : CommandSettings
 /// <summary>Discover Git in the chat's working directory, which can differ from the MCP bridge's.</summary>
 public sealed class CheckoutCommand : AsyncCommand<CheckoutSettings>
 {
-    internal sealed record Checkout(string? Repo, string? BaseBranch, string? StartedBy, bool CanRegister);
+    internal sealed record Checkout(string? Repo, string? BaseBranch, string? StartedBy, bool CanRegister)
+    {
+        public string? DefaultBranch { get; init; }
+        public OwnWork? OwnWork { get; init; }
+        public string? PushProblem { get; init; }
+    }
 
     public override async Task<int> ExecuteAsync(CommandContext context, CheckoutSettings settings, CancellationToken token)
     {
@@ -62,6 +67,8 @@ public sealed class CheckoutCommand : AsyncCommand<CheckoutSettings>
             : RepoRegistry.Describe(git.Root);
         if (repo == null || !RepoRegistry.Shareable(repo.Address))
             throw new InvalidOperationException("Remove query parameters and fragments from the Git remote before sharing it.");
-        return new(repo.Identity, git.Branch, git.UserName, registry != null);
+        var state = await CheckoutState.ReadAsync(git.Root, token);
+        return new(repo.Identity, state.BaseBranch, git.UserName, registry != null)
+            { DefaultBranch = state.DefaultBranch, OwnWork = state.OwnWork, PushProblem = state.PushProblem };
     }
 }

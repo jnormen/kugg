@@ -54,8 +54,11 @@ internal static class CardRepository
             _ => card.Stage,
         };
         return stage != null && definition.Steps.TryGetValue(stage, out var step) &&
-            !step.Disabled && step.UsesRepository(card.Repo);
+            !step.Disabled && UsesRepository(step, card);
     }
+
+    internal static bool UsesRepository(StepDefinition step, Card card) =>
+        step.UsesRepository(card.Repo) && !(card.WithoutRepository && string.IsNullOrEmpty(card.Repo));
 
     internal static void PrepareBranch(Card job, BoardRuntime store, string home)
     {
@@ -74,13 +77,18 @@ internal static class CardRepository
         var names = workspace == null ? [] : WorkspaceRepos.Of(workspace).Select(r => r.Name).ToList();
         card.Note = runners ? RunnerRepositoryQuestion : $"{RepositoryQuestion} " + (names.Count > 0
             ? $"Answer with one of: {string.Join(", ", names)}."
-            : "Add it to the workspace under Settings › Workspaces, then answer with its name.");
+            : "No repository is connected. Add it to the workspace under Settings › Workspaces, then answer with its name.") + WithoutHint;
         card.Log(card.Note);
     }
 
     internal const string RepositoryQuestion = "Which repository is this for?";
 
-    internal const string RunnerRepositoryQuestion = RepositoryQuestion + " Enter the Git remote address or runner identity of a repository attached to this workspace.";
+    /// <summary>The answer that lets a card go on with files only.</summary>
+    internal const string WithoutRepository = "continue without a repository";
+
+    internal const string RunnerRepositoryQuestion = RepositoryQuestion + " Enter the Git remote address or runner identity of a repository attached to this workspace." + WithoutHint;
+
+    private const string WithoutHint = $" To work with files only, answer: {WithoutRepository}";
 
     internal static WorkspaceRepo? Resolve(IReadOnlyList<WorkspaceRepo> repositories, string answer)
     {
@@ -103,6 +111,8 @@ internal static class CardRepository
         if (request.Rework) throw new InvalidOperationException("Choose a repository to start this card.");
         var workspace = WorkspaceRepos.WorkspaceOf(request.Root) ?? throw new InvalidOperationException($"Card {card.Id} is on no workspace's board.");
         var selected = Resolve(WorkspaceRepos.Of(workspace), answer);
+        if (selected == null && answer.Trim().TrimEnd('.').Equals(WithoutRepository, StringComparison.OrdinalIgnoreCase))
+            return ContinueWithout(request, home, card);
         var repo = selected != null && Directory.Exists(selected.Path) ? selected : null;
         Origin origin;
         if (repo != null)
@@ -120,21 +130,40 @@ internal static class CardRepository
             origin = new("", card.StartedBy, selected.Identity);
         }
         else throw new InvalidOperationException($"{workspace.Name} has no matching checkout. Add the repository to the workspace first.");
+        var (settled, updated) = Settle(request, home, card, $"Repository: {repo?.Name ?? origin.Repo}", (job, store) =>
+        {
+            (job.Repo, job.Base) = (origin.Repo, origin.Base);
+            PrepareBranch(job, store, home);
+            job.StartedBy ??= origin.StartedBy;
+        });
+        return (settled with { Root = repo?.Path ?? request.Root }, updated);
+    }
+
+    private static (CardRequest, Card) ContinueWithout(CardRequest request, string home, Card card) =>
+        Settle(request, home, card, "Continues without a repository", (job, store) =>
+        {
+            job.WithoutRepository = true;
+            // Nothing has run in Git yet: the card works in the folder its files are saved in.
+            (job.Repo, job.Base, job.Branch) = (null, "", "");
+            job.Worktree = Path.Combine(store.JobDirectory(job.Id), "workspace");
+            Directory.CreateDirectory(job.Worktree);
+        });
+
+    private static (CardRequest, Card) Settle(CardRequest request, string home, Card card, string log, Action<Card, BoardRuntime> choose)
+    {
         var store = CardStore.Runtime(request.Root, home);
         var updated = store.Board.UpdateJob(card.Id, job =>
         {
             if (job.Stage != Stage.NeedsHuman || job.AwaitingRepositoryAt == null || job.Ended != null
                 || (job.Workflow?.CurrentWorkspace ?? home) != request.Workspace || request.Guard?.Matches(job) == false)
                 throw new InvalidOperationException("This repository question has already changed. Refresh the board.");
-            (job.Repo, job.Base, job.Stage, job.Note) = (origin.Repo, origin.Base, job.AwaitingRepositoryAt!, null);
-            PrepareBranch(job, store, home);
-            job.StartedBy ??= origin.StartedBy;
-            job.AwaitingRepositoryAt = null;
+            choose(job, store);
+            (job.Stage, job.Note, job.AwaitingRepositoryAt) = (job.AwaitingRepositoryAt!, null, null);
             job.Interactions.Add(new(DateTimeOffset.Now, "repository", request.AnsweredBy, job.Progress.Visit));
-            job.Log($"Repository: {repo?.Name ?? origin.Repo}");
+            job.Log(log);
         });
         // The answer consumed the waiting guard. Guard the resume against the state we just saved.
-        return (request with { Root = repo?.Path ?? request.Root, Answer = null, Guard = request.Guard == null ? null : new(updated.Progress.Visit, updated.Updated) }, updated);
+        return (request with { Answer = null, Guard = request.Guard == null ? null : new(updated.Progress.Visit, updated.Updated) }, updated);
     }
 
     internal static string SettingsFile(BoardRuntime store, string workspace, string snapshot)

@@ -234,7 +234,7 @@ public sealed partial class CardRunner
                 job = _questions.KeepQuestion(await workspace.Board.UpdateJobAsync(job.Id, j => SkipDisabled(j, scope, step), token));
                 continue;
             }
-            var usesRepository = step.UsesRepository(job.Repo);
+            var usesRepository = CardRepository.UsesRepository(step, job);
             if (usesRepository && string.IsNullOrEmpty(job.Repo))
                 return await workspace.Board.UpdateJobAsync(job.Id, j =>
                     CardRepository.AwaitRepository(j, workspace.Home, Executor?.ExternalRunnersOnly == true), token);
@@ -302,7 +302,7 @@ public sealed partial class CardRunner
     /// step without Git) and run the step's members in it.</summary>
     internal async Task<List<MemberReport>> VisitStepAsync(BoardDefinition definition, Card job, StepDefinition step, CancellationToken token)
     {
-        var usesRepository = step.UsesRepository(job.Repo);
+        var usesRepository = CardRepository.UsesRepository(step, job);
         if (usesRepository && !ManagesPublication && job.OtherRepositories is { Count: > 0 })
             throw new InvalidOperationException("A job in several repositories needs a runner. Run this card through the runner queue.");
         if (usesRepository && !ManagesPublication && step.Publication != null)

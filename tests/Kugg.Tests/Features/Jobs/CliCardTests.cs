@@ -73,9 +73,10 @@ public sealed class CliCardTests : CliTestHome
         Assert.False(File.Exists(Path.Combine(Home, "repos.json")));
 
         var git = new Kugg.Infrastructure.Processes.ProcessRunner();
-        Assert.True((await git.CaptureAsync("git", "remote add origin https://user:secret@example.com/team/project.git", root, token)).Succeeded);
+        Assert.True((await git.CaptureAsync("git", "remote add origin https://user:secret@example.invalid/team/project.git", root, token)).Succeeded);
         var local = await CheckoutCommand.ReadAsync(nested, new(), Home, true, token);
-        Assert.Equal("example.com/team/project", local.Repo);
+        Assert.Equal("example.invalid/team/project", local.Repo);
+        Assert.DoesNotContain("secret", local.PushProblem);
         Assert.Equal(local.Repo, Assert.Single(RepoRegistry.All(Path.Combine(Home, "repos.json"))).Identity);
     }
 

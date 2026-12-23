@@ -192,6 +192,11 @@ public sealed class Card
     /// <summary>Set while the card waits for its repository: the step it starts at once one is chosen.</summary>
     public string? AwaitingRepositoryAt { get; set; }
 
+    /// <summary>The person chose to go on with files only. Steps that want a repository then run without one,
+    /// unless the card is given one later.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool WithoutRepository { get; set; }
+
     /// <summary>The entry source, including a published trigger for local imports.</summary>
     public string? Source { get; set; }
     public IntakeReceipt? Intake { get; init; }

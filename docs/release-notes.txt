@@ -1,0 +1,10 @@
+[new] One job can change several repositories. Each gets its own worktree, branch and pull request, and all of them are checked before the first is merged.
+[new] /factory shows uncommitted and unpushed work in your folder and asks whether to take it along, start without it or cancel. Your folder stays as it is.
+[new] Kugg never pushes files on a list such as .env, keys and certificates. Every commit is checked before each push.
+[new] A runner clones a connected repository it lacks. Choose where its code lives with kugg checkout --work-folder, for example on a Dev Drive.
+[new] When you take over a job whose code is not pushed, choose to start over or wait for the colleague who has it. Old worktrees stay until their owner throws them away.
+[improved] Work stays on the computer that does it until the pull request step asks Kugg to push. Boards without such a step push after each step as before.
+[improved] A job that needs a repository can continue without one and save its work as files.
+[improved] Parallel reviewers answer with one combined comment on the pull request, and Build reads what people write there.
+[fixed] The GitHub pull request and checks steps accept every result they can report, so GitHub Factory gets past them.
+[fixed] A job no longer fails when your folder is on a branch that is not pushed. It starts from the default branch.

@@ -66,7 +66,7 @@ keep their original targets when the menu selection changes.
 
 ## Enable the GitHub pull request action
 
-Use a **personal runner** with a trusted board and repository. Connect the repository in **Settings → Overview → Repositories**. From the checkout, confirm the identity with `kugg checkout` and check `gh auth status`. Set the variable in the environment of the runner process before it starts. Replace the example with your exact GitHub repository.
+Use a **personal runner** with a trusted board and repository. Connect the repository in **Settings → Overview → Repositories**. From the checkout, confirm the identity with `kugg checkout` and check `gh auth status`. Set the variable in the environment of the runner process before it starts. Replace the example with your exact GitHub repository. Separate several with commas when one job changes several repositories.
 
 ```sh
 export KUGG_GITHUB_PR_REPOSITORY=github.com/acme/demo
@@ -211,8 +211,10 @@ identity provider to authorize each advertised name and repository.
 
 A runner advertises availability independently of the workspace. An administrator links the identity to the chosen workspace using **Add repository** or [the confirmed MCP tool](mcp.md). A runner link stores only the identity and name. The server needs no checkout of a card's repository. `create_card` with `repo` (the address) and
 `startedBy` makes a card for that linked repository. Then the worker that takes its
-first Git step says which branch it starts from (the one its checkout is on, unless `baseBranch` named
-one).
+first Git step says which branch it starts from (origin's default branch, unless `baseBranch` named
+one). If the runner's computer has no checkout of the repository, it clones one with that computer's Git
+sign-in and only fetches after that. The clone and all worktrees are kept in the Kugg folder.
+`kugg checkout --work-folder <path>` chooses another folder for them on this computer, such as a Dev Drive.
 
 In **New job**, the workspace comes from the page URL and each step decides whether a repository is needed. **Repository** offers attached server checkouts and, on an external-runner server, linked runner identities. Leave it unselected to let the claiming CLI choose. A card created without a CLI waits for takeover, including on a repository-free step. Select **Copy CLI command** and paste it into your agent CLI. A card that still needs a repository can ask its owner for one. See [Start a job](workspace.md#start-a-job).
 

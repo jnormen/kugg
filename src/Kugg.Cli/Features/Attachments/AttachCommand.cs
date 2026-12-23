@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json;
+using Kugg.Cli.Features.Checkouts;
 using Kugg.Cli.Infrastructure.Client;
 using Kugg.Cli.Infrastructure.Shell;
 using Kugg.Features.Attachments;
@@ -10,9 +11,13 @@ namespace Kugg.Cli.Features.Attachments;
 
 public sealed class AttachSettings : CommandSettings
 {
-    [CommandArgument(0, "<FILES>")]
+    [CommandArgument(0, "[FILES]")]
     [Description("Images, PDFs or UTF-8 text files, at most 8 MiB each.")]
     public string[] Files { get; init; } = [];
+
+    [CommandOption("--own-work")]
+    [Description("Upload the uncommitted and unpushed work in this checkout as one patch. The checkout stays as it is.")]
+    public bool OwnWork { get; init; }
 
     [CommandOption("--server <URL>")]
     [Description("Override configured Kugg server URL.")]
@@ -27,7 +32,9 @@ public sealed class AttachCommand : AsyncCommand<AttachSettings>
     {
         try
         {
-            var files = Read(settings.Files);
+            if (settings.Files.Length == 0 && !settings.OwnWork) throw new InvalidDataException("Name a file, or use --own-work.");
+            using var work = settings.OwnWork ? await OwnWorkPatch.CreateAsync(Environment.CurrentDirectory, token) : null;
+            var files = Read([.. settings.Files, .. work == null ? Array.Empty<string>() : [work.File]]);
             using var http = ServerConnection.CreateHttpClient();
             var (client, _, _) = await ServerConnection.ConnectAsync(AnsiConsole.Console, http, settings.Server, ct: token);
             if (client is null) return 1;

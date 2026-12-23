@@ -69,7 +69,7 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
             step.Inputs.Count == 0 && File.Exists(Path.Combine(workspace.JobDirectory(job.Id), CardSummary.FileName)),
             job.Feedback.Count, []);
         var brief = Brief(task, output, unfinishedWork, handoff);
-        var prompt = Fill(job, new(member.Id, output, workdir, step.UsesRepository(job.Repo)), template) + brief;
+        var prompt = Fill(job, new(member.Id, output, workdir, CardRepository.UsesRepository(step, job)), template) + brief;
         File.WriteAllText(promptFile, prompt);
         return new(promptFile, [.. sources], sizes.Measure(prompt, instructions.Length, memory.Length,
             template.Length - instructions.Length - memory.Length, brief.Length) with { Handoff = handoff });

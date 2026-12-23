@@ -806,6 +806,26 @@ public sealed class McpCardTests : IDisposable
         Assert.Empty(agent.Ran);
     }
 
+    [Fact]
+    public async Task ACardStartedByAPersonOutsideGitContinuesWithoutARepository()
+    {
+        // Arrange
+        await RepositoryAsync("  - outcome: completed\n    to: done\n");
+        await using var dashboard = await McpDashboard.StartAsync(Repo, new TestAgent(Completed));
+        var created = await CallAsync(dashboard.Client, "create_card", new() { ["board"] = BoardId, ["request"] = "Files only", ["startedBy"] = "Test" });
+        var id = created.GetProperty("card").GetString()!;
+        Assert.NotNull(Stored(id).AwaitingRepositoryAt);
+
+        // Act
+        await CallAsync(dashboard.Client, "answer_card", new()
+            { ["board"] = BoardId, ["card"] = id, ["answer"] = CardRepository.WithoutRepository, ["visit"] = Stored(id).Progress.Visit });
+
+        // Assert
+        var card = await EndedAsync(id);
+        Assert.Equal(("done", ""), (card.Stage, card.Branch));
+        Assert.EndsWith(Path.Combine(id, "workspace"), card.Worktree);
+    }
+
     [Fact, Trait("Storage", "Regression")]
     public async Task RefusedTakeoverCannotChangeTheWinnerOrLeaveAnInteraction()
     {

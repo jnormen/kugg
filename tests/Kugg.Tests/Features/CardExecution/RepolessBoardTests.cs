@@ -1230,6 +1230,35 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.False(File.Exists(Path.Combine(completed.Worktree!, "draft.md")));
     }
 
+    [Fact]
+    public async Task ACardWithoutARepositoryContinuesWithFiles_When_ThePersonChoosesTo()
+    {
+        // Arrange: the second board's steps want a repository, and the workspace has none.
+        var token = TestContext.Current.CancellationToken;
+        Directory.CreateDirectory(_root);
+        var workspace = Workspaces.Create("Files Only");
+        WriteCustomBoard(workspace, "discovery", StepDefinition.RepositoryNone, ("analyze", "workspace/delivery"));
+        WriteCustomBoard(workspace, "delivery", StepDefinition.RepositoryRequired, ("build", "check"), ("check", "done"));
+        var agent = new WorkspaceAgent((_, _) => Task.FromResult(("Done", "completed")));
+        var id = await Cards.CreateAsync(new(workspace.Folder, "discovery", "Write a report") { Tool = "claude", Source = ColumnTrigger.Dashboard }, token);
+        await Cards.ExecuteAsync(new(workspace.Folder, "discovery", id) { Agents = agent }, TextWriter.Null, _ => { }, token);
+        var store = CardStore.Runtime(workspace.Folder, "discovery");
+        var waiting = store.Board.Find(id)!;
+        Assert.Contains(CardRepository.WithoutRepository, waiting.Note);
+
+        // Act
+        var finished = await Cards.ExecuteAsync(new(workspace.Folder, "delivery", id)
+        {
+            Agents = agent, Answer = "Continue without a repository.", Guard = new(waiting.Progress.Visit, null),
+        }, TextWriter.Null, _ => { }, token);
+
+        // Assert: it is asked once, the finished step is not repeated and every step works in the card's own folder.
+        Assert.Equal(0, finished);
+        var card = store.Board.Find(id)!;
+        Assert.Equal(("done", "", null), (card.Stage, card.Branch, card.Repo));
+        Assert.Equal(Enumerable.Repeat(Path.Combine(store.JobDirectory(id), "workspace"), 3), agent.WorkingDirectories);
+    }
+
     [Theory]
     [InlineData("local", false, true)]
     [InlineData("local", true, false)]

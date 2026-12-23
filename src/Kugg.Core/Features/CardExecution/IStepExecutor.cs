@@ -1,5 +1,6 @@
 using Kugg.Domain.Cards;
 using Kugg.Features.Boards.Definitions;
+using Kugg.Features.Repositories;
 using Kugg.Features.Runners;
 using Kugg.Infrastructure.Storage;
 
@@ -10,7 +11,7 @@ namespace Kugg.Features.CardExecution;
 /// <param name="HomeBoard">The board the card started on. <see cref="Card.Progress"/> names the one it is on now.</param>
 internal sealed record StepWork(BoardDefinition Definition, Card Job, StepDefinition Step, BoardRuntime Store, string HomeBoard)
 {
-    internal bool UsesRepository => Step.UsesRepository(Job.Repo);
+    internal bool UsesRepository => CardRepository.UsesRepository(Step, Job);
     internal TargetTurn? Turn { get; init; }
 }
 

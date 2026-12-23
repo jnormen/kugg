@@ -265,7 +265,7 @@ For a card created in **Jobs**, use **Copy CLI command** in the agent CLI you wa
 
 **Which updates reach my computer?** Workspace inheritance follows the selected templates on the server. The `/factory` launcher belongs to your local chat client. A global CLI update refreshes installed copies. Some older installations have a valid guide receipt but no launcher receipt. Kugg saves the old launcher beside it as a unique `.bak` file before migrating it. A modified file with an existing receipt stays in place. If `kugg status` reports an unrecognized or edited copy, review the file first. Explicit `kugg init` saves a backup before replacing it and registers MCP. Use `kugg init --no-start` if the server is offline. Restart the chat session and check for a project-local override.
 
-A workspace lists available repositories. A card can carry one repository and base branch across steps, restarts and board handoffs. The saved definition of each enabled step determines whether it uses Git. Set **Repository** on the step in the editor.
+A workspace lists available repositories. A card starts in one repository and can change [others in the same job](#several-repositories-in-one-job). It keeps them across steps, restarts and board handoffs. The saved definition of each enabled step determines whether it uses Git. Set **Repository** on the step in the editor.
 
 Only Step documents accept `repository`. Before upgrading a factory that sets it on a Board, move the value to each step that relied on it and remove the Board field. Finish any active jobs using that Board format before upgrading. Their saved versions are immutable. Use the [upgrade check](runners.md#check-before-upgrading) to identify them. The editor omits the default `required` setting when saving steps.
 
@@ -273,20 +273,30 @@ Only Step documents accept `repository`. Before upgrading a factory that sets it
 | --- | --- | --- |
 | `none` | Run in the card folder | Run in the card folder and keep the repository for later |
 | `optional` | Run in the card folder | Use the card worktree |
-| `required` (default) | Ask the owner before assigning a runner and resume at this step | Use the card worktree |
+| `required` (default) | Ask the owner to connect one or continue without, then resume at this step | Use the card worktree |
 
-For example, set a research step to `none`, an investigation to `optional` and an implementation step to `required`. A request outside Git can finish after research without any repository question. If it reaches implementation, the owner chooses a repository once. A request from a matching checkout carries its repository and branch from the start. When you run `kugg run` from an unrelated checkout, the card keeps the starter's name and gets no repository or branch from that directory. Use `--repo` to choose a target explicitly and `--branch` to specify its base. A workspace stored inside a repository remains locked to it.
+For example, set a research step to `none`, an investigation to `optional` and an implementation step to `required`. A request outside Git can finish after research without any repository question. If it reaches implementation, the owner chooses a repository once, or answers `continue without a repository`. The rest of the job then saves its work as files on the card. A request from a matching checkout carries its repository and branch from the start. When you run `kugg run` from an unrelated checkout, the card keeps the starter's name and gets no repository or branch from that directory. Use `--repo` to choose a target explicitly and `--branch` to specify its base. A workspace stored inside a repository remains locked to it.
 
 Steps running without Git receive an isolated `workspace/` folder. Kugg leaves the repository, branch and base variables empty. The folder provides a separate working directory. It does not sandbox the agent at the operating system level. Skill access and tool restrictions still apply.
 
 ### From a draft to a pull request
 
-1. Start without a project for research or a prototype. When a required step asks for Git, select an attached project. **Add repository** links a checkout that already exists. In chat, ask `/factory` to follow the waiting card and help set up a new repository if needed. Confirm the folder, base branch and initial empty commit. For hosted work agree on the destination, visibility and first push before linking it. Refusing setup leaves the card waiting.
+1. Start without a project for research or a prototype. When a required step asks for Git, select an attached project. **Add repository** links a checkout that already exists. In chat, ask `/factory` to follow the waiting card and help set up a new repository if needed. Confirm the folder, base branch and initial empty commit. For hosted work agree on the destination, visibility and first push before linking it. Continuing without a repository keeps the work as files on the card.
 2. Answer the same card with the verified identity. A short name works only when unique. If two projects are both named `web`, use the full identity such as `example.org/team/web`. Kugg checks that the linked checkout still matches.
-3. Put an implementation or repair step before publication. When earlier drafts exist, the Git agent receives their location. It uses only agreed files, preserves the originals and checks for conflicts. For example, include the requested page and leave research notes in the card folder. Commit only reviewed paths. The runner can then publish the committed branch.
+3. Put an implementation or repair step before publication. When earlier drafts exist, the Git agent receives their location. It uses only agreed files, preserves the originals and checks for conflicts. For example, include the requested page and leave research notes in the card folder. Commit only reviewed paths. Kugg pushes the branch when a step [asks for it](#when-kugg-pushes).
 4. The bundled Pull request skill compares committed trees against the merge base and current target. It checks for a clean branch and verifies the published source and target before writing to the provider. An empty change needs no new PR. A local repository with no remote requires a decision about hosting unless local delivery was already agreed. No skill pushes a new remote merely because it found files.
 
-Each card has one repository and base branch. For an explicit cross-project request, `/factory` can coordinate one card per affected project. Check the scope and any extra paid runs first. Follow each branch, test result and PR separately. The dashboard does not sweep neighboring checkouts for uncommitted work.
+### Several repositories in one job
+
+One card can change several repositories of its workspace. Name them in the request to `/factory`, or mark them in **New job**. Each gets its own worktree on a branch with the same name. The agent sees where every one of them is, changes only those the request needs and follows the `AGENTS.md` of each. Every changed repository gets its own PR, and the PRs link to each other. They cannot be merged at the same moment, so delivery checks all of them before it merges the first. For example, a new field in an API and in the web page that shows it is one card with two PRs.
+
+### When Kugg pushes
+
+A job works in its own worktree from the latest version on origin. Your own folder never changes. Commits stay on the computer that made them until a step asks for the push. A step asks when a skill it uses has `pushes: true` in its header, as the bundled Pull request skill has. On a board where no step asks, also not on a board the card can be handed to, each step with commits is pushed as before.
+
+Before a push Kugg checks every commit against the workspace's **never push** list. It starts with `.env`, keys and certificates. A match stops the push and names the file. Kugg does not search for secrets inside other files. If a review finds a key, replace the key.
+
+While the work is unpushed, only that computer can continue it. A colleague who takes over chooses to wait, or to start over from the step where the code began. Starting over keeps the request and the planning. The first computer's worktrees remain until their owner decides to throw them away.
 
 The workflow lives in the bundled skills. Custom skill copies and running cards keep their own instructions. Boards using a fixed provider action still need the configured provider and its permissions.
 
@@ -440,7 +450,7 @@ Add a screenshot, a PDF or a log when it explains the request better than words.
 
 Every step gets the files, on any runner. The agent opens those it needs. The runner and the agent's model provider receive them, so leave out secrets. A model that cannot view images is told to say so in its report. Kugg does not add the files to your repository. They stay with the job when you archive it. An upload no job uses is removed after about a day.
 
-From an agent CLI, name the file's path in `/factory`. The launcher uploads it with `kugg attach`. An image pasted into the chat has no path, so save it first or use **New job**. A link in the request stays a link. The agent can follow it only with web access and without a sign-in.
+From an agent CLI, name the file's path in `/factory`. The launcher uploads it with `kugg attach`. Your unfinished work in the folder can go along too. `/factory` shows it and asks before the job starts. With `kugg run` use `--own-work take` or `--own-work leave`. An image pasted into the chat has no path, so save it first or use **New job**. A link in the request stays a link. The agent can follow it only with web access and without a sign-in.
 
 If live updates disconnect, the header shows the last successful refresh. Wait for reconnection before relying on the latest state.
 
@@ -1493,7 +1503,7 @@ routes:
 
 An action runs as the only member with a single `completed` route. Keep branch retention on. Omit agent settings, skills and step instructions. The runner records the report without starting a model. Normal runner selection, card ownership, retry and cost limits still apply. The action does not evaluate the quality of the source reports.
 
-**For GitHub**, route a successful build and verification to a step with `repository: required` and `action: github-open-change`. Use a personal runner with authenticated `gh` and set `KUGG_GITHUB_PR_REPOSITORY` on that runner to one exact address such as `github.com/acme/demo`. Enable this only for a trusted board and repository. With an origin, the runner already publishes committed card work on Git steps. The action requires that published branch, a clean matching checkout and the current base revision. It uses github.com, accepts ordinary branch names using ASCII letters, digits, dots, underscores, slashes and hyphens, and checks for existing PRs before creating one. A closed, ambiguous or mismatched result stops the step. The provider can change during a request. A failed check after creation may leave an open PR. Resume checks the branch again when there is no saved receipt.
+**For GitHub**, route a successful build and verification to a step with `repository: required` and `action: github-open-change`. Use a personal runner with authenticated `gh` and set `KUGG_GITHUB_PR_REPOSITORY` on that runner to one exact address such as `github.com/acme/demo`. Enable this only for a trusted board and repository. With an origin, the runner has published the card's commits before the action starts. For a job in several repositories it opens one PR in each that changed. The action requires that published branch, a clean matching checkout and the current base revision. It uses github.com, accepts ordinary branch names using ASCII letters, digits, dots, underscores, slashes and hyphens, and checks for existing PRs before creating one. A closed, ambiguous or mismatched result stops the step. The provider can change during a request. A failed check after creation may leave an open PR. Resume checks the branch again when there is no saved receipt.
 
 The editor names the result **Pull request** by default. Choose this result on the reviewer and ask it to check the PR and diff against the recorded source and target. The selected object has keys `number`, `url`, `state`, `Repository`, `Branch`, `Head`, `Base` and `Target`. The two relevant parts of the step files look like this.
 

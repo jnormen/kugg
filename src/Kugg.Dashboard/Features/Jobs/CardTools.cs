@@ -26,7 +26,7 @@ internal sealed class CardTools(McpCards cards, IHttpContextAccessor http)
         [Description("Use the attached identity from list_workspaces for the chosen workspace. If the project from 'kugg checkout' is missing, ask permission for attach_repository first. Outside Git omit repo and baseBranch unless explicitly selected.")] string? repo = null,
         [Description("True to hand the card to the team's runner instead of the person's own. Only when the person asks, and only on a server that hands its work to runners.")] bool team = false,
         [Description("Who starts the card: the output of 'git config user.name' in this repository. The person's own worker takes the card by this name.")] string? startedBy = null,
-        [Description("The branch the card starts from: the output of 'git branch --show-current'. Leave out for the branch the worker's checkout is on.")] string? baseBranch = null,
+        [Description("The branch the card starts from: baseBranch from 'kugg checkout'. It must exist on origin. Leave out for origin's default branch.")] string? baseBranch = null,
         [Description("IDs returned by 'kugg attach <file>' for images, PDFs or text files the person wants the card to have. Never put file contents here.")] string[]? attachments = null,
         [Description("Other repositories of the workspace that the same job also changes, as identities from list_workspaces. Each gets its own worktree and branch. repo names the one the job starts in.")] string[]? otherRepositories = null,
         CancellationToken cancellationToken = default) =>
@@ -46,7 +46,7 @@ internal sealed class CardTools(McpCards cards, IHttpContextAccessor http)
         [Description("The model the card starts on when a step names none; leave out for the CLI's own.")] string? model = null,
         [Description("Use the identity from 'kugg checkout' (Git root without a remote) only if attached to this workspace and the card has no repository.")] string? repo = null,
         [Description("Who takes over the card: the output of 'git config user.name' in this repository. The person's own worker takes the card by this name.")] string? startedBy = null,
-        [Description("The branch the card starts from: the output of 'git branch --show-current'. Leave out if the card already has a base branch or to use the worker checkout's branch.")] string? baseBranch = null,
+        [Description("The branch the card starts from: baseBranch from 'kugg checkout'. It must exist on origin. Leave out if the card already has a base branch, or for origin's default branch.")] string? baseBranch = null,
         [Description("True to hand the card to the team's runner instead of the person's own. Only when the person asks.")] bool team = false,
         [Description("Optional instructions for the agent to follow when continuing an interrupted or failed step.")] string? instructions = null,
         [Description("True to discard uncommitted files in the card's runner worktree and retry the step from a clean branch. Only when the owner asks to discard unfinished work.")] bool discardUnfinishedWork = false,

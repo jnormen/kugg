@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using Kugg.Cli.Features.Attachments;
+using Kugg.Cli.Features.Checkouts;
 using Kugg.Cli.Features.LocalServer;
 using Kugg.Cli.Infrastructure.Client;
 using Kugg.Cli.Infrastructure.Shell;
@@ -41,6 +43,10 @@ public sealed class RunSettings : CommandSettings
     [Description("Base branch for the selected repository. Only an automatic match inherits the current branch.")]
     public string? BaseBranch { get; init; }
 
+    [CommandOption("--own-work <CHOICE>")]
+    [Description("What to do with uncommitted and unpushed work in this checkout: take or leave. Asks when omitted.")]
+    public string? OwnWork { get; init; }
+
     [CommandOption("--team")]
     [Description("Hand the card to a shared team runner instead of your personal runner.")]
     public bool Team { get; init; }
@@ -72,6 +78,18 @@ public sealed class RunCommand : AsyncCommand<RunSettings>
         if (board is null) return 1;
 
         var createRequest = BuildCreateRequest(board, request, settings, git);
+        if (settings.Repo == null && createRequest.Repo != null && git.Root != null)
+        {
+            var state = await CheckoutState.ReadAsync(git.Root, ct);
+            createRequest = createRequest with { BaseBranch = settings.BaseBranch ?? state.BaseBranch };
+            if (state.PushProblem is { } problem)
+                KuggTheme.Info(console, Markup.Escape($"This computer cannot push to origin, so a pull request step will stop: {problem}"));
+            if (state.OwnWork is { } own)
+            {
+                if (ChooseOwnWork(console, own, settings.OwnWork) is not { } take) return 0;
+                if (take) createRequest = await WithOwnWorkAsync(client, createRequest, git.Root, ct);
+            }
+        }
         var created = await client.CreateCardAsync(createRequest, ct);
 
         KuggTheme.Success(console, $"Started card [{KuggTheme.SkyHex}]{Markup.Escape(created.Card)}[/] on [{KuggTheme.VioletHex}]{Markup.Escape(board.Name)}[/]");
@@ -83,6 +101,35 @@ public sealed class RunCommand : AsyncCommand<RunSettings>
         }
 
         return await new LiveCardWatcher(client, console).WatchAsync(created.Card, board.Id, interactive: true, ct: ct);
+    }
+
+    /// <summary>True to take the work along, false to start without it, null to cancel.</summary>
+    internal static bool? ChooseOwnWork(IAnsiConsole console, OwnWork own, string? choice)
+    {
+        if (choice != null)
+            return choice switch
+            {
+                "take" => true,
+                "leave" => false,
+                _ => throw new InvalidDataException("Use --own-work take or --own-work leave."),
+            };
+        var files = own.Uncommitted.Count + own.LeftOut.Count;
+        var found = $"This folder has {files} uncommitted file(s) and {own.Unpushed} unpushed commit(s).";
+        if (!console.Profile.Capabilities.Interactive || Console.IsInputRedirected)
+        {
+            KuggTheme.Info(console, found + " The job starts without them. Use --own-work take to take them along.");
+            return false;
+        }
+        const string Take = "Take it along", Leave = "Start without it", Cancel = "Cancel";
+        var answer = console.Prompt(new SelectionPrompt<string>().Title(Markup.Escape(found + " What should the job do?")).AddChoices(Take, Leave, Cancel));
+        return answer == Cancel ? null : answer == Take;
+    }
+
+    private static async Task<CreateCardRequest> WithOwnWorkAsync(KuggServerClient client, CreateCardRequest request, string root, CancellationToken token)
+    {
+        using var work = await OwnWorkPatch.CreateAsync(root, token);
+        var uploaded = await AttachCommand.UploadAsync(client, AttachCommand.Read([work.File]), token);
+        return request with { Request = $"{request.Request}\n\n{OwnWorkPatch.Note}", Attachments = [.. uploaded.Select(file => file.Id)] };
     }
 
     private static string? ResolveRequestText(IAnsiConsole console, string[] words)

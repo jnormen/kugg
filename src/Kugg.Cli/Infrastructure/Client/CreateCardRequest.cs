@@ -9,4 +9,5 @@ public sealed record CreateCardRequest(
     string? Repo = null,
     string? StartedBy = null,
     string? BaseBranch = null,
-    bool Team = false);
+    bool Team = false,
+    IReadOnlyList<string>? Attachments = null);

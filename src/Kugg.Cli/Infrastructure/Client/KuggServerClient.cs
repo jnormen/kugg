@@ -94,6 +94,7 @@ public sealed class KuggServerClient(HttpClient http, string serverUrl)
         AddIfPresent(args, "repo", request.Repo);
         AddIfPresent(args, "startedBy", request.StartedBy);
         AddIfPresent(args, "baseBranch", request.BaseBranch);
+        if (request.Attachments is { Count: > 0 } files) args["attachments"] = files;
         return CallToolAsync<CardTurnResult>("create_card", args, cancellationToken);
     }
 

@@ -511,10 +511,10 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             var exit = await harnessed.Agent.RunAsync(new()
             {
                 Role = member.Id, PromptFile = prompt.File, WorkingDirectory = workdir, LogBase = log,
-                UsesRepository = step.UsesRepository(job.Repo),
+                UsesRepository = CardRepository.UsesRepository(step, job),
                 Timeout = settings.Timeout, QuietLimit = config.StallTimeout, RepeatLimit = config.RepeatLimit, Lean = config.LeanAgents,
                 Model = model, Effort = member.Effort ?? step.Effort, ReportFile = output, AllowedTools = member.AllowedTools,
-                Environment = CardEnvironment(job, visit, workingDirectory: workdir, usesRepository: step.UsesRepository(job.Repo)),
+                Environment = CardEnvironment(job, visit, workingDirectory: workdir, usesRepository: CardRepository.UsesRepository(step, job)),
             }, run, snapshot => SaveProgress(job.Id, snapshot), token);
             var outcomeFile = output + StepDelivery.OutcomeExtension;
             var written = File.Exists(outcomeFile) ? File.ReadAllText(outcomeFile).Trim() : "";
@@ -607,7 +607,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     private async Task<string?> UnfinishedWorkNoteAsync(MemberTask task)
     {
-        if (!task.Step.UsesRepository(task.Job.Repo) || StepDelivery.IsReadOnly(task.Member))
+        if (!CardRepository.UsesRepository(task.Step, task.Job) || StepDelivery.IsReadOnly(task.Member))
             return null;
         var workdir = WorkingFolder(task.Definition, task.Job);
         if (!Directory.Exists(workdir)) return null;

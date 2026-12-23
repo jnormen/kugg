@@ -4,6 +4,14 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## GitHub Factory could not pass its own checks
+
+The server accepted only `completed` from an action and refused `PASSED`, `PENDING`, `FAILED` and `UNKNOWN`. The action tests ran the action alone, so none saw the server refuse its report. A code review found it. Test a new kind of step through the runner API, with every outcome it declares.
+
+## A job started from a branch only the owner's computer had
+
+Without a base branch the runner used the one its checkout stood on. When that branch was not pushed, the job failed before its first step. A test caught it. A job starts from what origin has. Never read the start from someone's folder without checking it against origin.
+
 ## One unreadable file stopped work elsewhere
 
 A code review found five places where one problem reached work it had nothing to do with. No one had reported them. An unreadable checkout ended the runner's poll loop, and the server's own runner said nothing about it. An unreadable board blocked the queue for every other board, because the earlier fix covered only the step's input files. A damaged `~/.kugg/config.json` counted as no settings, so the CLI switched to Local and the next save replaced the owner's choices. The answer to a model question went to the step in `resumeAfterQuestion`. A slow reply on one job removed the answer being written on another.
