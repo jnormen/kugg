@@ -24,6 +24,8 @@ public sealed class RepositoryQuestionTests(BrowserFixture browser)
         await page.GetByRole(AriaRole.Button, new() { Name = "Choose repository", Exact = true }).First.ClickAsync();
         var sut = page.Locator("#reply-form").GetByRole(AriaRole.Button, new() { Name = "Continue without repository" });
         await Expect(sut).ToBeVisibleAsync();
+        await Expect(page.Locator("#drawer")).ToContainTextAsync("This job needs a repository for the next step.");
+        await Expect(page.Locator("body")).Not.ToContainTextAsync("runner identity");
         await BrowserLayout.CheckAsync(page, "repository question");
         await BrowserLayout.ShotAsync(page, $"repository-question-{width}");
 

@@ -42,6 +42,12 @@ const REPLY_ACTIONS = {
 }
 // The answer that lets a job without a repository go on. The server reads exactly this sentence.
 const WITHOUT_REPOSITORY = 'continue without a repository'
+// A terminal and an agent must be told what to write. Here there are buttons, so only the question is shown.
+function plainRepositoryQuestion(job) {
+  const plain = 'This job needs a repository for the next step. Which one should it use? You can also continue without one and work with files only.'
+  if (job.awaitingRepositoryAt && job.stage === 'needs-human') job.note = plain
+  for (const event of job.events || []) if (event.text.startsWith('Which repository is this for?')) event.text = plain
+}
 const MISSING_TEXT = {answer: 'Write your answer first.', rework: 'Write what should change first.', instructions: 'Write the new instructions first.'}
 // A card the owner can answer, resume or cancel from its Conversation tab.
 const answerable = (job, repo, live) => !!decisionLabel(job, repo, live) && !stopOnly(job)

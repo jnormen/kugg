@@ -461,6 +461,7 @@ async function poll(revision) {
       // Scope the snapshot before any cards reach the board, editors, activity, game or notifications.
       if (activeWorkspace) snapshot.repos = snapshot.repos.filter(r => r.teamId === activeWorkspace)
       data = snapshot
+      for (const {job} of data.repos.flatMap(repo => [...repo.jobs || [], ...repo.archived || []])) plainRepositoryQuestion(job)
       for (const repo of data.repos) for (const entry of repo.jobs) entry.job.actions = entry.actions
     }
     fetched = true
