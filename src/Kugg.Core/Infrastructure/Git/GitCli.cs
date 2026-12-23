@@ -45,6 +45,15 @@ public sealed class GitCli(ProcessRunner runner)
         return result.Succeeded && result.Output.Length > 0 ? result.Output : null;
     }
 
+    /// <summary>The branch origin names as its default, or null when it cannot be asked.</summary>
+    internal async Task<string?> DefaultBranchAsync(string directory, CancellationToken token)
+    {
+        const string prefix = "ref: refs/heads/";
+        var remote = await RunAsync(directory, "ls-remote --symref origin HEAD", token);
+        var line = remote.Succeeded ? remote.Output.Split('\n').FirstOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal)) : null;
+        return line?[prefix.Length..].Split('\t')[0].Trim();
+    }
+
     private static bool HasGitMarker(string folder)
     {
         var marker = Path.Combine(folder, ".git");

@@ -232,7 +232,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         var owners = Team ? null : await OwnersAsync(repositories.Values, token);
         var cleanup = CleanupCall(repositories, owners);
         var call = cleanup with { ProtocolVersion = RunnerLimits.ProtocolVersion,
-            CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, AcceptClone = Clones != null, AcceptOtherRepositories = true, ChecksNeverPush = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps ?? 0,
+            CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, AcceptClone = Clones != null, AcceptOtherRepositories = true, ChecksIgnoreFiles = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps ?? 0,
             Measurements = clis.Distinct().Select(id => (id, support: Measurements(id)))
                 .Where(m => m.support != null).ToDictionary(m => m.id, m => m.support!),
             Harnesses = reports,
@@ -245,7 +245,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         if (call.PollId != null && await Task.WhenAny(take, Task.Delay(Timeout.Infinite, wake.Token)) != take && !token.IsCancellationRequested)
             await WakeIdlePollAsync(call, token);
         using var taken = await take;
-        return await HandleTakeResponseAsync(taken, repositories, cleanup, token);
+        return await HandleTakeResponseAsync(taken, repositories, cleanup, call, token);
     }
 
     private async Task WakeIdlePollAsync(RunnerCall call, CancellationToken token)
@@ -264,13 +264,15 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     }
 
     private async Task<(StepAssignment? Assignment, bool RanCleanup)> HandleTakeResponseAsync(
-        HttpResponseMessage taken, Dictionary<string, string> repositories, RunnerCall cleanup, CancellationToken token)
+        HttpResponseMessage taken, Dictionary<string, string> repositories, RunnerCall cleanup, RunnerCall call, CancellationToken token)
     {
         var hasCleanups = taken.Headers.Contains("X-Kugg-Cleanups");
         if (taken.StatusCode == HttpStatusCode.NoContent)
         {
+            var hasIgnoreFiles = taken.Headers.Contains("X-Kugg-Ignore-Files");
+            if (hasIgnoreFiles) await AnswerIgnoreFilesAsync(repositories, call, token);
             if (hasCleanups) await RunCleanupsAsync(repositories, cleanup, token);
-            return (null, hasCleanups);
+            return (null, hasCleanups || hasIgnoreFiles);
         }
         if (!taken.IsSuccessStatusCode)
             throw new HttpRequestException($"{(int)taken.StatusCode}: {await taken.Content.ReadAsStringAsync(token)}");
@@ -507,7 +509,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             if (response.StatusCode == HttpStatusCode.Conflict || await StopRequestedAsync(response, ct))
                 throw new OperationCanceledException("The runner lost authorization for this Git operation.");
         }
-        var branch = new RunnerBranch(new GitCli(processes), Authorize, assignment.NeverPush is { } files ? new(files) : null);
+        var branch = new RunnerBranch(new GitCli(processes), Authorize);
         var head = assignment.PreparedHead;
         var requiresPublication = assignment.PreparedPublication;
         if (head == null)

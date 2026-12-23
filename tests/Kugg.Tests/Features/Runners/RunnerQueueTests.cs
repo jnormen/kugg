@@ -490,7 +490,7 @@ public sealed partial class RunnerQueueTests
         var outdated = await RunnerAsync(dashboard, "take", new { protocolVersion = RunnerLimits.ProtocolVersion, clis = Claude, owners = Me, waitSeconds = 0, canPublish = true });
         Assert.Equal(HttpStatusCode.NoContent, outdated.Status);
         Assert.Contains("Update Kugg on", Assert.Single(dashboard.Server.Queue.Snapshot().QueuedSteps).WaitingFor);
-        var taken = await RunnerAsync(dashboard, "take", new { protocolVersion = RunnerLimits.ProtocolVersion, clis = Claude, owners = Me, waitSeconds = 0, canPublish = true, checksNeverPush = true });
+        var taken = await RunnerAsync(dashboard, "take", new { protocolVersion = RunnerLimits.ProtocolVersion, clis = Claude, owners = Me, waitSeconds = 0, canPublish = true, checksIgnoreFiles = true });
         Assert.Equal(HttpStatusCode.OK, taken.Status);
         var refused = await RunnerAsync(dashboard, "report", Report(taken.Body));
         Assert.Equal(HttpStatusCode.BadRequest, refused.Status);

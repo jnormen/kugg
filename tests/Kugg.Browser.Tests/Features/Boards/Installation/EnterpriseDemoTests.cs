@@ -114,6 +114,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync(width: 1440);
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-workspaces");
+        await page.Locator("[data-pick='board:dark-factory']").ClickAsync();
         await page.Locator("[data-edit-board='demo-workspace/dark-factory']").ClickAsync();
         var cards = page.Locator("#be-canvas .be-step");
         await Expect(cards).ToHaveCountAsync(6);
@@ -212,7 +213,7 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         var edit = page.Locator("[data-ws-rename]");
         await LiveChecks.ClickDuringBoardLoadAsync(page, edit,
-            () => page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-workspaces"), page.Locator("[data-edit-board]"));
+            () => page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-workspaces"), page.Locator("[data-pick^='board:']"));
         var form = page.Locator("dialog[open]");
         var template = form.Locator("[name=template]");
         await Expect(template).ToHaveValueAsync("dark-factory");
@@ -221,18 +222,17 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await Expect(form.Locator("[name=replace]")).ToBeVisibleAsync();
         await form.GetByRole(AriaRole.Button, new() { Name = "Save workspace" }).ClickAsync();
         await Expect(form).ToBeVisibleAsync();
-        await Expect(page.Locator("[data-edit-board]")).ToHaveCountAsync(1);
+        await Expect(page.Locator("[data-pick^='board:']")).ToHaveCountAsync(1);
         await form.Locator("[name=replace]").CheckAsync();
         await form.GetByRole(AriaRole.Button, new() { Name = "Save workspace" }).ClickAsync();
         await Expect(page.Locator("[data-workspace=demo-workspace]")).ToContainTextAsync("Inherits from Enterprise");
-        await Expect(page.Locator(".ws-row:has([data-edit-board]) .ws-name")).ToHaveTextAsync(["Orchestrator", "UX Factory", "Bug Factory", "Dark Factory"]);
-        await Expect(page.Locator(".ws-link-state")).ToHaveTextAsync(["Inherited", "Inherited", "Inherited", "Inherited"]);
+        await Expect(page.Locator("[data-pick^='board:']")).ToHaveTextAsync(["Orchestrator", "UX Factory", "Bug Factory", "Dark Factory"]);
         await edit.ClickAsync();
         await Expect(template).ToHaveValueAsync("enterprise");
         await form.Locator("[name=inherit]").UncheckAsync();
         await Expect(form.Locator("[name=importBoard] [value=enterprise]")).ToHaveCountAsync(0);
         await form.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
-        await Expect(page.Locator("[data-edit-board]")).ToHaveCountAsync(4);
+        await Expect(page.Locator("[data-pick^='board:']")).ToHaveCountAsync(4);
         await page.Locator("[data-monitor='boards']").First.ClickAsync();
         await Expect(page.Locator("#board .board-row-head h2")).ToHaveTextAsync(["Orchestrator", "UX Factory", "Bug Factory", "Dark Factory"]);
         await Expect(page.Locator("#board .lane-trigger")).ToHaveCountAsync(1);
@@ -266,15 +266,21 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         await Expect(inherit).ToBeCheckedAsync();
         await form.Locator("[data-boards] input[value=bug-factory]").UncheckAsync();
         await form.Locator("[type=submit]").ClickAsync();
-        var labels = page.Locator(".ws-link-state");
-        await Expect(page.Locator(".ws-row:has([data-edit-board='linked/bug-factory']) .ws-link-state"))
-            .ToHaveTextAsync("Independent");
-        await Expect(labels.Filter(new() { HasText = "Inherited" })).ToHaveCountAsync(3);
+        var state = page.Locator(".wp-top .wp-note");
+        await Expect(form).ToHaveCountAsync(0);
+        foreach (var (board, expected) in new[] { ("bug-factory", "Independent"), ("dark-factory", "Inherited") })
+        {
+            await page.Locator($"[data-pick='board:{board}']").ClickAsync();
+            await Expect(state).ToContainTextAsync(expected);
+        }
+        await page.Locator("[data-pick=':']").ClickAsync();
         await edit.ClickAsync();
         await Expect(form.Locator("[data-boards] input:checked")).ToHaveCountAsync(3);
         await inherit.UncheckAsync();
         await form.Locator("[type=submit]").ClickAsync();
-        await Expect(labels).ToHaveTextAsync(["Independent", "Independent", "Independent", "Independent"]);
+        await Expect(form).ToHaveCountAsync(0);
+        await page.Locator("[data-pick='board:dark-factory']").ClickAsync();
+        await Expect(state).ToContainTextAsync("Independent");
     }
 
     [Fact]

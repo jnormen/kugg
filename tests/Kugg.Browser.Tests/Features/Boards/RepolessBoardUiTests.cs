@@ -167,6 +167,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(page.Locator("#composer")).ToBeVisibleAsync();
 
         await page.GetByRole(AriaRole.Link, new() { Name = "Settings" }).ClickAsync();
+        await page.Locator("[data-pick='board:discovery']").ClickAsync();
         await page.Locator("[data-edit-board='demo-workspace/discovery']").ClickAsync();
         await work.ClickAsync();
         await Assertions.Expect(mode).ToHaveValueAsync("none");
@@ -276,6 +277,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
 
         // Require Git for this step and verify the composer offers a repository.
         await page.GetByRole(AriaRole.Link, new() { Name = "Settings" }).ClickAsync();
+        await page.Locator("[data-pick='board:discovery']").ClickAsync();
         await page.Locator("[data-edit-board='demo-workspace/discovery']").ClickAsync();
         await work.ClickAsync();
         await Assertions.Expect(page.Locator("#be-form h2")).ToContainTextAsync("Work Step");
@@ -293,6 +295,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
 
         await Assertions.Expect(composer.Locator("[name=repository]")).ToHaveValueAsync("");
         await page.GetByRole(AriaRole.Link, new() { Name = "Settings" }).ClickAsync();
+        await page.Locator("[data-pick='board:discovery']").ClickAsync();
         await page.Locator("[data-edit-board='demo-workspace/discovery']").ClickAsync();
         await work.ClickAsync();
         await Assertions.Expect(mode).ToHaveValueAsync("required");

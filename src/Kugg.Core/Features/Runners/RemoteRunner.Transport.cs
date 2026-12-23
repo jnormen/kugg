@@ -93,7 +93,7 @@ internal sealed partial class RemoteRunner
 
     private Task<HttpResponseMessage> PostAsync(string action, RunnerCall call, CancellationToken token) =>
         SendAsync(action, Encode(action, call), token,
-            action is "take" or "cleanup" && call.Repositories != null ? call with { Home = Home } : null);
+            action is "take" or "cleanup" or "ignore-file" && call.Repositories != null ? call with { Home = Home } : null);
 
     private byte[] Encode(string action, RunnerCall call)
     {
@@ -114,7 +114,7 @@ internal sealed partial class RemoteRunner
         var timeout = action switch
         {
             "take" => TransferTimeout + TimeSpan.FromSeconds(RunnerLimits.MaxWaitSeconds),
-            "pulse" or "cleanup" => TimeSpan.FromSeconds(15),
+            "pulse" or "cleanup" or "ignore-file" => TimeSpan.FromSeconds(15),
             _ => TransferTimeout,
         };
         using var deadline = new CancellationTokenSource(timeout, Clock);

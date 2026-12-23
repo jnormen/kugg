@@ -45,6 +45,7 @@ public sealed partial class DashboardServer
         ["/card-files.css"] = ("card-files.css", "text/css"),
         ["/dashboard-files.js"] = ("dashboard-files.js", "text/javascript"),
         ["/library.css"] = ("library.css", "text/css"),
+        ["/workspaces.css"] = ("workspaces.css", "text/css"),
         ["/dashboard-agents.js"] = ("dashboard-agents.js", "text/javascript"),
         ["/dashboard-connections.js"] = ("dashboard-connections.js", "text/javascript"),
         ["/dashboard-triggers.js"] = ("dashboard-triggers.js", "text/javascript"),
@@ -55,6 +56,7 @@ public sealed partial class DashboardServer
         ["/harnesses.css"] = ("harnesses.css", "text/css"),
         ["/connections.css"] = ("connections.css", "text/css"),
         ["/dashboard-library.js"] = ("dashboard-library.js", "text/javascript"),
+        ["/dashboard-workspaces.js"] = ("dashboard-workspaces.js", "text/javascript"),
         ["/signalr.min.js"] = ("signalr.min.js", "text/javascript"),
         ["/dashboard.js"] = ("dashboard.js", "text/javascript"),
         ["/dashboard-cards.js"] = ("dashboard-cards.js", "text/javascript"),
@@ -195,7 +197,7 @@ public sealed partial class DashboardServer
         workspaces.MapPost("/{id}/delete", async (HttpRequest request, string id) => Result(await WorkspacesApi.DeleteAsync(request, id, token)));
         workspaces.MapPost("/rename", async (HttpRequest request) => Result(await WorkspacesApi.RenameAsync(request, token)));
         workspaces.MapPost("/repository", async (HttpRequest request) => Result(await WorkspacesApi.RepositoryAsync(request, token)));
-        workspaces.MapPost("/never-push", async (HttpRequest request) => Result(await WorkspacesApi.NeverPushAsync(request, token)));
+        workspaces.MapPost("/ignore-file", async (HttpRequest request) => Result(await WorkspacesApi.IgnoreFileAsync(request, token)));
 
         var workspace = api.MapGroup("/workspace");
         workspace.MapPost("/run", async (HttpRequest request) => Result(await CardsApi.StartCardAsync(request, token)));
@@ -235,6 +237,7 @@ public sealed partial class DashboardServer
         runners.MapPost("/recovery", async (HttpRequest request) => Result(await runner.RecoveryAsync(request, token)));
         runners.MapPost("/prepare", async (HttpRequest request) => Result(await runner.PrepareAsync(request, token)));
         runners.MapPost("/report", async (HttpRequest request) => Result(await runner.ReportAsync(request, token)));
+        runners.MapPost("/ignore-file", async (HttpRequest request) => Result(await runner.IgnoreFileAsync(request, token)));
         runners.MapPost("/cleanup", async (HttpRequest request) => Result(await runner.CleanupAsync(request, token)));
     }
 

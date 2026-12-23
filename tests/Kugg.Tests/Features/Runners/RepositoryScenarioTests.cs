@@ -142,32 +142,34 @@ public sealed class RepositoryScenarioTests
     }
 
     [Fact]
-    public async Task OwnWorkLeavesOutWhatTheWorkspaceNeverPushes()
+    public async Task OwnWorkLeavesOutSecretsAndWhatTheIgnoreFileNames()
     {
-        // Arrange: the workspace has a list of its own, and this repository adds a folder to it.
+        // Arrange: one file was forced in past .gitignore, and one that it names is already shared.
         var token = TestContext.Current.CancellationToken;
         await using var team = await RepositoryTeam.StartAsync();
         await team.ComputerAsync("one", new RecordingAgent((_, _) => Task.FromResult("completed")));
-        RepositorySettings.Save(team.Sample.Workspace, new(["secrets.json"], new() { [team.Address] = ["local/"] }));
         var mine = Path.Combine(team.Sample.Root, "one");
-        Directory.CreateDirectory(Path.Combine(mine, "local"));
-        foreach (var file in new[] { "secrets.json", Path.Combine("local", "notes.txt"), "edited.txt" })
-            await File.WriteAllTextAsync(Path.Combine(mine, file), "text", token);
-        var sut = new Kugg.Cli.Infrastructure.Client.KuggServerClient(team.Http, team.Dashboard.Server.Url);
+        async Task WriteAsync(string name, string text) { await File.WriteAllTextAsync(Path.Combine(mine, name), text, token); }
+        async Task RunAsync(string arguments) => Assert.True((await Git.RunAsync(mine, arguments, token)).Succeeded, arguments);
+        await WriteAsync(".gitignore", "*.local.json\n");
+        await WriteAsync("shared.local.json", "1");
+        await RunAsync("add -f .gitignore shared.local.json");
+        await RunAsync("commit -qm base");
+        await RunAsync("push -q origin HEAD:main");
+        foreach (var name in new[] { "forced.local.json", "shared.local.json", ".env", "edited.txt" }) await WriteAsync(name, "text");
+        await RunAsync("add -f forced.local.json");
 
         // Act
-        var never = await sut.GetNeverPushAsync(team.Address, token);
-        var elsewhere = await sut.GetNeverPushAsync("example.test/team/unknown", token);
-        var state = await CheckoutState.ReadAsync(mine, token, never);
-        var patch = await File.ReadAllTextAsync(await CheckoutState.SaveOwnWorkAsync(mine, team.Sample.Root, token, never), token);
+        var state = await CheckoutState.ReadAsync(mine, token);
+        var patch = await File.ReadAllTextAsync(await CheckoutState.SaveOwnWorkAsync(mine, team.Sample.Root, token), token);
 
         // Assert
-        Assert.Equal(["edited.txt"], state.OwnWork!.Uncommitted);
-        Assert.Equal(["local/notes.txt", "secrets.json"], state.OwnWork.LeftOut.Order(StringComparer.Ordinal));
+        Assert.Equal(["edited.txt", "shared.local.json"], state.OwnWork!.Uncommitted.Order(StringComparer.Ordinal));
+        Assert.Equal([".env", "forced.local.json"], state.OwnWork.LeftOut.Order(StringComparer.Ordinal));
         Assert.Contains("edited.txt", patch);
-        Assert.DoesNotContain("secrets.json", patch);
-        Assert.DoesNotContain("notes.txt", patch);
-        Assert.Contains(elsewhere, list => list.Matches("secrets.json"));
+        Assert.Contains("shared.local.json", patch);
+        Assert.DoesNotContain("forced.local.json", patch);
+        Assert.DoesNotContain(".env", patch);
     }
 
     [Fact]

@@ -1,0 +1,72 @@
+/* Settings > Overview: the workspace, its boards and its repositories, with the chosen one beside the list. */
+.wp {display:grid;grid-template-columns:clamp(272px,26%,300px) minmax(0,1fr);min-height:min(640px,70vh);border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel);box-shadow:var(--shadow)}
+.wp [hidden] {display:none!important}
+.wp .btn {white-space:nowrap;text-decoration:none}
+.wp-list {padding:12px 10px;border-right:1px solid var(--line);background:color-mix(in srgb,var(--panel) 62%,var(--bg))}
+.wp-list section {margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+#monitor-body .wp-list h3 {display:flex;align-items:center;gap:6px;min-height:34px;margin:0 0 4px;padding:0 0 0 8px;color:var(--muted);font-size:.8125rem;font-weight:500}
+.wp-list h3 small {font-size:inherit;font-weight:400}
+.wp-list h3 .btn {margin-left:auto;padding:4px 9px}
+.wp-item {display:grid;grid-template-columns:32px minmax(0,1fr);align-items:center;gap:11px;padding:7px 8px;border-radius:8px;color:var(--text);font-size:.875rem;font-weight:560;line-height:1.3;text-decoration:none;overflow-wrap:anywhere}
+.wp-item:hover {background:var(--sunken)}
+.wp-item[aria-current] {background:var(--accent-soft);color:var(--accent)}
+.wp-glyph {flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--card);color:var(--muted)}
+.wp-glyph svg {width:17px;height:17px}
+.wp-item[aria-current] .wp-glyph {background:var(--solid);color:#fff}
+.wp-main {min-width:0;padding:clamp(18px,2.3vw,30px)}
+.wp-back {display:none;align-items:center;gap:8px;margin:0 0 12px;padding:6px 0;color:var(--accent);font-weight:550;text-decoration:none}
+.wp-top {display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px 16px}
+.wp-top>.wp-glyph {width:48px;height:48px;border-radius:12px;background:var(--accent-soft);color:var(--accent)}
+.wp-top>.wp-glyph svg {width:24px;height:24px}
+.wp-top>div:not(.wp-actions) {flex:1 1 200px;min-width:0}
+#monitor-body .wp-top h2 {display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:0 0 3px;font-size:1.375rem;letter-spacing:-.02em;line-height:1.25;overflow-wrap:anywhere;outline:none}
+.wp-actions {display:flex;flex-wrap:wrap;gap:8px}
+.wp-note {margin:0;color:var(--muted);font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere}
+.wp-section {margin-top:28px}
+#monitor-body .wp-section h3 {display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:.9375rem;font-weight:620}
+.wp-chips {display:flex;flex-wrap:wrap;gap:10px}
+.wp-chip {display:inline-flex;align-items:center;gap:9px;max-width:100%;padding:8px 12px;border:1px solid var(--line-raised);border-radius:9px;background:var(--raised);color:var(--text);font-size:.875rem;font-weight:560;line-height:1.3;text-decoration:none;overflow-wrap:anywhere}
+.wp-chip:hover {border-color:var(--accent)}
+.wp-chip svg {flex:none;width:16px;height:16px;color:var(--muted)}
+.wp-links {display:grid;grid-template-columns:130px minmax(0,1fr);gap:14px 16px;align-items:center;margin:0}
+.wp-links dt {color:var(--muted);font-size:.8125rem}
+.wp-links dd {margin:0}
+/* The Route view's canvas, boards and wires, without its controls. */
+.wp-map {position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 45% 50%,color-mix(in srgb,var(--accent) 8%,transparent),transparent 68%),radial-gradient(var(--line-strong) 1px,transparent 1px),var(--bg);background-size:auto,20px 20px,auto}
+.wp-map>svg {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.wp-wire {fill:none;stroke-width:2}
+.wp-wire.back {stroke-dasharray:5 5}
+.wp-node {position:absolute;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:5px;padding:8px 13px;border:1.5px solid color-mix(in srgb,var(--tone) 73%,var(--card));border-radius:9px;background:linear-gradient(120deg,color-mix(in srgb,var(--tone) 12%,var(--card)),var(--card) 80%);box-shadow:0 3px 10px #0005;color:var(--text);line-height:1.17;text-decoration:none}
+.wp-node:hover {border-color:var(--tone)}
+.wp-node strong {flex:none;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:.875rem;overflow-wrap:anywhere}
+.wp-node small {flex:none;color:var(--muted);font:.6875rem/1.25 var(--mono)}
+.wp-node::before,.wp-node::after {content:"";position:absolute;top:calc(50% - 4px);width:5px;height:5px;border:1.5px solid var(--tone);border-radius:50%;background:var(--sunken)}
+.wp-node::before {left:-5px}
+.wp-node::after {right:-5px}
+.wp-map.narrow .wp-node::before,.wp-map.narrow .wp-node::after {content:none}
+.wp-map.narrow .wp-node strong {-webkit-line-clamp:1}
+.wp-pause {position:absolute;right:6px;top:6px;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:7px;background:none;color:var(--muted);cursor:pointer}
+.wp-pause:hover {background:var(--card);color:var(--text)}
+.wp-pause svg {width:15px;height:15px}
+.wp-columns {display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:26px}
+.wp-columns ul {margin:0;padding-left:17px;color:var(--muted);font-size:.8125rem;line-height:1.5}
+.wp-columns li {margin-bottom:9px}
+.wp-columns li b {color:var(--text)}
+.wp-columns textarea {box-sizing:border-box;width:100%;min-height:230px;padding:12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--sunken);color:var(--text);font:.8125rem/1.6 var(--mono);resize:vertical}
+.wp-save {display:flex;align-items:center;gap:14px;margin-top:12px}
+.wp-save p {flex:1}
+.wp-save code {font:.75rem var(--mono)}
+.wp-save [data-problem] {color:var(--text)}
+@media(max-width:1100px) {.wp-columns {grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px) {
+  .wp {grid-template-columns:minmax(0,1fr);min-height:0}
+  .wp-list {border-right:0;border-bottom:1px solid var(--line)}
+  .wp.reading .wp-list {display:none}
+  .wp.reading .wp-back {display:flex}
+  .wp-item {min-height:44px;box-sizing:border-box}
+  .wp-links {grid-template-columns:minmax(0,1fr);gap:6px}
+  .wp-links dd {margin-bottom:12px}
+  .wp-save {flex-wrap:wrap}
+  .wp-save p {flex-basis:100%}
+  .wp-pause {width:40px;height:40px;right:2px;top:auto;bottom:2px}
+}

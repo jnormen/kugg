@@ -25,7 +25,7 @@ Use the Kugg MCP tools. The configured factory does the work. Stay in the conver
 
 The job always works in its own worktree from the latest version on origin. The user's folder never changes. Read these from `kugg checkout` before creating a card and ask in one message about those that apply. With none of them, do not ask.
 
-- `ownWork`: name the uncommitted files and the number of unpushed commits. Ask: **take it along, start without it, or cancel**. Files in `leftOut`, such as .env, never follow. To take it along, run `kugg attach --own-work`. If it says that it left more files out because the workspace never pushes them, tell the user which. Pass the returned ID in `attachments` and add this to the request: "The attached own-work.patch.txt is my own unfinished work. Before changing code, apply it in the worktree with git apply --3way and commit it on its own. Ask me if it conflicts."
+- `ownWork`: name the uncommitted files and the number of unpushed commits. Ask: **take it along, start without it, or cancel**. Files in `leftOut`, such as .env, never follow. To take it along, run `kugg attach --own-work`. If it says that it left more files out because the repository's `.gitignore` names them, tell the user which. Pass the returned ID in `attachments` and add this to the request: "The attached own-work.patch.txt is my own unfinished work. Before changing code, apply it in the worktree with git apply --3way and commit it on its own. Ask me if it conflicts."
 - `baseBranch` differs from `defaultBranch`: ask which of them to start from.
 - `pushProblem`: this computer cannot push. Say that work on the user's own runner will stop where the board wants to push, such as at a pull request. Ask whether to go on.
 

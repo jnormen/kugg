@@ -41,8 +41,7 @@ internal sealed partial class RemoteRunner
         List<OtherWork> prepared = [];
         foreach (var other in job.OtherRepositories ?? [])
         {
-            var branch = new RunnerBranch(new GitCli(processes), authorize,
-                assignment.OtherNeverPush?.GetValueOrDefault(other.Repo) is { } files ? new(files) : null);
+            var branch = new RunnerBranch(new GitCli(processes), authorize);
             var start = await branch.PrepareAsync(other.Checkout!, other.View(job), token, allowUnfinishedWork, job.DiscardUnfinishedWork)
                 ?? throw new InvalidOperationException($"{other.Repo} has no origin on this computer. A job in several repositories needs one in each.");
             prepared.Add(new(other.Repo, branch, start));
@@ -96,12 +95,6 @@ internal sealed partial class RemoteRunner
     }
 
     /// <summary>The branch new work starts from: the one origin names as its default.</summary>
-    private async Task<string> DefaultBranchAsync(string checkout, CancellationToken token)
-    {
-        const string prefix = "ref: refs/heads/";
-        var git = new GitCli(processes);
-        var remote = await git.RunAsync(checkout, "ls-remote --symref origin HEAD", token);
-        var line = remote.Succeeded ? remote.Output.Split('\n').FirstOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal)) : null;
-        return line != null ? line[prefix.Length..].Split('\t')[0].Trim() : await CurrentBranchAsync(checkout, token);
-    }
+    private async Task<string> DefaultBranchAsync(string checkout, CancellationToken token) =>
+        await new GitCli(processes).DefaultBranchAsync(checkout, token) ?? await CurrentBranchAsync(checkout, token);
 }

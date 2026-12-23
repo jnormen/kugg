@@ -9,10 +9,8 @@ using Kugg.Infrastructure.Processes;
 namespace Kugg.Features.Runners;
 
 /// <summary>Publish only descendants of the version the server handed out.</summary>
-internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? authorize = null, NeverPush? neverPush = null)
+internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? authorize = null)
 {
-    private readonly NeverPush _neverPush = neverPush ?? new(NeverPush.Defaults);
-
     internal async Task<string?> PrepareAsync(string repo, Card card, CancellationToken token, bool allowUnfinishedWork = false, bool discardUnfinishedWork = false, string? recoveryBase = null, string? publication = null)
     {
         var remotes = await RunAsync(repo, "remote", token);
@@ -37,11 +35,13 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         return await AttachPublishedAsync(repo, card, allowUnfinishedWork, discardUnfinishedWork, recoveryBase, token);
     }
 
-    private const string ExcludeStart = "# Kugg: files that jobs never push. Change the list in the workspace's repository settings.";
+    // The first sentence finds the block again. An earlier version wrote another second one.
+    private const string ExcludeStart = "# Kugg: files that jobs never push.";
+    private const string ExcludeHint = " Add your own to the repository's .gitignore.";
     private const string ExcludeEnd = "# Kugg: end";
 
     // Git reads this file in every worktree of the checkout. It is never committed, so the
-    // team's own ignore file stays as it is. The check before a push is what protects.
+    // repository's own ignore file stays as it is. The check before a push is what protects.
     private async Task HideNeverPushedAsync(string repo, CancellationToken token)
     {
         var file = await RunAsync(repo, "rev-parse --path-format=absolute --git-path info/exclude", token);
@@ -53,21 +53,21 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
             own = before[..from] + (before.IndexOf(ExcludeEnd, from, StringComparison.Ordinal) is >= 0 and var to
                 ? before[(to + ExcludeEnd.Length)..].TrimStart('\r', '\n') : "");
         if (own.Length > 0 && !own.EndsWith('\n')) own += "\n";
-        var after = _neverPush.Patterns.Count == 0 ? own : own + string.Join('\n', [ExcludeStart, .. _neverPush.Patterns, ExcludeEnd]) + "\n";
+        var after = own + string.Join('\n', [ExcludeStart + ExcludeHint, .. SecretFiles.Patterns, ExcludeEnd]) + "\n";
         if (after != before) AtomicFile.Write(file, after);
     }
 
     // Every commit that would leave this computer counts: a file that a later commit removed can
-    // still be read in the history. A file the base branch already has is shared, as with an ignore file.
+    // still be read in the history. A file that is already shared passes, as with an ignore file.
     private async Task CheckNeverPushedAsync(string repo, Card card, string head, CancellationToken token)
     {
         var stopped = await NeverPushedAsync(repo, card, head, token);
         if (stopped.Count > 0)
             throw new InvalidOperationException($"Nothing was pushed. The job's commits contain {string.Join(", ", stopped.Take(5))}{(stopped.Count > 5 ? $" and {stopped.Count - 5} more" : "")}, " +
-                "which this workspace never pushes. Remove the files from the commits, not only from the latest version. The list is in the workspace's repository settings.");
+                $"which must not be pushed. The repository's .gitignore names them, or they look like secrets. Remove the files from the commits, not only from the latest version.");
     }
 
-    // Somebody may add a file to the list after its commit was accepted. Taking it out rewrites that commit,
+    // Somebody may add a file to .gitignore after its commit was accepted. Taking it out rewrites that commit,
     // which is safe while no other computer has it. Any other rewrite of accepted work is refused.
     private async Task<bool> RemovesStoppedFilesAsync(string repo, Card card, string accepted, string head, CancellationToken token)
     {
@@ -79,10 +79,21 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
     private async Task<List<string>> NeverPushedAsync(string repo, Card card, string head, CancellationToken token)
     {
         var listed = await RunAsync(repo, $"log -c --format= --name-only --diff-filter=d -z {head} --not --remotes=origin", token);
-        List<string> stopped = [];
-        foreach (var path in listed.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(name => name.Trim('\n')).Distinct().Where(_neverPush.Matches))
-            if (!(await git.RunAsync(repo, $"cat-file -e \"refs/remotes/origin/{card.Base}:{path}\"", token)).Succeeded) stopped.Add(path);
-        return stopped;
+        var paths = listed.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(name => name.Trim('\n')).Where(name => name.Length > 0).Distinct().ToList();
+        if (paths.Count == 0) return [];
+        // A rule merged to the default branch counts at once, also for a job that starts from an older release branch.
+        List<string> shared = [card.Base];
+        if (await git.DefaultBranchAsync(repo, token) is { } main && main != card.Base)
+        {
+            await FetchBranchAsync(repo, main, token);
+            shared.Add(main);
+        }
+        var stopped = paths.Where(SecretFiles.Matches).ToHashSet();
+        foreach (var branch in shared) stopped.UnionWith(await SharedIgnoreFiles.IgnoredAsync(git, repo, $"refs/remotes/origin/{branch}", paths, token));
+        foreach (var path in stopped.ToList())
+            foreach (var branch in shared)
+                if ((await git.RunAsync(repo, $"cat-file -e \"refs/remotes/origin/{branch}:{path}\"", token)).Succeeded) stopped.Remove(path);
+        return [.. paths.Where(stopped.Contains)];
     }
 
     private async Task ValidateBranchesAsync(string repo, Card card, CancellationToken token)
@@ -247,6 +258,8 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
     /// <summary>Put the job's commits on its branch at origin. A branch someone else moved is left alone.</summary>
     internal async Task<string?> PushAsync(string repo, Card card, string start, CancellationToken token)
     {
+        // A step can take hours. The ignore file that counts is the one on the base branch now.
+        await FetchBranchAsync(repo, card.Base, token);
         var head = await HandoffAsync(repo, card, start, token);
         if (head == null || head == card.PublishedHead) return head;
         var target = $"refs/heads/{card.Branch}";
@@ -263,6 +276,7 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
 
     internal async Task<string?> StageAsync(string repo, Card card, string start, string assignment, CancellationToken token)
     {
+        await FetchBranchAsync(repo, card.Base, token);
         var head = await HandoffAsync(repo, card, start, token);
         if (head == null || head == card.PublishedHead) return head;
         if (authorize != null) await authorize(token);

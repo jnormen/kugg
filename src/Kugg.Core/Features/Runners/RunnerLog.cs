@@ -61,6 +61,9 @@ internal static partial class RunnerLog
     [LoggerMessage(EventId = 13, Level = LogLevel.Warning, Message = "{Card}: cleanup of {Branch} failed and will be retried.")]
     public static partial void CleanupFailed(this ILogger logger, string card, string branch, Exception exception);
 
+    [LoggerMessage(EventId = 23, Level = LogLevel.Warning, Message = "Could not answer a question about an ignore file.")]
+    public static partial void IgnoreFilesFailed(this ILogger logger, Exception exception);
+
     [LoggerMessage(EventId = 14, Level = LogLevel.Warning, Message = "Could not retrieve pending runner cleanups.")]
     public static partial void CleanupPollFailed(this ILogger logger, Exception exception);
 

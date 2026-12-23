@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## New settings made the workspace page hard to read
+
+Release 0.2.131 added never-pushed files as more rows and buttons on **Settings › Overview**. The owner could no longer see how the workspace, its boards and its repositories belong together. The screens were built before the owner had seen them, and every test passed. Show a changed page before it is built, also when the work behind it is approved. A new setting must earn its place on the page it lands on. Here the repository's own `.gitignore` already did the job.
+
 ## GitHub Factory could not pass its own checks
 
 The server accepted only `completed` from an action and refused `PASSED`, `PENDING`, `FAILED` and `UNKNOWN`. The action tests ran the action alone, so none saw the server refuse its report. A code review found it. Test a new kind of step through the runner API, with every outcome it declares.

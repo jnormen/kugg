@@ -85,7 +85,7 @@ public sealed partial class RunnerQueueTests
         using var turn = new TargetTurn();
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         var sut = new RunnerQueue(cleanupDirectory: Path.Combine(sample.Root, "cleanup"));
-        var runner = new RunnerCall(Clis: Claude, Owners: Me, CanPublish: true) { AcceptOtherRepositories = true, ChecksNeverPush = true };
+        var runner = new RunnerCall(Clis: Claude, Owners: Me, CanPublish: true) { AcceptOtherRepositories = true, ChecksIgnoreFiles = true };
         var first = await QueueExclusiveAsync(sample, sut, "main", lifetime.Token, turn,
             card => card.OtherRepositories = [new(Orchard) { Base = "main" }]);
         var grant = Assert.IsType<StepAssignment>(await sut.TakeAsync(runner, TimeSpan.Zero, token));

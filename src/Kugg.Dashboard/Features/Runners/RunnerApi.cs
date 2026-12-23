@@ -16,6 +16,7 @@ namespace Kugg.Dashboard.Features.Runners;
 internal sealed class RunnerApi(RunnerQueue queue)
 {
     internal const string CleanupsHeader = "X-Kugg-Cleanups";
+    internal const string IgnoreFilesHeader = "X-Kugg-Ignore-Files";
 
     // Reserve the declared wire bytes before reading and through delivery, including
     // time spent waiting for storage. Long polls, heartbeats and small reports must
@@ -44,7 +45,7 @@ internal sealed class RunnerApi(RunnerQueue queue)
         var budget = action switch
         {
             "pulse" => _pulses,
-            "take" or "cleanup" => _controls,
+            "take" or "cleanup" or "ignore-file" => _controls,
             _ => length <= MiB ? _smallReports : _uploads,
         };
         return budget.AttemptAcquire(Math.Max(length, 16 * 1024));
@@ -57,6 +58,7 @@ internal sealed class RunnerApi(RunnerQueue queue)
             var assignment = await q.TakeAsync(call, wait, cancellation);
             if (call.AcceptCleanups && q.HasCleanupFor(call))
                 request.HttpContext.Response.Headers[CleanupsHeader] = "1";
+            if (q.IgnoreFiles.HasFor(call)) request.HttpContext.Response.Headers[IgnoreFilesHeader] = "1";
             if (assignment == null) return (204, "application/json", []);
             var result = Json(assignment);
             if (result.Item3.Length <= RunnerLimits.MaxTransferBytes) return result;
@@ -74,6 +76,14 @@ internal sealed class RunnerApi(RunnerQueue queue)
                 return Json(new { Accepted = true });
             }
             return Json(call.AcceptCleanups ? q.TakeCleanups(call) : []);
+        }, token);
+
+    public Task<(int, string, byte[])> IgnoreFileAsync(HttpRequest request, CancellationToken token) =>
+        ReadAsync(request, "ignore-file", (q, call, _) =>
+        {
+            if (call.IgnoreFile is not { } reply) return new(Json(q.IgnoreFiles.TakeFor(call)));
+            q.IgnoreFiles.Answer(call, reply);
+            return new(Json(new { Accepted = true }));
         }, token);
 
     public Task<(int, string, byte[])> PulseAsync(HttpRequest request, CancellationToken token) =>
@@ -162,7 +172,7 @@ internal sealed class RunnerApi(RunnerQueue queue)
             call = bound = bound with
             {
                 State = null, Files = null, Results = null, Error = null, Recovery = null, CheckoutResult = null,
-                RecoveryStatus = null, PublishedHead = null, LocalHead = null, OldWork = null, Assignment = null, LeaseId = null,
+                RecoveryStatus = null, PublishedHead = null, LocalHead = null, OldWork = null, IgnoreFile = null, Assignment = null, LeaseId = null,
             };
         }
         try { return await apply(queue, bound, reading.Token); }

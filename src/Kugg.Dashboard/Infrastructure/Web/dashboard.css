@@ -1409,15 +1409,7 @@ body.monitor-open .layout {grid-template-columns:minmax(0,1fr)}
 .skill-group details {border-top:1px solid var(--line);padding:10px 0}
 .ws-new {margin:0 0 14px}
 .ws-actions {display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
-.skill-group .ws-row {display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0;min-width:0}
-.ws-row > svg.i {flex:none;width:15px;height:15px;color:var(--muted)}
-.ws-row .ws-name {flex:none;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ws-row small {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ws-row .btn {flex:none}
-.ws-row.ws-broken small {white-space:normal;overflow-wrap:anywhere;color:var(--stop)}
 .ws-dialog [role=status] {overflow-wrap:anywhere}
-.never-push-inherited {overflow-wrap:anywhere;font-size:.8125rem;color:var(--muted)}
-.ws-board-actions {display:flex;flex-wrap:wrap;gap:8px}
 .skill-group summary {cursor:pointer}.skill-group summary small {margin-left:10px}
 .skill-group > .metric-note {margin:0 0 10px}
 .skill-editor .skill-row {display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -1473,7 +1465,6 @@ a.handbook-help:focus-visible {outline:2px solid var(--accent);outline-offset:1p
 .ws-dialog [data-links] {margin-top:14px}
 .ws-dialog [data-warning] {color:var(--attn)}
 .ws-dialog [role=status]:empty {display:none}
-.ws-link-state {font-size:.75rem;color:var(--muted)}
 .skill-editor.confirm-removal {width:min(29rem,94vw);overflow-wrap:anywhere}
 .confirm-removal strong {white-space:pre-wrap;user-select:all}
 .confirm-removal input {min-width:0;width:100%;box-sizing:border-box}
@@ -1732,7 +1723,7 @@ body.be-resizing iframe {pointer-events:none}
 .workspace-home #monitor-page {padding-top:clamp(20px,3vw,44px)}
 .workspace-home .monitor-heading {margin-bottom:24px}
 .workspace-path:not([hidden]) {display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;font-size:.8125rem;color:var(--muted)}
-.workspace-path a,.ws-shortcuts a,.ws-row a {color:inherit;text-decoration:none}
+.workspace-path a,.ws-shortcuts a {color:inherit;text-decoration:none}
 .workspace-path a:hover {color:var(--accent)}
 .workspace-path strong {max-width:min(36vw,300px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
 .skill-group.ws-summary {display:flex;align-items:center;gap:16px;padding:18px 22px;cursor:pointer}
@@ -1745,7 +1736,6 @@ body.be-resizing iframe {pointer-events:none}
 .ws-origin {display:inline-flex;align-items:center;vertical-align:middle;border:1px solid var(--line);border-radius:5px;font:600 .625rem/1.5 system-ui;letter-spacing:.07em;padding:1px 6px;color:var(--muted)}
 .ws-origin.repo {color:var(--accent);background:var(--accent-soft);border-color:transparent}
 .ws-summary h2 small {flex-basis:100%;overflow-wrap:anywhere}
-.ws-path {overflow-wrap:anywhere}
 .skill-group [hidden],.skill-editor [hidden] {display:none!important}
 .ws-summary small {display:block;font-weight:400}
 .ws-summary h2 small {margin:3px 0 0 44px}
@@ -1754,18 +1744,11 @@ body.be-resizing iframe {pointer-events:none}
 .ws-counts,.ws-shortcuts {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .ws-counts span {color:var(--attn);font-size:.75rem;font-weight:600;background:var(--attn-soft);padding:3px 8px;border-radius:12px}
 .settings-open .skill-group h2 {overflow-wrap:anywhere}
-.settings-open .ws-row .ws-name {min-width:0;flex:0 1 auto}
 @media (max-width:760px) {
   .skill-group.ws-summary {flex-wrap:wrap;padding:16px;gap:12px}
   .ws-summary h2 {flex-basis:100%}
   .ws-shortcuts {width:100%}
   .ws-shortcuts .btn {flex:1;justify-content:center;padding-inline:6px}
-  .settings-open .ws-row {flex-wrap:wrap}
-  .settings-open .ws-row .ws-name {max-width:calc(100% - 25px)}
-  .settings-open .ws-row small {flex-basis:100%;order:1}
-  .settings-open .ws-row .btn {margin-left:auto}
-  .settings-open .ws-board-actions {order:2;width:100%}
-  .settings-open .ws-board-actions .btn {flex:1;min-height:34px;justify-content:center}
 }
 .skill-group[data-workspace][draggable=true] {cursor:grab}
 .ws-open {color:inherit;text-decoration:none}

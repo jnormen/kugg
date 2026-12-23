@@ -43,5 +43,12 @@ internal static class BrowserLayout
             if (allSizes) await page.SetViewportSizeAsync(original.Width, original.Height);
         }
     }
-}
 
+    /// <summary>Save a picture for a person to look at, when KUGG_REPO_SHOTS names a folder.</summary>
+    internal static async Task ShotAsync(IPage page, string name)
+    {
+        if (Environment.GetEnvironmentVariable("KUGG_REPO_SHOTS") is not { Length: > 0 } folder) return;
+        await page.WaitForTimeoutAsync(400);
+        await page.ScreenshotAsync(new() { Path = Path.Combine(folder, name + ".png"), FullPage = true });
+    }
+}

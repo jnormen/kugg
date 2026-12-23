@@ -93,7 +93,7 @@ public sealed partial class RemoteRunnerTests
         var restored = await UntilAsync(sample, card, _ => after.Server.Queue.Snapshot().QueuedSteps.Count == 1);
         Assert.Equal(expectedHead, restored.CleanStartHead);
         var legacy = new RunnerCall(["claude"], [restored.Repo!], 0, Owners: ["Robin"],
-            CanPublish: true, ProtocolVersion: RunnerLimits.ProtocolVersion) { ChecksNeverPush = true };
+            CanPublish: true, ProtocolVersion: RunnerLimits.ProtocolVersion) { ChecksIgnoreFiles = true };
         Assert.Equal(System.Net.HttpStatusCode.NoContent, (await PostAsync(after, "take", legacy)).Status);
 
         var replacement = new ScriptedAgent(("Wrapped", "completed"))

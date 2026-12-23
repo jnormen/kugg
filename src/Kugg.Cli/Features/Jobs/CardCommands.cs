@@ -80,7 +80,7 @@ public sealed class RunCommand : AsyncCommand<RunSettings>
         var createRequest = BuildCreateRequest(board, request, settings, git);
         if (settings.Repo == null && createRequest.Repo != null && git.Root != null)
         {
-            var state = await CheckoutState.ReadAsync(git.Root, ct, await client.GetNeverPushAsync(createRequest.Repo, ct));
+            var state = await CheckoutState.ReadAsync(git.Root, ct);
             createRequest = createRequest with { BaseBranch = settings.BaseBranch ?? state.BaseBranch };
             if (state.PushProblem is { } problem)
                 KuggTheme.Info(console, Markup.Escape($"This computer cannot push to origin, so a pull request step will stop: {problem}"));
@@ -127,7 +127,7 @@ public sealed class RunCommand : AsyncCommand<RunSettings>
 
     private static async Task<CreateCardRequest> WithOwnWorkAsync(KuggServerClient client, CreateCardRequest request, string root, CancellationToken token)
     {
-        using var work = await OwnWorkPatch.CreateAsync(root, client, token);
+        using var work = await OwnWorkPatch.CreateAsync(root, token);
         var uploaded = await AttachCommand.UploadAsync(client, AttachCommand.Read([work.File]), token);
         return request with { Request = $"{request.Request}\n\n{OwnWorkPatch.Note}", Attachments = [.. uploaded.Select(file => file.Id)] };
     }

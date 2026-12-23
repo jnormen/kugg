@@ -47,14 +47,6 @@ internal sealed record StepAssignment(string Assignment, string WorkspaceId, str
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Harnesses { get; init; }
 
-    /// <summary>The files this job never pushes. Null from an older server: the runner then uses its own defaults.</summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<string>? NeverPush { get; init; }
-
-    /// <summary>The same list for each of the card's other repositories, by address.</summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyDictionary<string, IReadOnlyList<string>>? OtherNeverPush { get; init; }
-
     /// <summary>The server records unpushed commits and gives the next step to the same runner. False from an
     /// older server: the runner then pushes after each writing step.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
@@ -158,9 +150,12 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
     // This runner can work in several repositories for one card.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool AcceptOtherRepositories { get; init; }
-    // This runner checks every commit against the workspace's never push list before it pushes.
+    // This runner checks every commit against the repository's .gitignore before it pushes, and can open and change that file.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    public bool ChecksNeverPush { get; init; }
+    public bool ChecksIgnoreFiles { get; init; }
+    // The answer to one question about an ignore file.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Kugg.Features.Repositories.IgnoreFileReply? IgnoreFile { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool Discarded { get; init; }
 

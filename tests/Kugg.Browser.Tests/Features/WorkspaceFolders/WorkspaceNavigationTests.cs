@@ -612,7 +612,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await using var workspace = await WorkflowWorkspace.CreateAsync();
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
-        await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-workspaces");
+        await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-workspaces?board=dark-factory");
         await Expect(page.Locator("[data-edit-board]")).ToBeVisibleAsync();
 
         // Hold a real settings refresh across navigation, regardless of board polling cadence.
@@ -762,6 +762,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         Assert.Equal(HttpStatusCode.Conflict, (await workspace.PostAsync("/api/board-editor/delete", new { id, name = "orchard" })).Status);
         Assert.True(File.Exists(Path.Combine(folder, "board.yaml")));
         await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-workspaces");
+        await page.Locator($"[data-pick='board:{id.Split('/')[1]}']").ClickAsync();
         await page.Locator($"[data-edit-board='{id}']").ClickAsync();
         await page.Locator("[data-be=delete]").ClickAsync();
         var dialog = page.GetByRole(AriaRole.Alertdialog);
@@ -769,6 +770,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await dialog.Locator("[value=no]").ClickAsync();
         await page.Locator("[data-monitor=workspaces]").ClickAsync();
         await page.SetViewportSizeAsync(390, 844);
+        await page.Locator($"[data-pick='board:{id.Split('/')[1]}']").ClickAsync();
         await page.Locator($"[data-delete-board='{id}']").ClickAsync();
         var input = dialog.GetByRole(AriaRole.Textbox);
         var confirm = dialog.GetByRole(AriaRole.Button, new() { Name = "Delete board" });
@@ -777,11 +779,11 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await input.FillAsync(name);
         await confirm.ClickAsync();
         await Expect(dialog).ToHaveCountAsync(0);
-        await Expect(page.Locator("[data-edit-board]")).ToHaveCountAsync(1);
-        await Expect(page.Locator("[data-edit-board]")).ToHaveAttributeAsync("data-edit-board", workspace.Source.Id);
+        await Expect(page.Locator("[data-pick^='board:']")).ToHaveCountAsync(1);
+        await Expect(page.Locator("[data-pick^='board:']")).ToHaveAttributeAsync("data-pick", "board:" + workspace.Source.WorkspaceId);
         Assert.False(Directory.Exists(folder));
         await page.ReloadAsync();
-        await Expect(page.Locator("[data-edit-board]")).ToHaveCountAsync(1);
+        await Expect(page.Locator("[data-pick^='board:']")).ToHaveCountAsync(1);
     }
 
     [Fact]
@@ -800,7 +802,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         Assert.Equal(HttpStatusCode.Conflict, (await workspace.PostAsync("/api/board-editor/delete", new { id, name })).Status);
         await using var context = await browser.NewContextAsync(width: 390);
         var page = await context.NewPageAsync();
-        await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-workspaces");
+        await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-workspaces?board=orchard");
         var remove = page.GetByRole(AriaRole.Button, new() { Name = "Delete board orchard", Exact = true });
         await remove.ClickAsync();
         var dialog = page.GetByRole(AriaRole.Alertdialog);
@@ -814,8 +816,8 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await input.FillAsync("orchard");
         await confirm.ClickAsync();
         await Expect(dialog).ToHaveCountAsync(0);
-        await Expect(page.Locator("[data-edit-board]")).ToHaveCountAsync(1);
-        await Expect(page.Locator("[data-edit-board]")).ToHaveAttributeAsync("data-edit-board", workspace.Source.Id);
+        await Expect(page.Locator("[data-pick^='board:']")).ToHaveCountAsync(1);
+        await Expect(page.Locator("[data-pick^='board:']")).ToHaveAttributeAsync("data-pick", "board:" + workspace.Source.WorkspaceId);
         Assert.False(Directory.Exists(folder));
     }
 
@@ -921,6 +923,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(page.Locator("#monitor-body select")).ToHaveCountAsync(0);
         await Expect(page.Locator(".signal-stage ul")).ToHaveCountAsync(1);
         await page.Locator(".rail-foot [data-settings]").ClickAsync();
+        await page.Locator("[data-pick^='board:']").ClickAsync();
         await Expect(page.Locator("[data-edit-board]")).ToHaveAttributeAsync("data-edit-board", reviewBoard);
         await Expect(page.Locator("#monitor-body")).Not.ToContainTextAsync("Smoke repository");
         await page.Locator("[data-edit-board]").ClickAsync();

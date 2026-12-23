@@ -32,7 +32,7 @@ public sealed class SeveralRepositoriesTests(BrowserFixture browser)
         await Chip("acme/api").ClickAsync();
         await Expect(Chip("All")).ToHaveAttributeAsync("aria-pressed", "false");
         await sut.Locator("textarea").FillAsync("Show the delivery date in the shop");
-        await NeverPushTests.ShotAsync(page, $"new-job-{width}");
+        await BrowserLayout.ShotAsync(page, $"new-job-{width}");
         await sut.Locator("[type=submit]").ClickAsync();
         await Expect(sut.GetByRole(AriaRole.Status)).ToContainTextAsync("Not in this test.");
 
@@ -66,7 +66,7 @@ public sealed class SeveralRepositoriesTests(BrowserFixture browser)
         // Assert
         await Expect(sut).ToContainTextAsync("No repository is connected");
         await BrowserLayout.CheckAsync(page, "New job without a repository");
-        await NeverPushTests.ShotAsync(page, $"new-job-no-repository-{width}");
+        await BrowserLayout.ShotAsync(page, $"new-job-no-repository-{width}");
         await sut.GetByRole(AriaRole.Button, new() { Name = "Add repository" }).ClickAsync();
         await Expect(page.Locator("dialog[open]")).ToContainTextAsync("Add a repository");
         await page.Locator("dialog[open]").GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();

@@ -298,9 +298,25 @@ One card can change several repositories of its workspace. Name them in the requ
 
 A job works in its own worktree from the latest version on origin. Your own folder never changes. Commits stay on the computer that made them until a step asks for the push. A step asks when a skill it uses has `pushes: true` in its header, as the bundled Pull request skill has. On a board where no step asks, also not on a board the card can be handed to, each step with commits is pushed as before. Once the branch is pushed, each later step with commits updates it, so an open PR always shows the job's latest version.
 
-Before a push Kugg checks every commit against the workspace's **never push** list. It starts with `.env`, keys and certificates. Change it under **Settings › Overview › Repositories**. **Edit list** beside **Never pushed** is for the whole workspace. **Never pushed** on a repository adds files for that one, for example `local/`. A repository cannot let through what the workspace stops. A match stops the push and names the file. If you add a file to the list after a job committed it, take the file out of the job's commits in its worktree, or ask the agent to. A computer with an older Kugg that cannot check the list gets no work in repositories until you update it. The job's activity names it. Kugg does not search for secrets inside other files. If a review finds a key, replace the key.
+Before a push Kugg checks every commit for [files that must stay out of Git](#keep-files-out-of-git). A match stops the push and names the file.
 
 While the work is unpushed, only that computer can continue it. A colleague who takes over chooses to wait, or to start over from the step where the code began. Starting over keeps the request and the planning. The first computer's worktrees remain until their owner decides about them. The job shows who has the unpushed work, and when it is finished it offers **Keep** and **Throw away** for each computer with old work. The job names the branch, and the runner's own log names the folder. On a shared server only the owner of the work can choose.
+
+### Keep files out of Git
+
+Kugg always stops `.env` files, private keys and certificates. Templates such as `.env.example` and files that are already on the default branch go through. Name everything else in the repository's own `.gitignore`. Kugg also stops a file that `.gitignore` names when someone added it with `git add -f`.
+
+Open **Settings › Overview**, choose the repository and edit **Ignore file**. Kugg asks a computer that has the repository to read the file from the default branch. **Save to a branch** pushes the change to a branch of its own and leaves your folders as they are. Choose **Create the pull request** to open it at GitHub or Azure DevOps. For another host, create it there. The rules count for every job in the repository when the change is merged to the default branch. A job that starts from another branch also follows the rules there.
+
+- **Secrets.** Name files with passwords, tokens or keys that the built-in protection does not know, for example `appsettings.Local.json`.
+- **Examples.** Share `.env.example` with names but no values, so others know what to fill in.
+- **Already pushed.** A new rule does not remove a file from Git or its history. Replace the key and remove the file in a separate change.
+
+If a job committed a file before the rule was merged, take the file out of the job's commits in its worktree, or ask the agent to. Kugg does not search for secrets inside other files. If a review finds a key, replace the key.
+
+Saving runs the repository's own push hooks, so it can take some minutes. If somebody else has changed the file since you opened it, Kugg saves nothing. Copy your lines, choose **Open the new version** and add them again.
+
+If no computer answers, start Kugg on one that has the repository, then choose **Try again**. A computer with an older Kugg that cannot check these files gets no work in repositories until you update it. The job's activity names it.
 
 The workflow lives in the bundled skills. Custom skill copies and running cards keep their own instructions. Boards using a fixed provider action still need the configured provider and its permissions.
 
@@ -358,7 +374,7 @@ In this example, **Needs you** brings five jobs to the top. Choose **Respond** o
 | Card breakdown in Insights | The **Cards** tab lists cards longest first. **Step returns** counts repeat entries into a step on the same workspace. Change requests count visits with owner or route rework. For legacy cards this tab retains the old log counts, including `CHANGES`. A handoff keeps the card's history together on its current board. |
 | Skills | Choose a board and search its active skills. **Overview** shows the instructions and settings. **Files** shows the Markdown source and companion files. **Used in** links to the steps and agents that use this version across published boards in this workspace. [Quality](#check-a-skill) checks the selected version and opens the optimizer. |
 | Workspaces | See board and repository counts, running jobs and jobs that need you. The **GLOBAL** and **REPO** badges show where definitions live. Choose **New workspace** to create one or open an existing repo workspace. Drag a workspace to reorder it, or focus its name and use Alt+↑ or Alt+↓. |
-| Settings › Overview | **Edit workspace** changes the name and controls template updates for both storage types. For **GLOBAL**, manage checkouts under **Repositories** or use **Delete workspace** to archive it. For **REPO**, use **Disconnect** to remove the local registration. In both cases the checkout stays on disk. Under **Boards** you can create, edit and delete individual boards. |
+| Settings › Overview | The list holds the workspace, its boards and its repositories. Choose one to see and change it. **How jobs move** shows which boards hand jobs to each other, drawn from their routes. Pause the moving dots with the button in its corner. A board shows where its jobs come from and go. A repository shows its [ignore file](#keep-files-out-of-git). **Edit workspace** changes the name and controls template updates for both storage types. For **GLOBAL**, manage checkouts under **Repositories** or use **Delete workspace** to archive it. For **REPO**, use **Disconnect** to remove the local registration. In both cases the checkout stays on disk. Use **New board** in the list. Choose a board for **Edit board** and **Delete**. |
 | Cards in Settings | Choose a board, select a card type, then select a field. Edit its label, description for the agent, icon, format or Markdown instruction reference. Add, remove or reorder fields and choose **Fill this field at step**. Choose the writer when the step has several agents. **Unassigned** leaves the field alone. Cards and Boards share a draft. Review the YAML in Boards, then publish to use it for new cards. |
 | Memory | Choose a board and search its decisions by title, date, card, question or step. Create, edit or delete a decision. Every agent on that board is told to follow them. |
 | Connections | [Connect a project](#connections-and-external-trigger-previews), test read access and see which rules use it. |
@@ -761,7 +777,7 @@ The standalone **Dark Factory** remains an advanced alternative with separate ch
 
 ### Workspaces own the boards
 
-**Settings › Overview › Edit board** opens the same editor as **Settings › Boards**. With one board the editor uses the full width and **New board** is in the toolbar. With several boards the editor’s sidebar lets you switch boards and drag them to change their order.
+**Edit board** on a board in **Settings › Overview** opens the same editor as **Settings › Boards**. With one board the editor uses the full width and **New board** is in the toolbar. With several boards the editor’s sidebar lets you switch boards and drag them to change their order.
 
 Choose **New workspace › Storage** on the start page. The **GLOBAL** or **REPO** badge shows where the workspace comes from.
 
@@ -801,7 +817,7 @@ Under **New workspace › Start with**, choose **Enterprise** for the four-board
 | Off (default) | Your workspace owns the copy. Kugg loads your files and keeps your edits. |
 | On | Kugg replaces a board's definition when its packaged version changes. Local edits to that inherited board can be lost. |
 
-**Settings › Overview** shows **Inherited** or **Independent** on every board. In **Edit workspace**, uncheck a board to keep its current version. For example, uncheck **Bug Factory** to customize it while **Orchestrator** and **Dark Factory** still receive updates. Clear **Inherit template updates** to keep all boards as they are. When you change templates, **Save workspace** installs the selected boards immediately and refreshes the list. Confirm replacements before saving. Boards outside the new template stay independent. Check handoffs when customizing one part of a shared workflow.
+Choose a board in **Settings › Overview** to see whether it is **Inherited** or **Independent**. In **Edit workspace**, uncheck a board to keep its current version. For example, uncheck **Bug Factory** to customize it while **Orchestrator** and **Dark Factory** still receive updates. Clear **Inherit template updates** to keep all boards as they are. When you change templates, **Save workspace** installs the selected boards immediately and refreshes the list. Confirm replacements before saving. Boards outside the new template stay independent. Check handoffs when customizing one part of a shared workflow.
 
 New boards use the server’s shared skills and guidelines. Importing a template creates the board definition. The first time you save a workspace or board copy in **Skills**, Kugg copies that skill’s whole folder, including its guide and scripts. See [Skills](#assign-skills-and-edit-their-source) for the order Kugg uses to choose a version.
 

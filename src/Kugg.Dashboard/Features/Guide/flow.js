@@ -151,9 +151,19 @@
     if (!edges) return
     edges.replaceChildren(); paths.clear()
     const defs=svg('defs',{})
-    const marker=svg('marker',{id:'wire-arrow',viewBox:'0 0 8 8',refX:7,refY:4,markerWidth:5,markerHeight:5,orient:'auto'})
-    marker.append(svg('path',{d:'M1 1 L7 4 L1 7',fill:'none',stroke:'context-stroke','stroke-width':1.5}))
-    defs.append(marker); edges.append(defs)
+    // An arrowhead for each colour: WebKit cannot take it from the line.
+    const arrows=new Map()
+    function arrow(tone) {
+      if(!arrows.has(tone)) {
+        const id='wire-arrow-'+arrows.size
+        const marker=svg('marker',{id,viewBox:'0 0 8 8',refX:7,refY:4,markerWidth:5,markerHeight:5,orient:'auto'})
+        const head=svg('path',{d:'M1 1 L7 4 L1 7',fill:'none','stroke-width':1.5})
+        head.style.stroke=tone
+        marker.append(head);defs.append(marker);arrows.set(tone,'url(#'+id+')')
+      }
+      return arrows.get(tone)
+    }
+    edges.append(defs)
     const active=svg('g',{})
     let track=0, selectedTrack=0
     for (const link of links) {
@@ -182,7 +192,7 @@
         labelX=(exit+entrance)/2; labelY=y-6
       }
       const d=rounded(points), lit=link.from===selected || link.handoff
-      const path=svg('path',{d,class:'wire'+(back?' return':'')+(lit?' active':''),'marker-end':'url(#wire-arrow)'})
+      const path=svg('path',{d,class:'wire'+(back?' return':'')+(lit?' active':''),'marker-end':arrow(lit?a.tone:'var(--line-strong)')})
       path.style.setProperty('--wire-color',a.tone)
       const group=svg('g',{}), tip=svg('title',{})
       tip.textContent=link.label; group.append(tip,path)

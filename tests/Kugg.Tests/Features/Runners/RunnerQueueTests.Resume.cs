@@ -17,7 +17,7 @@ public sealed partial class RunnerQueueTests
 
     private static RunnerCall OrchardRunner(string home, int waitSeconds = 0) =>
         new(Clis: Claude, Repositories: [Orchard], ProtocolVersion: RunnerLimits.ProtocolVersion,
-            WaitSeconds: waitSeconds, Owners: Me, Home: home, CanPublish: true) { ChecksNeverPush = true };
+            WaitSeconds: waitSeconds, Owners: Me, Home: home, CanPublish: true) { ChecksIgnoreFiles = true };
 
     private static async Task<Card> FailFirstAttemptAsync(McpDashboard server, SampleRepository sample, RunnerCall runner, string reason)
     {

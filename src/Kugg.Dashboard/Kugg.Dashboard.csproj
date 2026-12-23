@@ -62,6 +62,8 @@
     <EmbeddedResource Include="Features\Jobs\card-files.css" LogicalName="Kugg.Dashboard.card-files.css" />
     <EmbeddedResource Include="Features\Jobs\dashboard-files.js" LogicalName="Kugg.Dashboard.dashboard-files.js" />
     <EmbeddedResource Include="Features\Skills\library.css" LogicalName="Kugg.Dashboard.library.css" />
+    <EmbeddedResource Include="Features\WorkspaceFolders\dashboard-workspaces.js" LogicalName="Kugg.Dashboard.dashboard-workspaces.js" />
+    <EmbeddedResource Include="Features\WorkspaceFolders\workspaces.css" LogicalName="Kugg.Dashboard.workspaces.css" />
     <EmbeddedResource Include="Infrastructure\Web\dashboard-signals.js" LogicalName="Kugg.Dashboard.dashboard-signals.js" />
     <EmbeddedResource Include="Features\Boards\route-simulation.js" LogicalName="Kugg.Dashboard.route-simulation.js" />
     <EmbeddedResource Include="Features\Boards\step-agents.css" LogicalName="Kugg.Dashboard.step-agents.css" />

@@ -257,6 +257,15 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
             if (_idlePolls.TryGetValue((runner.Home, runner.PollId), out var wake)) wake.TrySetResult();
     }
 
+    internal IgnoreFileDesk IgnoreFiles { get; } = new();
+
+    internal Task<IgnoreFileReply> AskIgnoreFileAsync(IgnoreFileRequest request, string workspace, string? person, CancellationToken token)
+    {
+        List<RunnerCall> online;
+        lock (_gate) online = _presence.Snapshot(_clock.GetUtcNow()).OnlineCalls;
+        return IgnoreFiles.AskAsync(request, workspace, person, online, () => { lock (_gate) Offered(); }, token);
+    }
+
     public void RequestCleanup(BranchCleanup cleanup)
     {
         lock (_cleanupGate)
@@ -344,7 +353,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
                     reservation = Reserve(runner);
                     offered = _offered.Task;
                 }
-                if (reservation == null && runner.AcceptCleanups && HasCleanupFor(runner))
+                if (reservation == null && (runner.AcceptCleanups && HasCleanupFor(runner) || IgnoreFiles.HasFor(runner)))
                     return null;
                 if (reservation != null)
                 {
@@ -414,7 +423,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         List<RunnerCall> online;
         lock (_gate) online = _presence.Snapshot(_clock.GetUtcNow()).OnlineCalls.FindAll(call => call.Allows(work.Store.WorkspaceId));
         return RunnerMatching.WhichRunner(job, work.UsesRepository) + (work.UsesRepository && RunnerMatching.NeedsUpdate(online, job) is { } old
-            ? $". Update Kugg on {old}: its version cannot check the files this workspace never pushes" : "");
+            ? $". Update Kugg on {old}: its version cannot check the repository's .gitignore" : "");
     }
 
     private QueuedStepInfo BuildQueuedStepInfo(Waiting waiting, Card job, DateTimeOffset now, List<RunnerCall> onlineCalls)

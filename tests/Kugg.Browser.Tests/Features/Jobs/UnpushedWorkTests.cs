@@ -32,7 +32,7 @@ public sealed class UnpushedWorkTests(BrowserFixture browser)
         await Expect(sut).Not.ToContainTextAsync("take_over_card");
         await Expect(sut).ToBeInViewportAsync(new() { Ratio = 1 });
         await BrowserLayout.CheckAsync(page, "job with unpushed work");
-        await NeverPushTests.ShotAsync(page, $"unpushed-work-{width}");
+        await BrowserLayout.ShotAsync(page, $"unpushed-work-{width}");
         await page.Locator("[data-delete-card]").ClickAsync();
         var archive = page.GetByRole(AriaRole.Alertdialog);
         await Expect(archive).ToContainTextAsync("Work that is not pushed stays on studio.");
@@ -56,7 +56,7 @@ public sealed class UnpushedWorkTests(BrowserFixture browser)
         await Expect(sut).ToContainTextAsync("2 commits that were never pushed");
         await Expect(sut).ToBeInViewportAsync(new() { Ratio = 1 });
         await BrowserLayout.CheckAsync(page, "job with old work");
-        await NeverPushTests.ShotAsync(page, $"old-work-{width}");
+        await BrowserLayout.ShotAsync(page, $"old-work-{width}");
         await sut.Locator("[data-old-work=laptop-1]").GetByRole(AriaRole.Button, new() { Name = "Keep" }).ClickAsync();
         await Expect(sut.Locator("[data-old-work]")).ToHaveCountAsync(1);
         var away = sut.GetByRole(AriaRole.Button, new() { Name = "Throw away" });
@@ -97,7 +97,7 @@ public sealed class UnpushedWorkTests(BrowserFixture browser)
         await Expect(sut.Last).ToContainTextAsync("web #12");
         await Expect(sut.Last).ToHaveAttributeAsync("href", "https://github.com/acme/web/pull/12");
         await BrowserLayout.CheckAsync(page, "job with two pull requests", allSizes: true);
-        await NeverPushTests.ShotAsync(page, "pull-requests-1440");
+        await BrowserLayout.ShotAsync(page, "pull-requests-1440");
     }
 
     private static async Task OpenAsync(IPage page, WorkflowWorkspace workspace, Card card)

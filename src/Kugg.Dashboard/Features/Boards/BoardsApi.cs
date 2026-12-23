@@ -103,6 +103,8 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
             StepDefinitions = definition == null ? null : DescribeSteps(definition),
             CardTypes = definition?.CardTypes.Values.Select(type => new { type.Id, type.Name, type.Starter }),
             Start = definition?.Board.Start,
+            // The other boards that this board's own routes hand jobs to.
+            Handoffs = definition?.Steps.Values.SelectMany(step => step.Routes).Select(route => RouteDefinition.Handoff(route.To)?.Board).OfType<string>().Distinct(),
             ConfigurationError = configurationError,
             Path = context.Index.VisibilityConfigured ? null : repo.Path,
             config.StallWarningSeconds,

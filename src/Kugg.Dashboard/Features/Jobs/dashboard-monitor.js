@@ -66,7 +66,7 @@ const handbookTopics = {
   workspace: ['workspaces-own-the-boards', 'Choose workspace storage'],
   templates: ['templates-and-updates', 'Manage template updates'],
   repository: ['connect-a-repository', 'Connect a repository'],
-  neverPush: ['when-kugg-pushes', 'When Kugg pushes'],
+  ignoreFile: ['keep-files-out-of-git', 'Keep files out of Git'],
   board: ['create-or-copy-a-board', 'Create a board'],
   agents: ['standalone-agents', 'Set up an agent'],
   skills: ['assign-skills-and-edit-their-source', 'Choose a skill and its scope'],
@@ -1092,40 +1092,10 @@ async function removeBoard(board, ws) {
   })
   if (removed) {
     if (monitorView === 'editor') location.replace('#view-workspaces')
+    else history.replaceState(null, '', '#view-workspaces')
     await pollLoop()
     await renderWorkspaces(true)
   }
-}
-
-function workspaceBoards(ws) {
-  const boards=data.repos.filter(r=>r.teamId===ws.id)
-  return `<h2>Boards <small>${loaded ? boards.length : 'Loading…'}</small></h2>
-      <p class="ws-actions"><button type="button" class="btn" data-ws-board>${buttonLabel('plus','New board')}</button></p>
-      ${boards.map(b=>`<div class="ws-row">${icon('board')}<span class="ws-name">${esc(b.workspaceName)}</span><small>${esc(b.workspaceId)}</small><span class="ws-link-state">${ws.inheritedBoards?.includes(b.workspaceId)?"Inherited":"Independent"}</span>
-        <div class="ws-board-actions">
-          <a class="btn" data-edit-board="${esc(b.id)}" href="#view-editor?board=${encodeURIComponent(b.workspaceId)}">${buttonLabel('edit','Edit board')}</a>
-          <button type="button" class="btn danger" data-delete-board="${esc(b.id)}" aria-label="Delete board ${esc(b.workspaceName)}">${buttonLabel('trash','Delete board')}</button>
-        </div></div>`).join('')}`
-}
-
-function workspaceOverview(ws) {
-  return `<section class="skill-group" data-workspace="${esc(ws.id)}">
-    <h2>${actionIcon('workspace')} ${esc(ws.name)} ${workspaceOrigin(ws)}</h2>
-    ${ws.workspaceFolder?'<p class="metric-note ws-path">'+esc(ws.workspaceFolder)+'</p>':''}
-    ${workspaceProblem(ws)}
-    <p class="metric-note">${esc(workspaceUpdateLabel(ws))}. ${ws.inheritedBoards?.length?'Only inherited boards receive future template updates.':'Your boards stay as you edit them.'}</p>
-    <p class="ws-actions"><button type="button" class="btn" data-ws-rename="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('edit','Edit workspace')}</button>
-      ${workspaceRemoveButton(ws)}</p>
-    <p role="status" class="metric-note"></p></section>
-    <section class="skill-group" id="ws-boards"></section>
-    <section class="skill-group"><h2>Repositories <small>${ws.repositories.length}</small></h2>
-      <p class="ws-actions" ${ws.repositoryRoot?'hidden':''}><button type="button" class="btn" data-repo-add="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('plus','Add repository')}</button></p>
-      ${ws.repositories.map(r=>`<div class="ws-row">${actionIcon('repo')}<span class="ws-name" title="${esc(r.identity)}">${esc(r.name)}</span><small>${r.path?esc(r.path)+(r.present?'':' · not on this machine'):esc(r.identity)+' · runner'}</small>
-        ${ws.neverPush?`<button type="button" class="btn" data-never-push="${esc(r.identity)}" title="Files this repository adds to the workspace's list" aria-label="Files never pushed from ${esc(r.name)}${r.neverPush.length?', '+r.neverPush.length+' added':''}">${buttonLabel('edit','Never pushed'+(r.neverPush.length?' +'+r.neverPush.length:''))}</button>`:''}
-        <button type="button" class="btn danger" ${ws.repositoryRoot?'hidden':''} data-repo-remove="${esc(ws.id)}" data-path="${esc(r.path)}" data-identity="${esc(r.identity)}" data-name="${esc(r.name)}" title="Remove repository" aria-label="Remove ${esc(r.name)}">${buttonLabel('trash','Remove')}</button></div>`).join('') || '<p>No repository yet. A job that needs one waits until one is chosen.</p>'}
-      <div class="ws-row ${ws.neverPushProblem?'ws-broken':''}" data-never-push-list>${icon('security')}<span class="ws-name">Never pushed</span>${handbookHelp('neverPush')}<small title="${esc((ws.neverPush||[]).join('\n'))}">${esc(ws.neverPushProblem || ws.neverPush.join(', ') || 'Nothing. Jobs may push every file.')}</small>
-        ${ws.neverPush?`<button type="button" class="btn" data-never-push="" aria-label="Edit the files never pushed from this workspace">${buttonLabel('edit','Edit list')}</button>`:''}</div>
-      <p role="status" class="metric-note"></p></section>`
 }
 
 async function renderWorkspaces(force=false) {
@@ -1170,25 +1140,17 @@ async function renderWorkspaces(force=false) {
   const ws=list.find(item=>item.id===activeWorkspace)
   if(!ws) {location.replace('/?missing='+encodeURIComponent(activeWorkspace));return}
   setWorkspaceName(ws.name)
-  // Board data can arrive during an Edit workspace click. Keep the workspace
-  // controls attached when only the board list changes.
-  const html=workspaceOverview(ws), boards=workspaceBoards(ws)
-  if(html+boards===workspacesShown && !force) return
-  workspacesShown=html+boards
-  setHtml(host,html)
-  setHtml($('ws-boards'),boards)
+  const {side,main}=WorkspacePage.show(host,ws,force)
   playEntrance()
-  host.querySelector('[data-ws-board]').onclick=event=>openNewBoard(event.currentTarget)
-  host.querySelector('[data-ws-delete]').onclick=()=>removeWorkspace(ws)
-  for (const button of host.querySelectorAll('[data-delete-board]')) {
-    const board = data.repos.find(b=>b.id===button.dataset.deleteBoard)
-    button.onclick=()=>removeBoard(board,ws)
-  }
-  for(const add of host.querySelectorAll('[data-repo-add]')) add.onclick=()=>openRepositoryDialog(add,()=>renderWorkspaces(true))
-  for(const button of host.querySelectorAll('[data-never-push]')) button.onclick=()=>openNeverPushDialog(button,ws)
-  const rename=host.querySelector('[data-ws-rename]')
-  rename.onclick=()=>openRenameDialog(rename,ws)
-  for(const remove of host.querySelectorAll('[data-repo-remove]')) remove.onclick=()=>once(remove,async()=>{
+  side.querySelector('[data-ws-board]').onclick=event=>openNewBoard(event.currentTarget)
+  for(const button of main.querySelectorAll('[data-ws-delete]')) button.onclick=()=>removeWorkspace(ws)
+  for(const button of main.querySelectorAll('[data-delete-board]')) button.onclick=()=>removeBoard(data.repos.find(b=>b.id===button.dataset.deleteBoard),ws)
+  for(const add of side.querySelectorAll('[data-repo-add]')) add.onclick=()=>openRepositoryDialog(add,async()=>{
+    await renderWorkspaces(true)
+    side.querySelector('[data-repo-add]')?.focus()
+  })
+  for(const rename of main.querySelectorAll('[data-ws-rename]')) rename.onclick=()=>openRenameDialog(rename,ws)
+  for(const remove of main.querySelectorAll('[data-repo-remove]')) remove.onclick=()=>once(remove,async()=>{
     const sure=await confirmAction({title:'Remove this repository from the workspace?',icon:'trash',action:'Remove repository',
       html:'<p><b>'+esc(remove.dataset.name)+'</b> leaves the workspace. Its jobs stay on the boards, and all checkout files stay in place.</p>',
       run:async()=>{
@@ -1196,9 +1158,9 @@ async function renderWorkspaces(force=false) {
         if(!result.ok) throw Error(await result.text())
       }})
     if(!sure) return
-    const section=remove.dataset.repoRemove
+    history.replaceState(null,'','#view-workspaces')
     await renderWorkspaces(true)
-    $('monitor-body').querySelector('[data-repo-add="'+CSS.escape(section)+'"]')?.focus()
+    $('monitor-body').querySelector('[data-repo-add]')?.focus()
   })
 }
 
@@ -1540,40 +1502,6 @@ function openRepositoryDialog(trigger,onAdded) {
     })
   }
   document.body.append(dialog);dialog.showModal();form.elements.path.focus()
-}
-
-// The files no job pushes: the workspace's own list, or what one of its repositories adds to it.
-function openNeverPushDialog(trigger,ws) {
-  const identity=trigger.dataset.neverPush, repo=ws.repositories.find(r=>r.identity===identity)
-  const dialog=document.createElement('dialog')
-  dialog.className='skill-editor ws-dialog'
-  dialog.setAttribute('aria-labelledby','never-push-title')
-  dialog.innerHTML='<form>'+dialogHeading(repo?'Never pushed from '+repo.name:'Never pushed from '+ws.name,'neverPush','never-push-title')
-    +(repo?'<p>The workspace already stops these:</p><p class="mono never-push-inherited" data-inherited>'+(esc(ws.neverPush.join(', '))||'Nothing.')+'</p>':'')
-    +'<label><span>'+(repo?'Also stop in this repository':'Files no job pushes')+' <small>One per line, written as in .gitignore. '+(repo?'A repository can add files, not let any through.':'Start a line with ! to let a file through.')+'</small></span>'
-    +'<textarea name="patterns" class="mono" rows="'+(repo?5:12)+'" spellcheck="false" autocapitalize="off"'+(repo?' placeholder="local/"':'')+'></textarea></label>'
-    +'<p role="status"></p><footer>'+cancelButton()+'<button type="submit" class="btn primary">'+buttonLabel('save','Save list')+'</button></footer></form>'
-  const form=dialog.querySelector('form'), status=form.querySelector('[role=status]')
-  form.elements.patterns.value=(repo?repo.neverPush:ws.neverPush).join('\n')
-  form.querySelector('footer [type=button]').onclick=()=>dialog.close()
-  dialog.onclose=()=>{dialog.remove();$('monitor-body').querySelector('[data-never-push="'+CSS.escape(identity)+'"]')?.focus()}
-  form.onsubmit=async event=>{
-    event.preventDefault()
-    status.textContent=''
-    await once(form.querySelector('[type=submit]'),async()=>{
-      try {
-        const result=await fetch('/api/workspaces/never-push',{method:'POST',headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},
-          body:JSON.stringify({workspace:ws.id,repository:repo?.identity,patterns:form.elements.patterns.value.split('\n')})})
-        if(!result.ok) throw Error(await result.text())
-        await renderWorkspaces(true)
-        dialog.close()
-      } catch(error){status.textContent=error.message}
-    })
-  }
-  document.body.append(dialog);dialog.showModal()
-  const list=form.elements.patterns
-  list.oninput=()=>{status.textContent=''}
-  list.focus();list.setSelectionRange(0,0);list.scrollTop=0
 }
 
 // A personal CLI is opt-in. The default card waits for takeover.

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using Kugg.Dashboard.Features.Access;
 using Kugg.Dashboard.Features.Agents;
 using Kugg.Dashboard.Features.Runners;
 using Kugg.Dashboard.Infrastructure.Hosting;
@@ -16,7 +17,7 @@ namespace Kugg.Dashboard.Features.WorkspaceFolders;
 
 /// <summary>The workspaces and the repositories each works in: <c>/api/workspaces</c> lists them, and
 /// <c>/api/workspaces/repository</c> adds a checkout on this machine to a workspace or takes it off.
-/// <c>/api/workspaces/never-push</c> saves the files no job pushes.</summary>
+/// <c>/api/workspaces/ignore-file</c> opens and changes a repository's .gitignore through a connected computer.</summary>
 internal sealed class WorkspacesApi(DashboardContext context, RunnerQueue? queue = null)
 {
     /// <param name="Path">The checkout on this machine: a folder inside a Git repository.</param>
@@ -49,7 +50,6 @@ internal sealed class WorkspacesApi(DashboardContext context, RunnerQueue? queue
             settings = ("invalid", []);
             problem = e.Message;
         }
-        var (neverPush, neverPushProblem) = NeverPushSettings(workspace);
         return new
         {
             workspace.Id, workspace.Name, settings.Mode, settings.Templates, AvailableTemplates = BoardTemplate.Ids,
@@ -60,50 +60,33 @@ internal sealed class WorkspacesApi(DashboardContext context, RunnerQueue? queue
             Repositories = WorkspaceRepos.Of(workspace).Select(r => new
             {
                 r.Identity, r.Name, r.Path, Present = Directory.Exists(r.Path),
-                NeverPush = neverPush?.Additions.GetValueOrDefault(r.Identity) ?? [],
             }),
-            neverPush?.NeverPush, NeverPushProblem = neverPushProblem,
         };
     }
 
-    private static (RepositorySettings? Settings, string? Problem) NeverPushSettings(WorkspaceInfo workspace)
-    {
-        try { return (RepositorySettings.Of(workspace), null); }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { return (null, e.Message); }
-    }
+    /// <param name="Text">The new text, or null to open the file.</param>
+    /// <param name="Version">What the opened file was, so that a change made meanwhile is never overwritten.</param>
+    private sealed record IgnoreFileEdit(string Workspace, string? Repository, string? Text = null, string? Version = null);
 
-    /// <param name="Repository">The repository that adds to the workspace's list, or null for the workspace's own list.</param>
-    private sealed record NeverPushRequest(string Workspace, string[]? Patterns, string? Repository = null);
-
-    public async Task<(int, string, byte[])> NeverPushAsync(HttpRequest request, CancellationToken token)
+    public async Task<(int, string, byte[])> IgnoreFileAsync(HttpRequest request, CancellationToken token)
     {
         if (ManagementError(request) is { } denied) return denied;
-        if (BodyLength(request) is < 1 or > 65536) return Text(400, "Invalid request size.");
-        NeverPushRequest? edit;
-        try { edit = await JsonSerializer.DeserializeAsync<NeverPushRequest>(request.Body, BoardJson.Options, token); }
+        if (BodyLength(request) is < 1 or > 2 * IgnoreFile.MaxLength) return Text(400, "Invalid request size.");
+        IgnoreFileEdit? edit;
+        try { edit = await JsonSerializer.DeserializeAsync<IgnoreFileEdit>(request.Body, BoardJson.Options, token); }
         catch (JsonException) { return Text(400, "Invalid request."); }
-        if (edit?.Patterns == null || edit.Patterns.Contains(null)) return Text(400, "Send the list of files.");
-        if (context.Index.Workspaces().FirstOrDefault(w => w.Id == edit.Workspace) is not { } workspace) return Text(404, "Workspace not found.");
-        string[] patterns = [.. edit.Patterns.Select(pattern => pattern.Trim()).Where(pattern => pattern.Length > 0).Distinct()];
-        try
-        {
-            return await Workspaces.ExclusiveAsync(() =>
-            {
-                var settings = RepositorySettings.Of(workspace);
-                if (edit.Repository == null) settings = settings with { NeverPush = patterns };
-                else if (WorkspaceRepos.Of(workspace).All(r => r.Identity != edit.Repository)) return Text(404, "The workspace does not have this repository.");
-                else
-                {
-                    var additions = new Dictionary<string, IReadOnlyList<string>>(settings.Additions) { [edit.Repository] = patterns };
-                    if (patterns.Length == 0) additions.Remove(edit.Repository);
-                    settings = settings with { Additions = additions };
-                }
-                RepositorySettings.Save(workspace, settings);
-                WorkspaceActivity.Record(workspace, "Never pushed files changed", edit.Repository ?? workspace.Id);
-                return Text(200, "Saved.");
-            }, token);
-        }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { return Text(422, e.Message); }
+        if (context.Index.Workspaces().FirstOrDefault(w => w.Id == edit?.Workspace) is not { } workspace) return Text(404, "Workspace not found.");
+        if (WorkspaceRepos.Of(workspace).All(r => r.Identity != edit!.Repository)) return Text(404, "The workspace does not have this repository.");
+        if (queue == null) return Text(409, "No computer is connected.");
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(token, request.HttpContext.RequestAborted);
+        var reply = await queue.AskIgnoreFileAsync(new(Guid.NewGuid(), edit!.Repository!, edit.Text, edit.Version), workspace.Id,
+            SharedIdentity.Starter(request.HttpContext), waiting.Token);
+        // Someone else's change is part of the answer, so the page can continue from it.
+        if (reply is { Error: { } changed, Base: not null }) return (412, "application/json", Json(new { reply.Base, reply.Version, reply.Text, problem = changed }).Item3);
+        if (reply.Error is { } problem) return Text(409, problem);
+        if (reply.Branch != null) WorkspaceActivity.Record(workspace, "Ignore file changed on a branch", $"{edit.Repository} · {reply.Branch}");
+        var link = reply is { Base: { } into, Branch: { } branch } ? PullRequestForm.Link(edit.Repository!, into, branch) : null;
+        return Json(new { reply.Base, reply.Version, reply.Text, reply.Branch, link });
     }
 
     // Older dashboards send Preset for a copy or Mode and Templates for automatic updates.

@@ -267,7 +267,7 @@ internal sealed partial class RunnerQueue
     }
 
     private sealed record StepInput(RunnerCall Runner, Card Card, string Version, WorkspaceInfo Workspace, RunnerCall? Prepared,
-        string? RecoveryKey, RecoveryPacket? Recovery, List<RunnerFile> Files, IReadOnlyList<string>? NeverPush, IReadOnlyDictionary<string, IReadOnlyList<string>>? OtherNeverPush, bool PushesLater);
+        string? RecoveryKey, RecoveryPacket? Recovery, List<RunnerFile> Files, bool PushesLater);
 
     private StepInput LoadInput(Waiting waiting, RunnerCall runner, Card job)
     {
@@ -293,9 +293,6 @@ internal sealed partial class RunnerQueue
         }
         return new(runner, job, version, workspace, prepared, key, recovery,
             Shares(runner.Home) ? [] : RunnerStepFiles.Bundle(waiting.Work, version),
-            waiting.Work.UsesRepository ? RepositorySettings.Of(workspace).NeverPushFor(job.Repo) : null,
-            waiting.Work.UsesRepository && job.OtherRepositories is { Count: > 0 } others
-                ? others.ToDictionary(other => other.Repo, other => (IReadOnlyList<string>)RepositorySettings.Of(workspace).NeverPushFor(other.Repo)) : null,
             waiting.Work.UsesRepository && PushAhead.IsExpected(waiting.Work.Store.Home, waiting.Work.Definition));
     }
 
@@ -338,7 +335,6 @@ internal sealed partial class RunnerQueue
             [.. waiting.Work.Step.Agents.Select(member => member.Id)], attempt, lease, (int)Lease.TotalSeconds, job.Tool, job.Repo)
         {
             UsesRepository = waiting.Work.UsesRepository,
-            NeverPush = input.NeverPush, OtherNeverPush = input.OtherNeverPush,
             KeepsLocalWork = waiting.Work.UsesRepository, PushesLater = input.PushesLater,
             SkillScan = waiting.Agent?.SkillScan == true,
             Optimization = waiting.Agent?.Optimization,

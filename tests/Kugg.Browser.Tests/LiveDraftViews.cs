@@ -20,6 +20,7 @@ internal sealed partial class LiveChecks
             }
             await Click("[data-settings]");
             await Expect(page).ToHaveURLAsync(new Regex("#view-workspaces$"));
+            await Click($"[data-pick='board:{editedBoard.Split('/')[1]}']");
             await Click($"[data-edit-board='{editedBoard}']");
             await Expect(page).ToHaveURLAsync(new Regex(@"#view-editor\?board="));
             await Wait("document.querySelector('[data-view=board]').getAttribute('aria-pressed') !== 'true' || document.querySelectorAll('#be-canvas .lane').length === arg",

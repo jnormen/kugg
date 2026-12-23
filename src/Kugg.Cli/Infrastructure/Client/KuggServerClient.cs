@@ -48,25 +48,6 @@ public sealed class KuggServerClient(HttpClient http, string serverUrl)
             ?? new BoardsSnapshot(DateTimeOffset.Now, [], true, false);
     }
 
-    /// <summary>The never push lists that count for a repository: one for each workspace that has it, or for each
-    /// workspace when none does yet.</summary>
-    public async Task<IReadOnlyList<NeverPush>> GetNeverPushAsync(string? repository, CancellationToken cancellationToken = default)
-    {
-        using var response = await http.GetAsync(ServerUrl + "api/workspaces", cancellationToken);
-        response.EnsureSuccessStatusCode();
-        var all = JsonSerializer.Deserialize<List<WorkspaceFiles>>(await response.Content.ReadAsStringAsync(cancellationToken), Json) ?? [];
-        var own = all.Where(workspace => workspace.Repositories?.Any(repo => repo.Identity == repository) == true).ToList();
-        if (own.Count == 0) own = all;
-        if (own.Find(workspace => workspace.NeverPushProblem != null) is { } broken)
-            throw new InvalidDataException($"Cannot read which files {broken.Name} never pushes: {broken.NeverPushProblem}");
-        // An older server has no lists of its own.
-        return own.Count == 0 ? [new(NeverPush.Defaults)] : [.. own.Select(workspace => new NeverPush([.. workspace.NeverPush ?? NeverPush.Defaults,
-            .. workspace.Repositories?.FirstOrDefault(repo => repo.Identity == repository)?.NeverPush ?? []]))];
-    }
-
-    private sealed record WorkspaceFiles(string Name, IReadOnlyList<string>? NeverPush, string? NeverPushProblem, IReadOnlyList<RepositoryFiles>? Repositories);
-    private sealed record RepositoryFiles(string Identity, IReadOnlyList<string>? NeverPush);
-
     public async Task<string?> ReadCardFileAsync(string repositoryId, string relativePath, CancellationToken cancellationToken = default)
     {
         var url = $"{ServerUrl}api/file?repo={Uri.EscapeDataString(repositoryId)}&path={Uri.EscapeDataString(relativePath)}";

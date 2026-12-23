@@ -25,7 +25,7 @@ public sealed class RepositoryQuestionTests(BrowserFixture browser)
         var sut = page.Locator("#reply-form").GetByRole(AriaRole.Button, new() { Name = "Continue without repository" });
         await Expect(sut).ToBeVisibleAsync();
         await BrowserLayout.CheckAsync(page, "repository question");
-        await NeverPushTests.ShotAsync(page, $"repository-question-{width}");
+        await BrowserLayout.ShotAsync(page, $"repository-question-{width}");
 
         // Act
         await sut.ClickAsync();
@@ -103,7 +103,7 @@ public sealed class RepositoryQuestionTests(BrowserFixture browser)
                 workspace = board, request = "Use an attached runner", repository = "example.org/team/project",
             });
             Assert.Equal(HttpStatusCode.Accepted, next.Status);
-            await page.GotoAsync(workspace.Url + "/?workspace=" + board.Split('/')[0] + "#view-workspaces");
+            await page.GotoAsync(workspace.Url + "/?workspace=" + board.Split('/')[0] + "#view-workspaces?repo=example.org%2Fteam%2Fproject");
             var remove = page.Locator("[data-repo-remove][data-identity='example.org/team/project']");
             await remove.ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true }).ClickAsync();

@@ -50,6 +50,13 @@ internal sealed partial class LiveChecks
         await Click("#flow-view");
         await Wait("document.querySelector('#flow-viewport').clientHeight > innerHeight * .55 && document.querySelectorAll('.wires path.wire').length > 4 && !!document.querySelector('animateMotion')",
             "The route map fills its viewport and draws animated wires");
+        Assert.True(await page.EvaluateAsync<bool>("""
+            () => [...document.querySelectorAll('.wires path.wire')].every(wire => {
+                const head = document.querySelector(wire.getAttribute('marker-end').slice(4, -1))?.firstElementChild
+                return head && getComputedStyle(head).stroke === getComputedStyle(wire).stroke
+            })
+            """), "Every arrowhead has the colour of its line.");
+        await BrowserLayout.ShotAsync(page, "route-map");
         await Click("#zoom-fit");
         await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.NoPreference });
         var packet = Find(".wires circle").First;
@@ -137,9 +144,9 @@ internal sealed partial class LiveChecks
         await Expect(Find("[data-ws-new]")).ToBeVisibleAsync();
         await Click(".ws-open");
         await Click("[data-settings]");
-        const string drawn = "#monitor-body .ws-row .ws-name";
+        const string drawn = "#monitor-body .wp-item";
         await Expect(Find(drawn).Last).ToBeVisibleAsync();
-        await Expect(Find(".ws-row svg").Last).ToBeVisibleAsync();
+        await Expect(Find(".wp-item svg").Last).ToBeVisibleAsync();
         await Expect(Find("[data-repo-add]")).ToBeVisibleAsync();
         await Click("[data-monitor=jobs]");
         await Expect(Find("[data-repo-add]")).ToHaveCountAsync(0);
@@ -154,7 +161,7 @@ internal sealed partial class LiveChecks
         await inherit.UncheckAsync();
         await BrowserLayout.CheckAsync(page, "workspace settings", allSizes: true);
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Save workspace" }).ClickAsync();
-        await Expect(Find(".skill-group .metric-note").First).ToContainTextAsync("Independent");
+        await Expect(Find(".wp-top .wp-note").First).ToContainTextAsync("Independent");
         await edit.ClickAsync();
         await Expect(inherit).Not.ToBeCheckedAsync();
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
@@ -168,11 +175,11 @@ internal sealed partial class LiveChecks
         await createWorkspace.Locator("input[name=name]").FillAsync("Local sandbox");
         await createWorkspace.Locator("select[name=from]").SelectOptionAsync("#empty");
         await createWorkspace.GetByRole(AriaRole.Button, new() { Name = "Create workspace" }).ClickAsync();
-        var sandbox = Find("#monitor-body .skill-group").Filter(new() { HasText = "Local sandbox" });
+        var sandbox = Find("#monitor-body [data-workspace]").Filter(new() { HasText = "Local sandbox" });
         await Expect(sandbox.Locator("h2")).ToContainTextAsync("0 boards");
         await sandbox.Locator(".ws-open").ClickAsync();
         await Click("[data-settings]");
-        await Expect(Find("[data-edit-board]")).ToHaveCountAsync(0);
+        await Expect(Find("[data-pick^='board:']")).ToHaveCountAsync(0);
         await Expect(Find("[data-ws-board]")).ToBeVisibleAsync();
         await Click("[data-ws-rename]");
         await Find("dialog[open] [name=importBoard]").SelectOptionAsync("dark-factory");
@@ -180,7 +187,7 @@ internal sealed partial class LiveChecks
             () => Find("dialog[open]").GetByRole(AriaRole.Button, new() { Name = "Save workspace" }).ClickAsync(),
             response => response.Request.Method == "POST" && new Uri(response.Url).AbsolutePath == "/api/workspaces/rename");
         Assert.True(saved.Ok, $"Import returned {saved.Status}");
-        await Expect(Find("[data-edit-board]")).ToHaveCountAsync(1);
+        await Expect(Find("[data-pick^='board:']")).ToHaveCountAsync(1);
         await Click(".workspace-path a");
         await Expect(sandbox.Locator("h2")).ToContainTextAsync("1 board");
         await CheckWorkspaceOrderAsync(sandbox);
@@ -191,6 +198,7 @@ internal sealed partial class LiveChecks
         await Click("[data-settings]");
         await Expect(Find("[data-workspace]").First).ToHaveAttributeAsync("data-workspace", "local-sandbox");
         await BrowserLayout.CheckAsync(page, "workspaces and their repositories", allSizes: true);
+        await Click("[data-pick^='board:']");
         await Click("[data-edit-board]");
         await Expect(Find("[data-open-board]")).ToHaveCountAsync(1);
         await Expect(Find("[data-open-board]")).ToHaveAttributeAsync("data-open-board", "local-sandbox/dark-factory");
@@ -267,7 +275,7 @@ internal sealed partial class LiveChecks
                 await Expect(Find(".ws-path")).ToHaveTextAsync(workspace);
                 await Expect(Find("[data-repo-add]")).ToBeHiddenAsync();
                 await Expect(Find("[data-repo-remove]")).ToBeHiddenAsync();
-                await Expect(Find("[data-edit-board]")).ToHaveCountAsync(1);
+                await Expect(Find("[data-pick^='board:']")).ToHaveCountAsync(1);
                 await BrowserLayout.CheckAsync(page, "repository workspace", allSizes: true);
                 await Click("[data-ws-delete]");
                 await Expect(Find("dialog[open] [value=yes]")).ToBeDisabledAsync();
