@@ -16,6 +16,7 @@ public sealed class SpendingTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-insights");
         await Expect(page.Locator("[data-insights-tab=spending]")).ToBeVisibleAsync();
+        await page.WaitForFunctionAsync("() => loaded");
         await page.EvaluateAsync("""
             () => {
               const source = data.repos[0], [first] = source.jobs
@@ -51,6 +52,7 @@ public sealed class SpendingTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-insights");
         await Expect(page.Locator("[data-insights-tab=agents]")).ToBeVisibleAsync();
+        await page.WaitForFunctionAsync("() => loaded");
         await page.EvaluateAsync("""
             () => {
               const runs = allJobs().flatMap(entry => entry.job.steps).filter(run => run.workspaceRun && !isToolRun(run))

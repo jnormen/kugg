@@ -15,7 +15,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync(width);
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-jobs");
-        await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
+        await Expect(page.Locator(".job-row:not(.sk-row)").First).ToBeVisibleAsync();
         var rail = page.Locator("#factory-rail");
         var newJob = rail.GetByRole(AriaRole.Link, new() { Name = "New job", Exact = true });
         var inbox = rail.GetByRole(AriaRole.Link, new() { Name = "Inbox", Exact = true });
@@ -29,7 +29,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(page.Locator("#composer button[type=submit]")).ToBeDisabledAsync();
         await inbox.ClickAsync();
         await Expect(page.Locator("#monitor-title")).ToHaveTextAsync("Inbox");
-        await Expect(page.Locator("#monitor-body .job-row").First).ToBeVisibleAsync();
+        await Expect(page.Locator("#monitor-body .job-row:not(.sk-row)").First).ToBeVisibleAsync();
         Assert.Equal(0, await page.Locator("#monitor-body .job-row.tone-done").CountAsync());
         Assert.Equal(1, await page.Locator("#quick-open").CountAsync());
         await page.Locator("#quick-open").ClickAsync();
@@ -82,7 +82,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync(390);
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-jobs");
-        await Expect(page.Locator(".job-row").First).ToBeVisibleAsync();
+        await Expect(page.Locator(".job-row:not(.sk-row)").First).ToBeVisibleAsync();
         await page.EvaluateAsync("""
             () => {
               const host = document.createElement('div')
@@ -219,7 +219,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-jobs");
-        await Expect(page.Locator(".job-row").First).ToBeVisibleAsync();
+        await Expect(page.Locator(".job-row:not(.sk-row)").First).ToBeVisibleAsync();
         var comparison = await page.EvaluateAsync<string>("""
           () => {
             const previous={step:'alpha',workspaceRun:{stepId:'count',visit:2,workspace:'local'},tool:'sample',models:['tiny'],status:'timeout'}
@@ -269,7 +269,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-jobs");
-        await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
+        await Expect(page.Locator(".job-row:not(.sk-row)").First).ToBeVisibleAsync();
         var text = await page.EvaluateAsync<string>("""
             () => spendBreakdown([{costUsd:0},{credits:30,knownCostUsd:0.3},{estimatedCostUsd:1.75},
               {tokensReported:true,inputTokens:77},{},{tool:'tool',costUsd:0}])
@@ -455,7 +455,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-jobs");
-        await Expect(page.Locator(".job-row").First).ToBeVisibleAsync();
+        await Expect(page.Locator(".job-row:not(.sk-row)").First).ToBeVisibleAsync();
         Assert.True(await page.EvaluateAsync<bool>("""
             () => {
               const old=new Date(now()-100*86400000).toISOString()
@@ -531,7 +531,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-jobs");
-        await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
+        await Expect(page.Locator(".job-row:not(.sk-row)").First).ToBeVisibleAsync();
         var text = await page.EvaluateAsync<string>("""
             () => {
               const run = {tool:'one',models:['x'],tokensReported:true,inputTokens:1000000,outputTokens:500000,

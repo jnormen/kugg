@@ -48,7 +48,7 @@ public sealed class JobAttentionTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-inbox");
-        await Expect(page.Locator("#monitor-body .job-row").First).ToBeVisibleAsync();
+        await Expect(page.Locator("#monitor-body .job-row:not(.sk-row)").First).ToBeVisibleAsync();
         await page.EvaluateAsync("""
             () => {
               const entry=structuredClone(data.repos[0].jobs.find(e => e.job.id === '009-consult-running'))
@@ -77,7 +77,7 @@ public sealed class JobAttentionTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-jobs");
-        await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
+        await Expect(page.Locator(".job-row:not(.sk-row)").First).ToBeVisibleAsync();
 
         // Act
         var sut = await page.EvaluateAsync<string>("""
@@ -98,7 +98,7 @@ public sealed class JobAttentionTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-jobs");
-        await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
+        await Expect(page.Locator(".job-row:not(.sk-row)").First).ToBeVisibleAsync();
 
         // Act
         var sut = await page.EvaluateAsync<string[]>("""
@@ -121,7 +121,7 @@ public sealed class JobAttentionTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-jobs");
-        await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
+        await Expect(page.Locator(".job-row:not(.sk-row)").First).ToBeVisibleAsync();
 
         // Act
         var sut = await page.EvaluateAsync<string>("""

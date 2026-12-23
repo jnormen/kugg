@@ -11,7 +11,7 @@ public sealed class OverviewTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-jobs");
-        await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
+        await Expect(page.Locator(".job-row:not(.sk-row)").First).ToBeVisibleAsync();
 
         // Act
         var sut = await page.EvaluateAsync<string[]>("""
@@ -39,7 +39,7 @@ public sealed class OverviewTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-jobs");
-        await Expect(page.Locator(".job-list").First).ToBeVisibleAsync();
+        await Expect(page.Locator(".job-row:not(.sk-row)").First).ToBeVisibleAsync();
 
         // Act
         var sut = await page.EvaluateAsync<string>("""
