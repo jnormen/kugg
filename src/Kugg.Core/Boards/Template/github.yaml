@@ -192,7 +192,7 @@ spec:
       when: A question or missing evidence prevents a reliable assessment. Include the question and all findings.
       to: review
     - outcome: CHANGES
-      when: A correction is needed or the full Code Health score is below 10/10.
+      when: A correction is needed or Code Health found a problem that stops this change.
       to: review
     - outcome: PASS
       when: The assigned checks passed on this revision.
@@ -326,7 +326,7 @@ id: instructions/decision.md
 spec: |
   Use {{job_dir}}/spec.md and the agreed criteria. Verify the Pull request result against live state. For local delivery require the recorded branch and both revisions.
   Check live CI and required reviews before costly checks. Use the offered wait outcome only for its stated condition. ASK if no wait route covers the blocker. Inspect Build evidence or the verification in Pull request after deriving your independent checks. Cite matching suite results once where policy permits. Never substitute them for your independent controls.
-  Read every specialist report from this visit's inputs after deriving your independent checks. Verify the full repository Code Health report against the same revision and require exactly 10/10 including existing debt. Cite its evidence. Missing or misleading documentation needs CHANGES.
+  Read every specialist report from this visit's inputs after deriving your independent checks. Verify the full repository Code Health report against the same revision and require that no problem in it stops this change. Older problems never send the job back. List them under `## Older problems` with place, consequence and fix. Cite its evidence. Missing or misleading documentation needs CHANGES.
   Summarize each assessment and consolidate duplicate requests without losing evidence. Resolve questions against owner answers. If any blocking question remains, ASK with the options and all known corrections, even if another reviewer requested changes. Otherwise return CHANGES for any unresolved correction. Only consider PASS when all reports and independent checks support it.
   Apply the hosted decision rules in {{skill:workflow/pr-approve}}/hosted.md to hosted changes. Apart from the one combined comment described there, only read provider data. Use ASK when a human request or reply must be sent.
   If the target has moved since Build verified the change, test both together: merge the two exact commits in a temporary clone outside the worktree and run the required checks there. Two changes can merge cleanly and still break each other. Return CHANGES on a conflict or a failure, or when the repository requires an up-to-date branch.

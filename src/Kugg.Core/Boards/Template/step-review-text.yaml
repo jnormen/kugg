@@ -15,9 +15,9 @@ spec:
   routes:
     - outcome: CHANGES
       measurement: { result: failed, rework: true }
-      when: A confirmed issue anywhere in the repository needs correction.
+      when: The change introduced or worsened a confirmed problem.
       to: build
     - outcome: PASS
       measurement: { result: passed }
-      when: Complete Code Health is 10/10 on this revision.
+      when: The complete Code Health report has no problem that stops this change.
       to: approve

@@ -32,6 +32,14 @@ Before a job the runner owner can provision a dedicated virtual environment and 
 
 [Cohesion](cohesion.py) uses Tree-sitter on C#, JavaScript and Python. It counts connected components among at least two direct methods of a class fragment or named functions in a module. A call to a local method or a reference to shared state connects two methods. Overloads, shadowing, partial classes, indirect calls and module globals need inspection. Check disconnected groups for independent reasons to change. Static helpers and independent test cases often need no connection. Null means missing or unsupported analysis or a parse failure. An empty list means no eligible unit was found. Report both separately. Lizard and Tree-sitter are independent. Cover all first-party source, including unsupported files. Native tool results must match the current commit and scope. Document manual substitutes for unavailable tools. The reviewer still uses model tokens.
 
+## Which problems stop a change?
+
+Without `--since-base` every confirmed problem gives the below-target outcome. With it the score still covers the whole repository, but only problems the job introduced or worsened decide. A small change then does not have to repair an old repository first.
+
+The reviewer marks an older problem with its place in the base and a reason why the change leaves it as it was. The scorer finds where the job left its base branch through `KUGG_REPOSITORIES` and compares the whole line in both revisions. An edited line, a missing base or a missing mark makes the problem count as new. The scorer cannot see that a change makes an untouched line worse, for example a new caller that passes minutes to a function that expects seconds. The reviewer has to judge that, and the review decision checks it.
+
+The report gives the number on `Problems that stop this change` and lists the others under **Older problems**.
+
 ## What carries over between reviews?
 
 Supply the commit, classification and external rules in `context` to `--plan`. The [planner](review_plan.py) returns every included ID and its [measurements](health_signals.py), a token for the current inputs and the previous findings. Inspect every file afresh. For each file give the line and a short literal `anchor` without secrets, a specific `challenge` and the observed result in `evidence`. Blank files use line 1. The scorer matches the anchor against committed bytes and omits the fragment from reports and history. This verifies a location. A reviewer must independently verify the claim.
@@ -53,6 +61,7 @@ Check global results, dependencies and evidence for every ID
    Record refuted leads and verified closures separately, mark missing history unknown
    Calculate the line-weighted score for the current tree
    ├─ Confirmed risks → report every repair and choose the assigned below-target outcome
+   │  With --since-base, proven older risks are reported but do not decide
    └─ None → 10/10 and the assigned perfect outcome
 ```
 

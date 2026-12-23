@@ -285,8 +285,8 @@ class RepositoryHealth(unittest.TestCase):
                 self.score(valid=False)
 
 
-class SeveralRepositories(unittest.TestCase):
-    """A job that changed several repositories gets one outcome that covers all of them."""
+class JobRepositories(unittest.TestCase):
+    """The repositories of one job, each with a line from before the job and one the job added."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -321,6 +321,13 @@ class SeveralRepositories(unittest.TestCase):
                               env=dict(os.environ, KUGG_REPOSITORIES=json.dumps(self.items)),
                               input=json.dumps(review).encode(), capture_output=True)
 
+    def risk(self):
+        return dict(file=1, line=1, kind="lost error", severity="minor", impact="Hidden.", fix="Raise.", verify="Fail it.")
+
+
+class SeveralRepositories(JobRepositories):
+    """A job that changed several repositories gets one outcome that covers all of them."""
+
     def score(self, name, findings=(), resolutions=None):
         review = dict(commit=self.git(name, "rev-parse", "HEAD"), production="1", tests="", other="",
                       summary=f"Read {name}.", evidence="Read the file.", findings=list(findings), complexity="One call.",
@@ -332,9 +339,6 @@ class SeveralRepositories(unittest.TestCase):
         result = self.run_score(name, dict(review, plan=plan["plan"]), "--report", self.report, "--perfect", "PASS", "--below", "CHANGES")
         self.assertEqual(result.returncode, 0, result.stderr)
         return plan, result.stdout.decode()
-
-    def risk(self):
-        return dict(file=1, line=1, kind="lost error", severity="minor", impact="Hidden.", fix="Raise.", verify="Fail it.")
 
     def test_no_outcome_until_every_changed_repository_is_reviewed(self):
         _, said = self.score("api")
@@ -369,6 +373,86 @@ class SeveralRepositories(unittest.TestCase):
         plan, _ = self.score("api", resolutions={"1": "The error is raised in run.py:1."})
         self.assertEqual(plan["prior"]["1"]["kind"], "lost error")
         self.assertEqual(self.outcome.read_text(), "PASS")
+
+
+class ProblemsFromBefore(JobRepositories):
+    """With --since-base only what the job introduced or made worse decides the outcome."""
+
+    def setUp(self):
+        super().setUp()
+        self.items = self.items[:1]
+
+    def attempt(self, findings, *flags, name="api"):
+        review = dict(commit=self.git(name, "rev-parse", "HEAD"), production="1", tests="", other="",
+                      summary="Read it.", evidence="Read the file.", findings=findings, complexity="One call.",
+                      cohesion="One operation.",
+                      checks=[dict(file=1, line=1, anchor="run", challenge="Can a call be skipped?", evidence=f"{name} calls run.")])
+        plan = json.loads(self.run_score(name, review, "--plan").stdout)
+        review["resolutions"] = {number: "Checked again." for number in plan["prior"]}
+        return self.run_score(name, dict(review, plan=plan["plan"]), "--report", self.report,
+                              "--perfect", "PASS", "--below", "CHANGES", *flags)
+
+    def before(self, **changes):
+        return dict(self.risk(), before={**dict(path="run.py", line=1, reason="No caller changed."), **changes})
+
+    def decided(self, findings, *flags, name="api"):
+        result = self.attempt(findings, *flags, name=name)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return self.outcome.read_text() if self.outcome.exists() else None
+
+    def test_an_old_problem_is_reported_and_scored_but_does_not_stop_the_change(self):
+        self.assertEqual(self.decided([self.before()], "--since-base"), "PASS")
+        report = self.report.read_text(encoding="utf-8")
+        self.assertIn("9.5/10", report)
+        self.assertIn("## Older problems", report)
+        self.assertIn("No caller changed.", report)
+        self.assertNotIn("## Findings", report)
+
+    def test_a_new_problem_stops_the_change_beside_an_old_one(self):
+        new = dict(self.risk(), line=2)
+        self.assertEqual(self.decided([self.before(), new], "--since-base"), "CHANGES")
+
+    def test_a_problem_without_proof_of_its_age_stops_the_change(self):
+        self.assertEqual(self.decided([self.risk()], "--since-base"), "CHANGES")
+
+    def test_an_overlapping_new_problem_is_not_hidden_by_an_old_one(self):
+        old, new = dict(self.before(), kind="long method", severity="severe"), dict(self.risk(), kind="deep nesting")
+        self.assertEqual(self.decided([old, new], "--since-base"), "CHANGES")
+        self.assertIn("## Findings", self.report.read_text(encoding="utf-8"))
+
+    def test_boards_that_require_a_perfect_score_still_do(self):
+        self.assertEqual(self.decided([self.before()]), "CHANGES")
+
+    def test_an_unproven_claim_of_age_gives_no_outcome(self):
+        for finding in (self.before(line=2), self.before(line=0), self.before(path="missing.py"), self.before(reason=""),
+                        dict(self.risk(), before="yes")):
+            with self.subTest(finding=finding):
+                result = self.attempt([finding], "--since-base")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(b"Review incomplete:", result.stderr)
+                self.assertFalse(self.outcome.exists())
+
+    def test_a_line_the_job_edited_is_not_old(self):
+        (self.root / "api" / "run.py").write_text("run(now)\nrun()\n")
+        self.git("api", "commit", "-qam", "Edit")
+        self.assertEqual(self.attempt([self.before()], "--since-base").returncode, 1)
+
+    def test_without_a_base_no_problem_counts_as_old(self):
+        self.items[0]["base"] = "gone"
+        self.assertEqual(self.attempt([self.before()], "--since-base").returncode, 1)
+        self.assertEqual(self.decided([self.risk()], "--since-base"), "CHANGES")
+
+    def test_an_old_problem_may_have_moved(self):
+        self.git("api", "mv", "run.py", "start.py")
+        self.git("api", "commit", "-qm", "Move")
+        self.assertEqual(self.decided([self.before()], "--since-base"), "PASS")
+
+    def test_old_problems_in_two_repositories_do_not_stop_the_job(self):
+        self.items = [self.items[0], dict(self.items[0], repository="example.test/web", worktree=str(self.root / "web"))]
+        self.assertIsNone(self.decided([self.before()], "--since-base"))
+        self.assertEqual(self.decided([self.before()], "--since-base", name="web"), "PASS")
+        self.assertEqual(self.decided([self.risk()], "--since-base", name="web"), "CHANGES")
+        self.assertEqual(self.decided([self.before()], "--since-base"), "CHANGES")
 
 
 if __name__ == "__main__":

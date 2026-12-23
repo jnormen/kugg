@@ -153,7 +153,8 @@ campaigns require an explicit request.
   creation, cancellation, rejection and removal, including narrow layouts.
 - **Code Health.** Use [Repository Code Health](src/Kugg.Core/Boards/Skills/review/repository-health/SKILL.md)
   only on request or when the board requires it. The shipped Review requires a full
-  assessment and 10/10. Identify the scored commit and report local changes separately.
+  assessment and stops only for problems the change introduced or made worse.
+  Identify the scored commit and report local changes separately.
 - **Incidents.** Read [incidents](docs/incidents.md) before simplifying checks or
   removing rules. Record owner-facing faults and caught rule violations there,
   newest first, with cause and prevention.

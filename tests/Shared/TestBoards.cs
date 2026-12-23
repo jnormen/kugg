@@ -35,7 +35,7 @@ internal static class TestBoards
         Assert.Contains("review/ux-review", code.SupportingSkills());
         Assert.Contains("review/performance-review", code.SupportingSkills());
         var health = panel.Agents.Single(a => a.Skill == "review/repository-health");
-        Assert.Contains("10/10", StepPrompts.AgentInstructions(board, health));
+        Assert.Contains("--since-base", StepPrompts.AgentInstructions(board, health));
         Assert.All(panel.Routes, route => Assert.Equal("review", route.To));
         Assert.Contains("specialists", steps["review"].Inputs);
         Assert.Equal("always", steps["spec"].Routes.Single(r => r.Outcome == "OWNER_APPROVAL_REQUIRED").Approval!.Mode);
@@ -56,7 +56,7 @@ internal static class TestBoards
         Assert.Equal("Build evidence", steps["build"].Agents.Single().Output);
         Assert.Equal(steps["pr"].Agents.Single().Action != null, review.Inputs.Contains("result:Build evidence"));
         Assert.Contains("workflow/git-commit", board.ReadSource(steps["build"].Instructions!));
-        Assert.Contains("10/10", StepPrompts.AgentInstructions(board, review.Agents.Single()));
+        Assert.Contains("Older problems", StepPrompts.AgentInstructions(board, review.Agents.Single()));
         var builder = steps["build"].Agents.Single();
         Assert.Contains("docs/documentation-workflow", builder.Skills);
         Assert.Contains("workflow/test-checks", builder.Skills);

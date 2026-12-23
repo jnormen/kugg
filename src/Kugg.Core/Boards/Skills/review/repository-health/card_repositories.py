@@ -4,9 +4,15 @@ import json
 import os
 import re
 
+STOPS = "Problems that stop this change · "
+
+
+def listed():
+    return json.loads(os.environ.get("KUGG_REPOSITORIES") or "[]")
+
 
 def assigned():
-    items = json.loads(os.environ.get("KUGG_REPOSITORIES") or "[]")
+    items = listed()
     return items if len(items) > 1 else []
 
 
@@ -26,15 +32,31 @@ def history_name(git):
     return f"review-history{suffix}.json"
 
 
+def base_commit(git):
+    """Where the job left its base branch in the repository under review."""
+    items = listed()
+    if not items:
+        raise ValueError("No base revision to compare with. Leave out before, so the finding counts as new")
+    item = items[here(git, items)]
+    return start_of(git, item, "HEAD")
+
+
+def start_of(git, item, head):
+    def there(*args):
+        return git("-C", item["worktree"], *args).decode().strip()
+
+    remote = "refs/remotes/origin/" + item["base"]
+    base = remote if there("for-each-ref", remote) else "refs/heads/" + item["base"]
+    return there("merge-base", base, head)
+
+
 def changed_head(git, item):
     """The commit to review, or None when the job left this repository as it was."""
     def there(*args):
         return git("-C", item["worktree"], *args).decode().strip()
 
     head = there("rev-parse", "--verify", "HEAD")
-    remote = "refs/remotes/origin/" + item["base"]
-    base = remote if there("for-each-ref", remote) else "refs/heads/" + item["base"]
-    start = there("merge-base", base, head)
+    start = start_of(git, item, head)
     return None if there("rev-parse", start + "^{tree}") == there("rev-parse", head + "^{tree}") else head
 
 
@@ -56,7 +78,7 @@ def combine(git, path, body, perfect):
                 if head:
                     missing.append(f"{name} in {item['worktree']}")
                 continue
-            perfect = perfect and "**Code Health 10.0/10**" in part
+            perfect = perfect and f"\n{STOPS}0\n" in part
         parts.append(f"# Repository {name}\n\n{part.strip()}\n")
     return "\n".join(parts), perfect, missing
 

@@ -1,0 +1,1 @@
+[improved] A small change no longer has to repair old code first. Code Health still reads and scores the whole repository, but only problems the change introduced or made worse send the job back. Older ones are listed in the review.

@@ -43,7 +43,7 @@ spec:
       when: Include the blocking question and all known findings for the decision.
       to: review-decision
     - outcome: CHANGES
-      when: There is a finding the builder can fix, or the repository Code Health score is below 10/10.
+      when: There is a finding the builder can fix, or Code Health found a problem that stops this change.
       to: review-decision
     - outcome: PASS
       when: There is nothing to fix in your area.
@@ -66,7 +66,7 @@ spec:
   routes:
     - outcome: CHANGES
       measurement: { result: failed, rework: true }
-      when: There is a finding the builder can fix, or the repository Code Health score is below 10/10.
+      when: There is a finding the builder can fix, or Code Health found a problem that stops this change.
       to: build
     - outcome: PASS
       measurement: { result: passed }

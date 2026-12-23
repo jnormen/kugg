@@ -82,6 +82,13 @@ def text(value):
     return value.strip()
 
 
+def risk_key(item):
+    kind = text(item["kind"]).casefold()
+    if kind in {"long method", "deep nesting", "complex method", "bumpy road", "brain method"}:
+        kind = "method complexity"
+    return item["file"], item["line"], kind
+
+
 def findings(items, lines):
     # Half-points avoid rounding a real deduction back to a passing score.
     if not isinstance(items, list):
@@ -91,16 +98,36 @@ def findings(items, lines):
         number, line = item["file"], item["line"]
         if type(number) is not int or type(line) is not int or number not in lines or not 1 <= line <= lines[number]:
             raise ValueError("Finding outside reviewed source")
-        kind = text(item["kind"]).casefold()
         points = {"minor": 1, "severe": 3, "critical": 6}[item["severity"]]
         for field in ("impact", "fix", "verify"):
             text(item[field])
-        if kind in {"long method", "deep nesting", "complex method", "bumpy road", "brain method"}:
-            kind = "method complexity"
-        key = (number, line, kind)
+        key = risk_key(item)
         if key not in risks or points > risks[key][0]:
             risks[key] = (points, item)
     return risks
+
+
+def line_at(commit, path, line):
+    rows = git("cat-file", "blob", f"{commit}:{path}").splitlines()
+    return rows[line - 1].strip() if type(line) is int and 1 <= line <= len(rows) else b""
+
+
+def older(review, files):
+    """Findings whose exact line was there before the job. Editing the line makes the finding the job's own."""
+    if not any("before" in item for item in review["findings"]):
+        return set()
+    base, proven, new = card_repositories.base_commit(git), set(), set()
+    for key, item in ((risk_key(item), item) for item in review["findings"]):
+        if "before" not in item:
+            new.add(key)
+            continue
+        before = item["before"]
+        text(before["reason"])
+        now = line_at(review["commit"], files[item["file"]][0], item["line"])
+        if not now or now != line_at(base, text(before["path"]), before["line"]):
+            raise ValueError(f"Line {item['line']} of file {item['file']} differs from the base. Leave out before, so the finding counts as new")
+        proven.add(key)
+    return proven - new
 
 
 def scores(lines, risks):
@@ -165,9 +192,20 @@ def exclusions(files, review, groups):
         raise ValueError(f"Missing exclusion reasons for file IDs {sorted(missing)[:10]}")
 
 
-def report(commit, files, review, groups, lines, signals):
+def described(files, risks):
+    for (number, line, _), (_, item) in sorted(risks.items(), key=lambda pair: -pair[1][0]):
+        path = text(files[number][0]).replace("`", "%60")
+        yield from ("", f"### {item['severity']} · {item['kind']} · `{path}:{line}`",
+                    item["impact"], "", "- Fix · " + item["fix"], "- Verify · " + item["verify"])
+        if "before" in item:
+            yield "- Before this change · " + text(item["before"]["reason"])
+
+
+def report(commit, files, review, groups, lines, signals, since_base):
     checks = coverage(files, review, lines)
     risks = findings(review["findings"], lines)
+    old = older(review, files) if since_base else set()
+    stops = {key: risk for key, risk in risks.items() if key not in old}
     grades = scores(lines, risks)
     score = average(groups, grades, lines)
     dot = "🟢" if score == 10 else "🟡" if score >= 4 else "🔴"
@@ -180,20 +218,17 @@ def report(commit, files, review, groups, lines, signals):
         rating = average(numbers, grades, lines)
         label = "—" if rating is None else f"{rating:.1f}/10"
         parts.append(f"- {group.title()} · {label} · {len(numbers)} files")
-    parts += ["", f"Reviewed commit: {commit}", "", "## Coverage", text(review["evidence"])]
+    parts += ["", f"{card_repositories.STOPS}{len(stops)}", "", f"Reviewed commit: {commit}", "", "## Coverage", text(review["evidence"])]
     parts.extend(exclusions(files, review, groups))
     parts += ["", "Complexity · " + text(review["complexity"]), "Cohesion · " + text(review["cohesion"]), ""] + signals
-    if risks:
-        parts += ["", "## Findings"]
-    for (number, line, _), (_, item) in sorted(risks.items(), key=lambda pair: -pair[1][0]):
-        path = text(files[number][0]).replace("`", "%60")
-        parts += ["", f"### {item['severity']} · {item['kind']} · `{path}:{line}`",
-                  item["impact"], "", "- Fix · " + item["fix"], "- Verify · " + item["verify"]]
+    for title, group in (("## Findings", stops), ("## Older problems", {key: risks[key] for key in risks if key in old})):
+        if group:
+            parts += ["", title, *described(files, group)]
     parts += ["", "## File checks"]
     for number, (line, question, note) in sorted(checks.items()):
         path = text(files[number][0]).replace("`", "%60")
         parts.append(f"- {number} · {groups[number]} · `{path}:{line}` · {question} · {note}")
-    return "\n".join(parts) + "\n", not risks
+    return "\n".join(parts) + "\n", not stops
 
 
 def merge_batches(review, paths):
@@ -225,6 +260,7 @@ def arguments():
     parser.add_argument("--revision", help="Inventory or scan a committed baseline without switching HEAD")
     parser.add_argument("--perfect")
     parser.add_argument("--below")
+    parser.add_argument("--since-base", action="store_true", help="Problems proven to predate the job do not decide the outcome")
     args = parser.parse_args()
     if args.card_dir and not (args.plan or args.report):
         parser.error("--card-dir requires --plan or --report")
@@ -247,7 +283,7 @@ def write_report(args, review, files, groups, lines, signals):
     tip = review["commit"]
     plan = review_plan.Plan(git, review, groups, args.card_dir)
     planned = plan.on_card or "plan" in review or bool(plan.old)
-    body, perfect = report(tip, files, review, groups, lines, signals)
+    body, perfect = report(tip, files, review, groups, lines, signals, args.since_base)
     if planned:
         body += plan.verify(review, files, text)
     body, perfect, missing = card_repositories.combine(git, args.report, body, perfect)

@@ -24,7 +24,7 @@ spec:
       when: Include the blocking question and all known findings for the decision.
       to: review-change-decision
     - outcome: CHANGES
-      when: A defect or missing required proof needs correction, or the repository Code Health score is below 10/10.
+      when: A defect or missing required proof needs correction, or Code Health found a problem that stops this change.
       to: review-change-decision
     - outcome: BROADEN
       when: The change has elevated or uncertain impact, or needs another specialist.
@@ -50,7 +50,7 @@ spec:
   routes:
     - outcome: CHANGES
       measurement: { result: failed, rework: true }
-      when: A defect or missing required proof needs correction, or the repository Code Health score is below 10/10.
+      when: A defect or missing required proof needs correction, or Code Health found a problem that stops this change.
       to: build
     - outcome: BROADEN
       measurement: { result: neutral }
