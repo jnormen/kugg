@@ -52,8 +52,12 @@ internal static partial class RunnerLog
     [LoggerMessage(EventId = 10, Level = LogLevel.Debug, Message = "Could not read the Git owner in {Checkout}: {Reason}")]
     public static partial void OwnerLookupFailed(this ILogger logger, string checkout, string reason);
 
-    [LoggerMessage(EventId = 12, Level = LogLevel.Information, Message = "{Card}: cleanup of {Branch} completed. {Local} {Remote}")]
-    public static partial void CleanupCompleted(this ILogger logger, string card, string branch, string? local, string? remote);
+    [LoggerMessage(EventId = 12, Level = LogLevel.Information, Message = "{Card}: cleanup of {Branch} completed.{Result}")]
+    private static partial void CleanupDone(ILogger logger, string card, string branch, string result);
+
+    /// <summary>Either result is null when there was nothing to remove.</summary>
+    public static void CleanupCompleted(this ILogger logger, string card, string branch, string? local, string? remote) =>
+        CleanupDone(logger, card, branch, string.Concat(new[] { local?.TrimEnd('.'), remote }.Where(part => part != null).Select((part, index) => (index == 0 ? " " : ". ") + part)));
 
     [LoggerMessage(EventId = 22, Level = LogLevel.Information, Message = "{Card}: unpushed work on {Branch} was left in {Folder}")]
     public static partial void OldWorkKept(this ILogger logger, string card, string branch, string folder);

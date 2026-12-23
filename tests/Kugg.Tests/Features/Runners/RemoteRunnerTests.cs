@@ -897,7 +897,7 @@ public sealed partial class RemoteRunnerTests
                      "guidelines/dotnet/SKILL.md", "guidelines/csharp-15/SKILL.md", "workflow/test-checks/results.py",
                      "workflow/test-checks/revision.py",
                      "workflow/pr-feedback/review_snapshot.py", "workflow/pr-approve/evidence.py", "review/code-health/measure.py",
-                     "review/repository-health/score.py", "review/repository-health/review_plan.py", "review/repository-health/health_signals.py",
+                     "review/repository-health/score.py", "review/repository-health/card_repositories.py", "review/repository-health/review_plan.py", "review/repository-health/health_signals.py",
                      "review/repository-health/cohesion.py", "review/repository-health/checks.md",
                      "review/repository-health/requirements.txt" })
         {

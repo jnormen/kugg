@@ -10,6 +10,7 @@ import sys
 
 # Isolated Python omits the packaged script directory. Never import from the target checkout.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import card_repositories
 import health_signals
 import review_plan
 
@@ -249,12 +250,16 @@ def write_report(args, review, files, groups, lines, signals):
     body, perfect = report(tip, files, review, groups, lines, signals)
     if planned:
         body += plan.verify(review, files, text)
+    body, perfect, missing = card_repositories.combine(git, args.report, body, perfect)
     ensure_head(tip)
     args.report.write_text(body, encoding="utf-8")
     ensure_head(tip)
     if planned:
         plan.publish()
         ensure_head(tip)
+    if missing:
+        print("Saved. The job has no outcome until these repositories are reviewed too:\n" + "\n".join(missing))
+        return
     Path(str(args.report) + ".outcome").write_text(args.perfect if perfect else args.below, encoding="utf-8")
 
 

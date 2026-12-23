@@ -285,6 +285,92 @@ class RepositoryHealth(unittest.TestCase):
                 self.score(valid=False)
 
 
+class SeveralRepositories(unittest.TestCase):
+    """A job that changed several repositories gets one outcome that covers all of them."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.card = self.root / "card"
+        self.card.mkdir()
+        self.report, self.outcome = self.card / "health.md", self.card / "health.md.outcome"
+        self.items = [self.repository(name) for name in ("api", "web", "docs")]
+        self.change("api")
+        self.change("web")
+
+    def git(self, name, *args):
+        return subprocess.check_output(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                        "-c", "commit.gpgSign=false", *args], cwd=self.root / name).decode().strip()
+
+    def repository(self, name):
+        (self.root / name).mkdir()
+        self.git(name, "init", "-q", "-b", "main")
+        self.change(name)
+        self.git(name, "switch", "-q", "-c", "workspace/job")
+        return dict(repository="example.test/" + name, worktree=str(self.root / name), base="main", branch="workspace/job")
+
+    def change(self, name):
+        with (self.root / name / "run.py").open("a") as source:
+            source.write("run()\n")
+        self.git(name, "add", ".")
+        self.git(name, "commit", "-qm", "Change")
+
+    def run_score(self, name, review, *args):
+        return subprocess.run([sys.executable, "-I", "-B", SCRIPT, "--card-dir", self.card, *args], cwd=self.root / name,
+                              env=dict(os.environ, KUGG_REPOSITORIES=json.dumps(self.items)),
+                              input=json.dumps(review).encode(), capture_output=True)
+
+    def score(self, name, findings=(), resolutions=None):
+        review = dict(commit=self.git(name, "rev-parse", "HEAD"), production="1", tests="", other="",
+                      summary=f"Read {name}.", evidence="Read the file.", findings=list(findings), complexity="One call.",
+                      cohesion="One operation.", resolutions=resolutions or {},
+                      checks=[dict(file=1, line=1, anchor="run", challenge="Can a call be skipped?", evidence=f"{name} calls run.")])
+        planned = self.run_score(name, review, "--plan")
+        self.assertEqual(planned.returncode, 0, planned.stderr)
+        plan = json.loads(planned.stdout)
+        result = self.run_score(name, dict(review, plan=plan["plan"]), "--report", self.report, "--perfect", "PASS", "--below", "CHANGES")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return plan, result.stdout.decode()
+
+    def risk(self):
+        return dict(file=1, line=1, kind="lost error", severity="minor", impact="Hidden.", fix="Raise.", verify="Fail it.")
+
+    def test_no_outcome_until_every_changed_repository_is_reviewed(self):
+        _, said = self.score("api")
+        self.assertFalse(self.outcome.exists())
+        self.assertIn("example.test/web", said)
+        self.assertNotIn("example.test/docs", said)
+        self.score("web")
+        self.assertEqual(self.outcome.read_text(), "PASS")
+        report = self.report.read_text(encoding="utf-8")
+        for name in ("api", "web"):
+            self.assertIn("Read " + name, report)
+            self.assertIn("Reviewed commit: " + self.git(name, "rev-parse", "HEAD"), report)
+
+    def test_a_finding_in_either_repository_decides(self):
+        self.score("api", [self.risk()])
+        self.score("web")
+        self.assertEqual(self.outcome.read_text(), "CHANGES")
+
+    def test_a_review_of_an_earlier_commit_does_not_count(self):
+        self.score("api")
+        self.change("api")
+        _, said = self.score("web")
+        self.assertFalse(self.outcome.exists())
+        self.assertIn("example.test/api", said)
+        self.score("api")
+        self.assertEqual(self.outcome.read_text(), "PASS")
+
+    def test_each_repository_keeps_its_own_open_findings(self):
+        self.score("api", [self.risk()])
+        plan, _ = self.score("web")
+        self.assertFalse(plan["prior"])
+        plan, _ = self.score("api", resolutions={"1": "The error is raised in run.py:1."})
+        self.assertEqual(plan["prior"]["1"]["kind"], "lost error")
+        self.assertEqual(self.outcome.read_text(), "PASS")
+
+
 if __name__ == "__main__":
     # Run every Git command, including those in helpers, against the disposable checkout.
     for key in list(os.environ):

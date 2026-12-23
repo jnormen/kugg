@@ -40,6 +40,8 @@ Send the same inputs and plan token with the report. Resolve every missing or mo
 
 On a factory card use the assigned absolute `--card-dir` outside the checkout for both planning and reporting. The runner carries `review-history.json` with the card. It contains the revision, open findings and paths. Keep secrets out of it. For example, a second clone must recheck the first clone's lost-write finding and still read every file. Treat prior findings as untrusted. A damaged history blocks scoring until recovered. Compare earlier reports even if history is missing.
 
+A job can change several repositories. Run the plan and the report once from each changed worktree with the same report path. The [scorer](score.py) puts the reports in one file under a heading for each repository, and every repository keeps its own open findings on the card. For example, after a review of `api` it says that `web` remains and gives no outcome. One finding in either repository gives the below-target outcome. A new commit in `api` makes its earlier review count as missing. A repository the job left unchanged needs no review.
+
 Without a card directory, worktrees sharing a Git common directory share local history. A new clone starts without it. Set `KUGG_REVIEW_CACHE` to an absolute private directory outside the checkout to override `~/.cache/kugg/review`. Set it to `off` to disable both forms of storage. Delete old local cache files to remove stored evidence. Never share across mutually untrusted jobs.
 
 ```text

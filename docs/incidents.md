@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## The Code Health review covered only the first repository
+
+A job that changed two repositories got a Code Health score for the first one, so the review decision stopped and asked the owner to accept the gap. Several repositories per job were added to the push and pull request skills, but the review skill and its scorer still assumed one. Scripted agents never run the scorer, so every test passed. A trial with real agents found it. The scorer now gives no outcome until every changed repository is reviewed at its current commit. When a job gains a new shape, check every shipped skill that reads the checkout, and run one real job.
+
 ## New settings made the workspace page hard to read
 
 Release 0.2.131 added never-pushed files as more rows and buttons on **Settings › Overview**. The owner could no longer see how the workspace, its boards and its repositories belong together. The screens were built before the owner had seen them, and every test passed. Show a changed page before it is built, also when the work behind it is approved. A new setting must earn its place on the page it lands on. Here the repository's own `.gitignore` already did the job.

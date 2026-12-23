@@ -1,0 +1,2 @@
+[fixed] The Code Health review covers every repository a job changed. Before, it scored only the first one and the job stopped with a question.
+[fixed] The runner log no longer says "(null)" after it cleans up a job.

@@ -7,6 +7,8 @@ from pathlib import Path
 import sys
 import tempfile
 
+import card_repositories
+
 
 def digest(value):
     return sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -21,7 +23,7 @@ def tools():
             versions[name] = version(name)
         except PackageNotFoundError:
             versions[name] = None
-    for name in ("score.py", "health_signals.py", "cohesion.py", "review_plan.py", "checks.md", "SKILL.md"):
+    for name in ("score.py", "health_signals.py", "cohesion.py", "review_plan.py", "card_repositories.py", "checks.md", "SKILL.md"):
         versions[name] = sha256((folder / name).read_bytes()).hexdigest()
     return versions
 
@@ -32,7 +34,7 @@ def cache_file(git, card_dir):
         return None
     checkout = Path(git("rev-parse", "--show-toplevel").decode().strip()).resolve()
     if card_dir is not None:
-        path = card_dir / "review-history.json"
+        path = card_dir / card_repositories.history_name(git)
         if (not card_dir.is_absolute() or not card_dir.is_dir() or path.is_symlink()
                 or path.resolve().is_relative_to(checkout)):
             raise ValueError("Use the existing absolute card directory outside the checkout")
