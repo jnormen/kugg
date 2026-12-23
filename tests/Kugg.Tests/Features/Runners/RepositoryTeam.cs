@@ -23,7 +23,8 @@ internal sealed class RepositoryTeam : IAsyncDisposable
     public static async Task<RepositoryTeam> StartAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        var address = $"example.test/team/{Guid.NewGuid():N}";
+        // A repository name may start with digits, which has broken text replacement before.
+        var address = $"example.test/team/20260101000-{Guid.NewGuid():N}";
         var sample = await SampleRepository.CreateAsync("code", $"https://{address}", ("build", "check"), ("check", "share"), ("share", "done"));
         Assert.True((await Git.RunAsync(sample.Root, "clone --bare repo shared.git", token)).Succeeded);
         await RedirectAsync(sample.Root, sample.Repo, address);

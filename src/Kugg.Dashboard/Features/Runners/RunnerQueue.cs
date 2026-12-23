@@ -68,8 +68,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         // Only a committed card can narrow a repository reservation.
         public void ObserveBase(Card saved)
         {
-            if (Target is { Branch: "" } target && !string.IsNullOrEmpty(saved.Base))
-                Target = target with { Branch = saved.Base };
+            Target = Target?.Narrow(TargetOf(saved));
         }
         public AgentDispatch? Agent { get; set; }
         public string Id { get; init; } = Guid.NewGuid().ToString("N");
@@ -170,7 +169,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
             return Results(delivery);
         }
         if (!waiting.ApplyingFiles)
-            waiting.MatchHint = await RememberAsync(waiting, waiting.LeaseId != null ? null : $"Step '{work.Step.Name}' waits for a runner: " + RunnerMatching.WhichRunner(work.Job, work.UsesRepository));
+            waiting.MatchHint = await RememberAsync(waiting, waiting.LeaseId != null ? null : $"Step '{work.Step.Name}' waits for a runner: " + WhichRunner(work, work.Job));
         lock (_gate)
         {
             _recoveringTargets.Remove(waiting.Id);
@@ -410,14 +409,21 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         }
     }
 
+    private string WhichRunner(StepWork work, Card job)
+    {
+        List<RunnerCall> online;
+        lock (_gate) online = _presence.Snapshot(_clock.GetUtcNow()).OnlineCalls.FindAll(call => call.Allows(work.Store.WorkspaceId));
+        return RunnerMatching.WhichRunner(job, work.UsesRepository) + (work.UsesRepository && RunnerMatching.NeedsUpdate(online, job) is { } old
+            ? $". Update Kugg on {old}: its version cannot check the files this workspace never pushes" : "");
+    }
+
     private QueuedStepInfo BuildQueuedStepInfo(Waiting waiting, Card job, DateTimeOffset now, List<RunnerCall> onlineCalls)
     {
-        var usesRepo = waiting.Work.UsesRepository;
         var leased = waiting.HasLease(now);
         var matching = onlineCalls.Count(call => CanRunAssignment(call, waiting, job));
         var reason = waiting.ApplyingFiles ? "Finishing a saved delivery. Check server storage, permissions and locked files if this persists."
             : !leased && TargetBusy(waiting, now) ? "Waiting for another step on this repository and target branch"
-            : RunnerMatching.WhichRunner(job, usesRepo);
+            : WhichRunner(waiting.Work, job);
         return new(
             waiting.Id, job.Progress.Board, job.Id, waiting.Work.Step.Id, waiting.Work.Step.Name,
             leased, waiting.Attempt, reason, waiting.Offered,

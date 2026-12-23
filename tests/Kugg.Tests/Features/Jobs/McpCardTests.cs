@@ -782,7 +782,7 @@ public sealed class McpCardTests : IDisposable
             ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Use available tool", ["startedBy"] = "Test", ["cli"] = tool
         });
         var id = created.GetProperty("card").GetString()!;
-        var poll = new RunnerCall(Clis: ["fourth-tool"], Owners: ["Test"], Repositories: [Repo], CanPublish: true);
+        var poll = new RunnerCall(Clis: ["fourth-tool"], Owners: ["Test"], Repositories: [Repo], CanPublish: true) { ChecksNeverPush = true };
         if (tool != null)
             Assert.Null(await dashboard.Server.Queue.TakeAsync(poll with { Clis = ["other"] }, TimeSpan.Zero, token));
         var grant = await dashboard.Server.Queue.TakeAsync(poll, TimeSpan.FromSeconds(2), token);

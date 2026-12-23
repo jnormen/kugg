@@ -23,14 +23,14 @@ internal sealed record CheckoutState(string? BaseBranch, string? DefaultBranch, 
     private static readonly TimeSpan Network = TimeSpan.FromSeconds(20);
     private static readonly Regex Credentials = new(@"//[^/@\s]+@", RegexOptions.NonBacktracking);
 
-    internal static async Task<CheckoutState> ReadAsync(string root, CancellationToken token)
+    internal static async Task<CheckoutState> ReadAsync(string root, CancellationToken token, IReadOnlyList<NeverPush>? never = null)
     {
         var git = new GitCli(new ProcessRunner()) { NetworkTimeout = Network };
         var branch = await git.CurrentBranchAsync(root, token);
         var hasOrigin = (await git.RunAsync(root, "remote get-url origin", token)).Succeeded;
         var (start, main) = hasOrigin ? await StartAsync(git, root, branch, token) : (branch, null);
         var problem = hasOrigin ? await PushProblemAsync(git, root, token) : null;
-        return new(start, main, await OwnWorkAsync(git, root, hasOrigin, token), problem);
+        return new(start, main, await OwnWorkAsync(git, root, hasOrigin, never, token), problem);
     }
 
     // A branch that origin removed after its merge is still remembered here, so origin is asked first.
@@ -59,12 +59,11 @@ internal sealed record CheckoutState(string? BaseBranch, string? DefaultBranch, 
             : push.Combined.Split('\n').Select(line => Credentials.Replace(line.Trim(), "//")).FirstOrDefault(line => line.Length > 0) ?? "Git refused the push.";
     }
 
-    private static async Task<OwnWork?> OwnWorkAsync(GitCli git, string root, bool hasOrigin, CancellationToken token)
+    private static async Task<OwnWork?> OwnWorkAsync(GitCli git, string root, bool hasOrigin, IReadOnlyList<NeverPush>? lists, CancellationToken token)
     {
         var tracked = await git.RunAsync(root, "diff --name-only -z HEAD", token);
         var added = await git.RunAsync(root, "ls-files --others --exclude-standard -z", token);
-        var never = new NeverPush(NeverPush.Defaults);
-        var files = Paths(tracked).Concat(Paths(added)).Distinct(StringComparer.Ordinal).ToLookup(never.Matches);
+        var files = Paths(tracked).Concat(Paths(added)).Distinct(StringComparer.Ordinal).ToLookup(path => Stops(lists, path));
         var commits = hasOrigin ? await git.RunAsync(root, "rev-list --count HEAD --not --remotes=origin", token) : null;
         var unpushed = commits is { Succeeded: true } && int.TryParse(commits.Output, out var count) ? count : 0;
         return files.Count == 0 && unpushed == 0 ? null : new([.. files[false]], unpushed, [.. files[true]]);
@@ -72,11 +71,11 @@ internal sealed record CheckoutState(string? BaseBranch, string? DefaultBranch, 
 
     /// <summary>Write everything the folder has beyond the job's start as one patch in <paramref name="folder"/>.
     /// The folder, its index and its branches stay as they are.</summary>
-    internal static async Task<string> SaveOwnWorkAsync(string root, string folder, CancellationToken token)
+    internal static async Task<string> SaveOwnWorkAsync(string root, string folder, CancellationToken token, IReadOnlyList<NeverPush>? lists = null)
     {
         var processes = new ProcessRunner();
         var git = new GitCli(processes) { NetworkTimeout = Network };
-        var state = await ReadAsync(root, token);
+        var state = await ReadAsync(root, token, lists);
         if (state.OwnWork == null) throw new InvalidOperationException("This folder has no work of its own to take along.");
         if ((await RequireAsync(git.RunAsync(root, "ls-files --unmerged", token))).Length > 0)
             throw new InvalidOperationException("This folder has an unfinished merge. Finish it, then try again.");
@@ -96,8 +95,7 @@ internal sealed record CheckoutState(string? BaseBranch, string? DefaultBranch, 
         {
             await RequireAsync(Aside("read-tree HEAD"));
             await RequireAsync(Aside("add --all"));
-            var never = new NeverPush(NeverPush.Defaults);
-            var skipped = Paths(await Aside($"diff --cached --name-only --no-renames -z {from}")).Where(never.Matches)
+            var skipped = Paths(await Aside($"diff --cached --name-only --no-renames -z {from}")).Where(path => Stops(lists, path))
                 .Select(path => $" \":(exclude,top,literal){path}\"");
             Task<string> Diff(string options) => RequireAsync(Aside(
                 $"{options}diff --cached --binary --full-index --no-renames --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ \"--output={patch}\" {from} -- \":(top)\"{string.Concat(skipped)}"));
@@ -117,6 +115,10 @@ internal sealed record CheckoutState(string? BaseBranch, string? DefaultBranch, 
         if (new FileInfo(patch).Length == 0) throw new InvalidOperationException("There is nothing to take along. Only files that Kugg never sends have changed.");
         return patch;
     }
+
+    // Without a server to ask, the list a new workspace starts with counts.
+    private static readonly NeverPush[] Standard = [new(NeverPush.Defaults)];
+    private static bool Stops(IReadOnlyList<NeverPush>? lists, string path) => (lists ?? Standard).Any(list => list.Matches(path));
 
     private static IEnumerable<string> Paths(ProcessResult result) =>
         result.Succeeded ? result.Output.Split('\0').Select(path => path.Trim('\r', '\n')).Where(path => path.Length > 0) : [];

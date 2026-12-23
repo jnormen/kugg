@@ -14,12 +14,26 @@ public sealed class RunnerMatchingTests
     [InlineData(false, "github.com/team/api,github.com/team/web", false)]
     public void MayTake_NeedsEveryRepositoryOfTheCard(bool supported, string repositories, bool expected)
     {
-        RunnerCall sut = new(Clis: ["claude"], Repositories: repositories.Split(','), CanPublish: true) { AcceptOtherRepositories = supported };
+        RunnerCall sut = new(Clis: ["claude"], Repositories: repositories.Split(','), CanPublish: true) { AcceptOtherRepositories = supported, ChecksNeverPush = true };
         var job = Job("github.com/team/api");
         job.OtherRepositories = [new("github.com/team/web")];
 
         Assert.Equal(expected, RunnerMatching.MayTake(sut, job));
         Assert.True(RunnerMatching.MayTake(sut, job, usesRepository: false));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MayTake_LeavesPushesToARunnerThatChecksTheNeverPushList(bool checks)
+    {
+        const string repo = "github.com/team/api";
+        RunnerCall sut = new(Clis: ["claude"], Repositories: [repo], CanPublish: true, Home: "studio:/home/me/.kugg") { ChecksNeverPush = checks };
+
+        Assert.Equal(checks, RunnerMatching.MayTake(sut, Job(repo)));
+        Assert.True(RunnerMatching.MayTake(sut, Job(repo), usesRepository: false));
+        Assert.Equal(checks ? null : RunnerQueue.Target(sut).Name, RunnerMatching.NeedsUpdate([sut], Job(repo)));
+        Assert.Null(RunnerMatching.NeedsUpdate([sut, sut with { ChecksNeverPush = true }], Job(repo)));
     }
 
     [Theory]

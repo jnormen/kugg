@@ -232,7 +232,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         var owners = Team ? null : await OwnersAsync(repositories.Values, token);
         var cleanup = CleanupCall(repositories, owners);
         var call = cleanup with { ProtocolVersion = RunnerLimits.ProtocolVersion,
-            CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, AcceptClone = Clones != null, AcceptOtherRepositories = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps ?? 0,
+            CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, AcceptClone = Clones != null, AcceptOtherRepositories = true, ChecksNeverPush = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps ?? 0,
             Measurements = clis.Distinct().Select(id => (id, support: Measurements(id)))
                 .Where(m => m.support != null).ToDictionary(m => m.id, m => m.support!),
             Harnesses = reports,
@@ -364,7 +364,12 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         {
             var tree = await git.FindWorktreeForBranchAsync(checkout, name, token);
             if (cleanup.ThrowAway) await git.ThrowAwayAsync(checkout, tree, name, token);
-            else if (await git.OnlyHereAsync(checkout, tree, name, cleanup.PushedHead, token) is { } work) left.Add(tree == null ? $"{work} on branch {name}" : $"{work} in {tree}");
+            else if (await git.OnlyHereAsync(checkout, tree, name, cleanup.PushedHead, token) is { } work)
+            {
+                // Everyone on the board can read this. The folder is for this computer's own log.
+                left.Add($"{work} on branch {name}");
+                if (tree != null) log.OldWorkKept(cleanup.CardId, name, tree);
+            }
             else log.CleanupCompleted(cleanup.CardId, name, await git.ReleaseAsync(checkout, tree, name, cleanup.Base, token), null);
         }
         return left.Count == 0 ? null : string.Join(". ", left);
@@ -615,8 +620,9 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             var (results, local) = await RunWithRecoveryAsync(placed, job, start, allowUnfinishedWork, async () =>
             {
                 var done = await runner.RunTakenStepAsync(assignment.Board, definition, job, step, token);
-                // What a sharing member committed belongs to what it shared.
-                if (!assignment.PushesLater || step.Agents.Any(member => member.Pushes)) await push!(token);
+                // What a sharing member committed belongs to what it shared, and a branch others already have is kept current.
+                if (!assignment.PushesLater || step.Agents.Any(member => member.Pushes) || job.PublishedHead != null ||
+                    job.OtherRepositories?.Any(other => other.PublishedHead != null) == true) await push!(token);
                 heads = await HandOffOthersAsync(others, job, token);
                 return (done, await branch.HandoffAsync(store.Root, job, start!, token));
             }, token);

@@ -124,6 +124,36 @@ public sealed class RunnerLocalWorkTests
     }
 
     [Fact]
+    public async Task APushedBranchIsKeptCurrent_When_ALaterStepAddsCommits()
+    {
+        // Arrange: a step after the push brings the branch up to date. No step after it asks for a push.
+        var token = TestContext.Current.CancellationToken;
+        await using var team = await RepositoryTeam.StartAsync();
+        var board = Workspaces.BoardFolder(team.Sample.Workspace, SampleRepository.Key);
+        File.WriteAllText(Path.Combine(board, "steps", "build.yaml"),
+            "id: build\nname: build\nagents:\n  - id: code\n    instructions: ./instructions/work.md\nroutes:\n  - outcome: completed\n    to: share\n");
+        File.WriteAllText(Path.Combine(board, "steps", "share.yaml"),
+            "id: share\nname: share\nagents:\n  - id: code\n    skill: share\nroutes:\n  - outcome: completed\n    to: check\n");
+        File.WriteAllText(Path.Combine(board, "steps", "check.yaml"),
+            "id: check\nname: check\nagents:\n  - id: code\n    instructions: ./instructions/work.md\nroutes:\n  - outcome: completed\n    to: done\n");
+        var sut = await team.ComputerAsync("one", new RecordingAgent(async (run, ct) =>
+        {
+            var visit = Path.GetFileName(run.Environment!["KUGG_VISIT_DIR"]);
+            if (visit is "visit-1" or "visit-3") await CommitAsync(run.WorkingDirectory, visit + ".txt", ct);
+            return "completed";
+        }));
+        var id = await team.Sample.CreateCardAsync(team.Dashboard, team.Address);
+
+        // Act
+        for (var step = 0; step < 3; step++) Assert.True(await sut.RunOnceAsync(5, token));
+        var ended = await team.Sample.CardWhenAsync(id, card => card.Ended != null);
+
+        // Assert
+        Assert.Null(ended.LocalWork);
+        Assert.Equal("visit-1.txt\nvisit-3.txt", (await Git.RunAsync(team.Origin, $"ls-tree --name-only {ended.Branch}", token)).Output.Trim());
+    }
+
+    [Fact]
     public async Task AReadOnlyStepLeavesNothingInAnyRepository()
     {
         // Arrange: the checking step may only read, and writes a file in the second repository anyway.
@@ -271,6 +301,8 @@ public sealed class RunnerLocalWorkTests
         var old = Assert.Single(asksJohan.OldWork!);
         Assert.Equal("Johan", old.Owner);
         Assert.Contains("1 commit", old.Detail);
+        Assert.Contains(asksJohan.Branch, old.Detail);
+        Assert.DoesNotContain(worktree, old.Detail + string.Concat(asksJohan.Events.Select(entry => entry.Text)));
         Assert.False(Directory.Exists(worktree));
         Assert.DoesNotContain("workspace/", (await Git.RunAsync(Path.Combine(team.Sample.Root, "one"), "branch --list", token)).Output);
         Assert.Null((await team.Sample.CardWhenAsync(id, _ => true)).OldWork);

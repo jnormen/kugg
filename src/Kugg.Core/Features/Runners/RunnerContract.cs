@@ -158,6 +158,9 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
     // This runner can work in several repositories for one card.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool AcceptOtherRepositories { get; init; }
+    // This runner checks every commit against the workspace's never push list before it pushes.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ChecksNeverPush { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool Discarded { get; init; }
 

@@ -61,13 +61,28 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
     // still be read in the history. A file the base branch already has is shared, as with an ignore file.
     private async Task CheckNeverPushedAsync(string repo, Card card, string head, CancellationToken token)
     {
+        var stopped = await NeverPushedAsync(repo, card, head, token);
+        if (stopped.Count > 0)
+            throw new InvalidOperationException($"Nothing was pushed. The job's commits contain {string.Join(", ", stopped.Take(5))}{(stopped.Count > 5 ? $" and {stopped.Count - 5} more" : "")}, " +
+                "which this workspace never pushes. Remove the files from the commits, not only from the latest version. The list is in the workspace's repository settings.");
+    }
+
+    // Somebody may add a file to the list after its commit was accepted. Taking it out rewrites that commit,
+    // which is safe while no other computer has it. Any other rewrite of accepted work is refused.
+    private async Task<bool> RemovesStoppedFilesAsync(string repo, Card card, string accepted, string head, CancellationToken token)
+    {
+        if (card.LocalWork?.Head != accepted || (await NeverPushedAsync(repo, card, accepted, token)).Count == 0) return false;
+        var origin = card.PublishedHead ?? await RunAsync(repo, $"merge-base {accepted} refs/remotes/origin/{card.Base}", token);
+        return (await git.RunAsync(repo, $"merge-base --is-ancestor {origin} {head}", token)).Succeeded;
+    }
+
+    private async Task<List<string>> NeverPushedAsync(string repo, Card card, string head, CancellationToken token)
+    {
         var listed = await RunAsync(repo, $"log -c --format= --name-only --diff-filter=d -z {head} --not --remotes=origin", token);
         List<string> stopped = [];
         foreach (var path in listed.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(name => name.Trim('\n')).Distinct().Where(_neverPush.Matches))
             if (!(await git.RunAsync(repo, $"cat-file -e \"refs/remotes/origin/{card.Base}:{path}\"", token)).Succeeded) stopped.Add(path);
-        if (stopped.Count > 0)
-            throw new InvalidOperationException($"Nothing was pushed. The job's commits contain {string.Join(", ", stopped.Take(5))}{(stopped.Count > 5 ? $" and {stopped.Count - 5} more" : "")}, " +
-                "which this workspace never pushes. Remove the files from the commits, not only from the latest version. The list is in the workspace's repository settings.");
+        return stopped;
     }
 
     private async Task ValidateBranchesAsync(string repo, Card card, CancellationToken token)
@@ -103,8 +118,18 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         if (card.PublishedHead != null)
             await FetchBranchAsync(repo, card.Base, token);
         var source = card.PublishedHead == null ? card.Base : branch;
-        await FetchBranchAsync(repo, source, token);
-        var start = await RunAsync(repo, $"rev-parse refs/remotes/origin/{source}", token);
+        string start;
+        try
+        {
+            await FetchBranchAsync(repo, source, token);
+            start = await RunAsync(repo, $"rev-parse refs/remotes/origin/{source}", token);
+        }
+        // A server can remove a branch when it is merged. The base branch then has all of it.
+        catch (IOException) when (card.PublishedHead != null)
+        {
+            if (!await WasDeliveredAsync(repo, card, token)) throw;
+            start = card.PublishedHead;
+        }
         if (card.PublishedHead != null && start != card.PublishedHead) throw Changed(branch);
         // A fresh clone can fetch a newer main while the first computer is offline.
         // Recreate the saved base only when the remote still proves its ancestry.
@@ -119,6 +144,10 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         return await ResolveWorktreeBaseAsync(tree, card, start, allowUnfinishedWork, token);
     }
 
+    private async Task<bool> WasDeliveredAsync(string repo, Card card, CancellationToken token) =>
+        (await RunAsync(repo, $"ls-remote --refs origin refs/heads/{card.Branch}", token)).Length == 0 &&
+        (await git.RunAsync(repo, $"merge-base --is-ancestor {card.PublishedHead} refs/remotes/origin/{card.Base}", token)).Succeeded;
+
     // The branch on origin says nothing about these commits. The checkout that made them does.
     private async Task<string> AttachLocalAsync(string repo, Card card, string head, bool allowUnfinishedWork, bool discard, CancellationToken token)
     {
@@ -126,6 +155,9 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
             throw new IOException($"This computer no longer has the job's unpushed commit {head}. Take over the job and start over.");
         await FetchBranchAsync(repo, card.Base, token);
         var tree = await AttachWorktreeAsync(repo, card, head, discard, token);
+        var current = await RunAsync(tree, "rev-parse HEAD", token);
+        if (current != head && !(await git.RunAsync(repo, $"merge-base --is-ancestor {head} {current}", token)).Succeeded &&
+            await RemovesStoppedFilesAsync(repo, card, head, current, token)) head = current;
         return await ResolveWorktreeBaseAsync(tree, card, head, allowUnfinishedWork, token);
     }
 
@@ -205,7 +237,9 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         if (head == card.PublishedHead) return head;
         // A step that added no commits before anything was published must not create a remote branch.
         if (card.PublishedHead == null && card.LocalWork?.Head == null && head == start) return null;
-        await RunAsync(tree, $"merge-base --is-ancestor {start} {head}", token);
+        if (!(await git.RunAsync(tree, $"merge-base --is-ancestor {start} {head}", token)).Succeeded &&
+            !await RemovesStoppedFilesAsync(repo, card, start, head, token))
+            throw new IOException("The commits no longer contain the work the job had already accepted. Restore it before resuming.");
         await CheckNeverPushedAsync(repo, card, head, token);
         return head;
     }
@@ -219,7 +253,8 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         var tip = (await RunAsync(repo, $"ls-remote --refs origin {target}", token)).Split('\t')[0];
         // An earlier push may have reached origin without the server hearing of it.
         if (tip == head) return head;
-        if (tip != (card.PublishedHead ?? "") && !(await git.RunAsync(repo, $"merge-base --is-ancestor {tip} {head}", token)).Succeeded)
+        if (tip != (card.PublishedHead ?? "") && !(tip.Length == 0 ? await WasDeliveredAsync(repo, card, token)
+                : (await git.RunAsync(repo, $"merge-base --is-ancestor {tip} {head}", token)).Succeeded))
             throw Changed(card.Branch);
         if (authorize != null) await authorize(token);
         await RunAsync(repo, $"push --force-with-lease={target}:{tip} origin {head}:{target}", token);

@@ -33,6 +33,10 @@ public sealed class UnpushedWorkTests(BrowserFixture browser)
         await Expect(sut).ToBeInViewportAsync(new() { Ratio = 1 });
         await BrowserLayout.CheckAsync(page, "job with unpushed work");
         await NeverPushTests.ShotAsync(page, $"unpushed-work-{width}");
+        await page.Locator("[data-delete-card]").ClickAsync();
+        var archive = page.GetByRole(AriaRole.Alertdialog);
+        await Expect(archive).ToContainTextAsync("Work that is not pushed stays on studio.");
+        await archive.GetByText("Cancel", new() { Exact = true }).ClickAsync();
 
         // Arrange: a colleague finished it from the start.
         Change(workspace, card, job =>

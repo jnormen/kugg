@@ -29,6 +29,12 @@ internal static class RunnerMatching
             + (usesRepository && job is { LocalWork: not null, WorkPlace: { } place } ? $". The job's work is not pushed yet and is on {place.RunnerName}" : "");
     }
 
+    /// <summary>A computer that is only turned away because its Kugg cannot check the never push list.</summary>
+    internal static string? NeedsUpdate(IReadOnlyList<RunnerCall> online, Card job) =>
+        online.Any(runner => MayTake(runner, job)) ? null
+        : online.FirstOrDefault(runner => !runner.ChecksNeverPush && !MayTake(runner, job) && MayTake(runner with { ChecksNeverPush = true }, job)) is { } old
+            ? RunnerQueue.Target(old).Name : null;
+
     internal static bool IsValidCommitId(string head) =>
         head.Length is Sha1HexLength or Sha256HexLength && head.All(char.IsAsciiHexDigit);
 
@@ -53,6 +59,7 @@ internal static class RunnerMatching
             (job.Tool == null || string.Equals(tool, job.Tool, StringComparison.OrdinalIgnoreCase)));
 
     private static bool HasMatchingRepository(RunnerCall runner, Card job) =>
+        (runner.ChecksNeverPush || !runner.CanPublish) &&
         (job.CleanStartHead == null || (runner.AcceptCleanStart && runner.CanPublish && runner.Repositories != null)) &&
         (!job.DiscardUnfinishedWork || runner.AcceptDiscard) &&
         (job.OtherRepositories is not { Count: > 0 } || runner.AcceptOtherRepositories && runner.CanPublish) &&

@@ -126,4 +126,75 @@ public sealed class RunnerBranchTests
 
         Assert.NotNull(await sut.StageAsync(sample.Repo, card, start, "one", token));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Handoff_AcceptsRewrittenCommits_When_TheListNowStopsAFileInThem(bool stopped)
+    {
+        // Arrange: the job's accepted commit has a file that somebody then adds to the list.
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var card = await PublishedSampleAsync(sample);
+        var before = new RunnerBranch(Git, neverPush: new([]));
+        var start = Assert.IsType<string>(await before.PrepareAsync(sample.Repo, card, token));
+        File.WriteAllText(Path.Combine(card.Worktree!, "local.json"), "{}");
+        File.WriteAllText(Path.Combine(card.Worktree!, "app.txt"), "work");
+        await RunAsync(card.Worktree!, "add -A");
+        await RunAsync(card.Worktree!, "commit -m work");
+        card.LocalWork = new(await before.HandoffAsync(sample.Repo, card, start, token), "sample", "work");
+        var sut = new RunnerBranch(Git, neverPush: new(stopped ? ["local.json"] : []));
+
+        // Act: the file is taken out of the commits, as the message asks for.
+        await RunAsync(card.Worktree!, "rm --cached local.json");
+        File.Delete(Path.Combine(card.Worktree!, "local.json"));
+        await RunAsync(card.Worktree!, "commit --amend -m work");
+        var rewritten = await RunAsync(card.Worktree!, "rev-parse HEAD");
+
+        // Assert: any other rewrite of accepted work is still refused.
+        if (!stopped)
+        {
+            await Assert.ThrowsAnyAsync<Exception>(() => sut.PrepareAsync(sample.Repo, card, token));
+            await Assert.ThrowsAnyAsync<Exception>(() => sut.HandoffAsync(sample.Repo, card, card.LocalWork.Head!, token));
+            return;
+        }
+        Assert.Equal(rewritten, await sut.HandoffAsync(sample.Repo, card, card.LocalWork.Head!, token));
+        Assert.Equal(rewritten, await sut.PrepareAsync(sample.Repo, card, token));
+        Assert.Equal(rewritten, await sut.PushAsync(sample.Repo, card, rewritten, token));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Prepare_Continues_When_OriginRemovedTheBranchAfterItsMerge(bool merged)
+    {
+        // Arrange: this repository's change was delivered before another repository of the job.
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var card = await PublishedSampleAsync(sample);
+        var sut = new RunnerBranch(Git);
+        var start = Assert.IsType<string>(await sut.PrepareAsync(sample.Repo, card, token));
+        await RunAsync(card.Worktree!, "commit --allow-empty -m work");
+        card.PublishedHead = await sut.PushAsync(sample.Repo, card, start, token);
+        if (merged)
+        {
+            await RunAsync(sample.Repo, $"merge --no-ff -m merged {card.Branch}");
+            await RunAsync(sample.Repo, "push origin main");
+        }
+        await RunAsync(sample.Repo, $"push origin --delete {card.Branch}");
+
+        // Act
+        if (!merged)
+        {
+            await Assert.ThrowsAnyAsync<Exception>(() => sut.PrepareAsync(sample.Repo, card, token));
+            return;
+        }
+        var ready = await sut.PrepareAsync(sample.Repo, card, token);
+        await RunAsync(card.Worktree!, "merge --ff-only origin/main");
+        var current = await sut.PushAsync(sample.Repo, card, ready!, token);
+
+        // Assert
+        Assert.Equal(card.PublishedHead, ready);
+        Assert.StartsWith(current!, await RunAsync(sample.Repo, $"ls-remote origin refs/heads/{card.Branch}"));
+    }
 }

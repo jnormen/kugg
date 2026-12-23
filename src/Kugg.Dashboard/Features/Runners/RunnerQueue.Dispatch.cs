@@ -17,16 +17,23 @@ internal sealed partial class RunnerQueue
     // A restarted server accepts polls before all card navigators have rejoined the queue.
     private readonly Dictionary<string, (ExclusiveTarget Target, DateTimeOffset Until)> _recoveringTargets = [];
 
-    private readonly record struct ExclusiveTarget(string Repo, string Branch)
+    /// <summary>Every repository and branch the step delivers to. Sharing one of them is a conflict.</summary>
+    private sealed class ExclusiveTarget(IReadOnlyList<(string Repo, string Branch)> places)
     {
+        private readonly IReadOnlyList<(string Repo, string Branch)> _places = places;
+
         // A checkout determines an omitted base. Until it is saved, the step
         // could target any branch of this repository, in either polling order.
-        internal bool Conflicts(ExclusiveTarget? other) => other is { } target && Repo == target.Repo &&
-            (string.IsNullOrEmpty(Branch) || string.IsNullOrEmpty(target.Branch) || Branch == target.Branch);
+        internal bool Conflicts(ExclusiveTarget? other) => other != null && _places.Any(place => other._places.Any(taken => place.Repo == taken.Repo &&
+            (string.IsNullOrEmpty(place.Branch) || string.IsNullOrEmpty(taken.Branch) || place.Branch == taken.Branch)));
+
+        // Only fills in a base that was open. A known one stays reserved.
+        internal ExclusiveTarget Narrow(ExclusiveTarget? saved) => new([.. _places.Select(place => string.IsNullOrEmpty(place.Branch) &&
+            saved?._places.FirstOrDefault(known => known.Repo == place.Repo) is { Repo: not null } found ? found : place)]);
     }
 
-    private static ExclusiveTarget? TargetOf(Card job) =>
-        job.Repo is { } repo ? new(RepoAddress.Identity(repo), job.Base) : null;
+    private static ExclusiveTarget? TargetOf(Card job) => job.Repo is { } repo
+        ? new([(RepoAddress.Identity(repo), job.Base), .. (job.OtherRepositories ?? []).Select(other => (RepoAddress.Identity(other.Repo), other.Base))]) : null;
 
     private readonly Dictionary<string, TaskCompletionSource> _restoring = [];
 
@@ -57,7 +64,7 @@ internal sealed partial class RunnerQueue
             lock (_gate) _recoveringTargets[lease.Id] = (target, until.Value);
     }
 
-    private readonly HashSet<ExclusiveTarget> _routingTargets = [];
+    private readonly List<ExclusiveTarget> _routingTargets = [];
 
     private void HoldForRouting(ExclusiveTarget target, TargetTurn turn)
     {
@@ -217,14 +224,17 @@ internal sealed partial class RunnerQueue
         && !(waiting.CheckAfter > now)
         && (waiting.ApplyingFiles || waiting.LeaseId == null || waiting.Expires <= now);
 
-    private bool CanRunAssignment(RunnerCall runner, Waiting waiting, Card job)
+    private bool CanRunAssignment(RunnerCall runner, Waiting waiting, Card job) =>
+        IsEligible(runner, waiting, job) &&
+        // Cloning is for a repository no available runner has: do not download what one that can take this step already holds.
+        (!waiting.Work.UsesRepository || RunnerMatching.HasCheckout(runner, job) || !_presence.Snapshot(_clock.GetUtcNow()).OnlineCalls.Any(other =>
+            RunnerMatching.HasCheckout(other, job) && IsEligible(other, waiting, job)));
+
+    private bool IsEligible(RunnerCall runner, Waiting waiting, Card job)
     {
         var usesRepository = waiting.Work.UsesRepository;
         if (!runner.Allows(waiting.Work.Store.WorkspaceId) || !RunnerMatching.MayTake(runner, job, usesRepository)) return false;
         if (!HasPinnedHarnesses(runner, waiting.Work.Step)) return false;
-        // Cloning is for a repository no available runner has: do not download what another one already holds.
-        if (usesRepository && !RunnerMatching.HasCheckout(runner, job) && _presence.Snapshot(_clock.GetUtcNow()).OnlineCalls.Any(other =>
-                RunnerMatching.HasCheckout(other, job) && other.Allows(waiting.Work.Store.WorkspaceId) && RunnerMatching.MayTake(other, job, usesRepository))) return false;
         // A scheduled personal assignment stays pinned across lease loss. A card resume targets only its first grant.
         if (waiting.Agent?.Personal is { } personal &&
             (runner.Team || string.IsNullOrWhiteSpace(runner.Home) || Target(runner).Id != personal.Id)) return false;

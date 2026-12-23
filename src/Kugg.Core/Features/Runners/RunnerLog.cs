@@ -55,6 +55,9 @@ internal static partial class RunnerLog
     [LoggerMessage(EventId = 12, Level = LogLevel.Information, Message = "{Card}: cleanup of {Branch} completed. {Local} {Remote}")]
     public static partial void CleanupCompleted(this ILogger logger, string card, string branch, string? local, string? remote);
 
+    [LoggerMessage(EventId = 22, Level = LogLevel.Information, Message = "{Card}: unpushed work on {Branch} was left in {Folder}")]
+    public static partial void OldWorkKept(this ILogger logger, string card, string branch, string folder);
+
     [LoggerMessage(EventId = 13, Level = LogLevel.Warning, Message = "{Card}: cleanup of {Branch} failed and will be retried.")]
     public static partial void CleanupFailed(this ILogger logger, string card, string branch, Exception exception);
 

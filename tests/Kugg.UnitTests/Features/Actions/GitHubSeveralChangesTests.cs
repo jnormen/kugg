@@ -68,6 +68,31 @@ public sealed class GitHubSeveralChangesTests
     }
 
     [Fact]
+    public async Task ADeliveredRepositoryNeedsNoNewApproval_When_AnotherHadToBeVerifiedAgain()
+    {
+        // The first merge went through and the second did not, so only the second was opened and reviewed again.
+        var sut = new Host();
+        var approval = Approval.Split('\n')[1];
+
+        var result = await GitHubChange.MergeAllAsync([Api with { Delivered = true }, Web], Receipt(Web), approval, sut.CallAsync, () => Task.CompletedTask);
+
+        Assert.Equal(["acme/web"], sut.Merges);
+        Assert.Equal([Web.Repository], GitHubChange.Receipts(JsonElement.Parse(result)).Select(r => r.GetProperty("Repository").GetString()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            GitHubChange.MergeAllAsync([Api, Web], Receipt(Web), approval, new Host().CallAsync, () => Task.CompletedTask));
+    }
+
+    [Fact]
+    public void OnlyRepositoriesWithSomethingLeftAreOpenedAgain()
+    {
+        var delivered = Api with { Delivered = true };
+
+        Assert.Equal([Web], GitHubChange.Remaining([delivered, Web]));
+        Assert.Equal([Api, Web], GitHubChange.Remaining([Api, Web]));
+        Assert.Equal([delivered], GitHubChange.Remaining([delivered]));
+    }
+
+    [Fact]
     public async Task ADecisionMustApproveEveryChange()
     {
         var sut = new Host();

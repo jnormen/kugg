@@ -51,9 +51,10 @@ document.addEventListener('click', async (e) => {
     const entry = findOpen()
     if (!entry) return
     const {repo, job} = entry
+    const places = entry.unpushedWork ? [job.workPlace?.runnerName || 'one computer'] : [...new Set((job.oldWork || []).map(old => old.runnerName))]
     const archived = await confirmAction({title: 'Archive this job?', icon: 'archive', action: 'Archive job', tone: job.ended ? 'primary' : 'danger',
       html: `<p><b>#${esc(job.id.split('-')[0])} · ${esc(job.title)}</b></p><p>${job.ended ? 'It leaves the board.' : 'It stops here and leaves the board. It cannot be resumed.'}
-        You can still read everything about it under Jobs, Archived. Its files, Git branch and worktree stay on disk.</p>`,
+        You can still read everything about it under Jobs, Archived. Its files, Git branch and worktree stay on disk.</p>${places.length ? `<p>Work that is not pushed stays on ${esc(places.join(', '))}.</p>` : ''}`,
       run: async () => {
         const result = await fetch('/api/workspace/delete-card', {method: 'POST', headers: {'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},
           body: JSON.stringify({workspace: repo.id, job: job.id, name: job.id, updated: job.updated})})

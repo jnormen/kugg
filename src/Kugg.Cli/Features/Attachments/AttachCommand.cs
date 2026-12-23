@@ -33,11 +33,14 @@ public sealed class AttachCommand : AsyncCommand<AttachSettings>
         try
         {
             if (settings.Files.Length == 0 && !settings.OwnWork) throw new InvalidDataException("Name a file, or use --own-work.");
-            using var work = settings.OwnWork ? await OwnWorkPatch.CreateAsync(Environment.CurrentDirectory, token) : null;
-            var files = Read([.. settings.Files, .. work == null ? Array.Empty<string>() : [work.File]]);
+            var named = Read(settings.Files);
             using var http = ServerConnection.CreateHttpClient();
             var (client, _, _) = await ServerConnection.ConnectAsync(AnsiConsole.Console, http, settings.Server, ct: token);
             if (client is null) return 1;
+            using var work = settings.OwnWork ? await OwnWorkPatch.CreateAsync(Environment.CurrentDirectory, client, token) : null;
+            var files = work == null ? named : Read([.. settings.Files, work.File]);
+            // Not on standard output: that is the list of uploaded files.
+            if (work is { LeftOut.Count: > 0 }) Console.Error.WriteLine($"Left out, since the workspace never pushes them: {string.Join(", ", work.LeftOut)}");
             Console.WriteLine(JsonSerializer.Serialize(await UploadAsync(client, files, token), JsonSerializerOptions.Web));
             return 0;
         }

@@ -10,7 +10,11 @@ namespace Kugg.Features.Actions;
 /// <summary>Open an already published card branch. The board cannot supply a command, host or credentials.</summary>
 internal static class GitHubChange
 {
-    internal sealed record Source(string Repository, string Branch, string Base, string Head, string Target);
+    internal sealed record Source(string Repository, string Branch, string Base, string Head, string Target)
+    {
+        /// <summary>The base branch already has everything the job published here, so nothing remains to open or merge.</summary>
+        public bool Delivered { get; init; }
+    }
 
     /// <summary>A runner's setting names one repository, or several with commas between.</summary>
     internal static bool Allows(string? setting, string? repository) => repository != null &&
@@ -26,6 +30,10 @@ internal static class GitHubChange
 
     internal static IReadOnlyList<JsonElement> Receipts(JsonElement result) =>
         [result, .. result.TryGetProperty("others", out var others) ? others.EnumerateArray() : []];
+
+    /// <summary>What is left to open. A repository delivered before another one failed has nothing more to review.</summary>
+    internal static List<Source> Remaining(List<Source> sources) =>
+        sources.Exists(source => !source.Delivered) ? sources.FindAll(source => !source.Delivered) : sources;
 
     /// <summary>The job as each repository it has published to sees it.</summary>
     internal static List<Card> Published(Card card) =>
@@ -93,11 +101,11 @@ internal static class GitHubChange
             throw new InvalidOperationException("Publish the card branch before opening a change.");
         var api = Client(processes, token);
         List<Source> sources = [];
-        foreach (var view in views) sources.Add(await SourceAsync(view, processes, fresh: approval == null, token));
+        foreach (var view in views) sources.Add(await SourceAsync(view, processes, fresh: approval == null, several: views.Count > 1, token));
         if (approval is { } proof)
             return await MergeAllAsync(sources, proof.Receipt, proof.Decision, api, () => authorize(token));
         List<string> receipts = [];
-        foreach (var source in sources)
+        foreach (var source in Remaining(sources))
         {
             var result = System.Text.Json.Nodes.JsonNode.Parse(await ReconcileAsync(source, api, () => authorize(token)))!;
             var evidence = await GitHubChecks.ObserveAsync(source.Repository["github.com/".Length..], source.Base, source.Head, api, token);
@@ -107,7 +115,7 @@ internal static class GitHubChange
         return Combine(receipts);
     }
 
-    private static async Task<Source> SourceAsync(Card card, ProcessRunner processes, bool fresh, CancellationToken token)
+    private static async Task<Source> SourceAsync(Card card, ProcessRunner processes, bool fresh, bool several, CancellationToken token)
     {
         var directory = StepDelivery.Worktree(card);
         var git = new GitCli(processes);
@@ -123,8 +131,9 @@ internal static class GitHubChange
             await Read("rev-parse HEAD") != card.PublishedHead || await Read("status --porcelain") != "")
             throw new InvalidOperationException("Expected a clean checkout of this card's published branch and origin.");
         var target = await Read($"rev-parse refs/remotes/origin/{card.Base}");
-        var source = new Source(card.Repo!, card.Branch, card.Base, card.PublishedHead!, target);
-        if (!fresh) return source;
+        var delivered = (await git.RunAsync(directory, $"merge-base --is-ancestor {card.PublishedHead} {target}", token)).Succeeded;
+        var source = new Source(card.Repo!, card.Branch, card.Base, card.PublishedHead!, target) { Delivered = delivered };
+        if (!fresh || delivered && several) return source;
         var refs = (await Read($"ls-remote --refs origin refs/heads/{card.Branch} refs/heads/{card.Base}")).Split('\n', StringSplitOptions.TrimEntries);
         if (!refs.Contains($"{card.PublishedHead}\trefs/heads/{card.Branch}") || !refs.Contains($"{target}\trefs/heads/{card.Base}"))
             throw new InvalidOperationException("Source or target changed. Refresh the checkout and verify again.");
@@ -136,6 +145,9 @@ internal static class GitHubChange
         Func<string, Task<string>> api, Func<Task> authorize)
     {
         var receipts = Receipts(JsonElement.Parse(receipt));
+        // One delivered before another failed has no part in the new review. Its first receipt still proves it on a retry.
+        if (sources.Count > 1)
+            sources = [.. sources.Where(source => !source.Delivered || receipts.Any(item => item.GetProperty("Repository").GetString() == source.Repository))];
         var approvals = decision.Split('\n').Select(line => line.TrimEnd()).TakeWhile(line => line.StartsWith("Approved: ", StringComparison.Ordinal)).ToList();
         if (sources.Count > 1 && approvals.Count != sources.Count || receipts.Count != sources.Count)
             throw new InvalidOperationException("The decision must approve the exact published source and target in every repository of the job.");

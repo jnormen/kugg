@@ -10,11 +10,11 @@ namespace Kugg.Tests.Features.Runners;
 public sealed partial class RunnerQueueTests
 {
     private static async Task<Task<List<MemberReport>>> QueueExclusiveAsync(
-        SampleRepository sample, RunnerQueue queue, string branch, CancellationToken stop, TargetTurn? turn = null)
+        SampleRepository sample, RunnerQueue queue, string branch, CancellationToken stop, TargetTurn? turn = null, Action<Card>? change = null)
     {
         var id = await Cards.CreateAsync(new(sample.Repo, SampleRepository.Key, "Inspect")
             { Tool = "claude", Source = ColumnTrigger.Mcp }, stop);
-        var card = sample.Store.Board.UpdateJob(id, c => c.Base = branch);
+        var card = sample.Store.Board.UpdateJob(id, c => { c.Base = branch; change?.Invoke(c); });
         var definition = BoardDefinition.Load(BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key));
         var step = definition.Steps[card.Stage];
         step.ExclusiveTarget = true;
@@ -65,6 +65,46 @@ public sealed partial class RunnerQueueTests
                 turn.Dispose();
                 Assert.NotNull(await queue.TakeAsync(runner, TimeSpan.Zero, token));
             }
+        }
+        finally
+        {
+            await lifetime.CancelAsync();
+            try { await Task.WhenAll(first, second); }
+            catch (OperationCanceledException) { }
+        }
+    }
+
+    [Theory, Trait("Storage", "Regression")]
+    [InlineData("main", true)]
+    [InlineData("other", false)]
+    public async Task AJobInSeveralRepositoriesHoldsTheTargetInEachOfThem(string branch, bool conflicts)
+    {
+        // Arrange: the first job delivers to two repositories, the second only to the first job's second one.
+        var token = TestContext.Current.CancellationToken;
+        using var sample = await SampleRepository.CreateAsync(("weave", "done"));
+        using var turn = new TargetTurn();
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var sut = new RunnerQueue(cleanupDirectory: Path.Combine(sample.Root, "cleanup"));
+        var runner = new RunnerCall(Clis: Claude, Owners: Me, CanPublish: true) { AcceptOtherRepositories = true, ChecksNeverPush = true };
+        var first = await QueueExclusiveAsync(sample, sut, "main", lifetime.Token, turn,
+            card => card.OtherRepositories = [new(Orchard) { Base = "main" }]);
+        var grant = Assert.IsType<StepAssignment>(await sut.TakeAsync(runner, TimeSpan.Zero, token));
+        var second = await QueueExclusiveAsync(sample, sut, branch, lifetime.Token, change: card => card.Repo = Orchard);
+
+        // Act
+        var taken = await sut.TakeAsync(runner, TimeSpan.Zero, token);
+
+        // Assert
+        try
+        {
+            Assert.Equal(conflicts, taken == null);
+            await sut.ReportAsync(grant.Assignment, grant.LeaseId, new(Assignment: grant.Assignment,
+                LeaseId: grant.LeaseId, Results: [new("code", "completed", "Woven")]), token);
+            await first;
+            if (!conflicts) return;
+            Assert.Null(await sut.TakeAsync(runner, TimeSpan.Zero, token));
+            turn.Dispose();
+            Assert.NotNull(await sut.TakeAsync(runner, TimeSpan.Zero, token));
         }
         finally
         {

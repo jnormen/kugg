@@ -42,7 +42,7 @@ internal sealed record CardChanges(string Range, string Patch, bool Truncated, s
         var diff = await git.RunAsync(StepRunner.Worktree(card), $"diff --no-color --no-ext-diff --find-renames{(folder == null ? "" : $" \"--src-prefix=a/{folder}/\" \"--dst-prefix=b/{folder}/\"")} {range}", token, MaxChars + 1);
         if (!diff.Succeeded) throw new IOException(diff.Combined);
         // Git leaves the prefix out of these two header lines.
-        var output = folder == null ? diff.Output : System.Text.RegularExpressions.Regex.Replace(diff.Output, "(?m)^rename (from|to) ", $"$0{folder}/");
+        var output = folder == null ? diff.Output : System.Text.RegularExpressions.Regex.Replace(diff.Output, "(?m)^rename (from|to) ", found => $"{found.Value}{folder}/");
         if (folder != null && output.Length > 0 && !output.EndsWith('\n')) output += "\n";
         return new CardChanges(range, output, false,
             card.PullRequest?.Url ?? CompareLink(card.Repo, baseResult.Output.Trim(), headResult.Output.Trim()));

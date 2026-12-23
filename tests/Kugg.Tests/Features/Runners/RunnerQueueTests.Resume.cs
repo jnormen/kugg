@@ -1,8 +1,12 @@
 using System.Net;
 using System.Text.Json;
 using Kugg.Cli.Features.Mcp;
+using Kugg.Dashboard.Features.Runners;
 using Kugg.Domain.Cards;
+using Kugg.Features.Boards.Definitions;
+using Kugg.Features.CardExecution;
 using Kugg.Features.Runners;
+using Kugg.Infrastructure.Home;
 using Kugg.Tests.Features.CardExecution;
 
 namespace Kugg.Tests.Features.Runners;
@@ -13,7 +17,7 @@ public sealed partial class RunnerQueueTests
 
     private static RunnerCall OrchardRunner(string home, int waitSeconds = 0) =>
         new(Clis: Claude, Repositories: [Orchard], ProtocolVersion: RunnerLimits.ProtocolVersion,
-            WaitSeconds: waitSeconds, Owners: Me, Home: home, CanPublish: true);
+            WaitSeconds: waitSeconds, Owners: Me, Home: home, CanPublish: true) { ChecksNeverPush = true };
 
     private static async Task<Card> FailFirstAttemptAsync(McpDashboard server, SampleRepository sample, RunnerCall runner, string reason)
     {
@@ -61,6 +65,35 @@ public sealed partial class RunnerQueueTests
         Assert.Equal((job.StartedBy, job.Tool, job.Repo, job.Branch), (resumed.StartedBy, resumed.Tool, resumed.Repo, resumed.Branch));
         await RunnerAsync(server, "report", Report(retry.Body));
         await FinishGatherAsync(server, sample, card, other);
+    }
+
+    [Fact]
+    public async Task TheChosenComputerClonesTheRepository_When_AnotherOneHasItButMayNotTakeTheStep()
+    {
+        // Arrange: the laptop has the repository. The person chose the desk, which has to clone it.
+        var token = TestContext.Current.CancellationToken;
+        using var sample = await SampleRepository.CreateAsync("code", "https://" + Orchard + ".git", ("plant", "done"));
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var sut = new RunnerQueue(cleanupDirectory: Path.Combine(sample.Root, "cleanup"));
+        var laptop = OrchardRunner("laptop:/private/repos");
+        var desk = OrchardRunner("desk:/private/repos") with { Repositories = [], AcceptClone = true };
+        var id = await Cards.CreateAsync(new(sample.Repo, SampleRepository.Key, "Plant") { Tool = "claude", Source = ColumnTrigger.Mcp }, token);
+        var card = sample.Store.Board.UpdateJob(id, job => { job.Repo = Orchard; job.StartedBy = Me[0]; });
+        var definition = BoardDefinition.Load(BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key));
+        var work = new StepWork(definition, card, definition.Steps[card.Stage], sample.Store, SampleRepository.Key);
+        Assert.Null(await sut.TakeAsync(laptop, TimeSpan.Zero, token));
+        var run = sut.ResumeOn(RunnerQueue.Target(desk)).RunAsync(work, lifetime.Token);
+        await UntilAsync(sample, id, _ => sut.Snapshot().QueuedSteps.Count == 1);
+
+        // Act
+        var other = await sut.TakeAsync(laptop, TimeSpan.Zero, token);
+        var chosen = await sut.TakeAsync(desk, TimeSpan.Zero, token);
+
+        // Assert
+        await lifetime.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        Assert.Null(other);
+        Assert.Equal(id, chosen?.Card);
     }
 
     private static async Task FinishGatherAsync(McpDashboard server, SampleRepository sample, string card, RunnerCall runner)
