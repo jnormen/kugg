@@ -10,6 +10,10 @@ public sealed class GitCli(ProcessRunner runner)
     private static readonly IReadOnlyDictionary<string, string> NoPrompt =
         new Dictionary<string, string> { ["GIT_TERMINAL_PROMPT"] = "0" };
 
+    // An SSH clone must fail rather than wait for a passphrase or a host key nobody can answer. Keep the user's own SSH command.
+    private static readonly IReadOnlyDictionary<string, string> NoPromptSsh = Environment.GetEnvironmentVariable("GIT_SSH_COMMAND") is { Length: > 0 }
+        ? NoPrompt : new Dictionary<string, string>(NoPrompt) { ["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes" };
+
     internal TimeSpan NetworkTimeout { get; init; } = TimeSpan.FromMinutes(5);
 
     /// <summary>Run git with long paths on: a worktree sits deeper than the repo, and on Windows a
@@ -19,7 +23,7 @@ public sealed class GitCli(ProcessRunner runner)
     public async Task<ProcessResult> RunAsync(string directory, string arguments, CancellationToken cancellationToken, int? maxCharsPerStream = null)
     {
         Task<ProcessResult> Run(CancellationToken token) =>
-            runner.CaptureAsync("git", $"-c core.longpaths=true -c core.quotepath=false {arguments}", directory, token, NoPrompt, maxCharsPerStream, System.Text.Encoding.UTF8);
+            runner.CaptureAsync("git", $"-c core.longpaths=true -c core.quotepath=false {arguments}", directory, token, arguments.StartsWith("clone ", StringComparison.Ordinal) ? NoPromptSsh : NoPrompt, maxCharsPerStream, System.Text.Encoding.UTF8);
 
         cancellationToken.ThrowIfCancellationRequested();
         var command = arguments.Split(' ', 2)[0];

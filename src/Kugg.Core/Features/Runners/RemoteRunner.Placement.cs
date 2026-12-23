@@ -21,7 +21,7 @@ internal sealed partial class RemoteRunner
         string checkout;
         if (assignment.UsesRepository)
         {
-            checkout = Checkout(workspace, assignment.Repository)
+            checkout = Checkout(workspace, assignment.Repository) ?? await CloneAsync(workspace, assignment, token)
                 ?? throw new InvalidOperationException($"{assignment.Repository ?? "The card's repository"} is not checked out on this runner's machine.");
         }
         else
@@ -44,7 +44,7 @@ internal sealed partial class RemoteRunner
             // A server without a checkout could not tell where the card starts from: this one can.
             if (resolveBase) job.Base = await CurrentBranchAsync(checkout, token);
             // The worktree is this machine's own: include the checkout path so two clones on one machine never collide.
-            job.Worktree = Path.Combine(KuggHome.Directory, "wt", KuggHome.ShortHash(checkout + "\0" + local.StateDirectory + job.Id));
+            job.Worktree = KuggHome.CardWorktree(KuggHome.ShortHash(checkout + "\0" + local.StateDirectory + job.Id));
         }
         else
         {
@@ -185,6 +185,34 @@ internal sealed partial class RemoteRunner
         if (!Repositories().TryGetValue(repository, out var elsewhere)) return null;
         WorkspaceRepos.Add(workspace, elsewhere);
         return elsewhere;
+    }
+
+    // Cloning a large repository can take longer than a lease, so the lease is renewed meanwhile.
+    private async Task<string?> CloneAsync(WorkspaceInfo workspace, StepAssignment assignment, CancellationToken token)
+    {
+        if (Clones == null || assignment.Repository is not { } repository || RepoAddress.IsCheckoutPath(repository)) return null;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        log.Cloning(assignment.Card, repository, Clones.Folder);
+        var cloning = Clones.EnsureAsync(repository, stop.Token);
+        try
+        {
+            while (await Task.WhenAny(cloning, Task.Delay(PulseEvery, Clock, token)) != cloning)
+            {
+                using var answer = await PostAsync("pulse", new(Assignment: assignment.Assignment, LeaseId: assignment.LeaseId), token);
+                if (answer.StatusCode == System.Net.HttpStatusCode.Conflict || await StopRequestedAsync(answer, token))
+                    throw new OperationCanceledException("The assignment ended while its repository was being cloned.");
+            }
+        }
+        catch
+        {
+            await stop.CancelAsync();
+            await ((Task)cloning).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            throw;
+        }
+        var checkout = await cloning;
+        if (RegistryPath is { Length: > 0 } path) RepoRegistry.TryRememberForRunner(checkout, path);
+        WorkspaceRepos.Add(workspace, checkout);
+        return checkout;
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _unreadable = new(StringComparer.Ordinal);

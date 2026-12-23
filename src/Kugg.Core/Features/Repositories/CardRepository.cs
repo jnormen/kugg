@@ -61,7 +61,7 @@ internal static class CardRepository
     {
         if (!string.IsNullOrEmpty(job.Branch)) return;
         job.Branch = $"workspace/{home}/{job.Id}";
-        job.Worktree = Path.Combine(KuggHome.Directory, "wt", KuggHome.ShortHash(store.StateDirectory + job.Id));
+        job.Worktree = KuggHome.CardWorktree(KuggHome.ShortHash(store.StateDirectory + job.Id));
     }
 
     /// <summary>Hold the card at the first enabled step that requires a missing repository.</summary>

@@ -136,6 +136,9 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
     public bool AcceptDiscard { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool AcceptCleanStart { get; init; }
+    // This runner clones a repository it lacks. One that already has it is still offered the work first.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AcceptClone { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool Discarded { get; init; }
 

@@ -137,6 +137,8 @@ internal static class PersonalRunner
         // A remote has isolated card storage but uses the same locally installed optimizer.
         info.Environment["KUGG_RUNNER_SKILLOPT_ROOT"] = RunnerOptimization.Root;
         info.Environment["KUGG_FACTORY_HOME"] = home;
+        // The folder is chosen once per computer, not per server.
+        if (KuggHome.WorkFolder != KuggHome.Directory) info.Environment[KuggHome.WorkFolderVariable] = KuggHome.WorkFolder;
         foreach (var arg in prefix) info.ArgumentList.Add(arg);
         info.ArgumentList.Add(session == null ? "personal-runner" : "local-runner");
         info.ArgumentList.Add(url);
@@ -211,7 +213,7 @@ internal static class PersonalRunner
         log = output;
         using var telemetry = RunnerTelemetry.Start(Environment.GetEnvironmentVariable, output, "personal");
         var processes = new ProcessRunner();
-        var runner = new RemoteRunner(http, url, processes, telemetry.Logger) { Probe = new HarnessProbe(processes, TimeProvider.System) };
+        var runner = new RemoteRunner(http, url, processes, telemetry.Logger) { Probe = new HarnessProbe(processes, TimeProvider.System), Clones = new(processes) };
         var work = runner.RunConcurrentLoopAsync(stop.Token, polling.Token);
         try
         {

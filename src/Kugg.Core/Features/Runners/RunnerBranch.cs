@@ -83,6 +83,8 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
     private async Task FetchBranchAsync(string repo, string branch, CancellationToken token)
     {
         var target = $"refs/remotes/origin/{branch}";
+        var common = await RunAsync(repo, "rev-parse --path-format=absolute --git-common-dir", token);
+        await using var turn = await ExclusiveFile.OpenAsync(Path.Combine(common, "kugg-fetch.lock"), TimeSpan.FromMinutes(10), token);
         var command = $"fetch --no-write-fetch-head --no-tags origin refs/heads/{branch}:{target}";
         var result = await git.RunAsync(repo, command, token);
         if (result.Succeeded) return;

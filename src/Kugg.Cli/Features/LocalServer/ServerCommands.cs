@@ -465,6 +465,7 @@ public sealed class RunnerCommand : AsyncCommand<RunnerSettings>
                 Probe = new Kugg.Features.Harnesses.HarnessProbe(processes, TimeProvider.System),
                 Checkouts = [.. settings.Repos.Select(Path.GetFullPath)],
                 Team = settings.Team,
+                Clones = new(processes),
                 MaxConcurrentSteps = settings.Concurrency is int limit ? Math.Max(1, limit) : null,
             };
 

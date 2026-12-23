@@ -13,6 +13,10 @@ public sealed class CheckoutSettings : CommandSettings
     [CommandOption("--register")]
     [Description("Remember this checkout for the selected personal runner without changing workspace membership.")]
     public bool Register { get; init; }
+
+    [CommandOption("--work-folder <PATH>")]
+    [Description("Keep Kugg's own clones and all worktrees in this folder on this computer, such as a Dev Drive.")]
+    public string? WorkFolder { get; init; }
 }
 
 /// <summary>Discover Git in the chat's working directory, which can differ from the MCP bridge's.</summary>
@@ -24,6 +28,12 @@ public sealed class CheckoutCommand : AsyncCommand<CheckoutSettings>
     {
         try
         {
+            if (settings.WorkFolder is { } folder)
+            {
+                KuggHome.SaveWorkFolder(KuggHome.Directory, Path.GetFullPath(folder));
+                Console.WriteLine($"New jobs keep their code in {Path.GetFullPath(folder)}. Restart Kugg's runner on this computer to use it. Existing worktrees stay where they are.");
+                return 0;
+            }
             var checkout = await ReadAsync(Environment.CurrentDirectory, KuggConfig.Load(), KuggHome.Directory, settings.Register, token);
             Console.WriteLine(JsonSerializer.Serialize(checkout, JsonSerializerOptions.Web));
             return 0;

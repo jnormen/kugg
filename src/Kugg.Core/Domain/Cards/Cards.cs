@@ -224,7 +224,7 @@ internal static class Cards
         var first = setup.Definition.Steps[entry];
         var usesRepository = setup.Origin != null && !first.Disabled && first.UsesRepository(setup.Origin.Repo);
         var worktree = usesRepository
-            ? Path.Combine(KuggHome.Directory, "wt", KuggHome.ShortHash(setup.State.StateDirectory + id))
+            ? KuggHome.CardWorktree(KuggHome.ShortHash(setup.State.StateDirectory + id))
             : Path.Combine(jobDir, "workspace");
         if (!usesRepository) Directory.CreateDirectory(worktree);
         return new Card

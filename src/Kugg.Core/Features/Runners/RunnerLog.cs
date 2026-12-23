@@ -23,6 +23,9 @@ internal static partial class RunnerLog
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "The server at {Server} does not answer ({Reason}). Trying again.")]
     public static partial void ServerAway(this ILogger logger, string server, string reason);
 
+    [LoggerMessage(EventId = 21, Level = LogLevel.Information, Message = "{Card}: cloning {Repository} into {Folder}")]
+    public static partial void Cloning(this ILogger logger, string card, string repository, string folder);
+
     [LoggerMessage(EventId = 2, Level = LogLevel.Information, Message = "{Card}: step {Step} (attempt {Attempt})")]
     public static partial void StepTaken(this ILogger logger, string card, string step, int attempt);
 

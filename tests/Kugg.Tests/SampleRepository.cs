@@ -84,6 +84,32 @@ internal sealed class SampleRepository : IDisposable
         return sample;
     }
 
+    /// <summary>Create a card as a chat does, in the repository with this identity or folder.</summary>
+    public async Task<string> CreateCardAsync(McpDashboard dashboard, string? repo, string startedBy = "Test", Dictionary<string, object?>? more = null)
+    {
+        var call = new Dictionary<string, object?> { ["board"] = BoardId, ["request"] = "Do the work", ["cli"] = "claude", ["startedBy"] = startedBy };
+        if (repo != null) call["repo"] = repo;
+        foreach (var (key, value) in more ?? []) call[key] = value;
+        var result = await dashboard.Client.CallToolAsync("create_card", call, cancellationToken: TestContext.Current.CancellationToken);
+        var text = ((ModelContextProtocol.Protocol.TextContentBlock)result.Content.Single()).Text;
+        Assert.True(result.IsError != true, text);
+        return System.Text.Json.JsonDocument.Parse(text).RootElement.GetProperty("card").GetString()!;
+    }
+
+    /// <summary>The card once <paramref name="until"/> holds: the server moves it after the runner's report is accepted.</summary>
+    public async Task<Card> CardWhenAsync(string id, Func<Card, bool> until)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(20));
+        while (true)
+        {
+            var card = CardStore.Runtime(Workspace.Folder, EntryBoard).Board.Find(id)!;
+            if (until(card)) return card;
+            try { await Task.Delay(30, limit.Token); }
+            catch (OperationCanceledException) { Assert.Fail($"The card stayed in {card.Stage}: {card.Note}\n{string.Join('\n', card.Events.Select(e => e.Text))}"); }
+        }
+    }
+
     public void Dispose()
     {
         // The card's store and any worktree live in the factory folder, outside the test's own.

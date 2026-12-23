@@ -1,5 +1,6 @@
 using Kugg.Domain.Cards;
 using Kugg.Features.Agents;
+using Kugg.Features.Repositories;
 using Kugg.Features.Runners;
 
 namespace Kugg.Dashboard.Features.Runners;
@@ -53,8 +54,12 @@ internal static class RunnerMatching
     private static bool HasMatchingRepository(RunnerCall runner, Card job) =>
         (job.CleanStartHead == null || (runner.AcceptCleanStart && runner.CanPublish && runner.Repositories != null)) &&
         (!job.DiscardUnfinishedWork || runner.AcceptDiscard) &&
-        (runner.Repositories == null || job.Repo is not { } repository
-        || runner.Repositories.Contains(repository, StringComparer.OrdinalIgnoreCase));
+        (HasCheckout(runner, job) || runner.AcceptClone && job.Repo is { } address && !RepoAddress.IsCheckoutPath(address));
+
+    /// <summary>True for a runner that can start at once, without cloning.</summary>
+    internal static bool HasCheckout(RunnerCall runner, Card job) =>
+        runner.Repositories == null || job.Repo is not { } repository
+        || runner.Repositories.Contains(repository, StringComparer.OrdinalIgnoreCase);
 
     private static bool MatchesOwner(RunnerCall runner, Card job)
     {

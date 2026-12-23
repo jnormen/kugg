@@ -52,6 +52,9 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     /// <summary>The local checkout registry (<c>repos.json</c>) read and watched on each poll. Null disables it.</summary>
     internal string? RegistryPath { get; init; } = RepoRegistry.FilePath;
 
+    /// <summary>Clones a repository this machine lacks. Null for a runner that only works in checkouts it is given.</summary>
+    internal RepoClones? Clones { get; init; }
+
     /// <summary>The Kugg folder this runner works in, as the server tells it from its own.</summary>
     internal string Home { get; init; } = RunnerLimits.HomeOf(KuggHome.Directory);
 
@@ -229,7 +232,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         var owners = Team ? null : await OwnersAsync(repositories.Values, token);
         var cleanup = CleanupCall(repositories, owners);
         var call = cleanup with { ProtocolVersion = RunnerLimits.ProtocolVersion,
-            CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps ?? 0,
+            CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, AcceptClone = Clones != null, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps ?? 0,
             Measurements = clis.Distinct().Select(id => (id, support: Measurements(id)))
                 .Where(m => m.support != null).ToDictionary(m => m.id, m => m.support!),
             Harnesses = reports,
