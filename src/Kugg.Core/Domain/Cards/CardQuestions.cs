@@ -13,10 +13,13 @@ internal sealed class CardQuestions(BoardRuntime workspace)
     {
         var destination = (rework ? job.Progress.Rework : job.Progress.Destination)
             ?? throw new InvalidOperationException("This checkpoint has no such action.");
-        // The question asked for a model: the answer is its name, and the card keeps it.
+        // The question asked for a model: the answer is its name, and the card keeps it for the CLI that asked.
         string? chosen = null;
-        if (!rework && File.Exists(Path.Combine(workspace.JobDirectory(job.Id), StepRunner.ModelQuestionFile(job.Progress.Visit))))
+        IReadOnlyList<string> askedBy = [];
+        var modelQuestion = Path.Combine(workspace.JobDirectory(job.Id), StepRunner.ModelQuestionFile(job.Progress.Visit));
+        if (!rework && File.Exists(modelQuestion))
         {
+            askedBy = StepRunner.ModelQuestionClis(modelQuestion);
             chosen = answer.Trim().Trim('`', '"', '.');
             if (!BoardDefinition.ModelId(chosen))
                 throw new InvalidOperationException($"'{Headline(answer)}' is not a model's name. Answer with one name, for example gpt-5.5, or automatic for the agent CLI's own.");
@@ -31,7 +34,12 @@ internal sealed class CardQuestions(BoardRuntime workspace)
             j.Interactions.Add(new(DateTimeOffset.Now, rework ? "rework" : "answered", actor, progress.Visit));
             j.Feedback = [.. j.Feedback, response];
             j.Log($"Human {(rework ? "requested changes" : "answered")}: {Headline(answer)}");
-            if (chosen != null) progress.ChosenModel = chosen;
+            if (chosen != null)
+            {
+                progress.ChosenModel = chosen;
+                progress.ChosenModels ??= [];
+                foreach (var cli in askedBy) progress.ChosenModels[cli] = chosen;
+            }
             if (rework) progress.NotBefore = null;
             j.Stage = progress.PausedAt ?? j.Stage;
             progress.Destination = progress.Rework = progress.PausedAt = progress.QuestionColumn = null;

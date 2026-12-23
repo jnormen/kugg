@@ -277,7 +277,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         var offered = Harnesses != null && harness.Fallback == null && needsModels
             ? await Harnesses.OfferedAsync(harness.Cli, token) : null;
         var plan = MemberHarness.Plan(task.Step, task.Member, harness.Cli, agent.Tool, startingModel,
-            task.Job.Progress.ChosenModel, offered, harness.Fallback);
+            task.Job.Progress.ReserveModel(harness.Cli), offered, harness.Fallback);
         if (harness.Fallback != null || plan.Source.StartsWith(BoardDefinition.AutomaticModel + ":", StringComparison.Ordinal))
             await workspace.Board.UpdateJobAsync(task.Job.Id,
                 j => j.Log($"{task.Member.Id}: runs on {AgentCli.Label(harness.Cli)} with Automatic ({plan.Source[(BoardDefinition.AutomaticModel.Length + 2)..]})"), token);
@@ -471,8 +471,8 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         var config = ReadConfig();
         run.Tool = harnessed.Agent.Tool;
         run.RequestedModel = model;
-        var source = model == null ? "CLI default" : model == job.Progress.ChosenModel ? "owner" : harnessed.Plan.Source;
-        run.ModelSource = fallback ? source + " fallback" : source;
+        var source = model == null ? "CLI default" : fallback && model == job.Progress.ReserveModel(run.Tool) ? "owner" : harnessed.Plan.Source;
+        run.ModelSource = fallback && source != "owner" ? source + " fallback" : source;
         await workspace.Board.UpdateJobAsync(job.Id, j =>
         {
             j.Running.TryAdd(member.Id, run.Started);
@@ -539,19 +539,39 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         && !File.Exists(output) && attempt.Run.Turns is null or 0 && attempt.Run.Signals.Count == 0;
 
     /// <summary>The file in the card's folder that says the question of a visit asks for a model: the
-    /// owner's answer to it is a model's name, kept on the card.</summary>
+    /// owner's answer to it is a model's name, kept on the card. Each line has a member that asks and its agent CLI, with a tab between.</summary>
     internal static string ModelQuestionFile(int visit) => $"model-question-{visit}";
+
+    /// <summary>The agent CLIs a visit asks a model for. A file from an older runner holds only the CLI.</summary>
+    internal static IReadOnlyList<string> ModelQuestionClis(string file) =>
+        [.. File.ReadAllLines(file).Select(line => line.Split('\t')[^1].Trim()).Where(cli => cli.Length > 0).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>Members of a parallel step can ask at the same time.</summary>
+    private static readonly Lock ModelQuestionGate = new();
+
+    /// <summary>The question for the owner when members of a visit found no model to run on, or null. It is
+    /// Kugg's own question, so it goes before the step's routes, also when the step has an ASK route.</summary>
+    internal static StepOutcome? ModelQuestion(string jobDirectory, int visit, IReadOnlyList<MemberReport> reports)
+    {
+        var file = Path.Combine(jobDirectory, ModelQuestionFile(visit));
+        if (!File.Exists(file)) return null;
+        var asking = File.ReadAllLines(file).Select(line => line.Split('\t')[0]).ToList();
+        var questions = reports.Where(r => r.Outcome == BoardDefinition.Ask && asking.Contains(r.Id, StringComparer.Ordinal)).ToList();
+        return questions.Count == 0 ? null
+            : new(BoardDefinition.Ask, string.Join("\n\n", questions.Select(r => r.Text))) { AsksForModel = true };
+    }
 
     /// <summary>Ask the card's owner which model to use: the member's report is the question.</summary>
     private void AskForModel(MemberTask task, string tool, List<string?> models, string said)
     {
         File.WriteAllText(task.Output,
             $"**Question:** Which model should {tool} use for this card?\n\n"
-            + $"{tool} did not start {task.Member.Id} on any of the step's models: {string.Join(", ", models.Select(StepDiagnostics.NamedModel))}. "
+            + $"{tool} did not start {task.Member.Id} on any of the step's models: {string.Join(", ", models.Select(StepDiagnostics.NamedModel).Distinct())}. "
             + $"It said: {said}\n\n"
-            + $"Answer with the name of a model {tool} has. Every agent of this card then tries it first. "
+            + $"Answer with the name of a model {tool} has. Agents on {tool} use it when none of their own models start. "
             + "If the reason is not the model (the CLI is not signed in, for example), fix that and answer `automatic`.\n");
-        File.WriteAllText(Path.Combine(workspace.JobDirectory(task.Job.Id), ModelQuestionFile(task.Job.Progress.Visit)), tool);
+        var file = Path.Combine(workspace.JobDirectory(task.Job.Id), ModelQuestionFile(task.Job.Progress.Visit));
+        lock (ModelQuestionGate) File.AppendAllText(file, $"{task.Member.Id}\t{tool}\n");
     }
 
     private async Task<string> WhyFailedAsync(MemberTask task, AgentAttempt attempt)

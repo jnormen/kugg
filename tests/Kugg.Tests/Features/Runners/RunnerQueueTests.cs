@@ -460,6 +460,30 @@ public sealed partial class RunnerQueueTests
     }
 
     [Fact]
+    public async Task Card_AsksItsOwnerForAModel_When_ARemoteRunnerSendsTheQuestion()
+    {
+        // Arrange: the step has an ASK route of its own, and the runner has its own Kugg folder.
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var step = Path.Combine(BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key), "steps", "work.yaml");
+        File.WriteAllText(step, "id: work\nname: work\nagents:\n  - id: code\n    instructions: ./instructions/work.md\nroutes:\n"
+            + "  - outcome: ASK\n    when: Evidence is missing.\n    to: done\n  - outcome: PASS\n    when: No findings.\n    to: done\n");
+        await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
+        var card = await NewCardAsync(dashboard, sample);
+        var taken = (await TakeAsync(dashboard, Claude)).Body;
+        var marker = Convert.ToBase64String("code\tclaude\n"u8);
+
+        // Act
+        var reported = await RunnerAsync(dashboard, "report", new RunnerCall(Assignment: taken.GetProperty("assignment").GetString(),
+            LeaseId: taken.GetProperty("leaseId").GetString(), Files: [new(RunnerFile.Card, "model-question-1", marker)],
+            Results: [new("code", "ASK", "Which model should claude use?")]));
+        var sut = await UntilAsync(sample, card, job => job.Stage != "work");
+
+        // Assert
+        Assert.True(reported.Status == HttpStatusCode.OK, reported.Text);
+        Assert.Equal((Stage.NeedsHuman, "Which model should claude use?"), (sut.Stage, sut.Note));
+    }
+
+    [Fact]
     public async Task Card_GoesThroughItsSteps_When_ARunnerTakesAndReportsEach()
     {
         // Arrange: the server has no agent of its own; a board of two steps.

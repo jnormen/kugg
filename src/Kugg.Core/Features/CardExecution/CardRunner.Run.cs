@@ -337,7 +337,7 @@ public sealed partial class CardRunner
     /// to an end state, or to its owner when the route needs an answer or the outcome has no route.</summary>
     private async ValueTask<Card> RouteAfterAsync(Card job, RouteScope scope, StepDefinition step, IReadOnlyList<MemberReport> reports)
     {
-        var decided = Decide(step, reports);
+        var decided = StepRunner.ModelQuestion(workspace.JobDirectory(job.Id), job.Progress.Visit, reports) ?? Decide(step, reports);
         return _questions.KeepQuestion(await workspace.Board.UpdateJobAsync(job.Id, j =>
         {
             j.Assignment = null;

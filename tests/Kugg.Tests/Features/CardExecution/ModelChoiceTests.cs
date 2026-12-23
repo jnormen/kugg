@@ -316,4 +316,104 @@ public sealed class ModelChoiceTests
         Assert.Equal(("done", "gpt-5.5"), (sut.Stage, sut.Progress.ChosenModel));
         Assert.Equal(["opus-x", "sonnet-x", "gpt-5.5"], agent.Tried);
     }
+
+    /// <summary>Reviewers that start only on gpt-5.5. The lead reads their reports and has one automatic exit.</summary>
+    private sealed class Reviewers(string verdict) : IAgentRunner
+    {
+        private readonly PickyAgent _cli = new("The model is not supported with this account.", "gpt-5.5");
+        public string Tool => _cli.Tool;
+        public List<string> Started { get; } = [];
+
+        public async Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken cancellationToken)
+        {
+            var exit = await _cli.RunAsync(options, run, flush, cancellationToken);
+            if (exit != 0) return exit;
+            lock (Started) Started.Add(options.Role);
+            if (options.Role != "lead") await File.WriteAllTextAsync(options.ReportFile + ".outcome", verdict, cancellationToken);
+            return 0;
+        }
+    }
+
+    private static async Task<(SampleRepository Sample, string Card)> ReviewCardAsync(string execution, string model)
+    {
+        var sample = await SampleRepository.CreateAsync(("work", "check"), ("check", "done"));
+        var steps = Path.Combine(BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key), "steps");
+        string Agent(string id, string named) => $"  - id: {id}\n    models: [{named}]\n    instructions: ./instructions/work.md\n";
+        File.WriteAllText(Path.Combine(steps, "work.yaml"),
+            $"id: work\nname: work\nexecution: {execution}\nagents:\n{Agent("code", model)}{Agent("test", model)}{Agent("security", "gpt-5.5")}"
+            + "routes:\n  - outcome: ASK\n    when: Evidence is missing.\n    to: check\n  - outcome: PASS\n    when: No findings.\n    to: check\n");
+        File.WriteAllText(Path.Combine(steps, "check.yaml"),
+            $"id: check\nname: check\ninputs: [work]\nagents:\n{Agent("lead", "gpt-5.5")}routes:\n  - outcome: completed\n    to: done\n");
+        var card = await Cards.CreateAsync(new(sample.Repo, SampleRepository.Key, "Write a greeting") { Tool = "codex", Source = ColumnTrigger.Mcp }, TestContext.Current.CancellationToken);
+        return (sample, card);
+    }
+
+    [Theory]
+    [InlineData("parallel")]
+    [InlineData("sequential")]
+    public async Task Card_AsksItsOwnerForAModel_When_TheStepHasAnAskRouteOfItsOwn(string execution)
+    {
+        // Arrange: two of three reviewers name a model the CLI does not have.
+        var (sample, card) = await ReviewCardAsync(execution, "review-x");
+        using var _ = sample;
+        var agent = new Reviewers("PASS");
+
+        // Act
+        await RunAsync(sample, card, agent);
+        var asked = sample.Card(card);
+        await RunAsync(sample, card, agent, "gpt-5.5");
+        var sut = sample.Card(card);
+
+        // Assert: the question reaches the owner instead of the step's ASK route, and the answer finishes the review.
+        Assert.Equal((Stage.NeedsHuman, "work"), (asked.Stage, asked.Progress.PausedAt));
+        Assert.Contains("did not start code", asked.Note);
+        Assert.Contains("did not start test", asked.Note);
+        Assert.DoesNotContain("Done on", asked.Note);
+        Assert.Equal("done", sut.Stage);
+        Assert.Equal("lead", agent.Started[^1]);
+    }
+
+    [Fact]
+    public async Task Card_FollowsTheAskRoute_When_AnAgentChoseIt()
+    {
+        // Arrange
+        var (sample, card) = await ReviewCardAsync("parallel", "gpt-5.5");
+        using var _ = sample;
+
+        // Act
+        await RunAsync(sample, card, new Reviewers("ASK"));
+
+        // Assert
+        Assert.Equal("done", sample.Card(card).Stage);
+    }
+
+    [Fact]
+    public async Task Agent_KeepsItsOwnModel_When_TheOwnerNamedOneForAnEarlierAgent()
+    {
+        // Arrange: only the first step lacks a model that starts.
+        var sample = await SampleRepository.CreateAsync(("work", "check"), ("check", "done"));
+        using var _ = sample;
+        foreach (var (id, model) in new[] { ("work", "absent-x"), ("check", "pinned-x") })
+        {
+            var step = Path.Combine(BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key), "steps", id + ".yaml");
+            File.WriteAllText(step, File.ReadAllText(step).Replace("    instructions:", $"    models: [{model}]\n    instructions:"));
+        }
+        var card = await Cards.CreateAsync(new(sample.Repo, SampleRepository.Key, "Write a greeting") { Tool = "codex", Source = ColumnTrigger.Mcp }, TestContext.Current.CancellationToken);
+        var agent = new PickyAgent("The model is not supported with this account.", "gpt-5.5", "pinned-x");
+
+        // Act
+        await RunAsync(sample, card, agent);
+        var asked = sample.Card(card);
+        await RunAsync(sample, card, agent, "gpt-5.5");
+        var sut = sample.Card(card);
+
+        // Assert
+        Assert.Contains("Agents on codex use it when none of their own models start.", asked.Note);
+        Assert.Equal("done", sut.Stage);
+        Assert.Equal(["absent-x", "gpt-5.5", "pinned-x"], agent.Tried);
+        Assert.Equal("owner", sut.Steps.Single(run => run.RequestedModel == "gpt-5.5").ModelSource);
+        Assert.Equal("member", sut.Steps.Single(run => run.RequestedModel == "pinned-x").ModelSource);
+        Assert.Equal("gpt-5.5", sut.Progress.ReserveModel("codex"));
+        Assert.Null(sut.Progress.ReserveModel("claude"));
+    }
 }

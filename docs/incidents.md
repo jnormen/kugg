@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A model question followed the step's own ASK route
+
+Kugg's question about a missing model used the outcome `ASK`. A review step with its own `ASK` route sent the card on, and the next step stopped on the incomplete report. A question from Kugg itself must never depend on the routes of a step.
+
 ## A calmer Jobs page hid what needed the owner
 
 The redesign in 0.2.127 put all jobs in quiet boxes and removed the pulsing frames. The owner could no longer see at a glance which jobs waited, and the job card had too little space around its text. The preview had been approved from still pictures of tidy demo data, and a test required that waiting rows stood still. Judge a list by what stands out in two seconds, compare it with the version it replaces and show motion as motion. Tests now require a breathing frame on jobs that work or wait and none on finished jobs.

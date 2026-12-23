@@ -139,16 +139,46 @@ public sealed class MemberHarnessTests
         Assert.Contains("codex is not set up", sut.Source);
     }
 
-    [Fact]
-    public void Plan_PutsTheOwnersAnswerFirst_When_TheHarnessDoesNotListIt()
+    [Theory]
+    [InlineData("claude-opus-5-5", new[] { "opus", "claude-opus-5-5" })]
+    [InlineData("opus", new[] { "opus" })]
+    [InlineData("automatic", new[] { "opus", "automatic" })]
+    public void Plan_KeepsTheOwnersAnswerInReserve_When_TheAgentHasAModel(string answer, string[] expected)
     {
         // Arrange
         var (step, member) = Step();
 
-        // Act
-        var sut = MemberHarness.Plan(step, member, "claude", "claude", "opus", "claude-opus-5-5", ["opus"], null);
+        // Act: the harness does not have to list what the owner named.
+        var sut = MemberHarness.Plan(step, member, "claude", "claude", "opus", answer, ["opus"], null);
 
         // Assert
-        Assert.Equal(["claude-opus-5-5", "opus"], sut.Models);
+        Assert.Equal(expected, sut.Models);
+    }
+
+    [Fact]
+    public void Plan_TriesTheOwnersAnswerLast_When_ItIsAlsoAnEarlierPin()
+    {
+        // Arrange: both pins were turned down today, and only the last model in a list is tried regardless.
+        var (step, member) = Step();
+        member.Models.AddRange(["opus", "sonnet"]);
+
+        // Act
+        var sut = MemberHarness.Plan(step, member, "claude", "claude", null, "opus", null, null);
+
+        // Assert: the pins keep their order.
+        Assert.Equal(["opus", "sonnet", "opus"], sut.Models);
+    }
+
+    [Fact]
+    public void ReserveModel_BelongsToTheCliThatAsked()
+    {
+        // Arrange
+        var progress = new WorkflowProgress { ChosenModel = "gpt-5.5", ChosenModels = new() { ["codex"] = "gpt-5.5" } };
+        var older = new WorkflowProgress { ChosenModel = "gpt-5.5" };
+
+        // Act and assert: a card answered before the CLI was recorded keeps its answer everywhere.
+        Assert.Equal("gpt-5.5", progress.ReserveModel("codex"));
+        Assert.Null(progress.ReserveModel("claude"));
+        Assert.Equal("gpt-5.5", older.ReserveModel("claude"));
     }
 }

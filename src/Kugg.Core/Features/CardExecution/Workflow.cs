@@ -9,7 +9,11 @@ namespace Kugg.Features.CardExecution;
 internal sealed record MemberReport(string Id, string Outcome, string Text);
 
 /// <summary>The outcome a step's reports chose, and the reports of the members that chose it.</summary>
-internal sealed record StepOutcome(string Outcome, string Message);
+internal sealed record StepOutcome(string Outcome, string Message)
+{
+    /// <summary>Kugg itself asks the owner for a model. No route of the step answers that.</summary>
+    public bool AsksForModel { get; init; }
+}
 
 /// <summary>Where a card is routed from: the definition of the board it is on, that board's ID, and
 /// the boards it has visited in this run (a route back to one of them waits for its owner).</summary>
@@ -28,7 +32,7 @@ internal static class Workflow
     /// <summary>Move the card along the route <paramref name="decided"/> has, or make it wait with a question.</summary>
     internal static void FollowRoute(Card job, RouteScope scope, StepDefinition step, StepOutcome decided, bool skipped = false)
     {
-        var route = step.Routes.FirstOrDefault(r => r.Outcome == decided.Outcome);
+        var route = decided.AsksForModel ? null : step.Routes.FirstOrDefault(r => r.Outcome == decided.Outcome);
         if (!skipped)
             job.QualityEvents?.Add(new(job.Progress.Visit, scope.Board, step.Id, "decision", decided.Outcome,
                 route?.Measurement?.Result, route?.Measurement?.Rework == true, route?.Measurement?.Delivery,

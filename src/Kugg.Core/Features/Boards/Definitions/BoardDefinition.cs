@@ -276,9 +276,15 @@ public sealed class WorkflowProgress
     public string? StepName { get; set; }
     public string? StartingModel { get; set; }
 
-    /// <summary>The model the card's owner named when the agent CLI started on none of a step's own:
-    /// every agent of the card tries it first from then on.</summary>
+    /// <summary>The model the card's owner named last. Runners from before <see cref="ChosenModels"/> read it.</summary>
     public string? ChosenModel { get; set; }
+
+    /// <summary>By agent CLI: the model the card's owner named when it started on none of an agent's own.</summary>
+    public Dictionary<string, string>? ChosenModels { get; set; }
+
+    /// <summary>The owner's model for agents on <paramref name="cli"/> to fall back on. A card answered
+    /// before the CLI was recorded has one model for all of them.</summary>
+    internal string? ReserveModel(string cli) => ChosenModels == null ? ChosenModel : ChosenModels.GetValueOrDefault(cli);
     public int Visit { get; set; } = 1;
     public string? Destination { get; set; }
     public string? Rework { get; set; }

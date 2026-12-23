@@ -1,0 +1,2 @@
+[fixed] When an agent CLI has none of a reviewer's models, the job asks you for one. Steps with their own ASK route passed the question on, and the job failed in the next step.
+[improved] The model you name when an agent CLI has none of an agent's models is now a reserve for that CLI. Agents keep their own models, and other CLIs are not affected.

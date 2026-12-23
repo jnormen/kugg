@@ -20,9 +20,9 @@ internal sealed record MemberHarness(string Cli, string? Fallback)
 
     /// <summary>Pinned models first (member, then step); else inherit the job's model when supported.
     /// A harness that lists its models drops the ones it does not offer, and
-    /// runs Automatic when none is left. The owner's answer to a model question is always tried first.</summary>
+    /// runs Automatic when none is left. The owner's answer to a model question comes last, for when none of the others starts.</summary>
     internal static ModelPlan Plan(StepDefinition step, StepMember member, string harness, string? jobHarness, string? jobModel,
-        string? chosen, IReadOnlyList<string>? offered, string? harnessFallback)
+        string? reserve, IReadOnlyList<string>? offered, string? harnessFallback)
     {
         List<string?> models;
         string source;
@@ -38,7 +38,7 @@ internal sealed record MemberHarness(string Cli, string? Fallback)
                 (models, source) = ([BoardDefinition.AutomaticModel], $"automatic: {AgentCli.Label(harness)} does not offer {string.Join(", ", models)}");
             else models = kept;
         }
-        if (chosen != null) models = [chosen, .. models.Where(m => m != chosen)];
+        if (reserve != null && models[^1] != reserve) models = [.. models, reserve];
         return new(models, source);
     }
 }
