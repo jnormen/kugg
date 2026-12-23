@@ -12,6 +12,25 @@ internal static class GitHubChange
 {
     internal sealed record Source(string Repository, string Branch, string Base, string Head, string Target);
 
+    /// <summary>A runner's setting names one repository, or several with commas between.</summary>
+    internal static bool Allows(string? setting, string? repository) => repository != null &&
+        (setting ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Contains(repository, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>One result for the changes of a job: the first as before, and any more in <c>others</c>.</summary>
+    internal static string Combine(IReadOnlyList<string> receipts)
+    {
+        var first = System.Text.Json.Nodes.JsonNode.Parse(receipts[0])!;
+        if (receipts.Count > 1) first["others"] = new System.Text.Json.Nodes.JsonArray([.. receipts.Skip(1).Select(receipt => System.Text.Json.Nodes.JsonNode.Parse(receipt))]);
+        return first.ToJsonString();
+    }
+
+    internal static IReadOnlyList<JsonElement> Receipts(JsonElement result) =>
+        [result, .. result.TryGetProperty("others", out var others) ? others.EnumerateArray() : []];
+
+    /// <summary>The job as each repository it has published to sees it.</summary>
+    internal static List<Card> Published(Card card) =>
+        [.. (card.OtherRepositories ?? []).Select(other => other.View(card)).Prepend(card).Where(view => view.PublishedHead != null)];
+
     internal static Task<string> OpenAsync(Card card, ProcessRunner processes, Func<CancellationToken, Task>? authorize, CancellationToken token) =>
         RunAsync(card, processes, authorize, token, null);
 
@@ -33,7 +52,7 @@ internal static class GitHubChange
             var ids = task.Job.CardFields?.SelectMany(f => f.Scenarios ?? []).Select(s => s.Id).ToArray() ?? [];
             if (build.Name == null || build.Report.Outcome != "PASS" || build.Visit >= change.Visit ||
                 !task.Definition.Steps[decision.Step].Inputs.Contains("result:" + build.Name) ||
-                task.Job.PublishedHead is not { } sha ||
+                string.Join(' ', Published(task.Job).Select(view => view.PublishedHead)) is not { Length: > 0 } sha ||
                 !Proves(build.Report.Text, "Build", sha, ids) || !Proves(decision.Report.Text, "Review", sha, ids))
                 throw new InvalidOperationException("Require passing Build and Review evidence for every agreed criterion on the published revision.");
         }
@@ -66,10 +85,30 @@ internal static class GitHubChange
         CancellationToken token, (string Receipt, string Decision)? approval)
     {
         var setting = approval == null ? "KUGG_GITHUB_PR_REPOSITORY" : "KUGG_GITHUB_MERGE_REPOSITORY";
-        if (authorize == null || card.Repo == null || !card.Repo.Equals(Environment.GetEnvironmentVariable(setting), StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"Use a personal runner with {setting} set to the exact github.com/owner/repository.");
-        if (card.PublishedHead == null)
+        var views = Published(card);
+        if (authorize == null || card.Repo == null || views.FirstOrDefault(view => !Allows(Environment.GetEnvironmentVariable(setting), view.Repo)) is not null
+            || views.Count == 0 && !Allows(Environment.GetEnvironmentVariable(setting), card.Repo))
+            throw new InvalidOperationException($"Use a personal runner with {setting} set to the exact github.com/owner/repository. Separate several with commas.");
+        if (views.Count == 0)
             throw new InvalidOperationException("Publish the card branch before opening a change.");
+        var api = Client(processes, token);
+        List<Source> sources = [];
+        foreach (var view in views) sources.Add(await SourceAsync(view, processes, fresh: approval == null, token));
+        if (approval is { } proof)
+            return await MergeAllAsync(sources, proof.Receipt, proof.Decision, api, () => authorize(token));
+        List<string> receipts = [];
+        foreach (var source in sources)
+        {
+            var result = System.Text.Json.Nodes.JsonNode.Parse(await ReconcileAsync(source, api, () => authorize(token)))!;
+            var evidence = await GitHubChecks.ObserveAsync(source.Repository["github.com/".Length..], source.Base, source.Head, api, token);
+            result["ci"] = JsonSerializer.SerializeToNode(evidence, JsonSerializerOptions.Web);
+            receipts.Add(result.ToJsonString());
+        }
+        return Combine(receipts);
+    }
+
+    private static async Task<Source> SourceAsync(Card card, ProcessRunner processes, bool fresh, CancellationToken token)
+    {
         var directory = StepDelivery.Worktree(card);
         var git = new GitCli(processes);
         async Task<string> Read(string args)
@@ -84,19 +123,31 @@ internal static class GitHubChange
             await Read("rev-parse HEAD") != card.PublishedHead || await Read("status --porcelain") != "")
             throw new InvalidOperationException("Expected a clean checkout of this card's published branch and origin.");
         var target = await Read($"rev-parse refs/remotes/origin/{card.Base}");
-
-        var Api = Client(processes, token);
-        var source = new Source(card.Repo, card.Branch, card.Base, card.PublishedHead, target);
-        if (approval is { } proof)
-            return await MergeAsync(source, proof.Receipt, proof.Decision, Api, () => authorize(token));
+        var source = new Source(card.Repo!, card.Branch, card.Base, card.PublishedHead!, target);
+        if (!fresh) return source;
         var refs = (await Read($"ls-remote --refs origin refs/heads/{card.Branch} refs/heads/{card.Base}")).Split('\n', StringSplitOptions.TrimEntries);
         if (!refs.Contains($"{card.PublishedHead}\trefs/heads/{card.Branch}") || !refs.Contains($"{target}\trefs/heads/{card.Base}"))
             throw new InvalidOperationException("Source or target changed. Refresh the checkout and verify again.");
-        var receipt = await ReconcileAsync(source, Api, () => authorize(token));
-        var evidence = await GitHubChecks.ObserveAsync(source.Repository["github.com/".Length..], source.Base, source.Head, Api, token);
-        var result = System.Text.Json.Nodes.JsonNode.Parse(receipt)!;
-        result["ci"] = JsonSerializer.SerializeToNode(evidence, JsonSerializerOptions.Web);
-        return result.ToJsonString();
+        return source;
+    }
+
+    // Repositories cannot be merged as one. Verify every change first, so a known problem in one leaves all of them open.
+    internal static async Task<string> MergeAllAsync(IReadOnlyList<Source> sources, string receipt, string decision,
+        Func<string, Task<string>> api, Func<Task> authorize)
+    {
+        var receipts = Receipts(JsonElement.Parse(receipt));
+        var approvals = decision.Split('\n').Select(line => line.TrimEnd()).TakeWhile(line => line.StartsWith("Approved: ", StringComparison.Ordinal)).ToList();
+        if (sources.Count > 1 && approvals.Count != sources.Count || receipts.Count != sources.Count)
+            throw new InvalidOperationException("The decision must approve the exact published source and target in every repository of the job.");
+        var changes = sources.Select(source => (Source: source,
+            Receipt: receipts.FirstOrDefault(item => item.GetProperty("Repository").GetString() == source.Repository) is { ValueKind: JsonValueKind.Object } own ? own.GetRawText()
+                : throw new InvalidOperationException($"The pull request result lacks {source.Repository}."),
+            Approval: sources.Count == 1 ? decision : approvals.Find(line => line.StartsWith($"Approved: {source.Head} ", StringComparison.Ordinal)) ?? "")).ToList();
+        if (changes.Count > 1)
+            foreach (var change in changes) await MergeAsync(change.Source, change.Receipt, change.Approval, api, authorize, verifyOnly: true);
+        List<string> merged = [];
+        foreach (var change in changes) merged.Add(await MergeAsync(change.Source, change.Receipt, change.Approval, api, authorize));
+        return Combine(merged);
     }
 
     internal static Func<string, Task<string>> Client(ProcessRunner processes, CancellationToken token)
@@ -114,7 +165,7 @@ internal static class GitHubChange
     }
 
     internal static async Task<string> MergeAsync(Source source, string receipt, string decision,
-        Func<string, Task<string>> api, Func<Task> authorize)
+        Func<string, Task<string>> api, Func<Task> authorize, bool verifyOnly = false)
     {
         var opened = JsonElement.Parse(receipt);
         var number = opened.GetProperty("number").GetInt32();
@@ -162,6 +213,7 @@ internal static class GitHubChange
             if (evidence.Outcome != "PASSED")
                 throw new InvalidOperationException($"Required GitHub checks for {source.Head} are {evidence.Outcome}. " +
                     (evidence.Reason ?? string.Join(", ", evidence.Checks.Where(c => c.State != "success").Select(c => c.Name))));
+            if (verifyOnly) return "";
             await authorize();
             await api($"{endpoint}/merge --method PUT -f sha={source.Head} -f merge_method=merge");
             current = await ReadAsync();

@@ -99,15 +99,37 @@ internal static class GitHubChecks
             throw new InvalidOperationException("Select the named result of the GitHub PR or merge action.");
         var merged = producer.Action == "github-merge-change";
         var setting = merged ? "KUGG_GITHUB_MERGE_REPOSITORY" : "KUGG_GITHUB_PR_REPOSITORY";
-        var repo = task.Job.Repo;
+        var views = GitHubChange.Published(task.Job);
+        var receipts = GitHubChange.Receipts(receipt);
+        if (receipts.Count != Math.Max(views.Count, 1)) throw new InvalidOperationException("The result does not cover every repository of the job.");
+        List<StepActions.Result> results = [];
+        foreach (var item in receipts)
+        {
+            var view = views.Find(view => view.Repo == item.GetProperty("Repository").GetString()) ?? task.Job;
+            results.Add(await ObserveReceiptAsync(view, item, merged, setting, runner, authorize, token));
+        }
+        return new(Overall(results.Select(result => result.Outcome)), GitHubChange.Combine([.. results.Select(result => result.Text)]));
+    }
+
+    /// <summary>One verdict for several repositories. As within one, nothing is called failed while a result is missing.</summary>
+    internal static string Overall(IEnumerable<string> outcomes)
+    {
+        var all = outcomes.ToList();
+        return new[] { "UNKNOWN", "PENDING", "FAILED" }.FirstOrDefault(all.Contains) ?? "PASSED";
+    }
+
+    private static async Task<StepActions.Result> ObserveReceiptAsync(Kugg.Domain.Cards.Card job, JsonElement receipt, bool merged, string setting,
+        ProcessRunner runner, Func<CancellationToken, Task>? authorize, CancellationToken token)
+    {
+        var repo = job.Repo;
         var sha = receipt.GetProperty(merged ? "merged" : "Head").GetString();
-        var branch = task.Job.Base;
-        if (authorize == null || repo == null || !repo.Equals(Environment.GetEnvironmentVariable(setting), StringComparison.OrdinalIgnoreCase) ||
+        var branch = job.Base;
+        if (authorize == null || repo == null || !GitHubChange.Allows(Environment.GetEnvironmentVariable(setting), repo) ||
             repo.Split('/') is not ["github.com", var owner, var project] || owner == "." || project == "." ||
             !GitHubChange.SafeName(owner) || !GitHubChange.SafeName(project) || !GitHubChange.SafeName(branch) ||
             sha is not { Length: 40 } || !sha.All(char.IsAsciiHexDigit) ||
             receipt.GetProperty("Repository").GetString() != repo || receipt.GetProperty("Base").GetString() != branch ||
-            !merged && (receipt.GetProperty("Branch").GetString() != task.Job.Branch || sha != task.Job.PublishedHead))
+            !merged && (receipt.GetProperty("Branch").GetString() != job.Branch || sha != job.PublishedHead))
             throw new InvalidOperationException($"Use a personal runner with {setting} and a matching card revision.");
         await authorize(token);
         var api = GitHubChange.Client(runner, token);

@@ -132,6 +132,8 @@ public sealed class RunnerLocalWorkTests
 
         // Assert
         Assert.DoesNotContain("workspace/", refsAfterBuild);
+        var changes = await File.ReadAllTextAsync(Path.Combine(team.Sample.Store.JobDirectory(id), CardChanges.FileName), token);
+        Assert.All(new[] { team.Address, team.OtherAddress }, address => Assert.Contains($"b/{address.Split('/')[^1]}/built.txt", changes));
         Assert.NotNull(Assert.Single(built.OtherRepositories!).LocalHead);
         var other = Assert.Single(shared.OtherRepositories!);
         Assert.Null(other.LocalHead);

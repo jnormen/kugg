@@ -79,8 +79,8 @@ internal static class StepActions
         };
         if (task.Member.Action == "github-open-checked-change")
         {
-            var ci = System.Text.Json.JsonElement.Parse(text).GetProperty("ci");
-            return new(ci.GetProperty("outcome").GetString()!, text);
+            var outcomes = GitHubChange.Receipts(System.Text.Json.JsonElement.Parse(text)).Select(change => change.GetProperty("ci").GetProperty("outcome").GetString()!);
+            return new(GitHubChecks.Overall(outcomes), text);
         }
         return new(BoardDefinition.Completed, text);
     }
