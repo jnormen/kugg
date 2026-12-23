@@ -474,7 +474,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             if (response.StatusCode == HttpStatusCode.Conflict || await StopRequestedAsync(response, ct))
                 throw new OperationCanceledException("The runner lost authorization for this Git operation.");
         }
-        var branch = new RunnerBranch(new GitCli(processes), Authorize);
+        var branch = new RunnerBranch(new GitCli(processes), Authorize, assignment.NeverPush is { } files ? new(files) : null);
         var head = assignment.PreparedHead;
         var requiresPublication = assignment.PreparedPublication;
         if (head == null)

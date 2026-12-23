@@ -254,7 +254,7 @@ internal sealed partial class RunnerQueue
     }
 
     private sealed record StepInput(RunnerCall Runner, Card Card, string Version, WorkspaceInfo Workspace, RunnerCall? Prepared,
-        string? RecoveryKey, RecoveryPacket? Recovery, List<RunnerFile> Files);
+        string? RecoveryKey, RecoveryPacket? Recovery, List<RunnerFile> Files, IReadOnlyList<string>? NeverPush);
 
     private StepInput LoadInput(Waiting waiting, RunnerCall runner, Card job)
     {
@@ -279,7 +279,8 @@ internal sealed partial class RunnerQueue
             { throw new InvalidDataException("Could not read the recovery point.", ex); }
         }
         return new(runner, job, version, workspace, prepared, key, recovery,
-            Shares(runner.Home) ? [] : RunnerStepFiles.Bundle(waiting.Work, version));
+            Shares(runner.Home) ? [] : RunnerStepFiles.Bundle(waiting.Work, version),
+            waiting.Work.UsesRepository ? RepositorySettings.Of(workspace).NeverPushFor(job.Repo) : null);
     }
 
     private StepAssignment? TryGrant(Waiting waiting, RunnerPresence.SeenRunner seen, StepInput input, int retry, CancellationToken token)
@@ -321,6 +322,7 @@ internal sealed partial class RunnerQueue
             [.. waiting.Work.Step.Agents.Select(member => member.Id)], attempt, lease, (int)Lease.TotalSeconds, job.Tool, job.Repo)
         {
             UsesRepository = waiting.Work.UsesRepository,
+            NeverPush = input.NeverPush,
             SkillScan = waiting.Agent?.SkillScan == true,
             Optimization = waiting.Agent?.Optimization,
             SharesCardStore = Shares(input.Runner.Home),

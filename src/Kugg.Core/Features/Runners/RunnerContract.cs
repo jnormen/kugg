@@ -47,6 +47,10 @@ internal sealed record StepAssignment(string Assignment, string WorkspaceId, str
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Harnesses { get; init; }
 
+    /// <summary>The files this job never pushes. Null from an older server: the runner then uses its own defaults.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? NeverPush { get; init; }
+
     /// <summary>True when this visit uses the card repository and branch.</summary>
     public bool UsesRepository { get; init; } = true;
 

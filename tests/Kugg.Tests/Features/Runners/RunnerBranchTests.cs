@@ -1,0 +1,92 @@
+using Kugg.Domain.Cards;
+using Kugg.Features.Repositories;
+using Kugg.Features.Runners;
+using Kugg.Infrastructure.Git;
+using Kugg.Infrastructure.Processes;
+
+namespace Kugg.Tests.Features.Runners;
+
+public sealed class RunnerBranchTests
+{
+    private static readonly GitCli Git = new(new ProcessRunner());
+
+    private static async Task<string> RunAsync(string dir, string args)
+    {
+        var result = await Git.RunAsync(dir, args, TestContext.Current.CancellationToken);
+        Assert.True(result.Succeeded, result.Combined);
+        return result.Output.Trim();
+    }
+
+    private static async Task<Card> PublishedSampleAsync(SampleRepository sample, params (string File, string Text)[] shared)
+    {
+        foreach (var (file, text) in shared) File.WriteAllText(Path.Combine(sample.Repo, file), text);
+        if (shared.Length > 0)
+        {
+            await RunAsync(sample.Repo, "add -A -f");
+            await RunAsync(sample.Repo, "commit -m shared");
+        }
+        await RunAsync(sample.Root, "clone --bare repo origin.git");
+        await RunAsync(sample.Repo, $"remote add origin \"{Path.Combine(sample.Root, "origin.git")}\"");
+        return new() { Id = "123", Title = "Work", Branch = "workspace/sample/123", Base = "main", Worktree = Path.Combine(sample.Root, "tree") };
+    }
+
+    [Fact]
+    public async Task Stage_StopsAFileOnTheListEvenWhenALaterCommitRemovedIt()
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var card = await PublishedSampleAsync(sample);
+        var sut = new RunnerBranch(Git, neverPush: new(NeverPush.Defaults));
+        var start = Assert.IsType<string>(await sut.PrepareAsync(sample.Repo, card, token));
+        File.WriteAllText(Path.Combine(card.Worktree!, ".env"), "KEY=1");
+        await RunAsync(card.Worktree!, "add -f .env");
+        await RunAsync(card.Worktree!, "commit -m secret");
+        await RunAsync(card.Worktree!, "rm .env");
+        await RunAsync(card.Worktree!, "commit -m removed");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.StageAsync(sample.Repo, card, start, "one", token));
+
+        Assert.Contains(".env", error.Message);
+        Assert.DoesNotContain("workspace/", await RunAsync(sample.Repo, "ls-remote origin"));
+        Assert.DoesNotContain("kugg-pending", await RunAsync(sample.Repo, "ls-remote origin"));
+    }
+
+    [Fact]
+    public async Task Prepare_HidesListedFilesFromGitWithoutChangingTheTeamsIgnoreFile()
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var card = await PublishedSampleAsync(sample);
+        var exclude = Path.Combine(sample.Repo, ".git", "info", "exclude");
+        Directory.CreateDirectory(Path.GetDirectoryName(exclude)!);
+        File.WriteAllText(exclude, "mine.txt\n");
+        var start = Assert.IsType<string>(await new RunnerBranch(Git, neverPush: new([".env", "*.old"])).PrepareAsync(sample.Repo, card, token));
+
+        var sut = new RunnerBranch(Git, neverPush: new([".env"]));
+        await sut.PrepareAsync(sample.Repo, card, token);
+        File.WriteAllText(Path.Combine(card.Worktree!, ".env"), "KEY=1");
+        File.WriteAllText(Path.Combine(card.Worktree!, "a.old"), "kept");
+        await RunAsync(card.Worktree!, "add -A");
+        await RunAsync(card.Worktree!, "commit -m work");
+
+        Assert.Equal("a.old", await RunAsync(card.Worktree!, "show --format= --name-only HEAD"));
+        Assert.NotNull(await sut.StageAsync(sample.Repo, card, start, "one", token));
+        Assert.StartsWith("mine.txt\n", File.ReadAllText(exclude));
+        Assert.DoesNotContain("*.old", File.ReadAllText(exclude));
+        Assert.False(File.Exists(Path.Combine(sample.Repo, ".gitignore")));
+    }
+
+    [Fact]
+    public async Task Stage_LetsAFileThroughThatTheTeamAlreadyShares()
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var card = await PublishedSampleAsync(sample, (".env.development", "PORT=1"));
+        var sut = new RunnerBranch(Git, neverPush: new(NeverPush.Defaults));
+        var start = Assert.IsType<string>(await sut.PrepareAsync(sample.Repo, card, token));
+        File.WriteAllText(Path.Combine(card.Worktree!, ".env.development"), "PORT=2");
+        await RunAsync(card.Worktree!, "commit -am port");
+
+        Assert.NotNull(await sut.StageAsync(sample.Repo, card, start, "one", token));
+    }
+}

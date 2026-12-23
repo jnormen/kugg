@@ -1,13 +1,18 @@
 using Kugg.Domain.Cards;
 using Kugg.Features.CardExecution;
+using Kugg.Features.Repositories;
 using Kugg.Infrastructure.Git;
+using Kugg.Infrastructure.Home;
+using Kugg.Infrastructure.Storage;
 using Kugg.Infrastructure.Processes;
 
 namespace Kugg.Features.Runners;
 
 /// <summary>Publish only descendants of the version the server handed out.</summary>
-internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? authorize = null)
+internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? authorize = null, NeverPush? neverPush = null)
 {
+    private readonly NeverPush _neverPush = neverPush ?? new(NeverPush.Defaults);
+
     internal async Task<string?> PrepareAsync(string repo, Card card, CancellationToken token, bool allowUnfinishedWork = false, bool discardUnfinishedWork = false, string? recoveryBase = null, string? publication = null)
     {
         var remotes = await RunAsync(repo, "remote", token);
@@ -24,9 +29,43 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
             return null;
         }
         await ValidateBranchesAsync(repo, card, token);
+        await HideNeverPushedAsync(repo, token);
         if (card.CleanStartHead != null)
             return await AttachPublishedAsync(repo, card, false, false, card.CleanStartHead, token);
         return await AttachPublishedAsync(repo, card, allowUnfinishedWork, discardUnfinishedWork, recoveryBase, token);
+    }
+
+    private const string ExcludeStart = "# Kugg: files that jobs never push. Change the list in the workspace's repository settings.";
+    private const string ExcludeEnd = "# Kugg: end";
+
+    // Git reads this file in every worktree of the checkout. It is never committed, so the
+    // team's own ignore file stays as it is. The check before a push is what protects.
+    private async Task HideNeverPushedAsync(string repo, CancellationToken token)
+    {
+        var file = await RunAsync(repo, "rev-parse --path-format=absolute --git-path info/exclude", token);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await using var hold = await ExclusiveFile.OpenAsync(file + ".kugg.lock", TimeSpan.FromMinutes(1), token);
+        var before = File.Exists(file) ? await File.ReadAllTextAsync(file, token) : "";
+        var own = before;
+        if (before.IndexOf(ExcludeStart, StringComparison.Ordinal) is >= 0 and var from)
+            own = before[..from] + (before.IndexOf(ExcludeEnd, from, StringComparison.Ordinal) is >= 0 and var to
+                ? before[(to + ExcludeEnd.Length)..].TrimStart('\r', '\n') : "");
+        if (own.Length > 0 && !own.EndsWith('\n')) own += "\n";
+        var after = _neverPush.Patterns.Count == 0 ? own : own + string.Join('\n', [ExcludeStart, .. _neverPush.Patterns, ExcludeEnd]) + "\n";
+        if (after != before) AtomicFile.Write(file, after);
+    }
+
+    // Every commit that would leave this computer counts: a file that a later commit removed can
+    // still be read in the history. A file the base branch already has is shared, as with an ignore file.
+    private async Task CheckNeverPushedAsync(string repo, Card card, string head, CancellationToken token)
+    {
+        var listed = await RunAsync(repo, $"log -c --format= --name-only --diff-filter=d -z {head} --not --remotes=origin", token);
+        List<string> stopped = [];
+        foreach (var path in listed.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(name => name.Trim('\n')).Distinct().Where(_neverPush.Matches))
+            if (!(await git.RunAsync(repo, $"cat-file -e \"refs/remotes/origin/{card.Base}:{path}\"", token)).Succeeded) stopped.Add(path);
+        if (stopped.Count > 0)
+            throw new InvalidOperationException($"Nothing was pushed. The job's commits contain {string.Join(", ", stopped.Take(5))}{(stopped.Count > 5 ? $" and {stopped.Count - 5} more" : "")}, " +
+                "which this workspace never pushes. Remove the files from the commits, not only from the latest version. The list is in the workspace's repository settings.");
     }
 
     private async Task ValidateBranchesAsync(string repo, Card card, CancellationToken token)
@@ -137,6 +176,7 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         // A step that added no commits before anything was published must not create a remote branch.
         if (card.PublishedHead == null && head == start) return null;
         await RunAsync(tree, $"merge-base --is-ancestor {start} {head}", token);
+        await CheckNeverPushedAsync(repo, card, head, token);
         if (authorize != null) await authorize(token);
         await RunAsync(repo, $"push origin {head}:{PendingRef(assignment, head)}", token);
         return head;
