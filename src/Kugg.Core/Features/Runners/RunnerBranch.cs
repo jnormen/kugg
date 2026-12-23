@@ -32,8 +32,8 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         await HideNeverPushedAsync(repo, token);
         if (card.CleanStartHead != null)
             return await AttachPublishedAsync(repo, card, false, false, card.CleanStartHead, token);
-        if (card.LocalWork is { } local)
-            return await AttachLocalAsync(repo, card, local.Head, allowUnfinishedWork, discardUnfinishedWork, token);
+        if (card.LocalWork?.Head is { } local)
+            return await AttachLocalAsync(repo, card, local, allowUnfinishedWork, discardUnfinishedWork, token);
         return await AttachPublishedAsync(repo, card, allowUnfinishedWork, discardUnfinishedWork, recoveryBase, token);
     }
 
@@ -169,7 +169,7 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         var head = await RunAsync(tree, "rev-parse HEAD", token);
         var descendsFromStart = head == start || (await git.RunAsync(tree, $"merge-base --is-ancestor {start} {head}", token)).Succeeded;
         var state = new WorktreeCheck(tree, head, start, dirty, descendsFromStart);
-        if (allowUnfinishedWork && card.PublishedHead == null && card.LocalWork == null && await TryFindUnpublishedBaseAsync(state, token) is { } unpublishedBase)
+        if (allowUnfinishedWork && card.PublishedHead == null && card.LocalWork?.Head == null && await TryFindUnpublishedBaseAsync(state, token) is { } unpublishedBase)
             return unpublishedBase;
         if (dirty)
         {
@@ -204,7 +204,7 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         var head = await RunAsync(tree, "rev-parse HEAD", token);
         if (head == card.PublishedHead) return head;
         // A step that added no commits before anything was published must not create a remote branch.
-        if (card.PublishedHead == null && card.LocalWork == null && head == start) return null;
+        if (card.PublishedHead == null && card.LocalWork?.Head == null && head == start) return null;
         await RunAsync(tree, $"merge-base --is-ancestor {start} {head}", token);
         await CheckNeverPushedAsync(repo, card, head, token);
         return head;

@@ -65,7 +65,18 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     /// agent left behind is there for the next commit. The check needs a clean start to compare
     /// with: a worktree with uncommitted changes is left as the work leaves it. A worktree that
     /// cannot be put back fails the card, so no later step builds on what was left.</summary>
-    internal async Task<T> LeavingWorktreeUntouchedAsync<T>(string jobId, string worktree, string who, CancellationToken token, Func<Task<T>> work)
+    internal Task<T> LeavingWorktreesUntouchedAsync<T>(Card job, string worktree, string who, CancellationToken token, Func<Task<T>> work)
+    {
+        foreach (var other in job.OtherRepositories ?? [])
+        {
+            if (other is not { Checkout: { } checkout, Worktree: { } tree } || !Directory.Exists(tree)) continue;
+            var inner = work;
+            work = () => LeavingWorktreeUntouchedAsync(job.Id, tree, who, token, inner, checkout);
+        }
+        return LeavingWorktreeUntouchedAsync(job.Id, worktree, who, token, work);
+    }
+
+    private async Task<T> LeavingWorktreeUntouchedAsync<T>(string jobId, string worktree, string who, CancellationToken token, Func<Task<T>> work, string? checkout = null)
     {
         var untouched = await _git.CleanHeadAsync(worktree, token);
         if (untouched == null)
@@ -74,28 +85,28 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         try { result = await work(); }
         catch
         {
-            await TryUndoAfterErrorAsync(jobId, worktree, who, untouched);
+            await TryUndoAfterErrorAsync(jobId, worktree, who, untouched, checkout);
             throw;
         }
-        await UndoReadOnlyChangesAsync(jobId, worktree, who, untouched);
+        await UndoReadOnlyChangesAsync(jobId, worktree, who, untouched, checkout);
         return result;
     }
 
-    private async Task TryUndoAfterErrorAsync(string jobId, string worktree, string who, string? untouched)
+    private async Task TryUndoAfterErrorAsync(string jobId, string worktree, string who, string? untouched, string? checkout)
     {
         // The card ends with the work's own error: a failed undo is only logged next to it.
-        try { await UndoReadOnlyChangesAsync(jobId, worktree, who, untouched); }
+        try { await UndoReadOnlyChangesAsync(jobId, worktree, who, untouched, checkout); }
         catch (InvalidOperationException error)
         {
             await workspace.Board.UpdateJobAsync(jobId, j => j.Log(Headline($"{who}: {error.Message}")), CancellationToken.None);
         }
     }
 
-    private async Task UndoReadOnlyChangesAsync(string jobId, string worktree, string who, string? untouched)
+    private async Task UndoReadOnlyChangesAsync(string jobId, string worktree, string who, string? untouched, string? checkout)
     {
         if (untouched == null) return;
         var card = (await workspace.Board.ReadAsync(CancellationToken.None)).Jobs.Find(card => card.Id == jobId);
-        if (card == null || !await _git.IsCardWorktreeAsync(workspace.Root, worktree, card.Branch, CancellationToken.None))
+        if (card == null || !await _git.IsCardWorktreeAsync(checkout ?? workspace.Root, worktree, card.Branch, CancellationToken.None))
             throw new InvalidOperationException($"Cannot verify the card's worktree at '{worktree}'. Inspect it before resuming.");
         if (await _git.RestoreAsync(worktree, untouched, CancellationToken.None) is { } undone)
             await workspace.Board.UpdateJobAsync(jobId, j => j.Log($"{who}: undid changes made by a read-only agent: {undone}"), CancellationToken.None);
@@ -124,6 +135,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             ["KUGG_BASE"] = usesRepository ? job.Base : "",
             ["KUGG_BRANCH"] = usesRepository ? job.Branch : "",
             ["KUGG_REF"] = job.Reference ?? "",
+            ["KUGG_REPOSITORIES"] = usesRepository ? Repositories(job, workdir) : "[]",
             ["KUGG_TIMEOUT_MINUTES"] = ((int)settings.Timeout.TotalMinutes).ToString(CultureInfo.InvariantCulture),
         };
         if (output != null)
@@ -133,6 +145,11 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         }
         return variables;
     }
+
+    // For tools that go through every repository of the card, the first one first.
+    private string Repositories(Card job, string worktree) => System.Text.Json.JsonSerializer.Serialize(
+        new[] { new { repository = job.Repo ?? workspace.Root, worktree, branch = job.Branch, @base = job.Base } }
+            .Concat((job.OtherRepositories ?? []).Select(other => new { repository = other.Repo, worktree = other.Worktree ?? "", branch = job.Branch, @base = other.Base })));
 
     /// <summary>A run named <paramref name="name"/> that is about to start, and the path of its log
     /// without the extension: an agent CLI writes more than one file there.</summary>
@@ -594,8 +611,14 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             return null;
         var workdir = WorkingFolder(task.Definition, task.Job);
         if (!Directory.Exists(workdir)) return null;
-        var status = await _git.RunAsync(workdir, "status --porcelain", CancellationToken.None);
-        return status.Succeeded ? StepDiagnostics.FormatUnfinishedWork(status.Output) : null;
+        List<string> notes = [];
+        foreach (var tree in (task.Job.OtherRepositories ?? []).Select(other => other.Worktree).OfType<string>().Where(Directory.Exists).Prepend(workdir))
+        {
+            var status = await _git.RunAsync(tree, "status --porcelain", CancellationToken.None);
+            if (status.Succeeded && StepDiagnostics.FormatUnfinishedWork(status.Output) is { } note)
+                notes.Add(tree == workdir ? note : $"In {tree.Replace('\\', '/')}: {note}");
+        }
+        return notes.Count == 0 ? null : string.Join('\n', notes);
     }
 
     internal void SaveProgress(string jobId, StepRun snapshot)

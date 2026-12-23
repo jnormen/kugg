@@ -3,6 +3,7 @@ using Kugg.Features.Runners;
 using Kugg.Features.WorkspaceFolders;
 using Kugg.Infrastructure.Git;
 using Kugg.Infrastructure.Processes;
+using Kugg.Infrastructure.Storage;
 using Kugg.Tests.Features.CardExecution;
 
 namespace Kugg.Tests.Features.Runners;
@@ -19,6 +20,8 @@ public sealed class RunnerLocalWorkTests
         public required McpDashboard Dashboard { get; init; }
         public required string Address { get; init; }
         public string Origin => Path.Combine(Sample.Root, "shared.git");
+        public string OtherAddress => Address + "-other";
+        public string OtherOrigin => Path.Combine(Sample.Root, "other.git");
         public RecordingLogger Log { get; } = new();
         public HttpClient Http { get; } = new() { Timeout = Timeout.InfiniteTimeSpan };
 
@@ -40,26 +43,40 @@ public sealed class RunnerLocalWorkTests
             return new() { Sample = sample, Address = address, Dashboard = await McpDashboard.StartAsync(sample.Home, runnerLease: TimeSpan.FromMinutes(1)) };
         }
 
-        private static async Task RedirectAsync(string root, string checkout, string address) =>
-            Assert.True((await Git.RunAsync(checkout, $"config url.{new Uri(Path.Combine(root, "shared.git")).AbsoluteUri}.insteadOf https://{address}", TestContext.Current.CancellationToken)).Succeeded);
+        /// <summary>Connect a second repository to the workspace. Only computers created after this have it.</summary>
+        public async Task ConnectOtherAsync()
+        {
+            Assert.True((await Git.RunAsync(Sample.Root, "clone -q --bare repo other.git", TestContext.Current.CancellationToken)).Succeeded);
+            WorkspaceRepos.AttachRunner(Sample.Workspace, OtherAddress);
+        }
 
-        public async Task<RemoteRunner> ComputerAsync(string name, RecordingAgent agent, string? owner = null)
+        private async Task<string> CloneAsync(string origin, string address, string name, string owner)
         {
             var token = TestContext.Current.CancellationToken;
             var checkout = Path.Combine(Sample.Root, name);
-            Assert.True((await Git.RunAsync(Sample.Root, $"clone -q shared.git {name}", token)).Succeeded);
-            foreach (var command in new[] { $"remote set-url origin https://{Address}", $"config user.name {owner ?? "Test"}", "config user.email test@example.com" })
+            Assert.True((await Git.RunAsync(Sample.Root, $"clone -q {origin} {name}", token)).Succeeded);
+            foreach (var command in new[] { $"remote set-url origin https://{address}", $"config user.name {owner}", "config user.email test@example.com" })
                 Assert.True((await Git.RunAsync(checkout, command, token)).Succeeded);
-            await RedirectAsync(Sample.Root, checkout, Address);
+            await RedirectAsync(Sample.Root, checkout, address, origin);
+            return checkout;
+        }
+
+        private static async Task RedirectAsync(string root, string checkout, string address, string origin = "shared.git") =>
+            Assert.True((await Git.RunAsync(checkout, $"config url.{new Uri(Path.Combine(root, origin)).AbsoluteUri}.insteadOf https://{address}", TestContext.Current.CancellationToken)).Succeeded);
+
+        public async Task<RemoteRunner> ComputerAsync(string name, RecordingAgent agent, string? owner = null)
+        {
+            List<string> checkouts = [await CloneAsync("shared.git", Address, name, owner ?? "Test")];
+            if (Directory.Exists(OtherOrigin)) checkouts.Add(await CloneAsync("other.git", OtherAddress, name + "-other", owner ?? "Test"));
             return new(Http, Dashboard.Server.Url, new ProcessRunner(), Log)
             {
-                Agents = _ => agent, Clis = ["claude"], Home = name, Checkouts = [checkout],
+                Agents = _ => agent, Clis = ["claude"], Home = name, Checkouts = checkouts,
                 RegistryPath = Path.Combine(Sample.Root, name + ".json"),
             };
         }
 
-        public async Task<string> OriginRefsAsync() =>
-            (await Git.RunAsync(Origin, "for-each-ref --format=\"%(refname:short) %(objectname)\" refs/heads", TestContext.Current.CancellationToken)).Output;
+        public async Task<string> OriginRefsAsync(string? origin = null) =>
+            (await Git.RunAsync(origin ?? Origin, "for-each-ref --format=\"%(refname:short) %(objectname)\" refs/heads", TestContext.Current.CancellationToken)).Output;
 
         public async ValueTask DisposeAsync()
         {
@@ -75,6 +92,162 @@ public sealed class RunnerLocalWorkTests
         await File.WriteAllTextAsync(Path.Combine(worktree, file), "work", token);
         Assert.True((await Git.RunAsync(worktree, $"add {file}", token)).Succeeded);
         Assert.True((await Git.RunAsync(worktree, $"commit -q -m {file}", token)).Succeeded);
+    }
+
+    // Every worktree of the job, as an agent finds them.
+    private static Dictionary<string, string> Worktrees(Kugg.Features.Agents.AgentRunOptions run) =>
+        System.Text.Json.JsonDocument.Parse(run.Environment!["KUGG_REPOSITORIES"]).RootElement.EnumerateArray()
+            .ToDictionary(item => item.GetProperty("repository").GetString()!, item => item.GetProperty("worktree").GetString()!);
+
+    [Fact]
+    public async Task OneJobChangesSeveralRepositories()
+    {
+        // Arrange
+        var token = TestContext.Current.CancellationToken;
+        await using var team = await Team.StartAsync();
+        await team.ConnectOtherAsync();
+        string[] paths = [];
+        var agent = new RecordingAgent(async (run, ct) =>
+        {
+            var trees = Worktrees(run);
+            paths = [.. trees.Values];
+            Assert.Equal(run.WorkingDirectory, trees[team.Address]);
+            Assert.Contains(trees[team.OtherAddress], await File.ReadAllTextAsync(run.PromptFile, ct));
+            if (run.PromptFile.Contains("visit-1", StringComparison.Ordinal))
+                foreach (var tree in trees.Values) await CommitAsync(tree, "built.txt", ct);
+            Assert.All(trees.Values, tree => Assert.True(File.Exists(Path.Combine(tree, "built.txt"))));
+            return "completed";
+        });
+        var sut = await team.ComputerAsync("one", agent);
+        var id = await team.Sample.CreateCardAsync(team.Dashboard, team.Address, more: new() { ["otherRepositories"] = new[] { team.OtherAddress } });
+
+        // Act
+        Assert.True(await sut.RunOnceAsync(5, token));
+        var built = await team.Sample.CardWhenAsync(id, card => card.Stage == "check" && card.Assignment != null);
+        var refsAfterBuild = await team.OriginRefsAsync(team.OtherOrigin);
+        Assert.True(await sut.RunOnceAsync(5, token));
+        await team.Sample.CardWhenAsync(id, card => card.Stage == "share" && card.Assignment != null);
+        Assert.True(await sut.RunOnceAsync(5, token));
+        var shared = await team.Sample.CardWhenAsync(id, card => card.Ended != null);
+
+        // Assert
+        Assert.DoesNotContain("workspace/", refsAfterBuild);
+        Assert.NotNull(Assert.Single(built.OtherRepositories!).LocalHead);
+        var other = Assert.Single(shared.OtherRepositories!);
+        Assert.Null(other.LocalHead);
+        Assert.Contains($"{shared.Branch} {shared.PublishedHead}", await team.OriginRefsAsync());
+        Assert.Contains($"{shared.Branch} {other.PublishedHead}", await team.OriginRefsAsync(team.OtherOrigin));
+
+        // Act: the finished job gives back a worktree in each repository.
+        await sut.RunOnceAsync(0, token);
+
+        // Assert
+        Assert.All(paths, tree => Assert.False(Directory.Exists(tree)));
+        Assert.Null((await team.Sample.CardWhenAsync(id, _ => true)).OldWork);
+    }
+
+    [Fact]
+    public async Task AJobWithoutABaseBranchStartsFromTheDefaultBranch_When_TheCheckoutIsOnAnother()
+    {
+        // Arrange: the person works on a branch of their own that nobody else has.
+        var token = TestContext.Current.CancellationToken;
+        await using var team = await Team.StartAsync();
+        var sut = await team.ComputerAsync("one", new RecordingAgent(async (run, ct) => { await CommitAsync(run.WorkingDirectory, "built.txt", ct); return "completed"; }));
+        var own = Path.Combine(team.Sample.Root, "one");
+        Assert.True((await Git.RunAsync(own, "switch -q -c mine", token)).Succeeded);
+        await CommitAsync(own, "mine.txt", token);
+        var id = await team.Sample.CreateCardAsync(team.Dashboard, team.Address);
+
+        // Act
+        Assert.True(await sut.RunOnceAsync(5, token));
+        var built = await team.Sample.CardWhenAsync(id, card => card.Stage == "check" && card.Assignment != null);
+
+        // Assert
+        Assert.Equal("main", built.Base);
+        Assert.False(File.Exists(Path.Combine(built.Worktree ?? "", "mine.txt")));
+        Assert.Equal("mine", await Git.CurrentBranchAsync(own, token));
+    }
+
+    [Fact]
+    public async Task AReadOnlyStepLeavesNothingInAnyRepository()
+    {
+        // Arrange: the checking step may only read, and writes a file in the second repository anyway.
+        var token = TestContext.Current.CancellationToken;
+        await using var team = await Team.StartAsync();
+        await team.ConnectOtherAsync();
+        var board = Workspaces.BoardFolder(team.Sample.Workspace, SampleRepository.Key);
+        Directory.CreateDirectory(Path.Combine(board, "skills", "look"));
+        File.WriteAllText(Path.Combine(board, "skills", "look", "SKILL.md"), "---\nname: Look\naccess: read-only\n---\n\nLook at the work.\n");
+        File.WriteAllText(Path.Combine(board, "steps", "check.yaml"),
+            "id: check\nname: check\nagents:\n  - id: code\n    skill: look\nroutes:\n  - outcome: completed\n    to: share\n");
+        var stray = "";
+        var sut = await team.ComputerAsync("one", new RecordingAgent(async (run, ct) =>
+        {
+            var tree = Worktrees(run)[team.OtherAddress];
+            if (run.PromptFile.Contains("visit-1", StringComparison.Ordinal)) await CommitAsync(tree, "built.txt", ct);
+            if (run.PromptFile.Contains("visit-2", StringComparison.Ordinal)) await File.WriteAllTextAsync(stray = Path.Combine(tree, "stray.txt"), "stray", ct);
+            return "completed";
+        }));
+        var id = await team.Sample.CreateCardAsync(team.Dashboard, team.Address, more: new() { ["otherRepositories"] = new[] { team.OtherAddress } });
+
+        // Act
+        Assert.True(await sut.RunOnceAsync(5, token));
+        await team.Sample.CardWhenAsync(id, card => card.Stage == "check" && card.Assignment != null);
+        Assert.True(await sut.RunOnceAsync(5, token));
+        await team.Sample.CardWhenAsync(id, card => card.Stage == "share" && card.Assignment != null);
+
+        // Assert
+        Assert.NotEmpty(stray);
+        Assert.False(File.Exists(stray));
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(stray)!, "built.txt")));
+    }
+
+    [Fact]
+    public async Task ARepositoryThatIsNotConnectedIsRefused()
+    {
+        await using var team = await Team.StartAsync();
+
+        var result = await team.Dashboard.Client.CallToolAsync("create_card", new Dictionary<string, object?>
+        {
+            ["board"] = team.Sample.BoardId, ["request"] = "Do the work", ["cli"] = "claude", ["startedBy"] = "Test",
+            ["repo"] = team.Address, ["otherRepositories"] = new[] { team.OtherAddress },
+        }, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsError);
+        Assert.Contains("not connected", ((ModelContextProtocol.Protocol.TextContentBlock)result.Content.Single()).Text);
+        Assert.Empty(CardStore.Runtime(team.Sample.Workspace.Folder, SampleRepository.Key).Board.Read().Jobs);
+    }
+
+    [Fact]
+    public async Task ARepositoryTheJobDidNotChangeGetsNoBranch()
+    {
+        // Arrange: only the second repository is changed.
+        var token = TestContext.Current.CancellationToken;
+        await using var team = await Team.StartAsync();
+        await team.ConnectOtherAsync();
+        var sut = await team.ComputerAsync("one", new RecordingAgent(async (run, ct) =>
+        {
+            if (run.PromptFile.Contains("visit-1", StringComparison.Ordinal)) await CommitAsync(Worktrees(run)[team.OtherAddress], "built.txt", ct);
+            return "completed";
+        }));
+        var id = await team.Sample.CreateCardAsync(team.Dashboard, team.Address, more: new() { ["otherRepositories"] = new[] { team.OtherAddress } });
+
+        // Act
+        Assert.True(await sut.RunOnceAsync(5, token));
+        var built = await team.Sample.CardWhenAsync(id, card => card.Stage == "check" && card.Assignment != null);
+        for (var step = 0; step < 2; step++)
+        {
+            Assert.True(await sut.RunOnceAsync(5, token));
+            await team.Sample.CardWhenAsync(id, card => card.Stage != (step == 0 ? "check" : "share") && (card.Assignment != null || card.Ended != null));
+        }
+        var shared = await team.Sample.CardWhenAsync(id, card => card.Ended != null);
+
+        // Assert
+        Assert.Equal("build", built.LocalWork?.Step);
+        Assert.Null(built.LocalWork?.Head);
+        Assert.Null(shared.PublishedHead);
+        Assert.DoesNotContain("workspace/", await team.OriginRefsAsync());
+        Assert.Contains($"{shared.Branch} ", await team.OriginRefsAsync(team.OtherOrigin));
     }
 
     private static async Task<(bool Failed, string Text)> TakeOverAsync(Team team, string id, string startedBy, bool startOver)

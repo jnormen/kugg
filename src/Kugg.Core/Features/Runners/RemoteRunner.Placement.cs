@@ -21,7 +21,7 @@ internal sealed partial class RemoteRunner
         string checkout;
         if (assignment.UsesRepository)
         {
-            checkout = Checkout(workspace, assignment.Repository) ?? await CloneAsync(workspace, assignment, token)
+            checkout = Checkout(workspace, assignment.Repository) ?? await CloneAsync(workspace, assignment, assignment.Repository, token)
                 ?? throw new InvalidOperationException($"{assignment.Repository ?? "The card's repository"} is not checked out on this runner's machine.");
         }
         else
@@ -41,11 +41,11 @@ internal sealed partial class RemoteRunner
         var resolveBase = assignment.UsesRepository && string.IsNullOrEmpty(job.Base);
         if (assignment.UsesRepository)
         {
-            // A server without a checkout could not tell where the card starts from: this one can.
-            if (resolveBase) job.Base = await CurrentBranchAsync(checkout, token);
-            // The worktree is this machine's own: include the checkout path so two clones on one machine never collide.
-            job.Worktree = KuggHome.CardWorktree(KuggHome.ShortHash(checkout + "\0" + local.StateDirectory + job.Id
-                + (job.WorkAttempt > 0 ? $"\0{job.WorkAttempt}" : "")));
+            // A server without a checkout could not tell where the card starts from: this one can. The person's
+            // own checkout may be on any branch, so origin says it.
+            if (resolveBase) job.Base = await DefaultBranchAsync(checkout, token);
+            job.Worktree = WorktreeOf(checkout, local, job);
+            await PlaceOthersAsync(workspace, assignment, local, job, token);
         }
         else
         {
@@ -61,6 +61,7 @@ internal sealed partial class RemoteRunner
                 {
                     card.Worktree = job.Worktree;
                     card.Base = job.Base;
+                    card.OtherRepositories = job.OtherRepositories;
                 }
             }, token);
             if (live.Assignment?.LeaseId != assignment.LeaseId) throw new OperationCanceledException("The assignment ended before placement.");
@@ -189,9 +190,9 @@ internal sealed partial class RemoteRunner
     }
 
     // Cloning a large repository can take longer than a lease, so the lease is renewed meanwhile.
-    private async Task<string?> CloneAsync(WorkspaceInfo workspace, StepAssignment assignment, CancellationToken token)
+    private async Task<string?> CloneAsync(WorkspaceInfo workspace, StepAssignment assignment, string? address, CancellationToken token)
     {
-        if (Clones == null || assignment.Repository is not { } repository || RepoAddress.IsCheckoutPath(repository)) return null;
+        if (Clones == null || address is not { } repository || RepoAddress.IsCheckoutPath(repository)) return null;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         log.Cloning(assignment.Card, repository, Clones.Folder);
         var cloning = Clones.EnsureAsync(repository, stop.Token);

@@ -76,7 +76,8 @@ public sealed record PullRequestReference(int Id, string Url, string Head, strin
     bool RequiresHuman = false, string? ObservationStep = null, string? WaitReason = null);
 
 /// <summary>Where the unpushed commits of a card end, and the step that made the first of them.</summary>
-public sealed record LocalWork(string Head, string Board, string Step);
+/// <param name="Head">The last of them in the card's first repository, or null when only its other repositories have some.</param>
+public sealed record LocalWork(string? Head, string Board, string Step);
 
 /// <summary>A computer that holds a worktree of a card, and whose card it was then.</summary>
 public sealed record WorkPlace(string RunnerId, string RunnerName, string? Owner);
@@ -174,6 +175,16 @@ public sealed class Card
     /// <summary>The repository the card works in: its git address (<see cref="RepoAddress"/>), or the
     /// local path of a repository without a remote.</summary>
     public string? Repo { get; set; }
+
+    /// <summary>The repositories the card works in besides <see cref="Repo"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<JobRepository>? OtherRepositories { get; set; }
+
+    internal void Update(JobRepository repository)
+    {
+        OtherRepositories = [.. (OtherRepositories ?? []).Select(other => other.Repo == repository.Repo ? repository : other)];
+        if (LocalWork is { Head: null } && !OtherRepositories.Exists(other => other.LocalHead != null)) LocalWork = null;
+    }
 
     /// <summary>The version of each board the card runs on, by board key: see <see cref="BoardVersions"/>.</summary>
     public Dictionary<string, string> BoardVersions { get; set; } = [];

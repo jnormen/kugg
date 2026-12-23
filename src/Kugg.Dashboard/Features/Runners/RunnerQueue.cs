@@ -286,7 +286,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         }
         if (item?.CardDirectory is not { } folder || result == null) return;
         var board = new BoardStore(folder);
-        bool Matches(Card card) => card.Id == item.CardId && card.Ended != null && card.Repo == item.Repository &&
+        bool Matches(Card card) => card.Id == item.CardId && card.Ended != null && (card.Repo == item.Repository || card.OtherRepositories?.Any(other => other.Repo == item.Repository) == true) &&
             card.Branch == item.Branch && card.StartedBy == item.SyncOwner;
         if (!(await board.ReadAsync(CancellationToken.None)).Jobs.Exists(Matches)) return;
         // The cleanup is already acknowledged. Finish its audit entry even if
@@ -427,7 +427,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     /// <summary>Keep the lease for another <see cref="Lease"/>, and hear whether the card was stopped.</summary>
     /// <remarks>The dashboard shows the latest accepted <paramref name="state"/> while the step runs.</remarks>
     public async ValueTask<PulseAnswer> PulseAsync(string assignment, string leaseId, Card? state = null,
-        string? home = null, CancellationToken token = default, bool discarded = false, string? published = null)
+        string? home = null, CancellationToken token = default, bool discarded = false, string? published = null, IReadOnlyList<RepositoryHeads>? others = null)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -446,8 +446,14 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
                     progress = job =>
                     {
                         job.PublishedHead = published;
-                        job.LocalWork = null;
+                        job.LocalWork = job.OtherRepositories?.Any(other => other.LocalHead != null) == true ? job.LocalWork! with { Head = null } : null;
                     };
+                }
+                if (others != null)
+                {
+                    if (state != null || discarded || published != null || others is not [{ PublishedHead: not null }]) throw new InvalidDataException("Invalid report of a pushed branch.");
+                    ValidateOthers(waiting, others);
+                    progress = job => job.Update(Find(job, others[0].Repo) with { Base = others[0].Base, PublishedHead = others[0].PublishedHead, LocalHead = null });
                 }
                 if (discarded)
                 {
@@ -489,6 +495,25 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
                 }
             }
             await Task.Delay(50, token);
+        }
+    }
+
+    private static JobRepository Find(Card job, string repo) =>
+        job.OtherRepositories?.Find(other => other.Repo == repo) ?? throw new InvalidDataException($"The card does not work in '{repo}'.");
+
+    // A runner names only the card's own repositories, and the first base branch it reports stays.
+    private static void ValidateOthers(Waiting waiting, IReadOnlyList<RepositoryHeads> others)
+    {
+        var job = waiting.Work.Store.Board.Find(waiting.Work.Job.Id) ?? throw new LeaseLostException("The assigned card was removed.");
+        if (!waiting.Work.UsesRepository || others.Select(other => other.Repo).Distinct().Count() != others.Count)
+            throw new InvalidDataException("Invalid repositories in the report.");
+        foreach (var other in others)
+        {
+            var known = Find(job, other.Repo);
+            if (string.IsNullOrEmpty(other.Base) || RunnerMatching.IsInvalidBranchName(other.Base) || known.Base.Length > 0 && known.Base != other.Base)
+                throw new InvalidDataException($"Invalid base branch for '{other.Repo}'.");
+            if (new[] { other.PublishedHead, other.LocalHead }.Any(head => head != null && !RunnerMatching.IsValidCommitId(head)))
+                throw new InvalidDataException("Invalid commit ID.");
         }
     }
 

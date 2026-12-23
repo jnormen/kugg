@@ -77,6 +77,7 @@ internal sealed partial class RemoteRunner
             var tree = StepRunner.Worktree(job);
             if (!await git.IsCardWorktreeAsync(store.Root, tree, job.Branch, token) ||
                 await git.CleanHeadAsync(tree, token) != (report.LocalHead ?? report.PublishedHead ?? start)) return null;
+            if (!await OthersAreAsReportedAsync(git, job, current, report, token)) return null;
             var source = current.PublishedHead == null ? job.Base : job.Branch;
             var tip = await git.RunAsync(store.Root, $"ls-remote --refs origin refs/heads/{source}", token);
             if (job.LocalWork == null && (!tip.Succeeded || !tip.Output.StartsWith((current.PublishedHead ?? start) + "\t", StringComparison.Ordinal))) return null;

@@ -232,7 +232,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         var owners = Team ? null : await OwnersAsync(repositories.Values, token);
         var cleanup = CleanupCall(repositories, owners);
         var call = cleanup with { ProtocolVersion = RunnerLimits.ProtocolVersion,
-            CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, AcceptClone = Clones != null, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps ?? 0,
+            CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, AcceptClone = Clones != null, AcceptOtherRepositories = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps ?? 0,
             Measurements = clis.Distinct().Select(id => (id, support: Measurements(id)))
                 .Where(m => m.support != null).ToDictionary(m => m.id, m => m.support!),
             Harnesses = reports,
@@ -588,32 +588,42 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         var allowUnfinishedWork = step.Agents.Any(member => !StepDelivery.IsReadOnly(member));
         var start = await branch.PrepareAsync(store.Root, job, token, allowUnfinishedWork, job.DiscardUnfinishedWork, assignment.Recovery?.BaseHead, step.Publication);
         placed.SourceHead = start;
+        if (start == null && job.OtherRepositories is { Count: > 0 })
+            throw new InvalidOperationException("A job in several repositories needs an origin in each. Connect one, or start a job for this repository only.");
+        var others = await PrepareOthersAsync(assignment, job, authorize, allowUnfinishedWork, token);
         if (job.DiscardUnfinishedWork)
             job = await ConfirmDiscardAsync(placed, token);
-        if (start != null && assignment.KeepsLocalWork && definition.PushesOnRequest)
+        // With several repositories every push goes this way, also on a board where no step asks for it.
+        if (start != null && assignment.KeepsLocalWork && (definition.PushesOnRequest || others.Count > 0))
         {
             using var turn = new SemaphoreSlim(1, 1);
             push = async ct =>
             {
                 await turn.WaitAsync(ct);
-                try { job = await PushAsync(placed, branch, job, start, ct); }
+                try
+                {
+                    job = await PushAsync(placed, branch, job, start, ct);
+                    await PushOthersAsync(placed, others, job, ct);
+                }
                 finally { turn.Release(); }
             };
             return await RunKeepingLocalAsync();
         }
         async Task<RunnerCall> RunKeepingLocalAsync()
         {
+            List<RepositoryHeads> heads = [];
             var (results, local) = await RunWithRecoveryAsync(placed, job, start, allowUnfinishedWork, async () =>
             {
                 var done = await runner.RunTakenStepAsync(assignment.Board, definition, job, step, token);
                 // What a sharing member committed belongs to what it shared.
-                if (step.Agents.Any(member => member.Pushes)) await push!(token);
+                if (!definition.PushesOnRequest || step.Agents.Any(member => member.Pushes)) await push!(token);
+                heads = await HandOffOthersAsync(others, job, token);
                 return (done, await branch.HandoffAsync(store.Root, job, start!, token));
             }, token);
             CardSummary.Update(store, store.Board.Find(job.Id) ?? job, local);
             return new(Results: [.. results.Select(r => new MemberResult(r.Id, r.Outcome, r.Text))],
                 State: store.Board.Find(job.Id), Files: placed.ChangedFiles(), PublishedHead: job.PublishedHead, RequiresPublication: false)
-                { LocalHead = local == job.PublishedHead ? null : local };
+                { LocalHead = local == job.PublishedHead ? null : local, OtherRepositories = heads.Count == 0 ? null : heads };
         }
         async Task<(List<MemberReport>, string?)> RunStep()
         {

@@ -51,6 +51,10 @@ internal sealed record StepAssignment(string Assignment, string WorkspaceId, str
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? NeverPush { get; init; }
 
+    /// <summary>The same list for each of the card's other repositories, by address.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, IReadOnlyList<string>>? OtherNeverPush { get; init; }
+
     /// <summary>The server records unpushed commits and gives the next step to the same runner. False from an
     /// older server: the runner then pushes after each writing step.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
@@ -94,6 +98,9 @@ public sealed record StepLease(string Id, string Step, int Visit, int Attempt, s
 
 /// <summary>Only the pointer and metadata are on the card. The encrypted patch stays outside its files.</summary>
 public sealed record RecoveryPoint(Guid Id, string KeyId, string BaseHead, string Board, string Step, DateTimeOffset SavedAt);
+
+/// <summary>Where a card's work in one of its other repositories ends.</summary>
+internal sealed record RepositoryHeads(string Repo, string Base, string? PublishedHead, string? LocalHead);
 
 /// <summary>What one member delivered, as a runner reports it.</summary>
 internal sealed record MemberResult(string Member, string Outcome, string Report);
@@ -144,8 +151,15 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
     // This runner clones a repository it lacks. One that already has it is still offered the work first.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool AcceptClone { get; init; }
+    // This runner can work in several repositories for one card.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AcceptOtherRepositories { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool Discarded { get; init; }
+
+    // With a report: where each of the card's other repositories is. With a pulse: the one that was pushed.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RepositoryHeads>? OtherRepositories { get; init; }
 
     // With a report: the accepted commit that is on this computer only. A pulse with PublishedHead says it was pushed.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

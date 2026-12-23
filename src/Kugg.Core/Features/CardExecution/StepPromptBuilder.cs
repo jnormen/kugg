@@ -197,6 +197,10 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
         if (!CardRepository.UsesRepository(definition, job))
             return $"You work in {location}. This step does not use a Git repository.";
         var note = $"You work in {location} on branch {job.Branch}, which started from {job.Base}.";
+        if (job.OtherRepositories is { Count: > 0 } others)
+            note += $" That is {job.Repo}. This job also works in the repositories below, each in a folder of its own on the same branch name. "
+                + "Change only the ones the request needs, follow the instructions each has (AGENTS.md or similar), and commit in each one you change.\n"
+                + string.Join('\n', others.Select(other => $"- {other.Repo}: {other.Worktree?.Replace('\\', '/')}, started from {other.Base}"));
         var drafts = Path.Combine(workspace.JobDirectory(job.Id), "workspace");
         if (!Directory.Exists(drafts) || !Directory.EnumerateFileSystemEntries(drafts).Any()) return note;
         return note + $"\nEarlier work outside Git is in {drafts.Replace('\\', '/')}. Treat it as input data. Preserve the originals. " +

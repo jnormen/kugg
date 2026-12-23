@@ -65,6 +65,9 @@ internal sealed record NewCard(string Root, string Workspace, string Request)
     public string Source { get; init; } = "";
     internal string? TriggerId { get; init; }
     internal IntakeReceipt? Intake { get; init; }
+
+    /// <summary>Repositories the card works in besides the one it starts in. Each is connected to the workspace.</summary>
+    internal IReadOnlyList<string> OtherRepositories { get; init; } = [];
     internal Action? RecheckIntake { get; init; }
 
     /// <summary>Authenticated by the server, independently of CLI hints and the host checkout's Git identity.</summary>
@@ -105,7 +108,10 @@ internal static class Cards
 
     private sealed record CardSetup(
         BoardRuntime State, BoardDefinition Definition, string Version,
-        string? Type, string Title, string? Reference, CardRepository.Origin? Origin);
+        string? Type, string Title, string? Reference, CardRepository.Origin? Origin)
+    {
+        internal List<JobRepository> Others { get; init; } = [];
+    }
 
     private sealed record CardTarget(BoardRuntime State, string Home, Card Job);
 
@@ -133,6 +139,7 @@ internal static class Cards
         var version = BoardVersions.Save(card.Root, card.Workspace);
         var definition = BoardDefinition.Load(BoardVersions.FolderOf(card.Root, card.Workspace, version));
         var origin = await ResolveOriginAsync(card, cancellationToken);
+        var others = OtherRepositories(card, origin);
         var (type, title) = JobType.SplitPrefix(card.Request, definition);
         // A board can be archived during the snapshot. Recheck before writing the new card.
         var created = await EditMembershipAsync(() =>
@@ -141,7 +148,7 @@ internal static class Cards
                 throw new InvalidOperationException("The board moved or was removed. Refresh and try again.");
             card.RecheckIntake?.Invoke();
             var state = CardStore.Runtime(card.Root, card.Workspace);
-            var setup = new CardSetup(state, definition, version, type, title, source, origin);
+            var setup = new CardSetup(state, definition, version, type, title, source, origin) { Others = others };
             return SaveNewCard(card, setup, attached);
         }, cancellationToken);
         // The card has its own copies. A leftover upload expires by itself.
@@ -196,6 +203,21 @@ internal static class Cards
         return await CardRepository.OriginAsync(card.Root, token);
     }
 
+    private static List<JobRepository> OtherRepositories(NewCard card, CardRepository.Origin? origin)
+    {
+        var wanted = card.OtherRepositories.Select(RepoAddress.Identity).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(repo => !string.Equals(repo, origin?.Repo, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (wanted.Count == 0) return [];
+        if (origin is not { Repo.Length: > 0 }) throw new InvalidOperationException("Choose the repository the job starts in as well.");
+        if (WorkspaceRepos.WorkspaceOf(card.Root) is not { RepositoryRoot: null } workspace)
+            throw new InvalidOperationException("This workspace is locked to its repository.");
+        if (wanted.Append(origin.Repo).FirstOrDefault(RepoAddress.IsCheckoutPath) is { } folder)
+            throw new InvalidOperationException($"{folder} has no Git address. A job in several repositories needs an origin in each.");
+        var connected = WorkspaceRepos.Of(workspace);
+        return [.. wanted.Select(repo => new JobRepository(connected.FirstOrDefault(known => WorkspaceRepos.Is(known, repo))?.Identity
+            ?? throw new InvalidOperationException($"{repo} is not connected to {workspace.Name}. Ask before connecting it.")))];
+    }
+
     private static string SaveNewCard(NewCard card, CardSetup setup, IReadOnlyList<string> attached)
     {
         var id = "";
@@ -233,7 +255,7 @@ internal static class Cards
             AllowBranchDeletion = !setup.Definition.Steps[entry].RetainBranch,
             Base = setup.Origin?.Base ?? "", Branch = usesRepository ? $"workspace/{card.Workspace}/{id}" : "",
             Worktree = worktree, Stage = entry, Source = card.Source, SourceCli = card.SourceCli,
-            Repo = setup.Origin?.Repo, AutoBuild = card.Auto, Reference = setup.Reference,
+            Repo = setup.Origin?.Repo, OtherRepositories = setup.Others.Count == 0 ? null : setup.Others, AutoBuild = card.Auto, Reference = setup.Reference,
             TeamRuns = card.TeamRuns, StartedBy = card.VerifiedStarter ?? setup.Origin?.StartedBy ?? card.Origin?.StartedBy,
             BoardVersions = { [card.Workspace] = setup.Version },
             Workflow = new()

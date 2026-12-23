@@ -37,6 +37,7 @@ internal sealed partial class RunnerQueue
             throw new InvalidDataException("Invalid commit ID.");
         if (report.LocalHead is { } local && (!waiting.Work.UsesRepository || !RunnerMatching.IsValidCommitId(local)))
             throw new InvalidDataException("Invalid local commit.");
+        if (report.OtherRepositories is { } others) ValidateOthers(waiting, others);
         var results = report.Results ?? [];
         var step = waiting.Work.Step;
         var missing = step.Agents.Select(member => member.Id).ToHashSet(StringComparer.Ordinal);
@@ -237,9 +238,12 @@ internal sealed partial class RunnerQueue
             if (report.Error == null)
             {
                 if (report.PublishedHead != null) job.PublishedHead = report.PublishedHead;
+                // Only a pulse says that something was pushed. The report says what is left on the computer.
+                foreach (var other in report.OtherRepositories ?? [])
+                    job.Update(Find(job, other.Repo) with { Base = other.Base, LocalHead = other.LocalHead });
                 if (work.UsesRepository)
-                    job.LocalWork = report.LocalHead is not { } head ? null
-                        : (job.LocalWork ?? new(head, job.Progress.Board, work.Step.Id)) with { Head = head };
+                    job.LocalWork = report.LocalHead == null && job.OtherRepositories?.Any(other => other.LocalHead != null) != true ? null
+                        : (job.LocalWork ?? new(null, job.Progress.Board, work.Step.Id)) with { Head = report.LocalHead };
                 recovery = job.Recovery?.Id;
                 job.Recovery = null;
                 job.RecoveryStatus = null;

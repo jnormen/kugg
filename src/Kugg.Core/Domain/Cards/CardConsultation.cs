@@ -180,7 +180,7 @@ internal sealed class CardConsultation(BoardRuntime workspace, IAgentRunner agen
         }, consult.Run, snapshot => Steps.SaveProgress(consult.Job.Id, snapshot), token);
         // A consulted expert only advises: the worktree is put back whatever access its own file gives it.
         return consult.UsesRepository
-            ? Steps.LeavingWorktreeUntouchedAsync(consult.Job.Id, consult.Worktree, consult.Member.Name ?? consult.Slug, token, RunOnceAsync)
+            ? Steps.LeavingWorktreesUntouchedAsync(consult.Job, consult.Worktree, consult.Member.Name ?? consult.Slug, token, RunOnceAsync)
             : RunOnceAsync();
     }
 

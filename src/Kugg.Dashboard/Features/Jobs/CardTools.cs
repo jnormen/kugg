@@ -28,11 +28,12 @@ internal sealed class CardTools(McpCards cards, IHttpContextAccessor http)
         [Description("Who starts the card: the output of 'git config user.name' in this repository. The person's own worker takes the card by this name.")] string? startedBy = null,
         [Description("The branch the card starts from: the output of 'git branch --show-current'. Leave out for the branch the worker's checkout is on.")] string? baseBranch = null,
         [Description("IDs returned by 'kugg attach <file>' for images, PDFs or text files the person wants the card to have. Never put file contents here.")] string[]? attachments = null,
+        [Description("Other repositories of the workspace that the same job also changes, as identities from list_workspaces. Each gets its own worktree and branch. repo names the one the job starts in.")] string[]? otherRepositories = null,
         CancellationToken cancellationToken = default) =>
         McpErrors.ExplainedAsync(() =>
         {
             var verified = SharedIdentity.Starter(http.HttpContext);
-            return cards.CreateAsync(board, request, new(cli, model, reference, team, startedBy, verified) { Attachments = attachments ?? [] },
+            return cards.CreateAsync(board, request, new(cli, model, reference, team, startedBy, verified) { Attachments = attachments ?? [], OtherRepositories = otherRepositories ?? [] },
                 BuildOrigin(repo, baseBranch, verified ?? startedBy), cancellationToken);
         });
 

@@ -25,7 +25,7 @@ internal static class RunnerMatching
         return owner + (job.Tool is { } cli ? $", with {cli}" : "")
             + (job.CleanStartHead != null ? ", with support for restarting from a shared commit (update the runner)" : "")
             + (usesRepository && job.DiscardUnfinishedWork ? ", with support for confirming discarded work (update the runner)" : "")
-            + (usesRepository && job.Repo is { } repository ? $" and {repository}" : "")
+            + (usesRepository && job.Repo is { } repository ? $" and {string.Join(", ", (job.OtherRepositories ?? []).Select(other => other.Repo).Prepend(repository))}" : "")
             + (usesRepository && job is { LocalWork: not null, WorkPlace: { } place } ? $". The job's work is not pushed yet and is on {place.RunnerName}" : "");
     }
 
@@ -55,7 +55,11 @@ internal static class RunnerMatching
     private static bool HasMatchingRepository(RunnerCall runner, Card job) =>
         (job.CleanStartHead == null || (runner.AcceptCleanStart && runner.CanPublish && runner.Repositories != null)) &&
         (!job.DiscardUnfinishedWork || runner.AcceptDiscard) &&
-        (HasCheckout(runner, job) || runner.AcceptClone && job.Repo is { } address && !RepoAddress.IsCheckoutPath(address));
+        (job.OtherRepositories is not { Count: > 0 } || runner.AcceptOtherRepositories && runner.CanPublish) &&
+        (HasCheckout(runner, job) || runner.AcceptClone && Addresses(job).All(address => !RepoAddress.IsCheckoutPath(address)));
+
+    private static IEnumerable<string> Addresses(Card job) =>
+        (job.OtherRepositories ?? []).Select(other => other.Repo).Prepend(job.Repo).OfType<string>();
 
     // Nobody else has the commits. An accepted push frees the card for any matching runner again.
     private static bool HasUnpushedWork(RunnerCall runner, Card job) =>
@@ -63,8 +67,7 @@ internal static class RunnerMatching
 
     /// <summary>True for a runner that can start at once, without cloning.</summary>
     internal static bool HasCheckout(RunnerCall runner, Card job) =>
-        runner.Repositories == null || job.Repo is not { } repository
-        || runner.Repositories.Contains(repository, StringComparer.OrdinalIgnoreCase);
+        runner.Repositories == null || Addresses(job).All(repository => runner.Repositories.Contains(repository, StringComparer.OrdinalIgnoreCase));
 
     private static bool MatchesOwner(RunnerCall runner, Card job)
     {

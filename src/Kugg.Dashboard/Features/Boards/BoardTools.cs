@@ -97,7 +97,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
             files, job.Created, job.Updated, job.Ended, job.PublishedHead, job.Assignment?.RunnerName, job.Recovery?.SavedAt, job.RecoveryStatus,
             [.. job.Steps.Select(step => step.TraceId).OfType<string>().Distinct()], InsightsTools.Learning(job, DateTimeOffset.UtcNow),
             job.Interactions.FirstOrDefault(item => item.Action == "created")?.Actor, CardHandoff.Note(job, live),
-            live ? CardHandoff.QueuedAssignment(job) : null, CardHandoff.RestartWithoutDraft(job, live), CardHandoff.UnpushedWork(job), job.OldWork);
+            live ? CardHandoff.QueuedAssignment(job) : null, CardHandoff.RestartWithoutDraft(job, live), CardHandoff.UnpushedWork(job), job.OldWork, job.OtherRepositories?.Select(other => other.Repo).ToList());
     }
 
     [McpServerTool(Name = "read_card_file", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -194,7 +194,7 @@ internal sealed record CardDetail(string Id, string Title, string? Type, string 
     IReadOnlyList<string> Actions, IReadOnlyList<CardEvent> RecentEvents,
     IReadOnlyList<string> Files, DateTimeOffset Created, DateTimeOffset Updated, DateTimeOffset? Ended, string? PublishedHead, string? RunnerName,
     DateTimeOffset? RecoverySavedAt, string? RecoveryStatus, IReadOnlyList<string> TraceIds, LearningReport Learning,
-    string? CreatedBy, string? HandoffNote, string? QueuedAssignment, string? RestartWithoutDraft, UnpushedWork? UnpushedWork = null, IReadOnlyList<OldWork>? OldWork = null);
+    string? CreatedBy, string? HandoffNote, string? QueuedAssignment, string? RestartWithoutDraft, UnpushedWork? UnpushedWork = null, IReadOnlyList<OldWork>? OldWork = null, IReadOnlyList<string>? OtherRepositories = null);
 
 internal sealed record CardFileContent(string Board, string Card, string Path, string Content, bool Truncated);
 

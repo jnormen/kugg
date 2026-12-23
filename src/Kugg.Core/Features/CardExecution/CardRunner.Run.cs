@@ -303,6 +303,8 @@ public sealed partial class CardRunner
     internal async Task<List<MemberReport>> VisitStepAsync(BoardDefinition definition, Card job, StepDefinition step, CancellationToken token)
     {
         var usesRepository = step.UsesRepository(job.Repo);
+        if (usesRepository && !ManagesPublication && job.OtherRepositories is { Count: > 0 })
+            throw new InvalidOperationException("A job in several repositories needs a runner. Run this card through the runner queue.");
         if (usesRepository && !ManagesPublication && step.Publication != null)
         {
             if (step.Publication == "origin")
@@ -327,7 +329,7 @@ public sealed partial class CardRunner
         }, token);
         var members = () => Steps.RunMembersAsync(definition, job, step, visitFolder, token);
         var reports = usesRepository && step.Agents.All(a => a.Access == SkillProfile.ReadOnly)
-            ? await Steps.LeavingWorktreeUntouchedAsync(job.Id, worktree, step.Name, token, members)
+            ? await Steps.LeavingWorktreesUntouchedAsync(job, worktree, step.Name, token, members)
             : await members();
         await SaveStepContextAsync(job, requiresWorktree: usesRepository, token);
         return reports;
