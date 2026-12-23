@@ -561,7 +561,7 @@ const repositoryId = r => r.repositoryId || r.id
 // The first picker chooses whose boards to show: a workspace's.
 const ownerId = r => r.teamId ? 'team:' + r.teamId : repositoryId(r)
 const ownerName = r => r.teamName || r.name
-// A card works in one repository: its git address, shown by its last part.
+// A card's first repository: its git address, shown by its last part.
 const cardRepo = job => job.repo || ''
 const NO_REPOSITORY = 'none'
 const repoName = repo => repo && repo !== NO_REPOSITORY ? repo.split(/[\\/]/).filter(Boolean).pop() : 'No repository'

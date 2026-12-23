@@ -195,12 +195,14 @@ public sealed partial class DashboardServer
         workspaces.MapPost("/{id}/delete", async (HttpRequest request, string id) => Result(await WorkspacesApi.DeleteAsync(request, id, token)));
         workspaces.MapPost("/rename", async (HttpRequest request) => Result(await WorkspacesApi.RenameAsync(request, token)));
         workspaces.MapPost("/repository", async (HttpRequest request) => Result(await WorkspacesApi.RepositoryAsync(request, token)));
+        workspaces.MapPost("/never-push", async (HttpRequest request) => Result(await WorkspacesApi.NeverPushAsync(request, token)));
 
         var workspace = api.MapGroup("/workspace");
         workspace.MapPost("/run", async (HttpRequest request) => Result(await CardsApi.StartCardAsync(request, token)));
         workspace.MapPost("/attachment", async (HttpRequest request, string? name) => Result(await new AttachmentsApi(Context).UploadAsync(request, name, token)));
         workspace.MapPost("/attachment/delete", (HttpRequest request, string? id) => Result(new AttachmentsApi(Context).Discard(request, id)));
         workspace.MapPost("/answer", async (HttpRequest request) => Result(await CardsApi.AnswerAsync(request, token)));
+        workspace.MapPost("/old-work", async (HttpRequest request) => Result(await CardsApi.SettleOldWorkAsync(request, AgentCards, token)));
         workspace.MapPost("/delete-card", async (HttpRequest request) => Result(await CardsApi.DeleteAsync(request, token)));
         workspace.MapPost("/memory", async (HttpRequest request) => Result(await GuideApi.SaveMemoryAsync(request, token)));
 

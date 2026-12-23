@@ -9,6 +9,39 @@ namespace Kugg.Browser.Tests.Features.Repositories;
 public sealed class RepositoryQuestionTests(BrowserFixture browser)
 {
     [Theory]
+    [InlineData(1440)]
+    [InlineData(390)]
+    public async Task ContinueWithoutRepositoryAnswersTheWaitingCard(int width)
+    {
+        // Arrange
+        await using var workspace = await WorkflowWorkspace.CreateAsync(runners: true);
+        var created = await workspace.PostAsync("/api/workspaces/create", new { name = "UX team" });
+        var board = JsonNode.Parse(created.Text)!["id"] + "/dark-factory";
+        Assert.Equal(HttpStatusCode.Accepted, (await workspace.StartAsync(board, "Draw a proposal")).Status);
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/?board=" + Uri.EscapeDataString(board) + "#view-boards");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Choose repository", Exact = true }).First.ClickAsync();
+        var sut = page.Locator("#reply-form").GetByRole(AriaRole.Button, new() { Name = "Continue without repository" });
+        await Expect(sut).ToBeVisibleAsync();
+        await BrowserLayout.CheckAsync(page, "repository question");
+        await NeverPushTests.ShotAsync(page, $"repository-question-{width}");
+
+        // Act
+        await sut.ClickAsync();
+
+        // Assert
+        await WorkflowWorkspace.WaitForAsync(async () =>
+        {
+            var json = JsonNode.Parse(await workspace.GetTextAsync("/api/boards"))!;
+            var source = json["repos"]!.AsArray().Single(r => (string?)r!["id"] == board);
+            var card = Assert.Single(source!["jobs"]!.AsArray())!["job"]!;
+            return card["awaitingRepositoryAt"] == null && (bool?)card["withoutRepository"] == true ? card : null;
+        }, "the card to go on without a repository");
+        await Expect(sut).ToHaveCountAsync(0);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     [Trait("Category", "Smoke")]

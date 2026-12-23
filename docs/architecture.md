@@ -211,7 +211,7 @@ In **Jobs**, the chosen board’s `dashboard` trigger determines the entry colum
 
 ## A card from start to end
 
-**Built.** The server hands its steps to a worker.
+**Built.** The server hands its steps to a worker. A card names its first repository in `repo` and any more in `otherRepositories`. The worker makes one worktree for each, all on the same branch name. Commits stay with that worker as `localWork` until a step whose skill declares `pushes: true`. The server looks for such a skill on the card's board and on every board it can be handed to. When none exists, each step with commits is pushed at once. The worker checks the outgoing commits against the workspace's never-push list before every push. The engine, the schema and the loader know nothing about pull requests.
 
 ```mermaid
 sequenceDiagram

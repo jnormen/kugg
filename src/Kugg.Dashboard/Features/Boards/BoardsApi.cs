@@ -133,8 +133,10 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
             };
             if (job.Recovery is { } point) job.Recovery = point with { KeyId = "enabled" };
         }
+        var canTakeOver = !archived && CardHandoff.CanTakeOver(job, live);
         return new { Job = job, Live = live, Files = files, Attachments = attachments, Actions = actions, PullRequests = PullRequestInsight.Read([job]),
-            Archived = archived, CanTakeOver = !archived && CardHandoff.CanTakeOver(job, live), HandoffNote = CardHandoff.Note(job, live),
+            Archived = archived, CanTakeOver = canTakeOver, HandoffNote = CardHandoff.Note(job, live),
+            UnpushedWork = canTakeOver ? CardHandoff.UnpushedWork(job) : null,
             Quality = QualityMetrics.Measure(job) };
     }
 

@@ -179,6 +179,10 @@ eligible card. For live work waiting for a runner, copy the exact `queuedAssignm
 from `get_card` to `take_over_card`. If it changed, check who claimed it. The server
 will not stop an active runner to satisfy an older request.
 
+When `get_card` returns `unpushedWork`, the code so far is only on one computer. Wait for its
+owner, or pass `startOver` to begin again from the step where the code began. The request and
+the planning stay. See [When Kugg pushes](#when-kugg-pushes).
+
 A hosted runner finishes stopping its agent before the card becomes available.
 An external runner may be offline and still have a running process. Kugg rejects
 results from a revoked lease and excludes simultaneous agents from the same runner
@@ -288,15 +292,15 @@ Steps running without Git receive an isolated `workspace/` folder. Kugg leaves t
 
 ### Several repositories in one job
 
-One card can change several repositories of its workspace. Name them in the request to `/factory`, or mark them in **New job**. Each gets its own worktree on a branch with the same name. The agent sees where every one of them is, changes only those the request needs and follows the `AGENTS.md` of each. Every changed repository gets its own PR, and the PRs link to each other. They cannot be merged at the same moment, so delivery checks all of them before it merges the first. For example, a new field in an API and in the web page that shows it is one card with two PRs.
+One card can change several repositories of its workspace. Name them in the request to `/factory`, or mark them in **New job**, where **All** marks every one. Each gets its own worktree on a branch with the same name. The agent sees where every one of them is, changes only those the request needs and follows the `AGENTS.md` of each. Every changed repository gets its own PR, and the PRs link to each other. They cannot be merged at the same moment, so delivery checks all of them before it merges the first. For example, a new field in an API and in the web page that shows it is one card with two PRs.
 
 ### When Kugg pushes
 
 A job works in its own worktree from the latest version on origin. Your own folder never changes. Commits stay on the computer that made them until a step asks for the push. A step asks when a skill it uses has `pushes: true` in its header, as the bundled Pull request skill has. On a board where no step asks, also not on a board the card can be handed to, each step with commits is pushed as before.
 
-Before a push Kugg checks every commit against the workspace's **never push** list. It starts with `.env`, keys and certificates. A match stops the push and names the file. Kugg does not search for secrets inside other files. If a review finds a key, replace the key.
+Before a push Kugg checks every commit against the workspace's **never push** list. It starts with `.env`, keys and certificates. Change it under **Settings › Overview › Repositories**. **Edit list** beside **Never pushed** is for the whole workspace. **Never pushed** on a repository adds files for that one, for example `local/`. A repository cannot let through what the workspace stops. A match stops the push and names the file. Kugg does not search for secrets inside other files. If a review finds a key, replace the key.
 
-While the work is unpushed, only that computer can continue it. A colleague who takes over chooses to wait, or to start over from the step where the code began. Starting over keeps the request and the planning. The first computer's worktrees remain until their owner decides to throw them away.
+While the work is unpushed, only that computer can continue it. A colleague who takes over chooses to wait, or to start over from the step where the code began. Starting over keeps the request and the planning. The first computer's worktrees remain until their owner decides about them. The job shows who has the unpushed work, and when it is finished it offers **Keep** and **Throw away** for each computer with old work. On a shared server only the owner of the work can choose.
 
 The workflow lives in the bundled skills. Custom skill copies and running cards keep their own instructions. Boards using a fixed provider action still need the configured provider and its permissions.
 
@@ -304,7 +308,7 @@ The sample checks agent uses the target repository’s build and test commands a
 
 ## Explore your own flow
 
-Open a workspace or choose **New workspace**. A workspace without boards opens setup. On **New job**, describe the job. If one board accepts dashboard requests, Kugg selects it automatically. If several boards accept requests, choose one. Select the repository when needed. The buttons below the box insert a starting text from the board's card types at the cursor and select the first part in brackets for you to replace. Your own text stays, and Undo removes the inserted text.
+Open a workspace or choose **New workspace**. A workspace without boards opens setup. On **New job**, describe the job. If one board accepts dashboard requests, Kugg selects it automatically. If several boards accept requests, choose one. Mark the repositories the job may change. Leave them unmarked to choose later. Without a connected repository the job works with files, and asks if a step needs one. Answer with a repository or **Continue without repository**. The buttons below the box insert a starting text from the board's card types at the cursor and select the first part in brackets for you to replace. Your own text stays, and Undo removes the inserted text.
 
 Choose **Create job** to start later from your CLI. **Jobs** opens and the new job has **Copy CLI command**. For an immediate start, choose an available personal CLI and a model. **Default model** leaves the choice to the CLI. Model names appear as the runner reports them. **Create & start** may incur agent charges. A job can wait for an eligible runner or a repository. The demo keeps creation disabled.
 
@@ -1585,7 +1589,7 @@ access: read-only
 skills: [review/design-review, docs/to-adr]
 ```
 
-Place these fields between `---` lines at the top of `SKILL.md`, followed by the expert's instructions. The `skills` entries reference other library skills. Scripts can travel alongside `SKILL.md`. A skill's optional `tools` header describes provider tools. There is no separate tool list to configure on the board.
+Place these fields between `---` lines at the top of `SKILL.md`, followed by the expert's instructions. The `skills` entries reference other library skills. Scripts can travel alongside `SKILL.md`. A skill's optional `tools` header describes provider tools. Set `pushes: true` in a skill that needs the job's branch on the Git server, such as one that opens a pull request. Kugg then [checks and pushes](#when-kugg-pushes) before that skill starts. There is no separate tool list to configure on the board.
 
 ### Choose models and control execution order
 

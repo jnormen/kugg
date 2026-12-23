@@ -163,7 +163,7 @@
         </div>
       </div>
       <div class="composer-repos" data-boards hidden><span>Board</span><div class="composer-chips" role="group" aria-label="Board"></div></div>
-      <div class="composer-repos" data-repos hidden><span>Repository</span><div class="composer-chips" role="group" aria-label="Repository"></div></div>
+      <div class="composer-repos" data-repos hidden><span data-repo-label>Repository</span><div class="composer-chips" role="group" aria-label="Repositories"></div><button type="button" class="btn" data-connect-repo hidden><i data-action-icon="plus"></i>Add repository</button></div>
       <input type="hidden" name="repository" value="">
       <div class="composer-starters" data-starters role="group" aria-label="Start from" hidden></div>
       <div class="composer-foot"><span role="status"></span></div>
@@ -224,6 +224,7 @@
     <button class="icon-btn" id="d-size" aria-label="Expand card" title="Expand card"><i data-action-icon="expand"></i></button>
     <button class="icon-btn close" data-close aria-label="Close"><i data-action-icon="close"></i></button>
   </div>
+  <div id="d-work" hidden></div>
   <div class="d-tabs" role="tablist">
     <button class="d-tab" role="tab" data-tab="details" aria-selected="true">Details</button>
     <button class="d-tab" role="tab" data-tab="conversation" aria-selected="false"><i data-action-icon="conversation"></i>Conversation<span class="count" id="d-waiting" hidden></span></button>

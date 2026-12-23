@@ -897,7 +897,8 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await page.Locator("[data-workspace=review-team] .ws-open").ClickAsync();
         await Expect(page).ToHaveURLAsync(new Regex(@"\?workspace=review-team#view-overview$"));
         await Expect(page.Locator("#composer select[name=board]")).ToHaveValueAsync(reviewBoard);
-        await Expect(page.Locator("#composer [data-repos]")).ToBeHiddenAsync();
+        await Expect(page.Locator("#composer [data-repos]")).ToContainTextAsync("No repository is connected");
+        await Expect(page.Locator("#composer [data-repos] .chip")).ToHaveCountAsync(0);
         await page.Locator("#factory-rail [data-monitor=jobs]").ClickAsync();
         await Expect(page.Locator("#repo")).ToHaveCountAsync(0);
         await Expect(page.Locator(".job-row")).ToHaveCountAsync(1);

@@ -13,6 +13,12 @@ function pullRequestLink(url) {
   return typeof url === 'string' && /^https:\/\//.test(url)
     ? '<p><a class="pill code" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + (url.includes('/pullrequest/') ? 'Open pull request' : 'Open in Git') + ' ' + actionIcon('external') + '</a></p>' : ''
 }
+// Every pull request of a job, named by its repository: a job can change several.
+const pullRequestPills = entry => (entry.pullRequests || []).map(({url}) => {
+  const [, repository, number] = /\/([^/]+)\/(?:-\/)?(?:pull|pullrequest|merge_requests)\/(\d+)/.exec(url) || []
+  return '<a class="pill code" data-pull-request href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" title="Open pull request">'
+    + esc(repository ? decodeURIComponent(repository) + ' #' + number : 'Pull request') + ' ' + actionIcon('external') + '</a>'
+}).join('')
 function jobDiff(repoId, job) {
   const scope = `${repoId}|${job.id}|`
   const key = scope + [job.mergeCommit || '', job.publishedHead || '', job.pullRequest?.status || '', job.stage, job.workflow?.visit ?? ''].join('|')

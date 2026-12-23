@@ -780,6 +780,14 @@ body.open .drawer { visibility: visible; opacity: 1; transform: none; }
 .d-head .c-foot { margin: 0 100px 0 0; }
 .d-head h3 { margin: 10px 100px 18px 0; font-size: 1.5rem; letter-spacing: -.015em; line-height: 1.25; }
 .d-meta { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+#d-work { padding: 12px 28px; border-bottom: 1px solid var(--line); font-size: .8125rem; }
+#d-work[hidden] { display: none; }
+.drawer:has(> #d-work:not([hidden])) { grid-template-rows: auto auto auto minmax(0, 1fr); }
+#d-work p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+#d-work small { display: block; margin-top: 3px; color: var(--muted); font-size: .75rem; }
+#d-work [data-old-work] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+#d-work [data-old-work] + [data-old-work] { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+#d-work span { display: flex; gap: 8px; }
 .d-meta .pill { padding: 4px 12px; font-size: .8125rem; }
 .d-meta .pill.code { font-size: .75rem; }
 .d-meta .pill.warn { background: var(--warn); color: var(--on-warn); font-weight: 700; }
@@ -1215,6 +1223,7 @@ body.reviewing { overflow: hidden; }
   #d-size { display: none; }
   .d-head { padding: 14px 16px 10px; }
   .d-head .c-foot, .d-head h3 { margin-right: 54px; }
+  #d-work { padding: 10px 16px; }
   .d-tabs { overflow-x: auto; padding-inline: 8px; }
    .gantt { --label: 98px; --dur: 50px; }
   .g-pause span {display:none}
@@ -1405,6 +1414,9 @@ body.monitor-open .layout {grid-template-columns:minmax(0,1fr)}
 .ws-row .ws-name {flex:none;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ws-row small {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ws-row .btn {flex:none}
+.ws-row.ws-broken small {white-space:normal;overflow-wrap:anywhere;color:var(--stop)}
+.ws-dialog [role=status] {overflow-wrap:anywhere}
+.never-push-inherited {overflow-wrap:anywhere;font-size:.8125rem;color:var(--muted)}
 .ws-board-actions {display:flex;flex-wrap:wrap;gap:8px}
 .skill-group summary {cursor:pointer}.skill-group summary small {margin-left:10px}
 .skill-group > .metric-note {margin:0 0 10px}

@@ -32,6 +32,19 @@ internal sealed partial class CardsApi(DashboardContext context, CardRuns runs, 
     private sealed record ValidatedCard(NewCard Input, string? Tool, string? Model, string? Owner);
     private sealed record DeleteCard(string Workspace, string Job, string Name, DateTimeOffset Updated);
 
+    /// <param name="Runner">The computer with the old work.</param>
+    private sealed record OldWorkReply(string Workspace, string Job, string Runner, bool ThrowAway);
+
+    public async Task<(int, string, byte[])> SettleOldWorkAsync(HttpRequest request, McpCards? cards, CancellationToken token)
+    {
+        var (reply, error) = await TryReadBodyAsync<OldWorkReply>(request, "Invalid request size.", "Invalid request.", token);
+        if (error is { } failed) return failed;
+        if (string.IsNullOrEmpty(reply?.Job) || string.IsNullOrEmpty(reply.Runner)) return Text(400, "Choose a job and a computer.");
+        if (cards == null || context.FindBoard(reply.Workspace) == null) return Text(404, "Board not found.");
+        try { return Text(200, await cards.SettleOldWorkAsync(reply.Workspace, reply.Job, new(reply.Runner, reply.ThrowAway, SharedIdentity.Starter(request.HttpContext)))); }
+        catch (Exception e) when (e is ModelContextProtocol.McpException or IOException or InvalidOperationException or InvalidDataException) { return Text(409, e.Message); }
+    }
+
     public async Task<(int, string, byte[])> DeleteAsync(HttpRequest request, CancellationToken token)
     {
         var (edit, error) = await TryReadBodyAsync<DeleteCard>(request, "Invalid request size.", "Invalid request.", token);

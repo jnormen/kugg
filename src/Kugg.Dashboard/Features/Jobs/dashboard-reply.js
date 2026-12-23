@@ -40,6 +40,8 @@ const REPLY_ACTIONS = {
   discard: {icon: 'rework', tone: '', hint: 'Resets uncommitted files in the runner worktree and retries the step from a clean branch.'},
   cancel: {icon: 'cancel', tone: ' danger', hint: 'Closes the job for good without merging.'},
 }
+// The answer that lets a job without a repository go on. The server reads exactly this sentence.
+const WITHOUT_REPOSITORY = 'continue without a repository'
 const MISSING_TEXT = {answer: 'Write your answer first.', rework: 'Write what should change first.', instructions: 'Write the new instructions first.'}
 // A card the owner can answer, resume or cancel from its Conversation tab.
 const answerable = (job, repo, live) => !!decisionLabel(job, repo, live) && !stopOnly(job)
@@ -220,6 +222,13 @@ function setUpReply(repo, job) {
       choice.title = 'Stops the job and moves it to the archive.'
     } else choice.innerHTML = buttonLabel(look.icon, action.label)
     row.append(choice)
+    if (action.id === 'answer' && repositories) {
+      const without = document.createElement('button')
+      without.type = 'submit'; without.value = 'without'; without.className = 'btn'
+      without.title = 'The job works with files only and does not ask again.'
+      without.innerHTML = buttonLabel('details', 'Continue without repository')
+      row.append(without)
+    }
   }
   lockReply()
 }
@@ -340,7 +349,8 @@ R('reply-text').oninput = () => {
 }
 replyForm.onsubmit = async (event) => {
   event.preventDefault()
-  const choice = event.submitter, action = choice?.value, field = R('reply-repo-label').hidden ? R('reply-text') : R('reply-repo'), answer = field.value.trim(), error = R('reply-error')
+  const choice = event.submitter, action = choice?.value, field = R('reply-repo-label').hidden ? R('reply-text') : R('reply-repo')
+  const answer = action === 'without' ? WITHOUT_REPOSITORY : field.value.trim(), error = R('reply-error')
   if (!replyTarget || !action || replySending.has(replyKey(replyTarget)) || replyAsking) return
   error.textContent = ''
   const selectedRunner = R('reply-runner').hidden ? '' : R('runner-choice').value
