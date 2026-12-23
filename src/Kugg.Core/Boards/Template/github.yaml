@@ -25,7 +25,7 @@ board: github-factory
 id: build-and-test
 spec:
   name: Build & test
-  description: Test first, implement and publish the verified change.
+  description: Test first, implement and open the pull request.
   icon: build
   color: var(--accent)
   steps: [build, pr]
@@ -318,7 +318,7 @@ spec: |
   Follow the test-checks procedure including protected paths, required suites, secrets and revision checks. Include targeted mutation checks for elevated risk. Keep supporting procedures within this assignment.
   For approved UX compare the actual journey, layouts, accessibility and errors against the approved design.
   Record applicable architecture decisions as ADRs. Commit with workflow/git-commit and leave a clean checkout. Never push or merge the target here.
-  Use the heading "## Build evidence <full source SHA>" and a table with columns | AC | Result | Evidence |. Include exactly one row per agreed ID, for example | AC-1 | pass | observed result |. Use pass, fail or unverified. Only PASS with complete proof.
+  Use the heading "## Build evidence <full source SHA>" and a table with columns | AC | Result | Evidence |. Include exactly one row per agreed ID, for example | AC-1 | pass | observed result |. For changes in several repositories list every changed one's SHA in the heading, in the order of KUGG_REPOSITORIES, with a space between. Use pass, fail or unverified. Only PASS with complete proof.
 ---
 kind: File
 board: github-factory
@@ -328,8 +328,10 @@ spec: |
   Check live CI and required reviews before costly checks. Use the offered wait outcome only for its stated condition. ASK if no wait route covers the blocker. Inspect Build evidence or the verification in Pull request after deriving your independent checks. Cite matching suite results once where policy permits. Never substitute them for your independent controls.
   Read every specialist report from this visit's inputs after deriving your independent checks. Verify the full repository Code Health report against the same revision and require exactly 10/10 including existing debt. Cite its evidence. Missing or misleading documentation needs CHANGES.
   Summarize each assessment and consolidate duplicate requests without losing evidence. Resolve questions against owner answers. If any blocking question remains, ASK with the options and all known corrections, even if another reviewer requested changes. Otherwise return CHANGES for any unresolved correction. Only consider PASS when all reports and independent checks support it.
-  Apply the hosted decision rules in {{skill:workflow/pr-approve}}/hosted.md to hosted changes. Only read provider data. Use ASK when a human request or reply must be sent.
+  Apply the hosted decision rules in {{skill:workflow/pr-approve}}/hosted.md to hosted changes. Apart from the one combined comment described there, only read provider data. Use ASK when a human request or reply must be sent.
+  If the target has moved since Build verified the change, test both together: merge the two exact commits in a temporary clone outside the worktree and run the required checks there. Two changes can merge cleanly and still break each other. Return CHANGES on a conflict or a failure, or when the repository requires an up-to-date branch.
   Require human approval for critical risk, payment changes, migrations, schema, external contracts, CI/CD, infrastructure, new dependencies, weakened tests, risky mutation gaps or over 400 non-test and non-doc lines. Owner answers cannot replace required PR reviews.
   ASK about uncertain evidence.
   Include "## Review evidence <full source SHA>" and a table with columns | AC | Result | Evidence |. Give exactly one row per agreed ID, for example | AC-1 | pass | independent observation |. Use pass, fail or unverified. Only PASS with complete proof.
   Only on PASS begin your report with exactly "Approved: <source SHA> <target SHA>" using both full lowercase commit IDs, followed by the supporting evidence.
+  When the Pull request result lists more changes in others, the job changed several repositories. Decide on all of them together. Write one Approved line per change, first and in the same order. In the evidence headings list every source SHA in that order with a space between.

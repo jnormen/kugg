@@ -170,6 +170,25 @@ class Project(unittest.TestCase):
             with patch.dict(os.environ, KUGG_BASE="", KUGG_BRANCH=""):
                 self.assertEqual(self.invoke(PROPOSAL), dict(state="unassigned"))
 
+    def test_proposal_reports_every_repository_of_the_card(self):
+        self.write("original")
+        base = self.commit()
+        self.git("branch", "-M", "trunk")
+        self.git("checkout", "-qb", "work/card")
+        self.write("change")
+        head = self.commit()
+        with tempfile.TemporaryDirectory() as folder:
+            other = str(Path(folder) / "other")
+            subprocess.run(["git", "clone", "-q", "-b", "trunk", str(self.root), other], check=True)
+            subprocess.run(["git", "checkout", "-qb", "work/card"], cwd=other, check=True)
+            items = [dict(repository="a", worktree=str(self.root), branch="work/card", base="trunk"),
+                     dict(repository="b", worktree=other, branch="work/card", base="trunk")]
+            with patch.dict(os.environ, KUGG_WORKTREE=str(self.root), KUGG_BASE="trunk", KUGG_BRANCH="work/card",
+                            KUGG_REPOSITORIES=json.dumps(items)):
+                first, second = self.invoke(PROPOSAL)["repositories"]
+        self.assertEqual(first, dict(repository="a", state="local", target=base, head=head))
+        self.assertEqual((second["repository"], second["state"]), ("b", "unchanged"))
+
     def test_scoped_polyglot_no_execution_and_unknown_projects(self):
         self.write("server/main.zig")
         self.write("global.json", '{"app":"example"}')

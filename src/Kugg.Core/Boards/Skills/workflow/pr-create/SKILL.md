@@ -1,20 +1,23 @@
 ---
 name: Pull request
-description: "Write pr.md, verify the published card branch, and create or update the pull request when a remote exists."
+description: "Ask Kugg to push the card's branch, write pr.md, and create or update the pull request when a remote exists."
 icon: approve
 access: write
+pushes: true
 skills: [workflow/pr-description]
 ---
 
 # Pull request — card {{job_id}}, branch `{{branch}}` → `{{base}}`
 
-Prepare the pull request for the exact revision the runner has already published. Leave code and Git refs unchanged.
+Prepare the pull request for the exact revision Kugg pushed to the card's branch just before you started. Leave code and Git refs unchanged.
 
 Reuse original verification results for the same full commit and inputs when repository rules allow. A verified pre-commit tree match covers content checks only. Run any required fresh pre-push checks and preserve their results. Never repeat a suite just to write the description.
 
+When the job works in several repositories, `KUGG_REPOSITORIES` lists them as JSON with `repository`, `worktree`, `branch` and `base`. Follow every step below in each one the job changed, with that repository's own worktree, base and rules. Create one PR per changed repository, and link them to each other in their descriptions with any order they must be merged in. Give each its own report section, milestones and description file.
+
 ## Check the proposed change
 
-Run `python3 -I -B "{{skill:workflow/pr-create}}/proposal.py"` in the assigned worktree. It reads local Git state only. Use its full head and target IDs for inspection. When Python is unavailable, perform the same checks with Git. ASK on failed or uncertain checks.
+Run `python3 -I -B "{{skill:workflow/pr-create}}/proposal.py"` in the assigned worktree. It reads local Git state only, and reports each repository when there are several. Use its full head and target IDs for inspection. When Python is unavailable, perform the same checks with Git. ASK on failed or uncertain checks.
 
 - **unassigned**: preserve the files and ASK whether to use an existing repository or set one up. Never initialize the card folder. A step without Git needs a repository-enabled assignment before it can publish.
 - **dirty**: ASK for the intended changes to be committed and verified first. Never stage files in this step.

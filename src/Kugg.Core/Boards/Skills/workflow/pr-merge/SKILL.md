@@ -9,6 +9,8 @@ access: write
 
 Merge the approved branch `{{branch}}` into `{{base}}`.
 
+When `KUGG_REPOSITORIES` lists several repositories, the job has one PR in each repository it changed. Repositories cannot be merged as one. Verify every PR by the rules below first and merge none if any is not ready. Then merge in the order their descriptions state. If a later merge fails, report exactly which are merged and which are open.
+
 Read the latest explicit approval and its evidence. Require its full commit ID, matching required test and review revisions and no later invalidating findings. Recheck the actual source immediately before writing. If approval or mandatory evidence is missing or stale, return BLOCKED with the mismatch. Never approve a different commit on retry.
 
 On retry first verify whether the exact source already merged into the intended target. For an open change, verify the live branch pair. If Git confirms a content conflict between these exact commits (for example via `git merge-tree --write-tree`), report CONFLICT if offered, otherwise BLOCKED. Include both IDs and paths. Never attempt a conflicting merge in the target checkout. Unknown status or a failed command alone proves no conflict.

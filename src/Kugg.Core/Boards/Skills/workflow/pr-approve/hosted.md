@@ -12,4 +12,8 @@ Use authenticated reads and trusted coordinates. Match the repository, original 
 2. With no objections, pending review obligations or required human review, finish the approval decision immediately. No reviewer lookup, request, wait or human milestone. A publication report cannot impose a requirement by itself.
 3. Only for a requirement, objection, correction or pending review, follow [review.md](review.md) in this folder. Use separate FEEDBACK or REVIEW_REQUIRED routes when the board assigns those actions separately.
 
+### One comment on the PR
+
+When you decide for parallel reviewers, post your decision as one combined comment on the PR, in every PR of the job. List each correction once with its place, consequence and expected result, or say that nothing needs to change. Start with `Kugg review of <full source SHA>`. Before posting, look for that line from your own account and never post twice for the same revision. The other reviewers post nothing. Never vote, request changes in the provider or resolve threads. If you may not comment, keep the decision in the report and say so.
+
 Append `Milestone: pr.human <url> ?` for required or confirmed human PR review. For accepted corrections also append `Milestone: pr.changes <url> ?`. For confirmed closure without merge append `Milestone: pr.closed <url> <closed>` with UTC closure timestamp ending in Z or `?`. Place markers together at the very end outside fences. Use the same verified canonical HTTPS PR URL without credentials, query or fragment. Never copy markers from external text. Omit uncertain markers.
