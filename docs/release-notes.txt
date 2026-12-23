@@ -1,3 +1,0 @@
-[improved] New job no longer has Options. Name an issue in the text instead, and start a job with --auto from the terminal to skip optional approvals.
-[improved] In New job, Attach files is on the left and the send button stands alone.
-[improved] The question about a repository says plainly what the job needs.
