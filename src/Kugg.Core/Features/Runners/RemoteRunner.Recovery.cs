@@ -55,7 +55,7 @@ internal sealed partial class RemoteRunner
         if (next.Attempt != prior.Attempt + 1 || next.LeaseId == prior.LeaseId ||
             next.PreparedHead != null || next.SharesCardStore || next.State is not { } current ||
             prior.State is not { } original || !SameCardInputs(original, current) ||
-            current.DiscardUnfinishedWork || current.PublishedHead != job.PublishedHead ||
+            current.DiscardUnfinishedWork || current.PublishedHead != job.PublishedHead || current.LocalWork != job.LocalWork ||
             next.Visit != prior.Visit || next.Card != prior.Card || next.Step != prior.Step ||
             next.WorkspaceId != prior.WorkspaceId || next.Board != prior.Board || next.HomeBoard != prior.HomeBoard ||
             next.Version != prior.Version || next.Repository != prior.Repository || next.Cli != prior.Cli ||
@@ -76,10 +76,10 @@ internal sealed partial class RemoteRunner
             var git = new GitCli(processes);
             var tree = StepRunner.Worktree(job);
             if (!await git.IsCardWorktreeAsync(store.Root, tree, job.Branch, token) ||
-                await git.CleanHeadAsync(tree, token) != (report.PublishedHead ?? start)) return null;
+                await git.CleanHeadAsync(tree, token) != (report.LocalHead ?? report.PublishedHead ?? start)) return null;
             var source = current.PublishedHead == null ? job.Base : job.Branch;
             var tip = await git.RunAsync(store.Root, $"ls-remote --refs origin refs/heads/{source}", token);
-            if (!tip.Succeeded || !tip.Output.StartsWith(start + "\t", StringComparison.Ordinal)) return null;
+            if (job.LocalWork == null && (!tip.Succeeded || !tip.Output.StartsWith((current.PublishedHead ?? start) + "\t", StringComparison.Ordinal))) return null;
         }
         var definition = BoardDefinition.Load(CheckedPrivateVersion(store, next));
         return new(next, store, definition, job) { Completed = saved, SourceHead = start };

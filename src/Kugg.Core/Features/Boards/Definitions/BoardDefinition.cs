@@ -182,6 +182,8 @@ public sealed class StepMember
     public string? Access { get; set; }
 
     [JsonIgnore, YamlIgnore] internal string? Observer { get; private set; }
+    /// <summary>The card's branch must be on origin before this member starts: a skill or action it uses says so.</summary>
+    [JsonIgnore, YamlIgnore] internal bool Pushes { get; set; }
     [JsonIgnore, YamlIgnore] internal string? PrimarySkillFile { get; private set; }
     [JsonIgnore, YamlIgnore] internal IReadOnlyList<string> AllowedTools { get; private set; } = [];
     [JsonIgnore, YamlIgnore] internal IReadOnlyList<string> SharedSkills { get; set; } = [];
@@ -376,6 +378,10 @@ internal sealed partial class BoardDefinition
     public required Dictionary<string, StepDefinition> Steps { get; init; }
     internal Dictionary<string, (StepDefinition Step, StepMember Member)> Outputs { get; init; } = [];
     public required string Folder { get; init; }
+
+    /// <summary>The board says where a push belongs, so earlier commits stay on the computer that made them.
+    /// A board where no active step says so keeps the push after each writing step.</summary>
+    internal bool PushesOnRequest => Steps.Values.Any(step => !step.Disabled && step.Agents.Any(member => member.Pushes));
     internal required Func<string, string> ReadSource { get; init; }
 
     // A runner works from one immutable snapshot. Resolve its types once, before running members in parallel.

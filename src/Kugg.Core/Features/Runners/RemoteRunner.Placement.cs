@@ -44,7 +44,8 @@ internal sealed partial class RemoteRunner
             // A server without a checkout could not tell where the card starts from: this one can.
             if (resolveBase) job.Base = await CurrentBranchAsync(checkout, token);
             // The worktree is this machine's own: include the checkout path so two clones on one machine never collide.
-            job.Worktree = KuggHome.CardWorktree(KuggHome.ShortHash(checkout + "\0" + local.StateDirectory + job.Id));
+            job.Worktree = KuggHome.CardWorktree(KuggHome.ShortHash(checkout + "\0" + local.StateDirectory + job.Id
+                + (job.WorkAttempt > 0 ? $"\0{job.WorkAttempt}" : "")));
         }
         else
         {

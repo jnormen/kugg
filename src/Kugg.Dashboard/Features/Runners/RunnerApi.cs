@@ -70,7 +70,7 @@ internal sealed class RunnerApi(RunnerQueue queue)
             if (call.PollId != null) q.WakeIdlePoll(call);
             if (call.CompletedCleanup is { } id)
             {
-                await q.CompleteCleanupAsync(id, call.CheckoutResult, SharedIdentity.VerifiedHome(request.HttpContext, call));
+                await q.CompleteCleanupAsync(id, call.CheckoutResult, SharedIdentity.VerifiedHome(request.HttpContext, call), call.OldWork);
                 return Json(new { Accepted = true });
             }
             return Json(call.AcceptCleanups ? q.TakeCleanups(call) : []);
@@ -78,7 +78,7 @@ internal sealed class RunnerApi(RunnerQueue queue)
 
     public Task<(int, string, byte[])> PulseAsync(HttpRequest request, CancellationToken token) =>
         ReadAsync(request, "pulse", async (q, call, cancellation) => call is { Assignment: { } id, LeaseId: { } lease }
-            ? Json(await q.PulseAsync(id, lease, call.State, call.Home, cancellation, call.Discarded)) : Text(400, "Name the assignment and its lease."), token);
+            ? Json(await q.PulseAsync(id, lease, call.State, call.Home, cancellation, call.Discarded, call.PublishedHead)) : Text(400, "Name the assignment and its lease."), token);
 
     public Task<(int, string, byte[])> RecoveryAsync(HttpRequest request, CancellationToken token) =>
         ReadAsync(request, "recovery", async (q, call, cancellation) =>
@@ -162,7 +162,7 @@ internal sealed class RunnerApi(RunnerQueue queue)
             call = bound = bound with
             {
                 State = null, Files = null, Results = null, Error = null, Recovery = null, CheckoutResult = null,
-                RecoveryStatus = null, PublishedHead = null, Assignment = null, LeaseId = null,
+                RecoveryStatus = null, PublishedHead = null, LocalHead = null, OldWork = null, Assignment = null, LeaseId = null,
             };
         }
         try { return await apply(queue, bound, reading.Token); }

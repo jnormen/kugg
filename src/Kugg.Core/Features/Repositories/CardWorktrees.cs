@@ -38,7 +38,10 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
             return QueueRemoteCleanup(job, remoteHeadToDelete, executor);
 
         var notes = new List<string>();
+        var here = Directory.Exists(job.Worktree);
         job = await ReleaseLocalWorktreeAsync(job, remote, notes);
+        // Other computers have worktrees of their own, also when this one has a checkout.
+        if (job.WorkPlace != null) job = QueueRemoteCleanup(job, null, executor, exceptLast: here);
         if (remoteHeadToDelete is { } head)
             await DeleteRemoteBranchAsync(job, head, notes);
         if (notes.Count == 0) return Released(job);
@@ -86,12 +89,18 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
     private Card Released(Card job) => !job.CleanupPending ? job :
         workspace.Board.UpdateJob(job.Id, card => card.CleanupPending = false);
 
-    private Card QueueRemoteCleanup(Card job, string? remoteHeadToDelete, IStepExecutor? executor)
+    private Card QueueRemoteCleanup(Card job, string? remoteHeadToDelete, IStepExecutor? executor, bool exceptLast = false)
     {
         if (executor == null || string.IsNullOrEmpty(job.Repo)) return job;
         try
         {
-            executor.RequestCleanup(new(job.Repo, job.Branch, job.Base, job.Id, remoteHeadToDelete) { WorkspaceId = workspace.WorkspaceId });
+            var request = new BranchCleanup(job.Repo, job.Branch, job.Base, job.Id, remoteHeadToDelete) { WorkspaceId = workspace.WorkspaceId };
+            // Every computer that worked on the card gives back its own worktree. Cards from before
+            // this was recorded are cleaned up by any runner with the repository.
+            if (job.WorkPlace is not { } last) executor.RequestCleanup(request);
+            else if (!exceptLast) executor.RequestCleanup(At(request, job, last));
+            foreach (var place in job.LeftBehind?.Where(place => place.RunnerId != job.WorkPlace?.RunnerId) ?? [])
+                executor.RequestCleanup(At(request, job, place) with { Id = Guid.NewGuid(), ExpectedHead = null });
             return Released(job);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -99,6 +108,9 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
             return workspace.Board.UpdateJob(job.Id, card => card.Log($"Could not queue cleanup of {job.Branch}: {error.Message}"));
         }
     }
+
+    private BranchCleanup At(BranchCleanup request, Card job, WorkPlace place) =>
+        request with { RunnerId = place.RunnerId, PushedHead = job.PublishedHead, CardDirectory = workspace.StateDirectory };
 
     private async Task<Card> ReleaseLocalWorktreeAsync(Card job, bool remote, List<string> notes)
     {

@@ -25,7 +25,8 @@ internal static class RunnerMatching
         return owner + (job.Tool is { } cli ? $", with {cli}" : "")
             + (job.CleanStartHead != null ? ", with support for restarting from a shared commit (update the runner)" : "")
             + (usesRepository && job.DiscardUnfinishedWork ? ", with support for confirming discarded work (update the runner)" : "")
-            + (usesRepository && job.Repo is { } repository ? $" and {repository}" : "");
+            + (usesRepository && job.Repo is { } repository ? $" and {repository}" : "")
+            + (usesRepository && job is { LocalWork: not null, WorkPlace: { } place } ? $". The job's work is not pushed yet and is on {place.RunnerName}" : "");
     }
 
     internal static bool IsValidCommitId(string head) =>
@@ -43,7 +44,7 @@ internal static class RunnerMatching
     internal static bool MayTake(RunnerCall runner, Card job, bool usesRepository = true)
     {
         if (SelectTool(runner, job) == null) return false;
-        if (usesRepository && !HasMatchingRepository(runner, job)) return false;
+        if (usesRepository && (!HasMatchingRepository(runner, job) || !HasUnpushedWork(runner, job))) return false;
         return MatchesOwner(runner, job);
     }
 
@@ -55,6 +56,10 @@ internal static class RunnerMatching
         (job.CleanStartHead == null || (runner.AcceptCleanStart && runner.CanPublish && runner.Repositories != null)) &&
         (!job.DiscardUnfinishedWork || runner.AcceptDiscard) &&
         (HasCheckout(runner, job) || runner.AcceptClone && job.Repo is { } address && !RepoAddress.IsCheckoutPath(address));
+
+    // Nobody else has the commits. An accepted push frees the card for any matching runner again.
+    private static bool HasUnpushedWork(RunnerCall runner, Card job) =>
+        job is not { LocalWork: not null, WorkPlace: { } place } || RunnerQueue.Target(runner).Id == place.RunnerId;
 
     /// <summary>True for a runner that can start at once, without cloning.</summary>
     internal static bool HasCheckout(RunnerCall runner, Card job) =>

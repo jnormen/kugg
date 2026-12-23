@@ -46,6 +46,7 @@ internal static class StepActions
         if (step.Publication != null && step.Publication != choice.Publication)
             throw new InvalidDataException($"Invalid branch publication for '{choice.Name}'.");
         step.Publication = choice.Publication;
+        member.Pushes = choice.Publication == "origin";
         if (member.Format != null && member.Format != choice.Format)
             throw new InvalidDataException($"'{choice.Name}' delivers {choice.Format}.");
         if (member.Output != null) member.Format = choice.Format;

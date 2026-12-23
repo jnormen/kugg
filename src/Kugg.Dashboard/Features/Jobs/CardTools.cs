@@ -50,15 +50,25 @@ internal sealed class CardTools(McpCards cards, IHttpContextAccessor http)
         [Description("Optional instructions for the agent to follow when continuing an interrupted or failed step.")] string? instructions = null,
         [Description("True to discard uncommitted files in the card's runner worktree and retry the step from a clean branch. Only when the owner asks to discard unfinished work.")] bool discardUnfinishedWork = false,
         [Description("For a live card waiting for a runner, copy queuedAssignment from get_card. A stale assignment cannot be claimed.")] string? queuedAssignment = null,
+        [Description("True to leave a colleague's unpushed commits on their computer and redo the work from the step where they began. The request and finished planning are kept. Only after the person chose this over waiting for the colleague.")] bool startOver = false,
         [Description("Only after explicit consent to lose access to the private draft and redo the step from the shared commit, copy restartWithoutDraft from get_card. Local files are preserved.")] string? restartWithoutDraft = null,
         CancellationToken cancellationToken = default) =>
         McpErrors.ExplainedAsync(() =>
         {
             var verified = SharedIdentity.Starter(http.HttpContext);
             return cards.TakeOverAsync(board, card,
-                new(new(cli, model, null, team, startedBy, verified), BuildOrigin(repo, baseBranch, verified ?? startedBy), new(instructions, discardUnfinishedWork), queuedAssignment, restartWithoutDraft),
+                new(new(cli, model, null, team, startedBy, verified), BuildOrigin(repo, baseBranch, verified ?? startedBy), new(instructions, discardUnfinishedWork), queuedAssignment, restartWithoutDraft, startOver),
                 cancellationToken);
         });
+
+    [McpServerTool(Name = "settle_old_work", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
+    [Description("Decide about work that a finished card left on a computer and that was never pushed: oldWork in get_card. Ask its owner first. Throwing it away cannot be undone.")]
+    public Task<string> SettleOldWork(
+        [Description("The board's ID from list_boards.")] string board,
+        [Description("The card's ID from list_cards.")] string card,
+        [Description("True to remove the worktree and its branch from that computer. False to keep them there and stop asking.")] bool throwAway,
+        [Description("runnerId from oldWork. Leave out when there is one entry.")] string? runner = null) =>
+        McpErrors.ExplainedAsync(() => cards.SettleOldWorkAsync(board, card, new(runner, throwAway, SharedIdentity.Starter(http.HttpContext))));
 
     [McpServerTool(Name = "resume_card_here", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
     [Description("Resume an interrupted personal card on this computer through kugg mcp. Use the exact values copied from the dashboard. Keeps the owner, agent and repository. Never fall back to another tool on failure.")]

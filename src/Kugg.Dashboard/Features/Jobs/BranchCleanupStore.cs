@@ -24,7 +24,7 @@ internal sealed class BranchCleanupStore(string directory, TimeProvider clock)
     {
         Validate(cleanup);
         if (_cleanups.Any(c => c.WorkspaceId == cleanup.WorkspaceId && c.CardId == cleanup.CardId && c.Branch == cleanup.Branch && c.SyncOwner == cleanup.SyncOwner
-            && c.PendingAssignment == cleanup.PendingAssignment && c.CardDirectory == cleanup.CardDirectory && SameRepository(c.Repository, cleanup.Repository)))
+            && c.PendingAssignment == cleanup.PendingAssignment && c.RunnerId == cleanup.RunnerId && c.ThrowAway == cleanup.ThrowAway && c.CardDirectory == cleanup.CardDirectory && SameRepository(c.Repository, cleanup.Repository)))
             return false;
         Directory.CreateDirectory(directory);
         // A pre-upgrade queue entry has an expected head, but no proof the board allowed deletion.
@@ -66,6 +66,7 @@ internal sealed class BranchCleanupStore(string directory, TimeProvider clock)
     private string CleanupPath(Guid id) => Path.Combine(directory, $"{id:N}.json");
 
     private bool IsAvailable(BranchCleanup item, RunnerCall runner) =>
+        (item.RunnerId == null || item.RunnerId == RunnerQueue.Target(runner).Id) &&
         (item.PendingAssignment == null || runner.AcceptPendingCleanup) && runner.Allows(item.WorkspaceId) && _retryAfter.GetValueOrDefault(item.Id) <= clock.GetUtcNow()
         && runner.Repositories?.Any(repo => SameRepository(repo, item.Repository)
             && (item.SyncOwner == null || !runner.Team && runner.CheckoutOwners?.GetValueOrDefault(repo) == item.SyncOwner)) == true;

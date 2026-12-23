@@ -289,6 +289,7 @@ internal sealed partial class BoardDefinition
                 // the defaults would give write access and every tool to a skill that may have asked for less.
                 Check(entry.HeaderError == null, $"The header of skill '{primary}' on '{member.Id}' in {path} cannot be read, so its access and tools are unknown: {entry.HeaderError}");
                 member.Apply(entry);
+                member.Pushes = entry.Profile.Pushes;
             }
             Check(member.Access is null or SkillProfile.ReadOnly or SkillProfile.Write, $"Invalid access on '{member.Id}' in {path}.");
             Check(member.Skill != null || member.Instructions.Length > 0 || step.Instructions != null || member.ColumnInstructions != null,
@@ -297,8 +298,8 @@ internal sealed partial class BoardDefinition
             if (resolveSkill != null)
             {
                 foreach (var skill in member.SharedSkills.Concat(member.Skills))
-                    if (resolveSkill(skill) == null)
-                        throw new InvalidDataException($"{folder}: Unknown skill '{skill}' on '{member.Id}' in {path}.");
+                    member.Pushes |= (resolveSkill(skill)
+                        ?? throw new InvalidDataException($"{folder}: Unknown skill '{skill}' on '{member.Id}' in {path}.")).Profile.Pushes;
             }
         }
 

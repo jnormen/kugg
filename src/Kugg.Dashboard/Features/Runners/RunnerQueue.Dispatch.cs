@@ -326,6 +326,7 @@ internal sealed partial class RunnerQueue
         {
             UsesRepository = waiting.Work.UsesRepository,
             NeverPush = input.NeverPush,
+            KeepsLocalWork = waiting.Work.UsesRepository,
             SkillScan = waiting.Agent?.SkillScan == true,
             Optimization = waiting.Agent?.Optimization,
             SharesCardStore = Shares(input.Runner.Home),
@@ -352,6 +353,12 @@ internal sealed partial class RunnerQueue
         current.Progress.NotBefore = null;
         current.Tool = RunnerMatching.SelectTool(input.Runner, current);
         current.Assignment = grant;
+        if (waiting.Work.UsesRepository)
+        {
+            // A card can move between computers once its work is pushed. Remember where a worktree is left.
+            if (current.WorkPlace is { } earlier && earlier.RunnerId != grant.RunnerId) current.LeaveBehind(earlier);
+            current.WorkPlace = new(grant.RunnerId!, grant.RunnerName!, current.StartedBy);
+        }
         current.Log($"A runner took step '{waiting.Work.Step.Name}'" + (grant.Attempt > 1 ? $" (attempt {grant.Attempt}: the runner before it stopped answering)" : ""));
     }
 

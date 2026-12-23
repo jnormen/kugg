@@ -70,7 +70,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     public sealed record RetryOptions(string? Instructions = null, bool DiscardUnfinishedWork = false);
 
     internal sealed record TakeOverRequest(LaunchOptions Launch, CardRepository.Origin? Source = null,
-        RetryOptions? Retry = null, string? QueuedAssignment = null, string? RestartWithoutDraft = null);
+        RetryOptions? Retry = null, string? QueuedAssignment = null, string? RestartWithoutDraft = null, bool StartOver = false);
 
     internal sealed record AnswerOptions(bool Rework = false, int? Visit = null, string? AnsweredBy = null);
 
@@ -171,6 +171,16 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
             throw new ModelContextProtocol.McpException($"Card '{cardId}' has left the line: it is in {job.Stage}.");
         if (job.Stage == Stage.NeedsHuman && job.AwaitingRepositoryAt == null)
             throw new ModelContextProtocol.McpException($"Card '{cardId}' waits for an answer: use answer_card.");
+        if (CardHandoff.UnpushedWork(job) is { } unpushed)
+        {
+            if (!request.StartOver && unpushed.Owner != options.Starter(request.Source))
+                throw new ModelContextProtocol.McpException(
+                    $"{unpushed.Explanation} Ask the person to choose: start over from '{unpushed.StartOverFrom}' (take_over_card with startOver: true), or wait for {unpushed.Owner ?? "that computer"}. Do not choose for them.");
+            if (request.StartOver && unpushed.StartOverFrom == null)
+                throw new ModelContextProtocol.McpException($"{unpushed.Explanation} It began on another board, so this card cannot start over. Wait, or start a new card.");
+        }
+        else if (request.StartOver)
+            throw new ModelContextProtocol.McpException("This card has no unpushed work to start over from. Take it over without startOver.");
         if (options.Model != null && !BoardDefinition.ModelId(options.Model))
             throw new ModelContextProtocol.McpException("Invalid starting model.");
     }
@@ -233,6 +243,7 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
             job.Progress.Activities.Clear();
             job.Log($"Restart requested from {job.CleanStartHead} without the private draft. Original local edits were left in place.");
         }
+        if (update.Request.StartOver) StartOver(job);
         job.Tool = update.Tool;
         job.AwaitingTakeover = false;
         job.TeamRuns = update.Options.Team;
@@ -244,6 +255,51 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         ResumeAwaitingRepository(job);
         job.Interactions.Add(new(DateTimeOffset.Now, "takeover", update.Starter));
         job.Log(FormatTakeOverLog(update));
+    }
+
+    // The earlier commits stay where they are. The card goes back to where they began, in a worktree of its own.
+    private static void StartOver(Card job)
+    {
+        var (work, place) = (job.LocalWork!, job.WorkPlace);
+        if (place != null) job.LeaveBehind(place);
+        job.WorkPlace = null;
+        job.LocalWork = null;
+        job.WorkAttempt++;
+        job.Stage = work.Step;
+        job.FailedAt = job.Note = null;
+        job.Assignment = null;
+        job.Progress.Visit++;
+        job.Progress.Activities.Clear();
+        job.Log($"Started over from {work.Step}. The earlier commits stay on {place?.RunnerName ?? "the other computer"}.");
+    }
+
+    internal sealed record OldWorkChoice(string? RunnerId, bool ThrowAway, string? VerifiedPerson);
+
+    /// <summary>Carry out what the owner of unpushed work decided about it. The computer removes it when it is next online.</summary>
+    internal async Task<string> SettleOldWorkAsync(string boardId, string cardId, OldWorkChoice choice)
+    {
+        var card = Find(boardId, cardId);
+        var entries = (card.Job.OldWork ?? []).Where(old => choice.RunnerId == null || old.RunnerId == choice.RunnerId).ToList();
+        if (entries.Count == 0) throw new ModelContextProtocol.McpException($"Card '{cardId}' has no old work to decide about.");
+        if (entries.Select(old => old.RunnerId).Distinct().Count() > 1)
+            throw new ModelContextProtocol.McpException("Several computers have old work. Name one with runner.");
+        var place = entries[0];
+        if (choice.VerifiedPerson != null && place.Owner != null && choice.VerifiedPerson != place.Owner)
+            throw new ModelContextProtocol.McpException($"Only {place.Owner} can decide about this work.");
+        if (choice.ThrowAway)
+        {
+            if (host.Steps is not { } queue) throw new ModelContextProtocol.McpException("Connect a runner first.");
+            foreach (var old in entries)
+                queue.RequestCleanup(new(old.Repository, card.Job.Branch, card.Job.Base, card.Job.Id, null)
+                    { WorkspaceId = card.Board.Workspace.Id, RunnerId = old.RunnerId, ThrowAway = true, CardDirectory = card.Store.StateDirectory });
+        }
+        await card.Store.Board.UpdateJobAsync(card.Job.Id, job =>
+        {
+            job.OldWork?.RemoveAll(old => old.RunnerId == place.RunnerId);
+            if (job.OldWork is { Count: 0 }) job.OldWork = null;
+            job.Log(choice.ThrowAway ? $"Chose to throw away the old work on {place.RunnerName}" : $"Chose to keep the old work on {place.RunnerName}");
+        }, CancellationToken.None);
+        return choice.ThrowAway ? $"{place.RunnerName} removes it the next time it is online." : $"It stays on {place.RunnerName}.";
     }
 
     private static void ResumeAwaitingRepository(Card job)
@@ -428,7 +484,10 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
 
     /// <param name="BoardId">The board the card is on now, and <paramref name="Reference"/> its ID there:
     /// a card a route sent to another board is <c>&lt;id&gt;~&lt;board it started on&gt;</c>.</param>
-    private sealed record FoundCard(BoardSource Board, Card Job, string Folder, string BoardId, string Reference);
+    private sealed record FoundCard(BoardSource Board, Card Job, BoardRuntime Store, string BoardId, string Reference)
+    {
+        internal string Folder => Store.JobDirectory(Job.Id);
+    }
 
     private BoardSource BoardLayout(string boardId) =>
         index.Find(boardId) is { BoardKey: not null } board ? board
@@ -441,9 +500,9 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         {
             var current = found.Job.Workflow?.CurrentWorkspace ?? found.Home;
             var target = current == board.BoardKey ? board : BoardLayout(board.IdOf(current));
-            var folder = CardStore.Runtime(board.Repo.Path, found.Home).JobDirectory(found.Job.Id);
+            var store = CardStore.Runtime(board.Repo.Path, found.Home);
             var reference = current == found.Home ? found.Job.Id : $"{found.Job.Id}~{found.Home}";
-            return new(target, found.Job, folder, target.Id, reference);
+            return new(target, found.Job, store, target.Id, reference);
         }
         throw new ModelContextProtocol.McpException($"No card '{cardId}' on board '{boardId}'. Ask list_cards for the IDs.");
     }

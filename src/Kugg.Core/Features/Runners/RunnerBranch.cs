@@ -32,6 +32,8 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         await HideNeverPushedAsync(repo, token);
         if (card.CleanStartHead != null)
             return await AttachPublishedAsync(repo, card, false, false, card.CleanStartHead, token);
+        if (card.LocalWork is { } local)
+            return await AttachLocalAsync(repo, card, local.Head, allowUnfinishedWork, discardUnfinishedWork, token);
         return await AttachPublishedAsync(repo, card, allowUnfinishedWork, discardUnfinishedWork, recoveryBase, token);
     }
 
@@ -117,10 +119,21 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         return await ResolveWorktreeBaseAsync(tree, card, start, allowUnfinishedWork, token);
     }
 
+    // The branch on origin says nothing about these commits. The checkout that made them does.
+    private async Task<string> AttachLocalAsync(string repo, Card card, string head, bool allowUnfinishedWork, bool discard, CancellationToken token)
+    {
+        if (!(await git.RunAsync(repo, $"cat-file -e {head}^{{commit}}", token)).Succeeded)
+            throw new IOException($"This computer no longer has the job's unpushed commit {head}. Take over the job and start over.");
+        await FetchBranchAsync(repo, card.Base, token);
+        var tree = await AttachWorktreeAsync(repo, card, head, discard, token);
+        return await ResolveWorktreeBaseAsync(tree, card, head, allowUnfinishedWork, token);
+    }
+
     private async Task<string> AttachWorktreeAsync(string repo, Card card, string start, bool discard, CancellationToken token)
     {
         var tree = StepRunner.Worktree(card);
         var branch = card.Branch;
+        if (card.WorkAttempt > 0) await SetAsideAsync(repo, tree, branch, token);
         var attached = await git.EnsureWorktreeAsync(repo, tree, branch, start, token);
         if (!attached.Succeeded) throw new IOException(attached.Combined);
         if (await git.CurrentBranchAsync(tree, token) != branch)
@@ -134,6 +147,20 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         return tree;
     }
 
+    /// <summary>The name of the branch that keeps earlier work of a card that was started over.</summary>
+    internal static string KeptBranch(string branch, string number) => $"{branch}-kept-{number}";
+
+    // Starting over must not build on, or remove, what the earlier attempt left in this checkout.
+    private async Task SetAsideAsync(string repo, string tree, string branch, CancellationToken token)
+    {
+        if (Directory.Exists(tree) && await git.IsCardWorktreeAsync(repo, tree, branch, token)) return;
+        if (!(await git.RunAsync(repo, $"show-ref --verify --quiet refs/heads/{branch}", token)).Succeeded) return;
+        if (await git.CurrentBranchAsync(repo, token) == branch) return; // The person's own checkout is on it.
+        var number = 1;
+        while ((await git.RunAsync(repo, $"show-ref --verify --quiet refs/heads/{KeptBranch(branch, $"{number}")}", token)).Succeeded) number++;
+        await RunAsync(repo, $"branch -m {branch} {KeptBranch(branch, $"{number}")}", token);
+    }
+
     private readonly record struct WorktreeCheck(string Tree, string Head, string Start, bool Dirty, bool DescendsFromStart);
 
     private async Task<string> ResolveWorktreeBaseAsync(string tree, Card card, string start, bool allowUnfinishedWork, CancellationToken token)
@@ -142,7 +169,7 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         var head = await RunAsync(tree, "rev-parse HEAD", token);
         var descendsFromStart = head == start || (await git.RunAsync(tree, $"merge-base --is-ancestor {start} {head}", token)).Succeeded;
         var state = new WorktreeCheck(tree, head, start, dirty, descendsFromStart);
-        if (allowUnfinishedWork && card.PublishedHead == null && await TryFindUnpublishedBaseAsync(state, token) is { } unpublishedBase)
+        if (allowUnfinishedWork && card.PublishedHead == null && card.LocalWork == null && await TryFindUnpublishedBaseAsync(state, token) is { } unpublishedBase)
             return unpublishedBase;
         if (dirty)
         {
@@ -167,7 +194,8 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         return baseCommit.Length > 0 && (state.Dirty || state.Head != baseCommit) ? baseCommit : null;
     }
 
-    internal async Task<string?> StageAsync(string repo, Card card, string start, string assignment, CancellationToken token)
+    /// <summary>The commit a step hands off, or null when the job has none yet. Nothing leaves this computer.</summary>
+    internal async Task<string?> HandoffAsync(string repo, Card card, string start, CancellationToken token)
     {
         var tree = StepRunner.Worktree(card);
         if (!await git.IsCardWorktreeAsync(repo, tree, card.Branch, token)) throw Changed(card.Branch);
@@ -176,9 +204,32 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         var head = await RunAsync(tree, "rev-parse HEAD", token);
         if (head == card.PublishedHead) return head;
         // A step that added no commits before anything was published must not create a remote branch.
-        if (card.PublishedHead == null && head == start) return null;
+        if (card.PublishedHead == null && card.LocalWork == null && head == start) return null;
         await RunAsync(tree, $"merge-base --is-ancestor {start} {head}", token);
         await CheckNeverPushedAsync(repo, card, head, token);
+        return head;
+    }
+
+    /// <summary>Put the job's commits on its branch at origin. A branch someone else moved is left alone.</summary>
+    internal async Task<string?> PushAsync(string repo, Card card, string start, CancellationToken token)
+    {
+        var head = await HandoffAsync(repo, card, start, token);
+        if (head == null || head == card.PublishedHead) return head;
+        var target = $"refs/heads/{card.Branch}";
+        var tip = (await RunAsync(repo, $"ls-remote --refs origin {target}", token)).Split('\t')[0];
+        // An earlier push may have reached origin without the server hearing of it.
+        if (tip == head) return head;
+        if (tip != (card.PublishedHead ?? "") && !(await git.RunAsync(repo, $"merge-base --is-ancestor {tip} {head}", token)).Succeeded)
+            throw Changed(card.Branch);
+        if (authorize != null) await authorize(token);
+        await RunAsync(repo, $"push --force-with-lease={target}:{tip} origin {head}:{target}", token);
+        return head;
+    }
+
+    internal async Task<string?> StageAsync(string repo, Card card, string start, string assignment, CancellationToken token)
+    {
+        var head = await HandoffAsync(repo, card, start, token);
+        if (head == null || head == card.PublishedHead) return head;
         if (authorize != null) await authorize(token);
         await RunAsync(repo, $"push origin {head}:{PendingRef(assignment, head)}", token);
         return head;

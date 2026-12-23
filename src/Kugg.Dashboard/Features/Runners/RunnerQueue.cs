@@ -275,10 +275,15 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         lock (_cleanupGate) return _cleanups.TakeFor(runner);
     }
 
-    public async ValueTask CompleteCleanupAsync(Guid id, CheckoutResult? result = null, string? home = null)
+    public async ValueTask CompleteCleanupAsync(Guid id, CheckoutResult? result = null, string? home = null, string? oldWork = null)
     {
         BranchCleanup? item;
         lock (_cleanupGate) item = _cleanups.Complete(id, result, home);
+        if (item is { RunnerId: { } computer, CardDirectory: { } directory })
+        {
+            await RecordCleanupAsync(directory, item, computer, oldWork);
+            return;
+        }
         if (item?.CardDirectory is not { } folder || result == null) return;
         var board = new BoardStore(folder);
         bool Matches(Card card) => card.Id == item.CardId && card.Ended != null && card.Repo == item.Repository &&
@@ -293,6 +298,25 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
                 job.Log(result.Value.Message());
                 job.Updated = DateTimeOffset.Now;
             }
+        }, CancellationToken.None);
+    }
+
+    private static async Task RecordCleanupAsync(string directory, BranchCleanup item, string computer, string? oldWork)
+    {
+        if (oldWork == null && !item.ThrowAway) return;
+        await new BoardStore(directory).UpdateAsync(state =>
+        {
+            if (state.Jobs.Find(card => card.Id == item.CardId && card.Ended != null) is not { } job) return;
+            var place = new[] { job.WorkPlace }.Concat(job.LeftBehind ?? []).FirstOrDefault(place => place?.RunnerId == computer);
+            var name = place?.RunnerName ?? "the computer";
+            if (oldWork == null) job.Log($"Old work on {name} was thrown away");
+            else
+            {
+                (job.OldWork ??= []).RemoveAll(old => old.RunnerId == computer && old.Repository == item.Repository);
+                job.OldWork.Add(new(computer, name, place?.Owner, item.Repository, oldWork));
+                job.Log($"Old work was left on {name}: {oldWork}");
+            }
+            job.Updated = DateTimeOffset.Now;
         }, CancellationToken.None);
     }
 
@@ -403,7 +427,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     /// <summary>Keep the lease for another <see cref="Lease"/>, and hear whether the card was stopped.</summary>
     /// <remarks>The dashboard shows the latest accepted <paramref name="state"/> while the step runs.</remarks>
     public async ValueTask<PulseAnswer> PulseAsync(string assignment, string leaseId, Card? state = null,
-        string? home = null, CancellationToken token = default, bool discarded = false)
+        string? home = null, CancellationToken token = default, bool discarded = false, string? published = null)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -415,6 +439,16 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
                 Guid? discardedPoint = null;
                 Action<Card>? progress = state != null && !Shares(home)
                     ? job => RunnerStepFiles.MergeState(job, state, waiting.Work.UsesRepository) : null;
+                if (published != null)
+                {
+                    if (state != null || discarded || !waiting.Work.UsesRepository || !RunnerMatching.IsValidCommitId(published))
+                        throw new InvalidDataException("Invalid report of a pushed branch.");
+                    progress = job =>
+                    {
+                        job.PublishedHead = published;
+                        job.LocalWork = null;
+                    };
+                }
                 if (discarded)
                 {
                     if (state != null || !waiting.Work.UsesRepository || home == null || Target(home).Id != waiting.RunnerId)

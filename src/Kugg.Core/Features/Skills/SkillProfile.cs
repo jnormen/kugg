@@ -25,6 +25,9 @@ internal sealed record SkillProfile(
 {
     public string? Observer { get; init; }
 
+    /// <summary>The skill works on a branch others can reach: the runner pushes the card's branch before the agent starts.</summary>
+    public bool Pushes { get; init; }
+
     /// <summary>The member leaves the worktree as it found it; the runner undoes anything else.</summary>
     public const string ReadOnly = "read-only";
 
@@ -63,6 +66,7 @@ internal sealed record SkillProfile(
         public string? Effort { get; set; }
         public string? Access { get; set; }
         public string? Observer { get; set; }
+        public bool Pushes { get; set; }
         public List<string> Skills { get; set; } = [];
         public object? Tools { get; set; }
         [YamlMember(Alias = "allowed-tools")]
@@ -109,7 +113,7 @@ internal sealed record SkillProfile(
             access,
             skills,
             allowedTools,
-            body) { Observer = header.Observer };
+            body) { Observer = header.Observer, Pushes = header.Pushes };
     }
 
     /// <summary>The Markdown body without its YAML header: what goes into a prompt.</summary>

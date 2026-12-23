@@ -31,6 +31,43 @@ public sealed class RunnerBranchTests
     }
 
     [Fact]
+    public async Task Push_Continues_When_AnEarlierPushWasNeverRecorded()
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var card = await PublishedSampleAsync(sample);
+        var sut = new RunnerBranch(Git);
+        var start = Assert.IsType<string>(await sut.PrepareAsync(sample.Repo, card, token));
+        await RunAsync(card.Worktree!, "commit --allow-empty -m one");
+        var first = await sut.PushAsync(sample.Repo, card, start, token);
+        Assert.Equal(first, await sut.PushAsync(sample.Repo, card, start, token));
+        await RunAsync(card.Worktree!, "commit --allow-empty -m two");
+
+        var second = await sut.PushAsync(sample.Repo, card, start, token);
+
+        Assert.NotEqual(first, second);
+        Assert.StartsWith(second!, await RunAsync(sample.Repo, $"ls-remote origin refs/heads/{card.Branch}"));
+    }
+
+    [Fact]
+    public async Task Push_LeavesABranchSomeoneElseMoved()
+    {
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var card = await PublishedSampleAsync(sample);
+        var sut = new RunnerBranch(Git);
+        var start = Assert.IsType<string>(await sut.PrepareAsync(sample.Repo, card, token));
+        await RunAsync(card.Worktree!, "commit --allow-empty -m mine");
+        await RunAsync(sample.Repo, "commit --allow-empty -m theirs");
+        await RunAsync(sample.Repo, $"push origin HEAD:refs/heads/{card.Branch}");
+        var theirs = await RunAsync(sample.Repo, $"ls-remote origin refs/heads/{card.Branch}");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sut.PushAsync(sample.Repo, card, start, token));
+
+        Assert.Equal(theirs, await RunAsync(sample.Repo, $"ls-remote origin refs/heads/{card.Branch}"));
+    }
+
+    [Fact]
     public async Task Stage_StopsAFileOnTheListEvenWhenALaterCommitRemovedIt()
     {
         using var sample = await SampleRepository.CreateAsync(("work", "done"));

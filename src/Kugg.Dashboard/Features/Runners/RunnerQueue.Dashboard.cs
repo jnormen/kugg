@@ -21,7 +21,7 @@ internal sealed partial class RunnerQueue
 {
     // Home contains a local path. Only the machine label and an opaque routing key
     // are useful in the browser. Neither authenticates the runner or the operator.
-    private static RunnerTarget Target(RunnerCall call) => Target(RunnerMatching.RunnerKey(call));
+    internal static RunnerTarget Target(RunnerCall call) => Target(RunnerMatching.RunnerKey(call));
 
     internal bool OwnsGrant(string assignment, string home)
     {

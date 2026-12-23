@@ -19,7 +19,8 @@ internal sealed partial class RunnerQueue
         var path = RunnerStepFiles.PreparedPath(waiting.Work, waiting.Id);
         if (!File.Exists(path))
         {
-            if (report.PublishedHead != null) throw new InvalidDataException("Prepare the publication before confirming it.");
+            // A push the server already recorded during the step has nothing left to prepare.
+            if (report.PublishedHead != null && report.PublishedHead != waiting.Work.Store.Board.Find(waiting.Work.Job.Id)?.PublishedHead) throw new InvalidDataException("Prepare the publication before confirming it.");
             return report;
         }
         var saved = RunnerStepFiles.ReadPrepared(path);
@@ -34,6 +35,8 @@ internal sealed partial class RunnerQueue
         if (report.Error != null) return;
         if (report.PublishedHead is { } head && !RunnerMatching.IsValidCommitId(head))
             throw new InvalidDataException("Invalid commit ID.");
+        if (report.LocalHead is { } local && (!waiting.Work.UsesRepository || !RunnerMatching.IsValidCommitId(local)))
+            throw new InvalidDataException("Invalid local commit.");
         var results = report.Results ?? [];
         var step = waiting.Work.Step;
         var missing = step.Agents.Select(member => member.Id).ToHashSet(StringComparer.Ordinal);
@@ -46,7 +49,7 @@ internal sealed partial class RunnerQueue
             if (string.IsNullOrWhiteSpace(result.Report))
                 throw new InvalidDataException($"Missing report for member '{result.Member}'.");
             var member = step.Agents.Single(a => a.Id == result.Member);
-            if (member.Action != null && result.Outcome != BoardDefinition.Completed)
+            if (member.Action != null && step.Routes.All(route => route.Outcome != result.Outcome))
                 throw new InvalidDataException($"Invalid action outcome for '{result.Member}'.");
             if (result.Outcome != BoardDefinition.Ask) StepDelivery.ResultValue(member, result.Report);
         }
@@ -234,6 +237,9 @@ internal sealed partial class RunnerQueue
             if (report.Error == null)
             {
                 if (report.PublishedHead != null) job.PublishedHead = report.PublishedHead;
+                if (work.UsesRepository)
+                    job.LocalWork = report.LocalHead is not { } head ? null
+                        : (job.LocalWork ?? new(head, job.Progress.Board, work.Step.Id)) with { Head = head };
                 recovery = job.Recovery?.Id;
                 job.Recovery = null;
                 job.RecoveryStatus = null;

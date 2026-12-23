@@ -315,6 +315,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         try
         {
             CheckoutResult? result = null;
+            string? oldWork = null;
             if (cleanup.PendingAssignment is { } assignment)
             {
                 await branch.RemoveAbandonedAsync(checkout, assignment, cleanup.Base, token);
@@ -327,6 +328,12 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
                 result = await CheckoutSync.RunAsync(git, checkout, cleanup, limit.Token);
                 log.CheckoutSynced(cleanup.CardId, result.Value.Message());
             }
+            else if (cleanup.RunnerId != null)
+            {
+                oldWork = await ReleaseHereAsync(git, checkout, cleanup, token);
+                if (cleanup.ExpectedHead is { } head)
+                    await branch.DeleteRemoteBranchAsync(checkout, cleanup.Branch, cleanup.Base, head, token);
+            }
             else
             {
                 var tree = await git.FindWorktreeForBranchAsync(checkout, cleanup.Branch, token);
@@ -335,7 +342,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
                     ? await branch.DeleteRemoteBranchAsync(checkout, cleanup.Branch, cleanup.Base, head, token) : null;
                 log.CleanupCompleted(cleanup.CardId, cleanup.Branch, local, remote);
             }
-            using var ack = await PostAsync("cleanup", new RunnerCall(CompletedCleanup: cleanup.Id, CheckoutResult: result), token);
+            using var ack = await PostAsync("cleanup", new RunnerCall(CompletedCleanup: cleanup.Id, CheckoutResult: result) { OldWork = oldWork }, token);
             ack.EnsureSuccessStatusCode();
         }
         catch (Exception error) when (error is not OutOfMemoryException && !token.IsCancellationRequested)
@@ -343,6 +350,24 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             if (cleanup.SyncOwner != null) log.CheckoutSyncFailed(cleanup.CardId);
             else log.CleanupFailed(cleanup.CardId, cleanup.Branch, error);
         }
+    }
+
+    // Every attempt this computer made. Work that exists only here is left for its owner to decide about.
+    private async Task<string?> ReleaseHereAsync(GitCli git, string checkout, BranchCleanup cleanup, CancellationToken token)
+    {
+        if (!cleanup.Branch.StartsWith("workspace/", StringComparison.Ordinal) || cleanup.Branch == cleanup.Base)
+            throw new InvalidDataException("Only a card's own branch can be cleaned up.");
+        var listed = await git.RunAsync(checkout, $"for-each-ref --format=%(refname:short) refs/heads/{cleanup.Branch} refs/heads/{RunnerBranch.KeptBranch(cleanup.Branch, "*")}", token);
+        if (!listed.Succeeded) throw new IOException(listed.Combined);
+        List<string> left = [];
+        foreach (var name in listed.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var tree = await git.FindWorktreeForBranchAsync(checkout, name, token);
+            if (cleanup.ThrowAway) await git.ThrowAwayAsync(checkout, tree, name, token);
+            else if (await git.OnlyHereAsync(checkout, tree, name, cleanup.PushedHead, token) is { } work) left.Add(tree == null ? $"{work} on branch {name}" : $"{work} in {tree}");
+            else log.CleanupCompleted(cleanup.CardId, name, await git.ReleaseAsync(checkout, tree, name, cleanup.Base, token), null);
+        }
+        return left.Count == 0 ? null : string.Join(". ", left);
     }
 
     private async Task RunAsync(StepAssignment assignment, CancellationToken token)
@@ -491,7 +516,8 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             }
             requiresPublication = report.RequiresPublication;
             head = report.PublishedHead;
-            if (head == null) return report;
+            // Pushed already, or kept here on purpose: there is no publication to prepare.
+            if (head == null || assignment.KeepsLocalWork && !requiresPublication) return report;
             using var ready = await HandInAsync(assignment, report with { Assignment = assignment.Assignment, LeaseId = assignment.LeaseId }, token, "prepare");
             if (PermanentRejection(ready) is { } error) return new(Error: error);
             ready.EnsureSuccessStatusCode();
@@ -543,11 +569,13 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             agent = new OptimizationRunner(optimization, checkout, cli, step.Routes.Single().Outcome);
         }
         else (agent, harnesses) = (Agents(cli), HarnessesFor(assignment));
+        Func<CancellationToken, Task>? push = null;
         var runner = new CardRunner(store, agent, processes, _ => { }, StepTimeout)
         {
             Harnesses = harnesses,
             ManagesPublication = true,
             AuthorizeAction = Team ? null : authorize,
+            BeforeMember = (member, ct) => push != null && member.Pushes ? push(ct) : Task.CompletedTask,
             ObserverDirectory = ObserverDirectory,
             AssignedMemory = assignment.SharesCardStore ? null : BoardMemory.FromAssignment(assignment.Files),
         };
@@ -562,6 +590,31 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         placed.SourceHead = start;
         if (job.DiscardUnfinishedWork)
             job = await ConfirmDiscardAsync(placed, token);
+        if (start != null && assignment.KeepsLocalWork && definition.PushesOnRequest)
+        {
+            using var turn = new SemaphoreSlim(1, 1);
+            push = async ct =>
+            {
+                await turn.WaitAsync(ct);
+                try { job = await PushAsync(placed, branch, job, start, ct); }
+                finally { turn.Release(); }
+            };
+            return await RunKeepingLocalAsync();
+        }
+        async Task<RunnerCall> RunKeepingLocalAsync()
+        {
+            var (results, local) = await RunWithRecoveryAsync(placed, job, start, allowUnfinishedWork, async () =>
+            {
+                var done = await runner.RunTakenStepAsync(assignment.Board, definition, job, step, token);
+                // What a sharing member committed belongs to what it shared.
+                if (step.Agents.Any(member => member.Pushes)) await push!(token);
+                return (done, await branch.HandoffAsync(store.Root, job, start!, token));
+            }, token);
+            CardSummary.Update(store, store.Board.Find(job.Id) ?? job, local);
+            return new(Results: [.. results.Select(r => new MemberResult(r.Id, r.Outcome, r.Text))],
+                State: store.Board.Find(job.Id), Files: placed.ChangedFiles(), PublishedHead: job.PublishedHead, RequiresPublication: false)
+                { LocalHead = local == job.PublishedHead ? null : local };
+        }
         async Task<(List<MemberReport>, string?)> RunStep()
         {
             var results = await runner.RunTakenStepAsync(assignment.Board, definition, job, step, token);
@@ -573,6 +626,23 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         CardSummary.Update(store, store.Board.Find(job.Id) ?? job, head);
         return new(Results: [.. reports.Select(r => new MemberResult(r.Id, r.Outcome, r.Text))],
             State: store.Board.Find(job.Id), Files: placed.ChangedFiles(), PublishedHead: head, RequiresPublication: true);
+    }
+
+    // The server hears of the push at once: whoever continues the job after a stop starts from it.
+    private async Task<Card> PushAsync(PlacedStep placed, RunnerBranch branch, Card job, string start, CancellationToken token)
+    {
+        var head = await branch.PushAsync(placed.Store.Root, job, start, token);
+        if (head == null || head == job.PublishedHead) return job;
+        using var response = await PostAsync("pulse", new RunnerCall(Assignment: placed.Assignment.Assignment,
+            LeaseId: placed.Assignment.LeaseId, PublishedHead: head, Home: Home), token);
+        if (response.StatusCode == HttpStatusCode.Conflict || await StopRequestedAsync(response, token))
+            throw new OperationCanceledException("The card stopped after its branch was pushed.");
+        // Members that already hold the card read its published commit from it.
+        job.PublishedHead = head;
+        job.LocalWork = null;
+        if (placed.Assignment.SharesCardStore) return job;
+        await placed.Store.Board.UpdateJobAsync(job.Id, card => { card.PublishedHead = head; card.LocalWork = null; }, token);
+        return job;
     }
 
     // Do not start new work while the server could still order another reset.

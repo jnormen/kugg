@@ -51,6 +51,11 @@ internal sealed record StepAssignment(string Assignment, string WorkspaceId, str
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? NeverPush { get; init; }
 
+    /// <summary>The server records unpushed commits and gives the next step to the same runner. False from an
+    /// older server: the runner then pushes after each writing step.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool KeepsLocalWork { get; init; }
+
     /// <summary>True when this visit uses the card repository and branch.</summary>
     public bool UsesRepository { get; init; } = true;
 
@@ -142,6 +147,14 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool Discarded { get; init; }
 
+    // With a report: the accepted commit that is on this computer only. A pulse with PublishedHead says it was pushed.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? LocalHead { get; init; }
+
+    // With a completed cleanup: the work that was left in place because only this computer has it.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? OldWork { get; init; }
+
     // Assigned only by the authenticated server. It is never a runner assertion or a report field.
     [System.Text.Json.Serialization.JsonIgnore]
     internal IReadOnlySet<string>? AllowedWorkspaces { get; init; }
@@ -166,6 +179,13 @@ internal sealed record BranchCleanup(string Repository, string Branch, string Ba
     // A separate personal update can wait for its owner independently of branch cleanup.
     public string? SyncOwner { get; init; }
     public Guid? PendingAssignment { get; init; }
+
+    /// <summary>The one computer this is for. Null for any runner with the repository.</summary>
+    public string? RunnerId { get; init; }
+    /// <summary>The card's last commit on origin: nothing up to it can be lost.</summary>
+    public string? PushedHead { get; init; }
+    /// <summary>The owner of the work chose to throw it away.</summary>
+    public bool ThrowAway { get; init; }
     // Server-only address for the acknowledgment. Never sent to a runner.
     public string? CardDirectory { get; init; }
 }

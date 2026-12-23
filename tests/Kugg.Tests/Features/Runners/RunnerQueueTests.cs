@@ -363,6 +363,35 @@ public sealed partial class RunnerQueueTests
         Assert.Null((await UntilAsync(sample, card, c => c.Stage == "done")).Progress.NotBefore);
     }
 
+    // GitHub Factory stopped here: the server took only "completed" from an action, whatever the action declares.
+    [Fact]
+    public async Task AnActionReportsTheOutcomesItDeclares()
+    {
+        using var sample = await SampleRepository.CreateAsync(("open", "watch"), ("watch", "done"));
+        var steps = Path.Combine(Workspaces.BoardFolder(sample.Workspace, SampleRepository.Key), "steps");
+        File.WriteAllText(Path.Combine(steps, "open.yaml"),
+            "id: open\nname: Open\nagents:\n  - id: code\n    action: github-open-change\n    output: Change\nroutes:\n  - outcome: completed\n    to: watch\n");
+        File.WriteAllText(Path.Combine(steps, "watch.yaml"),
+            "id: watch\nname: Watch\nrepository: none\ninputs: [\"result:Change\"]\nagents:\n  - id: code\n    action: github-checks\nroutes:\n" +
+            string.Concat(new[] { "PASSED", "PENDING", "FAILED", "UNKNOWN" }.Select(o => $"  - outcome: {o}\n    when: {o}.\n    to: {(o == "PASSED" ? "done" : "watch")}\n")));
+        await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
+        var card = await NewCardAsync(dashboard, sample);
+        object ReportAs(JsonElement step, string outcome) => new
+        {
+            assignment = step.GetProperty("assignment").GetString(), leaseId = step.GetProperty("leaseId").GetString(),
+            results = new[] { new { member = "code", outcome, report = "{\"number\":1}" } },
+        };
+        Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(dashboard, "report", ReportAs((await TakeAsync(dashboard, Claude)).Body, "completed"))).Status);
+        var watch = (await TakeAsync(dashboard, Claude)).Body;
+
+        var undeclared = await RunnerAsync(dashboard, "report", ReportAs(watch, "completed"));
+        var declared = await RunnerAsync(dashboard, "report", ReportAs(watch, "PASSED"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, undeclared.Status);
+        Assert.Equal(HttpStatusCode.OK, declared.Status);
+        Assert.Equal("done", (await UntilAsync(sample, card, c => c.Ended != null)).Stage);
+    }
+
     [Fact]
     public async Task BusyRunnerStaysOnlineWhilePulsing()
     {

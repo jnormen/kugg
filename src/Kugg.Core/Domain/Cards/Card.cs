@@ -75,6 +75,15 @@ public sealed record JobOwner(int Pid, DateTime StartedUtc, string Machine)
 public sealed record PullRequestReference(int Id, string Url, string Head, string Status, string? MergeCommit = null,
     bool RequiresHuman = false, string? ObservationStep = null, string? WaitReason = null);
 
+/// <summary>Where the unpushed commits of a card end, and the step that made the first of them.</summary>
+public sealed record LocalWork(string Head, string Board, string Step);
+
+/// <summary>A computer that holds a worktree of a card, and whose card it was then.</summary>
+public sealed record WorkPlace(string RunnerId, string RunnerName, string? Owner);
+
+/// <summary>An old worktree with work that was never pushed, and what is in it.</summary>
+public sealed record OldWork(string RunnerId, string RunnerName, string? Owner, string Repository, string Detail);
+
 /// <summary>One card on a board. The engine keeps where it is (<see cref="Stage"/>, <see cref="Workflow"/>),
 /// what ran (<see cref="Steps"/>, <see cref="Events"/>) and who owns it.</summary>
 public sealed class Card
@@ -94,6 +103,31 @@ public sealed class Card
     public string? CleanStartHead { get; set; }
 
     public string? PublishedHead { get; set; }
+
+    /// <summary>Accepted commits that are not pushed yet. Only the computer in <see cref="WorkPlace"/> has them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LocalWork? LocalWork { get; set; }
+
+    /// <summary>The runner that last took a step in the card's repository: its worktree is there.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WorkPlace? WorkPlace { get; set; }
+
+    /// <summary>Other computers that still hold a worktree of the card, from before someone else continued it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<WorkPlace>? LeftBehind { get; set; }
+
+    /// <summary>Work that only another computer has, found when the ended card was cleaned up. Its owner decides.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<OldWork>? OldWork { get; set; }
+
+    internal void LeaveBehind(WorkPlace place)
+    {
+        if (LeftBehind?.Any(other => other.RunnerId == place.RunnerId) != true) (LeftBehind ??= []).Add(place);
+    }
+
+    /// <summary>How many times the card's work was started over. Each time gets a worktree of its own.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int WorkAttempt { get; set; }
 
     public PullRequestReference? PullRequest { get; set; }
 

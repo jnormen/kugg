@@ -202,6 +202,44 @@ public sealed class GitCli(ProcessRunner runner)
         return "Worktree and empty branch removed";
     }
 
+    /// <summary>What a card's branch holds that exists nowhere else, in words, or null when nothing would be lost.</summary>
+    public async Task<string?> OnlyHereAsync(string repo, string? worktree, string branch, string? pushed, CancellationToken token)
+    {
+        var dirty = false;
+        if (worktree != null && Directory.Exists(worktree))
+        {
+            var status = await RunAsync(worktree, "status --porcelain", token);
+            if (!status.Succeeded) throw new IOException(status.Combined);
+            dirty = status.Output.Length > 0;
+        }
+        var known = pushed != null && (await RunAsync(repo, $"cat-file -e {pushed}^{{commit}}", token)).Succeeded ? " " + pushed : "";
+        var ahead = await RunAsync(repo, $"rev-list --count refs/heads/{branch} --not --remotes=origin{known}", token);
+        if (!ahead.Succeeded) throw new IOException(ahead.Combined);
+        var commits = ahead.Output.Trim() switch { "0" => null, "1" => "1 commit that is not pushed", var many => $"{many} commits that are not pushed" };
+        return (commits, dirty) switch
+        {
+            (null, false) => null,
+            (null, true) => "uncommitted changes",
+            (_, false) => commits,
+            _ => commits + " and uncommitted changes",
+        };
+    }
+
+    /// <summary>Remove a card's branch and worktree with everything in them. Only after their owner chose it.</summary>
+    public async Task ThrowAwayAsync(string repo, string? worktree, string branch, CancellationToken token)
+    {
+        using var gate = await LockWorktreesAsync(repo, token);
+        if (worktree != null && Directory.Exists(worktree))
+        {
+            if (!await IsCardWorktreeAsync(repo, worktree, branch, token))
+                throw new IOException($"Cannot verify repository and branch '{branch}' at '{worktree}'.");
+            var removed = await RunAsync(repo, $"worktree remove --force \"{worktree}\"", token);
+            if (!removed.Succeeded) throw new IOException(removed.Combined);
+        }
+        var deleted = await RunAsync(repo, $"branch -D {branch}", token);
+        if (!deleted.Succeeded) throw new IOException(deleted.Combined);
+    }
+
     /// <summary>Find the linked worktree currently checked out on <paramref name="branch"/>, or null if none.</summary>
     public async Task<string?> FindWorktreeForBranchAsync(string repo, string branch, CancellationToken cancellationToken)
     {

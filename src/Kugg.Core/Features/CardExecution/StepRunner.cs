@@ -31,6 +31,8 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     internal Func<CancellationToken, Task>? AuthorizeAction { get; init; }
 
+    internal Func<StepMember, CancellationToken, Task>? BeforeMember { get; init; }
+
     internal string? ObserverDirectory { get; init; }
 
     /// <summary>Null keeps every member on the step's own agent and lets it try any model.</summary>
@@ -167,6 +169,12 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             if (delivered.Outcome != BoardDefinition.Ask) ResultValue(member, delivered.Text);
             await workspace.Board.UpdateJobAsync(job.Id, j => MarkDelivered(j, member.Id, delivered.Outcome), token);
             return delivered;
+        }
+        if (BeforeMember != null)
+        {
+            await BeforeMember(member, token);
+            job = workspace.Board.Find(job.Id) ?? job;
+            task = task with { Job = job };
         }
         if (member.Action is { } action)
         {

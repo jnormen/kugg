@@ -115,11 +115,12 @@ internal sealed partial class FileBoardStorage
         }
 
         var previousBase = job.Base;
+        var previousHead = job.PublishedHead;
         var discardPending = job.DiscardUnfinishedWork;
         var terminal = progress == null ? null : TerminalFacts(job).ToArray();
         progress?.Invoke(job);
         job.Assignment = grant with { LastContact = now, Expires = now + lease };
-        if (generation == Guid.Empty || previousBase != job.Base || discardPending != job.DiscardUnfinishedWork ||
+        if (generation == Guid.Empty || previousBase != job.Base || previousHead != job.PublishedHead || discardPending != job.DiscardUnfinishedWork ||
             terminal != null && !terminal.SequenceEqual(TerminalFacts(job)))
         {
             // A remote worker can finish one attempt while the others are still
