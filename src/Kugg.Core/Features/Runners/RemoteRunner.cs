@@ -594,7 +594,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         if (job.DiscardUnfinishedWork)
             job = await ConfirmDiscardAsync(placed, token);
         // With several repositories every push goes this way, also on a board where no step asks for it.
-        if (start != null && assignment.KeepsLocalWork && (definition.PushesOnRequest || others.Count > 0))
+        if (start != null && assignment.KeepsLocalWork && (assignment.PushesLater || others.Count > 0))
         {
             using var turn = new SemaphoreSlim(1, 1);
             push = async ct =>
@@ -616,7 +616,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             {
                 var done = await runner.RunTakenStepAsync(assignment.Board, definition, job, step, token);
                 // What a sharing member committed belongs to what it shared.
-                if (!definition.PushesOnRequest || step.Agents.Any(member => member.Pushes)) await push!(token);
+                if (!assignment.PushesLater || step.Agents.Any(member => member.Pushes)) await push!(token);
                 heads = await HandOffOthersAsync(others, job, token);
                 return (done, await branch.HandoffAsync(store.Root, job, start!, token));
             }, token);

@@ -257,7 +257,7 @@ internal sealed partial class RunnerQueue
     }
 
     private sealed record StepInput(RunnerCall Runner, Card Card, string Version, WorkspaceInfo Workspace, RunnerCall? Prepared,
-        string? RecoveryKey, RecoveryPacket? Recovery, List<RunnerFile> Files, IReadOnlyList<string>? NeverPush, IReadOnlyDictionary<string, IReadOnlyList<string>>? OtherNeverPush);
+        string? RecoveryKey, RecoveryPacket? Recovery, List<RunnerFile> Files, IReadOnlyList<string>? NeverPush, IReadOnlyDictionary<string, IReadOnlyList<string>>? OtherNeverPush, bool PushesLater);
 
     private StepInput LoadInput(Waiting waiting, RunnerCall runner, Card job)
     {
@@ -285,7 +285,8 @@ internal sealed partial class RunnerQueue
             Shares(runner.Home) ? [] : RunnerStepFiles.Bundle(waiting.Work, version),
             waiting.Work.UsesRepository ? RepositorySettings.Of(workspace).NeverPushFor(job.Repo) : null,
             waiting.Work.UsesRepository && job.OtherRepositories is { Count: > 0 } others
-                ? others.ToDictionary(other => other.Repo, other => (IReadOnlyList<string>)RepositorySettings.Of(workspace).NeverPushFor(other.Repo)) : null);
+                ? others.ToDictionary(other => other.Repo, other => (IReadOnlyList<string>)RepositorySettings.Of(workspace).NeverPushFor(other.Repo)) : null,
+            waiting.Work.UsesRepository && PushAhead.IsExpected(waiting.Work.Store.Home, waiting.Work.Definition));
     }
 
     private StepAssignment? TryGrant(Waiting waiting, RunnerPresence.SeenRunner seen, StepInput input, int retry, CancellationToken token)
@@ -328,7 +329,7 @@ internal sealed partial class RunnerQueue
         {
             UsesRepository = waiting.Work.UsesRepository,
             NeverPush = input.NeverPush, OtherNeverPush = input.OtherNeverPush,
-            KeepsLocalWork = waiting.Work.UsesRepository,
+            KeepsLocalWork = waiting.Work.UsesRepository, PushesLater = input.PushesLater,
             SkillScan = waiting.Agent?.SkillScan == true,
             Optimization = waiting.Agent?.Optimization,
             SharesCardStore = Shares(input.Runner.Home),

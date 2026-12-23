@@ -171,6 +171,44 @@ public sealed class RunnerLocalWorkTests
     }
 
     [Fact]
+    public async Task CommitsStayOnTheComputer_When_TheBoardTheJobGoesToAsksForThePush()
+    {
+        // Arrange: this board builds and hands the same card to another board, which shares it.
+        var token = TestContext.Current.CancellationToken;
+        await using var team = await Team.StartAsync();
+        var board = Workspaces.BoardFolder(team.Sample.Workspace, SampleRepository.Key);
+        var next = TestWorkspace.CreateEmptyBoard(team.Sample.Home, team.Sample.Workspace, "next");
+        Directory.CreateDirectory(Path.Combine(next, "skills", "share"));
+        File.Copy(Path.Combine(board, "skills", "share", "SKILL.md"), Path.Combine(next, "skills", "share", "SKILL.md"));
+        File.Copy(Path.Combine(board, "steps", "share.yaml"), Path.Combine(next, "steps", "share.yaml"));
+        File.WriteAllText(Path.Combine(next, "board.yaml"),
+            "id: next\nname: Next\nstart: share\ncolumns:\n  - name: Work\n    steps: [./steps/share.yaml]\n  - name: Finished\n    states: [done, failed, stopped]\n");
+        File.WriteAllText(Path.Combine(board, "board.yaml"),
+            "id: sample\nname: Sample\nstart: build\ncolumns:\n  - name: Work\n    steps: [./steps/build.yaml, ./steps/check.yaml]\n    triggers: [mcp, dashboard]\n  - name: Finished\n    states: [done, failed, stopped]\n");
+        File.WriteAllText(Path.Combine(board, "steps", "check.yaml"),
+            "id: check\nname: check\nagents:\n  - id: code\n    instructions: ./instructions/work.md\nroutes:\n  - outcome: completed\n    to: workspace/next/share\n");
+        var sut = await team.ComputerAsync("one", new RecordingAgent(async (run, ct) =>
+        {
+            if (run.PromptFile.Contains("visit-1", StringComparison.Ordinal)) await CommitAsync(run.WorkingDirectory, "built.txt", ct);
+            return "completed";
+        }));
+        var id = await team.Sample.CreateCardAsync(team.Dashboard, team.Address);
+
+        // Act
+        Assert.True(await sut.RunOnceAsync(5, token));
+        await team.Sample.CardWhenAsync(id, card => card.Stage == "check" && card.Assignment != null);
+        Assert.True(await sut.RunOnceAsync(5, token));
+        await team.Sample.CardWhenAsync(id, card => card.Stage == "share" && card.Assignment != null);
+        var before = await team.OriginRefsAsync();
+        Assert.True(await sut.RunOnceAsync(5, token));
+        var shared = await team.Sample.CardWhenAsync(id, card => card.Ended != null);
+
+        // Assert
+        Assert.DoesNotContain("workspace/", before);
+        Assert.Contains($"{shared.Branch} {shared.PublishedHead}", await team.OriginRefsAsync());
+    }
+
+    [Fact]
     public async Task AReadOnlyStepLeavesNothingInAnyRepository()
     {
         // Arrange: the checking step may only read, and writes a file in the second repository anyway.

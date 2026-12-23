@@ -60,6 +60,10 @@ internal sealed record StepAssignment(string Assignment, string WorkspaceId, str
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool KeepsLocalWork { get; init; }
 
+    /// <summary>A later step asks for the push, here or on a board the card can be handed to.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PushesLater { get; init; }
+
     /// <summary>True when this visit uses the card repository and branch.</summary>
     public bool UsesRepository { get; init; } = true;
 
