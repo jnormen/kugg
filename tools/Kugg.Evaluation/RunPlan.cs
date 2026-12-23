@@ -24,9 +24,9 @@ internal sealed record RunPlan(string Mode, string? Model, TimeSpan Timeout, Tri
         if (template == "bug") return new() { ["PASS"] = "workspace/dark-factory/pr" };
         return new()
         {
-            ["PASS"] = "review",
+            ["PASS"] = "pr",
             // The checks receipt on every recovery fixture already records elevated risk.
-            ["SYSTEMS"] = "review-systems",
+            ["SYSTEMS"] = "pr",
         };
     }
 

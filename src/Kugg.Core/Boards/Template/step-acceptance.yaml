@@ -17,12 +17,12 @@ spec:
     - outcome: ROUTINE
       measurement: { result: passed }
       when: All required proof holds on the tested revision. The whole change is contained, reversible, ordinary risk and needs no specialist. No earlier elevated risk applies.
-      to: review-change
+      to: pr
     - outcome: SYSTEMS
       measurement: { result: passed }
       when: All required proof holds including an executed challenge and control. Elevated risk is confined to storage, concurrency, retries, recovery or a compatible API change in one subsystem. No security, financial, migration, other specialist or uncertain impact.
-      to: review-systems
+      to: pr
     - outcome: PASS
       measurement: { result: passed }
       when: All required proof holds and the change needs full review, including sensitive, broad or hard-to-classify impact. Use this when neither narrower scope is justified.
-      to: review
+      to: pr

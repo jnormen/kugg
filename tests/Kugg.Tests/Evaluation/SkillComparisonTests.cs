@@ -176,7 +176,7 @@ public sealed class SkillComparisonTests : IDisposable
             Assert.Equal(expected[choice], definition.Steps[id].Routes.Single(route => route.Outcome == choice).To);
             Assert.DoesNotContain(choice, RunPlan.ExpectedRoutes(key, "restart").Keys);
             Assert.True(LocalFlow.NeedsRevision("acceptance", choice));
-            var panel = key == "dark" ? expected[choice] : "review";
+            var panel = choice == "SYSTEMS" ? "review-systems" : "review";
             Assert.True(LocalFlow.NeedsRevision(panel, "PASS"));
             Assert.Throws<InvalidDataException>(() => LocalFlow.RequireRevision(panel, [new("reader", "PASS", "Reviewed commit: old")], "head"));
         }

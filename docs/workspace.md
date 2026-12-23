@@ -537,9 +537,11 @@ These boards perform real work when run with an agent. To explore the routes wit
 
 ## Default board routes
 
-In the standalone Dark Factory template, a new card enters **Intake**. Intake sends a small, reversible change straight to **Implementation** when the card already specifies the expected behavior and how to verify it. Intake records those criteria in the card’s `spec.md`. A card that needs specification visits **Specification** and **Prepare** first. An independent critic checks [readiness](../src/Kugg.Core/Boards/Skills/review/readiness/GUIDE.md) against the repository. A gap returns to the author, who updates `spec.md` and the matching criteria for Build and verification. A missing owner decision pauses the card. Both paths use the same checks, review rules and merge steps. **Tests & scans** sends a change that touches only documentation, text or images to **Text change health** before the pull request. This skips mutation tests, acceptance, specialist review and documentation. Full repository Code Health still requires 10/10. Enterprise sends text changes through **Build & test**, **Pull request** and **Independent review** with the same acceptance criteria as other changes.
+In the standalone Dark Factory template, a new card enters **Intake**. Intake sends a small, reversible change straight to **Implementation** when the card already specifies the expected behavior and how to verify it. Intake records those criteria in the card’s `spec.md`. A card that needs specification visits **Specification** and **Prepare** first. An independent critic checks [readiness](../src/Kugg.Core/Boards/Skills/review/readiness/GUIDE.md) against the repository. A gap returns to the author, who updates `spec.md` and the matching criteria for Build and verification. A missing owner decision pauses the card. Both paths use the same checks, review rules and merge steps. **Tests & scans** sends a change that touches only documentation, text or images straight to **Pull request** and then to **Text change health**. This skips mutation tests, acceptance, specialist review and documentation. Full repository Code Health still requires 10/10. Enterprise sends text changes through **Build & test**, **Pull request** and **Independent review** with the same acceptance criteria as other changes.
 
-Acceptance and Bug Factory's Verify choose a review scope for the entire change **after** verifying the requirements on the tested commit. Previous evidence sets a minimum risk. Missing mandatory proof sends work back for correction.
+**The pull request comes before the review.** As soon as the checks and Acceptance pass, **Pull request** pushes the branch and opens a draft. Every reviewer then reads the same published revision, and a colleague can take over from it. Corrections go back to **Implementation** and update the same PR. The review decision keeps one comment on the PR with its result. When the review has passed, **Approval** marks the PR as ready, so required checks and reviews at the host can start. Low risk goes on to **Merge** without a person. A host or plan without drafts gets an ordinary PR.
+
+Acceptance and Bug Factory's Verify choose a review scope for the entire change **after** verifying the requirements on the tested commit. **Pull request** passes that scope on. Previous evidence sets a minimum risk. Missing mandatory proof sends work back for correction.
 
 Every scope includes an independent **Code Health** reviewer alongside the change reviewers below. It checks all committed production and test code, including older debt. See [the review guide](../src/Kugg.Core/Boards/Skills/review/repository-health/GUIDE.md). The reviewer uses Python 3.9+ to calculate the score and create a Markdown report. Below 10/10 the card returns to Implementation and Tests & scans. Incomplete evidence requires an owner decision. An exact 10 clears only this reviewer.
 
@@ -553,7 +555,7 @@ Review uses `--plan` to measure the whole tree locally. Every included file requ
 | `SYSTEMS` | Risk confined to storage, concurrency, retries, recovery or a compatible API change in one subsystem, with a successful independent challenge and negative control | Two reviewers separately check design and failure coverage. |
 | `PASS` | Sensitive, broad, uncertain or other changes outside those scopes | Security, code, tests and observability reviewers, plus UI and UX when configured. |
 
-All reviewers finish before the decision agent reads their reports. It combines duplicate findings and asks about unresolved questions while keeping any required corrections. With no open questions, it sends defects back for repair or advances the card when all checks pass.
+All reviewers finish before the decision agent reads their reports. It combines duplicate findings, checks each correction again in the code before it costs a rebuild and asks about unresolved questions while keeping any required corrections. With no open questions, it sends defects back for repair or advances the card when all checks pass.
 
 A reviewer can return `BROADEN` to call in the full group. A concrete correction takes precedence. Approval checks that the actual review covers the highest credible risk. These rules live in the shipped YAML and skills. Other boards choose their own outcomes and routes.
 
@@ -572,17 +574,19 @@ flowchart TD
     Owner -->|Request changes| Spec
     Build --> Checks["Tests & scans"]
     Checks -->|FAIL| Build
-    Checks -->|DOCS_ONLY| TextHealth["Text change health"]
-    TextHealth -->|PASS| PR
+    Checks -->|DOCS_ONLY| PR["Pull request"]
+    PR -->|TEXT| TextHealth["Text change health"]
+    TextHealth -->|PASS| Approval
     TextHealth -->|CHANGES| Build
     Checks -->|PASS| Acceptance
     Checks -->|HIGH_RISK| Mutation["Mutation tests"]
     Mutation -->|FAIL| Build
     Mutation -->|PASS or UNMEASURED| Acceptance
     Acceptance -->|CHANGES| Build
-    Acceptance -->|ROUTINE| Change["Change review + Code Health"]
-    Acceptance -->|SYSTEMS| Systems["Systems review + Code Health"]
-    Acceptance -->|PASS| Review["Full review + Code Health"]
+    Acceptance -->|ROUTINE, SYSTEMS or PASS| PR
+    PR -->|ROUTINE| Change["Change review + Code Health"]
+    PR -->|SYSTEMS| Systems["Systems review + Code Health"]
+    PR -->|FULL| Review["Full review + Code Health"]
     Change --> ChangeDecision["Change review decision"]
     ChangeDecision -->|BROADEN| Review
     Systems --> SystemsDecision["Systems review decision"]
@@ -595,7 +599,7 @@ flowchart TD
     ReviewDecision -->|CHANGES| Build
     ReviewDecision -->|PASS| Docs["Documentation"]
     Docs -->|UPDATED| Checks
-    Docs -->|UNCHANGED| PR["Pull request"] --> Approval
+    Docs -->|UNCHANGED| Approval
     Approval -->|CHANGES| Build
     Approval -->|WAITING · 15 min| Approval
     Approval -->|APPROVED| Merge["Merge · one per target"]
@@ -2007,7 +2011,7 @@ Choose **Respond** and then **Send answer**, or answer through `/factory` (`answ
 The Dark Factory board comes from the template shipped in the CLI. It is an example of configuration, not engine behaviour: steps with skill-driven agents. Every rule described here is text in a file of your board, and you can change it there. [Open the shipped steps](../src/Kugg.Core/Boards/Template/).
 
 ```text
-intake → spec → build → gate → [mutation for elevated risk] → acceptance → review → docs → pr → approve → merge → merged
+intake → spec → build → gate → [mutation for elevated risk] → acceptance → pr → review → docs → approve → merge → merged
 ```
 
 In the demo, #006 is running **Merge** in **Deliver**. Card #001 is waiting in **Needs you**. Choose **Respond** or select the speech bubble to open its question.
@@ -2022,7 +2026,7 @@ Hover over the icon before a card title to see where the job started. The board 
 
 On custom boards, the column whose `states` include `needs-human` collects requests, even for an already paused card. If no column holds that state, Kugg uses the step’s `questionColumn`, then the board’s, then the asking step’s own column. Placement does not change the answer destination.
 
-An accepted card needs verifiable criteria. A small change can carry them directly from intake. A failed check or a change request goes back for correction. Documentation that creates a commit returns to checks so the resulting revision is tested, accepted and reviewed before publication.
+An accepted card needs verifiable criteria. A small change can carry them directly from intake. A failed check or a change request goes back for correction. Documentation that creates a commit returns to checks so the resulting revision is tested, accepted, published to the same PR and reviewed before approval.
 
 ### Portable project skills
 
@@ -2075,13 +2079,13 @@ The runner checks that the specification supplies the configured fields and each
 
 ### Human review on a pull request
 
-The delivery templates publish the pull request before **Approval**. One approver checks the diff, current evidence, applicable rules and live feedback. A verified README wording change with no outstanding obligation goes straight to **Merge**. Hosting the PR creates no review requirement by itself. A risk trigger, earlier correction or repository rule can require human review. On a local-only branch the agent asks the owner when needed.
+The delivery templates publish the pull request before the review and **Approval**. One approver checks the diff, current evidence, applicable rules and live feedback. A verified README wording change with no outstanding obligation goes straight to **Merge**. Hosting the PR creates no review requirement by itself. A risk trigger, earlier correction or repository rule can require human review. On a local-only branch the agent asks the owner when needed.
 
-For a hosted PR, give the runner authenticated provider access. Require branch protection and checks at the provider. Use policy-required reviewers or list trusted reviewers under `## PR reviewers` in the board's `config.md`, one bullet per provider, repository and stable account ID. The skills read this list as instructions. Missing access, unknown identity or an unclear blocker goes to the owner.
+For a hosted PR, give the runner authenticated provider access. Branch protection and required checks at the provider are recommended. Use policy-required reviewers or list trusted reviewers under `## PR reviewers` in the board's `config.md`, one bullet per provider, repository and stable account ID. The skills read this list as instructions. Missing access, unknown identity or an unclear blocker goes to the owner.
 
 1. **Approval** requests independent review on the existing PR only when required. For a confirmed pending decision, `WAITING` schedules another visit to the same step after 900 seconds. [Scheduled observations](#scheduled-observations) can reduce agent calls. Visits still count toward the card limit. Change the interval on that route. No webhook is required.
 2. A trusted reviewer can request a specific correction on the current revision. For comments without a revision, use `/kugg fix <full-current-SHA> <requested behaviour>`. Questions, prior revisions, duplicate requests and automated replies alone do not trigger work.
-3. **Build** addresses the accepted items. Checks, acceptance and review run again before publication to the same PR. **Approval** replies with evidence and requests a fresh decision. Reviewers retain control of resolution.
+3. **Build** addresses the accepted items. Checks and acceptance run again, the same PR is updated and the review runs on the new revision. **Approval** replies with evidence and requests a fresh decision. Reviewers retain control of resolution.
 4. **Approval** verifies decisions on the exact revision. Late objections at **Merge** return to **Approval**. The provider must enforce merge permissions and the expected source revision. Boards that assign review requests and feedback separately can still use the standalone skills.
 
 ### Scheduled observations
@@ -2154,9 +2158,9 @@ Use `workflow/retrospective` to compare recurring problems against similar succe
 
 ### Parallel pull requests
 
-The delivery templates build cards and open PRs in parallel. **Approval**, **Refresh clean branch** and **Merge** share one turn for a repository and target branch while the card can continue immediately. **Runners** shows when a target is busy. A changed target needs a new decision against the combined result. A hosted merge requires protection for the approved source and tested target. A queued provider request remains unconfirmed until the provider reports completion.
+The delivery templates build cards and open PRs in parallel. **Approval**, **Refresh clean branch** and **Merge** share one turn for a repository and target branch while the card can continue immediately. **Runners** shows when a target is busy. A changed target needs a new decision against the combined result. A hosted merge reads the source and target again right before it submits and stops when either has changed. Without an up-to-date rule or merge queue at the host, another change can still land in those seconds. The merge report then names the untested combination. A queued provider request remains unconfirmed until the provider reports completion.
 
-A verified conflict releases the queue. **Update card branch** can combine independent changes on the card branch. The builder verifies the resolution. **Integration checks** has no documentation shortcut. Passing changes continue through acceptance, review, the same PR and approval again. A clean branch update goes to **Refresh clean branch**. Code, shared paths, changed inputs or incomplete evidence require fresh verification starting at **Integration checks**. Only an unchanged, independent, low-risk wording edit with new local checks may use **Refreshed branch health** before **Approval**. It keeps its place in the target queue and requires complete Code Health on the new revision. The approver still checks the exact published head, target, required CI and reviews. Competing requirements go to **Needs you**. After two conflict resolution visits, the owner must decide before another attempt. Clean updates do not count against this limit. A failed check or policy block alone never authorizes conflict resolution.
+A verified conflict releases the queue. **Update card branch** can combine independent changes on the card branch. The builder verifies the resolution. **Integration checks** has no documentation shortcut. Passing changes continue through acceptance, the same PR, review and approval again. A clean branch update goes to **Refresh clean branch**. Code, shared paths, changed inputs or incomplete evidence require fresh verification starting at **Integration checks**. Only an unchanged, independent, low-risk wording edit with new local checks may use **Refreshed branch health** before **Approval**. It keeps its place in the target queue and requires complete Code Health on the new revision. The approver still checks the exact published head, target, required CI and reviews. Competing requirements go to **Needs you**. After two conflict resolution visits, the owner must decide before another attempt. Clean updates do not count against this limit. A failed check or policy block alone never authorizes conflict resolution.
 
 ### Change what approve means
 

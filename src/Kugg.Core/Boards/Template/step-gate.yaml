@@ -18,7 +18,7 @@ spec:
     - outcome: DOCS_ONLY
       measurement: { result: passed }
       when: No branch integration needs fresh review, every check passed and the card's whole diff changes only documentation, text or images. No code, test or build input changed.
-      to: review-text
+      to: pr
     - outcome: HIGH_RISK
       measurement: { result: passed }
       when: Required checks passed and elevated risk warrants targeted mutation testing.

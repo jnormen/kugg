@@ -4,12 +4,27 @@ id: pr
 spec:
   id: pr
   name: Pull request
+  whenDisabled: FULL
   retainBranch: true
   marker: { label: pr, icon: approve }
   agents:
     - id: pr-create
       skill: workflow/pr-create
+      instructions: ./instructions/publish.md
   routes:
-    - outcome: completed
+    - outcome: TEXT
       measurement: { result: neutral }
-      to: approve
+      when: Tests & scans reported DOCS_ONLY for this revision.
+      to: review-text
+    - outcome: ROUTINE
+      measurement: { result: neutral }
+      when: Acceptance reported ROUTINE for this revision.
+      to: review-change
+    - outcome: SYSTEMS
+      measurement: { result: neutral }
+      when: Acceptance reported SYSTEMS for this revision.
+      to: review-systems
+    - outcome: FULL
+      measurement: { result: neutral }
+      when: Acceptance reported PASS for this revision, or its scope is missing or unclear.
+      to: review

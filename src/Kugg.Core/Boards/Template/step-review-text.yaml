@@ -20,4 +20,4 @@ spec:
     - outcome: PASS
       measurement: { result: passed }
       when: Complete Code Health is 10/10 on this revision.
-      to: pr
+      to: approve

@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Dark Factory reviewed work that nobody else could see
+
+The board opened the pull request after the review, although GitHub Factory and Enterprise already did it before. A stopped computer during the review meant starting over, and the findings never reached the PR. Merge then stopped at every repository without branch protection, so an approved, low-risk change still waited for a person. The owner found it by asking how others work. Publish as soon as the change is built and verified, and let the risk decision alone decide when a person is needed. When boards solve the same task, compare their order.
+
 ## The Code Health review covered only the first repository
 
 A job that changed two repositories got a Code Health score for the first one, so the review decision stopped and asked the owner to accept the gap. Several repositories per job were added to the push and pull request skills, but the review skill and its scorer still assumed one. Scripted agents never run the scorer, so every test passed. A trial with real agents found it. The scorer now gives no outcome until every changed repository is reviewed at its current commit. When a job gains a new shape, check every shipped skill that reads the checkout, and run one real job.

@@ -18,4 +18,4 @@ spec:
     - outcome: UNCHANGED
       measurement: { result: neutral }
       when: No new commit was needed and the reviewed revision is unchanged.
-      to: pr
+      to: approve

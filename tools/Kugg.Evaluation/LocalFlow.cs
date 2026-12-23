@@ -204,7 +204,7 @@ internal static class LocalFlow
                 break;
             case ("build", "completed"): return "\n\n" + project.Implement(result.Message, seed);
             case ("docs", "UPDATED"): throw new InvalidDataException("Documentation edits outside this fixture.");
-            case ("pr", "completed"):
+            case ("pr", _):
                 if (!Evidence.LocalCommit(result.Message, project.Head))
                     throw new InvalidDataException("Local PR description lacks HEAD.");
                 File.WriteAllText(Path.Combine(job, "pr.md"), result.Message);
@@ -226,7 +226,7 @@ internal static class LocalFlow
         {
             "intake" or "spec" => "Include the handoff in your report. The runner persists it alongside the owner's criteria.",
             "build" => "Reproduce first. Propose the fix on one plain line: Implementation: return OPERAND OPERATOR OPERAND. Use count or limit and one Python comparison. Test it in memory. The runner edits, commits and reruns the original test. Success outcome: completed.",
-            "pr" => "Include the local PR description in the report. The runner saves it as pr.md. Success outcome: completed.",
+            "pr" => "Include the local PR description in the report. The runner saves it as pr.md. Choose the outcome from the review scope Acceptance reported.",
             "merge" => "Inspect both checkouts. MERGED requests an exact fast-forward by the runner, which validates the result before delivery. No manual writes.",
             _ => "For a review, cite the full reviewed HEAD in the report."
         });

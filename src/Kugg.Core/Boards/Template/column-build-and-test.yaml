@@ -4,8 +4,8 @@ id: build-and-test
 spec:
   name: Build & test
   instructions: ./instructions/build-and-test.md
-  description: Build it, run the checks, verify each acceptance criterion.
+  description: Build it, run the checks, verify each acceptance criterion and open the pull request.
   icon: build
   color: var(--accent)
   emptyText: No items
-  steps: [build, gate, rebuild, recheck, mutation, acceptance]
+  steps: [build, gate, rebuild, recheck, mutation, acceptance, pr]

@@ -390,7 +390,7 @@ public sealed class BoardAgentTests : IDisposable
         var sut = BoardDefinition.Load(folder);
 
         // Assert
-        Assert.Equal(["intake", "spec", "prepare", "build", "gate", "rebuild", "recheck", "mutation", "acceptance", "review-change", "review-change-decision", "review-systems", "review-systems-decision", "review", "review-decision", "docs", "review-text", "pr", "approve", "refresh", "review-refresh", "resolve", "merge"], sut.Steps.Keys);
+        Assert.Equal(["intake", "spec", "prepare", "build", "gate", "rebuild", "recheck", "mutation", "acceptance", "pr", "review-change", "review-change-decision", "review-systems", "review-systems-decision", "review", "review-decision", "docs", "review-text", "approve", "refresh", "review-refresh", "resolve", "merge"], sut.Steps.Keys);
         var critic = Assert.Single(sut.Steps["prepare"].Agents);
         Assert.Equal(SkillProfile.ReadOnly, critic.Access);
         Assert.Contains("review/readiness", critic.Skills);
@@ -404,6 +404,31 @@ public sealed class BoardAgentTests : IDisposable
         Assert.All(sut.Steps["review"].Agents, a => Assert.Equal(SkillProfile.ReadOnly, a.Access));
         Assert.Equal("workflow/pr-merge", sut.Steps["merge"].Agents.Single().Skill);
         Assert.Contains(SkillCatalog.ExpertsForBoard(folder), e => e.Id == "experts/architect");
+    }
+
+    [Theory]
+    [InlineData("dark-factory")]
+    [InlineData("bug-factory")]
+    public void Template_ReviewsOnlyAPublishedChange_When_WorkLeavesTheBuilder(string template)
+    {
+        // Arrange
+        _repo = Directory.CreateTempSubdirectory("board-definition-").FullName;
+        TestWorkspace.WriteTemplate(_repo, template);
+        var sut = BoardDefinition.Load(_repo);
+        var publishing = sut.Steps.Values.Single(s => s.Agents.Any(a => a.Skill == "workflow/pr-create"));
+
+        // Act: follow every route from the builder, but never through the step that opens the pull request.
+        var reached = new HashSet<string> { "build", "rebuild" };
+        var next = new Queue<string>(reached);
+        while (next.TryDequeue(out var id))
+            foreach (var target in sut.Steps[id].Routes.Select(r => r.To))
+                if (target != publishing.Id && sut.Steps.ContainsKey(target) && reached.Add(target))
+                    next.Enqueue(target);
+
+        // Assert
+        Assert.DoesNotContain(reached, id => sut.Steps[id].Agents.Any(a => a.Skill?.StartsWith("review/", StringComparison.Ordinal) == true));
+        Assert.DoesNotContain("merge", reached);
+        Assert.True(publishing.RetainBranch);
     }
 
     [Fact]

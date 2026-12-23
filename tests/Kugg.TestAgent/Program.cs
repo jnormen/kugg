@@ -255,6 +255,9 @@ switch (role)
         }
         break;
     case "pr-create":
+        // The delivery boards choose the review here. Other boards have a single route.
+        if (prompt.Contains("FULL", StringComparison.Ordinal))
+            Outcome(PreviousOutcome("checks") == "DOCS_ONLY" ? "TEXT" : "FULL");
         report = stagedReview ? "PR #42.\nMilestone: pr.created https://example.invalid/team/project/pull/42 2026-01-15T10:00:00Z"
             : "Pull request ready.";
         break;

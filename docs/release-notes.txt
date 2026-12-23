@@ -1,0 +1,3 @@
+[improved] Dark Factory and Bug Factory open the pull request before the review. Reviewers read the published change, corrections update the same PR, and a colleague can take over from it.
+[improved] The review keeps one comment on the pull request with its result, and checks each correction again before work goes back to Build.
+[improved] An approved pull request merges by itself also when the repository has no branch protection. Kugg reads the source and the target again right before the merge and stops when either has changed.

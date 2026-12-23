@@ -29,7 +29,7 @@ public sealed partial class FactoryResilienceTests
         var git = new IntegrationRepo(sample, conflicts, compact);
         foreach (var step in template == "enterprise"
                      ? new[] { "intake", "spec", "build", "pr", "specialists" }
-                     : new[] { "intake", "spec", "prepare", "build", "gate", "acceptance", "review", "review-decision", "docs", "pr" })
+                     : new[] { "intake", "spec", "prepare", "build", "gate", "acceptance", "pr", "review", "review-decision", "docs" })
         {
             var wave = await Task.WhenAll(ids.Select(_ => Take(server)));
             Assert.Equal(5, wave.DistinctBy(g => g.Card).Count());
@@ -91,7 +91,7 @@ public sealed partial class FactoryResilienceTests
             Assert.Equal("resolve", stopped.Progress.PausedAt);
             var fixedCard = Assert.Single(cards, c => c.Events.Any(e => e.Outcome == "RESOLVED"));
             var decisions = fixedCard.Events.Where(e => e.Outcome != null).SkipWhile(e => e.Outcome != "RESOLVED");
-            Assert.Equal(["resolve", "rebuild", "recheck", "acceptance", "review", "review-decision", "docs", "pr", "approve"],
+            Assert.Equal(["resolve", "rebuild", "recheck", "acceptance", "pr", "review", "review-decision", "docs", "approve"],
                 decisions.Take(9).Select(e => e.StepId));
             Assert.Equal("MERGED", decisions.Last().Outcome);
         }
@@ -106,6 +106,7 @@ public sealed partial class FactoryResilienceTests
             "review" when git.Compact => await git.Approve(grant.Card) == "APPROVED" ? "PASS" : "CHANGES",
             "build" when git.Compact => await git.UpdateIfNeeded(grant.Card),
             "intake" => "ACCEPT", "triage" => "TASK", "spec" => "READY_TO_BUILD", "prepare" => "PASS",
+            "pr" when !git.Compact => "FULL",
             "build" or "rebuild" or "pr" => "completed",
             "gate" or "recheck" or "acceptance" or "review" or "specialists" or "review-decision" or "review-refresh" => "PASS", "docs" => "UNCHANGED",
             "approve" => await git.Approve(grant.Card),

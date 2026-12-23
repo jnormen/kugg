@@ -41,6 +41,7 @@ public sealed partial class FactoryResilienceTests
             path.Add(new(dark, "gate", highRisk ? "HIGH_RISK" : "PASS"));
             if (highRisk) path.Add(new(dark, "mutation", random.Next(2) == 0 ? "PASS" : "UNMEASURED"));
             path.Add(new(dark, "acceptance", outcome));
+            path.Add(new(dark, "pr", outcome == "PASS" ? "FULL" : outcome));
         }
 
         if (template == "custom")
@@ -67,7 +68,7 @@ public sealed partial class FactoryResilienceTests
         path.Add(new(dark, "review-decision", "CHANGES"));
         Build(random.Next(2) == 0);
         path.AddRange([new(dark, "review", "PASS"), new(dark, "review-decision", "PASS"), new(dark, "docs", "UNCHANGED"),
-            new(dark, "pr", "completed"), new(dark, "approve", "APPROVED"), new(dark, "merge", "MERGED")]);
+            new(dark, "approve", "APPROVED"), new(dark, "merge", "MERGED")]);
         return path;
     }
 

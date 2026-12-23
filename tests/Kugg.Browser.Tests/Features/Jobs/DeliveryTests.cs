@@ -37,7 +37,7 @@ public sealed class DeliveryTests(BrowserFixture browser)
             e => Assert.True(e is { Result: "passed", Rework: false }));
         Assert.Equal(["CHANGES", "APPROVED"],
             job.Steps.Where(s => s.Step == "approver").Select(s => s.Outcome));
-        Assert.Equal(["builder", "checks", "acceptance", "code", "pr-create"],
+        Assert.Equal(["builder", "checks", "acceptance", "pr-create", "code"],
             job.Steps.SkipWhile(s => s.Step != "approver").Skip(1).TakeWhile(s => s.Step != "approver")
                 .Where(s => s.Step is "builder" or "checks" or "acceptance" or "code" or "pr-create")
                 .Select(s => s.Step));

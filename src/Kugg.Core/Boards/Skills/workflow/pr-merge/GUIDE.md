@@ -17,7 +17,7 @@ Current evidence → verify source and target again before merging
 ├─ Hosted PR → verify revision, reviews and checks
 │              ├─ New review work on this head → REVIEW_REQUIRED if offered, else BLOCKED
 │              ├─ Only blocker is a verified clean branch behind a strict target → UPDATE_REQUIRED if offered, else BLOCKED
-│              ├─ Cannot protect approved source and tested target → BLOCKED
+│              ├─ Cannot make the merge conditional on the approved source → BLOCKED
 │              ├─ Provider confirms completion → MERGED
 │              └─ Queued, blocked or unconfirmed → BLOCKED
 └─ Local-only repository → verify target and merge
@@ -37,6 +37,6 @@ On a hosted project, approving a PR or enabling auto-complete is still short of 
 
 A confirmed hosted merge records the full provider commit ID on a `Merge commit: <full commit ID>` line immediately before the PR milestones. This lets a later evaluation identify the delivered revision. An unknown ID stays unknown.
 
-Hosted merge requires an expected target, strict up-to-date rule or verified provider queue to protect the tested combination from outside changes. Completion must be confirmed by the provider. The skill needs no personal checkout. The board can request an automatic update on the starter’s personal runner after the card ends. Check the card events for the separate sync result. Losing a remote after publication blocks local fallback. Local-only delivery verifies the branch tip, target and clean checkout, merges the immutable approved commit and verifies the result. Retries check whether the PR already merged.
+Hosted merge reads the live source and target immediately before it submits, and stops when either differs from the approval. It uses an expected target, a strict up-to-date rule or a merge queue when the repository has one. Without such protection, another change can still land in the seconds between the check and the merge. The report then names the untested combination. Turn on the up-to-date rule at the host if that must never happen. Completion must be confirmed by the provider. The skill needs no personal checkout. The board can request an automatic update on the starter’s personal runner after the card ends. Check the card events for the separate sync result. Losing a remote after publication blocks local fallback. Local-only delivery verifies the branch tip, target and clean checkout, merges the immutable approved commit and verifies the result. Retries check whether the PR already merged.
 
 Report the actual hosted completion time where available. A prior human review takes precedence even if the final merge was automatic. Missing review history leaves the mode unknown. Use the canonical hosted PR URL. Local runs emit no PR metrics.
