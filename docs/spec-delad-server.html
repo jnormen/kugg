@@ -110,7 +110,7 @@ li[id] { scroll-margin-top:78px }
 <ol>
 <li>The owner updates the installation to 0.2.123 or later, runs <code>kugg init</code> and tries <code>/factory</code> with the real CLIs.</li>
 <li>Suggested to the owner, not yet decided: run one small real job from start to finish before building anything new. It costs money, so wait for authorization. Check that the chosen model is used and note what gets in the way.</li>
-<li>Go through <a href="#git-oversyn">Git handling</a> with the owner. Start with the whole journey, not single settings. <a href="#bilagor">Images and attachments</a> are built and need a check with real agents.</li>
+<li>Continue going through <a href="#git-oversyn">Git handling</a> with the owner. A first direction was agreed on 23 December. More questions remain before anything is built. <a href="#bilagor">Images and attachments</a> are built and need a check with real agents.</li>
 <li>Let the owner choose what to build after that. The candidates are the <a href="#marshal-plan">onboarding guide (2.3)</a>, the remaining step and agent fields, a new harness type, the <a href="#oppna-designfragor">engine cleanup and older tests</a>.</li>
 </ol>
 <p>Details, checks that need real jobs and parked work are under <a href="#open-20261222">Open work and decisions</a> and in the <a href="#marshal-plan">Marshal plan</a>.</p>
@@ -145,7 +145,91 @@ li[id] { scroll-margin-top:78px }
 <li><strong>Quality and cost.</strong> No paid comparison has established a saving. With authorization, compare the same changes and seeded faults before and after the <a href="#github-mall">review changes</a>. Track missed faults, false approvals, rework rounds, tokens, cost and elapsed time. Record missing measurements. Keep the five reviewers, independent acceptance and full 10/10 Code Health requirement.</li>
 </ul>
 <h4 id="git-oversyn">Git handling · full review requested by the owner</h4>
-<p>Review the whole path from choosing a repository to a delivered change. Start with a map of today's behaviour and the owner's wanted behaviour. Build nothing before the owner has chosen. Findings from reading the code on 22 December, not from a live run:</p>
+<p>Review the whole path from choosing a repository to a delivered change. Start with a map of today's behaviour and the owner's wanted behaviour. Build nothing before the owner has chosen.</p>
+<p><strong>Solution so far · 23 December.</strong> Nothing is built yet. The owner has more questions, and the work starts only when the owner says the review is finished. This replaces earlier notes from the same day. Do not change an agreed point without asking the owner.</p>
+<p><strong>Agreed.</strong></p>
+<ul>
+<li><strong>The workspace holds the repositories.</strong> The owner connects them once, by address. Connected repositories mean that jobs work in them. Cards, steps and columns carry no Git settings. A repository can hold anything, such as code, skills or documents.</li>
+<li><strong>No repository is fine.</strong> The job then gets an empty folder and its files are saved on the job.</li>
+<li><strong>New job.</strong> The person uses all connected repositories or marks some. Kugg gives the agent that list. The agent finds where the change belongs and asks when it is unclear. One job can change several repositories.</li>
+<li><strong>Files that do not belong in a repository.</strong> Sketches, screenshots and reports go outside the repositories and are saved on the job. Kugg always tells the agent where. The person does not have to write it.</li>
+<li><strong>One worktree per job, always.</strong> This also applies to <code>/factory</code>, so several jobs can run at once from the same folder. All steps of a job on the same computer share its work folder.</li>
+<li><strong>Latest version first.</strong> Every job starts by fetching the latest version, from the dashboard and from <code>/factory</code>. If that causes a conflict, Kugg asks what to do.</li>
+<li><strong>Own work in the folder.</strong> When <code>/factory</code> starts in a folder with uncommitted changes or commits that are not pushed, Kugg shows them and asks what to do before it creates the job. The person decides. With nothing there, it does not ask.</li>
+<li><strong>Jobs from the dashboard.</strong> The runner keeps its own copy of each repository. It clones once and then only fetches. Nobody edits that copy by hand. Its folder can be chosen on each computer, for example on a Dev Drive.</li>
+<li><strong>Nothing is pushed before the factory reaches its PR step.</strong> Until then the code exists only in the job's worktrees on the computer that runs it. The steps before the PR therefore run on that computer.</li>
+<li><strong>After the PR.</strong> Review reads the PR and leaves comments. If something must change, the job goes back to the build step, which reads the comments, fixes, tests and updates the same PR.</li>
+<li><strong>The agent dies.</strong> The card shows clearly that the job has stopped and on whose computer. That person can continue in the same worktree.</li>
+<li><strong>A colleague takes over before the PR.</strong> Kugg says that the code is only on the other person's computer and asks: start over or wait for that person, by name. Starting over keeps the card and its specification, creates new worktrees on the colleague's computer and does the code work again.</li>
+<li><strong>A colleague takes over after the PR.</strong> The work continues from the branch.</li>
+<li><strong>The first person comes back.</strong> Kugg says who took over and that old worktrees remain. The person decides whether to throw them away. Kugg never deletes unpushed work without asking.</li>
+<li><strong>PR and merge belong to the factory.</strong> The engine knows nothing about them, because steps and columns can be anything. A factory that wants a PR has a step whose instruction or skill creates it. Without that step the work stays on the branch.</li>
+<li><strong>Files that must never be pushed.</strong> The owner wants a configurable list, such as <code>.env</code>, for the repositories of a workspace.</li>
+</ul>
+<p><strong>Proposed, not yet confirmed by the owner.</strong></p>
+<ul>
+<li><strong>Cleaning up old worktrees.</strong> Kugg asks when the card is finished by the colleague, with throwing away as the suggested answer, for all repositories of the card at once. Until then they remain in case the colleague needs something. The first person cannot continue the card while the colleague has it.</li>
+<li><strong>Finished steps are not repeated.</strong> Results saved on the card, such as the specification, remain. Starting over begins at the first step whose code is missing.</li>
+<li><strong>Choices for own work.</strong> Take it along, start without it, or cancel. Taken along, it is placed on top of the latest version in the job's worktree and becomes part of the job's branch and PR. The person's folder stays as it is in every case.</li>
+<li><strong>How the never-push list works.</strong> The check before each push is the real protection, because an ignore file does not stop a file that is already tracked or added by force. Kugg also adds the list to the local Git exclude file. It does not change the team's <code>.gitignore</code>, which would otherwise show up in every PR. Common secret files are on the list from the start.</li>
+<li><strong>Several jobs in the same repository.</strong> Each has its own branch, whether it came from <code>/factory</code> or the dashboard. Overlapping changes meet when they are merged. The delivery step brings in the latest version, solves conflicts, tests again and asks when it is unsure.</li>
+<li><strong>Several repositories in one job.</strong> Each changed repository gets its own branch and PR. They are not merged at the same moment, so the order can matter.</li>
+<li><strong>Repository rules.</strong> Kugg points the agent to the <code>AGENTS.md</code> of each repository.</li>
+<li><strong>Automatic jobs.</strong> Nobody is there to mark repositories, so they get all of them unless the factory says otherwise.</li>
+<li><strong>No right to push.</strong> Kugg says so before the job starts, since the PR step would fail.</li>
+</ul>
+<p><strong>Open.</strong></p>
+<ul>
+<li><strong>Who performs the push.</strong> Suggestion: the PR skill asks Kugg to push, with a command that any step can use. Kugg checks the never-push list, pushes the job's branch and remembers the commit. The engine still does not know what a PR is, and the card knows that the code is available to others. Accepted by the owner.</li>
+<li><strong>A factory that needs a repository in a workspace without one.</strong> Suggestion: New job says that no repository is connected and that the job will work with files only. If a step still needs one, the card waits and asks to connect a repository or continue without. The card keeps its finished steps. Accepted by the owner.</li>
+<li><strong>Seeing the work in the IDE.</strong> The job's files are in another folder than the one the person stands in. With a worktree from that repository, the branch is visible there. Decide whether that is enough.</li>
+<li>Jobs that start at the same time must not fetch into the same copy at once.</li>
+<li>Decide how existing checkouts, worktrees and active jobs move to the new way.</li>
+</ul>
+<p><strong>Later.</strong></p>
+<ul>
+<li><strong>Secrets and files outside Git.</strong> The first version gives a job only what is in the repository. Keep one clear point between preparing the work folder and starting the agent, so this can be added. Ideas, not decided: names that point to a key vault, values fetched by the runner for one step, an optional <code>.env</code> file, and sensitive values behind a tool outside the sandbox.</li>
+<li><strong>Sandbox.</strong> Optional. The runner stays outside and starts one sandbox per job with its own clone. The agent gets neither the runner's Kugg sign-in nor its access to start containers. Open: the model sign-in inside the sandbox, builds that need Windows or macOS, and jobs that need Docker.</li>
+<li><strong>Package caches.</strong> Dev Drive helps most when caches such as NuGet are there too.</li>
+</ul>
+<p><strong>Rejected.</strong> An automatic push after every step, a setting on the factory or step for whether it needs a repository, an agent that has to ask Kugg to open a repository, and <code>/factory</code> working directly in the person's own files.</p>
+<h5>Build plan · started by the owner on 23 December</h5>
+<p><strong>Decided at the start.</strong> The PR skill asks Kugg to push. A card that needs a repository in a workspace without one asks to connect one or continue without. Several repositories in one job are part of this work. The never-push list and the ignore file are enough for secrets. Kugg does not search inside other files, and a key found in review is rotated. The first version of the screens may be built before approval, and the owner adjusts it from screenshots afterwards. All tests run before the push. After each stage, look once more for conflicts with the earlier stages.</p>
+<p><strong>Acceptance.</strong> The owner's five scenarios become regression tests: a dashboard job in chosen repositories through PR, review and back, including a takeover before the PR. A workspace without repositories. <code>/factory</code> from the person's own folder with own work and another repository. Three <code>/factory</code> jobs and one dashboard job in the same repository. <code>/factory</code> from a repository that no workspace has.</p>
+<p>One stage at a time, test first. Each stage works on its own and keeps existing boards and active cards working. Screens come last.</p>
+<ol>
+<li><strong>Safe push.</strong> Check every commit that is about to be pushed, not only the final files, against the never-push list, which has common secret files from the start. Stop with a clear message. This also protects today's pushes.</li>
+<li><strong>The runner's own copy.</strong> Clone a missing repository once with the computer's Git sign-in, then fetch before each job. One fetch at a time per repository. The folder can be chosen per computer. Existing checkouts continue to work.</li>
+<li><strong>Push on request and takeover.</strong> After each writing step Kugg commits locally. Nothing is pushed until a step asks. Until then the job stays with its computer. Takeover offers to start over or wait. Old worktrees are kept until the person decides. Existing encrypted drafts between a person's own computers remain.</li>
+<li><strong>PR, review and back.</strong> Change the PR skill and templates to the new push. Reviewers work in parallel and read only. The deciding reviewer posts one combined comment on the PR. Build gets the review result from Kugg and also reads new comments from people on the PR. Fix the known CI fault. Move PR rules out of the engine.</li>
+<li><strong><code>/factory</code>.</strong> Ask about own work before the job starts. Allow other connected repositories named in the request and ask before connecting a new one. Ask for a workspace when the repository belongs to none or to several.</li>
+<li><strong>Several repositories in one job.</strong> One worktree, branch and PR per changed repository. This is the largest change, because a card, the runner protocol, Changes and the GitHub actions hold exactly one today.</li>
+<li><strong>Screens.</strong> Repository settings on the workspace, with a never-push list for all repositories and additions per repository. A repository can add to the workspace list, not remove from it. Also repository choice in New job, stopped jobs, takeover and old worktrees. Show the owner screenshots of the first version.</li>
+</ol>
+<p><strong>Tried to disprove.</strong></p>
+<ul>
+<li><strong>The merge does not solve everything.</strong> Two changes can merge without a conflict and still break each other. The delivery step must therefore test with the latest version of the target branch.</li>
+<li><strong>A job can wait for a computer that never returns.</strong> The card must show it, and anyone allowed to can start over. This matters most for shared team runners.</li>
+<li><strong>A returning computer must not push over the colleague.</strong> The old attempt loses its right to push when someone takes over.</li>
+<li><strong>A secret can remain in an earlier commit</strong> even when the file is removed later. That is why every commit is checked.</li>
+<li><strong>Parallel reviewers should not all write on the PR.</strong> It gives duplicate and conflicting comments. One combined comment avoids it.</li>
+<li><strong>Connecting a repository can require an administrator.</strong> <code>/factory</code> must then say who can do it instead of failing.</li>
+<li><strong>A repository without a remote</strong> cannot get a PR. The work stays on a local branch, and the card says so.</li>
+<li><strong>Existing boards</strong> have <code>repository</code>, <code>publication</code> and <code>retainBranch</code> on their steps. They must continue to load and work. New boards do not need them.</li>
+</ul>
+<p><strong>Compared with today's code.</strong> Read on 23 December, not run.</p>
+<ul>
+<li><code>/factory</code> already gives each job its own worktree, made from the checkout the person stands in and placed in the Kugg folder. It starts from the latest version on <code>origin</code>. Commits that are not pushed do not follow.</li>
+<li>The runner already pushes the branch, in <code>RunnerBranch</code>. A step that leaves uncommitted files fails instead of being saved.</li>
+<li>Nothing checks for secret files before a push. Only saved drafts skip files such as <code>.env</code>. <code>Protected paths</code> in <code>config.md</code> is read but never used.</li>
+<li>The need for a repository is set on each step, and one job works in one repository.</li>
+<li>The runner never clones. A repository must already be checked out on the computer.</li>
+<li>A step gets earlier reports in its prompt automatically, so Build already sees what Review wrote in Kugg. The review steps do not comment on the PR.</li>
+<li>The PR skill expects a branch that is already pushed and is told never to push.</li>
+<li>When a card ends, a clean worktree is removed and one with uncommitted changes is kept. Nobody is asked.</li>
+</ul>
+<p><strong>Compared with.</strong> <a href="https://docs.warp.dev/factories/self-hosting/managed-docker/">Warp's Docker worker</a> stays outside and starts one container per task. Its <a href="https://docs.warp.dev/factories/self-hosting/direct-monorepo-worktrees/">worktree setup</a> uses a shared clone through the team's own scripts. <a href="https://github.com/ski043/marshal-factory-v2">Marshal</a> clones into one sandbox per job and pushes from outside it. <a href="https://docs.factory.ai/factory-app/worktrees">Factory</a> starts from a folder the user selects and can copy listed ignored files.</p>
+<p><strong>Earlier findings.</strong> From reading the code on 22 December, not from a live run.</p>
 <ul>
 <li><strong>Open question · Publication per step.</strong> How should Repository and Branch work per step? The owner wants to discuss the whole Git journey first and answer this then. Publication, queue and branch retention can only be edited in YAML.</li>
 <li><strong>Known fault · CI results.</strong> Found on 23 December. The server accepts only <code>completed</code> from an action, in <code>RunnerQueue.ValidateReport</code>. It therefore refuses <code>PASSED</code>, <code>PENDING</code>, <code>FAILED</code> and <code>UNKNOWN</code>, and GitHub Factory cannot pass its PR and CI steps. Reproduced with a test over the runner API. The owner chose to take the fix with this review.</li>
