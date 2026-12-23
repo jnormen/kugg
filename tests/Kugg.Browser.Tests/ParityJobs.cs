@@ -76,7 +76,8 @@ internal sealed partial class ParityChecks
             var row = entry.Value;
             Assert.False(Flag(row, "running"), entry.Name + " is not running");
             Assert.Equal("Needs you", Text(row, "group"));
-            Assert.Equal("none none", Text(row, "animation"));
+            // The frame of a job that waits for you breathes, unless the system asks for less motion.
+            Assert.Equal(reduced ? "none none" : "none job-pulse", Text(row, "animation"));
             Assert.False(Flag(row, "light"));
         }
         Assert.Matches(@"stopped .* ago — last: ", Text(quiet.GetProperty("002-update-package-versions"), "now"));

@@ -104,8 +104,9 @@ async function conversationHtml(repo, job, files, live) {
   }
   for (const v of [...visits.values()].sort((a, b) => a.visit - b.visit)) {
     const step = stepAt(job, v.visit) || (v.visit === visit ? {id: job.workflow.pausedAt || job.stage, name: job.workflow.stepName || job.workflow.pausedAt || job.stage} : null)
-    const name = step?.name || `Visit ${v.visit}`
     const current = v.visit === visit && asking && !v.response
+    // Kugg itself asks for a repository: no step has started, so there is no step or visit to name.
+    const own = current && !!job.awaitingRepositoryAt, name = own ? 'Kugg' : step?.name || `Visit ${v.visit}`
     if (v.instructions) {
       const text = texts.get(v.instructions.path) ?? '', when = time(v.instructions) ?? ms(job.updated)
       const known = path.find(p => p.number === v.visit), tone = known ? REPORT_TONES[known.tone] : ''
@@ -137,7 +138,7 @@ async function conversationHtml(repo, job, files, live) {
     const body = question ? asked(`q-${v.visit}`, question, !current)
       : '<p class="note">This question was asked before the dashboard kept questions. The step\'s reports are in the Reports tab.</p>'
     const tone = current ? 'ask' : v.response ? 'ok' : ''
-    posts.push({at: when, html: visitHtml(tone, `${who(v.visit, name)}asked · visit ${v.visit} · ${cvTime(when)}</small>`,
+    posts.push({at: when, html: visitHtml(tone, own ? `<b>Kugg</b> <small>asked · ${cvTime(when)}</small>` : `${who(v.visit, name)}asked · visit ${v.visit} · ${cvTime(when)}</small>`,
       current ? TONE_WORDS.ask : v.response ? 'answered' : ended?.text.startsWith('Cancelled') ? 'cancelled' : 'not answered',
       `<div class="cv-card${current ? ' open' : ''}">${body}</div>`, (current ? slot : '') + replies.join('') + after)})
   }

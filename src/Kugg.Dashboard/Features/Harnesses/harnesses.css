@@ -1,18 +1,9 @@
-.hn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; margin-bottom: 28px; }
-.hn-card { display: flex; flex-direction: column; gap: 12px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-.hn-card header { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 0; border: 0; background: none; position: static; }
-.hn-card header > div { min-width: 0; flex: 1; }
-.hn-card h2 { margin: 0; font-size: 1rem; }
-.hn-mark { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--sunken); font: 600 .8125rem/1 var(--mono); }
-.hn-status .health-dot { flex: none; }
-.hn-status { display: flex; align-items: center; gap: 7px; margin: 3px 0 0; font-size: .8125rem; color: var(--muted); }
-.hn-card dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: .8125rem; }
-.hn-card dt { color: var(--muted); }
-.hn-card dd { margin: 0; }
-.hn-available h2 { margin: 0 0 10px; font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.hn-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); margin-bottom: 18px; }
+.hn-caption { margin: 0 0 30px; color: var(--muted); font-size: .8125rem; line-height: 1.55; }
+.hn-available h2 { margin: 0 0 10px; font-size: 1rem; font-weight: 620; }
 .hn-available ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .hn-available li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px dashed var(--line-strong); border-radius: 12px; }
 .hn-available li > span:nth-child(2) { flex: 1; }
-.hn-card footer { display: flex; justify-content: flex-end; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
+.hn-available .cli-logo { width: 22px; height: 22px; }
 
 .hn-pins { margin: 0 0 12px; padding-left: 1.2em; max-height: 12rem; overflow: auto; overflow-wrap: anywhere; font-size: .8125rem; }

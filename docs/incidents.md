@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A calmer Jobs page hid what needed the owner
+
+The redesign in 0.2.127 put all jobs in quiet boxes and removed the pulsing frames. The owner could no longer see at a glance which jobs waited, and the job card had too little space around its text. The preview had been approved from still pictures of tidy demo data, and a test required that waiting rows stood still. Judge a list by what stands out in two seconds, compare it with the version it replaces and show motion as motion. Tests now require a breathing frame on jobs that work or wait and none on finished jobs.
+
+More space in the card then pushed private review notes under the sticky bar in **Changes**. A sticky child stops at its scroller's padding, so `--doc-top` now follows that padding.
+
 ## Pre-push tested the computer instead of the CI image
 
 Smoke failed on Windows because the hook ran on the host, without `python3` and with CRLF in a test fixture. The same tree passed in the pinned Ubuntu image. The hook now builds and tests in that image. Never write fixtures with the platform's line endings.

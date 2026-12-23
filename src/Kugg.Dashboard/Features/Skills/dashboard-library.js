@@ -10,7 +10,6 @@ const DashboardLibrary = (() => {
   const mainFile = 'SKILL.md'
   const guideFile = 'GUIDE.md'
   const noteTemplate = id => `---\ndate: ${new Date().toISOString().slice(0,10)}\n---\n## ${id || 'Short title'}\n\nDecided:\n`
-  const skillTemplate = id => `---\nname: ${id || 'my-skill'}\ndescription: Describe when to use this skill.\n---\n\n`
   async function get(path, params, text = false) {
     const response = await fetch(path + '?' + new URLSearchParams(params), {cache:'no-store'})
     if (!response.ok) throw Error(await response.text() || 'Could not load this item.')
@@ -20,6 +19,51 @@ const DashboardLibrary = (() => {
     const response = await fetch(url, {signal,method:'POST', headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'}, body:JSON.stringify(payload)})
     if (!response.ok) throw Error(await response.text() || 'Could not save this change.')
     return response
+  }
+  // The header of a skill as the form shows it. Only the field someone edits is rewritten, so
+  // comments, order and keys the form does not know stay exactly as they are in the file.
+  const headerPattern = /^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/
+  function splitHeader(text) {
+    const match = headerPattern.exec(text)
+    return match ? {head:match[1] || '', body:text.slice(match[0].length)} : {head:null, body:text}
+  }
+  const joinHeader = ({head, body}) => head === null ? body : `---\n${head}${head ? '\n' : ''}---\n${body}`
+  function headerField(head, key) {
+    const lines = (head || '').split('\n'), start = lines.findIndex(l => l.startsWith(key + ':'))
+    if (start < 0) return null
+    let end = start + 1
+    while (end < lines.length && /^(\s+\S|-\s|\s*$)/.test(lines[end])) end++
+    const first = lines[start].slice(key.length + 1).trim(), more = lines.slice(start + 1, end).map(l => l.trim()).filter(Boolean)
+    const plain = value => {
+      if (/^".*"$/.test(value)) { try { return JSON.parse(value) } catch { return value.slice(1, -1) } }
+      return /^'.*'$/.test(value) ? value.slice(1, -1).replaceAll("''", "'") : value.replace(/\s+#.*$/, '')
+    }
+    const list = /^\[.*\]$/.test(first) ? first.slice(1, -1).split(',') : more.length && more.every(l => l.startsWith('- ')) ? more.map(l => l.slice(2)) : null
+    const value = list ? list.map(v => plain(v.trim())).filter(Boolean).join(', ') : plain([/^[>|][+-]?$/.test(first) ? '' : first, ...more].filter(Boolean).join(' '))
+    return {start, end, value}
+  }
+  function setHeaderField(head, key, value) {
+    const lines = head ? head.split('\n') : [], at = headerField(head, key)
+    const plain = value && !/^[\s\-?:,[\]{}#&*!|>'"%@`]|:(\s|$)|\s#|\s$|^(true|false|yes|no|on|off|null|~|[\d.+-]+)$/i.test(value)
+    const next = value ? [key + ': ' + (plain ? value : JSON.stringify(value))] : []
+    if (at) lines.splice(at.start, at.end - at.start, ...next)
+    else lines.push(...next)
+    return lines.join('\n')
+  }
+  // Values Kugg fills in when the skill runs stand out from the text around them.
+  function markVariables(host) {
+    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT), found = []
+    while (walker.nextNode()) if (/\{\{[a-z_]+\}\}/.test(walker.currentNode.data)) found.push(walker.currentNode)
+    for (const node of found) {
+      const parts = node.data.split(/(\{\{[a-z_]+\}\})/).filter(Boolean).map(part => {
+        if (!/^\{\{/.test(part)) return part
+        const mark = document.createElement('span')
+        mark.className = 'lib-var'
+        mark.textContent = part
+        return mark
+      })
+      node.replaceWith(...parts)
+    }
   }
   function canLeave() {
     return !visit || (!visit.busy && (!visit.dirty || confirm('Discard your unsaved changes?')))
@@ -75,7 +119,7 @@ const DashboardLibrary = (() => {
       return `<details class="skill-path"><summary>${esc(path.slice(start+1))}</summary>${pathLine(path)}</details>`
     }
     const pathLine = path => `<code class="lib-path">${esc(path)}</code>`
-    function impact(scope, id, name) {
+    function impact(scope, id, name, brief = false) {
       const note = scope === 'board' ? 'Only this board uses this copy.'
         : scope === 'workspace' ? 'Shared by boards in this workspace unless they have their own copy.'
         : 'Changes apply wherever this global version is active.'
@@ -83,7 +127,7 @@ const DashboardLibrary = (() => {
       const local = scope === 'board' && catalog.generatedInRepository
       const current = versions.get(id)?.[0].scope
       const overridden = board && (current === 'board' && scope !== 'board' || current === 'workspace' && scope === 'global')
-      return `<div class="lib-impact">${overridden ? `<strong>${esc(board.workspaceName)} uses the ${current} copy.</strong>` : ''}${esc(note)}
+      return `<div class="lib-impact">${overridden ? `<strong>${esc(board.workspaceName)} uses the ${current} copy.</strong>` : ''}${brief ? '' : esc(note)}
         ${inherited ? '<strong>Template updates keep local edits. Merge future changes to an edited file yourself.</strong>' : ''}
         ${local ? '<strong>This board folder is excluded from Git by default.</strong>' : ''}</div>`
     }
@@ -99,19 +143,33 @@ const DashboardLibrary = (() => {
         <div class="lib-find">
           <label class="lib-search"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
           <input type="search" aria-label="Search ${noun}s" placeholder="Search ${noun}s…" autocomplete="off"></label>
-          ${memory ? '' : `<select aria-label="Filter by source">${options([['','Active skills'], ...availableScopes],'')}</select>`}
+          ${memory ? '' : `<div class="lib-scopes" role="group" aria-label="Filter by source">${['', 'board', 'workspace', 'global'].filter(s => !s || availableScopes.some(([key]) => key === s))
+            .map(s => `<button type="button" data-source="${s}" aria-pressed="${!s}">${s ? scopes[s] : 'Active'}</button>`).join('')}</div>`}
         </div>
         <div class="lib-list"></div>
       </section>
       <article class="lib-detail" aria-label="${memory ? 'Decision' : 'Skill'} details"></article>
     </div>`
     const root = host.firstElementChild, browser = root.querySelector('.lib-browser'), list = root.querySelector('.lib-list')
-    const search = browser.querySelector('input'), filter = browser.querySelector('select'), pane = root.querySelector('article')
+    const search = browser.querySelector('input'), pane = root.querySelector('article')
+    let shownScope = ''
+    const filter = memory ? null : {
+      get value() { return shownScope },
+      set value(scope) {
+        shownScope = scope
+        for (const button of browser.querySelectorAll('[data-source]')) button.setAttribute('aria-pressed', String(button.dataset.source === scope))
+      }
+    }
+    // On a phone the list and the text take turns: reading hides the list, All skills brings it back.
+    const reading = on => root.classList.toggle('reading', on)
+    const alone = on => root.classList.toggle('alone', on)
     const find = selector => pane.querySelector(selector)
     function lock(locked) {
       controls.inert = browser.inert = locked
+      if (!locked) root.classList.remove('editing')
     }
     function failure(error, retry) {
+      alone(true)
       pane.innerHTML = `<p role="alert">${esc(error.message)}</p><button class="btn">${buttonLabel('retry','Retry')}</button>`
       find('button').onclick = retry
     }
@@ -120,6 +178,7 @@ const DashboardLibrary = (() => {
       lock(true)
       list.replaceChildren()
       pane.innerHTML = '<p class="metric-note">Loading…</p>'
+      alone(true)
       try {
         if (memory) {
           const notes = board ? (await get('/guide/map', {id:board.id,view:'memory'})).memory : []
@@ -135,8 +194,8 @@ const DashboardLibrary = (() => {
           catalog = library
           runners = catalog.scanRunners || []
           scanner = runners.find(m => m.id === scanner?.id) || runners[0]
-          filter.innerHTML = options([['',board ? 'Active · ' + board.workspaceName : 'Active skills'],
-            ...availableScopes.map(([key]) => [key,scopeName(key)])], filter.value)
+          for (const button of browser.querySelectorAll('[data-source]'))
+            button.title = button.dataset.source ? scopeName(button.dataset.source) : board ? 'The version ' + board.workspaceName + ' uses' : 'The version in use'
           maps = structures
           versions = new Map()
           for (const skill of [...catalog.board, ...catalog.workspace, ...catalog.global]) {
@@ -165,21 +224,25 @@ const DashboardLibrary = (() => {
         let heading = ''
         if (!memory && folder !== (item.folder || '')) {
           folder = item.folder || ''
-          heading = `<div class="lib-folder">${actionIcon('folder')}${esc(folder || 'Other')}</div>`
+          heading = `<div class="lib-folder">${actionIcon('folder')}${esc(folder || 'Other')}<small>${results.filter(s => (s.folder || '') === folder).length}</small></div>`
         }
         return heading + `<button type="button" class="lib-item" data-id="${esc(item.id)}"
           ${memory ? `data-item="${esc(item.id)}"` : `data-skill-id="${esc(item.id)}" data-skill-scope="${item.scope}" data-skill-ws="${esc(activeWorkspace)}"`}>
-          <span>${esc(title(item))}</span>${memory ? `<small>${esc(item.date || 'Manual entry')}</small>`
-            : !filter.value ? `<small>${scopes[item.scope]}</small>` : ''}</button>`
+          ${memory ? `<span>${esc(title(item))}</span><small>${esc(item.date || 'Manual entry')}</small>`
+            : `<span class="lib-glyph">${skillIcon(item)}</span><span class="lib-name"><b>${esc(title(item))}</b>${item.description ? `<span>${esc(item.description)}</span>` : ''}</span>
+              <span class="lib-tags">${!filter.value && item.scope !== 'global' ? `<small>${scopes[item.scope]}</small>` : ''}${item.access === 'write' ? '<small>Can edit</small>' : ''}</span>`}</button>`
       }).join('') || `<p class="metric-note">${query ? 'No matches' : 'No ' + noun + 's here yet'}</p>`
       const match = results.find(item => item.id === id)
       if (loading && !message && id && !match && !query && id === skillId) {
         ++request
         selected = null
+        alone(true)
         pane.innerHTML = `<p role="status">Skill <code>${esc(id)}</code> is unavailable on this board.</p>`
         return
       }
       const pick = match || results[0]
+      alone(!pick)
+      if (loading) reading(!!match)
       if (!pick) {
         ++request
         selected = null
@@ -317,26 +380,29 @@ const DashboardLibrary = (() => {
         <section class="lib-check"><div><h3>Optimization</h3><button class="btn" data-optimize-skill ${blocked ? 'disabled' : ''}>Optimize</button></div>
         <p class="metric-note">${blocked || 'Use matching jobs and evaluations or opt into CLI sessions with SkillOpt. Model calls may incur charges. Review proposals in Agents → History before applying.'}</p></section>`
     }
+    const skillIcon = item => item.icon && Object.hasOwn(ICON, item.icon) ? icon(item.icon) : icon('docs')
     function draw(message = '') {
       const item = selected, companion = file !== mainFile
       const use = memory ? null : usages(maps, item, board)
       const copies = memory ? [] : versions.get(item.id)
+      const errors = memory ? 0 : item.quality.errors.length
+      const steps = memory ? [] : [...new Map(use.rows.map(row => [row.source.id + '/' + row.step.id, row])).values()]
       const sourcePicker = copies.length > 1
         ? `<label>Source <select aria-label="Skill version">${options(copies.map((s,i) => [s.scope,scopeName(s.scope) + (i ? ' · Overridden' : ' · Active')]),item.scope)}</select></label>`
-        : esc(memory ? board.workspaceName : scopeName(item.scope))
+        : `<b>${esc(memory ? board.workspaceName : scopeName(item.scope))}</b>`
+      const count = {Files:item.files?.length + 1, 'Used in':steps.length}
       const tabs = memory ? '' : `<div class="lib-tabs" role="group" aria-label="Skill details">
-        ${['Overview',...(item.files.includes(guideFile) ? ['Guide'] : []),'Files','Used in','Quality'].map(name => `<button data-section="${name}" aria-pressed="${tab === name}">${name}${name === 'Quality' && item.quality.errors.length ? ' ('+item.quality.errors.length+')' : ''}</button>`).join('')}</div>`
-      pane.innerHTML = `<div class="lib-head"><div class="lib-title"><h2 tabindex="-1">${esc(title(item))}</h2>
-        <button class="btn" data-edit>${buttonLabel('edit',companion ? 'Edit file' : 'Edit ' + noun)}</button></div>
-        <div class="lib-meta">${memory ? `<code>${esc(item.id)}</code>` : ''}${sourcePicker}</div>
-        ${memory ? '' : sourcePath(skillPath(item.scope,item.id,file))}
-        ${memory ? '' : impact(item.scope,item.id,file)}
-        ${item.description ? `<p>${esc(item.description)}</p>` : ''}
+        ${['Overview',...(item.files.includes(guideFile) ? ['Guide'] : []),'Files','Used in','Quality'].map(name => `<button data-section="${name}" aria-pressed="${tab === name}">${name}${name === 'Quality' && errors ? ' ('+errors+')' : ''}${name in count ? ` <small>${count[name]}</small>` : ''}</button>`).join('')}</div>`
+      pane.innerHTML = `<button type="button" class="lib-back">${actionIcon('left')}All ${noun}s</button><div class="lib-head"><div class="lib-title">
+        ${memory ? '' : `<span class="unit-av">${skillIcon(item)}</span>`}<div><h2 tabindex="-1">${esc(title(item))}</h2>
+        ${item.description ? `<p>${esc(item.description)}</p>` : ''}</div>
+        <button class="btn primary" data-edit>${buttonLabel('edit',companion ? 'Edit file' : 'Edit ' + noun)}</button></div>
+        ${memory ? `<div class="lib-meta"><code>${esc(item.id)}</code>${sourcePicker}</div>` : ''}
         ${message ? `<div class="lib-success" role="status">${esc(message)}</div>` : ''}${tabs}</div>
         <div class="lib-content"></div>`
       const fields = pairs => `<dl>${pairs.filter(([,v]) => v).map(([k,v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`
       let content
-      const del = `<button class="btn danger lib-delete" data-remove>${buttonLabel('trash',companion ? 'Delete file' : 'Delete ' + noun)}</button>`
+      const del = `<button class="btn danger quiet lib-delete" data-remove>${buttonLabel('trash',companion ? 'Delete file' : 'Delete ' + noun)}</button>`
       if (tab === 'Files') {
         content = `<div class="lib-actions"><button class="btn" data-upload>${buttonLabel('upload','Upload file')}</button>${del}</div>
           <div class="skill-files">${[mainFile,...item.files].map(name => `<button class="btn tab" aria-pressed="${file === name}" data-file="${esc(name)}">${esc(name)}</button>`).join('')}</div>
@@ -356,12 +422,24 @@ const DashboardLibrary = (() => {
         if (lines[0].replace(/^#+\s+/,'') === title(item) && lines[0].startsWith('#')) lines.shift()
         content = memory ? fields([['Date',item.date],['From job',item.card],['Step',item.step],['Question',item.asked]])
           + '<p class="metric-note">Every agent on this board follows this decision.</p>'
-          : fields([['Access',item.access || 'Default'],['Tools',item.tools?.join(', ')],
-              ['Skills',item.skills?.join(', ')],['Used in',[...new Set(use.rows.map(u => u.step.name))].join(', ')]])
-          + (item.folder === 'experts' ? '<p class="metric-note">Active experts appear under Needs you → Get advice.</p>' : '')
-        content += `<div class="md">${markdown(lines.join('\n'),true)}</div><div class="lib-actions">${del}</div>`
+          : (item.folder === 'experts' ? '<p class="metric-note">Active experts appear under Needs you → Get advice.</p>' : '')
+        content += `<div class="md">${markdown(lines.join('\n'),true)}</div>${memory ? `<div class="lib-actions">${del}</div>` : ''}`
+      }
+      if (!memory) {
+        const access = item.access === 'write' ? 'Can change files' : item.access === 'read-only' ? 'Reads files. Cannot change them.' : 'Default'
+        content = `<div class="lib-doc">${content}</div><aside class="lib-side" aria-label="About this skill">
+          ${tab === 'Used in' ? '' : `<section><h3>Used in</h3>${steps.slice(0,4).map(({source:b,step}) =>
+            `<a class="lib-ref" href="${esc(detailUrl(b,step.id))}"><span>${esc(step.name)}<small>${esc(b.workspaceName)}</small></span>${actionIcon('right')}</a>`).join('')
+            || `<p class="mut">${use.unavailable.length ? 'Some boards could not be read.' : 'No board uses this skill.'}</p>`}${steps.length > 4 ? `<p class="mut">and ${steps.length - 4} more under Used in</p>` : ''}</section>`}
+          <dl><div><dt>Access</dt><dd>${access}</dd></div>${item.tools?.length ? `<div><dt>Tools</dt><dd>${item.tools.map(t => `<code>${esc(t)}</code>`).join('<span class="sr">, </span>')}</dd></div>` : ''}
+            ${item.skills?.length ? `<div><dt>Skills</dt><dd>${esc(item.skills.join(', '))}</dd></div>` : ''}</dl>
+          <section class="lib-meta"><h3>Source</h3>${sourcePicker}${sourcePath(skillPath(item.scope,item.id,file))}${impact(item.scope,item.id,file)}</section>
+          ${tab === 'Quality' ? '' : `<section><h3>Quality</h3><p class="${errors ? 'stop' : ''}">${errors ? errors + (errors === 1 ? ' error' : ' errors') + ' to fix' : 'No errors'} · ≈ ${item.quality.estimatedTokens.toLocaleString()} tokens</p></section>`}
+          ${tab === 'Files' ? '' : del}</aside>`
       }
       find('.lib-content').innerHTML = content
+      for (const text of pane.querySelectorAll('.lib-content :is(.md, .lib-code)')) if (!memory) markVariables(text)
+      find('.lib-back').onclick = () => { reading(false); list.querySelector('[aria-current=true]')?.focus() }
       pane.scrollTop = 0
       const picker = find('select')
       if (picker) picker.onchange = () => {
@@ -420,69 +498,216 @@ const DashboardLibrary = (() => {
       if (filter && !scope) filter.value = ''
       load(id,scope,nextFile,message)
     }
-    function edit(create) {
+    const edit = create => memory ? editDecision(create) : editSkill(create)
+    function editDecision(create) {
       ++request
       lock(true)
       state.editing = true
-      const what = create || file === mainFile ? noun : 'file'
-      const template = memory ? noteTemplate : skillTemplate
-      const original = create ? null : source
-      const destinations = memory || create ? [] : availableScopes.filter(([scope]) =>
-        scope === selected.scope || (!versions.get(selected.id).some(s => s.scope === scope)
-          && (scope === 'board' || (scope === 'workspace' && selected.scope === 'global'))))
-      const saveOptions = destinations.map(([key]) => [key, (key === selected.scope ? 'Edit ' : 'New copy · ') + scopeName(key)])
-      const chosen = !memory && !create && selected.scope === 'global' && destinations.some(([key]) => key === 'workspace')
-        ? 'workspace' : selected?.scope
-      pane.innerHTML = `<form class="lib-editor"><div class="lib-title"><h2>${create ? 'New' : 'Edit'} ${what}</h2>${handbookHelp(memory ? 'memory' : 'skills')}</div>
-        ${memory ? `<p class="metric-note">${esc(board.workspaceName)}</p>` : create ? '' :
-          destinations.length > 1 ? `<label>Save to<select name="scope">${options(saveOptions,chosen)}</select></label>`
-          : `<b>${esc(scopeName(selected.scope))}</b>`}
-        ${create ? `<div class="lib-dest">${memory ? '' : destination(filter.value || 'workspace')}
-          <label>${memory ? 'Decision' : 'Skill'} ID<input name="name" required pattern="[A-Za-z][A-Za-z0-9_\\-]*" maxlength="${memory ? 100 : 80}" autocomplete="off"></label></div>` : ''}
-        ${memory ? '' : '<div class="lib-target" aria-live="polite"></div>'}
-        <label class="lib-body">${memory ? 'Decision' : esc(create ? mainFile : file)}
-          <textarea name="body" required spellcheck="false" rows="16"></textarea></label>
+      const wasReading = root.classList.contains('reading'), original = create ? null : source
+      reading(true)
+      alone(false)
+      pane.innerHTML = `<form class="lib-editor lib-decision"><div class="lib-title"><h2>${create ? 'New' : 'Edit'} decision</h2>${handbookHelp('memory')}</div>
+        <p class="metric-note">${esc(board.workspaceName)}</p>
+        ${create ? '<label>Decision ID<input name="name" required pattern="[A-Za-z][A-Za-z0-9_\\-]*" maxlength="100" autocomplete="off"></label>' : ''}
+        <label class="lib-body">Decision<textarea name="body" required spellcheck="false" rows="16"></textarea></label>
         <div role="alert"></div>
-        <footer class="lib-actions">${cancelButton()}<button type="submit" class="btn primary">${buttonLabel('save','Save '+what)}</button></footer></form>`
+        <footer class="lib-actions">${cancelButton()}<button type="submit" class="btn primary">${buttonLabel('save','Save decision')}</button></footer></form>`
       pane.scrollTop = 0
       const form = find('form'), body = form.elements.body, status = find('[role=alert]')
-      let suggested = template('')
+      let suggested = noteTemplate('')
       body.value = original ?? suggested
-      bindFolder(form)
       if (create) form.elements.name.oninput = () => {
-        if (body.value === suggested) { suggested = template(form.elements.name.value); body.value = suggested }
+        if (body.value === suggested) { suggested = noteTemplate(form.elements.name.value); body.value = suggested }
       }
-      const saveScope = () => memory ? null : form.elements.scope?.value || selected.scope
-      const saveId = () => create ? [!memory && folderOf(form), form.elements.name.value].filter(Boolean).join('/') : selected.id
-      function preview() {
-        if (memory) return
-        const scope = saveScope(), id = saveId(), name = create ? mainFile : file
-        const copy = !create && scope !== selected.scope
-        find('.lib-target').innerHTML = (copy ? `<div>Copy all files from ${esc(scopeName(selected.scope))}. The original stays unchanged.</div>` : '')
-          + pathLine(skillPath(scope,create && !form.elements.name.value ? [id,'<skill-id>'].filter(Boolean).join('/') : id,name))
-          + impact(scope,id,name)
-        find('[type=submit]').innerHTML = buttonLabel('save',copy ? 'Save copy' : scope === 'global' ? 'Save global ' + what : 'Save ' + what)
-      }
-      preview()
-      form.oninput = event => { state.dirty = true; if (event.target !== body) preview() }
-      find('[type=button]').onclick = () => {
+      form.oninput = () => { state.dirty = true }
+      find('[data-cancel]').onclick = () => {
         state.dirty = state.editing = false
         lock(false)
+        reading(wasReading)
         if (selected) read()
         else showList()
       }
-      form.onsubmit = async event => {
+      form.onsubmit = event => {
         event.preventDefault()
         if (state.busy) return
         return once(form.querySelector('[type=submit]'), async () => {
-          const id = saveId(), scope = saveScope()
-          const copyFrom = !memory && !create && scope !== selected.scope ? selected.scope : null
-          const content = body.value
+          const id = create ? form.elements.name.value : selected.id
           state.busy = form.inert = true
           status.textContent = ''
           try {
-            if (memory) await post('/api/workspace/memory',{workspace:board.id,name:id,content,original})
-            else await post('/api/skills/save',{...target(scope),id,file:create ? mainFile : file,content,original,copyFrom})
+            await post('/api/workspace/memory',{workspace:board.id,name:id,content:body.value,original})
+            refresh(id,null,null,'Saved')
+          } catch (error) {
+            state.busy = form.inert = false
+            status.textContent = error.message
+            status.scrollIntoView({block:'nearest'})
+          }
+        })
+      }
+      ;(create ? form.elements.name : body).focus()
+    }
+    // Name, purpose, access and tools as fields, the instructions as text, or the whole file as source.
+    function editSkill(create) {
+      ++request
+      lock(true)
+      state.editing = true
+      const wasReading = root.classList.contains('reading')
+      root.classList.add('editing')
+      reading(true)
+      alone(false)
+      const main = create || file === mainFile, what = main ? noun : 'file', original = create ? null : source
+      const destinations = create ? availableScopes : availableScopes.filter(([scope]) =>
+        scope === selected.scope || (!versions.get(selected.id).some(s => s.scope === scope)
+          && (scope === 'board' || (scope === 'workspace' && selected.scope === 'global'))))
+      const chosen = create ? filter.value || 'workspace'
+        : selected.scope === 'global' && destinations.some(([key]) => key === 'workspace') ? 'workspace' : selected.scope
+      const effect = scope => !create && scope !== selected.scope
+        ? (scope === 'board' ? 'Makes a copy for this board only.' : 'Makes a copy for the boards here. The original stays unchanged.')
+        : scope === 'board' ? 'Only this board uses it.' : scope === 'workspace' ? 'For the boards in this workspace.' : 'For every workspace that uses it.'
+      const knownTools = [...new Set([...versions.values()].flat().flatMap(s => s.tools || []))].sort()
+      pane.innerHTML = `<form class="lib-editor">
+        <header><span class="unit-av">${create ? actionIcon('plus') : skillIcon(selected)}</span><div><h2>${create ? 'New skill' : 'Edit ' + esc(main ? title(selected) : file)}</h2><div class="lib-file"></div></div>
+          ${handbookHelp('skills')}${main ? `<div class="lib-scopes" role="group" aria-label="Edit as"><button type="button" data-mode="form" aria-pressed="true">Form</button><button type="button" data-mode="source" aria-pressed="false">Source</button></div>` : ''}</header>
+        <div class="lib-work"><div class="lib-rail">
+          <fieldset class="lib-save"><legend>Save to</legend>${destinations.map(([key]) => `<label><input type="radio" name="scope" value="${key}" ${key === chosen ? 'checked' : ''}><b>${esc(scopeName(key))}</b><span>${effect(key)}</span></label>`).join('')}</fieldset>
+          <div class="lib-target" aria-live="polite"></div>
+          ${create ? `<label>Folder<select name="folder">${options([['','Top level'],...catalog.folders.map(f => [f,f+'/']),['+custom','New folder…']],'')}</select></label>
+            <label hidden>New folder name<input name="customFolder" pattern="[A-Za-z][A-Za-z0-9_\\-]*" maxlength="60"></label>
+            <label>Skill ID<input name="name" required pattern="[A-Za-z][A-Za-z0-9_\\-]*" maxlength="80" autocomplete="off"></label>` : ''}
+          ${main ? `<fieldset class="lib-fields"><legend class="sr">Skill details</legend>
+            <label>Name<input name="title" autocomplete="off"></label>
+            <label>When to use it<textarea name="purpose" rows="3" placeholder="Describe when to use this skill."></textarea></label>
+            <div class="lib-field" role="group" aria-labelledby="lib-access"><span id="lib-access">Access</span><div class="lib-scopes">
+              ${[['','Default'],['read-only','Read only'],['write','Can edit files']].map(([value,label]) => `<button type="button" data-access="${value}" aria-pressed="false">${label}</button>`).join('')}</div></div>
+            <div class="lib-field"><label for="lib-tool">Tools</label><div class="lib-tools"><span></span><input id="lib-tool" list="lib-known" placeholder="Add a tool…" autocomplete="off"></div>
+              <datalist id="lib-known">${knownTools.map(t => `<option value="${esc(t)}">`).join('')}</datalist></div></fieldset>` : ''}</div>
+          <div class="lib-pane"><div class="lib-pane-head"><label for="lib-text">${main ? 'Instructions' : esc(file)}</label>${main ? 'Insert ' + ['job_dir','config','output'].map(v =>
+            `<button type="button" class="lib-var" data-insert="{{${v}}}">{{${v}}}</button>`).join('') : ''}</div>
+            <div class="lib-code-edit"><div class="lib-lines" aria-hidden="true"></div><textarea id="lib-text" name="body" required spellcheck="false"></textarea></div></div>
+          <section class="lib-pane lib-preview" aria-label="Preview"><div class="lib-pane-head"><b>Preview</b></div><div class="md"></div></section></div>
+        <div role="alert"></div>
+        <footer><span class="lib-state" role="status"></span>${cancelButton()}<button type="submit" class="btn primary">${buttonLabel('save','Save '+what)}</button></footer></form>`
+      const form = find('form'), body = form.elements.body, status = find('form > [role=alert]'), details = find('.lib-fields'), toolInput = find('#lib-tool')
+      let mode = main ? 'form' : 'source', named = !create
+      let draft = splitHeader(create ? '---\nname: my-skill\n---\n\n' : source.replace(/\r/g,''))
+      // Empty lines between the header and the text belong to the file, not to what someone reads or edits.
+      let lead = ''
+      const text = () => mode === 'source' ? body.value : joinHeader({head:draft.head, body:lead + body.value})
+      function showBody() {
+        if (mode === 'source') body.value = joinHeader(draft)
+        else { lead = /^\n*/.exec(draft.body)[0]; body.value = draft.body.slice(lead.length) }
+        paint()
+      }
+      function showFields() {
+        if (!details) return
+        const value = key => headerField(draft.head,key)?.value || ''
+        form.elements.title.value = value('name')
+        form.elements.purpose.value = value('description')
+        for (const button of details.querySelectorAll('[data-access]')) button.setAttribute('aria-pressed', String(button.dataset.access === value('access')))
+        find('.lib-tools span').innerHTML = tools().map(t => `<button type="button" data-tool="${esc(t)}" aria-label="Remove ${esc(t)}">${esc(t)}${actionIcon('close')}</button>`).join('')
+      }
+      const toolKey = () => headerField(draft.head,'tools') || !headerField(draft.head,'allowed-tools') ? 'tools' : 'allowed-tools'
+      const tools = () => (headerField(draft.head,toolKey())?.value || '').split(',').map(t => t.trim()).filter(Boolean)
+      function setField(key, value) {
+        draft.head = setHeaderField(draft.head, key, value.replace(/\s+/g,' ').trim())
+        changed()
+      }
+      function paint() {
+        // The numbers follow wrapped lines because this copy wraps exactly like the text field above it.
+        find('.lib-lines').innerHTML = body.value.split('\n').map(line => `<div>${esc(line) || ' '}</div>`).join('')
+        const written = splitHeader(text()).body
+        find('.lib-preview .md').innerHTML = main || /\.md$/.test(file) ? markdown(written,true) : `<pre class="lib-code">${esc(written)}</pre>`
+        markVariables(find('.lib-lines'))
+        markVariables(find('.lib-preview .md'))
+      }
+      function changed() {
+        state.dirty = true
+        find('.lib-state').textContent = 'Unsaved changes'
+        paint()
+      }
+      function setMode(next) {
+        if (next === mode) return
+        if (mode === 'source') draft = splitHeader(body.value)
+        else draft.body = lead + body.value
+        mode = next
+        details.hidden = details.disabled = mode === 'source'
+        find('.lib-pane-head label').textContent = mode === 'source' ? mainFile : 'Instructions'
+        for (const button of pane.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === mode))
+        showBody()
+        showFields()
+      }
+      if (create) bindFolder(form)
+      const saveScope = () => form.elements.scope.value
+      const saveId = () => create ? [folderOf(form), form.elements.name.value].filter(Boolean).join('/') : selected.id
+      function destinationChanged() {
+        const scope = saveScope(), id = saveId(), name = create ? mainFile : file, copy = !create && scope !== selected.scope
+        find('.lib-file').innerHTML = pathLine(skillPath(scope,create && !form.elements.name.value ? [id,'<skill-id>'].filter(Boolean).join('/') : id,name))
+        find('.lib-target').innerHTML = impact(scope,id,name,true)
+        find('[type=submit]').innerHTML = buttonLabel('save',copy ? 'Save copy' : scope === 'global' ? 'Save global ' + what : 'Save ' + what)
+      }
+      function addTool() {
+        const added = toolInput.value.split(',').map(t => t.trim()).filter(Boolean)
+        toolInput.value = ''
+        if (!added.length) return
+        setField(toolKey(), [...new Set([...tools(), ...added])].join(', '))
+        showFields()
+      }
+      showBody()
+      showFields()
+      destinationChanged()
+      form.oninput = event => {
+        const field = event.target
+        if (field === toolInput) return
+        if (field === body) {
+          // A whole skill file pasted into the form fills the fields instead of ending up as text.
+          const pasted = mode === 'form' && splitHeader(body.value)
+          if (pasted && pasted.head !== null && /^(name|description):/m.test(pasted.head)) {
+            draft = pasted
+            named = true
+            showBody()
+            showFields()
+          }
+          return changed()
+        }
+        if (field.name === 'title') { named = true; return setField('name', field.value) }
+        if (field.name === 'purpose') return setField('description', field.value)
+        if (field.name === 'name' && !named) { setField('name', field.value); showFields() }
+        state.dirty = true
+        destinationChanged()
+      }
+      if (toolInput) {
+        toolInput.onkeydown = event => { if (event.key === 'Enter' || event.key === ',') { event.preventDefault(); addTool() } }
+        toolInput.onchange = addTool
+      }
+      form.onclick = event => {
+        const button = event.target.closest('button')
+        if (!button) return
+        if (button.dataset.mode) setMode(button.dataset.mode)
+        if ('access' in button.dataset) { setField('access', button.dataset.access); showFields() }
+        if (button.dataset.tool) { setField(toolKey(), tools().filter(t => t !== button.dataset.tool).join(', ')); showFields(); toolInput.focus() }
+        if (button.dataset.insert) {
+          body.setRangeText(button.dataset.insert, body.selectionStart, body.selectionEnd, 'end')
+          body.focus()
+          changed()
+        }
+      }
+      find('[data-cancel]').onclick = () => {
+        state.dirty = state.editing = false
+        lock(false)
+        reading(wasReading)
+        if (selected) read()
+        else showList()
+      }
+      form.onsubmit = event => {
+        event.preventDefault()
+        if (state.busy) return
+        return once(find('[type=submit]'), async () => {
+          if (toolInput && !details.disabled) addTool()
+          const id = saveId(), scope = saveScope(), copyFrom = !create && scope !== selected.scope ? selected.scope : null, content = text()
+          state.busy = form.inert = true
+          status.textContent = ''
+          try {
+            await post('/api/skills/save',{...target(scope),id,file:create ? mainFile : file,content,original,copyFrom})
             refresh(id,scope,!create && tab === 'Files' ? file : null, copyFrom ? 'Saved copy to ' + scopeName(scope) : 'Saved')
           } catch (error) {
             state.busy = form.inert = false
@@ -491,8 +716,8 @@ const DashboardLibrary = (() => {
           }
         })
       }
-      const firstField = create ? form.elements.name : body
-      firstField.focus()
+      ;(create ? form.elements.name : body).focus({preventScroll:!create})
+      if (!create) { body.setSelectionRange(0,0); find('.lib-code-edit').scrollTop = 0 }
     }
     async function remove() {
       const item = selected, companion = file !== mainFile
@@ -571,10 +796,16 @@ const DashboardLibrary = (() => {
       const button = event.target.closest('button')
       if (!button) return
       select(items.find(i => i.id === button.dataset.id))
-      if (matchMedia('(max-width:760px)').matches) pane.scrollIntoView({block:'start'})
+      reading(true)
+      if (matchMedia('(max-width:760px)').matches) root.scrollIntoView({block:'start'})
     }
     search.oninput = () => showList(selected?.id)
-    if (filter) filter.onchange = () => showList(selected?.id)
+    if (filter) browser.querySelector('.lib-scopes').onclick = event => {
+      const button = event.target.closest('[data-source]')
+      if (!button) return
+      filter.value = button.dataset.source
+      showList(selected?.id)
+    }
     if ($('lib-board')) $('lib-board').onchange = e => {
       board = boards.find(b => b.id === e.target.value)
       if (filter) filter.value = ''

@@ -1,0 +1,7 @@
+[improved] Jobs that need you have a pulsing amber frame and jobs being worked on a pulsing blue one. Finished jobs stand still.
+[improved] An open job has more space around its text, and the question that waits for you stands out.
+[improved] The menu is wider. New job is a framed button at the top and the other icons are silhouettes in one colour.
+[improved] Agents, Runners and Harnesses show clear cards with the logo of each agent CLI.
+[new] Runners lists the steps each machine works on, with a running clock.
+[new] Edit a skill with fields for its name, purpose, access and tools beside a live preview. Choose Source to edit the whole file.
+[improved] Skills shows each skill with its icon and description. On a phone the list comes first.

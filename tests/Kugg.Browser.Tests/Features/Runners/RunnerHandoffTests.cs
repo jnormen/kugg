@@ -44,14 +44,15 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
         await Expect(personal).ToContainTextAsync("6 / 8 running", new() { Timeout = 3000 });
         await Expect(personal).ToContainTextAsync("Personal");
         await Expect(personal).ToContainTextAsync("Online");
-        await Expect(personal).ToContainTextAsync("Codex · Claude Code");
+        await Expect(personal.Locator(".rn-tools li")).ToHaveTextAsync(["Codex", "Claude Code"]);
+        await Expect(personal.Locator(".rn-tools .cli-logo")).ToHaveCountAsync(2);
         await Expect(machines.Nth(1)).ToContainTextAsync("1 / 1 running");
         await Expect(machines.Nth(1)).ToContainTextAsync("Team");
         await Expect(machines.Last).ToContainTextAsync("Offline");
-        await Expect(list).Not.ToContainTextAsync("AI Optimization Review");
-        await Expect(list).Not.ToContainTextAsync("Verify changes");
-        await Expect(list).Not.ToContainTextAsync("042-order-history");
-        var height = await personal.EvaluateAsync<int>("el => el.clientHeight");
+        await Expect(personal.Locator(".rn-work li")).ToHaveCountAsync(6);
+        await Expect(personal).ToContainTextAsync("AI Optimization Review 6");
+        await Expect(machines.Nth(1).Locator(".rn-work li")).ToContainTextAsync("042-order-history · Verify changes");
+        await Expect(machines.Last).ToContainTextAsync("Last seen");
         await Expect(list.Locator(".rn-stats strong")).ToHaveTextAsync(["2", "1", "7", "2"]);
         await Expect(list).ToContainTextAsync("Weekly digest");
         await Expect(list).ToContainTextAsync("No matching runner online");
@@ -67,10 +68,10 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
         await BrowserLayout.CheckAsync(page, "Runner overview");
         finished = true;
         await Expect(list).Not.ToContainTextAsync("Weekly digest", new() { Timeout = 12000 });
-        await Expect(personal).ToContainTextAsync("0 running");
+        await Expect(personal).ToContainTextAsync("Idle. Ready for the next step.");
+        await Expect(personal.Locator(".rn-work li")).ToHaveCountAsync(0);
         await Expect(list).Not.ToContainTextAsync("Up to");
         await Expect(list).Not.ToContainTextAsync("Capacity unknown");
-        Assert.Equal(height, await personal.EvaluateAsync<int>("el => el.clientHeight"));
         await Expect(list.Locator(".rn-stats strong")).ToHaveTextAsync(["2", "1", "1", "0"]);
         await Expect(page.Locator("#monitor-page .handbook-help:visible")).ToHaveCountAsync(1);
         var help = page.Locator("#monitor-title .handbook-help");
@@ -156,8 +157,8 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
         await page.GotoAsync("/?workspace=demo-workspace#view-jobs");
         await Expect(page.Locator("#monitor-controls [data-runners]")).ToHaveCountAsync(0);
         await page.Locator("#factory-rail [data-monitor=runners]").ClickAsync();
-        await Expect(page.Locator("#rn-list")).ToContainTextAsync(machine);
-        await Expect(page.Locator(".rn-machines")).ToContainTextAsync("0 running");
+        await Expect(page.Locator("#rn-list")).ToContainTextAsync("Personal runner · abc123");
+        await Expect(page.Locator(".rn-machines")).ToContainTextAsync("Idle");
         await Expect(page.Locator(".rn-machines")).Not.ToContainTextAsync("0 /");
         await Expect(page.Locator("#rn-list")).ToContainTextAsync("Capacity unknown");
         if (width == 390)
@@ -166,7 +167,7 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
             await page.RouteAsync(runners, route => route.FulfillAsync(new() { Status = 503 }));
             await Expect(page.Locator("#rn-list")).ToContainTextAsync("Runner status unavailable", new() { Timeout = 12000 });
             await page.UnrouteAsync(runners);
-            await Expect(page.Locator("#rn-list")).ToContainTextAsync(machine, new() { Timeout = 12000 });
+            await Expect(page.Locator("#rn-list")).ToContainTextAsync("Personal runner · abc123", new() { Timeout = 12000 });
         }
         await BrowserLayout.CheckAsync(page, "runner status");
         await page.Locator("#factory-rail [data-monitor=jobs]").ClickAsync();

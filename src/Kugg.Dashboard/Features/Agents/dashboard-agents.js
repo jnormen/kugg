@@ -79,6 +79,7 @@ const FactoryAgents = (() => {
         const id=focused?.closest('[data-agent-id]')?.dataset.agentId
         previous=html
         host.innerHTML=html
+        tick()
         if(focused) host.querySelector((id?'[data-agent-id="'+CSS.escape(id)+'"] ':'')+'[data-agent-action="'+focused.dataset.agentAction+'"]')?.focus({preventScroll:true})
       }
     } catch(e) { if(ticket===epoch) showError(e) }
@@ -93,20 +94,20 @@ const FactoryAgents = (() => {
   function list({agents,folder,skillOpt,local}) {
     const next=agents.map(a=>a.next).filter(Boolean).sort()[0]
     const issues=agents.filter(a=>a.stale || a.error || ['failed','interrupted'].includes(a.runs?.[0]?.status)).length
-    const tool=skillOpt.installed?`Installed · v${esc(skillOpt.version)}${skillOpt.latest?' · PyPI '+esc(skillOpt.latest):''}`:'Optional · Python 3.10+'
-    return `<section class="ag-stats">
-      <div>Running<strong>${agents.filter(a=>a.runs?.[0]?.status==='running').length}</strong></div>
-      <div>Scheduled<strong>${agents.filter(a=>a.next).length}</strong></div>
-      <div>Needs attention<strong class="${issues?'ag-error':''}">${issues}</strong></div>
-      <div>Next run · your time<strong>${time(next)}</strong></div></section>
-      <section class="ag-list">${agents.length?agents.map(row).join(''):`<div class="ag-empty">${icon('bot')}
+    const tool=skillOpt.installed?`Installed · v${esc(skillOpt.version)}${skillOpt.latest?' · PyPI '+esc(skillOpt.latest):''}`:'Optional, for CLI sessions · Python 3.10+'
+    const running=agents.filter(a=>a.runs?.[0]?.status==='running').length
+    return `${countStrip([[running,'running',running?'busy':''],[agents.filter(a=>a.next).length,'scheduled'],
+        [issues,'needs attention',issues?'stop':''],[next?time(next):'–','next run']])}
+      ${agents.length?`<div class="unit-head"><h2>Your agents</h2><small>${agents.length}</small></div>
+        <section class="unit-grid ag-list">${agents.map(row).join('')}</section>`:`<section class="ag-list"><div class="ag-empty">${icon('bot')}
         <h2>Run a task on its own</h2><p>Write instructions in AGENT.md, choose a model and run manually or on a schedule.</p>
-        ${button('new','Create your first agent','primary')}</div>`}</section>
-      <section class="ag-tool"><div><strong>Optimize skills</strong>
-        <p>Use completed jobs and evaluations. SkillOpt is optional for CLI sessions.</p></div>
-        <div class="ag-actions">${button('versions','Skill versions')+button('optimize','Optimize','primary')}</div></section>
-      ${local?`<section class="ag-tool"><div>SkillOpt <small>${tool}</small></div>
-        ${skillOpt.installed?button('check','Check version'):button('install','Install SkillOpt')}</section>`:''}
+        ${button('new','Create your first agent','primary')}</div></section>`}
+      <section class="ag-tools"><div class="unit-head"><h2>Skill optimization</h2><small>A tool, not an agent</small></div>
+        <div class="ag-tool">${actionIcon('optimize')}<div><strong>Optimize skills</strong>
+          <p>Use completed jobs and evaluations. SkillOpt is optional for CLI sessions.</p></div>
+          <div class="ag-actions">${button('versions','Skill versions')+button('optimize','Optimize','primary')}</div></div>
+        ${local?`<div class="ag-tool">${actionIcon('download')}<div><strong>SkillOpt</strong><p>${tool}</p></div>
+          ${skillOpt.installed?button('check','Check version'):button('install','Install SkillOpt')}</div>`:''}</section>
       <p class="ag-caption">Schedules keep Kugg running when tabs close. Missed runs are skipped while the server is offline. Times are shown in your browser’s time zone.</p>
       <small class="ag-caption">Local agent files · ${esc(folder)}</small>`
   }
@@ -114,19 +115,31 @@ const FactoryAgents = (() => {
     return place==='local'?data.localClis:place==='team' || place==='remote'?data.teamClis:
       [...new Set(data.personal.flatMap(machine=>machine.clis))]
   }
+  // A common schedule in plain words; anything else keeps its cron expression.
+  function scheduleWords({cron,timeZone}) {
+    const [minute,hour,day,month,weekday,...rest]=cron.trim().split(/\s+/), zone=' '+timeZone
+    const days={'*':'Every day','1-5':'Weekdays',0:'Sundays',1:'Mondays',2:'Tuesdays',3:'Wednesdays',4:'Thursdays',5:'Fridays',6:'Saturdays',7:'Sundays'}[weekday]
+    if(rest.length || day!=='*' || month!=='*' || !days || !/^\d+$/.test(minute) || !/^\d+$/.test(hour)) return cron+' ·'+zone
+    return days+' at '+hour.padStart(2,'0')+':'+minute.padStart(2,'0')+zone
+  }
   function row(a) {
-    if(a.error) return `<article class="ag-error">${esc(a.id)} · ${esc(a.error)}</article>`
-    const s=a.spec,last=a.runs[0],status=last?.status||'ready'
-    return `<article data-agent-id="${esc(a.id)}"><div><strong>${esc(s.name)}</strong>
-      <small>${executionName(s)} · ${availableTools(snapshot,s.execution).includes(s.cli)?esc(s.cli):'Saved CLI unavailable'} · ${esc(s.model)}</small>
-      ${s.execution==='personal'?`<small>${a.scheduledRunner?'Schedule · ':''}${esc(machineLabel(a.scheduledRunner || s.runner))}</small>`:''}
-      ${s.input==='card-metrics'?'<small>Job metrics · Last 30 days</small>':''}
-      ${s.skill?'<small>'+(s.task==='skillopt'?'SkillOpt':'Kugg')+' · '+esc(s.skill)+'</small>':''}</div>
-      <div><span class="ag-status ${esc(status)}">${esc(status)}</span><small>${last?time(last.started):'No runs yet'}</small>
-      ${a.runs.some(r=>r.proposal==='pending')?'<small class="ag-waiting">Suggestion to review</small>':''}</div>
-      <div>${a.stale?'<span class="ag-error">Review changes to resume</span>':a.next?'Next · '+time(a.next):s.schedule?'Paused':'Manual'}
-      <small>${s.schedule?esc(s.schedule.cron+' · '+s.schedule.timeZone):'No schedule'}</small></div>
-      <div class="ag-actions">${last?button('history','History'):''}${active(a)?button('stop','Stop','danger'):button('edit','Edit')+button('run','Run now','primary')+button('delete','Delete','danger')}</div></article>`
+    if(a.error) return `<article class="unit bad"><p class="ag-error">${esc(a.id)} · ${esc(a.error)}</p></article>`
+    const s=a.spec,last=a.runs[0],status=last?.status||'ready',failed=['failed','interrupted'].includes(status)
+    const available=availableTools(snapshot,s.execution).includes(s.cli)
+    const machine=a.scheduledRunner || s.runner
+    const state=status==='running'
+      ? `<div class="wk"><span class="wk-ring" aria-hidden="true"></span>Working<time data-worked="0" data-from="${esc(last.started)}"></time></div>`
+      : statePill(status==='completed'?'ok':failed?'stop':'',status,'ag-status')
+    const when=a.stale?'<span class="stop">Review changes to resume</span>':a.next?'Next · '+time(a.next):s.schedule?'<span class="mut">Paused</span>':''
+    return `<article class="unit ${active(a)?'busy':failed || a.stale?'bad':''}" data-agent-id="${esc(a.id)}">
+      <div class="unit-top"><span class="unit-av">${icon('bot')}<span class="unit-badge">${harnessLogo(s.cli)}</span></span>
+        <div><h3>${esc(s.name)}</h3><p>${available?esc(harnessName(s.cli)):'Saved CLI unavailable'} · ${s.model==='automatic'?'Automatic model':esc(s.model)}</p></div>${state}</div>
+      <dl class="unit-facts">${unitFact(actionIcon('clock'),'Schedule',s.schedule?esc(scheduleWords(s.schedule))+(when?' · '+when:''):'<span class="mut">Only when you run it</span>')}
+        ${unitFact(actionIcon(s.execution==='personal'?'laptop':'server'),'Runs on',executionName(s)+(s.execution==='personal'?' · '+esc(machine?machineLabel(machine):'picked automatically'):''))}
+        ${s.input==='card-metrics'?unitFact(icon('observability'),'Reads','Job metrics, last 30 days'):''}
+        ${s.skill?unitFact(actionIcon('optimize'),'Optimizes',esc(s.skill)+' · '+(s.task==='skillopt'?'SkillOpt':'Kugg')):''}
+        ${unitFact(actionIcon('retry'),'Last run',(last?time(last.started):'<span class="mut">No runs yet</span>')+(a.runs.some(r=>r.proposal==='pending')?' · <span class="warn">Suggestion to review</span>':''))}</dl>
+      <div class="unit-foot">${active(a)?button('stop','Stop','danger'):button('run','Run now','primary')+button('edit','Edit')}${last?button('history','History'):''}${active(a)?'':button('delete','Delete','danger quiet')}</div></article>`
   }
   function machineLabel(id) {
     return id ? snapshot.personal?.find(m=>m.id===id)?.name || 'Saved machine · '+id.slice(0,6) : 'Automatic selection'

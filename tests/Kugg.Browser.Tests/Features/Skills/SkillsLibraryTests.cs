@@ -21,6 +21,7 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         await Expect(guide.Locator("pre")).ToContainTextAsync("APPROVED");
         await Expect(guide).ToContainTextAsync("database migration");
         await BrowserLayout.CheckAsync(page, "inherited reader guide");
+        if (width == 390) await page.Locator(".lib-back").ClickAsync();
         await page.Locator(".lib-item[data-id='workflow/pr-merge']").ClickAsync();
         await Expect(guide.Locator("pre")).ToContainTextAsync("BLOCKED");
         await Expect(page.Locator(".lib-path")).ToContainTextAsync("workflow/pr-merge/GUIDE.md");
@@ -43,9 +44,9 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         await Expect(path).ToHaveTextAsync("Kugg home/skills/garden/SKILL.md");
         await page.Locator("[data-edit]").ClickAsync();
         var form = page.Locator(".lib-editor");
-        await Expect(form.Locator("[name=scope]")).ToHaveValueAsync("workspace");
+        await Expect(form.Locator("[name=scope]:checked")).ToHaveValueAsync("workspace");
         await Expect(path).ToHaveTextAsync("Kugg home/workspaces/demo-workspace/skills/garden/SKILL.md");
-        await form.Locator("textarea").FillAsync("Team instructions");
+        await form.Locator("textarea[name=body]").FillAsync("Team instructions");
         await form.GetByText("Save copy").ClickAsync();
         await Expect(page.GetByLabel("Skill version")).ToHaveValueAsync("workspace");
         await Expect(page.Locator(".lib-content .md")).ToContainTextAsync("Team instructions");
@@ -73,15 +74,16 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/#view-skills?skill=" + id);
         var path = page.Locator(".lib-detail .lib-path");
-        await Expect(page.Locator(".lib-item[aria-current=true] small")).ToHaveTextAsync("Global");
+        await Expect(page.Locator(".lib-side .lib-meta")).ToContainTextAsync("Global · All workspaces");
+        await Expect(page.Locator(".lib-item[aria-current=true] small")).ToHaveCountAsync(0);
         Assert.False(File.Exists(original));
         var editor = page.Locator(".lib-editor");
         await page.Locator("[data-edit]").ClickAsync();
-        await Expect(editor.Locator("[name=scope]")).ToHaveValueAsync("workspace");
+        await Expect(editor.Locator("[name=scope]:checked")).ToHaveValueAsync("workspace");
         await editor.GetByText("Cancel").ClickAsync();
         Assert.False(Directory.Exists(Path.GetDirectoryName(original)));
         await page.Locator("[data-edit]").ClickAsync();
-        var instructions = editor.Locator("textarea");
+        var instructions = editor.Locator("textarea[name=body]");
         await instructions.FillAsync(await instructions.InputValueAsync() + "\nTeam guidance.");
         await editor.GetByText("Save copy").ClickAsync();
         await Expect(page.Locator(".lib-item[aria-current=true] small")).ToHaveTextAsync("Workspace");
@@ -101,10 +103,10 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         async Task EditCopy()
         {
             await page.Locator("[data-edit]").ClickAsync();
-            await Expect(editor.Locator("[name=scope]")).ToHaveValueAsync("workspace");
-            await editor.Locator("[name=scope]").SelectOptionAsync("board");
+            await Expect(editor.Locator("[name=scope]:checked")).ToHaveValueAsync("workspace");
+            await editor.Locator("[name=scope][value=board]").CheckAsync();
             await Expect(path).ToHaveTextAsync(Path.Combine(board, file).Replace(Path.DirectorySeparatorChar, '/'));
-            await editor.Locator("textarea").FillAsync("Only on this board.");
+            await editor.Locator("textarea[name=body]").FillAsync("Only on this board.");
         }
         await EditCopy();
         await BrowserLayout.CheckAsync(page, "board copy destination");
@@ -201,7 +203,7 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
                 await chip.ClickAsync();
                 await Expect(page.Locator(".lib-code")).ToContainTextAsync("Check thread pools.");
                 await page.Locator("[data-edit]").ClickAsync();
-                await dialog.Locator("textarea").FillAsync("Check pool sizes.");
+                await dialog.Locator("textarea[name=body]").FillAsync("Check pool sizes.");
                 await dialog.GetByText("Save file").ClickAsync();
                 await Expect(page.Locator(".lib-code")).ToContainTextAsync("Check pool sizes.");
                 await page.Locator("[data-remove]").ClickAsync();
@@ -256,11 +258,11 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
                 await Expect(page.Locator(".lib-title")).ToContainTextAsync("Spring Rules");
                 await page.Locator("[data-remove]").ClickAsync();
                 await page.Locator("dialog[open] [value=no]").ClickAsync();
-                await Expect(toDelete).ToBeVisibleAsync();
+                await Expect(toDelete).ToHaveCountAsync(1);
                 await page.RouteAsync("**/api/skills/delete", route => route.FulfillAsync(new() { Status = 403, Body = "Delete denied" }), new() { Times = 1 });
                 await page.Locator("[data-remove]").ClickAsync();
                 await LiveChecks.RefusedDialogAsync(page, "Delete denied");
-                await Expect(toDelete).ToBeVisibleAsync();
+                await Expect(toDelete).ToHaveCountAsync(1);
                 await page.Locator("[data-remove]").ClickAsync();
                 await LiveChecks.ConfirmDialogAsync(page);
                 await Expect(expertRow).ToBeVisibleAsync();
@@ -283,10 +285,10 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         await page.GotoAsync(workspace.Url + "/#view-skills");
         await page.Locator("[data-skill-new]").ClickAsync();
         var form = page.Locator(".lib-editor");
-        await form.Locator("[name=scope]").SelectOptionAsync("board");
+        await form.Locator("[name=scope][value=board]").CheckAsync();
         await form.Locator("[name=folder]").SelectOptionAsync("review");
         await form.Locator("[name=name]").FillAsync("observability-review");
-        await form.Locator("textarea").FillAsync("---\nname: Board observer\ndescription: Check metrics.\n---\nBoard instructions");
+        await form.Locator("textarea[name=body]").FillAsync("---\nname: Board observer\ndescription: Check metrics.\n---\nBoard instructions");
         await BrowserLayout.CheckAsync(page, "new board skill");
         await form.GetByText("Save skill").ClickAsync();
         await Expect(page.Locator(".lib-title")).ToContainTextAsync("Board observer");
@@ -323,6 +325,69 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         await Expect(page.Locator(".be-step.be-sel")).ToHaveAttributeAsync("data-sel", "step:review");
     }
 
+    [Theory]
+    [InlineData(390)]
+    [InlineData(1440)]
+    public async Task EditingFieldsChangesOnlyTheirOwnHeaderLines(int width)
+    {
+        // Arrange
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        var path = Path.Combine(ws.Home, "skills", "garden", "SKILL.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        const string saved = "---\n# Owned by the plant team\nname: Garden\ncolour: green\ndescription: >\n  Water the\n  beds.\ntools: [Read, Grep]\n---\n\nUse {{job_dir}}.\n";
+        File.WriteAllText(path, saved);
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/#view-skills?skill=garden");
+        var sut = page.Locator(".lib-editor");
+
+        // Act
+        await page.Locator("[data-edit]").ClickAsync();
+        await Expect(sut.Locator("[name=purpose]")).ToHaveValueAsync("Water the beds.");
+        await Expect(sut.Locator("[name=body]")).ToHaveValueAsync("Use {{job_dir}}.\n");
+        await BrowserLayout.CheckAsync(page, "skill editor");
+        await sut.Locator("[name=scope][value=global]").CheckAsync();
+        await sut.Locator("[name=purpose]").FillAsync("Water: every day");
+        await sut.Locator("[data-access=read-only]").ClickAsync();
+        await sut.Locator("[data-tool=Grep]").ClickAsync();
+        await sut.Locator("#lib-tool").FillAsync("Glob");
+        await sut.Locator("#lib-tool").PressAsync("Enter");
+        await sut.Locator("[data-mode=source]").ClickAsync();
+        const string expected = "---\n# Owned by the plant team\nname: Garden\ncolour: green\ndescription: \"Water: every day\"\ntools: Read, Glob\naccess: read-only\n---\n\nUse {{job_dir}}.\n";
+        await Expect(sut.Locator("[name=body]")).ToHaveValueAsync(expected);
+        await sut.Locator("[data-mode=form]").ClickAsync();
+        await sut.GetByText("Save global skill").ClickAsync();
+
+        // Assert
+        await Expect(page.Locator(".lib-success")).ToHaveTextAsync("Saved");
+        Assert.Equal(expected, File.ReadAllText(path));
+        await Expect(page.Locator(".lib-title")).ToContainTextAsync("Water: every day");
+        await Expect(page.Locator(".lib-side dl")).ToContainTextAsync("Read, Glob");
+    }
+
+    [Fact]
+    public async Task PhoneShowsTheListFirstAndReturnsToItFromASkill()
+    {
+        // Arrange
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync(390);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/#view-skills");
+        var sut = page.Locator(".lib-browser");
+        await Expect(sut).ToBeVisibleAsync();
+        await Expect(page.Locator(".lib-detail")).ToBeHiddenAsync();
+
+        // Act
+        await sut.Locator(".lib-item").First.ClickAsync();
+        await Expect(page.Locator(".lib-title h2")).ToBeVisibleAsync();
+        await Expect(sut).ToBeHiddenAsync();
+        await page.Locator(".lib-back").ClickAsync();
+
+        // Assert
+        await Expect(sut).ToBeVisibleAsync();
+        await Expect(sut.Locator(".lib-item[aria-current=true]")).ToBeFocusedAsync();
+    }
+
     [Fact]
     public async Task NarrowMemoryViewValidatesSearchesAndManagesDecisions()
     {
@@ -339,11 +404,13 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         await form.Locator("textarea").FillAsync("---\ndate: 2026-01-02\ncard: alpha\nstep: order\n---\n## Sorting\nNewest first.");
         await form.GetByText("Save decision").ClickAsync();
         await Expect(page.Locator(".lib-item")).ToContainTextAsync("2026-01-02");
+        await page.Locator(".lib-back").ClickAsync();
         var search = page.GetByLabel("Search decisions");
         await search.FillAsync("missing");
         await Expect(page.Locator(".lib-list")).ToContainTextAsync("No matches");
         await search.FillAsync("alpha");
         await Expect(page.Locator(".lib-content")).ToContainTextAsync("order");
+        await page.Locator(".lib-item").ClickAsync();
         await BrowserLayout.CheckAsync(page, "remembered decision");
         await page.Locator("[data-edit]").ClickAsync();
         await form.Locator("textarea").FillAsync("## Sorting\nOldest first.");
@@ -355,7 +422,7 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         await Expect(page.Locator(".lib-content")).ToContainTextAsync("Oldest first.");
         await page.Locator("[data-remove]").ClickAsync();
         await page.Locator("dialog[open] [value=no]").ClickAsync();
-        await Expect(page.Locator(".lib-item")).ToBeVisibleAsync();
+        await Expect(page.Locator(".lib-item")).ToHaveCountAsync(1);
         // A stale delete must leave the other writer's version intact.
         var update = await workspace.PostAsync("/api/workspace/memory", new
         {
@@ -366,6 +433,7 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         await page.Locator("[data-remove]").ClickAsync();
         await LiveChecks.RefusedDialogAsync(page, "has changed");
         await page.ReloadAsync();
+        await page.Locator(".lib-item").ClickAsync();
         await Expect(page.Locator(".lib-content")).ToContainTextAsync("By priority.");
         await page.Locator("[data-remove]").ClickAsync();
         await LiveChecks.ConfirmDialogAsync(page);

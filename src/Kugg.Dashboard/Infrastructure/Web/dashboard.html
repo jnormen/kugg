@@ -65,8 +65,9 @@
 </dialog>
 <nav class="factory-rail" id="factory-rail" aria-label="Factory navigation">
   <div id="factory-links">
+    <a class="rail-new" href="#view-overview" data-monitor="overview" title="New job">New job</a>
+    <span class="rail-divider" aria-hidden="true"></span>
     <button id="quick-open" type="button" aria-label="Search and commands" title="Search and commands (⌘ K / Ctrl K)" aria-haspopup="dialog"><span class="rail-tile"><i data-action-icon="search"></i></span><span class="rail-name">Search</span><kbd aria-hidden="true">Ctrl K</kbd></button>
-    <a href="#view-overview" data-monitor="overview" title="New job">New job</a>
     <a id="inbox-link" href="#view-inbox" data-monitor="inbox" title="Inbox">Inbox</a>
     <a href="#view-jobs" data-monitor="jobs" title="Jobs">Jobs</a>
     <a href="#view-boards" data-monitor="boards" title="Boards">Boards</a>
@@ -140,7 +141,7 @@
     </nav>
     <div class="monitor-heading"><div><small id="monitor-scope"></small><h1 id="monitor-title" tabindex="-1"></h1></div><div id="monitor-controls"></div></div>
     <form class="composer" id="composer" aria-label="New job" hidden>
-      <div class="composer-greeting"><p data-greeting></p></div>
+      <div class="composer-greeting"><img src="/kugg-mark.svg" alt="" width="60" height="60"><p data-greeting></p></div>
       <div class="composer-box">
         <label for="job-request" class="sr">Describe the change</label>
         <textarea id="job-request" name="request" rows="3" required placeholder="Describe a change and how you will know it works…"></textarea>

@@ -131,9 +131,9 @@ public sealed class SkillQualityViewTests(BrowserFixture browser)
         await page.GotoAsync(ws.Url + "/#view-skills");
         await page.Locator("[data-skill-new]").ClickAsync();
         var form = page.Locator(".lib-editor");
-        await form.Locator("[name=scope]").SelectOptionAsync("board");
+        await form.Locator("[name=scope][value=board]").CheckAsync();
         await form.Locator("[name=name]").FillAsync("herbs");
-        await form.Locator("textarea").FillAsync("---\nname: Herbs\ndescription: Check herbs\n---\n[Read](notes.md)");
+        await form.Locator("textarea[name=body]").FillAsync("---\nname: Herbs\ndescription: Check herbs\n---\n[Read](notes.md)");
         await form.GetByText("Save skill").ClickAsync();
         await Expect(page.Locator(".lib-success")).ToHaveTextAsync("Saved");
         var quality = page.Locator("[data-section=Quality]");
@@ -156,12 +156,12 @@ public sealed class SkillQualityViewTests(BrowserFixture browser)
         await page.Locator("[data-file='notes.md']").ClickAsync();
         await Expect(page.Locator(".lib-code")).ToContainTextAsync("First.");
         await page.Locator("[data-edit]").ClickAsync();
-        await form.Locator("textarea").FillAsync("Other.");
+        await form.Locator("textarea[name=body]").FillAsync("Other.");
         await form.GetByText("Save file").ClickAsync();
         await Expect(page.Locator(".lib-code")).ToContainTextAsync("Other.");
         await quality.ClickAsync();
         await Expect(page.Locator("[data-report]")).ToContainTextAsync("Scan again");
-        await page.GetByLabel("Filter by source").SelectOptionAsync("board");
+        await page.Locator("[data-source=board]").ClickAsync();
         await page.Locator("[data-scan-all]").ClickAsync();
         await Expect(page.Locator(".lib-finding")).ToContainTextAsync("Check the example");
         await page.Locator("[data-scan]").ClickAsync();

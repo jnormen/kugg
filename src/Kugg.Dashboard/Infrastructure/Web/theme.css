@@ -2,7 +2,7 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --mono: "Cascadia Mono", ui-monospace, Consolas, monospace;
   color-scheme: dark;
-  --bg: #0f1114; --panel: #16191d; --lane: #13161a; --raised: #1b1f24; --card: #282e36; --card-hover: #2f3640; --sunken: #1a1e23;
+  --bg: #0f1114; --panel: #16191d; --lane: #13161a; --raised: #1b1f24; --card: #282e36; --card-hover: #2f3640; --card-ground: #1b1f24; --card-ground-hover: #21262c; --sunken: #1a1e23;
   --line: #272c33; --line-strong: #3a414b; --line-raised: #323943; --line-card: #434c59;
   --text: #eef0f3; --muted: #a3abb8; --faint: #97a0ae;
   --accent: #8fb0ff; --accent-soft: rgb(91 140 255 / .13);

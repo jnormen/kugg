@@ -13,81 +13,33 @@ let jobsEnter = false, showArchived = false
 let boardFocus = null
 let workspacesShown = '', workspaceRequest = 0
 
-// Each destination has a single icon in the navigation rail. Keep the paint IDs local
-// to this set and use the ordinary monochrome icons for controls inside a view.
-const menuGradient = (name, start, middle, end) => `<defs>
-  <linearGradient id="rail-${name}" x2=".35" y2="1">
-    <stop stop-color="${start}"/><stop offset=".6" stop-color="${middle}"/><stop offset="1" stop-color="${end}"/>
-  </linearGradient></defs>`
+// Each destination is one silhouette in the colour of its label. Colour in Kugg says that something
+// works, waits or failed, so the menu stays out of it. Holes are cut with a mask, not painted over.
+const silhouette = (name, shape, holes) => `<mask id="rail-${name}" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+    <rect width="24" height="24" fill="white"/><g fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${holes}</g></mask>
+  <g mask="url(#rail-${name})">${shape}</g>`
 const MENU_ICON = {
-  overview: menuGradient('new','#83deff','#4796f6','#5269dd') + `
-    <rect x="2" y="2" width="20" height="20" rx="6" fill="url(#rail-new)"/>
-    <path d="M12 7v10M7 12h10" stroke="white" stroke-width="2.4" stroke-linecap="round"/>`,
-  inbox: menuGradient('inbox','#ffcc7b','#f98e3b','#d75431') + `
-    <path d="M2 12 5 4h14l3 8v7H2Z" fill="#fcce92"/>
-    <path d="M2 12h6a4 4 0 0 0 8 0h6v6q0 3-3 3H5q-3 0-3-3Z" fill="url(#rail-inbox)"/>`,
-  jobs: menuGradient('jobs', '#86ddff', '#2673ff', '#2743cc') + `
-    <rect x="3" y="3" width="18" height="19" rx="4" fill="url(#rail-jobs)"/>
-    <rect x="8" y="1" width="8" height="5" rx="2" fill="#b9eaff"/>
-    <g stroke="white" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <path d="m6.6 10 1.1 1.1 2-2.5m-3.1 7 1.1 1.1 2-2.5M13 10h4M13 15.6h4"/></g>`,
-  boards: menuGradient('boards', '#6cffd1', '#00b9a1', '#087f96') + `
-    <g fill="url(#rail-boards)">
-    <rect x="1" y="2.5" width="6.1" height="19.5" rx="1.9"/>
-    <rect x="8.95" y="2.5" width="6.1" height="12" rx="1.9"/>
-    <rect x="16.9" y="2.5" width="6.1" height="16.5" rx="1.9"/></g>
-    <path d="M3.3 6h1.5m6.45 0h1.5m6.5 0h1.5" stroke="#f4fffb" stroke-width="1.8" stroke-linecap="round"/>`,
-  insights: menuGradient('insights', '#e9a1ff', '#aa65ff', '#5d38c8') + `
-    <path d="M10.9 2.4A10 10 0 1 0 21.6 14H11Z" fill="url(#rail-insights)"/>
-    <path d="M13 1v10.8h10A11 11 0 0 0 13 1" fill="#efa0fc"/>
-    <path d="M11 14 5.2 20.7A10 10 0 0 0 21.6 14Z" fill="#7856ea"/>`,
-  agents: menuGradient('agents', '#94f7fe', '#23b2ff', '#3e56da') + `
-    <g fill="url(#rail-agents)">
-    <rect x="0" y="10" width="24" height="7" rx="2.3"/>
-    <rect x="2.3" y="5.8" width="19.4" height="15.3" rx="5.4"/></g>
-    <path d="M12 6V3" stroke="#85defb" stroke-width="2"/>
-    <circle cx="12" cy="2.5" r="2" fill="#bbfaff"/>
-    <rect x="5" y="9" width="14" height="8" rx="3.5" fill="#12396a"/>
-    <path d="M9 12v2m6-2v2" stroke="#9afffc" stroke-width="2" stroke-linecap="round"/>`,
-  health: menuGradient('health','#96f1ca','#31c6ad','#127fa5') + `
-    <path fill="url(#rail-health)" d="M12 22 3 13C-4 5 6-2 12 5 18-2 28 5 21 13Z"/>
-    <path fill="none" stroke="#103b4c" stroke-width="1.8" stroke-linejoin="round" d="M3 11h5l2-4 3 9 2-5h6"/>`,
-  runners: menuGradient('runners', '#99f3df', '#1ac6ae', '#087681') + `
-    <g fill="url(#rail-runners)"><rect x="1" y="2" width="22" height="9" rx="3"/>
-    <rect x="1" y="13" width="22" height="9" rx="3"/></g>
-    <path d="M5 6.5h5M5 17.5h5" stroke="#075060" stroke-width="2" stroke-linecap="round"/>
-    <g fill="#e1fff5"><circle cx="18" cy="6.5" r="1.5"/><circle cx="18" cy="17.5" r="1.5"/></g>`,
-  harnesses: menuGradient('harnesses', '#ffd6a5', '#ff8a5b', '#d9466f') + `
-    <path d="M7 2.5v5M17 2.5v5" stroke="#ffc9a8" stroke-width="2.4" stroke-linecap="round"/>
-    <path d="M3.5 7h17v4.5a8.5 8.5 0 0 1-17 0Z" fill="url(#rail-harnesses)"/>
-    <path d="M12 19.5V23" stroke="#ff9d7a" stroke-width="2.6" stroke-linecap="round"/>
-    <path d="M9 12.5h6" stroke="#5c1830" stroke-width="2" stroke-linecap="round"/>`,
-  skills: `
-    <g stroke-linejoin="round" stroke-width="1.2">
-    <path d="m2 17 10-5 10 5-10 5z" fill="#d74e40" stroke="#d74e40"/>
-    <path d="m2 12 10-5 10 5-10 5z" stroke="#ff883a" fill="#ff883a"/>
-    <path d="m2 7 10-5 10 5-10 5z" stroke="#ffbd58" fill="#ffcc72"/></g>
-    <path d="m12 4 1 2 3 1-3 1-1 2-1-2-3-1 3-1Z" fill="white"/>`,
-  memory: menuGradient('memory', '#ffb3da', '#ef5eaa', '#a72ec2') + `
-    <path d="M11.25 5a4 4 0 0 0-7.8 1.5 5 5 0 0 0-.8 8.5 4.7 4.7 0 0 0 8.6 4ZM12.75 5a4 4 0 0 1 7.8 1.5 5 5 0 0 1 .8 8.5 4.7 4.7 0 0 1-8.6 4Z" fill="url(#rail-memory)"/>
-    <path d="M4.6 6.3q0 3.5 3 3.5m-4 5.7q1-3 4-2m11.8-7.2q0 3.5-3 3.5m4 5.7q-1-3-4-2" stroke="#ffcfed" stroke-width="1.7" fill="none" stroke-linecap="round"/>`,
-  connections: `
-    <defs><linearGradient id="rail-connections" x2="0" y2="1"><stop stop-color="#65c6ff"/><stop offset="1" stop-color="#937bff"/></linearGradient></defs>
-    <g transform="rotate(42 12 12)" fill="none" stroke-width="3.2" stroke-linecap="round">
-    <path d="M7.5 10V6.6a4.5 4.5 0 1 1 9 0V10" stroke="#65c6ff"/>
-    <path d="M7.5 14v3.4a4.5 4.5 0 1 0 9 0V14" stroke="#937bff"/>
-    <path d="M12 8.8v6.4" stroke="url(#rail-connections)"/></g>`,
-  triggers: menuGradient('triggers', '#fff598', '#ffc02f', '#ff702b') + `
-    <path d="M12.5 1 3 12.5q-1.2 1.5.7 1.5h6.5L8 22q-.3 2 1.5.5L21 9q1-1.5-.8-1.5h-6L17 1z" fill="url(#rail-triggers)"/>
-    <path d="M3.3 13.5h11.3L8.3 22 10 14Z" fill="#ff9928"/>`,
-  guide: menuGradient('guide', '#9be8f9', '#419acb', '#5464ac') + `
-    <path d="M2 5q5-2 9 0v16q-4-2-9 0zM22 5q-5-2-9 0v16q4-2 9 0Z" fill="url(#rail-guide)"/>
-    <path d="M4 3q4-1.8 7 1v14q-3-2-7-1zM20 3q-4-1.8-7 1v14q3-2 7-1z" fill="#b4eafa"/>
-    <path d="M16 2h3v7l-1.5-1.5L16 9z" fill="#3896d3"/>`,
-  settings: menuGradient('settings', '#e3edf8', '#94a4bc', '#586881') + `
-    <g fill="url(#rail-settings)" fill-rule="evenodd">
-    <path d="M19.14 12.94a7.1 7.1 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54a7 7 0 0 0-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58a7.1 7.1 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32a.5.5 0 0 0 .59.22l2.39-.96a7 7 0 0 0 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96a.5.5 0 0 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></g>
-    <circle cx="12" cy="12" r="4.3" stroke="#717f9c" stroke-width="1.6" fill="none"/>`,
+  // The one filled tile: New job starts something, the others are places to go.
+  overview: `<rect x="1" y="1" width="22" height="22" rx="7" fill="#f4f6f9"/>
+    <path d="M12 6.5v11M6.5 12h11" stroke="#14171b" stroke-width="2.4" stroke-linecap="round"/>`,
+  inbox: `<path fill-rule="evenodd" d="M5 4h14l3 8v6q0 3-3 3H5q-3 0-3-3v-6ZM6.5 6 4.3 12H8a4 4 0 0 0 8 0h3.7L17.5 6Z"/>`,
+  jobs: '<g stroke="none" fill="currentColor"><rect x="8" y="1" width="8" height="4" rx="1.6"/><path fill-rule="evenodd" d="M6.5 3.5V4Q6.5 6.5 9 6.5H15Q17.5 6.5 17.5 4V3.5H18Q21.5 3.5 21.5 7V19Q21.5 22.5 18 22.5H6Q2.5 22.5 2.5 19V7Q2.5 3.5 6 3.5ZM5 11l2.6 2.6 4-4.1-1.4-1.4-2.6 2.7-1.2-1.2Zm0 6 2.6 2.6 4-4.1-1.4-1.4-2.6 2.7-1.2-1.2ZM13 10h5v2h-5ZM13 16h5v2h-5Z"/></g>',
+  boards: ICON.board,
+  insights: '<path d="M10.9 2.4A10 10 0 1 0 21.6 14H11Z"/><path d="M13 1v10.8h10A11 11 0 0 0 13 1"/>',
+  agents: silhouette('agents', `<rect x="0" y="10" width="24" height="7" rx="2.3"/><rect x="2.3" y="5.8" width="19.4" height="15.3" rx="5.4"/>
+    <path d="M11 3h2v4h-2z"/><circle cx="12" cy="2.5" r="2"/>`, '<path stroke-width="2.6" d="M8.6 12v2.6m6.8-2.6v2.6"/>'),
+  health: silhouette('health', '<path d="M12 22 3 13C-4 5 6-2 12 5 18-2 28 5 21 13Z"/>', '<path d="M1 11h7l2-4 3 9 2-5h8"/>'),
+  runners: silhouette('runners', '<rect x="1" y="2" width="22" height="9" rx="3"/><rect x="1" y="13" width="22" height="9" rx="3"/>',
+    '<path d="M5.5 6.5h5m-5 11h5M18 6.5h.01M18 17.5h.01"/>'),
+  harnesses: '<path d="M5.8 2.6a1.2 1.2 0 0 1 2.4 0V6h7.6V2.6a1.2 1.2 0 0 1 2.4 0V6h2.3v5.5a8.5 8.5 0 0 1-7.2 8.4v2.8a1.3 1.3 0 0 1-2.6 0v-2.8a8.5 8.5 0 0 1-7.2-8.4V6h2.3Z"/>',
+  skills: '<path d="m12 1.6 10.4 5.2L12 12 1.6 6.8Z"/><path d="m4.4 10.4 7.6 3.8 7.6-3.8 2.8 1.4L12 17 1.6 11.8Z"/><path d="m4.4 15.4 7.6 3.8 7.6-3.8 2.8 1.4L12 22 1.6 16.8Z"/>',
+  memory: silhouette('memory', '<path d="M11.25 5a4 4 0 0 0-7.8 1.5 5 5 0 0 0-.8 8.5 4.7 4.7 0 0 0 8.6 4ZM12.75 5a4 4 0 0 1 7.8 1.5 5 5 0 0 1 .8 8.5 4.7 4.7 0 0 1-8.6 4Z"/>',
+    '<path stroke-width="1.6" d="M4.6 6.3q0 3.5 3 3.5m-4 5.7q1-3 4-2m11.8-7.2q0 3.5-3 3.5m4 5.7q-1-3-4-2"/>'),
+  connections: `<g transform="rotate(42 12 12)" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+    <path d="M7.5 10V6.6a4.5 4.5 0 1 1 9 0V10M7.5 14v3.4a4.5 4.5 0 1 0 9 0V14M12 8.8v6.4"/></g>`,
+  triggers: '<path d="M12.5 1 3 12.5q-1.2 1.5.7 1.5h6.5L8 22q-.3 2 1.5.5L21 9q1-1.5-.8-1.5h-6L17 1z"/>',
+  guide: '<path d="M2 4.6q5-2 9.2.4v16q-4.200-2.400-9.200-.4zM22 4.600q-5-2-9.200.4v16q4.200-2.400 9.200-.4z"/>',
+  settings: '<path d="M19.14 12.94a7.1 7.1 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54a7 7 0 0 0-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58a7.1 7.1 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32a.5.5 0 0 0 .59.22l2.39-.96a7 7 0 0 0 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96a.5.5 0 0 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/>',
   widen: '<path d="M5.6 5.4 12.2 12l-6.6 6.6-1.6-1.6 5-5-5-5z"/><path d="M12.6 5.4 19.2 12l-6.6 6.6-1.6-1.6 5-5-5-5z"/>',
 }
 const menuIcon = name => '<svg viewBox="0 0 24 24" aria-hidden="true">' + MENU_ICON[name] + '</svg>'

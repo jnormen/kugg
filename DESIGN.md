@@ -56,7 +56,7 @@ selection, scroll position and unsaved work are preserved.
 
 ## Colors
 
-[theme.css](src/Kugg.Dashboard/Infrastructure/Web/theme.css) defines the dark palette for the dashboard and handbook. Use `--bg` for the workspace, `--panel` for persistent controls, `--card` for work and `--sunken` for inset content. Use `--text` and `--muted` for reading. Use `--raised` for grouped lists. Pair status colors with words and icons. Needs you and every warning share one amber, `--warn`. Work in progress is `--busy` blue. A color that a board sets in its YAML belongs to the board, so keep it. Test text on actual tinted surfaces on desktop and mobile. Aim for at least 4.5 to 1 contrast for ordinary text.
+[theme.css](src/Kugg.Dashboard/Infrastructure/Web/theme.css) defines the dark palette for the dashboard and handbook. Use `--bg` for the workspace, `--panel` for persistent controls, `--card` for work and `--sunken` for inset content. Use `--text` and `--muted` for reading. Use `--raised` for grouped lists. Work cards on Boards and Jobs use the darker `--card-ground`, so that the frame carries the colour and not the surface. Pair status colors with words and icons. Colour says that something works, waits or failed. Never use it to decorate navigation. Needs you and every warning share one amber, `--warn`. Work in progress is `--busy` blue. A color that a board sets in its YAML belongs to the board, so keep it. Test text on actual tinted surfaces on desktop and mobile. Aim for at least 4.5 to 1 contrast for ordinary text.
 
 ## Typography
 
@@ -64,7 +64,7 @@ Follow [dashboard.css](src/Kugg.Dashboard/Infrastructure/Web/dashboard.css). Use
 
 ## Layout
 
-- Use the two-tone icons only for destinations in the main menu. Mark the current page with a tinted row and a stronger label. Keep the focus outline for keyboard navigation. Keep the expand button, shortcuts and other controls monochrome.
+- Give every destination in the main menu one silhouette in the colour of its label, with the label beside it when the menu is open. The harness logos and the Kugg mark are the only pictures with colours of their own. **New job** is the exception: a framed button above the first divider with a white tile, because it starts something and the others are places to go. The whole menu fits a 700 px high window. Mark the current page with a tinted row and a stronger label. Keep the focus outline for keyboard navigation. Keep the expand button, shortcuts and other controls monochrome.
 - At desktop widths, show navigation labels when space permits and honor the saved preference. Never cover controls after resizing.
 - Keep the selected object visible when a long inspector scrolls. A narrow editor uses a board selector above the work area.
 - On phones, give long job titles and questions up to two lines. Keep the primary action and one time visible. Keep selected filters discoverable when secondary options are collapsed.
@@ -75,9 +75,13 @@ Follow [dashboard.css](src/Kugg.Dashboard/Infrastructure/Web/dashboard.css). Use
 - Share action SVGs from [dashboard-icons.js](src/Kugg.Dashboard/Infrastructure/Web/dashboard-icons.js) across the dashboard and guide. Use the control’s text color, including for destructive actions. Keep gradients out of button icons. Use a right arrow for forward navigation and a diagonal arrow for links that open a new tab.
 - Every ordinary button is `.btn` with an icon and a label. Shape, border and size are always the same. Only colour and icon differ: `primary` does what the person came for, `danger` deletes or stops, and no tone means everything else. A page has one solid blue button, `--solid`, for its main action. The same action in a row, on a card or in a dialog stays tonal. Tabs, filters and icon-only controls keep their own form.
 - End a dialog with **Cancel** and then the action, side by side to the right. The action names what happens (**Delete column**), never Yes or OK. Use `confirmAction` with `run`: the dialog stays open, locks both buttons and shows a spinner or the error. Lock any other button with `once`.
+- **Delete** and **Remove** are always visible but quiet on a card with other actions: no frame or red until the pointer or focus is on them. The confirmation carries the red button.
+- Show agents, machines and harnesses as `.unit` cards: a picture that says what it is, its name, its state as a pill, its facts and then its actions. Put counts above them as plain text, never in boxes that look like the cards. Use `harnessLogo` wherever a harness is named.
+- In a job conversation only the question that waits is amber. Its answer button is the solid blue one.
+- Edit a text file with fields for what has a meaning of its own, the text beside a preview, and the whole file one click away. Changing a field rewrites only its own lines.
 - When something cannot be deleted, say why, list what points at it and offer a button to each place.
 - Show a job being worked on with `workStrip`: a turning ring, **Working** and the time agents have worked, without the waiting. Use it wherever a job in progress appears. The ring stands still in amber when the agent is silent. Draw clocks empty and let `tick` fill them, so a moving clock never redraws the page.
-- Motion means that something happens now or waits for the person: the ring, the line across a working card and the breathing amber frame of a card that needs an answer. Nothing else moves by itself.
+- Motion means that something happens now or waits for the person: the ring, the line across a working card, and the breathing frame of a card or job row, amber when it needs an answer and blue when an agent works. Finished jobs have no frame and stand still. Nothing else moves by itself.
 - Use the existing button, icon, confirmation, help and status patterns. Reuse the same action handlers from Jobs and Boards.
 - Opening a job on the board focuses the card. Opening a conversation from Jobs should restore focus in the filtered list on return.
 - Keep deletion or disconnection in the resource's management view. Explain the effect, support cancellation and preserve external resources. See [AGENTS.md](AGENTS.md).

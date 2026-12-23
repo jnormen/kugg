@@ -27,6 +27,33 @@ public sealed class JobsTests(BrowserFixture browser)
 
     private static Task<int> CountAsync(ILocator chip) => chip.Locator(".count").EvaluateAsync<int>("el => Number(el.textContent)");
 
+    [Theory]
+    [InlineData(ReducedMotion.NoPreference, "job-pulse")]
+    [InlineData(ReducedMotion.Reduce, "none")]
+    public async Task OnlyJobsThatWorkOrWaitHaveAPulsingFrame(ReducedMotion motion, string animation)
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync(1440);
+        var page = await context.NewPageAsync();
+        await page.EmulateMediaAsync(new() { ReducedMotion = motion });
+
+        // Act
+        await page.GotoAsync("/demo#view-jobs");
+        await Expect(page.Locator(".is-needs .job-row:not(.sk-row)").First).ToBeVisibleAsync();
+
+        // Assert
+        Task<string[]> Frames(string rows) => page.Locator(rows).EvaluateAllAsync<string[]>(
+            "rows => rows.map(row => getComputedStyle(row, '::after')).map(s => s.content === 'none' ? 'still' : s.animationName)");
+        var needs = await Frames(".is-needs .job-row");
+        var running = await Frames(".is-running .job-row");
+        var finished = await Frames(".job-group:not(.is-needs, .is-running) .job-row");
+        Assert.NotEmpty(needs);
+        Assert.NotEmpty(running);
+        Assert.NotEmpty(finished);
+        Assert.All(needs.Concat(running), frame => Assert.Equal(animation, frame));
+        Assert.All(finished, frame => Assert.Equal("still", frame));
+    }
+
     [Theory, ClassData<DashboardConfigurations>]
     public async Task CardTitleShowsTheOriginalTriggerAfterTakeover(int width, bool dark)
     {

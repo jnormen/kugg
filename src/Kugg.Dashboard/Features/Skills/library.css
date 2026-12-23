@@ -7,7 +7,7 @@
 .library-open #monitor-controls .repo-select {min-width:0;max-width:100%;font-size:.75rem;color:var(--muted)}
 #lib-board {min-width:0;max-width:260px}
 .library-open #monitor-body {flex:1;min-height:0}
-.lib {height:100%;min-height:330px;display:grid;grid-template-columns:clamp(246px,25%,342px) minmax(0,1fr);
+.lib {height:100%;min-height:330px;display:grid;grid-template-columns:clamp(270px,27%,360px) minmax(0,1fr);
   border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel);box-shadow:var(--shadow)}
 .lib-browser {min-height:0;display:flex;flex-direction:column;background:color-mix(in srgb,var(--panel) 62%,var(--bg));border-right:1px solid var(--line)}
 .lib-browser[inert] {opacity:.65}
@@ -15,20 +15,34 @@
 .lib-search {display:flex;align-items:center;gap:8px;color:var(--muted);background:var(--card);border:1px solid var(--line-strong);border-radius:8px;padding:0 10px}
 .lib-search:focus-within {border-color:var(--accent)}
 .lib-search input {width:100%;height:34px;background:none;border:0;outline:none;padding:0;color:var(--text);font:inherit}
-.lib :is(select,.lib-dest input,textarea) {font:inherit;color:var(--text);background:var(--sunken);border:1px solid var(--line-strong);border-radius:7px;min-width:0;max-width:100%;padding:7px 9px}
+.lib :where(select,textarea,.lib-editor input:not([type=radio])) {font:inherit;color:var(--text);background:var(--sunken);border:1px solid var(--line-strong);border-radius:7px;min-width:0;max-width:100%;padding:7px 9px}
 .lib select {font-size:.8125rem;cursor:pointer}
 .lib-list {position:relative;overflow:auto;padding:8px;scrollbar-width:thin}
 .lib-list p {padding:0 10px}
 .lib-folder {display:flex;align-items:center;gap:7px;padding:16px 11px 6px;color:var(--muted);font-size:.75rem;font-weight:600;overflow-wrap:anywhere}
 .lib-folder:first-child {padding-top:6px}
 .lib-folder .i {width:15px;height:15px}
+.lib-folder small {margin-left:auto;font-weight:500}
 .lib-item {display:grid;gap:3px;width:100%;font:inherit;color:var(--text);background:none;border:0;border-radius:7px;text-align:left;
   cursor:pointer;line-height:1.4;padding:9px 12px;overflow-wrap:anywhere;scroll-margin-block:8px}
 .lib-item:hover {background:var(--sunken)}
 .lib-item[aria-current=true],.lib .skill-files [aria-pressed=true] {color:var(--accent);background:var(--accent-soft);font-weight:600}
 .lib-item small,.lib-use small {font-size:.75rem;color:var(--muted)}
-.lib-item[data-skill-id] {grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
-.lib-item[data-skill-id] small {font-size:.6875rem;font-weight:400}
+.lib-item[aria-current=true] small {color:inherit}
+.lib-item[data-skill-id] {grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:11px;padding:7px 9px;color:var(--text)}
+.lib-glyph {display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--card);color:var(--muted)}
+.lib-glyph .i {width:17px;height:17px}
+.lib-item[aria-current=true] .lib-glyph {background:var(--solid);color:#fff}
+.lib-name {display:grid;min-width:0;font-size:.875rem}
+.lib-name b {font-weight:560}
+.lib-name span {display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);font-size:.75rem;font-weight:400}
+.lib-tags {display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.lib-tags small {padding:2px 7px;border-radius:6px;background:var(--card);font-size:.6875rem;font-weight:550;white-space:nowrap}
+.lib-scopes {display:flex;gap:2px;padding:3px;border-radius:9px;background:var(--bg)}
+.lib-scopes button {flex:1;padding:6px 8px;border:0;border-radius:7px;background:none;color:var(--muted);font-family:inherit;font-size:.75rem;font-weight:550;line-height:1.3;white-space:nowrap;cursor:pointer}
+.lib-scopes button:hover {color:var(--text)}
+.lib-scopes [aria-pressed=true] {background:var(--card);color:var(--text)}
+.lib-back {display:none;align-items:center;gap:8px;margin:0 0 12px;padding:6px 0;border:0;background:none;color:var(--accent);font:inherit;font-weight:550;cursor:pointer}
 .lib-detail {min-width:0;overflow:auto;overflow-wrap:anywhere;padding:clamp(18px,2.3vw,34px);scrollbar-width:thin}
 .lib-detail :is(.btn,a),.library-open #monitor-controls a {text-decoration:none}
 .lib-title,.lib-actions,.lib-meta,.lib-tabs,.skill-files {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -48,9 +62,13 @@
 .lib-target {display:grid;gap:6px;min-width:0;font-size:.8125rem;overflow-wrap:anywhere}
 .lib-impact {font-size:.8125rem;color:var(--muted);line-height:1.5;margin-top:5px}
 .lib-impact strong {display:block;color:var(--text);font-weight:500}
+.lib-head .lib-title {align-items:flex-start;gap:16px}
+.lib-head .lib-title>div {flex:1 1 220px;min-width:0}
+.lib-title .unit-av {width:52px;height:52px}
 #monitor-body .lib-title h2 {margin:0;flex:1 1 200px;min-width:0;font-size:clamp(1.25rem,2vw,1.625rem);letter-spacing:-.03em;line-height:1.2}
-.lib-head p {max-width:68ch;color:var(--muted);line-height:1.55;margin:9px 0}
-.lib-tabs {border-bottom:1px solid var(--line);margin-top:16px;gap:20px}
+.lib-head p {max-width:66ch;color:var(--muted);line-height:1.5;margin:7px 0 0}
+.lib-tabs {border-bottom:1px solid var(--line);margin-top:20px;gap:22px}
+.lib-tabs small {color:var(--muted);font-size:.75rem}
 .lib-tabs button {font:inherit;font-weight:500;cursor:pointer;color:var(--muted);border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;padding:11px 0}
 .lib-tabs button[aria-pressed=true] {color:var(--text);border-color:var(--accent)}
 .lib-tabs button:hover {color:var(--accent)}
@@ -58,7 +76,33 @@
 .lib-content dl>div {display:grid;gap:10px;grid-template-columns:92px minmax(0,1fr)}
 .lib-content dt {color:var(--muted)}
 .lib-content dd {margin:0}
-.lib-content .md {max-width:54ch;text-wrap:pretty;border-top:1px solid var(--line);padding-top:20px;margin-top:18px}
+.lib-content .md {max-width:68ch;margin-top:22px;font-size:.9375rem;line-height:1.7;text-wrap:pretty}
+.lib-content:has(.lib-side) {display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:30px}
+.lib-doc {min-width:0}
+.lib-side {display:flex;flex-direction:column;gap:22px;min-width:0;padding:22px 0 0 22px;border-left:1px solid var(--line);font-size:.8125rem;line-height:1.5}
+.lib-side :is(h3,p) {margin:0}
+.lib-side h3,.lib-content .lib-side dt {margin:0 0 7px;color:var(--muted);font-size:.75rem;font-weight:600}
+.lib-side section {min-width:0}
+.lib-side .mut {color:var(--muted)} .lib-side .stop {color:var(--stop)}
+.lib-content .lib-side dl {margin:0;gap:22px} .lib-content .lib-side dl>div {display:block}
+.lib-side dd code {display:inline-block;margin:0 5px 5px 0;padding:3px 8px;border-radius:6px;background:var(--card);font:.75rem var(--mono)}
+.lib-side .lib-meta {display:block;margin:0;font-size:.8125rem;color:var(--text)}
+.lib-side .lib-meta b {font-weight:600}
+.lib-side .lib-meta label {display:grid;gap:5px;color:var(--muted)}
+.lib-side .lib-meta select {margin:0;width:100%;font-size:.8125rem}
+.lib-side .lib-path,.lib-side .skill-path {margin:8px 0}
+.lib-side .skill-path summary {font-size:.75rem}
+.lib-side .lib-delete {align-self:flex-start;margin-left:-12px}
+.lib-ref {display:flex;align-items:center;gap:8px;margin-bottom:6px;padding:9px 11px;border:1px solid var(--line-raised);border-radius:9px;background:var(--raised);color:var(--text);line-height:1.35}
+.lib-ref:hover {border-color:var(--line-strong);background:var(--sunken)}
+.lib-ref span {flex:1;min-width:0}
+.lib-ref small {display:block;color:var(--muted);font-size:.75rem}
+.lib-ref .i {width:16px;height:16px;color:var(--muted)}
+.lib-var {padding:2px 5px;border:0;border-radius:5px;background:color-mix(in srgb,var(--busy) 17%,transparent);color:#bcd0ff;font:.8125em var(--mono)}
+@media(max-width:1180px) {
+  .lib-content:has(.lib-side) {grid-template-columns:minmax(0,1fr);gap:0}
+  .lib-side {padding:22px 0 0;margin-top:22px;border-left:0;border-top:1px solid var(--line)}
+}
 .lib-content .md>:first-child {margin-top:0}
 .lib-actions {margin:18px 0 12px}
 .lib-actions .lib-delete {margin-left:auto}
@@ -76,9 +120,62 @@ footer.lib-actions {justify-content:flex-end}
 .lib-editor p {margin:0}
 .lib-editor label {display:grid;gap:6px;font-size:.8125rem;color:var(--muted);min-width:0}
 .lib-editor label[hidden],.lib-editor [role=alert]:empty {display:none}
-.lib-dest {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
 .lib-editor .lib-body {flex:auto;grid-template-rows:auto 1fr}
-.lib-editor textarea {width:100%;padding:14px;resize:vertical;font:.8125rem/1.6 var(--mono)}
+.lib-decision textarea {width:100%;padding:14px;resize:vertical;font:.8125rem/1.6 var(--mono)}
+/* Editing a skill takes the whole width: where it goes and what it is, the text, and how it reads. */
+.lib.editing {grid-template-columns:minmax(0,1fr)}
+.lib.editing .lib-browser {display:none}
+.lib.editing .lib-detail {display:flex;flex-direction:column;padding:0;overflow:hidden}
+.lib-editor:not(.lib-decision) {flex:1;min-height:0;gap:0}
+.lib-editor>header {position:static;display:flex;align-items:center;gap:14px;margin:0;padding:16px 24px;border:0;border-bottom:1px solid var(--line);background:none}
+.lib-editor>header .unit-av {width:38px;height:38px;border-radius:10px} .lib-editor>header .unit-av>.i {width:20px;height:20px}
+.lib-editor>header>div:nth-child(2) {flex:1;min-width:0}
+#monitor-body .lib-editor>header h2 {margin:0;font-size:1.1875rem;letter-spacing:-.02em;line-height:1.3}
+.lib-editor>header .lib-scopes {width:170px}
+.lib-work {flex:1;min-height:0;display:grid;grid-template-columns:310px minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.lib-rail {display:flex;flex-direction:column;gap:15px;min-width:0;padding:18px 20px;overflow:auto;scrollbar-width:thin;border-right:1px solid var(--line)}
+.lib-rail fieldset {display:grid;gap:15px;min-width:0;margin:0;padding:0;border:0}
+.lib-rail fieldset[hidden] {display:none}
+.lib-rail legend:not(.sr),.lib-field>:first-child {padding:0;margin-bottom:6px;color:var(--muted);font-size:.8125rem}
+.lib-rail .lib-save {gap:7px}
+.lib-save label {display:grid;grid-template-columns:16px minmax(0,1fr);gap:3px 10px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:11px;font-size:.75rem;line-height:1.45;cursor:pointer}
+.lib-save label:hover {background:var(--sunken)}
+.lib-save label:has(:checked) {border-color:var(--busy);background:color-mix(in srgb,var(--busy) 11%,var(--sunken))}
+.lib-save label:has(:focus-visible) {outline:2px solid var(--accent);outline-offset:2px}
+.lib-save input {width:16px;height:16px;margin:1px 0 0;accent-color:var(--solid)}
+.lib-save b {color:var(--text);font-size:.8125rem;font-weight:600;overflow-wrap:anywhere} .lib-save span {grid-column:2}
+.lib-rail .lib-target:empty {display:none} .lib-rail .lib-impact {margin:0} .lib-rail .lib-impact:not(:has(strong)) {display:none}
+.lib-rail textarea {resize:vertical;line-height:1.5}
+.lib-field {display:grid;min-width:0}
+.lib-tools {display:flex;flex-wrap:wrap;gap:6px;padding:6px;border:1px solid var(--line-strong);border-radius:8px;background:var(--sunken)}
+.lib-tools:focus-within {border-color:var(--accent)}
+.lib-tools>span {display:contents}
+.lib-tools button {display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:4px 8px;border:0;border-radius:6px;background:var(--card);color:var(--text);font:.75rem var(--mono);overflow-wrap:anywhere;cursor:pointer}
+.lib-tools button:hover {color:var(--stop)} .lib-tools .i {width:12px;height:12px}
+.lib .lib-editor .lib-tools input {flex:1 1 90px;padding:3px 4px;border:0;outline:none;background:none}
+.lib-pane {display:flex;flex-direction:column;min-width:0;min-height:0}
+.lib-pane+.lib-pane {border-left:1px solid var(--line)}
+.lib-pane-head {display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-height:44px;padding:8px 16px;border-bottom:1px solid var(--line);color:var(--muted);font-size:.75rem}
+.lib-pane-head :is(label,b) {margin-right:auto;color:var(--text);font-size:.8125rem;font-weight:600}
+.lib-pane-head button {cursor:pointer} .lib-pane-head button:hover {background:color-mix(in srgb,var(--busy) 30%,transparent)}
+.lib-code-edit {position:relative;flex:1;min-height:0;display:grid;grid-template-rows:minmax(100%,auto);overflow:auto;background:var(--bg);scrollbar-width:thin}
+.lib-code-edit:focus-within {box-shadow:inset 0 0 0 1px var(--accent)}
+.lib-lines,.lib .lib-code-edit textarea {grid-area:1/1;margin:0;font:.8125rem/1.75 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;tab-size:4}
+.lib-lines {padding:14px 0;counter-reset:line;color:transparent;pointer-events:none}
+.lib-lines>div {position:relative;padding:0 16px 0 54px;counter-increment:line}
+.lib-lines>div::before {content:counter(line);position:absolute;left:0;width:42px;text-align:right;color:var(--faint);opacity:.75}
+.lib-lines .lib-var {padding:0;border-radius:3px;color:transparent;font:inherit}
+.lib .lib-code-edit textarea {width:100%;height:100%;min-height:100%;padding:14px 16px 14px 54px;border:0;border-radius:0;outline:none;resize:none;overflow:hidden;background:none;color:var(--text)}
+.lib-preview .md {flex:1;padding:18px 20px;overflow:auto;font-size:.9rem;line-height:1.65;scrollbar-width:thin}
+.lib-preview .md>:first-child {margin-top:0}
+.lib-editor>[role=alert]:not(:empty) {padding:10px 24px;border-top:1px solid var(--line)}
+.lib-editor>footer:not(.lib-actions) {display:flex;align-items:center;gap:10px;padding:13px 24px;border-top:1px solid var(--line);background:var(--raised)}
+.lib-state {margin-right:auto;color:var(--muted);font-size:.8125rem}
+.lib-state:not(:empty)::before {content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:var(--warn)}
+@media(max-width:1180px) {
+  .lib-work {grid-template-columns:290px minmax(0,1fr)}
+  .lib-preview {display:none}
+}
 .lib-editor .lib-actions {margin:0}
 @media (max-width:760px) {
   .library-open #monitor-page {display:block;padding:14px}
@@ -86,14 +183,25 @@ footer.lib-actions {justify-content:flex-end}
   .library-open #monitor-controls .repo-select {flex-basis:100%}
   #lib-board {flex:1}
   .lib {height:auto;display:block}
-  .lib-browser {border-right:none;border-bottom:1px solid var(--line)}
-  .lib-browser[inert] {display:none}
+  .lib-browser {border-right:none}
+  .lib.reading .lib-browser,.lib:not(.reading,.alone) .lib-detail {display:none}
+  .lib-back {display:flex}
+  .lib-tabs {gap:12px;justify-content:space-between} .lib-tabs small {display:none}
+  .lib-item[data-skill-id] {min-height:50px}
+  .lib.editing .lib-detail {display:block;overflow:visible}
+  .lib-editor>header {flex-wrap:wrap;padding:14px 16px}
+  .lib-editor>header .lib-scopes {width:100%}
+  .lib-work {display:block}
+  .lib-rail {padding:16px;border-right:0;border-bottom:1px solid var(--line)}
+  .lib-code-edit {min-height:300px}
+  .lib-editor>footer:not(.lib-actions) {flex-wrap:wrap;padding:12px 16px}
+  .lib-editor>footer .btn {flex:1} .lib-state:not(:empty) {flex-basis:100%}
   .lib-find {padding:10px}
-  .lib-list {max-height:23dvh}
   .lib-detail {padding:14px}
-  .lib-tabs {gap:14px;font-size:.8125rem}
+  .lib-tabs {font-size:.8125rem}
   .lib-content dl>div {grid-template-columns:66px minmax(0,1fr)}
-  .lib :is(.lib-search input,.lib-dest input,textarea) {font-size:1rem}
+  .lib :is(.lib-search input,.lib-editor input:not([type=radio]),textarea) {font-size:1rem}
+  .lib-lines,.lib .lib-code-edit textarea {font-size:1rem}
   .lib-actions .lib-delete {margin-left:0}
 }
 
@@ -116,6 +224,5 @@ footer.lib-actions {justify-content:flex-end}
 .lib-finding {padding-top:12px}
 .lib-issues strong {font-weight:600}
 @media (max-width:760px) {
-  .lib-tabs {gap:6px 12px}
   .lib-check h3 {flex-basis:100%}
 }

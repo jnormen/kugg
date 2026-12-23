@@ -40,7 +40,7 @@ public sealed class StartupTests(BrowserFixture browser)
     }
 
     [Theory, ClassData<DashboardConfigurations>]
-    public async Task NavigationKeepsColouredIconsAndNamedLinksWhenCollapsed(int width, bool dark)
+    public async Task NavigationKeepsNamedLinksAndIconsInTheColourOfTheirLabelWhenCollapsed(int width, bool dark)
     {
         await using var context = await browser.NewContextAsync(width, dark);
         var page = await context.NewPageAsync();
@@ -57,11 +57,13 @@ public sealed class StartupTests(BrowserFixture browser)
                 rail => [...rail.querySelectorAll('a')].every(link => {
                   const svg = link.querySelector('svg[aria-hidden=true]')
                   if (!svg || link.getAttribute('aria-label') !== link.querySelector('.rail-name').textContent) return false
-                  const paints = new Set([...svg.querySelectorAll('path,rect,circle')].flatMap(shape => {
+                  const shapes = [...svg.querySelectorAll('path,rect,circle')].filter(shape => !shape.closest('mask'))
+                  const paints = new Set(shapes.flatMap(shape => {
                     const {fill, stroke} = getComputedStyle(shape)
                     return [fill, stroke].filter(paint => paint !== 'none')
                   }))
-                  return svg.getBBox().width > 0 && paints.size >= 2
+                  if (link.classList.contains('rail-new')) return paints.size > 1
+                  return svg.getBBox().width > 0 && paints.size === 1 && paints.has(getComputedStyle(link).color)
                 })
                 """));
             Assert.True(await current.EvaluateAsync<bool>("""
@@ -69,6 +71,28 @@ public sealed class StartupTests(BrowserFixture browser)
                   && getComputedStyle(link, '::before').content === 'none'
                 """));
         }
+    }
+
+    [Theory]
+    [InlineData(1440, 700)]
+    [InlineData(390, 844)]
+    public async Task MenuStartsWithNewJobAndShowsEveryDestinationWithoutScrolling(int width, int height)
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        await page.SetViewportSizeAsync(width, height);
+
+        // Act
+        await page.GotoAsync("/demo#view-overview");
+
+        // Assert
+        var sut = page.Locator("#factory-rail");
+        await Expect(sut.Locator("a").First).ToHaveAccessibleNameAsync("New job");
+        await Expect(sut.Locator(".rail-new + .rail-divider")).ToHaveCountAsync(1);
+        await Expect(sut.Locator("#rail-slide")).ToBeInViewportAsync(new() { Ratio = 1 });
+        Assert.True(await sut.EvaluateAsync<bool>("el => el.scrollHeight <= el.clientHeight"));
+        await Expect(page.Locator(".composer-greeting img")).ToBeVisibleAsync();
     }
 
     [Theory, ClassData<DashboardConfigurations>]

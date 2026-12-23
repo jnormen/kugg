@@ -3,7 +3,7 @@
 // The agent CLIs this server works with, the same in every workspace: where each runs, how its latest
 // run went and how to sign in. The shared catalog supplies model choices to New job and the editor.
 const FactoryHarnesses = (() => {
-  const MARK = {claude:'Cl', codex:'Cx', copilot:'Co'}
+  const VENDOR = {claude:'Anthropic', codex:'OpenAI', copilot:'GitHub'}
   const DEMO = {harnesses:[
     {id:'claude', label:'Claude Code', added:true, login:'claude auth login', models:['automatic','claude-fable-5-2','claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5']},
     {id:'codex', label:'Codex', added:true, login:'codex login', models:['automatic','gpt-6.3-astra','gpt-6.2-astra','gpt-6.2-sol','gpt-6.1-sol'],
@@ -42,36 +42,41 @@ const FactoryHarnesses = (() => {
   const runs = id => allJobs().flatMap(e => e.job.steps || []).filter(s => s.tool === id)
     .sort((a, b) => Date.parse(b.started || 0) - Date.parse(a.started || 0))
 
+  // Whether a job can start on this harness now, where it runs, and what to do when it cannot.
   function health(h) {
-    const latest = runs(h.id)[0]
-    const online = (status?.runners || []).filter(r => r.online && r.clis.includes(h.id)), machines = online.map(r => r.name)
-    if (latest?.connectionFailed) return ['stop', 'Latest run could not connect · ' + ago(latest.started) + ' ago']
-    if (latest?.modelRejected) return ['warn', 'Latest run could not use ' + (latest.requestedModel || 'the requested model')]
-    if (!status) return ['idle', failure || 'Checking runners…']
-    if (!machines.length) return ['warn', 'Not installed on any online runner']
+    const latest = runs(h.id)[0], none = '<span class="mut">No runs yet</span>'
+    const last = latest?.connectionFailed ? ['stop', 'Could not connect · ' + ago(latest.started) + ' ago']
+      : latest?.modelRejected ? ['warn', 'Could not use ' + (latest.requestedModel || 'the requested model') + ' · ' + ago(latest.started) + ' ago']
+      : latest ? ['', ago(latest.started) + ' ago'] : null
+    const lastRun = last ? '<span class="' + last[0] + '">' + esc(last[1]) + '</span>' : none
+    if (!status) return {tone:'', state:failure ? 'Unknown' : 'Checking…', on:esc(failure || 'Checking runners…'), lastRun}
+    const online = (status.runners || []).filter(r => r.online && r.clis.includes(h.id))
+    if (!online.length) return {tone:'warn', state:'Not installed', on:'No online runner has it', lastRun}
     const out = online.filter(r => r.signedIn?.[h.id] === false).map(r => r.name)
-    const ready = machines.filter(name => !out.includes(name))
-    const signIn = 'Not signed in on ' + out.join(', ') + ' · run ' + h.login + ' there'
-    if (!ready.length) return ['stop', signIn]
-    return out.length ? ['warn', 'Ready on ' + ready.join(', ') + ' · ' + signIn] : ['ok', 'Ready on ' + ready.join(', ')]
+    const fix = out.length ? 'Run <code>' + esc(h.login) + '</code> on ' + esc(out.join(', ')) : ''
+    const on = esc(online.map(r => r.name).join(', '))
+    if (out.length === online.length) return {tone:'stop', state:'Not signed in', on, lastRun, fix}
+    if (latest?.connectionFailed) return {tone:'stop', state:'Could not connect', on, lastRun, fix}
+    return {tone:'ok', state:'Ready', on, lastRun, fix}
   }
 
   function card(h) {
-    const [tone, text] = health(h)
-    return '<article class="hn-card" data-harness="' + esc(h.id) + '" aria-labelledby="hn-' + esc(h.id) + '">' +
-      '<header><span class="hn-mark" aria-hidden="true">' + esc(MARK[h.id] || h.id.slice(0, 2)) + '</span>' +
-      '<div><h2 id="hn-' + esc(h.id) + '">' + esc(h.label) + '</h2><p class="hn-status"><span class="health-dot ' + tone + '" aria-hidden="true"></span>' + esc(text) + '</p></div></header>' +
-      '<dl><dt>Sign-in</dt><dd>The CLI’s own login on each runner</dd>' +
-      (h.usedBy?.length ? '<dt>Pinned on</dt><dd>' + steps(h.usedBy.length) + '</dd>' : '') + '</dl>' +
-      '<footer><button type="button" class="btn danger hn-remove" data-hn-remove>' + buttonLabel('trash', 'Remove') + '</button></footer></article>'
+    const {tone, state, on, lastRun, fix} = health(h), id = esc(h.id)
+    return '<article class="unit hn-card' + (tone === 'stop' ? ' bad' : '') + '" data-harness="' + id + '" aria-labelledby="hn-' + id + '">' +
+      '<div class="unit-top"><span class="unit-av">' + harnessLogo(h.id) + '</span><div><h2 id="hn-' + id + '">' + esc(h.label) + '</h2>' +
+      (VENDOR[h.id] ? '<p>' + VENDOR[h.id] + '</p>' : '') + '</div>' + statePill(tone, state) + '</div>' +
+      '<dl class="unit-facts">' + unitFact(actionIcon('laptop'), 'Runs on', on) + unitFact(actionIcon('retry'), 'Latest run', lastRun) +
+      (fix ? unitFact(actionIcon('advice'), 'Sign in', fix) : '') +
+      (h.usedBy?.length ? unitFact(icon('board'), 'Pinned on', steps(h.usedBy.length)) : '') + '</dl>' +
+      '<div class="unit-foot"><button type="button" class="btn danger quiet" data-hn-remove>' + buttonLabel('trash', 'Remove') + '</button></div></article>'
   }
 
   function page() {
     const added = settings.harnesses.filter(h => h.added), available = settings.harnesses.filter(h => !h.added)
-    return (added.length ? '<div class="hn-grid">' + added.map(card).join('') + '</div>'
+    return (added.length ? '<div class="unit-grid hn-grid">' + added.map(card).join('') + '</div><p class="hn-caption">Each harness uses its own login on the machine where it runs. Kugg never stores it.</p>'
         : '<p class="lane-empty">No harness added. Jobs cannot start an agent until you add one.</p>') +
       (available.length ? '<section class="hn-available" aria-labelledby="hn-available"><h2 id="hn-available">Available to add</h2><ul>' +
-        available.map(h => '<li data-harness="' + esc(h.id) + '"><span class="hn-mark" aria-hidden="true">' + esc(MARK[h.id] || '') + '</span>' +
+        available.map(h => '<li data-harness="' + esc(h.id) + '">' + harnessLogo(h.id) +
           '<span>' + esc(h.label) + '</span><button type="button" class="btn" data-hn-add>' + buttonLabel('plus', 'Add') + '</button></li>').join('') +
         '</ul></section>' : '')
   }
@@ -122,7 +127,7 @@ const FactoryHarnesses = (() => {
     paint()
   }
 
-  const known = id => id in MARK
+  const known = id => id in VENDOR
 
   return {render, list, known}
 })()

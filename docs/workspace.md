@@ -26,7 +26,7 @@ Use the **?** beside an editor heading to open the relevant instructions in a ne
 
 **Where are my board settings?** Open the board editor and click the space around or between columns. Select a column or step before choosing **YAML** to see its definition.
 
-**Which skill will I change?** Check the source and file path in **Skills**. For a change on one board, use **Edit skill → Save to → New copy · Board** when a shared copy is active.
+**Which skill will I change?** Check the source and file path in **Skills**. For a change on one board, choose **Edit skill** and select the board under **Save to** when a shared copy is active.
 
 **Why did my new card start in a different column?** Each active source enters the column that lists it under **Triggers**. The board's start step applies to handoffs without a specific destination. See [where new cards come in](#where-new-cards-come-in).
 
@@ -306,7 +306,7 @@ For an empty workspace, use **Set up a board** to configure your first board. Ch
 
 Use **Jobs** or **Boards** on the workspace row for direct access. Selecting **Boards** in the sidebar clears the previous board, repository and search filters. A link from search or a job can still focus a specific board. In a new Enterprise workspace, UX Factory follows Orchestrator in the list. The routes on the board decide which jobs need a design preview. Existing workspaces keep their saved order. The header shows where you are. Click **Workspaces** there to switch. A link such as `/?workspace=demo-workspace#view-jobs` opens the same workspace in a new tab. If a link points to a missing workspace, choose another on the start page.
 
-On large screens the menu starts expanded. Use the control at the bottom to remember a different desktop preference. On a phone, choose **Menu** to see the labels. **Jobs**, **Boards**, **Insights**, **Agents**, **Skills**, **Memory**, **Connections** and **Triggers** share the selected workspace. **Harnesses** is the same in every workspace. **Guide** and **Settings** stay at the bottom. The guide lists this workspace’s boards and opens the flow map for the selected board when the choice is unambiguous.
+On large screens the menu starts expanded. Use the control at the bottom to remember a different desktop preference. On a phone, choose **Menu** to see the labels. **Jobs**, **Boards**, **Insights**, **Agents**, **Skills**, **Memory**, **Connections** and **Triggers** share the selected workspace. **New job** is the framed button at the top. **Harnesses** is the same in every workspace. **Guide** and **Settings** stay at the bottom. The guide lists this workspace’s boards and opens the flow map for the selected board when the choice is unambiguous.
 
 Open **Health** to [diagnose stalled work](#read-workspace-health) and inspect connection and model errors. In **Agents**, the CLI choices follow **Run on**: local execution uses installed tools, personal and team execution use tools advertised by eligible online runners.
 
@@ -359,11 +359,11 @@ Open **Flow map** in the guide and select your board in the left menu. **Edit bo
 
 ### Understand runners
 
-A runner takes steps from the Kugg server and executes them on a computer. **Personal** runners handle work for their owner. **Team** runners take work assigned to the team. The harnesses listed on each row are the agent tools that runner reports, such as Claude Code or Codex.
+A runner takes steps from the Kugg server and executes them on a computer. **Personal** runners handle work for their owner. **Team** runners take work assigned to the team. The harnesses listed on each card are the agent tools that runner reports, such as Claude Code or Codex.
 
-**6 running** means the runner is handling six steps in this workspace. A step can run several agents in parallel. Open **Jobs** to see individual jobs.
+**6 running** means the runner is handling six steps in this workspace. The card lists up to six of them with the job, the step and how long the agents have worked. A step can run several agents in parallel. Open **Jobs** for the details of a job. An online machine without work is **Idle**.
 
-All runners default to unlimited steps and agents. To limit a manually started runner to three simultaneous steps, use `kugg runner --concurrency 3`. Its row then shows **2 / 3 running** when two steps are active in this workspace. Other workspaces can use the same runner.
+All runners default to unlimited steps and agents. To limit a manually started runner to three simultaneous steps, use `kugg runner --concurrency 3`. Its card then shows **2 / 3 running** when two steps are active in this workspace. Other workspaces can use the same runner.
 
 **Connect a computer.** Run `kugg start` for a local server. To use a remote server, run `kugg server`, choose **Remote** and enable the personal runner. For a shared worker, see [Install a separate runner](runners.md#install-a-separate-runner) and use `--team`.
 
@@ -1350,7 +1350,7 @@ These guides describe the shipped defaults. For your board’s copy, open **Skil
 
 ## Set up harnesses
 
-A harness is an agent CLI that runs jobs: Claude Code, Codex or GitHub Copilot. Open **Harnesses** in the menu. The list is the same in every workspace on this server. Each card shows the runners that have the CLI installed and whether its latest run connected and used the requested model. Each CLI signs in with its own login on the runner, so Kugg stores no keys.
+A harness is an agent CLI that runs jobs: Claude Code, Codex or GitHub Copilot. Open **Harnesses** in the menu. The list is the same in every workspace on this server. Each card says whether the harness is ready, which runners have the CLI installed and whether its latest run connected and used the requested model. Each CLI signs in with its own login on the runner, so Kugg stores no keys.
 
 On **New job**, select a CLI to see the models it lists on online runners. Choose a version to send its exact model ID with the job, or leave **Default model** selected to let the CLI decide. Switching CLIs resets the model choice. **Harnesses** shows where each CLI is ready and how to sign in if needed. See [harness reports](runners.md#harness-reports).
 
@@ -1647,7 +1647,9 @@ Here, **Orchestrator** is selected, but **Design brief** is a global skill that 
 | Workspace | Boards in this workspace without their own copy. |
 | Global | Any board without a board or workspace copy. Editing this file can affect several workspaces. |
 
-For a change on just one board, open the active skill, choose **Edit skill → Save to → New copy · Board** and check the board name and path. **Save copy** copies the entire skill folder, including companion files, and applies your edit to the new copy. **Cancel** leaves no copy. For a global skill with no workspace version, the editor defaults to **New copy · Workspace**. To update an existing copy, select it under **Source** first. New jobs pick up changes when they snapshot the board.
+For a change on just one board, open the active skill, choose **Edit skill**, select the board under **Save to** and check its name and the path. **Save copy** copies the entire skill folder, including companion files, and applies your edit to the new copy. **Cancel** leaves no copy. For a global skill with no workspace version, the editor selects the workspace. To update an existing copy, select it under **Source** first. New jobs pick up changes when they snapshot the board.
+
+**Form** shows the name, when to use the skill, its access and its tools as fields, with the instructions beside a preview. Changing a field rewrites only that part of the header. Choose **Source** to edit the whole file, including keys the form does not show. Text such as `{{job_dir}}` is highlighted because Kugg fills it in when the skill runs.
 
 Turn off template updates for a board before customizing its inherited YAML. Local skill edits and board-specific skill copies survive refreshes. In a repository workspace, the generated `.boards/` directory is ignored by Git by default. Use workspace skills for changes you want to share through Git.
 

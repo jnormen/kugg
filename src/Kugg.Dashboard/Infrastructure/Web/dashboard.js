@@ -31,6 +31,15 @@ const triggerLabel = source => TRIGGER_SOURCES[source]?.name || source
 const triggerCaption = t => t.source === 'trigger' ? t.settings + ' (preview only)' : t.settings && ['jira','azure-devops'].includes(t.source)
   ? (t.source === 'jira' ? 'Jira Cloud' : 'Azure DevOps') + ' (no automatic start)' : triggerLabel(t.source)
 const triggerIcon = source => icon(TRIGGER_SOURCES[source]?.icon || 'trigger')
+// An agent CLI by its own logo, so a harness is recognised before its name is read.
+const harnessName = id => Object.hasOwn(SOURCE_MARKS, id) ? SOURCE_MARKS[id].name : id
+const harnessLogo = id => `<span class="cli-logo ${Object.hasOwn(SOURCE_MARKS, id) ? id : 'other'}" aria-hidden="true">${Object.hasOwn(SOURCE_MARKS, id)
+  ? `<svg viewBox="0 0 24 24"><path d="${SOURCE_MARKS[id].path}"/></svg>` : esc(String(id || '?').slice(0, 2))}</span>`
+// The parts of a card that stands for one thing you own: an agent, a machine, a harness.
+const unitFact = (glyph, label, html) => `<div>${glyph}<dt>${label}</dt><dd>${html}</dd></div>`
+const statePill = (tone, text, cls = '') => `<span class="state-pill ${tone} ${cls}">${esc(text)}</span>`
+const countStrip = (counts, cls = '') => `<div class="count-strip ${cls}">${counts.map(([value, label, tone]) =>
+  `<div class="${tone || ''}"><strong>${esc(value)}</strong> ${label}</div>`).join('')}</div>`
 function cardSource({source, sourceCli}) {
   if (!source) return ''
   const cli = source === 'mcp' || source === 'cli'

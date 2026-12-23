@@ -6,9 +6,6 @@ const FactoryRunners = (() => {
     return response.json()
   }
 
-  const tools = r => r.clis.map(id=>Object.hasOwn(SOURCE_MARKS,id)?SOURCE_MARKS[id].name:id).join(' · ')
-    || (r.active?'Awaiting runner details':'No agent CLI')
-
   // Signals and the drawer must cross the contact threshold together, even
   // when a missing heartbeat means there is no new board snapshot.
   function contactDeadline(lease) {
@@ -147,14 +144,15 @@ const FactoryRunners = (() => {
     return waiting.slice().sort((a,b)=>ms(a.offered)-ms(b.offered)).map((task,i)=>queuedStep(task,i+1)).join('')
   }
 
+  const jobOf = task => task.card && allJobs().find(e => e.job.id === task.card && e.repo.workspaceId === task.board)?.job
+  const taskName = task => { const job = jobOf(task); return task.agent || (job ? '#' + job.id.split('-')[0] + ' ' + job.title : task.card) }
+
   function queuedStep(task, position) {
-    const name=task.agent || task.card
     const detail=task.agent ? 'Agent' : task.board+' / '+task.step
     const target=task.team?'Team':'Personal'
     const match=task.targetBusy?'Waiting for the target branch':task.matching===0?'No matching runner online':'Waiting for a runner to finish other work'
-    return `<div class="rn-task"><div>${icon(task.agent?'bot':'job')}<b>${position} · ${esc(name)}</b></div>
-      <small>${esc(detail)} · ${esc(task.cli || 'Any CLI')} · ${target}</small>
-      <small>${match} · Queued ${since(task.offered)} ago</small></div>`
+    return `<div class="rn-task"><b>${position} · ${esc(taskName(task))}</b>
+      <small>${esc(detail)} · ${esc(task.cli ? 'needs '+harnessName(task.cli) : 'Any CLI')} · ${target} · ${match} · Queued ${since(task.offered)} ago</small></div>`
   }
 
   function capacity(runners) {
@@ -166,25 +164,37 @@ const FactoryRunners = (() => {
     return 'Up to '+limit+(limit===1?' step':' steps')+' at once'
   }
 
+  // What a machine works on, with the same clock as the job's card when the job is on this page.
+  function runningTask(task) {
+    const started=(jobOf(task)?.steps || []).filter(s=>s.status==='running').map(s=>s.started).sort()[0]
+    return `<li><span class="wk-ring" aria-hidden="true"></span>${task.cli?harnessLogo(task.cli):''}<span>${esc(taskName(task))} <small>· ${esc(task.agent?'Agent':task.step)}</small></span>
+      ${started?`<time data-worked="0" data-from="${esc(started)}"></time>`:''}</li>`
+  }
+
+  const shownTasks=6
+  function machine(r) {
+    const [name,...id]=r.name.split(' · '), limit=Number.isFinite(r.capacity) && r.capacity>0 ? r.capacity : 0
+    const tasks=r.tasks || [], more=r.active-Math.min(tasks.length,shownTasks)
+    const about=[r.team?'Team runner':'Personal runner',...id,limit?'up to '+limit+(limit===1?' step':' steps')+' at once':''].filter(Boolean)
+    const work=r.active ? `<p class="rn-load">${esc(r.active)}${limit?' / '+limit:''} running</p><ul>${tasks.slice(0,shownTasks).map(runningTask).join('')}</ul>${more>0?`<p>and ${more} more</p>`:''}`
+      : r.online ? '<p>Idle.'+(r.polling && r.clis.some(cli=>r.signedIn?.[cli]!==false)?' Ready for the next step.':'')+'</p>' : r.lastSeen ? '<p>Last seen '+since(r.lastSeen)+' ago</p>' : '<p>Not seen yet</p>'
+    return `<article class="unit ${!r.online?'off':r.active?'busy':''}">
+      <div class="unit-top"><span class="unit-av host">${actionIcon(r.team?'server':'laptop')}<span class="unit-led" aria-hidden="true"></span></span>
+        <div><h3>${esc(name)}</h3><p>${esc(about.join(' · '))}</p></div>${statePill(r.online?'ok':'',r.online?'Online':'Offline')}</div>
+      <ul class="rn-tools" aria-label="Agent CLIs">${r.clis.map(cli=>`<li>${harnessLogo(cli)}${esc(harnessName(cli))}${r.signedIn?.[cli]===false?'<small>Not signed in</small>':''}</li>`).join('')
+        || `<li>${r.active?'Awaiting runner details':'No agent CLI'}</li>`}</ul>
+      <div class="rn-work">${work}</div></article>`
+  }
+
   function machines({runners,waiting=[]}) {
     const online=runners.filter(r=>r.online).length
     const active=runners.reduce((n,r)=>n+r.active,0)
     const summary=capacity(runners)
-    return `<div class="ag-stats rn-stats">
-      <div>Online<strong>${online}</strong></div><div>Offline<strong>${runners.length-online}</strong></div>
-      <div>Running<strong>${active}</strong></div><div>Queued<strong>${waiting.length}</strong></div></div>
-      ${waiting.length?`<section class="rn-queue"><h2>Waiting for a runner</h2>${queueLines(waiting)}</section>`:''}
-      <section class="ag-list rn-machines">${runners.map(r=>{
-        const limit = Number.isFinite(r.capacity) && r.capacity>0 ? ' / '+r.capacity : ''
-        return `<article>
-          <div><strong>${esc(r.name)}</strong><small>${r.team?'Team':'Personal'}</small></div>
-          <div class="rn-tools">${esc(tools(r))}</div>
-          <div class="rn-status"><span class="ag-status ${r.online?'completed':'stopped'}">${r.online?'Online':'Offline'}</span>
-            ${!r.online && r.lastSeen?'<small>Last seen '+since(r.lastSeen)+' ago</small>':''}</div>
-          <div class="rn-load"><strong>${esc(r.active)}${limit}</strong><span> running</span></div>
-        </article>`
-      }).join('') || '<div class="ag-empty"><h2>No recent runners</h2><p>Open Kugg on the machine with your CLI or connect a team runner.</p></div>'}</section>
-      ${summary?`<p class="ag-caption">${summary}</p>`:''}`
+    return countStrip([[online,'online'],[runners.length-online,'offline'],[active,'running',active?'busy':''],[waiting.length,'queued']],'rn-stats')
+      + (waiting.length?`<section class="rn-queue"><h2>Waiting for a runner</h2>${queueLines(waiting)}</section>`:'')
+      + (runners.length?`<div class="unit-head"><h2>Machines</h2></div><section class="unit-grid rn-machines">${runners.map(machine).join('')}</section>`
+        : '<div class="ag-empty"><h2>No recent runners</h2><p>Open Kugg on the machine with your CLI or connect a team runner.</p></div>')
+      + (summary?`<p class="ag-caption">${summary}</p>`:'')
   }
 
   function render(diagnostics=false) {

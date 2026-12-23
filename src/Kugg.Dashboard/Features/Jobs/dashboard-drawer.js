@@ -113,7 +113,7 @@ async function refreshDrawer() {
   const [status] = cardStatus(job, live)
   const people = participants(job)
   setHtml($('d-people'), `<h4>On this card</h4>
-    <p>Status <strong>${entry.archived ? 'archived · ' : ''}${esc(status)}</strong></p><p>Step <strong>${esc(job.workflow?.stepName || job.stage)}</strong></p>
+    <p>Status <strong>${entry.archived ? 'archived · ' : ''}${esc(status)}</strong></p><p>Step <strong>${esc(job.awaitingRepositoryAt ? 'Choose a repository' : job.workflow?.stepName || job.stage)}</strong></p>
     ${job.assignment?.runnerName ? `<p>Runner <strong>${esc(job.assignment.runnerName)}</strong></p>` : ''}
     ${entry.handoffNote ? `<p>${esc(entry.handoffNote)}</p>` : ''}
     ${people.length ? '<h4>People</h4>' : ''}${people.map(([name, role]) => `<div class="d-person">${personMark(name)}<div>${esc(name)}<small>${role}</small></div></div>`).join('')}
