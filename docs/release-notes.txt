@@ -1,0 +1,1 @@
+[improved] You can approve a risky change yourself, also when you work alone. The job asks, and a yes lets that commit merge. When the repository requires a review on the pull request, that review is still needed.

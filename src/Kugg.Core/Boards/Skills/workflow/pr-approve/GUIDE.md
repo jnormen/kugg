@@ -21,6 +21,7 @@ Check scope and evidence on the current source and target
    ├─ Local high risk or human review needed → ASK the owner
    └─ Hosted PR at any level → verify live policies and feedback
       ├─ No human requirement or blocker → finish the decision now
+      ├─ Only the risk calls for a person → ASK the owner, whose yes covers this commit
       ├─ New authorized correction → CHANGES with all affected items
       ├─ Required reviewer unknown or action unclear → ASK
       └─ Required review pending → request or reply once if assigned
@@ -37,7 +38,7 @@ Recheck both revisions, evidence and decisions → APPROVED only if complete
 | Correct a typo in VAT help text without changing its meaning | low | APPROVED if no other rule applies |
 | Add a reversible display filter for invoices | medium | APPROVED if it leaves amounts, access and exports unchanged |
 | Change retry timing for a background indexer | high | Require independent verification and a negative control. ASK locally. A hosted PR may proceed if no human review rule applies. |
-| Change one rounding operation in a VAT calculation | critical | Require human approval even if all tests pass. Locally ASK. For a hosted PR request the required review when authorized and return WAITING once confirmed. |
+| Change one rounding operation in a VAT calculation | critical | Require human approval even if all tests pass. ASK the owner. If the repository requires a review on the PR, request that review instead when authorized and return WAITING once confirmed. |
 | Change exchange rates, discounts, refund limits, ledger posting or duplicate payment prevention | critical | Require human approval. Include indirect effects through shared helpers and configuration. |
 
 If reviewers disagree about whether a helper changes the amount charged, trace its callers. If still uncertain, ASK which business rule applies. A confirmed bug or missing mandatory proof requires CHANGES. For example, a payment retry needs an independently executed retry scenario and a control showing that a separate valid payment still succeeds.
@@ -56,9 +57,11 @@ Compare the published head and local revision against the latest required checks
 
 Critical risk always requires human approval. A risky gap in optional mutation testing also requires human review. The same applies when the change affects sign-in, permissions, secrets, database structure, payments, a public external contract, the build or deployment pipeline, infrastructure or dependencies newly added to the project. Removing or weakening tests and changing more than roughly 400 lines outside tests and documentation also trigger human review. If both checks and review were skipped, anything beyond a wording change goes to the owner.
 
-An explicit local approval applies only to the same commit, risk and gaps. Recheck before approving. A requested fix means CHANGES. Check even low-risk PRs for new feedback. After a requested correction, require a reply and fresh review on the new commit. Record outstanding items and verify trusted independent decisions, reviewer IDs, current SHA or iteration and any remaining blockers. An answered thread still needs reviewer confirmation. A hosted review cannot waive a separate business decision. If hosted routes are unavailable, ask the owner.
+A person who works alone cannot review their own pull request at the provider. When the repository demands no review, that person can still take the decision: the card asks, and a clear yes lets this commit merge. When the provider, the project or a reviewer list demands a review, only that review counts. An unreadable policy counts as unknown, never as no requirement.
 
-Record a human review requirement even if approval comes later. Ordinary owner questions do not count as PR review. Use the canonical hosted PR URL. Local runs emit no PR metrics.
+An explicit owner approval applies only to the same commit, risk and gaps. Recheck before approving. A requested fix means CHANGES. Check even low-risk PRs for new feedback. After a requested correction, require a reply and fresh review on the new commit. Record outstanding items and verify trusted independent decisions, reviewer IDs, current SHA or iteration and any remaining blockers. An answered thread still needs reviewer confirmation. A hosted review cannot waive a separate business decision. If hosted routes are unavailable, ask the owner.
+
+Record a human review requirement even if approval comes later. An owner decision because of risk is recorded as human too. Other owner questions do not count as PR review. Use the canonical hosted PR URL. Local runs emit no PR metrics.
 
 For a clean branch refresh, verify both parents, unchanged wording, independent paths, fresh local checks and the published revision. Recheck live CI, review obligations and the target. Approve only that pair of commits.
 

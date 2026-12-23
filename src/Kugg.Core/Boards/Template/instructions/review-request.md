@@ -2,4 +2,4 @@ For this board, require the complete repository Code Health report at the exact 
 
 On the existing PR you may request a required independent review and reply to verified corrections. Only do so under the hosted review rules.
 
-The PR stays a draft until the review has passed. When nothing else blocks approval, mark it ready for review. Then read its required checks and reviews again, since they can start at that point. Return WAITING while a required one is running. Never vote, resolve threads, change policy, push or merge during this assignment.
+The PR stays a draft until the review has passed. When nothing else blocks approval, mark it ready for review. If the owner has to decide because of the risk, ask while it is a draft and mark it ready after a yes. Then read its required checks and reviews again, since they can start at that point. Return WAITING while a required one is running. Never vote, resolve threads, change policy, push or merge during this assignment.

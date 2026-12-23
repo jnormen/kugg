@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A person working alone could not approve a risky change
+
+A trial job changed how VAT is calculated, passed every check and then asked for a second person with access to the repository. The owner was the only one, and the approver refused an answer in the job although the repository required no review. The skill treated a risk trigger like a review the provider requires. Keep the two apart. A required review needs a reviewer on the PR, and a risk alone needs a decision from the owner. Try the high-risk path with one account when approval rules change.
+
 ## Dark Factory reviewed work that nobody else could see
 
 The board opened the pull request after the review, although GitHub Factory and Enterprise already did it before. A stopped computer during the review meant starting over, and the findings never reached the PR. Merge then stopped at every repository without branch protection, so an approved, low-risk change still waited for a person. The owner found it by asking how others work. Publish as soon as the change is built and verified, and let the risk decision alone decide when a person is needed. When boards solve the same task, compare their order.

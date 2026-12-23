@@ -19,7 +19,7 @@ Before any new merge, compare the live target commit to the target ID recorded i
 
 ## Hosted pull request
 
-Identify the PR by its recorded URL or ID. Verify the repository, target branch and approved source revision using the hosting provider. Check for an already completed PR before retrying. For an open PR, check for new change requests, unresolved blocking threads, outdated decisions or newly required review before trying to merge. When present return `REVIEW_REQUIRED` if offered, otherwise `BLOCKED`. Check required reviews and CI.
+Identify the PR by its recorded URL or ID. Verify the repository, target branch and approved source revision using the hosting provider. Check for an already completed PR before retrying. For an open PR, check for new change requests, unresolved blocking threads, outdated decisions or newly required review before trying to merge. When present return `REVIEW_REQUIRED` if offered, otherwise `BLOCKED`. Check required reviews and CI. When the approval records an owner decision for this commit and the provider requires no review, that decision is the human approval. Do not ask for another.
 
 If the only blocker is a verified up-to-date requirement on a clean but behind PR, return UPDATE_REQUIRED when offered, otherwise BLOCKED. Require the exact approved pair, a clean Git preview, successful required checks on the source and confirmed permission to update the PR branch. A local trial merge cannot satisfy this policy. Include both full IDs and the PR URL. Leave the branch untouched. Never infer this condition from a failed merge or unknown status.
 

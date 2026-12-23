@@ -36,9 +36,15 @@ Compare the review scope actually delivered with the highest risk and applicable
 - CHANGES for fixable defects, scope violations or missing, contradictory, stale or failed mandatory proof. Cite revision, path, gap, impact and reproducer. No waiver.
 - ASK one concrete question for missing access, unclear impact, unresolved risk disagreement or owner-only decisions. Reassess after reply.
 - Require human approval for critical risk, payment changes, migrations, schema, external contracts, CI/CD, infrastructure, new dependencies, weakened tests, risky optional mutation gaps, over roughly 400 non-test and non-doc lines, or changes beyond wording bypassing checks and review.
-- Hosted PRs require the live checks in `{{skill:workflow/pr-approve}}/hosted.md`. Hosting alone never requires a human. Identify the exact policy, risk trigger or review history requiring one before looking for a reviewer. An empty reviewer list creates no requirement. Owner answers cannot replace required PR review.
+- Hosted PRs require the live checks in `{{skill:workflow/pr-approve}}/hosted.md`. Hosting alone never requires a human. Identify the exact policy, risk trigger or review history requiring one before looking for a reviewer. An empty reviewer list creates no requirement. Two kinds of requirement need different people. A review that the provider's policy, a trusted project rule or a list under `## PR reviewers` demands, or an open objection or review request on the PR, is settled only by that review on the PR. Owner answers cannot replace it. When a risk trigger above is the only requirement, the owner decides: follow **Owner decision** below and look for no other reviewer. The owner may be the author of the PR.
 - With no human requirement, outstanding feedback or other blocker and all mandatory evidence current, use the offered success outcome (APPROVED when available). Example: one verified README wording change with no behavioural impact and no applicable review requirement.
 - Locally ASK for high risk or any human requirement. Recheck explicit approval against the same SHA, risk and gaps. Requested correction → CHANGES. Never use hosted outcomes locally.
+
+### Owner decision
+
+Ask only when everything else is ready, so that a yes is the last thing missing. ASK in plain words what the change does, why it needs a person, what could go wrong, and end with one question: may this commit merge? Give the PR link and the full source SHA. Do not ask the owner to find another reviewer.
+
+A clear yes approves that exact commit and target with the risk and gaps you named. Verify again that the source is unchanged, that the evidence is current and that no provider requirement or objection has appeared, then use the success outcome and record the answer in the report. If the source or the risk has changed, ask again. If only the target moved, reassess against it and ask again when the risk or the diff changed. A requested correction → CHANGES. An unclear answer is no approval. A yes never waives failed or missing mandatory proof.
 
 Consider counterevidence and recheck both revisions. If the target moved, reassess against its new tip. APPROVED requires verified scope, reversibility, current evidence and all required decisions.
 
@@ -49,5 +55,6 @@ Consider counterevidence and recheck both revisions. If the target moved, reasse
 - Risk: <low|medium|high|critical> — <failure impact, reversibility and human review trigger if any>
 - Decision: <one offered outcome or ASK>
 - External review: <requirement, reviewer IDs, current evidence, outstanding keys or local>
+- Owner decision: <not needed, or the answer and the source SHA it covers>
 - Commit: `<sha>` · Target: `<target sha>` · PR: `<url or local>`
 ```

@@ -2079,7 +2079,7 @@ The runner checks that the specification supplies the configured fields and each
 
 ### Human review on a pull request
 
-The delivery templates publish the pull request before the review and **Approval**. One approver checks the diff, current evidence, applicable rules and live feedback. A verified README wording change with no outstanding obligation goes straight to **Merge**. Hosting the PR creates no review requirement by itself. A risk trigger, earlier correction or repository rule can require human review. On a local-only branch the agent asks the owner when needed.
+The delivery templates publish the pull request before the review and **Approval**. One approver checks the diff, current evidence, applicable rules and live feedback. A verified README wording change with no outstanding obligation goes straight to **Merge**. Hosting the PR creates no review requirement by itself. A risk trigger, earlier correction or repository rule can require human review. When only the risk calls for a person, the job asks you and your yes is enough. It covers that commit alone. When the repository requires a review on the PR, or you list reviewers for it, that review is still needed.
 
 For a hosted PR, give the runner authenticated provider access. Branch protection and required checks at the provider are recommended. Use policy-required reviewers or list trusted reviewers under `## PR reviewers` in the board's `config.md`, one bullet per provider, repository and stable account ID. The skills read this list as instructions. Missing access, unknown identity or an unclear blocker goes to the owner.
 
