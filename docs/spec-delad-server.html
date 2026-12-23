@@ -110,7 +110,7 @@ li[id] { scroll-margin-top:78px }
 <ol>
 <li>The owner updates the installation to 0.2.123 or later, runs <code>kugg init</code> and tries <code>/factory</code> with the real CLIs.</li>
 <li>Suggested to the owner, not yet decided: run one small real job from start to finish before building anything new. It costs money, so wait for authorization. Check that the chosen model is used and note what gets in the way.</li>
-<li>Continue going through <a href="#git-oversyn">Git handling</a> with the owner. A first direction was agreed on 23 December. More questions remain before anything is built. <a href="#bilagor">Images and attachments</a> are built and need a check with real agents.</li>
+<li><a href="#git-oversyn">Git handling</a> is built, with a first version of its screens. Go through the screens with the owner and adjust them. Then try it with real agents, which costs money and needs authorization. <a href="#bilagor">Images and attachments</a> are built and need a check with real agents.</li>
 <li>Let the owner choose what to build after that. The candidates are the <a href="#marshal-plan">onboarding guide (2.3)</a>, the remaining step and agent fields, a new harness type, the <a href="#oppna-designfragor">engine cleanup and older tests</a>.</li>
 </ol>
 <p>Details, checks that need real jobs and parked work are under <a href="#open-20261222">Open work and decisions</a> and in the <a href="#marshal-plan">Marshal plan</a>.</p>
@@ -146,7 +146,9 @@ li[id] { scroll-margin-top:78px }
 </ul>
 <h4 id="git-oversyn">Git handling · full review requested by the owner</h4>
 <p>Review the whole path from choosing a repository to a delivered change. Start with a map of today's behaviour and the owner's wanted behaviour. Build nothing before the owner has chosen.</p>
-<p><strong>Solution so far · 23 December.</strong> Nothing is built yet. The owner has more questions, and the work starts only when the owner says the review is finished. This replaces earlier notes from the same day. Do not change an agreed point without asking the owner.</p>
+<p><strong>Built on 23 December.</strong> All seven stages of the <a href="#git-byggplan">build plan</a> are on main. The handbook describes <a href="workspace.md#several-repositories-in-one-job">several repositories</a> and <a href="workspace.md#when-kugg-pushes">when Kugg pushes</a>. The owner's scenarios are regression tests in <code>RepositoryScenarioTests</code> and <code>RunnerLocalWorkTests</code>. An upgrade on a copy of the owner's data kept every board, job and card file, and only inherited boards and shipped skills changed.</p>
+<p><strong>Remaining.</strong> The owner has not yet seen the screens: never-pushed files and repositories under Settings, repository choice in New job, Continue without repository, unpushed and old work on a job, and the pull request links. No real agent has run the new flow. Boards where no step asks for the push still push after each step, so that older boards and copied skills keep working. This differs from the agreed point that nothing is pushed before the PR step.</p>
+<p><strong>What was agreed first.</strong> Do not change an agreed point without asking the owner.</p>
 <p><strong>Agreed.</strong></p>
 <ul>
 <li><strong>The workspace holds the repositories.</strong> The owner connects them once, by address. Connected repositories mean that jobs work in them. Cards, steps and columns carry no Git settings. A repository can hold anything, such as code, skills or documents.</li>
@@ -193,7 +195,7 @@ li[id] { scroll-margin-top:78px }
 <li><strong>Package caches.</strong> Dev Drive helps most when caches such as NuGet are there too.</li>
 </ul>
 <p><strong>Rejected.</strong> An automatic push after every step, a setting on the factory or step for whether it needs a repository, an agent that has to ask Kugg to open a repository, and <code>/factory</code> working directly in the person's own files.</p>
-<h5>Build plan · started by the owner on 23 December</h5>
+<h5 id="git-byggplan">Build plan · started by the owner on 23 December, finished the same day</h5>
 <p><strong>Decided at the start.</strong> The PR skill asks Kugg to push. A card that needs a repository in a workspace without one asks to connect one or continue without. Several repositories in one job are part of this work. The never-push list and the ignore file are enough for secrets. Kugg does not search inside other files, and a key found in review is rotated. The first version of the screens may be built before approval, and the owner adjusts it from screenshots afterwards. All tests run before the push. After each stage, look once more for conflicts with the earlier stages.</p>
 <p><strong>Acceptance.</strong> The owner's five scenarios become regression tests: a dashboard job in chosen repositories through PR, review and back, including a takeover before the PR. A workspace without repositories. <code>/factory</code> from the person's own folder with own work and another repository. Three <code>/factory</code> jobs and one dashboard job in the same repository. <code>/factory</code> from a repository that no workspace has.</p>
 <p>One stage at a time, test first. Each stage works on its own and keeps existing boards and active cards working. Screens come last.</p>
