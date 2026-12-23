@@ -4,6 +4,12 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## One unreadable file stopped work elsewhere
+
+A code review found five places where one problem reached work it had nothing to do with. No one had reported them. An unreadable checkout ended the runner's poll loop, and the server's own runner said nothing about it. An unreadable board blocked the queue for every other board, because the earlier fix covered only the step's input files. A damaged `~/.kugg/config.json` counted as no settings, so the CLI switched to Local and the next save replaced the owner's choices. The answer to a model question went to the step in `resumeAfterQuestion`. A slow reply on one job removed the answer being written on another.
+
+Set aside only the item that failed, log it and retry. A loop that nobody restarts must survive unexpected errors. Use defaults only when a file is missing, never when it cannot be read. When fixing such a fault, check every read on the same path.
+
 ## A model question followed the step's own ASK route
 
 Kugg's question about a missing model used the outcome `ASK`. A review step with its own `ASK` route sent the card on, and the next step stopped on the incomplete report. A question from Kugg itself must never depend on the routes of a step.

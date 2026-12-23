@@ -153,6 +153,28 @@ internal static class PersonalRunner
         throw new InvalidOperationException("The personal runner did not start within 10 seconds.");
     }
 
+    /// <summary>Whether the user still wants this runner. Settings that cannot be read are not a new choice.</summary>
+    internal sealed class Selection(Func<bool> read, Action<string> report)
+    {
+        private volatile bool _last;
+        private volatile string? _reported;
+
+        public bool Current()
+        {
+            try
+            {
+                _last = read();
+                _reported = null;
+            }
+            catch (InvalidOperationException error)
+            {
+                if (_reported != error.Message) report(error.Message);
+                _reported = error.Message;
+            }
+            return _last;
+        }
+    }
+
     private static bool IsSelected(string url, Guid? session, KuggConfig initial)
     {
         var config = KuggConfig.Load();
@@ -166,7 +188,9 @@ internal static class PersonalRunner
     internal static async Task<int> RunAsync(string url, Guid? session)
     {
         var initial = KuggConfig.Load();
-        bool Selected() => IsSelected(url, session, initial);
+        TextWriter? log = null;
+        var selection = new Selection(() => IsSelected(url, session, initial), message => log?.WriteLine(message));
+        bool Selected() => selection.Current();
         if (!Selected()) return 1;
         if (!OperatingSystem.IsWindows()) _ = StartSession();
         using var stop = new CancellationTokenSource();
@@ -184,6 +208,7 @@ internal static class PersonalRunner
         if (lease == null) return 0;
         version.Publish();
         using var output = new PersonalLog(Path.Combine(KuggHome.Directory, "personal-runner.log"));
+        log = output;
         using var telemetry = RunnerTelemetry.Start(Environment.GetEnvironmentVariable, output, "personal");
         var processes = new ProcessRunner();
         var runner = new RemoteRunner(http, url, processes, telemetry.Logger) { Probe = new HarnessProbe(processes, TimeProvider.System) };

@@ -130,7 +130,15 @@ public sealed class McpStdioBridge(
 
     private async Task ForwardAsync(string rawJson, Request request, TextWriter error, Func<string, Task> onMessage, CancellationToken ct)
     {
-        var serverUrl = resolveServerUrl();
+        string serverUrl;
+        try { serverUrl = resolveServerUrl(); }
+        catch (InvalidOperationException ex)
+        {
+            // Without the saved server there is nowhere to send this. Answer, and keep serving once the file is corrected.
+            await error.WriteLineAsync($"[kugg mcp] {ex.Message}".AsMemory(), ct);
+            await EmitAllAsync(ErrorResponse(request.Id, ex.Message), onMessage);
+            return;
+        }
         if (_active?.Url != serverUrl) _active = new Connection(serverUrl);
         var connection = _active;
         var isLocal = KuggConfig.IsLocal(serverUrl);

@@ -139,10 +139,7 @@ internal sealed partial class RunnerQueue
             try { input = LoadInput(waiting, runner, job); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                // Only this assignment is reserved. Let the same poll take other work.
-                // No runner took a lease, and a prepared publication must survive the delay.
-                waiting.CheckAfter = _clock.GetUtcNow() + TimeSpan.FromSeconds(10);
-                Logger?.InputDeferred(waiting.Id, error.GetType().Name);
+                Defer(waiting, error);
                 RecordInputDelay(waiting, job, error);
                 return null;
             }
@@ -169,6 +166,20 @@ internal sealed partial class RunnerQueue
             lock (_gate) waiting.Done.TrySetException(error);
             return null;
         }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The card's own board cannot be read or written, so the delay cannot be noted there either.
+            Defer(waiting, error);
+            return null;
+        }
+    }
+
+    // Only this assignment is reserved. Let the same poll take other work.
+    // No runner took a lease, and a prepared publication must survive the delay.
+    private void Defer(Waiting waiting, Exception error)
+    {
+        waiting.CheckAfter = _clock.GetUtcNow() + TimeSpan.FromSeconds(10);
+        Logger?.InputDeferred(waiting.Id, error.GetType().Name);
     }
 
     private static void RecordInputDelay(Waiting waiting, Card job, Exception error)

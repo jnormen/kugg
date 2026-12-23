@@ -374,6 +374,31 @@ public sealed class ModelChoiceTests
     }
 
     [Fact]
+    public async Task ModelQuestion_ResumesTheStepThatAsked_When_TheBoardSendsAnswersElsewhere()
+    {
+        // Arrange: the agents' own questions on check go back to work.
+        using var sample = await SampleRepository.CreateAsync(("work", "check"), ("check", "done"));
+        foreach (var (id, model) in new[] { ("work", "gpt-5.5"), ("check", "absent-x") })
+        {
+            var step = Path.Combine(BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key), "steps", id + ".yaml");
+            File.WriteAllText(step, File.ReadAllText(step).Replace("    instructions:", $"    models: [{model}]\n    instructions:")
+                + (id == "check" ? "resumeAfterQuestion: work\n" : ""));
+        }
+        var card = await Cards.CreateAsync(new(sample.Repo, SampleRepository.Key, "Write a greeting") { Tool = "codex", Source = ColumnTrigger.Mcp }, TestContext.Current.CancellationToken);
+        var agent = new PickyAgent("The model is not supported with this account.", "gpt-5.5");
+
+        // Act
+        await RunAsync(sample, card, agent);
+        var asked = sample.Card(card);
+        await RunAsync(sample, card, agent, "gpt-5.5");
+
+        // Assert: only check runs again.
+        Assert.Equal(("check", "check"), (asked.Progress.PausedAt, asked.Progress.Destination));
+        Assert.Equal("done", sample.Card(card).Stage);
+        Assert.Equal(["gpt-5.5", "absent-x", "gpt-5.5"], agent.Tried);
+    }
+
+    [Fact]
     public async Task Card_FollowsTheAskRoute_When_AnAgentChoseIt()
     {
         // Arrange

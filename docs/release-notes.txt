@@ -1,0 +1,5 @@
+[fixed] A runner keeps working when it cannot read one of its repositories. It skips that repository, says so in its log and tries again.
+[fixed] A board that cannot be read no longer holds up jobs on other boards.
+[fixed] A damaged settings file no longer switches the CLI to Local or replaces your saved server. The CLI names the file so you can correct it.
+[fixed] When you name a model for a step that lacked one, that step runs again, also on boards that send other answers to another step.
+[fixed] An answer you are writing stays when an answer to another job is delivered.

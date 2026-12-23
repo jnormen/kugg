@@ -187,6 +187,8 @@ internal sealed partial class RemoteRunner
         return elsewhere;
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _unreadable = new(StringComparer.Ordinal);
+
     /// <summary>The repositories this runner has checked out, by address.</summary>
     private Dictionary<string, string> Repositories()
     {
@@ -197,7 +199,15 @@ internal sealed partial class RemoteRunner
         foreach (var checkout in Checkouts.Concat(listed).Concat(registered).Distinct(StringComparer.Ordinal))
         {
             if (!Directory.Exists(checkout)) continue;
-            var repo = RepoRegistry.Describe(checkout);
+            RegisteredRepo repo;
+            try { repo = RepoRegistry.Describe(checkout); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // One checkout must not keep the runner from working in the others. Every poll comes here, so say it once.
+                if (_unreadable.TryAdd(checkout, 0)) log.CheckoutUnreadable(checkout, error.Message);
+                continue;
+            }
+            _unreadable.TryRemove(checkout, out _);
             if (RepoRegistry.Shareable(repo.Address)) known.TryAdd(repo.Identity, repo.Path);
         }
         return known;

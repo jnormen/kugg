@@ -40,19 +40,21 @@ public sealed record KuggConfig(string? Server = null, int Port = DashboardAddre
 
     public static string FilePathFor(string home) => Path.Combine(DirectoryFor(home), "config.json");
 
+    /// <summary>The saved settings, or the defaults when nothing is saved. Defaults in place of a damaged file
+    /// would switch to the local server, and the next save would replace the user's choices.</summary>
     public static KuggConfig Load(string? home = null)
     {
         var path = FilePathFor(home ?? DefaultHome);
         if (!File.Exists(path)) return new();
         try
         {
-            var loaded = JsonSerializer.Deserialize<KuggConfig>(File.ReadAllText(path), Json);
-            if (loaded is null) return new();
+            var loaded = JsonSerializer.Deserialize<KuggConfig>(AtomicFile.Retry(() => File.ReadAllText(path), durable: true), Json)
+                ?? throw new JsonException("The file holds no settings.");
             return loaded.Port is > 0 and < 65536 ? loaded : loaded with { Port = DefaultPort };
         }
-        catch (Exception ex) when (ex is JsonException or IOException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            return new();
+            throw new InvalidOperationException($"Cannot read the Kugg settings in {path}. Correct the file, or delete it to start over. {ex.Message}", ex);
         }
     }
 

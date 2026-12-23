@@ -19,7 +19,13 @@ public sealed class KuggInteractiveShell(Func<CommandApp> appFactory)
     public async Task<int> RunAsync()
     {
         var console = AnsiConsole.Console;
-        var config = KuggConfig.Load();
+        KuggConfig config;
+        try { config = KuggConfig.Load(); }
+        catch (InvalidOperationException ex)
+        {
+            KuggTheme.Error(console, Markup.Escape(ex.Message));
+            return 1;
+        }
         var serverLabel = KuggConfig.DisplayUrl(config.ResolveServerUrl());
 
         KuggBanner.Write(console, serverLabel);

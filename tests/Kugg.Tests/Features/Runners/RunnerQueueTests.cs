@@ -295,6 +295,43 @@ public sealed partial class RunnerQueueTests
     }
 
     [Fact]
+    public async Task Take_OffersAnotherBoardsCard_When_OneBoardCannotBeRead()
+    {
+        // Arrange: the board that waits longest is locked.
+        using var locked = await SampleRepository.CreateAsync(("collect", "done"));
+        var folder = TestWorkspace.CreateEmptyBoard(locked.Repo, locked.Workspace, "other");
+        var source = BoardFolders.DirectoryFor(locked.Repo, SampleRepository.Key);
+        File.WriteAllText(Path.Combine(folder, "board.yaml"),
+            File.ReadAllText(Path.Combine(source, "board.yaml")).Replace($"id: {SampleRepository.Key}", "id: other"));
+        File.Copy(Path.Combine(source, "steps", "collect.yaml"), Path.Combine(folder, "steps", "collect.yaml"));
+        var clock = new LeaseClock();
+        await using var server = await McpDashboard.StartAsync(locked.Repo, runnerLease: TimeSpan.FromMinutes(2), runnerClock: clock);
+        var first = await NewCardAsync(server, locked);
+        await UntilAsync(locked, first, card => card.Assignment != null);
+        var created = await server.Client.CallToolAsync("create_card", new Dictionary<string, object?>
+        {
+            ["board"] = $"{locked.Workspace.Id}/other", ["repo"] = locked.Repo, ["request"] = "Write a greeting", ["cli"] = "claude"
+        }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(created.IsError != true, ((ModelContextProtocol.Protocol.TextContentBlock)created.Content.Single()).Text);
+        var others = CardStore.Runtime(locked.Repo, "other").Board;
+        while (others.Read().Jobs.SingleOrDefault()?.Assignment == null) await Task.Delay(25, TestContext.Current.CancellationToken);
+
+        // Act
+        (HttpStatusCode Status, JsonElement Body, string Text) next;
+        using (File.Open(Path.Combine(locked.Store.StateDirectory, "board.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            next = await TakeAsync(server, Claude, 0);
+        clock.Advance(TimeSpan.FromSeconds(15));
+        var recovered = await TakeAsync(server, Claude, 0);
+
+        // Assert: the locked board kept its first attempt.
+        Assert.True(next.Status == HttpStatusCode.OK, next.Text);
+        Assert.Equal("other", next.Body.GetProperty("board").GetString());
+        Assert.True(recovered.Status == HttpStatusCode.OK, recovered.Text);
+        Assert.Equal(SampleRepository.Key, recovered.Body.GetProperty("board").GetString());
+        Assert.Equal(1, recovered.Body.GetProperty("attempt").GetInt32());
+    }
+
+    [Fact]
     [Trait("Storage", "Regression")]
     public async Task DelayedRouteHoldsNoAssignmentAndResumesAfterHostReplacement()
     {

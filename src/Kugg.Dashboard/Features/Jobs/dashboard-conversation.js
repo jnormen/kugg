@@ -72,7 +72,7 @@ async function conversationHtml(repo, job, files, live) {
   }
   const visit = job.workflow.visit, form = answerable(job, repo, live)
   const sent = replySent && replySent.job === job.id && replySent.visit === visit && replySent.updated === job.updated
-  if (!sent) replySent = null
+  if (!sent && replySent?.job === job.id) replySent = null
   const asking = job.stage === 'needs-human' && !!job.note
   if (asking) at(visit)
   // A visit asks once, unless a limit stops the card right after an answer: that question is drawn on its own.

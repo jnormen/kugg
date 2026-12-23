@@ -151,6 +151,27 @@ public sealed class CliBridgeTests : CliTestHome
     }
 
     [Fact]
+    public async Task Bridge_AnswersWithTheFileToRepair_When_TheSavedServerCannotBeRead()
+    {
+        // Arrange
+        Directory.CreateDirectory(KuggConfig.DirectoryFor(Home));
+        File.WriteAllText(KuggConfig.FilePathFor(Home), "{");
+        var launches = 0;
+        using var http = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.Accepted)));
+        var sut = new McpStdioBridge(() => KuggConfig.Load(Home).ResolveServerUrl(),
+            (_, _) => { launches++; return Task.FromResult(true); }, http);
+
+        // Act
+        var responses = await sut.ForwardMessageAsync("""{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{}}""",
+            TextWriter.Null, TestContext.Current.CancellationToken);
+
+        // Assert: no local server starts in place of the saved one.
+        using var reply = JsonDocument.Parse(Assert.Single(responses));
+        Assert.Contains(KuggConfig.FilePathFor(Home), reply.RootElement.GetProperty("error").GetProperty("message").GetString());
+        Assert.Equal(0, launches);
+    }
+
+    [Fact]
     public async Task Mcp_stdio_bridge_returns_jsonrpc_error_when_remote_server_unreachable()
     {
         var handler = new StubHttpHandler(_ => throw new HttpRequestException("connection refused"));

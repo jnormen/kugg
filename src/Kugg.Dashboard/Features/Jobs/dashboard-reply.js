@@ -20,11 +20,14 @@ function questionHtml(note, repo, job) {
   return format(note.slice(heading.index)) + '<details><summary>Background and evidence</summary>' +
     format(note.slice(0, heading.index)) + '</details>'
 }
-let replyTarget = null, replySending = false, replyAsking = false, consultants = new Map(), consulting = null, replySent = null
+let replyTarget = null, replyAsking = false, consultants = new Map(), consulting = null, replySent = null
 // The answer form is one node, moved under the open question of the Conversation tab each time it is drawn,
 // so what the owner is writing survives every redraw. R finds its parts also while it is not on the page.
 const replyForm = $('reply-home').content.firstElementChild
 const R = id => replyForm.querySelector('#' + id)
+// The questions whose answers are on their way. The owner can open another job before the server replies.
+const replySending = new Set()
+const replyKey = target => target && JSON.stringify([target.workspace, target.job, target.visit, target.interruption])
 const replyShown = () => !!replyTarget && replyForm.isConnected
 // What the server is told about the question: the form keeps the card's title and actions for itself.
 const replyRequest = ({title, actions, interruption, ...target}) => target
@@ -169,7 +172,7 @@ function setUpReply(repo, job) {
     R('reply-remember').checked = false
     R('reply-error').textContent = R('reply-ask-error').textContent = ''
     adviceKey = null
-    replySending = replyAsking = false
+    replyAsking = false
     R('reply-advice').innerHTML = ''
     loadConsultants(repo.id, job.actions.some(a => a.id === 'consult'))
     replyTarget = {...target, title: job.title, actions, interruption}
@@ -222,7 +225,7 @@ function setUpReply(repo, job) {
 }
 // No action in the form can be taken twice, or while an agent is being asked.
 function lockReply() {
-  const locked = replySending || replyAsking
+  const locked = replySending.has(replyKey(replyTarget)) || replyAsking
   R('runner-choice').disabled = locked
   for (const choice of R('reply-actions').children) choice.disabled = locked
   R('reply-consult').disabled = locked || !R('reply-agent').value
@@ -260,7 +263,7 @@ R('reply-agent').onchange = () => {
 }
 R('reply-consult').onclick = async () => {
   const target = replyTarget, agent = R('reply-agent').value
-  if (!target || !agent || replySending || replyAsking) return
+  if (!target || !agent || replySending.has(replyKey(target)) || replyAsking) return
   R('reply-ask-error').textContent = ''
   // The runner needs a moment to start the agent: show at once that it was asked, until the board
   // shows the run, the advice or the end of the attempt.
@@ -338,7 +341,7 @@ R('reply-text').oninput = () => {
 replyForm.onsubmit = async (event) => {
   event.preventDefault()
   const choice = event.submitter, action = choice?.value, field = R('reply-repo-label').hidden ? R('reply-text') : R('reply-repo'), answer = field.value.trim(), error = R('reply-error')
-  if (!replyTarget || !action || replySending || replyAsking) return
+  if (!replyTarget || !action || replySending.has(replyKey(replyTarget)) || replyAsking) return
   error.textContent = ''
   const selectedRunner = R('reply-runner').hidden ? '' : R('runner-choice').value
   if (action === 'discard' && selectedRunner) {
@@ -356,11 +359,11 @@ replyForm.onsubmit = async (event) => {
     field.focus()
     return
   }
-  const target = replyTarget, interruptedAt = target.interruptedAt
+  const target = replyTarget, interruptedAt = target.interruptedAt, key = replyKey(target)
   const about = `<p><b>#${esc(target.job.split('-')[0])} · ${esc(target.title)}</b></p>`
   const send = async () => {
     if (target !== replyTarget || target.interruptedAt !== interruptedAt) throw Error('The job changed. Close this and look at it again.')
-    replySending = true
+    replySending.add(key)
     lockReply()
     try {
       const res = await fetch('/api/workspace/answer', {method: 'POST',
@@ -368,7 +371,7 @@ replyForm.onsubmit = async (event) => {
         body: JSON.stringify({...replyRequest(target), runner, answer, cancel: action === 'cancel', rework: action === 'rework', discardUnfinishedWork: action === 'discard', remember: R('reply-remember').checked})})
       if (!res.ok) throw new Error(await res.text())
     } finally {
-      replySending = false
+      replySending.delete(key)
       lockReply()
     }
   }
@@ -392,9 +395,12 @@ replyForm.onsubmit = async (event) => {
   // Until the runner takes the answer, the question says it was sent instead of offering the form again.
   const entry = data.repos.find(r => r.id === target.workspace)?.jobs.find(e => e.job.id === target.job)
   replySent = {job: target.job, visit: target.visit, updated: entry?.job.updated}
-  replyTarget = null
-  replyForm.remove()
-  openText = null
+  // The form may hold another job's answer by now.
+  if (replyKey(replyTarget) === key) {
+    replyTarget = null
+    replyForm.remove()
+    openText = null
+  }
   if (open) refreshDrawer()
   pollLoop()
 }

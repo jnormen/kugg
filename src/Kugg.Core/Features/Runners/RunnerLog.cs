@@ -58,6 +58,12 @@ internal static partial class RunnerLog
     [LoggerMessage(EventId = 14, Level = LogLevel.Warning, Message = "Could not retrieve pending runner cleanups.")]
     public static partial void CleanupPollFailed(this ILogger logger, Exception exception);
 
+    [LoggerMessage(EventId = 20, Level = LogLevel.Warning, Message = "Skipping the repository in {Checkout} until it can be read: {Reason}")]
+    public static partial void CheckoutUnreadable(this ILogger logger, string checkout, string reason);
+
+    [LoggerMessage(EventId = 21, Level = LogLevel.Error, Message = "The runner could not ask for work ({Reason}). Trying again.")]
+    public static partial void PollFailed(this ILogger logger, string reason, Exception exception);
+
     [LoggerMessage(EventId = 11, Level = LogLevel.Warning, Message = "{Card}: runner pulse failed: {Reason}")]
     public static partial void PulseFailed(this ILogger logger, string card, string reason);
 

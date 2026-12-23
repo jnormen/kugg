@@ -13,6 +13,7 @@ using Kugg.Infrastructure.Git;
 using Kugg.Infrastructure.Processes;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Kugg.Tests.Features.Runners;
 
@@ -136,6 +137,68 @@ public sealed class RunnerAdvertisementTests : CliTestHome
             Assert.All(sent, call => Assert.Equal(owner, call.CheckoutOwners![identity]));
         }
         Assert.DoesNotContain("owner-first", sent[0].Owners!);
+    }
+
+    [Fact]
+    public async Task Poll_OffersTheOtherRepositories_When_OneCheckoutCannotBeRead()
+    {
+        // Arrange
+        using var locked = await SampleRepository.CreateAsync(("fold", "done"));
+        using var readable = await SampleRepository.CreateAsync(("fold", "done"));
+        var lockedId = WorkspaceRepo.At(locked.Repo).Identity;
+        var readableId = WorkspaceRepo.At(readable.Repo).Identity;
+        var sent = new List<RunnerCall>();
+        using var http = new HttpClient(Capture(sent));
+        var sut = new RemoteRunner(http, Server, new(), NullLogger.Instance)
+            { Checkouts = [locked.Repo, readable.Repo], RegistryPath = null, Clis = ["claude"] };
+
+        // Act
+        using (File.Open(Path.Combine(locked.Repo, ".git", "config"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            await sut.RunOnceAsync(0, TestContext.Current.CancellationToken);
+        var during = sent[0].Repositories!;
+        sent.Clear();
+        await sut.RunOnceAsync(0, TestContext.Current.CancellationToken);
+
+        // Assert: the checkout returns once it can be read.
+        Assert.Contains(readableId, during);
+        Assert.DoesNotContain(lockedId, during);
+        Assert.Contains(lockedId, sent[0].Repositories!);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(null)]
+    public async Task Runner_KeepsAskingForWork_When_APollFailsUnexpectedly(int? steps)
+    {
+        // Arrange: the first poll meets a folder this user may not read.
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        stop.CancelAfter(TimeSpan.FromSeconds(30));
+        var clock = new FakeTimeProvider();
+        var polls = 0;
+        var asked = false;
+        using var http = new HttpClient(new StubHttpHandler(_ =>
+        {
+            asked = true;
+            stop.Cancel();
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }));
+        var sut = new RemoteRunner(http, Server, new(), NullLogger.Instance)
+        {
+            Team = true, RegistryPath = null, Clis = ["claude"], Clock = clock, MaxConcurrentSteps = steps,
+            Measurements = _ => Interlocked.Increment(ref polls) == 1 ? throw new UnauthorizedAccessException("denied") : null
+        };
+
+        // Act
+        var running = sut.RunAsync(stop.Token);
+        while (!running.IsCompleted)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await Task.WhenAny(running, Task.Delay(10, CancellationToken.None));
+        }
+        await running;
+
+        // Assert
+        Assert.True(asked);
     }
 
     private static StubHttpHandler Capture(List<RunnerCall> sent) => new(async (request, token) =>

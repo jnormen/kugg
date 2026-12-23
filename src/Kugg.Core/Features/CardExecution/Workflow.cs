@@ -44,7 +44,7 @@ internal static class Workflow
         job.Progress.NotBefore = route?.DelaySeconds is int delay ? DateTimeOffset.UtcNow.AddSeconds(delay) : null;
         if (route == null)
         {
-            PauseForMissingRoute(job, scope.Definition, step, decided.Message);
+            PauseForMissingRoute(job, scope.Definition, step, decided);
             return;
         }
         // What the step was given is dealt with once the card moves on. A step that waits
@@ -95,13 +95,15 @@ internal static class Workflow
         return needsAnswer || repeated || route.To == Stage.NeedsHuman;
     }
 
-    private static void PauseForMissingRoute(Card job, BoardDefinition definition, StepDefinition step, string message)
+    private static void PauseForMissingRoute(Card job, BoardDefinition definition, StepDefinition step, StepOutcome decided)
     {
         // Keep the asking step and the configured destination for the answer on the checkpoint.
-        var question = string.IsNullOrWhiteSpace(message)
+        var question = string.IsNullOrWhiteSpace(decided.Message)
             ? $"{step.Name} asked for a decision, but its report gave no question. Open the card's Files tab to read the step's reports."
-            : message;
-        Pause(job, new(step.Id, step.ResumeTarget(definition.Board), null, question, step.WaitingColumn(definition.Board)));
+            : decided.Message;
+        // A model is the answer to Kugg's own question, so the step that lacked one tries again.
+        var destination = decided.AsksForModel ? step.Id : step.ResumeTarget(definition.Board);
+        Pause(job, new(step.Id, destination, null, question, step.WaitingColumn(definition.Board)));
     }
 
     private static void PauseForRoute(Card job, RouteScope scope, RoutePause pause)

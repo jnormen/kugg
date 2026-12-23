@@ -255,6 +255,56 @@ public sealed class JobsTests(BrowserFixture browser)
         await Expect(page.Locator(".card .c-path").First).ToBeVisibleAsync();
     }
 
+    [Fact]
+    public async Task AnswerBeingWrittenStaysWhenAnEarlierAnswerArrives()
+    {
+        // Arrange: two jobs wait, and the server is slow to take the first answer.
+        await using var context = await browser.NewContextAsync(1440);
+        var page = await context.NewPageAsync();
+        var now = DateTimeOffset.UtcNow;
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await page.RouteAsync("**/api/boards*", async route =>
+        {
+            var response = await route.FetchAsync();
+            var data = System.Text.Json.Nodes.JsonNode.Parse(await response.TextAsync())!;
+            var board = data["repos"]!.AsArray().First(r => (string?)r!["teamId"] == "demo-workspace")!;
+            board["jobs"] = System.Text.Json.JsonSerializer.SerializeToNode(new[] { "004-orchard", "005-harvest" }.Select(id => new
+            {
+                live = false, actions = new[] { new { id = "answer", label = "Send answer" } }, files = Array.Empty<string>(),
+                job = new { id, title = id, stage = "needs-human", startedBy = "Test", tool = "codex", created = now, updated = now,
+                    workflow = new { visit = 1, stepName = "Plant", pausedAt = "plant" }, note = "Which field?", running = new { },
+                    steps = Array.Empty<string>(), events = Array.Empty<string>() }
+            }));
+            await route.FulfillAsync(new() { ContentType = "application/json", Body = data.ToJsonString() });
+        });
+        await page.RouteAsync("**/api/workspace/answer", async route =>
+        {
+            await release.Task;
+            await route.FulfillAsync(new() { Status = 202, Body = "Accepted" });
+        });
+        await page.GotoAsync("/?workspace=demo-workspace#view-jobs");
+        var text = page.Locator("#reply-text");
+        var send = page.Locator("#reply-actions [value=answer]");
+
+        // Act
+        await page.Locator(".job-row [data-reply][data-job='004-orchard']").ClickAsync();
+        await text.FillAsync("The north field");
+        var answered = page.WaitForResponseAsync("**/api/workspace/answer");
+        await send.ClickAsync();
+        await Expect(send).ToBeDisabledAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await page.Locator(".job-row [data-reply][data-job='005-harvest']").ClickAsync();
+        await text.FillAsync("The south field");
+        release.SetResult();
+        await (await answered).FinishedAsync();
+        await page.EvaluateAsync("() => new Promise(done => setTimeout(done, 300))");
+
+        // Assert
+        await Expect(text).ToBeVisibleAsync();
+        await Expect(text).ToHaveValueAsync("The south field");
+        await Expect(send).ToBeEnabledAsync();
+    }
+
     [Theory, ClassData<DashboardConfigurations>]
     public async Task RespondFromJobsKeepsTheFilterAndReturnsFocus(int width, bool dark)
     {

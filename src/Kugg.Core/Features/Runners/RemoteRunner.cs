@@ -140,6 +140,14 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             await Task.Delay(ServerRetryDelay, Clock, token);
             return null;
         }
+        catch (Exception error) when (error is not OutOfMemoryException && !token.IsCancellationRequested)
+        {
+            // Nobody restarts this loop: a runner that leaves it looks online and takes no work.
+            slots?.Release();
+            log.PollFailed(error.Message, error);
+            await Task.Delay(ServerRetryDelay, Clock, token);
+            return null;
+        }
         if (assignment == null) slots?.Release();
         return assignment;
     }
@@ -182,6 +190,11 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         {
             token.ThrowIfCancellationRequested();
             log.ServerAway(server, error.Message);
+            await Task.Delay(ServerRetryDelay, Clock, token);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException && !token.IsCancellationRequested)
+        {
+            log.PollFailed(error.Message, error);
             await Task.Delay(ServerRetryDelay, Clock, token);
         }
     }
