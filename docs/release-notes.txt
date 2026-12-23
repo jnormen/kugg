@@ -1,5 +1,0 @@
-[new] Settings › Overview shows the workspace, its boards and its repositories in one place, with a map of how jobs move between boards.
-[new] Edit a repository's .gitignore under Settings › Overview. Kugg saves it to a branch and links to the pull request.
-[improved] The repository's own .gitignore replaces the never-pushed list. Move your own additions there. Kugg still always stops .env, keys and certificates.
-[improved] Update the Kugg server first, then every computer that runs jobs. Until both are updated, a computer gets no work in repositories.
-[fixed] Arrowheads show in Safari on the Route map.
