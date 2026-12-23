@@ -174,7 +174,6 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await Expect(page.Locator(".ag-dialog pre")).ToContainTextAsync("1 repeated project file");
         await page.Locator(".ag-dialog [data-agent-action=draft]").ClickAsync();
         await Expect(page.Locator("#job-request")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("1 repeated project file"));
-        await Expect(page.Locator("#composer [name=auto]")).Not.ToBeCheckedAsync();
         await page.Locator("#job-request").FillAsync("Keep my existing draft");
         await page.Locator("[data-monitor=agents]").ClickAsync();
         await row.Locator("[data-agent-action=history]").ClickAsync();

@@ -269,9 +269,6 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
 /* One writing card, capped to a readable measure and aligned with the page heading. */
 .composer { max-width: min(var(--page-max), 56rem); margin: 0 0 28px max(0px, calc((100% - var(--page-max)) / 2)); }
 .composer[hidden] { display: none; }
-.job-reference, #auto-note {font-size:.8125rem;color:var(--muted);font-weight:400}
-.job-reference {display:flex;align-items:center;gap:8px;max-width:100%}
-#auto-note {max-width:30ch;line-height:1.35}
 /* The writing surface: a bounded inset box that grows with the text, with board and start beside it. */
 .composer-box { margin: 10px 0 0; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow-card); cursor: text; transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out); }
 .composer-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -281,10 +278,6 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
 .composer-field { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; font-size: .78125rem; color: var(--muted); }
 .composer-field[hidden] { display: none; }
 .composer-bar [type=submit] { margin-left: auto; }
-.composer-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 16px; border-top: 1px solid var(--line); cursor: default; }
-#composer:has(#job-options[aria-expanded=false]) .composer-options { display: none; }
-.composer-options input:not([type=checkbox]) { min-width: 0; font: inherit; font-size: .78125rem; color: var(--text); background: var(--sunken); border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; width: 14em; }
-.composer-options .check { display: inline-flex; align-items: center; gap: 6px; font-size: .8125rem; color: var(--muted); }
 .composer-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 2px 0; }
 .composer-foot [role=status]:empty { display: none; }
 .composer-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -338,7 +331,7 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
 @media (max-width: 650px) {
   .home-view .composer { margin-top: 6dvh; }
   .home-view .composer-greeting { margin-bottom: 22px; }
-  .home-view [data-clis] { flex-basis: 100%; }
+  .home-view [data-clis] { flex-basis: 100%; order: -1; }
   .home-view .composer-field { margin-left: 0; }
   .home-view .composer-bar .composer-send { margin-left: auto; }
   .home-view [data-clis] .chip { padding: 0 7px; }
@@ -349,7 +342,6 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
 .home-view #monitor-body { display: flex; justify-content: center; }
 .composer-foot [role=status] { flex: 1 1 240px; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .8125rem; color: var(--muted); }
 .composer-bar select { min-width: 0; height: 34px; font: inherit; font-size: .875rem; color: var(--text); background: var(--sunken); border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; }
-.composer-options input:disabled { opacity: .6; }
 .cli-cmd { margin: 8px 0; padding: 8px 10px; border-radius: 6px; background: var(--sunken); border: 1px solid var(--line); font-family: var(--mono); font-size: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cli-cmd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .jobs-head { display: flex; flex-wrap:wrap; align-items: center; gap: 8px 12px; margin-bottom: 16px; }

@@ -165,7 +165,6 @@ public sealed class AttemptEvidenceTests(BrowserFixture browser)
         await Expect(prepare).ToBeVisibleAsync(new() { Timeout = 1200 });
         await prepare.ClickAsync();
         await Expect(page.Locator("#job-request")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("Issue 45"));
-        await Expect(page.Locator("#job-auto input")).Not.ToBeCheckedAsync();
         await page.Locator("#factory-rail [data-monitor=insights]").ClickAsync();
         await Expect(page.Locator("[data-delivery-follow-up]")).ToContainTextAsync("1 confirmed");
         await page.Locator("[data-eval-filter=metric]").SelectOptionAsync("topOne");

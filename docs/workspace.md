@@ -328,8 +328,6 @@ Open a workspace or choose **New workspace**. A workspace without boards opens s
 
 Choose **Create job** to start later from your CLI. **Jobs** opens and the new job has **Copy CLI command**. For an immediate start, choose an available personal CLI and a model. **Default model** leaves the choice to the CLI. Model names appear as the runner reports them. **Create & start** may incur agent charges. A job can wait for an eligible runner or a repository. The demo keeps creation disabled.
 
-For a ticket reference or automatic checkpoints, expand **Options**.
-
 For an empty workspace, use **Set up a board** to configure your first board. Choose **Health** to inspect runners and agent tools. Selecting a CLI shows the personal machines that reported it. This requests a tool and leaves runner matching to the queue. If Kugg cannot find a personal CLI, you can still create a card and start it later from your CLI.
 
 **Inbox** on **Workspaces** covers all accessible workspaces. Inside a workspace, use **Jobs** for work in progress and recent results. Open **Inbox** in the sidebar for questions, failed jobs, stopped work, delayed contact, stalled agents and pending handoffs across its boards. Decisions come first, with older requests first within a priority. A question shows how long ago it was asked and is ordered by that age, even if advice or other events updated the card later. A delayed card names the decision that delayed it, such as *Scheduled for 21 Dec 2026, 14:05 after Approval: WAITING*. Open **Details** for the last observation, reported phases, runner contact when available and next action. In **Runs & cost**, hover the time of a running agent to see when it last did something; heartbeats do not count. Choosing a board in **Jobs** does not narrow **Inbox**.
@@ -450,14 +448,14 @@ Finished cards, including Done, Merged and Rejected, stop pulsing immediately. T
 
 A job is the work Kugg runs. Its card is how that job appears on the board, in the column of its current step.
 
-1. Choose **New job** in the menu, on **Jobs** or on a board. Describe the request. Check the board, receiving column and repository if needed. **Reference** accepts an optional issue key or link without spaces.
-2. Under **Options**, keep **Skip optional approvals (Auto checkpoints)** off to pause at approval checkpoints. Turning it on lets this job pass checks configured as `unless-auto`. An `always` approval still pauses. Changing the destination board or creating a card clears the choice.
+1. Choose **New job** in the menu, on **Jobs** or on a board. Describe the request. Check the board, receiving column and repository if needed. Name an issue key or link in the text when there is one.
+2. Attach files with the paperclip if they help.
 3. Choose **Create job** or press Ctrl+Enter. If you have explicitly chosen a personal CLI, the same shortcut requests **Create & start**. **Jobs** opens and shows the new job. If creation cannot be confirmed, your text stays. Choose **Open Jobs** and check for the job before retrying.
 4. For manual takeover, choose **Copy CLI command** and run it in a compatible agent CLI such as Codex in the target repository. A teammate with access to that workspace and repository can also take over. The card waits until someone starts it.
 
-Here, `SD-42` is the reference and no agent CLI is selected, so the job waits until someone starts it. **Board** appears below the request when several boards receive jobs, and **Repository** when the board has one attached. In the demo workspace the job enters **Orchestrator → Intake**.
+Here the text names the issue `SD-42` and no agent CLI is selected, so the job waits until someone starts it. A job from the dashboard pauses at every approval. To let one pass approvals configured as `unless-auto`, start it from the terminal with `--auto`. An `always` approval still pauses. **Board** appears below the request when several boards receive jobs, and **Repository** when the board has one attached. In the demo workspace the job enters **Orchestrator → Intake**.
 
-[![New job for a truncated export row, with SD-42 in Reference and Auto checkpoints off](screenshots/new-card.png)](screenshots/new-card.png)
+[![New job for a truncated export row, with SD-42 named in the text](screenshots/new-card.png)](screenshots/new-card.png)
 
 #### Attach files to a job
 
@@ -1073,7 +1071,7 @@ A **trigger** describes what can start a job. Open **Triggers** to see the avail
 
 [![Link POS bugs with Orchestrator as the board, Intake as the receiving column and Show in draft as the next action](screenshots/link-trigger.png)](screenshots/link-trigger.png)
 
-**Draft from a match.** Select a saved trigger and choose **Preview matches**. Choose **Draft job** for one ID. Jobs opens with that reference, leaving the request for you to write. Check the destination and existing jobs before creating the card. The normal Dashboard entry rule applies. A preview credential is used for one read. No ticket content or credentials are copied to the request.
+**Draft from a match.** Select a saved trigger and choose **Preview matches**. Choose **Draft job** for one ID. **New job** opens with the ID in the text, and you write the rest. The job keeps the ID as its reference while the text names it. Check the destination and existing jobs before creating the card. The normal Dashboard entry rule applies. A preview credential is used for one read. Only the ID is copied to the request, never ticket content or credentials.
 
 **Preview in the dashboard.** Saving or publishing does not start a listener or create a card. Manual previews require authentication for each read. A local operator can opt into [receiving work](#receive-external-work) outside the dashboard.
 

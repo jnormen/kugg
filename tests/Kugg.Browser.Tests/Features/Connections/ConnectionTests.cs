@@ -319,8 +319,13 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await save.ClickAsync();
         await Expect(dialog.Locator("[role=status]")).ToContainTextAsync("SD-42");
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Draft job for SD-42" }).ClickAsync();
-        await Expect(page.Locator("#composer [name=reference]")).ToHaveValueAsync("SD-42");
-        await Expect(page.Locator("#job-request")).ToHaveValueAsync("");
+        var request = page.Locator("#job-request");
+        await Expect(request).ToHaveValueAsync("SD-42: ");
+        async Task<string?> ReferenceAsync() => await page.EvaluateAsync<string?>("() => draftedReference(document.getElementById('composer'))");
+        Assert.Equal("SD-42", await ReferenceAsync());
+        await request.FillAsync("Something else");
+        Assert.Null(await ReferenceAsync());
+        await request.FillAsync("");
         await Expect(page.Locator("#composer")).Not.ToContainTextAsync("fake-preview-token");
         await triggers.ClickAsync();
         await root.Locator(".cx-list button").Filter(new() { HasText = "POS Bugs" }).ClickAsync();

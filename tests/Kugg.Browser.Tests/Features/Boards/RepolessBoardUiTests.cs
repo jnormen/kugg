@@ -194,11 +194,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
 
         await BrowserLayout.CheckAsync(page, "new job (repo-less)", allSizes: true);
 
-        var automatic = composer.Locator("[name=auto]");
-        await composer.Locator("#job-options").ClickAsync();
-        await automatic.CheckAsync();
         await composer.Locator($"[data-boards] [data-value='{workspace.Source.Id}']").ClickAsync();
-        await Assertions.Expect(automatic).Not.ToBeCheckedAsync();
         await Assertions.Expect(repoSelect).ToBeVisibleAsync();
 
         // 6. Create an unclaimed card from the dashboard composer (no hardcoded CLI/model), verify it sits
@@ -206,7 +202,6 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(discoveryOption).ToHaveAttributeAsync("value", discoveryId);
         await discoveryChip.ClickAsync();
         await Assertions.Expect(repoSelect).ToBeHiddenAsync();
-        await automatic.CheckAsync();
         await composer.Locator("textarea[name='request']").FillAsync("Unclaimed discovery question");
         await composer.GetByRole(AriaRole.Button, new() { Name = "Create" }).ClickAsync();
         await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("#view-jobs$"));
@@ -214,7 +209,6 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         var createdRow = page.Locator(".job-row", new() { HasTextString = "Unclaimed discovery question" });
         await Assertions.Expect(createdRow.Locator("[data-copy-cli]")).ToBeVisibleAsync();
         await Assertions.Expect(createdRow.Locator(".monitor-open-job")).ToBeFocusedAsync();
-        await Assertions.Expect(automatic).Not.ToBeCheckedAsync();
 
         await page.GetByRole(AriaRole.Link, new() { Name = "Boards", Exact = true }).ClickAsync();
         await page.Locator("#workspace").SelectOptionAsync(new SelectOptionValue { Label = "Discovery" });

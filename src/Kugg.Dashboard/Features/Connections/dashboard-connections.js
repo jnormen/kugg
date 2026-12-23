@@ -80,13 +80,13 @@ const FactoryConnections = (() => {
           draft.textContent = 'Draft job for '+id
           draft.onclick = () => {
             const form = $('composer')
-            if (form.elements.request.value.trim() || form.elements.reference.value.trim()) {
+            if (form.elements.request.value.trim()) {
               find('[role=alert]').textContent = 'Finish your current draft in New job first.'
               return
             }
             d.close()
-            form.elements.reference.value = id
-            form.elements.auto.checked = false
+            form.dataset.reference = id
+            form.elements.request.value = id + ': '
             newCardFrom()
           }
           result.append(document.createElement('br'),draft)

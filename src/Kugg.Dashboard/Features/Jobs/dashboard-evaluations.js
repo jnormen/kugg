@@ -161,12 +161,11 @@ const Evaluations = (() => {
       const prepare = form.querySelector('[data-prepare-revert]')
       if (prepare) prepare.onclick = () => {
         const draft = $('composer').elements
-        if(draft.request.value.trim() || draft.reference.value.trim()) {
+        if(draft.request.value.trim()) {
           status.textContent='Finish your current draft in New job first.'
           return
         }
         draft.request.value=form.querySelector('[data-revert-plan] p').textContent
-        draft.auto.checked=false
         draft.tool.value=''
         updateStartLabel()
         dialog.close()

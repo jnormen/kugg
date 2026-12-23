@@ -1504,11 +1504,12 @@ function openRepositoryDialog(trigger,onAdded) {
   document.body.append(dialog);dialog.showModal();form.elements.path.focus()
 }
 
+// A job drafted from a trigger's match belongs to that item for as long as the text names it.
+const draftedReference = form => form.dataset.reference && form.elements.request.value.includes(form.dataset.reference) ? form.dataset.reference : null
+
 // A personal CLI is opt-in. The default card waits for takeover.
 function initComposer() {
-  const form=$('composer'), {request,board,reference,auto,repository}=form.elements, status=form.querySelector('[role=status]'), start=form.querySelector('[type=submit]')
-  const options=$('job-options')
-  options.onclick=()=>options.setAttribute('aria-expanded',String(options.getAttribute('aria-expanded')!=='true'))
+  const form=$('composer'), {request,board,repository}=form.elements, status=form.querySelector('[role=status]'), start=form.querySelector('[type=submit]')
   board.addEventListener('change',offerRepositories)
   form.elements.tool.onchange=()=>{offerModels();updateStartLabel()}
   form.elements.model.onfocus=()=>refreshModels(discovery)
@@ -1541,7 +1542,7 @@ function initComposer() {
       try {
         const boardId=board.value
         const result=await fetch('/api/workspace/run',{method:'POST',headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},
-          body:JSON.stringify({workspace:boardId,tool:tool||undefined,model:model||undefined,request:request.value,auto:auto.checked,reference:reference.value.trim()||null,repository:repository.value||null,otherRepositories:markedRepositories().slice(1),attachments:Attachments.ids})})
+          body:JSON.stringify({workspace:boardId,tool:tool||undefined,model:model||undefined,request:request.value,reference:draftedReference(form),repository:repository.value||null,otherRepositories:markedRepositories().slice(1),attachments:Attachments.ids})})
         if(!result.ok) {
           const message = (await result.text()).trim()
           if(result.status >= 500) throw Error()
@@ -1550,9 +1551,8 @@ function initComposer() {
         }
         const cardId=(await result.text()).trim()
         Attachments.clear()
-        request.value='';request.style.height='';reference.value='';auto.checked=false
+        request.value='';request.style.height='';delete form.dataset.reference
         pick(form.querySelector('[data-clis]'),form.elements.tool,'')
-        options.setAttribute('aria-expanded','false')
         status.textContent=''
         showCreatedJob(cardId)
       } catch {
@@ -1579,7 +1579,6 @@ function canChooseRepository(board) {
 // Show the workspace boards that accept cards from the dashboard.
 function offerBoards() {
   const form=$('composer'), {board}=form.elements
-  if(form.elements.auto.checked || form.elements.reference.value) $('job-options').setAttribute('aria-expanded','true')
   form.querySelector('[data-greeting]').textContent=greeting(new Date().getHours())
   const shown=repoSources().filter(r=>(r.workspaceId || (DEMO_MODE && r.boardId)) && !r.configurationError), boards=shown.filter(r=>DEMO_MODE || takesDashboardCards(r))
   const key=JSON.stringify([shown.length,...boards.map(r=>[r.id,r.teamName,r.workspaceName,canChooseRepository(r),r.repositoryLocked,r.repositories,r.cardTypes,r.columns?.find(c=>c.triggers?.some(t=>t.source==='dashboard'))?.name])])
@@ -1757,7 +1756,6 @@ function offerRepositories() {
   const composer = $('composer')
   composer.querySelector('[type=submit]').disabled=DEMO_MODE || !composer.elements.board.value
   if (composer.dataset.destination !== composer.elements.board.value) {
-    composer.elements.auto.checked = false
     composer.dataset.destination = composer.elements.board.value
     startChoices(data.repos.find(r=>r.id===composer.dataset.destination))
   }

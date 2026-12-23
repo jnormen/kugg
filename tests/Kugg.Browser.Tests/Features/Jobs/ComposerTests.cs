@@ -54,11 +54,17 @@ public sealed class ComposerTests(BrowserFixture browser)
         await Expect(form.Locator("[name=board]")).Not.ToHaveValueAsync("");
         await Expect(box.Locator("button[type=submit].primary")).ToBeVisibleAsync();
         await Expect(box.Locator("button[type=submit]")).ToHaveAttributeAsync("title", new System.Text.RegularExpressions.Regex("Enter"));
-        await Expect(form.Locator("#job-auto")).ToBeHiddenAsync();
-        await form.Locator("#job-options").ClickAsync();
-        await Expect(form.Locator("#job-auto")).ToBeVisibleAsync();
-        await Expect(form.Locator("#job-reference")).ToBeVisibleAsync();
-        await BrowserLayout.CheckAsync(page, "composer with options");
+        // Send stands alone at the right edge. Attach files starts the row on the left.
+        await box.Locator("[data-clis] button").First.ClickAsync();
+        Assert.True(await box.EvaluateAsync<bool>("""
+            el => {
+              const edge = el.getBoundingClientRect(), place = part => el.querySelector(part).getBoundingClientRect(), send = place('[type=submit]'), clip = place('#job-attach')
+              return edge.right - send.right < 14 && clip.left - edge.left < 14 && send.left - clip.right > 40
+                && Math.abs(send.top + send.height / 2 - clip.top - clip.height / 2) < 4
+            }
+            """));
+        await BrowserLayout.CheckAsync(page, "composer");
+        await BrowserLayout.ShotAsync(page, $"composer-{width}");
     }
 
     [Theory]

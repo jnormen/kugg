@@ -503,8 +503,6 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await Expect(page.Locator("#job-request")).ToBeVisibleAsync();
         await Expect(page.Locator("#composer select[name=board]")).ToBeHiddenAsync();
         await Expect(page.Locator("#composer select[name=board]")).ToBeEnabledAsync();
-        await Expect(page.Locator("#job-options")).ToHaveAttributeAsync("aria-expanded", "false");
-        await Expect(page.Locator("#job-auto")).ToBeHiddenAsync();
         await page.GotoAsync("/");
         await page.Locator("[data-home-inbox]").ClickAsync(new() { Timeout = 2500 });
         await Expect(page.Locator("#quick-title")).ToHaveTextAsync("Inbox");
