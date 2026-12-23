@@ -38,6 +38,8 @@ Without `--since-base` every confirmed problem gives the below-target outcome. W
 
 The reviewer marks an older problem with its place in the base and a reason why the change leaves it as it was. The scorer finds where the job left its base branch through `KUGG_REPOSITORIES` and compares the whole line in both revisions. An edited line, a missing base or a missing mark makes the problem count as new. The scorer cannot see that a change makes an untouched line worse, for example a new caller that passes minutes to a function that expects seconds. The reviewer has to judge that, and the review decision checks it.
 
+New code is always measured against all existing code. If the job writes a second price calculation beside one that already exists, the duplicate is new and stops the change, although the first copy is old. The same goes for code that bypasses the architecture. In a job with three repositories each changed repository is reviewed against its own code.
+
 The report gives the number on `Problems that stop this change` and lists the others under **Older problems**.
 
 ## What carries over between reviews?
