@@ -1,7 +1,14 @@
 <p class="lead">What changed in Kugg, grouped by publication date (UTC).</p>
 <div class="releases">
 <details open>
-<summary><time datetime="2026-12-23">23 December 2026</time> <span>v0.2.129 – v0.2.127</span></summary>
+<summary><time datetime="2026-12-23">23 December 2026</time> <span>v0.2.130 – v0.2.127</span></summary>
+<h2>v0.2.130</h2>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
+<ul><li>A runner keeps working when it cannot read one of its repositories. It skips that repository, says so in its log and tries again.</li>
+<li>A board that cannot be read no longer holds up jobs on other boards.</li>
+<li>A damaged settings file no longer switches the CLI to Local or replaces your saved server. The CLI names the file so you can correct it.</li>
+<li>When you name a model for a step that lacked one, that step runs again, also on boards that send other answers to another step.</li>
+<li>An answer you are writing stays when an answer to another job is delivered.</li></ul>
 <h2>v0.2.129</h2>
 <h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>The model you name when an agent CLI has none of an agent&#x27;s models is now a reserve for that CLI. Agents keep their own models, and other CLIs are not affected.</li></ul>
