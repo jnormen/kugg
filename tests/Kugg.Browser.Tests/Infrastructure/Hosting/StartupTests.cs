@@ -6,9 +6,10 @@ public sealed class DashboardConfigurations : TheoryData<int, bool>
 {
     public DashboardConfigurations()
     {
-        foreach (var width in new[] { 1440, 390 })
-            foreach (var dark in new[] { true, false })
-                Add(width, dark);
+        // Kugg is always dark. JobsTests checks every width against both system preferences,
+        // so the other tests cover each width and each preference once.
+        Add(1440, true);
+        Add(390, false);
     }
 }
 

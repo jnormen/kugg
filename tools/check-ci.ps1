@@ -1,5 +1,10 @@
 # Local checks and Ubuntu CI use the same selection.
-param([string]$Version = '0.2.0', [switch]$FullBrowserTests, [switch]$NoBuild, [switch]$Chromium)
+# -Suite runs one part of the full regression, so that CI can give each part a machine of its own.
+# BrowserRest is everything BrowserWork leaves out, so a new test always belongs to one of them.
+param(
+    [string]$Version = '0.2.0', [switch]$FullBrowserTests, [switch]$NoBuild, [switch]$Chromium,
+    [ValidateSet('All', 'Core', 'BrowserWork', 'BrowserRest')][string]$Suite = 'All'
+)
 
 $ErrorActionPreference = 'Stop'
 $previous = @{}
@@ -45,7 +50,18 @@ try {
     }
 
     $filters = @('--minimum-expected-tests', '11')
-    if (!$FullBrowserTests) {
+    $projects = @('--solution', 'Kugg.slnx')
+    $work = @('Boards', 'Jobs', 'Agents') | ForEach-Object { "Kugg.Browser.Tests.Features.$_*" }
+    if ($Suite -eq 'BrowserWork') {
+        $projects = @('--project', 'tests/Kugg.Browser.Tests')
+        $filters = @('--minimum-expected-tests', '100', '--filter-namespace') + $work
+    } elseif ($Suite -eq 'BrowserRest') {
+        $projects = @('--project', 'tests/Kugg.Browser.Tests')
+        $filters = @('--minimum-expected-tests', '100', '--filter-not-namespace') + $work
+    } elseif ($Suite -eq 'Core') {
+        $projects = @('--test-modules', 'tests/Kugg.Tests/bin/Release/net11.0/Kugg.Tests.dll;tests/Kugg.UnitTests/bin/Release/net11.0/Kugg.UnitTests.dll')
+        $filters = @('--minimum-expected-tests', '1600')
+    } elseif (!$FullBrowserTests) {
         $filters = @(
             '--minimum-expected-tests', '22', '--filter-query'
             '/!Kugg.Browser.Tests'
@@ -67,15 +83,17 @@ try {
                 $env:PATH = "$($gitBin.FullName):$env:PATH"
             }
         }
-        if ([Environment]::ProcessorCount -ge 16) { $filters = @('--max-threads', '8') + $filters }
     }
+    # The tests mostly wait for servers and pages. Four threads leave a larger computer idle.
+    if ([Environment]::ProcessorCount -ge $(if ($IsLinux) { 8 } else { 16 }) -and !$IsWindows) { $filters = @('--max-threads', '8') + $filters }
     # Keep failing test names visible even after hundreds of lines of simulated runner output.
     $failures = [Collections.Generic.List[string]]::new()
     $remaining = 0
     $timings = [Collections.Generic.List[string]]::new()
     # Both projects spawn real servers and workers. Keep parallelism within each project
     # so a burst of worker launches cannot starve the browser fixtures at startup.
-    dotnet test --solution Kugg.slnx -c Release --no-build --max-parallel-test-modules 1 --show-slowest-tests 10 --fail-skips on @filters 2>&1 | ForEach-Object {
+    $build = if ($Suite -eq 'Core') { @() } else { @('-c', 'Release', '--no-build') }
+    dotnet test @projects @build --max-parallel-test-modules 1 --show-slowest-tests 10 --fail-skips on @filters 2>&1 | ForEach-Object {
         $line = "$_" -replace '\x1b\[[0-9;]*m', ''
         if ($env:GITHUB_STEP_SUMMARY) {
             if ($line -match '(Kugg\.(Browser\.)?Tests\.dll .*(?:passed|failed) \[.*)$') {

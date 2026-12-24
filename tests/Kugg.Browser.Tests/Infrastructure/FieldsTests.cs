@@ -84,7 +84,14 @@ public sealed class FieldsTests(BrowserFixture browser)
             await page.GotoAsync("about:blank");
             await page.GotoAsync("/?workspace=demo-workspace#view-" + view);
             await Expect(page.Locator("#monitor-body, #board").Locator("visible=true").First).ToBeVisibleAsync();
-            await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new() { Timeout = 2000 }).ContinueWith(_ => { }, TestContext.Current.CancellationToken);
+            // The event stream keeps the network busy, so wait until no more icons arrive.
+            await page.WaitForFunctionAsync("""
+                () => {
+                  const count = document.querySelectorAll('svg.i').length
+                  if (window.iconCount !== count) { window.iconCount = count; window.iconsSince = performance.now() }
+                  return count > 0 && performance.now() - window.iconsSince > 300
+                }
+                """);
             small.AddRange((await page.EvaluateAsync<string[]>("""
                 () => [...document.querySelectorAll('svg.i')].filter(s => s.getClientRects().length && !s.closest('.mark,.box') && parseFloat(getComputedStyle(s).width) < 16)
                   .map(s => s.parentElement.className + ' ' + getComputedStyle(s).width)

@@ -82,7 +82,11 @@ public sealed class JobsTests(BrowserFixture browser)
         await Expect(page.Locator("#d-title")).ToHaveTextAsync("Make acceptance criteria readable");
     }
 
-    [Theory, ClassData<DashboardConfigurations>]
+    [Theory]
+    [InlineData(1440, true)]
+    [InlineData(1440, false)]
+    [InlineData(390, true)]
+    [InlineData(390, false)]
     public async Task DashboardAndHandbookStayDarkWithAnySystemOrStoredPreference(int width, bool dark)
     {
         await using var context = await browser.NewContextAsync(width, dark);

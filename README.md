@@ -229,8 +229,8 @@ For a change to shared delivery instructions, check both installed editions. Run
 The [packaged tests](tests/Kugg.Browser.Tests/Features/CardExecution/PackagedWorkflowTests.cs) select each scenario independently of the title. They check the handoff and resulting files. The [demo UI tests](tests/Kugg.Browser.Tests/Features/Boards/Installation/EnterpriseDemoTests.cs) cover the visible question and design approval. For changes to those interactions run the relevant case in the platform browser. A scripted decision cannot evaluate a model's judgement.
 
 During development, run the focused checks for the behaviour you changed and other views or templates that rely on it. Reuse passing results while the inputs are unchanged. Committing requires no separate run. For an explicit local reproduction of the standard CI selection use `pwsh -NoProfile -File tools/check-ci.ps1`.
-In GitHub Actions, open the `build` job and compare **Build Release including Aspire** with **Test Kugg and dashboard**.
-The test step reuses the build. Its log lists the slowest tests, and the run summary shows timings.
+In GitHub Actions the full regression runs on three computers at once: the `build` job has the unit and regression projects, and the two `Chrome` jobs share the browser project. Each **Run the tests** step calls `tools/check-ci.ps1 -Suite` with `Core`, `BrowserWork` or `BrowserRest`. `BrowserRest` runs everything `BrowserWork` leaves out, so a new test never needs to be added to a list. If one half grows much slower than the other, move a namespace between them in the script.
+The log lists the slowest tests, and the run summary shows timings.
 
 The unit and regression projects exercise reading, moving and replacing files held by another reader or editor. CI fails on skipped tests.
 
@@ -242,7 +242,7 @@ The offline helper and release note suites require Python 3. Each suite must run
 
 Smoke includes restart and reassignment, both forms of skill assignment and local packaging. The package test packs the current binaries, installs both tools under a temporary directory, checks the CLI version, registers a disposable repository and generates the NuGet index. GitHub Actions also checks the other browser, PostgreSQL recovery and native Linux images, then publishes to external services. Local tests cannot verify a future registry upload.
 
-On macOS the script resolves Apple's Git launcher once for the test process. On Macs with at least 16 logical processors it uses eight test threads. The two test projects still run in sequence.
+On macOS the script resolves Apple's Git launcher once for the test process. It uses eight test threads on Macs with at least 16 logical processors and on Linux with at least eight. The test projects still run in sequence.
 
 For a single CI run that includes the full browser suite, run `pwsh -NoProfile -File tools/check-ci.ps1 -FullBrowserTests`.
 
@@ -252,7 +252,7 @@ You can also run the full solution locally with
 
 Use `-BrowserOnly` for the full browser project or `-BrowserSmoke` for the browser tests marked `Category=Smoke`: startup, creating and finding jobs, a card's path through the factory, a full delivery, recovery, board editing, live updates, agents, harnesses, connections, repositories, insights, skills and the handbook.
 
-GitHub Actions runs the standard selection in Playwright’s Chrome for Testing on pull requests. Publishing from `main` requires the full Chrome suite and the WebKit smoke tests. Both browsers run in Ubuntu containers. Version tags and manual full runs exercise both complete browser suites.
+GitHub Actions runs the full suite in Playwright’s Chrome for Testing, also on pull requests. Publishing from `main` requires it and the WebKit smoke tests. Both browsers run in Ubuntu containers. Version tags and manual full runs exercise both complete browser suites.
 
 CI also runs the storage regression tests against both files and a disposable PostgreSQL container before publishing. To exercise both stores locally with Docker, run `pwsh -NoProfile -File tools/check-postgres.ps1 -Runtime docker`.
 

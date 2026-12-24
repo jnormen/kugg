@@ -67,10 +67,8 @@ public sealed class RecoveryTests(BrowserFixture browser)
         }
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task FailedCardConversationShowsLogButtonSuggestionsAndCleanLayout(bool dark)
+    [Fact]
+    public async Task FailedCardConversationShowsLogButtonSuggestionsAndCleanLayout()
     {
         await using var workspace = await WorkflowWorkspace.CreateAsync();
         await workspace.TransferBoardAsync("failed-ui", "done", "Finish?");
@@ -97,7 +95,7 @@ public sealed class RecoveryTests(BrowserFixture browser)
         step["recent"] = new JsonArray("💬 Running test suite", "▶ powershell: dotnet test", "▶ read_powershell");
         File.WriteAllText(statePath, state.ToJsonString());
 
-        await using var context = await browser.NewContextAsync(1440, dark);
+        await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
         await page.GotoAsync(workspace.Url + "#view-boards", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
         var openCard = page.Locator($".card[data-job='{card.Id}'] .open-btn");
@@ -142,7 +140,7 @@ public sealed class RecoveryTests(BrowserFixture browser)
         await Expect(suggestions).ToBeVisibleAsync();
         await Expect(page.Locator("#reply-text")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("diagnose why it took so long"));
 
-        await BrowserLayout.CheckAsync(page, $"failed card conversation (system preference {(dark ? "dark" : "light")})", allSizes: true);
+        await BrowserLayout.CheckAsync(page, "failed card conversation", allSizes: true);
 
         // A metadata refresh replaces the concurrency token, but the reply still addresses this attempt.
         await page.Locator("#reply-text").FillAsync("Keep these instructions");
@@ -169,15 +167,13 @@ public sealed class RecoveryTests(BrowserFixture browser)
         await Expect(status).ToHaveAttributeAsync("data-alert", "stop");
         await Expect(status).ToContainTextAsync("1 failed");
         await Expect(page.Locator(".signal-jobs [data-state=fail]")).ToContainTextAsync("Failed in");
-        await BrowserLayout.CheckAsync(page, $"failed card signals (system preference {(dark ? "dark" : "light")})", allSizes: true);
+        await BrowserLayout.CheckAsync(page, "failed card signals", allSizes: true);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task JourneyPointsShowSummariesReportsLogsAndCleanLayout(bool dark)
+    [Fact]
+    public async Task JourneyPointsShowSummariesReportsLogsAndCleanLayout()
     {
-        await using var context = await browser.NewContextAsync(dark: dark);
+        await using var context = await browser.NewContextAsync(dark: false);
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-boards", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
 
@@ -218,7 +214,7 @@ public sealed class RecoveryTests(BrowserFixture browser)
         // Leaving and returning to Runs & cost restores the journey cleanly, and parallel Review renders styled member buttons.
         await page.Locator(".d-tab[data-tab=runs]").ClickAsync();
         await Expect(page.Locator("#j-read")).ToBeVisibleAsync();
-        await BrowserLayout.CheckAsync(page, $"journey details (system preference {(dark ? "dark" : "light")})", allSizes: true);
+        await BrowserLayout.CheckAsync(page, "journey details", allSizes: true);
 
         await page.Locator("#drawer button[data-close]").ClickAsync();
         var reviewCard = page.Locator(".card[data-job='008-acceptance-coverage']");
@@ -228,6 +224,6 @@ public sealed class RecoveryTests(BrowserFixture browser)
         await review.ClickAsync();
         await Expect(read).ToContainTextAsync("4 of 5 verified.");
         await Expect(read.Locator(".jread-links .btn").First).ToBeVisibleAsync();
-        await BrowserLayout.CheckAsync(page, $"parallel journey details (system preference {(dark ? "dark" : "light")})", allSizes: true);
+        await BrowserLayout.CheckAsync(page, "parallel journey details", allSizes: true);
     }
 }

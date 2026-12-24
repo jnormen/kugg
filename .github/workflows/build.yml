@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       full_browser_tests:
-        description: Run the full Chrome and WebKit suites
+        description: Run the full WebKit suite too
         type: boolean
         default: false
 
@@ -39,12 +39,14 @@ jobs:
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
+      SUITE: Core
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Install test and packaging tools
+      - &test-tools
+        name: Install test and packaging tools
         run: |
           apt-get update
           apt-get install -y --no-install-recommends python3 gh jq
@@ -65,20 +67,12 @@ jobs:
       - name: Build Release including Aspire
         run: dotnet build Kugg.slnx -c Release -p:Version="$KUGG_VERSION"
 
-      - name: Install Chrome for Testing
-        run: pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps --no-shell chromium
-
-      - name: Test Kugg and dashboard
-        env:
-          FULL_BROWSER_TESTS: ${{ inputs.full_browser_tests || startsWith(github.ref, 'refs/tags/v') || (github.repository == 'jnormen/kugg' && github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+      - &run-suite
+        name: Run the tests
         run: |
-          args=()
-          if [[ "$FULL_BROWSER_TESTS" == true ]]; then
-            args+=(-FullBrowserTests)
-          fi
           scratch=$(mktemp -d)
           export KUGG_FACTORY_HOME="$scratch/factory"
-          pwsh -NoProfile -File tools/check-ci.ps1 -NoBuild -Chromium "${args[@]}"
+          pwsh -NoProfile -File tools/check-ci.ps1 -NoBuild -Chromium -Suite "$SUITE"
           if [[ -e "$KUGG_FACTORY_HOME" ]]; then
             echo "::error::The test suite wrote to the inherited factory home"
             exit 1
@@ -134,6 +128,32 @@ jobs:
           ARTIFACT_URL: ${{ steps.packages.outputs.artifact-url }}
         run: |
           echo "[Download test packages]($ARTIFACT_URL) · 30 days" >> "$GITHUB_STEP_SUMMARY"
+
+  # The browser tests take longer than everything else together. Each half has its own computer.
+  browser:
+    name: Chrome (${{ matrix.suite }})
+    runs-on: ubuntu-24.04
+    container: *test-image
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [BrowserWork, BrowserRest]
+    env:
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *test-tools
+      - name: Build dashboard tests
+        run: dotnet build tests/Kugg.Browser.Tests/Kugg.Browser.Tests.csproj -c Release
+      - name: Install Chrome for Testing
+        run: pwsh -NoProfile -File tests/Kugg.Browser.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps --no-shell chromium
+      - *run-suite
 
   storage:
     name: File and PostgreSQL recovery
@@ -266,7 +286,7 @@ jobs:
 
   publish-server:
     if: github.repository == 'jnormen/kugg' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, storage, server, webkit]
+    needs: [build, browser, storage, server, webkit]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

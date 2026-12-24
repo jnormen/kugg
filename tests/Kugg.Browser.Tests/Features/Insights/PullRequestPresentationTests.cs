@@ -38,57 +38,54 @@ public sealed class PullRequestPresentationTests(BrowserFixture browser)
         if (externalReview) job["stage"] = "merge";
         File.WriteAllText(statePath, state.ToJsonString());
 
-        foreach (var dark in new[] { true, false })
+        await using var context = await browser.NewContextAsync(dark: !automaticWait);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/#view-boards");
+        var displayed = page.Locator($".card[data-job='{card.Id}']");
+        await Expect(displayed).ToBeVisibleAsync();
+        await Expect(displayed.Locator(".c-state")).ToHaveTextAsync(automaticWait ? "waiting" : "needs you");
+        var lane = displayed.Locator("xpath=ancestor::section[@data-lane]");
+        await Expect(lane).ToHaveAttributeAsync("aria-label", automaticWait ? "Approve" : "Needs you");
+        await Expect(displayed.Locator(".c-path .visit")).ToHaveCountAsync(automaticWait ? 5 : 0);
+        if (automaticWait)
+            await Expect(displayed.Locator(".c-path .visit").Nth(2)).ToHaveAttributeAsync("title", "Refreshed branch health — not reached");
+        if (!automaticWait) await Expect(displayed.Locator(".c-end .c-step")).ToHaveCountAsync(0);
+        Assert.Equal(!automaticWait, await displayed.EvaluateAsync<bool>("el => el.matches('.asks')"));
+        await Expect(page.Locator("#kpis .kpi").Filter(new() { HasText = "need you" }).Locator("b")).ToHaveTextAsync(automaticWait ? "0" : "1");
+        if (externalReview && !automaticWait)
         {
-            await using var context = await browser.NewContextAsync(1440, dark);
-            var page = await context.NewPageAsync();
+            await Expect(displayed).ToContainTextAsync("The target validation policy is missing.");
+            await Expect(displayed.GetByRole(Microsoft.Playwright.AriaRole.Link, new() { Name = "Open pull request" })).ToHaveAttributeAsync("href", prUrl);
+        }
+        await BrowserLayout.CheckAsync(page, "PR approval card", allSizes: true);
+        await displayed.Locator(".open-btn").ClickAsync();
+        await page.Locator("#drawer [data-tab=reports]").ClickAsync();
+        await Expect(page.Locator("#d-doc [data-file='summary.md']")).ToHaveAttributeAsync("open", "");
+        await Expect(page.Locator("#d-doc")).ToContainTextAsync("All criteria verified");
+        await Expect(page.Locator("#d-doc a").Filter(new() { HasText = "Open pull request" })).ToHaveAttributeAsync("href", prUrl);
+        await BrowserLayout.CheckAsync(page, "PR summary", allSizes: true);
+        await page.Locator("#drawer [data-tab=changes]").ClickAsync();
+        await Expect(page.Locator("#d-doc")).ToContainTextAsync("Saved delivery");
+        await BrowserLayout.CheckAsync(page, "Saved PR diff", allSizes: true);
+        await page.Locator("#drawer [data-tab=reports]").ClickAsync();
+        await Expect(page.Locator("#d-doc")).ToContainTextAsync("Implemented the requested change.");
+        if (externalReview && !automaticWait)
+        {
+            job["stage"] = "needs-human";
+            job["note"] = "The pull request was abandoned. Rework or retry this delivery.";
+            File.WriteAllText(statePath, state.ToJsonString());
             await page.GotoAsync(workspace.Url + "/#view-boards");
-            var displayed = page.Locator($".card[data-job='{card.Id}']");
-            await Expect(displayed).ToBeVisibleAsync();
-            await Expect(displayed.Locator(".c-state")).ToHaveTextAsync(automaticWait ? "waiting" : "needs you");
-            var lane = displayed.Locator("xpath=ancestor::section[@data-lane]");
-            await Expect(lane).ToHaveAttributeAsync("aria-label", automaticWait ? "Approve" : "Needs you");
-            await Expect(displayed.Locator(".c-path .visit")).ToHaveCountAsync(automaticWait ? 5 : 0);
-            if (automaticWait)
-                await Expect(displayed.Locator(".c-path .visit").Nth(2)).ToHaveAttributeAsync("title", "Refreshed branch health — not reached");
-            if (!automaticWait) await Expect(displayed.Locator(".c-end .c-step")).ToHaveCountAsync(0);
-            Assert.Equal(!automaticWait, await displayed.EvaluateAsync<bool>("el => el.matches('.asks')"));
-            await Expect(page.Locator("#kpis .kpi").Filter(new() { HasText = "need you" }).Locator("b")).ToHaveTextAsync(automaticWait ? "0" : "1");
-            if (externalReview && !automaticWait)
-            {
-                await Expect(displayed).ToContainTextAsync("The target validation policy is missing.");
-                await Expect(displayed.GetByRole(Microsoft.Playwright.AriaRole.Link, new() { Name = "Open pull request" })).ToHaveAttributeAsync("href", prUrl);
-            }
-            await BrowserLayout.CheckAsync(page, "PR approval card", allSizes: true);
-            await displayed.Locator(".open-btn").ClickAsync();
-            await page.Locator("#drawer [data-tab=reports]").ClickAsync();
-            await Expect(page.Locator("#d-doc [data-file='summary.md']")).ToHaveAttributeAsync("open", "");
-            await Expect(page.Locator("#d-doc")).ToContainTextAsync("All criteria verified");
-            await Expect(page.Locator("#d-doc a").Filter(new() { HasText = "Open pull request" })).ToHaveAttributeAsync("href", prUrl);
-            await BrowserLayout.CheckAsync(page, "PR summary", allSizes: true);
-            await page.Locator("#drawer [data-tab=changes]").ClickAsync();
-            await Expect(page.Locator("#d-doc")).ToContainTextAsync("Saved delivery");
-            await BrowserLayout.CheckAsync(page, "Saved PR diff", allSizes: true);
-            await page.Locator("#drawer [data-tab=reports]").ClickAsync();
-            await Expect(page.Locator("#d-doc")).ToContainTextAsync("Implemented the requested change.");
-            if (externalReview && !automaticWait)
-            {
-                job["stage"] = "needs-human";
-                job["note"] = "The pull request was abandoned. Rework or retry this delivery.";
-                File.WriteAllText(statePath, state.ToJsonString());
-                await page.GotoAsync(workspace.Url + "/#view-boards");
-                await Expect(displayed.Locator("[data-reply]")).ToBeVisibleAsync();
-                await Expect(lane).ToHaveAttributeAsync("aria-label", "Needs you");
-                await Expect(displayed.GetByRole(Microsoft.Playwright.AriaRole.Link, new() { Name = "Open pull request" })).ToHaveCountAsync(0);
-                job["stage"] = "build";
-                File.WriteAllText(statePath, state.ToJsonString());
-                await page.ReloadAsync();
-                await Expect(displayed.GetByRole(Microsoft.Playwright.AriaRole.Link, new() { Name = "Open pull request" })).ToHaveCountAsync(0);
-                await Expect(displayed.Locator(".c-state")).ToHaveTextAsync("stopped");
-                job["stage"] = "merge";
-                job["note"] = "Review this high risk change before it can merge.";
-                File.WriteAllText(statePath, state.ToJsonString());
-            }
+            await Expect(displayed.Locator("[data-reply]")).ToBeVisibleAsync();
+            await Expect(lane).ToHaveAttributeAsync("aria-label", "Needs you");
+            await Expect(displayed.GetByRole(Microsoft.Playwright.AriaRole.Link, new() { Name = "Open pull request" })).ToHaveCountAsync(0);
+            job["stage"] = "build";
+            File.WriteAllText(statePath, state.ToJsonString());
+            await page.ReloadAsync();
+            await Expect(displayed.GetByRole(Microsoft.Playwright.AriaRole.Link, new() { Name = "Open pull request" })).ToHaveCountAsync(0);
+            await Expect(displayed.Locator(".c-state")).ToHaveTextAsync("stopped");
+            job["stage"] = "merge";
+            job["note"] = "Review this high risk change before it can merge.";
+            File.WriteAllText(statePath, state.ToJsonString());
         }
         if (Environment.GetEnvironmentVariable("KUGG_CAPTURE_REVIEW") == "1" && externalReview && !automaticWait)
             await CaptureAsync(workspace.Url, card.Id);
