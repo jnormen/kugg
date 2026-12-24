@@ -1,2 +1,0 @@
-[improved] New job shows which repositories are chosen. Each has a checkbox, a line says when none is selected, and the only repository of a workspace is already ticked.
-[new] A workspace with more than five repositories gets a list with a search on New job.
