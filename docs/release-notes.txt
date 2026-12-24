@@ -1,3 +1,0 @@
-[improved] Every list of choices and text field has the same height, spacing and arrow. The open list has Kugg's own look and ticks the current choice in Chrome, Edge and Safari 27. Other browsers show their own list.
-[improved] Icons on cards and in Settings are larger, members of a step show their names, and design steps have an icon of their own.
-[fixed] The Rejected column of the enterprise template had a tick as its icon. It now has a cross.
